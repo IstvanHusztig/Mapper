@@ -7,16 +7,16 @@ the maps.
 
 ## 1. Prototype (design D5; no dMapper run, no agent)
 
-- [ ] 1.1 `tools/gait.py detect <recording>`: the state per 0.36 s, the step rate and the two test values from the raw
+- [x] 1.1 `tools/gait.py detect <recording>`: the state per 0.36 s, the step rate and the two test values from the raw
       IMU file; tests in `tests/test_gait.py` on made-up signals (a 2 Hz walk, a stride peak under 1.4 Hz, standing
       with a turn, travel without steps, a change of state). Done when the tests pass.
-- [ ] 1.2 Detection on scans 5 and 6 and the two earlier Livox recordings, against what is known (rests, the three
+- [x] 1.2 Detection on scans 5 and 6 and the two earlier Livox recordings, against what is known (rests, the three
       far-view stretches of scan 6, its unbroken walk back, steps out against back in scan 5). Done when the table is in
       `results.md`.
-- [ ] 1.3 `tools/gait.py calibrate <result>...`: speed against step rate on the windows where the scans hold the
+- [x] 1.3 `tools/gait.py calibrate <result>...`: speed against step rate on the windows where the scans hold the
       travel, from the existing results of the two earlier Livox recordings; the two constants, the relative error per
       recording and per stretch. Done when the fit and its residuals are in `results.md`.
-- [ ] 1.4 The known answer (D5.3) and the arm's motion (D5.4) on scan 6. Done when both are in `results.md`.
+- [x] 1.4 The known answer (D5.3) and the arm's motion (D5.4) on scan 6. Done when both are in `results.md`.
 - [ ] 1.5 The numbers and the proposed limits to the user. **Stop: on the user's go the rule is frozen in
       `RULE.md`; if D5's stop condition holds, the change ends here with the finding.**
 
