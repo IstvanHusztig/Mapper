@@ -1,0 +1,733 @@
+"""Passage stations, prototype (change passage-stations-and-standing-hold, design D7; no dMapper run).
+
+  python tools/passage_stations.py <loop_closure_capture.bin> <recording folder> [--out FOLDER]
+         [--leave-out T0 T1] [--stretch N] [--trajectory]
+
+From a run's loop closure capture (windows as the odometry left them, their readings) and the recording's cache (the
+windows' points): the blind stretches (D2), the faces across each stretch's direction from the points and the nodes'
+ROTATIONS only (D3), the ties between times that see the same faces, with every competing shift (D4), and the
+placement of the stretch along its direction (D5). Prints each step; --out writes faces.csv, ties.csv, placement.csv
+and, with --trajectory, a trajectory folder with the nodes moved along the direction (for cloud_from_trajectory.py).
+--leave-out drops every tie that touches a time in [T0, T1] and reports where the placement puts that time.
+
+Positions of the run enter in two places only, both said in the output: the increments of windows that are not weak
+(held by the scans), and the gauge (the stretch starts where the odometry had it).
+"""
+import argparse
+import csv
+import sys
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gait  # noqa: E402
+import loop_fine_time as ft  # noqa: E402
+import loop_graph as lg  # noqa: E402
+
+
+@dataclass(frozen=True)
+class Rule:
+    # D2 blind stretches
+    weak_ratio: float = 0.05          # the readings rule's limit
+    axis_tolerance_deg: float = 20.0
+    join_gap_s: float = 10.0          # windows that are not weak inside a stretch (a look along the passage, a door)
+    min_stretch_s: float = 5.0        # of weak windows
+    min_weak_share: float = 0.5       # of the stretch's windows
+    margin_s: float = 5.0
+    # D3 faces
+    normal_cos: float = 0.8660254     # a face's normal within 30 degrees of the direction
+    near_slice_s: float = 0.1
+    near_max_m: float = 8.0
+    near_voxel_m: float = 0.05
+    min_face_m: float = 1.2           # nearer than this is the carrier
+    min_patches: int = 12
+    far_slice_s: float = 0.5
+    far_min_m: float = 6.0
+    min_rays: int = 8
+    contrast: float = 3.0             # a far face's bin against the bins 0.5-1.5 m on either side
+    bin_m: float = 0.1
+    half_m: float = 0.15
+    min_extent_m: float = 0.3
+    # D4 ties
+    epoch_s: float = 0.5
+    match_m: float = 0.10
+    group_gap_s: float = 1.0          # epochs this close are one view (a group), linked by continuity
+    min_faces: int = 2                # faces that must agree between two groups
+    apart_m: float = 0.3              # a competing shift differs by more than this
+    blocking: float = 0.6             # a face this share of the passage's width and height hides what is behind it
+    walker_mps: float = 2.5
+    group_sigma_m: float = 0.03       # a tie inside a group
+    tie_sigma_m: float = 0.05         # a tie between groups, at least
+    # D5 placement
+    grid_s: float = 0.1
+    rest_sigma_m: float = 0.002       # per grid step
+    held_sigma_m: float = 0.02
+    standing_sigma_m: float = 0.03
+    walk_acc_mps2: float = 1.0
+    open_speed_relative_sigma: float = 0.2
+
+
+PATCH = replace(ft.Rule(), across=0.8660254, neighbour_reach_m=0.3)
+
+
+# ---- D2 ------------------------------------------------------------------------------------------------------------------
+def horizontal(v):
+    h = np.array([v[0], v[1], 0.0])
+    return h / np.linalg.norm(h)
+
+
+def blind_stretches(rd, start, end, rule=Rule()):
+    """[dict(first, last, direction)]: windows first..last, weak ones with axes within the tolerance of the running mean,
+    joined over windows that are not weak for at most join_gap_s; at least min_stretch_s long."""
+    W = rd["W"]
+    ok = rd["present"] & ~rd["rest"] & np.isfinite(rd["ratio"]) & np.isfinite(rd["weak"]).all(axis=1)
+    weak = ok & (np.nan_to_num(rd["ratio"], nan=1.0) < rule.weak_ratio)
+    cos_tol = np.cos(np.radians(rule.axis_tolerance_deg))
+    out, k = [], 0
+    while k < W:
+        if not weak[k]:
+            k += 1
+            continue
+        first = last = k
+        total = np.array(rd["weak"][k], float)
+        j = k + 1
+        while j < W:
+            if weak[j]:
+                a = np.array(rd["weak"][j], float)
+                mean = total / np.linalg.norm(total)
+                if abs(a @ mean) < cos_tol:
+                    break
+                total += a * np.sign(a @ mean)
+                last = j
+            elif start[j] - end[last] > rule.join_gap_s:
+                break
+            j += 1
+        n_weak = int(weak[first:last + 1].sum())
+        weak_s = float(np.sum((end - start)[first:last + 1][weak[first:last + 1]]))
+        if weak_s >= rule.min_stretch_s and n_weak >= rule.min_weak_share * (last - first + 1):
+            out.append(dict(first=first, last=last, direction=horizontal(total), weak=n_weak))
+        k = last + 1
+    return out
+
+
+# ---- D3 ------------------------------------------------------------------------------------------------------------------
+def _peaks(s, lat, up, min_count, rule, contrast_from=None):
+    """Faces among signed distances s (>= 0, one side): local maxima of the 0.3 m sum of the 0.1 m bins. contrast_from: all
+    distances of that side (the background); None: no contrast test (patches are already across the direction)."""
+    out = []
+    if len(s) < min_count:
+        return out
+    full = s if contrast_from is None else contrast_from
+    nb = int(np.floor(max(full.max(), s.max()) / rule.bin_m)) + 22
+    counts = np.bincount(np.floor(s / rule.bin_m).astype(int), minlength=nb).astype(float)
+    back = counts if contrast_from is None else np.bincount(np.floor(full / rule.bin_m).astype(int), minlength=nb).astype(float)
+    smooth = np.convolve(counts, np.ones(3), mode="same")
+    peaks = [j for j in range(1, nb - 1) if smooth[j] >= min_count and smooth[j] >= smooth[j - 1] and smooth[j] > smooth[j + 1]]
+    for j in sorted(peaks, key=lambda j: -smooth[j]):
+        c = (j + 0.5) * rule.bin_m
+        if contrast_from is not None:
+            side = np.r_[back[max(0, j - 15):max(0, j - 5)], back[j + 6:j + 16]]
+            if smooth[j] < rule.contrast * max(side.mean() * 3 if len(side) else 0.0, 1.0):
+                continue
+        sel = np.abs(s - c) <= rule.half_m
+        if sel.sum() < min_count:
+            continue
+        ea = np.percentile(lat[sel], 90) - np.percentile(lat[sel], 10)
+        eu = np.percentile(up[sel], 90) - np.percentile(up[sel], 10)
+        if ea < rule.min_extent_m or eu < rule.min_extent_m:
+            continue
+        med = float(np.median(s[sel]))
+        if any(abs(o["s"] - med) < 2 * rule.half_m for o in out):
+            continue
+        out.append(dict(s=med, mad=float(np.median(np.abs(s[sel] - med))), n=int(sel.sum()), across=float(ea), vertical=float(eu),
+                        sel=sel))
+    return out
+
+
+def near_faces(x, d, rule=Rule()):
+    """Faces within near_max_m of one slice of rotated rays x: local planes (5 cm voxels, neighbours) whose normal lies
+    within 30 degrees of d, gathered by their distance along d. -> [dict(d signed, n, across, vertical, kind)]"""
+    lat = np.array([-d[1], d[0], 0.0])
+    x = x[np.linalg.norm(x, axis=1) <= rule.near_max_m]
+    if len(x) < 4 * rule.min_patches:
+        return []
+    idx, _ = ft.patches(x, d, rule.near_voxel_m, PATCH)
+    if len(idx) < rule.min_patches:
+        return []
+    p = x[idx]
+    a = p @ d
+    out = []
+    for side in (1.0, -1.0):
+        m = side * a >= rule.min_face_m
+        for f in _peaks(side * a[m], p[m] @ lat, p[m][:, 2], rule.min_patches, rule):
+            out.append(dict(d=side * f["s"], mad=f["mad"], n=f["n"], across=f["across"], vertical=f["vertical"], kind="near"))
+    return out
+
+
+def far_faces(x, d, rule=Rule()):
+    """Faces beyond far_min_m of one slice: a bin of rays that stands out of the bins on either side (all rays of that
+    side are the background, none cut off), whose rays lie on a plane with its normal within 30 degrees of d."""
+    lat = np.array([-d[1], d[0], 0.0])
+    a = x @ d
+    out = []
+    for side in (1.0, -1.0):
+        m = side * a > 0.0
+        s_all = side * a[m]
+        far = s_all >= rule.far_min_m
+        xs = x[m][far]
+        for f in _peaks(s_all[far], xs @ lat, xs[:, 2], rule.min_rays, rule, contrast_from=s_all):
+            q = xs[f["sel"]]
+            q = q - q.mean(axis=0)
+            vals, vecs = np.linalg.eigh(q.T @ q)
+            if abs(vecs[:, 0] @ d) < rule.normal_cos:
+                continue
+            out.append(dict(d=side * f["s"], mad=f["mad"], n=f["n"], across=f["across"], vertical=f["vertical"], kind="far",
+                            normal=vecs[:, 0] * np.sign(vecs[:, 0] @ d)))
+    return out
+
+
+def find_faces(points, times, d, rule=Rule()):
+    """All face observations of rotated rays `points` at `times`: near slices and far slices. -> [dict(t, d, ...)]"""
+    out = []
+    for length, finder in ((rule.near_slice_s, near_faces), (rule.far_slice_s, far_faces)):
+        key = np.floor(times / length).astype(np.int64)
+        order = np.argsort(key, kind="stable")
+        bounds = np.flatnonzero(np.diff(key[order])) + 1
+        for chunk in np.split(order, bounds):
+            if len(chunk) < rule.min_rays:
+                continue
+            for f in finder(points[chunk], d, rule):
+                f["t"] = (key[chunk[0]] + 0.5) * length
+                out.append(f)
+    out.sort(key=lambda f: (f["t"], f["d"]))
+    return out
+
+
+# ---- D4 ------------------------------------------------------------------------------------------------------------------
+def epochs_of(faces, rule=Rule()):
+    """Per epoch of epoch_s: the faces in view at its middle. Observations of one face are linked through the epoch (its
+    distance may change by what a walker moves); a linked face with observations over 0.2 s or more is read off a line at
+    the epoch's middle, another at its median. A near face seen in one slice only is dropped."""
+    out = []
+    by = {}
+    for f in faces:
+        by.setdefault(int(np.floor(f["t"] / rule.epoch_s)), []).append(f)
+    for e in sorted(by):
+        mid = (e + 0.5) * rule.epoch_s
+        tracks = []
+        for f in sorted(by[e], key=lambda f: f["t"]):
+            for tr in tracks:
+                last = tr[-1]
+                if abs(f["d"] - last["d"]) <= rule.walker_mps * abs(f["t"] - last["t"]) + 0.12 and np.sign(f["d"]) == np.sign(last["d"]):
+                    tr.append(f)
+                    break
+            else:
+                tracks.append([f])
+        fs = []
+        for tr in tracks:
+            tt = np.array([f["t"] for f in tr])
+            dd = np.array([f["d"] for f in tr])
+            far = any(f["kind"] == "far" for f in tr)
+            if not far and len(tr) < 2:
+                continue
+            if np.ptp(tt) >= 0.2:
+                slope, icpt = np.polyfit(tt - mid, dd, 1)
+                dist, speed = float(icpt), float(-slope)
+            else:
+                dist, speed = float(np.median(dd)), float("nan")
+            if any(abs(dist - g["d"]) < rule.match_m for g in fs):
+                continue
+            fs.append(dict(d=dist, speed=speed, n=int(sum(f["n"] for f in tr)), obs=len(tr), far=far,
+                           across=max(f["across"] for f in tr), vertical=max(f["vertical"] for f in tr)))
+        if fs:
+            out.append(dict(t=mid, faces=sorted(fs, key=lambda g: g["d"])))
+    return out
+
+
+def match(da, db, shift, tol):
+    """Faces of A (distances da) against faces of B (db) if the sensor moved by `shift` from A to B along the direction:
+    a face at da lies at da - shift from B. One to one, nearest first. -> [(i, j, residual)]"""
+    pairs = sorted(((abs(da[i] - shift - db[j]), i, j) for i in range(len(da)) for j in range(len(db))), key=lambda p: p[0])
+    used_a, used_b, out = set(), set(), []
+    for r, i, j in pairs:
+        if r > tol:
+            break
+        if i in used_a or j in used_b:
+            continue
+        used_a.add(i)
+        used_b.add(j)
+        out.append((i, j, da[i] - shift - db[j]))
+    return out
+
+
+def tie(a, b, rule=Rule(), min_faces=None, reach=None):
+    """The shift between two epochs and what competes with it (used inside a group, where continuity bounds the shift).
+    -> dict(shift, faces, rms, runner_shift, runner_faces, accepted) or None"""
+    min_faces = rule.min_faces if min_faces is None else min_faces
+    da = np.array([f["d"] for f in a["faces"]])
+    db = np.array([f["d"] for f in b["faces"]])
+    reach = rule.walker_mps * abs(b["t"] - a["t"]) + 0.5 if reach is None else reach
+    scored = []
+    for s0 in sorted({round(float(x - y), 2) for x in da for y in db if abs(x - y) <= reach}):
+        m = match(da, db, s0, rule.match_m)
+        if not m:
+            continue
+        s2 = s0 + float(np.mean([r for _, _, r in m]))  # the shift that centres its matches
+        m = match(da, db, s2, rule.match_m)
+        if m:
+            scored.append((len(m), -float(np.sqrt(np.mean([r * r for _, _, r in m]))), s2, m))
+    if not scored:
+        return None
+    scored.sort(key=lambda x: (-x[0], -x[1]))
+    n, neg_rms, shift, pairs = scored[0]
+    runner = next((x for x in scored[1:] if abs(x[2] - shift) > rule.apart_m), None)
+    return dict(ta=a["t"], tb=b["t"], shift=shift, faces=n, rms=-neg_rms, runner_shift=None if runner is None else runner[2],
+                runner_faces=0 if runner is None else runner[0], accepted=n >= min_faces and (runner is None or runner[0] < n),
+                pairs=[(i, j) for i, j, _ in pairs])
+
+
+def continuous(a, b, t, rule=Rule()):
+    """Two epochs that follow one another show the same view: two or more faces agree; or one far face does (far faces are
+    few); or one near face does and the shift is what its own approach speed in both epochs says (within 0.15 m)."""
+    if t is None or not t["accepted"]:
+        return False
+    if t["faces"] >= 2:
+        return True
+    i, j = t["pairs"][0]
+    fa, fb = a["faces"][i], b["faces"][j]
+    if fa["far"] and fb["far"]:
+        return True
+    if not (np.isfinite(fa["speed"]) and np.isfinite(fb["speed"])):
+        return False
+    return abs(t["shift"] - 0.5 * (fa["speed"] + fb["speed"]) * (b["t"] - a["t"])) <= 0.15
+
+
+def groups_of(epochs, section, rule=Rule()):
+    """Epochs that follow one another within group_gap_s and are tied by the faces they keep in view (one face is
+    enough: continuity bounds the shift) form a group: one view of the passage. -> [dict(epochs, offsets (each epoch's
+    sensor place in the group's frame), faces, t)]; a group face: dict(p, blocking, seen (sensor places), n)."""
+    groups = []
+    for e in epochs:
+        g = groups[-1] if groups else None
+        t = tie(g["epochs"][-1], e, rule, min_faces=1) if g is not None and e["t"] - g["epochs"][-1]["t"] <= rule.group_gap_s else None
+        if g is not None and continuous(g["epochs"][-1], e, t, rule):
+            g["epochs"].append(e)
+            g["offsets"].append(g["offsets"][-1] + t["shift"])
+        else:
+            groups.append(dict(epochs=[e], offsets=[0.0]))
+    for g in groups:
+        raw = sorted(((off + f["d"], off, f) for e, off in zip(g["epochs"], g["offsets"]) for f in e["faces"]), key=lambda r: r[0])
+        faces = []
+        for pos, off, f in raw:
+            if faces and pos - faces[-1]["ps"][-1] <= rule.match_m:
+                faces[-1]["ps"].append(pos)
+                faces[-1]["seen"].append(off)
+                faces[-1]["fs"].append(f)
+            else:
+                faces.append(dict(ps=[pos], seen=[off], fs=[f]))
+        need = 2 if len(g["epochs"]) >= 3 else 1
+        g["faces"] = [dict(p=float(np.median(c["ps"])), seen=list(c["seen"]), n=len(c["ps"]),
+                           blocking=bool(max(f["across"] for f in c["fs"]) >= rule.blocking * section[0]
+                                         and max(f["vertical"] for f in c["fs"]) >= rule.blocking * section[1]))
+                      for c in faces if len(c["ps"]) >= need]
+        # a face hides what is behind it only if nothing was seen beyond it from here (a door frame has a wall's outline)
+        for f in g["faces"]:
+            ahead = f["p"] > max(f["seen"])
+            beyond = [h for h in g["faces"] if (h["p"] > f["p"] + rule.apart_m if ahead else h["p"] < f["p"] - rule.apart_m)]
+            f["blocking"] = f["blocking"] and not beyond
+        g["t"] = (g["epochs"][0]["t"], g["epochs"][-1]["t"])
+    return [g for g in groups if g["faces"]]
+
+
+def score_shift(A, B, shift, rule=Rule()):
+    """B's faces moved by `shift` into A's frame. -> (matches, contradictions, rms, pairs). A contradiction: a blocking
+    face of one that lies between a sensor place of the other and a face that sensor saw (it would have hidden it)."""
+    pa = np.array([f["p"] for f in A])
+    pb = np.array([f["p"] for f in B]) + shift
+    m = match(pa, pb, 0.0, rule.match_m)
+    ma, mb = {i for i, _, _ in m}, {j for _, j, _ in m}
+    bad = 0
+    for X, px, mx, Y, py, off in ((A, pa, ma, B, pb, shift), (B, pb, mb, A, pa, 0.0)):
+        for i, f in enumerate(X):
+            if not f["blocking"] or i in mx:
+                continue
+            hidden = False
+            for j, g in enumerate(Y):
+                for sensor in g["seen"]:
+                    lo, hi = sorted((sensor + off, py[j]))
+                    if lo + rule.apart_m < px[i] < hi - rule.apart_m:
+                        hidden = True
+                        break
+                if hidden:
+                    break
+            bad += int(hidden)
+    rms = float(np.sqrt(np.mean([r * r for _, _, r in m]))) if m else 0.0
+    return len(m), bad, rms, m
+
+
+def best_shift(A, B, rule=Rule(), possible=None):
+    """-> (best, runner): dict(shift, matches, bad, score, rms) of the best shift of B into A and of the best that
+    differs from it by more than apart_m (None if there is none)."""
+    pa = [f["p"] for f in A]
+    pb = [f["p"] for f in B]
+    scored = []
+    for s0 in sorted({round(x - y, 2) for x in pa for y in pb}):
+        n, bad, rms, m = score_shift(A, B, s0, rule)
+        if n == 0:
+            continue
+        s2 = s0 + float(np.mean([r for _, _, r in m]))
+        n, bad, rms, m = score_shift(A, B, s2, rule)
+        if n:
+            scored.append(dict(shift=s2, matches=n, bad=bad, score=n - bad, rms=rms))
+    scored = [x for x in scored if x["bad"] == 0]  # a shift that hides a face someone saw is impossible
+    if possible is not None:
+        scored = [x for x in scored if possible(x["shift"])]  # nor one a walker cannot have made in the time
+    if not scored:
+        return None, None
+    scored.sort(key=lambda x: (-x["score"], x["rms"]))
+    best = scored[0]
+    return best, next((x for x in scored[1:] if abs(x["shift"] - best["shift"]) > rule.apart_m), None)
+
+
+def build_map(groups, rule=Rule()):
+    """Groups are joined into one map of faces, the surest join first: a join needs min_faces agreeing faces, no
+    contradiction, and no other possible shift that brings min_faces faces into agreement. -> (component of each group, the place of each
+    group's frame in its component, the joins made, the pairs left ambiguous, the components' faces)"""
+    comp = list(range(len(groups)))
+    origin = [0.0] * len(groups)
+    faces = {k: [dict(f) for f in g["faces"]] for k, g in enumerate(groups)}
+    joins = []
+    while True:
+        cands, refused = [], {}
+        ids = sorted(faces)
+        for x in range(len(ids)):
+            for y in range(x + 1, len(ids)):
+                a, b = ids[x], ids[y]
+                def possible(shift, a=a, b=b):
+                    for ga in range(len(groups)):
+                        for gb in range(len(groups)):
+                            if comp[ga] == a and comp[gb] == b:
+                                dx = origin[gb] + shift - origin[ga]
+                                dt = abs(groups[gb]["t"][0] - groups[ga]["t"][0])
+                                if abs(dx) > rule.walker_mps * dt + 0.5:
+                                    return False
+                    return True
+
+                best, runner = best_shift(faces[a], faces[b], rule, possible)
+                if best is None:
+                    continue
+                lead = best["score"] - (runner["score"] if runner else 0)
+                # unique: no other possible shift brings min_faces faces into agreement (a row of like doors does)
+                if best["matches"] >= rule.min_faces and best["bad"] == 0 and (runner is None or runner["matches"] < rule.min_faces):
+                    cands.append((lead, best["matches"], -best["rms"], a, b, best, runner))
+                elif best["matches"] >= rule.min_faces:
+                    refused[(a, b)] = (best, runner)
+        if not cands:
+            break
+        cands.sort(key=lambda c: (-c[0], -c[1], -c[2]))
+        lead, n, _, a, b, best, runner = cands[0]
+        joins.append(dict(a=a, b=b, shift=best["shift"], matches=n, rms=best["rms"], runner=runner))
+        for k in range(len(groups)):
+            if comp[k] == b:
+                comp[k] = a
+                origin[k] += best["shift"]
+        merged = [dict(f) for f in faces[a]]
+        for f in faces.pop(b):
+            g = dict(f, p=f["p"] + best["shift"], seen=[q + best["shift"] for q in f["seen"]])
+            near = [h for h in merged if abs(h["p"] - g["p"]) <= rule.match_m]
+            if near:
+                h = near[0]
+                h["p"] = (h["p"] * h["n"] + g["p"] * g["n"]) / (h["n"] + g["n"])
+                h["n"] += g["n"]
+                h["seen"] = h["seen"] + g["seen"]
+                h["blocking"] = h["blocking"] or g["blocking"]
+            else:
+                merged.append(g)
+        faces[a] = merged
+    return comp, origin, joins, refused, faces
+
+
+def station_ties(groups, comp, origin, joins, rule=Rule()):
+    """The ties the placement gets: consecutive epochs of every component, in time order. -> [(ta, tb, shift, sigma)]"""
+    rms = max([j["rms"] for j in joins], default=0.0)
+    out = []
+    for c in sorted(set(comp)):
+        ep = sorted((e["t"], origin[k] + off, k) for k, g in enumerate(groups) if comp[k] == c for e, off in zip(g["epochs"], g["offsets"]))
+        for (ta, xa, ka), (tb, xb, kb) in zip(ep[:-1], ep[1:]):
+            out.append((ta, tb, xb - xa, rule.group_sigma_m if ka == kb else max(rule.tie_sigma_m, rms)))
+    return out
+
+
+# ---- D5 ------------------------------------------------------------------------------------------------------------------
+def place(grid, kind, held_step, ties, x0, rule=Rule(), open_spans=()):
+    """The sensor's place x along the direction at the grid times. kind per grid step k -> k+1: 'rest', 'held' (its
+    increment held_step[k] is the odometry's), 'standing', 'walk'. ties: [(ta, tb, shift, sigma)]. x0: the place of
+    grid[0] (the gauge). open_spans: [(k0, k1, travel, sigma)] measured totals of walks with no tie after them.
+    -> (x, sigma of x, the ties' residuals)"""
+    n = len(grid)
+    rows, rhs, wts = [], [], []
+
+    def add(cols, vals, b, sigma):
+        rows.append((cols, vals))
+        rhs.append(b)
+        wts.append(1.0 / sigma)
+
+    add([0], [1.0], x0, 1e-3)
+    dt = rule.grid_s
+    for k in range(n - 1):
+        if kind[k] == "rest":
+            add([k, k + 1], [-1.0, 1.0], 0.0, rule.rest_sigma_m)
+        elif kind[k] == "held":
+            add([k, k + 1], [-1.0, 1.0], held_step[k], rule.held_sigma_m)
+        elif kind[k] == "standing":
+            add([k, k + 1], [-1.0, 1.0], 0.0, rule.standing_sigma_m)
+    for k in range(1, n - 1):
+        if kind[k - 1] == "walk" or kind[k] == "walk":
+            add([k - 1, k, k + 1], [1.0, -2.0, 1.0], 0.0, rule.walk_acc_mps2 * dt * dt)
+
+    def at(t):
+        u = np.clip((t - grid[0]) / dt, 0.0, n - 1.000001)
+        k = int(u)
+        return [k, k + 1], [1.0 - (u - k), u - k]
+
+    tie_rows = []
+    for ta, tb, shift, sigma in ties:
+        ca, va = at(ta)
+        cb, vb = at(tb)
+        tie_rows.append(len(rows))
+        add(ca + cb, [-v for v in va] + vb, shift, sigma)
+    for k0, k1, travel, sigma in open_spans:
+        add([k0, k1], [-1.0, 1.0], travel, sigma)
+    A = np.zeros((len(rows), n))
+    for r, (cols, vals) in enumerate(rows):
+        for c, v in zip(cols, vals):
+            A[r, c] += v
+    w = np.array(wts)
+    Aw = A * w[:, None]
+    N = Aw.T @ Aw
+    x = np.linalg.solve(N, Aw.T @ (np.array(rhs) * w))
+    cov = np.linalg.inv(N)
+    res = A @ x - np.array(rhs)
+    return x, np.sqrt(np.maximum(np.diag(cov), 0.0)), res[tie_rows]
+
+
+# ---- the run ---------------------------------------------------------------------------------------------------------------
+class Run:
+    def __init__(self, capture, recording):
+        self.cap = lg.read_capture(capture)
+        c = self.cap
+        if c.readings is None:
+            raise SystemExit("the capture has no window readings")
+        self.first = c.win_first_node
+        self.W = len(self.first) - 1
+        self.t = c.node_t
+        self.R = c.node_pose[:, :3, :3]
+        self.pos = c.node_pose[:, :3, 3]
+        self.start = self.t[self.first[:-1]]
+        self.end = np.r_[self.start[1:], self.t[-1]]
+        self.recording = Path(recording)
+        self.cache = self.recording / "cache"
+
+    def rays(self, w):
+        r = np.fromfile(self.cache / f"intermediate_points_{w}.cache", ft.CACHE_POINT)
+        n_nodes = self.first[w + 1] - self.first[w]
+        ok = (r["node"] >= 0) & (r["node"] < n_nodes)
+        node = self.first[w] + r["node"][ok].astype(np.int64)
+        return np.einsum("nij,nj->ni", self.R[node], r["xyz"][ok].astype(float)), r["t"][ok].astype(float)
+
+    def stretch_rays(self, s, rule):
+        t0, t1 = self.start[s["first"]] - rule.margin_s, self.end[s["last"]] + rule.margin_s
+        ws = [w for w in range(self.W) if self.end[w] > t0 and self.start[w] < t1]
+        vs, ts = zip(*(self.rays(w) for w in ws))
+        return np.concatenate(vs), np.concatenate(ts), ws
+
+
+def refine_direction(faces, d):
+    """The mean normal of the far faces (horizontal part), if there are any: the faces themselves say what 'across' is."""
+    n = [f["normal"] for f in faces if f["kind"] == "far" and f["n"] >= 15]
+    if len(n) < 5:
+        return d, 0
+    return horizontal(np.mean(n, axis=0)), len(n)
+
+
+def grid_kinds(run, s, grid, rd, standing_at, rule):
+    """Per grid step: rest / held / standing / walk, and the odometry's increment along the direction for 'held'."""
+    d = s["direction"]
+    along = (run.pos - run.pos[0]) @ d
+    a = np.interp(grid, run.t, along)
+    mid = 0.5 * (grid[:-1] + grid[1:])
+    w = np.clip(np.searchsorted(run.start, mid, side="right") - 1, 0, run.W - 1)
+    weak = rd["present"][w] & ~rd["rest"][w] & (np.nan_to_num(rd["ratio"][w], nan=1.0) < rule.weak_ratio)
+    # held: only outside the stretch (its margins). A window that is not weak inside a blind stretch was matched against
+    # the stretch's own map, which is what is being corrected: its increment is not used
+    outside = (w < s["first"]) | (w > s["last"])
+    kind = np.where(rd["rest"][w], "rest", np.where(~weak & rd["present"][w] & outside, "held", np.where(standing_at(mid), "standing", "walk")))
+    return kind, np.diff(a), a
+
+
+def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=False, cache=None):
+    rd = run.cap.readings
+    t0, t1 = run.start[s["first"]] - rule.margin_s, run.end[s["last"]] + rule.margin_s
+    ws = [w for w in range(run.W) if run.end[w] > t0 and run.start[w] < t1]
+    if cache is not None and Path(cache).exists():
+        import pickle
+        with open(cache, "rb") as f:
+            faces, direction, used, turned, section = pickle.load(f)
+        s = dict(s, direction=direction)
+    else:
+        v, t, ws = run.stretch_rays(s, rule)
+        faces = find_faces(v, t, s["direction"], rule)
+        d2, used = refine_direction(faces, s["direction"])
+        turned = float(np.degrees(np.arccos(np.clip(abs(d2 @ s["direction"]), 0, 1))))
+        if used:
+            s = dict(s, direction=d2 * np.sign(d2 @ s["direction"]))
+            faces = find_faces(v, t, s["direction"], rule)
+        near = v[np.linalg.norm(v, axis=1) <= 3.0]
+        lat = np.array([-s["direction"][1], s["direction"][0], 0.0])
+        section = (float(np.percentile(near @ lat, 95) - np.percentile(near @ lat, 5)),
+                   float(np.percentile(near[:, 2], 95) - np.percentile(near[:, 2], 5)))
+        if cache is not None:
+            import pickle
+            with open(cache, "wb") as f:
+                pickle.dump((faces, s["direction"], used, turned, section), f)
+    log(f"  direction {s['direction'][0]:+.4f} {s['direction'][1]:+.4f} (turned {turned:.2f} deg from the weak axis by {used} far faces); "
+        f"{len(faces)} face observations ({sum(f['kind'] == 'near' for f in faces)} near, {sum(f['kind'] == 'far' for f in faces)} far)")
+    epochs = epochs_of(faces, rule)
+    if leave_out:
+        epochs = [e for e in epochs if not (leave_out[0] <= e["t"] <= leave_out[1])]
+    groups = groups_of(epochs, section, rule)
+    comp, origin, joins, refused, maps = build_map(groups, rule)
+    log(f"  passage section {section[0]:.2f} x {section[1]:.2f} m; {len(epochs)} epochs with faces in {len(groups)} views; "
+        f"{len(joins)} joins, {len(set(comp))} map(s), {len(refused)} pair(s) left ambiguous")
+    for k, g in enumerate(groups):
+        log(f"    view {k}: {g['t'][0]:6.2f}-{g['t'][1]:6.2f} s, map {comp[k]}, at {origin[k]:+8.2f} m; faces "
+            + " ".join(f"{f['p']:+.2f}{'B' if f['blocking'] else ''}" for f in g["faces"]))
+    for j in joins:
+        r = j["runner"]
+        log(f"    join view {j['b']} to {j['a']}: shift {j['shift']:+.2f} m, {j['matches']} faces, rms {j['rms']:.3f} m; next best "
+            + ("none" if r is None else f"{r['shift']:+.2f} m ({r['matches']} faces, {r['bad']} hidden)"))
+    for (ga, gb), (best, r) in refused.items():
+        log(f"    ambiguous {ga}-{gb}: {best['shift']:+.2f} m ({best['matches']} faces, {best['bad']} hidden) against "
+            + ("none" if r is None else f"{r['shift']:+.2f} m ({r['matches']} faces, {r['bad']} hidden)"))
+    grid = np.arange(run.start[ws[0]], run.end[ws[-1]], rule.grid_s)
+    kind, held_step, along = grid_kinds(run, s, grid, rd, standing_at, rule)
+    mid = 0.5 * (grid[:-1] + grid[1:])
+    for g in groups:
+        if len(g["epochs"]) > 1:
+            kind[(mid >= g["t"][0]) & (mid <= g["t"][1]) & (kind == "held")] = "walk"
+    use = station_ties(groups, comp, origin, joins, rule)
+    if speeds:
+        # a near face in view for 0.2 s or more of an epoch: its approach speed is the sensor's speed along the direction
+        for e in epochs:
+            v = [f["speed"] for f in e["faces"] if np.isfinite(f["speed"]) and f["obs"] >= 3]
+            if v:
+                use.append((e["t"] - 0.2, e["t"] + 0.2, float(np.median(v)) * 0.4, 0.08))
+    x, sig, res = place(grid, kind, held_step, use, along[0], rule)
+    ties, dropped = [], []
+    sizes = {c: sum(1 for k in range(len(groups)) if comp[k] == c) for c in set(comp)}
+    if not sizes or max(sizes.values()) < 2:
+        # fewer than two views tied: nothing places the stretch (design D5)
+        log("  no stations: no two views of this stretch are tied; left as the odometry had it")
+        return dict(s=s, faces=faces, epochs=epochs, ties=ties, used=[], grid=grid, kind=kind, x=along.copy(), sigma=np.full(len(grid), np.nan),
+                    along=along, residuals=np.zeros(0), dropped=dropped, groups=groups, comp=comp, origin=origin, joins=joins, refused=refused,
+                    maps=maps)
+    # the pinned span, and walks after it
+    open_spans = []
+    if use:
+        sizes = {c: sum(len(g["epochs"]) for k, g in enumerate(groups) if comp[k] == c) for c in set(comp)}
+        main = max(sizes, key=sizes.get)
+        times = [e["t"] for k, g in enumerate(groups) if comp[k] == main for e in g["epochs"]]
+        t_first, t_last = min(times), max(times)
+        walk = kind == "walk"
+        inside = (grid[:-1] >= t_first) & (grid[1:] <= t_last) & walk
+        if inside.sum() > 10:
+            speed = float(np.sum(np.abs(np.diff(x))[inside]) / (inside.sum() * rule.grid_s))
+            after = np.flatnonzero((grid[:-1] >= t_last) & walk)
+            if len(after) > 20:
+                heading = np.sign(np.mean((run.R[np.searchsorted(run.t, grid[after])] @ np.array([1.0, 0.0, 0.0])) @ s["direction"]))
+                travel = heading * speed * len(after) * rule.grid_s
+                open_spans.append((int(after[0]), int(after[-1]) + 1, travel, rule.open_speed_relative_sigma * abs(travel)))
+                log(f"  not pinned after {t_last:.1f} s: {len(after) * rule.grid_s:.1f} s of walking carried at the pinned walks' {speed:.2f} m/s "
+                    f"({'+' if heading > 0 else '-'} by the sensor's axis): {travel:+.1f} m, sigma {open_spans[-1][3]:.1f} m")
+                x, sig, res = place(grid, kind, held_step, use, along[0], rule, open_spans)
+    return dict(s=s, faces=faces, epochs=epochs, ties=ties, used=use, grid=grid, kind=kind, x=x, sigma=sig, along=along, residuals=res,
+                dropped=dropped, groups=groups, comp=comp, origin=origin, joins=joins, refused=refused, maps=maps)
+
+
+def standing_reader(recording):
+    rows = gait.detect(gait.load_imu(recording), 0.1)
+    tt = np.array([r["t"] for r in rows])
+    st = np.array([r["state"] == "standing" for r in rows])
+
+    def at(t):
+        k = np.clip(np.searchsorted(tt, t), 0, len(tt) - 1)
+        return st[k]
+
+    return at
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("capture")
+    ap.add_argument("recording")
+    ap.add_argument("--out")
+    ap.add_argument("--leave-out", type=float, nargs=2)
+    ap.add_argument("--stretch", type=int)
+    ap.add_argument("--trajectory", action="store_true")
+    ap.add_argument("--speeds", action="store_true", help="also use the approach speed of near faces in view")
+    ap.add_argument("--at", type=float, nargs="*", default=[], help="times at which the placement is printed")
+    ap.add_argument("--cache", help="keep the faces of each stretch in <cache>.<n> and read them from there")
+    ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another value for a constant of the rule")
+    a = ap.parse_args(argv)
+    rule = replace(Rule(), **{k: type(getattr(Rule(), k))(float(v)) for k, v in (x.split("=") for x in a.set)})
+    run = Run(a.capture, a.recording)
+    rd = run.cap.readings
+    stretches = blind_stretches(rd, run.start, run.end, rule)
+    print(f"{a.capture}: {run.W} windows; {len(stretches)} blind stretch(es)")
+    standing_at = standing_reader(a.recording)
+    P = run.cap.node_pose.copy()
+    for i, s in enumerate(stretches):
+        print(f"stretch {i}: windows {s['first']}-{s['last']} ({run.start[s['first']]:.1f}-{run.end[s['last']]:.1f} s, {s['weak']} weak), "
+              f"weak axis {s['direction'][0]:+.4f} {s['direction'][1]:+.4f}")
+        if a.stretch is not None and a.stretch != i:
+            continue
+        r = run_stretch(run, s, rule, standing_at, a.leave_out, speeds=a.speeds, cache=None if a.cache is None else f"{a.cache}.{i}")
+        g, x = r["grid"], r["x"]
+        moved = x - r["along"]
+        print(f"  placement: travel along the direction from {x[0]:.2f} to {x[-1]:.2f} m (the odometry: {r['along'][0]:.2f} to {r['along'][-1]:.2f}); "
+              f"largest move {np.abs(moved).max():.2f} m; ties used {len(r['used'])}, largest residual "
+              f"{(np.abs(r['residuals']).max() if len(r['residuals']) else 0):.3f} m")
+        for t in a.at:
+            k = int(np.clip(round((t - g[0]) / rule.grid_s), 0, len(g) - 1))
+            print(f"    at {t:6.1f} s: x {x[k]:8.2f} m, sigma {r['sigma'][k]:.2f} m (the odometry {r['along'][k]:8.2f})")
+        d = r["s"]["direction"]
+        shift = np.interp(run.t, g, moved, left=0.0, right=moved[-1])
+        P[:, :3, 3] += np.outer(shift, d)
+        if a.out:
+            out = Path(a.out)
+            out.mkdir(parents=True, exist_ok=True)
+            with open(out / f"faces_{i}.csv", "w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["t", "d", "kind", "n", "across", "vertical", "mad"])
+                w.writerows([[f"{q['t']:.2f}", f"{q['d']:.3f}", q["kind"], q["n"], f"{q['across']:.2f}", f"{q['vertical']:.2f}", f"{q['mad']:.3f}"]
+                             for q in r["faces"]])
+            with open(out / f"ties_{i}.csv", "w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["ta", "tb", "shift", "sigma"])
+                w.writerows([[f"{q[0]:.2f}", f"{q[1]:.2f}", f"{q[2]:.3f}", f"{q[3]:.3f}"] for q in r["used"]])
+            with open(out / f"placement_{i}.csv", "w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["t", "x", "sigma", "odometry", "kind"])
+                w.writerows([[f"{g[k]:.2f}", f"{x[k]:.3f}", f"{r['sigma'][k]:.3f}", f"{r['along'][k]:.3f}", r["kind"][min(k, len(r["kind"]) - 1)]]
+                             for k in range(len(g))])
+    if a.out and a.trajectory:
+        class _D:
+            cap = run.cap
+        ft.write_trajectory(_D, P, Path(a.out) / "trajectory")
+        print(f"trajectory: {Path(a.out) / 'trajectory'}")
+
+
+if __name__ == "__main__":
+    main()

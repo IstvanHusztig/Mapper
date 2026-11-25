@@ -18,26 +18,29 @@ agent starts without the user's go; each stage names what it costs. Numbers befo
 
 ## 2. Prototype of the stations (design D7; no dMapper run, no agent; about half a day)
 
-- [ ] 2.1 `tools/passage_stations.py stretches <run>`: the blind stretches and their directions from a run's readings
+- [x] 2.1 `tools/passage_stations.py stretches <run>`: the blind stretches and their directions from a run's readings
       (D2); tests on made-up readings (a straight run, a stop inside it, a bend, a run under 5 s). Done when the tests
       pass and the stretches of the existing runs of recordings 5 and 6 and of the two earlier recordings are in
       `stations/results.md`.
-- [ ] 2.2 `faces`: local planes with normals, both in-plane extents, no lower distance limit, rotations interpolated,
+- [x] 2.2 `faces`: local planes with normals, both in-plane extents, no lower distance limit, rotations interpolated,
       the lever arm applied, slices of at most 0.2 s, tracks (D3); tests on made-up points (an end wall, side walls
       only at a range limit, a door frame, a wall seen while approaching). Done when P1 is reported for both
       recordings.
-- [ ] 2.3 `stations`: shifts between epochs scored by sets of faces and by faces that should have been seen, the
+- [x] 2.3 `stations`: shifts between epochs scored by sets of faces and by faces that should have been seen, the
       runner-up margin, chains and their closures, sigmas (D4); tests on made-up faces (identical doors at even
       spacing, two competing shifts, four faces from both ends). Done when P2 is reported, with the alias, the mirror
       and the start-to-end tie of recording 6 each named.
-- [ ] 2.4 `place`: the chain along the direction with stations, tracks, the standing windows and the constant-speed
+- [x] 2.4 `place`: the chain along the direction with stations, tracks, the standing windows and the constant-speed
       prior (D5); each station left out in turn; stretch ends without a station. Done when P3 and P4 are reported and
       the cloud of recording 6 placed by it is written.
-- [ ] 2.5 The sensor's motion at the stops from the tracks (speed and range per stop), and the standing windows of
+- [x] 2.5 The sensor's motion at the stops from the tracks (speed and range per stop), and the standing windows of
       the two earlier recordings that move (D6). Done when the table and the proposed `standing_reach_m`,
       `standing_reach_sigma_m`, `standing_velocity_sigma_mps` are in `results.md`.
-- [ ] 2.6 The two earlier recordings as controls (P6, offline: stretches, faces, what would move). Done when their
+- [x] 2.6 The two earlier recordings as controls (P6, offline: stretches, faces, what would move). Done when their
       rows are in `results.md`.
+- Round 1 result (2026-11-26, `stations/results.md`): P1 to P3 hold on recording 6; P4 (recording 5) and P6 (Livox 4)
+      fail: a join by two faces' distances alone is not robust. Not frozen. A second round on the faces' identity is
+      needed before 2.7 can end in a rule.
 - [ ] 2.7 The conclusion reviewer on `results.md` (one agent, on the user's go); the numbers, the cloud's path and the
       proposed limits to the user. **Stop: on the user's go the rule is frozen in `stations/RULE.md`; if P1 to P3
       fail, the change stops here with the finding.**
