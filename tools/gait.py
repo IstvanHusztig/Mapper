@@ -1,4 +1,4 @@
-"""Gait reading of a hand-held recording from its raw IMU file (prototype of change standing-hold-and-step-speed).
+"""Gait reading of a hand-held recording from its raw IMU file (prototype of change passage-stations-and-standing-hold).
 
   python tools/gait.py detect <recording folder> [--step 0.36] [--from T0 --to T1] [--table]
   python tools/gait.py calibrate <recording folder>::<loop_closure_capture.bin> ... [--min-ratio 0.45]

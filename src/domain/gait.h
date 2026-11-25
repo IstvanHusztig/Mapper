@@ -1,6 +1,6 @@
 #pragma once
 
-// The gait reading of a hand-held recording (change standing-hold-and-step-speed, design D1): from the accelerometer
+// The gait reading of a hand-held recording (change passage-stations-and-standing-hold, design D1): from the accelerometer
 // alone, is the person walking, standing, or neither established? Two separate tests, each on its own evidence; nothing
 // is asked of the rotation rate, so a sensor turned on the arm by a person who stands reads standing. The constants are
 // the frozen rule of experiments/passages/gait/RULE.md (prototype tools/gait.py).

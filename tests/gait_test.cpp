@@ -7,7 +7,7 @@
 #include <functional>
 #include <random>
 
-// the gait reading (change standing-hold-and-step-speed, spec "Gait reading of a window") on made-up accelerometer
+// the gait reading (change passage-stations-and-standing-hold, spec "Gait reading of a window") on made-up accelerometer
 // series at 500 Hz: a sensor held level, gravity along body z, white noise, and a vertical motion
 
 namespace
