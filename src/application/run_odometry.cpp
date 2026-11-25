@@ -871,6 +871,8 @@ namespace
             log_info(logger) << "accelerometer term: active in " << carry.acc_term_windows << " of " << windows.size() << " windows";
         if (setup.always_on)
             log_info(logger) << "accelerometer always on: " << carry.rest_windows << " of " << windows.size() << " windows at rest";
+        if (params.use_standing_hold)
+            log_info(logger) << "standing hold: " << carry.standing_windows << " of " << windows.size() << " windows held";
         log_info(logger) << "silent events: map rebuilds " << carry.map_rebuilds << ", solver steps skipped " << workspace.steps_skipped
                          << ", big-jump nodes (their steps not applied) " << workspace.big_jump_nodes;
         if (params.log_iteration_convergence && !carry.convergence.empty())
@@ -1042,6 +1044,22 @@ namespace
             if (i == 0)
                 carry.first_window_at_rest = w.at_rest;
             prepare_velocity_state(window, w.previous, w.at_rest, setup, carry, w.acc_term, params);
+            // the standing hold: a window the gait reading calls standing is held where the standing began
+            const bool standing = params.use_standing_hold && w.acc_term.options.enabled && w.window_index < setup.gait.size() &&
+                                  setup.gait[w.window_index] == GaitState::standing && !window.poses.empty();
+            if (standing)
+            {
+                if (!carry.standing_active)
+                    carry.standing_anchor = window.poses.front().translation();
+                carry.standing_active = true;
+                carry.standing_windows++;
+                w.acc_term.options.standing = true;
+                w.acc_term.options.standing_velocity_sigma_mps = params.standing_velocity_sigma_mps;
+                w.acc_term.options.standing_reach_sigma_m = params.standing_reach_sigma_m;
+                w.acc_term.options.standing_anchor = carry.standing_anchor;
+            }
+            else
+                carry.standing_active = false;
             // the guess (and so the motion model) follows the accelerometer from the start velocity prior; a window at rest
             // keeps its motionless guess
             if (w.acc_term.options.enabled && !w.at_rest)
@@ -1370,6 +1388,18 @@ bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params
 
         WindowLoop loop;
         start_window_loop(loop, windows[0], params, logger);
+        if (params.use_standing_hold)
+        {
+            loop.setup.gait = window_gait_states(windows, loop.setup.gravity_norm);
+            int walking = 0, standing = 0;
+            for (GaitState g : loop.setup.gait)
+            {
+                walking += g == GaitState::walking ? 1 : 0;
+                standing += g == GaitState::standing ? 1 : 0;
+            }
+            log_info(logger) << "gait reading: " << loop.setup.gait.size() << " windows, walking " << walking << ", standing " << standing
+                             << ", unknown " << (int(loop.setup.gait.size()) - walking - standing);
+        }
         const std::size_t n = windows.size();
         const auto run = [&](std::size_t first, std::size_t last, const WindowRange &range)
         { return first > last || process_windows(loop, windows, first, last, params, state, ts_failure, debugMsg, point_store, preview, logger, progress, range); };

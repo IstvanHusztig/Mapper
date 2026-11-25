@@ -272,6 +272,13 @@ struct OdometryConfig
     // the motion edges' position measurement follows the window's start velocity and acceleration offset, so the edges
     // keep the accelerometer path's shape and assert nothing about those two states (windows whose guess was integrated)
     bool imu_edges_follow_state = false;
+    // standing hold (change standing-hold-and-step-speed; off by default, results unchanged): a window whose gait reading
+    // (src/domain/gait.h) is standing has its velocity measured as zero with standing_velocity_sigma_mps (the sensor
+    // moved on the arm) unless it is at rest, and its nodes held at the place where the standing began with
+    // standing_reach_sigma_m (the hand stays within reach); rotation is free
+    bool use_standing_hold = false;
+    double standing_velocity_sigma_mps = 0.2;
+    double standing_reach_sigma_m = 0.3;
 
     // motion_model first trajectory node prior uncertainty
     double lidar_odometry_motion_model_fix_origin_x_1_sigma_m = 0.000001;

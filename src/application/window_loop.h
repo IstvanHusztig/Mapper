@@ -4,6 +4,7 @@
 // passes from one window to the next, and the accelerometer term of one window. In a header so that a window capture
 // (window_capture.h) can hold the loop's state and a replay can continue from it.
 
+#include "gait.h"
 #include "input_ports.h"
 #include "odometry_config.h"
 #include "odometry_state.h"
@@ -33,6 +34,9 @@ struct OdometryRunSetup
     bool use_zupt = false;     // zero-velocity detection
     double gravity_norm = 1.0; // accelerometer reading of gravity [g]
     bool always_on = false;    // accelerometer term in every window after the first, with velocity states (imu_always_on)
+    // use_standing_hold: the gait state of every window of the run, by window index (empty: the hold is off, or the
+    // windows were not all given, as in a replay, which refuses the setting)
+    std::vector<GaitState> gait;
     double acc_offset_sigma0 = 0.0;
     bool use_acc_prior = false;               // velocity-continuity prior
     bool uses_previous_velocity = false;      // the acc prior, IMU translation or the accelerometer term need it
@@ -63,6 +67,9 @@ struct WindowLoopCarry
     int map_rebuilds = 0;                                   // sliding_window_trajectory_length_threshold reached
     int acc_term_windows = 0;
     int rest_windows = 0;                                        // imu_always_on: windows at rest
+    int standing_windows = 0;                                    // use_standing_hold: windows held
+    bool standing_active = false;                                // use_standing_hold: the previous window was held ...
+    Eigen::Vector3d standing_anchor = Eigen::Vector3d::Zero();   // ... at this place (where the standing began)
     bool velocity_valid = false;                                 // imu_always_on: the previous window estimated its end velocity
     Eigen::Vector3d velocity_mean = Eigen::Vector3d::Zero();     // ... the prior of the next window's start velocity
     Eigen::Matrix3d velocity_cov = Eigen::Matrix3d::Identity();

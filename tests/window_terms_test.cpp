@@ -425,6 +425,49 @@ TEST_CASE("window terms: the velocity priors' right-hand side is minus half thei
     }
 }
 
+TEST_CASE("window terms: the standing hold's right-hand side is minus half its cost's gradient, and it adds nothing when off")
+{
+    AccCase k;
+    make_acc_case(k);
+    const WindowUnknowns &u = k.unknowns;
+    std::vector<int> columns = {u.iv, u.iv + 1, u.iv + 2, u.ie, u.ie + 1, u.ie + 2};
+    for (int node = 0; node < u.n_nodes; node++)
+        for (int r = 0; r < 3; r++)
+            columns.push_back(node * 6 + r);
+    const auto term = [&](WindowEquations &e, const AccState &s) { add_standing_hold(e, k.noise, s.window); };
+    SUBCASE("off")
+    {
+        WindowEquations e(u);
+        add_standing_hold(e, k.noise, k.state.window);
+        CHECK(e.residuals == 0);
+        CHECK(e.motion_cost == 0.0);
+    }
+    SUBCASE("standing, not at rest: velocity and place")
+    {
+        k.imu.standing = true;
+        k.imu.standing_velocity_sigma_mps = 0.2;
+        k.imu.standing_reach_sigma_m = 0.3;
+        k.imu.standing_anchor = k.state.window.poses.front().translation() + Eigen::Vector3d(0.05, -0.02, 0.01);
+        rebuild_noise(k);
+        CHECK(k.noise.standing_velocity_weight == doctest::Approx(25.0));
+        CHECK(k.noise.standing_reach_weight == doctest::Approx(1.0 / 0.09));
+        WindowEquations e(u);
+        add_standing_hold(e, k.noise, k.state.window);
+        CHECK(e.residuals == 6 + 3 * u.n_nodes);
+        check_acc_gradient(u, k.state, term, columns, 1e-6, 1e-5);
+    }
+    SUBCASE("standing at rest: the place only (the rest's zero velocity is add_zero_velocity's)")
+    {
+        k.imu.standing = true;
+        k.imu.at_rest = true;
+        rebuild_noise(k);
+        CHECK(k.noise.standing_velocity_weight == 0.0);
+        WindowEquations e(u);
+        add_standing_hold(e, k.noise, k.state.window);
+        CHECK(e.residuals == 3 * u.n_nodes);
+    }
+}
+
 TEST_CASE("window terms: the acceleration-offset prior's right-hand side is minus half its cost's gradient")
 {
     AccCase k;

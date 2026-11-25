@@ -222,6 +222,39 @@ void add_zero_velocity(WindowEquations &equations, const WindowNoiseModel &noise
     equations.residuals += 6;
 }
 
+void add_standing_hold(WindowEquations &equations, const WindowNoiseModel &noise, const Window &window)
+{
+    if (!noise.unknowns.acc_term || !noise.standing)
+        return;
+    const int iv = noise.unknowns.iv, ie = noise.unknowns.ie;
+    const double wv = noise.standing_velocity_weight;
+    if (wv > 0.0)
+    {
+        for (int r = 0; r < 3; r++)
+        {
+            equations.matrix.add(iv + r, iv + r, wv);
+            equations.rhs(iv + r, 0) -= wv * window.velocity.start(r);
+            equations.matrix.add(ie + r, ie + r, wv);
+            equations.rhs(ie + r, 0) -= wv * window.velocity.end(r);
+        }
+        equations.motion_cost += wv * (window.velocity.start.squaredNorm() + window.velocity.end.squaredNorm());
+        equations.residuals += 6;
+    }
+    const double wp = noise.standing_reach_weight;
+    for (size_t i = 0; i < window.poses.size(); i++)
+    {
+        const Eigen::Vector3d d = noise.standing_anchor - window.poses[i].translation();
+        const int ix = int(i) * 6;
+        for (int r = 0; r < 3; r++)
+        {
+            equations.matrix.add(ix + r, ix + r, wp);
+            equations.rhs(ix + r, 0) += wp * d(r);
+        }
+        equations.motion_cost += wp * d.squaredNorm();
+        equations.residuals += 3;
+    }
+}
+
 void add_weak_end_velocity_tie(WindowEquations &equations, const WindowNoiseModel &noise, const Window &window, bool end_tied)
 {
     if (!noise.unknowns.acc_term || end_tied)
@@ -241,6 +274,7 @@ void add_velocity_priors(WindowEquations &equations, const WindowNoiseModel &noi
 {
     add_start_velocity_prior(equations, noise, window);
     add_zero_velocity(equations, noise, window);
+    add_standing_hold(equations, noise, window);
     add_weak_end_velocity_tie(equations, noise, window, end_tied);
 }
 
