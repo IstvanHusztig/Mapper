@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 258 python tests
-# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 704 python assertions
-# python lines by kind: assert 721, call 111, default 26, guarded 26, loop 22, number 436, value 16
+# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 274 python tests
+# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 733 python assertions
+# python lines by kind: assert 750, call 111, default 30, guarded 26, loop 22, number 479, value 18
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -6517,6 +6517,134 @@
   assert: self.assertIsNone(lg.read_capture(p).fine_time)
   number: p.write_bytes(capture_bytes(3, readings, blocks=[[np.eye(3), np.eye(3)]]))
   assert: self.assertIsNone(lg.read_capture(p).fine_time)
+
+[file] tests/test_passage_stations.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  value: D = np.array([1.0, 0.0, 0.0])
+  default: readings() :: defaults of readings(ratio, axes=None, rest=None, dur=0.36)
+  number: readings() :: axes = np.tile(D, (n, 1)) if axes is None else np.asarray(axes, float)
+  number: readings() :: return (dict(W=n, present=np.ones(n, bool), rest=np.zeros(n, bool) if rest is None else np.asarray(rest, bool), ratio=np.asarray(ratio, float), weak=axes, dur=np.full(n, dur)), np.arange(n) * dur, (np.arange(n) + 1) * dur)
+  default: view() :: defaults of view(faces, seen=0.0, blocking=())
+  number: view() :: return [dict(p=float(p), seen=[seen], n=3, blocking=p in blocking) for p in faces]
+  default: group() :: defaults of group(t, faces, seen=0.0, blocking=())
+  number: group() :: return dict(t=(t, t + 1.0), faces=view(faces, seen, blocking), epochs=[dict(t=t)], offsets=[0.0])
+  default: Faces.tube() :: defaults of tube(self, rng, n=6000, half_w=0.5, length=30.0)
+  number: Faces.tube() :: x = rng.uniform(0.3, length, n)
+  number: Faces.tube() :: y = np.where(rng.random(n) < 0.5, -half_w, half_w)
+  number: Faces.tube() :: z = rng.uniform(-1.2, 1.1, n)
+
+[case] tests/test_passage_stations.py :: Stretches.test_a_straight_blind_run
+  markers: -
+  number: rd, a, b = readings([0.5] * 5 + [0.01] * 30 + [0.5] * 5)
+  assert: self.assertEqual([(x['first'], x['last']) for x in s], [(5, 34)])
+  assert: self.assertAlmostEqual(abs(s[0]['direction'] @ D), 1.0)
+
+[case] tests/test_passage_stations.py :: Stretches.test_a_look_along_the_passage_stays_inside
+  markers: -
+  number: rd, a, b = readings([0.01] * 20 + [0.5] * 5 + [0.01] * 20)
+  assert: self.assertEqual([(x['first'], x['last']) for x in ps.blind_stretches(rd, a, b, RULE)], [(0, 44)])
+
+[case] tests/test_passage_stations.py :: Stretches.test_a_bend_ends_a_stretch
+  markers: -
+  number: turned = np.array([np.cos(np.radians(60)), np.sin(np.radians(60)), 0.0])
+  number: rd, a, b = readings([0.01] * 40, axes=[D] * 20 + [turned] * 20)
+  assert: self.assertEqual([(x['first'], x['last']) for x in ps.blind_stretches(rd, a, b, RULE)], [(0, 19), (20, 39)])
+
+[case] tests/test_passage_stations.py :: Stretches.test_short_or_mostly_seeing_runs_are_not_stretches
+  markers: -
+  number: rd, a, b = readings([0.01] * 8)
+  assert: self.assertEqual(ps.blind_stretches(rd, a, b, RULE), [])
+  number: rd, a, b = readings(([0.01] * 3 + [0.5] * 12) * 5)
+  assert: self.assertEqual(ps.blind_stretches(rd, a, b, RULE), [])
+
+[case] tests/test_passage_stations.py :: Stretches.test_rest_is_never_weak
+  markers: -
+  number: rd, a, b = readings([0.01] * 30, rest=[True] * 30)
+  assert: self.assertEqual(ps.blind_stretches(rd, a, b, RULE), [])
+
+[case] tests/test_passage_stations.py :: Faces.test_an_end_wall_far_away
+  markers: -
+  number: rng = np.random.default_rng(1)
+  number: wall = np.column_stack([np.full(60, 25.0) + rng.normal(0, 0.01, 60), rng.uniform(-0.5, 0.5, 60), rng.uniform(-1.2, 1.1, 60)])
+  number: f = ps.far_faces(np.vstack([self.tube(rng, length=24.0), wall]), D, RULE)
+  assert: self.assertEqual(len(f), 1)
+  assert: self.assertAlmostEqual(f[0]['d'], 25.0, delta=0.05)
+
+[case] tests/test_passage_stations.py :: Faces.test_side_walls_cut_at_a_range_limit_are_not_a_face
+  markers: -
+  number: rng = np.random.default_rng(2)
+  number: x = self.tube(rng, n=20000, length=60.0)
+  number: x = x[np.linalg.norm(x, axis=1) <= 40.0]
+  assert: self.assertEqual(ps.far_faces(x, D, RULE), [])
+
+[case] tests/test_passage_stations.py :: Faces.test_a_wall_close_by_is_found_by_its_normal
+  markers: -
+  number: rng = np.random.default_rng(3)
+  number: wall = np.column_stack([np.full(4000, 2.5) + rng.normal(0, 0.003, 4000), rng.uniform(-0.5, 0.5, 4000), rng.uniform(-1.2, 1.1, 4000)])
+  number: side = self.tube(rng, n=4000, length=2.5)
+  assert: self.assertEqual(len(f), 1)
+  assert: self.assertAlmostEqual(f[0]['d'], 2.5, delta=0.05)
+  assert: self.assertEqual(ps.near_faces(side, D, RULE), [])
+
+[case] tests/test_passage_stations.py :: Joins.test_four_faces_seen_from_both_ends
+  markers: -
+  number: a = group(0.0, [10.0, 13.0, 17.5, 30.0])
+  number: b = group(40.0, [4.0, 7.0, 11.5, 24.0])
+  assert: self.assertEqual(len(joins), 1)
+  assert: self.assertAlmostEqual(joins[0]['shift'], 6.0, places=6)
+  assert: self.assertEqual(comp[0], comp[1])
+
+[case] tests/test_passage_stations.py :: Joins.test_identical_doors_at_even_spacing_are_not_joined
+  markers: -
+  number: a = group(0.0, [3.0, 6.0, 9.0, 12.0])
+  number: b = group(40.0, [2.0, 5.0, 8.0, 11.0])
+  assert: self.assertEqual(joins, [])
+  assert: self.assertEqual(len(refused), 1)
+
+[case] tests/test_passage_stations.py :: Joins.test_two_competing_shifts_are_not_joined
+  markers: -
+  number: a = group(0.0, [5.0, 9.0, 20.0, 24.0])
+  number: b = group(60.0, [2.0, 6.0, 12.0, 16.0])
+  assert: self.assertEqual(ps.build_map([a, b], RULE)[2], [])
+
+[case] tests/test_passage_stations.py :: Joins.test_a_shift_that_hides_a_seen_wall_is_impossible
+  markers: -
+  number: a = group(0.0, [12.0, 15.0, 30.0], blocking=(30.0,))
+  number: b = group(60.0, [-8.0, 0.0, 10.0], seen=0.0, blocking=(10.0,))
+  assert: self.assertAlmostEqual(best['shift'], 20.0, places=6)
+  number: n, bad, _, _ = ps.score_shift(a['faces'], b['faces'], 15.0, RULE)
+  assert: self.assertGreater(bad, 0)
+
+[case] tests/test_passage_stations.py :: Joins.test_a_join_beyond_a_walkers_reach_is_refused
+  markers: -
+  number: a = group(0.0, [10.0, 13.0, 17.5, 30.0])
+  number: b = group(2.0, [4.0 - 34.0, 7.0 - 34.0, 11.5 - 34.0, 24.0 - 34.0])
+  assert: self.assertEqual(ps.build_map([a, b], RULE)[2], [])
+
+[case] tests/test_passage_stations.py :: Joins.test_one_near_face_links_two_epochs_only_at_its_own_speed
+  markers: -
+  number: a, b = (dict(t=10.0, faces=[f(2.0, 1.0)]), dict(t=10.5, faces=[f(1.5, 1.0)]))
+  assert: self.assertTrue(ps.continuous(a, b, ps.tie(a, b, RULE, min_faces=1), RULE))
+  number: b2 = dict(t=10.5, faces=[f(3.2, 1.0)])
+  assert: self.assertFalse(ps.continuous(a, b2, ps.tie(a, b2, RULE, min_faces=1), RULE))
+
+[case] tests/test_passage_stations.py :: Placement.test_a_walk_between_two_stations_is_one_walk
+  markers: -
+  number: grid = np.arange(0.0, 30.0, 0.1)
+  number: kind = np.array(['held'] * 20 + ['walk'] * 260 + ['held'] * 19)
+  number: x, sig, res = ps.place(grid, kind, np.zeros(len(grid) - 1), [(1.0, 29.0, 20.0, 0.05)], 0.0, RULE)
+  assert: self.assertAlmostEqual(x[290] - x[10], 20.0, delta=0.05)
+  assert: self.assertTrue(np.all(np.diff(x) > -0.001))
+  assert: self.assertGreater(sig[150], 10 * sig[290])
+
+[case] tests/test_passage_stations.py :: Placement.test_standing_is_held_and_no_station_means_a_large_sigma
+  markers: -
+  number: grid = np.arange(0.0, 20.0, 0.1)
+  number: kind = np.array(['held'] * 20 + ['standing'] * 50 + ['walk'] * 129)
+  number: x, sig, _ = ps.place(grid, kind, np.zeros(len(grid) - 1), [], 0.0, RULE)
+  assert: self.assertLess(abs(x[70] - x[20]), 1e-06)
+  assert: self.assertGreater(sig[-1], 1.0)
 
 [file] tests/test_verification_tools.py
   value: ROOT = Path(__file__).resolve().parents[1]
