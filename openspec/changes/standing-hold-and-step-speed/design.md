@@ -200,7 +200,8 @@ loop closure change.
 
 ## Open Questions
 
-- How close to the far wall the user turned in scans 5 and 6, and where the start was against the corridor's mouth:
-  it fixes E4's length to better than the scans' numbers alone.
+- Answered (the user, 2026-11-25): the turn in scans 5 and 6 was about 2 m before the far wall. With the far wall
+  40.9 m from the start by the scans, the turning point is about 39 m from the start; E4's length is that, with the
+  2 m as the user's estimate.
 - Whether the step rate survives a sweeping carry ("painting the walls"): a recording of that would show it; not
   needed for this change.
