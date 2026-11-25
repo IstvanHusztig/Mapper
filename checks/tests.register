@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 299 cases (7 should_fail, 28 skip), 1955 assertions, 250 python tests
-# assertions by macro: CHECK 1499, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 328, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 166 calls of helpers, 1395 values, 623 loop lines, 1695 number lines; 47 built files; 689 python assertions
-# python lines by kind: assert 706, call 111, default 24, guarded 26, loop 22, number 415, value 14
+# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 258 python tests
+# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 704 python assertions
+# python lines by kind: assert 721, call 111, default 26, guarded 26, loop 22, number 436, value 16
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -21,6 +21,7 @@
   built: holdout_test.cpp
   built: window_capture_test.cpp
   built: window_terms_test.cpp
+  built: gait_test.cpp
   built: lm_solver_test.cpp
   built: window_verdict_test.cpp
   built: window_noise_model_test.cpp
@@ -236,6 +237,70 @@
   assert: CHECK(actual.z()==q.element.z)
   number: filter.reset(convention,.05f)
   assert: CHECK(angle(filter.orientation(),Eigen::Quaternionf::Identity())<1e-6)
+
+[file] tests/gait_test.cpp
+  value: constexpr double kFs = 500.0
+  value: const double kPi = 3.14159265358979323846
+  default: make_series() :: defaults of (double duration_s, const std::function<double(double)> &vertical, unsigned seed = 1, double noise_g = 0.008)
+  value: make_series() :: std::normal_distribution<double> noise(0.0, noise_g)
+  loop: make_series() :: for (int k = 0; double(k) / kFs < duration_s; k++)
+  number: make_series() :: s.acc.emplace_back(noise(rng), noise(rng), 1.0 + vertical(t) + noise(rng))
+  value: readings() :: const GaitSeries g = gait_series(s.t, s.acc, 1.0)
+  number: readings() :: for (double at = from_s; at <= to_s; at += 0.36)
+  loop: windows_of() :: for (size_t first = 0; first + 180 <= s.t.size(); first += 180)
+  loop: windows_of() :: for (size_t k = first; k < first + 180; k++)
+
+[case] tests/gait_test.cpp :: gait: a walk at 2 Hz reads walking with its step rate
+  markers: -
+  value: const Series s = make_series(20.0, [](double t) {...})
+  loop: for (const GaitReading &r : readings(s, 2.0, 18.0))
+  assert: CHECK(r.state == GaitState::walking)
+  assert: CHECK(std::abs(r.step_rate_hz - 2.0) < 0.1)
+
+[case] tests/gait_test.cpp :: gait: standing while the sensor turns reads standing (nothing is asked of the rotation)
+  markers: -
+  value: const Series s = make_series(20.0, [](double t) {...})
+  loop: for (const GaitReading &r : readings(s, 2.0, 18.0))
+  assert: CHECK(r.state == GaitState::standing)
+
+[case] tests/gait_test.cpp :: gait: travel without steps is not standing
+  markers: -
+  value: std::mt19937 rng(7)
+  value: std::normal_distribution<double> knot(0.0, 0.08)
+  value: std::vector<double> knots(200)
+  value: const double x = t / 20.0 * 199.0
+  value: const int i = std::min(198, int(x))
+  number: [vertical] return knots[size_t(i)] + (x - i) * (knots[size_t(i) + 1] - knots[size_t(i)])
+  value: const Series s = make_series(20.0, vertical, 3)
+  value: int walking = 0, total = 0
+  loop: for (const GaitReading &r : readings(s, 2.0, 18.0))
+  assert: CHECK(r.state != GaitState::standing)
+  number: walking += r.state == GaitState::walking ? 1 : 0
+  assert: CHECK(walking < total / 4)
+
+[case] tests/gait_test.cpp :: gait: a motion below the step band does not pass as walking through the band's edge
+  markers: -
+  value: const Series s = make_series(20.0, [](double t) {...})
+  loop: for (const GaitReading &r : readings(s, 2.0, 18.0))
+  assert: CHECK(r.state != GaitState::walking)
+
+[case] tests/gait_test.cpp :: gait: per window, a window next to a change of state is unknown, and the reading needs the accelerometer
+  markers: -
+  value: const Series s = make_series(30.0, [](double t) {...})
+  value: const std::vector<GaitState> states = window_gait_states(windows, 1.0)
+  assert: REQUIRE(states.size() == windows.size())
+  loop: for (size_t i = 0; i < windows.size(); i++)
+  value: const double middle = 0.5 * (windows[i].timestamps.front().first + windows[i].timestamps.back().first)
+  number: if (middle > 3.0 && middle < 12.0)
+  assert: CHECK(states[i] == GaitState::walking)
+  number: if (middle > 18.0 && middle < 27.0)
+  assert: CHECK(states[i] == GaitState::standing)
+  number: if (middle > 17.0)
+  assert: CHECK(states[i] != GaitState::walking)
+  assert: CHECK(window_gait_states(windows, 1.0) == states)
+  number: windows[3].imu_acc.clear()
+  loop: for (GaitState g : window_gait_states(windows, 1.0))
+  assert: CHECK(g == GaitState::unknown)
 
 [file] tests/gui_view_model_test.cpp
   value: RecordingNotifier :: int saved = 0
@@ -5856,6 +5921,72 @@
   markers: -
   assert: self.assertEqual(cr.render_register(cr.parse_register(text)), text)
 
+[file] tests/test_gait.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  value: FS = 500.0
+  default: imu() :: defaults of imu(duration_s, vertical, gyro_deg_s=1.0, seed=1, noise_g=0.008)
+  number: imu() :: t = np.arange(0.0, duration_s, 1.0 / FS)
+  number: imu() :: acc = rng.normal(0.0, noise_g, (len(t), 3))
+  number: imu() :: acc[:, 2] += 1.0 + vertical(t)
+  number: imu() :: gyro = np.zeros((len(t), 3))
+  number: imu() :: gyro[:, 2] = np.radians(gyro_deg_s)
+  number: imu() :: return dict(t=t, unix_ns=1.7e+18 + t * 1000000000.0, gyro=gyro, acc=acc)
+  default: states() :: defaults of states(rows, t0=None, t1=None)
+
+[case] tests/test_gait.py :: Detection.test_walk_at_two_hertz
+  markers: -
+  number: rows = gait.detect(imu(20, lambda t: 0.08 * np.sin(2 * np.pi * 2.0 * t)))
+  assert: self.assertTrue(all((s == 'walking' for s in states(rows))))
+  assert: self.assertLess(max(abs(np.array(rates) - 2.0)), 0.1)
+
+[case] tests/test_gait.py :: Detection.test_standing_while_turning
+  markers: -
+  number: rows = gait.detect(imu(20, lambda t: 0.01 * np.sin(2 * np.pi * 0.3 * t), gyro_deg_s=30.0))
+  assert: self.assertTrue(all((s == 'standing' for s in states(rows))))
+
+[case] tests/test_gait.py :: Detection.test_travel_without_steps_is_not_standing
+  markers: -
+  number: rng = np.random.default_rng(7)
+  number: knots = rng.normal(0.0, 0.08, 200)
+  number: rows = gait.detect(imu(20, lambda t: np.interp(t, np.linspace(0, 20, 200), knots), seed=3))
+  assert: self.assertNotIn('standing', s)
+  assert: self.assertLess(s.count('walking'), len(s) // 4)
+
+[case] tests/test_gait.py :: Detection.test_a_stride_peak_alone_is_not_walking
+  markers: -
+  number: rows = gait.detect(imu(20, lambda t: 0.08 * np.sin(2 * np.pi * 1.0 * t)))
+  assert: self.assertNotIn('walking', states(rows))
+
+[case] tests/test_gait.py :: Detection.test_a_change_of_state
+  markers: -
+  number: walk_then_stand = lambda t: np.where(t < 15, 0.08 * np.sin(2 * np.pi * 1.6 * t), 0.0)
+  number: rows = gait.detect(imu(30, walk_then_stand))
+  assert: self.assertTrue(all((s == 'walking' for s in states(rows, 3, 12))))
+  assert: self.assertTrue(all((s == 'standing' for s in states(rows, 18, 27))))
+  assert: self.assertTrue(all((s != 'walking' for s in states(rows, 17, 30))))
+
+[case] tests/test_gait.py :: Detection.test_rest
+  markers: -
+  number: rows = gait.detect(imu(10, lambda t: 0.0 * t))
+  assert: self.assertTrue(all((s == 'standing' for s in states(rows))))
+
+[case] tests/test_gait.py :: StepModel.test_fit_recovers_constants
+  markers: -
+  number: rng = np.random.default_rng(2)
+  number: rate = rng.uniform(1.3, 2.2, 400)
+  number: speed = rate * (0.65 + 0.2 * (rate - gait.RATE_REF)) * (1 + rng.normal(0, 0.05, 400))
+  number: L0, slope, rel = gait.fit_step_model([(r, s, 0.0) for r, s in zip(rate, speed)])
+  assert: self.assertAlmostEqual(L0, 0.65, delta=0.01)
+  assert: self.assertAlmostEqual(slope, 0.2, delta=0.05)
+  assert: self.assertAlmostEqual(float(np.sqrt(np.mean(rel ** 2))), 0.05, delta=0.01)
+
+[case] tests/test_gait.py :: StepModel.test_stretches_merge_equal_states
+  markers: -
+  number: rows = [dict(t=i * 0.36, state=s, rate=1.5) for i, s in enumerate(['walking', 'walking', 'standing', 'walking'])]
+  assert: self.assertEqual([s['state'] for s in st], ['walking', 'standing', 'walking'])
+  assert: self.assertAlmostEqual(st[0]['end'], 0.36)
+
 [file] tests/test_loop_fine_time.py
   value: ROOT = Path(__file__).resolve().parents[1]
   number: sys.path.insert(0, str(ROOT / 'tools'))
@@ -8731,6 +8862,24 @@
   markers: -
   call: [start prior and rest, end velocity tied by its term] check_acc_gradient(u, k.state, term, {u.iv, u.iv + 1, u.iv + 2, u.ie, u.ie + 1, u.ie + 2}, 1e-6, 1e-5)
   call: [weak end tie: it treats the start velocity as fixed, so only the end velocity is checked] check_acc_gradient(u, k.state, term, {u.ie, u.ie + 1, u.ie + 2}, 1e-6, 1e-5)
+
+[case] tests/window_terms_test.cpp :: window terms: the standing hold's right-hand side is minus half its cost's gradient, and it adds nothing when off
+  markers: -
+  value: std::vector<int> columns = {u.iv, u.iv + 1, u.iv + 2, u.ie, u.ie + 1, u.ie + 2}
+  loop: for (int node = 0; node < u.n_nodes; node++)
+  loop: for (int r = 0; r < 3; r++)
+  number: columns.push_back(node * 6 + r)
+  assert: [off] CHECK(e.residuals == 0)
+  assert: [off] CHECK(e.motion_cost == 0.0)
+  number: k.imu.standing_velocity_sigma_mps = 0.2
+  number: k.imu.standing_reach_sigma_m = 0.3
+  number: k.imu.standing_anchor = k.state.window.poses.front().translation() + Eigen::Vector3d(0.05, -0.02, 0.01)
+  assert: [standing, not at rest: velocity and place] CHECK(k.noise.standing_velocity_weight == doctest::Approx(25.0))
+  assert: [standing, not at rest: velocity and place] CHECK(k.noise.standing_reach_weight == doctest::Approx(1.0 / 0.09))
+  assert: [standing, not at rest: velocity and place] CHECK(e.residuals == 6 + 3 * u.n_nodes)
+  call: [standing, not at rest: velocity and place] check_acc_gradient(u, k.state, term, columns, 1e-6, 1e-5)
+  assert: [standing at rest: the place only (the rest's zero velocity is add_zero_velocity's)] CHECK(k.noise.standing_velocity_weight == 0.0)
+  assert: [standing at rest: the place only (the rest's zero velocity is add_zero_velocity's)] CHECK(e.residuals == 3 * u.n_nodes)
 
 [case] tests/window_terms_test.cpp :: window terms: the acceleration-offset prior's right-hand side is minus half its cost's gradient
   markers: -
