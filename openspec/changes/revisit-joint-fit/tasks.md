@@ -91,6 +91,10 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       another visit (12 s) or a turn-around (opposite travel, 4 s); the possible slides lie within max(3, 25 % of the
       least, 5 % of the curve's rise) of the least, and a bound needs the curve to rise 30 above its least. The test
       scenes gained occlusion at the step's edge (without it a ray from on top went through its own floor).
+- 2.9 stopped (2026-11-26, the user: "if this not works stop here, and create a prompt for codex"): D11 before a fit
+      gave nonsense (heights still 1 m off), in a second round it gives sensible small ties elsewhere but does not bound
+      the raised part (contradictions high at every slide during the far turn); earlier views are now the other
+      direction only (a stop's look back gave a false 2.1 m). Codex prompt `codex_revisit_fit_prompt.md`.
 - [ ] 2.9 Recording 6, the whole corridor again: R9 and R10 with their numbers, the side views of the three stairs and
       the cloud of the whole recording (R12). **Stop: the user's look.**
 - [ ] 2.5 `tools/README.md` entry; the section in `checks/instruments.toml` (known answers: the made-up scenes;
