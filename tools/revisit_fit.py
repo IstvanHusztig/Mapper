@@ -87,6 +87,10 @@ class Rule:
     tie_run_spread_m: float = 0.3     # windows in a row agree within this
     tie_sigma_m: float = 0.15
     # what one view saw through, another may not fill (design D11)
+    tie_turnaround: bool = False      # the shape tie (D10) compares with views 12 s back in any direction (True: the other
+                                      # direction 4 s back, as free space does; it gave a wrong tie at recording 6's far turn)
+    tie_axis_from_points: bool = False  # the shape tie slides along the travel (True: the main direction of what the window
+                                        # sees; with it recording 6's middle-stair tie of +2.6 m was lost)
     tie_gap_s: float = 4.0            # earlier views: another visit (visit_gap_s back) or a turn-around (opposite travel), this far back
     through_min_rays: int = 3         # a voxel is seen through if this many rays cross it ...
     through_margin_m: float = 0.3     # ... on their way to an end this much further on
@@ -102,7 +106,8 @@ class Rule:
                                       # information (less what the normals' noise alone would give) is at least this share of the best's
     stay_sigma_m: float = 0.3         # the start is believed within this (per knot) in the motions the pairs do not hold ...
     stay_sigma_deg: float = 2.0       # ... and within this for its rotation
-    still_rate_deg_s: float = 5.0     # gravity only where the sensor itself turns slower than this ...
+    still_rate_deg_s: float = 15.0    # gravity only where the sensor itself turns slower than this (swinging round at this
+                                      # rate on a 0.3 m arm adds about 0.1 deg to the measured tilt; at 30 deg/s 0.5 deg) ...
     still_acc_share: float = 0.05     # ... and its specific force stays within this share of its median size
     free_space_round: bool = True     # the free-space round after the first fit (design D11)
 
@@ -580,10 +585,12 @@ def window_axis(P, track, t0, rule=Rule()):
     return ax * (1.0 if ax @ travel >= 0 else -1.0)
 
 
-def earlier_views(P, track, t0, axis, rule=Rule()):
+def earlier_views(P, track, t0, axis, rule=Rule(), turnaround=True):
     """Per patch: seen by another visit of the window's place: at least tie_gap_s before the window, while travelling
     the other way along the window's axis (an out-and-back; a loop that comes back the same way is not covered)."""
     tm = P["tm"]
+    if not turnaround:
+        return tm <= t0 - rule.visit_gap_s
     travel, _ = travel_of(track, tm)
     # travelling the other way: at a stop the sensor turns and looks back at ground passed long before on the same pass,
     # which time alone would count as another visit (a tie of 2 m at recording 6's stop 2 came from that)
@@ -684,8 +691,11 @@ def slide_scores(P, track, t0, rule=Rule()):
     c, n, tm, blk = P["c"][ok], P["n"][ok], P["tm"][ok], P["block"][ok]
     vertical = np.abs(n[:, 2]) >= np.cos(np.radians(rule.class_deg))
     w = vertical & (tm >= t0) & (tm < t0 + rule.tie_window_s)
-    travel = window_axis(P, track, t0, rule)
-    early = vertical & earlier_views(P, track, t0, travel, rule)[ok]
+    if rule.tie_axis_from_points:
+        travel = window_axis(P, track, t0, rule)
+    else:
+        travel = travel_of(track, [t0 + 0.5 * rule.tie_window_s])[0][0]
+    early = vertical & earlier_views(P, track, t0, travel, rule, rule.tie_turnaround)[ok]
     if early.sum() < rule.tie_min_patches or w.sum() < rule.tie_min_patches:
         return None
     ce, ne = c[early], n[early]
@@ -1023,9 +1033,10 @@ def inertial_rows(rows, track, knots, theta, bias, inertial, rule):
     tilt = []
     if rule.still_tilt_deg > 0:  # 0 switches the gravity term off: the start's tilt is kept at the gauge
         for run in still_stretches(track, inertial, bias, knots, rule):
-            qs = int(np.argmin(np.abs(knots.time - 0.5 * (track.t[run[0]] + track.t[run[-1]]))))
-            if not (knots.time[0] <= track.t[run[0]] and track.t[run[-1]] <= knots.time[-1]):
+            run = run[(track.t[run] >= knots.time[0]) & (track.t[run] <= knots.time[-1])]   # trimmed to the fitted times
+            if len(run) < 2 or track.t[run[-1]] - track.t[run[0]] < rule.still_min_s:
                 continue
+            qs = int(np.argmin(np.abs(knots.time - 0.5 * (track.t[run[0]] + track.t[run[-1]]))))
             f = np.einsum("nij,nj->ni", rot_exp(theta[qs:qs + 1])[0] @ track.pose[run, :3, :3], inertial.acc[run])
             g = f.mean(axis=0)
             g = g / np.linalg.norm(g)
