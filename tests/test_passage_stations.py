@@ -86,6 +86,59 @@ class Faces(unittest.TestCase):
         self.assertEqual(ps.near_faces(side, D, RULE), [])
 
 
+def wall(p, seen=0.0, stop=0, beyond=0, cover=0.0, closes=False):
+    """A view's face with what the rays down the middle said about it (round 2)."""
+    return dict(p=float(p), seen=[seen], n=3, blocking=False, stop=stop, beyond=beyond, cover=cover, closes=closes,
+                side=int(np.sign(seen - p)))
+
+
+def wgroup(t, faces):
+    return dict(t=(t, t + 1.0), faces=faces, epochs=[dict(t=t)], offsets=[0.0])
+
+
+class Identity(unittest.TestCase):
+    """Round 2: a face is more than its distance (the Livox 4 control and recording 5 of stations/results.md)."""
+
+    def test_a_face_that_stops_the_middle_is_not_one_seen_through(self):
+        # two faces agree by distance at +6 m, but B's face at 4 stops every ray down the middle and A's face at 10
+        # is seen through: they are not one face, and one agreeing face is not a join
+        a = wgroup(0.0, [wall(10.0, stop=100, beyond=400), wall(13.0), wall(25.0, stop=50, beyond=0)])
+        b = wgroup(30.0, [wall(4.0, stop=900, beyond=0, cover=0.3), wall(7.0)])
+        self.assertFalse(ps.same_face_possible(a["faces"][0], b["faces"][0], RULE))
+        self.assertEqual(ps.build_map([a, b], RULE)[2], [])
+
+    def test_one_closing_wall_joins_two_views(self):
+        # the entry sees the start wall behind and the far wall 40.76 m ahead; the far turn sees one wall that closes
+        # the passage 1.79 m ahead: the passage has one end that way
+        a = wgroup(0.0, [wall(-3.9, stop=2700, cover=0.7, closes=True), wall(14.8, stop=11, beyond=51),
+                         wall(40.76, stop=71, closes=True)])
+        b = wgroup(40.0, [wall(1.79, stop=6900, beyond=125, cover=0.74, closes=True)])
+        comp, origin, joins, refused, _ = ps.build_map([a, b], RULE)
+        self.assertEqual(len(joins), 1)
+        self.assertTrue(joins[0]["single"])
+        self.assertAlmostEqual(joins[0]["shift"], 38.97, places=6)
+
+    def test_two_closing_walls_the_same_way_refuse_a_single_wall_join(self):
+        a = wgroup(0.0, [wall(20.0, stop=500, cover=0.7, closes=True), wall(40.76, stop=71, closes=True)])
+        b = wgroup(40.0, [wall(1.79, stop=6900, cover=0.74, closes=True)])
+        self.assertEqual(ps.build_map([a, b], RULE)[2], [])
+
+    def test_a_closing_wall_seen_from_the_other_side_is_another_wall(self):
+        self.assertFalse(ps.same_face_possible(wall(-4.0, closes=True), wall(3.0, seen=0.0, closes=True), RULE))
+        self.assertTrue(ps.same_face_possible(wall(-4.0, closes=True), wall(-3.0, seen=1.0, closes=True), RULE))
+
+    def test_a_far_face_with_no_rays_down_the_middle_is_no_end(self):
+        # the furthest face of a view, nothing seen beyond it, but no ray down the middle ended at it either: the line
+        # of sight was never open (a blind view), so it is not an end of the passage
+        def epoch(stop):
+            return dict(t=0.25, faces=[dict(d=-7.75, speed=float("nan"), n=40, obs=1, far=True, across=2.0, vertical=2.0,
+                                            stop=stop, beyond=0, cover=0.0)])
+        blind = ps.groups_of([epoch(0)], (3.0, 2.6), RULE)[0]["faces"][0]
+        seen = ps.groups_of([epoch(40)], (3.0, 2.6), RULE)[0]["faces"][0]
+        self.assertFalse(blind["end"])
+        self.assertTrue(seen["end"])
+
+
 class Joins(unittest.TestCase):
     def test_four_faces_seen_from_both_ends(self):
         a = group(0.0, [10.0, 13.0, 17.5, 30.0])

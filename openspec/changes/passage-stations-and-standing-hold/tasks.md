@@ -41,6 +41,10 @@ agent starts without the user's go; each stage names what it costs. Numbers befo
 - Round 1 result (2026-11-26, `stations/results.md`): P1 to P3 hold on recording 6; P4 (recording 5) and P6 (Livox 4)
       fail: a join by two faces' distances alone is not robust. Not frozen. A second round on the faces' identity is
       needed before 2.7 can end in a rule.
+- Round 2 result (2026-11-26, `stations/results.md` "Round 2"): faces carry what the rays down the middle of the
+      passage say (stop, seen through, cover); a stopping face cannot match one seen through; a view of one closing
+      wall joins when the map has one closing wall that way. Recording 6 kept, recording 5 joined (38.90 / -0.19 m),
+      the Livox 4 join refused, Livox 3 untouched; 21 tests. Not frozen: 2.7 next.
 - [ ] 2.7 The conclusion reviewer on `results.md` (one agent, on the user's go); the numbers, the cloud's path and the
       proposed limits to the user. **Stop: on the user's go the rule is frozen in `stations/RULE.md`; if P1 to P3
       fail, the change stops here with the finding.**

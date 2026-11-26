@@ -58,6 +58,14 @@ class Rule:
     apart_m: float = 0.3              # a competing shift differs by more than this
     blocking: float = 0.6             # a face this share of the passage's width and height hides what is behind it
     walker_mps: float = 2.5
+    # round 2: what the rays down the middle of the passage say about a face
+    middle_share: float = 0.3         # the middle: this share of the passage's width and height either side of the sensor
+    middle_slope: float = 0.05        # ... widened by this per metre of distance (the direction's and the heading's error)
+    closed_cover: float = 0.6         # a closed wall covers this share of the middle with its own returns
+    min_stop: int = 20                # rays that end at a face, to call it closing or seen through
+    stop_share: float = 0.9           # of the middle rays that reach a face, this share ends at it: it stops them
+    through_share: float = 0.5        # this share goes on beyond it: it is seen through
+    end_beyond_max: int = 2           # a far end: the furthest face of its side with at most this many middle rays beyond
     group_sigma_m: float = 0.03       # a tie inside a group
     tie_sigma_m: float = 0.05         # a tie between groups, at least
     # D5 placement
@@ -146,10 +154,49 @@ def _peaks(s, lat, up, min_count, rule, contrast_from=None):
     return out
 
 
-def near_faces(x, d, rule=Rule()):
+def _thin(q, most=300):
+    return q if len(q) <= most else q[:: int(np.ceil(len(q) / most))]
+
+
+def outline(hit, x, d, side, c, rule):
+    """What a face at distance c on `side` looks like from the sensor, in the plane across d (lateral, height; sensor at
+    0, 0): `hit`, the places of its own returns, and `through`, where the rays that end more than apart_m beyond it
+    crossed its plane. -> (hit (n, 2), through (m, 2))"""
+    lat = np.array([-d[1], d[0], 0.0])
+    a = side * (x @ d)
+    far = a > c + rule.apart_m
+    k = (c / a[far])[:, None]
+    q = x[far] * k
+    return (_thin(np.column_stack([hit @ lat, hit[:, 2]]).astype(np.float32)),
+            _thin(np.column_stack([q @ lat, q[:, 2]]).astype(np.float32)))
+
+
+def middle_stats(x, d, side, c, hit, section, rule):
+    """The rays down the middle of the passage (the sensor's line, middle_share of the section either side, widened with
+    distance) on `side`: how many end at the face at distance c (within apart_m), how many go beyond it, and the share
+    of the middle's cells at the face that its own returns `hit` cover (0.1 m cells, larger beyond 5 m)."""
+    if section is None:
+        return 0, 0, 0.0
+    lat = np.array([-d[1], d[0], 0.0])
+    a = side * (x @ d)
+    hw = rule.middle_share * section[0] + rule.middle_slope * c
+    hh = rule.middle_share * section[1] + rule.middle_slope * c
+    box = (np.abs(x @ lat) < hw) & (np.abs(x[:, 2]) < hh)
+    stop = int(np.sum(box & (np.abs(a - c) <= rule.apart_m)))
+    beyond = int(np.sum(box & (a > c + rule.apart_m)))
+    cell = rule.bin_m * max(1.0, c / 5.0)
+    hx, hz = hit @ lat, hit[:, 2]
+    m = (np.abs(hx) < hw) & (np.abs(hz) < hh)
+    covered = {(int((u + hw) / cell), int((w + hh) / cell)) for u, w in zip(hx[m], hz[m])}
+    total = max(1, int(np.ceil(2 * hw / cell)) * int(np.ceil(2 * hh / cell)))
+    return stop, beyond, len(covered) / total
+
+
+def near_faces(x, d, rule=Rule(), section=None):
     """Faces within near_max_m of one slice of rotated rays x: local planes (5 cm voxels, neighbours) whose normal lies
     within 30 degrees of d, gathered by their distance along d. -> [dict(d signed, n, across, vertical, kind)]"""
     lat = np.array([-d[1], d[0], 0.0])
+    every = x
     x = x[np.linalg.norm(x, axis=1) <= rule.near_max_m]
     if len(x) < 4 * rule.min_patches:
         return []
@@ -162,11 +209,15 @@ def near_faces(x, d, rule=Rule()):
     for side in (1.0, -1.0):
         m = side * a >= rule.min_face_m
         for f in _peaks(side * a[m], p[m] @ lat, p[m][:, 2], rule.min_patches, rule):
-            out.append(dict(d=side * f["s"], mad=f["mad"], n=f["n"], across=f["across"], vertical=f["vertical"], kind="near"))
+            q = p[m][f["sel"]]
+            hit, through = outline(q, every, d, side, f["s"], rule)
+            stop, beyond, cover = middle_stats(every, d, side, f["s"], q, section, rule)
+            out.append(dict(d=side * f["s"], mad=f["mad"], n=f["n"], across=f["across"], vertical=f["vertical"], kind="near",
+                            hit=hit, through=through, stop=stop, beyond=beyond, cover=cover))
     return out
 
 
-def far_faces(x, d, rule=Rule()):
+def far_faces(x, d, rule=Rule(), section=None):
     """Faces beyond far_min_m of one slice: a bin of rays that stands out of the bins on either side (all rays of that
     side are the background, none cut off), whose rays lie on a plane with its normal within 30 degrees of d."""
     lat = np.array([-d[1], d[0], 0.0])
@@ -183,12 +234,15 @@ def far_faces(x, d, rule=Rule()):
             vals, vecs = np.linalg.eigh(q.T @ q)
             if abs(vecs[:, 0] @ d) < rule.normal_cos:
                 continue
+            hit, through = outline(xs[f["sel"]], x, d, side, f["s"], rule)
+            stop, beyond, cover = middle_stats(x, d, side, f["s"], xs[f["sel"]], section, rule)
             out.append(dict(d=side * f["s"], mad=f["mad"], n=f["n"], across=f["across"], vertical=f["vertical"], kind="far",
-                            normal=vecs[:, 0] * np.sign(vecs[:, 0] @ d)))
+                            normal=vecs[:, 0] * np.sign(vecs[:, 0] @ d), hit=hit, through=through, stop=stop, beyond=beyond,
+                            cover=cover))
     return out
 
 
-def find_faces(points, times, d, rule=Rule()):
+def find_faces(points, times, d, rule=Rule(), section=None):
     """All face observations of rotated rays `points` at `times`: near slices and far slices. -> [dict(t, d, ...)]"""
     out = []
     for length, finder in ((rule.near_slice_s, near_faces), (rule.far_slice_s, far_faces)):
@@ -198,7 +252,7 @@ def find_faces(points, times, d, rule=Rule()):
         for chunk in np.split(order, bounds):
             if len(chunk) < rule.min_rays:
                 continue
-            for f in finder(points[chunk], d, rule):
+            for f in finder(points[chunk], d, rule, section):
                 f["t"] = (key[chunk[0]] + 0.5) * length
                 out.append(f)
     out.sort(key=lambda f: (f["t"], f["d"]))
@@ -240,7 +294,11 @@ def epochs_of(faces, rule=Rule()):
             if any(abs(dist - g["d"]) < rule.match_m for g in fs):
                 continue
             fs.append(dict(d=dist, speed=speed, n=int(sum(f["n"] for f in tr)), obs=len(tr), far=far,
-                           across=max(f["across"] for f in tr), vertical=max(f["vertical"] for f in tr)))
+                           across=max(f["across"] for f in tr), vertical=max(f["vertical"] for f in tr),
+                           hit=np.concatenate([f["hit"] for f in tr]) if "hit" in tr[0] else np.zeros((0, 2), np.float32),
+                           through=np.concatenate([f["through"] for f in tr]) if "through" in tr[0] else np.zeros((0, 2), np.float32),
+                           stop=sum(f.get("stop", 0) for f in tr), beyond=sum(f.get("beyond", 0) for f in tr),
+                           cover=max(f.get("cover", 0.0) for f in tr)))
         if fs:
             out.append(dict(t=mid, faces=sorted(fs, key=lambda g: g["d"])))
     return out
@@ -330,15 +388,48 @@ def groups_of(epochs, section, rule=Rule()):
         need = 2 if len(g["epochs"]) >= 3 else 1
         g["faces"] = [dict(p=float(np.median(c["ps"])), seen=list(c["seen"]), n=len(c["ps"]),
                            blocking=bool(max(f["across"] for f in c["fs"]) >= rule.blocking * section[0]
-                                         and max(f["vertical"] for f in c["fs"]) >= rule.blocking * section[1]))
+                                         and max(f["vertical"] for f in c["fs"]) >= rule.blocking * section[1]),
+                           stop=sum(f.get("stop", 0) for f in c["fs"]), beyond=sum(f.get("beyond", 0) for f in c["fs"]),
+                           cover=max(f.get("cover", 0.0) for f in c["fs"]), far=any(f.get("far", False) for f in c["fs"]))
                       for c in faces if len(c["ps"]) >= need]
         # a face hides what is behind it only if nothing was seen beyond it from here (a door frame has a wall's outline)
         for f in g["faces"]:
             ahead = f["p"] > max(f["seen"])
             beyond = [h for h in g["faces"] if (h["p"] > f["p"] + rule.apart_m if ahead else h["p"] < f["p"] - rule.apart_m)]
             f["blocking"] = f["blocking"] and not beyond
+        for f in g["faces"]:
+            f["side"] = int(np.sign(np.mean(f["seen"]) - f["p"]))
+        for f in g["faces"]:
+            # a far end: the furthest face on its side of this view; middle rays end at it (the line of sight was open up to it), none beyond
+            further = [h for h in g["faces"] if h["side"] == f["side"] and -f["side"] * (h["p"] - f["p"]) > rule.apart_m]
+            f["end"] = bool(f["far"] and not further and f["beyond"] <= rule.end_beyond_max and f["stop"] >= rule.min_stop)
+            f["closes"] = closes(f, rule) or f["end"]
         g["t"] = (g["epochs"][0]["t"], g["epochs"][-1]["t"])
     return [g for g in groups if g["faces"]]
+
+
+def stops(f, rule=Rule()):
+    """The rays down the middle that reach the face end at it."""
+    return f.get("stop", 0) >= rule.min_stop and f["stop"] >= rule.stop_share * (f["stop"] + f.get("beyond", 0))
+
+
+def seen_through(f, rule=Rule()):
+    return f.get("beyond", 0) >= rule.min_stop and f["beyond"] >= rule.through_share * (f.get("stop", 0) + f["beyond"])
+
+
+def closes(f, rule=Rule()):
+    """A wall across the whole passage: it stops the middle's rays and its own returns cover the middle."""
+    return stops(f, rule) and f.get("cover", 0.0) >= rule.closed_cover
+
+
+def same_face_possible(fa, fb, rule=Rule()):
+    """Two faces matched by distance can be one face only if the middle's rays do not stop at one and pass through
+    the other, and a wall that closes the passage is seen from the same side (it has only one side in the passage)."""
+    if (stops(fa, rule) and seen_through(fb, rule)) or (stops(fb, rule) and seen_through(fa, rule)):
+        return False
+    if (fa.get("closes") or fb.get("closes")) and fa.get("side", 0) * fb.get("side", 0) < 0:
+        return False
+    return True
 
 
 def score_shift(A, B, shift, rule=Rule()):
@@ -348,7 +439,7 @@ def score_shift(A, B, shift, rule=Rule()):
     pb = np.array([f["p"] for f in B]) + shift
     m = match(pa, pb, 0.0, rule.match_m)
     ma, mb = {i for i, _, _ in m}, {j for _, j, _ in m}
-    bad = 0
+    bad = sum(0 if same_face_possible(A[i], B[j], rule) else 1 for i, j, _ in m)
     for X, px, mx, Y, py, off in ((A, pa, ma, B, pb, shift), (B, pb, mb, A, pa, 0.0)):
         for i, f in enumerate(X):
             if not f["blocking"] or i in mx:
@@ -380,7 +471,8 @@ def best_shift(A, B, rule=Rule(), possible=None):
         s2 = s0 + float(np.mean([r for _, _, r in m]))
         n, bad, rms, m = score_shift(A, B, s2, rule)
         if n:
-            scored.append(dict(shift=s2, matches=n, bad=bad, score=n - bad, rms=rms))
+            ends = [(i, j) for i, j, _ in m if A[i].get("closes") and B[j].get("closes")]
+            scored.append(dict(shift=s2, matches=n, bad=bad, score=n - bad, rms=rms, ends=len(ends)))
     scored = [x for x in scored if x["bad"] == 0]  # a shift that hides a face someone saw is impossible
     if possible is not None:
         scored = [x for x in scored if possible(x["shift"])]  # nor one a walker cannot have made in the time
@@ -424,11 +516,14 @@ def build_map(groups, rule=Rule()):
                     cands.append((lead, best["matches"], -best["rms"], a, b, best, runner))
                 elif best["matches"] >= rule.min_faces:
                     refused[(a, b)] = (best, runner)
+                elif best["matches"] == 1 and best["ends"] == 1 and best["bad"] == 0 and single_end_unique(faces[a], faces[b], rule):
+                    # one wall that closes the passage, seen from the same side in both: a passage has one end per side
+                    cands.append((0.5, 1, -best["rms"], a, b, dict(best, single=True), runner))
         if not cands:
             break
         cands.sort(key=lambda c: (-c[0], -c[1], -c[2]))
         lead, n, _, a, b, best, runner = cands[0]
-        joins.append(dict(a=a, b=b, shift=best["shift"], matches=n, rms=best["rms"], runner=runner))
+        joins.append(dict(a=a, b=b, shift=best["shift"], matches=n, rms=best["rms"], runner=runner, single=best.get("single", False)))
         for k in range(len(groups)):
             if comp[k] == b:
                 comp[k] = a
@@ -443,10 +538,23 @@ def build_map(groups, rule=Rule()):
                 h["n"] += g["n"]
                 h["seen"] = h["seen"] + g["seen"]
                 h["blocking"] = h["blocking"] or g["blocking"]
+                for key in ("stop", "beyond"):
+                    h[key] = h.get(key, 0) + g.get(key, 0)
+                h["cover"] = max(h.get("cover", 0.0), g.get("cover", 0.0))
+                h["closes"] = bool(h.get("closes") or g.get("closes"))
             else:
                 merged.append(g)
         faces[a] = merged
     return comp, origin, joins, refused, faces
+
+
+def single_end_unique(A, B, rule=Rule()):
+    """A single-wall join is unique only if each side has one closing wall per facing: B's closing walls all face
+    one way, and A has exactly one closing wall facing that way."""
+    sides = {f["side"] for f in B if f.get("closes")}
+    if len(sides) != 1:
+        return False
+    return sum(1 for f in A if f.get("closes") and f["side"] in sides) == 1
 
 
 def station_ties(groups, comp, origin, joins, rule=Rule()):
@@ -583,11 +691,11 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
         turned = float(np.degrees(np.arccos(np.clip(abs(d2 @ s["direction"]), 0, 1))))
         if used:
             s = dict(s, direction=d2 * np.sign(d2 @ s["direction"]))
-            faces = find_faces(v, t, s["direction"], rule)
         near = v[np.linalg.norm(v, axis=1) <= 3.0]
         lat = np.array([-s["direction"][1], s["direction"][0], 0.0])
         section = (float(np.percentile(near @ lat, 95) - np.percentile(near @ lat, 5)),
                    float(np.percentile(near[:, 2], 95) - np.percentile(near[:, 2], 5)))
+        faces = find_faces(v, t, s["direction"], rule, section)
         if cache is not None:
             import pickle
             with open(cache, "wb") as f:
@@ -603,10 +711,11 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
         f"{len(joins)} joins, {len(set(comp))} map(s), {len(refused)} pair(s) left ambiguous")
     for k, g in enumerate(groups):
         log(f"    view {k}: {g['t'][0]:6.2f}-{g['t'][1]:6.2f} s, map {comp[k]}, at {origin[k]:+8.2f} m; faces "
-            + " ".join(f"{f['p']:+.2f}{'B' if f['blocking'] else ''}" for f in g["faces"]))
+            + " ".join(f"{f['p']:+.2f}{'B' if f['blocking'] else ''}{'C' if f.get('closes') else ''}"
+                       f"{'s' if stops(f, rule) else 't' if seen_through(f, rule) else ''}" for f in g["faces"]))
     for j in joins:
         r = j["runner"]
-        log(f"    join view {j['b']} to {j['a']}: shift {j['shift']:+.2f} m, {j['matches']} faces, rms {j['rms']:.3f} m; next best "
+        log(f"    join view {j['b']} to {j['a']}: shift {j['shift']:+.2f} m, {j['matches']} faces{' (one closing wall)' if j['single'] else ''}, rms {j['rms']:.3f} m; next best "
             + ("none" if r is None else f"{r['shift']:+.2f} m ({r['matches']} faces, {r['bad']} hidden)"))
     for (ga, gb), (best, r) in refused.items():
         log(f"    ambiguous {ga}-{gb}: {best['shift']:+.2f} m ({best['matches']} faces, {best['bad']} hidden) against "
