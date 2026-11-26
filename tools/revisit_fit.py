@@ -100,6 +100,11 @@ class Rule:
     clear_ratio: float = 0.5          # a pair is kept only if the nearest counterpart in a block is nearer than this share of the next
     held_ratio: float = 0.002         # a knot's motion (rotation and translation) is held by the pairs in a direction whose
                                       # information (less what the normals' noise alone would give) is at least this share of the best's
+    stay_sigma_m: float = 0.3         # the start is believed within this (per knot) in the motions the pairs do not hold ...
+    stay_sigma_deg: float = 2.0       # ... and within this for its rotation
+    still_rate_deg_s: float = 5.0     # gravity only where the sensor itself turns slower than this ...
+    still_acc_share: float = 0.05     # ... and its specific force stays within this share of its median size
+    free_space_round: bool = True     # the free-space round after the first fit (design D11)
 
 
 # ---- constants of the coarse tie along the travel (design D10) are in Rule below the fit's ----
@@ -153,6 +158,10 @@ def load_track(capture, trajectory=None):
         rows = np.loadtxt(Path(trajectory) / "trajectory_lio_0.csv", skiprows=1, usecols=range(1, 13))
         if len(rows) != len(pose):
             raise SystemExit(f"{trajectory}: {len(rows)} rows, the capture has {len(pose)} nodes (a trajectory folder of the trajectory tools is needed)")
+        stamps = np.loadtxt(Path(trajectory) / "trajectory_lio_0.csv", skiprows=1, usecols=0, dtype=np.int64)
+        off = np.abs(stamps - np.rint(cap.node_t * 1e9).astype(np.int64))
+        if off.max() > 1000:
+            raise SystemExit(f"{trajectory}: its time stamps differ from the capture's nodes by up to {off.max() / 1e6:.3f} ms (another recording or run)")
         pose[:, :3, :4] = rows.reshape(-1, 3, 4)
     unix = np.asarray(cap.node_unix_ns, float)
     unix = unix * 1e9 if unix.max() < 1e12 else unix
@@ -1008,23 +1017,44 @@ def inertial_rows(rows, track, knots, theta, bias, inertial, rule):
         unit = np.zeros((len(q), 3))
         unit[:, c] = T[q]
         rows.add(cols, np.column_stack([Rt[:, c, :], -Rt[:, c, :], unit]), e[:, c], 1.0 / sig ** 2)
-    # gravity: at a still knot the mean specific force points up
+    # gravity: where the walker stands AND the sensor itself is still (the gait says standing while the sensor can turn
+    # at 30 deg/s in the hand), one measurement per still stretch, its sigma from the spread of the specific force
     still = np.zeros(K, bool)
-    for a, b in inertial.still:
-        if b - a >= rule.still_min_s and rule.still_tilt_deg > 0:  # 0 switches the gravity term off: the start's tilt is kept at the gauge
-            still |= (knots.time >= a + 0.3) & (knots.time <= b - 0.3)
     tilt = []
-    for qs in np.flatnonzero(still):
-        m = np.flatnonzero(np.abs(track.t - knots.time[qs]) <= 0.5)
-        if len(m) < 5:
-            continue
-        g = (rot_exp(theta[qs:qs + 1])[0] @ np.einsum("nij,nj->ni", track.pose[m, :3, :3], inertial.acc[m]).mean(axis=0))
-        g = g / np.linalg.norm(g)
-        w = 1.0 / np.radians(rule.still_tilt_deg) ** 2
-        rows.add(6 * qs + np.arange(3), [0.0, g[2], -g[1]], g[0], w)
-        rows.add(6 * qs + np.arange(3), [-g[2], 0.0, g[0]], g[1], w)
-        tilt.append(np.degrees(np.hypot(g[0], g[1])))
+    if rule.still_tilt_deg > 0:  # 0 switches the gravity term off: the start's tilt is kept at the gauge
+        for run in still_stretches(track, inertial, bias, knots, rule):
+            qs = int(np.argmin(np.abs(knots.time - 0.5 * (track.t[run[0]] + track.t[run[-1]]))))
+            if not (knots.time[0] <= track.t[run[0]] and track.t[run[-1]] <= knots.time[-1]):
+                continue
+            f = np.einsum("nij,nj->ni", rot_exp(theta[qs:qs + 1])[0] @ track.pose[run, :3, :3], inertial.acc[run])
+            g = f.mean(axis=0)
+            g = g / np.linalg.norm(g)
+            spread = np.degrees(np.arccos(np.clip((f / np.linalg.norm(f, axis=1)[:, None]) @ g, -1.0, 1.0)))
+            sig = max(rule.still_tilt_deg, float(np.std(spread)) / np.sqrt(max(len(run) / 50.0, 1.0)))
+            w = 1.0 / np.radians(sig) ** 2
+            rows.add(6 * qs + np.arange(3), [0.0, g[2], -g[1]], g[0], w)
+            rows.add(6 * qs + np.arange(3), [-g[2], 0.0, g[0]], g[1], w)
+            still[qs] = True
+            tilt.append(np.degrees(np.hypot(g[0], g[1])))
     return (float(np.degrees(np.abs(e).max())) if len(e) else 0.0), still, tilt
+
+
+def still_stretches(track, inertial, bias, knots, rule):
+    """Node index runs of at least still_min_s inside the gait's standing intervals where the sensor turns slower than
+    still_rate_deg_s and its specific force stays within still_acc_share of its median size."""
+    out = []
+    for a, b in inertial.still:
+        m = np.flatnonzero((track.t >= a) & (track.t <= b))
+        if len(m) < 2:
+            continue
+        rate = np.degrees(np.linalg.norm(inertial.gyro[m] - bias, axis=1))
+        size = np.linalg.norm(inertial.acc[m], axis=1)
+        ok = (rate < rule.still_rate_deg_s) & (np.abs(size / np.median(size) - 1.0) < rule.still_acc_share)
+        edges = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
+        for i0, i1 in zip(edges[::2], edges[1::2]):
+            if track.t[m[i1 - 1]] - track.t[m[i0]] >= rule.still_min_s:
+                out.append(m[i0:i1])
+    return out
 
 
 def prior_rows(rows, knots, theta, u, bias, bias0, along, gauge, with_gyro, has_still, rule):
@@ -1149,6 +1179,9 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             normal, nvar, confirmed = jacobian_normals(P, pr, use, rule)
             pr = {k: v[confirmed] for k, v in pr.items()}
             normal, nvar = normal[confirmed], nvar[confirmed]
+            # the residual along the same normal as its derivative (the pair's own and the confirmed one differ by up to
+            # 23 mm on single pairs of recording 6)
+            pr["d"] = np.sum(normal * (P["c"][pr["b"]] - P["c"][pr["a"]]), axis=1)
             if len(pr["a"]) == 0:
                 raise FitStopped(f"level {li + 1} (voxel {voxel:g} m, gate {gate:g} m): no pair whose plane other views confirm")
             sep, axis = class_counts(P, pr, track, rule)
@@ -1174,7 +1207,17 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             NP, gP = rest.normal()
             # a small absolute "stay" on every step: a direction nothing holds has no gradient and must not move by
             # rounding; a damping relative to each unknown's own stiffness would make such a direction the cheap one
-            N = NL + NP + 1e-3 * np.eye(n_unknown)
+            # the start is believed within stay_sigma where nothing else holds a motion: a walk without a gauge (its own
+            # chain) otherwise slid along a featureless passage on the pairs' noise
+            # only in the motions the pairs do not hold at the knot (in the others it would pull a held correction back)
+            held_r, held_t = held
+            S = np.zeros((n_unknown, n_unknown))
+            eye = np.eye(3)
+            for qk in range(K):
+                S[6 * qk:6 * qk + 3, 6 * qk:6 * qk + 3] = (eye - held_r[qk]) / np.radians(rule.stay_sigma_deg) ** 2
+                S[6 * qk + 3:6 * qk + 6, 6 * qk + 3:6 * qk + 6] = (eye - held_t[qk]) / rule.stay_sigma_m ** 2
+            gP = gP - S @ np.r_[np.hstack([theta, u]).ravel(), np.zeros(3)]
+            N = NL + NP + S + 1e-3 * np.eye(n_unknown)
             delta = np.linalg.solve(N, gL + gP)
             dth, du = delta[:6 * K].reshape(K, 6)[:, :3], delta[:6 * K].reshape(K, 6)[:, 3:]
             big = max(np.abs(du).max() / max(gate / 3.0, 0.05), np.degrees(np.abs(dth).max()) / 3.0, 1.0)  # no step beyond a third of the gate
@@ -1210,7 +1253,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     pose = corrected(track, knots, theta, u, ranges)
     res = dict(pose=pose, knots=knots, theta=theta, u=u, bias=bias, sigma=sigma, weak=weak, levels=levels, gauge=gauge, still=still,
                travel=travel, path=path, ties=ties)
-    if not (free_space and rule.tie_reach_m > 0):
+    if not (free_space and rule.free_space_round and rule.tie_reach_m > 0):
         return res
     # the free-space round (design D11): on the fitted trajectory, ties from what one view saw through and another
     # filled; if any moves a view by more than a slide step, the levels run again from the fitted trajectory
@@ -1253,10 +1296,13 @@ def write_fit(folder, track, res):
         w.writerow(["t", "chain", "gauge", "still", "path_m"] + [f"move_{a}_m" for a in AXES] + [f"turn_about_{a}_deg" for a in AXES]
                    + [f"sigma_{a}_m" for a in AXES] + [f"sigma_about_{a}_deg" for a in AXES] + [f"prior_holds_{a}" for a in AXES]
                    + [f"prior_holds_about_{a}" for a in AXES])
+        node = np.clip(np.searchsorted(track.t, kn.time), 0, len(track.t) - 1)
+        moved = res["pose"][node, :3, 3] - track.pose[node, :3, 3]   # the total against this start, through every round
+        turned = rot_log(res["pose"][node, :3, :3] @ np.transpose(track.pose[node, :3, :3], (0, 2, 1)))
         for q in range(kn.K):
             axes = np.array([up, res["travel"][q], np.cross(up, res["travel"][q])])
             w.writerow([f"{kn.time[q]:.2f}", int(kn.chain[q]), int(q == res["gauge"]), int(res["still"][q]), f"{res['path'][q]:.2f}"]
-                       + [f"{v:.4f}" for v in axes @ res["u"][q]] + [f"{v:.4f}" for v in np.degrees(axes @ res["theta"][q])]
+                       + [f"{v:.4f}" for v in axes @ moved[q]] + [f"{v:.4f}" for v in np.degrees(axes @ turned[q])]
                        + [f"{v:.4f}" for v in res["sigma"][q, :3]] + [f"{v:.4f}" for v in np.degrees(res["sigma"][q, 3:])]
                        + [int(v) for v in res["weak"][q]])
     with open(folder / "revisit_pairs.csv", "w", newline="") as f:
@@ -1350,9 +1396,10 @@ def main(argv=None):
     along = stations_of(a.stations, load_track(a.capture), track, rule) if a.stations else None
     node, xyz, t = load_points(track, a.recording, ranges)
     imu = gait.load_imu(a.recording)
-    inertial = nodes_inertial(track, imu, rule)
+    inertial = None if a.no_gyro else nodes_inertial(track, imu, rule)
     g = rotation_against_gyro(track, imu, ranges, rule)
-    inertial.bias = -np.radians(g["rate"]) if g["n"] else np.zeros(3)
+    if inertial is not None:
+        inertial.bias = -np.radians(g["rate"]) if g["n"] else np.zeros(3)
     print(f"{a.capture}; start: {start_folder or 'the capture (the run)'}; ranges " + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges))
     print("rule: " + ", ".join(f"{k}={v}" for k, v in vars(rule).items()))
     if g["n"]:
