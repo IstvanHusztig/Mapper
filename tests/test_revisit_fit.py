@@ -358,5 +358,37 @@ class Fit(unittest.TestCase):
             self.assertEqual(len(rows), res["knots"].K + 1)
 
 
+class Ties(unittest.TestCase):
+    """The coarse tie along the travel (design D10)."""
+
+    def patches(self, track, node, xyz, t):
+        X, S = rf.place(track.pose, node, xyz)
+        return rf.form_patches(X, S, t, RULE)
+
+    def test_a_step_ties_a_visit_that_lies_two_metres_off_along(self):
+        truth, node, xyz, t = passage(np.random.default_rng(31), OUT_AND_BACK, step_x=2.6, bumps=0.02, per_node=300)
+        start = moved(truth, [2.0, 0.0, -0.5], 20.0, 25.0)   # the way back 2 m too far along +x and half a metre low
+        ties = rf.along_ties(self.patches(start, node, xyz, t), start, ranges_of(OUT_AND_BACK), RULE, log=QUIET)
+        self.assertGreaterEqual(len(ties), 1)
+        for tie in ties:
+            move = tie["slide"] * tie["direction"]
+            self.assertAlmostEqual(move[0], -2.0, delta=0.15)
+            self.assertTrue(20.0 <= tie["t"] <= 25.0)
+        pose, shift = rf.apply_ties(start, ties, [], ranges_of(OUT_AND_BACK))
+        second = start.t >= 20.0
+        self.assertLess(np.abs(shift[second, 0] + 2.0).max(), 0.15)
+        self.assertEqual(np.abs(shift[~second]).max(), 0.0)
+
+    def test_flat_ground_gives_no_tie(self):
+        truth, node, xyz, t = passage(np.random.default_rng(32), OUT_AND_BACK, per_node=300)
+        start = moved(truth, [2.0, 0.0, -0.5], 20.0, 25.0)
+        self.assertEqual(rf.along_ties(self.patches(start, node, xyz, t), start, ranges_of(OUT_AND_BACK), RULE, log=QUIET), [])
+
+    def test_a_right_start_is_tied_at_zero_or_not_at_all(self):
+        truth, node, xyz, t = passage(np.random.default_rng(33), OUT_AND_BACK, step_x=2.6, bumps=0.02, per_node=300)
+        for tie in rf.along_ties(self.patches(truth, node, xyz, t), truth, ranges_of(OUT_AND_BACK), RULE, log=QUIET):
+            self.assertLess(abs(tie["slide"]), 0.15)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -158,6 +158,31 @@ sigma; two layers whose counts flip give no correction (the review's 6/4 against
 changes the answer by less than 1 cm; a withheld block displaced by 0.3 m is reported as such; `check` gives planted
 offsets with the right sign and class and NOT MEASURED without coverage.
 
+### D10 A coarse tie along the travel before the levels (added 2026-11-26, after the first look)
+
+The first look on recording 6's middle stair (`revisit_fit/results.md`) showed the way back's stair 2.4 to 2.8 m further
+along than the way out's in the stations' placement: outside every gate, and few patches face the travel. A measurement
+(`revisit_fit/along_tie.py`) showed that the shape of the ground ties the passes over such a distance. So, before the
+levels:
+
+- Windows of `tie_window_s` (2 s), stepped by 1 s. A window's vertical-facing patches (within 35 degrees of gravity) are
+  slid along the window's own direction of travel by -`tie_reach_m` to +`tie_reach_m` (6 m) in 0.1 m steps and matched
+  to patches seen at least `visit_gap_s` earlier (same place across the normal, normals agreeing, any distance up to
+  1.35 m along the normal: a height fold is not known yet).
+- Score of a slide: the share of the window's patches that find a counterpart and agree on one offset along gravity
+  within 3 cm (of all its patches: counted only among those with a counterpart, a slide to where the earlier visit saw
+  little wins with a few featureless patches), the offset free per 0.2 s block (the run's height can break inside a window). Tried and rejected: all
+  patches counted (side walls agree at any slide); one offset per window (no slide fits where the height breaks).
+- A tie is three or more windows in a row whose best slides agree within 0.3 m, at least one of them clear (a score of
+  `tie_min_purity` and a lead of `tie_margin` over the best score 0.5 m or more away); its slide is their median, its
+  time their middle. (First built as "every window clear, two in a row": on the middle stair five windows in a row
+  agree on 2.6 to 2.9 m but only one is clear on its own; what makes it believable is the agreement.) A single window
+  is no tie; flat ground has no clear window; a best slide at the end of the search is no vote.
+- The ties are applied to the start trajectory (linear in time between ties and station views, along the travel) and
+  enter the fit like stations (a prior of zero with `tie_sigma_m` at their time).
+- Only gravity and the travel are named: ground with any shape qualifies, a floor is not assumed. A limit to state: a
+  row of like steps one spacing apart can be tied one spacing off; the margin against the next best slide is the guard.
+
 ## Risks / Trade-offs
 
 - [The start is too far off for the pairs (1 m in height on the way back)] -> coarse-to-fine levels; R7 tests two

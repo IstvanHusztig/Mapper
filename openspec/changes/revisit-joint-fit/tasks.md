@@ -65,6 +65,13 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
 - [ ] 2.4 Sigmas per knot and the "held by the prior" flags; the outputs (trajectory folder, `revisit_fit.csv`,
       `revisit_pairs.csv`, log). Tests: the featureless tube keeps along at the prior with a large sigma and flags;
       the two-layer scene gives no correction; the dwell case; the output scenario of the spec.
+- [x] 2.6 The coarse tie along the travel (design D10): windows, slides, the purity score with an offset per block,
+      votes and ties, their use on the start and as priors. Tests: a stepped passage with the second visit 2 m off along
+      is tied within 0.15 m; flat ground gives no tie; a fit from that start recovers the planted error.
+- 2.6 result (2026-11-26, `revisit_fit/results.md`): 3 tests; on recording 6's middle stair a tie of +2.70 m (five
+      windows in a row), and with it the fit gives vertical 0.3 / 1.0 cm, along 2.1 / 41.9 cm (158 patches), sideways
+      0.3 / 1.4 cm between the visits; one stair in the side view. The planned third test (a fit from a start 2 m off)
+      is covered by the recording's run, not yet by a made-up case.
 - [ ] 2.5 `tools/README.md` entry; the section in `checks/instruments.toml` (known answers: the made-up scenes;
       smallest effect: from the planted-offset tests; planted fault: the displaced withheld block; range of validity:
       two visits, handheld, patches of 0.1 m; guards: `min_pairs`, the level stop). The tool tests run in

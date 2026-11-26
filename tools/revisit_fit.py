@@ -72,11 +72,26 @@ class Rule:
     gauge_sigma_deg: float = 0.01
     weak_ratio: float = 1.0           # a direction is held by the prior where the pairs' information is below this share of the rest's
     beyond_factor: float = 3.0        # the start is too far off: counterparts found only between the gate and this many gates
+    # the coarse tie along the travel (before the levels)
+    tie_window_s: float = 2.0
+    tie_step_s: float = 1.0
+    tie_reach_m: float = 6.0          # slides tried along the travel, either way
+    tie_slide_m: float = 0.1
+    tie_height_m: float = 1.35        # a counterpart may lie this far along the normal (the height is not known yet)
+    tie_agree_m: float = 0.03         # patches of a block agree on one offset within this
+    tie_min_patches: int = 100        # vertical-facing patches of a window with a counterpart, at least
+    tie_min_purity: float = 0.6
+    tie_margin: float = 0.05          # the best slide's lead over the best 0.5 m or more away
+    tie_apart_m: float = 0.5
+    tie_run: int = 3                  # windows in a row that agree, at least
+    tie_run_spread_m: float = 0.3     # windows in a row agree within this
+    tie_sigma_m: float = 0.15
     clear_ratio: float = 0.5          # a pair is kept only if the nearest counterpart in a block is nearer than this share of the next
     held_ratio: float = 0.002         # a knot's motion (rotation and translation) is held by the pairs in a direction whose
                                       # information (less what the normals' noise alone would give) is at least this share of the best's
 
 
+# ---- constants of the coarse tie along the travel (design D10) are in Rule below the fit's ----
 # levels of the fit: (voxel as a multiple of voxel_m, gate along the normal [m]). Small faces need the fine voxel with a
 # long gate (a step edge 0.9 m off), so the two are set apart.
 LEVELS = ((4.0, 1.5), (2.0, 1.0), (1.0, 1.0), (1.0, 0.3), (1.0, 0.1))
@@ -517,6 +532,121 @@ def write_rows(path, out):
                 w.writerow([subject, r["place"], SEPARATIONS[r["sep"]], AXES[r["axis"]], r["n"]] + [f"{r[k]:.4f}" for k in ("signed", "size", "p90")])
 
 
+# ---- the coarse tie along the travel (design D10) ----------------------------------------------------------------------
+def slide_scores(P, track, t0, rule=Rule()):
+    """For the window [t0, t0 + tie_window_s): its vertical-facing patches slid along its direction of travel and
+    matched to patches seen at least visit_gap_s before t0. -> (slides, purity per slide, the travel direction) or None
+    if the window or the earlier views have too few patches. Purity: the share of the window's patches that have a
+    counterpart and agree with their 0.2 s block's most common offset along gravity."""
+    from scipy.spatial import cKDTree
+    ok = P["ok"]
+    c, n, tm, blk = P["c"][ok], P["n"][ok], P["tm"][ok], P["block"][ok]
+    vertical = np.abs(n[:, 2]) >= np.cos(np.radians(rule.class_deg))
+    early = vertical & (tm <= t0 - rule.visit_gap_s)
+    w = vertical & (tm >= t0) & (tm < t0 + rule.tie_window_s)
+    if early.sum() < rule.tie_min_patches or w.sum() < rule.tie_min_patches:
+        return None
+    travel, _ = travel_of(track, [t0 + 0.5 * rule.tie_window_s])
+    travel = travel[0]
+    ce, ne = c[early], n[early]
+    tree = cKDTree(ce)
+    cw, nw, bw = c[w], n[w], blk[w]
+    voxel = P["voxel"]
+    K = np.arange(-int(np.ceil(rule.tie_height_m / voxel)), int(np.ceil(rule.tie_height_m / voxel)) + 1) * voxel
+    slides = np.arange(-rule.tie_reach_m, rule.tie_reach_m + 1e-9, rule.tie_slide_m)
+    edges = np.arange(-rule.tie_height_m - 0.01, rule.tie_height_m + 0.02, 0.02)
+    blocks = np.unique(bw)
+    bi = np.searchsorted(blocks, bw)
+    purity = np.zeros(len(slides))
+    cos_min = np.cos(np.radians(rule.normal_deg))
+    for i, sl in enumerate(slides):
+        cs = cw + sl * travel
+        probe = (cs[:, None, :] + K[None, :, None] * nw[:, None, :]).reshape(-1, 3)
+        dist, j = tree.query(probe, distance_upper_bound=rule.tangent_share * voxel)
+        hit = np.isfinite(dist).reshape(len(cw), len(K))
+        jj = np.where(hit, j.reshape(len(cw), len(K)), 0)
+        good = hit & (np.einsum("mkj,mj->mk", ne[jj], nw) >= cos_min)
+        dd = np.where(good, np.einsum("mkj,mj->mk", ce[jj] - cs[:, None, :], nw), np.inf)
+        # the offset along gravity (a floor's normal points up, a ceiling's down: one sign for both)
+        d = dd[np.arange(len(cw)), np.argmin(np.abs(dd), axis=1)] * np.sign(nw[:, 2])
+        got = np.isfinite(d)
+        if got.sum() < rule.tie_min_patches:
+            continue
+        # per block: the most common offset (2 cm bins, three in a row), and how many lie within tie_agree_m of it
+        hist = np.zeros((len(blocks), len(edges) - 1))
+        np.add.at(hist, (bi[got], np.clip(np.searchsorted(edges, d[got]) - 1, 0, len(edges) - 2)), 1.0)
+        smooth = hist[:, :-2] + hist[:, 1:-1] + hist[:, 2:]
+        centre = edges[np.argmax(smooth, axis=1) + 1] + 0.01
+        # of all the window's patches, not only of those with a counterpart: a slide to where the earlier visit saw
+        # little leaves a few featureless patches that agree among themselves
+        purity[i] = np.sum(np.abs(d[got] - centre[bi[got]]) <= rule.tie_agree_m) / len(cw)
+    return slides, purity, travel
+
+
+def along_ties(P, track, ranges, rule=Rule(), log=print):
+    """Ties along the travel from the shape of the ground (see design D10): tie_run windows or more in a row whose best
+    slides agree within tie_run_spread_m, at least one of them clear (a purity of tie_min_purity and a lead of
+    tie_margin over the best slide tie_apart_m or more away). One window alone is not believed, however clear; windows
+    over flat ground have no clear one among them. A best slide at the end of the search is no vote.
+    -> [dict(t, slide, direction, windows)]: at time t the trajectory is to be moved by slide * direction."""
+    votes = []
+    for a, b in ranges:
+        for t0 in np.arange(a, b - rule.tie_window_s + 1e-9, rule.tie_step_s):
+            r = slide_scores(P, track, t0, rule)
+            if r is None:
+                continue
+            slides, purity, travel = r
+            k = int(np.argmax(purity))
+            away = np.abs(slides - slides[k]) >= rule.tie_apart_m
+            lead = purity[k] - float(purity[away].max())
+            inside = abs(slides[k]) <= rule.tie_reach_m - 2 * rule.tie_slide_m and purity[k] > 0
+            clear = inside and purity[k] >= rule.tie_min_purity and lead >= rule.tie_margin
+            log(f"    tie window {t0:6.1f}-{t0 + rule.tie_window_s:6.1f} s: best slide {slides[k]:+5.1f} m, purity {purity[k]:.2f}, lead {lead:+.2f}"
+                + ("  <- clear" if clear else "" if inside else "  (at the end of the search)"))
+            if inside:
+                votes.append((t0, float(slides[k]), travel, clear))
+    ties, run = [], []
+
+    def close(run):
+        if len(run) >= rule.tie_run and any(v[3] for v in run):
+            sl = np.array([v[1] for v in run])
+            ties.append(dict(t=float(np.mean([v[0] for v in run])) + 0.5 * rule.tie_window_s, slide=float(np.median(sl)),
+                             direction=np.mean([v[2] for v in run], axis=0), windows=len(run)))
+
+    for v in votes:
+        if run and (v[0] - run[-1][0] > rule.tie_step_s + 1e-6 or abs(v[1] - np.median([x[1] for x in run])) > rule.tie_run_spread_m
+                    or float(v[2] @ run[-1][2]) < 0.9):
+            close(run)
+            run = []
+        run.append(v)
+    close(run)
+    for tie in ties:
+        log(f"  tie at {tie['t']:.1f} s: slide {tie['slide']:+.2f} m along the travel ({tie['windows']} windows in a row)")
+    if not ties:
+        log(f"  no tie along the travel (no {rule.tie_run} windows in a row agree on a slide with a clear one among them)")
+    return ties
+
+
+def apply_ties(track, ties, anchors, ranges):
+    """The trajectory with the ties' slides: at each tie its slide along its direction, zero at the anchors' times
+    (station views), linear in time between, constant before the first and after the last, inside each range.
+    -> (poses, the shift applied per node (N, 3))"""
+    pose = track.pose.copy()
+    shift = np.zeros((len(track.t), 3))
+    for a, b in ranges:
+        pts = sorted([(tie["t"], tie["slide"] * tie["direction"]) for tie in ties if a <= tie["t"] < b]
+                     + [(float(x), np.zeros(3)) for x in anchors if a <= x < b], key=lambda q: q[0])
+        if not any(np.any(v != 0.0) for _, v in pts):
+            continue
+        tt = np.array([q[0] for q in pts])
+        vv = np.array([q[1] for q in pts])
+        m = (track.t >= a) & (track.t < b)
+        for i in range(3):
+            shift[m, i] = np.interp(track.t[m], tt, vv[:, i])
+    pose[:, :3, 3] += shift
+    return pose, shift
+
+
 # ---- the joint fit ---------------------------------------------------------------------------------------------------------
 class FitStopped(Exception):
     """The fit has too little evidence to go on; nothing is written."""
@@ -804,6 +934,21 @@ def class_counts(P, pr, track, rule):
 def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print):
     """The joint fit (see the module's text). -> dict(pose (all nodes, corrected), knots, theta, u, bias, sigma, weak,
     levels, gauge, still). Raises FitStopped."""
+    ties = []
+    if rule.tie_reach_m > 0:
+        X0, S0 = place(track.pose, node, xyz)
+        P0 = form_patches(X0, S0, t, rule)
+        if holds:
+            P0["ok"] = P0["ok"] & ~held_mask(P0, holds, rule)
+        log("the coarse tie along the travel:")
+        ties = along_ties(P0, track, ranges, rule, log)
+        if ties:
+            anchors = [] if along is None else along.t
+            pose0, _ = apply_ties(track, ties, anchors, ranges)
+            track = Track(t=track.t, pose=pose0, unix=track.unix, first=track.first, cap=track.cap)
+            if along is not None:
+                along = Along(direction=along.direction, t=np.r_[along.t, [tie["t"] for tie in ties]],
+                              sigma=np.r_[along.sigma, np.full(len(ties), rule.tie_sigma_m)])
     knots = Knots(ranges, rule.knot_s)
     K = knots.K
     n_unknown = 6 * K + 3
@@ -920,7 +1065,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 weak[qk, block + c] = (e @ NL[sl, sl] @ e) < rule.weak_ratio * (e @ NR[sl, sl] @ e)
     pose = corrected(track, knots, theta, u, ranges)
     return dict(pose=pose, knots=knots, theta=theta, u=u, bias=bias, sigma=sigma, weak=weak, levels=levels, gauge=gauge, still=still,
-                travel=travel, path=path)
+                travel=travel, path=path, ties=ties)
 
 
 def write_fit(folder, track, res):
