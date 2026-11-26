@@ -32,6 +32,26 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
 
 ## 2. The joint fit (design D2 to D6; about half a day)
 
+- Group 2, work in progress (2026-11-26, stopped on the user's word; nothing of 2.1 to 2.5 is ticked): `fit` is built
+      (knots, pairs with both sides moving, the cap, the gyro with a bias, gravity at still knots, stations, priors,
+      gauge, sigmas and flags, outputs, the command). Of its 10 tests 6 pass (errors planted on both visits, the start
+      too far off, a tilt of the whole trajectory with a still moment, a gyro bias, a long dwell, the outputs) and 4
+      are skipped as work in progress with their numbers: the featureless tube (along moves 14 cm), the step edge
+      between stations (8.6 cm left, limit 5), the order of the visits (0.37 m apart: check the test's mirrored data
+      first), two layers on a standing sensor (8.7 cm). All four are about a direction no surface holds.
+      Found on the way and built in (to go into design D2 to D5 when the group closes): roll and pitch need a gauge
+      where no still moment gives gravity; the kernel redescends and its width follows the level's gate; a pair is
+      dropped when two candidates are about equally near; flatness is absolute (2.5 cm) at every voxel size and the
+      point count grows with the voxel's face; a pair counts only if at least two other views of the same pass,
+      spread over time, confirm its plane (a sliver at the moving edge of the view passes as a face across the
+      travel); the pairs' direction comes from that confirmed plane; per knot the held motions of the translation
+      (less what the normals' noise would give) and of the rotation are found separately and the pairs act only in
+      them; an absolute "stay" on every step instead of a damping relative to each unknown; the level-to-level pair
+      count stop was wrong (counts of different voxel sizes do not compare) and is replaced by "counterparts only
+      outside the gate" (stop at coarse gates, report at fine ones); the made-up scenes lie off the voxel grid.
+      A limit to state: faces across the travel closer together than the gate can be matched one spacing off.
+      Not yet done: 2.5 (README, instruments), the spec's stop requirement reworded, any run on recording 6.
+
 - [ ] 2.1 The correction on knots and its application per point time; the pair residual with both sides in the
       Jacobian, the weights, the cap per block patch, the robust kernel; the levels with their gates; the stop when a
       class loses its pairs. Tests: planted errors on both visits of the stepped rough passage recovered; the start

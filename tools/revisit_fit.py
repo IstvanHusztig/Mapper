@@ -2,6 +2,8 @@
 
   python tools/revisit_fit.py check <loop_closure_capture.bin> <recording folder> --range T0 T1 [--range T0 T1 ...]
          [--trajectory FOLDER] [--hold T0 T1 ...] [--out FOLDER] [--set NAME=VALUE ...] [--no-gyro]
+  python tools/revisit_fit.py fit   <loop_closure_capture.bin> <recording folder> --range T0 T1 [--range ...] --out FOLDER
+         [--stations FOLDER | --trajectory FOLDER] [--hold T0 T1 ...] [--gauge T] [--set NAME=VALUE ...]
 
 check: the points of the time ranges are placed with the trajectory (the capture's nodes, or a trajectory folder
 written by the trajectory tools, one row per node), gathered into small oriented patches (the points of one voxel in
@@ -9,6 +11,13 @@ one knot interval, kept if they lie on a plane), and patches of the same place s
 the distance along the normal from the earlier to the later one, for views of the same pass (0.3 to 5 s apart) and of
 another visit (12 s or more apart), by direction (vertical, along the travel, sideways). --hold: the patches of those
 times are measured against everything else. Also: how far the trajectory's rotations depart from the integrated gyro.
+
+fit: every visit moves. A correction of the trajectory (a small rotation about the sensor and a translation on knots
+every knot_s, linear between) is fitted to pairs of patches seen at different times (both sides move; a patch's weight
+over all its pairs is capped), to the gyro between knots (one bias per fit), to gravity where the sensor stands still,
+and, with --stations (the --out folder of passage_stations.py), to the stations as measurements along the passage with
+their sigma; a direction no patch faces keeps its prior and is flagged. --hold: those views give no pairs and are
+measured against the rest afterwards. Writes a trajectory folder, revisit_fit.csv (knots), revisit_pairs.csv (levels).
 
 The numbers are agreement between views of this recording, not accuracy. A class without enough patches is
 NOT MEASURED. Nothing names a floor, a wall or a passage direction: classes come from gravity and the travel.
@@ -31,9 +40,9 @@ import loop_graph as lg  # noqa: E402
 class Rule:
     knot_s: float = 0.2           # a block: the points of one voxel in one knot interval are one patch
     voxel_m: float = 0.15         # the finest voxel (the cache holds about 54k points per second: 0.1 m is too thin)
-    min_points: int = 6
-    planar_m: float = 0.025       # scatter along the normal at most the larger of this ...
-    planar_share: float = 0.12    # ... and this share of the voxel
+    min_points: int = 6           # at the finest voxel; a larger voxel needs as many more as its face is larger
+    planar_m: float = 0.025       # scatter along the normal at most this, at every voxel size: a plane is thin whatever its
+                                  # size; a sliver of two surfaces at the edge of what the sensor sees is as thick as it is cut
     support_share: float = 0.15   # in-plane spread (second axis) at least this share of the voxel
     min_gap_s: float = 0.3        # a patch is never compared with one closer in time
     same_pass_s: float = 5.0      # same pass: at most this far apart
@@ -46,6 +55,31 @@ class Rule:
     min_pairs: int = 20           # fewer patches in a class: NOT MEASURED
     min_info: float = 5.0         # displacement vector: an axis held by less than this many facing patches: NOT MEASURED
     gyro_span_s: float = 0.5      # rotations against the gyro are compared over spans of this length
+    # the fit
+    pair_sigma_m: float = 0.01        # floor of a pair's distance sigma
+    iterations: int = 4               # per level, at most
+    gyro_arw_deg_sqrt_s: float = 0.0224   # the settings' largest axis
+    gyro_scale: float = 0.005         # scale error of the gyro, of the angle turned between two knots
+    gyro_floor_deg: float = 0.02      # per knot interval
+    bias_sigma_deg_s: float = 0.5     # prior of the gyro bias about its start value
+    still_tilt_deg: float = 0.3       # roll and pitch from the accelerometer at a still knot
+    still_min_s: float = 1.0
+    step_sigma_m: float = 0.05        # random walk of the translation correction per knot interval (not along a passage)
+    step_sigma_deg: float = 0.05      # the same for the rotation, only without a gyro
+    walk_acc_mps2: float = 1.0        # along a passage: second difference of the correction (as the stations' placement)
+    station_sigma_max_m: float = 0.25  # a placement sigma up to this is a station view
+    gauge_sigma_m: float = 0.001
+    gauge_sigma_deg: float = 0.01
+    weak_ratio: float = 1.0           # a direction is held by the prior where the pairs' information is below this share of the rest's
+    beyond_factor: float = 3.0        # the start is too far off: counterparts found only between the gate and this many gates
+    clear_ratio: float = 0.5          # a pair is kept only if the nearest counterpart in a block is nearer than this share of the next
+    held_ratio: float = 0.002         # a knot's motion (rotation and translation) is held by the pairs in a direction whose
+                                      # information (less what the normals' noise alone would give) is at least this share of the best's
+
+
+# levels of the fit: (voxel as a multiple of voxel_m, gate along the normal [m]). Small faces need the fine voxel with a
+# long gate (a step edge 0.9 m off), so the two are set apart.
+LEVELS = ((4.0, 1.5), (2.0, 1.0), (1.0, 1.0), (1.0, 0.3), (1.0, 0.1))
 
 
 AXES = ("vertical", "along", "sideways")
@@ -82,6 +116,7 @@ class Track:
     pose: np.ndarray    # (N, 4, 4)
     unix: np.ndarray    # (N,) unix stamps of the nodes [ns]
     first: np.ndarray   # (W + 1,) first node of each window
+    cap: object = None  # the capture it came from (for writing a trajectory folder)
 
 
 def load_track(capture, trajectory=None):
@@ -94,7 +129,7 @@ def load_track(capture, trajectory=None):
         pose[:, :3, :4] = rows.reshape(-1, 3, 4)
     unix = np.asarray(cap.node_unix_ns, float)
     unix = unix * 1e9 if unix.max() < 1e12 else unix
-    return Track(t=cap.node_t, pose=pose, unix=unix, first=cap.win_first_node)
+    return Track(t=cap.node_t, pose=pose, unix=unix, first=cap.win_first_node, cap=cap)
 
 
 def load_points(track, recording, ranges):
@@ -152,8 +187,9 @@ def form_patches(X, S, t, rule=Rule(), voxel=None):
     mean, normal, sn, spread = plane_of(cnt, m1, m2)
     c = (giv + 0.5) * voxel + mean
     normal = normal * np.where(np.sum((sensor - c) * normal, axis=1) < 0, -1.0, 1.0)[:, None]
-    ok = (cnt >= rule.min_points) & (sn <= max(rule.planar_m, rule.planar_share * voxel)) & (spread >= rule.support_share * voxel)
-    return dict(c=c, n=normal, sn=sn, spread=spread, cnt=cnt, block=uk // nv + b0, tm=tm, iv=giv, ok=ok, m1=m1, m2=m2, voxel=voxel)
+    ok = (cnt >= rule.min_points * (voxel / rule.voxel_m) ** 2) & (sn <= rule.planar_m) & (spread >= rule.support_share * voxel)
+    return dict(c=c, n=normal, sn=sn, spread=spread, cnt=cnt, block=uk // nv + b0, tm=tm, iv=giv, ok=ok, m1=m1, m2=m2, voxel=voxel,
+                sensor=sensor)
 
 
 def plane_of(cnt, m1, m2):
@@ -167,12 +203,14 @@ def plane_of(cnt, m1, m2):
     return mean, vecs[:, :, 0], np.sqrt(np.maximum(vals[:, 0], 0.0)), np.sqrt(np.maximum(vals[:, 1], 0.0))
 
 
-def find_pairs(P, rule=Rule(), reach=None, held=None):
+def find_pairs(P, rule=Rule(), reach=None, held=None, raw=False):
     """For each patch (the subject's reference), the patches of other times at the same place: looked for along its
     normal within `reach`, with the normal within normal_deg and the in-plane offset within the voxel. Per patch and
     other block the nearest one; per patch and separation class the median over the other blocks.
     Without `held`: the earlier patch against later ones, d = how far the later lies along the earlier's normal.
     With `held` (per group, bool): held patches against all others, d = how far the held lies along the normal.
+    raw: every pair (the earlier patch a, the later b; per a and other block the nearest), any separation from the gap
+    on: dict(a, b, d, n (the pair's normal), dt).
     -> dict(a (group index), sep (0 same pass, 1 another visit), d, blocks)"""
     reach = rule.reach_m if reach is None else reach
     voxel = P["voxel"]
@@ -221,7 +259,20 @@ def find_pairs(P, rule=Rule(), reach=None, held=None):
     d = np.sum(nb * delta, axis=1)
     tang = np.linalg.norm(delta - d[:, None] * nb, axis=1)
     keep = (cosine >= np.cos(np.radians(rule.normal_deg))) & (tang <= rule.tangent_share * voxel) & (np.abs(d) <= reach)
-    a, b, dt, d = a[keep], b[keep], dt[keep], sign * d[keep]
+    a, b, dt, d, nb = a[keep], b[keep], dt[keep], sign * d[keep], nb[keep]
+    if raw:
+        o = np.lexsort((np.abs(d), blk[b], a))
+        a, b, d, dt, nb = a[o], b[o], d[o], dt[o], nb[o]
+        if len(a) == 0:
+            return dict(a=a, b=b, d=d, n=nb, dt=dt)
+        head = np.r_[True, (a[1:] != a[:-1]) | (blk[b][1:] != blk[b][:-1])]
+        # the next candidate of the same patch in the same block (another surface along the normal): if it is about as
+        # near, the pair is ambiguous and dropped (two like faces one spacing apart, the sensor half a spacing off)
+        nxt = np.r_[np.abs(d[1:]), np.inf]
+        nxt = np.where(np.r_[head[1:], True], np.inf, nxt)
+        clear = np.abs(d) <= np.maximum(rule.clear_ratio * nxt, 2.0 * rule.pair_sigma_m)
+        keep = head & clear
+        return dict(a=idx[a[keep]], b=idx[b[keep]], d=d[keep], n=nb[keep], dt=dt[keep])
     sep = np.where(dt <= rule.same_pass_s, 0, np.where(dt >= rule.visit_gap_s, 1, -1))
     keep = sep >= 0
     a, b, d, sep = a[keep], b[keep], d[keep], sep[keep]
@@ -466,27 +517,546 @@ def write_rows(path, out):
                 w.writerow([subject, r["place"], SEPARATIONS[r["sep"]], AXES[r["axis"]], r["n"]] + [f"{r[k]:.4f}" for k in ("signed", "size", "p90")])
 
 
+# ---- the joint fit ---------------------------------------------------------------------------------------------------------
+class FitStopped(Exception):
+    """The fit has too little evidence to go on; nothing is written."""
+
+
+@dataclass
+class Inertial:
+    gyro: np.ndarray            # (N, 3) rad/s per node: the sample of the interval that ends at the node
+    acc: np.ndarray             # (N, 3) per node, any unit (only its direction at still moments is used)
+    still: list                 # [(t0, t1)] where the sensor stands still
+    bias: np.ndarray = None     # start value of the gyro bias [rad/s]
+
+
+@dataclass
+class Along:
+    direction: np.ndarray       # (3,) horizontal unit vector: the stations measure the place along it
+    t: np.ndarray               # (m,) times of station views
+    sigma: np.ndarray           # (m,) their sigma [m]
+
+
+class Knots:
+    """Knots every knot_s on the global time grid over the ranges; consecutive ids form a chain."""
+
+    def __init__(self, ranges, ks):
+        ids = sorted(set().union(*[range(int(np.floor(a / ks)), int(np.floor((b - 1e-9) / ks)) + 2) for a, b in ranges]))
+        self.ks = ks
+        self.ids = np.array(ids, dtype=np.int64)
+        self.time = self.ids * ks
+        self.K = len(ids)
+        self.lut = np.full(self.ids[-1] + 2, -1, dtype=np.int64)
+        self.lut[self.ids] = np.arange(self.K)
+        self.next = np.r_[np.diff(self.ids) == 1, False]   # knot q and q + 1 are neighbours in a chain
+        self.chain = np.r_[0, np.cumsum(np.diff(self.ids) != 1)]
+
+    def weights(self, t):
+        """-> (q0, q1, f): the two knots around each time and the share of the second; q0 = -1 outside the knots."""
+        u = np.asarray(t, float) / self.ks
+        j = np.floor(u).astype(np.int64)
+        inside = (j >= 0) & (j + 1 < len(self.lut))
+        q0 = np.where(inside, self.lut[np.clip(j, 0, len(self.lut) - 1)], -1)
+        q1 = np.where(inside, self.lut[np.clip(j + 1, 0, len(self.lut) - 1)], -1)
+        ok = (q0 >= 0) & (q1 >= 0)
+        return np.where(ok, q0, -1), np.where(ok, q1, -1), u - j
+
+
+def corrected(track, knots, theta, u, ranges):
+    """The start trajectory with the correction: per node inside the ranges, R' = Exp(theta(t)) R, p' = p + u(t)."""
+    pose = track.pose.copy()
+    inside = np.any([(track.t >= a) & (track.t < b) for a, b in ranges], axis=0)
+    idx = np.flatnonzero(inside)
+    q0, q1, f = knots.weights(track.t[idx])
+    ok = q0 >= 0
+    idx, q0, q1, f = idx[ok], q0[ok], q1[ok], f[ok][:, None]
+    th = (1 - f) * theta[q0] + f * theta[q1]
+    pose[idx, :3, :3] = rot_exp(th) @ track.pose[idx, :3, :3]
+    pose[idx, :3, 3] += (1 - f) * u[q0] + f * u[q1]
+    return pose
+
+
+class Rows:
+    """Rows of the least-squares problem: sum of w (r + J delta)^2."""
+
+    def __init__(self, n):
+        self.n, self.i, self.j, self.v, self.r, self.w, self.m = n, [], [], [], [], [], 0
+
+    def add(self, cols, vals, r, w):
+        cols, vals = np.atleast_2d(cols), np.atleast_2d(vals)
+        k = len(cols)
+        if k == 0:
+            return
+        self.i.append(np.repeat(np.arange(self.m, self.m + k), cols.shape[1]))
+        self.j.append(cols.ravel())
+        self.v.append(vals.ravel())
+        self.r.append(np.broadcast_to(np.asarray(r, float), (k,)).copy())
+        self.w.append(np.broadcast_to(np.asarray(w, float), (k,)).copy())
+        self.m += k
+
+    def normal(self):
+        import scipy.sparse as sp
+        if self.m == 0:
+            return np.zeros((self.n, self.n)), np.zeros(self.n)
+        J = sp.csr_matrix((np.concatenate(self.v), (np.concatenate(self.i), np.concatenate(self.j))), shape=(self.m, self.n))
+        w, r = np.concatenate(self.w), np.concatenate(self.r)
+        JW = J.T.multiply(w).tocsr()
+        return (JW @ J).toarray(), -(JW @ r)
+
+
+def jacobian_normals(P, pr, use, rule):
+    """The direction along which a pair's distance changes when a patch moves, taken from the other views of the place
+    in the same pass: the plane of all points of the earlier patch's voxel seen within its visit (blocks less than
+    visit_gap_s apart in a row) except the pair's own, so its error is not the error of the pair's distance and another
+    visit that still lies apart does not spoil it. Where those do not make a plane (too few, or a sliver) the pair's
+    own normal. -> (normal (m, 3), the variance of its direction [rad^2], confirmed (m,): the others gave the plane)"""
+    voxel = P["voxel"]
+    key = (P["iv"][:, 0] * 1000003 + P["iv"][:, 1]) * 1000003 + P["iv"][:, 2]
+    _, vox = np.unique(key, return_inverse=True)
+    # a visit of a voxel: its blocks in time order, a new visit after a gap of visit_gap_s
+    o = np.lexsort((P["tm"], vox))
+    new = np.r_[True, (vox[o][1:] != vox[o][:-1]) | (np.diff(P["tm"][o]) >= rule.visit_gap_s)]
+    vid = np.empty(len(vox), dtype=np.int64)
+    vid[o] = np.cumsum(new) - 1
+    V = int(vid.max()) + 1
+    w = use.astype(float)
+    cnt = np.bincount(vid, weights=P["cnt"] * w, minlength=V)
+    m1 = np.column_stack([np.bincount(vid, weights=P["m1"][:, i] * w, minlength=V) for i in range(3)])
+    m2 = np.column_stack([np.bincount(vid, weights=P["m2"][:, i] * w, minlength=V) for i in range(6)])
+    blocks = np.bincount(vid, weights=w, minlength=V)
+    t_lo, t_hi = np.full(V, np.inf), np.full(V, -np.inf)
+    np.minimum.at(t_lo, vid[use], P["tm"][use])
+    np.maximum.at(t_hi, vid[use], P["tm"][use])
+    a, b = pr["a"], pr["b"]
+    same = (vid[a] == vid[b])[:, None]
+    oc = cnt[vid[a]] - P["cnt"][a] - np.where(same[:, 0], P["cnt"][b], 0)
+    o1 = m1[vid[a]] - P["m1"][a] - np.where(same, P["m1"][b], 0.0)
+    o2 = m2[vid[a]] - P["m2"][a] - np.where(same, P["m2"][b], 0.0)
+    # the others: at least two more blocks of the visit, over at least 2.5 knot intervals (two slivers of the moving
+    # edge side by side would confirm one another; over that time the edge has moved on)
+    enough = ((oc >= 2 * rule.min_points) & (blocks[vid[a]] - 1 - same[:, 0] >= 2)
+              & (t_hi[vid[a]] - t_lo[vid[a]] >= 2.5 * rule.knot_s))
+    floor = 0.1 * voxel
+
+    def direction_variance(sn, cnt_, spread):
+        return sn ** 2 / (np.maximum(cnt_, 1) * np.maximum(spread, floor) ** 2)
+
+    own = 0.25 * (direction_variance(P["sn"][a], P["cnt"][a], P["spread"][a]) + direction_variance(P["sn"][b], P["cnt"][b], P["spread"][b]))
+    normal, var = pr["n"].copy(), own
+    confirmed = np.zeros(len(a), bool)
+    if enough.any():
+        _, n_o, sn_o, spread_o = plane_of(oc[enough], o1[enough], o2[enough])
+        n_o = n_o * np.where(np.sum(n_o * pr["n"][enough], axis=1) < 0, -1.0, 1.0)[:, None]
+        good = ((sn_o <= rule.planar_m) & (spread_o >= rule.support_share * voxel)
+                & (np.sum(n_o * pr["n"][enough], axis=1) >= np.cos(np.radians(rule.normal_deg))))
+        idx = np.flatnonzero(enough)[good]
+        normal[idx] = n_o[good]
+        var[idx] = direction_variance(sn_o[good], oc[enough][good], spread_o[good])
+        confirmed[idx] = True
+    return normal, var, confirmed
+
+
+def held_directions(P, pr, knots, weight, normal, var, rule):
+    """Per knot, the motions the pairs hold: of its translation, and of its rotation about the sensor, each on its own
+    (taken together, a translation nothing holds mixes a little with a rotation that is held, and the fit then slides
+    along the passage to explain a rotation). The information of the pairs at the knot, for the translation less what
+    the noise of their normals alone would give (a wall's noisy normals would otherwise count as faces across the
+    travel), in the eigen-directions that reach held_ratio of the best one. A motion no pair holds (the place along a
+    featureless passage; the pitch where only walls are matched) is left to the gyro, the stations and the priors.
+    -> (projectors of the rotation (K, 3, 3), of the translation (K, 3, 3))"""
+    K = knots.K
+    eye = np.eye(3)
+    T = normal[:, :, None] * normal[:, None, :]
+    T = T - var[:, None, None] * (eye - T)
+    out = []
+    for kind in ("rotation", "translation"):
+        H = np.zeros((K, 3, 3))
+        for side in (pr["a"], pr["b"]):
+            if kind == "rotation":
+                j = np.cross(P["c"][side] - P["sensor"][side], normal)
+                M = j[:, :, None] * j[:, None, :]
+            else:
+                M = T
+            q0, q1, f = knots.weights(P["tm"][side])
+            for q, c in ((q0, 1.0 - f), (q1, f)):
+                wc = weight * c * c
+                for i in range(3):
+                    for k in range(i, 3):
+                        acc = np.bincount(q, weights=wc * M[:, i, k], minlength=K)
+                        H[:, i, k] += acc
+                        if k != i:
+                            H[:, k, i] += acc
+        vals, vecs = np.linalg.eigh(H)
+        top = np.maximum(vals[:, -1], 0.0)
+        keep = (vals >= rule.held_ratio * top[:, None]) & (vals > 0.0)
+        out.append(np.einsum("kij,kj,klj->kil", vecs, keep.astype(float), vecs))
+    return out[0], out[1]
+
+
+def pair_rows(rows, P, pr, knots, weight, normal, held):
+    """r = n . (c_b - c_a); a patch moves with its knots: dc = du + dtheta x (c - sensor). A knot moves only in the
+    motions the pairs hold there."""
+    held_r, held_t = held
+    cols, vals = [], []
+    for side, sign in ((pr["b"], 1.0), (pr["a"], -1.0)):
+        q0, q1, f = knots.weights(P["tm"][side])
+        lever = np.cross(P["c"][side] - P["sensor"][side], normal)
+        for q, w in ((q0, 1.0 - f), (q1, f)):
+            cols.append(6 * q[:, None] + np.arange(6))
+            vals.append(sign * w[:, None] * np.column_stack([np.einsum("mij,mj->mi", held_r[q], lever), np.einsum("mij,mj->mi", held_t[q], normal)]))
+    rows.add(np.hstack(cols), np.hstack(vals), pr["d"], weight)
+
+
+def gyro_products(track, knots, inertial, bias):
+    """Per knot interval q -> q + 1 of a chain: the gyro's rotation over it (bias removed), its length and its angle."""
+    nq = np.clip(np.searchsorted(track.t, knots.time), 0, len(track.t) - 1)
+    dt = np.diff(track.t)
+    step = rot_exp((inertial.gyro[1:] - bias) * dt[:, None])  # node k - 1 -> k
+    G = np.tile(np.eye(3), (knots.K, 1, 1))
+    for q in np.flatnonzero(knots.next):
+        g = np.eye(3)
+        for s_ in range(nq[q], nq[q + 1]):
+            g = g @ step[s_]
+        G[q] = g
+    T = np.where(knots.next, track.t[np.r_[nq[1:], nq[-1]]] - track.t[nq], 0.0)
+    return nq, G, T, np.linalg.norm(rot_log(G), axis=1)
+
+
+def inertial_rows(rows, track, knots, theta, bias, inertial, rule):
+    """The gyro between knots and gravity at still knots. -> the largest gyro residual [deg], the still knots."""
+    K = knots.K
+    nq, G, T, angle = gyro_products(track, knots, inertial, bias)
+    Rk = rot_exp(theta) @ track.pose[nq, :3, :3]
+    q = np.flatnonzero(knots.next & (T > 0))
+    e = rot_log(np.transpose(G[q], (0, 2, 1)) @ (np.transpose(Rk[q], (0, 2, 1)) @ Rk[q + 1]))
+    sig = np.sqrt(np.radians(rule.gyro_arw_deg_sqrt_s) ** 2 * T[q] + (rule.gyro_scale * angle[q]) ** 2 + np.radians(rule.gyro_floor_deg) ** 2)
+    Rt = np.transpose(Rk[q + 1], (0, 2, 1))
+    for c in range(3):
+        cols = np.column_stack([6 * (q + 1)[:, None] + np.arange(3), 6 * q[:, None] + np.arange(3), np.tile(6 * K + np.arange(3), (len(q), 1))])
+        unit = np.zeros((len(q), 3))
+        unit[:, c] = T[q]
+        rows.add(cols, np.column_stack([Rt[:, c, :], -Rt[:, c, :], unit]), e[:, c], 1.0 / sig ** 2)
+    # gravity: at a still knot the mean specific force points up
+    still = np.zeros(K, bool)
+    for a, b in inertial.still:
+        if b - a >= rule.still_min_s:
+            still |= (knots.time >= a + 0.3) & (knots.time <= b - 0.3)
+    tilt = []
+    for qs in np.flatnonzero(still):
+        m = np.flatnonzero(np.abs(track.t - knots.time[qs]) <= 0.5)
+        if len(m) < 5:
+            continue
+        g = (rot_exp(theta[qs:qs + 1])[0] @ np.einsum("nij,nj->ni", track.pose[m, :3, :3], inertial.acc[m]).mean(axis=0))
+        g = g / np.linalg.norm(g)
+        w = 1.0 / np.radians(rule.still_tilt_deg) ** 2
+        rows.add(6 * qs + np.arange(3), [0.0, g[2], -g[1]], g[0], w)
+        rows.add(6 * qs + np.arange(3), [-g[2], 0.0, g[0]], g[1], w)
+        tilt.append(np.degrees(np.hypot(g[0], g[1])))
+    return (float(np.degrees(np.abs(e).max())) if len(e) else 0.0), still, tilt
+
+
+def prior_rows(rows, knots, theta, u, bias, bias0, along, gauge, with_gyro, has_still, rule):
+    K = knots.K
+    q = np.flatnonzero(knots.next)
+    up = np.array([0.0, 0.0, 1.0])
+    if along is not None:
+        d = along.direction
+        free = [up, np.cross(up, d)]
+    else:
+        d, free = None, [np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), up]
+    for e in free:  # random walk of the translation
+        cols = np.column_stack([6 * (q + 1)[:, None] + 3 + np.arange(3), 6 * q[:, None] + 3 + np.arange(3)])
+        rows.add(cols, np.tile(np.r_[e, -e], (len(q), 1)), (u[q + 1] - u[q]) @ e, 1.0 / rule.step_sigma_m ** 2)
+    if d is not None:  # along: a walker's acceleration, and the stations
+        q2 = np.flatnonzero(knots.next & np.r_[knots.next[1:], False])
+        cols = np.column_stack([6 * q2[:, None] + 3 + np.arange(3), 6 * (q2 + 1)[:, None] + 3 + np.arange(3), 6 * (q2 + 2)[:, None] + 3 + np.arange(3)])
+        rows.add(cols, np.tile(np.r_[d, -2 * d, d], (len(q2), 1)), (u[q2] - 2 * u[q2 + 1] + u[q2 + 2]) @ d,
+                 1.0 / (rule.walk_acc_mps2 * knots.ks ** 2) ** 2)
+        for qs in range(K):
+            m = np.abs(along.t - knots.time[qs]) <= 0.5 * knots.ks
+            if m.any():
+                rows.add(6 * qs + 3 + np.arange(3), d, u[qs] @ d, 1.0 / float(np.min(along.sigma[m])) ** 2)
+    if not with_gyro:
+        cols = np.column_stack([6 * (q + 1)[:, None] + np.arange(3), 6 * q[:, None] + np.arange(3)])
+        for c in range(3):
+            unit = np.zeros(6)
+            unit[c], unit[3 + c] = 1.0, -1.0
+            rows.add(cols, np.tile(unit, (len(q), 1)), theta[q + 1, c] - theta[q, c], 1.0 / np.radians(rule.step_sigma_deg) ** 2)
+    else:
+        for c in range(3):
+            rows.add([6 * K + c], [1.0], bias[c] - bias0[c], 1.0 / np.radians(rule.bias_sigma_deg_s) ** 2)
+    # the gauge: place (not along a passage with stations) and heading at one knot
+    wg = 1.0 / rule.gauge_sigma_m ** 2
+    for e in (free if (along is not None and len(along.t)) else [np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), up]):
+        rows.add(6 * gauge + 3 + np.arange(3), e, u[gauge] @ e, wg)
+    for c in ((2,) if has_still else (0, 1, 2)):  # heading; roll and pitch too where no still moment gives gravity
+        rows.add([6 * gauge + c], [1.0], theta[gauge, c], 1.0 / np.radians(rule.gauge_sigma_deg) ** 2)
+
+
+def class_counts(P, pr, track, rule):
+    """Pairs per (separation, axis): separation 0 same pass, 1 another visit, 2 between; axis 0..2, 3 none."""
+    travel, _ = travel_of(track, P["tm"][pr["a"]])
+    axis, _ = axis_of(pr["n"], travel, rule)
+    sep = np.where(pr["dt"] <= rule.same_pass_s, 0, np.where(pr["dt"] >= rule.visit_gap_s, 1, 2))
+    return sep, np.where(axis < 0, 3, axis)
+
+
+def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print):
+    """The joint fit (see the module's text). -> dict(pose (all nodes, corrected), knots, theta, u, bias, sigma, weak,
+    levels, gauge, still). Raises FitStopped."""
+    knots = Knots(ranges, rule.knot_s)
+    K = knots.K
+    n_unknown = 6 * K + 3
+    theta, u = np.zeros((K, 3)), np.zeros((K, 3))
+    bias0 = np.zeros(3) if inertial is None or inertial.bias is None else np.asarray(inertial.bias, float)
+    bias = bias0.copy()
+    if gauge_t is None:
+        cand = [0.5 * (a + b) for a, b in (inertial.still if inertial is not None else []) if b - a >= rule.still_min_s
+                and any(x <= 0.5 * (a + b) < y for x, y in ranges)]
+        gauge_t = cand[0] if cand else knots.time[0]
+    gauge = int(np.argmin(np.abs(knots.time - gauge_t)))
+    log(f"fit: {K} knots every {rule.knot_s} s in {int(knots.chain[-1]) + 1} chain(s); gauge at {knots.time[gauge]:.1f} s"
+        + (" (a still moment)" if inertial is not None and any(a <= knots.time[gauge] <= b for a, b in inertial.still) else "")
+        + f"; stations: {0 if along is None else len(along.t)} views; withheld: {', '.join(f'{a:g}-{b:g} s' for a, b in holds) or 'none'}")
+    levels = []
+    N = NL = None
+    for li, (mult, gate) in enumerate(LEVELS):
+        voxel = mult * rule.voxel_m
+        for it in range(rule.iterations):
+            pose = corrected(track, knots, theta, u, ranges)
+            X, S = place(pose, node, xyz)
+            P = form_patches(X, S, t, rule, voxel)
+            use = np.ones(len(P["cnt"]), bool)
+            if holds:
+                use = ~held_mask(P, holds, rule)
+                P["ok"] = P["ok"] & use
+            outside = None
+            if it == 0:
+                # counterparts of another visit that lie outside the gate: at a coarse level the start is too far off
+                # (stop); at a fine level they are what the fit could not bring together (reported)
+                probe = find_pairs(P, rule, reach=rule.beyond_factor * gate, raw=True)
+                if "b" in probe and len(probe["a"]):
+                    sep, axis = class_counts(P, probe, track, rule)
+                    outside = np.zeros((3, 2), int)
+                    for ax in range(3):
+                        m = (sep == 1) & (axis == ax)
+                        if not m.any():
+                            continue
+                        nearest = np.full(len(P["cnt"]), np.inf)
+                        np.minimum.at(nearest, probe["a"][m], np.abs(probe["d"][m]))
+                        seen = np.isfinite(nearest)
+                        outside[ax] = int((nearest[seen] <= gate).sum()), int((nearest[seen] > gate).sum())
+                        if gate >= 1.0 and outside[ax, 1] >= max(rule.min_pairs, outside[ax, 0]):
+                            raise FitStopped(f"level {li + 1} (voxel {voxel:g} m): {outside[ax, 1]} {AXES[ax]}-facing patches have their counterpart of "
+                                             f"another visit only between {gate:g} and {rule.beyond_factor * gate:g} m away ({outside[ax, 0]} within): "
+                                             f"the start is too far off")
+                    log(f"  level {li + 1}: patches whose counterpart of another visit lies within / outside the gate of {gate:g} m: "
+                        + ", ".join(f"{AXES[ax]} {outside[ax, 0]} / {outside[ax, 1]}" for ax in range(3)))
+            pr = find_pairs(P, rule, reach=gate, raw=True)
+            if "b" not in pr or len(pr["a"]) == 0:
+                raise FitStopped(f"level {li + 1} (voxel {voxel:g} m, gate {gate:g} m): no pairs")
+            # a pair counts only if other views of the earlier patch's visit confirm its plane (a sliver at the moving
+            # edge of the view, or a surface glimpsed once, does not); its direction is then that plane's normal
+            normal, nvar, confirmed = jacobian_normals(P, pr, use, rule)
+            pr = {k: v[confirmed] for k, v in pr.items()}
+            normal, nvar = normal[confirmed], nvar[confirmed]
+            if len(pr["a"]) == 0:
+                raise FitStopped(f"level {li + 1} (voxel {voxel:g} m, gate {gate:g} m): no pair whose plane other views confirm")
+            sep, axis = class_counts(P, pr, track, rule)
+            counts = np.array([[int(((sep == s_) & (axis == ax)).sum()) for ax in range(3)] for s_ in range(2)])
+            # weights: the patches' scatter with a floor, a cap of one per patch over its pairs, a robust kernel
+            var = P["sn"][pr["a"]] ** 2 / P["cnt"][pr["a"]] + P["sn"][pr["b"]] ** 2 / P["cnt"][pr["b"]] + rule.pair_sigma_m ** 2
+            uses = np.bincount(np.r_[pr["a"], pr["b"]], minlength=len(P["cnt"]))
+            cap = 1.0 / np.maximum(uses[pr["a"]], uses[pr["b"]])
+            # the kernel's width follows the level's gate (a distance up to the gate is what the level is for), and it
+            # redescends: a far counterpart (another face one spacing on) loses its pull
+            width = max(gate / 3.0, 3.0 * rule.pair_sigma_m)
+            robust = 1.0 / (1.0 + (pr["d"] / width) ** 2) ** 2
+            weight = cap * robust / var
+            held = held_directions(P, pr, knots, weight, normal, nvar, rule)
+            lidar = Rows(n_unknown)
+            pair_rows(lidar, P, pr, knots, weight, normal, held)
+            rest = Rows(n_unknown)
+            gyro_max, still, tilt = (0.0, np.zeros(K, bool), [])
+            if inertial is not None:
+                gyro_max, still, tilt = inertial_rows(rest, track, knots, theta, bias, inertial, rule)
+            prior_rows(rest, knots, theta, u, bias, bias0, along, gauge, inertial is not None, bool(tilt), rule)
+            NL, gL = lidar.normal()
+            NP, gP = rest.normal()
+            # a small absolute "stay" on every step: a direction nothing holds has no gradient and must not move by
+            # rounding; a damping relative to each unknown's own stiffness would make such a direction the cheap one
+            N = NL + NP + 1e-3 * np.eye(n_unknown)
+            delta = np.linalg.solve(N, gL + gP)
+            dth, du = delta[:6 * K].reshape(K, 6)[:, :3], delta[:6 * K].reshape(K, 6)[:, 3:]
+            big = max(np.abs(du).max() / max(gate / 3.0, 0.05), np.degrees(np.abs(dth).max()) / 3.0, 1.0)  # no step beyond a third of the gate
+            dth, du, db = dth / big, du / big, delta[6 * K:] / big
+            theta = rot_log(rot_exp(dth) @ rot_exp(theta))
+            u = u + du
+            bias = bias + (db if inertial is not None else 0.0)
+            stat = dict(level=li + 1, voxel=voxel, gate=gate, iteration=it + 1, pairs=len(pr["d"]), counts=counts, outside=outside,
+                        median=float(np.median(np.abs(pr["d"]))), p90=float(np.percentile(np.abs(pr["d"]), 90)),
+                        step_m=float(np.abs(du).max()), step_deg=float(np.degrees(np.abs(dth).max())), gyro_deg=gyro_max,
+                        tilt_deg=float(np.median(tilt)) if tilt else np.nan)
+            levels.append(stat)
+            log(f"  level {li + 1} (voxel {voxel:g} m, gate {gate:g} m) iteration {it + 1}: {len(pr['d'])} pairs (between visits: vertical {counts[1, 0]}, "
+                f"along {counts[1, 1]}, sideways {counts[1, 2]}), distance median {stat['median'] * 100:.1f} cm p90 {stat['p90'] * 100:.1f} cm; "
+                f"step {stat['step_m'] * 100:.1f} cm {stat['step_deg']:.2f} deg" + (f"; gyro residual max {gyro_max:.2f} deg" if inertial is not None else "")
+                + (f"; tilt at still knots {stat['tilt_deg']:.2f} deg" if tilt else ""))
+            if stat["step_m"] < 0.002 and stat["step_deg"] < 0.01:
+                break
+    # what the fit knows: sigmas from the inverse of the normal matrix, and where the pairs hold less than the rest
+    cov = np.linalg.inv(N)
+    travel, path = travel_of(track, knots.time)
+    up = np.array([0.0, 0.0, 1.0])
+    sigma, weak = np.zeros((K, 6)), np.zeros((K, 6), bool)
+    NR = N - NL
+    for qk in range(K):
+        axes = np.array([up, travel[qk], np.cross(up, travel[qk])])
+        for block, off in ((0, 3), (3, 0)):  # translation along the axes, rotation about them
+            sl = slice(6 * qk + off, 6 * qk + off + 3)
+            for c in range(3):
+                e = axes[c]
+                sigma[qk, block + c] = np.sqrt(max(e @ cov[sl, sl] @ e, 0.0))
+                weak[qk, block + c] = (e @ NL[sl, sl] @ e) < rule.weak_ratio * (e @ NR[sl, sl] @ e)
+    pose = corrected(track, knots, theta, u, ranges)
+    return dict(pose=pose, knots=knots, theta=theta, u=u, bias=bias, sigma=sigma, weak=weak, levels=levels, gauge=gauge, still=still,
+                travel=travel, path=path)
+
+
+def write_fit(folder, track, res):
+    """The trajectory folder, revisit_fit.csv (knots) and revisit_pairs.csv (levels)."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+
+    class _D:
+        cap = track.cap
+    if track.cap is not None:
+        ft.write_trajectory(_D, res["pose"], folder / "trajectory")
+    kn, up = res["knots"], np.array([0.0, 0.0, 1.0])
+    with open(folder / "revisit_fit.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["t", "chain", "gauge", "still", "path_m"] + [f"move_{a}_m" for a in AXES] + [f"turn_about_{a}_deg" for a in AXES]
+                   + [f"sigma_{a}_m" for a in AXES] + [f"sigma_about_{a}_deg" for a in AXES] + [f"prior_holds_{a}" for a in AXES]
+                   + [f"prior_holds_about_{a}" for a in AXES])
+        for q in range(kn.K):
+            axes = np.array([up, res["travel"][q], np.cross(up, res["travel"][q])])
+            w.writerow([f"{kn.time[q]:.2f}", int(kn.chain[q]), int(q == res["gauge"]), int(res["still"][q]), f"{res['path'][q]:.2f}"]
+                       + [f"{v:.4f}" for v in axes @ res["u"][q]] + [f"{v:.4f}" for v in np.degrees(axes @ res["theta"][q])]
+                       + [f"{v:.4f}" for v in res["sigma"][q, :3]] + [f"{v:.4f}" for v in np.degrees(res["sigma"][q, 3:])]
+                       + [int(v) for v in res["weak"][q]])
+    with open(folder / "revisit_pairs.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["level", "voxel_m", "gate_m", "iteration", "pairs"] + [f"{s_.replace(' ', '_')}_{a}" for s_ in SEPARATIONS for a in AXES]
+                   + ["median_m", "p90_m", "step_m", "step_deg", "gyro_residual_max_deg"])
+        for s_ in res["levels"]:
+            w.writerow([s_["level"], s_["voxel"], s_["gate"], s_["iteration"], s_["pairs"]] + s_["counts"].ravel().tolist()
+                       + [f"{s_[k]:.4f}" for k in ("median", "p90", "step_m", "step_deg", "gyro_deg")])
+
+
+def report_fit(res, rule, log=print):
+    kn = res["knots"]
+    moved = np.linalg.norm(res["u"], axis=1)
+    log(f"correction: translation up to {moved.max():.2f} m, rotation up to {np.degrees(np.linalg.norm(res['theta'], axis=1)).max():.2f} deg; "
+        f"gyro bias {np.degrees(res['bias'][0]):+.3f} {np.degrees(res['bias'][1]):+.3f} {np.degrees(res['bias'][2]):+.3f} deg/s")
+    for c, name in enumerate(AXES):
+        w = res["weak"][:, c]
+        log(f"  {name:9s}: sigma median {np.median(res['sigma'][:, c]) * 100:.1f} cm, largest {res['sigma'][:, c].max() * 100:.1f} cm; held by the prior at "
+            f"{int(w.sum())} of {kn.K} knots" + (f" (sigma there: median {np.median(res['sigma'][w, c]) * 100:.1f} cm)" if w.any() else ""))
+
+
+def nodes_inertial(track, imu, rule=Rule()):
+    """The recording's IMU at the nodes, the still moments from the gait reading, the gyro bias the start implies."""
+    k = np.clip(np.searchsorted(imu["unix_ns"], track.unix), 0, len(imu["unix_ns"]) - 1)
+    k = np.where((k > 0) & (np.abs(imu["unix_ns"][np.maximum(k - 1, 0)] - track.unix) < np.abs(imu["unix_ns"][k] - track.unix)), k - 1, k)
+    if np.max(np.abs(imu["unix_ns"][k] - track.unix)) > 2.5e6:
+        raise SystemExit("the nodes' stamps are not IMU samples of this recording (more than 2.5 ms apart)")
+    rows = gait.detect(imu, 0.1)
+    tt = np.array([r["t"] for r in rows])
+    st = np.array([r["state"] == "standing" for r in rows])
+    still, a = [], None
+    for i in range(len(tt)):
+        if st[i] and a is None:
+            a = tt[i]
+        if a is not None and (not st[i] or i == len(tt) - 1):
+            still.append((float(a), float(tt[i])))
+            a = None
+    return Inertial(gyro=imu["gyro"][k], acc=imu["acc"][k], still=still)
+
+
+def stations_of(folder, track_run, track_start, rule=Rule()):
+    """From the --out folder of passage_stations.py: the direction (that of its moves) and the station views (placement
+    rows with a sigma up to station_sigma_max_m)."""
+    move = track_start.pose[:, :3, 3] - track_run.pose[:, :3, 3]
+    big = np.linalg.norm(move, axis=1) > 0.05
+    if big.sum() < 10:
+        raise SystemExit(f"{folder}: its trajectory does not differ from the run's: no direction")
+    _, _, vt = np.linalg.svd(move[big], full_matrices=False)
+    d = np.array([vt[0, 0], vt[0, 1], 0.0])
+    d = d / np.linalg.norm(d)
+    tt, sg = [], []
+    for f in sorted(Path(folder).glob("placement_*.csv")):
+        for r in csv.DictReader(open(f)):
+            if r["sigma"] not in ("nan", "") and float(r["sigma"]) <= rule.station_sigma_max_m:
+                tt.append(float(r["t"]))
+                sg.append(max(float(r["sigma"]), 0.01))
+    return Along(direction=d, t=np.array(tt), sigma=np.array(sg))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["check"])
+    ap.add_argument("command", choices=["check", "fit"])
     ap.add_argument("capture")
     ap.add_argument("recording")
     ap.add_argument("--range", type=float, nargs=2, action="append", required=True, metavar=("T0", "T1"))
-    ap.add_argument("--trajectory")
+    ap.add_argument("--trajectory", help="the trajectory to check, or the fit's start (default: the capture's)")
+    ap.add_argument("--stations", help="fit: the --out folder of passage_stations.py (its trajectory is the start, its stations measure along)")
     ap.add_argument("--hold", type=float, nargs=2, action="append", default=[], metavar=("T0", "T1"))
+    ap.add_argument("--gauge", type=float, help="fit: the time of the knot that carries the gauge")
     ap.add_argument("--out")
     ap.add_argument("--no-gyro", action="store_true")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another value for a constant of the rule")
     a = ap.parse_args(argv)
     rule = replace(Rule(), **{k: type(getattr(Rule(), k))(float(v)) for k, v in (x.split("=") for x in a.set)})
-    track = load_track(a.capture, a.trajectory)
     ranges = [tuple(r) for r in a.range]
+    holds = [tuple(h) for h in a.hold]
+    if a.command == "check":
+        track = load_track(a.capture, a.trajectory)
+        node, xyz, t = load_points(track, a.recording, ranges)
+        print(f"{a.capture}; trajectory: {a.trajectory or 'the capture (the run)'}; ranges " + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges))
+        out = check(track, node, xyz, t, rule, holds, None if a.no_gyro else gait.load_imu(a.recording), ranges)
+        if a.out:
+            Path(a.out).mkdir(parents=True, exist_ok=True)
+            write_rows(Path(a.out) / "revisit_check.csv", out)
+        return
+    if not a.out:
+        raise SystemExit("fit needs --out")
+    start_folder = a.trajectory or (str(Path(a.stations) / "trajectory") if a.stations else None)
+    track = load_track(a.capture, start_folder)
+    along = stations_of(a.stations, load_track(a.capture), track, rule) if a.stations else None
     node, xyz, t = load_points(track, a.recording, ranges)
-    print(f"{a.capture}; trajectory: {a.trajectory or 'the capture (the run)'}; ranges " + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges))
-    out = check(track, node, xyz, t, rule, [tuple(h) for h in a.hold], None if a.no_gyro else gait.load_imu(a.recording), ranges)
-    if a.out:
-        Path(a.out).mkdir(parents=True, exist_ok=True)
-        write_rows(Path(a.out) / "revisit_check.csv", out)
+    imu = gait.load_imu(a.recording)
+    inertial = nodes_inertial(track, imu, rule)
+    g = rotation_against_gyro(track, imu, ranges, rule)
+    inertial.bias = -np.radians(g["rate"]) if g["n"] else np.zeros(3)
+    print(f"{a.capture}; start: {start_folder or 'the capture (the run)'}; ranges " + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges))
+    print("rule: " + ", ".join(f"{k}={v}" for k, v in vars(rule).items()))
+    if g["n"]:
+        print(f"the start's rotations against the integrated gyro over {rule.gyro_span_s} s spans: median {g['raw'][0]:.2f}, p90 {g['raw'][1]:.2f} deg; "
+              f"with the constant rate removed: median {g['left'][0]:.2f}, p90 {g['left'][1]:.2f}, max {g['left'][2]:.2f} deg")
+    if along is not None:
+        print(f"stations: direction {along.direction[0]:+.4f} {along.direction[1]:+.4f}, {len(along.t)} placement rows with a sigma up to {rule.station_sigma_max_m} m")
+    try:
+        res = fit(track, node, xyz, t, ranges, rule, inertial, along, holds, a.gauge)
+    except FitStopped as e:
+        print(f"STOPPED, nothing written: {e}")
+        raise SystemExit(1)
+    report_fit(res, rule)
+    write_fit(a.out, track, res)
+    fitted = Track(t=track.t, pose=res["pose"], unix=track.unix, first=track.first, cap=track.cap)
+    print("the fitted trajectory, measured:")
+    out = check(fitted, node, xyz, t, rule, holds, imu, ranges)
+    write_rows(Path(a.out) / "revisit_check.csv", out)
+    print(f"written: {a.out}")
 
 
 if __name__ == "__main__":
