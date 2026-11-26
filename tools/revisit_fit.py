@@ -86,6 +86,17 @@ class Rule:
     tie_run: int = 3                  # windows in a row that agree, at least
     tie_run_spread_m: float = 0.3     # windows in a row agree within this
     tie_sigma_m: float = 0.15
+    # what one view saw through, another may not fill (design D11)
+    tie_gap_s: float = 4.0            # earlier views: another visit (visit_gap_s back) or a turn-around (opposite travel), this far back
+    through_min_rays: int = 3         # a voxel is seen through if this many rays cross it ...
+    through_margin_m: float = 0.3     # ... on their way to an end this much further on
+    through_back_m: float = 8.0       # rays are followed back from their end this far at most
+    through_stride: int = 2           # every n-th point's ray
+    tie_conflict_min: int = 3         # slides within this many contradictions of the least are possible, or within
+    tie_conflict_share: float = 0.25  # this share of the least (a remaining fault), or within
+    tie_conflict_rise_share: float = 0.05  # this share of the curve's rise (its median above its least)
+    tie_conflict_rise: int = 30       # the curve's median must rise this much above its least: else it does not bound
+    tie_bound_m: float = 0.6          # possible slides no wider than this bound the place
     clear_ratio: float = 0.5          # a pair is kept only if the nearest counterpart in a block is nearer than this share of the next
     held_ratio: float = 0.002         # a knot's motion (rotation and translation) is held by the pairs in a direction whose
                                       # information (less what the normals' noise alone would give) is at least this share of the best's
@@ -544,21 +555,128 @@ def write_rows(path, out):
 
 
 # ---- the coarse tie along the travel (design D10) ----------------------------------------------------------------------
+def window_axis(P, track, t0, rule=Rule()):
+    """The axis along which a window is slid: the main horizontal direction of what the window sees (the passage's,
+    also while the sensor turns about on the spot), signed like the travel."""
+    m = P["ok"] & (P["tm"] >= t0) & (P["tm"] < t0 + rule.tie_window_s)
+    travel, _ = travel_of(track, [t0 + 0.5 * rule.tie_window_s])
+    travel = travel[0]
+    if m.sum() < 30:
+        return travel
+    q = P["c"][m][:, :2] - P["c"][m][:, :2].mean(axis=0)
+    vals, vecs = np.linalg.eigh(q.T @ q)
+    if vals[1] < 2.0 * vals[0]:
+        return travel
+    ax = np.array([vecs[0, 1], vecs[1, 1], 0.0])
+    return ax * (1.0 if ax @ travel >= 0 else -1.0)
+
+
+def earlier_views(P, track, t0, axis, rule=Rule()):
+    """Per patch: seen by another visit of the window's place: at least visit_gap_s before the window, or at least
+    tie_gap_s before it while travelling the other way along the window's axis (a turn-around)."""
+    tm = P["tm"]
+    travel, _ = travel_of(track, tm)
+    return (tm <= t0 - rule.visit_gap_s) | ((tm <= t0 - rule.tie_gap_s) & (travel @ axis < -0.5))
+
+
+def grid_of(lo_pt, hi_pt, voxel, pad=60):
+    lo = np.floor(lo_pt / voxel).astype(np.int64) - pad
+    dims = np.floor(hi_pt / voxel).astype(np.int64) + pad - lo + 1
+    return lo, dims
+
+
+def keys_in(X, lo, dims, voxel):
+    iv = np.floor(X / voxel).astype(np.int64) - lo
+    ok = np.all((iv >= 0) & (iv < dims), axis=1)
+    return np.where(ok, (iv[:, 0] * dims[1] + iv[:, 1]) * dims[2] + iv[:, 2], -1)
+
+
+def seen_through(S, X, lo, dims, voxel, rule=Rule()):
+    """Keys of the voxels that at least through_min_rays rays cross on their way to an end at least through_margin_m
+    further on, and in which and next to which the views have no point (a ray skimming its own floor is not free)."""
+    if len(X) == 0:
+        return np.zeros(0, np.int64)
+    rng = np.linalg.norm(X - S, axis=1)
+    u = (S - X) / np.maximum(rng, 1e-9)[:, None]
+    step = 0.5 * voxel
+    n = np.clip(np.floor((np.minimum(rng, rule.through_back_m) - rule.through_margin_m) / step).astype(int), 0, None)
+    size = int(np.prod(dims))
+    out = []
+    for i0 in range(0, len(X), 100000):
+        nn = n[i0:i0 + 100000]
+        ray = np.repeat(np.arange(i0, i0 + len(nn)), nn)
+        k = np.arange(int(nn.sum())) - np.repeat(np.cumsum(nn) - nn, nn)
+        key = keys_in(X[ray] + (rule.through_margin_m + k * step)[:, None] * u[ray], lo, dims, voxel)
+        good = key >= 0
+        out.append(np.unique(ray[good].astype(np.int64) * size + key[good]) % size)  # a ray counts once per voxel
+    key, cnt = np.unique(np.concatenate(out), return_counts=True)
+    occ = np.unique(keys_in(X, lo, dims, voxel))
+    occ = occ[occ >= 0]
+    nz, nyz = int(dims[2]), int(dims[1] * dims[2])
+    near = np.unique(np.concatenate([occ + d for d in (0, 1, -1, nz, -nz, nyz, -nyz)]))
+    free = key[cnt >= rule.through_min_rays]
+    return free[~np.isin(free, near)]
+
+
+def conflict_curve(P, pts, track, t0, slides, axis, rule=Rule()):
+    """Contradictions of each slide of the window [t0, t0 + tie_window_s) along `axis`: the window's patches in space
+    the earlier views saw through, and the earlier views' patches in space the window saw through. `pts`: the points
+    (X, S, t) the patches came from. -> counts per slide, or None if the window has too few patches."""
+    X, S, t = pts
+    voxel = P["voxel"]
+    ok = P["ok"]
+    w = ok & (P["tm"] >= t0) & (P["tm"] < t0 + rule.tie_window_s)
+    if w.sum() < rule.tie_min_patches:
+        return None
+    reach = rule.tie_reach_m + 1.0
+    lo_pt = P["c"][w].min(axis=0) - reach
+    hi_pt = P["c"][w].max(axis=0) + reach
+    e = ok & earlier_views(P, track, t0, axis, rule) & np.all((P["c"] >= lo_pt) & (P["c"] <= hi_pt), axis=1)
+    if e.sum() < rule.tie_min_patches:
+        return None
+    pw = (t >= t0) & (t < t0 + rule.tie_window_s)
+    inbox = np.all((X >= lo_pt) & (X <= hi_pt), axis=1)
+    tr, _ = travel_of(track, t[::rule.through_stride])
+    early_t = np.zeros(len(t), bool)
+    early_t[::rule.through_stride] = (t[::rule.through_stride] <= t0 - rule.visit_gap_s) | (
+        (t[::rule.through_stride] <= t0 - rule.tie_gap_s) & (tr @ axis < -0.5))
+    sel_w = np.zeros(len(t), bool)
+    sel_w[::rule.through_stride] = True
+    lo, dims = grid_of(lo_pt, hi_pt, voxel, pad=4)
+    free_w = seen_through(S[pw & sel_w & inbox], X[pw & sel_w & inbox], lo, dims, voxel, rule)
+    free_e = seen_through(S[early_t & inbox], X[early_t & inbox], lo, dims, voxel, rule)
+    cw, ce = P["c"][w], P["c"][e]
+    out = np.zeros(len(slides), dtype=np.int64)
+    for i, sl in enumerate(slides):
+        out[i] = np.isin(keys_in(cw + sl * axis, lo, dims, voxel), free_e).sum() + np.isin(keys_in(ce - sl * axis, lo, dims, voxel), free_w).sum()
+    return out
+
+
+def bound_of(slides, conflicts, rule=Rule()):
+    """The slides a conflict curve leaves possible, and whether they bound the place: (lo, hi, bounds)."""
+    least = int(conflicts.min())
+    rise = float(np.median(conflicts)) - least
+    allow = least + max(rule.tie_conflict_min, rule.tie_conflict_share * least, rule.tie_conflict_rise_share * rise)
+    possible = slides[conflicts <= allow]
+    rises = rise >= rule.tie_conflict_rise
+    lo, hi = float(possible.min()), float(possible.max())
+    return lo, hi, bool(rises and hi - lo <= rule.tie_bound_m and np.all(np.diff(np.flatnonzero(conflicts <= allow)) == 1))
+
+
 def slide_scores(P, track, t0, rule=Rule()):
-    """For the window [t0, t0 + tie_window_s): its vertical-facing patches slid along its direction of travel and
-    matched to patches seen at least visit_gap_s before t0. -> (slides, purity per slide, the travel direction) or None
+    """For the window [t0, t0 + tie_window_s): its vertical-facing patches slid along its axis (window_axis) and
+    matched to the patches of earlier views (earlier_views). -> (slides, purity per slide, the travel direction) or None
     if the window or the earlier views have too few patches. Purity: the share of the window's patches that have a
     counterpart and agree with their 0.2 s block's most common offset along gravity."""
     from scipy.spatial import cKDTree
     ok = P["ok"]
     c, n, tm, blk = P["c"][ok], P["n"][ok], P["tm"][ok], P["block"][ok]
     vertical = np.abs(n[:, 2]) >= np.cos(np.radians(rule.class_deg))
-    early = vertical & (tm <= t0 - rule.visit_gap_s)
     w = vertical & (tm >= t0) & (tm < t0 + rule.tie_window_s)
+    travel = window_axis(P, track, t0, rule)
+    early = vertical & earlier_views(P, track, t0, travel, rule)[ok]
     if early.sum() < rule.tie_min_patches or w.sum() < rule.tie_min_patches:
         return None
-    travel, _ = travel_of(track, [t0 + 0.5 * rule.tie_window_s])
-    travel = travel[0]
     ce, ne = c[early], n[early]
     tree = cKDTree(ce)
     cw, nw, bw = c[w], n[w], blk[w]
@@ -594,7 +712,7 @@ def slide_scores(P, track, t0, rule=Rule()):
     return slides, purity, travel
 
 
-def along_ties(P, track, ranges, rule=Rule(), log=print):
+def along_ties(P, track, ranges, rule=Rule(), log=print, pts=None):
     """Ties along the travel from the shape of the ground (see design D10): tie_run windows or more in a row whose best
     slides agree within tie_run_spread_m, at least one of them clear (a purity of tie_min_purity and a lead of
     tie_margin over the best slide tie_apart_m or more away). One window alone is not believed, however clear; windows
@@ -612,10 +730,21 @@ def along_ties(P, track, ranges, rule=Rule(), log=print):
             lead = purity[k] - float(purity[away].max())
             inside = abs(slides[k]) <= rule.tie_reach_m - 2 * rule.tie_slide_m and purity[k] > 0
             clear = inside and purity[k] >= rule.tie_min_purity and lead >= rule.tie_margin
-            log(f"    tie window {t0:6.1f}-{t0 + rule.tie_window_s:6.1f} s: best slide {slides[k]:+5.1f} m, purity {purity[k]:.2f}, lead {lead:+.2f}"
-                + ("  <- clear" if clear else "" if inside else "  (at the end of the search)"))
-            if inside:
-                votes.append((t0, float(slides[k]), travel, clear))
+            text = f"    tie window {t0:6.1f}-{t0 + rule.tie_window_s:6.1f} s: purity best {slides[k]:+5.1f} m ({purity[k]:.2f}, lead {lead:+.2f})"
+            vote = (float(slides[k]), clear) if inside else None
+            curve = conflict_curve(P, pts, track, t0, slides, travel, rule) if pts is not None else None
+            if curve is not None:
+                lo, hi, bounds = bound_of(slides, curve, rule)
+                text += f"; free space: least {int(curve.min())} (at 0: {int(curve[np.argmin(np.abs(slides))])}), possible {lo:+.1f} to {hi:+.1f} m"
+                if bounds:
+                    vote = (0.5 * (lo + hi), True)
+                    text += " (bounds)"
+                elif vote is not None and not (lo - 1e-9 <= vote[0] <= hi + 1e-9):
+                    vote = None
+                    text += " (excludes the purity best)"
+            log(text + ("" if vote is None else f"  <- {'clear ' if vote[1] else ''}vote {vote[0]:+.2f}"))
+            if vote is not None:
+                votes.append((t0, vote[0], travel, vote[1]))
     ties, run = [], []
 
     def close(run):
@@ -952,7 +1081,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         if holds:
             P0["ok"] = P0["ok"] & ~held_mask(P0, holds, rule)
         log("the coarse tie along the travel:")
-        ties = along_ties(P0, track, ranges, rule, log)
+        ties = along_ties(P0, track, ranges, rule, log, pts=(X0, S0, t))
         if ties:
             anchors = [] if along is None else along.t
             pose0, _ = apply_ties(track, ties, anchors, ranges)

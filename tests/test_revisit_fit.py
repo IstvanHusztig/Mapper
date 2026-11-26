@@ -15,12 +15,13 @@ QUIET = lambda *a: None
 
 
 def passage(rng, visits, width=1.2, height=2.0, step_x=None, step_h=0.3, bumps=0.0, pilasters=False, layer=None,
-            rate=100.0, per_node=400, reach=2.0, noise=0.004, spacing=2.5):
+            rate=100.0, per_node=400, reach=2.0, noise=0.004, spacing=2.5, shelf=None):
     """A made-up passage along x and a sensor walked through it. visits: [(t0, t1, x0, x1)], straight walks 1.2 m above
     z = 0 on the passage's middle line. Surfaces: ground (a step up of step_h at step_x, bumps of that amplitude),
     ceiling, two walls, the step's riser, optional pilasters on both walls every `spacing` (faces across x, each seen only
     from its own side), an optional second layer under the ground: layer = (x0, x1, depth, share per visit of the
-    ground's points that fall through). Points are drawn where the sensor is (within `reach` along), per node.
+    ground's points that fall through). shelf = (x0, x1, z, the visit that sees its top, the
+    visit that sees its underside): a real overhang over the passage's left half. Points are drawn where the sensor is (within `reach` along), per node.
     -> (track with the true poses, node, xyz in the node's frame, point times)"""
     tn, px, visit = [], [], []
     for k, (t0, t1, x0, x1) in enumerate(visits):
@@ -42,7 +43,8 @@ def passage(rng, visits, width=1.2, height=2.0, step_x=None, step_h=0.3, bumps=0
     n = len(node)
     sx = px[node]
     area = np.array([2 * reach * width, 2 * reach * width, 2 * reach * height, 2 * reach * height,
-                     width * step_h if step_x is not None else 0.0, 4 * 0.25 * height * (2 * reach / spacing) if pilasters else 0.0])
+                     width * step_h if step_x is not None else 0.0, 4 * 0.25 * height * (2 * reach / spacing) if pilasters else 0.0,
+                     (shelf[1] - shelf[0]) * width if shelf is not None else 0.0])
     which = rng.choice(len(area), size=n, p=area / area.sum())
     x = sx + rng.uniform(-reach, reach, n)
     y = rng.uniform(-width / 2, width / 2, n)
@@ -51,6 +53,12 @@ def passage(rng, visits, width=1.2, height=2.0, step_x=None, step_h=0.3, bumps=0
     keep = np.ones(n, bool)
     m = which == 0  # ground
     W[m] = np.column_stack([x[m], y[m], ground(x[m], y[m])])
+    if step_x is not None and m.any():
+        # the step's edge hides the lower ground from a sensor on the upper side: a ray must pass above the edge
+        sxm, gx = sx[m], x[m]
+        above = (sxm >= step_x) & (gx < step_x)
+        z_at_edge = pose[node[m], 2, 3] - pose[node[m], 2, 3] * (sxm - step_x) / np.maximum(sxm - gx, 1e-9)
+        keep[m] &= ~above | (z_at_edge >= step_h)
     if layer is not None:
         lx0, lx1, depth, share = layer
         fall = m & (x >= lx0) & (x < lx1) & (rng.uniform(size=n) < np.asarray(share)[visit[node]])
@@ -72,6 +80,12 @@ def passage(rng, visits, width=1.2, height=2.0, step_x=None, step_h=0.3, bumps=0
         side = np.where(rng.uniform(size=m.sum()) < 0.5, 1.0, -1.0)
         W[m] = np.column_stack([fx, side * (width / 2 - rng.uniform(0.0, 0.25, m.sum())), z[m]])
         keep[m] &= np.where(back, sx[m] > fx, sx[m] < fx) & (np.abs(sx[m] - fx) < reach)
+    m = which == 6  # the shelf: its top seen by one visit, its underside by the other
+    if m.any():
+        sx0, sx1, sz, v_top, v_under = shelf
+        top = rng.uniform(size=m.sum()) < 0.5
+        W[m] = np.column_stack([rng.uniform(sx0, sx1, m.sum()), rng.uniform(0.0, width / 2, m.sum()), np.where(top, sz, sz - 0.03)])
+        keep[m] &= np.where(top, visit[node[m]] == v_top, visit[node[m]] == v_under)
     W += rng.normal(0.0, noise, W.shape)
     node, W = node[keep], W[keep]
     xyz = W - pose[node, :3, 3]
@@ -383,6 +397,33 @@ class Ties(unittest.TestCase):
         truth, node, xyz, t = passage(np.random.default_rng(32), OUT_AND_BACK, per_node=300)
         start = moved(truth, [2.0, 0.0, -0.5], 20.0, 25.0)
         self.assertEqual(rf.along_ties(self.patches(start, node, xyz, t), start, ranges_of(OUT_AND_BACK), RULE, log=QUIET), [])
+
+    def free_ties(self, track, node, xyz, t, ranges):
+        X, S = rf.place(track.pose, node, xyz)
+        P = rf.form_patches(X, S, t, RULE)
+        return rf.along_ties(P, track, ranges, RULE, log=QUIET, pts=(X, S, t))
+
+    def test_a_ledge_seen_from_below_and_from_on_top_is_tied_by_free_space(self):
+        # the first visit walks up the step (sees the riser), the second stays on top and is placed 0.5 m toward the
+        # start: its upper floor hangs over the lower floor the first visit saw through
+        visits = [(0.0, 6.0, 0.0, 6.0), (20.0, 24.0, 6.5, 4.2)]
+        truth, node, xyz, t = passage(np.random.default_rng(34), visits, step_x=3.6, step_h=0.5, per_node=300, reach=4.0)
+        start = moved(truth, [-0.5, 0.0, 0.0], 20.0, 24.0)
+        ties = self.free_ties(start, node, xyz, t, ranges_of(visits))
+        self.assertGreaterEqual(len(ties), 1)
+        for tie in ties:
+            self.assertAlmostEqual((tie["slide"] * tie["direction"])[0], 0.5, delta=0.15)
+
+    def test_free_space_gives_no_tie_in_a_featureless_passage(self):
+        truth, node, xyz, t = passage(np.random.default_rng(35), OUT_AND_BACK, per_node=300)
+        start = moved(truth, [0.5, 0.0, 0.0], 20.0, 25.0)
+        self.assertEqual(self.free_ties(start, node, xyz, t, ranges_of(OUT_AND_BACK)), [])
+
+    def test_a_real_overhang_is_no_contradiction(self):
+        # a shelf: the first visit sees its underside, the second its top; with the true poses nothing is tied away
+        truth, node, xyz, t = passage(np.random.default_rng(36), OUT_AND_BACK, per_node=300, shelf=(2.0, 3.0, 0.7, 1, 0))
+        for tie in self.free_ties(truth, node, xyz, t, ranges_of(OUT_AND_BACK)):
+            self.assertLess(abs(tie["slide"]), 0.15)
 
     def test_a_right_start_is_tied_at_zero_or_not_at_all(self):
         truth, node, xyz, t = passage(np.random.default_rng(33), OUT_AND_BACK, step_x=2.6, bumps=0.02, per_node=300)

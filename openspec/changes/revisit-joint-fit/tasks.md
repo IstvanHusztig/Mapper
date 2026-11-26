@@ -81,9 +81,16 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       144 at -0.3 m, the interval -0.5 to -0.3 m (the measured overhang is 0.5 m): the condition for building holds. At
       the two stairs tied by D10 sharp V's with the least within 0.1 to 0.3 m of the present place; the floor between
       the stairs also has a least (9 against 33) at +0.2 to +0.3 m.
-- [ ] 2.8 D11 in the tie stage: seen-through voxels, contradictions of a slide, impossible slides, ties from bounds,
+- [x] 2.8 D11 in the tie stage: seen-through voxels, contradictions of a slide, impossible slides, ties from bounds,
       `tie_gap_s`. Tests (R11): a ledge seen from below and from on top with the second pass 0.5 m off; a featureless
       passage; a real overhang; D10's tests unchanged.
+- 2.8 result (2026-11-26): built in the tie stage (`window_axis`, `earlier_views`, `seen_through`, `conflict_curve`,
+      `bound_of`); 6 tie tests pass (3 new: a ledge seen from below and from on top, the second pass 0.5 m off, tied at
+      0.50 m; a featureless passage: no tie; a real overhang: no false tie). Against the plan: the slide axis is the
+      main horizontal direction of what the window sees (the travel is undefined at a turn-around); earlier views are
+      another visit (12 s) or a turn-around (opposite travel, 4 s); the possible slides lie within max(3, 25 % of the
+      least, 5 % of the curve's rise) of the least, and a bound needs the curve to rise 30 above its least. The test
+      scenes gained occlusion at the step's edge (without it a ray from on top went through its own floor).
 - [ ] 2.9 Recording 6, the whole corridor again: R9 and R10 with their numbers, the side views of the three stairs and
       the cloud of the whole recording (R12). **Stop: the user's look.**
 - [ ] 2.5 `tools/README.md` entry; the section in `checks/instruments.toml` (known answers: the made-up scenes;
