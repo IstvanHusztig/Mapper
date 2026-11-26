@@ -95,13 +95,30 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       gave nonsense (heights still 1 m off), in a second round it gives sensible small ties elsewhere but does not bound
       the raised part (contradictions high at every slide during the far turn); earlier views are now the other
       direction only (a stop's look back gave a false 2.1 m). Codex prompt `codex_revisit_fit_prompt.md`.
-- [ ] 2.9 Recording 6, the whole corridor again: R9 and R10 with their numbers, the side views of the three stairs and
-      the cloud of the whole recording (R12). **Stop: the user's look.**
+- 2.9 is replaced by 2.13 (the review: D11's window-wide count and the way a tie is applied are replaced by D13 and D12).
 - [ ] 2.5 `tools/README.md` entry; the section in `checks/instruments.toml` (known answers: the made-up scenes;
       smallest effect: from the planted-offset tests; planted fault: the displaced withheld block; range of validity:
       two visits, handheld, patches of 0.1 m; guards: `min_pairs`, the level stop). The tool tests run in
       `tools/step_checks.py`'s Python test step. Done when `python -m unittest tests.test_revisit_fit` passes and the
       change validates.
+
+## 2b. After the review of the fit (design D12 to D14; each task on the user's go; building: Opus high)
+
+- [ ] 2.10 D14, the faults with their tests: one normal for a pair's residual and derivative; the chain-wide weak modes
+      (the featureless tube and the two-layer scene pass, their skips removed); gravity only where the sensor is still;
+      the corrected tests (intact visits swapped, the step test against the stations' targets, `--no-gyro`, time stamps
+      of a trajectory folder, total corrections in the knot table). Then the whole-corridor fit of recording 6 again,
+      first round only: `check` and the three stairs against `fit_all`. **Stop: the numbers to the user.**
+- [ ] 2.11 D12: the tie factor between two groups of knots, targets against the original start (stations too), one
+      optimisation through the stages, the start's warp as a guess only; D10's ties as factors, their axis from the
+      pairs' weakest translation, no vote from a flat purity. Tests: R14 (an injected 0.40 m tie); a station's place
+      kept; the middle-stair case as before.
+- [ ] 2.12 D13: rays from the optical origin through every voxel, occupancy from all end points, unknown space;
+      places, their curves with opportunity counts, bounds, ties between the views that saw the place. Tests: a ledge
+      seen from below and from on top; a real overhang, a grazing ray and a true opening with rays cut at their first
+      intersection; a far fault that does not outvote a near place.
+- [ ] 2.13 Recording 6, the whole corridor: R9 (per half), R13, R15, R16, the side views of the three stairs, the
+      cloud of the whole recording (R12). **Stop: the user's look.**
 
 ## 3. Recording 6, piece M (design D8; minutes per run)
 

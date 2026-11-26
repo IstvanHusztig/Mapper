@@ -95,8 +95,14 @@ under a smoothness prior.
 
 Before the fine fit, the tool SHALL look for the slide along the travel, within a stated reach of several metres,
 that makes a stretch of a later view agree with earlier views of the same ground, SHALL accept it only where
-neighbouring stretches agree on it and at least one is clear, and SHALL apply it to the start and hold it in the fit
-with a stated sigma. Flat ground SHALL give no tie.
+neighbouring stretches agree on it and at least one is clear, and SHALL hold it in the fit as a measurement between
+the two visits it relates (their relative place along a stated direction, with a stated sigma), neither visit being
+the reference. Measurements of place (stations, ties) SHALL keep their targets against the original start through
+every stage. Flat ground SHALL give no tie.
+
+#### Scenario: A tie moves two visits against one another
+- **WHEN** a tie of 0.40 m between two visits of a made-up passage is given to the fit
+- **THEN** their relative place changes by 0.40 m within 3 cm, and the stations' places stay within their sigma
 
 #### Scenario: A step seen on both passes, the second pass two metres off
 - **WHEN** the second visit of a made-up stepped passage starts 2 m off along the travel and half a metre low
@@ -109,9 +115,15 @@ with a stated sigma. Flat ground SHALL give no tie.
 ### Requirement: A surface does not lie where another view saw through
 
 A slide along the travel that puts surfaces of one view into space that rays of another view crossed on their way to
-a further end, beyond a stated count, SHALL be treated as impossible. Where the possible slides of neighbouring
-stretches form one narrow interval, its middle SHALL be a tie with half its width as the sigma. A real overhang SHALL
-not count as a contradiction.
+a further end SHALL count as a contradiction at the place where it occurs. Contradictions SHALL be judged per place,
+with the number of surfaces that could have contradicted, not per stretch of time: a fault elsewhere SHALL not outvote
+a place. Where the slides that remove a place's contradictions form one narrow interval, its middle SHALL be a tie
+between the views that saw the place, with half its width as the sigma. A real overhang SHALL not count as a
+contradiction, and space no view saw through SHALL be neither free nor occupied.
+
+#### Scenario: A fault elsewhere
+- **WHEN** a stretch has many contradictions several metres from a ledge and a few at the ledge that vanish at one slide
+- **THEN** the ledge gives its tie, and the far contradictions are reported as their own place
 
 #### Scenario: A ledge seen from below on one pass and from on top on the other
 - **WHEN** the pass that sees the ledge from on top is placed 0.5 m too far, so that its floor hangs over the steps the other pass saw

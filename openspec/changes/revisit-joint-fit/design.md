@@ -229,6 +229,87 @@ Criteria added to D8, fixed now:
   along, is tied within 0.15 m; a featureless passage and a real overhang (a shelf seen from below) give no tie.
 - **R12:** the user's look at the raised part.
 
+### D12 A tie is a measurement between two visits (planned 2026-11-26, after the review of the fit)
+
+The review (`codex_revisit_fit_answer.md`) showed that a tie, as built in D10 and D11, hardly reaches the fit: it is
+applied as a displacement of the trajectory at one time, pulled back to zero at every station row near it (a 0.4 m tie
+moved the later views by more than 0.2 m for 0.05 s), and then held as "no further correction along the passage" at
+that one time. The two visits it relates, its direction and its interval are lost; a second round even resets the
+stations' targets to the first round's result.
+
+- **The factor:** a tie says: along the unit direction e, the views of the times A lie m metres from where they are
+  against the views of the times B, with a sigma. In the fit it is one row between two groups of knots: the mean
+  position of A's knots minus the mean position of B's knots, along e, has changed by m against the original start
+  (weights: each side's contributing patches per knot). Neither side is the reference; the stations, the priors and
+  the other pairs decide how the change is shared.
+- **Targets stay with the original start.** Every prior that is a measurement (a station's place along, a tie's change)
+  is written against the positions of the original start trajectory, whatever start the levels run from, and through
+  every round. There is one set of unknowns and one optimisation: later stages add factors and continue; nothing is
+  restarted from a moved trajectory with zero targets.
+- **The start may still be warped** before the levels so that the pairs find one another (the middle stair lay 2.7 m
+  off, beyond every gate): the later side of each tie is moved by its m, fading over `tie_fade_s` (3 s) to both
+  sides in time. This is an initial guess only and is said so in the log; the factor carries the measurement.
+- **D10's ties** (the purity of sliding windows) become such factors, with B the earlier views their counterparts came
+  from. Their voting stays as built, with two corrections from the review: the slide axis is not the main direction of
+  what the window sees (at a stop that is the viewing footprint) but the direction in which the pairs between the two
+  sets of views hold the least (their weakest translation, D2's information), so a tie measures exactly what the pairs
+  cannot; and a window whose purity is the same at every slide (one inclined plane) is no vote.
+- **Which visit is right** is still not known from a tie; the stations and the priors place the pair of visits.
+
+### D13 Contradictions are counted where they are (replaces D11's window-wide count)
+
+The review reproduced the window-wide curve at the raised part: 1,423 contradictions at the present place, of which
+1,284 lie about 6.8 m before the stair (earlier views of 55 to 65 s), and 74 at the stair itself, which go to zero
+at -0.3 to -0.5 m. One count per window lets a far fault outvote the place in question.
+
+- **Places:** the contradicted voxels of a window at the present place are gathered into places (connected through
+  neighbouring voxels; a place needs `place_min_cells` distinct voxels and views from `place_min_views` distinct
+  blocks on each side). Each place has its own curve over the slides: the later views' patches in the place's
+  neighbourhood that fall into space the earlier views saw through, and the reverse.
+- **A place bounds** if its curve falls to `place_fall` (20 %) of its value at the present place within an interval no
+  wider than `tie_bound_m`, away from the ends of the search; the tie is the interval's middle with half its width
+  (at least 0.1 m) as sigma, between the later views that saw the place and the earlier views that saw it (their
+  times), along the weak direction of D12.
+- **Opportunity, not raw counts:** every count is reported with the number of patches that could have contradicted
+  (the patches in the neighbourhood) and the number of distinct voxels; two places at one window may give two ties.
+- **Rays:** from the sensor's optical origin (the lever arm of the run's parameter file; the node origin is 51 mm
+  off), stepped through every voxel they cross; a voxel is occupied by any end point of the views (all of them, not
+  every second); space behind a surface the views did not see through stays unknown, neither free nor occupied.
+- **When:** after the levels have brought the heights together (free space compared with the visits 1 m apart in
+  height is nonsense), as added factors, then the fine levels continue (D12: one optimisation).
+- A real overhang, a grazing ray and a true opening each get their own made-up scene, with rays cut at their first
+  intersection from sensor poses that can exist (the review found the first overhang scene impossible: most of its
+  rays passed through the shelf).
+
+### D14 Faults of the fit found by the review, each with its test
+
+- The residual of a pair and its derivative use one normal (now the two-patch normal and the confirmed one: up to
+  23 mm apart on single pairs).
+- A motion the pairs do not hold must not move at all: the per-knot projector leaks (the featureless tube slides
+  14 cm although every knot is flagged; the two-layer scene's 8.7 cm is the same leak along the passage, not a jump
+  between layers). The weak modes are found across the knots of a chain together and the pairs' rows are freed of
+  them exactly; the prior alone moves those modes. The two skipped tests are the criteria.
+- Gravity at "standing": only where the sensor itself is still (turn rate and acceleration spread under stated
+  limits; at the far turn it turned at 30 degrees per second while the walker stood), one measurement per interval,
+  its sigma from the spread.
+- The travel of a sensor that stands or moves vertically, used for classes and reports only after D12, is not carried
+  over from the last motion without a flag.
+- Tests corrected: the order of the visits is tested by swapping intact visits (the mirrored version broke node
+  ownership: 3.7 mm with intact visits); the step-between-stations test compares final poses with the stations'
+  targets; `fit --no-gyro` really fits without the gyro; a trajectory folder's time stamps are checked against the
+  capture; the knot table gives the total correction against the original start.
+
+Criteria (added to D8; R9 to R12 of D11 stay, with these changes):
+- **R9** per half of the passage's width, not pooled: the end of the upper floor from on top within 0.15 m of the top
+  riser on both halves, or the half without evidence reported as such.
+- **R13:** ties found from alternating 0.2 s blocks (two disjoint halves of the returns of both visits) agree within
+  0.15 m with one another and with the tie from all returns.
+- **R14:** an injected tie of 0.40 m between two visits of a made-up passage changes their relative place by 0.40 m
+  within 3 cm, and the stations' places stay within their sigma.
+- **R15:** the far wall seen together with the upper floor's edge in single bursts (8.47 m apart in the median, the
+  review's witness) keeps that distance within 5 cm in the fitted cloud.
+- **R16:** the first and the middle stair no worse than in `fit_all` by `check`, and their ties within 0.1 m.
+
 ## Risks / Trade-offs
 
 - [The start is too far off for the pairs (1 m in height on the way back)] -> coarse-to-fine levels; R7 tests two
@@ -240,6 +321,11 @@ Criteria added to D8, fixed now:
   before any threshold is trusted.
 - [Tracing rays in Python is slow] -> only the rays that end near the window's place, sampled along their last metres;
   the piece first; the time is reported.
+- [A tie that is wrong pulls two visits apart with the weight of a measurement] -> a tie needs agreeing neighbours
+  (D10) or a bounding place with support on both sides (D13); R13's disjoint halves; a tie whose row ends with a
+  residual beyond three sigmas is reported, and the fit is repeated without it for comparison.
+- [The work grows: four stages of ties, rounds, projectors] -> the faults of D14 are fixed first and the whole-corridor
+  fit is repeated before D12 and D13 are built, so that each step's effect is seen alone.
 - [Along is held by few surfaces (one riser)] -> D6 flags it; R6; the stations stay the measurement elsewhere. A wrong
   along between stairs is expected to remain and is reported as uncertainty, not fixed.
 - [Patches mix layers at coarse levels] -> the planar test at every level, the robust kernel, and the final level's
