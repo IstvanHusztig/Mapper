@@ -91,6 +91,36 @@ under a smoothness prior.
 - **WHEN** the start trajectory carries the second visit 0.8 m too far along at a step seen in both visits, between two stations
 - **THEN** the fit moves it back within the test's tolerance while the station views move by less than their sigma
 
+### Requirement: Shape ties the visits along the travel over metres
+
+Before the fine fit, the tool SHALL look for the slide along the travel, within a stated reach of several metres,
+that makes a stretch of a later view agree with earlier views of the same ground, SHALL accept it only where
+neighbouring stretches agree on it and at least one is clear, and SHALL apply it to the start and hold it in the fit
+with a stated sigma. Flat ground SHALL give no tie.
+
+#### Scenario: A step seen on both passes, the second pass two metres off
+- **WHEN** the second visit of a made-up stepped passage starts 2 m off along the travel and half a metre low
+- **THEN** a tie within 0.15 m of the planted offset is found and applied to the second visit only
+
+#### Scenario: Flat ground
+- **WHEN** the same offsets are planted in a passage without a step
+- **THEN** no tie is reported
+
+### Requirement: A surface does not lie where another view saw through
+
+A slide along the travel that puts surfaces of one view into space that rays of another view crossed on their way to
+a further end, beyond a stated count, SHALL be treated as impossible. Where the possible slides of neighbouring
+stretches form one narrow interval, its middle SHALL be a tie with half its width as the sigma. A real overhang SHALL
+not count as a contradiction.
+
+#### Scenario: A ledge seen from below on one pass and from on top on the other
+- **WHEN** the pass that sees the ledge from on top is placed 0.5 m too far, so that its floor hangs over the steps the other pass saw
+- **THEN** the slides that keep the overhang are impossible, and a tie within 0.15 m of the planted offset is found
+
+#### Scenario: A shelf seen from below
+- **WHEN** one pass sees a real overhang from below and the other its top
+- **THEN** no contradiction is counted and no tie is made from it
+
 ### Requirement: Weak directions keep their prior and say so
 
 A direction that the patches do not hold at a knot SHALL keep its prior, SHALL be reported with its sigma, and SHALL

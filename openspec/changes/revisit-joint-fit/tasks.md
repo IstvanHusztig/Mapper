@@ -72,6 +72,16 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       windows in a row), and with it the fit gives vertical 0.3 / 1.0 cm, along 2.1 / 41.9 cm (158 patches), sideways
       0.3 / 1.4 cm between the visits; one stair in the side view. The planned third test (a fit from a start 2 m off)
       is covered by the recording's run, not yet by a made-up case.
+- [ ] 2.7 Measurement for D11, no change to `fit` (Python, minutes; `revisit_fit/` in the experiment folder): the voxels
+      seen through per set of views, and the contradictions against the slide for the raised part (72-78 s against
+      60-70 s), the middle stair, the first stair and a flat stretch. Done when the four curves and the noise level are
+      in `results.md`. **Stop: the curves to the user; D11 is built only if the raised part shows an interval that
+      excludes the present place.**
+- [ ] 2.8 D11 in the tie stage: seen-through voxels, contradictions of a slide, impossible slides, ties from bounds,
+      `tie_gap_s`. Tests (R11): a ledge seen from below and from on top with the second pass 0.5 m off; a featureless
+      passage; a real overhang; D10's tests unchanged.
+- [ ] 2.9 Recording 6, the whole corridor again: R9 and R10 with their numbers, the side views of the three stairs and
+      the cloud of the whole recording (R12). **Stop: the user's look.**
 - [ ] 2.5 `tools/README.md` entry; the section in `checks/instruments.toml` (known answers: the made-up scenes;
       smallest effect: from the planted-offset tests; planted fault: the displaced withheld block; range of validity:
       two visits, handheld, patches of 0.1 m; guards: `min_pairs`, the level stop). The tool tests run in

@@ -183,11 +183,63 @@ levels:
 - Only gravity and the travel are named: ground with any shape qualifies, a floor is not assumed. A limit to state: a
   row of like steps one spacing apart can be tied one spacing off; the margin against the next best slide is the guard.
 
+### D11 What one view saw through, another may not fill (planned 2026-11-26, after the whole-corridor look)
+
+The user's look at the whole-corridor cloud (`revisit_fit/results.md`): very good, but at the raised part before the
+far wall a false plane lies over the stair. Measured: the steps are drawn by the way out (62-66 s, their top riser at
+33.45 m); the views from on top of the raised part (72-77 s, the far turn and the first seconds back) put the upper
+floor's end at 32.9 m: 0.5 m of floor hangs over the steps. No pair of patches says so: the risers face the start and
+are seen on the way out only, and from on top only the floor is seen, which matches itself at any place along. The tie
+of D10 is blind to it for the same reason, and for a second one: it compares a window only with views at least 12 s
+earlier, and here the same place is seen again after 6 to 12 s (a turn-around).
+
+What does say so is the free space. The way out's rays reach the treads through the very space where the later views
+put floor; and, slid too far the other way, the later views' rays to the lower floor (they graze the edge) would pass
+through the floor the way out saw beyond the top riser. So the place along is bounded from both sides by a rule that
+names no stair: **a surface of one view may not lie where another view saw through.** A ledge, a boulder's rim, the lip
+of a pit are the same case; a real overhang is not a contradiction (nobody sees through it).
+
+- **Seen through:** per set of views, the voxels (the finest size) that at least `through_min_rays` rays cross on
+  their way to an end at least `through_margin_m` (0.3 m) further on, and in which, and next to which, the same views
+  have no patch (a ray skimming along its own floor crosses the floor's voxels: those are not free).
+- **Contradictions of a slide:** a window's patches that fall into voxels the earlier views saw through, plus the
+  earlier views' patches that fall into voxels the window saw through, with the window (its patches and its free
+  voxels) slid along its travel as in D10.
+- **In the tie stage (D10):** a slide with `tie_conflict_min` contradictions or more is impossible, as a shift that
+  hides a seen wall is for the stations. Among the possible slides the purity ranks as before. Where the purity has no
+  clear best (flat ground on both sides) but the possible slides of three windows in a row form one interval no wider
+  than `tie_bound_m`, its middle is a tie, with half its width as the sigma: a tie from bounds alone.
+- **Earlier views:** for the tie stage, views at least `tie_gap_s` (4 s) before the window, not `visit_gap_s` (12 s):
+  a turn-around revisits a place within seconds, and the stations' placement can break right there.
+- **Not in this step:** contradictions inside the fit's levels (as residuals). The tie holds the place along through
+  the levels like a station; whether the levels then keep it is measured, and only if they do not, a further step is
+  proposed.
+- **Measured before it is built (the first task):** on recording 6, the contradictions against the slide for the
+  windows 72-78 s (against 60-70 s), for the middle and the first stair (where D10's ties are +2.6 and +0.8 m: the
+  bounds must contain them) and for a flat stretch (no bound). The rule is built only if the raised part shows an
+  interval that excludes the present place.
+- **Which side is right** stays open: the bound ties the two passes to one another; against the stations either may be
+  the one that is off (D10 has the same limit).
+
+Criteria added to D8, fixed now:
+- **R9:** at the raised part, the end of the upper floor in the views from on top within 0.15 m of the top riser of the
+  way out (the measure of `revisit_fit/edge_raised.py`; now 0.5 m), and no contradiction count above the noise there.
+- **R10:** the middle and the first stair as before (their ties within 0.1 m, their agreement numbers no worse).
+- **R11:** made-up scenes: a ledge seen from below on one pass and from on top on the other, the second 0.5 m off
+  along, is tied within 0.15 m; a featureless passage and a real overhang (a shelf seen from below) give no tie.
+- **R12:** the user's look at the raised part.
+
 ## Risks / Trade-offs
 
 - [The start is too far off for the pairs (1 m in height on the way back)] -> coarse-to-fine levels; R7 tests two
   starts; a level that finds fewer pairs than `min_pairs` in a class stops the fit with that message instead of fitting
   what is left.
+- [Free space is noisy: rays that skim a surface, stray returns, a person walking by, glass] -> a count of rays and
+  a margin before a voxel is free, the views' own patches and their neighbours excluded, a minimum of contradictions
+  before a slide is impossible, three windows in a row; the measurement of D11's first task shows the noise level
+  before any threshold is trusted.
+- [Tracing rays in Python is slow] -> only the rays that end near the window's place, sampled along their last metres;
+  the piece first; the time is reported.
 - [Along is held by few surfaces (one riser)] -> D6 flags it; R6; the stations stay the measurement elsewhere. A wrong
   along between stairs is expected to remain and is reported as uncertainty, not fixed.
 - [Patches mix layers at coarse levels] -> the planar test at every level, the robust kernel, and the final level's
