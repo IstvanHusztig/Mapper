@@ -62,7 +62,7 @@ class Rule:
     gyro_scale: float = 0.005         # scale error of the gyro, of the angle turned between two knots
     gyro_floor_deg: float = 0.02      # per knot interval
     bias_sigma_deg_s: float = 0.5     # prior of the gyro bias about its start value
-    still_tilt_deg: float = 0.3       # roll and pitch from the accelerometer at a still knot
+    still_tilt_deg: float = 0.3       # roll and pitch from the accelerometer at a still knot (0: off, the start's tilt is kept)
     still_min_s: float = 1.0
     step_sigma_m: float = 0.05        # random walk of the translation correction per knot interval (not along a passage)
     step_sigma_deg: float = 0.05      # the same for the rotation, only without a gyro
@@ -97,6 +97,7 @@ class Rule:
 LEVELS = ((4.0, 1.5), (2.0, 1.0), (1.0, 1.0), (1.0, 0.3), (1.0, 0.1))
 
 
+PAIR_CHUNK = 20000  # patches looked from at a time in find_pairs
 AXES = ("vertical", "along", "sideways")
 SEPARATIONS = ("same pass", "another visit")
 
@@ -218,7 +219,7 @@ def plane_of(cnt, m1, m2):
     return mean, vecs[:, :, 0], np.sqrt(np.maximum(vals[:, 0], 0.0)), np.sqrt(np.maximum(vals[:, 1], 0.0))
 
 
-def find_pairs(P, rule=Rule(), reach=None, held=None, raw=False):
+def find_pairs(P, rule=Rule(), reach=None, held=None, raw=False, _src=None):
     """For each patch (the subject's reference), the patches of other times at the same place: looked for along its
     normal within `reach`, with the normal within normal_deg and the in-plane offset within the voxel. Per patch and
     other block the nearest one; per patch and separation class the median over the other blocks.
@@ -239,6 +240,16 @@ def find_pairs(P, rule=Rule(), reach=None, held=None, raw=False):
     order = np.argsort(vk, kind="stable")
     uv, start, count = np.unique(vk[order], return_index=True, return_counts=True)
     src = np.arange(len(idx)) if held is None else np.flatnonzero(held[idx])
+    if _src is None and len(src) > PAIR_CHUNK:
+        # in pieces of the patches looked from: every step below is per patch, and the candidates of a whole
+        # recording at once do not fit in memory
+        parts = [find_pairs(P, rule, reach, held, raw, src[i:i + PAIR_CHUNK]) for i in range(0, len(src), PAIR_CHUNK)]
+        parts = [q for q in parts if len(q["a"])]
+        if not parts:
+            return dict(a=np.zeros(0, int), sep=np.zeros(0, int), d=np.zeros(0), blocks=np.zeros(0, int))
+        return {k: np.concatenate([q[k] for q in parts]) for k in parts[0]}
+    if _src is not None:
+        src = _src
     A, B = [], []
     K = int(np.ceil(reach / voxel))
     for k in range(-K, K + 1):
@@ -869,7 +880,7 @@ def inertial_rows(rows, track, knots, theta, bias, inertial, rule):
     # gravity: at a still knot the mean specific force points up
     still = np.zeros(K, bool)
     for a, b in inertial.still:
-        if b - a >= rule.still_min_s:
+        if b - a >= rule.still_min_s and rule.still_tilt_deg > 0:  # 0 switches the gravity term off: the start's tilt is kept at the gauge
             still |= (knots.time >= a + 0.3) & (knots.time <= b - 0.3)
     tilt = []
     for qs in np.flatnonzero(still):
