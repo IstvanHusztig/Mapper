@@ -572,11 +572,13 @@ def window_axis(P, track, t0, rule=Rule()):
 
 
 def earlier_views(P, track, t0, axis, rule=Rule()):
-    """Per patch: seen by another visit of the window's place: at least visit_gap_s before the window, or at least
-    tie_gap_s before it while travelling the other way along the window's axis (a turn-around)."""
+    """Per patch: seen by another visit of the window's place: at least tie_gap_s before the window, while travelling
+    the other way along the window's axis (an out-and-back; a loop that comes back the same way is not covered)."""
     tm = P["tm"]
     travel, _ = travel_of(track, tm)
-    return (tm <= t0 - rule.visit_gap_s) | ((tm <= t0 - rule.tie_gap_s) & (travel @ axis < -0.5))
+    # travelling the other way: at a stop the sensor turns and looks back at ground passed long before on the same pass,
+    # which time alone would count as another visit (a tie of 2 m at recording 6's stop 2 came from that)
+    return (tm <= t0 - rule.tie_gap_s) & (travel @ axis < -0.5)
 
 
 def grid_of(lo_pt, hi_pt, voxel, pad=60):
@@ -638,8 +640,7 @@ def conflict_curve(P, pts, track, t0, slides, axis, rule=Rule()):
     inbox = np.all((X >= lo_pt) & (X <= hi_pt), axis=1)
     tr, _ = travel_of(track, t[::rule.through_stride])
     early_t = np.zeros(len(t), bool)
-    early_t[::rule.through_stride] = (t[::rule.through_stride] <= t0 - rule.visit_gap_s) | (
-        (t[::rule.through_stride] <= t0 - rule.tie_gap_s) & (tr @ axis < -0.5))
+    early_t[::rule.through_stride] = (t[::rule.through_stride] <= t0 - rule.tie_gap_s) & (tr @ axis < -0.5)
     sel_w = np.zeros(len(t), bool)
     sel_w[::rule.through_stride] = True
     lo, dims = grid_of(lo_pt, hi_pt, voxel, pad=4)
@@ -660,7 +661,8 @@ def bound_of(slides, conflicts, rule=Rule()):
     possible = slides[conflicts <= allow]
     rises = rise >= rule.tie_conflict_rise
     lo, hi = float(possible.min()), float(possible.max())
-    return lo, hi, bool(rises and hi - lo <= rule.tie_bound_m and np.all(np.diff(np.flatnonzero(conflicts <= allow)) == 1))
+    inside = lo > slides[0] + 2.5 * rule.tie_slide_m and hi < slides[-1] - 2.5 * rule.tie_slide_m
+    return lo, hi, bool(inside and rises and hi - lo <= rule.tie_bound_m and np.all(np.diff(np.flatnonzero(conflicts <= allow)) == 1))
 
 
 def slide_scores(P, track, t0, rule=Rule()):
@@ -1071,7 +1073,7 @@ def class_counts(P, pr, track, rule):
     return sep, np.where(axis < 0, 3, axis)
 
 
-def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print):
+def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print, free_space=True):
     """The joint fit (see the module's text). -> dict(pose (all nodes, corrected), knots, theta, u, bias, sigma, weak,
     levels, gauge, still). Raises FitStopped."""
     ties = []
@@ -1081,7 +1083,9 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         if holds:
             P0["ok"] = P0["ok"] & ~held_mask(P0, holds, rule)
         log("the coarse tie along the travel:")
-        ties = along_ties(P0, track, ranges, rule, log, pts=(X0, S0, t))
+        # the shape of the ground only: free space compares the views in three dimensions and needs the heights
+        # right, which the start does not have (the free-space round follows the first fit)
+        ties = along_ties(P0, track, ranges, rule, log)
         if ties:
             anchors = [] if along is None else along.t
             pose0, _ = apply_ties(track, ties, anchors, ranges)
@@ -1204,8 +1208,34 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 sigma[qk, block + c] = np.sqrt(max(e @ cov[sl, sl] @ e, 0.0))
                 weak[qk, block + c] = (e @ NL[sl, sl] @ e) < rule.weak_ratio * (e @ NR[sl, sl] @ e)
     pose = corrected(track, knots, theta, u, ranges)
-    return dict(pose=pose, knots=knots, theta=theta, u=u, bias=bias, sigma=sigma, weak=weak, levels=levels, gauge=gauge, still=still,
-                travel=travel, path=path, ties=ties)
+    res = dict(pose=pose, knots=knots, theta=theta, u=u, bias=bias, sigma=sigma, weak=weak, levels=levels, gauge=gauge, still=still,
+               travel=travel, path=path, ties=ties)
+    if not (free_space and rule.tie_reach_m > 0):
+        return res
+    # the free-space round (design D11): on the fitted trajectory, ties from what one view saw through and another
+    # filled; if any moves a view by more than a slide step, the levels run again from the fitted trajectory
+    fitted = Track(t=track.t, pose=pose, unix=track.unix, first=track.first, cap=track.cap)
+    X1, S1 = place(pose, node, xyz)
+    P1 = form_patches(X1, S1, t, rule)
+    if holds:
+        P1["ok"] = P1["ok"] & ~held_mask(P1, holds, rule)
+    log("the free-space round, on the fitted trajectory:")
+    more = [tie for tie in along_ties(P1, fitted, ranges, rule, log, pts=(X1, S1, t)) if abs(tie["slide"]) > rule.tie_slide_m]
+    if not more:
+        log("  nothing to move: the first fit stands")
+        return res
+    anchors = list([] if along is None else along.t) + [tie["t"] for tie in ties]
+    pose1, _ = apply_ties(fitted, more, anchors, ranges)
+    start1 = Track(t=track.t, pose=pose1, unix=track.unix, first=track.first, cap=track.cap)
+    along1 = along
+    if along is not None:
+        along1 = Along(direction=along.direction, t=np.r_[along.t, [tie["t"] for tie in more]],
+                       sigma=np.r_[along.sigma, np.full(len(more), rule.tie_sigma_m)])
+    log("the levels again, from the fitted trajectory with the free-space ties:")
+    res2 = fit(start1, node, xyz, t, ranges, replace(rule, tie_reach_m=0.0), inertial, along1, holds, gauge_t, log, free_space=False)
+    res2["ties"] = ties + more
+    # the correction against the original start, for the knot table
+    return res2
 
 
 def write_fit(folder, track, res):
