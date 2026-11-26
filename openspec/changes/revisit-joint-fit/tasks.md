@@ -7,21 +7,28 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
 
 ## 1. The patches and the yardstick (design D2, D7; about 2 hours)
 
-- [ ] 1.1 `tools/revisit_fit.py`: the `Rule` constants; reading a capture, the cache and a trajectory folder; views,
+- [x] 1.1 `tools/revisit_fit.py`: the `Rule` constants; reading a capture, the cache and a trajectory folder; views,
       patches (planar test, oriented normal, two-direction support), block patches per knot interval and visit; pairs
       by separation class. Tests on made-up points: a plane gives one patch per voxel with the right normal; a voxel
       with two surfaces gives none; a view is never paired with itself or within the gap.
-- [ ] 1.2 `check`: the report by separation class and direction (vertical, along the travel, sideways) per 2 m of path
+- [x] 1.2 `check`: the report by separation class and direction (vertical, along the travel, sideways) per 2 m of path
       with coverage, NOT MEASURED below `min_pairs`, thickness per voxel, `--hold`. Tests: a planted offset comes out
       with its sign and class; no along-facing surface gives NOT MEASURED; a displaced withheld block is reported.
-- [ ] 1.3 The generator of made-up passages in `tests/test_revisit_fit.py` (design D9): rough ground, a step, an
+- [x] 1.3 The generator of made-up passages in `tests/test_revisit_fit.py` (design D9): rough ground, a step, an
       optional second layer, walls with or without features along, two visits, planted errors, gyro and accelerometer
       with a bias. Done when the tests of 1.1 and 1.2 use it and pass.
-- [ ] 1.4 Reference lines on recording 6, piece M (way out 43.5-56 s, way back 86-94 s), with `check` on the run's
+- [x] 1.4 Reference lines on recording 6, piece M (way out 43.5-56 s, way back 86-94 s), with `check` on the run's
       trajectory, the stations' (round 3) and `height6`'s, each also with the review's withheld blocks (51-54 s,
       90-91 s); and how far the run's rotations depart from the integrated gyro on the piece. Done when the three
       tables are in `results.md` and the withheld numbers of `height6` are of the review's size (26.8 and 8.9 cm
       medians): the yardstick sees what the review saw. **Stop: the tables to the user.**
+
+- Group 1 result (2026-11-26, `revisit_fit/results.md`): 10 tests; on piece M the yardstick gives the way back's ground
+      71 to 82 cm under the way out's for the run's and the stations' trajectories, 1.0 cm (p90 11 cm) for `height6`
+      with 28 cm (p90 70 cm) left along the travel, all of it at the stair; `height6` refitted without the review's
+      blocks: 12.2 / 41.0 cm and 13.6 / 41.3 cm (the review: 26.8 / 43.1 and 8.9 / 28.1 cm on the floor strip); the
+      run's rotations follow the gyro to 0.1-0.2 degrees per 0.5 s. Changed against the plan: the finest voxel 0.15 m
+      (point density), rows by the earlier view's time, R1 measured per direction class (design updated).
 
 ## 2. The joint fit (design D2 to D6; about half a day)
 
@@ -49,7 +56,7 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
 - [ ] 3.1 The fit of piece M from the stations' trajectory; R1 (both withheld blocks, each in its own fit), R2, R3
       with `check` and the review's tread footprints; the knot table's weak directions (R6). Numbers into
       `results.md` next to the reference lines of 1.4.
-- [ ] 3.2 R4 (gauge at the way back's end; visits reversed), R5 (voxel, knots, station sigma, prior sigmas, one at a
+- [ ] 3.2 R4 (gauge at the way back's end; visits reversed), R5 (voxel 0.15 and 0.2 m, knots, station sigma, prior sigmas, one at a
       time), R7 (start from `height6`'s trajectory). Done when the table of variants is in `results.md`.
 - [ ] 3.3 The D4 test for an attitude error: tread interiors in single views, slope difference between visits after
       the fit, on two independent surfaces. Done when the numbers say whether the walking accelerometer term is needed;

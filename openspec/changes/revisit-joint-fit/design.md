@@ -46,12 +46,15 @@ cannot pick the true profile.
 
 ### D2 Views, patches, pairs (no map, no reference)
 
-- A **view** is 0.1 s of points. A **patch** is the points of one view in one voxel (side `voxel_m`, 0.1 m at the
-  finest level): centroid, normal oriented toward the sensor, scatter along the normal, extent, count, time. Kept only if
-  planar (scatter along the normal below `planar_m`) and supported in two directions; a voxel holding two surfaces is
-  not planar and gives no patch, surfaces in different voxels stay different patches.
-- Patches of one voxel within one knot interval are merged per visit into one **block patch** (their moments added
-  after the current corrections), so a long dwell is one piece of evidence.
+- A **patch** is the points of one voxel (side `voxel_m`) within one knot interval (a block): centroid, normal
+  oriented toward the sensor, scatter along the normal, extent, count, time. Kept only if planar (scatter along the
+  normal below `planar_m`) and supported in two directions; a voxel holding two surfaces is not planar and gives no
+  patch, surfaces in different voxels stay different patches. One patch per voxel and block, so a long dwell is not
+  thousands of votes. (As built in group 1: the points are grouped per voxel and block directly, which gives the same
+  moments as merging 0.1 s views.)
+- The finest voxel is 0.15 m, not the 0.1 m first planned: the cache holds about 54,000 points per second, and at
+  0.1 m and 0.2 s only 37 % of the groups reach 6 points (0.15 m: 58 %, holding 91 % of the points; measured on piece
+  M, `revisit_fit/density.py`).
 - A **pair** is two block patches in the same or a neighbouring voxel whose times differ by at least `min_gap_s`
   (0.3 s), with normals within `normal_deg` and a distance along the mean normal within the level's gate. Its residual
   is that distance; both sides move in the Jacobian. Weight: the patches' scatter with a floor, a robust kernel, and a
@@ -59,7 +62,7 @@ cannot pick the true profile.
 - No map is estimated and no view is held: the fit is symmetric in the visits by construction. Alternative: fit each
   view to a map of all others held fixed per iteration; rejected, it converges slowly exactly in the long-wavelength
   shapes the review found weakly held, and it hides them behind small residuals.
-- Levels: voxel 0.4, 0.2, 0.1 m with gates 1.5, 0.4, 0.1 m; patches are formed again at each outer iteration with the
+- Levels: voxel 0.6, 0.3, 0.15 m with gates 1.5, 0.4, 0.1 m; patches are formed again at each outer iteration with the
   correction interpolated to each point's time (a view is not assumed rigid beyond the trajectory's own motion).
 
 ### D3 The unknowns: a correction on knots
@@ -107,8 +110,11 @@ inverse of the normal matrix; and which of these directions the pairs do not hol
 - For a trajectory and a time range: block patches as in D2 at the finest level; pairs by separation class (same pass:
   0.3 to 5 s apart; another visit: at least 12 s apart, the fine-time rule's separation); the signed distances grouped
   by the pair's normal against gravity and the local travel direction: vertical (within 35 degrees of gravity),
-  along (within 35 degrees of the travel), sideways (the rest). Per class and per 2 m of path: median, p90, count of
-  voxels, share of views with support. A class with fewer than `min_pairs` is NOT MEASURED.
+  along (within 35 degrees of the travel), sideways (within 35 degrees of the third axis). Per class: the signed
+  median, the median size and the p90, with the number of patches; pooled, and per 2 s step of the earlier view's time
+  with the path length there (time steps, not places: the trajectories that are compared put a view at different
+  places). Per step also one displacement vector fitted to all its distances, in the axes that patches face. A class
+  with fewer than `min_pairs` patches is NOT MEASURED.
 - `--hold T0 T1` (repeatable): with `fit`, those views give no pairs to the fit; afterwards their patches are measured
   against all other views. With `check` alone, the held views are measured against the rest for the given trajectory.
 - Thickness: per voxel seen in both visits, the scatter along the normal of all its points, by class.
@@ -119,14 +125,19 @@ inverse of the normal matrix; and which of these directions the pairs do not hol
 Piece M: the middle stair with stop 2, way out 43.5-56 s, way back 86-94 s. Reference lines from `check` on the run's,
 the stations' and `height6`'s trajectories are recorded first.
 
-- **R1 holdout:** way out 51-54 s withheld: median distance to the others at most 3 cm, p90 at most 10 cm (height6:
-  26.8 / 43.1 cm); way back 90-91 s withheld: the same limits (height6: 8.9 / 28.1 cm).
+- **R1 holdout:** the block withheld from the fit, then measured against another visit with `check`, per direction
+  class that is measured: median size at most 3 cm and p90 at most 10 cm. Blocks: way out 51-54 s and way back
+  90-91 s, each in its own fit. Reference by the same measure (`revisit_fit/results.md`, pinned before any fit):
+  `height6` refitted without the block: way out vertical 12.2 / 41.0 cm, along 20.5 / 54.4 cm, sideways 0.7 / 2.3 cm;
+  way back vertical 13.6 / 41.3 cm, sideways 0.9 / 4.4 cm, along NOT MEASURED. (The review's own numbers for the same
+  holdouts, on the floor strip: 26.8 / 43.1 and 8.9 / 28.1 cm.) A class that is NOT MEASURED is reported as such and
+  does not count as passed.
 - **R2 thickness and edges:** tread interiors (the footprints of `codex_review/height/treads.py`), both visits pooled:
   scatter along the normal at most 2.5 cm; the riser's place along from each visit alone within 5 cm of the other.
 - **R3 known answer:** the middle step's height 0.49 m within 3 cm (single-view measurement of the review).
 - **R4 no reference:** the gauge moved to the way back's end, and the visits given in reverse order: relative places
   within 2 cm and 0.2 degrees.
-- **R5 sensitivity:** voxel 0.1 and 0.15 m, knots 0.2 and 0.4 s, station sigma doubled, prior sigmas doubled: R1 to R3
+- **R5 sensitivity:** voxel 0.15 and 0.2 m, knots 0.2 and 0.4 s, station sigma doubled, prior sigmas doubled: R1 to R3
   hold in each, the step height and the riser's place spread at most 3 cm.
 - **R6 honesty of weak directions:** knots without along-facing pairs are flagged and their along sigma is at least
   half the prior's.
