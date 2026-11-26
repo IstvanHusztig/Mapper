@@ -45,6 +45,11 @@ agent starts without the user's go; each stage names what it costs. Numbers befo
       passage say (stop, seen through, cover); a stopping face cannot match one seen through; a view of one closing
       wall joins when the map has one closing wall that way. Recording 6 kept, recording 5 joined (38.90 / -0.19 m),
       the Livox 4 join refused, Livox 3 untouched; 21 tests. Not frozen: 2.7 next.
+- Round 3 result (2026-11-26, after the Codex review `codex_round2_review_answer.md`; `stations/results.md` "Round 3"):
+      the single-wall join symmetric and only when it is the one pairing, crossings counted at the plane, closing walls
+      in the hidden-wall test, flags recomputed after merges; 27 tests. Same results; order-independent; recording 6
+      holds under every threshold and box change, recording 5's single-wall joins are lost (never misplaced) when the
+      box moves. Not frozen: 2.7 next (Fable).
 - [ ] 2.7 The conclusion reviewer on `results.md` (one agent, on the user's go); the numbers, the cloud's path and the
       proposed limits to the user. **Stop: on the user's go the rule is frozen in `stations/RULE.md`; if P1 to P3
       fail, the change stops here with the finding.**
