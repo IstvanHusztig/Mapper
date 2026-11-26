@@ -1,0 +1,120 @@
+# Spec Delta
+
+## Purpose
+
+An offline prototype tool that measures how well different visits of a place agree for a given trajectory of a
+recording, and that fits all visits jointly to the surfaces they share, with inertial and station constraints. It
+informs the design of a second odometry pass; it is not a processing stage.
+
+## ADDED Requirements
+
+### Requirement: Agreement between views is measured for any trajectory
+
+The tool SHALL report, for a trajectory of a recording and a time range, the signed distance between surface patches
+of the same place seen at different times, separately for views of the same pass and of another visit, and separately
+for the vertical direction, the direction of travel and sideways, each with its median, its 90th percentile and its
+coverage. It SHALL never compare a view with itself or with views closer in time than the stated gap, and it SHALL
+state that the numbers are agreement between views, not accuracy.
+
+#### Scenario: A planted offset between two visits
+- **WHEN** the second visit of a made-up passage is displaced by 0.20 m upward and the check runs on that trajectory
+- **THEN** the vertical class of "another visit" reports about +0.20 m with the planted sign, and the same-pass classes report about zero
+
+#### Scenario: No surface holds a direction
+- **WHEN** no patch facing the direction of travel is seen in both visits
+- **THEN** the along class is reported as NOT MEASURED with its count, not as zero
+
+### Requirement: Withheld views are measured against the rest
+
+The tool SHALL accept time blocks to withhold. Withheld views SHALL give no evidence to a fit, and SHALL afterwards be
+measured against all other views with the same report as the check.
+
+#### Scenario: A failure hidden by the fit's own residuals
+- **WHEN** a withheld block is displaced by 0.30 m in a made-up scene and the fit runs without it
+- **THEN** the withheld block's report shows about 0.30 m while the fitted views' residuals stay small
+
+### Requirement: Every visit moves in the joint fit
+
+The fit SHALL correct all visits together and hold none as the reference. Its result SHALL not depend on the order in
+which the visits are given nor on which knot carries the gauge, beyond the stated tolerance, and the output SHALL name
+the gauge.
+
+#### Scenario: Errors on both visits
+- **WHEN** pose errors are planted on the first and on the second visit of a made-up stepped passage
+- **THEN** both are corrected and the relative geometry is recovered within the test's tolerance
+
+#### Scenario: Visits swapped
+- **WHEN** the same data are fitted with the visits in reverse order and the gauge at the other end
+- **THEN** the relative positions and rotations agree with the first fit within the stated tolerance
+
+### Requirement: Surfaces are matched as oriented patches, layers kept apart
+
+Evidence SHALL be pairs of small planar patches with a normal, seen at different times, matched by place, normal and
+distance. A voxel that holds more than one surface SHALL give no patch, and a patch SHALL not be matched to a surface
+of another layer at the final level. No rule SHALL name a floor, a wall, a level or a passage direction for the
+surfaces.
+
+#### Scenario: Two layers whose point counts flip
+- **WHEN** a stationary sensor sees a grate and the surface below it, and the share of points on each flips between two visits
+- **THEN** the fitted correction stays below 1 cm
+
+#### Scenario: Rough ground
+- **WHEN** the ground of a made-up passage has random bumps and a step, and the second visit has planted height, across, along and tilt errors
+- **THEN** the errors are recovered within the test's tolerance without any setting that describes the ground
+
+### Requirement: Evidence is capped per patch and visit
+
+A surface seen for a long time SHALL not outweigh one seen briefly: the weight of a patch over all its pairs SHALL be
+bounded.
+
+#### Scenario: A long dwell
+- **WHEN** one visit dwells ten times longer in front of a wall than the other
+- **THEN** the fitted result changes by less than 1 cm against the same scene without the dwell
+
+### Requirement: Inertial constraints
+
+The rotation between knots SHALL be tied to the integrated gyro within its stated uncertainty, with a gyro bias
+estimated per fitted piece, and roll and pitch SHALL be tied to the accelerometer's mean direction at still moments.
+The tool SHALL report how far the start trajectory's rotations depart from the integrated gyro.
+
+#### Scenario: A tilt error with a still moment in the piece
+- **WHEN** a made-up piece with a still interval has a constant pitch error of 2 degrees planted on all poses
+- **THEN** the fit removes it within 0.3 degrees
+
+### Requirement: Stations are uncertain measurements along the passage
+
+The stations of `tools/passage_stations.py` SHALL enter as measurements of the position along the stretch's direction
+with their sigma at the station views; elsewhere the position along SHALL be free to follow surfaces that hold it,
+under a smoothness prior.
+
+#### Scenario: A step edge between two stations
+- **WHEN** the start trajectory carries the second visit 0.8 m too far along at a step seen in both visits, between two stations
+- **THEN** the fit moves it back within the test's tolerance while the station views move by less than their sigma
+
+### Requirement: Weak directions keep their prior and say so
+
+A direction that the patches do not hold at a knot SHALL keep its prior, SHALL be reported with its sigma, and SHALL
+be flagged as held by the prior.
+
+#### Scenario: A featureless tube
+- **WHEN** a made-up passage has no surface facing the direction of travel
+- **THEN** the position along stays at the start's within the prior, its reported sigma is large, the knots are flagged, and the other directions are still recovered
+
+### Requirement: Too little evidence stops the fit
+
+If at a level a direction class has fewer pairs than the stated minimum where the previous level had enough, the fit
+SHALL stop with a message naming the level and the class, and SHALL write no trajectory.
+
+#### Scenario: The start is too far off
+- **WHEN** the second visit starts 3 m off in height, beyond the coarsest gate
+- **THEN** the fit stops with that message and writes nothing
+
+### Requirement: Outputs
+
+A fit SHALL write a trajectory folder in the format of the other trajectory tools, a table of the knots (corrections,
+sigmas, flags), a table of the pairs per level, and a log with the rule's constants and the gauge. The tool SHALL
+change no input and run without dMapper.
+
+#### Scenario: A fitted piece
+- **WHEN** a fit of a piece ends
+- **THEN** the output folder holds the trajectory, the knot table and the pair table, and the trajectory outside the fitted time range equals the start trajectory

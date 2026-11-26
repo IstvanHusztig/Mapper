@@ -1,0 +1,78 @@
+# Tasks
+
+All code on the branch `narrow-experiment`; nothing goes to master before the user says so. Python only: no dMapper
+run, no agent, no build. Experiment folder: `C:\Users\User\Downloads\dLidar\experiments\passages\revisit_fit\`
+(results in `results.md` there). Numbers before verdicts; the user judges the clouds. Each group starts on the user's
+go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
+
+## 1. The patches and the yardstick (design D2, D7; about 2 hours)
+
+- [ ] 1.1 `tools/revisit_fit.py`: the `Rule` constants; reading a capture, the cache and a trajectory folder; views,
+      patches (planar test, oriented normal, two-direction support), block patches per knot interval and visit; pairs
+      by separation class. Tests on made-up points: a plane gives one patch per voxel with the right normal; a voxel
+      with two surfaces gives none; a view is never paired with itself or within the gap.
+- [ ] 1.2 `check`: the report by separation class and direction (vertical, along the travel, sideways) per 2 m of path
+      with coverage, NOT MEASURED below `min_pairs`, thickness per voxel, `--hold`. Tests: a planted offset comes out
+      with its sign and class; no along-facing surface gives NOT MEASURED; a displaced withheld block is reported.
+- [ ] 1.3 The generator of made-up passages in `tests/test_revisit_fit.py` (design D9): rough ground, a step, an
+      optional second layer, walls with or without features along, two visits, planted errors, gyro and accelerometer
+      with a bias. Done when the tests of 1.1 and 1.2 use it and pass.
+- [ ] 1.4 Reference lines on recording 6, piece M (way out 43.5-56 s, way back 86-94 s), with `check` on the run's
+      trajectory, the stations' (round 3) and `height6`'s, each also with the review's withheld blocks (51-54 s,
+      90-91 s); and how far the run's rotations depart from the integrated gyro on the piece. Done when the three
+      tables are in `results.md` and the withheld numbers of `height6` are of the review's size (26.8 and 8.9 cm
+      medians): the yardstick sees what the review saw. **Stop: the tables to the user.**
+
+## 2. The joint fit (design D2 to D6; about half a day)
+
+- [ ] 2.1 The correction on knots and its application per point time; the pair residual with both sides in the
+      Jacobian, the weights, the cap per block patch, the robust kernel; the levels with their gates; the stop when a
+      class loses its pairs. Tests: planted errors on both visits of the stepped rough passage recovered; the start
+      beyond the coarsest gate stops with the message and writes nothing.
+- [ ] 2.2 The gyro term with one bias per piece, the still-moment tilt term, the report of the start's departure from
+      the gyro. Tests: a planted constant pitch error with a still interval is removed within 0.3 degrees; a planted
+      gyro bias is recovered.
+- [ ] 2.3 The stations as measurements along, the smoothness prior along, the random-walk priors, the gauge and its
+      naming. Tests: a step edge between two stations moves the second visit back while station views stay within
+      their sigma; visits swapped and the gauge at the other end give the same relative geometry.
+- [ ] 2.4 Sigmas per knot and the "held by the prior" flags; the outputs (trajectory folder, `revisit_fit.csv`,
+      `revisit_pairs.csv`, log). Tests: the featureless tube keeps along at the prior with a large sigma and flags;
+      the two-layer scene gives no correction; the dwell case; the output scenario of the spec.
+- [ ] 2.5 `tools/README.md` entry; the section in `checks/instruments.toml` (known answers: the made-up scenes;
+      smallest effect: from the planted-offset tests; planted fault: the displaced withheld block; range of validity:
+      two visits, handheld, patches of 0.1 m; guards: `min_pairs`, the level stop). The tool tests run in
+      `tools/step_checks.py`'s Python test step. Done when `python -m unittest tests.test_revisit_fit` passes and the
+      change validates.
+
+## 3. Recording 6, piece M (design D8; minutes per run)
+
+- [ ] 3.1 The fit of piece M from the stations' trajectory; R1 (both withheld blocks, each in its own fit), R2, R3
+      with `check` and the review's tread footprints; the knot table's weak directions (R6). Numbers into
+      `results.md` next to the reference lines of 1.4.
+- [ ] 3.2 R4 (gauge at the way back's end; visits reversed), R5 (voxel, knots, station sigma, prior sigmas, one at a
+      time), R7 (start from `height6`'s trajectory). Done when the table of variants is in `results.md`.
+- [ ] 3.3 The D4 test for an attitude error: tread interiors in single views, slope difference between visits after
+      the fit, on two independent surfaces. Done when the numbers say whether the walking accelerometer term is needed;
+      if yes, it is a new task agreed with the user, not added silently.
+- [ ] 3.4 The piece's cloud (`tools/cloud_from_trajectory.py`, cut to the piece's times) and a section image along the
+      passage for the user (R8). **Stop: the numbers, the cloud's path and the section to the user. If R1 to R4 fail,
+      the change stops here with the finding (design D8's stop rule).**
+
+## 4. Recording 6, the whole stretch (only if group 3 holds and on the user's go)
+
+- [ ] 4.1 The fit of the whole blind stretch with its margins; R1 to R3 per stair with its own withheld blocks (the
+      step up 23-26 s and 105.5-108 s, the middle stair as before, the raised part 66-70 s and 72-75 s); run time
+      stated; if over 15 minutes, the finest level on the stairs' ranges only (design, risks).
+- [ ] 4.2 `check` on the whole stretch for the run's, the stations', `height6`'s and the fitted trajectory: one table.
+- [ ] 4.3 The cloud of the whole recording on the fitted trajectory and the section along the passage, as the user
+      made it (R8). **Stop for the user's look.**
+- [ ] 4.4 Recording 5 once, without any change of constants: `check` before and after a fit; reported, not judged.
+
+## 5. Close
+
+- [ ] 5.1 `results.md`: what the joint fit recovers and what it cannot (weak directions, what remained at each stair),
+      and what a second odometry pass has to do that this fit cannot. The conclusion reviewer on it (one agent, on the
+      user's go).
+- [ ] 5.2 The check register recorded from a clean tree (additions only); the state of `passage-stations-and-standing-
+      hold` noted (its P8 and its follow-up point here). **Stop: the user decides on the second pass (a new change) and
+      on what goes to master.**

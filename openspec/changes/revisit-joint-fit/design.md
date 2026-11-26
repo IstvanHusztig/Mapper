@@ -1,0 +1,173 @@
+# Design
+
+## Context
+
+See proposal.md for the motivation. What shapes the approach:
+
+- Data per recording: the cache holds every point in the frame of its node (`loop_fine_time.CACHE_POINT`: xyz, t, node),
+  a node per IMU sample (500 Hz); the loop closure capture holds the nodes' poses as the odometry left them
+  (`loop_graph.read_capture`); `gait.load_imu` reads gyro and accelerometer. So a point's world place for any trajectory
+  is `pose[node] * xyz`: every ray can be placed again at its own time, without a cloud and without dMapper.
+- The stations (`tools/passage_stations.py`, round 3) give the sensor's place along the passage at the station views
+  with a sigma, and a constant-speed carry between them, which can be a metre off where the walker slows (stairs).
+- The review's findings (`codex_height_review_answer.md`) are the cases to pass: no reference pass; no single height
+  per place; layers apart; tilt measured on surfaces, not on a step edge; a holdout that can show a local failure.
+- The user: recording 6 is the reference recording; everything must carry to caves (ground not flat, rocks, debris,
+  no straight passage). So no rule may name a floor, a wall, a passage direction or a level.
+- Tools are Python with numpy (scipy is used by other tools and allowed); the tests run without recorded data.
+
+## Goals / Non-Goals
+
+**Goals:**
+
+- A yardstick that gives, for any trajectory, the disagreement between views of the same surface by direction and by
+  separation in time, with coverage and for withheld blocks.
+- A joint fit in which both visits move, constrained by surfaces, gyro, gravity at still moments and the stations,
+  that keeps and reports what the data do not hold.
+- Known answers on made-up scenes, and criteria on recording 6 fixed before fitting.
+
+**Non-Goals:**
+
+- No production stage, no C++, no settings. The result informs the second odometry pass; it does not replace it.
+- No absolute accuracy claim: the measures are agreement between views of this recording.
+- No ray-through-opening reasoning (a ray through a grate's gap), no map of free space: layers are kept apart by patch
+  geometry only.
+- No accelerometer term while walking in the first version (D4 says when it is added).
+- Loops with more than two visits are not excluded by the design, but only out-and-back is tested.
+
+## Decisions
+
+### D1 One tool, two commands; the yardstick first
+
+`tools/revisit_fit.py check` and `fit` share the patch code. `check` is built and used first: the run's trajectory, the
+stations' and `height6`'s are measured on recording 6 before any fit exists, so the fit is judged by an instrument that
+does not depend on it. Alternative: only a fit with its own residuals; rejected, the review showed a low residual
+cannot pick the true profile.
+
+### D2 Views, patches, pairs (no map, no reference)
+
+- A **view** is 0.1 s of points. A **patch** is the points of one view in one voxel (side `voxel_m`, 0.1 m at the
+  finest level): centroid, normal oriented toward the sensor, scatter along the normal, extent, count, time. Kept only if
+  planar (scatter along the normal below `planar_m`) and supported in two directions; a voxel holding two surfaces is
+  not planar and gives no patch, surfaces in different voxels stay different patches.
+- Patches of one voxel within one knot interval are merged per visit into one **block patch** (their moments added
+  after the current corrections), so a long dwell is one piece of evidence.
+- A **pair** is two block patches in the same or a neighbouring voxel whose times differ by at least `min_gap_s`
+  (0.3 s), with normals within `normal_deg` and a distance along the mean normal within the level's gate. Its residual
+  is that distance; both sides move in the Jacobian. Weight: the patches' scatter with a floor, a robust kernel, and a
+  cap so that each block patch carries a total weight of one over its pairs.
+- No map is estimated and no view is held: the fit is symmetric in the visits by construction. Alternative: fit each
+  view to a map of all others held fixed per iteration; rejected, it converges slowly exactly in the long-wavelength
+  shapes the review found weakly held, and it hides them behind small residuals.
+- Levels: voxel 0.4, 0.2, 0.1 m with gates 1.5, 0.4, 0.1 m; patches are formed again at each outer iteration with the
+  correction interpolated to each point's time (a view is not assumed rigid beyond the trajectory's own motion).
+
+### D3 The unknowns: a correction on knots
+
+The fitted trajectory is the start trajectory with a correction: a small rotation and a translation on knots every
+`knot_s` (0.2 s), linear between knots, applied in the world frame at each node's time. The start trajectory is the
+stations' placed trajectory. Plus one gyro bias per fitted piece. The normal matrix is dense in numpy (a piece: about
+100 knots; the whole stretch: about 500 knots, 3000 unknowns).
+
+### D4 Inertial terms
+
+- **Gyro between knots:** the rotation from knot k to k+1 of the fitted trajectory against the integrated gyro (minus
+  the bias unknown), sigma from the settings' angle random walk over the interval (`gyro_arw_*` of the run's parameter
+  file) with a floor. First task: measure how far the run's own rotations depart from the integrated gyro on the
+  piece; the number goes into the results, the term is used either way.
+- **Gravity at still moments:** where the gait reading says standing or the readings say at rest for at least 1 s, the
+  mean accelerometer direction is a measurement of roll and pitch (sigma `still_tilt_deg`, 0.3). Between still
+  moments the gyro and the shared surfaces carry the tilt.
+- **Not in the first version:** the accelerometer while walking (velocity change over 1 s against the fitted
+  positions). It is added only if, after the first fit, tread interiors in single views still disagree in slope between
+  visits by more than 1 degree with support in two independent surfaces (the review's test for an attitude error).
+
+### D5 Stations and priors
+
+- At station views the correction along the stretch's direction has a prior of zero with the station's sigma (the
+  stations stay measurements, not constraints). Outside station views, along has only a smoothness prior (second
+  difference, the stage's `walk_acc_mps2`), so a riser or a frame seen in both visits can move it.
+- Height, across and rotation: a random walk between knots (`step_sigma_m`, `step_sigma_deg`), wide enough for the
+  measured drift (1 m over 30 s).
+- Gauge: translation and heading are fixed softly at one knot, a still station view if the piece has one, else the
+  first knot; the output names the gauge. Tilt has no gauge: gravity gives it.
+- The passage direction enters only as the direction of the stations' measurement. Nothing else uses a direction, a
+  floor or a level.
+
+### D6 What the fit reports
+
+Per knot: the correction and its sigma along the travel, sideways, vertical and in roll, pitch, heading, from the
+inverse of the normal matrix; and which of these directions the pairs do not hold (the pairs' own information below
+`weak_ratio` of the prior's): those are flagged "held by the prior". Outputs: a trajectory folder (as
+`loop_fine_time.write_trajectory`, for `cloud_from_trajectory.py` and `wall_pairs.py`), `revisit_fit.csv` (knots),
+`revisit_pairs.csv` (per level: pairs, residual quantiles by direction class), the log.
+
+### D7 The yardstick (`check`) and the holdout
+
+- For a trajectory and a time range: block patches as in D2 at the finest level; pairs by separation class (same pass:
+  0.3 to 5 s apart; another visit: at least 12 s apart, the fine-time rule's separation); the signed distances grouped
+  by the pair's normal against gravity and the local travel direction: vertical (within 35 degrees of gravity),
+  along (within 35 degrees of the travel), sideways (the rest). Per class and per 2 m of path: median, p90, count of
+  voxels, share of views with support. A class with fewer than `min_pairs` is NOT MEASURED.
+- `--hold T0 T1` (repeatable): with `fit`, those views give no pairs to the fit; afterwards their patches are measured
+  against all other views. With `check` alone, the held views are measured against the rest for the given trajectory.
+- Thickness: per voxel seen in both visits, the scatter along the normal of all its points, by class.
+- It measures agreement between views, not accuracy; the report says so (as `wall_pairs.py` does).
+
+### D8 Criteria on recording 6, fixed before fitting
+
+Piece M: the middle stair with stop 2, way out 43.5-56 s, way back 86-94 s. Reference lines from `check` on the run's,
+the stations' and `height6`'s trajectories are recorded first.
+
+- **R1 holdout:** way out 51-54 s withheld: median distance to the others at most 3 cm, p90 at most 10 cm (height6:
+  26.8 / 43.1 cm); way back 90-91 s withheld: the same limits (height6: 8.9 / 28.1 cm).
+- **R2 thickness and edges:** tread interiors (the footprints of `codex_review/height/treads.py`), both visits pooled:
+  scatter along the normal at most 2.5 cm; the riser's place along from each visit alone within 5 cm of the other.
+- **R3 known answer:** the middle step's height 0.49 m within 3 cm (single-view measurement of the review).
+- **R4 no reference:** the gauge moved to the way back's end, and the visits given in reverse order: relative places
+  within 2 cm and 0.2 degrees.
+- **R5 sensitivity:** voxel 0.1 and 0.15 m, knots 0.2 and 0.4 s, station sigma doubled, prior sigmas doubled: R1 to R3
+  hold in each, the step height and the riser's place spread at most 3 cm.
+- **R6 honesty of weak directions:** knots without along-facing pairs are flagged and their along sigma is at least
+  half the prior's.
+- **R7 two starts:** from the stations' trajectory and from `height6`'s: the same result within 2 cm.
+- **R8 the user's look** at the piece's cloud and section.
+
+Stop rule: if R1 to R4 fail on piece M, the change stops there with the numbers and what `check` and D4's tread test
+say about the cause; no tuning of gates to pass. If they hold: the whole stretch (all three stairs and the far turn),
+R1 to R3 per stair with its own withheld blocks, R8; then the decision on the second pass is the user's.
+
+### D9 Made-up scenes for the tests
+
+A generator in the test file: a passage with rough ground (random bumps), a step, optional second layer, side walls
+with or without features along, two visits with planted pose errors on the second and on the first, rays as points per
+node with noise, gyro and accelerometer from the true motion with a bias. Cases: the planted errors recovered; the
+answer independent of the visits' order and of the gauge; a featureless tube keeps along at the prior with a large
+sigma; two layers whose counts flip give no correction (the review's 6/4 against 4/6 case); a dwell ten times longer
+changes the answer by less than 1 cm; a withheld block displaced by 0.3 m is reported as such; `check` gives planted
+offsets with the right sign and class and NOT MEASURED without coverage.
+
+## Risks / Trade-offs
+
+- [The start is too far off for the pairs (1 m in height on the way back)] -> coarse-to-fine levels; R7 tests two
+  starts; a level that finds fewer pairs than `min_pairs` in a class stops the fit with that message instead of fitting
+  what is left.
+- [Along is held by few surfaces (one riser)] -> D6 flags it; R6; the stations stay the measurement elsewhere. A wrong
+  along between stairs is expected to remain and is reported as uncertainty, not fixed.
+- [Patches mix layers at coarse levels] -> the planar test at every level, the robust kernel, and the final level's
+  10 cm gate; the two-layer test case.
+- [The gyro term fights a real rotation error of the run] -> it is the measurement; the run's departure from the gyro
+  is reported first (D4), and a large one is a finding about the odometry, not something to tune away.
+- [Python speed on the whole stretch (about 20 million points)] -> views and patches are numpy group operations; the
+  piece first; if the whole stretch takes more than 15 minutes, the finest level runs on the stairs' ranges only and
+  the rest at 0.2 m, stated in the results.
+- [Overfitting the rule to one recording] -> the constants are named in one `Rule`; the tests fix behaviour on made-up
+  scenes; recording 5 is run once at the end as a check without tuning (its stations are fragile: reported, not judged).
+- [The prototype looks like a production stage] -> non-goal; the results section ends with what the second pass has to
+  do that this fit cannot (changed poses changing the odometry's own matching).
+
+## Open Questions
+
+- Whether the accelerometer while walking is needed (D4 decides by measurement).
+- Whether the production form is the second odometry pass alone or a batch fit like this after it: decided after the
+  whole-stretch result, by the user.
