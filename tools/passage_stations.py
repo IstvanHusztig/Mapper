@@ -65,7 +65,7 @@ class Rule:
     min_stop: int = 20                # rays that end at a face, to call it closing or seen through
     stop_share: float = 0.9           # of the middle rays that reach a face, this share ends at it: it stops them
     through_share: float = 0.5        # this share goes on beyond it: it is seen through
-    end_beyond_max: int = 2           # a far end: the furthest face of its side with at most this many middle rays beyond
+    end_beyond_share: float = 0.05    # a far end: the furthest face of its side, at most this share of its middle rays beyond
     group_sigma_m: float = 0.03       # a tie inside a group
     tie_sigma_m: float = 0.05         # a tie between groups, at least
     # D5 placement
@@ -173,7 +173,8 @@ def outline(hit, x, d, side, c, rule):
 
 def middle_stats(x, d, side, c, hit, section, rule):
     """The rays down the middle of the passage (the sensor's line, middle_share of the section either side, widened with
-    distance) on `side`: how many end at the face at distance c (within apart_m), how many go beyond it, and the share
+    distance) on `side`: how many end at the face at distance c (within apart_m), how many crossed its plane in the
+    middle and went beyond it, and the share
     of the middle's cells at the face that its own returns `hit` cover (0.1 m cells, larger beyond 5 m)."""
     if section is None:
         return 0, 0, 0.0
@@ -183,7 +184,11 @@ def middle_stats(x, d, side, c, hit, section, rule):
     hh = rule.middle_share * section[1] + rule.middle_slope * c
     box = (np.abs(x @ lat) < hw) & (np.abs(x[:, 2]) < hh)
     stop = int(np.sum(box & (np.abs(a - c) <= rule.apart_m)))
-    beyond = int(np.sum(box & (a > c + rule.apart_m)))
+    # a ray that ends beyond the face went through its plane: count it where it crossed (round 3; a ray ending far off
+    # to the side may have crossed the plane in the middle)
+    far = a > c + rule.apart_m
+    q = x[far] * (c / a[far])[:, None]
+    beyond = int(np.sum((np.abs(q @ lat) < hw) & (np.abs(q[:, 2]) < hh)))
     cell = rule.bin_m * max(1.0, c / 5.0)
     hx, hz = hit @ lat, hit[:, 2]
     m = (np.abs(hx) < hw) & (np.abs(hz) < hh)
@@ -298,7 +303,7 @@ def epochs_of(faces, rule=Rule()):
                            hit=np.concatenate([f["hit"] for f in tr]) if "hit" in tr[0] else np.zeros((0, 2), np.float32),
                            through=np.concatenate([f["through"] for f in tr]) if "through" in tr[0] else np.zeros((0, 2), np.float32),
                            stop=sum(f.get("stop", 0) for f in tr), beyond=sum(f.get("beyond", 0) for f in tr),
-                           cover=max(f.get("cover", 0.0) for f in tr)))
+                           cover=max(f.get("cover", 0.0) for f in tr), side=int(-np.sign(dist))))
         if fs:
             out.append(dict(t=mid, faces=sorted(fs, key=lambda g: g["d"])))
     return out
@@ -351,6 +356,8 @@ def continuous(a, b, t, rule=Rule()):
     few); or one near face does and the shift is what its own approach speed in both epochs says (within 0.15 m)."""
     if t is None or not t["accepted"]:
         return False
+    if any(not same_face_possible(a["faces"][i], b["faces"][j], rule) for i, j in t["pairs"]):
+        return False  # round 3: the middle's rays stop at one and pass through the other
     if t["faces"] >= 2:
         return True
     i, j = t["pairs"][0]
@@ -397,15 +404,24 @@ def groups_of(epochs, section, rule=Rule()):
             ahead = f["p"] > max(f["seen"])
             beyond = [h for h in g["faces"] if (h["p"] > f["p"] + rule.apart_m if ahead else h["p"] < f["p"] - rule.apart_m)]
             f["blocking"] = f["blocking"] and not beyond
-        for f in g["faces"]:
-            f["side"] = int(np.sign(np.mean(f["seen"]) - f["p"]))
-        for f in g["faces"]:
-            # a far end: the furthest face on its side of this view; middle rays end at it (the line of sight was open up to it), none beyond
-            further = [h for h in g["faces"] if h["side"] == f["side"] and -f["side"] * (h["p"] - f["p"]) > rule.apart_m]
-            f["end"] = bool(f["far"] and not further and f["beyond"] <= rule.end_beyond_max and f["stop"] >= rule.min_stop)
-            f["closes"] = closes(f, rule) or f["end"]
+        face_flags(g["faces"], rule)
         g["t"] = (g["epochs"][0]["t"], g["epochs"][-1]["t"])
     return [g for g in groups if g["faces"]]
+
+
+def face_flags(faces, rule=Rule()):
+    """side, end and closes of each face of one view or one map, from its statistics (round 3: recomputed after every
+    merge, never carried over). A far end: the furthest face of its side, middle rays end at it (the line of sight was
+    open up to it) and almost none cross it."""
+    for f in faces:
+        f["side"] = int(np.sign(np.mean(f["seen"]) - f["p"]))
+    for f in faces:
+        further = [h for h in faces if h["side"] == f["side"] and -f["side"] * (h["p"] - f["p"]) > rule.apart_m]
+        total = f.get("stop", 0) + f.get("beyond", 0)
+        f["end"] = bool(f.get("far", False) and not further and f.get("stop", 0) >= rule.min_stop
+                        and f.get("beyond", 0) <= rule.end_beyond_share * total)
+        f["closes"] = closes(f, rule) or f["end"]
+    return faces
 
 
 def stops(f, rule=Rule()):
@@ -433,8 +449,9 @@ def same_face_possible(fa, fb, rule=Rule()):
 
 
 def score_shift(A, B, shift, rule=Rule()):
-    """B's faces moved by `shift` into A's frame. -> (matches, contradictions, rms, pairs). A contradiction: a blocking
-    face of one that lies between a sensor place of the other and a face that sensor saw (it would have hidden it)."""
+    """B's faces moved by `shift` into A's frame. -> (matches, contradictions, rms, pairs). A contradiction: a matched
+    pair that cannot be one face, or a blocking or closing face of one that lies between a sensor place of the other and
+    a face that sensor saw (it would have hidden it); matched faces are tested too (round 3)."""
     pa = np.array([f["p"] for f in A])
     pb = np.array([f["p"] for f in B]) + shift
     m = match(pa, pb, 0.0, rule.match_m)
@@ -442,7 +459,7 @@ def score_shift(A, B, shift, rule=Rule()):
     bad = sum(0 if same_face_possible(A[i], B[j], rule) else 1 for i, j, _ in m)
     for X, px, mx, Y, py, off in ((A, pa, ma, B, pb, shift), (B, pb, mb, A, pa, 0.0)):
         for i, f in enumerate(X):
-            if not f["blocking"] or i in mx:
+            if not (f["blocking"] or f.get("closes")):
                 continue
             hidden = False
             for j, g in enumerate(Y):
@@ -516,9 +533,14 @@ def build_map(groups, rule=Rule()):
                     cands.append((lead, best["matches"], -best["rms"], a, b, best, runner))
                 elif best["matches"] >= rule.min_faces:
                     refused[(a, b)] = (best, runner)
-                elif best["matches"] == 1 and best["ends"] == 1 and best["bad"] == 0 and single_end_unique(faces[a], faces[b], rule):
-                    # one wall that closes the passage, seen from the same side in both: a passage has one end per side
-                    cands.append((0.5, 1, -best["rms"], a, b, dict(best, single=True), runner))
+                else:
+                    # one wall that closes the passage, seen from the same side in both: taken only if it is the one
+                    # possible pairing of closing walls (round 3: the same answer whichever view comes first)
+                    single = single_wall_shifts(faces[a], faces[b], rule, possible)
+                    if len(single) == 1:
+                        cands.append((0.5, 1, -single[0]["rms"], a, b, dict(single[0], single=True), None))
+                    elif len(single) > 1:
+                        refused[(a, b)] = (single[0], single[1])
         if not cands:
             break
         cands.sort(key=lambda c: (-c[0], -c[1], -c[2]))
@@ -541,20 +563,29 @@ def build_map(groups, rule=Rule()):
                 for key in ("stop", "beyond"):
                     h[key] = h.get(key, 0) + g.get(key, 0)
                 h["cover"] = max(h.get("cover", 0.0), g.get("cover", 0.0))
-                h["closes"] = bool(h.get("closes") or g.get("closes"))
+                h["far"] = bool(h.get("far") or g.get("far"))
             else:
                 merged.append(g)
-        faces[a] = merged
+        faces[a] = face_flags(merged, rule)
     return comp, origin, joins, refused, faces
 
 
-def single_end_unique(A, B, rule=Rule()):
-    """A single-wall join is unique only if each side has one closing wall per facing: B's closing walls all face
-    one way, and A has exactly one closing wall facing that way."""
-    sides = {f["side"] for f in B if f.get("closes")}
-    if len(sides) != 1:
-        return False
-    return sum(1 for f in A if f.get("closes") and f["side"] in sides) == 1
+def single_wall_shifts(A, B, rule=Rule(), possible=None):
+    """Every shift that puts one of B's closing walls on one of A's, seen from the same side, within a walker's reach
+    and without a contradiction; shifts within apart_m of one another count once. The set is the same whichever of A
+    and B comes first (the shifts change sign). -> [dict(shift, matches, bad, rms)]"""
+    out = []
+    for fa in A:
+        for fb in B:
+            if not (fa.get("closes") and fb.get("closes")) or fa["side"] != fb["side"]:
+                continue
+            shift = fa["p"] - fb["p"]
+            if possible is not None and not possible(shift):
+                continue
+            n, bad, rms, _ = score_shift(A, B, shift, rule)
+            if bad == 0 and all(abs(shift - o["shift"]) > rule.apart_m for o in out):
+                out.append(dict(shift=shift, matches=n, bad=bad, rms=rms, score=n))
+    return out
 
 
 def station_ties(groups, comp, origin, joins, rule=Rule()):

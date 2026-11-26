@@ -86,13 +86,16 @@ class Faces(unittest.TestCase):
         self.assertEqual(ps.near_faces(side, D, RULE), [])
 
 
-def wall(p, seen=0.0, stop=0, beyond=0, cover=0.0, closes=False):
-    """A view's face with what the rays down the middle said about it (round 2)."""
-    return dict(p=float(p), seen=[seen], n=3, blocking=False, stop=stop, beyond=beyond, cover=cover, closes=closes,
-                side=int(np.sign(seen - p)))
+def wall(p, seen=0.0, stop=0, beyond=0, cover=0.0, closes=False, far=False):
+    """A view's face with what the rays down the middle said about it (round 2). far=True: its flags from face_flags."""
+    f = dict(p=float(p), seen=[seen], n=3, blocking=False, stop=stop, beyond=beyond, cover=cover, closes=closes,
+             side=int(np.sign(seen - p)), far=far)
+    return f
 
 
 def wgroup(t, faces):
+    if any(f["far"] for f in faces):
+        ps.face_flags(faces, RULE)
     return dict(t=(t, t + 1.0), faces=faces, epochs=[dict(t=t)], offsets=[0.0])
 
 
@@ -118,10 +121,65 @@ class Identity(unittest.TestCase):
         self.assertTrue(joins[0]["single"])
         self.assertAlmostEqual(joins[0]["shift"], 38.97, places=6)
 
-    def test_two_closing_walls_the_same_way_refuse_a_single_wall_join(self):
-        a = wgroup(0.0, [wall(20.0, stop=500, cover=0.7, closes=True), wall(40.76, stop=71, closes=True)])
-        b = wgroup(40.0, [wall(1.79, stop=6900, cover=0.74, closes=True)])
+    def test_two_possible_pairings_refuse_a_single_wall_join_in_either_order(self):
+        # the review's case: A sees one closing wall at +20 (from 17), B two that close the same way (+2 from 0, +6
+        # from 5); shifts 18 and 14 both fit one wall with no contradiction: refused, whichever view comes first
+        a = wgroup(0.0, [wall(20.0, seen=17.0, stop=500, cover=0.7, closes=True)])
+        b = wgroup(30.0, [wall(2.0, seen=0.0, stop=500, cover=0.7, closes=True),
+                          wall(6.0, seen=5.0, stop=500, cover=0.7, closes=True)])
+        self.assertEqual(len(ps.single_wall_shifts(a["faces"], b["faces"], RULE)), 2)
         self.assertEqual(ps.build_map([a, b], RULE)[2], [])
+        self.assertEqual(ps.build_map([b, a], RULE)[2], [])
+
+    def test_a_single_wall_join_does_not_depend_on_the_order_of_the_views(self):
+        # recording 5's case: the entry sees both ends, the far turn one; reversed, the same relative place
+        entry = wgroup(0.0, [wall(-3.9, stop=2700, cover=0.7, closes=True), wall(40.76, stop=71, far=True)])
+        turn = wgroup(40.0, [wall(1.79, stop=6900, beyond=125, cover=0.74, closes=True)])
+        for order in ([entry, turn], [turn, entry]):
+            comp, origin, joins, _, _ = ps.build_map(order, RULE)
+            self.assertEqual(len(joins), 1)
+            k_entry, k_turn = order.index(entry), order.index(turn)
+            self.assertAlmostEqual(origin[k_turn] - origin[k_entry], 38.97, places=6)
+
+    def test_a_pairing_that_puts_a_closing_wall_in_front_of_a_seen_wall_is_impossible(self):
+        # A saw a wall at 40.76 from 0; B's closing wall placed at 20 would have hidden it
+        a = wgroup(0.0, [wall(20.0, stop=30, beyond=300), wall(40.76, stop=71, far=True)])
+        b = wgroup(30.0, [wall(1.79, stop=6900, cover=0.74, closes=True)])
+        n, bad, _, _ = ps.score_shift(ps.face_flags(a["faces"], RULE), b["faces"], 18.21, RULE)
+        self.assertGreater(bad, 0)
+
+    def test_a_matched_wall_still_hides_what_lies_behind_it(self):
+        # the review's case: A's closing wall at 5 is matched by B's face at 5, but B saw a face at 10 from 0 through it
+        a = wgroup(0.0, [wall(5.0, stop=500, cover=0.7, closes=True)])
+        b = wgroup(30.0, [wall(5.0), wall(10.0)])
+        n, bad, _, _ = ps.score_shift(a["faces"], b["faces"], 0.0, RULE)
+        self.assertEqual(n, 1)
+        self.assertGreater(bad, 0)
+
+    def test_rays_that_cross_the_middle_and_end_off_to_the_side_are_seen_through(self):
+        # the review's case: a face 4 m ahead in a 2 m wide passage; 40 rays end 12 m away and 1.5 m to the side,
+        # crossing the face's plane 0.5 m from the middle; 21 rays end at the face
+        rng = np.random.default_rng(3)
+        at_face = np.column_stack([np.full(21, 4.0), rng.uniform(-0.3, 0.3, 21), rng.uniform(-0.3, 0.3, 21)])
+        past = np.column_stack([np.full(40, 12.0), np.full(40, 1.5), rng.uniform(-0.3, 0.3, 40)])
+        stop, beyond, _ = ps.middle_stats(np.vstack([at_face, past]), D, 1.0, 4.0, at_face, (2.0, 2.6), RULE)
+        self.assertEqual((stop, beyond), (21, 40))
+        self.assertTrue(ps.seen_through(dict(stop=stop, beyond=beyond), RULE))
+
+    def test_flags_are_recomputed_after_a_merge(self):
+        # an end that, merged with another view, has 20 stops and 15 crossings and a face further on its side: no end
+        f = dict(p=10.0, seen=[0.0], n=3, blocking=False, stop=20, beyond=15, cover=0.0, far=True, end=True, closes=True)
+        g = dict(p=14.0, seen=[0.0], n=3, blocking=False, stop=5, beyond=0, cover=0.0, far=True)
+        ps.face_flags([f, g], RULE)
+        self.assertFalse(f["end"])
+        self.assertFalse(f["closes"])
+
+    def test_two_epochs_are_not_one_view_by_a_face_that_stops_in_one_and_is_seen_through_in_the_other(self):
+        def epoch(t, stop, beyond):
+            return dict(t=t, faces=[dict(d=10.0, speed=float("nan"), n=40, obs=1, far=True, across=1.0, vertical=1.0,
+                                         stop=stop, beyond=beyond, cover=0.0, side=-1)])
+        self.assertEqual(len(ps.groups_of([epoch(0.25, 40, 0), epoch(0.75, 0, 40)], (2.0, 2.6), RULE)), 2)
+        self.assertEqual(len(ps.groups_of([epoch(0.25, 40, 0), epoch(0.75, 40, 0)], (2.0, 2.6), RULE)), 1)
 
     def test_a_closing_wall_seen_from_the_other_side_is_another_wall(self):
         self.assertFalse(ps.same_face_possible(wall(-4.0, closes=True), wall(3.0, seen=0.0, closes=True), RULE))
