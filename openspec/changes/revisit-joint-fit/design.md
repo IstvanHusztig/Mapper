@@ -416,8 +416,17 @@ alone: for a 1 degree bend of the far half the accelerometer rows cost 2237, the
 
 - **Overlap:** a window is the force's mean under a triangle of half length T, and windows at every knot overlap.
   For white input the triangle's equivalent independent interval for a slow signal is 3T/2 (the 490 windows of
-  recording 6 hold 33 independent means; D15's rows counted 98). A window weighs knot_s / (3T/2) of one with its
-  sigma (was knot_s / (T/2)).
+  recording 6 hold 33 independent means; D15's rows counted 98).
+- **Disjoint windows** (the user's choice A, 2026-11-27, after task 2.19's first measurement): the weight knot_s /
+  (3T/2) is right only for a constant signal; on the made-up walks below it stated the tilt's sigma 1.4 to 2.3 times
+  too large (actual / stated 0.43 to 0.72). The windows lie 2T apart on the global knot grid (centres at knot ids n
+  mod 2n), share no sample, and each weighs one reading with its sigma: actual / stated 0.91 to 1.09 in every mode
+  tried (a place, a 10 s mean, far against near, a constant, a ramp), at 5 to 30 % more actual error than overlapping
+  windows (0.074 against 0.070 deg at a place, 0.054 against 0.049 far against near) and five times fewer rows.
+  Rejected: overlapping windows with a looser criterion (every sigma pessimistic), and overlapping windows with their
+  correlation treated exactly (most accurate under white noise only; real noise is not white). The positions enter
+  only at each window's three times, T apart: a displacement that is zero on that grid is unseen, and the pairs hold
+  it.
 - **Sigma:** `force_sigma_mps2` stays 0.02 m/s2 and is no longer called measured: one trajectory cannot identify it.
   On `fit_all` the mismatch of windows wholly inside stop 2 scatters by 0.004 / 0.007 / 0.001 m/s2 (along the
   corridor, across, up); while walking by 0.087 / 0.026 / 0.003, correlated over seconds (along: 0.68 at 1 s, 0.47
@@ -430,8 +439,8 @@ alone: for a 1 degree bend of the far half the accelerometer rows cost 2237, the
   a knot. The same with noise correlated over 4 s is recorded as the known under-statement, with its factor. The
   walks: one that turns round, one that returns at a fixed heading; planted: an offset, a shared incline, a slow
   bend from a gyro bias.
-- **The term's blind frequency:** a displacement at 1 / T (0.5 Hz) leaves every window unchanged. Stated; a test
-  shows it is left to the pairs.
+- **What the term does not see:** a displacement at 1 / T (0.5 Hz) leaves every window unchanged, and with disjoint
+  windows so does any displacement that is zero at the windows' times. Stated; a test shows it is left to the pairs.
 - **Derivative:** the rotated force includes the offset (the measured force less b), and an interval's attitude takes
   its two nodes' knot weights (was the midpoint's). A finite difference with a nonzero offset, a changing attitude
   and a correction that is not zero (the review: 0.96 % off at a plausible offset, 5e-10 with both changes).

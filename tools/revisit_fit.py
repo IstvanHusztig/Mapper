@@ -1031,6 +1031,7 @@ class Inertial:
     bias: np.ndarray = None     # start value of the gyro bias [rad/s] where no rest is read
     rests: list = field(default_factory=list)  # [(t [s], the mean gyro there [rad/s] (3,), length [s])] where the sensor rests
     force: bool = True          # the accelerometer term (False: the time stamps failed the guard)
+    unit: float = None          # m/s2 per unit of acc (None: g over its size at rest)
 
 
 class BiasKnots:
@@ -1338,33 +1339,80 @@ def bias_rows(rows, bk, bias, bias0, inertial, rw, rule, col_b):
 FORCE_GAP_S = 0.05  # a window with a longer gap between nodes, or whose ends lie further than this from its times, is left out
 
 
-def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o):
-    """The accelerometer between knots (design D15), for every knot whose neighbours force_window_s before and after it
-    lie in its chain: the mean velocity of the window's second half minus that of its first, over the time between the
-    halves' middles, from the positions minus from the specific force (sample k covers the interval that starts at node
-    k; rotated by the attitudes, gravity removed: the check's quantity). It is the force's mean under a triangle peaked
-    at the knot, so the derivative is exact: in the positions at the three times, in the attitude of every knot inside
-    the window (through the rotated force), and in the offset b [m/s2, body] (the measured force less b is the true one).
-    A window weighs knot_s / (force_window_s / 2) of one with its sigma (the check's windows lie half a window apart),
-    so the knot interval does not change what the term holds.
+def left_jacobian(v, inverse=False):
+    """(n, 3) -> (n, 3, 3): the left Jacobian of SO(3) at each rotation vector (Exp(v + d) = Exp(J d) Exp(v)), or its
+    inverse (log(Exp(d) Exp(v)) = v + J^-1 d)."""
+    v = np.atleast_2d(v)
+    a = np.linalg.norm(v, axis=1)
+    small = a < 1e-6
+    s_ = np.where(small, 1.0, a)
+    K = skew(v)
+    K2 = K @ K
+    eye = np.eye(3)[None]
+    if not inverse:
+        c1 = np.where(small, 0.5 - a ** 2 / 24.0, (1.0 - np.cos(s_)) / s_ ** 2)
+        c2 = np.where(small, 1.0 / 6.0 - a ** 2 / 120.0, (s_ - np.sin(s_)) / s_ ** 3)
+        return eye + c1[:, None, None] * K + c2[:, None, None] * K2
+    c2 = np.where(small, 1.0 / 12.0 + a ** 2 / 720.0, 1.0 / s_ ** 2 - (1.0 + np.cos(s_)) / (2.0 * s_ * np.sin(np.where(small, 1.0, s_))))
+    return eye - 0.5 * K + c2[:, None, None] * K2
+
+
+def node_rotation_jacobians(track, knots, theta):
+    """How a node's attitude turns when a knot's correction is updated (the update: Exp(theta_q) <- Exp(d) Exp(theta_q);
+    a node between knots takes Exp((1 - f) theta_q0 + f theta_q1)). -> (q0, q1 (N,), A0, A1 (N, 3, 3)): the node turns by
+    A0 d0 + A1 d1 (left, in the world). Nodes outside the knots: q0 = q1 = -1, A = 0."""
+    q0, q1, f = knots.weights(track.t)
+    ok = q0 >= 0
+    A0, A1 = np.zeros((len(track.t), 3, 3)), np.zeros((len(track.t), 3, 3))
+    if theta is None:
+        A0[ok] = (1.0 - f[ok])[:, None, None] * np.eye(3)
+        A1[ok] = f[ok][:, None, None] * np.eye(3)
+        return q0, q1, A0, A1
+    th = (1.0 - f[ok])[:, None] * theta[q0[ok]] + f[ok][:, None] * theta[q1[ok]]
+    Jt = left_jacobian(th)
+    A0[ok] = (1.0 - f[ok])[:, None, None] * (Jt @ left_jacobian(theta[q0[ok]], inverse=True))
+    A1[ok] = f[ok][:, None, None] * (Jt @ left_jacobian(theta[q1[ok]], inverse=True))
+    return q0, q1, A0, A1
+
+
+def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o, theta=None):
+    """The accelerometer between knots (design D15, its weight and derivative by D18), for every knot whose neighbours
+    force_window_s before and after it lie in its chain: the mean velocity of the window's second half minus that of its
+    first, over the time between the halves' middles, from the positions minus from the specific force (sample k covers
+    the interval that starts at node k, the measured force less the offset b [m/s2, body] is the true one, rotated by
+    the mean of the interval's two node attitudes, gravity removed: the check's quantity). It is the force's mean under
+    a triangle peaked at the knot. The derivative: in the positions at the three times; in the attitude of every knot
+    inside the window, through each node's attitude (its two knots' weights and the rotation's interpolation and update,
+    `node_rotation_jacobians`; theta None: the corrections taken as small); in the offset.
+    The windows lie 2 T apart on the global knot grid (centres at knot ids n mod 2n), so they share no sample and each
+    weighs one reading with its sigma: for white noise that is exact in every mode (design D18: overlapping windows at
+    every knot, weighted for a constant signal by knot_s / (3 T / 2), stated their sigma 1.4 to 2.3 times too large on
+    made-up walks; disjoint ones 0.91 to 1.09), and the knot interval does not change what the term holds.
+    rows None: the residuals only.
     -> (the knots' times (n,), residuals (n, 3) [m/s2] before the step)"""
     T = float(rule.force_window_s)
     n = int(round(T / knots.ks))
     t, R, p = track.t, pose[:, :3, :3], pose[:, :3, 3]
-    unit = GRAVITY / rest_size(inertial.acc)
+    unit = GRAVITY / rest_size(inertial.acc) if inertial.unit is None else inertial.unit
     dt = np.diff(t)
+    f = inertial.acc[:-1] * unit - np.asarray(offset, float)       # the true force of interval k -> k + 1, body
+    F0 = np.einsum("nij,nj->ni", R[:-1], f)                        # ... with the attitude of its first node
+    F1 = np.einsum("nij,nj->ni", R[1:], f)                         # ... and of its second
+    F = 0.5 * (F0 + F1)
     Rm = 0.5 * (R[:-1] + R[1:])
-    F = np.einsum("nij,nj->ni", Rm, inertial.acc[:-1]) * unit
-    mid = t[:-1] + 0.5 * dt
-    q0n, q1n, fn = knots.weights(mid)
     inside = np.any([(t >= a) & (t < b) for a, b in ranges], axis=0)
     outside_before = np.r_[0, np.cumsum(~inside)]
     gaps_before = np.r_[0, np.cumsum(dt > FORCE_GAP_S)]
     up = np.array([0.0, 0.0, GRAVITY])
-    scale = knots.ks / (0.5 * T)
+    mid = t[:-1] + 0.5 * dt
+    qn0, qn1, _ = knots.weights(t)
+    if rows is not None:
+        q0, q1, A0, A1 = node_rotation_jacobians(track, knots, theta)
+        G0, G1 = 0.5 * skew(F0), 0.5 * skew(F1)
+        parts = ((q0[:-1], G0 @ A0[:-1]), (q1[:-1], G0 @ A1[:-1]), (q0[1:], G1 @ A0[1:]), (q1[1:], G1 @ A1[1:]))
     centres, resid = [], []
     for q in range(n, knots.K - n):
-        if knots.ids[q + n] - knots.ids[q - n] != 2 * n:
+        if knots.ids[q] % (2 * n) != n or knots.ids[q + n] - knots.ids[q - n] != 2 * n:
             continue
         tc = knots.time[q]
         i, j, k = (int(x) for x in np.searchsorted(t, [tc - T, tc, tc + T]))
@@ -1372,29 +1420,30 @@ def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o):
             continue
         if max(abs(t[i] - (tc - T)), abs(t[j] - tc), abs(t[k] - (tc + T))) > FORCE_GAP_S:
             continue
-        if outside_before[k + 1] - outside_before[i] or gaps_before[k] - gaps_before[i] or (q0n[i:k] < 0).any():
+        if outside_before[k + 1] - outside_before[i] or gaps_before[k] - gaps_before[i] or (qn0[i:k + 1] < 0).any():
             continue
         s_ = mid[i:k]
         hat = np.where(s_ < t[j], (s_ - t[i]) / (t[j] - t[i]), (t[k] - s_) / (t[k] - t[j]))
         h = 0.5 * (t[k] - t[i])
         c = dt[i:k] * hat / h
         gam = np.array([1.0 / (t[j] - t[i]), -1.0 / (t[j] - t[i]) - 1.0 / (t[k] - t[j]), 1.0 / (t[k] - t[j])]) / h
+        r = gam[0] * p[i] + gam[1] * p[j] + gam[2] * p[k] - (c @ F[i:k] - c.sum() * up)
+        centres.append(tc)
+        resid.append(r)
+        if rows is None:
+            continue
         A = np.einsum("n,nij->ij", c, Rm[i:k])
-        r = gam[0] * p[i] + gam[1] * p[j] + gam[2] * p[k] - (c @ F[i:k] - c.sum() * up) + A @ offset
-        base, top = int(q0n[i]), int(q1n[k - 1])
-        S = np.zeros((top - base + 1, 3))
-        np.add.at(S, q0n[i:k] - base, (c * (1.0 - fn[i:k]))[:, None] * F[i:k])
-        np.add.at(S, q1n[i:k] - base, (c * fn[i:k])[:, None] * F[i:k])
-        sk = skew(S)
+        base, top = int(qn0[i]), int(qn1[k])
+        M = np.zeros((top - base + 1, 3, 3))
+        for kq, Mq in parts:
+            np.add.at(M, kq[i:k] - base, c[:, None, None] * Mq[i:k])
         qq = np.arange(base, top + 1)
         uq0, uq1, uf = knots.weights(t[[i, j, k]])
         ucols, uvals = np.r_[uq0, uq1], np.r_[gam * (1.0 - uf), gam * uf]
         var = max(rule.force_sigma_mps2 ** 2, rule.accel_density_mps2_sqrt_hz ** 2 * float(np.sum(c ** 2 / dt[i:k])))
         cols = [np.r_[6 * ucols + 3 + comp, (6 * qq[:, None] + np.arange(3)).ravel(), col_o + np.arange(3)] for comp in range(3)]
-        vals = [np.r_[uvals, sk[:, comp, :].ravel(), A[comp]] for comp in range(3)]
-        rows.add(np.array(cols), np.array(vals), r, scale / var)
-        centres.append(tc)
-        resid.append(r)
+        vals = [np.r_[uvals, M[:, comp, :].ravel(), A[comp]] for comp in range(3)]
+        rows.add(np.array(cols), np.array(vals), r, 1.0 / var)
     return np.array(centres), np.array(resid).reshape(-1, 3)
 
 
@@ -1729,7 +1778,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 gyro_max = gyro_rows(src["gyro"], track, knots, theta, bk, bias, inertial, rule, col_b)
                 bias_rows(src["gyro"], bk, bias, bias0, inertial, rw, rule, col_b)
                 if with_force:
-                    _, fr = force_rows(src["accelerometer"], track, pose, knots, ranges, offset, inertial, rule, col_o)
+                    _, fr = force_rows(src["accelerometer"], track, pose, knots, ranges, offset, inertial, rule, col_o, theta)
                     if len(fr):  # the horizontal mismatch as tilt, rms
                         force_deg = float(np.degrees(np.sqrt(np.mean(np.sum(fr[:, :2] ** 2, axis=1))) / GRAVITY))
             prior_rows(src["other priors"], knots, theta, u, along, gauge, inertial is not None, with_force, offset, rule, col_o,

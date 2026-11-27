@@ -182,12 +182,20 @@ esults.md`): `motion` command, 10 known-answer tests (37 pass). The
 
 ## 2d. After the review of D15 and D16 (design D18 to D20; each task on the user's go)
 
-- [ ] 2.19 D18 (Opus high; about 3 hours): a window weighs knot_s / (3T/2); the derivative with the offset and the
+- [x] 2.19 D18 (Opus high; about 3 hours): a window weighs knot_s / (3T/2); the derivative with the offset and the
       nodes' knot weights; made-up walks made apart from the fit's model (own clocks, sparse position observations; one
       that turns round and one at a fixed heading; an offset, a shared incline, a slow bias bend planted). Tests:
       coverage over repeated trials (white noise: ratio 0.7 to 1.4 at knots of 0.2 and 0.1 s and with shifted
       windows; noise correlated over 4 s: its factor recorded); the blind 0.5 Hz; the finite difference with a nonzero
       offset and correction; the 46 existing tests.
+  2.19's result (2026-11-27, `revisit_fit\results.md`): the weight knot_s / (3T/2) stated the tilt's sigma 1.4 to 2.3
+  times too large (actual / stated 0.43 to 0.72); by the user's choice A the windows are disjoint, 2T apart on the
+  global knot grid, each of weight one: actual / stated tilt 0.86 to 0.87 turning (knots of 0.2 and 0.1 s, windows
+  shifted), 1.10 at a fixed heading, heights 1.05; noise correlated over 4 s understated by a factor of 1.15. The
+  derivative exact (offset, both node attitudes, the rotation's interpolation and update): a central difference within
+  1e-5 with an offset and corrections of 2 deg. `Inertial.unit` (the accelerometer's unit may be stated). The
+  positions enter at the windows' three times only: what is zero on that grid is unseen (tested). Three older tests
+  restated from fixed limits to the honest sigma (the drifting bias: 0.169 deg against 0.238 stated). 51 tests pass.
 - [ ] 2.20 D19, first part (Opus high; about 3 hours): one window rule for the term and the check; the check with a
       declared offset (the fit writes its own), its own fitted one labelled; the term withheld in blocks; the guard's
       three outcomes. Tests: a planted 1 degree tilt at a fixed heading is read with the declared offset; tracks alike

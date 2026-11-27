@@ -648,7 +648,7 @@ def solve_inertial(start, inertial, ranges, rule=RULE, hold_m=0.01, iterations=5
         rf.gyro_rows(src["gyro"], start, knots, theta, bk, bias, inertial, rule, col_b)
         rf.bias_rows(src["gyro"], bk, bias, bias0, inertial, rw, rule, col_b)
         if with_force:
-            rf.force_rows(src["accelerometer"], start, pose, knots, ranges, offset, inertial, rule, col_o)
+            rf.force_rows(src["accelerometer"], start, pose, knots, ranges, offset, inertial, rule, col_o, theta)
         for c in range(3):
             src["accelerometer" if with_force else "other priors"].add([col_o + c], [1.0], offset[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
             src["other priors"].add((6 * np.arange(K) + 3 + c)[:, None], np.ones((K, 1)), u[:, c], 1.0 / hold_m ** 2)
@@ -740,12 +740,18 @@ class ForceTerm(unittest.TestCase):
         self.assertGreater(tilt_error(start.pose, truth).max(), 0.5)
         without, _, _, _ = solve_inertial(start, inertial, self.RANGE, replace(RULE, force_window_s=0.0))
         self.assertGreater(tilt_error(without, truth).max(), 0.5)          # the gyro and one rest cannot tell the drift
-        fitted, bk, b, _ = solve_inertial(start, inertial, self.RANGE)
+        fitted, bk, b, _, N, _, knots = solve_inertial(start, inertial, self.RANGE, normal=True)
         e = tilt_error(fitted, truth)
-        self.assertLess(e[self.inner(t)].max(), 0.05)
-        self.assertLess(e.max(), 0.15)   # the last 2 s: no whole window, the drift carried by the bias's walk
+        # the drift is 1.5 sigma of the bias's walk, so its prior pulls back and the term, at its honest weight (design
+        # D18), leaves a tilt inside the reported sigma (measured: 0.169 deg at 42 s against 0.238 stated there)
+        cov = np.linalg.inv(N)
+        q = np.clip(np.searchsorted(knots.time, t), 0, knots.K - 1)
+        sig = np.degrees(np.sqrt(np.maximum(cov[6 * q, 6 * q], cov[6 * q + 1, 6 * q + 1])))
+        inner = self.inner(t)
+        self.assertLess(np.max(e[inner] / sig[inner]), 1.5)
+        self.assertLess(e.max(), tilt_error(without, truth).max() / 2.5)   # measured 0.23 against 0.78
         true_b = b0 + np.outer(bk.time / t[-1], drift)
-        np.testing.assert_allclose(np.degrees(b[:, :2]), np.degrees(true_b[:, :2]), atol=0.02)
+        np.testing.assert_allclose(np.degrees(b[:, :2]), np.degrees(true_b[:, :2]), atol=0.03)   # 0.024 at the last knot
 
     def test_halving_the_knot_interval_keeps_what_the_term_holds(self):
         # the information of the accelerometer rows alone in a tilt of the whole walk and in a slow bend, the offset
@@ -769,7 +775,215 @@ class ForceTerm(unittest.TestCase):
                 sig[ks, name] = np.degrees(1.0 / np.sqrt(info))
         for name in ("tilt", "bend"):
             self.assertAlmostEqual(sig[0.1, name] / sig[0.2, name], 1.0, delta=0.05)
-            self.assertLess(sig[0.2, name], 0.05)
+            # 0.02 m/s2 per disjoint window of 4 s is 0.117 deg; about ten windows, the offset free: about 0.05
+            self.assertLess(sig[0.2, name], 0.07)
+
+
+def independent_walk(turn=True, incline_deg=2.0, duration=44.0, rate=200.0, lag_s=0.0007, offset=(0.0, 0.0, 0.0),
+                     bias=lambda t: np.zeros((len(t), 3)), accel_noise=0.0, accel_tau_s=0.0, gyro_arw_deg_sqrt_s=0.0, seed=0):
+    """A made-up hand-held walk whose IMU is made apart from the fit's model (design D18): the motion is continuous;
+    the IMU's samples lie lag_s after the nodes, each the mean specific force over its own interval (8 points) and the
+    turn over the interval that ends at it; plus an offset [m/s2, body], a gyro bias(t) [rad/s], accelerometer noise
+    per sample [m/s2] (white, or correlated with accel_tau_s), and gyro noise at an angle random walk.
+    The walk: rest, 20 m out with the bounce and sway of steps, then back: turned round on the spot at 20-24 s (turn),
+    or walked back at the heading it went out with. -> (track with the true poses, inertial at the nodes)"""
+    def position(t):
+        x = 20.0 * (smooth((t - 3.0) / 17.0) - smooth((t - 24.0) / 17.0))
+        w = walking(t)
+        return np.column_stack([x + 0.01 * w * np.sin(4.0 * np.pi * t), 0.015 * w * np.sin(2.0 * np.pi * t),
+                                1.2 + x * np.tan(np.radians(incline_deg)) + 0.02 * w * np.sin(4.0 * np.pi * t + 1.0)])
+
+    def attitude(t):
+        yaw = np.pi * smooth((t - 20.0) / 4.0) if turn else np.zeros_like(t)
+        pitch = np.radians(2.0) * walking(t) * np.sin(4.0 * np.pi * t + 0.5)
+        roll = np.radians(2.0) * walking(t) * np.sin(2.0 * np.pi * t)
+        z, y, x = (rf.rot_exp(np.outer(f, ax)) for f, ax in ((yaw, [0.0, 0.0, 1.0]), (pitch, [0.0, 1.0, 0.0]), (roll, [1.0, 0.0, 0.0])))
+        return z @ y @ x
+
+    rng = np.random.default_rng(seed)
+    dt = 1.0 / rate
+    t = np.arange(0.0, duration, dt)
+    pose = np.tile(np.eye(4), (len(t), 1, 1))
+    pose[:, :3, :3], pose[:, :3, 3] = attitude(t), position(t)
+    tau = t + lag_s
+    h = 1e-3
+    acc = np.zeros((len(t), 3))
+    for k in range(8):   # the mean over the sample's interval
+        s_ = tau + (k + 0.5) * dt / 8.0
+        a = (position(s_ + h) - 2.0 * position(s_) + position(s_ - h)) / h ** 2
+        acc += np.einsum("nji,nj->ni", attitude(s_), a + [0.0, 0.0, rf.GRAVITY]) / 8.0
+    noise = rng.normal(0.0, 1.0, acc.shape)
+    if accel_tau_s > 0:   # correlated: a first-order process with that time constant, the same size per sample
+        phi = np.exp(-dt / accel_tau_s)
+        for k in range(1, len(t)):
+            noise[k] = phi * noise[k - 1] + np.sqrt(1.0 - phi ** 2) * noise[k]
+    acc += np.asarray(offset, float) + accel_noise * noise
+    R0, R1 = attitude(tau - dt), attitude(tau)
+    gyro = rf.rot_log(np.transpose(R0, (0, 2, 1)) @ R1) / dt + bias(tau)
+    gyro += rng.normal(0.0, np.radians(gyro_arw_deg_sqrt_s) / np.sqrt(dt), gyro.shape)
+    track = rf.Track(t=t, pose=pose, unix=t * 1e9, first=np.array([0, len(t)]))
+    # the unit stated: the planted noise (far above a real sensor's per sample) would bias the size at rest
+    return track, rf.Inertial(gyro=gyro, acc=acc / rf.GRAVITY, still=[], unit=rf.GRAVITY)
+
+
+def window_noise_per_sample(rule, rate, tau_s=0.0):
+    """The noise per sample [m/s2] whose mean under one window of the term has the term's sigma: white, or a
+    first-order process with time constant tau_s."""
+    T, dt = rule.force_window_s, 1.0 / rate
+    s_ = np.arange(-T, T, dt) + 0.5 * dt
+    c = (1.0 - np.abs(s_) / T) * dt / T
+    if tau_s <= 0:
+        return rule.force_sigma_mps2 / np.sqrt(np.sum(c ** 2))
+    lag = np.abs(np.subtract.outer(np.arange(len(c)), np.arange(len(c))))
+    return rule.force_sigma_mps2 / np.sqrt(c @ (np.exp(-lag * dt / tau_s) @ c))
+
+
+def linear_errors(truth, inertial, ranges, rule, b_true, off_true, rest, hold_m, rng):
+    """One step of the fit's own rows from the truth (the corrections zero, the bias and the offset at their true values):
+    the estimate's error and its reported covariance. Positions observed every 1 s within hold_m (drawn), the bias read
+    at the rest within bias_rest_sigma (drawn), the offset's prior about zero (the true offset drawn from it).
+    -> (error (n,), covariance (n, n), knots)"""
+    knots = rf.Knots(ranges, rule.knot_s)
+    K = knots.K
+    bk = rf.BiasKnots(knots.time[0], knots.time[-1], rule.bias_knot_s)
+    col_b, col_o = 6 * K, 6 * K + 3 * bk.B
+    n = col_o + 3
+    bias = b_true(bk.time)
+    zero = np.zeros((K, 3))
+    inertial.rests = [(rest, b_true(np.array([rest]))[0] + rng.normal(0.0, np.radians(rule.bias_rest_sigma_deg_s), 3), 3.0)]
+    rows = rf.Rows(n)
+    rf.gyro_rows(rows, truth, knots, zero, bk, bias, inertial, rule, col_b)
+    rf.bias_rows(rows, bk, bias, np.zeros(3), inertial, rf.bias_walk(inertial, rule), rule, col_b)
+    rf.force_rows(rows, truth, truth.pose, knots, ranges, off_true, inertial, rule, col_o, zero)
+    for c in range(3):
+        rows.add([col_o + c], [1.0], off_true[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
+    obs = np.flatnonzero(np.isclose(knots.time % 1.0, 0.0) | np.isclose(knots.time % 1.0, 1.0))
+    for c in range(3):
+        rows.add((6 * obs + 3 + c)[:, None], np.ones((len(obs), 1)), -rng.normal(0.0, hold_m, len(obs)), 1.0 / hold_m ** 2)
+    rows.add([2], [1.0], 0.0, 1.0 / np.radians(rule.gauge_sigma_deg) ** 2)   # the heading's gauge
+    N, g = rows.normal()
+    N += 1e-12 * np.eye(n)
+    return np.linalg.solve(N, g), np.linalg.inv(N), knots
+
+
+class Coverage(unittest.TestCase):
+    """The accelerometer term's stated sigma against the scatter of the error it leaves (design D18), on walks made apart
+    from the fit's model, with every noise drawn at the size the rows state."""
+    RULE = replace(RULE, gyro_floor_deg=1e-4, gyro_scale=0.0)   # the gyro rows state the gyro's noise as drawn here
+    RATE = 200.0
+
+    def ratios(self, turn=True, ks=0.2, shift=0.0, tau=0.0, draws=24, seed=0):
+        """The rms of error / reported sigma over the draws: of the tilt (both horizontal axes) and the height at four
+        places of the walk."""
+        rule = replace(self.RULE, knot_s=ks)
+        rng = np.random.default_rng(seed)
+        z_tilt, z_height = [], []
+        for d in range(draws):
+            b0 = np.radians([0.08, -0.75, 0.02])
+            drift = rng.normal(0.0, np.radians(rule.bias_rw_deg_s_sqrt_s) * np.sqrt(44.0), 3)
+            b_true = lambda tt, b0=b0, drift=drift: b0 + np.outer(np.asarray(tt) / 44.0, drift)
+            off = rng.normal(0.0, rule.force_offset_sigma_mps2, 3)
+            truth, inertial = independent_walk(turn=turn, offset=off, bias=b_true, seed=int(rng.integers(1 << 30)),
+                                               accel_noise=window_noise_per_sample(rule, self.RATE, tau), accel_tau_s=tau,
+                                               gyro_arw_deg_sqrt_s=rule.gyro_arw_deg_sqrt_s, rate=self.RATE)
+            if shift:
+                truth.t = truth.t + shift
+            ranges = [(truth.t[0], truth.t[-1] + 1e-6)]
+            err, cov, knots = linear_errors(truth, inertial, ranges, rule, lambda tt: b_true(np.asarray(tt) - shift), off,
+                                            1.5 + shift, 0.01, rng)
+            for tq in (6.0, 15.0, 22.0, 33.0):
+                q = int(np.argmin(np.abs(knots.time - (tq + shift))))
+                for c in (0, 1):
+                    z_tilt.append(err[6 * q + c] / np.sqrt(cov[6 * q + c, 6 * q + c]))
+                z_height.append(err[6 * q + 5] / np.sqrt(cov[6 * q + 5, 6 * q + 5]))
+        return float(np.sqrt(np.mean(np.square(z_tilt)))), float(np.sqrt(np.mean(np.square(z_height))))
+
+    def test_the_stated_sigma_covers_the_error_with_white_noise(self):
+        # the walk that turns round, at knots of 0.2 and 0.1 s, and with the windows half a knot off the motion
+        for kw in (dict(), dict(ks=0.1), dict(shift=0.1)):
+            tilt, height = self.ratios(**kw)
+            self.assertGreater(tilt, 0.7, kw)
+            self.assertLess(tilt, 1.4, kw)
+            self.assertGreater(height, 0.7, kw)
+            self.assertLess(height, 1.4, kw)
+
+    def test_a_walk_at_a_fixed_heading_is_covered_too(self):
+        # the constant tilt is held only by the offset's prior there: its sigma says so, and the error stays inside it
+        tilt, height = self.ratios(turn=False)
+        self.assertGreater(tilt, 0.7)
+        self.assertLess(tilt, 1.4)
+
+    def test_noise_correlated_over_seconds_is_understated(self):
+        # the known limit of the stated weight: noise correlated over 4 s, of the same size per window, holds less than
+        # the term states (measured on these draws: 1.009 against 0.874 white, a factor of 1.15)
+        white, _ = self.ratios(draws=16, seed=5)
+        slow, _ = self.ratios(tau=4.0, draws=16, seed=5)
+        self.assertGreater(slow / white, 1.05)
+        self.assertLess(slow / white, 1.6)
+
+    def test_what_the_term_does_not_see_of_the_positions(self):
+        # the positions enter only at each window's three times, T apart on a grid: a displacement at 1 / T is unseen
+        # at any phase, one that is zero on the grid is unseen, the same one a quarter period on is seen; the pairs
+        # must hold the rest (the tilt enters through every sample's force)
+        truth, inertial = independent_walk(rate=self.RATE)
+        knots = rf.Knots([(0.0, 44.0)], 0.2)
+        seen = {}
+        for f_hz, phase in ((0.5, 0.0), (0.5, 0.5 * np.pi), (0.25, 0.0), (0.25, 0.5 * np.pi)):
+            moved_ = rf.Track(t=truth.t, pose=truth.pose.copy(), unix=truth.unix, first=truth.first)
+            moved_.pose[:, 0, 3] += 0.1 * np.sin(2.0 * np.pi * f_hz * truth.t + phase)
+            _, r0 = rf.force_rows(None, truth, truth.pose, knots, [(0.0, 44.0)], np.zeros(3), inertial, self.RULE, 0)
+            _, r1 = rf.force_rows(None, truth, moved_.pose, knots, [(0.0, 44.0)], np.zeros(3), inertial, self.RULE, 0)
+            seen[f_hz, phase] = np.abs(r1 - r0).max()
+        self.assertLess(seen[0.5, 0.0], 1e-3)
+        self.assertLess(seen[0.5, 0.5 * np.pi], 1e-3)
+        self.assertLess(seen[0.25, 0.0], 1e-3)
+        self.assertGreater(seen[0.25, 0.5 * np.pi], 0.05)   # 4 x 0.1 m / T^2 = 0.1 m/s2
+
+    def test_the_derivative_with_an_offset_and_a_correction(self):
+        # a turning walk, an offset of (0.08, -0.04, 0.03) m/s2, corrections of up to 2 degrees and 5 cm on the knots:
+        # every column of the term against a central difference under the fit's own update
+        truth, inertial = independent_walk(rate=self.RATE)
+        ranges = [(0.0, 44.0)]
+        knots = rf.Knots(ranges, 0.2)
+        K = knots.K
+        rng = np.random.default_rng(7)
+        theta = np.radians(2.0) * rng.uniform(-1.0, 1.0, (K, 3))
+        u = 0.05 * rng.uniform(-1.0, 1.0, (K, 3))
+        off = np.array([0.08, -0.04, 0.03])
+        col_o = 6 * K
+
+        def resid(th, uu, oo):
+            pose = rf.corrected(truth, knots, th, uu, ranges)
+            return rf.force_rows(None, truth, pose, knots, ranges, oo, inertial, self.RULE, col_o)[1].ravel()
+
+        rows = rf.Rows(6 * K + 3)
+        rf.force_rows(rows, truth, rf.corrected(truth, knots, theta, u, ranges), knots, ranges, off, inertial, self.RULE, col_o, theta)
+        J, r0, _ = rows.matrix()
+        np.testing.assert_allclose(r0, resid(theta, u, off), atol=1e-12)
+        eps = 1e-6
+        for tq in (10.0, 22.0):
+            q = int(np.argmin(np.abs(knots.time - tq)))
+            for c in range(6):
+                d = np.zeros(3)
+                d[c % 3] = eps
+                if c < 3:
+                    th_p, th_m = theta.copy(), theta.copy()
+                    th_p[q] = rf.rot_log(rf.rot_exp(d[None]) @ rf.rot_exp(theta[q:q + 1]))[0]
+                    th_m[q] = rf.rot_log(rf.rot_exp(-d[None]) @ rf.rot_exp(theta[q:q + 1]))[0]
+                    fd = (resid(th_p, u, off) - resid(th_m, u, off)) / (2 * eps)
+                else:
+                    u_p, u_m = u.copy(), u.copy()
+                    u_p[q] += d
+                    u_m[q] -= d
+                    fd = (resid(theta, u_p, off) - resid(theta, u_m, off)) / (2 * eps)
+                col = J[:, 6 * q + c].toarray().ravel()
+                self.assertLess(np.linalg.norm(fd - col) / np.linalg.norm(col), 1e-5, (tq, c))
+        for c in range(3):
+            d = np.zeros(3)
+            d[c] = eps
+            fd = (resid(theta, u, off + d) - resid(theta, u, off - d)) / (2 * eps)
+            col = J[:, col_o + c].toarray().ravel()
+            self.assertLess(np.linalg.norm(fd - col) / np.linalg.norm(col), 1e-5, c)
 
 
 class Settled(unittest.TestCase):
