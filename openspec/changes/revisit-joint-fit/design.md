@@ -84,6 +84,8 @@ stations' placed trajectory. Plus one gyro bias per fitted piece. The normal mat
 - **Not in the first version:** the accelerometer while walking (velocity change over 1 s against the fitted
   positions). It is added only if, after the first fit, tread interiors in single views still disagree in slope between
   visits by more than 1 degree with support in two independent surfaces (the review's test for an attitude error).
+  (2026-11-27: needed for another reason, a slow bend shared by both visits; planned as D15, which also replaces the
+  gravity at still moments.)
 
 ### D5 Stations and priors
 
@@ -310,6 +312,90 @@ Criteria (added to D8; R9 to R12 of D11 stay, with these changes):
   review's witness) keeps that distance within 5 cm in the fitted cloud.
 - **R16:** the first and the middle stair no worse than in `fit_all` by `check`, and their ties within 0.1 m.
 
+### D15 The accelerometer between knots, at all times (planned 2026-11-27, after the review of the tilt)
+
+After task 2.10 the far half of the corridor rose (`fit_all6` +40 cm, `fit_all7` +28 cm at the far end against
+`fit_all`). The review (`codex_tilt_review_answer.md`, its scripts in `codex_review\tilt\`) found no single culprit:
+removing the start's prior brings the far end back (-0.1 cm), the old residual alone to +7.6 cm, the old gravity rows
+alone to -54 cm with the floor pairs at the raised step switched to other surfaces (a 33 cm jump within 0.2 s at
+65 s). The cause under all three: a slow bend in pitch that both visits share is held by nothing. The pairs agree
+locally whatever the bend (a 1 degree bend costs 290 against 2.75 million without the cancellation between a pair's two
+ends), every one of the 194 far knots counts pitch as held, the gyro can trade it against its bias (the two fits' biases
+alone integrate to 1.08 of the 1.70 degrees), gravity is read at four stops, and the fit stops at its iteration count
+while still moving. Two readings of the review point at the remedy: gravity over the far turn asks `fit_all7` for
+-2.11 degrees and `fit_all` for -0.41; the gyro at rest read +0.081 deg/s on x before the walk and +0.034 after it,
+while the fit holds one constant bias.
+
+A tilt error of 1 degree is a false horizontal acceleration of 0.17 m/s2: 0.34 m of position after 2 s. The
+trajectory's own motion against the accelerometer holds the tilt at every time, not only at rest, without naming any
+surface or direction (dMapper's odometry has this term; the offline fit left it out, D4).
+
+- **The check first (no fit, any trajectory):** for windows of T = 1, 2 and 5 s, the second difference of the IMU's
+  position, p(t+T) - 2 p(t) + p(t-T), against the doubly integrated specific force of the raw samples, each rotated by
+  the trajectory's attitude at its time, plus gravity (its size from the recording's rest). Reported per window in cm
+  and as tilt (the horizontal part over g T^2), per stretch of the walk, with a constant accelerometer offset in the
+  body frame fitted and stated, and with the IMU's samples shifted by -20 to +20 ms (the mismatch must be least near 0:
+  the guard for the time stamps). Whether the node frame is the IMU's (dMapper shifts the points by the lever arm) is
+  confirmed from the run's parameter file first. Known answers on made-up motion: a planted bend of 1 degree reads 1
+  within 0.1; a level walk, a walk on a true incline, a turn about a pivot 0.3 m from the IMU and a sustained real
+  acceleration (the truth moves with it) each read 0 within 0.1. It is run on the start, `fit_all`, `fit_all6`,
+  `fit_all7` and the review's five refits before anything is built: it says which far half the accelerometer agrees
+  with, and how noisy the reading is while walking. **If it cannot tell 0.2 degrees over 5 s, the term is not built.**
+- **The term:** one row triple per knot j with the knots T before and after it (T = `force_window_s`, chosen from the
+  check), the same difference as a residual of the corrected positions and attitudes (the attitudes of every knot
+  inside the window enter through the rotated force), with an accelerometer offset of three unknowns (prior from the
+  check and the settings). Its sigma is the check's measured spread where the trajectories agree, never below what the
+  settings' noise density integrates to. The rows integrate raw samples: halving the knot interval must not change the
+  reported sigma of the tilt (a test).
+- **It replaces the gravity at still moments** (`still_stretches` and its rule fields go): a still stretch is the case
+  where the positions do not change, and a sensor turning in the hand needs no rule, the hand's motion is in the
+  positions.
+- **The gyro bias drifts:** values every `bias_knot_s` (10 s), linear between, tied by a random walk whose size comes
+  from the recording's rest intervals before and after the walk (reported; dMapper's own setting as the floor). The
+  fitted bias at both ends is reported against those rest readings.
+- **Where it does not hold:** time stamps that fail the guard, or no IMU: the term is off, the result says so, and the
+  tilt between rests is reported as carried by the gyro alone. A constant accelerometer offset looks like a constant
+  tilt and separates only when the heading changes; the bend is held either way.
+
+### D16 The fit says how far it is from settled, and how uncertain far places are
+
+- **Relative height and tilt between far places:** from the final normal equations of all knots together (the
+  off-diagonal terms kept, the biases free): the sigma of the height and of the tilt of each stop and each 5 s of the
+  walk against the gauge knot, and the same with each source removed in turn (pairs, gyro, accelerometer, stations and
+  ties, the start's prior). The per-knot flags of D6 stay as what they are, local.
+- **Settled or not:** a level is repeated until its largest update is under `settle_m` (2 mm) and `settle_deg` (0.01),
+  at most `max_iterations` (30) times; a level that ends at the limit is reported as not settled, with the largest
+  update left. The displacement of a fixed sample of returns over the last four updates is reported.
+- **Jumps:** a change of the correction between neighbouring knots beyond three sigmas of the step prior is listed with
+  its time and size (the 33 cm at 65 s), and with the share of its pairs whose counterparts changed at that level.
+- **One residual for choosing and fitting:** after the planes are confirmed, the pairs pass the gates again with the
+  residual the fit minimises (the review: the choice still ranked the two-patch residual).
+
+### D17 The start's prior is decided by measurement
+
+The prior of D14 holds each knot at the start within 0.3 m and 2 degrees in the motions its pairs do not hold. The
+start is good at short relative motion, not at absolute place (1 m low on the way back), and the review showed the
+prior acting through the coarse levels, where it changes which surfaces are matched next (first-solve updates differ by
+up to 49 cm along and 21 cm vertically with and without it).
+
+- With D15 and D16 in, the whole corridor is fitted with the prior and with it made negligible. If the far end agrees
+  within 5 cm and the slope at 22-30 m within 0.1 degrees, the prior no longer decides and stays (the featureless tube
+  needs it).
+- If not, it becomes relative: in the motions a knot's pairs do not hold, its correction follows its neighbouring
+  knots (the step prior, tightened in those motions only), and only a chain with no held knot in a motion keeps one
+  absolute row for it, flagged as placed by the start. The tube and two-layer tests are the criteria for either form.
+
+Criteria (added to D8; fixed before the fits of D15):
+- **R17:** the far half does not depend on choices that carry no information: the prior on and negligible, the
+  accelerometer's sigma halved and doubled, the two-patch and the confirmed residual: the far end (the review's fixed
+  returns at 35-37 m) within 5 cm and the slope at 22-30 m within 0.1 degrees across them (today 20 to 80 cm).
+- **R18:** the check of D15 on the result: under 0.2 degrees in every 5 s window of the far half (the limit is set
+  again from the check's measured noise before the first fit, and then stays).
+- **R19:** every level settled or reported as not settled; the fixed returns move under 1 cm over the last four updates.
+- **R20:** the sigma of the far turn's height against stop 2 from the measurements alone (the start's prior removed)
+  is reported and at most 5 cm; above it the result states the far part's height as uncertain by that much.
+- R16 stays (the first and the middle stair no worse than in `fit_all`).
+
 ## Risks / Trade-offs
 
 - [The start is too far off for the pairs (1 m in height on the way back)] -> coarse-to-fine levels; R7 tests two
@@ -326,6 +412,13 @@ Criteria (added to D8; R9 to R12 of D11 stay, with these changes):
   residual beyond three sigmas is reported, and the fit is repeated without it for comparison.
 - [The work grows: four stages of ties, rounds, projectors] -> the faults of D14 are fixed first and the whole-corridor
   fit is repeated before D12 and D13 are built, so that each step's effect is seen alone.
+- [The accelerometer while walking is too noisy, or the time stamps are off by more than a few ms] -> the check of
+  D15 measures both before the term is built; below 0.2 degrees over 5 s it is not built and the bend is reported as
+  not held.
+- [Settling every level makes a whole-corridor fit longer (about 45 s per update, up to 30 per level)] -> the time is
+  reported; precision before speed.
+- [The accelerometer term hides a wrong match instead of exposing it] -> D16's jump list and the pairs' residuals by
+  class are reported with the term on, and R16 keeps the stairs.
 - [Along is held by few surfaces (one riser)] -> D6 flags it; R6; the stations stay the measurement elsewhere. A wrong
   along between stairs is expected to remain and is reported as uncertainty, not fixed.
 - [Patches mix layers at coarse levels] -> the planar test at every level, the robust kernel, and the final level's
@@ -342,6 +435,6 @@ Criteria (added to D8; R9 to R12 of D11 stay, with these changes):
 
 ## Open Questions
 
-- Whether the accelerometer while walking is needed (D4 decides by measurement).
+- Whether the accelerometer while walking is needed: yes (the review of the tilt, D15); how well it holds the tilt is D15's first measurement.
 - Whether the production form is the second odometry pass alone or a batch fit like this after it: decided after the
   whole-stretch result, by the user.

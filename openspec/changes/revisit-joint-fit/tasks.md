@@ -104,11 +104,15 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
 
 ## 2b. After the review of the fit (design D12 to D14; each task on the user's go; building: Opus high)
 
-- [ ] 2.10 D14, the faults with their tests: one normal for a pair's residual and derivative; the chain-wide weak modes
+- [x] 2.10 D14, the faults with their tests: one normal for a pair's residual and derivative; the chain-wide weak modes
       (the featureless tube and the two-layer scene pass, their skips removed); gravity only where the sensor is still;
       the corrected tests (intact visits swapped, the step test against the stations' targets, `--no-gyro`, time stamps
       of a trajectory folder, total corrections in the knot table). Then the whole-corridor fit of recording 6 again,
       first round only: `check` and the three stairs against `fit_all`. **Stop: the numbers to the user.**
+  2.10's result (2026-11-26/27, `revisit_fit\results.md`): 27 tests pass; the whole corridor is worse than `fit_all`:
+  the far half rises (`fit_all6` +40 cm, `fit_all7` +28 cm at the far end). Two causes found and undone (the slide
+  axis of the shape tie, a stillness limit that left no gravity reading); the rest reviewed
+  (`codex_tilt_review_answer.md`) and planned as D15 to D17, tasks 2.14 to 2.18, **which come before 2.11**.
 - [ ] 2.11 D12: the tie factor between two groups of knots, targets against the original start (stations too), one
       optimisation through the stages, the start's warp as a guess only; D10's ties as factors, their axis from the
       pairs' weakest translation, no vote from a flat purity. Tests: R14 (an injected 0.40 m tie); a station's place
@@ -119,6 +123,31 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       intersection; a far fault that does not outvote a near place.
 - [ ] 2.13 Recording 6, the whole corridor: R9 (per half), R13, R15, R16, the side views of the three stairs, the
       cloud of the whole recording (R12). **Stop: the user's look.**
+
+## 2c. After the review of the tilt (design D15 to D17; before 2.11; each task on the user's go)
+
+- [ ] 2.14 D15's check, no fit (Opus high; about 1 hour, runs in minutes): `check` gains the mismatch between a
+      trajectory's motion and the accelerometer for windows of 1, 2 and 5 s (cm and tilt, per stretch, the fitted
+      offset, the time-shift guard); the node frame against the IMU confirmed; tests with the known answers (a planted
+      1 degree bend, level, a true incline, a turn about an offset pivot, a sustained real acceleration). Run on the
+      start, `fit_all`, `fit_all6`, `fit_all7` and the review's refits (`codex_review\tilt\*.npz`); the gyro at rest
+      before and after the walk. **Stop: the numbers to the user; R18's limit and `force_window_s` are fixed here, or
+      the term is not built.**
+- [ ] 2.15 D15's term (Opus high; half a day): the accelerometer rows between knots with the offset unknown; the gyro
+      bias on its own knots with a random walk; `still_stretches` and its rule fields removed. Tests: the 2 degree
+      tilt scenario without a still moment; a turn about an offset pivot; a sustained acceleration; a true incline
+      kept; a biased gyro on an out-and-back walk with one rest; the knot interval halved (the same tilt sigma); the
+      27 existing tests.
+- [ ] 2.16 D16 (Opus high; about 2 hours): the sigma of relative height and tilt between far places, per source
+      removed; levels repeated until settled or reported; the jump list; the pairs gated again with the fitted
+      residual. Tests: a made-up bend the pairs cannot see is reported with a large sigma when the accelerometer is
+      off and a small one when on; a level cut short says not settled; a finite difference of the residual with the
+      pairs frozen.
+- [ ] 2.17 D17, the whole corridor of recording 6 with the start's prior and with it negligible (two fits, about an
+      hour): the far end, the slope at 22-30 m on the review's fixed returns (`codex_review\tilt\geometry.py`), the
+      three stairs. **Stop: the numbers to the user (conclusion on Fable); the prior stays or becomes relative.**
+- [ ] 2.18 R17 to R20 and R16 on the whole corridor (the remaining variants of R17, about 1.5 hours of fits), the side
+      views against `fit_all`, the cloud. **Stop: the user's look.** Then 2.11.
 
 ## 3. Recording 6, piece M (design D8; minutes per run)
 

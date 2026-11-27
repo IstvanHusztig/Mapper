@@ -74,12 +74,28 @@ bounded.
 ### Requirement: Inertial constraints
 
 The rotation between knots SHALL be tied to the integrated gyro within its stated uncertainty, with a gyro bias
-estimated per fitted piece, and roll and pitch SHALL be tied to the accelerometer's mean direction at still moments.
-The tool SHALL report how far the start trajectory's rotations depart from the integrated gyro.
+that may drift slowly within stated limits. Roll and pitch SHALL be tied to the accelerometer at all times, moving or
+at rest, through the trajectory's own change of position over a stated window, with an accelerometer offset estimated;
+the weight SHALL come from the measured mismatch, not from the number of knots. The tool SHALL report, for any
+trajectory and without fitting, how far its motion departs from the accelerometer, and how far the start trajectory's
+rotations depart from the integrated gyro. Where the IMU's time stamps fail their guard the accelerometer SHALL not be
+used, and the result SHALL say so.
 
 #### Scenario: A tilt error with a still moment in the piece
 - **WHEN** a made-up piece with a still interval has a constant pitch error of 2 degrees planted on all poses
 - **THEN** the fit removes it within 0.3 degrees
+
+#### Scenario: A slow bend shared by both visits
+- **WHEN** both visits of a made-up passage carry the same pitch error growing to 1 degree over 20 s, with no still moment between
+- **THEN** the check reports it within 0.1 degrees, and the fit removes it within 0.2 degrees
+
+#### Scenario: A sensor turning in the hand
+- **WHEN** the sensor turns at 30 degrees per second about a pivot 0.3 m away while the walker stands
+- **THEN** no tilt is read from it beyond 0.1 degrees
+
+#### Scenario: A true incline
+- **WHEN** the made-up passage rises by 2 degrees over its length
+- **THEN** the fitted passage keeps that rise within 0.2 degrees
 
 ### Requirement: Stations are uncertain measurements along the passage
 
@@ -141,6 +157,25 @@ be flagged as held by the prior.
 #### Scenario: A featureless tube
 - **WHEN** a made-up passage has no surface facing the direction of travel
 - **THEN** the position along stays at the start's within the prior, its reported sigma is large, the knots are flagged, and the other directions are still recovered
+
+#### Scenario: A prior does not decide what measurements hold
+- **WHEN** the fit of a recording is repeated with the start's prior made negligible
+- **THEN** places the measurements hold move by no more than the stated limits, or the difference is reported
+
+### Requirement: The fit states how settled and how certain it is
+
+Each level SHALL be repeated until its largest update is under stated limits or a stated count is reached, and a level
+that ends at the count SHALL be reported as not settled. The tool SHALL report the uncertainty of the height and tilt
+of far places against the gauge from all knots together, with each source of measurement removed in turn, and SHALL
+list abrupt changes of the correction between neighbouring knots.
+
+#### Scenario: A level cut short
+- **WHEN** a level ends at its count while its updates are above the limits
+- **THEN** the result says not settled and gives the largest update left
+
+#### Scenario: A bend nothing holds
+- **WHEN** a made-up passage is fitted without the accelerometer and with rests only at its ends
+- **THEN** the reported uncertainty of the far part's height is large, and small with the accelerometer on
 
 ### Requirement: Too little evidence stops the fit
 
