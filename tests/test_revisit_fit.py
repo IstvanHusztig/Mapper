@@ -441,5 +441,164 @@ class Ties(unittest.TestCase):
             self.assertLess(abs(tie["slide"]), 0.15)
 
 
+def smooth(x):
+    """0 below 0, 1 above 1, twice differentiable between."""
+    x = np.clip(x, 0.0, 1.0)
+    return x ** 3 * (10.0 - 15.0 * x + 6.0 * x ** 2)
+
+
+def hand_walk(position, yaw, pitch=None, roll=None, duration=44.0, rate=500.0, offset=(0.0, 0.0, 0.0), noise=0.0, seed=0):
+    """A made-up handheld motion with its IMU: position(t) -> (n, 3), yaw / pitch / roll(t) -> (n,) [rad] (the attitude
+    is Rz(yaw) Ry(pitch) Rx(roll)). The accelerometer sample of a node is the specific force at the middle of the
+    interval that starts there, in g, plus offset [m/s2, body] and white noise [m/s2].
+    -> (track with the true poses, imu)"""
+    zero = lambda t: np.zeros_like(t)
+    pitch, roll = pitch or zero, roll or zero
+
+    def attitude(t):
+        z, y, x = (rf.rot_exp(np.outer(f(t), axis)) for f, axis in ((yaw, [0.0, 0.0, 1.0]), (pitch, [0.0, 1.0, 0.0]), (roll, [1.0, 0.0, 0.0])))
+        return z @ y @ x
+
+    t = np.arange(0.0, duration, 1.0 / rate)
+    pose = np.tile(np.eye(4), (len(t), 1, 1))
+    pose[:, :3, :3] = attitude(t)
+    pose[:, :3, 3] = position(t)
+    mid, h = t + 0.5 / rate, 2e-3
+    acc = (position(mid + h) - 2.0 * position(mid) + position(mid - h)) / h ** 2
+    force = np.einsum("nji,nj->ni", attitude(mid), acc + [0.0, 0.0, rf.GRAVITY]) + np.asarray(offset, float)
+    force += np.random.default_rng(seed).normal(0.0, noise, force.shape)
+    track = rf.Track(t=t, pose=pose, unix=t * 1e9, first=np.array([0, len(t)]))
+    return track, dict(unix_ns=t * 1e9, gyro=np.zeros((len(t), 3)), acc=force / rf.GRAVITY)
+
+
+def walking(t):
+    """1 while the walker of out_and_back walks, 0 while it stands."""
+    return smooth((t - 3.0) / 1.0) * (1.0 - smooth((t - 19.0) / 1.0)) + smooth((t - 24.0) / 1.0) * (1.0 - smooth((t - 40.0) / 1.0))
+
+
+def out_and_back(incline_deg=0.0, **kw):
+    """Rest, 20 m out along x with the bounce and sway of steps, a turn on the spot, back, rest."""
+    def position(t):
+        x = 20.0 * (smooth((t - 3.0) / 17.0) - smooth((t - 24.0) / 17.0))
+        w = walking(t)
+        return np.column_stack([x + 0.01 * w * np.sin(4.0 * np.pi * t), 0.015 * w * np.sin(2.0 * np.pi * t),
+                                1.2 + x * np.tan(np.radians(incline_deg)) + 0.02 * w * np.sin(4.0 * np.pi * t + 1.0)])
+
+    return hand_walk(position, yaw=lambda t: np.pi * smooth((t - 20.0) / 4.0),
+                     pitch=lambda t: np.radians(2.0) * walking(t) * np.sin(4.0 * np.pi * t + 0.5),
+                     roll=lambda t: np.radians(2.0) * walking(t) * np.sin(2.0 * np.pi * t), **kw)
+
+
+class Motion(unittest.TestCase):
+    """The motion against the accelerometer (design D15's check): known answers on made-up handheld motion."""
+    RANGE = [(0.0, 44.0)]
+
+    def largest(self, track, imu, offset=None):
+        out = rf.motion_table(track, imu, self.RANGE, RULE, offset=offset)
+        return out, max(max(abs(r["rise"]), abs(r["across"])) for r in out["rows"])
+
+    def test_a_level_walk_reads_no_tilt(self):
+        track, imu = out_and_back()
+        for offset in (None, np.zeros(3)):
+            out, worst = self.largest(track, imu, offset)
+            self.assertEqual(sorted(out["offset"]), [1.0, 2.0, 5.0])
+            self.assertLess(worst, 0.1)
+
+    def test_a_planted_bend_is_read_with_its_size_and_sign(self):
+        # the attitudes pitched so that what lies toward the far end (+x) is placed too high, by 1 degree between
+        # 16 and 28 s (both directions of travel), nothing before 8 s and after 36 s; the positions are the true ones
+        track, imu = out_and_back()
+        size = lambda t: np.radians(1.0) * smooth((t - 8.0) / 8.0) * (1.0 - smooth((t - 28.0) / 8.0))
+        bent = planted(track, lambda t: (np.zeros((len(t), 3)), np.outer(size(t), [0.0, -1.0, 0.0])))
+        out = rf.motion_table(bent, imu, self.RANGE, RULE, offset=np.zeros(3))
+        np.testing.assert_allclose(out["axis"], [1.0, 0.0, 0.0], atol=1e-3)
+        for r in out["rows"]:
+            if r["window"] > 2.0:
+                continue
+            if 16.0 <= r["t0"] and r["t0"] + RULE.motion_bin_s <= 28.0:
+                self.assertAlmostEqual(r["rise"], 1.0, delta=0.1)
+            if r["t0"] + RULE.motion_bin_s <= 8.0 or r["t0"] >= 36.0:
+                self.assertAlmostEqual(r["rise"], 0.0, delta=0.1)
+            self.assertAlmostEqual(r["across"], 0.0, delta=0.1)
+        # with the accelerometer offset fitted, the bend is still read within 0.2 degrees
+        fitted = rf.motion_table(bent, imu, self.RANGE, RULE)
+        for r in fitted["rows"]:
+            if r["window"] <= 2.0 and 16.0 <= r["t0"] and r["t0"] + RULE.motion_bin_s <= 28.0:
+                self.assertAlmostEqual(r["rise"], 1.0, delta=0.2)
+
+    def test_a_roll_error_is_read_across(self):
+        track, imu = out_and_back()
+        bent = planted(track, lambda t: (np.zeros((len(t), 3)), np.tile([np.radians(0.5), 0.0, 0.0], (len(t), 1))))
+        out = rf.motion_table(bent, imu, self.RANGE, RULE, offset=np.zeros(3))
+        for r in out["rows"]:   # a rotation about +x lifts what lies to the left (+y)
+            self.assertAlmostEqual(r["across"], 0.5, delta=0.1)
+            self.assertAlmostEqual(r["rise"], 0.0, delta=0.1)
+
+    def test_a_true_incline_reads_no_tilt(self):
+        track, imu = out_and_back(incline_deg=2.0)
+        self.assertLess(self.largest(track, imu, np.zeros(3))[1], 0.1)
+
+    def test_a_turn_about_an_offset_pivot_reads_no_tilt(self):
+        # the walker stands, the sensor swings at 30 deg/s on an arm of 0.3 m
+        angle = lambda t: np.radians(30.0) * 12.0 * (smooth((t - 4.0) / 12.0))
+        track, imu = hand_walk(lambda t: np.column_stack([0.3 * np.cos(angle(t)), 0.3 * np.sin(angle(t)), np.full(len(t), 1.2)]),
+                               yaw=angle, duration=20.0)
+        out = rf.motion_table(track, imu, [(0.0, 20.0)], RULE, offset=np.zeros(3))
+        self.assertLess(max(max(abs(r["rise"]), abs(r["across"])) for r in out["rows"]), 0.1)
+        # the same force read with the sensor taken as standing: the swing is misread as tilt (what the term must not do)
+        fixed = rf.Track(t=track.t, pose=track.pose.copy(), unix=track.unix, first=track.first)
+        fixed.pose[:, :3, 3] = [0.3, 0.0, 1.2]
+        wrong = rf.motion_table(fixed, imu, [(0.0, 20.0)], RULE, offset=np.zeros(3))
+        self.assertGreater(max(max(abs(r["rise"]), abs(r["across"])) for r in wrong["rows"] if r["window"] == 1.0), 0.2)
+
+    def test_a_sustained_acceleration_reads_no_tilt(self):
+        # 0.2 m/s2 for 5 s (0.02 g: 1.2 degrees if it were read as tilt), the truth moves with it
+        def position(t):
+            a = np.clip(t - 5.0, 0.0, 5.0)
+            return np.column_stack([0.1 * a ** 2 + 1.0 * np.clip(t - 10.0, 0.0, None), np.zeros(len(t)), np.full(len(t), 1.2)])
+
+        track, imu = hand_walk(position, yaw=lambda t: np.zeros_like(t), duration=20.0)
+        out = rf.motion_table(track, imu, [(0.0, 20.0)], RULE, offset=np.zeros(3))
+        self.assertLess(max(max(abs(r["rise"]), abs(r["across"])) for r in out["rows"]), 0.1)
+
+    def test_an_accelerometer_offset_is_found_where_the_heading_changes(self):
+        track, imu = out_and_back(offset=(0.05, 0.0, 0.0))
+        out, worst = self.largest(track, imu)
+        for T, b in out["offset"].items():
+            np.testing.assert_allclose(b[:2], [0.05, 0.0], atol=0.01)
+        self.assertLess(worst, 0.1)
+        raw = max(abs(r["rise_raw"]) for r in out["rows"])   # 0.05 m/s2 is 0.29 degrees
+        self.assertGreater(raw, 0.2)
+        self.assertLess(raw, 0.4)
+
+    def test_noise_of_the_accelerometer_and_of_the_positions_stays_under_the_smallest_effect(self):
+        # white noise of 0.05 m/s2 per sample, and positions off by a smooth 5 mm (0.5 s): a stretch of 5 s still reads
+        # under 0.2 degrees with windows of +-1 s and under 0.1 with +-2 s and longer
+        track, imu = out_and_back(noise=0.05, seed=3)
+        rng = np.random.default_rng(4)
+        knots = np.arange(0.0, 44.5, 0.5)
+        wobble = np.column_stack([np.interp(track.t, knots, rng.normal(0.0, 0.005, len(knots))) for _ in range(3)])
+        noisy = planted(track, lambda t: (wobble, np.zeros((len(t), 3))))
+        out = rf.motion_table(noisy, imu, self.RANGE, RULE, offset=np.zeros(3))
+        for r in out["rows"]:
+            self.assertLess(max(abs(r["rise"]), abs(r["across"])), 0.2 if r["window"] == 1.0 else 0.1)
+
+    def test_the_time_shift_guard_says_when_it_cannot_tell(self):
+        track, imu = hand_walk(lambda t: np.column_stack([np.zeros(len(t)), np.zeros(len(t)), np.full(len(t), 1.2)]),
+                               yaw=lambda t: np.zeros_like(t), duration=20.0)
+        shifts, rms, best = rf.time_shift_guard(track, imu, [(0.0, 20.0)], RULE)
+        self.assertEqual(len(shifts), 11)
+        self.assertIsNone(best)   # a sensor at rest: every shift fits
+
+    def test_the_time_shift_guard_finds_a_shift(self):
+        # a hand shaking at 2 Hz along x, the IMU's stamps 8 ms late
+        track, imu = hand_walk(lambda t: np.column_stack([0.02 * np.sin(4.0 * np.pi * t), np.zeros(len(t)), np.full(len(t), 1.2)]),
+                               yaw=lambda t: np.zeros_like(t), duration=20.0)
+        late = dict(imu, unix_ns=imu["unix_ns"] + 8e6)
+        _, _, best = rf.time_shift_guard(track, late, [(0.0, 20.0)], replace(RULE, motion_guard_s=0.1))
+        self.assertIsNotNone(best)
+        self.assertAlmostEqual(best, 8.0, delta=2.0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -109,7 +109,7 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       the corrected tests (intact visits swapped, the step test against the stations' targets, `--no-gyro`, time stamps
       of a trajectory folder, total corrections in the knot table). Then the whole-corridor fit of recording 6 again,
       first round only: `check` and the three stairs against `fit_all`. **Stop: the numbers to the user.**
-  2.10's result (2026-11-26/27, `revisit_fit\results.md`): 27 tests pass; the whole corridor is worse than `fit_all`:
+  2.10's result (2026-11-26/27, `revisit_fitesults.md`): 27 tests pass; the whole corridor is worse than `fit_all`:
   the far half rises (`fit_all6` +40 cm, `fit_all7` +28 cm at the far end). Two causes found and undone (the slide
   axis of the shape tie, a stillness limit that left no gravity reading); the rest reviewed
   (`codex_tilt_review_answer.md`) and planned as D15 to D17, tasks 2.14 to 2.18, **which come before 2.11**.
@@ -126,13 +126,19 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
 
 ## 2c. After the review of the tilt (design D15 to D17; before 2.11; each task on the user's go)
 
-- [ ] 2.14 D15's check, no fit (Opus high; about 1 hour, runs in minutes): `check` gains the mismatch between a
+- [x] 2.14 D15's check, no fit (Opus high; about 1 hour, runs in minutes): `check` gains the mismatch between a
       trajectory's motion and the accelerometer for windows of 1, 2 and 5 s (cm and tilt, per stretch, the fitted
       offset, the time-shift guard); the node frame against the IMU confirmed; tests with the known answers (a planted
       1 degree bend, level, a true incline, a turn about an offset pivot, a sustained real acceleration). Run on the
       start, `fit_all`, `fit_all6`, `fit_all7` and the review's refits (`codex_review\tilt\*.npz`); the gyro at rest
       before and after the walk. **Stop: the numbers to the user; R18's limit and `force_window_s` are fixed here, or
       the term is not built.**
+  2.14's result (2026-11-27, `revisit_fitesults.md`): `motion` command, 10 known-answer tests (37 pass). The
+  accelerometer agrees best with `fit_all` (rise rms 0.45 deg, largest -0.80), `fit_all7` +1.46, the refit without the
+  start prior +2.75 at the far turn; noise of one +-2 s window 0.12 deg; the fits' pitch differences are read back
+  within 0.1 deg in the median. The gyro at rest: y -0.749 before and -0.743 after the walk, the fits' constant
+  -0.763 / -0.686 / -0.720. The time-shift guard is NOT MEASURED on this recording. Waiting for the user:
+  `force_window_s` (proposed 2 s), R18's limit (proposed 0.3 deg), the bias prior from the rest readings.
 - [ ] 2.15 D15's term (Opus high; half a day): the accelerometer rows between knots with the offset unknown; the gyro
       bias on its own knots with a random walk; `still_stretches` and its rule fields removed. Tests: the 2 degree
       tilt scenario without a still moment; a turn about an offset pivot; a sustained acceleration; a true incline

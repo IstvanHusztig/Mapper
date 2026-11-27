@@ -4,6 +4,8 @@
          [--trajectory FOLDER] [--hold T0 T1 ...] [--out FOLDER] [--set NAME=VALUE ...] [--no-gyro]
   python tools/revisit_fit.py fit   <loop_closure_capture.bin> <recording folder> --range T0 T1 [--range ...] --out FOLDER
          [--stations FOLDER | --trajectory FOLDER] [--hold T0 T1 ...] [--gauge T] [--set NAME=VALUE ...]
+  python tools/revisit_fit.py motion <loop_closure_capture.bin> <recording folder> --range T0 T1 [--range ...]
+         [--trajectory FOLDER] [--out FOLDER] [--set NAME=VALUE ...]
 
 check: the points of the time ranges are placed with the trajectory (the capture's nodes, or a trajectory folder
 written by the trajectory tools, one row per node), gathered into small oriented patches (the points of one voxel in
@@ -18,6 +20,13 @@ over all its pairs is capped), to the gyro between knots (one bias per fit), to 
 and, with --stations (the --out folder of passage_stations.py), to the stations as measurements along the passage with
 their sigma; a direction no patch faces keeps its prior and is flagged. --hold: those views give no pairs and are
 measured against the rest afterwards. Writes a trajectory folder, revisit_fit.csv (knots), revisit_pairs.csv (levels).
+
+motion: no points are read. How far the trajectory's own motion departs from the accelerometer: over windows of 1, 2
+and 5 s the change of the mean velocity from one half of the window to the other, from the positions and from the
+specific force rotated by the trajectory's attitudes (gravity removed). A tilt error of the attitudes shows as a
+horizontal mismatch (1 degree: 0.17 m/s2); it is reported as tilt along the walk's extent (positive: the map rises
+toward the far end) and across it, per stretch of time, raw and with a constant accelerometer offset removed, and with
+the IMU's samples shifted in time (the mismatch must be least near 0). check prints its summary too.
 
 The numbers are agreement between views of this recording, not accuracy. A class without enough patches is
 NOT MEASURED. Nothing names a floor, a wall or a passage direction: classes come from gravity and the travel.
@@ -55,6 +64,9 @@ class Rule:
     min_pairs: int = 20           # fewer patches in a class: NOT MEASURED
     min_info: float = 5.0         # displacement vector: an axis held by less than this many facing patches: NOT MEASURED
     gyro_span_s: float = 0.5      # rotations against the gyro are compared over spans of this length
+    motion_bin_s: float = 5.0     # the motion against the accelerometer is reported per stretch of this length
+    motion_guard_s: float = 0.25  # ... and its time-shift guard uses windows of this half length
+    motion_guard_ms: float = 20.0  # ... over shifts up to this, in steps of a fifth of it
     # the fit
     pair_sigma_m: float = 0.01        # floor of a pair's distance sigma
     iterations: int = 4               # per level, at most
@@ -119,6 +131,8 @@ LEVELS = ((4.0, 1.5), (2.0, 1.0), (1.0, 1.0), (1.0, 0.3), (1.0, 0.1))
 
 
 PAIR_CHUNK = 20000  # patches looked from at a time in find_pairs
+GRAVITY = 9.80665  # [m/s2]
+MOTION_WINDOWS = (1.0, 2.0, 5.0)  # half lengths of the windows of the motion against the accelerometer [s]
 AXES = ("vertical", "along", "sideways")
 SEPARATIONS = ("same pass", "another visit")
 
@@ -463,14 +477,193 @@ def thickness(P, track, rule=Rule()):
     return rows, single
 
 
-def rotation_against_gyro(track, imu, ranges, rule=Rule()):
-    """Over spans of gyro_span_s inside the ranges: the angle between the trajectory's rotation and the integrated gyro
-    (gyro sample k covers the interval that ends at node k), as measured and after a constant rate is removed.
-    -> dict(n, raw (median, p90, max) [deg], rate (the constant) [deg/s], left (median, p90, max) [deg])"""
+def imu_index(track, imu):
+    """The IMU sample of each node (the nodes are IMU samples)."""
     k = np.clip(np.searchsorted(imu["unix_ns"], track.unix), 0, len(imu["unix_ns"]) - 1)
     k = np.where((k > 0) & (np.abs(imu["unix_ns"][np.maximum(k - 1, 0)] - track.unix) < np.abs(imu["unix_ns"][k] - track.unix)), k - 1, k)
     if np.max(np.abs(imu["unix_ns"][k] - track.unix)) > 2.5e6:
         raise SystemExit("the nodes' stamps are not IMU samples of this recording (more than 2.5 ms apart)")
+    return k
+
+
+def rest_size(acc):
+    """The size of the specific force at rest, in the accelerometer's unit: the median size in the quietest twentieth of
+    the recording's blocks of 250 samples."""
+    size = np.linalg.norm(acc, axis=1)
+    n = len(size) // 250
+    if n < 20:
+        return float(np.median(size))
+    blocks = size[:n * 250].reshape(n, 250)
+    quiet = np.argsort(blocks.std(axis=1))[:max(n // 20, 1)]
+    return float(np.median(blocks[quiet]))
+
+
+def twice_integrated(q, dt):
+    """q (n - 1, ...) constant on the intervals between n nodes -> its second integral at the nodes (zero and at rest
+    at the first node; the constants cancel in every difference used)."""
+    step = dt.reshape((-1,) + (1,) * (q.ndim - 1))
+    zero = np.zeros_like(q[:1])
+    v = np.concatenate([zero, np.cumsum(q * step, axis=0)])
+    return np.concatenate([zero, np.cumsum(v[:-1] * step + 0.5 * q * step ** 2, axis=0)])
+
+
+def extent_axis(track, ranges):
+    """The horizontal unit vector from where the first range starts to the farthest place of the ranges."""
+    m = np.any([(track.t >= a) & (track.t < b) for a, b in ranges], axis=0)
+    p = track.pose[m, :2, 3]
+    far = p[np.argmax(np.linalg.norm(p - p[0], axis=1))] - p[0]
+    if np.linalg.norm(far) < 0.5:
+        return np.array([1.0, 0.0, 0.0])
+    return np.r_[far / np.linalg.norm(far), 0.0]
+
+
+def motion_against_accelerometer(track, imu, ranges, window_s, shift_s=None):
+    """The trajectory's motion against the accelerometer over windows of half length window_s, centred every half of
+    it inside the ranges: the mean velocity of the second half minus that of the first, over the time between the
+    halves' middles (an acceleration), from the positions minus from the specific force (sample k covers the interval
+    that starts at node k; rotated by the attitudes, gravity removed, integrated twice). shift_s: the IMU's samples are
+    read that much later (interpolated; None: the nodes' own samples).
+    -> dict(t (n,), m (n, 3) [m/s2] in the world, A (n, 3, 3): an accelerometer offset b [m/s2, body] changes m by A @ b)"""
+    t, R, p = track.t, track.pose[:, :3, :3], track.pose[:, :3, 3]
+    if shift_s is not None:
+        f = np.column_stack([np.interp(track.unix + shift_s * 1e9, imu["unix_ns"], imu["acc"][:, c]) for c in range(3)])
+    else:
+        f = imu["acc"][imu_index(track, imu)]
+    unit = GRAVITY / rest_size(imu["acc"])
+    dt = np.diff(t)
+    Rm = 0.5 * (R[:-1] + R[1:])
+    a = np.einsum("nij,nj->ni", Rm, f[:-1]) * unit - np.array([0.0, 0.0, GRAVITY])
+    x, XR = twice_integrated(a, dt), twice_integrated(Rm, dt)
+    T = float(window_s)
+    centres = [np.arange(lo + T, hi - T + 1e-9, T / 2.0) for lo, hi in ranges if hi - lo >= 2.0 * T]
+    tc = np.concatenate(centres) if centres else np.zeros(0)
+    tc = tc[(tc - T >= t[0]) & (tc + T <= t[-1])]
+    i, j, k = (np.clip(np.searchsorted(t, tc + d), 0, len(t) - 1) for d in (-T, 0.0, T))
+    ok = (i < j) & (j < k)
+    i, j, k = i[ok], j[ok], k[ok]
+
+    def change(q):
+        shape = (-1,) + (1,) * (q.ndim - 1)
+        return ((q[k] - q[j]) / (t[k] - t[j]).reshape(shape) - (q[j] - q[i]) / (t[j] - t[i]).reshape(shape)) / (0.5 * (t[k] - t[i])).reshape(shape)
+
+    return dict(t=t[j], m=change(p) - change(x), A=change(XR))
+
+
+def accelerometer_offset(mo):
+    """The constant offset [m/s2, body] that takes the most of the mismatch away (rows beyond three robust sigmas of the
+    first solution left out once)."""
+    A, m = mo["A"].reshape(-1, 3), mo["m"].ravel()
+    if len(m) < 30:
+        return np.zeros(3)
+    b = -np.linalg.lstsq(A, m, rcond=None)[0]
+    r = (mo["m"] + mo["A"] @ b)
+    size = np.linalg.norm(r, axis=1)
+    keep = size <= 3.0 * 1.4826 * np.median(size) + 1e-12
+    if 30 <= keep.sum() < len(keep):
+        b = -np.linalg.lstsq(mo["A"][keep].reshape(-1, 3), mo["m"][keep].ravel(), rcond=None)[0]
+    return b
+
+
+def tilt_of(m, axis):
+    """A horizontal mismatch as a tilt of the attitudes [deg]: (toward the axis: positive when what lies ahead along the
+    axis is placed too high; across it: positive when what lies to the left of the axis is placed too high)."""
+    left = np.cross([0.0, 0.0, 1.0], axis)
+    return np.degrees(m @ axis / GRAVITY), np.degrees(m @ left / GRAVITY)
+
+
+def motion_table(track, imu, ranges, rule=Rule(), windows=MOTION_WINDOWS, offset=None, shift_s=None):
+    """Per window length and stretch of motion_bin_s: the tilt the accelerometer asks for, raw and with a constant
+    accelerometer offset removed (fitted per window length unless given).
+    -> dict(axis, offset {T: b}, rows [dict(window, t0, n, rise, across, rise_raw, across_raw, vertical [m/s2], scatter [deg])])"""
+    axis = extent_axis(track, ranges)
+    out = dict(axis=axis, offset={}, rows=[])
+    for T in windows:
+        mo = motion_against_accelerometer(track, imu, ranges, T, shift_s)
+        if len(mo["t"]) == 0:
+            continue
+        b = accelerometer_offset(mo) if offset is None else np.asarray(offset, float)
+        out["offset"][T] = b
+        left = mo["m"] + mo["A"] @ b
+        rise, across = tilt_of(left, axis)
+        rise_raw, across_raw = tilt_of(mo["m"], axis)
+        for lo, hi in ranges:
+            for t0 in np.arange(lo, hi, rule.motion_bin_s):
+                w = (mo["t"] >= t0) & (mo["t"] < min(t0 + rule.motion_bin_s, hi))
+                if not w.any():
+                    continue
+                med = np.median(rise[w])
+                out["rows"].append(dict(window=T, t0=float(t0), n=int(w.sum()), rise=float(med), across=float(np.median(across[w])),
+                                        rise_raw=float(np.median(rise_raw[w])), across_raw=float(np.median(across_raw[w])),
+                                        vertical=float(np.median(left[w, 2])),
+                                        scatter=float(1.4826 * np.median(np.abs(rise[w] - med))) if w.sum() >= 3 else np.nan))
+    return out
+
+
+def time_shift_guard(track, imu, ranges, rule=Rule()):
+    """The size of the horizontal mismatch over short windows with the IMU's samples shifted in time.
+    -> (shifts [ms], rms [m/s2], the shift of the least or None when the curve does not turn inside the shifts)"""
+    shifts = np.linspace(-rule.motion_guard_ms, rule.motion_guard_ms, 11)
+    rms = []
+    for sh in shifts:
+        mo = motion_against_accelerometer(track, imu, ranges, rule.motion_guard_s, sh * 1e-3)
+        h = mo["m"][:, :2] - np.median(mo["m"][:, :2], axis=0) if len(mo["t"]) else np.zeros((0, 2))
+        rms.append(float(np.sqrt(np.mean(np.sum(h ** 2, axis=1)))) if len(h) >= 30 else np.nan)
+    rms = np.array(rms)
+    if not np.all(np.isfinite(rms)):
+        return shifts, rms, None
+    q = int(np.argmin(rms))
+    if q in (0, len(rms) - 1) or rms.max() - rms[q] < 0.02 * rms[q]:
+        return shifts, rms, None
+    c = np.polyfit(shifts[q - 1:q + 2], rms[q - 1:q + 2], 2)
+    return shifts, rms, float(-c[1] / (2.0 * c[0]))
+
+
+def print_motion(track, imu, ranges, rule=Rule(), log=print, table=True):
+    out = motion_table(track, imu, ranges, rule)
+    shifts, rms, best = time_shift_guard(track, imu, ranges, rule)
+    out["guard"] = (shifts, rms, best)
+    T0 = MOTION_WINDOWS[0]
+    b0 = out["offset"].get(T0)
+    if b0 is not None:  # how far the reading itself moves with the IMU's samples shifted to both ends of the guard
+        ends = [motion_table(track, imu, ranges, rule, (T0,), b0, sh * 1e-3)["rows"] for sh in (-rule.motion_guard_ms, rule.motion_guard_ms)]
+        out["shift_effect"] = max(max(abs(x["rise"] - y["rise"]), abs(x["across"] - y["across"])) for x, y in zip(*ends))
+    log("the motion against the accelerometer (tilt the accelerometer asks for; positive rise: the map rises along "
+        f"{out['axis'][0]:+.2f} {out['axis'][1]:+.2f}; a constant accelerometer offset removed):")
+    for T in out["offset"]:
+        rows = [r for r in out["rows"] if r["window"] == T]
+        b = out["offset"][T]
+        rise, across = np.array([r["rise"] for r in rows]), np.array([r["across"] for r in rows])
+        log(f"  windows of +-{T:g} s: offset {b[0]:+.3f} {b[1]:+.3f} {b[2]:+.3f} m/s2; per {rule.motion_bin_s:g} s stretch (n {len(rows)}): "
+            f"rise median {np.median(rise):+.2f}, largest {rise[np.argmax(np.abs(rise))]:+.2f} deg; across median {np.median(across):+.2f}, "
+            f"largest {across[np.argmax(np.abs(across))]:+.2f} deg; scatter of one window "
+            + (f"{np.nanmedian(sc):.2f} deg" if np.isfinite(sc := np.array([r['scatter'] for r in rows])).any() else "NOT MEASURED"))
+    if table and out["rows"]:
+        Ts = list(out["offset"])
+        log("       t [s]   " + "  ".join(f"rise +-{T:g}s" for T in Ts) + "   " + "  ".join(f"across +-{T:g}s" for T in Ts) + "   [deg]")
+        for t0 in sorted({r["t0"] for r in out["rows"]}):
+            by = {r["window"]: r for r in out["rows"] if r["t0"] == t0}
+            log(f"    {t0:7.1f}   " + "  ".join(f"{by[T]['rise']:+9.2f}" if T in by else "        -" for T in Ts) + "   "
+                + "  ".join(f"{by[T]['across']:+11.2f}" if T in by else "          -" for T in Ts))
+    log(f"  time-shift guard (windows of +-{rule.motion_guard_s:g} s): horizontal mismatch " + ", ".join(f"{sh:+.0f} ms {r:.3f}" for sh, r in zip(shifts, rms))
+        + (f" m/s2; least at {best:+.1f} ms" if best is not None else " m/s2; NOT MEASURED (the curve does not turn inside the shifts)")
+        + (f"; the reading of a stretch (windows of +-{T0:g} s) differs by up to {out['shift_effect']:.2f} deg between -{rule.motion_guard_ms:g} and +{rule.motion_guard_ms:g} ms"
+           if "shift_effect" in out else ""))
+    return out
+
+
+def write_motion(path, out):
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["window_s", "t0_s", "n", "rise_deg", "across_deg", "rise_raw_deg", "across_raw_deg", "vertical_mps2", "scatter_deg"])
+        for r in out["rows"]:
+            w.writerow([r["window"], f"{r['t0']:.1f}", r["n"]] + [f"{r[c]:.4f}" for c in ("rise", "across", "rise_raw", "across_raw", "vertical", "scatter")])
+
+
+def rotation_against_gyro(track, imu, ranges, rule=Rule()):
+    """Over spans of gyro_span_s inside the ranges: the angle between the trajectory's rotation and the integrated gyro
+    (gyro sample k covers the interval that ends at node k), as measured and after a constant rate is removed.
+    -> dict(n, raw (median, p90, max) [deg], rate (the constant) [deg/s], left (median, p90, max) [deg])"""
+    k = imu_index(track, imu)
     R = track.pose[:, :3, :3]
     step = rot_exp(imu["gyro"][k[1:]] * np.diff(track.t)[:, None])  # node j-1 -> j
     out = []
@@ -556,6 +749,7 @@ def check(track, node, xyz, t, rule=Rule(), holds=(), imu=None, ranges=(), log=p
             log(f"rotations against the integrated gyro over {rule.gyro_span_s} s spans (n {g['n']}): median {g['raw'][0]:.2f}, p90 {g['raw'][1]:.2f}, "
                 f"max {g['raw'][2]:.2f} deg; a constant rate of {g['rate'][0]:+.3f} {g['rate'][1]:+.3f} {g['rate'][2]:+.3f} deg/s removed: "
                 f"median {g['left'][0]:.2f}, p90 {g['left'][1]:.2f}, max {g['left'][2]:.2f} deg")
+        out["motion"] = print_motion(track, imu, ranges, rule, log, table=False)
     return out
 
 
@@ -1338,10 +1532,7 @@ def report_fit(res, rule, log=print):
 
 def nodes_inertial(track, imu, rule=Rule()):
     """The recording's IMU at the nodes, the still moments from the gait reading, the gyro bias the start implies."""
-    k = np.clip(np.searchsorted(imu["unix_ns"], track.unix), 0, len(imu["unix_ns"]) - 1)
-    k = np.where((k > 0) & (np.abs(imu["unix_ns"][np.maximum(k - 1, 0)] - track.unix) < np.abs(imu["unix_ns"][k] - track.unix)), k - 1, k)
-    if np.max(np.abs(imu["unix_ns"][k] - track.unix)) > 2.5e6:
-        raise SystemExit("the nodes' stamps are not IMU samples of this recording (more than 2.5 ms apart)")
+    k = imu_index(track, imu)
     rows = gait.detect(imu, 0.1)
     tt = np.array([r["t"] for r in rows])
     st = np.array([r["state"] == "standing" for r in rows])
@@ -1376,7 +1567,7 @@ def stations_of(folder, track_run, track_start, rule=Rule()):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["check", "fit"])
+    ap.add_argument("command", choices=["check", "fit", "motion"])
     ap.add_argument("capture")
     ap.add_argument("recording")
     ap.add_argument("--range", type=float, nargs=2, action="append", required=True, metavar=("T0", "T1"))
@@ -1391,6 +1582,14 @@ def main(argv=None):
     rule = replace(Rule(), **{k: type(getattr(Rule(), k))(float(v)) for k, v in (x.split("=") for x in a.set)})
     ranges = [tuple(r) for r in a.range]
     holds = [tuple(h) for h in a.hold]
+    if a.command == "motion":
+        track = load_track(a.capture, a.trajectory)
+        print(f"{a.capture}; trajectory: {a.trajectory or 'the capture (the run)'}; ranges " + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges))
+        out = print_motion(track, gait.load_imu(a.recording), ranges, rule)
+        if a.out:
+            Path(a.out).mkdir(parents=True, exist_ok=True)
+            write_motion(Path(a.out) / "revisit_motion.csv", out)
+        return
     if a.command == "check":
         track = load_track(a.capture, a.trajectory)
         node, xyz, t = load_points(track, a.recording, ranges)
@@ -1399,6 +1598,8 @@ def main(argv=None):
         if a.out:
             Path(a.out).mkdir(parents=True, exist_ok=True)
             write_rows(Path(a.out) / "revisit_check.csv", out)
+            if "motion" in out:
+                write_motion(Path(a.out) / "revisit_motion.csv", out["motion"])
         return
     if not a.out:
         raise SystemExit("fit needs --out")
