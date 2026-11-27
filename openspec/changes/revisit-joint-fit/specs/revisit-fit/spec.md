@@ -74,16 +74,44 @@ bounded.
 ### Requirement: Inertial constraints
 
 The rotation between knots SHALL be tied to the integrated gyro within its stated uncertainty, with a gyro bias
-that may drift slowly within stated limits. Roll and pitch SHALL be tied to the accelerometer at all times, moving or
-at rest, through the trajectory's own change of position over a stated window, with an accelerometer offset estimated;
-the weight SHALL come from the measured mismatch, not from the number of knots. The tool SHALL report, for any
-trajectory and without fitting, how far its motion departs from the accelerometer, and how far the start trajectory's
-rotations depart from the integrated gyro. Where the IMU's time stamps fail their guard the accelerometer SHALL not be
+that may drift slowly within stated limits; a quiet stretch SHALL count as a reading of that bias only where the
+trajectory itself does not turn. Roll and pitch SHALL be tied to the accelerometer at all times, moving or at rest,
+through the trajectory's own change of position over a stated window, with an accelerometer offset estimated; windows
+that overlap SHALL weigh only what they hold independently, and the weight SHALL not depend on the number of knots.
+The tool SHALL report, for any trajectory and without fitting, how far its motion departs from the accelerometer, raw
+and with a declared offset, from samples inside the stated ranges only; an offset the report fits for itself SHALL be
+labelled and SHALL not be used to judge a trajectory. It SHALL also report how far the start trajectory's rotations
+depart from the integrated gyro. The accelerometer term SHALL be testable on stretches where it was withheld. Where the
+IMU's time stamps fail their guard, or their shift lies beyond what the guard searched, the accelerometer SHALL not be
 used, and the result SHALL say so.
 
-#### Scenario: A tilt error with a still moment in the piece
-- **WHEN** a made-up piece with a still interval has a constant pitch error of 2 degrees planted on all poses
+#### Scenario: A tilt error with no still moment
+- **WHEN** a made-up walk that turns round at its far end, with no still interval, has a constant pitch error of 2 degrees planted on all poses
 - **THEN** the fit removes it within 0.3 degrees
+
+#### Scenario: A walk that never turns
+- **WHEN** the made-up walk comes back at the heading it went out with
+- **THEN** the result reports its constant tilt as held only by the offset's prior, with that sigma, not as measured
+
+#### Scenario: The check and a constant tilt
+- **WHEN** a tilt of 1 degree is planted on a walk at a fixed heading and the check is given the true offset
+- **THEN** it reads 1 degree within 0.1, and the reading with the offset the check fits for itself is labelled as no judgement
+
+#### Scenario: Overlapping windows
+- **WHEN** made-up walks with white accelerometer noise at the stated sigma are fitted many times, at two knot intervals
+- **THEN** the scatter of the recovered tilt about the truth agrees with the reported sigma within a factor of 0.7 to 1.4
+
+#### Scenario: A stretch the term did not use
+- **WHEN** the term is withheld in blocks of time
+- **THEN** no window that touches a block gives a row, and the check is reported for those blocks from windows that share no sample with the term's
+
+#### Scenario: A steady turn is not a rest
+- **WHEN** the sensor turns steadily at 2 degrees per second about the vertical for 8 s
+- **THEN** no reading of the gyro bias is taken there, and the stretch is listed as dropped
+
+#### Scenario: A shift beyond the guard's search
+- **WHEN** the IMU's time stamps are shifted by 32 ms
+- **THEN** the accelerometer is not used and the result says the shift lies beyond the search
 
 #### Scenario: A slow bend shared by both visits
 - **WHEN** both visits of a made-up passage carry the same pitch error growing to 1 degree over 20 s, with no still moment between
@@ -165,9 +193,20 @@ be flagged as held by the prior.
 ### Requirement: The fit states how settled and how certain it is
 
 Each level SHALL be repeated until its largest update is under stated limits or a stated count is reached, and a level
-that ends at the count SHALL be reported as not settled. The tool SHALL report the uncertainty of the height and tilt
-of far places against the gauge from all knots together, with each source of measurement removed in turn, and SHALL
-list abrupt changes of the correction between neighbouring knots.
+that ends at the count SHALL be reported as not settled; updates that reverse one another SHALL be damped and reported.
+The tool SHALL report how far followed returns still move over the last updates, as the largest single move and the
+largest excursion. The tool SHALL report the uncertainty of the height and tilt of far places against the gauge and
+against the stop before, from all knots together at the final poses, with each source of measurement removed in turn
+and stated as conditional on the matches chosen with all sources; a quantity that no measurement determines SHALL be
+reported as free, never as a number. It SHALL list abrupt changes of the correction between neighbouring knots.
+
+#### Scenario: A height nothing measures
+- **WHEN** the only measurement of a height is removed
+- **THEN** that height is reported as free
+
+#### Scenario: Updates that reverse
+- **WHEN** the followed returns move by 0, +4, 0, +4, 0 cm over the last updates
+- **THEN** the reported move is 4 cm, and the level says that its updates reversed
 
 #### Scenario: A level cut short
 - **WHEN** a level ends at its count while its updates are above the limits

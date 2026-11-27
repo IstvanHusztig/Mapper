@@ -109,7 +109,8 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       the corrected tests (intact visits swapped, the step test against the stations' targets, `--no-gyro`, time stamps
       of a trajectory folder, total corrections in the knot table). Then the whole-corridor fit of recording 6 again,
       first round only: `check` and the three stairs against `fit_all`. **Stop: the numbers to the user.**
-  2.10's result (2026-11-26/27, `revisit_fitesults.md`): 27 tests pass; the whole corridor is worse than `fit_all`:
+  2.10's result (2026-11-26/27, `revisit_fit
+esults.md`): 27 tests pass; the whole corridor is worse than `fit_all`:
   the far half rises (`fit_all6` +40 cm, `fit_all7` +28 cm at the far end). Two causes found and undone (the slide
   axis of the shape tie, a stillness limit that left no gravity reading); the rest reviewed
   (`codex_tilt_review_answer.md`) and planned as D15 to D17, tasks 2.14 to 2.18, **which come before 2.11**.
@@ -133,7 +134,8 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       start, `fit_all`, `fit_all6`, `fit_all7` and the review's refits (`codex_review\tilt\*.npz`); the gyro at rest
       before and after the walk. **Stop: the numbers to the user; R18's limit and `force_window_s` are fixed here, or
       the term is not built.**
-  2.14's result (2026-11-27, `revisit_fitesults.md`): `motion` command, 10 known-answer tests (37 pass). The
+  2.14's result (2026-11-27, `revisit_fit
+esults.md`): `motion` command, 10 known-answer tests (37 pass). The
   accelerometer agrees best with `fit_all` (rise rms 0.45 deg, largest -0.80), `fit_all7` +1.46, the refit without the
   start prior +2.75 at the far turn; noise of one +-2 s window 0.12 deg; the fits' pitch differences are read back
   within 0.1 deg in the median. The gyro at rest: y -0.749 before and -0.743 after the walk, the fits' constant
@@ -168,11 +170,42 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
   never turns: the gauge's tilt 0.29 against 0.08 deg turned; a level cut short; the derivative against a finite
   difference: slope 0.984-1.003, scatter per pair 4.5-6.6 % from the patch model). 46 tests pass. A fit can now take up
   to 30 iterations per level instead of 4.
-- [ ] 2.17 D17, the whole corridor of recording 6 with the start's prior and with it negligible (two fits, about an
-      hour): the far end, the slope at 22-30 m on the review's fixed returns (`codex_review\tilt\geometry.py`), the
-      three stairs. **Stop: the numbers to the user (conclusion on Fable); the prior stays or becomes relative.**
-- [ ] 2.18 R17 to R20 and R16 on the whole corridor (the remaining variants of R17, about 1.5 hours of fits), the side
-      views against `fit_all`, the cloud. **Stop: the user's look.** Then 2.11.
+  The built D15 and D16 were reviewed (`codex_d15_d16_review_answer.md`, 2026-11-27): task 2.17 held. Planned as D18
+  to D20, section 2d: **2.19 to 2.21 come before 2.17, and 2.22 between 2.17 and 2.18** (the user's choice A).
+- [ ] 2.17 D17, the whole corridor of recording 6, three fits one after another in the background (each 15 minutes at
+      four iterations, up to 2 hours at 30): the start's prior on, the prior negligible, and the term withheld in
+      alternating blocks of 10 s (R21). The far end, the slope at 22-30 m on the review's fixed returns
+      (`codex_review\tilt\geometry.py`), the three stairs, R19, R20 and R21's blocks. **Stop: the numbers to the user
+      (conclusion on Fable); the prior stays or becomes relative.**
+- [ ] 2.18 R17 to R21 and R16 on the whole corridor (the remaining variants of R17, about 1.5 hours of fits or more),
+      the side views against `fit_all`, the cloud. **Stop: the user's look.** Then 2.11.
+
+## 2d. After the review of D15 and D16 (design D18 to D20; each task on the user's go)
+
+- [ ] 2.19 D18 (Opus high; about 3 hours): a window weighs knot_s / (3T/2); the derivative with the offset and the
+      nodes' knot weights; made-up walks made apart from the fit's model (own clocks, sparse position observations; one
+      that turns round and one at a fixed heading; an offset, a shared incline, a slow bias bend planted). Tests:
+      coverage over repeated trials (white noise: ratio 0.7 to 1.4 at knots of 0.2 and 0.1 s and with shifted
+      windows; noise correlated over 4 s: its factor recorded); the blind 0.5 Hz; the finite difference with a nonzero
+      offset and correction; the 46 existing tests.
+- [ ] 2.20 D19, first part (Opus high; about 3 hours): one window rule for the term and the check; the check with a
+      declared offset (the fit writes its own), its own fitted one labelled; the term withheld in blocks; the guard's
+      three outcomes. Tests: a planted 1 degree tilt at a fixed heading is read with the declared offset; tracks alike
+      inside the range and different outside read alike; a held block gives no row and the check is read there; planted
+      shifts of 8, 20 and +-32 ms; a flat record.
+- [ ] 2.21 D20, first part (Opus high; about 3 hours): the sigma of far places at the final poses without the damping,
+      FREE where nothing measures, the gauge apart, all priors removed for R20, two tilt components where the travel
+      has no direction; a reversing update halves the step, the stop test with the bias and the offset; the returns'
+      largest single move and excursion. Tests: one height contrast beside a free heading and an unmeasured height; its
+      only measurement removed; the sequence 0, +4, 0, +4, 0 cm; a scene that alternates settles with halved steps and
+      says so. Then, with no fit, the sigma table at the tied start of recording 6 (minutes). **Stop: the numbers to
+      the user.**
+- [ ] 2.22 D19 and D20, the rest (Opus high; about 4 hours; after 2.17, before 2.18): rests only where the trajectory
+      does not turn; unbroken spans for every term, the gauge's tilt kept where no window is; the jump list from the
+      rows' own residuals, pairs followed by their returns; candidates through confirmation. Tests: a steady 2 deg/s
+      about gravity and a rest at 60 degrees of pitch; an inner gap of 110 ms, two ranges 190 ms apart, two chains of
+      3 s; a rigid shift by one voxel, a dropout of 90 %, a turn the gyro agrees with; the five-patch case; the
+      derivative on the patches of a step.
 
 ## 3. Recording 6, piece M (design D8; minutes per run)
 

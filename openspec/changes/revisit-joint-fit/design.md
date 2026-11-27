@@ -356,6 +356,7 @@ surface or direction (dMapper's odometry has this term; the offline fit left it 
 - **Where it does not hold:** time stamps that fail the guard, or no IMU: the term is off, the result says so, and the
   tilt between rests is reported as carried by the gyro alone. A constant accelerometer offset looks like a constant
   tilt and separates only when the heading changes; the bend is held either way.
+- Amended by D18 (the window's weight, the derivative), D19 (the check, the guard, rests, gaps).
 
 ### D16 The fit says how far it is from settled, and how uncertain far places are
 
@@ -370,6 +371,7 @@ surface or direction (dMapper's odometry has this term; the offline fit left it 
   its time and size (the 33 cm at 65 s), and with the share of its pairs whose counterparts changed at that level.
 - **One residual for choosing and fitting:** after the planes are confirmed, the pairs pass the gates again with the
   residual the fit minimises (the review: the choice still ranked the two-patch residual).
+- Amended by D20 after the review of the built D16 (what is observable, updates that reverse, jumps, candidates).
 
 ### D17 The start's prior is decided by measurement
 
@@ -389,12 +391,101 @@ Criteria (added to D8; fixed before the fits of D15):
 - **R17:** the far half does not depend on choices that carry no information: the prior on and negligible, the
   accelerometer's sigma halved and doubled, the two-patch and the confirmed residual: the far end (the review's fixed
   returns at 35-37 m) within 5 cm and the slope at 22-30 m within 0.1 degrees across them (today 20 to 80 cm).
-- **R18:** the check of D15 on the result: under 0.2 degrees in every 5 s window of the far half (the limit is set
-  again from the check's measured noise before the first fit, and then stays).
-- **R19:** every level settled or reported as not settled; the fixed returns move under 1 cm over the last four updates.
-- **R20:** the sigma of the far turn's height against stop 2 from the measurements alone (the start's prior removed)
-  is reported and at most 5 cm; above it the result states the far part's height as uncertain by that much.
+- **R18** (amended with D19): the check on the result with the fit's own offset, on windows inside the range: under
+  0.3 degrees in every 5 s stretch (the limit fixed by the user on 2026-11-27 from the check's noise). It says that
+  the fit did what the term asked, not that the tilt is right: that is R21.
+- **R19** (amended with D20): every level settled, settled with halved steps (stated, with the full step left) or
+  reported as not settled; of the followed returns, the largest single move and the largest excursion over the last
+  four updates under 1 cm.
+- **R20** (amended with D20): the sigma of the far turn's height against stop 2 with the start's prior and the other
+  priors removed together, the gauge kept, on what the measurements determine: at most 5 cm; above it the result
+  states the far part's height as uncertain by that much, and a height reported FREE is not measured.
+- **R21** (new with D19, fixed before the fits): with the term withheld in alternating blocks of 10 s, the check on
+  those blocks, from windows that share no sample with the term's and with that fit's offset: under 0.3 degrees per
+  5 s stretch in every horizontal direction that the pairs hold there (D6's flags). In a direction they do not hold
+  (the place along a featureless passage) the check cannot tell a tilt from a position error: reported, not judged.
 - R16 stays (the first and the middle stair no worse than in `fit_all`).
+
+### D18 The accelerometer term's weight (planned 2026-11-27, after the review of D15 and D16)
+
+The review of the built D15 and D16 (`codex_d15_d16_review_answer.md`, its scripts in `codex_review\d15_d16\`; no
+corridor fit, the production normal equations evaluated at the tied start and at `fit_all7`'s poses) held task 2.17.
+The turn at the far end gives the term real leverage on the shared bend, and at its weight the term decides that bend
+alone: for a 1 degree bend of the far half the accelerometer rows cost 2237, the pairs 290 and the start's prior
+0.002. Two fits can then agree while the model they share is wrong, so agreement between fits (R17) is not accuracy.
+
+- **Overlap:** a window is the force's mean under a triangle of half length T, and windows at every knot overlap.
+  For white input the triangle's equivalent independent interval for a slow signal is 3T/2 (the 490 windows of
+  recording 6 hold 33 independent means; D15's rows counted 98). A window weighs knot_s / (3T/2) of one with its
+  sigma (was knot_s / (T/2)).
+- **Sigma:** `force_sigma_mps2` stays 0.02 m/s2 and is no longer called measured: one trajectory cannot identify it.
+  On `fit_all` the mismatch of windows wholly inside stop 2 scatters by 0.004 / 0.007 / 0.001 m/s2 (along the
+  corridor, across, up); while walking by 0.087 / 0.026 / 0.003, correlated over seconds (along: 0.68 at 1 s, 0.47
+  at 4 s), which holds that trajectory's own position error, the part the fit moves. R17's halved and doubled sigma
+  bracket the number; R21 tests it on the recording.
+- **Coverage:** on made-up walks made apart from the fit's model (continuous motion; the IMU and the nodes sampled on
+  their own clocks; positions observed sparsely with their sigma, not held at every knot), with white accelerometer
+  noise at the stated sigma: over repeated trials the scatter of the recovered tilt and height about the truth
+  agrees with the reported sigma (ratio 0.7 to 1.4), at knots of 0.2 and 0.1 s and with the windows shifted by half
+  a knot. The same with noise correlated over 4 s is recorded as the known under-statement, with its factor. The
+  walks: one that turns round, one that returns at a fixed heading; planted: an offset, a shared incline, a slow
+  bend from a gyro bias.
+- **The term's blind frequency:** a displacement at 1 / T (0.5 Hz) leaves every window unchanged. Stated; a test
+  shows it is left to the pairs.
+- **Derivative:** the rotated force includes the offset (the measured force less b), and an interval's attitude takes
+  its two nodes' knot weights (was the midpoint's). A finite difference with a nonzero offset, a changing attitude
+  and a correction that is not zero (the review: 0.96 % off at a plausible offset, 5e-10 with both changes).
+
+### D19 The check, the time guard, rests and gaps
+
+- **One window rule:** the term and the check take their windows from one function: every sample of a window inside
+  one range (half open) and inside one unbroken span of samples. (The check read one pose beyond the range's end:
+  0.42 degrees on one window of `fit_all`.)
+- **A declared offset:** the check reports the mismatch raw and with an offset that is given: the fit's own (written
+  with the fit's result) or one from the command line. The offset the check fits for itself is printed as such and
+  judges nothing (a planted tilt of 1 degree on a walk at a fixed heading read 0.000 with it).
+- **Stretches the term did not use (R21):** the term can be withheld in time blocks (given, or alternating blocks of
+  `holdout_s`, 10 s): a window that touches a held block gives no row. The check is then read on the windows wholly
+  inside the held blocks, with that fit's offset. That is the term's test on a recording; the check on stretches the
+  term used (R18) is consistency.
+- **Time guard, three outcomes:** the least inside the search and within `force_guard_ms`: the term is on. The least
+  beyond it, or at the edge of the search with the mismatch still falling: off, stated as beyond. The mismatch flat
+  within 2 %: NOT MEASURED, on, stated. (A planted shift of 20 or 32 ms switched the term on.)
+- **A rest is where the trajectory does not turn** (after task 2.17): a quiet stretch is a reading of the gyro bias
+  only if the start trajectory's net rotation over it is under `rest_turn_deg` (0.2); otherwise it is dropped and
+  listed (a steady 2 deg/s about gravity was read as a rest and as a bias of 1.73 deg/s).
+- **Unbroken spans** (after task 2.17): the chains of knots are cut at every gap between samples beyond
+  `FORCE_GAP_S` and at every end of a range; the gyro rows, the term, the correction between knots, the spreading of
+  the ties, the path length and the places use those spans (an inner gap of 110 ms gave 9.9 degrees of rotation from
+  one sample; two ranges 190 ms apart were joined). A gauge whose chain has no window of the term keeps its roll and
+  pitch.
+
+### D20 The fit's report, corrected
+
+- **Sigma of far places:** the system is built once more at the final poses (the pairs found again, no update), and
+  the numerical damping is left out of it (a height whose only measurement was removed read 44.72 m from the
+  damping). A contrast is reported only where the measurements determine it: one with a part in the null space of
+  the information (the unknowns scaled to comparable units) is FREE, and a negative variance is an error, not zero.
+  The gauge is a source of its own and is never removed. Every "source removed" figure is conditional on the pairs,
+  their weights and the ties as chosen with all sources (the start's prior takes its directions from the pairs). R20
+  reads the far turn against stop 2 with the start's prior and the other priors removed together (at the tied start
+  5.76 cm, against 3.18 with the start's prior alone removed). Where the travel has no direction the tilt is given in
+  two horizontal components.
+- **Settling:** an update that reverses the one before (cosine under -0.5 over the knots' corrections) halves the
+  step for the rest of the level, and the factor is reported (levels 1, 3 and 4 of a made-up scene alternated for all
+  30 iterations, cosine -0.9996). A level ends when the applied update and the changes of the bias and of the offset
+  are under their limits; one that ended with halved steps says so, with the size of the full step left. Per followed
+  return, over the last four updates and after the last one: the largest single move and the largest excursion (the
+  first-to-last distance read 0 for heights of 0, +4, 0, +4, 0 cm).
+- **Jumps** (after task 2.17): the rows whose own residual exceeds three of their sigmas (gyro, step prior, the
+  walker's acceleration, stations and ties), each with the size of the correction's change. Pairs are followed by
+  their returns (a patch is the earlier patch that holds most of its returns): kept, lost, new and rematched, between
+  a level's first associations and its final ones (a rigid shift by one voxel read 81 % changed, a dropout of 90 %
+  read 0 %; 85 of 508 rotation steps of `fit_all` crossed D16's limit, 5 the gyro's own).
+- **Candidates through confirmation** (after task 2.17): every candidate within the gates goes through the plane's
+  confirmation; the nearest per patch and block, the ambiguity test and the distance and in-plane gates all use the
+  confirmed normal (the review's five-patch case; on the archived fits every pair of the two steps survived D16's
+  order).
 
 ## Risks / Trade-offs
 
@@ -419,6 +510,12 @@ Criteria (added to D8; fixed before the fits of D15):
   reported; precision before speed.
 - [The accelerometer term hides a wrong match instead of exposing it] -> D16's jump list and the pairs' residuals by
   class are reported with the term on, and R16 keeps the stairs.
+- [Fits that agree share one model: agreement is not accuracy] -> R21's held-out blocks, R16's stairs, the section
+  the user knows as level, and the user's look; R17 alone decides nothing.
+- [Halved steps make an alternating level look settled] -> the factor and the full step left are reported, and R19
+  measures the returns' moves, not the update's size.
+- [The check cannot tell a tilt from a position error along a passage nothing holds] -> R21 judges only directions
+  the pairs hold; the other is reported.
 - [Along is held by few surfaces (one riser)] -> D6 flags it; R6; the stations stay the measurement elsewhere. A wrong
   along between stairs is expected to remain and is reported as uncertainty, not fixed.
 - [Patches mix layers at coarse levels] -> the planar test at every level, the robust kernel, and the final level's
