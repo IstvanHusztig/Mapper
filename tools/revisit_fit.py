@@ -72,7 +72,11 @@ class Rule:
     motion_guard_ms: float = 20.0  # ... over shifts up to this, in steps of a fifth of it
     # the fit
     pair_sigma_m: float = 0.01        # floor of a pair's distance sigma
-    iterations: int = 4               # per level, at most
+    max_iterations: int = 30          # per level, at most (design D16): a level ends when its update is under
+    settle_m: float = 0.002           # this translation and
+    settle_deg: float = 0.01          # this rotation; one that reaches max_iterations is reported as not settled
+    returns_sample: int = 2000        # returns followed through the updates (how far they still move over the last four)
+    sigma_bin_s: float = 5.0          # the sigma of far places: one place per stretch of this length, and every stop
     gyro_arw_deg_sqrt_s: float = 0.0224   # the settings' largest axis
     gyro_scale: float = 0.005         # scale error of the gyro, of the angle turned between two knots
     gyro_floor_deg: float = 0.02      # per knot interval
@@ -254,7 +258,7 @@ def form_patches(X, S, t, rule=Rule(), voxel=None):
     c = (giv + 0.5) * voxel + mean
     normal = normal * np.where(np.sum((sensor - c) * normal, axis=1) < 0, -1.0, 1.0)[:, None]
     ok = (cnt >= rule.min_points * (voxel / rule.voxel_m) ** 2) & (sn <= rule.planar_m) & (spread >= rule.support_share * voxel)
-    return dict(c=c, n=normal, sn=sn, spread=spread, cnt=cnt, block=uk // nv + b0, tm=tm, iv=giv, ok=ok, m1=m1, m2=m2, voxel=voxel,
+    return dict(c=c, n=normal, sn=sn, spread=spread, cnt=cnt, block=uk // nv + b0, tm=tm, iv=giv, ok=ok, m1=m1, m2=m2, voxel=voxel, group=inv,
                 sensor=sensor)
 
 
@@ -1118,14 +1122,22 @@ class Rows:
         self.w.append(np.broadcast_to(np.asarray(w, float), (k,)).copy())
         self.m += k
 
-    def normal(self):
+    def matrix(self):
+        """-> (J (sparse, m x n), r (m,), w (m,))"""
         import scipy.sparse as sp
         if self.m == 0:
-            return np.zeros((self.n, self.n)), np.zeros(self.n)
+            return sp.csr_matrix((0, self.n)), np.zeros(0), np.zeros(0)
         J = sp.csr_matrix((np.concatenate(self.v), (np.concatenate(self.i), np.concatenate(self.j))), shape=(self.m, self.n))
-        w, r = np.concatenate(self.w), np.concatenate(self.r)
+        return J, np.concatenate(self.r), np.concatenate(self.w)
+
+    def normal(self, sparse=False):
+        import scipy.sparse as sp
+        if self.m == 0:
+            return (sp.csr_matrix((self.n, self.n)) if sparse else np.zeros((self.n, self.n))), np.zeros(self.n)
+        J, r, w = self.matrix()
         JW = J.T.multiply(w).tocsr()
-        return (JW @ J).toarray(), -(JW @ r)
+        NN = (JW @ J).tocsr()
+        return (NN if sparse else NN.toarray()), -(JW @ r)
 
 
 def jacobian_normals(P, pr, use, rule):
@@ -1386,7 +1398,11 @@ def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o):
     return np.array(centres), np.array(resid).reshape(-1, 3)
 
 
-def prior_rows(rows, knots, theta, u, along, gauge, with_gyro, with_force, offset, rule, col_o):
+def prior_rows(rows, knots, theta, u, along, gauge, with_gyro, with_force, offset, rule, col_o, stations=None, accel=None):
+    """The priors; the stations' rows go to `stations`, the offset's to `accel` when given (the sources are reported
+    apart, design D16)."""
+    stations = rows if stations is None else stations
+    accel = rows if accel is None else accel
     K = knots.K
     q = np.flatnonzero(knots.next)
     up = np.array([0.0, 0.0, 1.0])
@@ -1406,7 +1422,7 @@ def prior_rows(rows, knots, theta, u, along, gauge, with_gyro, with_force, offse
         for qs in range(K):
             m = np.abs(along.t - knots.time[qs]) <= 0.5 * knots.ks
             if m.any():
-                rows.add(6 * qs + 3 + np.arange(3), d, u[qs] @ d, 1.0 / float(np.min(along.sigma[m])) ** 2)
+                stations.add(6 * qs + 3 + np.arange(3), d, u[qs] @ d, 1.0 / float(np.min(along.sigma[m])) ** 2)
     if not with_gyro:
         cols = np.column_stack([6 * (q + 1)[:, None] + np.arange(3), 6 * q[:, None] + np.arange(3)])
         for c in range(3):
@@ -1415,7 +1431,7 @@ def prior_rows(rows, knots, theta, u, along, gauge, with_gyro, with_force, offse
             rows.add(cols, np.tile(unit, (len(q), 1)), theta[q + 1, c] - theta[q, c], 1.0 / np.radians(rule.step_sigma_deg) ** 2)
     if with_force:  # the accelerometer offset about zero
         for c in range(3):
-            rows.add([col_o + c], [1.0], offset[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
+            accel.add([col_o + c], [1.0], offset[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
     # the gauge: place (not along a passage with stations) and heading at one knot
     wg = 1.0 / rule.gauge_sigma_m ** 2
     for e in (free if (along is not None and len(along.t)) else [np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), up]):
@@ -1430,6 +1446,145 @@ def class_counts(P, pr, track, rule):
     axis, _ = axis_of(pr["n"], travel, rule)
     sep = np.where(pr["dt"] <= rule.same_pass_s, 0, np.where(pr["dt"] >= rule.visit_gap_s, 1, 2))
     return sep, np.where(axis < 0, 3, axis)
+
+
+SOURCES = ("pairs", "gyro", "accelerometer", "stations and ties", "other priors", "the start's prior")
+
+
+def stay_matrix(held, K, n_unknown, rule):
+    """The start's prior (sparse): per knot, in the motions the pairs do not hold there."""
+    import scipy.sparse as sp
+    held_r, held_t = held
+    eye = np.eye(3)
+    blocks = []
+    for qk in range(K):
+        blocks += [sp.csr_matrix((eye - held_r[qk]) / np.radians(rule.stay_sigma_deg) ** 2), sp.csr_matrix((eye - held_t[qk]) / rule.stay_sigma_m ** 2)]
+    M = sp.block_diag(blocks, format="csr")
+    return sp.block_diag([M, sp.csr_matrix((n_unknown - 6 * K, n_unknown - 6 * K))], format="csr")
+
+
+def pair_keys(P, pr):
+    """A pair by its two patches (each by its knot interval and voxel), as one number."""
+    def key(i):
+        k = P["block"][i].astype(np.int64)
+        for c in range(3):
+            k = k * 1000003 + P["iv"][i, c].astype(np.int64)
+        return k
+    return key(pr["a"]) * 7919 + key(pr["b"])
+
+
+def counterpart_changes(first, last, knots):
+    """Per knot: the pairs of a level's last iteration with a patch at the knot (either side), and those of them that
+    the level's first iteration did not have (a counterpart that changed). -> (pairs (K,), changed (K,))"""
+    keys, ta, tb = last
+    new = ~np.isin(keys, first[0])
+    total, changed = np.zeros(knots.K), np.zeros(knots.K)
+    for tt in (ta, tb):
+        q0, _, _ = knots.weights(tt)
+        ok = q0 >= 0
+        total += np.bincount(q0[ok], minlength=knots.K)
+        changed += np.bincount(q0[ok], weights=new[ok].astype(float), minlength=knots.K)
+    return total, changed
+
+
+def step_limits(knots, along, with_gyro, rule):
+    """Three sigmas of the step prior between neighbouring knots: of the translation in the directions it holds, of the
+    rotation (the gyro's sigma over a knot interval, or the rotation's step prior without a gyro)."""
+    rot = np.sqrt(np.radians(rule.gyro_arw_deg_sqrt_s) ** 2 * knots.ks + np.radians(rule.gyro_floor_deg) ** 2) if with_gyro \
+        else np.radians(rule.step_sigma_deg)
+    return 3.0 * rule.step_sigma_m, 3.0 * rot
+
+
+def step_sizes(knots, theta, u, along):
+    """Per knot interval of a chain: the change of the translation correction in the directions the step prior holds
+    (vertical and sideways along a passage with stations, all three otherwise) and of the rotation (largest axis)."""
+    q = np.flatnonzero(knots.next)
+    du, dth = u[q + 1] - u[q], theta[q + 1] - theta[q]
+    up = np.array([0.0, 0.0, 1.0])
+    dirs = [up, np.cross(up, along.direction)] if along is not None else [np.eye(3)[i] for i in range(3)]
+    return q, np.max(np.abs(du @ np.array(dirs).T), axis=1), np.max(np.abs(dth), axis=1)
+
+
+def step_ratio(knots, theta, u, along, with_gyro, rule):
+    q, tr, rot = step_sizes(knots, theta, u, along)
+    lt, lr = step_limits(knots, along, with_gyro, rule)
+    out = np.zeros(knots.K)
+    out[q] = np.maximum(tr / lt, rot / lr)
+    return out
+
+
+def jump_list(knots, theta, u, along, with_gyro, by_level, rule):
+    """The changes of the correction between neighbouring knots beyond three sigmas of the step prior (design D16), with
+    the level where each grew most and the share of the pairs at its two knots whose counterpart changed in that level.
+    -> [dict(t, move_m, turn_deg, level, share)]"""
+    q, tr, rot = step_sizes(knots, theta, u, along)
+    lt, lr = step_limits(knots, along, with_gyro, rule)
+    out = []
+    for k in np.flatnonzero((tr > lt) | (rot > lr)):
+        qq = int(q[k])
+        growth = np.diff(np.r_[0.0, [lv["ratio"][qq] for lv in by_level]])
+        li = int(np.argmax(growth))
+        total, changed = by_level[li]["pairs"]
+        n = total[qq] + total[qq + 1]
+        out.append(dict(t=float(0.5 * (knots.time[qq] + knots.time[qq + 1])), move_m=float(tr[k]), turn_deg=float(np.degrees(rot[k])),
+                        level=li + 1, share=float((changed[qq] + changed[qq + 1]) / n) if n else np.nan))
+    return out
+
+
+def places_of(knots, inertial, gauge, rule):
+    """The places whose sigma is reported: the knot nearest the middle of every sigma_bin_s of each chain, and the
+    middle of every stop (a standing moment of at least still_min_s); each against the gauge and against the stop
+    before it. -> [(knot, kind, knot of the stop before or the gauge)]"""
+    stops = []
+    if inertial is not None:
+        for a, b in inertial.still:
+            if b - a >= rule.still_min_s and knots.time[0] <= 0.5 * (a + b) <= knots.time[-1]:
+                stops.append(int(np.argmin(np.abs(knots.time - 0.5 * (a + b)))))
+    walk = []
+    for c in np.unique(knots.chain):
+        tq = knots.time[knots.chain == c]
+        for t0 in np.arange(tq[0], tq[-1], rule.sigma_bin_s):
+            walk.append(int(np.argmin(np.abs(knots.time - min(t0 + 0.5 * rule.sigma_bin_s, tq[-1])))))
+    out = []
+    for q, kind in sorted([(q, "stop") for q in set(stops)] + [(q, "walk") for q in set(walk) - set(stops)]):
+        before = [s_ for s_ in stops if s_ < q]
+        out.append((q, kind, before[-1] if before else gauge))
+    return out
+
+
+def place_sigmas(N, parts, knots, travel, path, places, gauge):
+    """From the final normal equations of all knots together (the biases and the offset free): the sigma of the height
+    and of the tilt (about the axis across the travel: what lies ahead rises; about the travel) of each place against
+    the gauge and against the stop before it, with all sources and with each removed in turn (design D16).
+    -> [dict(t, kind, path, ref_t, sigma {source or 'all': {'gauge' | 'stop': (height [m], pitch [deg], roll [deg])}})]"""
+    if not places:
+        return []
+    up = np.array([0.0, 0.0, 1.0])
+    n, m = N.shape[0], len(places)
+    E = np.zeros((n, 6 * m))
+    for i, (q, _, r) in enumerate(places):
+        across = np.cross(up, travel[q])
+        for j, ref in enumerate((gauge, r)):   # against the gauge knot, and against the stop before
+            col = 6 * i + 3 * j
+            for qq, sign in ((q, 1.0), (ref, -1.0)):
+                E[6 * qq + 5, col] += sign
+                E[6 * qq:6 * qq + 3, col + 1] += sign * across
+                E[6 * qq:6 * qq + 3, col + 2] += sign * travel[q]
+    out = [dict(t=float(knots.time[q]), kind=kind, path=float(path[q]), ref_t=float(knots.time[r]), sigma={}) for q, kind, r in places]
+    for name in ("all",) + SOURCES:
+        if name != "all" and (name not in parts or parts[name].nnz == 0):
+            continue
+        Nv = N if name == "all" else N - parts[name].toarray()
+        try:
+            X = np.linalg.solve(Nv, E)
+            sd = np.sqrt(np.maximum(np.sum(E * X, axis=0), 0.0)).reshape(m, 2, 3)
+        except np.linalg.LinAlgError:   # nothing else holds some motion: free
+            sd = np.full((m, 2, 3), np.inf)
+        for i in range(m):
+            out[i]["sigma"][name] = {ref: (float(sd[i, j, 0]), float(np.degrees(sd[i, j, 1])), float(np.degrees(sd[i, j, 2])))
+                                     for j, ref in enumerate(("gauge", "stop"))}
+        del Nv, X
+    return out
 
 
 def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print, free_space=True):
@@ -1489,11 +1644,19 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     log(f"fit: {K} knots every {rule.knot_s} s in {int(knots.chain[-1]) + 1} chain(s); gauge at {knots.time[gauge]:.1f} s"
         + (" (a still moment)" if inertial is not None and any(a <= knots.time[gauge] <= b for a, b in inertial.still) else "")
         + f"; stations: {0 if along is None else len(along.t)} views; withheld: {', '.join(f'{a:g}-{b:g} s' for a, b in holds) or 'none'}")
-    levels = []
-    N = NL = None
+    levels, settled = [], []
+    N = None
+    # returns followed through the updates (design D16: how far they still move over the last four)
+    sample = np.random.default_rng(0).choice(len(node), size=min(rule.returns_sample, len(node)), replace=False)
+    sample = np.sort(sample[np.any([(t[sample] >= a) & (t[sample] < b) for a, b in ranges], axis=0)])
+    placed = []
+    by_level = []   # per level: the steps of the correction between neighbouring knots against their limit, and per knot
+    #                 the pairs and the pairs whose counterpart changed during the level
     for li, (mult, gate) in enumerate(LEVELS):
         voxel = mult * rule.voxel_m
-        for it in range(rule.iterations):
+        first = last = None
+        done = False
+        for it in range(rule.max_iterations):
             pose = corrected(track, knots, theta, u, ranges)
             X, S = place(pose, node, xyz)
             P = form_patches(X, S, t, rule, voxel)
@@ -1531,11 +1694,20 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             normal, nvar, confirmed = jacobian_normals(P, pr, use, rule)
             pr = {k: v[confirmed] for k, v in pr.items()}
             normal, nvar = normal[confirmed], nvar[confirmed]
-            # the residual along the same normal as its derivative (the pair's own and the confirmed one differ by up to
-            # 23 mm on single pairs of recording 6)
-            pr["d"] = np.sum(normal * (P["c"][pr["b"]] - P["c"][pr["a"]]), axis=1)
+            # one residual for choosing and fitting (design D16): the residual along the same normal as its derivative
+            # (the pair's own and the confirmed one differ by up to 23 mm on single pairs of recording 6), and the pair
+            # passes the level's gates again with it
+            gap = P["c"][pr["b"]] - P["c"][pr["a"]]
+            pr["d"] = np.sum(normal * gap, axis=1)
+            again = (np.abs(pr["d"]) <= gate) & (np.linalg.norm(gap - pr["d"][:, None] * normal, axis=1) <= rule.tangent_share * voxel)
+            regated = int((~again).sum())
+            pr = {k: v[again] for k, v in pr.items()}
+            normal, nvar = normal[again], nvar[again]
             if len(pr["a"]) == 0:
                 raise FitStopped(f"level {li + 1} (voxel {voxel:g} m, gate {gate:g} m): no pair whose plane other views confirm")
+            last = (pair_keys(P, pr), P["tm"][pr["a"]], P["tm"][pr["b"]])
+            if first is None:
+                first = last
             sep, axis = class_counts(P, pr, track, rule)
             counts = np.array([[int(((sep == s_) & (axis == ax)).sum()) for ax in range(3)] for s_ in range(2)])
             # weights: the patches' scatter with a floor, a cap of one per patch over its pairs, a robust kernel
@@ -1550,32 +1722,34 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             held = held_directions(P, pr, knots, weight, normal, nvar, rule)
             lidar = Rows(n_unknown)
             pair_rows(lidar, P, pr, knots, weight, normal, held)
-            rest = Rows(n_unknown)
+            # the other sources, each on its own rows (design D16 reports what each holds)
+            src = {name: Rows(n_unknown) for name in SOURCES[1:-1]}
             gyro_max, force_deg = 0.0, np.nan
             if inertial is not None:
-                gyro_max = gyro_rows(rest, track, knots, theta, bk, bias, inertial, rule, col_b)
-                bias_rows(rest, bk, bias, bias0, inertial, rw, rule, col_b)
+                gyro_max = gyro_rows(src["gyro"], track, knots, theta, bk, bias, inertial, rule, col_b)
+                bias_rows(src["gyro"], bk, bias, bias0, inertial, rw, rule, col_b)
                 if with_force:
-                    _, fr = force_rows(rest, track, pose, knots, ranges, offset, inertial, rule, col_o)
+                    _, fr = force_rows(src["accelerometer"], track, pose, knots, ranges, offset, inertial, rule, col_o)
                     if len(fr):  # the horizontal mismatch as tilt, rms
                         force_deg = float(np.degrees(np.sqrt(np.mean(np.sum(fr[:, :2] ** 2, axis=1))) / GRAVITY))
-            prior_rows(rest, knots, theta, u, along, gauge, inertial is not None, with_force, offset, rule, col_o)
-            NL, gL = lidar.normal()
-            NP, gP = rest.normal()
+            prior_rows(src["other priors"], knots, theta, u, along, gauge, inertial is not None, with_force, offset, rule, col_o,
+                       stations=src["stations and ties"], accel=src["accelerometer"])
+            parts = {}
+            parts["pairs"], g = lidar.normal(sparse=True)
+            for name, rows_ in src.items():
+                parts[name], gn = rows_.normal(sparse=True)
+                g = g + gn
             # a small absolute "stay" on every step: a direction nothing holds has no gradient and must not move by
             # rounding; a damping relative to each unknown's own stiffness would make such a direction the cheap one
             # the start is believed within stay_sigma where nothing else holds a motion: a walk without a gauge (its own
             # chain) otherwise slid along a featureless passage on the pairs' noise
             # only in the motions the pairs do not hold at the knot (in the others it would pull a held correction back)
-            held_r, held_t = held
-            S = np.zeros((n_unknown, n_unknown))
-            eye = np.eye(3)
-            for qk in range(K):
-                S[6 * qk:6 * qk + 3, 6 * qk:6 * qk + 3] = (eye - held_r[qk]) / np.radians(rule.stay_sigma_deg) ** 2
-                S[6 * qk + 3:6 * qk + 6, 6 * qk + 3:6 * qk + 6] = (eye - held_t[qk]) / rule.stay_sigma_m ** 2
-            gP = gP - S @ np.r_[np.hstack([theta, u]).ravel(), np.zeros(n_unknown - 6 * K)]
-            N = NL + NP + S + 1e-3 * np.eye(n_unknown)
-            delta = np.linalg.solve(N, gL + gP)
+            parts["the start's prior"] = stay_matrix(held, K, n_unknown, rule)
+            g = g - parts["the start's prior"] @ np.r_[np.hstack([theta, u]).ravel(), np.zeros(n_unknown - 6 * K)]
+            N = 1e-3 * np.eye(n_unknown)
+            for part in parts.values():
+                N += part.toarray()
+            delta = np.linalg.solve(N, g)
             dth, du = delta[:6 * K].reshape(K, 6)[:, :3], delta[:6 * K].reshape(K, 6)[:, 3:]
             big = max(np.abs(du).max() / max(gate / 3.0, 0.05), np.degrees(np.abs(dth).max()) / 3.0, 1.0)  # no step beyond a third of the gate
             dth, du = dth / big, du / big
@@ -1585,23 +1759,33 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 bias = bias + delta[col_b:col_o].reshape(B, 3) / big
             if with_force:
                 offset = offset + delta[col_o:col_o + 3] / big
+            placed.append(place(corrected(track, knots, theta, u, ranges), node[sample], xyz[sample])[0])
+            placed = placed[-5:]
             stat = dict(level=li + 1, voxel=voxel, gate=gate, iteration=it + 1, pairs=len(pr["d"]), counts=counts, outside=outside,
                         median=float(np.median(np.abs(pr["d"]))), p90=float(np.percentile(np.abs(pr["d"]), 90)),
                         step_m=float(np.abs(du).max()), step_deg=float(np.degrees(np.abs(dth).max())), gyro_deg=gyro_max,
-                        force_deg=force_deg)
+                        force_deg=force_deg, regated=regated)
             levels.append(stat)
             log(f"  level {li + 1} (voxel {voxel:g} m, gate {gate:g} m) iteration {it + 1}: {len(pr['d'])} pairs (between visits: vertical {counts[1, 0]}, "
-                f"along {counts[1, 1]}, sideways {counts[1, 2]}), distance median {stat['median'] * 100:.1f} cm p90 {stat['p90'] * 100:.1f} cm; "
+                f"along {counts[1, 1]}, sideways {counts[1, 2]}; {regated} fail the gates along the confirmed normal), distance median "
+                f"{stat['median'] * 100:.1f} cm p90 {stat['p90'] * 100:.1f} cm; "
                 f"step {stat['step_m'] * 100:.1f} cm {stat['step_deg']:.2f} deg" + (f"; gyro residual max {gyro_max:.2f} deg" if inertial is not None else "")
                 + (f"; accelerometer mismatch rms {force_deg:.2f} deg, offset {offset[0]:+.3f} {offset[1]:+.3f} {offset[2]:+.3f} m/s2"
                    if np.isfinite(force_deg) else ""))
-            if stat["step_m"] < 0.002 and stat["step_deg"] < 0.01:
+            if stat["step_m"] < rule.settle_m and stat["step_deg"] < rule.settle_deg:
+                done = True
                 break
+        settled.append(dict(level=li + 1, iterations=it + 1, settled=done, step_m=stat["step_m"], step_deg=stat["step_deg"]))
+        if not done:
+            log(f"  level {li + 1} NOT SETTLED after {it + 1} iterations: the last update {stat['step_m'] * 100:.2f} cm {stat['step_deg']:.3f} deg "
+                f"(settled: under {rule.settle_m * 100:g} cm and {rule.settle_deg:g} deg)")
+        by_level.append(dict(ratio=step_ratio(knots, theta, u, along, inertial is not None, rule), pairs=counterpart_changes(first, last, knots)))
     # what the fit knows: sigmas from the inverse of the normal matrix, and where the pairs hold less than the rest
     cov = np.linalg.inv(N)
     travel, path = travel_of(track, knots.time)
     up = np.array([0.0, 0.0, 1.0])
     sigma, weak = np.zeros((K, 6)), np.zeros((K, 6), bool)
+    NL = parts["pairs"].toarray()
     NR = N - NL
     for qk in range(K):
         axes = np.array([up, travel[qk], np.cross(up, travel[qk])])
@@ -1611,11 +1795,17 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 e = axes[c]
                 sigma[qk, block + c] = np.sqrt(max(e @ cov[sl, sl] @ e, 0.0))
                 weak[qk, block + c] = (e @ NL[sl, sl] @ e) < rule.weak_ratio * (e @ NR[sl, sl] @ e)
+    del cov, NL, NR
     pose = corrected(track, knots, theta, u, ranges)
     still = np.array([any(a <= x <= b for a, b in inertial.still) for x in knots.time]) if inertial is not None else np.zeros(K, bool)
+    moved = np.linalg.norm(placed[-1] - placed[0], axis=1) if len(placed) >= 5 and len(sample) else None
+    places = places_of(knots, inertial, gauge, rule)
     res = dict(pose=pose, knots=knots, theta=theta, u=u, bias=bias, bias_t=None if bk is None else bk.time, rw=rw,
                offset=offset if with_force else None, rests=[] if inertial is None else inertial.rests, sigma=sigma, weak=weak,
-               levels=levels, gauge=gauge, still=still, travel=travel, path=path, ties=ties)
+               levels=levels, gauge=gauge, still=still, travel=travel, path=path, ties=ties, settled=settled,
+               returns_moved=None if moved is None else (float(moved.max()), float(np.percentile(moved, 90)), len(moved)),
+               jumps=jump_list(knots, theta, u, along, inertial is not None, by_level, rule),
+               places=place_sigmas(N, parts, knots, travel, path, places, gauge))
     if not (free_space and rule.free_space_round and rule.tie_reach_m > 0):
         return res
     # the free-space round (design D11): on the fitted trajectory, ties from what one view saw through and another
@@ -1675,12 +1865,34 @@ def write_fit(folder, track, res):
         for s_ in res["levels"]:
             w.writerow([s_["level"], s_["voxel"], s_["gate"], s_["iteration"], s_["pairs"]] + s_["counts"].ravel().tolist()
                        + [f"{s_[k]:.4f}" for k in ("median", "p90", "step_m", "step_deg", "gyro_deg", "force_deg")])
+    with open(folder / "revisit_levels.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["level", "iterations", "settled", "last_step_m", "last_step_deg"])
+        for s_ in res["settled"]:
+            w.writerow([s_["level"], s_["iterations"], int(s_["settled"]), f"{s_['step_m']:.5f}", f"{s_['step_deg']:.5f}"])
+    with open(folder / "revisit_jumps.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["t", "move_m", "turn_deg", "level", "share_changed"])
+        for j in res["jumps"]:
+            w.writerow([f"{j['t']:.2f}", f"{j['move_m']:.4f}", f"{j['turn_deg']:.4f}", j["level"], f"{j['share']:.3f}"])
+    with open(folder / "revisit_sigma.csv", "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["t", "kind", "path_m", "ref_t", "source_removed", "against", "sigma_height_m", "sigma_tilt_deg", "sigma_roll_deg"])
+        for pl in res["places"]:
+            for name, by in pl["sigma"].items():
+                for ref, (h, pt, rl) in by.items():
+                    w.writerow([f"{pl['t']:.2f}", pl["kind"], f"{pl['path']:.2f}", f"{pl['ref_t']:.2f}" if ref == "stop" else f"{kn.time[res['gauge']]:.2f}",
+                                "none" if name == "all" else name, ref, f"{h:.5f}", f"{pt:.5f}", f"{rl:.5f}"])
     if res["bias_t"] is not None:
         with open(folder / "revisit_bias.csv", "w", newline="") as f:
             w = csv.writer(f)
             w.writerow(["t", "bias_x_deg_s", "bias_y_deg_s", "bias_z_deg_s"])
             for tb, b in zip(res["bias_t"], np.degrees(res["bias"])):
                 w.writerow([f"{tb:.2f}"] + [f"{v:.5f}" for v in b])
+
+
+def _big(v):
+    return f"{v:6.1f}" if np.isfinite(v) and v < 1e4 else "  free"
 
 
 def report_fit(res, rule, log=print):
@@ -1697,6 +1909,27 @@ def report_fit(res, rule, log=print):
                 + " ".join(f"{v:+.3f}" for v in fitted) + " deg/s")
     if res["offset"] is not None:
         log("  accelerometer offset " + " ".join(f"{v:+.3f}" for v in res["offset"]) + " m/s2")
+    # design D16: settled or not, how far returns still move, jumps, the sigma of far places
+    log("levels: " + "; ".join(f"{s_['level']} {'settled' if s_['settled'] else 'NOT SETTLED'} after {s_['iterations']} "
+                               f"(last {s_['step_m'] * 100:.2f} cm {s_['step_deg']:.3f} deg)" for s_ in res["settled"]))
+    rm = res["returns_moved"]
+    log("returns followed through the updates: " + ("NOT MEASURED (fewer than four updates)" if rm is None else
+                                                     f"over the last four, largest move {rm[0] * 100:.2f} cm, p90 {rm[1] * 100:.2f} cm ({rm[2]} returns)"))
+    g = res["gauge"]
+    log(f"the tilt of the gauge knot ({kn.time[g]:.1f} s) against gravity: sigma toward the travel {np.degrees(res['sigma'][g, 5]):.2f} deg, "
+        f"about it {np.degrees(res['sigma'][g, 4]):.2f} deg (a walk whose heading hardly changes cannot tell a constant tilt from the "
+        "accelerometer's offset: then it is large)")
+    log(f"jumps of the correction between neighbouring knots beyond three sigmas of the step prior: {len(res['jumps'])}"
+        + "".join(f"\n  {j['t']:7.2f} s: {j['move_m'] * 100:.1f} cm, {j['turn_deg']:.2f} deg; grew most at level {j['level']}, "
+                  f"pairs whose counterpart changed there {j['share'] * 100:.0f} %" for j in res["jumps"]))
+    if res["places"]:
+        names = [n for n in SOURCES if n in res["places"][0]["sigma"]]
+        log("sigma of the height [cm] and of the tilt toward the travel [deg] against the stop before (ref), from all sources and "
+            "with each removed:\n      t   kind   path   ref    all h / tilt / roll   " + "   ".join(f"no {n}" for n in names))
+        for pl in res["places"]:
+            sg = pl["sigma"]
+            log(f"  {pl['t']:6.1f}  {pl['kind']:4s} {pl['path']:6.1f} {pl['ref_t']:6.1f}   {sg['all']['stop'][0] * 100:6.1f} / {sg['all']['stop'][1]:5.2f} / "
+                f"{sg['all']['stop'][2]:5.2f}   " + "   ".join(f"{_big(sg[n]['stop'][0] * 100)} / {_big(sg[n]['stop'][1])}" for n in names))
     for c, name in enumerate(AXES):
         w = res["weak"][:, c]
         log(f"  {name:9s}: sigma median {np.median(res['sigma'][:, c]) * 100:.1f} cm, largest {res['sigma'][:, c].max() * 100:.1f} cm; held by the prior at "

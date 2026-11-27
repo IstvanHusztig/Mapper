@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import revisit_fit as rf
 
-RULE = replace(rf.Rule(), voxel_m=0.2, iterations=3)  # the made-up scenes are thinner than a recording: 0.2 m voxels
+RULE = replace(rf.Rule(), voxel_m=0.2, max_iterations=3)  # the made-up scenes are thinner than a recording: 0.2 m voxels
 QUIET = lambda *a: None
 
 
@@ -391,7 +391,8 @@ class Fit(unittest.TestCase):
         self.assertTrue(np.array_equal(res["pose"][outside], start.pose[outside]))
         with tempfile.TemporaryDirectory() as d:
             rf.write_fit(d, start, res)
-            for name in ("revisit_fit.csv", "revisit_pairs.csv", "trajectory/trajectory_lio_0.csv"):
+            for name in ("revisit_fit.csv", "revisit_pairs.csv", "revisit_levels.csv", "revisit_jumps.csv", "revisit_sigma.csv",
+                         "trajectory/trajectory_lio_0.csv"):
                 self.assertTrue((Path(d) / name).exists(), name)
             rows = (Path(d) / "revisit_fit.csv").read_text().splitlines()
             self.assertEqual(len(rows), res["knots"].K + 1)
@@ -625,10 +626,10 @@ def tilt_error(pose, truth):
     return np.degrees(np.arccos(np.clip(np.sum(a * b, axis=1), -1.0, 1.0)))
 
 
-def solve_inertial(start, inertial, ranges, rule=RULE, hold_m=0.01, iterations=5):
+def solve_inertial(start, inertial, ranges, rule=RULE, hold_m=0.01, iterations=5, normal=False):
     """The gyro and accelerometer terms alone (the fit's rows), with the positions held where the start has them: a
     stand-in for the pairs, which hold the places but not a bend that every visit shares.
-    -> (pose, bias knots, bias [rad/s] (B, 3), offset [m/s2])"""
+    -> (pose, bias knots, bias [rad/s] (B, 3), offset [m/s2]) and with normal: also (N, its parts by source, knots)"""
     knots = rf.Knots(ranges, rule.knot_s)
     K = knots.K
     rest_t = [r[0] for r in inertial.rests]
@@ -643,24 +644,29 @@ def solve_inertial(start, inertial, ranges, rule=RULE, hold_m=0.01, iterations=5
     rw = rf.bias_walk(inertial, rule)
     for _ in range(iterations):
         pose = rf.corrected(start, knots, theta, u, ranges)
-        rows = rf.Rows(col_o + 3)
-        rf.gyro_rows(rows, start, knots, theta, bk, bias, inertial, rule, col_b)
-        rf.bias_rows(rows, bk, bias, bias0, inertial, rw, rule, col_b)
+        src = {name: rf.Rows(col_o + 3) for name in ("gyro", "accelerometer", "other priors")}
+        rf.gyro_rows(src["gyro"], start, knots, theta, bk, bias, inertial, rule, col_b)
+        rf.bias_rows(src["gyro"], bk, bias, bias0, inertial, rw, rule, col_b)
         if with_force:
-            rf.force_rows(rows, start, pose, knots, ranges, offset, inertial, rule, col_o)
+            rf.force_rows(src["accelerometer"], start, pose, knots, ranges, offset, inertial, rule, col_o)
         for c in range(3):
-            rows.add([col_o + c], [1.0], offset[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
-            rows.add((6 * np.arange(K) + 3 + c)[:, None], np.ones((K, 1)), u[:, c], 1.0 / hold_m ** 2)
+            src["accelerometer" if with_force else "other priors"].add([col_o + c], [1.0], offset[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
+            src["other priors"].add((6 * np.arange(K) + 3 + c)[:, None], np.ones((K, 1)), u[:, c], 1.0 / hold_m ** 2)
         for c in ((2,) if with_force else (0, 1, 2)):
-            rows.add([c], [1.0], theta[0, c], 1.0 / np.radians(rule.gauge_sigma_deg) ** 2)
-        N, g = rows.normal()
-        delta = np.linalg.solve(N + 1e-9 * np.eye(len(g)), g)
+            src["other priors"].add([c], [1.0], theta[0, c], 1.0 / np.radians(rule.gauge_sigma_deg) ** 2)
+        parts, g = {}, 0.0
+        for name, rows in src.items():
+            parts[name], gn = rows.normal(sparse=True)
+            g = g + gn
+        N = 1e-3 * np.eye(len(g)) + sum(part.toarray() for part in parts.values())   # the fit's damping
+        delta = np.linalg.solve(N, g)
         d = delta[:6 * K].reshape(K, 6)
         theta = rf.rot_log(rf.rot_exp(d[:, :3]) @ rf.rot_exp(theta))
         u = u + d[:, 3:]
         bias = bias + delta[col_b:col_o].reshape(bk.B, 3)
         offset = offset + delta[col_o:]
-    return rf.corrected(start, knots, theta, u, ranges), bk, bias, offset
+    out = (rf.corrected(start, knots, theta, u, ranges), bk, bias, offset)
+    return out + (N, parts, knots) if normal else out
 
 
 def inertial_from(imu, rests=()):
@@ -764,6 +770,96 @@ class ForceTerm(unittest.TestCase):
         for name in ("tilt", "bend"):
             self.assertAlmostEqual(sig[0.1, name] / sig[0.2, name], 1.0, delta=0.05)
             self.assertLess(sig[0.2, name], 0.05)
+
+
+class Settled(unittest.TestCase):
+    """What the fit says about itself (design D16): settled or not, the sigma of far places, its residual's derivative."""
+
+    def test_a_bend_the_pairs_cannot_see_is_reported_with_its_sigma(self):
+        # no pairs at all (the positions held as the pairs would, a bend shared by every view unseen); the walk turns at
+        # 20-24 s; the tilt of the far turn (22 s) against the gauge (0 s), no rest read (the bias within 0.5 deg/s)
+        truth, imu = out_and_back()
+        inertial = inertial_from(imu)
+        sig = {}
+        for name, rule in (("on", RULE), ("off", replace(RULE, force_window_s=0.0))):
+            _, _, _, _, N, parts, knots = solve_inertial(truth, inertial, ForceTerm.RANGE, rule, normal=True)
+            q = int(np.argmin(np.abs(knots.time - 22.0)))
+            travel = np.tile([1.0, 0.0, 0.0], (knots.K, 1))
+            pl = rf.place_sigmas(N, parts, knots, travel, knots.time, [(q, "stop", 0)], 0)[0]["sigma"]
+            sig[name] = pl
+        # held by the accelerometer: its 0.02 m/s2 per window holds each place's tilt to about 0.13 deg, the two ends
+        # together 0.21 (measured)
+        self.assertLess(sig["on"]["all"]["gauge"][1], 0.3)
+        self.assertGreater(sig["off"]["all"]["gauge"][1], 5.0 * sig["on"]["all"]["gauge"][1])
+        self.assertGreater(sig["off"]["all"]["gauge"][1], 1.0)              # the gyro's bias carries it: free
+        self.assertGreater(sig["on"]["accelerometer"]["gauge"][1], 1.0)     # the same, read by removing the source
+        self.assertAlmostEqual(sig["on"]["accelerometer"]["gauge"][1] / sig["off"]["all"]["gauge"][1], 1.0, delta=0.1)
+        self.assertNotIn("pairs", sig["on"])                                # a source the solve does not have is not reported
+
+    def test_a_walk_that_never_turns_reports_its_constant_tilt_as_weak(self):
+        # a constant tilt and a constant accelerometer offset look the same unless the heading changes
+        visits = [(0.0, 7.0, 0.0, 7.0), (20.0, 25.0, 5.0, 0.0)]
+        tilt = {}
+        for turn in (True, False):
+            truth, node, xyz, t = passage(np.random.default_rng(13), visits, pilasters=True, step_x=3.6, bumps=0.02, per_node=300, turn=turn)
+            res = rf.fit(truth, node, xyz, t, [(0.0, 7.0), (20.0, 25.0)], RULE, inertial_of(truth), log=QUIET)
+            tilt[turn] = np.degrees(res["sigma"][res["gauge"], 5])
+        self.assertLess(tilt[True], 0.15)
+        self.assertGreater(tilt[False], 2.5 * tilt[True])
+
+    def test_a_level_cut_short_says_not_settled(self):
+        truth, node, xyz, t = passage(np.random.default_rng(14), OUT_AND_BACK, pilasters=True, step_x=3.6, bumps=0.02, per_node=300)
+        res = rf.fit(moved(truth, [0, 0, 0.1], 20.0, 25.0), node, xyz, t, ranges_of(OUT_AND_BACK), replace(RULE, max_iterations=1),
+                     inertial_of(truth), log=QUIET)
+        self.assertEqual(len(res["settled"]), len(rf.LEVELS))
+        self.assertFalse(all(s_["settled"] for s_ in res["settled"]))
+        for s_ in res["settled"]:
+            self.assertEqual(s_["iterations"], 1)
+            still_moving = s_["step_m"] >= RULE.settle_m or s_["step_deg"] >= RULE.settle_deg
+            self.assertEqual(s_["settled"], not still_moving)
+        self.assertIsNotNone(res["returns_moved"])          # five updates: the last four measured
+        self.assertGreater(res["returns_moved"][0], 0.0)
+
+    def test_the_pair_residual_and_its_derivative_agree_with_the_pairs_frozen(self):
+        # the pairs and their normals fixed; the points placed again with a knot moved a little: the change of the
+        # residual (from the patches' own points) against the derivative the fit uses
+        truth, node, xyz, t = passage(np.random.default_rng(21), OUT_AND_BACK, pilasters=True, step_x=3.6, bumps=0.02, per_node=300)
+        start = moved(truth, [0.0, 0.0, 0.05], 20.0, 25.0)
+        ranges = ranges_of(OUT_AND_BACK)
+        knots = rf.Knots(ranges, RULE.knot_s)
+        K = knots.K
+        X, S = rf.place(start.pose, node, xyz)
+        P = rf.form_patches(X, S, t, RULE, 0.4)
+        pr = rf.find_pairs(P, RULE, reach=1.0, raw=True)
+        normal, _, confirmed = rf.jacobian_normals(P, pr, np.ones(len(P["cnt"]), bool), RULE)
+        pr = {k: v[confirmed] for k, v in pr.items()}
+        normal = normal[confirmed]
+
+        def residual(theta, u):
+            Xn, _ = rf.place(rf.corrected(start, knots, theta, u, ranges), node, xyz)
+            c = np.column_stack([np.bincount(P["group"], weights=Xn[:, i], minlength=len(P["cnt"])) for i in range(3)]) / P["cnt"][:, None]
+            return np.sum(normal * (c[pr["b"]] - c[pr["a"]]), axis=1)
+
+        zero = np.zeros((K, 3))
+        pr["d"] = residual(zero, zero)
+        eye = np.tile(np.eye(3), (K, 1, 1))
+        rows = rf.Rows(6 * K)
+        rf.pair_rows(rows, P, pr, knots, np.ones(len(pr["a"])), normal, (eye, eye))
+        J, r0, _ = rows.matrix()
+        np.testing.assert_allclose(r0, pr["d"], atol=1e-12)
+        eps = 1e-4
+        for tq in (2.0, 22.0):
+            q = int(np.argmin(np.abs(knots.time - tq)))
+            for c in range(6):
+                th, uu = zero.copy(), zero.copy()
+                (th if c < 3 else uu)[q, c % 3] = eps
+                fd = (residual(th, uu) - residual(-th, -uu)) / (2.0 * eps)
+                col = J[:, 6 * q + c].toarray().ravel()
+                self.assertGreater(np.linalg.norm(col), 0.0)
+                # in all: the slope of the change against the derivative (measured 0.984 to 1.003); per pair a scatter of
+                # 4.5 to 6.6 %: the derivative moves a patch with its mean time and mean sensor, the points with their nodes
+                self.assertAlmostEqual(fd @ col / (col @ col), 1.0, delta=0.03, msg=(tq, c))
+                self.assertLess(np.linalg.norm(fd - col) / np.linalg.norm(col), 0.1, (tq, c))
 
 
 if __name__ == "__main__":

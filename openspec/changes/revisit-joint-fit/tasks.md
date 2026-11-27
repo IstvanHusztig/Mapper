@@ -152,11 +152,22 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
   tests (tilt under 0.05 deg inside the walk where the gyro and one rest leave 0.5 to 0.8); the two fit scenes that
   never turned could not tell a constant tilt from the offset (0.51, 0.313 deg against 0.3): by the user's choice they
   turn round at the far end, limits unchanged. All 42 tests pass.
-- [ ] 2.16 D16 (Opus high; about 2 hours): the sigma of relative height and tilt between far places, per source
+- [x] 2.16 D16 (Opus high; about 2 hours): the sigma of relative height and tilt between far places, per source
       removed; levels repeated until settled or reported; the jump list; the pairs gated again with the fitted
       residual. Tests: a made-up bend the pairs cannot see is reported with a large sigma when the accelerometer is
       off and a small one when on; a level cut short says not settled; a finite difference of the residual with the
       pairs frozen.
+  2.16's result (2026-11-27, `revisit_fit\results.md`): the rows kept per source (pairs, gyro, accelerometer, stations
+  and ties, other priors, the start's prior); `place_sigmas`: the height, tilt and roll sigma of one place per 5 s and
+  every stop against the gauge and against the stop before (R20 reads the far turn against stop 2), with each source
+  removed; the gauge's own tilt against gravity reported; `max_iterations` 30 with `settle_m` 2 mm / `settle_deg` 0.01,
+  a level cut off is NOT SETTLED; 2000 returns followed over the last four updates (R19); the jump list (beyond three
+  sigmas of the step prior or the gyro, the level where it grew, the share of its pairs that changed counterpart); the
+  pairs gated again along the confirmed normal. Files `revisit_levels.csv`, `revisit_jumps.csv`, `revisit_sigma.csv`.
+  Four tests (a bend no pair sees: 0.21 deg with the accelerometer, over 1 deg without and with it removed; a walk that
+  never turns: the gauge's tilt 0.29 against 0.08 deg turned; a level cut short; the derivative against a finite
+  difference: slope 0.984-1.003, scatter per pair 4.5-6.6 % from the patch model). 46 tests pass. A fit can now take up
+  to 30 iterations per level instead of 4.
 - [ ] 2.17 D17, the whole corridor of recording 6 with the start's prior and with it negligible (two fits, about an
       hour): the far end, the slope at 22-30 m on the review's fixed returns (`codex_review\tilt\geometry.py`), the
       three stairs. **Stop: the numbers to the user (conclusion on Fable); the prior stays or becomes relative.**
