@@ -15,13 +15,15 @@ QUIET = lambda *a: None
 
 
 def passage(rng, visits, width=1.2, height=2.0, step_x=None, step_h=0.3, bumps=0.0, pilasters=False, layer=None,
-            rate=100.0, per_node=400, reach=2.0, noise=0.004, spacing=2.5, shelf=None):
+            rate=100.0, per_node=400, reach=2.0, noise=0.004, spacing=2.5, shelf=None, turn=False):
     """A made-up passage along x and a sensor walked through it. visits: [(t0, t1, x0, x1)], straight walks 1.2 m above
     z = 0 on the passage's middle line. Surfaces: ground (a step up of step_h at step_x, bumps of that amplitude),
     ceiling, two walls, the step's riser, optional pilasters on both walls every `spacing` (faces across x, each seen only
     from its own side), an optional second layer under the ground: layer = (x0, x1, depth, share per visit of the
     ground's points that fall through). shelf = (x0, x1, z, the visit that sees its top, the
     visit that sees its underside): a real overhang over the passage's left half. Points are drawn where the sensor is (within `reach` along), per node.
+    turn: the sensor faces its travel (turned round between the visits, as a hand-held walk comes back; a standing visit
+    keeps the heading before it); otherwise it faces +x throughout (the way back walked backwards).
     -> (track with the true poses, node, xyz in the node's frame, point times)"""
     tn, px, visit = [], [], []
     for k, (t0, t1, x0, x1) in enumerate(visits):
@@ -34,6 +36,12 @@ def passage(rng, visits, width=1.2, height=2.0, step_x=None, step_h=0.3, bumps=0
     pose = np.tile(np.eye(4), (N, 1, 1))
     pose[:, 0, 3] = px
     pose[:, 2, 3] = 1.2
+    if turn:
+        heading, back = np.zeros(len(visits), bool), False
+        for k, (_, _, x0, x1) in enumerate(visits):
+            back = back if x1 == x0 else x1 < x0
+            heading[k] = back
+        pose[heading[visit], :3, :3] = rf.rot_exp([[0.0, 0.0, np.pi]])[0]
 
     def ground(x, y):
         z = np.zeros_like(x) if step_x is None else step_h * (x >= step_x)
@@ -88,7 +96,7 @@ def passage(rng, visits, width=1.2, height=2.0, step_x=None, step_h=0.3, bumps=0
         keep[m] &= np.where(top, visit[node[m]] == v_top, visit[node[m]] == v_under)
     W += rng.normal(0.0, noise, W.shape)
     node, W = node[keep], W[keep]
-    xyz = W - pose[node, :3, 3]
+    xyz = np.einsum("nji,nj->ni", pose[node, :3, :3], W - pose[node, :3, 3])   # in the sensor's frame
     pose[:, :3, 3] += OFF_GRID  # the points go with the poses: the whole scene lies off the voxel grid
     tp = tn[node] + rng.uniform(0.0, 1.0 / rate, len(node))
     track = rf.Track(t=tn, pose=pose, unix=tn * 1e9, first=np.array([0, N]))
@@ -209,10 +217,24 @@ def planted(track, error):
     return rf.Track(t=track.t, pose=pose, unix=track.unix, first=track.first)
 
 
-def inertial_of(track, still=(), bias=(0.0, 0.0, 0.0)):
-    """The IMU of the made-up walks: no rotation (the gyro reads its bias), the specific force straight up."""
-    n = len(track.t)
-    return rf.Inertial(gyro=np.tile(np.asarray(bias, float), (n, 1)), acc=np.tile([0.0, 0.0, 1.0], (n, 1)), still=list(still))
+def inertial_of(track, still=(), bias=(0.0, 0.0, 0.0), rests=()):
+    """The IMU of the made-up walks: the gyro the turn between nodes plus its bias, the accelerometer the specific force
+    of the true motion in the sensor's frame, in g (a change of speed between two walks of a chain is shared by the two
+    intervals around it). Nothing is read across a gap between walks."""
+    t, p, R = track.t, track.pose[:, :3, 3], track.pose[:, :3, :3]
+    n = len(t)
+    dt = np.diff(t)
+    v = np.diff(p, axis=0) / dt[:, None]
+    jump = np.zeros((n, 3))
+    inner = np.flatnonzero((dt[:-1] <= 0.05) & (dt[1:] <= 0.05)) + 1
+    jump[inner] = v[inner] - v[inner - 1]
+    acc = np.zeros((n, 3))
+    acc[:-1] = 0.5 * (jump[:-1] + jump[1:]) / dt[:, None]
+    gyro = np.tile(np.asarray(bias, float), (n, 1))
+    near = np.flatnonzero(dt <= 0.05)   # sample k: the interval that ends at node k
+    gyro[near + 1] += rf.rot_log(np.transpose(R[near], (0, 2, 1)) @ R[near + 1]) / dt[near, None]
+    force = np.einsum("nji,nj->ni", R, acc + [0.0, 0.0, rf.GRAVITY]) / rf.GRAVITY
+    return rf.Inertial(gyro=gyro, acc=force, still=list(still), rests=list(rests))
 
 
 def ranges_of(visits):
@@ -234,7 +256,9 @@ class Fit(unittest.TestCase):
         return passage(np.random.default_rng(seed), visits, pilasters=True, step_x=3.6, bumps=0.02, per_node=300, **kw)
 
     def test_errors_planted_on_both_visits_are_recovered(self):
-        truth, node, xyz, t = self.scene(11)
+        # the walker turns round between the visits: with the way back walked backwards a constant tilt and a constant
+        # accelerometer offset look the same, and only the offset's prior tells them apart (0.1 m/s2: 0.58 deg)
+        truth, node, xyz, t = self.scene(11, turn=True)
 
         def error(tt):
             second = tt >= 20.0
@@ -256,34 +280,25 @@ class Fit(unittest.TestCase):
             rf.fit(moved(truth, [0, 0, 2.5], 20.0, 25.0), node, xyz, t, ranges_of(OUT_AND_BACK), RULE, log=QUIET)
         self.assertIn("too far off", str(c.exception))
 
-    def test_a_tilt_of_the_whole_trajectory_is_removed_by_a_still_moment(self):
-        visits = [(0.0, 2.0, 0.0, 0.0), (2.0, 7.0, 0.0, 5.0), (20.0, 25.0, 5.0, 0.0)]
-        truth, node, xyz, t = self.scene(13, visits)
+    def test_a_tilt_of_the_whole_trajectory_is_removed_by_the_accelerometer(self):
+        # no still moment: the walk starts at once (design D15: the accelerometer holds the tilt at every time)
+        visits = [(0.0, 7.0, 0.0, 7.0), (20.0, 25.0, 5.0, 0.0)]
+        truth, node, xyz, t = self.scene(13, visits, turn=True)   # turned round (see the test above)
         tilt = rf.rot_exp([[0.0, np.radians(2.0), 0.0]])[0]
         pose = truth.pose.copy()
         pose[:, :3, :3] = tilt @ pose[:, :3, :3]
         pose[:, :3, 3] = pose[:, :3, 3] @ tilt.T
         start = rf.Track(t=truth.t, pose=pose, unix=truth.unix, first=truth.first)
-        res = rf.fit(start, node, xyz, t, [(0.0, 7.0), (20.0, 25.0)], RULE, inertial_of(truth, still=[(0.0, 2.0)]), log=QUIET)
+        res = rf.fit(start, node, xyz, t, [(0.0, 7.0), (20.0, 25.0)], RULE, inertial_of(truth), log=QUIET)
         pos, rot = errors(res, truth)
         self.assertLess(rot, 0.3)
         self.assertLess(pos, 0.03)
-
-    def test_gravity_is_not_taken_while_the_sensor_turns(self):
-        visits = [(0.0, 2.0, 0.0, 0.0), (2.0, 7.0, 0.0, 5.0), (20.0, 25.0, 5.0, 0.0)]
-        truth, node, xyz, t = self.scene(13, visits)
-        inertial = inertial_of(truth, still=[(0.0, 2.0)])
-        k = truth.t < 2.0
-        inertial.gyro[k, 2] = np.radians(30.0)        # the walker stands, the sensor turns at 30 deg/s
-        self.assertEqual(rf.still_stretches(truth, inertial, np.zeros(3), rf.Knots([(0.0, 7.0)], RULE.knot_s), RULE), [])
-        inertial.gyro[k, 2] = 0.0
-        self.assertEqual(len(rf.still_stretches(truth, inertial, np.zeros(3), rf.Knots([(0.0, 7.0)], RULE.knot_s), RULE)), 1)
 
     def test_a_gyro_bias_is_recovered(self):
         truth, node, xyz, t = self.scene(14)
         res = rf.fit(moved(truth, [0, 0, 0.1], 20.0, 25.0), node, xyz, t, ranges_of(OUT_AND_BACK), RULE,
                      inertial_of(truth, bias=(0.0, 0.005, 0.0)), log=QUIET)
-        self.assertAlmostEqual(np.degrees(res["bias"][1]), np.degrees(0.005), delta=0.05)
+        np.testing.assert_allclose(np.degrees(res["bias"][:, 1]), np.degrees(0.005), atol=0.05)
         self.assertLess(errors(res, truth)[1], 0.3)
 
     def test_a_step_edge_between_stations_moves_the_visit_back_along(self):
@@ -468,7 +483,11 @@ def hand_walk(position, yaw, pitch=None, roll=None, duration=44.0, rate=500.0, o
     force = np.einsum("nji,nj->ni", attitude(mid), acc + [0.0, 0.0, rf.GRAVITY]) + np.asarray(offset, float)
     force += np.random.default_rng(seed).normal(0.0, noise, force.shape)
     track = rf.Track(t=t, pose=pose, unix=t * 1e9, first=np.array([0, len(t)]))
-    return track, dict(unix_ns=t * 1e9, gyro=np.zeros((len(t), 3)), acc=force / rf.GRAVITY)
+    R = pose[:, :3, :3]
+    gyro = np.zeros((len(t), 3))   # sample k: the interval that ends at node k
+    gyro[1:] = rf.rot_log(np.transpose(R[:-1], (0, 2, 1)) @ R[1:]) * rate
+    gyro[0] = gyro[1]
+    return track, dict(unix_ns=t * 1e9, gyro=gyro, acc=force / rf.GRAVITY)
 
 
 def walking(t):
@@ -598,6 +617,153 @@ class Motion(unittest.TestCase):
         _, _, best = rf.time_shift_guard(track, late, [(0.0, 20.0)], replace(RULE, motion_guard_s=0.1))
         self.assertIsNotNone(best)
         self.assertAlmostEqual(best, 8.0, delta=2.0)
+
+
+def tilt_error(pose, truth):
+    """The angle between where two attitudes see up [deg], per node."""
+    a, b = pose[:, 2, :3], truth.pose[:, 2, :3]
+    return np.degrees(np.arccos(np.clip(np.sum(a * b, axis=1), -1.0, 1.0)))
+
+
+def solve_inertial(start, inertial, ranges, rule=RULE, hold_m=0.01, iterations=5):
+    """The gyro and accelerometer terms alone (the fit's rows), with the positions held where the start has them: a
+    stand-in for the pairs, which hold the places but not a bend that every visit shares.
+    -> (pose, bias knots, bias [rad/s] (B, 3), offset [m/s2])"""
+    knots = rf.Knots(ranges, rule.knot_s)
+    K = knots.K
+    rest_t = [r[0] for r in inertial.rests]
+    bk = rf.BiasKnots(min([knots.time[0]] + rest_t), max([knots.time[-1]] + rest_t), rule.bias_knot_s)
+    col_b, col_o = 6 * K, 6 * K + 3 * bk.B
+    with_force = rule.force_window_s > 0
+    theta, u, offset = np.zeros((K, 3)), np.zeros((K, 3)), np.zeros(3)
+    bias0 = np.zeros(3) if inertial.bias is None else np.asarray(inertial.bias, float)
+    bias = np.tile(bias0, (bk.B, 1))
+    if inertial.rests:
+        bias[:] = inertial.rests[0][1]
+    rw = rf.bias_walk(inertial, rule)
+    for _ in range(iterations):
+        pose = rf.corrected(start, knots, theta, u, ranges)
+        rows = rf.Rows(col_o + 3)
+        rf.gyro_rows(rows, start, knots, theta, bk, bias, inertial, rule, col_b)
+        rf.bias_rows(rows, bk, bias, bias0, inertial, rw, rule, col_b)
+        if with_force:
+            rf.force_rows(rows, start, pose, knots, ranges, offset, inertial, rule, col_o)
+        for c in range(3):
+            rows.add([col_o + c], [1.0], offset[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
+            rows.add((6 * np.arange(K) + 3 + c)[:, None], np.ones((K, 1)), u[:, c], 1.0 / hold_m ** 2)
+        for c in ((2,) if with_force else (0, 1, 2)):
+            rows.add([c], [1.0], theta[0, c], 1.0 / np.radians(rule.gauge_sigma_deg) ** 2)
+        N, g = rows.normal()
+        delta = np.linalg.solve(N + 1e-9 * np.eye(len(g)), g)
+        d = delta[:6 * K].reshape(K, 6)
+        theta = rf.rot_log(rf.rot_exp(d[:, :3]) @ rf.rot_exp(theta))
+        u = u + d[:, 3:]
+        bias = bias + delta[col_b:col_o].reshape(bk.B, 3)
+        offset = offset + delta[col_o:]
+    return rf.corrected(start, knots, theta, u, ranges), bk, bias, offset
+
+
+def inertial_from(imu, rests=()):
+    return rf.Inertial(gyro=imu["gyro"].copy(), acc=imu["acc"].copy(), still=[], rests=list(rests))
+
+
+class ForceTerm(unittest.TestCase):
+    """The accelerometer between knots and the drifting gyro bias (design D15), on made-up handheld motion."""
+    RANGE = [(0.0, 44.0)]
+
+    def biased_start(self, b_true, b_start, rests=()):
+        """The out-and-back walk with its gyro reading b_true (rad/s, (n, 3)) more than the turn; the start's attitudes are
+        that gyro integrated with b_start removed (the odometry's constant bias), its positions the true ones."""
+        truth, imu = out_and_back()
+        gyro = imu["gyro"] + b_true
+        step = rf.rot_exp((gyro[1:] - b_start) * np.diff(truth.t)[:, None])
+        pose = truth.pose.copy()
+        for k in range(1, len(truth.t)):
+            pose[k, :3, :3] = pose[k - 1, :3, :3] @ step[k - 1]
+        start = rf.Track(t=truth.t, pose=pose, unix=truth.unix, first=truth.first)
+        return truth, start, rf.Inertial(gyro=gyro, acc=imu["acc"].copy(), still=[], bias=np.asarray(b_start, float), rests=list(rests))
+
+    def inner(self, t):
+        """The nodes whose attitudes a whole window of the term covers."""
+        return (t >= RULE.force_window_s) & (t <= t[-1] - RULE.force_window_s)
+
+    def test_a_bend_that_every_visit_shares_and_a_gyro_bias_explains_is_taken_out(self):
+        # the slow pitch bend of the review: the start's bias is off by 0.05 deg/s on x and y, no rest is read (the
+        # bias within 0.5 deg/s of the start's), the positions are true; the gyro alone trades the bend against its bias
+        truth, start, inertial = self.biased_start(np.radians([0.08, -0.75, 0.02]), np.radians([0.03, -0.70, 0.02]))
+        self.assertGreater(tilt_error(start.pose, truth).max(), 0.5)
+        without, _, _, _ = solve_inertial(start, inertial, self.RANGE, replace(RULE, force_window_s=0.0))
+        self.assertGreater(tilt_error(without, truth).max(), 0.5)
+        pose, _, b, _ = solve_inertial(start, inertial, self.RANGE)
+        e = tilt_error(pose, truth)
+        self.assertLess(e[self.inner(truth.t)].max(), 0.05)
+        self.assertLess(e.max(), 0.15)
+        np.testing.assert_allclose(np.degrees(b[:, :2]), [[0.08, -0.75]] * len(b), atol=0.02)
+
+    def test_a_swing_about_an_offset_pivot_moves_nothing(self):
+        # the walker stands, the sensor swings at 30 deg/s on an arm of 0.3 m (no rule for a turning sensor is needed)
+        angle = lambda t: np.radians(30.0) * 12.0 * (smooth((t - 4.0) / 12.0))
+        truth, imu = hand_walk(lambda t: np.column_stack([0.3 * np.cos(angle(t)), 0.3 * np.sin(angle(t)), np.full(len(t), 1.2)]),
+                               yaw=angle, duration=20.0)
+        pose, _, _, _ = solve_inertial(truth, inertial_from(imu), [(0.0, 20.0)])
+        self.assertLess(tilt_error(pose, truth).max(), 0.05)
+        self.assertLess(np.abs(pose[:, :3, 3] - truth.pose[:, :3, 3]).max(), 0.005)
+
+    def test_a_sustained_acceleration_moves_nothing(self):
+        def position(t):
+            a = np.clip(t - 5.0, 0.0, 5.0)
+            return np.column_stack([0.1 * a ** 2 + 1.0 * np.clip(t - 10.0, 0.0, None), np.zeros(len(t)), np.full(len(t), 1.2)])
+
+        truth, imu = hand_walk(position, yaw=lambda t: np.zeros_like(t), duration=20.0)
+        pose, _, _, _ = solve_inertial(truth, inertial_from(imu), [(0.0, 20.0)])
+        self.assertLess(tilt_error(pose, truth).max(), 0.05)
+
+    def test_a_true_incline_is_kept(self):
+        truth, imu = out_and_back(incline_deg=2.0)
+        pose, _, _, _ = solve_inertial(truth, inertial_from(imu), self.RANGE)
+        self.assertLess(tilt_error(pose, truth).max(), 0.05)
+        self.assertLess(np.abs(pose[:, 2, 3] - truth.pose[:, 2, 3]).max(), 0.005)
+
+    def test_a_drifting_gyro_bias_on_an_out_and_back_walk_with_one_rest(self):
+        # the bias drifts by 0.05 deg/s on x and y over the 44 s (1.5 sigma of the random walk the settings allow); it is
+        # read where the sensor rests before the walk, and the start integrates the gyro with that reading
+        t = out_and_back()[0].t
+        b0, drift = np.radians([0.08, -0.75, 0.02]), np.radians([0.05, 0.05, 0.0])
+        bias = b0 + np.outer(t / t[-1], drift)
+        truth, start, inertial = self.biased_start(bias, b0, rests=[(1.5, bias[np.searchsorted(t, 1.5)], 3.0)])
+        self.assertGreater(tilt_error(start.pose, truth).max(), 0.5)
+        without, _, _, _ = solve_inertial(start, inertial, self.RANGE, replace(RULE, force_window_s=0.0))
+        self.assertGreater(tilt_error(without, truth).max(), 0.5)          # the gyro and one rest cannot tell the drift
+        fitted, bk, b, _ = solve_inertial(start, inertial, self.RANGE)
+        e = tilt_error(fitted, truth)
+        self.assertLess(e[self.inner(t)].max(), 0.05)
+        self.assertLess(e.max(), 0.15)   # the last 2 s: no whole window, the drift carried by the bias's walk
+        true_b = b0 + np.outer(bk.time / t[-1], drift)
+        np.testing.assert_allclose(np.degrees(b[:, :2]), np.degrees(true_b[:, :2]), atol=0.02)
+
+    def test_halving_the_knot_interval_keeps_what_the_term_holds(self):
+        # the information of the accelerometer rows alone in a tilt of the whole walk and in a slow bend, the offset
+        # unknown: the same at knots of 0.2 and 0.1 s
+        truth, imu = out_and_back()
+        inertial = inertial_from(imu)
+        sig = {}
+        for ks in (0.2, 0.1):
+            rule = replace(RULE, knot_s=ks)
+            knots = rf.Knots(self.RANGE, ks)
+            K = knots.K
+            rows = rf.Rows(6 * K + 3)
+            rf.force_rows(rows, truth, truth.pose, knots, self.RANGE, np.zeros(3), inertial, rule, 6 * K)
+            N, _ = rows.normal()
+            Noo = N[6 * K:, 6 * K:]
+            for name, shape in (("tilt", np.ones(K)), ("bend", np.sin(np.pi * knots.time / 44.0))):
+                v = np.zeros(6 * K + 3)
+                v[6 * np.arange(K) + 1] = shape
+                No = N[6 * K:, :] @ v
+                info = v @ N @ v - No @ np.linalg.solve(Noo, No)
+                sig[ks, name] = np.degrees(1.0 / np.sqrt(info))
+        for name in ("tilt", "bend"):
+            self.assertAlmostEqual(sig[0.1, name] / sig[0.2, name], 1.0, delta=0.05)
+            self.assertLess(sig[0.2, name], 0.05)
 
 
 if __name__ == "__main__":

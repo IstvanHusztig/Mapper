@@ -139,11 +139,19 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
   within 0.1 deg in the median. The gyro at rest: y -0.749 before and -0.743 after the walk, the fits' constant
   -0.763 / -0.686 / -0.720. The time-shift guard is NOT MEASURED on this recording. Waiting for the user:
   `force_window_s` (proposed 2 s), R18's limit (proposed 0.3 deg), the bias prior from the rest readings.
-- [ ] 2.15 D15's term (Opus high; half a day): the accelerometer rows between knots with the offset unknown; the gyro
+- [x] 2.15 D15's term (Opus high; half a day): the accelerometer rows between knots with the offset unknown; the gyro
       bias on its own knots with a random walk; `still_stretches` and its rule fields removed. Tests: the 2 degree
       tilt scenario without a still moment; a turn about an offset pivot; a sustained acceleration; a true incline
       kept; a biased gyro on an out-and-back walk with one rest; the knot interval halved (the same tilt sigma); the
       27 existing tests.
+  2.15's result (2026-11-27, `revisit_fit\results.md`): the user's decision on 2.14: the term built, `force_window_s`
+  2 s, R18's limit 0.3 deg, the bias from the rests. `force_rows`, `gyro_rows` (bias knots every 10 s, random walk at
+  least 0.005 deg/s/sqrt(s)), `gyro_rests` (the bias within 0.01 deg/s where read), the guard off beyond 10 ms. Offset
+  prior centred on 0 (not on the check's offset of the start, which takes up the start's tilt where the heading does not
+  change). An old fault fixed: a gyro row across the gap between two ranges (not in the whole-corridor fits). Six new
+  tests (tilt under 0.05 deg inside the walk where the gyro and one rest leave 0.5 to 0.8); the two fit scenes that
+  never turned could not tell a constant tilt from the offset (0.51, 0.313 deg against 0.3): by the user's choice they
+  turn round at the far end, limits unchanged. All 42 tests pass.
 - [ ] 2.16 D16 (Opus high; about 2 hours): the sigma of relative height and tilt between far places, per source
       removed; levels repeated until settled or reported; the jump list; the pairs gated again with the fitted
       residual. Tests: a made-up bend the pairs cannot see is reported with a large sigma when the accelerometer is

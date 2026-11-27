@@ -16,8 +16,11 @@ times are measured against everything else. Also: how far the trajectory's rotat
 
 fit: every visit moves. A correction of the trajectory (a small rotation about the sensor and a translation on knots
 every knot_s, linear between) is fitted to pairs of patches seen at different times (both sides move; a patch's weight
-over all its pairs is capped), to the gyro between knots (one bias per fit), to gravity where the sensor stands still,
-and, with --stations (the --out folder of passage_stations.py), to the stations as measurements along the passage with
+over all its pairs is capped), to the gyro between knots (its bias drifting on knots every bias_knot_s, tied to the
+readings where the sensor rests), to the accelerometer between knots at all times (design D15: over windows of
+force_window_s on either side of every knot, the change of the mean velocity from the positions against the specific
+force rotated by the attitudes, with an accelerometer offset unknown; it holds the tilt, standing or walking), and,
+with --stations (the --out folder of passage_stations.py), to the stations as measurements along the passage with
 their sigma; a direction no patch faces keeps its prior and is flagged. --hold: those views give no pairs and are
 measured against the rest afterwards. Writes a trajectory folder, revisit_fit.csv (knots), revisit_pairs.csv (levels).
 
@@ -34,7 +37,7 @@ NOT MEASURED. Nothing names a floor, a wall or a passage direction: classes come
 import argparse
 import csv
 import sys
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import numpy as np
@@ -73,9 +76,20 @@ class Rule:
     gyro_arw_deg_sqrt_s: float = 0.0224   # the settings' largest axis
     gyro_scale: float = 0.005         # scale error of the gyro, of the angle turned between two knots
     gyro_floor_deg: float = 0.02      # per knot interval
-    bias_sigma_deg_s: float = 0.5     # prior of the gyro bias about its start value
-    still_tilt_deg: float = 0.3       # roll and pitch from the accelerometer at a still knot (0: off, the start's tilt is kept)
-    still_min_s: float = 1.0
+    bias_sigma_deg_s: float = 0.5     # prior of the gyro bias about its start value where no rest is read
+    bias_knot_s: float = 10.0         # the gyro bias on knots this far apart at most, linear between (design D15)
+    bias_rw_deg_s_sqrt_s: float = 0.005   # its random walk at least this (the Livox settings' gyro_bias_rw); more if the rests say so
+    bias_rest_sigma_deg_s: float = 0.01   # the bias where the sensor rests: the mean gyro there, within this
+    rest_gyro_scatter_deg_s: float = 0.8  # a rest: blocks of 1 s whose gyro scatters less than this (the Mid-360S at rest:
+    rest_force_share: float = 0.0112      # 0.4 0.7 0.08 deg/s) and whose force size less than this share (at rest: 0.010)
+    rest_min_s: float = 3.0               # ... at least this long in a row
+    force_window_s: float = 2.0       # the accelerometer term: windows of this half length around every knot (0: off);
+    #                                   chosen from the check, task 2.14
+    force_sigma_mps2: float = 0.02    # its sigma per window: the check's scatter of one +-2 s window on recording 6 (0.12 deg)
+    accel_density_mps2_sqrt_hz: float = 0.0013  # the settings' noise density: the sigma is never below what it integrates to
+    force_offset_sigma_mps2: float = 0.1   # the accelerometer offset's prior about zero (the settings' initial sigma)
+    force_guard_ms: float = 10.0      # the term is off when the time-shift guard finds its least beyond this
+    still_min_s: float = 1.0          # the gauge: a standing moment at least this long
     step_sigma_m: float = 0.05        # random walk of the translation correction per knot interval (not along a passage)
     step_sigma_deg: float = 0.05      # the same for the rotation, only without a gyro
     walk_acc_mps2: float = 1.0        # along a passage: second difference of the correction (as the stations' placement)
@@ -118,9 +132,6 @@ class Rule:
                                       # information (less what the normals' noise alone would give) is at least this share of the best's
     stay_sigma_m: float = 0.3         # the start is believed within this (per knot) in the motions the pairs do not hold ...
     stay_sigma_deg: float = 2.0       # ... and within this for its rotation
-    still_rate_deg_s: float = 15.0    # gravity only where the sensor itself turns slower than this (swinging round at this
-                                      # rate on a 0.3 m arm adds about 0.1 deg to the measured tilt; at 30 deg/s 0.5 deg) ...
-    still_acc_share: float = 0.05     # ... and its specific force stays within this share of its median size
     free_space_round: bool = True     # the free-space round after the first fit (design D11)
 
 
@@ -1010,9 +1021,37 @@ class FitStopped(Exception):
 @dataclass
 class Inertial:
     gyro: np.ndarray            # (N, 3) rad/s per node: the sample of the interval that ends at the node
-    acc: np.ndarray             # (N, 3) per node, any unit (only its direction at still moments is used)
-    still: list                 # [(t0, t1)] where the sensor stands still
-    bias: np.ndarray = None     # start value of the gyro bias [rad/s]
+    acc: np.ndarray             # (N, 3) per node: the sample of the interval that starts at the node, any unit (its
+    #                             size at rest is taken as g)
+    still: list                 # [(t0, t1)] where the walker stands (the gauge's candidates)
+    bias: np.ndarray = None     # start value of the gyro bias [rad/s] where no rest is read
+    rests: list = field(default_factory=list)  # [(t [s], the mean gyro there [rad/s] (3,), length [s])] where the sensor rests
+    force: bool = True          # the accelerometer term (False: the time stamps failed the guard)
+
+
+class BiasKnots:
+    """The gyro bias on knots evenly spaced at most `step` apart over [t0, t1], linear between, constant beyond."""
+
+    def __init__(self, t0, t1, step):
+        n = max(int(np.ceil((t1 - t0) / step - 1e-9)), 1)
+        self.time = t0 + np.arange(n + 1) * (max(t1 - t0, 1e-6) / n)
+        self.B = len(self.time)
+
+    def weights(self, t):
+        x = np.clip((np.asarray(t, float) - self.time[0]) / (self.time[-1] - self.time[0]) * (self.B - 1), 0.0, self.B - 1)
+        m0 = np.minimum(np.floor(x).astype(np.int64), self.B - 2)
+        return m0, m0 + 1, x - m0
+
+    def at(self, values, t):
+        m0, m1, g = self.weights(t)
+        return (1.0 - g)[:, None] * values[m0] + g[:, None] * values[m1]
+
+
+class _Bk(BiasKnots):
+    """Bias knots at given times (a fit's result)."""
+
+    def __init__(self, time):
+        self.time, self.B = np.asarray(time, float), len(time)
 
 
 @dataclass
@@ -1192,11 +1231,20 @@ def pair_rows(rows, P, pr, knots, weight, normal, held):
     rows.add(np.hstack(cols), np.hstack(vals), pr["d"], weight)
 
 
+def skew(v):
+    """(n, 3) -> (n, 3, 3): skew(v) @ x = v x x."""
+    v = np.atleast_2d(v)
+    z = np.zeros(len(v))
+    return np.stack([np.stack([z, -v[:, 2], v[:, 1]], 1), np.stack([v[:, 2], z, -v[:, 0]], 1), np.stack([-v[:, 1], v[:, 0], z], 1)], 1)
+
+
 def gyro_products(track, knots, inertial, bias):
-    """Per knot interval q -> q + 1 of a chain: the gyro's rotation over it (bias removed), its length and its angle."""
+    """Per knot interval q -> q + 1 of a chain: the gyro's rotation over it (bias removed: (3,) or one per node), its
+    length and its angle."""
     nq = np.clip(np.searchsorted(track.t, knots.time), 0, len(track.t) - 1)
     dt = np.diff(track.t)
-    step = rot_exp((inertial.gyro[1:] - bias) * dt[:, None])  # node k - 1 -> k
+    b = np.broadcast_to(np.asarray(bias, float), inertial.gyro.shape)
+    step = rot_exp((inertial.gyro[1:] - b[1:]) * dt[:, None])  # node k - 1 -> k
     G = np.tile(np.eye(3), (knots.K, 1, 1))
     for q in np.flatnonzero(knots.next):
         g = np.eye(3)
@@ -1204,65 +1252,141 @@ def gyro_products(track, knots, inertial, bias):
             g = g @ step[s_]
         G[q] = g
     T = np.where(knots.next, track.t[np.r_[nq[1:], nq[-1]]] - track.t[nq], 0.0)
+    # the knot after the end of a range finds its node in the next range: that interval spans the gap and is no
+    # measurement (it once tied the bias to the gyro integrated over the 15 s between two visits)
+    T = np.where(T > 2.0 * knots.ks, 0.0, T)
     return nq, G, T, np.linalg.norm(rot_log(G), axis=1)
 
 
-def inertial_rows(rows, track, knots, theta, bias, inertial, rule):
-    """The gyro between knots and gravity at still knots. -> the largest gyro residual [deg], the still knots."""
-    K = knots.K
-    nq, G, T, angle = gyro_products(track, knots, inertial, bias)
+def gyro_rows(rows, track, knots, theta, bk, bias, inertial, rule, col_b):
+    """The gyro between knots, its bias drifting on the bias knots (linear between). -> the largest residual [deg]"""
+    nq, G, T, angle = gyro_products(track, knots, inertial, bk.at(bias, track.t))
     Rk = rot_exp(theta) @ track.pose[nq, :3, :3]
     q = np.flatnonzero(knots.next & (T > 0))
     e = rot_log(np.transpose(G[q], (0, 2, 1)) @ (np.transpose(Rk[q], (0, 2, 1)) @ Rk[q + 1]))
     sig = np.sqrt(np.radians(rule.gyro_arw_deg_sqrt_s) ** 2 * T[q] + (rule.gyro_scale * angle[q]) ** 2 + np.radians(rule.gyro_floor_deg) ** 2)
     Rt = np.transpose(Rk[q + 1], (0, 2, 1))
+    m0, m1, g = bk.weights(0.5 * (knots.time[q] + knots.time[q + 1]))
     for c in range(3):
-        cols = np.column_stack([6 * (q + 1)[:, None] + np.arange(3), 6 * q[:, None] + np.arange(3), np.tile(6 * K + np.arange(3), (len(q), 1))])
-        unit = np.zeros((len(q), 3))
-        unit[:, c] = T[q]
-        rows.add(cols, np.column_stack([Rt[:, c, :], -Rt[:, c, :], unit]), e[:, c], 1.0 / sig ** 2)
-    # gravity: where the walker stands AND the sensor itself is still (the gait says standing while the sensor can turn
-    # at 30 deg/s in the hand), one measurement per still stretch, its sigma from the spread of the specific force
-    still = np.zeros(K, bool)
-    tilt = []
-    if rule.still_tilt_deg > 0:  # 0 switches the gravity term off: the start's tilt is kept at the gauge
-        for run in still_stretches(track, inertial, bias, knots, rule):
-            run = run[(track.t[run] >= knots.time[0]) & (track.t[run] <= knots.time[-1])]   # trimmed to the fitted times
-            if len(run) < 2 or track.t[run[-1]] - track.t[run[0]] < rule.still_min_s:
-                continue
-            qs = int(np.argmin(np.abs(knots.time - 0.5 * (track.t[run[0]] + track.t[run[-1]]))))
-            f = np.einsum("nij,nj->ni", rot_exp(theta[qs:qs + 1])[0] @ track.pose[run, :3, :3], inertial.acc[run])
-            g = f.mean(axis=0)
-            g = g / np.linalg.norm(g)
-            spread = np.degrees(np.arccos(np.clip((f / np.linalg.norm(f, axis=1)[:, None]) @ g, -1.0, 1.0)))
-            sig = max(rule.still_tilt_deg, float(np.std(spread)) / np.sqrt(max(len(run) / 50.0, 1.0)))
-            w = 1.0 / np.radians(sig) ** 2
-            rows.add(6 * qs + np.arange(3), [0.0, g[2], -g[1]], g[0], w)
-            rows.add(6 * qs + np.arange(3), [-g[2], 0.0, g[0]], g[1], w)
-            still[qs] = True
-            tilt.append(np.degrees(np.hypot(g[0], g[1])))
-    return (float(np.degrees(np.abs(e).max())) if len(e) else 0.0), still, tilt
+        cols = np.column_stack([6 * (q + 1)[:, None] + np.arange(3), 6 * q[:, None] + np.arange(3), col_b + 3 * m0 + c, col_b + 3 * m1 + c])
+        rows.add(cols, np.column_stack([Rt[:, c, :], -Rt[:, c, :], (1.0 - g) * T[q], g * T[q]]), e[:, c], 1.0 / sig ** 2)
+    return float(np.degrees(np.abs(e).max())) if len(e) else 0.0
 
 
-def still_stretches(track, inertial, bias, knots, rule):
-    """Node index runs of at least still_min_s inside the gait's standing intervals where the sensor turns slower than
-    still_rate_deg_s and its specific force stays within still_acc_share of its median size."""
+def gyro_rests(imu, track, rule=Rule()):
+    """Where the sensor rests: blocks of 1 s whose gyro scatters less than rest_gyro_scatter_deg_s on every axis and whose
+    force size less than rest_force_share of its size at rest, at least rest_min_s in a row; the mean gyro there.
+    -> [(t [s, the nodes' clock], mean gyro [rad/s] (3,), length [s])]"""
+    tt = track.t[0] + (np.asarray(imu["unix_ns"], float) - float(track.unix[0])) * 1e-9
+    size = np.linalg.norm(imu["acc"], axis=1)
+    ref = rest_size(imu["acc"])
+    edges = np.searchsorted(tt, np.arange(tt[0], tt[-1], 1.0))
+    quiet = [b - a >= 10 and np.degrees(imu["gyro"][a:b].std(axis=0)).max() < rule.rest_gyro_scatter_deg_s
+             and size[a:b].std() < rule.rest_force_share * ref for a, b in zip(edges[:-1], edges[1:])]
+    on = np.flatnonzero(np.diff(np.r_[0, np.array(quiet, int), 0]))
     out = []
-    for a, b in inertial.still:
-        m = np.flatnonzero((track.t >= a) & (track.t <= b))
-        if len(m) < 2:
-            continue
-        rate = np.degrees(np.linalg.norm(inertial.gyro[m] - bias, axis=1))
-        size = np.linalg.norm(inertial.acc[m], axis=1)
-        ok = (rate < rule.still_rate_deg_s) & (np.abs(size / np.median(size) - 1.0) < rule.still_acc_share)
-        edges = np.flatnonzero(np.diff(np.r_[0, ok.astype(int), 0]))
-        for i0, i1 in zip(edges[::2], edges[1::2]):
-            if track.t[m[i1 - 1]] - track.t[m[i0]] >= rule.still_min_s:
-                out.append(m[i0:i1])
+    for s_, e_ in zip(on[::2], on[1::2]):   # blocks s_ .. e_ - 1
+        if e_ - s_ >= rule.rest_min_s:
+            a, b = edges[s_], edges[e_]
+            out.append((float(0.5 * (tt[a] + tt[b - 1])), imu["gyro"][a:b].mean(axis=0), float(tt[b - 1] - tt[a])))
     return out
 
 
-def prior_rows(rows, knots, theta, u, bias, bias0, along, gauge, with_gyro, has_still, rule):
+def bias_walk(inertial, rule):
+    """The random walk of the gyro bias per axis [rad/s/sqrt(s)]: the change between the first and the last rest over the
+    root of the time between them, never below bias_rw_deg_s_sqrt_s."""
+    rw = np.full(3, np.radians(rule.bias_rw_deg_s_sqrt_s))
+    r = inertial.rests
+    if len(r) >= 2 and r[-1][0] - r[0][0] > 0:
+        rw = np.maximum(rw, np.abs(np.asarray(r[-1][1]) - np.asarray(r[0][1])) / np.sqrt(r[-1][0] - r[0][0]))
+    return rw
+
+
+def bias_rows(rows, bk, bias, bias0, inertial, rw, rule, col_b):
+    """The bias knots: each tied to the next by the random walk; the bias where the sensor rests to the mean gyro there
+    (with no rest read: the first knot to the start value)."""
+    m = np.arange(bk.B - 1)
+    span = np.diff(bk.time)
+    for c in range(3):
+        rows.add(np.column_stack([col_b + 3 * (m + 1) + c, col_b + 3 * m + c]), np.tile([1.0, -1.0], (len(m), 1)),
+                 bias[m + 1, c] - bias[m, c], 1.0 / (rw[c] ** 2 * span))
+    if inertial.rests:
+        tr = np.array([r[0] for r in inertial.rests])
+        br = np.array([r[1] for r in inertial.rests])
+        m0, m1, g = bk.weights(tr)
+        now = bk.at(bias, tr)
+        for c in range(3):
+            rows.add(np.column_stack([col_b + 3 * m0 + c, col_b + 3 * m1 + c]), np.column_stack([1.0 - g, g]), now[:, c] - br[:, c],
+                     1.0 / np.radians(rule.bias_rest_sigma_deg_s) ** 2)
+    else:
+        for c in range(3):
+            rows.add([col_b + c], [1.0], bias[0, c] - bias0[c], 1.0 / np.radians(rule.bias_sigma_deg_s) ** 2)
+
+
+FORCE_GAP_S = 0.05  # a window with a longer gap between nodes, or whose ends lie further than this from its times, is left out
+
+
+def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o):
+    """The accelerometer between knots (design D15), for every knot whose neighbours force_window_s before and after it
+    lie in its chain: the mean velocity of the window's second half minus that of its first, over the time between the
+    halves' middles, from the positions minus from the specific force (sample k covers the interval that starts at node
+    k; rotated by the attitudes, gravity removed: the check's quantity). It is the force's mean under a triangle peaked
+    at the knot, so the derivative is exact: in the positions at the three times, in the attitude of every knot inside
+    the window (through the rotated force), and in the offset b [m/s2, body] (the measured force less b is the true one).
+    A window weighs knot_s / (force_window_s / 2) of one with its sigma (the check's windows lie half a window apart),
+    so the knot interval does not change what the term holds.
+    -> (the knots' times (n,), residuals (n, 3) [m/s2] before the step)"""
+    T = float(rule.force_window_s)
+    n = int(round(T / knots.ks))
+    t, R, p = track.t, pose[:, :3, :3], pose[:, :3, 3]
+    unit = GRAVITY / rest_size(inertial.acc)
+    dt = np.diff(t)
+    Rm = 0.5 * (R[:-1] + R[1:])
+    F = np.einsum("nij,nj->ni", Rm, inertial.acc[:-1]) * unit
+    mid = t[:-1] + 0.5 * dt
+    q0n, q1n, fn = knots.weights(mid)
+    inside = np.any([(t >= a) & (t < b) for a, b in ranges], axis=0)
+    outside_before = np.r_[0, np.cumsum(~inside)]
+    gaps_before = np.r_[0, np.cumsum(dt > FORCE_GAP_S)]
+    up = np.array([0.0, 0.0, GRAVITY])
+    scale = knots.ks / (0.5 * T)
+    centres, resid = [], []
+    for q in range(n, knots.K - n):
+        if knots.ids[q + n] - knots.ids[q - n] != 2 * n:
+            continue
+        tc = knots.time[q]
+        i, j, k = (int(x) for x in np.searchsorted(t, [tc - T, tc, tc + T]))
+        if k >= len(t) or not i < j < k:
+            continue
+        if max(abs(t[i] - (tc - T)), abs(t[j] - tc), abs(t[k] - (tc + T))) > FORCE_GAP_S:
+            continue
+        if outside_before[k + 1] - outside_before[i] or gaps_before[k] - gaps_before[i] or (q0n[i:k] < 0).any():
+            continue
+        s_ = mid[i:k]
+        hat = np.where(s_ < t[j], (s_ - t[i]) / (t[j] - t[i]), (t[k] - s_) / (t[k] - t[j]))
+        h = 0.5 * (t[k] - t[i])
+        c = dt[i:k] * hat / h
+        gam = np.array([1.0 / (t[j] - t[i]), -1.0 / (t[j] - t[i]) - 1.0 / (t[k] - t[j]), 1.0 / (t[k] - t[j])]) / h
+        A = np.einsum("n,nij->ij", c, Rm[i:k])
+        r = gam[0] * p[i] + gam[1] * p[j] + gam[2] * p[k] - (c @ F[i:k] - c.sum() * up) + A @ offset
+        base, top = int(q0n[i]), int(q1n[k - 1])
+        S = np.zeros((top - base + 1, 3))
+        np.add.at(S, q0n[i:k] - base, (c * (1.0 - fn[i:k]))[:, None] * F[i:k])
+        np.add.at(S, q1n[i:k] - base, (c * fn[i:k])[:, None] * F[i:k])
+        sk = skew(S)
+        qq = np.arange(base, top + 1)
+        uq0, uq1, uf = knots.weights(t[[i, j, k]])
+        ucols, uvals = np.r_[uq0, uq1], np.r_[gam * (1.0 - uf), gam * uf]
+        var = max(rule.force_sigma_mps2 ** 2, rule.accel_density_mps2_sqrt_hz ** 2 * float(np.sum(c ** 2 / dt[i:k])))
+        cols = [np.r_[6 * ucols + 3 + comp, (6 * qq[:, None] + np.arange(3)).ravel(), col_o + np.arange(3)] for comp in range(3)]
+        vals = [np.r_[uvals, sk[:, comp, :].ravel(), A[comp]] for comp in range(3)]
+        rows.add(np.array(cols), np.array(vals), r, scale / var)
+        centres.append(tc)
+        resid.append(r)
+    return np.array(centres), np.array(resid).reshape(-1, 3)
+
+
+def prior_rows(rows, knots, theta, u, along, gauge, with_gyro, with_force, offset, rule, col_o):
     K = knots.K
     q = np.flatnonzero(knots.next)
     up = np.array([0.0, 0.0, 1.0])
@@ -1289,14 +1413,14 @@ def prior_rows(rows, knots, theta, u, bias, bias0, along, gauge, with_gyro, has_
             unit = np.zeros(6)
             unit[c], unit[3 + c] = 1.0, -1.0
             rows.add(cols, np.tile(unit, (len(q), 1)), theta[q + 1, c] - theta[q, c], 1.0 / np.radians(rule.step_sigma_deg) ** 2)
-    else:
+    if with_force:  # the accelerometer offset about zero
         for c in range(3):
-            rows.add([6 * K + c], [1.0], bias[c] - bias0[c], 1.0 / np.radians(rule.bias_sigma_deg_s) ** 2)
+            rows.add([col_o + c], [1.0], offset[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
     # the gauge: place (not along a passage with stations) and heading at one knot
     wg = 1.0 / rule.gauge_sigma_m ** 2
     for e in (free if (along is not None and len(along.t)) else [np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), up]):
         rows.add(6 * gauge + 3 + np.arange(3), e, u[gauge] @ e, wg)
-    for c in ((2,) if has_still else (0, 1, 2)):  # heading; roll and pitch too where no still moment gives gravity
+    for c in ((2,) if with_force else (0, 1, 2)):  # heading; roll and pitch too where the accelerometer does not hold them
         rows.add([6 * gauge + c], [1.0], theta[gauge, c], 1.0 / np.radians(rule.gauge_sigma_deg) ** 2)
 
 
@@ -1330,10 +1454,33 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                               sigma=np.r_[along.sigma, np.full(len(ties), rule.tie_sigma_m)])
     knots = Knots(ranges, rule.knot_s)
     K = knots.K
-    n_unknown = 6 * K + 3
+    # the unknowns: per knot rotation and translation; the gyro bias per bias knot; the accelerometer offset
+    with_force = inertial is not None and inertial.force and rule.force_window_s > 0
+    bk = None
+    if inertial is not None:
+        rest_t = [r[0] for r in inertial.rests]
+        bk = BiasKnots(min([knots.time[0]] + rest_t), max([knots.time[-1]] + rest_t), rule.bias_knot_s)
+    B = 0 if bk is None else bk.B
+    col_b, col_o = 6 * K, 6 * K + 3 * B
+    n_unknown = col_o + (3 if with_force else 0)
     theta, u = np.zeros((K, 3)), np.zeros((K, 3))
     bias0 = np.zeros(3) if inertial is None or inertial.bias is None else np.asarray(inertial.bias, float)
-    bias = bias0.copy()
+    bias = np.tile(bias0, (B, 1))
+    rw = None
+    if inertial is not None:
+        if inertial.rests:  # start from the rests' readings, linear between
+            tr, br = np.array([r[0] for r in inertial.rests]), np.array([r[1] for r in inertial.rests])
+            bias = np.column_stack([np.interp(bk.time, tr, br[:, c]) for c in range(3)])
+        rw = bias_walk(inertial, rule)
+        log(f"gyro bias: {B} knots every {bk.time[1] - bk.time[0]:.1f} s, random walk " + " ".join(f"{v:.4f}" for v in np.degrees(rw))
+            + " deg/s/sqrt(s); rests: " + (", ".join(f"{r[0]:.1f} s ({r[2]:.0f} s) " + " ".join(f"{v:+.3f}" for v in np.degrees(r[1])) + " deg/s"
+                                                     for r in inertial.rests) or "none (the start value within "
+                                           f"{rule.bias_sigma_deg_s} deg/s)"))
+        log("accelerometer term: " + (f"windows of +-{rule.force_window_s:g} s, sigma {rule.force_sigma_mps2} m/s2, offset within "
+                                      f"{rule.force_offset_sigma_mps2} m/s2" if with_force else
+                                      "OFF (" + ("the time stamps failed the guard" if not inertial.force else "force_window_s 0")
+                                      + "): the tilt between rests is carried by the gyro alone; roll and pitch fixed at the gauge"))
+    offset = np.zeros(3)
     if gauge_t is None:
         cand = [0.5 * (a + b) for a, b in (inertial.still if inertial is not None else []) if b - a >= rule.still_min_s
                 and any(x <= 0.5 * (a + b) < y for x, y in ranges)]
@@ -1404,10 +1551,15 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             lidar = Rows(n_unknown)
             pair_rows(lidar, P, pr, knots, weight, normal, held)
             rest = Rows(n_unknown)
-            gyro_max, still, tilt = (0.0, np.zeros(K, bool), [])
+            gyro_max, force_deg = 0.0, np.nan
             if inertial is not None:
-                gyro_max, still, tilt = inertial_rows(rest, track, knots, theta, bias, inertial, rule)
-            prior_rows(rest, knots, theta, u, bias, bias0, along, gauge, inertial is not None, bool(tilt), rule)
+                gyro_max = gyro_rows(rest, track, knots, theta, bk, bias, inertial, rule, col_b)
+                bias_rows(rest, bk, bias, bias0, inertial, rw, rule, col_b)
+                if with_force:
+                    _, fr = force_rows(rest, track, pose, knots, ranges, offset, inertial, rule, col_o)
+                    if len(fr):  # the horizontal mismatch as tilt, rms
+                        force_deg = float(np.degrees(np.sqrt(np.mean(np.sum(fr[:, :2] ** 2, axis=1))) / GRAVITY))
+            prior_rows(rest, knots, theta, u, along, gauge, inertial is not None, with_force, offset, rule, col_o)
             NL, gL = lidar.normal()
             NP, gP = rest.normal()
             # a small absolute "stay" on every step: a direction nothing holds has no gradient and must not move by
@@ -1421,24 +1573,28 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             for qk in range(K):
                 S[6 * qk:6 * qk + 3, 6 * qk:6 * qk + 3] = (eye - held_r[qk]) / np.radians(rule.stay_sigma_deg) ** 2
                 S[6 * qk + 3:6 * qk + 6, 6 * qk + 3:6 * qk + 6] = (eye - held_t[qk]) / rule.stay_sigma_m ** 2
-            gP = gP - S @ np.r_[np.hstack([theta, u]).ravel(), np.zeros(3)]
+            gP = gP - S @ np.r_[np.hstack([theta, u]).ravel(), np.zeros(n_unknown - 6 * K)]
             N = NL + NP + S + 1e-3 * np.eye(n_unknown)
             delta = np.linalg.solve(N, gL + gP)
             dth, du = delta[:6 * K].reshape(K, 6)[:, :3], delta[:6 * K].reshape(K, 6)[:, 3:]
             big = max(np.abs(du).max() / max(gate / 3.0, 0.05), np.degrees(np.abs(dth).max()) / 3.0, 1.0)  # no step beyond a third of the gate
-            dth, du, db = dth / big, du / big, delta[6 * K:] / big
+            dth, du = dth / big, du / big
             theta = rot_log(rot_exp(dth) @ rot_exp(theta))
             u = u + du
-            bias = bias + (db if inertial is not None else 0.0)
+            if B:
+                bias = bias + delta[col_b:col_o].reshape(B, 3) / big
+            if with_force:
+                offset = offset + delta[col_o:col_o + 3] / big
             stat = dict(level=li + 1, voxel=voxel, gate=gate, iteration=it + 1, pairs=len(pr["d"]), counts=counts, outside=outside,
                         median=float(np.median(np.abs(pr["d"]))), p90=float(np.percentile(np.abs(pr["d"]), 90)),
                         step_m=float(np.abs(du).max()), step_deg=float(np.degrees(np.abs(dth).max())), gyro_deg=gyro_max,
-                        tilt_deg=float(np.median(tilt)) if tilt else np.nan)
+                        force_deg=force_deg)
             levels.append(stat)
             log(f"  level {li + 1} (voxel {voxel:g} m, gate {gate:g} m) iteration {it + 1}: {len(pr['d'])} pairs (between visits: vertical {counts[1, 0]}, "
                 f"along {counts[1, 1]}, sideways {counts[1, 2]}), distance median {stat['median'] * 100:.1f} cm p90 {stat['p90'] * 100:.1f} cm; "
                 f"step {stat['step_m'] * 100:.1f} cm {stat['step_deg']:.2f} deg" + (f"; gyro residual max {gyro_max:.2f} deg" if inertial is not None else "")
-                + (f"; tilt at still knots {stat['tilt_deg']:.2f} deg" if tilt else ""))
+                + (f"; accelerometer mismatch rms {force_deg:.2f} deg, offset {offset[0]:+.3f} {offset[1]:+.3f} {offset[2]:+.3f} m/s2"
+                   if np.isfinite(force_deg) else ""))
             if stat["step_m"] < 0.002 and stat["step_deg"] < 0.01:
                 break
     # what the fit knows: sigmas from the inverse of the normal matrix, and where the pairs hold less than the rest
@@ -1456,8 +1612,10 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 sigma[qk, block + c] = np.sqrt(max(e @ cov[sl, sl] @ e, 0.0))
                 weak[qk, block + c] = (e @ NL[sl, sl] @ e) < rule.weak_ratio * (e @ NR[sl, sl] @ e)
     pose = corrected(track, knots, theta, u, ranges)
-    res = dict(pose=pose, knots=knots, theta=theta, u=u, bias=bias, sigma=sigma, weak=weak, levels=levels, gauge=gauge, still=still,
-               travel=travel, path=path, ties=ties)
+    still = np.array([any(a <= x <= b for a, b in inertial.still) for x in knots.time]) if inertial is not None else np.zeros(K, bool)
+    res = dict(pose=pose, knots=knots, theta=theta, u=u, bias=bias, bias_t=None if bk is None else bk.time, rw=rw,
+               offset=offset if with_force else None, rests=[] if inertial is None else inertial.rests, sigma=sigma, weak=weak,
+               levels=levels, gauge=gauge, still=still, travel=travel, path=path, ties=ties)
     if not (free_space and rule.free_space_round and rule.tie_reach_m > 0):
         return res
     # the free-space round (design D11): on the fitted trajectory, ties from what one view saw through and another
@@ -1513,17 +1671,32 @@ def write_fit(folder, track, res):
     with open(folder / "revisit_pairs.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["level", "voxel_m", "gate_m", "iteration", "pairs"] + [f"{s_.replace(' ', '_')}_{a}" for s_ in SEPARATIONS for a in AXES]
-                   + ["median_m", "p90_m", "step_m", "step_deg", "gyro_residual_max_deg"])
+                   + ["median_m", "p90_m", "step_m", "step_deg", "gyro_residual_max_deg", "accelerometer_mismatch_rms_deg"])
         for s_ in res["levels"]:
             w.writerow([s_["level"], s_["voxel"], s_["gate"], s_["iteration"], s_["pairs"]] + s_["counts"].ravel().tolist()
-                       + [f"{s_[k]:.4f}" for k in ("median", "p90", "step_m", "step_deg", "gyro_deg")])
+                       + [f"{s_[k]:.4f}" for k in ("median", "p90", "step_m", "step_deg", "gyro_deg", "force_deg")])
+    if res["bias_t"] is not None:
+        with open(folder / "revisit_bias.csv", "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["t", "bias_x_deg_s", "bias_y_deg_s", "bias_z_deg_s"])
+            for tb, b in zip(res["bias_t"], np.degrees(res["bias"])):
+                w.writerow([f"{tb:.2f}"] + [f"{v:.5f}" for v in b])
 
 
 def report_fit(res, rule, log=print):
     kn = res["knots"]
     moved = np.linalg.norm(res["u"], axis=1)
-    log(f"correction: translation up to {moved.max():.2f} m, rotation up to {np.degrees(np.linalg.norm(res['theta'], axis=1)).max():.2f} deg; "
-        f"gyro bias {np.degrees(res['bias'][0]):+.3f} {np.degrees(res['bias'][1]):+.3f} {np.degrees(res['bias'][2]):+.3f} deg/s")
+    log(f"correction: translation up to {moved.max():.2f} m, rotation up to {np.degrees(np.linalg.norm(res['theta'], axis=1)).max():.2f} deg")
+    if res["bias_t"] is not None:
+        b, bt = np.degrees(res["bias"]), res["bias_t"]
+        log(f"  gyro bias [deg/s]: at {bt[0]:.1f} s " + " ".join(f"{v:+.3f}" for v in b[0]) + f", at {bt[-1]:.1f} s "
+            + " ".join(f"{v:+.3f}" for v in b[-1]) + "; largest change between knots " + " ".join(f"{v:.3f}" for v in np.abs(np.diff(b, axis=0)).max(axis=0, initial=0.0)))
+        for tr, br, ln in res["rests"]:
+            fitted = np.degrees(_Bk(bt).at(res["bias"], [tr])[0])
+            log(f"  at the rest {tr:.1f} s ({ln:.0f} s): read " + " ".join(f"{v:+.3f}" for v in np.degrees(br)) + ", fitted "
+                + " ".join(f"{v:+.3f}" for v in fitted) + " deg/s")
+    if res["offset"] is not None:
+        log("  accelerometer offset " + " ".join(f"{v:+.3f}" for v in res["offset"]) + " m/s2")
     for c, name in enumerate(AXES):
         w = res["weak"][:, c]
         log(f"  {name:9s}: sigma median {np.median(res['sigma'][:, c]) * 100:.1f} cm, largest {res['sigma'][:, c].max() * 100:.1f} cm; held by the prior at "
@@ -1612,6 +1785,13 @@ def main(argv=None):
     g = rotation_against_gyro(track, imu, ranges, rule)
     if inertial is not None:
         inertial.bias = -np.radians(g["rate"]) if g["n"] else np.zeros(3)
+        inertial.rests = gyro_rests(imu, track, rule)
+        if rule.force_window_s > 0:
+            shifts, rms, best = time_shift_guard(track, imu, ranges, rule)
+            inertial.force = best is None or abs(best) <= rule.force_guard_ms
+            print("time-shift guard on the start: " + ("NOT MEASURED (the mismatch does not turn inside the shifts)" if best is None
+                                                         else f"least at {best:+.1f} ms") + ("" if inertial.force else
+                                                                                            f": beyond {rule.force_guard_ms:g} ms, the accelerometer term is OFF"))
     print(f"{a.capture}; start: {start_folder or 'the capture (the run)'}; ranges " + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges))
     print("rule: " + ", ".join(f"{k}={v}" for k, v in vars(rule).items()))
     if g["n"]:
