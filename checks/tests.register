@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 342 python tests
-# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 901 python assertions
-# python lines by kind: assert 918, call 111, default 49, guarded 27, loop 48, number 867, value 30
+# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 352 python tests
+# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 928 python assertions
+# python lines by kind: assert 945, call 111, default 54, guarded 27, loop 52, number 901, value 33
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -5105,6 +5105,111 @@
   value: const double claimed = velocity_prior_cov_over_gap(Eigen::Matrix3d::Zero(), D, 0.0, rec.dt_s())(0, 0)
   value: const auto interval = truth_stats::chi2_interval(n, 0.01)
   assert: CHECK(inside_interval(sum2 / claimed, static_cast<double>(n)))
+
+[file] tests/test_along_check.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  value: AXIS = np.array([1.0, 0.0, 0.0])
+  value: RULE = replace(ac.Rule(), nuisance_step_m=0.1)
+  number: rect() :: n = max(int(density * np.linalg.norm(np.cross(u, v))), 1)
+  number: rect() :: r = rng.random((n, 2))
+  number: rect() :: return p0 + r[:, :1] * u + r[:, 1:] * v
+  default: corridor() :: defaults of corridor(rng, x0=-20.0, x1=50.0, density=600, features=True, period=None)
+  number: corridor() :: parts = [rect([x0, 0.8, 0], [L, 0, 0], [0, 0, 2.4], density, rng), rect([x0, -0.8, 0], [L, 0, 0], [0, 0, 2.4], density, rng)]
+  number: corridor() :: parts += [rect([x0, -0.8, 0.0], [12 - x0, 0, 0], [0, 1.6, 0], density, rng), rect([12, -0.8, 0.4], [x1 - 12, 0, 0], [0, 1.6, 0], density, rng), rect([12, -0.8, 0.0], [0, 1.6, 0], [0, 0, 0.4], density, rng), rect([x0, -0.8, 2.4], [L, 0, 0], [0, 1.6, 0], density, rng), rect([5.3, 0.55, 0.5], [0, 0.25, 0], [0, 0, 1.0], density, rng), rect([6.0, 0.55, 0.5], [0, 0.25, 0], [0, 0, 1.0], density, rng), rect([5.3, 0.55, 0.5], [0.7, 0, 0], [0, 0, 1.0], density, rng), rect([26.0, -0.8, 0.0], [0, 0.3, 0], [0, 0, 0.8], density, rng), rect([26.4, -0.8, 0.0], [0, 0.3, 0], [0, 0, 0.8], density, rng), rect([26.0, -0.5, 0.0], [0.4, 0, 0], [0, 0, 0.8], density, rng), rect([19.0, -0.8, 2.4], [1.5, 0, -0.4], [0, 1.6, 0], density, rng)]
+  number: corridor() :: parts += [rect([x0, -0.8, 0.0], [L, 0, 0], [0, 1.6, 0], density, rng), rect([x0, -0.8, 2.4], [L, 0, 0], [0, 1.6, 0], density, rng)]
+  loop: corridor() :: for x in np.arange(np.ceil((x0 - 0.3) / period) * period + 0.3, x1, period)
+  loop: corridor() :: for (y, s) in ((0.8, -1), (-0.8, 1))
+  number: corridor() :: parts += [rect([x, y, 0], [0, s * 0.25, 0], [0, 0, 2.4], density, rng), rect([x + 0.15, y, 0], [0, s * 0.25, 0], [0, 0, 2.4], density, rng)]
+  default: views() :: defaults of views(xs, ts, per_view, rng, reach=12.0, noise=0.01, **kw)
+  number: views() :: p = corridor(rng, x0=x - reach, x1=x + reach, density=per_view / (2 * reach * 8.0), **kw)
+  number: views() :: p = p[np.abs(p[:, 0] - x) < reach]
+  number: views() :: P.append(p + rng.normal(0.0, noise, p.shape))
+  number: views() :: S.append(np.tile([x, 0.0, 1.2], (len(p), 1)))
+  default: scene() :: defaults of scene(seed=1, planted=0.0, **kw)
+  number: scene() :: r1 = views(np.linspace(0, 35, 21), np.linspace(0, 10, 21), 6000, rng, **kw)
+  number: scene() :: r2 = views(np.linspace(35, 0, 21), np.linspace(40, 50, 21), 6000, rng, **kw)
+  number: scene() :: q = views(np.linspace(14.5, 15.5, 6), np.linspace(25, 26.9, 6), 8000, rng, **kw)
+  number: scene() :: Pq = q[0] + [planted, 0.0, 0.0]
+  number: scene() :: return (Pq, q[1], np.concatenate([r1[0], r2[0]]), np.concatenate([r1[1], r2[1]]), np.array([15.0 + planted, 0, 1.2]))
+  default: run() :: defaults of run(Pq, tq, Pr, tr, center, rule=RULE)
+
+[case] tests/test_along_check.py :: KnownAnswers.test_planted_shifts_are_found_with_their_interval
+  markers: -
+  loop: for d in (0.0, 0.5, 1.6, 3.4)
+  assert: self.assertEqual(r['status'], 'resolved', (d, r['status'], r['candidates']))
+  assert: self.assertAlmostEqual(r['correction'], -d, delta=0.06)
+  assert: self.assertLessEqual(r['interval'][0], -d + 1e-09)
+  assert: self.assertGreaterEqual(r['interval'][1], -d - 1e-09)
+  assert: self.assertEqual(r['n_query'], RULE.query_points)
+
+[case] tests/test_along_check.py :: KnownAnswers.test_a_tilt_is_not_turned_into_a_shift
+  markers: -
+  number: Pq, tq, Pr, tr, c = scene(planted=1.0)
+  number: R = ac.rot(1, 0.8)
+  assert: self.assertEqual(r['status'], 'resolved')
+  assert: self.assertAlmostEqual(r['correction'], -1.0, delta=0.08)
+
+[case] tests/test_along_check.py :: KnownAnswers.test_a_repeating_passage_gives_several_candidates
+  markers: -
+  number: r = run(*scene(planted=1.28, features=False, period=1.6))
+  assert: self.assertEqual(r['status'], 'several candidates', r['candidates'])
+  assert: self.assertIsNone(r['correction'])
+  assert: self.assertGreaterEqual(len(r['candidates']), 2)
+
+[case] tests/test_along_check.py :: KnownAnswers.test_a_featureless_passage_gives_no_feature
+  markers: -
+  number: r = run(*scene(planted=0.7, features=False))
+  assert: self.assertEqual(r['status'], 'no feature')
+  assert: self.assertIsNone(r['correction'])
+
+[case] tests/test_along_check.py :: KnownAnswers.test_an_empty_query_gives_no_overlap
+  markers: -
+  number: r = run(Pq[:0], tq[:0], Pr, tr, c)
+  assert: self.assertEqual(r['status'], 'no overlap')
+  assert: self.assertIsNone(r['correction'])
+
+[case] tests/test_along_check.py :: KnownAnswers.test_a_shift_at_the_end_of_the_search
+  markers: -
+  number: Pq, tq, Pr, tr, c = scene(planted=4.0)
+  number: r = run(Pq, tq, Pr, tr, c, replace(RULE, search_m=4.0))
+  assert: self.assertEqual(r['status'], 'search edge reached', (r['status'], r['candidates']))
+  assert: self.assertIsNone(r['correction'])
+  number: r = run(Pq, tq, Pr, tr, c, replace(RULE, search_m=6.0))
+  assert: self.assertEqual(r['status'], 'resolved')
+  assert: self.assertAlmostEqual(r['correction'], -4.0, delta=0.06)
+
+[case] tests/test_along_check.py :: KnownAnswers.test_a_shift_that_changes_within_the_block
+  markers: -
+  number: Pq[tq >= 26.0] += [1.5, 0.0, 0.0]
+  assert: self.assertEqual(r['status'], 'motion changes within the block', (r['status'], r['halves']))
+  assert: self.assertIsNone(r['correction'])
+
+[case] tests/test_along_check.py :: KnownAnswers.test_an_error_shared_by_part_of_the_reference_is_not_read_as_zero
+  markers: -
+  number: Pq, tq, Pr, tr, c = scene(planted=2.0)
+  number: Pr[tr < 20] += [2.0, 0.0, 0.0]
+  assert: self.assertNotEqual(r['status'], 'resolved', r)
+  assert: self.assertIsNone(r['correction'])
+
+[case] tests/test_along_check.py :: KnownAnswers.test_an_answer_that_depends_on_the_grid_is_not_resolved
+  markers: -
+  default: defaults of other_on_the_moved_grid(Q, R, center, rule=ac.Rule(), phase=0.0, grids=None, own=None)
+  number: r['correction'] += 1.0
+  number: Pq, tq, Pr, tr, c = scene(planted=0.5)
+  assert: self.assertEqual(r['status'], 'several candidates')
+  assert: self.assertIsNone(r['correction'])
+  assert: self.assertEqual(sorted((round(s, 1) for s, _ in r['candidates'])), [-0.5, 0.5])
+
+[case] tests/test_along_check.py :: KnownAnswers.test_the_same_answer_whatever_the_order_density_and_grid
+  markers: -
+  number: Pq, tq, Pr, tr, c = scene(planted=1.6)
+  number: swapped = run(Pq, tq, Pr, np.where(tr < 20, tr + 40, tr - 40), c)['correction']
+  number: half = run(Pq[::2], tq[::2], Pr[::2], tr[::2], c)['correction']
+  number: moved = run(Pq + [0.03, 0.02, 0.01], tq, Pr + [0.03, 0.02, 0.01], tr, c + [0.03, 0.02, 0.01])['correction']
+  loop: for v in (swapped, half, moved)
+  assert: self.assertIsNotNone(v)
+  assert: self.assertAlmostEqual(v, base, delta=0.04)
 
 [file] tests/test_check_register.py
   value: ROOT = Path(__file__).resolve().parents[1]
