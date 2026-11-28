@@ -524,6 +524,8 @@ change works on. No whole-corridor fit was run by the reviews.
   machine"); recording 6 stays as a second check for sparse views. No field routine: a prescribed walk was rejected
   ("no one will do that in a cave every time"). The fit is costly and must later run on portions of a trajectory
   only (D23).
+- **Withdrawn at 2.23's stop (D26):** that the passes' agreement in height shows where each view lies along the
+  passage. On the way back a view of 153.5-155.5 s lies 3.4 m toward the start.
 - **Not concluded:** that the turning caused the gain between the two recordings. Two walks give no control: the
   joins, the dwell, the sightlines and the start all differ. Within recording 9 the stations and the fit share one
   walk, so the gain there is the fit's.
@@ -541,7 +543,8 @@ fit's code changes again):
   stations' and the exploratory fit's values.
 - **R23 (the passes agree):** on the frozen floor returns the median over bins of the passes' difference at most
   1 cm in each stretch, the 90th percentile at most 3 cm. The stairs are not pooled: each stair's two profiles are
-  shown, and their edges agree within 0.15 m.
+  shown, and their edges agree within 0.15 m. D26 adds the position along: the frozen witnesses and the per-moment
+  series, every resolved shift at most 0.15 m, every unresolved moment listed.
 - **R24 (free space; after D22's scene):** at every frozen place with opportunity in both directions, the
   contradictions per opportunity lie within the range of the well-seen place. A place without opportunity is listed
   as not judged, never as clean. The strip at 28-31.5 m is the first case (56 rays of 144-146 s through the other
@@ -626,8 +629,8 @@ with everything that saw it.
 - **The tool names the times that see a place.** A fit that leaves some of them out says which. The control: a
   made-up stair fitted without one of its viewing intervals stays doubled and is reported; with it, single.
 - **Reported:** the place's coverage, the knots touched, the run time, and that nothing outside moved.
-- **The first portion** is recording 9's raised part: the return views of 144-146 s, the way out's views of it from
-  below and from on top, and the context on either side.
+- **The first portion** was planned as recording 9's raised part; D26 chooses it after the stations' rerun, where the
+  measures still fail (the candidate: 142-162 s, both stairs of the way back).
 - In dMapper the weak runs of the loop closure's readings rule would seed the places. Not in this change.
 
 ### D24 The step rule is chosen by a measurement (amends D20's settling)
@@ -674,8 +677,78 @@ hold no signed step, so they cannot choose a rule.
   only the maximum.
 - **`--hold` withholds patches, not accelerometer rows:** D19's withheld blocks are an option of their own.
 
+### D26 The position along is measured, and the stations say what they did not place (planned 2026-11-28, after task 2.23's stop)
+
+At 2.23's stop the frozen set looked right and the map was not: on the way back of recording 9 a second, smaller copy
+of the middle stair stands 3.4 m toward the start, and the ghosts at 17-20 m and 28-31.5 m are the same error. A review
+(`codex_along_check_answer.md`, scripts in `codex_review\along_check\`) and a literature search
+(`research_along_measures.md`) were read; the main readings were checked against the saved files (`revisit_fit\results.md`,
+section "The error along on recording 9's way back").
+
+- **What it is.** A shift along the corridor, not a tilt or a range scale: at 153.5-155.5 s three risers of the middle
+  stair lie 3.34, 3.35 and 3.35 m toward the start, and three faces 22-30 m away lie 3.44-3.54 m off. It grows from
+  about 0 at 142 s to 3.3-3.4 m at 152-156 s and is gone at 160 s; 150-152 s and 166-170 s are unresolved. The cache's
+  returns agree with the raw file (times, positions, nodes); a time shift of 20 ms moves them 3.7 cm at most.
+- **Why.** The stations' ties go from 137.75 s straight to 161.75 s: the view of 153.75-155.25 s was never joined, and
+  the placement bridged 24 s (its own sigma at 154 s: 1.74 m). Its match was refused because a face at +1.27 m was
+  flagged as hiding what lies behind it. That face is the wall of a side opening, 1.4-3.2 m sideways of the sensor,
+  outside the passage's section; none of the 216 saved rays that end beyond it crossed its plane inside its outline.
+  The rule (`passage_stations.groups_of`) tests a face's size (60 % of the passage's width and height), not whether
+  it stands in the sightline. The fit could not repair 3.4 m: its pair gates reach 1.5 m, its coarse search compares
+  views 12 s or more apart, and a long flat floor agrees in height after sliding metres along itself.
+- **What the measures missed.** The floor between the passes (0.2 cm) and the stair-shape measure (0.00 m) see height,
+  not the position along. The per-moment measure built at 2.23 is withdrawn: it cut each moment's returns to the place
+  before trying a shift, so the misplaced edge was dropped first (a planted 0.8 m is found, a planted 3.4 m gives no
+  row), and its sharp answers near -4 m were false matches (-5.0 to -5.65 m with a search of 8 m).
+
+Decisions:
+- **Hidden means in the sightline** (in `passage-stations-and-standing-hold`, where the stations' rule lives). A face
+  hides another view's face only where that view's sightlines to it pass through the places the face's own returns
+  fill; where rays were seen passing it, it hides nothing there; its size alone hides nothing. No rule names a floor,
+  a wall or a passage's shape. Tests: a side opening whose wall faces along the passage does not refuse the join; a
+  wall across the passage with a doorway hides what is behind its solid part and not what is behind the doorway.
+  Controls: recordings 6 and 5 again from their saved faces; every join that appears or goes is listed, because the
+  old rule also kept false matches out, and each new join is shown.
+- **The stations report what they did not place:** every refused join with its reason (the face that hid, the
+  contradiction, the runner-up) and every stretch bridged without a measurement, with its sigma.
+- **The fit says when a start is beyond its reach.** Where the start's stated sigma along is larger than the coarsest
+  gate (1.5 m), that stretch is reported as not captured, not fitted in silence. Whether the coarse search must also
+  compare views a few seconds apart is decided by measurement after the stations' rerun, not now.
+- **A measure of the position along, per view** (Codex's form; it replaces the withdrawn one). The query's returns are
+  fixed by identity and time block before any shift is tried; candidate references are taken over the whole stated
+  uncertainty, so an observation that starts outside the place but could move into it is kept; the query and its own
+  scan support are excluded, and reference blocks must agree with one another on distinct features, one held apart
+  for validation. Translations and rotations are searched coarsely, then refined; the correction is reported along
+  the directions the geometry holds weakly (from the 3-D geometry or the odometry's information), with tilt and
+  sideways errors profiled, not forced into a shift along. Every moment asked for gets a row with one status:
+  resolved with an interval, no overlap, no feature, several candidates, search edge reached, motion changes within
+  the moment. An unresolved row carries its candidates and support, never a correction; zero is a measurement only
+  where held-out returns could have seen a meaningful shift. A width from 90 % of the best score is not an interval.
+- **Known answers before it is trusted:** planted shifts of 0, 0.5, 1.6 and 3.4 m found within their interval; a
+  repeating pattern (1.6 m period) reported as several candidates; a featureless stretch as no feature; an empty query
+  as no overlap; a shift beyond the search as search edge reached; a shift that changes within a moment as such; an
+  error shared by part of the reference not read as zero. The visits swapped, the scan density changed, the voxel
+  origin shifted: the same answer. Thresholds are fixed there, before recording 9 is scored.
+- **Free space stays a separate check** (D22, task 2.24), counted in both directions: it can refuse a placement, but
+  shadowed or grazing rays often leave many shifts equally possible.
+- **R22 and R23 gain the position along.** Frozen witnesses: the three risers and the three far faces of 153.5-155.5 s
+  and their near views at 160-164 s; the per-moment series of 140-170 s on the way back; steady moments of the way out
+  as controls that must show no shift. Proposed limit, fixed by the user at 2.23: every resolved shift at most 0.15 m
+  from zero, every unresolved moment listed, none counted as right.
+- **The first portion** of D23 is chosen after the stations' rerun, where the measures still fail; the candidate is
+  142-162 s, both stairs of the way back, with the views at 137 s and 161.75-163.75 s and the way out's views as
+  observations, in place of the raised part alone.
+- **What D21 keeps and loses.** Recording 9 stays the reference; the passes' agreement in height and the user's look
+  stand. The inference that agreeing floor profiles place every view along the passage is withdrawn: a pass can match a
+  tread's height to millimetres while one visit draws the stair 3.4 m away.
+
 ## Risks / Trade-offs
 
+- [Measures of agreement pass while a view lies metres off along the passage (D26)] -> a measure of the position
+  along per view with explicit statuses and its known answers; the stations list what they did not place; the fit
+  reports a start beyond its reach.
+- [The corrected "hidden" rule lets false matches through that the size rule kept out] -> recordings 6 and 5 again
+  from their saved faces, every new join listed and shown; the doorway scene.
 - [A portion's anchors carry the surroundings' error into the place] -> anchors are measurements with their sigma,
   the joins are judged (R25), and ends that disagree grow the portion or are reported.
 - [The free-space measure is blind or noisy where rays graze (the strip at 17-20 m)] -> the rejected evidence is
@@ -731,6 +804,7 @@ hold no signed step, so they cannot choose a rule.
 - Whether the production form is the second odometry pass alone or a batch fit like this after it: decided after the
   whole-stretch result, by the user.
 - Whether free space goes back into the fit as ties (D13): after D22's measure has been read on recording 9.
+- Whether the fit's coarse search must compare views a few seconds apart (D26): after the stations' rerun.
 - Whether a short routine at the start and the end of a walk (the sensor tipped four ways at rest) is worth asking
   for: it would read the accelerometer's offset directly; recording 9 was made without it, and this change does not
   need it.

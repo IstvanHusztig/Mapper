@@ -288,6 +288,41 @@ SHALL stop with a message naming the level and the class, and SHALL write no tra
 - **WHEN** the second visit starts 3 m off in height, beyond the coarsest gate
 - **THEN** the fit stops with that message and writes nothing
 
+#### Scenario: A start whose sigma along exceeds the fit's reach
+- **WHEN** the start's stated sigma along a stretch is larger than the coarsest gate
+- **THEN** the fit reports that stretch with its times and sigma as not captured, and does not count its agreement in
+  height as placement along
+
+### Requirement: The position along is measured per view
+
+A command of its own SHALL measure, for any trajectory and each view block asked for, the correction along the
+directions the geometry holds weakly, against reference views independent of it. The query's returns SHALL be fixed by
+identity before any shift is tried; references SHALL be taken over the whole stated uncertainty and SHALL agree with
+one another on distinct features; the query and its own scan support SHALL be excluded. Every view block asked for
+SHALL get a row with exactly one status: resolved (with an interval), no overlap, no feature, several candidates,
+search edge reached, or motion changes within the block. An unresolved row SHALL carry its candidates and support and
+no correction, and SHALL NOT be counted as right. No rule SHALL name a floor, a wall, a level or a passage direction.
+
+#### Scenario: A planted shift
+- **WHEN** a view of a made-up asymmetric scene is displaced by 0.5, 1.6 or 3.4 m along its weak direction
+- **THEN** the row is resolved and its interval contains the planted shift; with no shift planted it contains zero
+
+#### Scenario: A misplaced edge outside the place
+- **WHEN** a displaced view draws a feature 3.4 m outside the place asked for
+- **THEN** the feature's returns stay in the query and the shift is found, not dropped
+
+#### Scenario: Repeats and blanks
+- **WHEN** the scene repeats every 1.6 m, or has no feature across the weak direction, or the query is empty
+- **THEN** the rows say several candidates, no feature and no overlap, with no correction
+
+#### Scenario: Beyond the search
+- **WHEN** the planted shift exceeds the search range
+- **THEN** the row says search edge reached; with the range widened it is resolved
+
+#### Scenario: A shared error in the reference
+- **WHEN** part of the reference carries the same shift as the query
+- **THEN** the row is not resolved at zero by that part alone
+
 ### Requirement: Outputs
 
 A fit SHALL write a trajectory folder in the format of the other trajectory tools, a table of the knots (corrections,

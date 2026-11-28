@@ -37,6 +37,11 @@ visits can and cannot recover from the recorded rays and the IMU.
   place for any trajectory (where the map puts surfaces into space another view saw through: the case the agreement
   measures cannot see), and the fit can be limited to a place with everything that saw it, joined to the trajectory
   around it, because the fit is costly and most of a trajectory will not need it.
+- Added 2026-11-28 after task 2.23's stop (design D26): on recording 9's way back one view lies 3.4 m off along the
+  corridor, unseen by the measures of agreement; the stations had refused its join because a side opening's wall
+  counted as hiding the far faces. The stations' "hidden" rule is corrected (in `passage-stations-and-standing-hold`),
+  the stations and the fit report what they did not place or capture, and a measure of the position along per view
+  with explicit statuses joins the tool.
 - Not in this change: any C++ or settings change, the second odometry pass, the freeze of the stations' rule
   (`passage-stations-and-standing-hold` task 2.7). `height6.py` stays in the experiment folder as the record and is
   not developed further.

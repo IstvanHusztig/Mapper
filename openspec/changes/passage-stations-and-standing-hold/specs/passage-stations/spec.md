@@ -24,6 +24,10 @@ direction SHALL NOT be a face, at any range.
 Two times of a stretch SHALL be tied only by a shift along the direction that brings at least three faces into
 agreement within 0.10 m, or two where one is seen from both sides, and that no other shift within a walker's reach
 explains as well. A tie that fails this SHALL be reported as ambiguous with its competing shifts and SHALL NOT be used.
+A shift SHALL be refused as hiding a face another view saw only where that view's sightlines to the face pass through
+the places the hiding face's own returns fill; where rays were seen passing it, and by its size alone, a face SHALL
+hide nothing. Every refused join SHALL be reported with its reason, and every stretch placed without a station between
+two others with its sigma.
 Tied times SHALL become stations with a sigma from their faces' agreement and the sensor's motion in view, not from
 the scatter of the rays.
 
@@ -34,6 +38,16 @@ the scatter of the rays.
 #### Scenario: A competing shift
 - **WHEN** two shifts between the same two times each bring two faces into agreement within 2 cm
 - **THEN** neither is used and both are reported
+
+#### Scenario: The wall of a side opening
+- **WHEN** a view stands at a side opening whose wall faces along the passage, beside the passage's section, and its
+  far faces match the map
+- **THEN** the join is made, and the wall does not count as hiding the far faces
+
+#### Scenario: A wall with a doorway
+- **WHEN** a wall across the passage has a doorway, and a shift would put a face seen by another view behind it
+- **THEN** the shift is refused where that view's sightline meets the wall's solid part, and not where it passes the
+  doorway
 
 #### Scenario: Several faces seen from both ends of a walk
 - **WHEN** four faces are seen at the start of a walk and again at its end

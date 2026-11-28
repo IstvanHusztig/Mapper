@@ -228,6 +228,9 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       no change to the tool): the split of the passes, the floor returns per bin and pass kept by identity, the three
       stairs' profiles per pass, the two strips with ghosts, the gyro spans, one well-seen place; each with its value
       on the stations' and on the exploratory fit's trajectory. **Stop: the user fixes the limits of R23 to R27.**
+      Measured 2026-11-28 (`rec9\freeze_r22.py`, `rec9\r22\`); at the stop the error along of D26 was found and the
+      per-moment measure withdrawn. It closes after 2.30 to 2.32, with D26's witnesses and series folded into the set
+      (Fable high for the limits).
 - [ ] 2.24 D22, the free-space measure (Opus high; about a day): a command of its own for any trajectory (rays per
       return from the optical centre, unknown space, the walker masked, grazing and mixed edges rejected and counted,
       support from two sweeps, both directions, per place with its opportunity). Tests on the scene made per firing:
@@ -262,6 +265,31 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       stations and the exploratory fit; the run time against its 32 minutes. **Stop: the user's look.** Then, with
       the user: 2.11 to 2.13 (free space into the fit), groups 3 and 4 (written for recording 6: kept or withdrawn),
       group 5.
+
+## 2f. After task 2.23's stop: the position along (design D26; each task on the user's go)
+
+  Order: 2.30, 2.31, 2.32, then 2.23 closes, then 2.24 to 2.29 as above. D23's first portion (2.26) is chosen after
+  2.31.
+
+- [ ] 2.30 The stations' "hidden" rule and report (`passage-stations-and-standing-hold` task 2.8; Opus high; about 3
+      hours, the reruns from saved faces not yet timed): a face hides only where another view's sightlines pass
+      through the places its own returns fill; refused joins with their reason and bridged stretches with their sigma
+      reported. Tests: a side opening's wall does not refuse a join; a wall with a doorway hides behind its solid part
+      only. Then the stations again on recordings 9, 6 and 5 from their saved faces: every join that appears or goes,
+      the bridged stretches, and D26's witnesses on the new trajectory. **Stop: the numbers to the user.**
+- [ ] 2.31 One exploratory fit of recording 9 from the corrected stations (Opus medium; about 45 minutes of machine
+      time; the fit's code and constants unchanged, so the start alone differs), with the start's stretches beyond
+      the fit's reach reported: the frozen table against `fit9_explore`, the side views, the cloud with the ends
+      carried. A whole-corridor fit once, by exception to D21: it shows soonest whether the doubled stair goes.
+      **Stop: the user's look.**
+- [ ] 2.32 D26's measure of the position along (Opus high; about a day; Python, a command of its own): returns fixed
+      by identity, references over the whole uncertainty and checked against one another, coarse then refined
+      search, the six statuses, the correction along the weak directions. Tests: planted 0, 0.5, 1.6 and 3.4 m found;
+      a 1.6 m period gives several candidates; featureless gives no feature; an empty query no overlap; a shift beyond
+      the search the edge; a shift changing within a moment says so; an error shared by part of the reference is not
+      read as zero; visits swapped, density changed, voxel origin shifted give the same answer. Thresholds fixed there;
+      then read on the stations' and fits' trajectories (old and new) for 140-170 s and the way out's controls.
+      **Stop: the numbers to the user; 2.23's limits fixed (Fable high).**
 
 ## 3. Recording 6, piece M (design D8; minutes per run)
 
