@@ -84,9 +84,16 @@ class Rule:
     bias_knot_s: float = 10.0         # the gyro bias on knots this far apart at most, linear between (design D15)
     bias_rw_deg_s_sqrt_s: float = 0.005   # its random walk at least this (the Livox settings' gyro_bias_rw); more if the rests say so
     bias_rest_sigma_deg_s: float = 0.01   # the bias where the sensor rests: the mean gyro there, within this
-    rest_gyro_scatter_deg_s: float = 0.8  # a rest: blocks of 1 s whose gyro scatters less than this (the Mid-360S at rest:
-    rest_force_share: float = 0.0112      # 0.4 0.7 0.08 deg/s) and whose force size less than this share (at rest: 0.010)
+    rest_gyro_scatter_deg_s: float = 2.0  # a rest: blocks of 1 s whose gyro scatters less than this on every axis (the
+    #                                       Mid-360S at rest: up to 0.85 deg/s on recording 9, 0.73 on 6; a hand's tremor adds
+    #                                       about 1), whose force size scatters less than this share of its size at rest
+    rest_force_share: float = 0.025       # (at rest: 0.015 on recording 9, 0.010 on 6; walking 0.02 to 0.07), and over which
+    rest_turn_deg: float = 1.0            # the trajectory turns less than this (a slow steady turn has a quiet gyro: design
+    #                                       D19; loose: the odometry's own trajectory turns 0.3-0.4 deg/s at recording 9's
+    #                                       end rest, an error the fit is to remove; a steady 2 deg/s turn is refused)
     rest_min_s: float = 3.0               # ... at least this long in a row
+    motion_limit_deg: float = 0.3         # the motion check lists its stretches beyond this (R21) ...
+    motion_list: int = 5                  # ... and at least this many of its largest, with their times
     force_window_s: float = 2.0       # the accelerometer term: windows of this half length around every knot (0: off);
     #                                   chosen from the check, task 2.14
     force_sigma_mps2: float = 0.02    # its sigma per window: the check's scatter of one +-2 s window on recording 6 (0.12 deg)
@@ -633,6 +640,16 @@ def time_shift_guard(track, imu, ranges, rule=Rule()):
     return shifts, rms, float(-c[1] / (2.0 * c[0]))
 
 
+def largest_stretches(rows, window, rule=Rule()):
+    """The stretches of one window length beyond motion_limit_deg (rise or across), and at least the motion_list
+    largest, largest first. -> [(t0, rise, across)] and the number beyond the limit"""
+    rows = [r for r in rows if r["window"] == window]
+    size = lambda r: max(abs(r["rise"]), abs(r["across"]))
+    over = sum(size(r) > rule.motion_limit_deg for r in rows)
+    top = sorted(rows, key=lambda r: -size(r))[:max(over, rule.motion_list)]
+    return [(r["t0"], r["rise"], r["across"]) for r in top], over
+
+
 def print_motion(track, imu, ranges, rule=Rule(), log=print, table=True):
     out = motion_table(track, imu, ranges, rule)
     shifts, rms, best = time_shift_guard(track, imu, ranges, rule)
@@ -652,6 +669,9 @@ def print_motion(track, imu, ranges, rule=Rule(), log=print, table=True):
             f"rise median {np.median(rise):+.2f}, largest {rise[np.argmax(np.abs(rise))]:+.2f} deg; across median {np.median(across):+.2f}, "
             f"largest {across[np.argmax(np.abs(across))]:+.2f} deg; scatter of one window "
             + (f"{np.nanmedian(sc):.2f} deg" if np.isfinite(sc := np.array([r['scatter'] for r in rows])).any() else "NOT MEASURED"))
+        top, over = largest_stretches(out["rows"], T, rule)
+        log(f"    beyond {rule.motion_limit_deg:g} deg: {over} of {len(rows)} stretches; largest (rise / across): "
+            + ", ".join(f"{t0:.0f}-{t0 + rule.motion_bin_s:.0f} s {ri:+.2f} / {ac:+.2f}" for t0, ri, ac in top))
     if table and out["rows"]:
         Ts = list(out["offset"])
         log("       t [s]   " + "  ".join(f"rise +-{T:g}s" for T in Ts) + "   " + "  ".join(f"across +-{T:g}s" for T in Ts) + "   [deg]")
@@ -1091,18 +1111,57 @@ class Knots:
         return np.where(ok, q0, -1), np.where(ok, q1, -1), u - j
 
 
-def corrected(track, knots, theta, u, ranges):
-    """The start trajectory with the correction: per node inside the ranges, R' = Exp(theta(t)) R, p' = p + u(t)."""
-    pose = track.pose.copy()
+def corrected_nodes(track, knots, ranges):
+    """The nodes the correction reaches: inside the ranges and between two knots. -> (idx, q0, q1, f)"""
     inside = np.any([(track.t >= a) & (track.t < b) for a, b in ranges], axis=0)
     idx = np.flatnonzero(inside)
     q0, q1, f = knots.weights(track.t[idx])
     ok = q0 >= 0
-    idx, q0, q1, f = idx[ok], q0[ok], q1[ok], f[ok][:, None]
+    return idx[ok], q0[ok], q1[ok], f[ok]
+
+
+def corrected(track, knots, theta, u, ranges):
+    """The start trajectory with the correction: per node inside the ranges, R' = Exp(theta(t)) R, p' = p + u(t)."""
+    pose = track.pose.copy()
+    idx, q0, q1, f = corrected_nodes(track, knots, ranges)
+    f = f[:, None]
     th = (1 - f) * theta[q0] + f * theta[q1]
     pose[idx, :3, :3] = rot_exp(th) @ track.pose[idx, :3, :3]
     pose[idx, :3, 3] += (1 - f) * u[q0] + f * u[q1]
     return pose
+
+
+def carry_outside(track, pose, knots, ranges):
+    """Design D25: the nodes the correction does not reach carried rigidly with the nearest node it reaches (its
+    correction as one rigid motion), so no node interval at an end of a range carries the whole correction."""
+    pose = pose.copy()
+    idx = corrected_nodes(track, knots, ranges)[0]
+    if len(idx) == 0:
+        return pose
+    rest = np.setdiff1d(np.arange(len(track.t)), idx)
+    j = np.clip(np.searchsorted(track.t[idx], track.t[rest]), 1, len(idx) - 1) if len(idx) > 1 else np.zeros(len(rest), int)
+    if len(idx) > 1:
+        j = np.where(np.abs(track.t[idx[j - 1]] - track.t[rest]) <= np.abs(track.t[idx[j]] - track.t[rest]), j - 1, j)
+    e = idx[j]
+    dR = pose[e, :3, :3] @ np.transpose(track.pose[e, :3, :3], (0, 2, 1))
+    pose[rest, :3, :3] = dR @ track.pose[rest, :3, :3]
+    pose[rest, :3, 3] = pose[e, :3, 3] + np.einsum("nij,nj->ni", dR, track.pose[rest, :3, 3] - track.pose[e, :3, 3])
+    return pose
+
+
+def end_steps(track, pose, knots, ranges):
+    """At every end of the corrected nodes: the step of the written trajectory across it (turn [deg], move [m]) and the
+    start's own step there. -> [dict(t, turn, turn_start, move, move_start)]"""
+    idx = corrected_nodes(track, knots, ranges)[0]
+    mark = np.zeros(len(track.t), bool)
+    mark[idx] = True
+    out = []
+    for k in np.flatnonzero(mark[1:] != mark[:-1]):
+        step = lambda P: (float(np.degrees(np.linalg.norm(rot_log((P[k, :3, :3].T @ P[k + 1, :3, :3])[None])[0]))),
+                          float(np.linalg.norm(P[k + 1, :3, 3] - P[k, :3, 3])))
+        (turn, move), (turn0, move0) = step(pose), step(track.pose)
+        out.append(dict(t=float(0.5 * (track.t[k] + track.t[k + 1])), turn=turn, turn_start=turn0, move=move, move_start=move0))
+    return out
 
 
 class Rows:
@@ -1286,16 +1345,32 @@ def gyro_rows(rows, track, knots, theta, bk, bias, inertial, rule, col_b):
     return float(np.degrees(np.abs(e).max())) if len(e) else 0.0
 
 
+def rest_turn(track, t0, t1):
+    """How far the trajectory turns between t0 and t1 [deg] (None: fewer than two nodes there)."""
+    i0, i1 = np.searchsorted(track.t, [t0, t1])
+    if i1 - i0 < 2:
+        return None
+    R0, R1 = track.pose[i0, :3, :3], track.pose[i1 - 1, :3, :3]
+    return float(np.degrees(np.linalg.norm(rot_log((R0.T @ R1)[None])[0])))
+
+
 def gyro_rests(imu, track, rule=Rule()):
-    """Where the sensor rests: blocks of 1 s whose gyro scatters less than rest_gyro_scatter_deg_s on every axis and whose
-    force size less than rest_force_share of its size at rest, at least rest_min_s in a row; the mean gyro there.
+    """Where the sensor rests (design D25, audited on recording 9): blocks of 1 s whose gyro scatters less than
+    rest_gyro_scatter_deg_s on every axis, whose force size less than rest_force_share of its size at rest, and over
+    which the trajectory turns less than rest_turn_deg (a quiet gyro alone is also a slow steady turn), at least
+    rest_min_s in a row; the mean gyro there. The limits hold a hand's tremor: a rest need not be on a table.
     -> [(t [s, the nodes' clock], mean gyro [rad/s] (3,), length [s])]"""
     tt = track.t[0] + (np.asarray(imu["unix_ns"], float) - float(track.unix[0])) * 1e-9
     size = np.linalg.norm(imu["acc"], axis=1)
     ref = rest_size(imu["acc"])
     edges = np.searchsorted(tt, np.arange(tt[0], tt[-1], 1.0))
+
+    def still(a, b):
+        turn = rest_turn(track, tt[a], tt[b - 1])
+        return turn is not None and turn < rule.rest_turn_deg
+
     quiet = [b - a >= 10 and np.degrees(imu["gyro"][a:b].std(axis=0)).max() < rule.rest_gyro_scatter_deg_s
-             and size[a:b].std() < rule.rest_force_share * ref for a, b in zip(edges[:-1], edges[1:])]
+             and size[a:b].std() < rule.rest_force_share * ref and still(a, b) for a, b in zip(edges[:-1], edges[1:])]
     on = np.flatnonzero(np.diff(np.r_[0, np.array(quiet, int), 0]))
     out = []
     for s_, e_ in zip(on[::2], on[1::2]):   # blocks s_ .. e_ - 1
@@ -1489,6 +1564,22 @@ def prior_rows(rows, knots, theta, u, along, gauge, with_gyro, with_force, offse
         rows.add([6 * gauge + c], [1.0], theta[gauge, c], 1.0 / np.radians(rule.gauge_sigma_deg) ** 2)
 
 
+def leg_counts(P, pr, track, sep, rule):
+    """Design D25: the pairs of another visit split by the legs' directions (same: the two views travel the same way;
+    opposite: an out and a back), each with the distinct patches, voxels and 2 s views it rests on (many pairs on few
+    voxels are not many measurements). -> {"same": (pairs, patches, voxels, views), "opposite": (...)}"""
+    out = {}
+    ta, _ = travel_of(track, P["tm"][pr["a"]])
+    tb, _ = travel_of(track, P["tm"][pr["b"]])
+    same = np.sum(ta * tb, axis=1) >= 0.0
+    for name, m in (("same", (sep == 1) & same), ("opposite", (sep == 1) & ~same)):
+        g = np.unique(np.r_[pr["a"][m], pr["b"][m]])
+        vox = np.unique(P["iv"][g], axis=0) if len(g) else np.zeros((0, 3))
+        views = np.unique(np.floor(P["tm"][g] / rule.region_s))
+        out[name] = (int(m.sum()), len(g), len(vox), len(views))
+    return out
+
+
 def class_counts(P, pr, track, rule):
     """Pairs per (separation, axis): separation 0 same pass, 1 another visit, 2 between; axis 0..2, 3 none."""
     travel, _ = travel_of(track, P["tm"][pr["a"]])
@@ -1636,9 +1727,11 @@ def place_sigmas(N, parts, knots, travel, path, places, gauge):
     return out
 
 
-def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print, free_space=True):
-    """The joint fit (see the module's text). -> dict(pose (all nodes, corrected), knots, theta, u, bias, sigma, weak,
-    levels, gauge, still). Raises FitStopped."""
+def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print, free_space=True,
+        keep_matches=False):
+    """The joint fit (see the module's text). -> dict(pose (all nodes, corrected inside the ranges, carried rigidly
+    outside), knots, theta, u, bias, sigma, weak, levels, gauge, still, ends, base_pose (the start the correction is
+    applied to, after the coarse ties), and with keep_matches the last update's matches). Raises FitStopped."""
     ties = []
     if rule.tie_reach_m > 0:
         X0, S0 = place(track.pose, node, xyz)
@@ -1759,6 +1852,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 first = last
             sep, axis = class_counts(P, pr, track, rule)
             counts = np.array([[int(((sep == s_) & (axis == ax)).sum()) for ax in range(3)] for s_ in range(2)])
+            legs = leg_counts(P, pr, track, sep, rule)
             # weights: the patches' scatter with a floor, a cap of one per patch over its pairs, a robust kernel
             var = P["sn"][pr["a"]] ** 2 / P["cnt"][pr["a"]] + P["sn"][pr["b"]] ** 2 / P["cnt"][pr["b"]] + rule.pair_sigma_m ** 2
             uses = np.bincount(np.r_[pr["a"], pr["b"]], minlength=len(P["cnt"]))
@@ -1771,6 +1865,12 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             held = held_directions(P, pr, knots, weight, normal, nvar, rule)
             lidar = Rows(n_unknown)
             pair_rows(lidar, P, pr, knots, weight, normal, held)
+            if keep_matches:   # design D25: the last update's matches, so its pair rows can be built again
+                g_ = np.unique(np.r_[pr["a"], pr["b"]])
+                re = np.full(len(P["cnt"]), -1, np.int64)
+                re[g_] = np.arange(len(g_))
+                matches = dict(c=P["c"][g_], sensor=P["sensor"][g_], tm=P["tm"][g_], a=re[pr["a"]], b=re[pr["b"]], d=pr["d"].copy(),
+                               weight=weight.copy(), normal=normal.copy(), held_r=held[0], held_t=held[1])
             # the other sources, each on its own rows (design D16 reports what each holds)
             src = {name: Rows(n_unknown) for name in SOURCES[1:-1]}
             gyro_max, force_deg = 0.0, np.nan
@@ -1813,7 +1913,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             stat = dict(level=li + 1, voxel=voxel, gate=gate, iteration=it + 1, pairs=len(pr["d"]), counts=counts, outside=outside,
                         median=float(np.median(np.abs(pr["d"]))), p90=float(np.percentile(np.abs(pr["d"]), 90)),
                         step_m=float(np.abs(du).max()), step_deg=float(np.degrees(np.abs(dth).max())), gyro_deg=gyro_max,
-                        force_deg=force_deg, regated=regated)
+                        force_deg=force_deg, regated=regated, legs=legs)
             levels.append(stat)
             log(f"  level {li + 1} (voxel {voxel:g} m, gate {gate:g} m) iteration {it + 1}: {len(pr['d'])} pairs (between visits: vertical {counts[1, 0]}, "
                 f"along {counts[1, 1]}, sideways {counts[1, 2]}; {regated} fail the gates along the confirmed normal), distance median "
@@ -1825,6 +1925,9 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 done = True
                 break
         settled.append(dict(level=li + 1, iterations=it + 1, settled=done, step_m=stat["step_m"], step_deg=stat["step_deg"]))
+        log(f"  level {li + 1}, pairs of another visit at its last update: "
+            + "; ".join(f"{name} leg{'s' if name == 'opposite' else ''} {v[0]} on {v[1]} patches, {v[2]} voxels, {v[3]} views of {rule.region_s:g} s"
+                        for name, v in stat["legs"].items()))
         if not done:
             log(f"  level {li + 1} NOT SETTLED after {it + 1} iterations: the last update {stat['step_m'] * 100:.2f} cm {stat['step_deg']:.3f} deg "
                 f"(settled: under {rule.settle_m * 100:g} cm and {rule.settle_deg:g} deg)")
@@ -1845,7 +1948,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 sigma[qk, block + c] = np.sqrt(max(e @ cov[sl, sl] @ e, 0.0))
                 weak[qk, block + c] = (e @ NL[sl, sl] @ e) < rule.weak_ratio * (e @ NR[sl, sl] @ e)
     del cov, NL, NR
-    pose = corrected(track, knots, theta, u, ranges)
+    pose = carry_outside(track, corrected(track, knots, theta, u, ranges), knots, ranges)
+    ends = end_steps(track, pose, knots, ranges)
     still = np.array([any(a <= x <= b for a, b in inertial.still) for x in knots.time]) if inertial is not None else np.zeros(K, bool)
     moved = np.linalg.norm(placed[-1] - placed[0], axis=1) if len(placed) >= 5 and len(sample) else None
     places = places_of(knots, inertial, gauge, rule)
@@ -1854,7 +1958,9 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                levels=levels, gauge=gauge, still=still, travel=travel, path=path, ties=ties, settled=settled,
                returns_moved=None if moved is None else (float(moved.max()), float(np.percentile(moved, 90)), len(moved)),
                jumps=jump_list(knots, theta, u, along, inertial is not None, by_level, rule),
-               places=place_sigmas(N, parts, knots, travel, path, places, gauge))
+               places=place_sigmas(N, parts, knots, travel, path, places, gauge),
+               ends=ends, base_pose=track.pose.copy(), ranges=[tuple(r) for r in ranges], rule=vars(rule).copy(),
+               matches=matches if keep_matches else None, pairs_normal=parts["pairs"] if keep_matches else None)
     if not (free_space and rule.free_space_round and rule.tie_reach_m > 0):
         return res
     # the free-space round (design D11): on the fitted trajectory, ties from what one view saw through and another
@@ -1877,7 +1983,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         along1 = Along(direction=along.direction, t=np.r_[along.t, [tie["t"] for tie in more]],
                        sigma=np.r_[along.sigma, np.full(len(more), rule.tie_sigma_m)])
     log("the levels again, from the fitted trajectory with the free-space ties:")
-    res2 = fit(start1, node, xyz, t, ranges, replace(rule, tie_reach_m=0.0), inertial, along1, holds, gauge_t, log, free_space=False)
+    res2 = fit(start1, node, xyz, t, ranges, replace(rule, tie_reach_m=0.0), inertial, along1, holds, gauge_t, log, free_space=False,
+               keep_matches=keep_matches)
     res2["ties"] = ties + more
     # the correction against the original start, for the knot table
     return res2
@@ -1909,11 +2016,13 @@ def write_fit(folder, track, res):
                        + [int(v) for v in res["weak"][q]])
     with open(folder / "revisit_pairs.csv", "w", newline="") as f:
         w = csv.writer(f)
+        legs = [f"{leg}_leg_{what}" for leg in ("same", "opposite") for what in ("pairs", "patches", "voxels", "views")]
         w.writerow(["level", "voxel_m", "gate_m", "iteration", "pairs"] + [f"{s_.replace(' ', '_')}_{a}" for s_ in SEPARATIONS for a in AXES]
-                   + ["median_m", "p90_m", "step_m", "step_deg", "gyro_residual_max_deg", "accelerometer_mismatch_rms_deg"])
+                   + ["median_m", "p90_m", "step_m", "step_deg", "gyro_residual_max_deg", "accelerometer_mismatch_rms_deg"] + legs)
         for s_ in res["levels"]:
             w.writerow([s_["level"], s_["voxel"], s_["gate"], s_["iteration"], s_["pairs"]] + s_["counts"].ravel().tolist()
-                       + [f"{s_[k]:.4f}" for k in ("median", "p90", "step_m", "step_deg", "gyro_deg", "force_deg")])
+                       + [f"{s_[k]:.4f}" for k in ("median", "p90", "step_m", "step_deg", "gyro_deg", "force_deg")]
+                       + [v for leg in ("same", "opposite") for v in s_["legs"][leg]])
     with open(folder / "revisit_levels.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["level", "iterations", "settled", "last_step_m", "last_step_deg"])
@@ -1932,12 +2041,52 @@ def write_fit(folder, track, res):
                 for ref, (h, pt, rl) in by.items():
                     w.writerow([f"{pl['t']:.2f}", pl["kind"], f"{pl['path']:.2f}", f"{pl['ref_t']:.2f}" if ref == "stop" else f"{kn.time[res['gauge']]:.2f}",
                                 "none" if name == "all" else name, ref, f"{h:.5f}", f"{pt:.5f}", f"{rl:.5f}"])
+    save_state(folder / "revisit_state.npz", track, res)
     if res["bias_t"] is not None:
         with open(folder / "revisit_bias.csv", "w", newline="") as f:
             w = csv.writer(f)
             w.writerow(["t", "bias_x_deg_s", "bias_y_deg_s", "bias_z_deg_s"])
             for tb, b in zip(res["bias_t"], np.degrees(res["bias"])):
                 w.writerow([f"{tb:.2f}"] + [f"{v:.5f}" for v in b])
+
+
+def save_state(path, track, res):
+    """Design D25: the state of a fit in full, at full precision: the start the correction applies to, the knots, the
+    correction, the gyro bias on its knots, the accelerometer offset, the gauge, the ranges, the rule, and the last
+    update's matches when they were kept (m_*). load_state and state_pose build the trajectory again from it."""
+    kn = res["knots"]
+    out = dict(t=track.t, base_pose=res["base_pose"], pose=res["pose"], knot_ids=kn.ids, knot_s=kn.ks, theta=res["theta"], u=res["u"],
+               bias=res["bias"] if res["bias"] is not None else np.zeros((0, 3)),
+               bias_t=res["bias_t"] if res["bias_t"] is not None else np.zeros(0),
+               offset=res["offset"] if res["offset"] is not None else np.full(3, np.nan), gauge=res["gauge"],
+               ranges=np.array(res["ranges"], float), rule=np.array(repr(res["rule"])))
+    if res.get("matches") is not None:
+        out.update({f"m_{k}": v for k, v in res["matches"].items()})
+    np.savez_compressed(path, **out)
+
+
+def load_state(path):
+    with np.load(path, allow_pickle=False) as z:
+        return {k: z[k] for k in z.files}
+
+
+def state_pose(state):
+    """The written trajectory built again from a saved state."""
+    ranges = [tuple(r) for r in state["ranges"]]
+    knots = Knots(ranges, float(state["knot_s"]))
+    assert np.array_equal(knots.ids, state["knot_ids"]), "the knots of the state differ from those of its ranges"
+    track = Track(t=state["t"], pose=state["base_pose"], unix=state["t"] * 1e9, first=np.array([0, len(state["t"])]))
+    return carry_outside(track, corrected(track, knots, state["theta"], state["u"], ranges), knots, ranges)
+
+
+def state_pair_normal(state):
+    """The normal matrix of the last update's pair rows, built again from the saved matches (6 unknowns per knot)."""
+    knots = Knots([tuple(r) for r in state["ranges"]], float(state["knot_s"]))
+    P = dict(c=state["m_c"], sensor=state["m_sensor"], tm=state["m_tm"])
+    pr = dict(a=state["m_a"], b=state["m_b"], d=state["m_d"])
+    rows = Rows(6 * knots.K)
+    pair_rows(rows, P, pr, knots, state["m_weight"], state["m_normal"], (state["m_held_r"], state["m_held_t"]))
+    return rows.normal(sparse=False)
 
 
 def _big(v):
@@ -1958,6 +2107,9 @@ def report_fit(res, rule, log=print):
                 + " ".join(f"{v:+.3f}" for v in fitted) + " deg/s")
     if res["offset"] is not None:
         log("  accelerometer offset " + " ".join(f"{v:+.3f}" for v in res["offset"]) + " m/s2")
+    for e in res.get("ends", []):
+        log(f"  at the end of the fitted nodes at {e['t']:.2f} s: the written trajectory steps {e['turn']:.3f} deg, {e['move'] * 100:.2f} cm "
+            f"(the start: {e['turn_start']:.3f} deg, {e['move_start'] * 100:.2f} cm); the nodes beyond are carried with the last fitted one")
     # design D16: settled or not, how far returns still move, jumps, the sigma of far places
     log("levels: " + "; ".join(f"{s_['level']} {'settled' if s_['settled'] else 'NOT SETTLED'} after {s_['iterations']} "
                                f"(last {s_['step_m'] * 100:.2f} cm {s_['step_deg']:.3f} deg)" for s_ in res["settled"]))
@@ -2032,6 +2184,7 @@ def main(argv=None):
     ap.add_argument("--gauge", type=float, help="fit: the time of the knot that carries the gauge")
     ap.add_argument("--out")
     ap.add_argument("--no-gyro", action="store_true")
+    ap.add_argument("--save-matches", action="store_true", help="fit: keep the last update's matches in revisit_state.npz")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another value for a constant of the rule")
     a = ap.parse_args(argv)
     rule = replace(Rule(), **{k: type(getattr(Rule(), k))(float(v)) for k, v in (x.split("=") for x in a.set)})
@@ -2082,7 +2235,7 @@ def main(argv=None):
     if along is not None:
         print(f"stations: direction {along.direction[0]:+.4f} {along.direction[1]:+.4f}, {len(along.t)} placement rows with a sigma up to {rule.station_sigma_max_m} m")
     try:
-        res = fit(track, node, xyz, t, ranges, rule, inertial, along, holds, a.gauge)
+        res = fit(track, node, xyz, t, ranges, rule, inertial, along, holds, a.gauge, keep_matches=a.save_matches)
     except FitStopped as e:
         print(f"STOPPED, nothing written: {e}")
         raise SystemExit(1)

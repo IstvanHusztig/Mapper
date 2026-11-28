@@ -241,12 +241,20 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       twice; the origin frozen over a sweep fails. Tolerances fixed there. Then read, no fit: recording 9's frozen
       places on the stations' and the exploratory fit's trajectory; recording 6's raised part on `fit_all` and
       `fit_explore_d18` beside the one-off riser measure (0.53 and 0.93 m). **Stop: the numbers to the user.**
-- [ ] 2.25 D25 (Opus high; about 3 hours): the rest test audited (why recording 9's two rests gave no reading; rests
+- [x] 2.25 D25 (Opus high; about 3 hours): the rest test audited (why recording 9's two rests gave no reading; rests
       only where the trajectory does not turn, D19) and corrected; the poses outside the range carried, with the step
       across each end reported; pairs between opposite legs counted apart as distinct patches, voxels and view
       blocks; the fit's state saved in full; the check's largest stretches listed with their times. Tests: a rest
       with a hand's tremor is read; a steady 2 deg/s about gravity and a rest at 60 degrees of pitch; a saved state
       rebuilds the last system to rounding; no step at a range's end beyond the gyro's.
+      Done 2026-11-28: the rest test read no rest on recording 9 because its rests scatter more than recording 6's
+      (gyro 0.85 deg/s against the limit 0.8, force 0.015 against 0.0112); now gyro 2.0 deg/s, force 0.025 and the
+      trajectory turning less than 1 deg per second (the odometry's own trajectory turns 0.3-0.4 deg/s at recording
+      9's end rest): recording 9 reads 6.0 s (12 s) and 227.0 s (8 s), recording 6 its two as before. The nodes
+      outside the corrected ones are carried rigidly, the step across each end reported against the start's; the
+      pairs of another visit counted per leg with their patches, voxels and 2 s views; `revisit_state.npz` (and
+      `--save-matches`) builds the trajectory and the last pair rows again; the check lists every stretch beyond
+      0.3 deg with its time. 7 new tests, 57 pass. Not done here: D25's `--hold` for accelerometer rows.
 - [ ] 2.26 D23, the fit of a place (Opus high; about a day): the times that see a place (returns ending in it and rays
       crossing it), named; knots that move and outside views that only observe; anchors as measurements with the
       surroundings' sigmas; the join's report (R25); ends that disagree grow the portion or are reported. Tests: the

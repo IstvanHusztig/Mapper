@@ -386,16 +386,64 @@ class Fit(unittest.TestCase):
 
         start.cap = Cap
         keep = t < 30.0
-        res = rf.fit(start, node[keep], xyz[keep], t[keep], ranges_of(OUT_AND_BACK), RULE, log=QUIET)
-        outside = start.t >= 30.0
-        self.assertTrue(np.array_equal(res["pose"][outside], start.pose[outside]))
+        res = rf.fit(start, node[keep], xyz[keep], t[keep], ranges_of(OUT_AND_BACK), RULE, log=QUIET, keep_matches=True)
+        # design D25: the nodes beyond the fitted ones are carried rigidly with the last fitted node: the written walk
+        # keeps the start's shape there, and the step across the end is the start's own
+        outside = np.flatnonzero(start.t >= 30.0)
+        last = int(rf.corrected_nodes(start, res["knots"], ranges_of(OUT_AND_BACK))[0].max())
+        rel = lambda P: np.linalg.inv(P[last]) @ P[outside]
+        np.testing.assert_allclose(rel(res["pose"]), rel(start.pose), atol=1e-9)
+        for e in res["ends"]:
+            self.assertAlmostEqual(e["turn"], e["turn_start"], delta=1e-6)
+            self.assertAlmostEqual(e["move"], e["move_start"], delta=1e-9)
         with tempfile.TemporaryDirectory() as d:
             rf.write_fit(d, start, res)
             for name in ("revisit_fit.csv", "revisit_pairs.csv", "revisit_levels.csv", "revisit_jumps.csv", "revisit_sigma.csv",
-                         "trajectory/trajectory_lio_0.csv"):
+                         "revisit_state.npz", "trajectory/trajectory_lio_0.csv"):
                 self.assertTrue((Path(d) / name).exists(), name)
             rows = (Path(d) / "revisit_fit.csv").read_text().splitlines()
             self.assertEqual(len(rows), res["knots"].K + 1)
+            # design D25: the saved state builds the written trajectory and the last update's pair rows again
+            state = rf.load_state(Path(d) / "revisit_state.npz")
+            np.testing.assert_allclose(rf.state_pose(state), res["pose"], atol=1e-12)
+            N, g = rf.state_pair_normal(state)
+            K6 = 6 * res["knots"].K
+            np.testing.assert_allclose(N, res["pairs_normal"].toarray()[:K6, :K6], rtol=1e-12, atol=1e-9)
+
+    def test_no_step_at_the_end_of_a_range_beyond_the_starts(self):
+        # a correction that is large at the end of the fitted range (the second visit lies 0.3 m high and turned):
+        # the written trajectory does not step there by more than the start does
+        truth, node, xyz, t = self.scene(21, OUT_AND_BACK + [(40.0, 41.0, 0.0, 1.0)])
+
+        def error(tt):
+            second = tt >= 20.0
+            shift = np.zeros((len(tt), 3))
+            shift[second, 2] = 0.3
+            rotv = np.zeros((len(tt), 3))
+            rotv[second, 2] = np.radians(2.0)
+            return shift, rotv
+
+        start = planted(truth, error)
+        keep = t < 30.0
+        res = rf.fit(start, node[keep], xyz[keep], t[keep], ranges_of(OUT_AND_BACK), RULE, inertial_of(truth), log=QUIET)
+        self.assertGreater(np.abs(res["u"][-1, 2]), 0.2)                 # the correction at the end is large
+        self.assertTrue(res["ends"])
+        for e in res["ends"]:
+            self.assertLess(abs(e["turn"] - e["turn_start"]), 1e-6)
+            self.assertLess(abs(e["move"] - e["move_start"]), 1e-9)
+
+    def test_pairs_of_another_visit_are_counted_by_leg(self):
+        # out, back, out again: the third visit pairs with the first on the same leg and with the second on the other
+        visits = [(0.0, 5.0, 0.0, 5.0), (20.0, 25.0, 5.0, 0.0), (40.0, 45.0, 0.0, 5.0)]
+        truth, node, xyz, t = self.scene(22, visits, turn=True)
+        res = rf.fit(moved(truth, [0, 0, 0.1], 20.0, 25.0), node, xyz, t, ranges_of(visits), RULE, log=QUIET)
+        legs = res["levels"][-1]["legs"]
+        for name in ("same", "opposite"):
+            pairs, patches, voxels, views = legs[name]
+            self.assertGreater(pairs, 0, name)
+            self.assertLessEqual(voxels, patches)
+            self.assertLessEqual(views, patches)
+        self.assertGreater(legs["same"][0] + legs["opposite"][0], 0)
 
 
 class Ties(unittest.TestCase):
@@ -509,9 +557,53 @@ def out_and_back(incline_deg=0.0, **kw):
                      roll=lambda t: np.radians(2.0) * walking(t) * np.sin(2.0 * np.pi * t), **kw)
 
 
+class Rests(unittest.TestCase):
+    """Design D25: the rest test audited on recording 9 (no rest was read: the limits had been set on recording 6's)."""
+
+    def imu_at_rest(self, yaw_rate_deg=0.0, pitch_deg=0.0, tremor_deg=0.0, tremor_m=0.0, bias_deg=(-0.23, -0.33, 0.02),
+                    noise_deg=0.6, seed=3):
+        """10 s held still (or turned steadily about gravity) with a hand's tremor of 8 Hz, a gyro bias and the gyro's
+        noise. -> (track, imu)"""
+        f = 8.0
+        track, imu = hand_walk(lambda t: np.column_stack([np.zeros_like(t), tremor_m * np.sin(2 * np.pi * f * t), 1.2 + tremor_m * np.sin(2 * np.pi * f * t + 1.0)]),
+                               yaw=lambda t: np.radians(yaw_rate_deg) * t,
+                               pitch=lambda t: np.radians(pitch_deg) + np.radians(tremor_deg) * np.sin(2 * np.pi * f * t + 0.4),
+                               roll=lambda t: np.radians(tremor_deg) * np.sin(2 * np.pi * f * t), duration=10.0, rate=500.0, noise=0.05, seed=seed)
+        rng = np.random.default_rng(seed)
+        imu["gyro"] = imu["gyro"] + np.radians(bias_deg) + rng.normal(0.0, np.radians(noise_deg), imu["gyro"].shape)
+        return track, imu
+
+    def test_a_rest_held_in_the_hand_is_read(self):
+        track, imu = self.imu_at_rest(tremor_deg=0.03, tremor_m=1e-4)
+        self.assertGreater(np.degrees(imu["gyro"].std(axis=0)).max(), RULE.rest_gyro_scatter_deg_s / 2.0)   # more than the old limit
+        rests = rf.gyro_rests(imu, track, RULE)
+        self.assertEqual(len(rests), 1)
+        np.testing.assert_allclose(np.degrees(rests[0][1]), [-0.23, -0.33, 0.02], atol=0.05)
+        self.assertGreaterEqual(rests[0][2], 8.0)
+
+    def test_a_steady_turn_about_gravity_is_no_rest(self):
+        track, imu = self.imu_at_rest(yaw_rate_deg=2.0)
+        self.assertEqual(rf.gyro_rests(imu, track, RULE), [])
+
+    def test_a_rest_at_sixty_degrees_of_pitch_is_read(self):
+        track, imu = self.imu_at_rest(pitch_deg=60.0)
+        rests = rf.gyro_rests(imu, track, RULE)
+        self.assertEqual(len(rests), 1)
+        np.testing.assert_allclose(np.degrees(rests[0][1]), [-0.23, -0.33, 0.02], atol=0.05)
+
+
 class Motion(unittest.TestCase):
     """The motion against the accelerometer (design D15's check): known answers on made-up handheld motion."""
     RANGE = [(0.0, 44.0)]
+
+    def test_the_largest_stretches_are_listed_with_their_times(self):
+        # design D25: not only the largest value; every stretch beyond the limit, and at least motion_list of them
+        rows = [dict(window=2.0, t0=float(t0), rise=r, across=0.0) for t0, r in ((0, 0.1), (5, -0.5), (10, 0.05), (15, 1.2), (20, 0.4),
+                                                                                 (25, 0.0), (30, 0.2), (35, -0.35))]
+        top, over = rf.largest_stretches(rows, 2.0, RULE)
+        self.assertEqual(over, 4)
+        self.assertEqual([t0 for t0, _, _ in top][:4], [15.0, 5.0, 20.0, 35.0])
+        self.assertEqual(len(top), max(4, RULE.motion_list))
 
     def largest(self, track, imu, offset=None):
         out = rf.motion_table(track, imu, self.RANGE, RULE, offset=offset)
