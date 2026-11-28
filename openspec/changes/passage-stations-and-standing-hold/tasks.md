@@ -21,9 +21,12 @@ user judges the maps.
 - [x] 2.8 Hidden means in the sightline (2026-11-28, with `revisit-joint-fit` task 2.30): on recording 9 the view of
       153.75-155.25 s now joins; refused joins reported with their reason, bridged stretches with their sigma; tests for
       a side opening's wall and a wall with a doorway; 33 tests (`rec9\results_stations.md`).
-- [ ] 2.9 Robustness on recording 9 (S3, S4; Opus; about 15 min of machine time, on the user's go): `sight_share` and
+- [x] 2.9 Robustness on recording 9 (S3, S4; Opus; about 15 min of machine time, on the user's go): `sight_share` and
       `sight_cell_m` varied one at a time, the join order reversed, each station withheld in turn. Done when the table
-      is in `rec9\results_stations.md`.
+      is in `rec9\results_stations.md`. Done 2026-11-29 (`rec9\robust9.py`, 11 min): S3 all 21 views within 2.5
+      sigma (largest 1.87); the reversed order keeps all 20 joins; S4's limit exceeded by 5 of the 7 constant
+      variants: the views of 153.75-155.25 s and 161.75-163.75 s join at 0.5 / 0.15 only (largest move 3.14 m at
+      161.75 s, 10 sigma).
 - [ ] 2.7 The conclusion reviewer on the prototype's results (one agent, about 30 min, on the user's go). **Stop
       (Fable, high): on the user's go the rule is frozen in `stations\RULE.md`.**
 
