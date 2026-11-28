@@ -280,11 +280,12 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       Done 2026-11-28 (`stations\results.md` "Hidden means in the sightline", `stations\sight\`): recording 9
       18 -> 20 joins (the view at 154 s joined; its placement +3.49 m, sigma 1.74 -> 0.30 m; 190-197 s +0.2 m);
       recordings 6, 5 and Livox 3 unchanged, Livox 4 still without a join; 6 new tests, 33 pass.
-- [ ] 2.31 One exploratory fit of recording 9 from the corrected stations (Opus medium; about 45 minutes of machine
+- [x] 2.31 One exploratory fit of recording 9 from the corrected stations (Opus medium; about 45 minutes of machine
       time; the fit's code and constants unchanged, so the start alone differs), with the start's stretches beyond
       the fit's reach reported: the frozen table against `fit9_explore`, the side views, the cloud with the ends
       carried. A whole-corridor fit once, by exception to D21: it shows soonest whether the doubled stair goes.
-      **Stop: the user's look.**
+      **Stop: the user's look.** Done 2026-11-28 (`rec9\fit9_d26`, results.md "Task 2.31"): ghosts and the doubled
+      stair gone, the floor rises 0.7 deg at 33.5-40 m; the user: "yes except the bent it looks better".
 - [ ] 2.32 D26's measure of the position along (Opus high; about a day; Python, a command of its own): returns fixed
       by identity, references over the whole uncertainty and checked against one another, coarse then refined
       search, the six statuses, the correction along the weak directions. Tests: planted 0, 0.5, 1.6 and 3.4 m found;
