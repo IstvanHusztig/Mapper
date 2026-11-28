@@ -14,7 +14,7 @@ user's go; numbers come before verdicts, and nothing reaches `master` without th
 
 **The problem.** A sensor carried by hand along a narrow passage sees nothing along the passage: the windows are weak
 along the travel (their [degeneracy](index.html#t-degeneracy) readings), and the odometry stalls or runs away. The
-corridor recordings came out of dMapper collapsed, their two passes apart, with stairs drawn twice.
+reference recording came out of dMapper collapsed, its two passes apart, with stairs drawn twice.
 
 **Two pieces, both still Python prototypes** (`tools/`; nothing of them is in dMapper's C++ yet):
 
@@ -24,8 +24,9 @@ corridor recordings came out of dMapper collapsed, their two passes apart, with 
 | Joint fit (`revisit_fit.py`) | Every visit moves; surfaces seen on different visits, the gyro and the accelerometer pull the trajectory together. | Brings the passes together in height; the doubled stair and the ghost strips are gone. Not settled; a bend remains at the far end. |
 | Measure along (`along_check.py`) | Where each 2 s view lies along the weak direction against all other views, with an explicit status. | Built with 10 known-answer tests. Reads fitted trajectories only; a resolved shift away from zero needs a second witness. |
 
-**The reference recording** is a natural walk out and back, turning and tilting the sensor as a person does: the
-method must work from such a walk, with no prescribed route.
+**The reference recording** (`raw data/livox/9`, the only recording of this work) is a natural walk out and back
+along a narrow underground corridor, turning and tilting the sensor as a person does: the method must work from
+such a walk, with no prescribed route.
 
 **Where the fit stands against the limits the user fixed** (design D27 of `revisit-joint-fit`):
 
@@ -44,11 +45,12 @@ passage); it does not correct heights or the bend, which need the fit. About 3 t
 
 | Step | What | Model, effort | Cost | Ends with |
 |---|---|---|---|---|
-| 1.1 | Revise the change's plan: the reference recording, the line-of-sight rule, the report of refused joins and bridged stretches, the stations' trajectory as the fit's start, whether the corrected standing hold (its group 3) is still needed | Fable, high | about 1 hour | the user confirms the draft; then it is written |
-| 1.2 | Its task 2.7: an independent reviewer checks the stations' results | one agent | about 30 minutes | **stop**: the user decides whether the rule is frozen (`stations/RULE.md`) |
-| 1.3 | The stage in C++ (its group 4): faces, stations and placement in the domain and application layers, in `post_process` before the loop closure, off by default | Opus, high; a region agent in its worktree | about 2 to 3 days in steps | the step checks with the stage off: every guard identical |
-| 1.4 | The recordings through dMapper with the stage on (its group 5), the two earlier recordings as controls | Opus, medium | about 1 hour of runs | **stop**: the user's look at the clouds; the decision on the settings file |
-| 1.5 | Merge to `master` on the user's decision; its docs (the new terms in the guide's Fundamentals); the end runs | Opus | about half a day | the stations in a dMapper build |
+| 1.1 | The change's plan rewritten for recording 9 only (done 2026-11-28) | Fable, high | | |
+| 1.2 | Its task 2.9: robustness on recording 9 (the line-of-sight constants varied, the join order reversed, each station withheld) | Opus | about 15 minutes | the table |
+| 1.3 | Its task 2.7: an independent reviewer checks the stations' results | one agent | about 30 minutes | **stop**: the user decides whether the rule is frozen (`stations/RULE.md`) |
+| 1.4 | The stage in C++ (its group 3): faces, stations and placement in the domain and application layers, in `post_process` before the loop closure, off by default | Opus, high; a region agent in its worktree | about 2 to 3 days in steps | the step checks with the stage off: every guard identical |
+| 1.5 | Recording 9 through dMapper from its odometry snapshot with the stage on (its group 4); whether the loop closure then pulls the passes together in height; Livox 3 and 4 get no join | Opus, medium | about 1 hour | **stop**: the user's look at the cloud; the decisions on the settings file and the standing hold |
+| 1.6 | Merge to `master` on the user's decision; its docs (the new terms in the guide's Fundamentals); the end runs | Opus | about half a day | the stations in a dMapper build |
 
 ## Phase 2: the fit prototype, continued
 
@@ -59,12 +61,12 @@ Change `revisit-joint-fit`, after phase 1 (the order the user agreed). About 4 t
 | 2.1 | 2.20 | One window rule for the accelerometer term and its check; the check with the declared offset; the term withheld in blocks as its test | Opus, high | about 3 hours | tests |
 | 2.2 | 2.26 | The fit of a place: only the times that see it move; the ends tied to the trajectory around them. First portion: the far end with the raised part | Opus, high | about 1 day | the portion set up |
 | 2.3 | 2.27 | The step rule chosen by a measurement, from a saved state with the matches frozen | Opus, high | about 2 hours | **stop** (Fable, high): the rule is chosen |
-| 2.4 | 2.28 | The rule built; the portion fitted until settled; the second corridor recording once with the same constants | Opus, high | about 1 day | **stop**: the numbers; a regression holds 2.5 |
+| 2.4 | 2.28 | The rule built; the portion fitted until settled; a second portion of recording 9 with the same constants | Opus, high | about 1 day | **stop**: the numbers; a regression holds 2.5 |
 | 2.5 | 2.24 | Free space as a measure of its own (a surface where another view saw through) | Opus, high | about 1 day | **stop**: the numbers |
 | 2.6 | 2.29 | The acceptance on the reference recording: the portions fitted, the whole cloud, the table of the limits | Opus, medium; the conclusion on Fable, high | about half a day | **stop**: the user's look |
 
-Kept for later or decided at 2.6: 2.21 (the sigma of far places, only for a claim in centimetres), 2.22 (the rest of
-D19 and D20), 2.11 to 2.13 (free space into the fit), groups 3 and 4 (written for the earlier recording).
+Kept for later or decided at 2.6: 2.21 (the sigma of far places, only for a claim in centimetres), 2.11 and 2.12
+(free space into the fit).
 
 ## Phase 3: the fit in dMapper
 
@@ -82,8 +84,8 @@ Hungarian pages follow at the end of the body of work; both changes are archived
 - **The cause of the bend.** Candidates: the fit is not settled; the rests were not read (now they are, task 2.25,
   not yet run on real data); the error along at the raised part. The first fit after 2.20 shows whether reading the
   rests changes it.
-- **The corrected standing hold** (group 3 of the stations' change): built for set stops; the reference walk has
-  none. Kept, changed or dropped: decided in step 1.1.
+- **The standing hold** (the stations' change, design D6): built first with one pin per node; corrected, kept off or
+  removed at the user's look in step 1.5.
 - **The production form of the fit**: phase 3.
 - **A cave recording.** Everything here is designed for caves (no rule names a floor, a wall or a passage
   direction) but measured on one corridor. A cave recording is the test that counts; it is organised separately.

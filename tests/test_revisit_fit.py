@@ -558,7 +558,7 @@ def out_and_back(incline_deg=0.0, **kw):
 
 
 class Rests(unittest.TestCase):
-    """Design D25: the rest test audited on recording 9 (no rest was read: the limits had been set on recording 6's)."""
+    """Design D25: the rest test audited on recording 9 (no rest was read with the earlier limits)."""
 
     def imu_at_rest(self, yaw_rate_deg=0.0, pitch_deg=0.0, tremor_deg=0.0, tremor_m=0.0, bias_deg=(-0.23, -0.33, 0.02),
                     noise_deg=0.6, seed=3):

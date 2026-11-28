@@ -100,7 +100,7 @@ def wgroup(t, faces):
 
 
 class Identity(unittest.TestCase):
-    """Round 2: a face is more than its distance (the Livox 4 control and recording 5 of stations/results.md)."""
+    """Round 2: a face is more than its distance (the Livox 4 control of stations/results.md)."""
 
     def test_a_face_that_stops_the_middle_is_not_one_seen_through(self):
         # two faces agree by distance at +6 m, but B's face at 4 stops every ray down the middle and A's face at 10
@@ -132,7 +132,7 @@ class Identity(unittest.TestCase):
         self.assertEqual(ps.build_map([b, a], RULE)[2], [])
 
     def test_a_single_wall_join_does_not_depend_on_the_order_of_the_views(self):
-        # recording 5's case: the entry sees both ends, the far turn one; reversed, the same relative place
+        # the entry sees both ends, the far turn one; reversed, the same relative place
         entry = wgroup(0.0, [wall(-3.9, stop=2700, cover=0.7, closes=True), wall(40.76, stop=71, far=True)])
         turn = wgroup(40.0, [wall(1.79, stop=6900, beyond=125, cover=0.74, closes=True)])
         for order in ([entry, turn], [turn, entry]):

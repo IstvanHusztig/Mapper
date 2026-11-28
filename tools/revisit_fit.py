@@ -96,7 +96,7 @@ class Rule:
     motion_list: int = 5                  # ... and at least this many of its largest, with their times
     force_window_s: float = 2.0       # the accelerometer term: windows of this half length around every knot (0: off);
     #                                   chosen from the check, task 2.14
-    force_sigma_mps2: float = 0.02    # its sigma per window: the check's scatter of one +-2 s window on recording 6 (0.12 deg)
+    force_sigma_mps2: float = 0.02    # its sigma per window: a setting, not a measurement (design D18)
     accel_density_mps2_sqrt_hz: float = 0.0013  # the settings' noise density: the sigma is never below what it integrates to
     force_offset_sigma_mps2: float = 0.1   # the accelerometer offset's prior about zero (the settings' initial sigma)
     force_guard_ms: float = 10.0      # the term is off when the time-shift guard finds its least beyond this
@@ -125,9 +125,9 @@ class Rule:
     tie_sigma_m: float = 0.15
     # what one view saw through, another may not fill (design D11)
     tie_turnaround: bool = False      # the shape tie (D10) compares with views 12 s back in any direction (True: the other
-                                      # direction 4 s back, as free space does; it gave a wrong tie at recording 6's far turn)
+                                      # direction 4 s back, as free space does; it gave a wrong tie at a far turn)
     tie_axis_from_points: bool = False  # the shape tie slides along the travel (True: the main direction of what the window
-                                        # sees; with it recording 6's middle-stair tie of +2.6 m was lost)
+                                        # sees; with it a stair's tie of +2.6 m was lost)
     tie_gap_s: float = 4.0            # earlier views: another visit (visit_gap_s back) or a turn-around (opposite travel), this far back
     through_min_rays: int = 3         # a voxel is seen through if this many rays cross it ...
     through_margin_m: float = 0.3     # ... on their way to an end this much further on
@@ -822,7 +822,7 @@ def earlier_views(P, track, t0, axis, rule=Rule(), turnaround=True):
         return tm <= t0 - rule.visit_gap_s
     travel, _ = travel_of(track, tm)
     # travelling the other way: at a stop the sensor turns and looks back at ground passed long before on the same pass,
-    # which time alone would count as another visit (a tie of 2 m at recording 6's stop 2 came from that)
+    # which time alone would count as another visit (a false tie of 2 m at a stop came from that)
     return (tm <= t0 - rule.tie_gap_s) & (travel @ axis < -0.5)
 
 
@@ -1837,7 +1837,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             pr = {k: v[confirmed] for k, v in pr.items()}
             normal, nvar = normal[confirmed], nvar[confirmed]
             # one residual for choosing and fitting (design D16): the residual along the same normal as its derivative
-            # (the pair's own and the confirmed one differ by up to 23 mm on single pairs of recording 6), and the pair
+            # (the pair's own and the confirmed one differ by up to 23 mm on single pairs), and the pair
             # passes the level's gates again with it
             gap = P["c"][pr["b"]] - P["c"][pr["a"]]
             pr["d"] = np.sum(normal * gap, axis=1)
