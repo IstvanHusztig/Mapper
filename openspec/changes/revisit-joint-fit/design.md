@@ -12,8 +12,9 @@ See proposal.md for the motivation. What shapes the approach:
   with a sigma, and a constant-speed carry between them, which can be a metre off where the walker slows (stairs).
 - The review's findings (`codex_height_review_answer.md`) are the cases to pass: no reference pass; no single height
   per place; layers apart; tilt measured on surfaces, not on a step edge; a holdout that can show a local failure.
-- The user: recording 6 is the reference recording; everything must carry to caves (ground not flat, rocks, debris,
-  no straight passage). So no rule may name a floor, a wall, a passage direction or a level.
+- The user: recording 6 is the reference recording (since 2026-11-28 recording 9, a person's walk of the same
+  corridor: D21); everything must carry to caves (ground not flat, rocks, debris, no straight passage). So no rule
+  may name a floor, a wall, a passage direction or a level.
 - Tools are Python with numpy (scipy is used by other tools and allowed); the tests run without recorded data.
 
 ## Goals / Non-Goals
@@ -262,7 +263,8 @@ stations' targets to the first round's result.
 
 The review reproduced the window-wide curve at the raised part: 1,423 contradictions at the present place, of which
 1,284 lie about 6.8 m before the stair (earlier views of 55 to 65 s), and 74 at the stair itself, which go to zero
-at -0.3 to -0.5 m. One count per window lets a far fault outvote the place in question.
+at -0.3 to -0.5 m. One count per window lets a far fault outvote the place in question. (Since 2026-11-28 the count
+is built first as a measure of its own, D22; its use inside the fit, below, waits for that.)
 
 - **Places:** the contradicted voxels of a window at the present place are gathered into places (connected through
   neighbouring voxels; a place needs `place_min_cells` distinct voxels and views from `place_min_views` distinct
@@ -480,9 +482,9 @@ alone: for a 1 degree bend of the far half the accelerometer rows cost 2237, the
   reads the far turn against stop 2 with the start's prior and the other priors removed together (at the tied start
   5.76 cm, against 3.18 with the start's prior alone removed). Where the travel has no direction the tilt is given in
   two horizontal components.
-- **Settling:** an update that reverses the one before (cosine under -0.5 over the knots' corrections) halves the
-  step for the rest of the level, and the factor is reported (levels 1, 3 and 4 of a made-up scene alternated for all
-  30 iterations, cosine -0.9996). A level ends when the applied update and the changes of the bias and of the offset
+- **Settling** (the step rule is now chosen by D24's test; what follows is one candidate): an update that reverses
+  the one before (cosine under -0.5 over the knots' corrections) halves the step for the rest of the level, and the
+  factor is reported (levels 1, 3 and 4 of a made-up scene alternated for all 30 iterations, cosine -0.9996). A level ends when the applied update and the changes of the bias and of the offset
   are under their limits; one that ended with halved steps says so, with the size of the full step left. Per followed
   return, over the last four updates and after the last one: the largest single move and the largest excursion (the
   first-to-last distance read 0 for heights of 0, +4, 0, +4, 0 cm).
@@ -496,8 +498,192 @@ alone: for a 1 degree bend of the far half the accelerometer rows cost 2237, the
   confirmed normal (the review's five-patch case; on the archived fits every pair of the two steps survived D16's
   order).
 
+### D21 Recording 9 is the reference: a person's walk (planned 2026-11-28, after the brainstorm and the plan's review)
+
+Two reviews (`codex_brainstorm_answer.md`, `codex_plan_rec9_review_answer.md`; their scripts in
+`codex_review\brainstorm\` and `codex_review\plan_rec9\`) and a second recording of the same corridor changed what this
+change works on. No whole-corridor fit was run by the reviews.
+
+- **What recording 6 does not hold.** Its exploratory fit with D18 (`fit_explore_d18`, four iterations per level)
+  levelled the floor at 22-30 m (+0.07 / +0.09 degrees), and at the raised part the upper floor's reach over the top
+  riser grew: 0.53 m in `fit_all`, 0.76 in `fit_all7`, 0.93 with D18 (fixed returns). No view links that edge from
+  both sides (the end face has no approach returns at 60-70 s); free space points 0.4 m one way from one pair of view
+  blocks and at nothing from another. Its two rests differ by 0.9 degrees in the body's direction of gravity: they
+  read the gyro bias and almost nothing of the accelerometer's offset.
+- **Recording 9** (`raw data\livox\9`, 232 s): the same corridor out and back once, the sensor turned and tilted as a
+  person does (about 3,560 degrees of turning against 710, tilts to 37 degrees against 23), rests only at the start
+  and the end (0.2 degrees apart). The run stalls as before (the end 17.5 m from the start). The stations find 18
+  joins (3 on recording 6) and close the walk. The exploratory fit (`passages\rec9\fit9_explore`, 14-222 s, four
+  iterations per level, 32 minutes) brings the passes together: on floor returns chosen on the stations' trajectory
+  and kept, the passes differ by 18.0 / 13.0 / 4.1 cm before (4-20, 22-31, 33.5-40 m; median over 0.5 m bins) and by
+  0.1 / 0.2 / 0.2 cm after; the 90th percentile over 82 bins falls from 45.8 to 1.8 cm; the slopes are 0.1 to 0.3
+  degrees (stations 1 to 2.6). Left: one bin of 50 cm at 20.0-20.5 m (the passes put the middle stair's edge
+  differently), ghosts on the way back at 17-20 m and 28-31.5 m, no level settled, the accelerometer check at 1.4
+  degrees in 154-164 s.
+- **The user's decisions (2026-11-28):** recording 9 is the reference ("a human will never be systematic like a
+  machine"); recording 6 stays as a second check for sparse views. No field routine: a prescribed walk was rejected
+  ("no one will do that in a cave every time"). The fit is costly and must later run on portions of a trajectory
+  only (D23).
+- **Not concluded:** that the turning caused the gain between the two recordings. Two walks give no control: the
+  joins, the dwell, the sightlines and the start all differ. Within recording 9 the stations and the fit share one
+  walk, so the gain there is the fit's.
+- **What stops:** whole-corridor fits to find a local fault; a step rule chosen from counts of capped updates; the
+  fit's own offset read as a test of the term; asking the walker for a route.
+- Task 2.17's three fits of recording 6 are withdrawn. D17's question (does the start's prior decide) is read on the
+  portion of D23, with the prior on and negligible; R17's other variants wait for a claim of precision.
+
+Criteria on recording 9 (added to D8; the limits are proposals and are fixed by the user at task 2.23, before the
+fit's code changes again):
+- **R22 (frozen first):** the split of the passes (136.872 s on the stations' trajectory); the floor returns per
+  0.5 m bin and pass chosen on the stations' trajectory (the review's `audit.py`); the profiles of the three stairs
+  per pass; the two strips with ghosts (way back, 17-20 m and 28-31.5 m); the gyro spans (14-60, 170-191 and
+  191-201 s); one well-seen place that no fit should change; each place's opportunity for D22. Recorded with the
+  stations' and the exploratory fit's values.
+- **R23 (the passes agree):** on the frozen floor returns the median over bins of the passes' difference at most
+  1 cm in each stretch, the 90th percentile at most 3 cm. The stairs are not pooled: each stair's two profiles are
+  shown, and their edges agree within 0.15 m.
+- **R24 (free space; after D22's scene):** at every frozen place with opportunity in both directions, the
+  contradictions per opportunity lie within the range of the well-seen place. A place without opportunity is listed
+  as not judged, never as clean. The strip at 28-31.5 m is the first case (56 rays of 144-146 s through the other
+  pass's floor in the exploratory fit).
+- **R25 (a portion's joins, D23):** across each join the rotation agrees with the gyro as inside the portion (the
+  largest half-second span no larger than inside: 0.655 degrees there, 6.4 at an end that is not carried), there is
+  no step in position, and surfaces seen on both sides of the join agree as inside. Poses outside the portion do not
+  change.
+- **R26 (settled):** R19 on the portion: every level's status, and of the followed returns the largest single move
+  and the largest excursion over the last four updates under 1 cm.
+- **R27 (choices without information):** the voxel grid shifted by half a cell, the portion's boundary moved by 2 s,
+  the start's prior on and negligible: the frozen measures stay within R23's limits.
+- **R28 (recording 6, once):** the portion holding recording 6's raised part, its existing data, the same code and
+  constants: the stairs no worse than in `fit_all` (R16) and the upper floor's reach over the top riser no larger
+  than `fit_all`'s 0.53 m. A place the views do not link is reported as not held, not placed.
+- R18 and R21 (0.3 degrees) are kept and read on the portion; a stretch above the limit is listed with its times as
+  unresolved, not averaged away. R20's centimetres need D20's sigma without the damping: until that is built the far
+  height's uncertainty is reported as not measured.
+
+### D22 Free space as a measure of its own
+
+D13 counts, inside the fit, where a slide puts surfaces into space another view saw through. The measures of
+agreement (`check`, `wall_pairs.py`) need a surface that both views saw; at a feature seen from one side only they
+report nothing wrong (the raised part of recording 6: 0.93 m, found only by a measure made for that one stair). So
+the count becomes a command of its own first: for any trajectory, without a fit and without a slide, the
+contradictions of the map as it stands, per place. No rule names a floor, a riser or a direction.
+
+- **Rays:** each return from the optical centre (the lever arm) at the pose of its own node, to its end point. Every
+  voxel the ray crosses up to a margin before its end (the range noise, the beam's width at that range, the pose's
+  uncertainty) is seen through by that return's view block.
+- **Unknown stays unknown:** the space behind the first reliable return, space no ray sampled, and each ray's last
+  margin are neither free nor occupied.
+- **The walker:** returns nearer than `through_near_m` are the walker's hands or body. They are masked, and a masked
+  return gives no free path.
+- **Grazing and mixed edges:** a ray that meets an occupied voxel's surface under less than `through_graze_deg`, or
+  that ends at an edge in depth, is no evidence. What each filter rejects is counted per place, so a place judged
+  from few rays shows as such (the strip at 17-20 m: no eligible crossing at 20 degrees).
+- **Occupied:** a voxel holds a surface for a view block where end points of at least two sweeps of that block, a
+  stated time apart, fall into it. One sweep votes once per voxel.
+- **Both directions** between disjoint view blocks (another visit by D2's gap; opposite legs reported apart): the
+  first's surfaces in the second's free space, and the reverse.
+- **Reported per place** (the contradicted voxels gathered as in D13, and places given by a box): the conflicts, the
+  occupied voxels that could have been contradicted, the free path tested, the distinct voxels, the distinct blocks
+  on each side, the evidence lost to each filter. A place with no opportunity is printed as such.
+- **What it cannot say:** which view to move; anything about a feature hidden from both views; a distortion both
+  passes share.
+- **Known answers before it is trusted.** A scene made per firing, apart from the fit's generator: rays cast at
+  their own times through an analytic scene (a ledge with its tread, an occluder in front, a surface no ray reaches,
+  a view at a shallow angle, a second place left unchanged) from a sensor that moves and turns, with a lever arm and
+  a blocker of a walker's size that moves with it. At the truth: no conflict at the unchanged place, and no
+  opportunity in hidden or masked space. One visit displaced by a known signed amount, so that its surfaces enter the
+  other's seen-through space: the conflicts rise at that place in the direction that can be seen, and return when it
+  is undone; a displacement deeper into shadow stays unknown. The visits swapped, the voxel grid shifted by half a
+  cell, one sweep given twice: the same answer. The origin frozen over a sweep while the sensor turns, against the
+  origin per return: the frozen one fails.
+- The tolerances (margins, the grazing angle, the support) are fixed on that scene, and the coverage on recording 9
+  is recorded, before the counts of the real map are looked at.
+- **Into the fit** (D13's bounds and ties, tasks 2.11 to 2.13): deferred until the measure has passed its scene and
+  been read at recording 9's frozen places; then decided with the user.
+
+### D23 A fit of places, not of a recording
+
+The fit of recording 9 took 32 minutes for 208 s, and most of a cave will not need it. Recording 6's fit of the
+middle stair's times alone left the stair doubled, because other times saw the stair too. So a portion is a place,
+with everything that saw it.
+
+- **A place** is seeded where the run's readings are weak (the stations' blind stretch), where D22 contradicts, or
+  where it is given. **Its portion** is every time whose returns end in the place or whose rays cross it, on every
+  visit, with the support the terms need (the knots' interpolation, the gyro's intervals, whole accelerometer
+  windows). Times apart are groups; no factor reaches across a real gap (D19's unbroken spans).
+- **Two kinds of views.** Knots inside the portion move. Views that see the place from a sound part of the route
+  keep their poses and give their patches as fixed observations.
+- **Anchors, not clamps.** Each end is tied to the trajectory around it as a measurement, in the directions and with
+  the sigmas the surroundings hold (D6). An end that is itself misplaced, held fixed, doubles the stair or bends the
+  inside. One gauge across the visits.
+- **A join is judged** (R25): position, orientation, the change of linear and angular velocity, a coherent bias, and
+  the surfaces seen on both sides of it.
+- **Ends that disagree:** the portion grows to the next anchors that are held, overlapping portions are fitted as
+  one, or the direction is reported as unresolved.
+- **A rigid carry** of everything outside (as `extend_and_cloud9.py` does for the look at a whole walk) is for
+  display. In a local repair it would move sound geometry.
+- **The tool names the times that see a place.** A fit that leaves some of them out says which. The control: a
+  made-up stair fitted without one of its viewing intervals stays doubled and is reported; with it, single.
+- **Reported:** the place's coverage, the knots touched, the run time, and that nothing outside moved.
+- **The first portion** is recording 9's raised part: the return views of 144-146 s, the way out's views of it from
+  below and from on top, and the context on either side.
+- In dMapper the weak runs of the loop closure's readings rule would seed the places. Not in this change.
+
+### D24 The step rule is chosen by a measurement (amends D20's settling)
+
+On recording 9 all five levels used their four iterations. The translation cap bound 17 of 20 updates (per level 2,
+4, 3, 4, 4 of 4) and the rotation cap the other two. Recording 6 had 15 of 20 with forty times fewer pairs facing
+the travel, so a shortage of pairs does not explain it. At the last level four updates of 5 cm moved the followed
+returns by a net 17 cm at the 90th percentile: that can be steady travel one way, not a reversal. The saved tables
+hold no signed step, so they cannot choose a rule.
+
+- **The test,** on D23's first portion, from a saved state (D25 saves it). The matches are frozen: the returns'
+  memberships, the pairs, the confirmed normals, the weights, the weak directions, the priors. Trial steps: none, the
+  solved step in full, the capped one, half, a quarter, with pose, bias and offset scaled together. For each, the
+  returns are placed again and the actual cost per source is set against the predicted decrease. Then the matches
+  are found again once and the same fixed returns are measured. Recorded: the signed step per knot, the knot that
+  set the cap, the global scale, the largest single move of a return and the excursion.
+- **Its readings:**
+  - the steps keep one direction and the cost falls: more iterations, nothing else;
+  - the full step raises the cost with frozen matches and a shorter one lowers it: backtracking on the actual cost;
+  - the cost falls with frozen matches and progress reverses only after matching again: the matching (which
+    switches have no support), not the step;
+  - the cost is flat over large moves: a direction nothing holds, reported (D6), not iterated;
+  - one knot's cap throttles knots that are well held: a limit per knot, with descent and the joins checked after.
+- D20's rule (a reversing update halves the step) is one candidate among these, not the decision. A level that ends
+  because its shortened steps became small is not settled: R26 judges the returns' excursion.
+
+### D25 Faults of the fit seen on recording 9, each with its test
+
+- **The rests were not read.** The fit logged no rest for the gyro bias, though the recording rests 12.5 s at the
+  start and 9 s at the end (`imu_health.py`): the limits (`rest_gyro_scatter_deg_s`, `rest_force_share`) were set on
+  recording 6's rests. The bias was held by the first knot's prior and the random walk alone. The rest test is
+  audited against `imu_health.py`'s rests and against the start trajectory's net rotation (D19), with the gauge's
+  choice by the gait reading. Test: a made-up rest with a hand's tremor is read; a slow steady turn is not.
+- **The end of the range.** The written trajectory equals the start outside the fitted range, so one node interval
+  carries the whole correction (6.38 degrees and 38.9 cm at 222 s). Until D23's joins: the poses outside the range
+  are carried rigidly with the first and the last fitted node, the folder says so, and the largest step across each
+  end is reported.
+- **"Another visit" counts views of the same leg** 12 s apart. Pairs between opposite legs are also counted apart,
+  as distinct patches, voxels and view blocks per place (the 964,960 pairs facing the travel at the last level are
+  not that many measurements).
+- **The state of a fit is saved in full:** the poses, the bias knots, the offset at full precision, the gauge, and
+  on request the final matches, so that its last system can be built again (D24, and D19's declared offset).
+- **The check after a fit** lists its largest stretches with their times (154-164 s: +1.38 and -1.44 degrees), not
+  only the maximum.
+- **`--hold` withholds patches, not accelerometer rows:** D19's withheld blocks are an option of their own.
+
 ## Risks / Trade-offs
 
+- [A portion's anchors carry the surroundings' error into the place] -> anchors are measurements with their sigma,
+  the joins are judged (R25), and ends that disagree grow the portion or are reported.
+- [The free-space measure is blind or noisy where rays graze (the strip at 17-20 m)] -> the rejected evidence is
+  counted, and a place without opportunity is not judged.
+- [Recording 9 is one walk, and the gain over recording 6 has no control] -> R28 on recording 6; nothing is claimed
+  about turning; other recordings are a later change.
+- [The limits R23 to R27 are set after the exploratory fit was seen] -> they are fixed by the user before the fit's
+  code changes again, and the exploratory fit's values are recorded beside them.
 - [The start is too far off for the pairs (1 m in height on the way back)] -> coarse-to-fine levels; R7 tests two
   starts; a level that finds fewer pairs than `min_pairs` in a class stops the fit with that message instead of fitting
   what is left.
@@ -544,3 +730,7 @@ alone: for a 1 degree bend of the far half the accelerometer rows cost 2237, the
 - Whether the accelerometer while walking is needed: yes (the review of the tilt, D15); how well it holds the tilt is D15's first measurement.
 - Whether the production form is the second odometry pass alone or a batch fit like this after it: decided after the
   whole-stretch result, by the user.
+- Whether free space goes back into the fit as ties (D13): after D22's measure has been read on recording 9.
+- Whether a short routine at the start and the end of a walk (the sensor tipped four ways at rest) is worth asking
+  for: it would read the accelerometer's offset directly; recording 9 was made without it, and this change does not
+  need it.

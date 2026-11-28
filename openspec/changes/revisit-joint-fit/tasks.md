@@ -109,11 +109,12 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       the corrected tests (intact visits swapped, the step test against the stations' targets, `--no-gyro`, time stamps
       of a trajectory folder, total corrections in the knot table). Then the whole-corridor fit of recording 6 again,
       first round only: `check` and the three stairs against `fit_all`. **Stop: the numbers to the user.**
-  2.10's result (2026-11-26/27, `revisit_fit
-esults.md`): 27 tests pass; the whole corridor is worse than `fit_all`:
+  2.10's result (2026-11-26/27, `revisit_fit\results.md`): 27 tests pass; the whole corridor is worse than `fit_all`:
   the far half rises (`fit_all6` +40 cm, `fit_all7` +28 cm at the far end). Two causes found and undone (the slide
   axis of the shape tie, a stillness limit that left no gravity reading); the rest reviewed
   (`codex_tilt_review_answer.md`) and planned as D15 to D17, tasks 2.14 to 2.18, **which come before 2.11**.
+  2.11 to 2.13 wait (2026-11-28, D22): free space is built first as a measure of its own (task 2.24); whether it goes
+  into the fit, and with it these three tasks, is decided with the user at 2.29's stop.
 - [ ] 2.11 D12: the tie factor between two groups of knots, targets against the original start (stations too), one
       optimisation through the stages, the start's warp as a guess only; D10's ties as factors, their axis from the
       pairs' weakest translation, no vote from a flat purity. Tests: R14 (an injected 0.40 m tie); a station's place
@@ -134,8 +135,7 @@ esults.md`): 27 tests pass; the whole corridor is worse than `fit_all`:
       start, `fit_all`, `fit_all6`, `fit_all7` and the review's refits (`codex_review\tilt\*.npz`); the gyro at rest
       before and after the walk. **Stop: the numbers to the user; R18's limit and `force_window_s` are fixed here, or
       the term is not built.**
-  2.14's result (2026-11-27, `revisit_fit
-esults.md`): `motion` command, 10 known-answer tests (37 pass). The
+  2.14's result (2026-11-27, `revisit_fit\results.md`): `motion` command, 10 known-answer tests (37 pass). The
   accelerometer agrees best with `fit_all` (rise rms 0.45 deg, largest -0.80), `fit_all7` +1.46, the refit without the
   start prior +2.75 at the far turn; noise of one +-2 s window 0.12 deg; the fits' pitch differences are read back
   within 0.1 deg in the median. The gyro at rest: y -0.749 before and -0.743 after the walk, the fits' constant
@@ -172,13 +172,13 @@ esults.md`): `motion` command, 10 known-answer tests (37 pass). The
   to 30 iterations per level instead of 4.
   The built D15 and D16 were reviewed (`codex_d15_d16_review_answer.md`, 2026-11-27): task 2.17 held. Planned as D18
   to D20, section 2d: **2.19 to 2.21 come before 2.17, and 2.22 between 2.17 and 2.18** (the user's choice A).
-- [ ] 2.17 D17, the whole corridor of recording 6, three fits one after another in the background (each 15 minutes at
-      four iterations, up to 2 hours at 30): the start's prior on, the prior negligible, and the term withheld in
-      alternating blocks of 10 s (R21). The far end, the slope at 22-30 m on the review's fixed returns
-      (`codex_review\tilt\geometry.py`), the three stairs, R19, R20 and R21's blocks. **Stop: the numbers to the user
-      (conclusion on Fable); the prior stays or becomes relative.**
-- [ ] 2.18 R17 to R21 and R16 on the whole corridor (the remaining variants of R17, about 1.5 hours of fits or more),
-      the side views against `fit_all`, the cloud. **Stop: the user's look.** Then 2.11.
+  2.17 and 2.18 withdrawn (2026-11-28, D21; the user's decision that recording 9 is the reference): 2.17 was three
+  whole-corridor fits of recording 6 (the start's prior on, negligible, and the term withheld in blocks), 2.18 the
+  criteria R17 to R21 and R16 on the whole corridor with the user's look. Their questions move to recording 9: the
+  prior and the withheld blocks are read on the portion (2.20, 2.26, 2.28), the acceptance and the look are 2.29.
+  Before the withdrawal, on the user's go, one exploratory fit of recording 6 ran with 2.19's term
+  (`fit_explore_d18`, four iterations per level; `revisit_fit\results.md`): the floor at 22-30 m level, the raised
+  part's overhang larger (0.93 m against `fit_all`'s 0.53).
 
 ## 2d. After the review of D15 and D16 (design D18 to D20; each task on the user's go)
 
@@ -196,24 +196,72 @@ esults.md`): `motion` command, 10 known-answer tests (37 pass). The
   1e-5 with an offset and corrections of 2 deg. `Inertial.unit` (the accelerometer's unit may be stated). The
   positions enter at the windows' three times only: what is zero on that grid is unseen (tested). Three older tests
   restated from fixed limits to the honest sigma (the drifting bias: 0.169 deg against 0.238 stated). 51 tests pass.
-- [ ] 2.20 D19, first part (Opus high; about 3 hours): one window rule for the term and the check; the check with a
-      declared offset (the fit writes its own), its own fitted one labelled; the term withheld in blocks; the guard's
-      three outcomes. Tests: a planted 1 degree tilt at a fixed heading is read with the declared offset; tracks alike
-      inside the range and different outside read alike; a held block gives no row and the check is read there; planted
-      shifts of 8, 20 and +-32 ms; a flat record.
-- [ ] 2.21 D20, first part (Opus high; about 3 hours): the sigma of far places at the final poses without the damping,
-      FREE where nothing measures, the gauge apart, all priors removed for R20, two tilt components where the travel
-      has no direction; a reversing update halves the step, the stop test with the bias and the offset; the returns'
-      largest single move and excursion. Tests: one height contrast beside a free heading and an unmeasured height; its
-      only measurement removed; the sequence 0, +4, 0, +4, 0 cm; a scene that alternates settles with halved steps and
-      says so. Then, with no fit, the sigma table at the tied start of recording 6 (minutes). **Stop: the numbers to
-      the user.**
-- [ ] 2.22 D19 and D20, the rest (Opus high; about 4 hours; after 2.17, before 2.18): rests only where the trajectory
-      does not turn; unbroken spans for every term, the gauge's tilt kept where no window is; the jump list from the
-      rows' own residuals, pairs followed by their returns; candidates through confirmation. Tests: a steady 2 deg/s
-      about gravity and a rest at 60 degrees of pitch; an inner gap of 110 ms, two ranges 190 ms apart, two chains of
-      3 s; a rigid shift by one voxel, a dropout of 90 %, a turn the gyro agrees with; the five-patch case; the
-      derivative on the patches of a step.
+  2.20 to 2.22 re-cut on 2026-11-28 (D21, D24, D25; the plan's review kept 2.20 whole: recording 9's two rests share
+  one pose and cannot stand in for these checks). Order with section 2e: 2.23, 2.24, 2.25, 2.20, 2.26, 2.27, 2.28
+  (with 2.22), 2.29; 2.21 only on a claim of precision.
+- [ ] 2.20 D19, first part (Opus high; about 3 hours; after 2.25): one window rule for the term and the check; the
+      check with a declared offset (the fit writes its own), its own fitted one labelled; the term withheld in blocks
+      (an option of its own: `--hold` withholds patches only); the guard's three outcomes. Tests: a planted 1 degree
+      tilt at a fixed heading is read with the declared offset; tracks alike inside the range and different outside
+      read alike; a held block gives no row and the check is read there; planted shifts of 8, 20 and +-32 ms; a flat
+      record.
+- [ ] 2.21 D20's sigma of far places (Opus high; about 2 hours; only if a far height is to be stated in centimetres,
+      on the user's go; until then that uncertainty is reported as not measured): at the final poses without the
+      damping, FREE where nothing measures, the gauge apart, all priors removed for R20, two tilt components where
+      the travel has no direction. Tests: one height contrast beside a free heading and an unmeasured height; its
+      only measurement removed. (Its settling part moved to 2.27 and 2.28.)
+- [ ] 2.22 D19 and D20, the rest (Opus high; about 3 hours; with 2.28): unbroken spans for every term, the gauge's
+      tilt kept where no window is; the jump list from the rows' own residuals, pairs followed by their returns;
+      candidates through confirmation. Tests: an inner gap of 110 ms, two ranges 190 ms apart, two chains of 3 s; a
+      rigid shift by one voxel, a dropout of 90 %, a turn the gyro agrees with; the five-patch case; the derivative
+      on the patches of a step. (The rests moved to 2.25.)
+
+## 2e. After recording 9 and the plan's review (design D21 to D25; each task on the user's go)
+
+  Done before this section was written, each on the user's go (2026-11-28; `passages\rec9\`, `revisit_fit\results.md`):
+  recording 9 checked (`imu_health.py`: PASS), the run (`fine_time\livox9_r100`, the end 17.5 m from the start), the
+  stations (`stations\rec9\r3_9`, 18 joins), the exploratory fit (`rec9\fit9_explore`, 14-222 s, four iterations per
+  level, 32 minutes), the floor per pass (`rec9\floor9.txt`), the cloud (`rec9\scan9_corridor_fit.laz`). The user's
+  look: "stairs and overall got better"; recording 9 is the reference.
+
+- [ ] 2.23 R22, the comparison set of recording 9 frozen (Opus medium; about 1 hour; Python in the experiment folder,
+      no change to the tool): the split of the passes, the floor returns per bin and pass kept by identity, the three
+      stairs' profiles per pass, the two strips with ghosts, the gyro spans, one well-seen place; each with its value
+      on the stations' and on the exploratory fit's trajectory. **Stop: the user fixes the limits of R23 to R27.**
+- [ ] 2.24 D22, the free-space measure (Opus high; about a day): a command of its own for any trajectory (rays per
+      return from the optical centre, unknown space, the walker masked, grazing and mixed edges rejected and counted,
+      support from two sweeps, both directions, per place with its opportunity). Tests on the scene made per firing:
+      the truth is clean and hidden space has no opportunity; a planted signed displacement is found at its place and
+      gone when undone; a displacement into shadow stays unknown; the visits swapped, the grid shifted, a sweep given
+      twice; the origin frozen over a sweep fails. Tolerances fixed there. Then read, no fit: recording 9's frozen
+      places on the stations' and the exploratory fit's trajectory; recording 6's raised part on `fit_all` and
+      `fit_explore_d18` beside the one-off riser measure (0.53 and 0.93 m). **Stop: the numbers to the user.**
+- [ ] 2.25 D25 (Opus high; about 3 hours): the rest test audited (why recording 9's two rests gave no reading; rests
+      only where the trajectory does not turn, D19) and corrected; the poses outside the range carried, with the step
+      across each end reported; pairs between opposite legs counted apart as distinct patches, voxels and view
+      blocks; the fit's state saved in full; the check's largest stretches listed with their times. Tests: a rest
+      with a hand's tremor is read; a steady 2 deg/s about gravity and a rest at 60 degrees of pitch; a saved state
+      rebuilds the last system to rounding; no step at a range's end beyond the gyro's.
+- [ ] 2.26 D23, the fit of a place (Opus high; about a day): the times that see a place (returns ending in it and rays
+      crossing it), named; knots that move and outside views that only observe; anchors as measurements with the
+      surroundings' sigmas; the join's report (R25); ends that disagree grow the portion or are reported. Tests: the
+      made-up stair fitted without one of its viewing intervals stays doubled and says which interval is missing,
+      with it single; a misplaced end held as an anchor does not bend the inside beyond its sigma; nothing outside
+      moves. Then the first portion of recording 9 (the raised part) set up, not yet judged.
+- [ ] 2.27 D24's test on that portion (Opus high; about 2 hours; the conclusion on Fable): the matches frozen; no
+      step, the full, the capped, half and quarter steps; the actual cost per source against the prediction; the
+      matches found again once; the signed steps, the knot that set the cap, the returns' largest move and
+      excursion. **Stop: the numbers to the user; the step rule is chosen.**
+- [ ] 2.28 The chosen rule built, with the returns' largest single move and excursion (from 2.21) and 2.22 (Opus high;
+      its size is known after 2.27). The portion fitted until settled: R25, R26, R27, R18 and R21 on it, the prior
+      on and negligible (D17). Then recording 6's raised part once, unchanged constants (R28). **Stop: the numbers
+      to the user. A regression or a loss of coverage holds 2.29.**
+- [ ] 2.29 The acceptance on recording 9 (in place of 2.17 and 2.18; Opus medium for the runs, the conclusion on
+      Fable): the portions named beforehand, fitted; the assembled trajectory and the cloud of the whole recording;
+      the table R22 to R28 with every place not judged and every stretch unresolved; the side views against the
+      stations and the exploratory fit; the run time against its 32 minutes. **Stop: the user's look.** Then, with
+      the user: 2.11 to 2.13 (free space into the fit), groups 3 and 4 (written for recording 6: kept or withdrawn),
+      group 5.
 
 ## 3. Recording 6, piece M (design D8; minutes per run)
 

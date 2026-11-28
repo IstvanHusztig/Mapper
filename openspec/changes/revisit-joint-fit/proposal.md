@@ -32,6 +32,11 @@ visits can and cannot recover from the recorded rays and the IMU.
   featureless tube, a long dwell), an entry in `tools/README.md` and a section in `checks/instruments.toml`.
 - The experiment on recording 6, criteria fixed before any fit (design D8): first the middle stair with stop 2
   (the strongest withheld failure), then the whole stretch, each with the user's look; a stop rule if the piece fails.
+- Added 2026-11-28 (design D21 to D25): recording 9, the same corridor walked as a person walks it, is the reference
+  (the user's decision), and recording 6 a second check. The tool gains a measure of free-space contradictions per
+  place for any trajectory (where the map puts surfaces into space another view saw through: the case the agreement
+  measures cannot see), and the fit can be limited to a place with everything that saw it, joined to the trajectory
+  around it, because the fit is costly and most of a trajectory will not need it.
 - Not in this change: any C++ or settings change, the second odometry pass, the freeze of the stations' rule
   (`passage-stations-and-standing-hold` task 2.7). `height6.py` stays in the experiment folder as the record and is
   not developed further.
@@ -53,5 +58,7 @@ None.
   `checks/instruments.toml`; the check register recorded afterwards (additions only).
 - Branch `narrow-experiment`; nothing to master before the user says so. Experiment outputs in
   `C:\Users\User\Downloads\dLidar\experiments\passages\revisit_fit\`.
-- Reads only: the captures of existing runs (`livox6_r100`), recording caches, IMU files, the stations' output of
-  `tools/passage_stations.py`. No dMapper run, no agent, no Debug build.
+- Reads only: the captures of existing runs (`livox6_r100`, `livox9_r100`), recording caches, IMU files, the stations'
+  output of `tools/passage_stations.py`. No dMapper run by the tool, no agent, no Debug build. (Recording 9's run and
+  stations were made once, on the user's go, on 2026-11-28; outputs in `experiments\passages\rec9\` and
+  `stations\rec9\`.)

@@ -75,7 +75,7 @@ bounded.
 
 The rotation between knots SHALL be tied to the integrated gyro within its stated uncertainty, with a gyro bias
 that may drift slowly within stated limits; a quiet stretch SHALL count as a reading of that bias only where the
-trajectory itself does not turn. Roll and pitch SHALL be tied to the accelerometer at all times, moving or at rest,
+trajectory itself does not turn, and a rest held in a hand SHALL be read as one. Roll and pitch SHALL be tied to the accelerometer at all times, moving or at rest,
 through the trajectory's own change of position over a stated window, with an accelerometer offset estimated; windows
 that overlap SHALL weigh only what they hold independently, and the weight SHALL not depend on the number of knots.
 The tool SHALL report, for any trajectory and without fitting, how far its motion departs from the accelerometer, raw
@@ -108,6 +108,10 @@ used, and the result SHALL say so.
 #### Scenario: A steady turn is not a rest
 - **WHEN** the sensor turns steadily at 2 degrees per second about the vertical for 8 s
 - **THEN** no reading of the gyro bias is taken there, and the stretch is listed as dropped
+
+#### Scenario: A rest held in the hand
+- **WHEN** the sensor is held still in a hand for 8 s, with a hand's tremor and no net rotation
+- **THEN** the stretch is read as a rest for the gyro bias
 
 #### Scenario: A shift beyond the guard's search
 - **WHEN** the IMU's time stamps are shifted by 32 ms
@@ -177,6 +181,59 @@ contradiction, and space no view saw through SHALL be neither free nor occupied.
 - **WHEN** one pass sees a real overhang from below and the other its top
 - **THEN** no contradiction is counted and no tie is made from it
 
+### Requirement: Free-space contradictions are measured for any trajectory
+
+The tool SHALL report, for a trajectory of a recording and without fitting, where surfaces of one block of views lie
+in space that rays of another block crossed, in both directions and per place, each count with the number of
+surfaces that could have been contradicted, the free path tested, the distinct view blocks on each side and the
+evidence each filter rejected. Each ray SHALL start at the sensor's optical centre at the time of its own return.
+Space behind a return, space no ray sampled and space behind a masked return SHALL be unknown, neither free nor
+occupied; returns of the walker's own body SHALL be masked; a place without opportunity SHALL be reported as not
+judged. No rule SHALL name a floor, a step or a direction. The report SHALL state that it finds disagreement between
+views, not which view is misplaced, and that it cannot see a fault both visits share.
+
+#### Scenario: A visit displaced into what the other saw through
+- **WHEN** one visit of a made-up scene with a ledge is displaced by a known amount, so that its surfaces enter space the other visit's rays crossed
+- **THEN** the contradictions rise at the ledge and not at an unchanged place elsewhere, and return to the unchanged place's level when the displacement is undone
+
+#### Scenario: A displacement into shadow
+- **WHEN** the displacement moves the surfaces only into space hidden from the other visit
+- **THEN** no contradiction is counted, and the place is reported with no opportunity
+
+#### Scenario: Nothing wrong
+- **WHEN** the scene is measured at its true poses, with an occluder in front, a view at a shallow angle and a walker-sized blocker moving with the sensor
+- **THEN** no contradiction is counted beyond the stated tolerance, and the rays the blocker stopped give no free space
+
+#### Scenario: A sensor that turns while it scans
+- **WHEN** the sensor turns during a sweep and every ray of the sweep is started from one pose
+- **THEN** the known-answer test fails, and it passes with each ray started at its own time
+
+#### Scenario: Choices that carry no information
+- **WHEN** the visits are swapped, the voxel grid is shifted by half a cell, or one sweep is given twice
+- **THEN** the report is the same within the stated tolerance
+
+### Requirement: A fit may be limited to a place
+
+The fit SHALL be able to correct only the part of a trajectory that sees a given place. It SHALL name every stretch
+of time whose returns end in the place or whose rays cross it, on every visit, and a fit that leaves one of them out
+SHALL say which. Views outside the part SHALL keep their poses and MAY give their surfaces as fixed observations. The
+ends of the part SHALL be tied to the trajectory around them as measurements with stated uncertainty, not held fixed;
+the result SHALL report each join (position, rotation against the gyro, surfaces seen on both sides) and SHALL leave
+every pose outside the part unchanged. Where the two ends cannot both be met, the part SHALL be extended or the
+direction reported as unresolved.
+
+#### Scenario: A viewing interval left out
+- **WHEN** a made-up stair seen at three stretches of time is fitted with one of them left out
+- **THEN** the stair stays doubled in the cloud of all times, and the result names the stretch that was left out
+
+#### Scenario: Every view of the place
+- **WHEN** the same stair is fitted with all three stretches
+- **THEN** the stair is single, the joins agree with the gyro as the inside does, and no pose outside moved
+
+#### Scenario: A misplaced end
+- **WHEN** the trajectory at one end of the part is itself 0.3 m off along the travel
+- **THEN** the inside is not bent to meet it beyond the end's stated uncertainty, and the disagreement at that join is reported
+
 ### Requirement: Weak directions keep their prior and say so
 
 A direction that the patches do not hold at a knot SHALL keep its prior, SHALL be reported with its sigma, and SHALL
@@ -193,7 +250,9 @@ be flagged as held by the prior.
 ### Requirement: The fit states how settled and how certain it is
 
 Each level SHALL be repeated until its largest update is under stated limits or a stated count is reached, and a level
-that ends at the count SHALL be reported as not settled; updates that reverse one another SHALL be damped and reported.
+that ends at the count SHALL be reported as not settled; updates that reverse one another SHALL be reported, and a
+shortened step SHALL not by itself make a level settled. The tool SHALL be able to report, from a saved state with
+the matches frozen, the actual cost per source of trial steps of stated sizes against the predicted decrease.
 The tool SHALL report how far followed returns still move over the last updates, as the largest single move and the
 largest excursion. The tool SHALL report the uncertainty of the height and tilt of far places against the gauge and
 against the stop before, from all knots together at the final poses, with each source of measurement removed in turn
@@ -212,6 +271,10 @@ reported as free, never as a number. It SHALL list abrupt changes of the correct
 - **WHEN** a level ends at its count while its updates are above the limits
 - **THEN** the result says not settled and gives the largest update left
 
+#### Scenario: Trial steps from a saved state
+- **WHEN** a saved state is given with its matches frozen and the solved step is tried in full, halved and quartered
+- **THEN** each trial's actual cost per source is reported beside the predicted decrease, and the state itself is unchanged
+
 #### Scenario: A bend nothing holds
 - **WHEN** a made-up passage is fitted without the accelerometer and with rests only at its ends
 - **THEN** the reported uncertainty of the far part's height is large, and small with the accelerometer on
@@ -228,9 +291,17 @@ SHALL stop with a message naming the level and the class, and SHALL write no tra
 ### Requirement: Outputs
 
 A fit SHALL write a trajectory folder in the format of the other trajectory tools, a table of the knots (corrections,
-sigmas, flags), a table of the pairs per level, and a log with the rule's constants and the gauge. The tool SHALL
-change no input and run without dMapper.
+sigmas, flags), a table of the pairs per level, a log with the rule's constants and the gauge, and the state its last
+system can be rebuilt from (poses, gyro bias, the accelerometer offset at full precision, the gauge, and the final
+matches on request). The written trajectory SHALL have no step at the ends of the fitted time range beyond what the
+gyro allows: a fit of a whole time range carries the poses outside it rigidly with the nearest fitted pose and says
+so; a fit of a place leaves them unchanged and reports its joins. The tool SHALL change no input and run without
+dMapper.
 
 #### Scenario: A fitted piece
-- **WHEN** a fit of a piece ends
-- **THEN** the output folder holds the trajectory, the knot table and the pair table, and the trajectory outside the fitted time range equals the start trajectory
+- **WHEN** a fit of a time range ends
+- **THEN** the output folder holds the trajectory, the knot table, the pair table and the saved state, and the largest step of the trajectory across each end of the range is reported
+
+#### Scenario: A state built again
+- **WHEN** the saved state of a fit is loaded
+- **THEN** its last system is rebuilt to rounding
