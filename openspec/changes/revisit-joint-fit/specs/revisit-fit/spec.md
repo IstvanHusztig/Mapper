@@ -302,6 +302,9 @@ one another on distinct features; the query and its own scan support SHALL be ex
 SHALL get a row with exactly one status: resolved (with an interval), no overlap, no feature, several candidates,
 search edge reached, or motion changes within the block. An unresolved row SHALL carry its candidates and support and
 no correction, and SHALL NOT be counted as right. No rule SHALL name a floor, a wall, a level or a passage direction.
+A resolved correction SHALL be read as a disagreement between the block and its reference, not as the block's own
+error, and only on a trajectory whose visits agree across the axis within the measure's profile; an answer that
+changes when the grid is moved by half a cell SHALL NOT be resolved.
 
 #### Scenario: A planted shift
 - **WHEN** a view of a made-up asymmetric scene is displaced by 0.5, 1.6 or 3.4 m along its weak direction
@@ -318,6 +321,10 @@ no correction, and SHALL NOT be counted as right. No rule SHALL name a floor, a 
 #### Scenario: Beyond the search
 - **WHEN** the planted shift exceeds the search range
 - **THEN** the row says search edge reached; with the range widened it is resolved
+
+#### Scenario: An answer that depends on the grid
+- **WHEN** the same block measured with the grid moved by half a cell gives a correction more than 0.3 m away, or none
+- **THEN** the row says several candidates and lists both
 
 #### Scenario: A shared error in the reference
 - **WHEN** part of the reference carries the same shift as the query

@@ -224,13 +224,15 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
   level, 32 minutes), the floor per pass (`rec9\floor9.txt`), the cloud (`rec9\scan9_corridor_fit.laz`). The user's
   look: "stairs and overall got better"; recording 9 is the reference.
 
-- [ ] 2.23 R22, the comparison set of recording 9 frozen (Opus medium; about 1 hour; Python in the experiment folder,
+- [x] 2.23 R22, the comparison set of recording 9 frozen (Opus medium; about 1 hour; Python in the experiment folder,
       no change to the tool): the split of the passes, the floor returns per bin and pass kept by identity, the three
       stairs' profiles per pass, the two strips with ghosts, the gyro spans, one well-seen place; each with its value
       on the stations' and on the exploratory fit's trajectory. **Stop: the user fixes the limits of R23 to R27.**
       Measured 2026-11-28 (`rec9\freeze_r22.py`, `rec9\r22\`); at the stop the error along of D26 was found and the
       per-moment measure withdrawn. It closes after 2.30 to 2.32, with D26's witnesses and series folded into the set
-      (Fable high for the limits).
+      (Fable high for the limits). Closed 2026-11-28: the limits fixed by the user (design D27); the series along is
+      `rec9\along\along_check.csv`; the withdrawn measure taken out of `freeze_r22.py` (kept in
+      `freeze_r22_with_moments.py`).
 - [ ] 2.24 D22, the free-space measure (Opus high; about a day): a command of its own for any trajectory (rays per
       return from the optical centre, unknown space, the walker masked, grazing and mixed edges rejected and counted,
       support from two sweeps, both directions, per place with its opportunity). Tests on the scene made per firing:
@@ -250,7 +252,8 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       surroundings' sigmas; the join's report (R25); ends that disagree grow the portion or are reported. Tests: the
       made-up stair fitted without one of its viewing intervals stays doubled and says which interval is missing,
       with it single; a misplaced end held as an anchor does not bend the inside beyond its sigma; nothing outside
-      moves. Then the first portion of recording 9 (the raised part) set up, not yet judged.
+      moves. Then the first portion of recording 9 (D27: the far end with the raised part, about 108-152 s) set up,
+      not yet judged.
 - [ ] 2.27 D24's test on that portion (Opus high; about 2 hours; the conclusion on Fable): the matches frozen; no
       step, the full, the capped, half and quarter steps; the actual cost per source against the prediction; the
       matches found again once; the signed steps, the knot that set the cap, the returns' largest move and
@@ -268,8 +271,8 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
 
 ## 2f. After task 2.23's stop: the position along (design D26; each task on the user's go)
 
-  Order: 2.30, 2.31, 2.32, then 2.23 closes, then 2.24 to 2.29 as above. D23's first portion (2.26) is chosen after
-  2.31.
+  Order: 2.30, 2.31, 2.32, then 2.23 closes. Then, by D27 (the user, 2026-11-28): 2.25, 2.20, 2.26, 2.27, 2.28,
+  2.24, 2.29. D23's first portion (2.26) is the far end with the raised part, about 108-152 s.
 
 - [x] 2.30 The stations' "hidden" rule and report (`passage-stations-and-standing-hold` task 2.8; Opus high; about 3
       hours, the reruns from saved faces not yet timed): a face hides only where another view's sightlines pass
@@ -286,14 +289,15 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
       carried. A whole-corridor fit once, by exception to D21: it shows soonest whether the doubled stair goes.
       **Stop: the user's look.** Done 2026-11-28 (`rec9\fit9_d26`, results.md "Task 2.31"): ghosts and the doubled
       stair gone, the floor rises 0.7 deg at 33.5-40 m; the user: "yes except the bent it looks better".
-- [ ] 2.32 D26's measure of the position along (Opus high; about a day; Python, a command of its own): returns fixed
+- [x] 2.32 D26's measure of the position along (Opus high; about a day; Python, a command of its own): returns fixed
       by identity, references over the whole uncertainty and checked against one another, coarse then refined
       search, the six statuses, the correction along the weak directions. Tests: planted 0, 0.5, 1.6 and 3.4 m found;
       a 1.6 m period gives several candidates; featureless gives no feature; an empty query no overlap; a shift beyond
       the search the edge; a shift changing within a moment says so; an error shared by part of the reference is not
       read as zero; visits swapped, density changed, voxel origin shifted give the same answer. Thresholds fixed there;
       then read on the stations' and fits' trajectories (old and new) for 140-170 s and the way out's controls.
-      **Stop: the numbers to the user; 2.23's limits fixed (Fable high).**
+      **Stop: the numbers to the user; 2.23's limits fixed (Fable high).** Done 2026-11-28 (`tools/along_check.py`,
+      10 tests; results.md "Task 2.32"; what it can and cannot say: design D27).
 
 ## 3. Recording 6, piece M (design D8; minutes per run)
 

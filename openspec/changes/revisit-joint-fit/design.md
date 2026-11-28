@@ -534,8 +534,7 @@ change works on. No whole-corridor fit was run by the reviews.
 - Task 2.17's three fits of recording 6 are withdrawn. D17's question (does the start's prior decide) is read on the
   portion of D23, with the prior on and negligible; R17's other variants wait for a claim of precision.
 
-Criteria on recording 9 (added to D8; the limits are proposals and are fixed by the user at task 2.23, before the
-fit's code changes again):
+Criteria on recording 9 (added to D8; the limits were proposals; the user fixed them at task 2.23's close, D27):
 - **R22 (frozen first):** the split of the passes (136.872 s on the stations' trajectory); the floor returns per
   0.5 m bin and pass chosen on the stations' trajectory (the review's `audit.py`); the profiles of the three stairs
   per pass; the two strips with ghosts (way back, 17-20 m and 28-31.5 m); the gyro spans (14-60, 170-191 and
@@ -742,8 +741,54 @@ Decisions:
   stand. The inference that agreeing floor profiles place every view along the passage is withdrawn: a pass can match a
   tread's height to millimetres while one visit draws the stair 3.4 m away.
 
+### D27 The limits fixed, and what the measure along can and cannot say (2026-11-28, at task 2.23's close)
+
+Task 2.30 corrected the stations' "hidden" rule (recording 9: 18 to 20 joins; the view at 154 s placed +3.49 m, sigma
+1.74 to 0.30 m; recordings 6, 5 and Livox 3 unchanged, Livox 4 still without a join). Task 2.31 fitted recording 9
+from those stations (`rec9\fit9_d26`): the ghosts and the doubled stair are gone (the user's look: "yes except the
+bent it looks better"). Task 2.32 built the measure (`tools/along_check.py`) and read all four trajectories.
+
+- **The measure on real data.** At 148-154 s of the old fit it gives +3.16, +3.60 and +3.42 m (the review: 3.1 to
+  3.5 m), on the new fit -0.02 to +0.02 m at 152-158 s. Half of the blocks are not resolved. Three limits:
+  - A resolved shift is a disagreement between a block and its reference, not the block's error: the old fit's
+    -3.4 m at 110-112 s (way out) is the mirror of the way back's error; all four trajectories put the sensor at the
+    same place there.
+  - It needs a trajectory whose visits agree across the axis within its profile (0.1 m, 1 degree). On the stations'
+    trajectories, whose way back lies 0.3 to 0.4 m higher, its resolved values are false (-5.2 m at 40 s, where the
+    stations and the fits place the sensor within 0.35 m of one another). It is read on fitted trajectories only.
+  - Where a passage repeats (recording 9 at 5-20 m, every 4 to 5 m) it can take a repeat for the answer and call it
+    resolved: the old fit's -5.42 m at 170 s is probably one (the sensor's place is the same in both fits; the new
+    fit's block is not resolved). One probable case among 96 resolved blocks of the two fits.
+  So: a resolved zero is supported (no block of the known wrong stretch came out as zero); a resolved shift away from
+  zero needs a second witness before anything is moved because of it.
+- **The new fit, read with it.** Resolved within 0.08 m: 0-4 m with the first stair, the middle stair on both passes,
+  the end (51 blocks). Not resolved, nothing to measure with: the long floor at 5-20 m on both passes (42-78 s,
+  166-188 s). Not resolved, with signs of a remaining error: the raised part and the far end (at 146 s the block's
+  halves differ by 1.1 m, at 112-114 s by 1.1 to 1.4 m), the stretch the stations still bridge (137.75-153.75 s,
+  sigma 1.55 m).
+- **The bend is seen by the accelerometer check:** +0.97 degrees at 124-129 s and +1.08 at 139-144 s, at the far end
+  where the floor rises 0.7 degrees on both passes (the earlier fit: 0.14). R21's 0.3 degrees is the criterion that
+  catches it. Its cause is not established: the fit not settled (four iterations per level, the last update 5 cm),
+  the rests not read (D25), or the error along that remains at the raised part.
+- **The limits, fixed by the user (2026-11-28).** On a fitted trajectory of recording 9:
+  - R23, floor: per stretch the median of the passes' difference at most 1 cm, the 90th percentile at most 3 cm
+    (the new fit: 0.1 / 1.8 / 0.3 cm; fails at 22-31 m);
+  - R23, stairs: the edges of each stair agree within 0.15 m (0.00 m at all three);
+  - R23, along: every resolved block within 0.15 m of zero (largest 0.08 m); each stair resolved on both passes
+    (the first and the middle are; the raised part is not); every block not resolved is listed, none counted as
+    right;
+  - R21: no 5 s stretch of the accelerometer check over 0.3 degrees (10 of 42 are; largest 1.08);
+  - R26: the followed returns move less than 1 cm over the last four updates (5 cm);
+  - R24, R25 and R27 as written; they cannot be read yet.
+- **The order of the work** (the user, 2026-11-28): 2.25, 2.20, 2.26, 2.27, 2.28, then 2.24 (free space) and 2.29.
+  The measure along covers what free space was wanted for first.
+- **D23's first portion** is the far end with the raised part: the views of about 108-152 s (the way out's approach
+  and the way back's first 15 s), where the measure along is not resolved and the accelerometer check fails.
+
 ## Risks / Trade-offs
 
+- [The measure along calls a repeat or a misleveled match resolved (D27)] -> read on fitted trajectories only; a
+  resolved shift away from zero needs a second witness; the coverage per place is part of R23.
 - [Measures of agreement pass while a view lies metres off along the passage (D26)] -> a measure of the position
   along per view with explicit statuses and its known answers; the stations list what they did not place; the fit
   reports a start beyond its reach.

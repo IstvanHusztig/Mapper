@@ -32,6 +32,12 @@ Each block gets one row with exactly one status:
 An unresolved row carries its candidates and no correction; it is never counted as right. The correction is the shift
 along the axis that brings the query onto the reference (positive: along the axis). Nothing names a floor, a wall, a
 level or a passage direction. Agreement with the other views of this recording, not accuracy.
+
+What it cannot say (design D27, from recording 9): a resolved correction is a disagreement between the block and its
+reference, not the block's own error; on a trajectory whose visits disagree across the axis by more than the profile
+(0.1 m, 1 degree: a trajectory not yet fitted in height) its resolved values are false; and where a passage repeats
+it can take a repeat for the answer. A resolved zero is supported; a resolved shift away from zero needs a second
+witness before anything is moved because of it.
 """
 import argparse
 import csv
