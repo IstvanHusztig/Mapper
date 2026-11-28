@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 352 python tests
-# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 928 python assertions
-# python lines by kind: assert 945, call 111, default 54, guarded 27, loop 52, number 901, value 33
+# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 358 python tests
+# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 945 python assertions
+# python lines by kind: assert 962, call 111, default 55, guarded 27, loop 53, number 926, value 34
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -6977,6 +6977,10 @@
   number: out_and_back() :: x = 20.0 * (smooth((t - 3.0) / 17.0) - smooth((t - 24.0) / 17.0))
   number: out_and_back() :: return np.column_stack([x + 0.01 * w * np.sin(4.0 * np.pi * t), 0.015 * w * np.sin(2.0 * np.pi * t), 1.2 + x * np.tan(np.radians(incline_deg)) + 0.02 * w * np.sin(4.0 * np.pi * t + 1.0)])
   number: out_and_back() :: return hand_walk(position, yaw=lambda t: np.pi * smooth((t - 20.0) / 4.0), pitch=lambda t: np.radians(2.0) * walking(t) * np.sin(4.0 * np.pi * t + 0.5), roll=lambda t: np.radians(2.0) * walking(t) * np.sin(2.0 * np.pi * t), **kw)
+  default: Rests.imu_at_rest() :: defaults of imu_at_rest(self, yaw_rate_deg=0.0, pitch_deg=0.0, tremor_deg=0.0, tremor_m=0.0, bias_deg=(-0.23, -0.33, 0.02), noise_deg=0.6, seed=3)
+  value: Rests.imu_at_rest() :: f = 8.0
+  number: Rests.imu_at_rest() :: track, imu = hand_walk(lambda t: np.column_stack([np.zeros_like(t), tremor_m * np.sin(2 * np.pi * f * t), 1.2 + tremor_m * np.sin(2 * np.pi * f * t + 1.0)]), yaw=lambda t: np.radians(yaw_rate_deg) * t, pitch=lambda t: np.radians(pitch_deg) + np.radians(tremor_deg) * np.sin(2 * np.pi * f * t + 0.4), roll=lambda t: np.radians(tremor_deg) * np.sin(2 * np.pi * f * t), duration=10.0, rate=500.0, noise=0.05, seed=seed)
+  number: Rests.imu_at_rest() :: imu['gyro'] = imu['gyro'] + np.radians(bias_deg) + rng.normal(0.0, np.radians(noise_deg), imu['gyro'].shape)
   value: Motion :: RANGE = [(0.0, 44.0)]
   default: Motion.largest() :: defaults of largest(self, track, imu, offset=None)
   number: tilt_error() :: a, b = (pose[:, 2, :3], truth.pose[:, 2, :3])
@@ -7260,11 +7264,43 @@
   number: truth, node, xyz, t = self.scene(20, visits)
   number: start = moved(truth, [0, 0, 0.2], 20.0, 25.0)
   number: keep = t < 30.0
-  number: outside = start.t >= 30.0
-  assert: self.assertTrue(np.array_equal(res['pose'][outside], start.pose[outside]))
-  loop: for name in ('revisit_fit.csv', 'revisit_pairs.csv', 'revisit_levels.csv', 'revisit_jumps.csv', 'revisit_sigma.csv', 'trajectory/trajectory_lio_0.csv')
+  number: outside = np.flatnonzero(start.t >= 30.0)
+  number: last = int(rf.corrected_nodes(start, res['knots'], ranges_of(OUT_AND_BACK))[0].max())
+  number: np.testing.assert_allclose(rel(res['pose']), rel(start.pose), atol=1e-09)
+  assert: self.assertAlmostEqual(e['turn'], e['turn_start'], delta=1e-06)
+  assert: self.assertAlmostEqual(e['move'], e['move_start'], delta=1e-09)
+  loop: for name in ('revisit_fit.csv', 'revisit_pairs.csv', 'revisit_levels.csv', 'revisit_jumps.csv', 'revisit_sigma.csv', 'revisit_state.npz', 'trajectory/trajectory_lio_0.csv')
   assert: self.assertTrue((Path(d) / name).exists(), name)
   assert: self.assertEqual(len(rows), res['knots'].K + 1)
+  number: np.testing.assert_allclose(rf.state_pose(state), res['pose'], atol=1e-12)
+  number: K6 = 6 * res['knots'].K
+  number: np.testing.assert_allclose(N, res['pairs_normal'].toarray()[:K6, :K6], rtol=1e-12, atol=1e-09)
+
+[case] tests/test_revisit_fit.py :: Fit.test_no_step_at_the_end_of_a_range_beyond_the_starts
+  markers: -
+  number: truth, node, xyz, t = self.scene(21, OUT_AND_BACK + [(40.0, 41.0, 0.0, 1.0)])
+  number: second = tt >= 20.0
+  number: shift = np.zeros((len(tt), 3))
+  number: shift[second, 2] = 0.3
+  number: rotv = np.zeros((len(tt), 3))
+  number: rotv[second, 2] = np.radians(2.0)
+  number: keep = t < 30.0
+  assert: self.assertGreater(np.abs(res['u'][-1, 2]), 0.2)
+  assert: self.assertTrue(res['ends'])
+  assert: self.assertLess(abs(e['turn'] - e['turn_start']), 1e-06)
+  assert: self.assertLess(abs(e['move'] - e['move_start']), 1e-09)
+
+[case] tests/test_revisit_fit.py :: Fit.test_pairs_of_another_visit_are_counted_by_leg
+  markers: -
+  number: visits = [(0.0, 5.0, 0.0, 5.0), (20.0, 25.0, 5.0, 0.0), (40.0, 45.0, 0.0, 5.0)]
+  number: truth, node, xyz, t = self.scene(22, visits, turn=True)
+  number: res = rf.fit(moved(truth, [0, 0, 0.1], 20.0, 25.0), node, xyz, t, ranges_of(visits), RULE, log=QUIET)
+  number: legs = res['levels'][-1]['legs']
+  loop: for name in ('same', 'opposite')
+  assert: self.assertGreater(pairs, 0, name)
+  assert: self.assertLessEqual(voxels, patches)
+  assert: self.assertLessEqual(views, patches)
+  assert: self.assertGreater(legs['same'][0] + legs['opposite'][0], 0)
 
 [case] tests/test_revisit_fit.py :: Ties.test_a_step_ties_a_visit_that_lies_two_metres_off_along
   markers: -
@@ -7306,6 +7342,33 @@
   markers: -
   number: truth, node, xyz, t = passage(np.random.default_rng(33), OUT_AND_BACK, step_x=2.6, bumps=0.02, per_node=300)
   assert: self.assertLess(abs(tie['slide']), 0.15)
+
+[case] tests/test_revisit_fit.py :: Rests.test_a_rest_held_in_the_hand_is_read
+  markers: -
+  number: track, imu = self.imu_at_rest(tremor_deg=0.03, tremor_m=0.0001)
+  assert: self.assertGreater(np.degrees(imu['gyro'].std(axis=0)).max(), RULE.rest_gyro_scatter_deg_s / 2.0)
+  assert: self.assertEqual(len(rests), 1)
+  number: np.testing.assert_allclose(np.degrees(rests[0][1]), [-0.23, -0.33, 0.02], atol=0.05)
+  assert: self.assertGreaterEqual(rests[0][2], 8.0)
+
+[case] tests/test_revisit_fit.py :: Rests.test_a_steady_turn_about_gravity_is_no_rest
+  markers: -
+  number: track, imu = self.imu_at_rest(yaw_rate_deg=2.0)
+  assert: self.assertEqual(rf.gyro_rests(imu, track, RULE), [])
+
+[case] tests/test_revisit_fit.py :: Rests.test_a_rest_at_sixty_degrees_of_pitch_is_read
+  markers: -
+  number: track, imu = self.imu_at_rest(pitch_deg=60.0)
+  assert: self.assertEqual(len(rests), 1)
+  number: np.testing.assert_allclose(np.degrees(rests[0][1]), [-0.23, -0.33, 0.02], atol=0.05)
+
+[case] tests/test_revisit_fit.py :: Motion.test_the_largest_stretches_are_listed_with_their_times
+  markers: -
+  number: rows = [dict(window=2.0, t0=float(t0), rise=r, across=0.0) for t0, r in ((0, 0.1), (5, -0.5), (10, 0.05), (15, 1.2), (20, 0.4), (25, 0.0), (30, 0.2), (35, -0.35))]
+  number: top, over = rf.largest_stretches(rows, 2.0, RULE)
+  assert: self.assertEqual(over, 4)
+  assert: self.assertEqual([t0 for t0, _, _ in top][:4], [15.0, 5.0, 20.0, 35.0])
+  assert: self.assertEqual(len(top), max(4, RULE.motion_list))
 
 [case] tests/test_revisit_fit.py :: Motion.test_a_level_walk_reads_no_tilt
   markers: -
