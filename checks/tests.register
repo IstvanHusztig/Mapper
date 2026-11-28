@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 274 python tests
-# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 733 python assertions
-# python lines by kind: assert 750, call 111, default 30, guarded 26, loop 22, number 479, value 18
+# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 342 python tests
+# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 901 python assertions
+# python lines by kind: assert 918, call 111, default 49, guarded 27, loop 48, number 867, value 30
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -6522,6 +6522,7 @@
   value: ROOT = Path(__file__).resolve().parents[1]
   number: sys.path.insert(0, str(ROOT / 'tools'))
   value: D = np.array([1.0, 0.0, 0.0])
+  value: SECTION = ((-0.8, 0.8), (-1.3, 1.3))
   default: readings() :: defaults of readings(ratio, axes=None, rest=None, dur=0.36)
   number: readings() :: axes = np.tile(D, (n, 1)) if axes is None else np.asarray(axes, float)
   number: readings() :: return (dict(W=n, present=np.ones(n, bool), rest=np.zeros(n, bool) if rest is None else np.asarray(rest, bool), ratio=np.asarray(ratio, float), weak=axes, dur=np.full(n, dur)), np.arange(n) * dur, (np.arange(n) + 1) * dur)
@@ -6533,6 +6534,22 @@
   number: Faces.tube() :: x = rng.uniform(0.3, length, n)
   number: Faces.tube() :: y = np.where(rng.random(n) < 0.5, -half_w, half_w)
   number: Faces.tube() :: z = rng.uniform(-1.2, 1.1, n)
+  default: wall() :: defaults of wall(p, seen=0.0, stop=0, beyond=0, cover=0.0, closes=False, far=False)
+  number: wall() :: f = dict(p=float(p), seen=[seen], n=3, blocking=False, stop=stop, beyond=beyond, cover=cover, closes=closes, side=int(np.sign(seen - p)), far=far)
+  number: wgroup() :: return dict(t=(t, t + 1.0), faces=faces, epochs=[dict(t=t)], offsets=[0.0])
+  default: grid2() :: defaults of grid2(lat, up, step=0.05)
+  number: grid2() :: u, v = np.meshgrid(np.arange(lat[0], lat[1] + 1e-09, step), np.arange(up[0], up[1] + 1e-09, step))
+  default: outlined() :: defaults of outlined(p, hit, through=None, seen=0.0, blocking=False)
+  number: outlined() :: return dict(p=float(p), seen=[seen], n=3, blocking=blocking, hit=hit, through=np.zeros((0, 2), np.float32) if through is None else through)
+  default: Sightline.side_opening() :: defaults of side_opening(self, with_outlines=True)
+  number: Sightline.side_opening() :: across = grid2(*SECTION, step=0.1)
+  number: Sightline.side_opening() :: a = dict(t=(0.0, 1.0), epochs=[dict(t=0.0)], offsets=[0.0], faces=[outlined(p, across) for p in (10.0, 17.0, 30.0)])
+  number: Sightline.side_opening() :: wall = outlined(1.27, grid2((-3.2, -1.4), (-1.0, 0.8)), through=grid2((-0.6, -0.3), (0.5, 1.2)), blocking=True)
+  number: Sightline.side_opening() :: b = dict(t=(40.0, 41.0), epochs=[dict(t=40.0)], offsets=[0.0], faces=[outlined(p - 25.0, across) for p in (10.0, 17.0, 30.0)] + [wall])
+  loop: Sightline.side_opening() :: for k in ('hit', 'through')
+  number: Sightline.doorway() :: door = (np.abs(solid[:, 0]) < 0.4) & (solid[:, 1] < 0.7)
+  number: Sightline.doorway() :: wall = outlined(20.0, solid[~door], through=grid2((-0.35, 0.35), (-1.25, 0.65)), blocking=True)
+  number: Sightline.doorway() :: g = outlined(-15.0, seen_face_hit)
 
 [case] tests/test_passage_stations.py :: Stretches.test_a_straight_blind_run
   markers: -
@@ -6587,6 +6604,87 @@
   assert: self.assertAlmostEqual(f[0]['d'], 2.5, delta=0.05)
   assert: self.assertEqual(ps.near_faces(side, D, RULE), [])
 
+[case] tests/test_passage_stations.py :: Identity.test_a_face_that_stops_the_middle_is_not_one_seen_through
+  markers: -
+  number: a = wgroup(0.0, [wall(10.0, stop=100, beyond=400), wall(13.0), wall(25.0, stop=50, beyond=0)])
+  number: b = wgroup(30.0, [wall(4.0, stop=900, beyond=0, cover=0.3), wall(7.0)])
+  assert: self.assertFalse(ps.same_face_possible(a['faces'][0], b['faces'][0], RULE))
+  assert: self.assertEqual(ps.build_map([a, b], RULE)[2], [])
+
+[case] tests/test_passage_stations.py :: Identity.test_one_closing_wall_joins_two_views
+  markers: -
+  number: a = wgroup(0.0, [wall(-3.9, stop=2700, cover=0.7, closes=True), wall(14.8, stop=11, beyond=51), wall(40.76, stop=71, closes=True)])
+  number: b = wgroup(40.0, [wall(1.79, stop=6900, beyond=125, cover=0.74, closes=True)])
+  assert: self.assertEqual(len(joins), 1)
+  assert: self.assertTrue(joins[0]['single'])
+  assert: self.assertAlmostEqual(joins[0]['shift'], 38.97, places=6)
+
+[case] tests/test_passage_stations.py :: Identity.test_two_possible_pairings_refuse_a_single_wall_join_in_either_order
+  markers: -
+  number: a = wgroup(0.0, [wall(20.0, seen=17.0, stop=500, cover=0.7, closes=True)])
+  number: b = wgroup(30.0, [wall(2.0, seen=0.0, stop=500, cover=0.7, closes=True), wall(6.0, seen=5.0, stop=500, cover=0.7, closes=True)])
+  assert: self.assertEqual(len(ps.single_wall_shifts(a['faces'], b['faces'], RULE)), 2)
+  assert: self.assertEqual(ps.build_map([a, b], RULE)[2], [])
+  assert: self.assertEqual(ps.build_map([b, a], RULE)[2], [])
+
+[case] tests/test_passage_stations.py :: Identity.test_a_single_wall_join_does_not_depend_on_the_order_of_the_views
+  markers: -
+  number: entry = wgroup(0.0, [wall(-3.9, stop=2700, cover=0.7, closes=True), wall(40.76, stop=71, far=True)])
+  number: turn = wgroup(40.0, [wall(1.79, stop=6900, beyond=125, cover=0.74, closes=True)])
+  loop: for order in ([entry, turn], [turn, entry])
+  assert: self.assertEqual(len(joins), 1)
+  assert: self.assertAlmostEqual(origin[k_turn] - origin[k_entry], 38.97, places=6)
+
+[case] tests/test_passage_stations.py :: Identity.test_a_pairing_that_puts_a_closing_wall_in_front_of_a_seen_wall_is_impossible
+  markers: -
+  number: a = wgroup(0.0, [wall(20.0, stop=30, beyond=300), wall(40.76, stop=71, far=True)])
+  number: b = wgroup(30.0, [wall(1.79, stop=6900, cover=0.74, closes=True)])
+  number: n, bad, _, _ = ps.score_shift(ps.face_flags(a['faces'], RULE), b['faces'], 18.21, RULE)
+  assert: self.assertGreater(bad, 0)
+
+[case] tests/test_passage_stations.py :: Identity.test_a_matched_wall_still_hides_what_lies_behind_it
+  markers: -
+  number: a = wgroup(0.0, [wall(5.0, stop=500, cover=0.7, closes=True)])
+  number: b = wgroup(30.0, [wall(5.0), wall(10.0)])
+  number: n, bad, _, _ = ps.score_shift(a['faces'], b['faces'], 0.0, RULE)
+  assert: self.assertEqual(n, 1)
+  assert: self.assertGreater(bad, 0)
+
+[case] tests/test_passage_stations.py :: Identity.test_rays_that_cross_the_middle_and_end_off_to_the_side_are_seen_through
+  markers: -
+  number: rng = np.random.default_rng(3)
+  number: at_face = np.column_stack([np.full(21, 4.0), rng.uniform(-0.3, 0.3, 21), rng.uniform(-0.3, 0.3, 21)])
+  number: past = np.column_stack([np.full(40, 12.0), np.full(40, 1.5), rng.uniform(-0.3, 0.3, 40)])
+  number: stop, beyond, _ = ps.middle_stats(np.vstack([at_face, past]), D, 1.0, 4.0, at_face, (2.0, 2.6), RULE)
+  assert: self.assertEqual((stop, beyond), (21, 40))
+  assert: self.assertTrue(ps.seen_through(dict(stop=stop, beyond=beyond), RULE))
+
+[case] tests/test_passage_stations.py :: Identity.test_flags_are_recomputed_after_a_merge
+  markers: -
+  number: f = dict(p=10.0, seen=[0.0], n=3, blocking=False, stop=20, beyond=15, cover=0.0, far=True, end=True, closes=True)
+  number: g = dict(p=14.0, seen=[0.0], n=3, blocking=False, stop=5, beyond=0, cover=0.0, far=True)
+  assert: self.assertFalse(f['end'])
+  assert: self.assertFalse(f['closes'])
+
+[case] tests/test_passage_stations.py :: Identity.test_two_epochs_are_not_one_view_by_a_face_that_stops_in_one_and_is_seen_through_in_the_other
+  markers: -
+  number: return dict(t=t, faces=[dict(d=10.0, speed=float('nan'), n=40, obs=1, far=True, across=1.0, vertical=1.0, stop=stop, beyond=beyond, cover=0.0, side=-1)])
+  assert: self.assertEqual(len(ps.groups_of([epoch(0.25, 40, 0), epoch(0.75, 0, 40)], (2.0, 2.6), RULE)), 2)
+  assert: self.assertEqual(len(ps.groups_of([epoch(0.25, 40, 0), epoch(0.75, 40, 0)], (2.0, 2.6), RULE)), 1)
+
+[case] tests/test_passage_stations.py :: Identity.test_a_closing_wall_seen_from_the_other_side_is_another_wall
+  markers: -
+  assert: self.assertFalse(ps.same_face_possible(wall(-4.0, closes=True), wall(3.0, seen=0.0, closes=True), RULE))
+  assert: self.assertTrue(ps.same_face_possible(wall(-4.0, closes=True), wall(-3.0, seen=1.0, closes=True), RULE))
+
+[case] tests/test_passage_stations.py :: Identity.test_a_far_face_with_no_rays_down_the_middle_is_no_end
+  markers: -
+  number: return dict(t=0.25, faces=[dict(d=-7.75, speed=float('nan'), n=40, obs=1, far=True, across=2.0, vertical=2.0, stop=stop, beyond=0, cover=0.0)])
+  number: blind = ps.groups_of([epoch(0)], (3.0, 2.6), RULE)[0]['faces'][0]
+  number: seen = ps.groups_of([epoch(40)], (3.0, 2.6), RULE)[0]['faces'][0]
+  assert: self.assertFalse(blind['end'])
+  assert: self.assertTrue(seen['end'])
+
 [case] tests/test_passage_stations.py :: Joins.test_four_faces_seen_from_both_ends
   markers: -
   number: a = group(0.0, [10.0, 13.0, 17.5, 30.0])
@@ -6629,6 +6727,50 @@
   number: b2 = dict(t=10.5, faces=[f(3.2, 1.0)])
   assert: self.assertFalse(ps.continuous(a, b2, ps.tie(a, b2, RULE, min_faces=1), RULE))
 
+[case] tests/test_passage_stations.py :: Sightline.test_the_wall_of_a_side_opening_does_not_refuse_the_join
+  markers: -
+  assert: self.assertEqual(len(joins), 1)
+  assert: self.assertAlmostEqual(joins[0]['shift'], 25.0, places=6)
+  assert: self.assertEqual(report['contradicted'], [])
+
+[case] tests/test_passage_stations.py :: Sightline.test_without_outlines_the_place_alone_hides_and_the_refusal_is_reported
+  markers: -
+  number: joins = ps.build_map([a, b], RULE, report)[2]
+  assert: self.assertEqual(joins, [])
+  assert: self.assertAlmostEqual(c['shift'], 25.0, places=6)
+  assert: self.assertEqual(c['matches'], 3)
+  assert: self.assertTrue(any((w.get('kind', '').startswith('hides') and abs(w['hider'] - 26.27) < 1e-06 for w in c['why'])))
+
+[case] tests/test_passage_stations.py :: Sightline.test_a_wall_with_a_doorway_hides_nothing_behind_the_doorway
+  markers: -
+  number: A, B = self.doorway(grid2((-0.9, 0.9), (-1.2, 0.0)))
+  assert: self.assertEqual(ps.score_shift(A, B, 25.0, RULE, why)[1], 0)
+  assert: self.assertEqual(why, [])
+
+[case] tests/test_passage_stations.py :: Sightline.test_a_wall_with_a_doorway_hides_what_is_behind_its_solid_part
+  markers: -
+  number: A, B = self.doorway(grid2((1.5, 2.4), (-1.2, 1.2)))
+  assert: self.assertEqual(ps.score_shift(A, B, 25.0, RULE, why)[1], 1)
+  assert: self.assertEqual(why[0]['kind'], 'hides')
+  assert: self.assertAlmostEqual(why[0]['hider'], 20.0)
+  assert: self.assertAlmostEqual(why[0]['hidden'], 10.0)
+
+[case] tests/test_passage_stations.py :: Sightline.test_a_merge_keeps_the_outlines_of_both_views
+  markers: -
+  number: f30 = [f for f in m if abs(f['p'] - 30.0) < 0.05][0]
+  assert: self.assertIn('hit', f30)
+  assert: self.assertNotIn('filled', f30)
+
+[case] tests/test_passage_stations.py :: Bridged.test_a_span_without_a_station_is_reported_with_its_sigma_and_the_views_not_joined
+  markers: -
+  number: groups = [dict(t=(0.0, 1.0), epochs=[dict(t=0.0), dict(t=0.5), dict(t=1.0)]), dict(t=(5.0, 6.0), epochs=[dict(t=5.0), dict(t=5.5)]), dict(t=(10.0, 10.5), epochs=[dict(t=10.0), dict(t=10.5)])]
+  number: comp = [0, 1, 0]
+  number: grid = np.arange(0.0, 11.0, 0.1)
+  number: sigma = np.minimum(np.abs(grid - 1.0), np.abs(grid - 10.0)) * 0.2
+  assert: self.assertEqual((b['t0'], b['t1']), (1.0, 10.0))
+  assert: self.assertAlmostEqual(b['sigma'], 0.9, delta=0.02)
+  assert: self.assertEqual(b['unjoined'], ['view 1 (5.00-6.00 s)'])
+
 [case] tests/test_passage_stations.py :: Placement.test_a_walk_between_two_stations_is_one_walk
   markers: -
   number: grid = np.arange(0.0, 30.0, 0.1)
@@ -6645,6 +6787,684 @@
   number: x, sig, _ = ps.place(grid, kind, np.zeros(len(grid) - 1), [], 0.0, RULE)
   assert: self.assertLess(abs(x[70] - x[20]), 1e-06)
   assert: self.assertGreater(sig[-1], 1.0)
+
+[file] tests/test_revisit_fit.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  value: RULE = replace(rf.Rule(), voxel_m=0.2, max_iterations=3)
+  value: OUT_AND_BACK = [(0.0, 5.0, 0.0, 5.0), (20.0, 25.0, 5.0, 0.0)]
+  value: OFF_GRID = np.array([0.037, 0.053, 0.071])
+  default: passage() :: defaults of passage(rng, visits, width=1.2, height=2.0, step_x=None, step_h=0.3, bumps=0.0, pilasters=False, layer=None, rate=100.0, per_node=400, reach=2.0, noise=0.004, spacing=2.5, shelf=None, turn=False)
+  number: passage() :: t = np.arange(t0, t1, 1.0 / rate)
+  number: passage() :: pose = np.tile(np.eye(4), (N, 1, 1))
+  number: passage() :: pose[:, 0, 3] = px
+  number: passage() :: pose[:, 2, 3] = 1.2
+  number: passage() :: pose[heading[visit], :3, :3] = rf.rot_exp([[0.0, 0.0, np.pi]])[0]
+  number: passage() :: return z + bumps * (np.sin(2 * np.pi * x / 1.1 + 0.3) + 0.5 * np.sin(2 * np.pi * y / 0.9 + 1.0) + np.sin(2 * np.pi * (x + y) / 1.7)) / 2.5
+  number: passage() :: area = np.array([2 * reach * width, 2 * reach * width, 2 * reach * height, 2 * reach * height, width * step_h if step_x is not None else 0.0, 4 * 0.25 * height * (2 * reach / spacing) if pilasters else 0.0, (shelf[1] - shelf[0]) * width if shelf is not None else 0.0])
+  number: passage() :: y = rng.uniform(-width / 2, width / 2, n)
+  number: passage() :: z = rng.uniform(0.0, height, n)
+  number: passage() :: W = np.zeros((n, 3))
+  number: passage() :: m = which == 0
+  number: passage() :: z_at_edge = pose[node[m], 2, 3] - pose[node[m], 2, 3] * (sxm - step_x) / np.maximum(sxm - gx, 1e-09)
+  number: passage() :: W[fall, 2] -= depth
+  number: passage() :: m = which == 1
+  number: passage() :: W[m] = np.column_stack([x[m], y[m], np.full(m.sum(), height + (step_h if step_x is not None else 0.0))])
+  loop: passage() :: for (wk, yy) in ((2, width / 2), (3, -width / 2))
+  number: passage() :: m = which == 4
+  number: passage() :: W[m] = np.column_stack([np.full(m.sum(), step_x), y[m], rng.uniform(0.0, step_h, m.sum())])
+  number: passage() :: m = which == 5
+  number: passage() :: back = rng.uniform(size=m.sum()) < 0.5
+  number: passage() :: fx = base + np.where(back, 0.15, 0.0)
+  number: passage() :: side = np.where(rng.uniform(size=m.sum()) < 0.5, 1.0, -1.0)
+  number: passage() :: W[m] = np.column_stack([fx, side * (width / 2 - rng.uniform(0.0, 0.25, m.sum())), z[m]])
+  number: passage() :: m = which == 6
+  number: passage() :: top = rng.uniform(size=m.sum()) < 0.5
+  number: passage() :: W[m] = np.column_stack([rng.uniform(sx0, sx1, m.sum()), rng.uniform(0.0, width / 2, m.sum()), np.where(top, sz, sz - 0.03)])
+  number: passage() :: W += rng.normal(0.0, noise, W.shape)
+  number: passage() :: xyz = np.einsum('nji,nj->ni', pose[node, :3, :3], W - pose[node, :3, 3])
+  number: passage() :: pose[:, :3, 3] += OFF_GRID
+  number: passage() :: tp = tn[node] + rng.uniform(0.0, 1.0 / rate, len(node))
+  number: passage() :: track = rf.Track(t=tn, pose=pose, unix=tn * 1000000000.0, first=np.array([0, N]))
+  default: moved() :: defaults of moved(track, shift, t0=None, t1=None)
+  number: moved() :: pose[m, :3, 3] += np.asarray(shift, float)
+  default: row() :: defaults of row(rows, sep, axis, place='all')
+  number: planted() :: pose[:, :3, :3] = rf.rot_exp(rotv) @ pose[:, :3, :3]
+  number: planted() :: pose[:, :3, 3] += shift
+  default: inertial_of() :: defaults of inertial_of(track, still=(), bias=(0.0, 0.0, 0.0), rests=())
+  number: inertial_of() :: t, p, R = (track.t, track.pose[:, :3, 3], track.pose[:, :3, :3])
+  number: inertial_of() :: v = np.diff(p, axis=0) / dt[:, None]
+  number: inertial_of() :: jump = np.zeros((n, 3))
+  number: inertial_of() :: inner = np.flatnonzero((dt[:-1] <= 0.05) & (dt[1:] <= 0.05)) + 1
+  number: inertial_of() :: jump[inner] = v[inner] - v[inner - 1]
+  number: inertial_of() :: acc = np.zeros((n, 3))
+  number: inertial_of() :: acc[:-1] = 0.5 * (jump[:-1] + jump[1:]) / dt[:, None]
+  number: inertial_of() :: gyro = np.tile(np.asarray(bias, float), (n, 1))
+  number: inertial_of() :: near = np.flatnonzero(dt <= 0.05)
+  number: inertial_of() :: gyro[near + 1] += rf.rot_log(np.transpose(R[near], (0, 2, 1)) @ R[near + 1]) / dt[near, None]
+  number: inertial_of() :: force = np.einsum('nji,nj->ni', R, acc + [0.0, 0.0, rf.GRAVITY]) / rf.GRAVITY
+  number: errors() :: m = (truth.t >= kn.time[0]) & (truth.t <= kn.time[-1])
+  number: errors() :: dp = res['pose'][m, :3, 3] - truth.pose[m, :3, 3]
+  number: errors() :: dr = rf.rot_log(res['pose'][m, :3, :3] @ np.transpose(truth.pose[m, :3, :3], (0, 2, 1)))
+  number: errors() :: return (float(np.linalg.norm(dp - dp.mean(axis=0), axis=1).max()), float(np.degrees(np.linalg.norm(dr, axis=1)).max()))
+  default: Fit.scene() :: defaults of scene(self, seed, visits=OUT_AND_BACK, **kw)
+  number: Fit.scene() :: return passage(np.random.default_rng(seed), visits, pilasters=True, step_x=3.6, bumps=0.02, per_node=300, **kw)
+  number: smooth() :: x = np.clip(x, 0.0, 1.0)
+  number: smooth() :: return x ** 3 * (10.0 - 15.0 * x + 6.0 * x ** 2)
+  default: hand_walk() :: defaults of hand_walk(position, yaw, pitch=None, roll=None, duration=44.0, rate=500.0, offset=(0.0, 0.0, 0.0), noise=0.0, seed=0)
+  number: hand_walk() :: z, y, x = (rf.rot_exp(np.outer(f(t), axis)) for f, axis in ((yaw, [0.0, 0.0, 1.0]), (pitch, [0.0, 1.0, 0.0]), (roll, [1.0, 0.0, 0.0])))
+  number: hand_walk() :: t = np.arange(0.0, duration, 1.0 / rate)
+  number: hand_walk() :: pose = np.tile(np.eye(4), (len(t), 1, 1))
+  number: hand_walk() :: pose[:, :3, :3] = attitude(t)
+  number: hand_walk() :: pose[:, :3, 3] = position(t)
+  number: hand_walk() :: mid, h = (t + 0.5 / rate, 0.002)
+  number: hand_walk() :: acc = (position(mid + h) - 2.0 * position(mid) + position(mid - h)) / h ** 2
+  number: hand_walk() :: force = np.einsum('nji,nj->ni', attitude(mid), acc + [0.0, 0.0, rf.GRAVITY]) + np.asarray(offset, float)
+  number: hand_walk() :: force += np.random.default_rng(seed).normal(0.0, noise, force.shape)
+  number: hand_walk() :: track = rf.Track(t=t, pose=pose, unix=t * 1000000000.0, first=np.array([0, len(t)]))
+  number: hand_walk() :: R = pose[:, :3, :3]
+  number: hand_walk() :: gyro = np.zeros((len(t), 3))
+  number: hand_walk() :: gyro[1:] = rf.rot_log(np.transpose(R[:-1], (0, 2, 1)) @ R[1:]) * rate
+  number: hand_walk() :: gyro[0] = gyro[1]
+  number: hand_walk() :: return (track, dict(unix_ns=t * 1000000000.0, gyro=gyro, acc=force / rf.GRAVITY))
+  number: walking() :: return smooth((t - 3.0) / 1.0) * (1.0 - smooth((t - 19.0) / 1.0)) + smooth((t - 24.0) / 1.0) * (1.0 - smooth((t - 40.0) / 1.0))
+  default: out_and_back() :: defaults of out_and_back(incline_deg=0.0, **kw)
+  number: out_and_back() :: x = 20.0 * (smooth((t - 3.0) / 17.0) - smooth((t - 24.0) / 17.0))
+  number: out_and_back() :: return np.column_stack([x + 0.01 * w * np.sin(4.0 * np.pi * t), 0.015 * w * np.sin(2.0 * np.pi * t), 1.2 + x * np.tan(np.radians(incline_deg)) + 0.02 * w * np.sin(4.0 * np.pi * t + 1.0)])
+  number: out_and_back() :: return hand_walk(position, yaw=lambda t: np.pi * smooth((t - 20.0) / 4.0), pitch=lambda t: np.radians(2.0) * walking(t) * np.sin(4.0 * np.pi * t + 0.5), roll=lambda t: np.radians(2.0) * walking(t) * np.sin(2.0 * np.pi * t), **kw)
+  value: Motion :: RANGE = [(0.0, 44.0)]
+  default: Motion.largest() :: defaults of largest(self, track, imu, offset=None)
+  number: tilt_error() :: a, b = (pose[:, 2, :3], truth.pose[:, 2, :3])
+  number: tilt_error() :: return np.degrees(np.arccos(np.clip(np.sum(a * b, axis=1), -1.0, 1.0)))
+  default: solve_inertial() :: defaults of solve_inertial(start, inertial, ranges, rule=RULE, hold_m=0.01, iterations=5, normal=False)
+  number: solve_inertial() :: rest_t = [r[0] for r in inertial.rests]
+  number: solve_inertial() :: bk = rf.BiasKnots(min([knots.time[0]] + rest_t), max([knots.time[-1]] + rest_t), rule.bias_knot_s)
+  number: solve_inertial() :: col_b, col_o = (6 * K, 6 * K + 3 * bk.B)
+  number: solve_inertial() :: with_force = rule.force_window_s > 0
+  number: solve_inertial() :: theta, u, offset = (np.zeros((K, 3)), np.zeros((K, 3)), np.zeros(3))
+  number: solve_inertial() :: bias0 = np.zeros(3) if inertial.bias is None else np.asarray(inertial.bias, float)
+  number: solve_inertial() :: bias = np.tile(bias0, (bk.B, 1))
+  number: solve_inertial() :: bias[:] = inertial.rests[0][1]
+  number: solve_inertial() :: src = {name: rf.Rows(col_o + 3) for name in ('gyro', 'accelerometer', 'other priors')}
+  loop: solve_inertial() :: for c in range(3)
+  number: solve_inertial() :: src['accelerometer' if with_force else 'other priors'].add([col_o + c], [1.0], offset[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
+  number: solve_inertial() :: src['other priors'].add((6 * np.arange(K) + 3 + c)[:, None], np.ones((K, 1)), u[:, c], 1.0 / hold_m ** 2)
+  loop: solve_inertial() :: for c in (2,) if with_force else (0, 1, 2)
+  number: solve_inertial() :: src['other priors'].add([c], [1.0], theta[0, c], 1.0 / np.radians(rule.gauge_sigma_deg) ** 2)
+  number: solve_inertial() :: parts, g = ({}, 0.0)
+  number: solve_inertial() :: N = 0.001 * np.eye(len(g)) + sum((part.toarray() for part in parts.values()))
+  number: solve_inertial() :: d = delta[:6 * K].reshape(K, 6)
+  number: solve_inertial() :: theta = rf.rot_log(rf.rot_exp(d[:, :3]) @ rf.rot_exp(theta))
+  number: solve_inertial() :: u = u + d[:, 3:]
+  number: solve_inertial() :: bias = bias + delta[col_b:col_o].reshape(bk.B, 3)
+  default: inertial_from() :: defaults of inertial_from(imu, rests=())
+  value: ForceTerm :: RANGE = [(0.0, 44.0)]
+  default: ForceTerm.biased_start() :: defaults of biased_start(self, b_true, b_start, rests=())
+  number: ForceTerm.biased_start() :: step = rf.rot_exp((gyro[1:] - b_start) * np.diff(truth.t)[:, None])
+  loop: ForceTerm.biased_start() :: for k in range(1, len(truth.t))
+  number: ForceTerm.biased_start() :: pose[k, :3, :3] = pose[k - 1, :3, :3] @ step[k - 1]
+  number: ForceTerm.inner() :: return (t >= RULE.force_window_s) & (t <= t[-1] - RULE.force_window_s)
+  default: independent_walk() :: defaults of independent_walk(turn=True, incline_deg=2.0, duration=44.0, rate=200.0, lag_s=0.0007, offset=(0.0, 0.0, 0.0), bias=lambda t: np.zeros((len(t), 3)), accel_noise=0.0, accel_tau_s=0.0, gyro_arw_deg_sqrt_s=0.0, seed=0)
+  number: independent_walk() :: x = 20.0 * (smooth((t - 3.0) / 17.0) - smooth((t - 24.0) / 17.0))
+  number: independent_walk() :: return np.column_stack([x + 0.01 * w * np.sin(4.0 * np.pi * t), 0.015 * w * np.sin(2.0 * np.pi * t), 1.2 + x * np.tan(np.radians(incline_deg)) + 0.02 * w * np.sin(4.0 * np.pi * t + 1.0)])
+  number: independent_walk() :: yaw = np.pi * smooth((t - 20.0) / 4.0) if turn else np.zeros_like(t)
+  number: independent_walk() :: pitch = np.radians(2.0) * walking(t) * np.sin(4.0 * np.pi * t + 0.5)
+  number: independent_walk() :: roll = np.radians(2.0) * walking(t) * np.sin(2.0 * np.pi * t)
+  number: independent_walk() :: z, y, x = (rf.rot_exp(np.outer(f, ax)) for f, ax in ((yaw, [0.0, 0.0, 1.0]), (pitch, [0.0, 1.0, 0.0]), (roll, [1.0, 0.0, 0.0])))
+  number: independent_walk() :: dt = 1.0 / rate
+  number: independent_walk() :: t = np.arange(0.0, duration, dt)
+  number: independent_walk() :: pose = np.tile(np.eye(4), (len(t), 1, 1))
+  number: independent_walk() :: pose[:, :3, :3], pose[:, :3, 3] = (attitude(t), position(t))
+  value: independent_walk() :: h = 0.001
+  number: independent_walk() :: acc = np.zeros((len(t), 3))
+  loop: independent_walk() :: for k in range(8)
+  number: independent_walk() :: s_ = tau + (k + 0.5) * dt / 8.0
+  number: independent_walk() :: a = (position(s_ + h) - 2.0 * position(s_) + position(s_ - h)) / h ** 2
+  number: independent_walk() :: acc += np.einsum('nji,nj->ni', attitude(s_), a + [0.0, 0.0, rf.GRAVITY]) / 8.0
+  number: independent_walk() :: noise = rng.normal(0.0, 1.0, acc.shape)
+  number: independent_walk() :: if accel_tau_s > 0
+  loop: independent_walk() :: for k in range(1, len(t))
+  number: independent_walk() :: noise[k] = phi * noise[k - 1] + np.sqrt(1.0 - phi ** 2) * noise[k]
+  number: independent_walk() :: gyro = rf.rot_log(np.transpose(R0, (0, 2, 1)) @ R1) / dt + bias(tau)
+  number: independent_walk() :: gyro += rng.normal(0.0, np.radians(gyro_arw_deg_sqrt_s) / np.sqrt(dt), gyro.shape)
+  number: independent_walk() :: track = rf.Track(t=t, pose=pose, unix=t * 1000000000.0, first=np.array([0, len(t)]))
+  default: window_noise_per_sample() :: defaults of window_noise_per_sample(rule, rate, tau_s=0.0)
+  number: window_noise_per_sample() :: T, dt = (rule.force_window_s, 1.0 / rate)
+  number: window_noise_per_sample() :: s_ = np.arange(-T, T, dt) + 0.5 * dt
+  number: window_noise_per_sample() :: c = (1.0 - np.abs(s_) / T) * dt / T
+  number: window_noise_per_sample() :: if tau_s <= 0
+  number: window_noise_per_sample() :: return rule.force_sigma_mps2 / np.sqrt(np.sum(c ** 2))
+  number: linear_errors() :: bk = rf.BiasKnots(knots.time[0], knots.time[-1], rule.bias_knot_s)
+  number: linear_errors() :: col_b, col_o = (6 * K, 6 * K + 3 * bk.B)
+  number: linear_errors() :: n = col_o + 3
+  number: linear_errors() :: zero = np.zeros((K, 3))
+  number: linear_errors() :: inertial.rests = [(rest, b_true(np.array([rest]))[0] + rng.normal(0.0, np.radians(rule.bias_rest_sigma_deg_s), 3), 3.0)]
+  number: linear_errors() :: rf.bias_rows(rows, bk, bias, np.zeros(3), inertial, rf.bias_walk(inertial, rule), rule, col_b)
+  loop: linear_errors() :: for c in range(3)
+  number: linear_errors() :: rows.add([col_o + c], [1.0], off_true[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
+  number: linear_errors() :: obs = np.flatnonzero(np.isclose(knots.time % 1.0, 0.0) | np.isclose(knots.time % 1.0, 1.0))
+  loop: linear_errors() :: for c in range(3)
+  number: linear_errors() :: rows.add((6 * obs + 3 + c)[:, None], np.ones((len(obs), 1)), -rng.normal(0.0, hold_m, len(obs)), 1.0 / hold_m ** 2)
+  number: linear_errors() :: rows.add([2], [1.0], 0.0, 1.0 / np.radians(rule.gauge_sigma_deg) ** 2)
+  number: linear_errors() :: N += 1e-12 * np.eye(n)
+  value: Coverage :: RULE = replace(RULE, gyro_floor_deg=0.0001, gyro_scale=0.0)
+  value: Coverage :: RATE = 200.0
+  default: Coverage.ratios() :: defaults of ratios(self, turn=True, ks=0.2, shift=0.0, tau=0.0, draws=24, seed=0)
+  number: Coverage.ratios() :: b0 = np.radians([0.08, -0.75, 0.02])
+  number: Coverage.ratios() :: drift = rng.normal(0.0, np.radians(rule.bias_rw_deg_s_sqrt_s) * np.sqrt(44.0), 3)
+  number: Coverage.ratios() :: b_true = lambda tt, b0=b0, drift=drift: b0 + np.outer(np.asarray(tt) / 44.0, drift)
+  default: Coverage.ratios() :: defaults of lambda(tt, b0=b0, drift=drift)
+  number: Coverage.ratios() :: off = rng.normal(0.0, rule.force_offset_sigma_mps2, 3)
+  number: Coverage.ratios() :: truth, inertial = independent_walk(turn=turn, offset=off, bias=b_true, seed=int(rng.integers(1 << 30)), accel_noise=window_noise_per_sample(rule, self.RATE, tau), accel_tau_s=tau, gyro_arw_deg_sqrt_s=rule.gyro_arw_deg_sqrt_s, rate=self.RATE)
+  number: Coverage.ratios() :: ranges = [(truth.t[0], truth.t[-1] + 1e-06)]
+  number: Coverage.ratios() :: err, cov, knots = linear_errors(truth, inertial, ranges, rule, lambda tt: b_true(np.asarray(tt) - shift), off, 1.5 + shift, 0.01, rng)
+  loop: Coverage.ratios() :: for tq in (6.0, 15.0, 22.0, 33.0)
+  loop: Coverage.ratios() :: for c in (0, 1)
+  number: Coverage.ratios() :: z_tilt.append(err[6 * q + c] / np.sqrt(cov[6 * q + c, 6 * q + c]))
+  number: Coverage.ratios() :: z_height.append(err[6 * q + 5] / np.sqrt(cov[6 * q + 5, 6 * q + 5]))
+
+[case] tests/test_revisit_fit.py :: Patches.test_a_plane_gives_one_patch_per_voxel_with_its_normal_toward_the_sensor
+  markers: -
+  number: rng = np.random.default_rng(1)
+  number: X = np.column_stack([rng.uniform(0, 2, 20000), rng.uniform(0, 1, 20000), rng.normal(0.07, 0.003, 20000)])
+  number: S = np.tile([1.0, 0.5, 1.2], (len(X), 1))
+  number: P = rf.form_patches(X, S, np.full(len(X), 0.05), RULE)
+  assert: self.assertEqual(int(P['ok'].sum()), 50)
+  assert: self.assertTrue(np.all(P['n'][P['ok']][:, 2] > 0.99))
+  assert: self.assertLess(np.abs(P['c'][P['ok']][:, 2] - 0.07).max(), 0.003)
+
+[case] tests/test_revisit_fit.py :: Patches.test_a_voxel_with_two_surfaces_gives_no_patch
+  markers: -
+  number: rng = np.random.default_rng(2)
+  number: z = np.where(rng.uniform(size=20000) < 0.5, 0.03, 0.15) + rng.normal(0.0, 0.003, 20000)
+  number: X = np.column_stack([rng.uniform(0, 2, 20000), rng.uniform(0, 1, 20000), z])
+  number: P = rf.form_patches(X, np.tile([1.0, 0.5, 1.2], (len(X), 1)), np.full(len(X), 0.05), RULE)
+  assert: self.assertEqual(int(P['ok'].sum()), 0)
+
+[case] tests/test_revisit_fit.py :: Patches.test_a_patch_is_never_compared_within_the_gap
+  markers: -
+  number: rng = np.random.default_rng(3)
+  number: X = np.column_stack([rng.uniform(0, 2, 40000), rng.uniform(0, 1, 40000), rng.normal(0.07, 0.003, 40000)])
+  number: S = np.tile([1.0, 0.5, 1.2], (len(X), 1))
+  number: near = rf.form_patches(X, S, np.where(np.arange(len(X)) % 2 == 0, 0.1, 0.3), RULE)
+  assert: self.assertEqual(len(rf.find_pairs(near, RULE)['a']), 0)
+  number: apart = rf.form_patches(X, S, np.where(np.arange(len(X)) % 2 == 0, 0.1, 1.3), RULE)
+  assert: self.assertEqual(len(pr['a']), 50)
+  assert: self.assertTrue(np.all(pr['sep'] == 0))
+
+[case] tests/test_revisit_fit.py :: Check.test_a_planted_height_offset_of_the_second_visit
+  markers: -
+  number: track, node, xyz, t = passage(np.random.default_rng(4), OUT_AND_BACK)
+  number: out = rf.check(moved(track, [0, 0, 0.2], 20.0, 25.0), node, xyz, t, RULE, log=QUIET)
+  number: other = row(out['rows'], 1, 0)
+  assert: self.assertAlmostEqual(other['signed'], 0.2, delta=0.01)
+  assert: self.assertLess(abs(row(out['rows'], 0, 0)['signed']), 0.005)
+  number: vec = next((v for v in out['vectors'] if v['place'] == 'all' and v['sep'] == 1))
+  assert: self.assertAlmostEqual(vec['comp'][0], 0.2, delta=0.01)
+  assert: self.assertLess(abs(vec['comp'][2]), 0.01)
+
+[case] tests/test_revisit_fit.py :: Check.test_no_surface_facing_the_travel_is_not_measured
+  markers: -
+  number: track, node, xyz, t = passage(np.random.default_rng(5), OUT_AND_BACK)
+  number: out = rf.check(moved(track, [0.3, 0, 0], 20.0, 25.0), node, xyz, t, RULE, log=QUIET)
+  number: along = row(out['rows'], 1, 1)
+  assert: self.assertLess(along['n'], RULE.min_pairs)
+  assert: self.assertTrue(np.isnan(along['signed']))
+  number: vec = next((v for v in out['vectors'] if v['place'] == 'all' and v['sep'] == 1))
+  assert: self.assertTrue(np.isnan(vec['comp'][1]))
+  assert: self.assertLess(abs(vec['comp'][0]), 0.01)
+
+[case] tests/test_revisit_fit.py :: Check.test_a_planted_offset_along_is_seen_on_faces_across_the_travel
+  markers: -
+  number: track, node, xyz, t = passage(np.random.default_rng(6), OUT_AND_BACK, pilasters=True, step_x=2.6)
+  number: out = rf.check(moved(track, [0.25, 0, 0], 20.0, 25.0), node, xyz, t, RULE, log=QUIET)
+  number: along = row(out['rows'], 1, 1)
+  assert: self.assertGreaterEqual(along['n'], RULE.min_pairs)
+  assert: self.assertAlmostEqual(along['signed'], 0.25, delta=0.02)
+  assert: self.assertLess(abs(row(out['rows'], 0, 1)['signed']), 0.01)
+
+[case] tests/test_revisit_fit.py :: Check.test_a_displaced_withheld_block_is_reported
+  markers: -
+  number: track, node, xyz, t = passage(np.random.default_rng(7), OUT_AND_BACK)
+  number: out = rf.check(moved(track, [0, 0, 0.3], 2.0, 3.0), node, xyz, t, RULE, holds=[(2.0, 3.0)], log=QUIET)
+  assert: self.assertAlmostEqual(row(out['held_rows'], 1, 0)['signed'], 0.3, delta=0.015)
+  assert: self.assertAlmostEqual(row(out['held_rows'], 0, 0)['signed'], 0.3, delta=0.015)
+
+[case] tests/test_revisit_fit.py :: Check.test_thickness_grows_when_two_visits_lie_apart_inside_a_voxel
+  markers: -
+  number: track, node, xyz, t = passage(np.random.default_rng(8), OUT_AND_BACK)
+  number: same = rf.check(track, node, xyz, t, RULE, log=QUIET)['thickness'][0]
+  number: apart = rf.check(moved(track, [0, 0, 0.06], 20.0, 25.0), node, xyz, t, RULE, log=QUIET)['thickness'][0]
+  assert: self.assertLess(same['median'], 0.006)
+  assert: self.assertGreater(apart['median'], 0.02)
+
+[case] tests/test_revisit_fit.py :: Gyro.test_a_gyro_bias_shows_as_a_constant_rate
+  markers: -
+  number: t = np.arange(0.0, 4.0, 0.002)
+  number: pose = np.tile(np.eye(4), (len(t), 1, 1))
+  number: pose[:, :3, :3] = rf.rot_exp(np.column_stack([np.zeros(len(t)), np.zeros(len(t)), 0.5 * t]))
+  number: track = rf.Track(t=t, pose=pose, unix=t * 1000000000.0, first=np.array([0, len(t)]))
+  number: imu = dict(unix_ns=t * 1000000000.0, gyro=np.tile([0.0, 0.0, 0.5 + 0.01], (len(t), 1)))
+  number: g = rf.rotation_against_gyro(track, imu, [(0.0, 4.0)], RULE)
+  assert: self.assertAlmostEqual(g['raw'][0], np.degrees(0.01 * 0.5), delta=0.01)
+  assert: self.assertAlmostEqual(g['rate'][2], -np.degrees(0.01), delta=0.005)
+  assert: self.assertLess(g['left'][2], 0.01)
+
+[case] tests/test_revisit_fit.py :: Gyro.test_exp_and_log_are_inverse
+  markers: -
+  number: v = np.random.default_rng(9).normal(0.0, 0.8, (50, 3))
+  assert: self.assertLess(np.abs(rf.rot_log(rf.rot_exp(v)) - v).max(), 1e-09)
+
+[case] tests/test_revisit_fit.py :: Fit.test_errors_planted_on_both_visits_are_recovered
+  markers: -
+  number: truth, node, xyz, t = self.scene(11, turn=True)
+  number: second = tt >= 20.0
+  number: shift = np.zeros((len(tt), 3))
+  number: shift[~second, 2] = 0.02 * tt[~second]
+  number: shift[second] = np.column_stack([np.full(second.sum(), 0.3), np.full(second.sum(), 0.15), 0.3 + 0.04 * (tt[second] - 20.0)])
+  number: rotv = np.zeros((len(tt), 3))
+  number: rotv[second, 1] = np.radians(1.0)
+  assert: self.assertLess(pos, 0.03)
+  assert: self.assertLess(rot, 0.3)
+
+[case] tests/test_revisit_fit.py :: Fit.test_a_start_beyond_the_gate_stops_the_fit
+  markers: -
+  number: truth, node, xyz, t = self.scene(12)
+  assert: self.assertRaises(rf.FitStopped)
+  guarded: rf.fit(moved(truth, [0, 0, 2.5], 20.0, 25.0), node, xyz, t, ranges_of(OUT_AND_BACK), RULE, log=QUIET)
+  assert: self.assertIn('too far off', str(c.exception))
+
+[case] tests/test_revisit_fit.py :: Fit.test_a_tilt_of_the_whole_trajectory_is_removed_by_the_accelerometer
+  markers: -
+  number: visits = [(0.0, 7.0, 0.0, 7.0), (20.0, 25.0, 5.0, 0.0)]
+  number: truth, node, xyz, t = self.scene(13, visits, turn=True)
+  number: tilt = rf.rot_exp([[0.0, np.radians(2.0), 0.0]])[0]
+  number: pose[:, :3, :3] = tilt @ pose[:, :3, :3]
+  number: pose[:, :3, 3] = pose[:, :3, 3] @ tilt.T
+  number: res = rf.fit(start, node, xyz, t, [(0.0, 7.0), (20.0, 25.0)], RULE, inertial_of(truth), log=QUIET)
+  assert: self.assertLess(rot, 0.3)
+  assert: self.assertLess(pos, 0.03)
+
+[case] tests/test_revisit_fit.py :: Fit.test_a_gyro_bias_is_recovered
+  markers: -
+  number: truth, node, xyz, t = self.scene(14)
+  number: res = rf.fit(moved(truth, [0, 0, 0.1], 20.0, 25.0), node, xyz, t, ranges_of(OUT_AND_BACK), RULE, inertial_of(truth, bias=(0.0, 0.005, 0.0)), log=QUIET)
+  number: np.testing.assert_allclose(np.degrees(res['bias'][:, 1]), np.degrees(0.005), atol=0.05)
+  assert: self.assertLess(errors(res, truth)[1], 0.3)
+
+[case] tests/test_revisit_fit.py :: Fit.test_a_step_edge_between_stations_moves_the_visit_back_along
+  markers: -
+  number: truth, node, xyz, t = self.scene(15)
+  number: shift = np.zeros((len(tt), 3))
+  number: second = tt >= 20.0
+  number: shift[second, 0] = 0.5 * np.sin(np.pi * (tt[second] - 20.0) / 5.0)
+  number: return (shift, np.zeros((len(tt), 3)))
+  number: st = np.r_[np.arange(0.0, 0.45, 0.1), np.arange(20.0, 20.45, 0.1), np.arange(24.6, 25.0, 0.1)]
+  number: along = rf.Along(direction=np.array([1.0, 0.0, 0.0]), t=st, sigma=np.full(len(st), 0.05))
+  number: m = (truth.t >= 20.0) & (truth.t < 25.0)
+  number: left = res['pose'][m, 0, 3] - truth.pose[m, 0, 3]
+  assert: self.assertLess(np.abs(left).max(), 0.05)
+  number: at_station = np.array([np.any(np.abs(st - x) <= 0.05) for x in truth.t])
+  assert: self.assertLess(np.abs(res['pose'][at_station, 0, 3] - truth.pose[at_station, 0, 3]).max(), 0.05)
+
+[case] tests/test_revisit_fit.py :: Fit.test_the_result_does_not_depend_on_which_visit_comes_first
+  markers: -
+  number: visits = [(0.0, 5.0, 0.0, 5.0), (20.0, 25.0, 5.0, 0.0)] if order == 'out first' else [(0.0, 5.0, 5.0, 0.0), (20.0, 25.0, 0.0, 5.0)]
+  number: first = (truth.t >= 0.0) & (truth.t < 5.0)
+  number: pose[back_t, :3, 3] += [0.2, 0.1, 0.3]
+  number: pose[out_t, 2, 3] += 0.05
+  number: off = lambda m: (res['pose'][m, :3, 3] - truth.pose[m, :3, 3]).mean(axis=0)
+  number: rot = rf.rot_log(res['pose'][back_t | out_t, :3, :3] @ np.transpose(truth.pose[back_t | out_t, :3, :3], (0, 2, 1)))
+  number: return (rel, float(np.degrees(np.linalg.norm(rot, axis=1)).max()))
+  number: rel_a, rot_a = run('out first', 16)
+  number: rel_b, rot_b = run('back first', 16)
+  assert: self.assertLess(np.linalg.norm(rel_a), 0.02)
+  assert: self.assertLess(np.linalg.norm(rel_b), 0.02)
+  assert: self.assertLess(np.linalg.norm(rel_a - rel_b), 0.02)
+  assert: self.assertLess(max(rot_a, rot_b), 0.2)
+
+[case] tests/test_revisit_fit.py :: Fit.test_a_featureless_tube_keeps_along_at_the_prior_and_says_so
+  markers: -
+  number: truth, node, xyz, t = passage(np.random.default_rng(17), OUT_AND_BACK, per_node=300)
+  number: res = rf.fit(moved(truth, [0.3, 0, 0.3], 20.0, 25.0), node, xyz, t, ranges_of(OUT_AND_BACK), RULE, log=QUIET)
+  number: second = kn.time >= 20.0
+  assert: self.assertLess(np.abs(res['u'][second, 0]).max(), 0.03)
+  assert: self.assertLess(np.abs(res['u'][second, 2] + 0.3).max(), 0.03)
+  assert: self.assertGreater(res['sigma'][second, 1].min(), 10.0 * res['sigma'][second, 0].max())
+  assert: self.assertTrue(res['weak'][second, 1].all())
+  assert: self.assertFalse(res['weak'][second, 0].any())
+
+[case] tests/test_revisit_fit.py :: Fit.test_two_layers_whose_counts_flip_give_no_correction
+  markers: -
+  number: visits = [(0.0, 3.0, 2.0, 2.0), (20.0, 23.0, 2.0, 2.0)]
+  number: truth, node, xyz, t = passage(np.random.default_rng(18), visits, layer=(1.0, 3.0, 0.3, (0.4, 0.6)), per_node=300)
+  assert: self.assertLess(np.abs(res['u']).max(), 0.01)
+
+[case] tests/test_revisit_fit.py :: Fit.test_a_long_dwell_does_not_outweigh
+  markers: -
+  number: res = rf.fit(moved(truth, [0, 0, 0.2], t2, t2 + 5.0), node, xyz, t, ranges, RULE, log=QUIET)
+  number: return float(np.mean(res['u'][res['knots'].time >= t2, 2]))
+  number: plain = height_of_second(OUT_AND_BACK, ranges_of(OUT_AND_BACK), 20.0, 19)
+  number: dwell = height_of_second([(0.0, 2.5, 0.0, 2.5), (2.5, 12.5, 2.5, 2.5), (12.5, 15.0, 2.5, 5.0), (30.0, 35.0, 5.0, 0.0)], [(0.0, 15.0), (30.0, 35.0)], 30.0, 19)
+  assert: self.assertAlmostEqual(plain, -0.2, delta=0.01)
+  assert: self.assertAlmostEqual(dwell, plain, delta=0.01)
+
+[case] tests/test_revisit_fit.py :: Fit.test_outputs_and_the_trajectory_outside_the_ranges
+  markers: -
+  number: visits = OUT_AND_BACK + [(40.0, 41.0, 0.0, 1.0)]
+  number: truth, node, xyz, t = self.scene(20, visits)
+  number: start = moved(truth, [0, 0, 0.2], 20.0, 25.0)
+  number: keep = t < 30.0
+  number: outside = start.t >= 30.0
+  assert: self.assertTrue(np.array_equal(res['pose'][outside], start.pose[outside]))
+  loop: for name in ('revisit_fit.csv', 'revisit_pairs.csv', 'revisit_levels.csv', 'revisit_jumps.csv', 'revisit_sigma.csv', 'trajectory/trajectory_lio_0.csv')
+  assert: self.assertTrue((Path(d) / name).exists(), name)
+  assert: self.assertEqual(len(rows), res['knots'].K + 1)
+
+[case] tests/test_revisit_fit.py :: Ties.test_a_step_ties_a_visit_that_lies_two_metres_off_along
+  markers: -
+  number: truth, node, xyz, t = passage(np.random.default_rng(31), OUT_AND_BACK, step_x=2.6, bumps=0.02, per_node=300)
+  number: start = moved(truth, [2.0, 0.0, -0.5], 20.0, 25.0)
+  assert: self.assertGreaterEqual(len(ties), 1)
+  assert: self.assertAlmostEqual(move[0], -2.0, delta=0.15)
+  assert: self.assertTrue(20.0 <= tie['t'] <= 25.0)
+  number: second = start.t >= 20.0
+  assert: self.assertLess(np.abs(shift[second, 0] + 2.0).max(), 0.15)
+  assert: self.assertEqual(np.abs(shift[~second]).max(), 0.0)
+
+[case] tests/test_revisit_fit.py :: Ties.test_flat_ground_gives_no_tie
+  markers: -
+  number: truth, node, xyz, t = passage(np.random.default_rng(32), OUT_AND_BACK, per_node=300)
+  number: start = moved(truth, [2.0, 0.0, -0.5], 20.0, 25.0)
+  assert: self.assertEqual(rf.along_ties(self.patches(start, node, xyz, t), start, ranges_of(OUT_AND_BACK), RULE, log=QUIET), [])
+
+[case] tests/test_revisit_fit.py :: Ties.test_a_ledge_seen_from_below_and_from_on_top_is_tied_by_free_space
+  markers: -
+  number: visits = [(0.0, 6.0, 0.0, 6.0), (20.0, 24.0, 6.5, 4.2)]
+  number: truth, node, xyz, t = passage(np.random.default_rng(34), visits, step_x=3.6, step_h=0.5, per_node=300, reach=4.0)
+  number: start = moved(truth, [-0.5, 0.0, 0.0], 20.0, 24.0)
+  assert: self.assertGreaterEqual(len(ties), 1)
+  assert: self.assertAlmostEqual((tie['slide'] * tie['direction'])[0], 0.5, delta=0.15)
+
+[case] tests/test_revisit_fit.py :: Ties.test_free_space_gives_no_tie_in_a_featureless_passage
+  markers: -
+  number: truth, node, xyz, t = passage(np.random.default_rng(35), OUT_AND_BACK, per_node=300)
+  number: start = moved(truth, [0.5, 0.0, 0.0], 20.0, 25.0)
+  assert: self.assertEqual(self.free_ties(start, node, xyz, t, ranges_of(OUT_AND_BACK)), [])
+
+[case] tests/test_revisit_fit.py :: Ties.test_a_real_overhang_is_no_contradiction
+  markers: -
+  number: truth, node, xyz, t = passage(np.random.default_rng(36), OUT_AND_BACK, per_node=300, shelf=(2.0, 3.0, 0.7, 1, 0))
+  assert: self.assertLess(abs(tie['slide']), 0.15)
+
+[case] tests/test_revisit_fit.py :: Ties.test_a_right_start_is_tied_at_zero_or_not_at_all
+  markers: -
+  number: truth, node, xyz, t = passage(np.random.default_rng(33), OUT_AND_BACK, step_x=2.6, bumps=0.02, per_node=300)
+  assert: self.assertLess(abs(tie['slide']), 0.15)
+
+[case] tests/test_revisit_fit.py :: Motion.test_a_level_walk_reads_no_tilt
+  markers: -
+  loop: for offset in (None, np.zeros(3))
+  assert: self.assertEqual(sorted(out['offset']), [1.0, 2.0, 5.0])
+  assert: self.assertLess(worst, 0.1)
+
+[case] tests/test_revisit_fit.py :: Motion.test_a_planted_bend_is_read_with_its_size_and_sign
+  markers: -
+  number: size = lambda t: np.radians(1.0) * smooth((t - 8.0) / 8.0) * (1.0 - smooth((t - 28.0) / 8.0))
+  number: bent = planted(track, lambda t: (np.zeros((len(t), 3)), np.outer(size(t), [0.0, -1.0, 0.0])))
+  number: out = rf.motion_table(bent, imu, self.RANGE, RULE, offset=np.zeros(3))
+  number: np.testing.assert_allclose(out['axis'], [1.0, 0.0, 0.0], atol=0.001)
+  number: if r['window'] > 2.0
+  number: if 16.0 <= r['t0'] and r['t0'] + RULE.motion_bin_s <= 28.0
+  assert: self.assertAlmostEqual(r['rise'], 1.0, delta=0.1)
+  number: if r['t0'] + RULE.motion_bin_s <= 8.0 or r['t0'] >= 36.0
+  assert: self.assertAlmostEqual(r['rise'], 0.0, delta=0.1)
+  assert: self.assertAlmostEqual(r['across'], 0.0, delta=0.1)
+  number: if r['window'] <= 2.0 and 16.0 <= r['t0'] and (r['t0'] + RULE.motion_bin_s <= 28.0)
+  assert: self.assertAlmostEqual(r['rise'], 1.0, delta=0.2)
+
+[case] tests/test_revisit_fit.py :: Motion.test_a_roll_error_is_read_across
+  markers: -
+  number: bent = planted(track, lambda t: (np.zeros((len(t), 3)), np.tile([np.radians(0.5), 0.0, 0.0], (len(t), 1))))
+  number: out = rf.motion_table(bent, imu, self.RANGE, RULE, offset=np.zeros(3))
+  assert: self.assertAlmostEqual(r['across'], 0.5, delta=0.1)
+  assert: self.assertAlmostEqual(r['rise'], 0.0, delta=0.1)
+
+[case] tests/test_revisit_fit.py :: Motion.test_a_true_incline_reads_no_tilt
+  markers: -
+  number: track, imu = out_and_back(incline_deg=2.0)
+  assert: self.assertLess(self.largest(track, imu, np.zeros(3))[1], 0.1)
+
+[case] tests/test_revisit_fit.py :: Motion.test_a_turn_about_an_offset_pivot_reads_no_tilt
+  markers: -
+  number: angle = lambda t: np.radians(30.0) * 12.0 * smooth((t - 4.0) / 12.0)
+  number: track, imu = hand_walk(lambda t: np.column_stack([0.3 * np.cos(angle(t)), 0.3 * np.sin(angle(t)), np.full(len(t), 1.2)]), yaw=angle, duration=20.0)
+  number: out = rf.motion_table(track, imu, [(0.0, 20.0)], RULE, offset=np.zeros(3))
+  assert: self.assertLess(max((max(abs(r['rise']), abs(r['across'])) for r in out['rows'])), 0.1)
+  number: fixed.pose[:, :3, 3] = [0.3, 0.0, 1.2]
+  number: wrong = rf.motion_table(fixed, imu, [(0.0, 20.0)], RULE, offset=np.zeros(3))
+  assert: self.assertGreater(max((max(abs(r['rise']), abs(r['across'])) for r in wrong['rows'] if r['window'] == 1.0)), 0.2)
+
+[case] tests/test_revisit_fit.py :: Motion.test_a_sustained_acceleration_reads_no_tilt
+  markers: -
+  number: a = np.clip(t - 5.0, 0.0, 5.0)
+  number: return np.column_stack([0.1 * a ** 2 + 1.0 * np.clip(t - 10.0, 0.0, None), np.zeros(len(t)), np.full(len(t), 1.2)])
+  number: track, imu = hand_walk(position, yaw=lambda t: np.zeros_like(t), duration=20.0)
+  number: out = rf.motion_table(track, imu, [(0.0, 20.0)], RULE, offset=np.zeros(3))
+  assert: self.assertLess(max((max(abs(r['rise']), abs(r['across'])) for r in out['rows'])), 0.1)
+
+[case] tests/test_revisit_fit.py :: Motion.test_an_accelerometer_offset_is_found_where_the_heading_changes
+  markers: -
+  number: track, imu = out_and_back(offset=(0.05, 0.0, 0.0))
+  number: np.testing.assert_allclose(b[:2], [0.05, 0.0], atol=0.01)
+  assert: self.assertLess(worst, 0.1)
+  assert: self.assertGreater(raw, 0.2)
+  assert: self.assertLess(raw, 0.4)
+
+[case] tests/test_revisit_fit.py :: Motion.test_noise_of_the_accelerometer_and_of_the_positions_stays_under_the_smallest_effect
+  markers: -
+  number: track, imu = out_and_back(noise=0.05, seed=3)
+  number: rng = np.random.default_rng(4)
+  number: knots = np.arange(0.0, 44.5, 0.5)
+  number: wobble = np.column_stack([np.interp(track.t, knots, rng.normal(0.0, 0.005, len(knots))) for _ in range(3)])
+  number: noisy = planted(track, lambda t: (wobble, np.zeros((len(t), 3))))
+  number: out = rf.motion_table(noisy, imu, self.RANGE, RULE, offset=np.zeros(3))
+  assert: self.assertLess(max(abs(r['rise']), abs(r['across'])), 0.2 if r['window'] == 1.0 else 0.1)
+
+[case] tests/test_revisit_fit.py :: Motion.test_the_time_shift_guard_says_when_it_cannot_tell
+  markers: -
+  number: track, imu = hand_walk(lambda t: np.column_stack([np.zeros(len(t)), np.zeros(len(t)), np.full(len(t), 1.2)]), yaw=lambda t: np.zeros_like(t), duration=20.0)
+  number: shifts, rms, best = rf.time_shift_guard(track, imu, [(0.0, 20.0)], RULE)
+  assert: self.assertEqual(len(shifts), 11)
+  assert: self.assertIsNone(best)
+
+[case] tests/test_revisit_fit.py :: Motion.test_the_time_shift_guard_finds_a_shift
+  markers: -
+  number: track, imu = hand_walk(lambda t: np.column_stack([0.02 * np.sin(4.0 * np.pi * t), np.zeros(len(t)), np.full(len(t), 1.2)]), yaw=lambda t: np.zeros_like(t), duration=20.0)
+  number: late = dict(imu, unix_ns=imu['unix_ns'] + 8000000.0)
+  number: _, _, best = rf.time_shift_guard(track, late, [(0.0, 20.0)], replace(RULE, motion_guard_s=0.1))
+  assert: self.assertIsNotNone(best)
+  assert: self.assertAlmostEqual(best, 8.0, delta=2.0)
+
+[case] tests/test_revisit_fit.py :: ForceTerm.test_a_bend_that_every_visit_shares_and_a_gyro_bias_explains_is_taken_out
+  markers: -
+  number: truth, start, inertial = self.biased_start(np.radians([0.08, -0.75, 0.02]), np.radians([0.03, -0.7, 0.02]))
+  assert: self.assertGreater(tilt_error(start.pose, truth).max(), 0.5)
+  number: without, _, _, _ = solve_inertial(start, inertial, self.RANGE, replace(RULE, force_window_s=0.0))
+  assert: self.assertGreater(tilt_error(without, truth).max(), 0.5)
+  assert: self.assertLess(e[self.inner(truth.t)].max(), 0.05)
+  assert: self.assertLess(e.max(), 0.15)
+  number: np.testing.assert_allclose(np.degrees(b[:, :2]), [[0.08, -0.75]] * len(b), atol=0.02)
+
+[case] tests/test_revisit_fit.py :: ForceTerm.test_a_swing_about_an_offset_pivot_moves_nothing
+  markers: -
+  number: angle = lambda t: np.radians(30.0) * 12.0 * smooth((t - 4.0) / 12.0)
+  number: truth, imu = hand_walk(lambda t: np.column_stack([0.3 * np.cos(angle(t)), 0.3 * np.sin(angle(t)), np.full(len(t), 1.2)]), yaw=angle, duration=20.0)
+  number: pose, _, _, _ = solve_inertial(truth, inertial_from(imu), [(0.0, 20.0)])
+  assert: self.assertLess(tilt_error(pose, truth).max(), 0.05)
+  assert: self.assertLess(np.abs(pose[:, :3, 3] - truth.pose[:, :3, 3]).max(), 0.005)
+
+[case] tests/test_revisit_fit.py :: ForceTerm.test_a_sustained_acceleration_moves_nothing
+  markers: -
+  number: a = np.clip(t - 5.0, 0.0, 5.0)
+  number: return np.column_stack([0.1 * a ** 2 + 1.0 * np.clip(t - 10.0, 0.0, None), np.zeros(len(t)), np.full(len(t), 1.2)])
+  number: truth, imu = hand_walk(position, yaw=lambda t: np.zeros_like(t), duration=20.0)
+  number: pose, _, _, _ = solve_inertial(truth, inertial_from(imu), [(0.0, 20.0)])
+  assert: self.assertLess(tilt_error(pose, truth).max(), 0.05)
+
+[case] tests/test_revisit_fit.py :: ForceTerm.test_a_true_incline_is_kept
+  markers: -
+  number: truth, imu = out_and_back(incline_deg=2.0)
+  assert: self.assertLess(tilt_error(pose, truth).max(), 0.05)
+  assert: self.assertLess(np.abs(pose[:, 2, 3] - truth.pose[:, 2, 3]).max(), 0.005)
+
+[case] tests/test_revisit_fit.py :: ForceTerm.test_a_drifting_gyro_bias_on_an_out_and_back_walk_with_one_rest
+  markers: -
+  number: t = out_and_back()[0].t
+  number: b0, drift = (np.radians([0.08, -0.75, 0.02]), np.radians([0.05, 0.05, 0.0]))
+  number: bias = b0 + np.outer(t / t[-1], drift)
+  number: truth, start, inertial = self.biased_start(bias, b0, rests=[(1.5, bias[np.searchsorted(t, 1.5)], 3.0)])
+  assert: self.assertGreater(tilt_error(start.pose, truth).max(), 0.5)
+  number: without, _, _, _ = solve_inertial(start, inertial, self.RANGE, replace(RULE, force_window_s=0.0))
+  assert: self.assertGreater(tilt_error(without, truth).max(), 0.5)
+  number: q = np.clip(np.searchsorted(knots.time, t), 0, knots.K - 1)
+  number: sig = np.degrees(np.sqrt(np.maximum(cov[6 * q, 6 * q], cov[6 * q + 1, 6 * q + 1])))
+  assert: self.assertLess(np.max(e[inner] / sig[inner]), 1.5)
+  assert: self.assertLess(e.max(), tilt_error(without, truth).max() / 2.5)
+  number: true_b = b0 + np.outer(bk.time / t[-1], drift)
+  number: np.testing.assert_allclose(np.degrees(b[:, :2]), np.degrees(true_b[:, :2]), atol=0.03)
+
+[case] tests/test_revisit_fit.py :: ForceTerm.test_halving_the_knot_interval_keeps_what_the_term_holds
+  markers: -
+  loop: for ks in (0.2, 0.1)
+  number: rows = rf.Rows(6 * K + 3)
+  number: rf.force_rows(rows, truth, truth.pose, knots, self.RANGE, np.zeros(3), inertial, rule, 6 * K)
+  number: Noo = N[6 * K:, 6 * K:]
+  loop: for (name, shape) in (('tilt', np.ones(K)), ('bend', np.sin(np.pi * knots.time / 44.0)))
+  number: v = np.zeros(6 * K + 3)
+  number: v[6 * np.arange(K) + 1] = shape
+  number: No = N[6 * K:, :] @ v
+  number: sig[ks, name] = np.degrees(1.0 / np.sqrt(info))
+  loop: for name in ('tilt', 'bend')
+  assert: self.assertAlmostEqual(sig[0.1, name] / sig[0.2, name], 1.0, delta=0.05)
+  assert: self.assertLess(sig[0.2, name], 0.07)
+
+[case] tests/test_revisit_fit.py :: Coverage.test_the_stated_sigma_covers_the_error_with_white_noise
+  markers: -
+  loop: for kw in (dict(), dict(ks=0.1), dict(shift=0.1))
+  assert: self.assertGreater(tilt, 0.7, kw)
+  assert: self.assertLess(tilt, 1.4, kw)
+  assert: self.assertGreater(height, 0.7, kw)
+  assert: self.assertLess(height, 1.4, kw)
+
+[case] tests/test_revisit_fit.py :: Coverage.test_a_walk_at_a_fixed_heading_is_covered_too
+  markers: -
+  assert: self.assertGreater(tilt, 0.7)
+  assert: self.assertLess(tilt, 1.4)
+
+[case] tests/test_revisit_fit.py :: Coverage.test_noise_correlated_over_seconds_is_understated
+  markers: -
+  number: white, _ = self.ratios(draws=16, seed=5)
+  number: slow, _ = self.ratios(tau=4.0, draws=16, seed=5)
+  assert: self.assertGreater(slow / white, 1.05)
+  assert: self.assertLess(slow / white, 1.6)
+
+[case] tests/test_revisit_fit.py :: Coverage.test_what_the_term_does_not_see_of_the_positions
+  markers: -
+  number: knots = rf.Knots([(0.0, 44.0)], 0.2)
+  loop: for (f_hz, phase) in ((0.5, 0.0), (0.5, 0.5 * np.pi), (0.25, 0.0), (0.25, 0.5 * np.pi))
+  number: moved_.pose[:, 0, 3] += 0.1 * np.sin(2.0 * np.pi * f_hz * truth.t + phase)
+  number: _, r0 = rf.force_rows(None, truth, truth.pose, knots, [(0.0, 44.0)], np.zeros(3), inertial, self.RULE, 0)
+  number: _, r1 = rf.force_rows(None, truth, moved_.pose, knots, [(0.0, 44.0)], np.zeros(3), inertial, self.RULE, 0)
+  assert: self.assertLess(seen[0.5, 0.0], 0.001)
+  assert: self.assertLess(seen[0.5, 0.5 * np.pi], 0.001)
+  assert: self.assertLess(seen[0.25, 0.0], 0.001)
+  assert: self.assertGreater(seen[0.25, 0.5 * np.pi], 0.05)
+
+[case] tests/test_revisit_fit.py :: Coverage.test_the_derivative_with_an_offset_and_a_correction
+  markers: -
+  number: ranges = [(0.0, 44.0)]
+  number: knots = rf.Knots(ranges, 0.2)
+  number: rng = np.random.default_rng(7)
+  number: theta = np.radians(2.0) * rng.uniform(-1.0, 1.0, (K, 3))
+  number: u = 0.05 * rng.uniform(-1.0, 1.0, (K, 3))
+  number: off = np.array([0.08, -0.04, 0.03])
+  number: col_o = 6 * K
+  number: return rf.force_rows(None, truth, pose, knots, ranges, oo, inertial, self.RULE, col_o)[1].ravel()
+  number: rows = rf.Rows(6 * K + 3)
+  number: np.testing.assert_allclose(r0, resid(theta, u, off), atol=1e-12)
+  value: eps = 1e-06
+  loop: for tq in (10.0, 22.0)
+  loop: for c in range(6)
+  number: d = np.zeros(3)
+  number: d[c % 3] = eps
+  number: if c < 3
+  number: th_p[q] = rf.rot_log(rf.rot_exp(d[None]) @ rf.rot_exp(theta[q:q + 1]))[0]
+  number: th_m[q] = rf.rot_log(rf.rot_exp(-d[None]) @ rf.rot_exp(theta[q:q + 1]))[0]
+  number: fd = (resid(th_p, u, off) - resid(th_m, u, off)) / (2 * eps)
+  number: fd = (resid(theta, u_p, off) - resid(theta, u_m, off)) / (2 * eps)
+  number: col = J[:, 6 * q + c].toarray().ravel()
+  assert: self.assertLess(np.linalg.norm(fd - col) / np.linalg.norm(col), 1e-05, (tq, c))
+  loop: for c in range(3)
+  number: d = np.zeros(3)
+  number: fd = (resid(theta, u, off + d) - resid(theta, u, off - d)) / (2 * eps)
+  assert: self.assertLess(np.linalg.norm(fd - col) / np.linalg.norm(col), 1e-05, c)
+
+[case] tests/test_revisit_fit.py :: Settled.test_a_bend_the_pairs_cannot_see_is_reported_with_its_sigma
+  markers: -
+  loop: for (name, rule) in (('on', RULE), ('off', replace(RULE, force_window_s=0.0)))
+  number: q = int(np.argmin(np.abs(knots.time - 22.0)))
+  number: travel = np.tile([1.0, 0.0, 0.0], (knots.K, 1))
+  number: pl = rf.place_sigmas(N, parts, knots, travel, knots.time, [(q, 'stop', 0)], 0)[0]['sigma']
+  assert: self.assertLess(sig['on']['all']['gauge'][1], 0.3)
+  assert: self.assertGreater(sig['off']['all']['gauge'][1], 5.0 * sig['on']['all']['gauge'][1])
+  assert: self.assertGreater(sig['off']['all']['gauge'][1], 1.0)
+  assert: self.assertGreater(sig['on']['accelerometer']['gauge'][1], 1.0)
+  assert: self.assertAlmostEqual(sig['on']['accelerometer']['gauge'][1] / sig['off']['all']['gauge'][1], 1.0, delta=0.1)
+  assert: self.assertNotIn('pairs', sig['on'])
+
+[case] tests/test_revisit_fit.py :: Settled.test_a_walk_that_never_turns_reports_its_constant_tilt_as_weak
+  markers: -
+  number: visits = [(0.0, 7.0, 0.0, 7.0), (20.0, 25.0, 5.0, 0.0)]
+  loop: for turn in (True, False)
+  number: truth, node, xyz, t = passage(np.random.default_rng(13), visits, pilasters=True, step_x=3.6, bumps=0.02, per_node=300, turn=turn)
+  number: res = rf.fit(truth, node, xyz, t, [(0.0, 7.0), (20.0, 25.0)], RULE, inertial_of(truth), log=QUIET)
+  number: tilt[turn] = np.degrees(res['sigma'][res['gauge'], 5])
+  assert: self.assertLess(tilt[True], 0.15)
+  assert: self.assertGreater(tilt[False], 2.5 * tilt[True])
+
+[case] tests/test_revisit_fit.py :: Settled.test_a_level_cut_short_says_not_settled
+  markers: -
+  number: truth, node, xyz, t = passage(np.random.default_rng(14), OUT_AND_BACK, pilasters=True, step_x=3.6, bumps=0.02, per_node=300)
+  number: res = rf.fit(moved(truth, [0, 0, 0.1], 20.0, 25.0), node, xyz, t, ranges_of(OUT_AND_BACK), replace(RULE, max_iterations=1), inertial_of(truth), log=QUIET)
+  assert: self.assertEqual(len(res['settled']), len(rf.LEVELS))
+  assert: self.assertFalse(all((s_['settled'] for s_ in res['settled'])))
+  assert: self.assertEqual(s_['iterations'], 1)
+  assert: self.assertEqual(s_['settled'], not still_moving)
+  assert: self.assertIsNotNone(res['returns_moved'])
+  assert: self.assertGreater(res['returns_moved'][0], 0.0)
+
+[case] tests/test_revisit_fit.py :: Settled.test_the_pair_residual_and_its_derivative_agree_with_the_pairs_frozen
+  markers: -
+  number: truth, node, xyz, t = passage(np.random.default_rng(21), OUT_AND_BACK, pilasters=True, step_x=3.6, bumps=0.02, per_node=300)
+  number: start = moved(truth, [0.0, 0.0, 0.05], 20.0, 25.0)
+  number: P = rf.form_patches(X, S, t, RULE, 0.4)
+  number: pr = rf.find_pairs(P, RULE, reach=1.0, raw=True)
+  number: c = np.column_stack([np.bincount(P['group'], weights=Xn[:, i], minlength=len(P['cnt'])) for i in range(3)]) / P['cnt'][:, None]
+  number: return np.sum(normal * (c[pr['b']] - c[pr['a']]), axis=1)
+  number: zero = np.zeros((K, 3))
+  number: eye = np.tile(np.eye(3), (K, 1, 1))
+  number: rows = rf.Rows(6 * K)
+  number: np.testing.assert_allclose(r0, pr['d'], atol=1e-12)
+  value: eps = 0.0001
+  loop: for tq in (2.0, 22.0)
+  loop: for c in range(6)
+  number: (th if c < 3 else uu)[q, c % 3] = eps
+  number: fd = (residual(th, uu) - residual(-th, -uu)) / (2.0 * eps)
+  number: col = J[:, 6 * q + c].toarray().ravel()
+  assert: self.assertGreater(np.linalg.norm(col), 0.0)
+  assert: self.assertAlmostEqual(fd @ col / (col @ col), 1.0, delta=0.03, msg=(tq, c))
+  assert: self.assertLess(np.linalg.norm(fd - col) / np.linalg.norm(col), 0.1, (tq, c))
 
 [file] tests/test_verification_tools.py
   value: ROOT = Path(__file__).resolve().parents[1]
