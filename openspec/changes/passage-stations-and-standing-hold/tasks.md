@@ -50,7 +50,7 @@ agent starts without the user's go; each stage names what it costs. Numbers befo
       in the hidden-wall test, flags recomputed after merges; 27 tests. Same results; order-independent; recording 6
       holds under every threshold and box change, recording 5's single-wall joins are lost (never misplaced) when the
       box moves. Not frozen: 2.7 next (Fable).
-- [ ] 2.8 Hidden means in the sightline (2026-11-28, `revisit-joint-fit` design D26 and its task 2.30, which carries
+- [x] 2.8 Hidden means in the sightline (2026-11-28, `revisit-joint-fit` design D26 and its task 2.30, which carries
       it out; before 2.7): on recording 9 the view of 153.75-155.25 s was never joined because the wall of a side
       opening, 1.4-3.2 m sideways of the sensor, counted as `blocking` by its size alone; the placement bridged
       137.75 to 161.75 s and drew the way back's middle stair 3.4 m off. A face hides another view's face only where
@@ -58,6 +58,7 @@ agent starts without the user's go; each stage names what it costs. Numbers befo
       nothing; its size alone hides nothing. Refused joins are reported with their reason, bridged stretches with
       their sigma. Tests: a side opening's wall does not refuse a join; a wall with a doorway hides behind its solid
       part only. Recordings 9, 6 and 5 again from their saved faces; every join that appears or goes is listed.
+      Done 2026-11-28 with revisit-joint-fit task 2.30 (`stations/results.md`, last section).
 - [ ] 2.7 The conclusion reviewer on `results.md` (one agent, on the user's go); the numbers, the cloud's path and the
       proposed limits to the user. **Stop: on the user's go the rule is frozen in `stations/RULE.md`; if P1 to P3
       fail, the change stops here with the finding.**

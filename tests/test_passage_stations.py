@@ -243,6 +243,103 @@ class Joins(unittest.TestCase):
         self.assertFalse(ps.continuous(a, b2, ps.tie(a, b2, RULE, min_faces=1), RULE))
 
 
+def grid2(lat, up, step=0.05):
+    """Points of an outline: (lateral, height) on a grid over the given ranges."""
+    u, v = np.meshgrid(np.arange(lat[0], lat[1] + 1e-9, step), np.arange(up[0], up[1] + 1e-9, step))
+    return np.column_stack([u.ravel(), v.ravel()]).astype(np.float32)
+
+
+SECTION = ((-0.8, 0.8), (-1.3, 1.3))   # the passage about the sensor: 1.6 m wide, 2.6 m high
+
+
+def outlined(p, hit, through=None, seen=0.0, blocking=False):
+    return dict(p=float(p), seen=[seen], n=3, blocking=blocking, hit=hit,
+                through=np.zeros((0, 2), np.float32) if through is None else through)
+
+
+class Sightline(unittest.TestCase):
+    """D26 of revisit-joint-fit: a face hides only where it stands in the sightline (recording 9: the wall of a side
+    opening, beside the passage, refused the join of the view at 154 s)."""
+
+    def side_opening(self, with_outlines=True):
+        across = grid2(*SECTION, step=0.1)
+        a = dict(t=(0.0, 1.0), epochs=[dict(t=0.0)], offsets=[0.0],
+                 faces=[outlined(p, across) for p in (10.0, 17.0, 30.0)])
+        # B stands 25 m on, at a side opening: the opening's wall faces along the passage 1.27 m ahead, 1.4-3.2 m to the
+        # side, large enough to count as blocking; the rays down the passage go on past it
+        wall = outlined(1.27, grid2((-3.2, -1.4), (-1.0, 0.8)), through=grid2((-0.6, -0.3), (0.5, 1.2)), blocking=True)
+        b = dict(t=(40.0, 41.0), epochs=[dict(t=40.0)], offsets=[0.0],
+                 faces=[outlined(p - 25.0, across) for p in (10.0, 17.0, 30.0)] + [wall])
+        if not with_outlines:
+            for f in a["faces"] + b["faces"]:
+                for k in ("hit", "through"):
+                    f.pop(k)
+        return a, b
+
+    def test_the_wall_of_a_side_opening_does_not_refuse_the_join(self):
+        a, b = self.side_opening()
+        report = {}
+        comp, origin, joins, refused, _ = ps.build_map([a, b], RULE, report)
+        self.assertEqual(len(joins), 1)
+        self.assertAlmostEqual(joins[0]["shift"], 25.0, places=6)
+        self.assertEqual(report["contradicted"], [])
+
+    def test_without_outlines_the_place_alone_hides_and_the_refusal_is_reported(self):
+        a, b = self.side_opening(with_outlines=False)
+        report = {}
+        joins = ps.build_map([a, b], RULE, report)[2]
+        self.assertEqual(joins, [])
+        (c,) = report["contradicted"]
+        self.assertAlmostEqual(c["shift"], 25.0, places=6)
+        self.assertEqual(c["matches"], 3)
+        self.assertTrue(any(w.get("kind", "").startswith("hides") and abs(w["hider"] - 26.27) < 1e-6 for w in c["why"]))
+
+    def doorway(self, seen_face_hit):
+        # A wall across the passage at 20 m with a doorway (0.8 m wide, 2 m high); rays were seen passing the doorway
+        solid = grid2(*SECTION)
+        door = (np.abs(solid[:, 0]) < 0.4) & (solid[:, 1] < 0.7)
+        wall = outlined(20.0, solid[~door], through=grid2((-0.35, 0.35), (-1.25, 0.65)), blocking=True)
+        # B's sensor stands 25 m on (beyond the wall) and saw a face 15 m back, at 10 m: the wall lies between them
+        g = outlined(-15.0, seen_face_hit)
+        return [wall], [g]
+
+    def test_a_wall_with_a_doorway_hides_nothing_behind_the_doorway(self):
+        A, B = self.doorway(grid2((-0.9, 0.9), (-1.2, 0.0)))     # a third of it at the wall: inside the doorway
+        why = []
+        self.assertEqual(ps.score_shift(A, B, 25.0, RULE, why)[1], 0)
+        self.assertEqual(why, [])
+
+    def test_a_wall_with_a_doorway_hides_what_is_behind_its_solid_part(self):
+        A, B = self.doorway(grid2((1.5, 2.4), (-1.2, 1.2)))      # at the wall 0.5-0.8 m to the side: the solid part
+        why = []
+        self.assertEqual(ps.score_shift(A, B, 25.0, RULE, why)[1], 1)
+        self.assertEqual(why[0]["kind"], "hides")
+        self.assertAlmostEqual(why[0]["hider"], 20.0)
+        self.assertAlmostEqual(why[0]["hidden"], 10.0)
+
+    def test_a_merge_keeps_the_outlines_of_both_views(self):
+        a, b = self.side_opening()
+        _, _, joins, _, maps = ps.build_map([a, b], RULE)
+        (m,) = maps.values()
+        f30 = [f for f in m if abs(f["p"] - 30.0) < 0.05][0]
+        self.assertIn("hit", f30)
+        self.assertNotIn("filled", f30)
+
+
+class Bridged(unittest.TestCase):
+    def test_a_span_without_a_station_is_reported_with_its_sigma_and_the_views_not_joined(self):
+        groups = [dict(t=(0.0, 1.0), epochs=[dict(t=0.0), dict(t=0.5), dict(t=1.0)]),
+                  dict(t=(5.0, 6.0), epochs=[dict(t=5.0), dict(t=5.5)]),
+                  dict(t=(10.0, 10.5), epochs=[dict(t=10.0), dict(t=10.5)])]
+        comp = [0, 1, 0]
+        grid = np.arange(0.0, 11.0, 0.1)
+        sigma = np.minimum(np.abs(grid - 1.0), np.abs(grid - 10.0)) * 0.2
+        (b,) = ps.bridged_spans(groups, comp, grid, sigma, RULE)
+        self.assertEqual((b["t0"], b["t1"]), (1.0, 10.0))
+        self.assertAlmostEqual(b["sigma"], 0.9, delta=0.02)
+        self.assertEqual(b["unjoined"], ["view 1 (5.00-6.00 s)"])
+
+
 class Placement(unittest.TestCase):
     def test_a_walk_between_two_stations_is_one_walk(self):
         grid = np.arange(0.0, 30.0, 0.1)

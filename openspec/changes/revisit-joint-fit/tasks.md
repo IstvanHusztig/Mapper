@@ -271,12 +271,15 @@ go. Building: Opus, high effort; the conclusions of groups 3 and 5: Fable.
   Order: 2.30, 2.31, 2.32, then 2.23 closes, then 2.24 to 2.29 as above. D23's first portion (2.26) is chosen after
   2.31.
 
-- [ ] 2.30 The stations' "hidden" rule and report (`passage-stations-and-standing-hold` task 2.8; Opus high; about 3
+- [x] 2.30 The stations' "hidden" rule and report (`passage-stations-and-standing-hold` task 2.8; Opus high; about 3
       hours, the reruns from saved faces not yet timed): a face hides only where another view's sightlines pass
       through the places its own returns fill; refused joins with their reason and bridged stretches with their sigma
       reported. Tests: a side opening's wall does not refuse a join; a wall with a doorway hides behind its solid part
       only. Then the stations again on recordings 9, 6 and 5 from their saved faces: every join that appears or goes,
       the bridged stretches, and D26's witnesses on the new trajectory. **Stop: the numbers to the user.**
+      Done 2026-11-28 (`stations\results.md` "Hidden means in the sightline", `stations\sight\`): recording 9
+      18 -> 20 joins (the view at 154 s joined; its placement +3.49 m, sigma 1.74 -> 0.30 m; 190-197 s +0.2 m);
+      recordings 6, 5 and Livox 3 unchanged, Livox 4 still without a join; 6 new tests, 33 pass.
 - [ ] 2.31 One exploratory fit of recording 9 from the corrected stations (Opus medium; about 45 minutes of machine
       time; the fit's code and constants unchanged, so the start alone differs), with the start's stretches beyond
       the fit's reach reported: the frozen table against `fit9_explore`, the side views, the cloud with the ends

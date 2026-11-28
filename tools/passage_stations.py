@@ -56,7 +56,13 @@ class Rule:
     group_gap_s: float = 1.0          # epochs this close are one view (a group), linked by continuity
     min_faces: int = 2                # faces that must agree between two groups
     apart_m: float = 0.3              # a competing shift differs by more than this
-    blocking: float = 0.6             # a face this share of the passage's width and height hides what is behind it
+    blocking: float = 0.6             # a face this share of the passage's width and height may hide what is behind it
+    # D26 (revisit-joint-fit): it hides only in the sightline. Its own returns' places in its plane (lateral, height
+    # about the sensor; cells of sight_cell_m, grown by one cell for the sensors' lateral scatter), less the cells rays
+    # were seen passing, must hold this share of the seen face's sightlines where they cross its plane
+    sight_cell_m: float = 0.15
+    sight_share: float = 0.5
+    bridge_report_s: float = 3.0      # a placement this long between two stations is reported as bridged
     walker_mps: float = 2.5
     # round 2: what the rays down the middle of the passage say about a face
     middle_share: float = 0.3         # the middle: this share of the passage's width and height either side of the sensor
@@ -397,7 +403,8 @@ def groups_of(epochs, section, rule=Rule()):
                            blocking=bool(max(f["across"] for f in c["fs"]) >= rule.blocking * section[0]
                                          and max(f["vertical"] for f in c["fs"]) >= rule.blocking * section[1]),
                            stop=sum(f.get("stop", 0) for f in c["fs"]), beyond=sum(f.get("beyond", 0) for f in c["fs"]),
-                           cover=max(f.get("cover", 0.0) for f in c["fs"]), far=any(f.get("far", False) for f in c["fs"]))
+                           cover=max(f.get("cover", 0.0) for f in c["fs"]), far=any(f.get("far", False) for f in c["fs"]),
+                           **outlines(c["fs"]))
                       for c in faces if len(c["ps"]) >= need]
         # a face hides what is behind it only if nothing was seen beyond it from here (a door frame has a wall's outline)
         for f in g["faces"]:
@@ -407,6 +414,41 @@ def groups_of(epochs, section, rule=Rule()):
         face_flags(g["faces"], rule)
         g["t"] = (g["epochs"][0]["t"], g["epochs"][-1]["t"])
     return [g for g in groups if g["faces"]]
+
+
+def outlines(fs, most=600):
+    """The outlines of the observations of one face, together (lateral, height about each observing sensor): {} if any
+    observation has none (then the face hides by its place alone, as before D26)."""
+    if not fs or any("hit" not in f for f in fs):
+        return {}
+    return dict(hit=_thin(np.concatenate([f["hit"] for f in fs]), most),
+                through=_thin(np.concatenate([f["through"] for f in fs]), most))
+
+
+def _cells(q, c):
+    k = np.floor(np.asarray(q, float) / c).astype(np.int64)
+    return k[:, 0] * 100003 + k[:, 1]
+
+
+def filled_cells(f, rule=Rule()):
+    """The cells of a face's plane its own returns fill (grown by one cell), less the cells rays were seen passing.
+    Kept on the face; dropped when its outline changes."""
+    if "filled" not in f:
+        c = rule.sight_cell_m
+        k = np.floor(np.asarray(f["hit"], float) / c).astype(np.int64)
+        grown = np.concatenate([(k[:, 0] + i) * 100003 + (k[:, 1] + j) for i in (-1, 0, 1) for j in (-1, 0, 1)])
+        f["filled"] = np.setdiff1d(np.unique(grown), _cells(f["through"], c)) if len(f["through"]) else np.unique(grown)
+    return f["filled"]
+
+
+def in_sightline(f, g, df, dg, rule=Rule()):
+    """Does face f, df from a sensor, stand in that sensor's sightlines to face g, dg from it? The sightlines are g's own
+    returns (lateral, height about the sensor), scaled to f's plane. None: an outline is missing."""
+    if f.get("hit") is None or g.get("hit") is None or len(f["hit"]) == 0 or len(g["hit"]) == 0 or dg <= 0:
+        return None
+    q = np.asarray(g["hit"], float) * (df / dg)
+    inside = np.isin(_cells(q, rule.sight_cell_m), filled_cells(f, rule))
+    return bool(inside.mean() >= rule.sight_share)
 
 
 def face_flags(faces, rule=Rule()):
@@ -448,29 +490,42 @@ def same_face_possible(fa, fb, rule=Rule()):
     return True
 
 
-def score_shift(A, B, shift, rule=Rule()):
+def score_shift(A, B, shift, rule=Rule(), why=None):
     """B's faces moved by `shift` into A's frame. -> (matches, contradictions, rms, pairs). A contradiction: a matched
     pair that cannot be one face, or a blocking or closing face of one that lies between a sensor place of the other and
-    a face that sensor saw (it would have hidden it); matched faces are tested too (round 3)."""
+    a face that sensor saw, in that sensor's sightline to it (it would have hidden it; D26: a face beside the passage
+    hides nothing); matched faces are tested too (round 3). why: a list that gets one entry per contradiction."""
     pa = np.array([f["p"] for f in A])
     pb = np.array([f["p"] for f in B]) + shift
     m = match(pa, pb, 0.0, rule.match_m)
     ma, mb = {i for i, _, _ in m}, {j for _, j, _ in m}
-    bad = sum(0 if same_face_possible(A[i], B[j], rule) else 1 for i, j, _ in m)
-    for X, px, mx, Y, py, off in ((A, pa, ma, B, pb, shift), (B, pb, mb, A, pa, 0.0)):
+    bad = 0
+    for i, j, _ in m:
+        if not same_face_possible(A[i], B[j], rule):
+            bad += 1
+            if why is not None:
+                why.append(dict(kind="one face stops the rays the other lets through", a=float(pa[i]), b=float(pb[j])))
+    for X, px, mx, Y, py, off, xname in ((A, pa, ma, B, pb, shift, "a"), (B, pb, mb, A, pa, 0.0, "b")):
         for i, f in enumerate(X):
             if not (f["blocking"] or f.get("closes")):
                 continue
-            hidden = False
+            hidden = None
             for j, g in enumerate(Y):
                 for sensor in g["seen"]:
-                    lo, hi = sorted((sensor + off, py[j]))
+                    s = sensor + off
+                    lo, hi = sorted((s, py[j]))
                     if lo + rule.apart_m < px[i] < hi - rule.apart_m:
-                        hidden = True
-                        break
+                        sight = in_sightline(f, g, abs(px[i] - s), abs(py[j] - s), rule)
+                        if sight is not False:
+                            hidden = dict(kind="hides" if sight else "hides (no outline: by place)", hider=float(px[i]),
+                                          hider_of=xname, hidden=float(py[j]), sensor=float(s))
+                            break
                 if hidden:
                     break
-            bad += int(hidden)
+            if hidden:
+                bad += 1
+                if why is not None:
+                    why.append(hidden)
     rms = float(np.sqrt(np.mean([r * r for _, _, r in m]))) if m else 0.0
     return len(m), bad, rms, m
 
@@ -500,10 +555,11 @@ def best_shift(A, B, rule=Rule(), possible=None):
     return best, next((x for x in scored[1:] if abs(x["shift"] - best["shift"]) > rule.apart_m), None)
 
 
-def build_map(groups, rule=Rule()):
+def build_map(groups, rule=Rule(), report=None):
     """Groups are joined into one map of faces, the surest join first: a join needs min_faces agreeing faces, no
     contradiction, and no other possible shift that brings min_faces faces into agreement. -> (component of each group, the place of each
-    group's frame in its component, the joins made, the pairs left ambiguous, the components' faces)"""
+    group's frame in its component, the joins made, the pairs left ambiguous, the components' faces). report: a dict
+    that gets "contradicted", the joins a contradiction refused between the final maps (contradicted_joins)."""
     comp = list(range(len(groups)))
     origin = [0.0] * len(groups)
     faces = {k: [dict(f) for f in g["faces"]] for k, g in enumerate(groups)}
@@ -514,16 +570,7 @@ def build_map(groups, rule=Rule()):
         for x in range(len(ids)):
             for y in range(x + 1, len(ids)):
                 a, b = ids[x], ids[y]
-                def possible(shift, a=a, b=b):
-                    for ga in range(len(groups)):
-                        for gb in range(len(groups)):
-                            if comp[ga] == a and comp[gb] == b:
-                                dx = origin[gb] + shift - origin[ga]
-                                dt = abs(groups[gb]["t"][0] - groups[ga]["t"][0])
-                                if abs(dx) > rule.walker_mps * dt + 0.5:
-                                    return False
-                    return True
-
+                possible = reach_test(groups, comp, origin, a, b, rule)
                 best, runner = best_shift(faces[a], faces[b], rule, possible)
                 if best is None:
                     continue
@@ -564,10 +611,58 @@ def build_map(groups, rule=Rule()):
                     h[key] = h.get(key, 0) + g.get(key, 0)
                 h["cover"] = max(h.get("cover", 0.0), g.get("cover", 0.0))
                 h["far"] = bool(h.get("far") or g.get("far"))
+                h.pop("filled", None)
+                if "hit" in h and "hit" in g:
+                    h.update(outlines([h, g]))
+                else:
+                    h.pop("hit", None)
+                    h.pop("through", None)
             else:
                 merged.append(g)
         faces[a] = face_flags(merged, rule)
+    if report is not None:
+        report["contradicted"] = contradicted_joins(groups, comp, origin, faces, rule)
     return comp, origin, joins, refused, faces
+
+
+def reach_test(groups, comp, origin, a, b, rule=Rule()):
+    """The shifts of map b into map a that a walker can have made between every pair of their views' times."""
+    def possible(shift):
+        for ga in range(len(groups)):
+            for gb in range(len(groups)):
+                if comp[ga] == a and comp[gb] == b:
+                    dx = origin[gb] + shift - origin[ga]
+                    dt = abs(groups[gb]["t"][0] - groups[ga]["t"][0])
+                    if abs(dx) > rule.walker_mps * dt + 0.5:
+                        return False
+        return True
+    return possible
+
+
+def contradicted_joins(groups, comp, origin, faces, rule=Rule()):
+    """For every pair of the final maps: the best shift within reach that min_faces faces agree on but a contradiction
+    refused, with the contradictions (D26: the stations say which joins they refused and why)."""
+    out = []
+    ids = sorted(faces)
+    for x in range(len(ids)):
+        for y in range(x + 1, len(ids)):
+            a, b = ids[x], ids[y]
+            possible = reach_test(groups, comp, origin, a, b, rule)
+            best = None
+            pa = [f["p"] for f in faces[a]]
+            pb = [f["p"] for f in faces[b]]
+            for s0 in sorted({round(u - v, 2) for u in pa for v in pb}):
+                n, bad, rms, m = score_shift(faces[a], faces[b], s0, rule)
+                if n == 0:
+                    continue
+                s2 = s0 + float(np.mean([r for _, _, r in m]))
+                why = []
+                n, bad, rms, m = score_shift(faces[a], faces[b], s2, rule, why)
+                if n >= rule.min_faces and bad > 0 and possible(s2) and (best is None or (n, -rms) > (best["matches"], -best["rms"])):
+                    best = dict(a=a, b=b, shift=s2, matches=n, rms=rms, bad=bad, why=why)
+            if best is not None:
+                out.append(best)
+    return out
 
 
 def single_wall_shifts(A, B, rule=Rule(), possible=None):
@@ -737,7 +832,8 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
     if leave_out:
         epochs = [e for e in epochs if not (leave_out[0] <= e["t"] <= leave_out[1])]
     groups = groups_of(epochs, section, rule)
-    comp, origin, joins, refused, maps = build_map(groups, rule)
+    report = {}
+    comp, origin, joins, refused, maps = build_map(groups, rule, report)
     log(f"  passage section {section[0]:.2f} x {section[1]:.2f} m; {len(epochs)} epochs with faces in {len(groups)} views; "
         f"{len(joins)} joins, {len(set(comp))} map(s), {len(refused)} pair(s) left ambiguous")
     for k, g in enumerate(groups):
@@ -751,6 +847,15 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
     for (ga, gb), (best, r) in refused.items():
         log(f"    ambiguous {ga}-{gb}: {best['shift']:+.2f} m ({best['matches']} faces, {best['bad']} hidden) against "
             + ("none" if r is None else f"{r['shift']:+.2f} m ({r['matches']} faces, {r['bad']} hidden)"))
+    views_of = {c: [k for k in range(len(groups)) if comp[k] == c] for c in set(comp)}
+    for c in report["contradicted"]:
+        span = lambda m: f"{min(groups[k]['t'][0] for k in views_of[m]):.2f}-{max(groups[k]['t'][1] for k in views_of[m]):.2f} s"
+        reasons = "; ".join(
+            f"a face at {w['hider']:+.2f} m (map {c['a'] if w['hider_of'] == 'a' else c['b']}) {w['kind']} the face at "
+            f"{w['hidden']:+.2f} m seen from {w['sensor']:+.2f} m" if "hider" in w else f"{w['kind']} ({w['a']:+.2f} / {w['b']:+.2f} m)"
+            for w in c["why"])
+        log(f"    refused map {c['b']} ({span(c['b'])}) to map {c['a']} ({span(c['a'])}): shift {c['shift']:+.2f} m, "
+            f"{c['matches']} faces, rms {c['rms']:.3f} m; {reasons}")
     grid = np.arange(run.start[ws[0]], run.end[ws[-1]], rule.grid_s)
     kind, held_step, along = grid_kinds(run, s, grid, rd, standing_at, rule)
     mid = 0.5 * (grid[:-1] + grid[1:])
@@ -770,7 +875,7 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
     if not sizes or max(sizes.values()) < 2:
         # fewer than two views tied: nothing places the stretch (design D5)
         log("  no stations: no two views of this stretch are tied; left as the odometry had it")
-        return dict(s=s, faces=faces, epochs=epochs, ties=ties, used=[], grid=grid, kind=kind, x=along.copy(), sigma=np.full(len(grid), np.nan),
+        return dict(bridged=[], s=s, faces=faces, epochs=epochs, ties=ties, used=[], grid=grid, kind=kind, x=along.copy(), sigma=np.full(len(grid), np.nan),
                     along=along, residuals=np.zeros(0), dropped=dropped, groups=groups, comp=comp, origin=origin, joins=joins, refused=refused,
                     maps=maps)
     # the pinned span, and walks after it
@@ -792,8 +897,35 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
                 log(f"  not pinned after {t_last:.1f} s: {len(after) * rule.grid_s:.1f} s of walking carried at the pinned walks' {speed:.2f} m/s "
                     f"({'+' if heading > 0 else '-'} by the sensor's axis): {travel:+.1f} m, sigma {open_spans[-1][3]:.1f} m")
                 x, sig, res = place(grid, kind, held_step, use, along[0], rule, open_spans)
-    return dict(s=s, faces=faces, epochs=epochs, ties=ties, used=use, grid=grid, kind=kind, x=x, sigma=sig, along=along, residuals=res,
+    bridged = bridged_spans(groups, comp, grid, sig, rule)
+    for b in bridged:
+        log(f"  bridged {b['t0']:.2f}-{b['t1']:.2f} s ({b['t1'] - b['t0']:.1f} s without a station): largest sigma {b['sigma']:.2f} m"
+            + (f" at {b['t_sigma']:.2f} s; views not joined inside: {', '.join(b['unjoined'])}" if b["unjoined"] else f" at {b['t_sigma']:.2f} s"))
+    return dict(bridged=bridged,s=s, faces=faces, epochs=epochs, ties=ties, used=use, grid=grid, kind=kind, x=x, sigma=sig, along=along, residuals=res,
                 dropped=dropped, groups=groups, comp=comp, origin=origin, joins=joins, refused=refused, maps=maps)
+
+
+def bridged_spans(groups, comp, grid, sigma, rule=Rule()):
+    """D26: the spans between two consecutive station epochs of the main map (the map with the most epochs) longer than
+    bridge_report_s, with the placement's largest sigma inside and the views inside that no join reached.
+    -> [dict(t0, t1, sigma, t_sigma, unjoined)]"""
+    sizes = {c: sum(len(g["epochs"]) for k, g in enumerate(groups) if comp[k] == c) for c in set(comp)}
+    if not sizes:
+        return []
+    main = max(sizes, key=sizes.get)
+    times = sorted(e["t"] for k, g in enumerate(groups) if comp[k] == main for e in g["epochs"])
+    out = []
+    for t0, t1 in zip(times[:-1], times[1:]):
+        if t1 - t0 <= rule.bridge_report_s:
+            continue
+        inside = (grid > t0) & (grid < t1) & np.isfinite(sigma)
+        k = np.flatnonzero(inside)
+        top = k[np.argmax(sigma[k])] if len(k) else None
+        unjoined = [f"view {j} ({g['t'][0]:.2f}-{g['t'][1]:.2f} s)" for j, g in enumerate(groups)
+                    if comp[j] != main and g["t"][1] > t0 and g["t"][0] < t1]
+        out.append(dict(t0=t0, t1=t1, sigma=float(sigma[top]) if top is not None else float("nan"),
+                        t_sigma=float(grid[top]) if top is not None else float("nan"), unjoined=unjoined))
+    return out
 
 
 def standing_reader(recording):
