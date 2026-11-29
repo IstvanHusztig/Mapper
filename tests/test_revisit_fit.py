@@ -720,7 +720,8 @@ def tilt_error(pose, truth):
 
 def solve_inertial(start, inertial, ranges, rule=RULE, hold_m=0.01, iterations=5, normal=False):
     """The gyro and accelerometer terms alone (the fit's rows), with the positions held where the start has them: a
-    stand-in for the pairs, which hold the places but not a bend that every visit shares.
+    stand-in for the pairs, which hold the places but not a bend that every visit shares. hold_m: one sigma, or one per
+    world axis (the pairs of a passage hold the place along it least).
     -> (pose, bias knots, bias [rad/s] (B, 3), offset [m/s2]) and with normal: also (N, its parts by source, knots)"""
     knots = rf.Knots(ranges, rule.knot_s)
     K = knots.K
@@ -743,7 +744,7 @@ def solve_inertial(start, inertial, ranges, rule=RULE, hold_m=0.01, iterations=5
             rf.force_rows(src["accelerometer"], start, pose, knots, ranges, offset, inertial, rule, col_o, theta)
         for c in range(3):
             src["accelerometer" if with_force else "other priors"].add([col_o + c], [1.0], offset[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
-            src["other priors"].add((6 * np.arange(K) + 3 + c)[:, None], np.ones((K, 1)), u[:, c], 1.0 / hold_m ** 2)
+            src["other priors"].add((6 * np.arange(K) + 3 + c)[:, None], np.ones((K, 1)), u[:, c], 1.0 / np.broadcast_to(hold_m, (3,))[c] ** 2)
         for c in ((2,) if with_force else (0, 1, 2)):
             src["other priors"].add([c], [1.0], theta[0, c], 1.0 / np.radians(rule.gauge_sigma_deg) ** 2)
         parts, g = {}, 0.0
@@ -759,6 +760,18 @@ def solve_inertial(start, inertial, ranges, rule=RULE, hold_m=0.01, iterations=5
         offset = offset + delta[col_o:]
     out = (rf.corrected(start, knots, theta, u, ranges), bk, bias, offset)
     return out + (N, parts, knots) if normal else out
+
+
+def force_windows(track, pose, knots, ranges, offset, inertial, rule, col_o, theta=None):
+    """The accelerometer windows force_rows makes, before their whitening (design D28): [dict(i, k, c, cols, vals, r, var)]."""
+    made = []
+    real = rf.whitened_force_rows
+    try:
+        rf.whitened_force_rows = lambda rows_, made_, dt_, drop=1e-9: made.extend(made_)
+        rf.force_rows(rf.Rows(col_o + 3), track, pose, knots, ranges, offset, inertial, rule, col_o, theta)
+    finally:
+        rf.whitened_force_rows = real
+    return made
 
 
 def inertial_from(imu, rests=()):
@@ -835,7 +848,7 @@ class ForceTerm(unittest.TestCase):
         fitted, bk, b, _, N, _, knots = solve_inertial(start, inertial, self.RANGE, normal=True)
         e = tilt_error(fitted, truth)
         # the drift is 1.5 sigma of the bias's walk, so its prior pulls back and the term, at its honest weight (design
-        # D18), leaves a tilt inside the reported sigma (measured: 0.169 deg at 42 s against 0.238 stated there)
+        # D18), leaves a tilt inside the reported sigma (measured with D18's disjoint windows: 0.169 deg at 42 s against 0.238 stated there)
         cov = np.linalg.inv(N)
         q = np.clip(np.searchsorted(knots.time, t), 0, knots.K - 1)
         sig = np.degrees(np.sqrt(np.maximum(cov[6 * q, 6 * q], cov[6 * q + 1, 6 * q + 1])))
@@ -844,6 +857,52 @@ class ForceTerm(unittest.TestCase):
         self.assertLess(e.max(), tilt_error(without, truth).max() / 2.5)   # measured 0.23 against 0.78
         true_b = b0 + np.outer(bk.time / t[-1], drift)
         np.testing.assert_allclose(np.degrees(b[:, :2]), np.degrees(true_b[:, :2]), atol=0.03)   # 0.024 at the last knot
+
+    def test_a_tilt_is_not_hidden_in_the_place_along_the_walk(self):
+        # design D28: the drifting bias of the test above, the place held weakly along the walk (0.5 m; the pairs of a
+        # passage hold it least there) and tightly across and up. Disjoint windows read no change of velocity across
+        # their joints and were met with a zigzag along the walk: 0.47 deg of tilt left (0.17 held tightly);
+        # overlapping ones, weighted with their correlation: 0.19 (0.10 held tightly)
+        t = out_and_back()[0].t
+        b0, drift = np.radians([0.08, -0.75, 0.02]), np.radians([0.05, 0.05, 0.0])
+        bias = b0 + np.outer(t / t[-1], drift)
+        truth, start, inertial = self.biased_start(bias, b0, rests=[(1.5, bias[np.searchsorted(t, 1.5)], 3.0)])
+        pose, _, _, _ = solve_inertial(start, inertial, self.RANGE, hold_m=np.array([0.5, 0.01, 0.01]))
+        e = tilt_error(pose, truth)
+        self.assertLess(e[self.inner(t)].max(), 0.25)
+        self.assertLess(np.abs(pose[:, 0, 3] - truth.pose[:, 0, 3]).max(), 0.15)
+
+    def test_overlapping_windows_are_weighted_by_their_correlation(self):
+        # design D28: a run of windows T apart, each sharing half its samples with a neighbour: the triangle kernels
+        # correlate by 1/4, windows 2 T apart by nothing; the whitened rows give the normal equations of that covariance
+        truth, imu = out_and_back()
+        inertial = inertial_from(imu)
+        knots = rf.Knots(self.RANGE, RULE.knot_s)
+        K = knots.K
+        rows = rf.Rows(6 * K + 3)
+        rf.force_rows(rows, truth, truth.pose, knots, self.RANGE, np.zeros(3), inertial, RULE, 6 * K)
+        made = force_windows(truth, truth.pose, knots, self.RANGE, np.zeros(3), inertial, RULE, 6 * K)
+        self.assertGreater(len(made), 15)
+        self.assertTrue(all(b["i"] < a["k"] for a, b in zip(made, made[1:])))        # neighbours overlap
+        self.assertTrue(all(c["i"] >= a["k"] for a, c in zip(made, made[2:])))   # the next but one does not
+        dt = np.diff(truth.t)
+        a, b = made[3], made[4]
+        lo, hi = b["i"], a["k"]
+        rho = np.sum(a["c"][lo - a["i"]:] * b["c"][:hi - lo] / dt[lo:hi]) / np.sqrt(
+            np.sum(a["c"] ** 2 / dt[a["i"]:a["k"]]) * np.sum(b["c"] ** 2 / dt[b["i"]:b["k"]]))
+        self.assertAlmostEqual(rho, 0.25, delta=0.01)
+        # the normal equations against the stated covariance, built by hand for component x
+        N, _ = rows.normal()
+        J = np.zeros((len(made), 6 * K + 3))
+        for m_, w in enumerate(made):
+            np.add.at(J[m_], w["cols"][0], w["vals"][0])
+        C = np.diag([w["var"] for w in made])
+        for m_ in range(len(made) - 1):
+            C[m_, m_ + 1] = C[m_ + 1, m_] = 0.25 * np.sqrt(made[m_]["var"] * made[m_ + 1]["var"])
+        Nx = J.T @ np.linalg.solve(C, J)
+        cols = np.unique(np.concatenate([w["cols"][0] for w in made]))
+        cols = cols[cols % 6 == 3]                                                     # the positions along x
+        np.testing.assert_allclose(N[np.ix_(cols, cols)], Nx[np.ix_(cols, cols)], rtol=0.03, atol=1e-6 * np.abs(Nx).max())
 
     def test_halving_the_knot_interval_keeps_what_the_term_holds(self):
         # the information of the accelerometer rows alone in a tilt of the whole walk and in a slow bend, the offset
@@ -867,7 +926,7 @@ class ForceTerm(unittest.TestCase):
                 sig[ks, name] = np.degrees(1.0 / np.sqrt(info))
         for name in ("tilt", "bend"):
             self.assertAlmostEqual(sig[0.1, name] / sig[0.2, name], 1.0, delta=0.05)
-            # 0.02 m/s2 per disjoint window of 4 s is 0.117 deg; about ten windows, the offset free: about 0.05
+            # 0.02 m/s2 per window of 4 s is 0.117 deg; about ten such, the offset free: about 0.05 (overlapping windows, design D28, hold more)
             self.assertLess(sig[0.2, name], 0.07)
 
 
@@ -1048,9 +1107,12 @@ class Coverage(unittest.TestCase):
             pose = rf.corrected(truth, knots, th, uu, ranges)
             return rf.force_rows(None, truth, pose, knots, ranges, oo, inertial, self.RULE, col_o)[1].ravel()
 
-        rows = rf.Rows(6 * K + 3)
-        rf.force_rows(rows, truth, rf.corrected(truth, knots, theta, u, ranges), knots, ranges, off, inertial, self.RULE, col_o, theta)
-        J, r0, _ = rows.matrix()
+        # the rows as read, before their whitening (design D28; the whitening is linear and tested on its own)
+        made = force_windows(truth, rf.corrected(truth, knots, theta, u, ranges), knots, ranges, off, inertial, self.RULE, col_o, theta)
+        raw = rf.Rows(6 * K + 3)
+        for w in made:
+            raw.add(w["cols"], w["vals"], w["r"], 1.0 / w["var"])
+        J, r0, _ = raw.matrix()
         np.testing.assert_allclose(r0, resid(theta, u, off), atol=1e-12)
         eps = 1e-6
         for tq in (10.0, 22.0):

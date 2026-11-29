@@ -165,7 +165,7 @@ Disjoint windows, 2T apart on the global knot grid, each weighing one reading wi
 actual against stated sigma 0.91 to 1.09 on made-up walks. `force_sigma_mps2` 0.02 m/s2 is a setting, not a
 measurement; R21 tests it. Coverage tested on made-up walks made apart from the fit's model. What the term does not
 see (a displacement zero at the windows' times) is left to the pairs. The derivative includes the offset and both
-nodes' knot weights.
+nodes' knot weights. Amended by D28: the windows overlap and are weighted with their correlation.
 
 ### D19 The check, the time guard, rests and gaps
 
@@ -265,6 +265,28 @@ The corrected stations give 20 joins (the view at 154 s placed +3.49 m, sigma 1.
   edges within 0.15 m; R23 along, every resolved block within 0.15 m, each stair resolved on both passes, every
   unresolved block listed; R21, no 5 s stretch over 0.3 degrees; R26, under 1 cm.
 - **The order:** 2.25, 2.20, 2.26, 2.27, 2.28, then 2.24 and 2.29.
+
+### D28 The accelerometer windows overlap, their noise correlated (2026-11-29, task 2.34)
+
+The far end of recording 9 rose 0.4 to 0.9 degrees against the accelerometer after the fit, and four times the weight
+did not level it. The cause (`rec9\phase_check.py`): the accelerometer check read at the phase of the term's windows
+gives 0.05 degrees rms, read on the joints between them 0.78 (the far end +1.37; the start -0.12). Each disjoint
+window (D18) reads the place at three times T apart, two neighbours share one of them, and nothing reads the change
+of velocity across the joint: the fit paid the rows with a zigzag of the place along the passage, the direction the
+pairs hold least, instead of the attitude.
+
+- **The term:** windows T apart (centres on knot ids 0 mod n), each overlapping each neighbour by half. Their noise is
+  correlated by the kernels' overlap over the shared samples (about 1/4 for the triangle), white noise per sample;
+  in a run of overlapping windows the covariance is tridiagonal with the stated variances on the diagonal, and the
+  rows are whitened with the inverse of its Cholesky factor, so each sample's force is weighed once.
+- **What it does not change:** `force_sigma_mps2` stays 0.02 (the 0.005 run was a probe); D18's coverage tests (stated
+  against actual sigma on made-up walks) still decide whether the weight is honest.
+- **Test:** the out-and-back walk with a drifting gyro bias and the place held weakly along the walk (0.5 m; across
+  and up 1 cm): disjoint windows left 0.47 degrees of tilt, the overlapping ones 0.19 (held strongly: 0.17 and 0.10).
+- **Judged on recording 9 by the report card,** with the pass rule fixed before the run: the far floor within 0.3
+  degrees on both passes, the check at the far end within 0.3 degrees at every phase, the stairs, the end pose and
+  the walk still passing.
+- Amends D18 (disjoint windows withdrawn).
 
 ## Risks / Trade-offs
 

@@ -1459,11 +1459,13 @@ def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o, 
     a triangle peaked at the knot. The derivative: in the positions at the three times; in the attitude of every knot
     inside the window, through each node's attitude (its two knots' weights and the rotation's interpolation and update,
     `node_rotation_jacobians`; theta None: the corrections taken as small); in the offset.
-    The windows lie 2 T apart on the global knot grid (centres at knot ids n mod 2n), so they share no sample and each
-    weighs one reading with its sigma: for white noise that is exact in every mode (design D18: overlapping windows at
-    every knot, weighted for a constant signal by knot_s / (3 T / 2), stated their sigma 1.4 to 2.3 times too large on
-    made-up walks; disjoint ones 0.91 to 1.09), and the knot interval does not change what the term holds.
-    rows None: the residuals only.
+    The windows lie T apart on the global knot grid (centres at knot ids 0 mod n), so each shares half its samples with
+    each neighbour and a change of velocity is read across every joint (design D28: disjoint windows, 2 T apart, left
+    each joint unread, and a fit met them with a zigzag of the positions along the passage instead of the attitude).
+    Neighbours' noise is correlated by their kernels' overlap (about 1/4 for the triangle): the rows of a run of
+    overlapping windows are whitened with the Cholesky factor of that covariance (stated sigmas on the diagonal), so
+    each sample's force is weighed once; the knot interval does not change what the term holds.
+    rows None: the residuals only (as read, not whitened).
     -> (the knots' times (n,), residuals (n, 3) [m/s2] before the step)"""
     T = float(rule.force_window_s)
     n = int(round(T / knots.ks))
@@ -1485,9 +1487,9 @@ def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o, 
         q0, q1, A0, A1 = node_rotation_jacobians(track, knots, theta)
         G0, G1 = 0.5 * skew(F0), 0.5 * skew(F1)
         parts = ((q0[:-1], G0 @ A0[:-1]), (q1[:-1], G0 @ A1[:-1]), (q0[1:], G1 @ A0[1:]), (q1[1:], G1 @ A1[1:]))
-    centres, resid = [], []
+    centres, resid, made = [], [], []
     for q in range(n, knots.K - n):
-        if knots.ids[q] % (2 * n) != n or knots.ids[q + n] - knots.ids[q - n] != 2 * n:
+        if knots.ids[q] % n != 0 or knots.ids[q + n] - knots.ids[q - n] != 2 * n:
             continue
         tc = knots.time[q]
         i, j, k = (int(x) for x in np.searchsorted(t, [tc - T, tc, tc + T]))
@@ -1518,8 +1520,47 @@ def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o, 
         var = max(rule.force_sigma_mps2 ** 2, rule.accel_density_mps2_sqrt_hz ** 2 * float(np.sum(c ** 2 / dt[i:k])))
         cols = [np.r_[6 * ucols + 3 + comp, (6 * qq[:, None] + np.arange(3)).ravel(), col_o + np.arange(3)] for comp in range(3)]
         vals = [np.r_[uvals, M[:, comp, :].ravel(), A[comp]] for comp in range(3)]
-        rows.add(np.array(cols), np.array(vals), r, 1.0 / var)
+        made.append(dict(i=i, k=k, c=c, cols=np.array(cols), vals=np.array(vals), r=r, var=var))
+    if rows is not None:
+        whitened_force_rows(rows, made, dt)
     return np.array(centres), np.array(resid).reshape(-1, 3)
+
+
+def whitened_force_rows(rows, made, dt, drop=1e-9):
+    """The accelerometer windows `made` (in time order: their sample range [i, k), kernel c, rows per component, residual,
+    stated variance) added with their noise's correlation (design D28): windows whose samples overlap form a run; in a
+    run the covariance is tridiagonal (the stated variances, and between neighbours their kernels' correlation over the
+    shared samples, white noise per sample); each component's rows are whitened by the inverse of its Cholesky factor
+    (entries below `drop` of the diagonal left out) and added with weight 1."""
+    from scipy.linalg import solve_triangular
+    runs, run = [], []
+    for w in made:
+        if run and w["i"] >= run[-1]["k"]:
+            runs.append(run)
+            run = []
+        run.append(w)
+    if run:
+        runs.append(run)
+    for run in runs:
+        m = len(run)
+        C = np.diag([w["var"] for w in run])
+        for a in range(m - 1):
+            wa, wb = run[a], run[a + 1]
+            lo, hi = wb["i"], wa["k"]
+            if hi <= lo:
+                continue
+            ca, cb = wa["c"][lo - wa["i"]:hi - wa["i"]], wb["c"][:hi - lo]
+            d = dt[lo:hi]
+            rho = np.sum(ca * cb / d) / np.sqrt(np.sum(wa["c"] ** 2 / dt[wa["i"]:wa["k"]]) * np.sum(wb["c"] ** 2 / dt[wb["i"]:wb["k"]]))
+            C[a, a + 1] = C[a + 1, a] = rho * np.sqrt(wa["var"] * wb["var"])
+        W = solve_triangular(np.linalg.cholesky(C), np.eye(m), lower=True)
+        R = np.array([w["r"] for w in run])
+        for a in range(m):
+            use = np.flatnonzero(np.abs(W[a, :a + 1]) > drop * abs(W[a, a]))
+            for comp in range(3):
+                cols = np.concatenate([run[b]["cols"][comp] for b in use])
+                vals = np.concatenate([W[a, b] * run[b]["vals"][comp] for b in use])
+                rows.add(cols[None], vals[None], float(W[a, use] @ R[use, comp]), 1.0)
 
 
 def prior_rows(rows, knots, theta, u, along, gauge, with_gyro, with_force, offset, rule, col_o, stations=None, accel=None):

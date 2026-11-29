@@ -126,6 +126,13 @@ several recesses on the right side (seen from the start towards the far end).
       - Every version fails the wall angle spread (1.3-2.0 deg against a limit of 1.0).
 - [ ] 2.34 The fit's faults, each fixed on its own and judged by 2.33: the coarse shape tie against a plausible
       walk, the tilt against the accelerometer, settling.
+      - [x] 2.34a The coarse shape tie off (`tie_reach_m=0`, `rec9\bias\fit_notie`): the walk at 49-62 s plausible,
+        stairs and end pose still pass, 5 of 17 fail (was 6); the user: "on the right track". The tie leaves the chain.
+      - [ ] 2.34b D28, overlapping accelerometer windows with their correlation (the user's go and OK to change D18's
+        tests, 2026-11-29): the term, its test with the place held weakly along, D18's tests kept or restated; then
+        the fit from the best run without the coarse tie (`rec9\bias\fit_overlap`), judged by the report card with
+        the pass rule of D28.
+      - [ ] 2.34c Settling.
 
 ## 3. Close
 
