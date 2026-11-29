@@ -84,6 +84,18 @@ user judges the maps.
       no join; **Livox 3 one join (+1.71 m, z +0.96, new with the complete search) and a move of 5.07 m through
       the walk carried after a one-view main map: S6 fails**; S3 holds (largest 1.79); S4 as restated holds in 10
       of 11 variants, exceeded at `place_veto_sigma` 3 (0.161 m against 0.15 m).
+- [ ] 2.14 A single view pins nothing (design D5, after task 2.12; Opus high; about an hour, runs of seconds): in
+      `tools/passage_stations.py` only a map of two or more joined views carries a walk, the speed of the carry
+      only from spans between joined views; where no station spans a walk the stretch is not moved. A test (one
+      join of two views close together at a stretch's end moves nothing outside them). Livox 3 and Livox 4
+      again: S6 as restated; recording 9: its placement against task 2.12's (each change listed).
+- [ ] 2.15 The heading, measured before the stage is built (design D5; Opus high; about 2 to 3 hours, dMapper
+      runs of minutes each, on the user's go): the stations' trajectory of recording 9 written into its odometry
+      snapshot (`fine_time\livox9_r100`; a writer beside `tools/snapshot_trajectory.py`, positions only, checked
+      by reading it back), dMapper from that snapshot with the settings of the snapshot's run; the wall angle per
+      10 s slice (`rec9\pass_yaw_slices.py`) and the floor per pass (`rec9\measure9.py`) against the odometry's
+      and the stations' own; the cloud for the user's look. Numbers, then **Stop (Fable high): the stage as
+      planned, or the fit before it.**
 - [ ] 2.7 The conclusion reviewer on the prototype's results (one agent, about 30 min, on the user's go). **Stop
       (Fable, high): on the user's go the rule is frozen in `stations\RULE.md`.**
       A first review, of task 2.9's numbers, was made on 2026-11-29 (its findings are in `rec9\results_stations.md`);

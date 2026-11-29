@@ -90,6 +90,21 @@ along the direction; height, across and rotation stay. Each window's sigma along
 A stretch placed without a station is reported with its sigma; a stretch with fewer than two stations (margins count)
 is left as it was and logged `no stations`.
 
+After task 2.12 (2026-11-29): a single view pins nothing. On Livox 3 one true-looking join (two views 2 s apart,
++1.71 m, 1 sigma from its place) moved the stretch by 5.07 m, because the map chosen as the main one was a single
+view (chosen by its epochs) and the walk after it was carried at the speed measured inside that view (0.15 m/s).
+The correction (task 2.14): only a map of two or more joined views carries a walk, and the speed of the carry
+comes only from spans between joined views; where no station spans a walk the stretch is not moved.
+
+The heading (2026-11-29, the user's top view of recording 9 on the stations' trajectory: the passes open into a
+V): the odometry turns by about 3 degrees near the far end (115-125 s; `rec9\pass_yaw_slices.py`: the walls at
+85.2-86.1 deg before, 88.5-89.6 deg after and on the way back), and the stations keep the odometry's rotations, as
+decided above. The corridor of recording 9 is straight (the user): on this recording, and only as a check, every
+slice's walls must show one angle. Who corrects the heading is measured before the stage is built (task 2.15):
+the stations' trajectory is put into recording 9's odometry snapshot and dMapper runs its loop closure and
+consistency from it, which so far only saw passes 17 m apart along the corridor. If the V closes, the stage is
+built as planned; if it stays, the fit comes before the stage.
+
 ### D6 The standing hold
 
 Built first with one pin per node (its claim grows with the node count). The natural walk has few stops, so whether it
@@ -123,7 +138,10 @@ All on recording 9 unless named:
 - **S5 made-up cases** (tests): a side opening's wall does not refuse a join; a wall with a doorway hides behind its
   solid part only; a passage without faces gives no station and no move; identical doors at even spacing give refused
   joins and no move; a bend gives two stretches.
-- **S6 no false join**: Livox 3 and Livox 4 get no join.
+- **S6 no false join**: Livox 3 and Livox 4 get no false join, and no node moves where no station spans the
+  stretch. (Restated on 2026-11-29 with the user. First wording: they get no join; with the complete search Livox
+  3 has one join that looks true, two views 2 s apart, and task 2.12 failed on the 5.07 m move the placement made
+  of it.)
 - **S7 the C++ against the prototype**: the same joins, placements within 0.05 m, the same refused joins and stretches
   without a station; repeatable bit for bit; with the stage off every guard IDENTICAL.
 - **S8 the map**: the user's look at recording 9 through dMapper with the stage on. Heights and the bend are not

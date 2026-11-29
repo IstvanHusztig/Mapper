@@ -83,7 +83,7 @@ It measures agreement between views, not accuracy.
 
 ### D8 Criteria
 
-The criteria are on recording 9: R18 to R27 (D17, D21, D27). The criteria R1 to R16 and R28, written for earlier
+The criteria are on recording 9: R18 to R27 (D17, D21, D27) and R29. The criteria R1 to R16 and R28, written for earlier
 recordings, are withdrawn.
 
 ### D9 Made-up scenes for the tests
@@ -201,6 +201,11 @@ Criteria on recording 9 (limits fixed by the user at D27):
 - **R27 (choices without information):** the grid shifted by half a cell, the portion's boundary moved by 2 s, the
   start's prior on and negligible: the frozen measures stay within R23's limits.
 - R18 and R21 read on the portion; a stretch above the limit listed with its times.
+- **R29 (the straight corridor, recording 9 only, a check and never a rule):** the corridor is straight (the user,
+  2026-11-29), so the walls show one angle in every 10 s slice (`rec9\pass_yaw_slices.py`). Reported as the
+  spread over the slices: the odometry and the stations 4.4 deg (a turn of about 3 deg near the far end), the
+  exploratory fit 2.4 deg (both passes agree and share a bend; that fit never settled). The limit is set with the
+  settled fit's numbers; nothing in the fit may assume a passage is straight.
 
 ### D22 Free space as a measure of its own
 
