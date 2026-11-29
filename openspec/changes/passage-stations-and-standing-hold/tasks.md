@@ -105,7 +105,7 @@ user judges the maps.
       result is discarded as implausible (largest segment correction 20.87 m and 29.84 m, limit 6 m; the original
       run of recording 9 the same, 20.87 m); both trajectories come out unchanged, so the V stays and dMapper's
       loop closure as it stands does not correct the heading here.
-- [ ] 2.16 What the loop closure would do, from the two captures of task 2.15 (Opus high; about 1 to 2 hours,
+- [x] 2.16 What the loop closure would do, from the two captures of task 2.15 (Opus high; about 1 to 2 hours,
       machine time in seconds with `tools/loop_graph.py`, at most one dMapper run of about 4 minutes on the
       user's go). (a) The odometry's capture (`task215\A_odometry`): the pose graph's own solution, the one
       discarded at 20.87 m: its places along the corridor against the stations' (the stations moved nodes by up
@@ -115,6 +115,11 @@ user judges the maps.
       readings rule's loosening, what the built stage hands on). Numbers, then **Stop (Fable high): the loop
       closure's solution is right (the stage as planned, and the stations licence a large correction); right only
       with the stretches held (the stage as planned); or wrong either way (the fit before the stage).**
+      Done 2026-11-29 (`rec9\task216_*`; tables in `rec9\results_stations.md`): dMapper with the limit at 40 m
+      accepts its solution (95 loops, 21.31 m); it holds one wall angle along the corridor (spread 1.53 deg against
+      the odometry's 4.4 deg: the V is gone) and keeps the corridor short (the far end 3.76 m from the start, the
+      stations 38.01 m). The pose graph in Python pulls the far part 10 to 22 m towards the start also from the
+      stations' trajectory and with the blind stretches held.
 - [ ] 2.7 The conclusion reviewer on the prototype's results (one agent, about 30 min, on the user's go). **Stop
       (Fable, high): on the user's go the rule is frozen in `stations\RULE.md`.**
       A first review, of task 2.9's numbers, was made on 2026-11-29 (its findings are in `rec9\results_stations.md`);
