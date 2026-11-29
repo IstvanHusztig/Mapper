@@ -120,6 +120,21 @@ user judges the maps.
       the odometry's 4.4 deg: the V is gone) and keeps the corridor short (the far end 3.76 m from the start, the
       stations 38.01 m). The pose graph in Python pulls the far part 10 to 22 m towards the start also from the
       stations' trajectory and with the blind stretches held.
+- [x] 2.17 The stations along, the loop closure across (Opus high; about 1 to 2 hours, machine time in minutes,
+      no dMapper run): on the stations' capture (`task215\B_stations`, its kept edges from `task216\B_replay`)
+      with `tools/loop_graph.py`. (a) The hypothesis: for every kept loop edge, its correction along the passage
+      against how far apart the stations place its two segments (a match that slides one piece onto the other
+      cancels the separation). (b) The graph solved with every loop edge's information along the passage removed
+      (across, height and rotation kept) and the odometry edges from the stations' trajectory (as configured; and
+      the candidate 145-170 s at 3 m). (c) Its trajectory: the place along against the stations', the wall angle
+      per 10 s slice, the floor per pass (`rec9\measure9.py`), the cloud for the user's look. Known limit: the
+      saved matches were made sliding; their heights near the stairs may be off, so the floors are a lower bound
+      of what a build that matches with the place held can do. Numbers, then **Stop (Fable high).**
+      Done 2026-11-29 (`rec9\task217*.py`; tables in `rec9\results_stations.md`): the matches that move a piece
+      by more than 1 m along follow the stations' separation (slope 0.93, correlation +0.90); without their
+      information along, the solve keeps the stations' places (0.45 m) and the passes' floors together (median
+      -0.02 m, largest 0.28 m; the stations +0.18 / 0.86 m), but the wall angle's spread stays 5.0 deg (the
+      stations 5.1, the loop closure 1.5) and the way out has a second floor layer in 32 bins (the stations 14).
 - [ ] 2.7 The conclusion reviewer on the prototype's results (one agent, about 30 min, on the user's go). **Stop
       (Fable, high): on the user's go the rule is frozen in `stations\RULE.md`.**
       A first review, of task 2.9's numbers, was made on 2026-11-29 (its findings are in `rec9\results_stations.md`);
