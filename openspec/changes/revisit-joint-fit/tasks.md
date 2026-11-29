@@ -128,10 +128,14 @@ several recesses on the right side (seen from the start towards the far end).
       walk, the tilt against the accelerometer, settling.
       - [x] 2.34a The coarse shape tie off (`tie_reach_m=0`, `rec9\bias\fit_notie`): the walk at 49-62 s plausible,
         stairs and end pose still pass, 5 of 17 fail (was 6); the user: "on the right track". The tie leaves the chain.
-      - [ ] 2.34b D28, overlapping accelerometer windows with their correlation (the user's go and OK to change D18's
+      - [x] 2.34b D28, overlapping accelerometer windows with their correlation (the user's go and OK to change D18's
         tests, 2026-11-29): the term, its test with the place held weakly along, D18's tests kept or restated; then
         the fit from the best run without the coarse tie (`rec9\bias\fit_overlap`), judged by the report card with
-        the pass rule of D28.
+        the pass rule of D28. Done 2026-11-30 (1f92b8e; 59 tests pass, the derivative test now on the rows before
+        whitening): 2 of 17 fail (was 5); every floor within 0.13 deg (the far one +0.06 / -0.07); the check at the far
+        end within 0.18 deg by the mean per phase (phase 3 scatters 0.78 rms over 6 windows); stairs, end pose,
+        travel, standing and backwards walk pass. Still failing: 2.09 m/s for 1 s near 147 s (there before, at
+        146.8 s), the wall angle spread 1.74 deg. No level settles (last updates 5-42 cm).
       - [ ] 2.34c Settling.
 
 ## 3. Close
