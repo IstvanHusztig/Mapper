@@ -61,10 +61,16 @@ user judges the maps.
       variant, |z| > 5): the 154 s view is tied to 115.25 s at D4's relative place, and that map has one shift
       without a contradiction into the main map, D4's (z +1.44); two pairs keep a second clean shift within
       reach of the place (161.75/179.25 s into 85-106 s: +4.27 against +1.69 m; 193.25/196.25 s into 85-106 s).
-- [ ] 2.11 The rule with the lead in `tools/passage_stations.py` (Opus high; about half a day): each join's lead
-      reported; below the margin a candidate with its competing shifts, no node moved; the tests of S11; S12.
+- [ ] 2.11 The rule of D9 as proposed after task 2.13 in `tools/passage_stations.py` (Opus high; about half a
+      day; pending the rerun of S3 and S4 on the tool as it is, `rec9\robust13.py`): the veto by the place
+      (`place_veto_sigma` 5; the placement with the joins made so far); every refused, ambiguous or vetoed pair
+      reported as a candidate with its competing shifts (faces, contradictions with share and sample count, place
+      in metres and sigma), no node moved; the tests of S11 and Codex's made-up cases (a chance match of two faces
+      between two small maps far from its place is vetoed; a duplicated view adds no evidence; a missing outline
+      is told from a seen obstruction); the spec's requirement on the face count rewritten; S12.
 - [ ] 2.12 Recording 9, Livox 3 and Livox 4 again from their saved faces (Opus; about 30 min of machine time):
-      S9, S10, S6; S4 on every constant of the join's rule; S3 and the reversed order (`rec9\robust9.py`).
+      S9, S10, S6; S4 on every constant of the join's rule, `place_veto_sigma` among them; S3 and the reversed
+      order (`rec9\robust9.py`).
 - [ ] 2.7 The conclusion reviewer on the prototype's results (one agent, about 30 min, on the user's go). **Stop
       (Fable, high): on the user's go the rule is frozen in `stations\RULE.md`.**
       A first review, of task 2.9's numbers, was made on 2026-11-29 (its findings are in `rec9\results_stations.md`);

@@ -191,6 +191,31 @@ evidence as it stood at each decision, in two rounds: the joins with no other sh
 against that fixed map). The corridor of recording 9 repeats itself at like spacings, which a cave does not: a
 strict rule (a join only where no other shift exists) is the first candidate, a scoring rule tuned here the last.
 
+**After task 2.13 (2026-11-29; proposed, pending the robustness rerun `rec9\robust13.py`).** Its numbers
+(`rec9\results_stations.md`): "no other shift" alone made one false join in 15 (two small maps, a chance match of
+two faces with no rival because the maps are small); the place at the moment cannot accept a join (true joins lie
+up to 4.4 sigma from it while few stations exist, the false one 7.0) but it can refuse one; the order of joining
+matters (D4's order, most faces first, did not make the false join; the other order made it). No score separates:
+the rule keeps D4 and adds what fails safe.
+
+1. The joins as D4 makes them, in its order, with the complete search for shifts (task 2.13).
+2. A veto by the place: a join is not made when the placement with the joins made so far puts its shift more than
+   `place_veto_sigma` 5 sigma away; it becomes a candidate. On recording 9 no join of D4 is refused (largest 4.0).
+   A veto can lose a join, it cannot make one.
+3. Every pair that is refused, ambiguous or vetoed is reported as a candidate with its competing shifts (their
+   faces, contradictions with share and sample count, place in metres and sigma) and moves no node.
+4. No score, no margin: the lead of a join is that no other shift without a contradiction exists (D4), and S9 reads
+   "every join reports that it had no competing shift; every candidate its competing shifts".
+
+Expected on recording 9: 19 joins within 0.16 m of their places; the views of 153.75 and 161.75 s candidates
+(+39.61 m, 3 faces, against +35.70 m), their stretch stated with about 3 m sigma and left to the fit. That the place
+D4 gave the 154 s view before is right has a third witness (round 1 ties it to the 115.25 s view within 0.01 m of
+it, and that map has one shift without a contradiction into the main map); the rule does not chase it.
+
+Whether D4's line-of-sight verdict needs more (S4 failed in task 2.9 on the two views that are now candidates) is
+read from the rerun of S3 and S4 on the tool as it is. Codex's further steps (frozen labels, a comparison of
+policies) are not taken for this rule; its made-up cases go into the tests of S11 with the rule.
+
 ## Risks / Trade-offs
 
 - [A wrong join moves a stretch by metres] → two agreeing faces, competing shifts, the line-of-sight test, and the
@@ -207,5 +232,5 @@ strict rule (a join only where no other shift exists) is the first candidate, a 
   at task 5.1; it decides how much of the fit has to go into C++).
 - The standing hold (D6).
 - The spec asks for three agreeing faces (or two where one is seen from both sides); the prototype takes two
-  (`min_faces`). The requirement is rewritten with the rule at the stop after task 2.13; until then a chance match
-  of two faces that has no other shift beside it is not guarded.
+  (`min_faces`). Proposed with the rule after task 2.13: two faces, or the one wall closing the passage; a chance
+  match of two faces is guarded by D4's order (most faces first) and the veto by the place, not by a third face.
