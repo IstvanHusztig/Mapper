@@ -101,7 +101,7 @@ decided at the user's look at recording 9 through dMapper (task 5.2). It does no
 `tools/passage_stations.py` on recording 9's saved faces and its run: rounds 1 to 3 and the line-of-sight rule (task
 2.8). Its numbers are in `experiments\passages\rec9\results_stations.md`. The rule is frozen in
 `experiments\passages\stations\RULE.md` on the user's go after the review (task 2.7), which follows D9's round
-(tasks 2.10 to 2.12).
+(tasks 2.10, 2.13, 2.11 and 2.12).
 
 ### D8 Criteria (fixed here; on the prototype and again on the built stage)
 
@@ -173,6 +173,24 @@ S4 is then run on every constant the rule has. Nothing names a floor, a wall, a 
 - *Possible outcome*: the stations alone cannot decide the view at 154 s. Then it is a candidate, the stretch
   keeps a stated sigma of about 3.4 m there, and the fit places it.
 
+**After task 2.10 (2026-11-29).** A first rule from its table (the line-of-sight shares and the place summed, a
+margin of 2, a place gate of 3 sigma) was proposed at the stop, reviewed by Codex
+(`experiments\passages\codex_lead_rule_review_answer.md`) and withdrawn before it was written:
+
+- the place had been predicted with joins made later; with only the earlier ones the taken shift is best in 5 of
+  the 8, and one accepted join (115.25 s) lies 4.02 sigma from its prediction, so the placement's sigma is too
+  small while few stations exist;
+- the search for shifts misses some (a shift on which two faces agree only between two starts): D4 with a complete
+  search would have refused the join of 193.25 s;
+- a line-of-sight share changes with the views a map holds, and without its ray count it can rest on a few rays;
+- only the 154 s join has a check from outside the stations (+3.42 m and about +3.35 m against +3.49 m); eight
+  joins picked by D4 cannot set a margin.
+
+What stands: a shift below the bar is a candidate and moves no node. What the bar is waits for task 2.13 (the
+evidence as it stood at each decision, in two rounds: the joins with no other shift at all, then every other pair
+against that fixed map). The corridor of recording 9 repeats itself at like spacings, which a cave does not: a
+strict rule (a join only where no other shift exists) is the first candidate, a scoring rule tuned here the last.
+
 ## Risks / Trade-offs
 
 - [A wrong join moves a stretch by metres] → two agreeing faces, competing shifts, the line-of-sight test, and the
@@ -189,4 +207,5 @@ S4 is then run on every constant the rule has. Nothing names a floor, a wall, a 
   at task 5.1; it decides how much of the fit has to go into C++).
 - The standing hold (D6).
 - The spec asks for three agreeing faces (or two where one is seen from both sides); the prototype takes two
-  (`min_faces`). The requirement is rewritten with the rule at the stop after task 2.10.
+  (`min_faces`). The requirement is rewritten with the rule at the stop after task 2.13; until then a chance match
+  of two faces that has no other shift beside it is not guarded.

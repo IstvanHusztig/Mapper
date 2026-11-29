@@ -41,13 +41,14 @@ such a walk, with no prescribed route.
 ## Phase 1: the stations into dMapper
 
 Change `passage-stations-and-standing-hold`. It removes the largest error (a view placed metres off along the
-passage); it does not correct heights or the bend, which need the fit. About 4 to 5 working days with the runs.
+passage); it does not correct heights or the bend, which need the fit. About 5 to 6 working days with the runs.
 
 | Step | What | Model, effort | Cost | Ends with |
 |---|---|---|---|---|
 | 1.1 | The change's plan rewritten for recording 9 only (done 2026-11-28) | Fable, high | | |
 | 1.2 | Its task 2.9: robustness on recording 9 (done 2026-11-29): every station withheld is predicted within 2.5 sigma, the reversed order keeps the 20 joins; two joins are lost when a line-of-sight constant moves | Opus | | |
 | 1.3 | Its task 2.10: what makes a join unique, measured on every join and its competing shifts (distinct faces, the line of sight as a share, the place without the join, the likeness of matched faces, the view's own returns) | Opus, high | about 3 hours | **stop** (Fable, high): the evidence that goes into the rule, and the margin |
+| 1.3b | Its task 2.13, after Codex's review of the first rule (withdrawn): the search for shifts made complete; the evidence as it stood at each decision, in two rounds (the joins with no other shift at all, then every other pair against that fixed map) | Opus, high | about half a day | **stop** (Fable, high): the rule |
 | 1.4 | Its task 2.11: the rule with a lead (a join below the margin is reported as a candidate and moves nothing), with tests | Opus, high | about half a day | the tests |
 | 1.5 | Its tasks 2.12 and 2.7: the recordings again, robustness on every constant of the rule; an independent reviewer | Opus; one agent | about 1 hour | **stop**: the user decides whether the rule is frozen (`stations/RULE.md`) |
 | 1.6 | The stage in C++ (its group 3): faces, stations and placement in the domain and application layers, in `post_process` before the loop closure, off by default | Opus, high; a region agent in its worktree | about 2 to 3 days in steps | the step checks with the stage off: every guard identical |
