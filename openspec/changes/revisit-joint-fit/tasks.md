@@ -136,7 +136,20 @@ several recesses on the right side (seen from the start towards the far end).
         end within 0.18 deg by the mean per phase (phase 3 scatters 0.78 rms over 6 windows); stairs, end pose,
         travel, standing and backwards walk pass. Still failing: 2.09 m/s for 1 s near 147 s (there before, at
         146.8 s), the wall angle spread 1.74 deg. No level settles (last updates 5-42 cm).
-      - [ ] 2.34c Settling.
+      - [ ] 2.34c Settling (planned 2026-11-30 by Fable, not started; waits for the user's go; Opus high, about
+        1.5 h to build and test, one run of about 40 min and up to 19 GB). Read so far: every update of the last run
+        was scaled down to its cap (5 cm at the finest level, the whole update shrunk by its largest move), the pairs'
+        distances no longer change (median 0.3 cm), no cost is compared before and after a step, 4 updates per level.
+        Suspected (not shown): a few weakly held knots ask for large moves and the global scaling slows the rest.
+        1. The fit reports per update (results unchanged): the scale factor, where and in which direction (along,
+           sideways, up, turn) the largest wanted moves lie, how many knots exceed the cap, the cost per source before
+           the update against the step's prediction.
+        2. A resume: the fit continued from a saved state at the finest level.
+        3. One run: 12 more updates from `rec9\bias\fit_overlap`. Read: do the steps shrink; if not, where and in
+           which direction; does the report card change between update 4 and 16.
+        4. Fable chooses the rule from the readings (more updates, a cap per knot, a step that must lower the cost,
+           or a hold on a direction nothing measures); this is D24's measurement in one run and replaces the portion
+           route of 2.26-2.28 for this fault.
 
 ## 3. Close
 
