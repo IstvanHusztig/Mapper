@@ -85,6 +85,48 @@ Fable, high.
       stair gone, the floor rises 0.7 degrees at 33.5-40 m; the user: "yes except the bent it looks better".
 - [x] 2.32 The measure of the position along (`tools/along_check.py`, 10 tests); read on recording 9 (D27).
 
+## 2g. After the first good map (2026-11-29)
+
+The chain (`experiments\passages\STATE.md`): gyro bias from both rests, the running estimate off, gravity held, the
+stations, this fit. The user calls the cloud good (`rec9\bias\scan9_fit_best.laz`). Two audits (mine,
+`rec9\audit_good_chain.md`; Codex's, `codex_good_chain_audit_answer.md`) found:
+- the fit not settled;
+- the fit tilting the far half of the floor (+0.4 to +0.8 deg; the user: the floor does not rise);
+- its coarse shape tie moving the walk at 50-57 s by up to 3.2 m against a plausible walk (the stations: a steady
+  0.6 m/s between two stops; the fit: 0.9 m back, then 6.4 m in about 5 s);
+- different gyro inputs for the odometry and the fit;
+- a chain that does not rerun unaided.
+
+The user's facts, as checks only: the corridor is straight, the floor between the stairs is level, and there are
+several recesses on the right side (seen from the start towards the far end).
+
+- [x] 2.33 The report card (Opus high; about 2 to 3 hours; saved results only): one script
+      (`rec9\report_card.py`) that takes trajectories with their clouds and checks each against what no stage
+      optimises, pass or fail per line:
+      - the end pose against the raw rest scans (0.127-0.131 m, about 33.2 deg);
+      - the floor slope per flat and pass, with the flats chosen by time (level: the user);
+      - the wall angle per 10 s slice (straight: the user);
+      - the walk's plausibility against the step detection (no travel while standing, no stepping back while walking,
+        a human speed);
+      - the travel against the range changes to far surfaces (Codex: +5.65 m at 43.75-59.75 s, about 37.7 m at
+        34.75-137.25 s);
+      - the three stairs on both passes (the shift that best aligns the passes' floor profiles, and their difference
+        unshifted).
+
+      Run on the odometry, the stations, D26 and the fit from the best run.
+      Done 2026-11-29 (`rec9/report_card.py`, `rec9/report_card.txt`; two checks corrected before reading: the
+      stairs by the mean profile difference, the median being blind on flat floor; the backwards walk not within
+      3 s of the turn-around; the standing limit one step, 0.7 m, since every version moves 0.2-0.65 m while
+      standing and scanning). Fails out of 17: odometry 11, stations 7, D26 5, fit from the best run 6.
+      - The stairs pass for both fits and fail for the stations and the odometry, as the user saw.
+      - Only the fit from the best run passes the end pose (0.124 m, 33.22 deg).
+      - It fails the walk at 49-62 s (0.95 m back while walking, 1.05 m while standing), where the shape tie moved it.
+      - Every version fails the far floor (34.5-37.5 m): the fits rise +0.5 to +0.75 deg, the stations and the
+        odometry fall 0.35-0.43 deg.
+      - Every version fails the wall angle spread (1.3-2.0 deg against a limit of 1.0).
+- [ ] 2.34 The fit's faults, each fixed on its own and judged by 2.33: the coarse shape tie against a plausible
+      walk, the tilt against the accelerometer, settling.
+
 ## 3. Close
 
 - [ ] 3.1 `rec9\results_fit.md`: what the joint fit recovers and what it cannot, and what a production form has to do.
