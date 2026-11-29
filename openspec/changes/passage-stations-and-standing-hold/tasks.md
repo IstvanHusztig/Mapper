@@ -40,7 +40,7 @@ user judges the maps.
       S9, S10, S6; S4 on every constant of the join's rule; S3 and the reversed order (`rec9\robust9.py`).
 - [ ] 2.7 The conclusion reviewer on the prototype's results (one agent, about 30 min, on the user's go). **Stop
       (Fable, high): on the user's go the rule is frozen in `stations\RULE.md`.**
-      A first review, of task 2.9's numbers, was made on 2026-11-29 (its findings are in `rec9esults_stations.md`);
+      A first review, of task 2.9's numbers, was made on 2026-11-29 (its findings are in `rec9\results_stations.md`);
       the user chose D9's round before a freeze.
 
 ## 3. The stage (design D1 to D5; after 2.7; Opus high; one region agent in its worktree; about 2 to 3 days)
