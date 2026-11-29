@@ -28,12 +28,15 @@ user judges the maps.
       variants: the view of 161.75-163.75 s is lost at share 0.4, that of 153.75-155.25 s at 0.6 and 0.7; both hold
       at 0.3 and 0.5 (largest move 3.14 m at 161.75 s, 10 sigma). Cause (`rec9\candidates9.py`): 18 shifts with 2 or
       more agreeing faces, the taken one unique only through single line-of-sight verdicts.
-- [ ] 2.10 D9, measured before built (Opus high; about 3 hours, machine time under 30 min; no change to
+- [x] 2.10 D9, measured before built (Opus high; about 3 hours, machine time under 30 min; no change to
       `tools/passage_stations.py`): `rec9\evidence9.py` from the saved faces and the recording's cache. For every
       join of recording 9 at the moment before it is made, and every competing shift with two or more agreeing
       faces within reach: the five kinds of evidence of D9, each as a number. The table of how far each separates
       the taken shift from the others in `rec9\results_stations.md`. **Stop (Fable high): the evidence that goes
       into the rule, and the margin.**
+      Done 2026-11-29 (`rec9\evidence9.py`, `rec9\diag_e2.py`): 8 of the 20 joins have competitors; the taken
+      shift is best on E2 and E3 in all 8, on E4 and E5 in 6, on E1 in 4; E2 depends on the state of the maps (the
+      154 s view's competitors 0.99 at its join, 0.22-0.52 when the maps meet later at sight_share 0.6).
 - [ ] 2.11 The rule with the lead in `tools/passage_stations.py` (Opus high; about half a day): each join's lead
       reported; below the margin a candidate with its competing shifts, no node moved; the tests of S11; S12.
 - [ ] 2.12 Recording 9, Livox 3 and Livox 4 again from their saved faces (Opus; about 30 min of machine time):
