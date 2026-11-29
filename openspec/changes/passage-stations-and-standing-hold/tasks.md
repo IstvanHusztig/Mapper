@@ -69,7 +69,7 @@ user judges the maps.
       between two small maps far from its place is vetoed; a duplicated view adds no evidence; a missing outline
       is told from a seen obstruction); the spec's requirement on the face count rewritten; S12.
       Done 2026-11-29: `place_veto_sigma`, `place_predictor`, `place_system` (the placement's equations, `place`
-      unchanged bit for bit), `sight_share_of`, `candidate_report`, the log lines; 41 tests (33 unchanged, 8
+      unchanged bit for bit), `sight_share_of`, `candidate_report`, the log lines; 40 tests (33 unchanged, 7
       added); the spec's requirement rewritten (two faces or the one closing wall, every shift considered, the
       veto, candidates), S4 restated with the user (no view joined at another place; a change between joined and
       candidate listed), S9 and S11 reworded. Recording 9 (`rec9\rule211\`): 19 joins, none vetoed (largest
@@ -84,11 +84,15 @@ user judges the maps.
       no join; **Livox 3 one join (+1.71 m, z +0.96, new with the complete search) and a move of 5.07 m through
       the walk carried after a one-view main map: S6 fails**; S3 holds (largest 1.79); S4 as restated holds in 10
       of 11 variants, exceeded at `place_veto_sigma` 3 (0.161 m against 0.15 m).
-- [ ] 2.14 A single view pins nothing (design D5, after task 2.12; Opus high; about an hour, runs of seconds): in
+- [x] 2.14 A single view pins nothing (design D5, after task 2.12; Opus high; about an hour, runs of seconds): in
       `tools/passage_stations.py` only a map of two or more joined views carries a walk, the speed of the carry
       only from spans between joined views; where no station spans a walk the stretch is not moved. A test (one
       join of two views close together at a stretch's end moves nothing outside them). Livox 3 and Livox 4
       again: S6 as restated; recording 9: its placement against task 2.12's (each change listed).
+      Done 2026-11-29 (`keep_unspanned`; the main map chosen among maps of two or more views; 41 tests, 40
+      unchanged; `rec9\task214.py`, `stations\rule214\`): Livox 3 one join, the largest move 0.08 m, inside
+      the join's own span (219-222 s; task 2.12: 5.07 m), 10.7 s of walking not moved; Livox 4 unchanged (no
+      join, no move); recording 9 within 0.002 m of task 2.12. S6 as restated holds.
 - [ ] 2.15 The heading, measured before the stage is built (design D5; Opus high; about 2 to 3 hours, dMapper
       runs of minutes each, on the user's go): the stations' trajectory of recording 9 written into its odometry
       snapshot (`fine_time\livox9_r100`; a writer beside `tools/snapshot_trajectory.py`, positions only, checked

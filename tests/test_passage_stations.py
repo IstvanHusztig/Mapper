@@ -316,6 +316,25 @@ class Joins(unittest.TestCase):
             self.assertEqual(why[0]["share"], share)
             self.assertEqual(why[0]["samples"], 0 if hit is None else 81)
 
+    def test_a_join_of_two_views_at_a_stretchs_end_moves_nothing_outside_them(self):
+        # task 2.14 (Livox 3): a stretch of 20 s walked at 1 m/s by the odometry; the placement, from one join of two
+        # views 2 s apart near the end, would have it walk 0.2 m/s before them. Outside the join's span the stretch
+        # keeps the odometry's travel; inside, the placement's increments
+        grid = np.arange(0.0, 20.05, 0.1)
+        kind = np.array(["walk"] * (len(grid) - 1))
+        along = grid * 1.0
+        x = np.where(grid < 16.0, grid * 0.2, 3.2 + (grid - 16.0) * 0.85)
+        y, free = ps.keep_unspanned(grid, kind, x, along, [(16.0, 18.0)])
+        self.assertEqual([(round(a, 2), round(b, 2)) for a, b in free], [(0.0, 16.0), (18.0, 20.0)])
+        k16, k18 = int(round(16.0 / 0.1)), int(round(18.0 / 0.1))
+        self.assertAlmostEqual(y[k16], along[k16], places=9)  # walked as the odometry walked it
+        self.assertAlmostEqual(y[k18] - y[k16], x[k18] - x[k16], places=9)  # the join's own span as placed
+        self.assertAlmostEqual(y[-1] - y[k18], along[-1] - along[k18], places=9)
+        # every walking step spanned: the placement as it is
+        z, free = ps.keep_unspanned(grid, kind, x, along, [(0.0, 20.0)])
+        self.assertEqual(free, [])
+        self.assertTrue(np.array_equal(z, x))
+
     def test_a_join_beyond_a_walkers_reach_is_refused(self):
         a = group(0.0, [10.0, 13.0, 17.5, 30.0])
         b = group(2.0, [4.0 - 34.0, 7.0 - 34.0, 11.5 - 34.0, 24.0 - 34.0])  # 40 m in 2 s

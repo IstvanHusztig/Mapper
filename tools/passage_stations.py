@@ -1062,10 +1062,12 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
         return dict(bridged=[], s=s, faces=faces, epochs=epochs, ties=ties, used=[], grid=grid, kind=kind, x=along.copy(), sigma=np.full(len(grid), np.nan),
                     along=along, residuals=np.zeros(0), dropped=dropped, groups=groups, comp=comp, origin=origin, joins=joins, refused=refused,
                     maps=maps, vetoed=report["vetoed"], candidates=candidates)
-    # the pinned span, and walks after it
+    # the pinned span, and walks after it. After task 2.12 (D5): a single view pins nothing; only a map of two or more
+    # joined views is a main map, carries a walk, and gives the carry's speed (from the spans between its views)
+    joined = {c for c, n in sizes.items() if n >= 2}
     open_spans = []
     if use:
-        sizes = {c: sum(len(g["epochs"]) for k, g in enumerate(groups) if comp[k] == c) for c in set(comp)}
+        sizes = {c: sum(len(g["epochs"]) for k, g in enumerate(groups) if comp[k] == c) for c in joined}
         main = max(sizes, key=sizes.get)
         times = [e["t"] for k, g in enumerate(groups) if comp[k] == main for e in g["epochs"]]
         t_first, t_last = min(times), max(times)
@@ -1081,12 +1083,39 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
                 log(f"  not pinned after {t_last:.1f} s: {len(after) * rule.grid_s:.1f} s of walking carried at the pinned walks' {speed:.2f} m/s "
                     f"({'+' if heading > 0 else '-'} by the sensor's axis): {travel:+.1f} m, sigma {open_spans[-1][3]:.1f} m")
                 x, sig, res = place(grid, kind, held_step, use, along[0], rule, open_spans)
+    # where no station spans a step (outside every joined map's first to last epoch and outside the carry), the
+    # stretch keeps the odometry's increment: the placement's own increments are used only where stations span them
+    spans = []
+    for c in joined:
+        times = [e["t"] for k, g in enumerate(groups) if comp[k] == c for e in g["epochs"]]
+        spans.append((min(times), max(times)))
+    spans += [(grid[k0], grid[k1]) for k0, k1, _, _ in open_spans]
+    x, free = keep_unspanned(grid, kind, x, along, spans)
+    for a, b in free:
+        if b - a >= 1.0:
+            log(f"  not moved {a:.2f}-{b:.2f} s: {b - a:.1f} s of walking that no station spans keep the odometry's travel")
     bridged = bridged_spans(groups, comp, grid, sig, rule)
     for b in bridged:
         log(f"  bridged {b['t0']:.2f}-{b['t1']:.2f} s ({b['t1'] - b['t0']:.1f} s without a station): largest sigma {b['sigma']:.2f} m"
             + (f" at {b['t_sigma']:.2f} s; views not joined inside: {', '.join(b['unjoined'])}" if b["unjoined"] else f" at {b['t_sigma']:.2f} s"))
     return dict(bridged=bridged,s=s, faces=faces, epochs=epochs, ties=ties, used=use, grid=grid, kind=kind, x=x, sigma=sig, along=along, residuals=res,
                 dropped=dropped, groups=groups, comp=comp, origin=origin, joins=joins, refused=refused, maps=maps, vetoed=report["vetoed"], candidates=candidates)
+
+
+def keep_unspanned(grid, kind, x, along, spans):
+    """D5 after task 2.12: a step of the grid that no station spans (outside every span (t0, t1) of a joined map's
+    first to last epoch, and of the walk carried after the main map) keeps the odometry's increment; a spanned step
+    keeps the placement's. Unchanged when every walking step is spanned. -> (x, [(t0, t1) of the walks no station
+    spans])"""
+    spanned = np.zeros(len(grid) - 1, bool)
+    for t0, t1 in spans:
+        spanned |= (grid[:-1] >= t0 - 1e-9) & (grid[1:] <= t1 + 1e-9)
+    free = ~spanned & (np.asarray(kind) == "walk")
+    if not free.any():
+        return x, []
+    x = x[0] + np.concatenate([[0.0], np.where(spanned, np.diff(x), np.diff(along))]).cumsum()
+    edges = np.flatnonzero(np.diff(np.concatenate([[0], free.astype(np.int8), [0]])))
+    return x, [(float(grid[a]), float(grid[b])) for a, b in zip(edges[::2], edges[1::2])]
 
 
 def bridged_spans(groups, comp, grid, sigma, rule=Rule()):
