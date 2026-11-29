@@ -113,9 +113,13 @@ All on recording 9 unless named:
   largest 1.99 m at 60 to 85 s, 1.55 m at 137.75 to 153.75 s on the prototype).
 - **S3 left out**: each station withheld in turn, its place predicted within its stated sigma times 2.5; reported as
   it comes out.
-- **S4 robustness**: `sight_share` and `sight_cell_m` varied one at a time, and the join order reversed: which joins
-  hold, which go, and none moves a view by more than its sigma. Task 2.9: exceeded by 5 of 7 constant variants.
-  After D9: every constant of the join's rule, the margin among them.
+- **S4 robustness**: every constant of the join's rule (`sight_share`, `sight_cell_m`, `place_veto_sigma`) varied
+  one at a time, and the join order reversed: no view is joined at another place than in the base (more than
+  0.15 m from it); a view that changes between joined and candidate is listed, and the placement's move there stays
+  within the sigma the view has as a candidate. (Restated on 2026-11-29 with the user, after the rerun on the
+  complete search: a change between joined and candidate is the safe kind and cannot be avoided by any constant.
+  First wording: none moves a view by more than its sigma; task 2.9 exceeded it in 5 of 7 variants, by up to
+  3.14 m, the rerun in 1 of 7, by 0.31 m.)
 - **S5 made-up cases** (tests): a side opening's wall does not refuse a join; a wall with a doorway hides behind its
   solid part only; a passage without faces gives no station and no move; identical doors at even spacing give refused
   joins and no move; a bend gives two stretches.
@@ -124,15 +128,18 @@ All on recording 9 unless named:
   without a station; repeatable bit for bit; with the stage off every guard IDENTICAL.
 - **S8 the map**: the user's look at recording 9 through dMapper with the stage on. Heights and the bend are not
   judged here.
-- **S9 the lead** (D9): no join is taken below the margin; every join reports its lead; a shift below it is
-  reported as a candidate with its competing shifts and moves no node.
+- **S9 the lead** (D9 as proposed after task 2.13): every join reports that it had no competing shift and its
+  place against the placement at the moment; a pair that is ambiguous or vetoed by the place is reported as a
+  candidate with its competing shifts (faces, contradictions with share and sample count, place in metres and
+  sigma) and moves no node.
 - **S10 the two thin joins** (D9): the views of 153.75-155.25 s and 161.75-163.75 s are either joined at their
   present places within 0.10 m (shifts +26.62 and +21.0 m against the first view) or reported as candidates;
   never joined elsewhere. The other 18 joins: kept at their places within 0.10 m, or each change listed with its
   lead.
 - **S11 made-up cases of D9** (tests): identical doors at even spacing are refused; the same doors with one
-  distinct wall closing the passage are joined on that wall; a shift with three chance faces does not win over
-  the true shift with two.
+  distinct wall closing the passage are joined on the true shift, never another; a shift with three chance faces
+  does not win over the true shift with two; a chance match of two faces far from its place is vetoed; a
+  duplicated view adds no evidence; a missing outline is told from a seen obstruction in the report.
 - **S12 the existing tests**: a test of the prototype that has to change goes to the user first.
 
 ### D9 A join is taken on a lead, not on single verdicts

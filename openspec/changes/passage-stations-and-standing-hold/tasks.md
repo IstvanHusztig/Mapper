@@ -61,13 +61,21 @@ user judges the maps.
       variant, |z| > 5): the 154 s view is tied to 115.25 s at D4's relative place, and that map has one shift
       without a contradiction into the main map, D4's (z +1.44); two pairs keep a second clean shift within
       reach of the place (161.75/179.25 s into 85-106 s: +4.27 against +1.69 m; 193.25/196.25 s into 85-106 s).
-- [ ] 2.11 The rule of D9 as proposed after task 2.13 in `tools/passage_stations.py` (Opus high; about half a
+- [x] 2.11 The rule of D9 as proposed after task 2.13 in `tools/passage_stations.py` (Opus high; about half a
       day; pending the rerun of S3 and S4 on the tool as it is, `rec9\robust13.py`): the veto by the place
       (`place_veto_sigma` 5; the placement with the joins made so far); every refused, ambiguous or vetoed pair
       reported as a candidate with its competing shifts (faces, contradictions with share and sample count, place
       in metres and sigma), no node moved; the tests of S11 and Codex's made-up cases (a chance match of two faces
       between two small maps far from its place is vetoed; a duplicated view adds no evidence; a missing outline
       is told from a seen obstruction); the spec's requirement on the face count rewritten; S12.
+      Done 2026-11-29: `place_veto_sigma`, `place_predictor`, `place_system` (the placement's equations, `place`
+      unchanged bit for bit), `sight_share_of`, `candidate_report`, the log lines; 41 tests (33 unchanged, 8
+      added); the spec's requirement rewritten (two faces or the one closing wall, every shift considered, the
+      veto, candidates), S4 restated with the user (no view joined at another place; a change between joined and
+      candidate listed), S9 and S11 reworded. Recording 9 (`rec9\rule211\`): 19 joins, none vetoed (largest
+      |z| 4.02, the view of 115.25 s), the result the same bit for bit as without the veto; one candidate, the
+      153.75/161.75 s map, 21 shifts reported (+26.62 m: no contradiction, z -0.17; +35.70, +37.08, +39.61 m: no
+      contradiction, z +2.89, +3.36, +4.21).
 - [ ] 2.12 Recording 9, Livox 3 and Livox 4 again from their saved faces (Opus; about 30 min of machine time):
       S9, S10, S6; S4 on every constant of the join's rule, `place_veto_sigma` among them; S3 and the reversed
       order (`rec9\robust9.py`).

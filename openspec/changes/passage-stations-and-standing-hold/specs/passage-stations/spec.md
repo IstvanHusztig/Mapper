@@ -21,12 +21,14 @@ direction SHALL NOT be a face, at any range.
 - **THEN** each part is its own blind stretch with its own direction
 
 ### Requirement: Stations from matched sets of faces
-Two times of a stretch SHALL be tied only by a shift along the direction that brings at least three faces into
-agreement within 0.10 m, or two where one is seen from both sides, and that no other shift within a walker's reach
-explains as well. A tie that fails this SHALL be reported as ambiguous with its competing shifts and SHALL NOT be used.
-A tie SHALL be taken only when its shift leads the next shift by the rule's margin of evidence; every tie SHALL
-report its lead, and a shift below the margin SHALL be reported as a candidate with its competing shifts and SHALL
-NOT move a node.
+Two times of a stretch SHALL be tied only by a shift along the direction that brings at least two faces into
+agreement within 0.10 m, or one wall closing the passage where it is the one possible pairing, and beside which no
+other shift within a walker's reach brings two faces into agreement without a contradiction. Every shift within reach
+SHALL be considered, also where faces agree only between the distances of single pairs. A tie SHALL NOT be made
+where the placement with the ties made so far puts its shift more than the rule's limit in sigma away. A pair of
+times that is ambiguous, or refused by its place, SHALL be reported as a candidate with its competing shifts (their
+faces, contradictions, and place in metres and sigma) and SHALL NOT move a node; every tie SHALL report that it had
+no competing shift and its place.
 A shift SHALL be refused as hiding a face another view saw only where that view's sightlines to the face pass through
 the places the hiding face's own returns fill; where rays were seen passing it, and by its size alone, a face SHALL
 hide nothing. Every refused join SHALL be reported with its reason, and every stretch placed without a station between
@@ -45,7 +47,13 @@ the scatter of the rays.
 #### Scenario: More chance faces than true ones
 - **WHEN** a passage repeats itself so that a wrong shift brings three faces into agreement and the true shift two,
   one of them a wall closing the passage seen from the same side
-- **THEN** the wrong shift is not taken, and the true shift is taken or reported as a candidate with its lead
+- **THEN** the wrong shift is not taken, and the true shift is taken or reported as a candidate with its competing
+  shifts
+
+#### Scenario: A chance match far from its place
+- **WHEN** two small views bring two faces into agreement by one shift, nothing competes with it, and the placement
+  puts their shift far from it
+- **THEN** the tie is not made, and the pair is reported as a candidate with the shift and its place
 
 #### Scenario: Doors with one distinct end wall
 - **WHEN** identical door frames stand at even spacing and one wall closing the passage is seen in both views

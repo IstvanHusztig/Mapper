@@ -248,6 +248,74 @@ class Joins(unittest.TestCase):
         spans = ps.agreeing_spans(pa, pb, 0.10, 2)
         self.assertTrue(any(len(ps.match(np.array(pa), np.array(pb), s, 0.10)) == 3 for s in spans))
 
+    def test_doors_with_one_distinct_closing_wall_join_on_the_true_shift(self):
+        # S11: doors every 3 m and, beyond the last, a wall that closes the passage; B is 3 m further on. Every other
+        # shift that fits doors would put one closing wall in front of a face the other view saw
+        a = wgroup(0.0, [wall(3.0), wall(6.0), wall(9.0), wall(12.0), wall(14.0, closes=True)])
+        b = wgroup(40.0, [wall(0.0, seen=-1.0), wall(3.0), wall(6.0), wall(9.0), wall(11.0, closes=True)])
+        comp, origin, joins, refused, _ = ps.build_map([a, b], RULE)
+        self.assertEqual(len(joins), 1)
+        self.assertAlmostEqual(joins[0]["shift"], 3.0, places=6)
+        # without the closing wall the doors alone are ambiguous (0 m fits three of them)
+        for f in a["faces"] + b["faces"]:
+            f["closes"] = False
+        self.assertEqual(ps.build_map([a, b], RULE)[2], [])
+
+    def test_three_chance_faces_do_not_win_over_the_true_two(self):
+        # S11: +3 brings three faces into agreement by chance, the true +10 two: neither is joined, both are reported
+        a, b = group(0.0, [5.0, 8.0, 11.0, 40.0, 46.0]), group(60.0, [2.0, 5.0, 8.0, 30.0, 36.0])
+        comp, origin, joins, refused, maps = ps.build_map([a, b], RULE)
+        self.assertEqual(joins, [])
+        cands = ps.candidate_report([a, b], comp, origin, maps, joins, refused, [], RULE)
+        shifts = {round(q["shift"], 2): q["matches"] for q in cands[0]["shifts"]}
+        self.assertEqual((shifts.get(3.0), shifts.get(10.0)), (3, 2))
+
+    def test_a_chance_match_far_from_its_place_is_vetoed(self):
+        # Codex's case: two small views, a two-face match at +18 m with nothing to compete with it, where the
+        # placement puts their shift at 0 +- 1 m: vetoed and reported; the same match where the place agrees is joined
+        a, b = group(0.0, [10.0, 13.0]), group(57.0, [-8.0, -5.0])
+        report = {}
+        comp, origin, joins, refused, maps = ps.build_map([a, b], RULE, report, predict=lambda *_: (0.0, 1.0))
+        self.assertEqual(joins, [])
+        self.assertEqual(len(report["vetoed"]), 1)
+        self.assertAlmostEqual(report["vetoed"][0]["shift"], 18.0, places=6)
+        cands = ps.candidate_report([a, b], comp, origin, maps, joins, refused, report["vetoed"], RULE, lambda *_: (0.0, 1.0))
+        self.assertEqual(cands[0]["why"], "vetoed by the place")
+        joins = ps.build_map([a, b], RULE, {}, predict=lambda *_: (17.0, 1.0))[2]
+        self.assertEqual(len(joins), 1)
+        self.assertAlmostEqual(joins[0]["predicted"], 17.0)
+
+    def test_a_duplicated_view_adds_no_evidence(self):
+        # Codex's case: the same view twice joins itself at 0 and changes nothing else: a true join stays, a refused
+        # one stays refused
+        for faces_a, faces_b, joined in (([10.0, 13.0, 17.5, 30.0], [4.0, 7.0, 11.5, 24.0], True),
+                                         ([3.0, 6.0, 9.0, 12.0], [2.0, 5.0, 8.0, 11.0], False)):
+            a, copy, b = group(0.0, faces_a), group(0.0, faces_a), group(40.0, faces_b)
+            plain = ps.build_map([a, b], RULE)
+            doubled = ps.build_map([a, copy, b], RULE)
+            self.assertEqual(doubled[0][0], doubled[0][1])
+            self.assertAlmostEqual(doubled[1][1] - doubled[1][0], 0.0, places=6)
+            self.assertEqual(doubled[0][2] == doubled[0][0], joined)
+            if joined:
+                self.assertAlmostEqual(doubled[1][2] - doubled[1][0], plain[1][1] - plain[1][0], places=6)
+
+    def test_a_missing_outline_is_told_from_a_seen_obstruction(self):
+        # Codex's case: a blocking face with its outline hides by the share of the sightlines it fills, reported with
+        # its share and sample count; one without an outline hides by its place only, reported as such
+        u = np.linspace(-0.4, 0.4, 9)
+        square = np.array([(x, y) for x in u for y in u], np.float32)
+        seen = dict(p=10.0, seen=[0.0], n=3, blocking=False, hit=square * 2, through=np.zeros((0, 2), np.float32))
+        for hit, kind, share in ((square, "hides", 1.0), (None, "hides (no outline: by place)", None)):
+            hider = dict(p=5.0, seen=[0.0], n=3, blocking=True)
+            if hit is not None:
+                hider.update(hit=hit, through=np.zeros((0, 2), np.float32))
+            why = []
+            n, bad, _, _ = ps.score_shift([hider], [seen], 0.0, RULE, why)
+            self.assertEqual(bad, 1)
+            self.assertEqual(why[0]["kind"], kind)
+            self.assertEqual(why[0]["share"], share)
+            self.assertEqual(why[0]["samples"], 0 if hit is None else 81)
+
     def test_a_join_beyond_a_walkers_reach_is_refused(self):
         a = group(0.0, [10.0, 13.0, 17.5, 30.0])
         b = group(2.0, [4.0 - 34.0, 7.0 - 34.0, 11.5 - 34.0, 24.0 - 34.0])  # 40 m in 2 s

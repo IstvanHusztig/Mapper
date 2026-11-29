@@ -64,6 +64,9 @@ class Rule:
     sight_share: float = 0.5
     bridge_report_s: float = 3.0      # a placement this long between two stations is reported as bridged
     walker_mps: float = 2.5
+    # D9 (after task 2.13): a join is not made when the placement with the joins made so far puts its shift more than
+    # this many sigma away; it is reported as a candidate (a veto can lose a join, never make one)
+    place_veto_sigma: float = 5.0
     # round 2: what the rays down the middle of the passage say about a face
     middle_share: float = 0.3         # the middle: this share of the passage's width and height either side of the sensor
     middle_slope: float = 0.05        # ... widened by this per metre of distance (the direction's and the heading's error)
@@ -441,14 +444,22 @@ def filled_cells(f, rule=Rule()):
     return f["filled"]
 
 
-def in_sightline(f, g, df, dg, rule=Rule()):
-    """Does face f, df from a sensor, stand in that sensor's sightlines to face g, dg from it? The sightlines are g's own
-    returns (lateral, height about the sensor), scaled to f's plane. None: an outline is missing."""
+def sight_share_of(f, g, df, dg, rule=Rule()):
+    """The share of face g's sightlines (its own returns, lateral and height about the sensor, scaled to f's plane)
+    that fall into face f's filled cells, and the number of outline samples it is taken on (outlines are thinned:
+    samples, not rays). -> (share, samples), or (None, 0) when an outline is missing"""
     if f.get("hit") is None or g.get("hit") is None or len(f["hit"]) == 0 or len(g["hit"]) == 0 or dg <= 0:
-        return None
+        return None, 0
     q = np.asarray(g["hit"], float) * (df / dg)
     inside = np.isin(_cells(q, rule.sight_cell_m), filled_cells(f, rule))
-    return bool(inside.mean() >= rule.sight_share)
+    return float(inside.mean()), int(len(q))
+
+
+def in_sightline(f, g, df, dg, rule=Rule()):
+    """Does face f, df from a sensor, stand in that sensor's sightlines to face g, dg from it? None: an outline is
+    missing."""
+    share, _ = sight_share_of(f, g, df, dg, rule)
+    return None if share is None else bool(share >= rule.sight_share)
 
 
 def face_flags(faces, rule=Rule()):
@@ -515,10 +526,10 @@ def score_shift(A, B, shift, rule=Rule(), why=None):
                     s = sensor + off
                     lo, hi = sorted((s, py[j]))
                     if lo + rule.apart_m < px[i] < hi - rule.apart_m:
-                        sight = in_sightline(f, g, abs(px[i] - s), abs(py[j] - s), rule)
-                        if sight is not False:
-                            hidden = dict(kind="hides" if sight else "hides (no outline: by place)", hider=float(px[i]),
-                                          hider_of=xname, hidden=float(py[j]), sensor=float(s))
+                        share, samples = sight_share_of(f, g, abs(px[i] - s), abs(py[j] - s), rule)
+                        if share is None or share >= rule.sight_share:
+                            hidden = dict(kind="hides" if share is not None else "hides (no outline: by place)", hider=float(px[i]),
+                                          hider_of=xname, hidden=float(py[j]), sensor=float(s), share=share, samples=samples)
                             break
                 if hidden:
                     break
@@ -613,15 +624,18 @@ def best_shift(A, B, rule=Rule(), possible=None):
     return best, next((x for x in scored[1:] if abs(x["shift"] - best["shift"]) > rule.apart_m), None)
 
 
-def build_map(groups, rule=Rule(), report=None):
+def build_map(groups, rule=Rule(), report=None, predict=None):
     """Groups are joined into one map of faces, the surest join first: a join needs min_faces agreeing faces, no
     contradiction, and no other possible shift that brings min_faces faces into agreement. -> (component of each group, the place of each
     group's frame in its component, the joins made, the pairs left ambiguous, the components' faces). report: a dict
-    that gets "contradicted", the joins a contradiction refused between the final maps (contradicted_joins)."""
+    that gets "contradicted", the joins a contradiction refused between the final maps (contradicted_joins), and
+    "vetoed". predict (D9, after task 2.13; place_predictor): a join is not made when the placement with the joins
+    made so far puts its shift more than place_veto_sigma sigma away; the pair is vetoed until one of its two maps
+    changes, and every join carries its place (predicted, sigma)."""
     comp = list(range(len(groups)))
     origin = [0.0] * len(groups)
     faces = {k: [dict(f) for f in g["faces"]] for k, g in enumerate(groups)}
-    joins = []
+    joins, vetoed = [], []
     while True:
         cands, refused = [], {}
         ids = sorted(faces)
@@ -646,11 +660,29 @@ def build_map(groups, rule=Rule(), report=None):
                         cands.append((0.5, 1, -single[0]["rms"], a, b, dict(single[0], single=True), None))
                     elif len(single) > 1:
                         refused[(a, b)] = (single[0], single[1])
-        if not cands:
-            break
         cands.sort(key=lambda c: (-c[0], -c[1], -c[2]))
-        lead, n, _, a, b, best, runner = cands[0]
-        joins.append(dict(a=a, b=b, shift=best["shift"], matches=n, rms=best["rms"], runner=runner, single=best.get("single", False)))
+        views = lambda c: frozenset(k for k in range(len(groups)) if comp[k] == c)
+        barred = {(v["views_a"], v["views_b"]) for v in vetoed}
+        chosen = None
+        for cand in cands:
+            a, b, best = cand[3], cand[4], cand[5]
+            if (views(a), views(b)) in barred:
+                continue
+            place = None
+            if predict is not None:
+                pred, sigma = predict(comp, origin, joins, a, b)
+                place = dict(predicted=pred, sigma=sigma)
+                if abs(best["shift"] - pred) > rule.place_veto_sigma * sigma:
+                    vetoed.append(dict(a=a, b=b, views_a=views(a), views_b=views(b), shift=best["shift"], matches=cand[1],
+                                       rms=best["rms"], single=best.get("single", False), **place))
+                    continue
+            chosen = (cand, place)
+            break
+        if chosen is None:
+            break
+        (lead, n, _, a, b, best, runner), place = chosen
+        joins.append(dict(a=a, b=b, shift=best["shift"], matches=n, rms=best["rms"], runner=runner, single=best.get("single", False),
+                          **(place or {})))
         for k in range(len(groups)):
             if comp[k] == b:
                 comp[k] = a
@@ -680,6 +712,7 @@ def build_map(groups, rule=Rule(), report=None):
         faces[a] = face_flags(merged, rule)
     if report is not None:
         report["contradicted"] = contradicted_joins(groups, comp, origin, faces, rule)
+        report["vetoed"] = vetoed
     return comp, origin, joins, refused, faces
 
 
@@ -714,6 +747,46 @@ def contradicted_joins(groups, comp, origin, faces, rule=Rule()):
             if best is not None:
                 out.append(best)
     return out
+
+
+def candidate_report(groups, comp, origin, faces, joins, refused, vetoed, rule=Rule(), predict=None):
+    """D9 (after task 2.13): every pair of the final maps left ambiguous, or vetoed by the place, with its competing
+    shifts: every shift within reach on which min_faces faces agree (one per apart_m: the one with the fewest
+    contradictions, then the most faces), and every pairing of single closing walls; each with its faces, rms,
+    contradictions (with share and sample count) and, with predict, the place in metres and sigma.
+    -> [dict(a, b, why, predicted, sigma, shifts=[dict(shift, matches, rms, bad, single, why)])]"""
+    views = lambda c: frozenset(k for k in range(len(groups)) if comp[k] == c)
+    pairs = {(a, b): "ambiguous" for a, b in refused}
+    for v in vetoed:
+        if v["a"] in faces and v["b"] in faces and (views(v["a"]), views(v["b"])) == (v["views_a"], v["views_b"]):
+            pairs.setdefault((v["a"], v["b"]), "vetoed by the place")
+    out = []
+    for (a, b), why in sorted(pairs.items()):
+        possible = reach_test(groups, comp, origin, a, b, rule)
+        qs = sorted((q for q in scored_shifts(faces[a], faces[b], rule, why=True)
+                     if q["matches"] >= rule.min_faces and possible(q["shift"])),
+                    key=lambda q: (q["bad"], -q["matches"], q["rms"]))
+        shifts = []
+        for q in qs:
+            if all(abs(q["shift"] - s["shift"]) > rule.apart_m for s in shifts):
+                shifts.append(dict(shift=q["shift"], matches=q["matches"], rms=q["rms"], bad=q["bad"], single=False, why=q["why"]))
+        for q in single_wall_shifts(faces[a], faces[b], rule, possible):
+            if all(abs(q["shift"] - s["shift"]) > rule.apart_m for s in shifts):
+                w = []
+                n, bad, rms, _ = score_shift(faces[a], faces[b], q["shift"], rule, w)
+                shifts.append(dict(shift=q["shift"], matches=n, rms=rms, bad=bad, single=True, why=w))
+        pred, sigma = predict(comp, origin, joins, a, b) if predict is not None else (None, None)
+        out.append(dict(a=a, b=b, why=why, predicted=pred, sigma=sigma, shifts=sorted(shifts, key=lambda s: s["shift"])))
+    return out
+
+
+def reason_text(w):
+    """One contradiction of score_shift as a line."""
+    if "hider" not in w:
+        return f"{w['kind']} ({w['a']:+.2f} / {w['b']:+.2f} m)"
+    share = "" if w.get("share") is None else f", share {w['share']:.2f} of {w['samples']} samples"
+    return (f"a face at {w['hider']:+.2f} m (map side {w['hider_of']}) {w['kind']} the face at {w['hidden']:+.2f} m seen "
+            f"from {w['sensor']:+.2f} m{share}")
 
 
 def single_wall_shifts(A, B, rule=Rule(), possible=None):
@@ -751,6 +824,17 @@ def place(grid, kind, held_step, ties, x0, rule=Rule(), open_spans=()):
     increment held_step[k] is the odometry's), 'standing', 'walk'. ties: [(ta, tb, shift, sigma)]. x0: the place of
     grid[0] (the gauge). open_spans: [(k0, k1, travel, sigma)] measured totals of walks with no tie after them.
     -> (x, sigma of x, the ties' residuals)"""
+    A, w, rhs, tie_rows = place_system(grid, kind, held_step, ties, x0, rule, open_spans)
+    Aw = A * w[:, None]
+    N = Aw.T @ Aw
+    x = np.linalg.solve(N, Aw.T @ (rhs * w))
+    cov = np.linalg.inv(N)
+    res = A @ x - rhs
+    return x, np.sqrt(np.maximum(np.diag(cov), 0.0)), res[tie_rows]
+
+
+def place_system(grid, kind, held_step, ties, x0, rule=Rule(), open_spans=()):
+    """The placement's equations. -> (A, weights, right-hand side, the ties' rows)"""
     n = len(grid)
     rows, rhs, wts = [], [], []
 
@@ -789,13 +873,43 @@ def place(grid, kind, held_step, ties, x0, rule=Rule(), open_spans=()):
     for r, (cols, vals) in enumerate(rows):
         for c, v in zip(cols, vals):
             A[r, c] += v
-    w = np.array(wts)
-    Aw = A * w[:, None]
-    N = Aw.T @ Aw
-    x = np.linalg.solve(N, Aw.T @ (np.array(rhs) * w))
-    cov = np.linalg.inv(N)
-    res = A @ x - np.array(rhs)
-    return x, np.sqrt(np.maximum(np.diag(cov), 0.0)), res[tie_rows]
+    return A, np.array(wts), np.array(rhs), tie_rows
+
+
+def place_predictor(groups, grid, kind, held_step, x0, rule=Rule()):
+    """D9 (after task 2.13): the shift between two maps that the placement with the joins made so far predicts.
+    Each map's offset from the placement (x at its epochs less their map places), epochs averaged per view and views
+    equally; the sigma from the placement's covariance of that contrast. The walk after the main map (open_spans) is
+    not used. -> predict(comp, origin, joins, a, b) -> (shift of b into a, sigma)"""
+    dt = rule.grid_s
+    n = len(grid)
+
+    def weights(comp, origin, c):
+        w = np.zeros(n)
+        const = 0.0
+        views = [k for k in range(len(groups)) if comp[k] == c]
+        for k in views:
+            g = groups[k]
+            for e, off in zip(g["epochs"], g["offsets"]):
+                u = np.clip((e["t"] - grid[0]) / dt, 0.0, n - 1.000001)
+                i = int(u)
+                share = 1.0 / len(g["epochs"]) / len(views)
+                w[i] += (1.0 - (u - i)) * share
+                w[i + 1] += (u - i) * share
+                const -= (origin[k] + off) * share
+        return w, const
+
+    def predict(comp, origin, joins, a, b):
+        A, w, rhs, _ = place_system(grid, kind, held_step, station_ties(groups, comp, origin, joins, rule), x0, rule)
+        Aw = A * w[:, None]
+        N = Aw.T @ Aw
+        x = np.linalg.solve(N, Aw.T @ (rhs * w))
+        wa, ca = weights(comp, origin, a)
+        wb, cb = weights(comp, origin, b)
+        wd = wb - wa
+        return float(wd @ x + cb - ca), float(np.sqrt(max(float(wd @ np.linalg.solve(N, wd)), 0.0)))
+
+    return predict
 
 
 # ---- the run ---------------------------------------------------------------------------------------------------------------
@@ -883,36 +997,55 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
     if leave_out:
         epochs = [e for e in epochs if not (leave_out[0] <= e["t"] <= leave_out[1])]
     groups = groups_of(epochs, section, rule)
-    report = {}
-    comp, origin, joins, refused, maps = build_map(groups, rule, report)
-    log(f"  passage section {section[0]:.2f} x {section[1]:.2f} m; {len(epochs)} epochs with faces in {len(groups)} views; "
-        f"{len(joins)} joins, {len(set(comp))} map(s), {len(refused)} pair(s) left ambiguous")
-    for k, g in enumerate(groups):
-        log(f"    view {k}: {g['t'][0]:6.2f}-{g['t'][1]:6.2f} s, map {comp[k]}, at {origin[k]:+8.2f} m; faces "
-            + " ".join(f"{f['p']:+.2f}{'B' if f['blocking'] else ''}{'C' if f.get('closes') else ''}"
-                       f"{'s' if stops(f, rule) else 't' if seen_through(f, rule) else ''}" for f in g["faces"]))
-    for j in joins:
-        r = j["runner"]
-        log(f"    join view {j['b']} to {j['a']}: shift {j['shift']:+.2f} m, {j['matches']} faces{' (one closing wall)' if j['single'] else ''}, rms {j['rms']:.3f} m; next best "
-            + ("none" if r is None else f"{r['shift']:+.2f} m ({r['matches']} faces, {r['bad']} hidden)"))
-    for (ga, gb), (best, r) in refused.items():
-        log(f"    ambiguous {ga}-{gb}: {best['shift']:+.2f} m ({best['matches']} faces, {best['bad']} hidden) against "
-            + ("none" if r is None else f"{r['shift']:+.2f} m ({r['matches']} faces, {r['bad']} hidden)"))
-    views_of = {c: [k for k in range(len(groups)) if comp[k] == c] for c in set(comp)}
-    for c in report["contradicted"]:
-        span = lambda m: f"{min(groups[k]['t'][0] for k in views_of[m]):.2f}-{max(groups[k]['t'][1] for k in views_of[m]):.2f} s"
-        reasons = "; ".join(
-            f"a face at {w['hider']:+.2f} m (map {c['a'] if w['hider_of'] == 'a' else c['b']}) {w['kind']} the face at "
-            f"{w['hidden']:+.2f} m seen from {w['sensor']:+.2f} m" if "hider" in w else f"{w['kind']} ({w['a']:+.2f} / {w['b']:+.2f} m)"
-            for w in c["why"])
-        log(f"    refused map {c['b']} ({span(c['b'])}) to map {c['a']} ({span(c['a'])}): shift {c['shift']:+.2f} m, "
-            f"{c['matches']} faces, rms {c['rms']:.3f} m; {reasons}")
     grid = np.arange(run.start[ws[0]], run.end[ws[-1]], rule.grid_s)
     kind, held_step, along = grid_kinds(run, s, grid, rd, standing_at, rule)
     mid = 0.5 * (grid[:-1] + grid[1:])
     for g in groups:
         if len(g["epochs"]) > 1:
             kind[(mid >= g["t"][0]) & (mid <= g["t"][1]) & (kind == "held")] = "walk"
+    predict = place_predictor(groups, grid, kind, held_step, along[0], rule)
+    report = {}
+    comp, origin, joins, refused, maps = build_map(groups, rule, report, predict)
+    candidates = candidate_report(groups, comp, origin, maps, joins, refused, report["vetoed"], rule, predict)
+    log(f"  passage section {section[0]:.2f} x {section[1]:.2f} m; {len(epochs)} epochs with faces in {len(groups)} views; "
+        f"{len(joins)} joins, {len(set(comp))} map(s), {len(refused)} pair(s) left ambiguous")
+    for k, g in enumerate(groups):
+        log(f"    view {k}: {g['t'][0]:6.2f}-{g['t'][1]:6.2f} s, map {comp[k]}, at {origin[k]:+8.2f} m; faces "
+            + " ".join(f"{f['p']:+.2f}{'B' if f['blocking'] else ''}{'C' if f.get('closes') else ''}"
+                       f"{'s' if stops(f, rule) else 't' if seen_through(f, rule) else ''}" for f in g["faces"]))
+    zt = lambda x, p, sg: f"{(x - p) / sg:+.2f}" if sg and sg > 0 else "-"
+    for j in joins:
+        r = j["runner"]
+        log(f"    join view {j['b']} to {j['a']}: shift {j['shift']:+.2f} m, {j['matches']} faces{' (one closing wall)' if j['single'] else ''}, rms {j['rms']:.3f} m; next best "
+            + ("none" if r is None else f"{r['shift']:+.2f} m ({r['matches']} faces, {r['bad']} hidden)")
+            + (f"; place {j['predicted']:+.2f} m, sigma {j['sigma']:.2f} m, z {zt(j['shift'], j['predicted'], j['sigma'])}" if "predicted" in j else ""))
+    for (ga, gb), (best, r) in refused.items():
+        log(f"    ambiguous {ga}-{gb}: {best['shift']:+.2f} m ({best['matches']} faces, {best['bad']} hidden) against "
+            + ("none" if r is None else f"{r['shift']:+.2f} m ({r['matches']} faces, {r['bad']} hidden)"))
+    for v in report["vetoed"]:
+        log(f"    vetoed by the place: view {v['b']} to {v['a']} at {v['shift']:+.2f} m ({v['matches']} faces"
+            f"{', one closing wall' if v['single'] else ''}); place {v['predicted']:+.2f} m, sigma {v['sigma']:.2f} m, "
+            f"z {zt(v['shift'], v['predicted'], v['sigma'])}")
+    span_of = lambda m: (f"{min(groups[k]['t'][0] for k in range(len(groups)) if comp[k] == m):.2f}-"
+                         f"{max(groups[k]['t'][1] for k in range(len(groups)) if comp[k] == m):.2f} s")
+    for c in candidates:
+        log(f"    candidate ({c['why']}): map {c['b']} ({span_of(c['b'])}) to map {c['a']} ({span_of(c['a'])})"
+            + (f"; place {c['predicted']:+.2f} m, sigma {c['sigma']:.2f} m" if c["predicted"] is not None else ""))
+        for q in c["shifts"]:
+            log(f"      {q['shift']:+.2f} m: {q['matches']} faces{' (one closing wall)' if q['single'] else ''}, rms {q['rms']:.3f} m, "
+                f"{q['bad']} contradictions" + (f", z {zt(q['shift'], c['predicted'], c['sigma'])}" if c["predicted"] is not None else "")
+                + "".join(f"; {reason_text(w)}" for w in (q["why"] or [])))
+    views_of = {c: [k for k in range(len(groups)) if comp[k] == c] for c in set(comp)}
+    for c in report["contradicted"]:
+        span = lambda m: f"{min(groups[k]['t'][0] for k in views_of[m]):.2f}-{max(groups[k]['t'][1] for k in views_of[m]):.2f} s"
+        reasons = "; ".join(
+            f"a face at {w['hider']:+.2f} m (map {c['a'] if w['hider_of'] == 'a' else c['b']}) {w['kind']} the face at "
+            f"{w['hidden']:+.2f} m seen from {w['sensor']:+.2f} m"
+            + ("" if w.get("share") is None else f" (share {w['share']:.2f} of {w['samples']} samples)")
+            if "hider" in w else f"{w['kind']} ({w['a']:+.2f} / {w['b']:+.2f} m)"
+            for w in c["why"])
+        log(f"    refused map {c['b']} ({span(c['b'])}) to map {c['a']} ({span(c['a'])}): shift {c['shift']:+.2f} m, "
+            f"{c['matches']} faces, rms {c['rms']:.3f} m; {reasons}")
     use = station_ties(groups, comp, origin, joins, rule)
     if speeds:
         # a near face in view for 0.2 s or more of an epoch: its approach speed is the sensor's speed along the direction
@@ -928,7 +1061,7 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
         log("  no stations: no two views of this stretch are tied; left as the odometry had it")
         return dict(bridged=[], s=s, faces=faces, epochs=epochs, ties=ties, used=[], grid=grid, kind=kind, x=along.copy(), sigma=np.full(len(grid), np.nan),
                     along=along, residuals=np.zeros(0), dropped=dropped, groups=groups, comp=comp, origin=origin, joins=joins, refused=refused,
-                    maps=maps)
+                    maps=maps, vetoed=report["vetoed"], candidates=candidates)
     # the pinned span, and walks after it
     open_spans = []
     if use:
@@ -953,7 +1086,7 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
         log(f"  bridged {b['t0']:.2f}-{b['t1']:.2f} s ({b['t1'] - b['t0']:.1f} s without a station): largest sigma {b['sigma']:.2f} m"
             + (f" at {b['t_sigma']:.2f} s; views not joined inside: {', '.join(b['unjoined'])}" if b["unjoined"] else f" at {b['t_sigma']:.2f} s"))
     return dict(bridged=bridged,s=s, faces=faces, epochs=epochs, ties=ties, used=use, grid=grid, kind=kind, x=x, sigma=sig, along=along, residuals=res,
-                dropped=dropped, groups=groups, comp=comp, origin=origin, joins=joins, refused=refused, maps=maps)
+                dropped=dropped, groups=groups, comp=comp, origin=origin, joins=joins, refused=refused, maps=maps, vetoed=report["vetoed"], candidates=candidates)
 
 
 def bridged_spans(groups, comp, grid, sigma, rule=Rule()):
