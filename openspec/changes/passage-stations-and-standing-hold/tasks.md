@@ -76,9 +76,14 @@ user judges the maps.
       |z| 4.02, the view of 115.25 s), the result the same bit for bit as without the veto; one candidate, the
       153.75/161.75 s map, 21 shifts reported (+26.62 m: no contradiction, z -0.17; +35.70, +37.08, +39.61 m: no
       contradiction, z +2.89, +3.36, +4.21).
-- [ ] 2.12 Recording 9, Livox 3 and Livox 4 again from their saved faces (Opus; about 30 min of machine time):
+- [x] 2.12 Recording 9, Livox 3 and Livox 4 again from their saved faces (Opus; about 30 min of machine time):
       S9, S10, S6; S4 on every constant of the join's rule, `place_veto_sigma` among them; S3 and the reversed
       order (`rec9\robust9.py`).
+      Done 2026-11-29 (`rec9\task212.py`, `rec9\robust212_rest.py`; tables in `rec9\results_stations.md`; runs and
+      clouds in `stations\rule212\`): recording 9 19 joins, none vetoed, one candidate (153.75/161.75 s); Livox 4
+      no join; **Livox 3 one join (+1.71 m, z +0.96, new with the complete search) and a move of 5.07 m through
+      the walk carried after a one-view main map: S6 fails**; S3 holds (largest 1.79); S4 as restated holds in 10
+      of 11 variants, exceeded at `place_veto_sigma` 3 (0.161 m against 0.15 m).
 - [ ] 2.7 The conclusion reviewer on the prototype's results (one agent, about 30 min, on the user's go). **Stop
       (Fable, high): on the user's go the rule is frozen in `stations\RULE.md`.**
       A first review, of task 2.9's numbers, was made on 2026-11-29 (its findings are in `rec9\results_stations.md`);
