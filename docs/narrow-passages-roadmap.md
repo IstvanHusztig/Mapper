@@ -20,7 +20,7 @@ reference recording came out of dMapper collapsed, its two passes apart, with st
 
 | Piece | What it does | State |
 |---|---|---|
-| Stations (`passage_stations.py`) | Faces across the passage, seen whenever the sensor looks along it, give the sensor's place along the passage; a blind stretch is placed through them. | Works on the reference recording (20 joins). A face now hides another only where it stands in the line of sight (a side opening's wall had refused a join and left a 3.4 m error). Not frozen. |
+| Stations (`passage_stations.py`) | Faces across the passage, seen whenever the sensor looks along it, give the sensor's place along the passage; a blind stretch is placed through them. | Works on the reference recording (20 joins). A face now hides another only where it stands in the line of sight (a side opening's wall had refused a join and left a 3.4 m error). The robustness check found two joins decided by single line-of-sight verdicts: a join is to be taken on a lead of evidence (steps 1.3 to 1.5). Not frozen. |
 | Joint fit (`revisit_fit.py`) | Every visit moves; surfaces seen on different visits, the gyro and the accelerometer pull the trajectory together. | Brings the passes together in height; the doubled stair and the ghost strips are gone. Not settled; a bend remains at the far end. |
 | Measure along (`along_check.py`) | Where each 2 s view lies along the weak direction against all other views, with an explicit status. | Built with 10 known-answer tests. Reads fitted trajectories only; a resolved shift away from zero needs a second witness. |
 
@@ -41,16 +41,18 @@ such a walk, with no prescribed route.
 ## Phase 1: the stations into dMapper
 
 Change `passage-stations-and-standing-hold`. It removes the largest error (a view placed metres off along the
-passage); it does not correct heights or the bend, which need the fit. About 3 to 4 working days with the runs.
+passage); it does not correct heights or the bend, which need the fit. About 4 to 5 working days with the runs.
 
 | Step | What | Model, effort | Cost | Ends with |
 |---|---|---|---|---|
 | 1.1 | The change's plan rewritten for recording 9 only (done 2026-11-28) | Fable, high | | |
-| 1.2 | Its task 2.9: robustness on recording 9 (the line-of-sight constants varied, the join order reversed, each station withheld) | Opus | about 15 minutes | the table |
-| 1.3 | Its task 2.7: an independent reviewer checks the stations' results | one agent | about 30 minutes | **stop**: the user decides whether the rule is frozen (`stations/RULE.md`) |
-| 1.4 | The stage in C++ (its group 3): faces, stations and placement in the domain and application layers, in `post_process` before the loop closure, off by default | Opus, high; a region agent in its worktree | about 2 to 3 days in steps | the step checks with the stage off: every guard identical |
-| 1.5 | Recording 9 through dMapper from its odometry snapshot with the stage on (its group 4); whether the loop closure then pulls the passes together in height; Livox 3 and 4 get no join | Opus, medium | about 1 hour | **stop**: the user's look at the cloud; the decisions on the settings file and the standing hold |
-| 1.6 | Merge to `master` on the user's decision; its docs (the new terms in the guide's Fundamentals); the end runs | Opus | about half a day | the stations in a dMapper build |
+| 1.2 | Its task 2.9: robustness on recording 9 (done 2026-11-29): every station withheld is predicted within 2.5 sigma, the reversed order keeps the 20 joins; two joins are lost when a line-of-sight constant moves | Opus | | |
+| 1.3 | Its task 2.10: what makes a join unique, measured on every join and its competing shifts (distinct faces, the line of sight as a share, the place without the join, the likeness of matched faces, the view's own returns) | Opus, high | about 3 hours | **stop** (Fable, high): the evidence that goes into the rule, and the margin |
+| 1.4 | Its task 2.11: the rule with a lead (a join below the margin is reported as a candidate and moves nothing), with tests | Opus, high | about half a day | the tests |
+| 1.5 | Its tasks 2.12 and 2.7: the recordings again, robustness on every constant of the rule; an independent reviewer | Opus; one agent | about 1 hour | **stop**: the user decides whether the rule is frozen (`stations/RULE.md`) |
+| 1.6 | The stage in C++ (its group 3): faces, stations and placement in the domain and application layers, in `post_process` before the loop closure, off by default | Opus, high; a region agent in its worktree | about 2 to 3 days in steps | the step checks with the stage off: every guard identical |
+| 1.7 | Recording 9 through dMapper from its odometry snapshot with the stage on (its group 4); whether the loop closure then pulls the passes together in height; Livox 3 and 4 get no join | Opus, medium | about 1 hour | **stop**: the user's look at the cloud; the decisions on the settings file and the standing hold |
+| 1.8 | Merge to `master` on the user's decision; its docs (the new terms in the guide's Fundamentals); the end runs | Opus | about half a day | the stations in a dMapper build |
 
 ## Phase 2: the fit prototype, continued
 
@@ -85,7 +87,7 @@ Hungarian pages follow at the end of the body of work; both changes are archived
   not yet run on real data); the error along at the raised part. The first fit after 2.20 shows whether reading the
   rests changes it.
 - **The standing hold** (the stations' change, design D6): built first with one pin per node; corrected, kept off or
-  removed at the user's look in step 1.5.
+  removed at the user's look in step 1.7.
 - **The production form of the fit**: phase 3.
 - **A cave recording.** Everything here is designed for caves (no rule names a floor, a wall or a passage
   direction) but measured on one corridor. A cave recording is the test that counts; it is organised separately.

@@ -32,7 +32,9 @@ What the prototype (`tools/passage_stations.py`) measured on recording 9 (files 
   the scans do not hold the travel (a weak run of the windows' readings, along that run's own weak direction), the
   faces across that direction are found in the stretch's points with the nodes' rotations (never their positions).
   Views are joined into a map of faces by the rule of design D4; a join that another shift explains as well, or that a
-  face in the line of sight contradicts, is refused and reported with its reason.
+  face in the line of sight contradicts, is refused and reported with its reason. A join is taken only on a lead
+  over the next shift (design D9, after the robustness check of 2026-11-29); below it the shift is reported as a
+  candidate.
 - **Placement of a blind stretch through its stations**: the nodes move along the stretch's weak direction (positions
   only), held at the stations, kept while at rest, carried at a constant speed between; a stretch without a station is
   reported with its sigma. The remaining uncertainty along the direction goes to the loop closure.

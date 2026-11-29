@@ -80,6 +80,8 @@ inside the view, floored at 0.05 m.
 - *Alternative: hiding by size alone* (the earlier rule). On recording 9 it refused the view at 154 s because of a
   side opening's wall and left a 3.49 m error along.
 
+The acceptance above is revised by D9 (task 2.9 found it decided by single verdicts).
+
 ### D5 Placement of the stretch
 
 The place along the direction at the nodes' times, solved per stretch: stations as measurements with their sigmas, a
@@ -98,20 +100,22 @@ decided at the user's look at recording 9 through dMapper (task 5.2). It does no
 
 `tools/passage_stations.py` on recording 9's saved faces and its run: rounds 1 to 3 and the line-of-sight rule (task
 2.8). Its numbers are in `experiments\passages\rec9\results_stations.md`. The rule is frozen in
-`experiments\passages\stations\RULE.md` on the user's go after the review (task 2.7).
+`experiments\passages\stations\RULE.md` on the user's go after the review (task 2.7), which follows D9's round
+(tasks 2.10 to 2.12).
 
 ### D8 Criteria (fixed here; on the prototype and again on the built stage)
 
 All on recording 9 unless named:
 
 - **S1 joins**: 20 joins; the view at 154 s joined, placed at 26.76 m with sigma 0.30 m; no join refused by a face
-  outside the line of sight.
+  outside the line of sight. After D9: S10 takes the place of the count and of the 154 s view's line.
 - **S2 reports**: every refused join with its reason; every stretch placed without a station with its sigma (the
   largest 1.99 m at 60 to 85 s, 1.55 m at 137.75 to 153.75 s on the prototype).
 - **S3 left out**: each station withheld in turn, its place predicted within its stated sigma times 2.5; reported as
   it comes out.
 - **S4 robustness**: `sight_share` and `sight_cell_m` varied one at a time, and the join order reversed: which joins
-  hold, which go, and none moves a view by more than its sigma.
+  hold, which go, and none moves a view by more than its sigma. Task 2.9: exceeded by 5 of 7 constant variants.
+  After D9: every constant of the join's rule, the margin among them.
 - **S5 made-up cases** (tests): a side opening's wall does not refuse a join; a wall with a doorway hides behind its
   solid part only; a passage without faces gives no station and no move; identical doors at even spacing give refused
   joins and no move; a bend gives two stretches.
@@ -120,11 +124,59 @@ All on recording 9 unless named:
   without a station; repeatable bit for bit; with the stage off every guard IDENTICAL.
 - **S8 the map**: the user's look at recording 9 through dMapper with the stage on. Heights and the bend are not
   judged here.
+- **S9 the lead** (D9): no join is taken below the margin; every join reports its lead; a shift below it is
+  reported as a candidate with its competing shifts and moves no node.
+- **S10 the two thin joins** (D9): the views of 153.75-155.25 s and 161.75-163.75 s are either joined at their
+  present places within 0.10 m (shifts +26.62 and +21.0 m against the first view) or reported as candidates;
+  never joined elsewhere. The other 18 joins: kept at their places within 0.10 m, or each change listed with its
+  lead.
+- **S11 made-up cases of D9** (tests): identical doors at even spacing are refused; the same doors with one
+  distinct wall closing the passage are joined on that wall; a shift with three chance faces does not win over
+  the true shift with two.
+- **S12 the existing tests**: a test of the prototype that has to change goes to the user first.
+
+### D9 A join is taken on a lead, not on single verdicts
+
+Task 2.9 on recording 9 (`rec9\results_stations.md`, `rec9\robust\candidates.txt`): the corridor repeats itself
+(faces at like spacings), so for the map of the 154 s view 18 shifts within reach bring two or more faces into
+agreement, four of them three faces against the taken shift's two. The taken shift (+26.62 m: a face at +1.83 m
+and the wall closing the start) is the only one without a contradiction at `sight_share` 0.5 because each of its
+five nearest competitors is refused by exactly one face found in a sightline; at 0.6 all six stand and at 0.4 the
+view of 161.75 s has five. That the place is right has a second witness: the measure along on the fit that did not
+hold this join read +3.42 m at 154 s (`rec9\results_fit.md`, task 2.32); the join gives +3.49 m.
+
+The decision: a join is taken only when its best shift leads the next by a margin of evidence; every join reports
+its lead; below the margin the shift is reported as a candidate with its competing shifts and moves no node. A
+false join is worse than none: it states a wrong place with a small sigma, where no join states a large sigma.
+
+What counts as evidence is measured before it is built (task 2.10): for every join of recording 9 at the moment
+before it is made, and every competing shift with two or more agreeing faces within reach, how far each of these
+separates the taken shift from the others:
+
+- **distinct faces**: a face that looks like several others in the map (what the rays down the middle say of it,
+  its size in the section, its side) counts by how many it could be; a wall closing the passage counts fully;
+- **the line of sight as a share**: how much of a seen face's sightlines a face of the other map fills, as a
+  number, in place of the verdict at `sight_share`;
+- **the place without the join**: the placement's own place and sigma at the view's time from everything else;
+- **the likeness of matched faces**: their outlines in their plane, not only their distance;
+- **the view's own returns at each candidate shift** against the returns of the views already joined, with the
+  height and the place across left free (the stations do not correct them): a witness that uses no face.
+
+Only evidence that separates goes into the rule (the stop after 2.10); the margin is set there from the table, and
+S4 is then run on every constant the rule has. Nothing names a floor, a wall, a level or a passage direction.
+
+- *Alternative: another value of `sight_share` or `sight_cell_m`.* Not a fix: 0.4 loses one of the two views, 0.6
+  the other; the verdict stays single.
+- *Alternative: freeze with the weakness stated and build the stage.* Defensible (the reviewer, 2026-11-29); not
+  taken, because the stage would be built on an acceptance that is expected to change, and the thin join is the
+  one that removed the 3.49 m error.
+- *Possible outcome*: the stations alone cannot decide the view at 154 s. Then it is a candidate, the stretch
+  keeps a stated sigma of about 3.4 m there, and the fit places it.
 
 ## Risks / Trade-offs
 
-- [A wrong join moves a stretch by metres] → two agreeing faces, competing shifts, the line-of-sight test; refused
-  means no move; every refusal logged.
+- [A wrong join moves a stretch by metres] → two agreeing faces, competing shifts, the line-of-sight test, and the
+  lead of D9; refused or candidate means no move; every one logged.
 - [The rule's constants rest on one recording of one corridor] → S4; said in the plan; a cave recording is the test
   that counts.
 - [Between stations a steady walk is assumed, so a stretch can stay about a metre off] → reported with its sigma
@@ -136,3 +188,5 @@ All on recording 9 unless named:
 - Whether dMapper's own loop closure pulls the passes together in height once they are placed right along (measured
   at task 5.1; it decides how much of the fit has to go into C++).
 - The standing hold (D6).
+- The spec asks for three agreeing faces (or two where one is seen from both sides); the prototype takes two
+  (`min_faces`). The requirement is rewritten with the rule at the stop after task 2.10.
