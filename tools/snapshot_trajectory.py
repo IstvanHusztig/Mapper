@@ -66,3 +66,51 @@ def load_snapshot(path, with_metadata=False, with_poses=False):
     if with_poses:  # the 16 numbers of each node's pose, column-major as stored (rotation: p[0:3], p[4:7], p[8:11] are its columns)
         return rows, poses_out
     return (rows, {"settings_hash": settings_hash, "windows": starts}) if with_metadata else rows
+
+
+def _translation_offsets(data):
+    """The byte offsets of every node's translation (p[12:15]) in the windows' poses and in their motion-model poses,
+    in node order (the layout load_snapshot reads). -> (pose offsets, motion-model offsets)"""
+    offset = 8 + 4 + 8
+    windows, = struct.unpack_from("<Q", data, offset)
+    offset += 8
+    poses, model = [], []
+    for _ in range(windows):
+        for width, out in ((16, poses), (16, model), (2, None), (3, None), (3, None)):
+            count, = struct.unpack_from("<Q", data, offset)
+            offset += 8
+            if out is not None:
+                out.extend(offset + 8 * (16 * i + 12) for i in range(count))
+            offset += 8 * width * count
+        offset += 8 * 27
+    return poses, model
+
+
+def write_positions(path, out, positions):
+    """A copy of the odometry snapshot `path` at `out` with every node's position replaced by `positions` ((n, 3), node
+    order as load_snapshot gives it), in the windows' poses and in their motion-model poses (after the odometry both
+    are the same poses). Rotations, times, the settings hash and everything else stay byte for byte. The copy is read
+    back with load_snapshot and checked. -> the largest position change [m]"""
+    data = bytearray(Path(path).read_bytes())
+    rows, before = load_snapshot(path, with_poses=True)
+    poses, model = _translation_offsets(data)
+    if not (len(poses) == len(model) == len(rows) == len(positions)):
+        raise ValueError(f"{len(positions)} positions for a snapshot of {len(rows)} nodes")
+    for i, xyz in enumerate(positions):
+        xyz = [float(v) for v in xyz]
+        if not all(math.isfinite(v) for v in xyz):
+            raise ValueError("non-finite position")
+        old_model = struct.unpack_from("<3d", data, model[i])
+        old_pose = struct.unpack_from("<3d", data, poses[i])
+        if old_model != old_pose:
+            raise ValueError(f"node {i}: the motion-model pose is not the pose (not an odometry snapshot as written)")
+        struct.pack_into("<3d", data, poses[i], *xyz)
+        struct.pack_into("<3d", data, model[i], *xyz)
+    Path(out).write_bytes(bytes(data))
+    rows2, after = load_snapshot(out, with_poses=True)
+    for p, q, xyz in zip(before, after, positions):
+        if p[:12] != q[:12] or p[15] != q[15] or tuple(q[12:15]) != tuple(float(v) for v in xyz):
+            raise ValueError("the written snapshot does not read back as written")
+    if [r[0] for r in rows2] != [r[0] for r in rows]:
+        raise ValueError("node times changed")
+    return max(math.dist(p[12:15], q[12:15]) for p, q in zip(before, after))

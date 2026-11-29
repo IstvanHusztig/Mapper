@@ -93,13 +93,18 @@ user judges the maps.
       unchanged; `rec9\task214.py`, `stations\rule214\`): Livox 3 one join, the largest move 0.08 m, inside
       the join's own span (219-222 s; task 2.12: 5.07 m), 10.7 s of walking not moved; Livox 4 unchanged (no
       join, no move); recording 9 within 0.002 m of task 2.12. S6 as restated holds.
-- [ ] 2.15 The heading, measured before the stage is built (design D5; Opus high; about 2 to 3 hours, dMapper
+- [x] 2.15 The heading, measured before the stage is built (design D5; Opus high; about 2 to 3 hours, dMapper
       runs of minutes each, on the user's go): the stations' trajectory of recording 9 written into its odometry
       snapshot (`fine_time\livox9_r100`; a writer beside `tools/snapshot_trajectory.py`, positions only, checked
       by reading it back), dMapper from that snapshot with the settings of the snapshot's run; the wall angle per
       10 s slice (`rec9\pass_yaw_slices.py`) and the floor per pass (`rec9\measure9.py`) against the odometry's
       and the stations' own; the cloud for the user's look. Numbers, then **Stop (Fable high): the stage as
       planned, or the fit before it.**
+      Done 2026-11-29 (`write_positions` in `tools/snapshot_trajectory.py` with a test; `rec9\task215_*`; table in
+      `rec9\results_stations.md`): from the odometry's snapshot and from the stations' the loop closure's pose graph
+      result is discarded as implausible (largest segment correction 20.87 m and 29.84 m, limit 6 m; the original
+      run of recording 9 the same, 20.87 m); both trajectories come out unchanged, so the V stays and dMapper's
+      loop closure as it stands does not correct the heading here.
 - [ ] 2.7 The conclusion reviewer on the prototype's results (one agent, about 30 min, on the user's go). **Stop
       (Fable, high): on the user's go the rule is frozen in `stations\RULE.md`.**
       A first review, of task 2.9's numbers, was made on 2026-11-29 (its findings are in `rec9\results_stations.md`);

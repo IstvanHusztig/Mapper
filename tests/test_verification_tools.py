@@ -445,6 +445,23 @@ class WallPairsTests(unittest.TestCase):
         self.assertEqual(self.np.round(tr.rot[0]).tolist(), [[0., -1., 0.], [1., 0., 0.], [0., 0., 1.]])
         self.assertEqual(tr.pos[1].tolist(), [4., 5., 6.])
 
+    def test_snapshot_positions_written_and_read_back(self):
+        # passage-stations task 2.15: positions replaced in the poses and the motion-model poses, the rest kept
+        p, q = self.root / "odometry_snapshot.bin", self.root / "placed.bin"
+        good = snapshot_bytes()
+        p.write_bytes(good)
+        moved = snapshot.write_positions(p, q, [(4., 5., 6.), (7., 9., 6.)])
+        self.assertAlmostEqual(moved, 5.0)
+        rows, poses = snapshot.load_snapshot(q, with_poses=True)
+        self.assertEqual([r[1:] for r in rows], [(4., 5., 6.), (7., 9., 6.)])
+        self.assertEqual(poses[1][:12], poses[0][:12])
+        data = q.read_bytes()
+        self.assertEqual(len(data), len(good))
+        self.assertEqual(data[:36], good[:36])
+        self.assertEqual(data.count(struct.pack('<3d', 7., 9., 6.)), 2)  # pose and motion-model pose
+        with self.assertRaises(ValueError):
+            snapshot.write_positions(p, q, [(1., 2., 3.)])
+
 
 class RunHealthTimingTests(unittest.TestCase):
     STAGES = "stage durations: loading 12.5 s, odometry 400 s, loop closure 20.25 s, consistency n/a s, saving 3 s\n"
