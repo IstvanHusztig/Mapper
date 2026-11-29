@@ -230,6 +230,24 @@ class Joins(unittest.TestCase):
         n, bad, _, _ = ps.score_shift(a["faces"], b["faces"], 15.0, RULE)
         self.assertGreater(bad, 0)
 
+    def test_a_shift_where_two_faces_agree_only_between_pair_distances_is_found(self):
+        # task 2.13 (Codex's case): A at 0, 2.18, 10, 12; B at 0, 2. +10 fits two faces; near +0.09 two faces agree
+        # too (residuals -0.09 and +0.09), though neither pair's own distance (0.00, 0.18) brings two in: a competitor
+        a = view([0.0, 2.18, 10.0, 12.0])
+        b = view([0.0, 2.0])
+        self.assertTrue(any(abs(s - 0.09) < 0.011 for s in ps.agreeing_spans([0.0, 2.18, 10.0, 12.0], [0.0, 2.0], 0.10, 2)))
+        best, runner = ps.best_shift(a, b, RULE)
+        self.assertAlmostEqual(best["shift"], 10.0, places=6)
+        self.assertEqual(runner["matches"], 2)
+        self.assertAlmostEqual(runner["shift"], 0.09, delta=0.011)
+        self.assertEqual(ps.build_map([group(0.0, [0.0, 2.18, 10.0, 12.0]), group(40.0, [0.0, 2.0])], RULE)[2], [])
+
+    def test_a_stretch_found_between_pairs_is_scored_where_its_faces_agree(self):
+        # three faces each 0.06 m off in turn: no pair's distance brings all three within 0.10 m, the stretch does
+        pa, pb = [0.0, 3.0, 7.12], [0.0, 3.06, 7.0]
+        spans = ps.agreeing_spans(pa, pb, 0.10, 2)
+        self.assertTrue(any(len(ps.match(np.array(pa), np.array(pb), s, 0.10)) == 3 for s in spans))
+
     def test_a_join_beyond_a_walkers_reach_is_refused(self):
         a = group(0.0, [10.0, 13.0, 17.5, 30.0])
         b = group(2.0, [4.0 - 34.0, 7.0 - 34.0, 11.5 - 34.0, 24.0 - 34.0])  # 40 m in 2 s

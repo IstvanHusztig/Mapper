@@ -530,18 +530,76 @@ def score_shift(A, B, shift, rule=Rule(), why=None):
     return len(m), bad, rms, m
 
 
+def agreeing_spans(pa, pb, tol, min_faces):
+    """Task 2.13: the shifts of B into A on which min_faces or more faces agree, also where they agree only between the
+    distances of single pairs (two faces 0.18 m apart against two 0.00 m apart agree near +0.09 m, and at neither
+    pair's own distance). The shifts are cut where a pair comes within tol or leaves it, and where two pairs' order
+    changes (the one-to-one matching nearest first can change there); consecutive pieces with the same matched pairs
+    are one stretch. -> [the middle of each stretch]"""
+    pa, pb = np.asarray(pa, float), np.asarray(pb, float)
+    if len(pa) < min_faces or len(pb) < min_faces:
+        return []
+    c = np.sort((pa[:, None] - pb[None, :]).ravel())
+    cuts = [c - tol, c + tol]
+    k = np.searchsorted(c, c + 2 * tol, side="left")  # the pairs whose order can change with c[i]'s: c[i+1 .. k-1]
+    for i in np.nonzero(k > np.arange(len(c)) + 1)[0]:
+        cuts.append((c[i] + c[i + 1:k[i]]) / 2)
+    cuts = np.unique(np.concatenate(cuts))
+    mids = (cuts[:-1] + cuts[1:]) / 2
+    active = np.searchsorted(c, mids + tol, side="right") - np.searchsorted(c, mids - tol, side="left")
+    out, run = [], None  # run: (pairs, first shift, last shift)
+    for x in mids[active >= min_faces]:
+        m = match(pa, pb, x, tol)
+        pairs = frozenset((i, j) for i, j, _ in m) if len(m) >= min_faces else None
+        if run is not None and (pairs != run[0] or not _consecutive(cuts, run[2], x)):
+            out.append((run[1] + run[2]) / 2)
+            run = None
+        if pairs is not None:
+            run = (pairs, x if run is None else run[1], x)
+    if run is not None:
+        out.append((run[1] + run[2]) / 2)
+    return out
+
+
+def _consecutive(cuts, x0, x1):
+    """Two middles of pieces next to one another: no piece between them."""
+    return np.searchsorted(cuts, x1) - np.searchsorted(cuts, x0) <= 1
+
+
+def shift_tries(A, B, rule=Rule()):
+    """The shifts of B into A that are scored: every pair's distance (the matches then centred) and the middle of
+    every stretch on which min_faces faces agree (task 2.13; kept as it is when centring would lose a match).
+    -> [(shift, centre)]: centre True when the shift is to be centred on its matches"""
+    pa = [f["p"] for f in A]
+    pb = [f["p"] for f in B]
+    tries = [(s0, True) for s0 in sorted({round(x - y, 2) for x in pa for y in pb})]
+    return tries + [(s, None) for s in agreeing_spans(pa, pb, rule.match_m, rule.min_faces)]
+
+
+def scored_shifts(A, B, rule=Rule(), why=False):
+    """Every tried shift with its matches, contradictions and rms. -> [dict(shift, matches, bad, rms, m, why)]"""
+    out = []
+    for s0, centre in shift_tries(A, B, rule):
+        n0, bad0, rms0, m0 = score_shift(A, B, s0, rule)
+        if n0 == 0:
+            continue
+        s2 = s0 + float(np.mean([r for _, _, r in m0]))
+        w = [] if why else None
+        n, bad, rms, m = score_shift(A, B, s2, rule, w)
+        if centre is None and n < n0:  # a stretch's middle that centring moves off it
+            w = [] if why else None
+            s2, (n, bad, rms, m) = s0, score_shift(A, B, s0, rule, w)
+        if n:
+            out.append(dict(shift=s2, matches=n, bad=bad, rms=rms, m=m, why=w))
+    return out
+
+
 def best_shift(A, B, rule=Rule(), possible=None):
     """-> (best, runner): dict(shift, matches, bad, score, rms) of the best shift of B into A and of the best that
     differs from it by more than apart_m (None if there is none)."""
-    pa = [f["p"] for f in A]
-    pb = [f["p"] for f in B]
     scored = []
-    for s0 in sorted({round(x - y, 2) for x in pa for y in pb}):
-        n, bad, rms, m = score_shift(A, B, s0, rule)
-        if n == 0:
-            continue
-        s2 = s0 + float(np.mean([r for _, _, r in m]))
-        n, bad, rms, m = score_shift(A, B, s2, rule)
+    for x in scored_shifts(A, B, rule):
+        n, bad, rms, m, s2 = x["matches"], x["bad"], x["rms"], x["m"], x["shift"]
         if n:
             ends = [(i, j) for i, j, _ in m if A[i].get("closes") and B[j].get("closes")]
             scored.append(dict(shift=s2, matches=n, bad=bad, score=n - bad, rms=rms, ends=len(ends)))
@@ -649,15 +707,8 @@ def contradicted_joins(groups, comp, origin, faces, rule=Rule()):
             a, b = ids[x], ids[y]
             possible = reach_test(groups, comp, origin, a, b, rule)
             best = None
-            pa = [f["p"] for f in faces[a]]
-            pb = [f["p"] for f in faces[b]]
-            for s0 in sorted({round(u - v, 2) for u in pa for v in pb}):
-                n, bad, rms, m = score_shift(faces[a], faces[b], s0, rule)
-                if n == 0:
-                    continue
-                s2 = s0 + float(np.mean([r for _, _, r in m]))
-                why = []
-                n, bad, rms, m = score_shift(faces[a], faces[b], s2, rule, why)
+            for q in scored_shifts(faces[a], faces[b], rule, why=True):
+                n, bad, rms, s2, why = q["matches"], q["bad"], q["rms"], q["shift"], q["why"]
                 if n >= rule.min_faces and bad > 0 and possible(s2) and (best is None or (n, -rms) > (best["matches"], -best["rms"])):
                     best = dict(a=a, b=b, shift=s2, matches=n, rms=rms, bad=bad, why=why)
             if best is not None:

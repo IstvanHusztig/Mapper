@@ -43,7 +43,7 @@ user judges the maps.
       shifts is not complete (21 stretches missed at 6 joins; at 193.25 s one with two faces and no contradiction),
       so E2 separates at most 7 of the 8. The rule first proposed at the stop (E2 and E3 summed, margin 2) was
       withdrawn.
-- [ ] 2.13 The evidence as it stood at each decision (Opus high; about half a day, machine time under 15 min).
+- [x] 2.13 The evidence as it stood at each decision (Opus high; about half a day, machine time under 15 min).
       (a) The search for shifts made complete in `tools/passage_stations.py`: every reachable stretch of shifts on
       which `min_faces` faces agree, not only the starts at single face distances; a test on faces at 0, 2.18, 10
       and 12 m against 0 and 2 m (the shift near +0.09 m is found); D4 otherwise unchanged; which of the 20 joins
@@ -53,6 +53,14 @@ user judges the maps.
       joins kept, nothing made later used) and each line-of-sight conflict with its ray count and the views it
       rests on. The tables in `rec9\results_stations.md`. **Stop (Fable high): the rule; whether Codex's further
       steps (frozen labels, planted cases, a comparison of policies) are needed.**
+      Done 2026-11-29 (`rec9\search13.py`, `rec9\rounds13.py`; tables in `rec9\results_stations.md`): (a) 35 tests
+      (33 unchanged, 2 added); recording 9 with D4: 19 joins, the 153.75/161.75 s map left ambiguous (+39.61 m, 3
+      faces, against +35.70 m), 193.25 s 0.16 m from its place before. (b) Round 1: 15 joins, 14 at D4's relative
+      places within 0.16 m, one false (100.75 to 43.75 s, +0.64 m against D4's +18.13 m; z -7.03 against the
+      placement at the moment; the largest |z| of the other 14 is 4.38). With that join refused (a diagnostic
+      variant, |z| > 5): the 154 s view is tied to 115.25 s at D4's relative place, and that map has one shift
+      without a contradiction into the main map, D4's (z +1.44); two pairs keep a second clean shift within
+      reach of the place (161.75/179.25 s into 85-106 s: +4.27 against +1.69 m; 193.25/196.25 s into 85-106 s).
 - [ ] 2.11 The rule with the lead in `tools/passage_stations.py` (Opus high; about half a day): each join's lead
       reported; below the margin a candidate with its competing shifts, no node moved; the tests of S11; S12.
 - [ ] 2.12 Recording 9, Livox 3 and Livox 4 again from their saved faces (Opus; about 30 min of machine time):
