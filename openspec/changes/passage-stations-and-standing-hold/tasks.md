@@ -105,6 +105,16 @@ user judges the maps.
       result is discarded as implausible (largest segment correction 20.87 m and 29.84 m, limit 6 m; the original
       run of recording 9 the same, 20.87 m); both trajectories come out unchanged, so the V stays and dMapper's
       loop closure as it stands does not correct the heading here.
+- [ ] 2.16 What the loop closure would do, from the two captures of task 2.15 (Opus high; about 1 to 2 hours,
+      machine time in seconds with `tools/loop_graph.py`, at most one dMapper run of about 4 minutes on the
+      user's go). (a) The odometry's capture (`task215\A_odometry`): the pose graph's own solution, the one
+      discarded at 20.87 m: its places along the corridor against the stations' (the stations moved nodes by up
+      to 19.47 m), the wall angle per 10 s slice and the floor per pass. (b) The stations' capture
+      (`task215\B_stations`): which segment gets the 29.84 m and from which edges; the graph solved again with
+      the blind stretches held as the stations place them (their sigma along the direction in place of the
+      readings rule's loosening, what the built stage hands on). Numbers, then **Stop (Fable high): the loop
+      closure's solution is right (the stage as planned, and the stations licence a large correction); right only
+      with the stretches held (the stage as planned); or wrong either way (the fit before the stage).**
 - [ ] 2.7 The conclusion reviewer on the prototype's results (one agent, about 30 min, on the user's go). **Stop
       (Fable, high): on the user's go the rule is frozen in `stations\RULE.md`.**
       A first review, of task 2.9's numbers, was made on 2026-11-29 (its findings are in `rec9\results_stations.md`);
