@@ -25,8 +25,9 @@ user judges the maps.
       `sight_cell_m` varied one at a time, the join order reversed, each station withheld in turn. Done when the table
       is in `rec9\results_stations.md`. Done 2026-11-29 (`rec9\robust9.py`, 11 min): S3 all 21 views within 2.5
       sigma (largest 1.87); the reversed order keeps all 20 joins; S4's limit exceeded by 5 of the 7 constant
-      variants: the views of 153.75-155.25 s and 161.75-163.75 s join at 0.5 / 0.15 only (largest move 3.14 m at
-      161.75 s, 10 sigma).
+      variants: the view of 161.75-163.75 s is lost at share 0.4, that of 153.75-155.25 s at 0.6 and 0.7; both hold
+      at 0.3 and 0.5 (largest move 3.14 m at 161.75 s, 10 sigma). Cause (`rec9\candidates9.py`): 18 shifts with 2 or
+      more agreeing faces, the taken one unique only through single line-of-sight verdicts.
 - [ ] 2.7 The conclusion reviewer on the prototype's results (one agent, about 30 min, on the user's go). **Stop
       (Fable, high): on the user's go the rule is frozen in `stations\RULE.md`.**
 
