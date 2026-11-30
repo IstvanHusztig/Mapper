@@ -215,9 +215,15 @@ several recesses on the right side (seen from the start towards the far end).
             user's confirmation: one pair of light switches about 15 m from the start (the user looked at the real wall) is drawn twice, its copies 60-88 cm
             apart along in every result (the long schedule the farthest), hidden by walls and floor that agree
             within millimetres across. Decided: a yardstick along before any further fit.
-        15. The yardstick along (no fit): small fixed features spread along the walk (the light switches, the recess,
-            the end walls, others found the same way), their returns frozen once; per feature and pass where it
-            lies along, on every saved result; the features and their support listed before the scores are read.
+        15. DONE (2026-11-30, `rec9long_witness.py`, runner `rec9long_witness_runs.sh`, `biaslong_witness.out`,
+            `.csv`, `.png`; no fit, about 4 min for six clouds): the yardstick along from the small relief of the walls,
+            ceiling and floor (per pass, per 2 m window: the one shift at which the return's relief matches the walk's).
+            Known answer: the switches' window reads -66 cm on `fit_d29` (the user's real wall: one pair). Planted
+            fault: the return moved +30 cm comes back as +22 to +32 cm in all 141 windows judged both times. Result:
+            in every fit the passes agree along within about 2 cm wherever the passage has relief (88-96 % of the
+            metres judged), except one stretch at about 12-16 m, smooth but for the switches, where they disagree by
+            44-102 cm (`fit_best` +96, `fit_overlap` -102, `fit_d29` -66, point 9 -44, point 10 -90); the stations
+            alone are also 30-96 cm off at 30-39 m. Agreement between the passes, not the length of the passage.
         16. **Stop: the user decides the next fit by 15** (one feature withheld, or the voxel grid shifted by half a
             cell; each up to 3 h).
         7. (After 16.) When the settling fix is finished, the documentation gets it too (the user, 2026-11-30): what settling
