@@ -423,6 +423,38 @@ corrected: marked below).
   travel reference) is tried before any fit: it can say which result is right at 12-15 m.
 - Unchanged: nothing may rest on a passage axis or a steady pace (D30); one recording of one corridor.
 
+### D32 A light switch drawn twice: the passes disagree along where the walls are smooth (2026-11-30, task 2.34c point 14)
+
+Codex's review of D31 (`experiments\passages\codex_settling_result_answer.md`, scripts and figures in
+`codex_review\settling_result\`), and the user's confirmation.
+
+- **The witness.** A small object on a side wall about 15 m from the start, about 1.5 m above the floor, 4-6 cm proud
+  of the wall (the left wall going from the start to the far end; Codex's frame calls it the right wall): the user
+  confirms it is one light switch, and that it is drawn twice. On the same returns its two copies (the way out seen at
+  68-76 s, the way back at 165-175 s) lie 65.6 cm apart along in `fit_d29`, 59.8 cm in point 9 and 88.1 cm in point 10;
+  in point 10 each pass's rays go through the place of the other pass's copy.
+- **What hid it.** At 12.5-14.5 m the walls and the floor of the two passes agree within 1-5 mm across (median; the
+  ceiling about 8 cm at the 90th percentile) in both long results, while both passes' returns shift together by 27-36
+  cm along between the results. Broad surfaces say nothing along; the fit's pairs are satisfied by them. So "the two
+  results agree within about 10 cm along in most places" (D31) is the agreement of two runs, not the map's error.
+- **The whole length** is 37.44-37.54 m against 37.72-37.77 m by the ranges to both end walls; the far wall seen from
+  the start and seen from the turn lies 25-27 cm apart in the fits (40 cm at the stations' start).
+- **The long schedule is not better along:** the switch is farther apart (88 against 60-66 cm), and over 57-70 s its
+  motion fits the accelerometer worse (0.84 against 0.65 m/s2 on half-second windows).
+- **The recess** came together at level 3 (+3.8 cm by update 15) while another place still had 81 cm to move: one
+  witness is not a yardstick; witnesses have to be spread along the walk.
+- **Corrections to D31:** at the knot at 60.8 s the two results are 11 cm apart (69.8 cm at 63.8 s); only one of its
+  moves is exactly the 5 cm cap; point 9's sigma is recomputed (646 of 1041 values differ from `fit_d29`'s), and its
+  "along" at that knot is the local travel direction, which there nearly crosses the corridor; the 23 -> 9 cm between
+  100 and 160 s is the 3-D rms (along about 5.0 -> 3.2 cm).
+
+**Decided:** a yardstick along comes before any further fit: a handful of small fixed features spread along the walk
+(the light switch, the recess, the end walls, others found the same way), their returns frozen once, each scored per
+pass on every saved result (no fit). The next fit is chosen by it (Codex prefers a fit with one feature withheld over
+a repeat with the voxel grid shifted). The step rule, the 30 updates per level and the stations stay as they are
+until then. A small feature is what a cave offers too (no wall, floor or axis is named); a smooth stretch without any
+stays unjudged and is reported so.
+
 ## Risks / Trade-offs
 
 - [One recording of one corridor] -> the constants are named in one `Rule`; the tests fix behaviour on made-up scenes;

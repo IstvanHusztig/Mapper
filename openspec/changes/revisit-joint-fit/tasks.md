@@ -211,10 +211,16 @@ several recesses on the right side (seen from the start towards the far end).
             first 48 s and from 195 s (35-41 m away) than seen from 85-131 s, and the start-end wall shows the same
             from the other side, but the face at 21 m does not: the faces disagree among themselves by 20-40 cm, so
             they cannot arbitrate. No far face is sighted in 48-60 s, 60-85 s or 164-179 s.
-        14. **Stop: the user decides on 12 and 13.** Then (Opus) the rule and the option to withhold returns built
-            and tested; one fit with the rule against point 10; one fit with the recess's returns withheld (each up
-            to 3 h, on the go).
-        7. (After 14.) When the settling fix is finished, the documentation gets it too (the user, 2026-11-30): what settling
+        14. DONE (2026-11-30, design D32): Codex's deep review of D31 (`codex_settling_result_answer.md`) and the
+            user's confirmation: one light switch about 15 m from the start is drawn twice, its copies 60-88 cm
+            apart along in every result (the long schedule the farthest), hidden by walls and floor that agree
+            within millimetres across. Decided: a yardstick along before any further fit.
+        15. The yardstick along (no fit): small fixed features spread along the walk (the light switch, the recess,
+            the end walls, others found the same way), their returns frozen once; per feature and pass where it
+            lies along, on every saved result; the features and their support listed before the scores are read.
+        16. **Stop: the user decides the next fit by 15** (one feature withheld, or the voxel grid shifted by half a
+            cell; each up to 3 h).
+        7. (After 16.) When the settling fix is finished, the documentation gets it too (the user, 2026-11-30): what settling
            is and why a fit that has not settled gives a map that depends on where it stopped; the rule under its
            name, **reversal damping** (the user, 2026-11-30; "settling" and "reversal damping" go into the guide's
            Fundamentals first, `#t-settling`, `#t-reversal-damping`); and what
