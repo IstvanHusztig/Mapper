@@ -485,6 +485,28 @@ stays unjudged and is reported so.
   37.72-37.77 m by the ranges to both end walls (about 0.6 % short), not explained; across and in height the passes
   agree within about 1 cm.
 
+### D34 Known weaknesses on recording 9: recorded, not fixed (2026-11-30)
+
+The user: "we don't need to fix everything now, just record weaknesses where it's hard to find a solution; next will
+come real cave scans also." What the map is for (the user): a contour drawn from the 3D map is the cave's 2D map;
+the walls' precision and the objects people orient by come first, other features count second. Each weakness below is
+measured on one corridor; whether it matters is read again on a cave recording.
+
+| Weakness | Measured (recording 9, `fit_d29` unless said) | What it does to the 2D map | Why it is hard |
+|---|---|---|---|
+| A stretch without relief is not held along | at 12-16 m the passes lie 44-102 cm apart along in every fit, at a different place in each; one pair of light switches drawn twice (D32, D33) | an object for orienting in such a stretch may be up to about 1 m off along, or drawn twice; the walls are not affected, the ends of the stretch agree | the fit's patches are flat pieces of 15 cm; small relief as measurements risks false matches (the coarse tie moved the map by 4.5 m) |
+| The outline is slightly bowed | the centre line of the straight corridor leaves a straight line by 3.5-3.7 cm rms, from +6 cm at the start through -4 cm at 13-17 m to +4 cm at the far end; the walls' direction is about 0.8 deg off over the first 10 m and within 0.5 deg after (`rec9/wall_shape.py`, `bias/wall_shape.png`); both passes alike within 0.3 cm (median), so the two walks bend together; the same in the 3 h result | about 10 cm of bow over 40 m (0.25 %) | both passes agree, so no measurement between visits sees it; only the gyro and the start hold a common bend |
+| The length is short | 37.44-37.54 m against 37.72-37.77 m by the ranges to both end walls: about 0.6 % (D32) | the scale along | not explained; the ranges to far faces disagree among themselves by 20-40 cm (task 2.34c point 13) |
+| The fit does not come to rest | no level reaches the 2 mm rule; two schedules differ by up to 0.7 m along in the stretch without relief (D31) | none beyond the first row | pairs are matched again at every update; the result is judged by the yardstick, with a fixed number of updates |
+| The fit's own sigma is too small along | at most 10 cm where two of its own results differ by 0.7 m (D31, D32) | a stated uncertainty along cannot be trusted | it is conditional on one matching and one linearisation |
+| The yardstick along misses a short slide | the recess doubled by 1.1 m in `fit_overlap` came out "unjudged"; stray readings on the floor, the stairs and the far room (D33) | a slide of a few seconds can pass unreported | one window holds returns of many moments; to be read per moment (task 2.34c point 17) |
+| The ceiling agrees less than the walls | about 8 cm at the 90th percentile between the passes at 12.5-14.5 m (Codex, D32) | none in plan | not examined |
+| The cost | about 1.5 h and 18 GB of memory for 3.5 minutes of recording | a cave of hundreds of metres needs portions (D23) | not built |
+
+Not weaknesses, as far as measured: across the passage and in height the two passes agree within about 1 cm (walls
+0.3 cm median, 0.8 cm at the 90th percentile over the whole corridor; floor 2-5 mm); wherever the passage has relief
+the passes agree along within about 2 cm; the corridor's width comes out 117-121 cm in every result.
+
 ## Risks / Trade-offs
 
 - [One recording of one corridor] -> the constants are named in one `Rule`; the tests fix behaviour on made-up scenes;
