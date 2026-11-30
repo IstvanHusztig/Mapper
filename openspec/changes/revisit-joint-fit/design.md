@@ -457,6 +457,34 @@ a repeat with the voxel grid shifted). The step rule, the 30 updates per level a
 until then. A small feature is what a cave offers too (no wall, floor or axis is named); a smooth stretch without any
 stays unjudged and is reported so.
 
+### D33 The settling work is closed: a fixed budget, a yardstick along, a stretch without relief reported (2026-11-30, task 2.34c points 15-16)
+
+- **The yardstick along** (`rec9/along_witness.py`, point 15): per 2 m of the passage and surface, the one shift at
+  which the return's small relief matches the walk's. Known answer: the switches read -66 cm on `fit_d29`; planted
+  fault: the return moved 30 cm reads 22-32 cm in all 141 windows judged both times. On six saved results: the bulk of
+  every fitted map agrees along within about 2 cm; one stretch at about 12-16 m, smooth but for the switches, lies
+  44-102 cm apart in every fit and at a different place in each (-102 to +96 cm): nothing in the fit holds it (its
+  patches are flat pieces of 15 cm; a switch 5 cm proud does not exist for it).
+- **Its two weaknesses** (found against a known case): it reads what most of a window says, so a slide of a few
+  seconds is outvoted (the recess doubled by 1.1 m in `fit_overlap` came out "unjudged" on its wall and 0 on the other
+  surfaces); weak matches give stray readings on the floor, the stairs (repeating steps) and the room at the far end.
+- **The user's decision (option A):** the fit is not changed for such a stretch; it is reported as not held along.
+  "It's a cave: important is the size, not necessarily counting formations." The error is local (both ends of the
+  stretch agree, so the rest of the map and its length are not touched) and sits where there is almost nothing to
+  draw. Small relief as measurements in the fit (option B: 1-2 days, two fits, the risk of a false match as with the
+  coarse tie) is not built.
+- **Closed with it:** the schedule is `fit_d29`'s (4 updates at levels 1-4, 30 at level 5, about 1.5 h; the 3 h
+  schedule bought nothing, the 30 at the finest level brought the recess together); no settling rule (a fixed number
+  of updates, the result judged by the yardstick; "settled" stays a reading in the log); the reversal damping (D29)
+  stays; no local damping; the fit with the recess's returns withheld is dropped (the switches answered its question:
+  agreement between the passes is not placement where the surfaces are smooth).
+- **Next:** the yardstick read per moment of the walk (so that a short slide is caught: the known case is
+  `fit_overlap`'s recess), with tests on made-up scenes, as part of the report card; then the user's look and the
+  acceptance of the prototype.
+- **What counts for a cave (the user):** the size. Open on that side: the whole travel is 37.44-37.54 m against
+  37.72-37.77 m by the ranges to both end walls (about 0.6 % short), not explained; across and in height the passes
+  agree within about 1 cm.
+
 ## Risks / Trade-offs
 
 - [One recording of one corridor] -> the constants are named in one `Rule`; the tests fix behaviour on made-up scenes;

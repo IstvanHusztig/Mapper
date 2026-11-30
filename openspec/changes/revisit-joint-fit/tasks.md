@@ -224,9 +224,17 @@ several recesses on the right side (seen from the start towards the far end).
             metres judged), except one stretch at about 12-16 m, smooth but for the switches, where they disagree by
             44-102 cm (`fit_best` +96, `fit_overlap` -102, `fit_d29` -66, point 9 -44, point 10 -90); the stations
             alone are also 30-96 cm off at 30-39 m. Agreement between the passes, not the length of the passage.
-        16. **Stop: the user decides the next fit by 15** (one feature withheld, or the voxel grid shifted by half a
-            cell; each up to 3 h).
-        7. (After 16.) When the settling fix is finished, the documentation gets it too (the user, 2026-11-30): what settling
+        16. DONE (2026-11-30, design D33): the user chose to report a stretch without relief, not to change the fit
+            for it ("it's a cave: important is the size, not necessarily counting formations"). The settling work is
+            closed: `fit_d29`'s schedule, no settling rule, no local damping, no further fit; the recess-withheld
+            fit dropped.
+        17. The yardstick read per moment of the walk (Opus; about half a day; no fit): each few seconds of view
+            against all other views, so that a short slide is caught; known cases `fit_overlap`'s recess (1.1 m) and
+            the switches (-66 cm on `fit_d29`); tests on made-up scenes with a planted short slide and a repeating
+            pattern; into `tools/` with its README entry and into the report card.
+        18. **Stop: the user's look and the acceptance of the prototype** (`scan9_fit_d29.laz`, the report card with
+            the yardstick, the stretches not held along listed); then the decision on the production form (3.2).
+        7. (After 18.) When the settling fix is finished, the documentation gets it too (the user, 2026-11-30): what settling
            is and why a fit that has not settled gives a map that depends on where it stopped; the rule under its
            name, **reversal damping** (the user, 2026-11-30; "settling" and "reversal damping" go into the guide's
            Fundamentals first, `#t-settling`, `#t-reversal-damping`); and what
