@@ -1710,7 +1710,7 @@ def update_reading(knots, travel, du, dth, cap_m, scale, parts, grads, costs, st
 
 
 def step_factor(factor, last, now):
-    """Design D29: the factor of the next update. Against the last update applied at the level (cosine below 0) it
+    """Design D29, reversal damping: the factor of the next update. Against the last update applied at the level (cosine below 0) it
     halves; otherwise it doubles back to at most 1. The first update of a level keeps the factor it is given."""
     if last is None:
         return factor

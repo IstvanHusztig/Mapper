@@ -288,7 +288,7 @@ pairs hold least, instead of the attitude.
   the walk still passing.
 - Amends D18 (disjoint windows withdrawn).
 
-### D29 Settling: levels run until they settle, a reversing update is shortened (2026-11-30, task 2.34c)
+### D29 Settling: levels run until they settle, with reversal damping (2026-11-30, task 2.34c)
 
 Measured (task 2.34c, parts 1-3): on recording 9, 12 more updates at the finest level after the 4 of `fit_overlap`
 moved the walk by up to 44 cm and improved the report card (2 fails to 1: the speed check passes, the wall angle spread
@@ -296,13 +296,18 @@ moved the walk by up to 44 cm and improved the report card (2 fails to 1: the sp
 residual 0.1 cm; it was the 150-260 knots over the cap in updates 1-7) and slides along of a few seconds each (68-70 s
 +13 cm, 77-80 s +14 to +20, 148-151 s up to +40, 175-187 s +17, 133 and 141 s -14 and -15). The gyro, accelerometer,
 stations and priors land on the step's prediction; only the pairs miss it, as they are chosen anew each update. On the
-made-up passage the last level reverses itself instead: in 22 of 25 consecutive updates the direction against the last
-one is -0.8 to -1.0, updates stay at 0.6-2.5 cm, the error to the truth wanders between 7 and 17 mm, and the cap was
-never active. More updates alone cannot end that; the result depends on where the fit stops.
+made-up passage (no free-space round, as recording 9's runs; three seeds, the last level continued for at most 30
+updates after a first fit of 3 per level) the last level reverses itself instead: 50 of 68 updates point against the
+last one (cosine -0.4 to -1.0), updates stay at 0.3-1.9 cm, two of three seeds do not settle in 30, and the cap was
+never active. More updates alone cannot end that; the result depends on where the fit stops. (A first reading,
+update by update with the free-space round on, restarted that round from the coarsest level each time; its two
+15 cm jumps were that, not the settling.)
 
 - **More updates:** each level runs until it settles, at most `max_iterations` (30, as D16).
-- **A reversing update is shortened:** the update's direction (translations, and rotations as the lengths that make
-  `settle_deg` equal `settle_m`) is compared with the last update applied at the same level; against it (cosine
+- **Reversal damping** (the name chosen by the user, 2026-11-30; related to Rprop and the bold driver of
+  neural-network training, but on the whole update and its direction, not per unknown and not on the cost, which is
+  not comparable between updates while the pairs change): the update's direction (translations, and rotations as the
+  lengths that make `settle_deg` equal `settle_m`) is compared with the last update applied at the same level; against it (cosine
   below 0) the step's factor halves, otherwise it doubles back to at most 1. The factor multiplies the step after the
   cap; it starts at 1 on each level. Steady progress is not slowed; a back-and-forth closes in on its middle.
 - **Honest report:** a level is settled when its applied update is under the settling limits, as before; the update
@@ -313,12 +318,65 @@ never active. More updates alone cannot end that; the result depends on where th
   directions are measured and improved the result; up never wanted more than 0.4 cm); a step that must lower the cost
   (the pair cost is not comparable between updates while the pairs change; kept for the case the factor fails).
 - **Not explained:** the made-up passage's error of about 1 cm at the middle of its back-and-forth (the matching, not
-  the settling); two jumps of exactly 15.0 cm in the corrections there without a change of the error.
+  the settling).
 - **Test:** the made-up passage resumed at the last level settles within 30 updates, with an error to the truth no
-  larger than before; the factor by hand (alternating steps halve it, steady steps keep 1).
+  larger than before; the factor by hand (alternating steps halve it, steady steps keep 1). Measured with it: the
+  three seeds settle in 2, 1 and 12 updates (two by damping), errors 8.5, 9.7, 10.7 mm (without: 8.5, 10.5, 11.7).
+- **Also changes the levels before the last:** the first fit with 3 updates per level moved from 6.6/12.0/5.3 mm to
+  6.6/10.0/15.5 mm on the three seeds; the coarse levels are not judged here (recording 9's run resumes at the last).
 - **Judged on recording 9** by continuing `fit_settle` at the last level until it settles: does it settle, how many
   updates, by damping or not, and the report card against `fit_settle`.
 - Amends D16 and D24 (the step rule chosen).
+
+### D30 Recording 9's fit walks; readings come before any further rule (2026-11-30, task 2.34c points 6, 8-11)
+
+Measured (point 6, `rec9\bias\fit_d29`, 30 updates at the finest level from `fit_settle`, 52 min): NOT SETTLED, the
+last update 4.07 cm and 0.039 degrees at factor 1. One update of 30 pointed against the one before (update 4, halved);
+no knot was over the cap in updates 13, 14, 29 and 30. The cost before the update fell from 56086 to 53182 (pairs 53015
+to 50306), not in every update. Against `fit_settle` the walk moved by up to 1.004 m (148.8 s), nearly all of it along
+the passage (sideways under 3 cm, up under 1 cm at the times read): +13 cm from about 80 s to 185 s, +44 cm at 125 s,
++0.99 m at 149 s (a bump over 148-151 s), +32 to +40 cm at 170-175 s. The side-wall recess, 0.7 to 1.4 m apart between
+the way out and the way back in every result before (`fit_settle`: back 27.85-28.39 m, out 28.59-29.32 m), reads
+28.57-29.33 m back and 28.70-29.44 m out. Report card 1 of 17 fail before and after (wall angle spread 1.18 to 1.12 degrees); the phase
+check's bend along over the whole fit +-15.3 to +-10.5 cm, at 124-149 s still -18.5 to -32.5 cm. In the whole fit
+before (`fit_overlap`, 4 updates per level) no level had settled: the last updates 41.98, 33.33, 21.12, 10.00 and
+5.00 cm against caps of 50, 33.33, 33.33, 10 and 5 cm.
+
+Read: at the finest level recording 9 does not go back and forth, it walks, 5 cm per update at most, and reversal
+damping had nothing to damp (the made-up passage of D29 behaves otherwise). D29 is neither confirmed nor contradicted
+on recording 9 and stays as it is. Reviewed with Codex (`experiments\passages\codex_settling_plan_prompt.md`,
+`..._answer.md`), which changed the plan and corrected two readings:
+
+- **What the merged recess shows:** the two visits agree there, which is what the fit minimises; no view was withheld
+  and `four_places.py` measures each cloud in its own frame. It is agreement, not placement. The pace through the
+  recess, uneven before and even after, is no evidence, and in a cave, where the true pace is uneven, such a reading
+  does not exist.
+- **The spot near 61 s** is not a move that returns: a knot in 60-62 s led an active cap in nine updates (six times
+  60.8 s, the same sign; updates 25 and 26 asked +5.8 and -6.2 cm at that knot), and the walk ended 3.9 cm from
+  `fit_settle` at 60.8 s and 5.1 cm the other way at 61.4 s. A kink within a second; its cause is not known.
+- **One small update is not rest.** A fit can pass through a small update in a cycle, and the whole-walk direction of
+  D29 does not see a local back-and-forth while the rest walks.
+
+Decided:
+
+- **Readings first, no result changed** (point 8): per update every knot's wanted and applied move with its sign,
+  saved; the cost before and after the update on the same pairs (the comparable cost D29 did not have: the actual
+  drop against the predicted one); per stretch of the walk over a window of updates, the net move against the
+  distance travelled, read as at rest, back and forth, or still moving, with time and direction; and the recess's and
+  the stairs' returns fixed once and measured in one frame for any trajectory (applied to `fit_overlap`, `fit_settle`,
+  `fit_d29`). The settling rule itself is unchanged until it is judged with these.
+- **Two runs with the readings** (points 9, 10): the finest level continued from `fit_d29`, and the whole fit from the
+  start with every level run until it settles (at most 30 updates each). A coarse level that ends unsettled hands
+  on with what it left written down. Where the two end is compared over the whole walk in one frame, by stretch; it
+  measures the dependence on this one change of schedule, and agreement does not show the result is right (both can
+  rest on the same wrong match).
+- **Decided after them** (point 11, Fable): a settling rule over several updates with the three outcomes per stretch;
+  a damping of one local direction inside the joint solve, only if the spot near 61 s is shown to oscillate
+  reproducibly; and a fit with the recess's returns withheld from the pairs, which says whether the correction near
+  149 s is placed by the other measurements or only pulled together by the recess itself.
+- **Kept:** the whole update scaled by its largest move (as D29: a cap per knot bends a rigid swing).
+- **Waits for a cave recording:** a stretch with stops, lurches and crawling, a start shifted both ways along its
+  weak direction, a third visit or a survey tie. Nothing chosen here may rest on a passage axis or a steady pace.
 
 ## Risks / Trade-offs
 

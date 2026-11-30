@@ -136,8 +136,8 @@ several recesses on the right side (seen from the start towards the far end).
         end within 0.18 deg by the mean per phase (phase 3 scatters 0.78 rms over 6 windows); stairs, end pose,
         travel, standing and backwards walk pass. Still failing: 2.09 m/s for 1 s near 147 s (there before, at
         146.8 s), the wall angle spread 1.74 deg. No level settles (last updates 5-42 cm).
-      - [ ] 2.34c Settling (planned 2026-11-30 by Fable; parts 1-4 done, 5-7 on the user's go of 2026-11-30; Opus high, about
-        1.5 h to build and test, one run of about 40 min and up to 19 GB). Read so far: every update of the last run
+      - [ ] 2.34c Settling (planned 2026-11-30 by Fable; parts 1-6 done; 8-11 planned 2026-11-30 after the Codex review,
+        design D30, on the user's go; 7 last). Read at the start: every update of the last run
         was scaled down to its cap (5 cm at the finest level, the whole update shrunk by its largest move), the pairs'
         distances no longer change (median 0.3 cm), no cost is compared before and after a step, 4 updates per level.
         Suspected (not shown): a few weakly held knots ask for large moves and the global scaling slows the rest.
@@ -151,13 +151,29 @@ several recesses on the right side (seen from the start towards the far end).
         4. DONE (Fable): the rule is D29: levels run until they settle, a reversing update is shortened, the wanted
            update reported. On the made-up passage the last level reverses itself (22 of 25 updates); on recording 9
            the moves were steady progress (a swing of 0.66 deg beyond 12 m, slides along of a few seconds).
-        5. Build D29 in `tools/revisit_fit.py`: the factor, the wanted update and the factor per update (log, CSV),
-           settled by damping in the level report; tests (the factor by hand; the made-up passage settles at the
-           last level with no larger error).
-        6. One run: `fit_settle` continued at the last level until it settles (at most 30 updates, about 55 min, up
-           to 19 GB); read: settled or not, by damping or not, the report card against `fit_settle`.
-        7. When the settling fix is finished, the documentation gets it too (the user, 2026-11-30): what settling
-           is and why a fit that has not settled gives a map that depends on where it stopped; the rule; and what
+        5. DONE (7de1a70): D29 built in `tools/revisit_fit.py`: the factor, the wanted update and the factor per update
+           (log, CSV), settled by damping in the level report; tests (the factor by hand; the made-up passage settles
+           at the last level with no larger error).
+        6. DONE: one run, `fit_settle` continued at the last level (`rec9\fit_d29.sh`, `rec9\bias\fit_d29`, 30 updates
+           in 52 min): NOT SETTLED (last update 4.07 cm 0.039 deg, factor 1); 1 of 30 updates reversed; the walk moved
+           up to 1.00 m (148.8 s), nearly all along; the recess of the two passes about 1 m apart before, 0.12 m
+           after; report card 1 of 17 fail before and after (wall spread 1.18 -> 1.12 deg). Read in D30: the fit
+           walks, it does not go back and forth; D29 neither confirmed nor contradicted on recording 9.
+        8. Readings, no result changed (D30; Opus, a build with tests on the made-up passage, no recording 9 run):
+           per update every knot's wanted and applied move, saved; the cost before and after the update on the same
+           pairs; per stretch over a window of updates the net move against the distance travelled (at rest, back
+           and forth, still moving, with time and direction); the recess's and the stairs' returns fixed once and
+           measured in one frame, applied to `fit_overlap`, `fit_settle`, `fit_d29`.
+        9. One run with the readings: the finest level continued from `fit_d29` (at most 30 updates, about 55 min).
+        10. One run with the readings: the whole fit from the start, every level until it settles (at most 30 updates
+            each, about 3 h); where it ends against point 9, over the whole walk in one frame, by stretch.
+        11. **Stop: Fable reads 8-10 and decides** the settling rule over several updates, a local damping for the
+            spot near 61 s (only if shown to oscillate), and a fit with the recess's returns withheld (the test of
+            whether the correction near 149 s is placed or only pulled together).
+        7. (After 11.) When the settling fix is finished, the documentation gets it too (the user, 2026-11-30): what settling
+           is and why a fit that has not settled gives a map that depends on where it stopped; the rule under its
+           name, **reversal damping** (the user, 2026-11-30; "settling" and "reversal damping" go into the guide's
+           Fundamentals first, `#t-settling`, `#t-reversal-damping`); and what
            holds in a cave (the rule looks at no wall or floor; the fit takes flat pieces of any surface in any
            direction; rough rock and the yardstick for a cave are not measured).
 
