@@ -175,9 +175,19 @@ several recesses on the right side (seen from the start towards the far end).
            sideways, -110.7 / +12.8 cm (`fit_overlap`), -75.1 / +15.3 (`fit_settle`), +1.7 / +0.1 (`fit_d29`); the
            stairs' returns moved alike on both passes (far stair +13 to +14 cm along, -23 to -25 cm sideways from
            `fit_overlap` to `fit_d29`). Runner for points 9 and 10: `rec9\fit_d30.sh`.
-        9. One run with the readings: the finest level continued from `fit_d29` (at most 30 updates, about 55 min).
-        10. One run with the readings: the whole fit from the start, every level until it settles (at most 30 updates
-            each, about 3 h); where it ends against point 9, over the whole walk in one frame, by stretch.
+        9. DONE (2026-11-30, `bias/fit_d30_fine`, 50 min): one run with the readings: the finest level continued
+           from `fit_d29` (at most 30 updates). Level 5 not settled after 30 more (last 5.00 cm 0.062 deg, factor 1);
+           last 4 updates by stretch: at rest 28, back and forth 12, still moving 65; the pairs' cost on the same
+           pairs fell by a median 72 % of the predicted drop (-36 to 110 %, 2 rises). Recess gap back-out along
+           +3.4 cm (`fit_d29` +1.7); largest position difference from `fit_d29` 0.22 m at 173.8 s.
+        10. DONE (2026-11-30, `bias/fit_d30_all`, 3 h): one run with the readings: the whole fit from the start, every
+            level until it settles (at most 30 updates each). No level settled: last updates 11.58 / 8.33 (factor
+            0.25) / 25.57 / 10.00 / 2.61 cm; by stretch (rest / back and forth / still moving) level 1 0/101/4, 2
+            25/29/51, 3 0/81/24, 4 0/46/59, 5 38/9/58; same-pair drop median 100 / 94 / 92 / 75 / 90 % of the
+            predicted. Recess gap +3.2 cm; largest position difference from point 9 0.70 m at 63.2 s (above 5 cm
+            from 51 s); report card 1 of 17 fail for all three (wall angle spread 1.12 / 1.69 / 1.04 deg for
+            `fit_d29` / point 9 / point 10). The runner was stopped for memory during the fit; the fit went on, and
+            the clouds and checks were run again once by `rec9\fit_d30_rest.sh`.
         11. **Stop: Fable reads 8-10 and decides** the settling rule over several updates, a local damping for the
             spot near 61 s (only if shown to oscillate), and a fit with the recess's returns withheld (the test of
             whether the correction near 149 s is placed or only pulled together).
