@@ -274,6 +274,76 @@ class Fit(unittest.TestCase):
         self.assertLess(pos, 0.03)
         self.assertLess(rot, 0.3)
 
+    def planted_far_visit(self, seed):
+        truth, node, xyz, t = self.scene(seed, turn=True)
+
+        def error(tt):
+            second = tt >= 20.0
+            shift = np.zeros((len(tt), 3))
+            shift[second] = np.column_stack([np.full(second.sum(), 0.20), np.full(second.sum(), 0.10), np.full(second.sum(), 0.15)])
+            return shift, np.zeros((len(tt), 3))
+
+        return truth, planted(truth, error), node, xyz, t
+
+    def test_each_update_says_what_it_wanted_and_did(self):
+        # task 2.34c: per update the scale its step was divided by (and that it is 1 exactly when no knot exceeds the
+        # cap), the wanted moves, and a predicted cost below the cost before (the step goes downhill on the model)
+        truth, start, node, xyz, t = self.planted_far_visit(21)
+        res = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), RULE, inertial_of(truth), log=QUIET)
+        ups = res["updates"]
+        self.assertEqual(len(ups), sum(s_["iterations"] for s_ in res["settled"]))
+        self.assertEqual([u_["level"] for u_ in ups], [l["level"] for l in res["levels"]])
+        for u_ in ups:
+            self.assertGreaterEqual(u_["scale"], 1.0)
+            self.assertEqual(u_["scale"] > 1.0, u_["over"] > 0, u_)
+            before = sum(v[0] for v in u_["cost"].values())
+            after = sum(v[1] for v in u_["cost"].values())
+            self.assertLess(after, before + 1e-9, u_)
+            self.assertEqual(set(u_["wanted"]), {"along", "side", "up", "turn"})
+            self.assertIn("pairs", u_["cost"])
+
+    def test_the_update_reading_names_the_knots_beyond_the_cap(self):
+        # task 2.34c, by hand: three knots, one wants 12 cm along the travel (cap 5 cm), one 4 deg of turn (cap 3)
+        knots = rf.Knots([(0.0, 0.6)], 0.2)
+        K = knots.K
+        travel = np.tile([1.0, 0.0, 0.0], (K, 1))
+        du, dth = np.zeros((K, 3)), np.zeros((K, 3))
+        du[1, 0] = 0.12
+        dth[2, 2] = np.radians(4.0)
+        scale = max(np.abs(du).max() / 0.05, np.degrees(np.abs(dth).max()) / 3.0, 1.0)
+        r = rf.update_reading(knots, travel, du, dth, 0.05, scale, {}, {}, {}, np.zeros(6 * K))
+        self.assertEqual(r["over"], 2)
+        self.assertAlmostEqual(r["scale"], 2.4)
+        self.assertAlmostEqual(r["wanted"]["along"][0], 0.12)
+        self.assertAlmostEqual(r["wanted"]["along"][1], knots.time[1])
+        self.assertAlmostEqual(r["wanted"]["turn"][0], 4.0)
+        self.assertEqual(r["top"][0][0], knots.time[1])
+        self.assertIn("along +12.0 cm", r["top"][0][2])
+        self.assertIn("turn 4.00 deg", r["top"][1][2])
+
+    def test_a_fit_resumed_from_its_saved_state_continues_where_it_stopped(self):
+        # task 2.34c: a fit stopped after one update per level, written and read back, continued at the last level from
+        # its state: the same start and knots, and its first update starts from the saved corrections (its pairs as
+        # close as the stopped fit's last; from zero corrections the planted 0.2 m lies beyond this level's gate).
+        # Not claimed: that more updates end closer to the truth; on this scene the last level does not settle either
+        # (updates of 0.6-1.4 cm, the error wandering between 7 and 13 mm), the fault 2.34c measures
+        import tempfile
+        truth, start, node, xyz, t = self.planted_far_visit(22)
+        inertial = inertial_of(truth)
+        short = replace(RULE, max_iterations=1)
+        a = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), short, inertial, log=QUIET)
+        with tempfile.TemporaryDirectory() as d:
+            rf.write_fit(d, start, a)
+            state = rf.load_state(Path(d) / "revisit_state.npz")
+            self.assertTrue((Path(d) / "revisit_updates.csv").exists())
+        b = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(RULE, max_iterations=2), inertial, log=QUIET,
+                   resume=state, first_level=len(rf.LEVELS))
+        np.testing.assert_array_equal(b["base_pose"], a["base_pose"])
+        self.assertEqual([l["level"] for l in b["levels"]], [len(rf.LEVELS)] * len(b["levels"]))
+        np.testing.assert_array_equal(state["theta"], a["theta"])
+        self.assertLess(b["levels"][0]["p90"], a["levels"][-1]["p90"] + 0.001)
+        self.assertLess(errors(b, truth)[0], 0.03)
+
     def test_a_start_beyond_the_gate_stops_the_fit(self):
         truth, node, xyz, t = self.scene(12)
         with self.assertRaises(rf.FitStopped) as c:

@@ -1182,6 +1182,12 @@ class Rows:
         self.w.append(np.broadcast_to(np.asarray(w, float), (k,)).copy())
         self.m += k
 
+    def cost(self):
+        """sum of w r^2 at delta = 0"""
+        if self.m == 0:
+            return 0.0
+        return float(np.sum(np.concatenate(self.w) * np.concatenate(self.r) ** 2))
+
     def matrix(self):
         """-> (J (sparse, m x n), r (m,), w (m,))"""
         import scipy.sparse as sp
@@ -1668,6 +1674,72 @@ def counterpart_changes(first, last, knots):
     return total, changed
 
 
+def update_reading(knots, travel, du, dth, cap_m, scale, parts, grads, costs, step, top=5):
+    """What one update wanted and what it did (task 2.34c): the solved step per knot (before the scaling) along the travel,
+    sideways and up [m] and its largest turn [deg]; the knots whose wanted move exceeds the cap (cap_m, 3 deg); the scale
+    the whole update was divided by; the top knots by how far beyond the cap; per source the cost before the update and
+    the quadratic model's prediction after the step taken (`step`, scaled), c0 - 2 g.step + step.N.step.
+    -> dict(scale, over, cap_m, wanted {along, side, up, turn: (largest abs, time)}, top [(t, ratio, what)], cost
+    {source: (before, predicted)})"""
+    up = np.array([0.0, 0.0, 1.0])
+    side = np.cross(up, travel)
+    comp = dict(along=np.sum(du * travel, axis=1), side=np.sum(du * side, axis=1), up=du[:, 2],
+                turn=np.degrees(np.max(np.abs(dth), axis=1)))
+    wanted = {k: (float(np.abs(v).max()), float(knots.time[int(np.argmax(np.abs(v)))])) for k, v in comp.items()}
+    ratio_t = np.max(np.abs(du), axis=1) / cap_m
+    ratio_r = comp["turn"] / 3.0
+    ratio = np.maximum(ratio_t, ratio_r)
+    over = int((ratio > 1.0).sum())
+    order = np.argsort(-ratio)[:top]
+    top_ = []
+    for q in order:
+        if ratio_r[q] >= ratio_t[q]:
+            what = f"turn {comp['turn'][q]:.2f} deg"
+        else:
+            name = max(("along", "side", "up"), key=lambda k: abs(comp[k][q]))
+            what = f"{name} {comp[name][q] * 100:+.1f} cm"
+        top_.append((float(knots.time[q]), float(ratio[q]), what))
+    cost = {}
+    for name, Np in parts.items():
+        gs = grads.get(name)
+        if gs is None:
+            continue
+        c0 = costs[name]
+        cost[name] = (c0, float(c0 - 2.0 * gs @ step + step @ (Np @ step)))
+    return dict(scale=float(scale), over=over, cap_m=float(cap_m), wanted=wanted, top=top_, cost=cost)
+
+
+def update_text(upd):
+    w = upd["wanted"]
+    before = sum(v[0] for v in upd["cost"].values())
+    after = sum(v[1] for v in upd["cost"].values())
+    return ("    update wanted: along " + f"{w['along'][0] * 100:.1f} cm at {w['along'][1]:.1f} s, sideways {w['side'][0] * 100:.1f} cm at "
+            f"{w['side'][1]:.1f} s, up {w['up'][0] * 100:.1f} cm at {w['up'][1]:.1f} s, turn {w['turn'][0]:.2f} deg at {w['turn'][1]:.1f} s; "
+            f"{upd['over']} knots beyond the cap of {upd['cap_m'] * 100:.0f} cm / 3 deg, the update divided by {upd['scale']:.2f}; largest: "
+            + ", ".join(f"{t_:.1f} s x{r:.1f} ({what})" for t_, r, what in upd["top"])
+            + f"\n    cost before {before:.6g}, predicted after the step {after:.6g} (" + ", ".join(
+                f"{name} {b:.4g} -> {a:.4g}" for name, (b, a) in upd["cost"].items()) + ")")
+
+
+def write_updates(path, updates):
+    names = list(SOURCES)
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["level", "iteration", "scale", "knots_over_cap", "cap_m"]
+                   + [f"wanted_{k}_{x}" for k in ("along", "side", "up", "turn") for x in ("max", "t")]
+                   + [f"cost_{n.replace(' ', '_').replace(chr(39), '')}_{x}" for n in names for x in ("before", "predicted")]
+                   + ["top"])
+        for u_ in updates:
+            row = [u_["level"], u_["iteration"], f"{u_['scale']:.4f}", u_["over"], f"{u_['cap_m']:.3f}"]
+            for k in ("along", "side", "up", "turn"):
+                row += [f"{u_['wanted'][k][0]:.5f}", f"{u_['wanted'][k][1]:.2f}"]
+            for n in names:
+                b, a = u_["cost"].get(n, (np.nan, np.nan))
+                row += [f"{b:.6g}", f"{a:.6g}"]
+            row.append("; ".join(f"{t_:.1f} s x{r:.2f} {what}" for t_, r, what in u_["top"]))
+            w.writerow(row)
+
+
 def step_limits(knots, along, with_gyro, rule):
     """Three sigmas of the step prior between neighbouring knots: of the translation in the directions it holds, of the
     rotation (the gyro's sigma over a knot interval, or the rotation's step prior without a gyro)."""
@@ -1708,7 +1780,7 @@ def jump_list(knots, theta, u, along, with_gyro, by_level, rule):
         total, changed = by_level[li]["pairs"]
         n = total[qq] + total[qq + 1]
         out.append(dict(t=float(0.5 * (knots.time[qq] + knots.time[qq + 1])), move_m=float(tr[k]), turn_deg=float(np.degrees(rot[k])),
-                        level=li + 1, share=float((changed[qq] + changed[qq + 1]) / n) if n else np.nan))
+                        level=by_level[li]["level"], share=float((changed[qq] + changed[qq + 1]) / n) if n else np.nan))
     return out
 
 
@@ -1769,12 +1841,19 @@ def place_sigmas(N, parts, knots, travel, path, places, gauge):
 
 
 def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print, free_space=True,
-        keep_matches=False):
+        keep_matches=False, resume=None, first_level=1):
     """The joint fit (see the module's text). -> dict(pose (all nodes, corrected inside the ranges, carried rigidly
     outside), knots, theta, u, bias, sigma, weak, levels, gauge, still, ends, base_pose (the start the correction is
-    applied to, after the coarse ties), and with keep_matches the last update's matches). Raises FitStopped."""
+    applied to, after the coarse ties), updates (what each update wanted and did, task 2.34c), and with keep_matches the
+    last update's matches). resume: a saved state (load_state) to continue from: its start (base_pose, no coarse tie)
+    and its corrections, bias and offset; the levels from first_level (1-based) on. Raises FitStopped."""
     ties = []
-    if rule.tie_reach_m > 0:
+    if resume is not None:
+        if not np.array_equal(resume["t"], track.t):
+            raise SystemExit("the state to resume has other node times than the start")
+        track = Track(t=track.t, pose=resume["base_pose"].copy(), unix=track.unix, first=track.first, cap=track.cap)
+        log(f"resumed from a saved state at level {first_level}: its start and corrections; no coarse tie")
+    elif rule.tie_reach_m > 0:
         X0, S0 = place(track.pose, node, xyz)
         P0 = form_patches(X0, S0, t, rule)
         if holds:
@@ -1802,6 +1881,10 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     col_b, col_o = 6 * K, 6 * K + 3 * B
     n_unknown = col_o + (3 if with_force else 0)
     theta, u = np.zeros((K, 3)), np.zeros((K, 3))
+    if resume is not None:
+        if not np.array_equal(resume["knot_ids"], knots.ids):
+            raise SystemExit("the state to resume has other knots than these ranges and knot_s")
+        theta, u = resume["theta"].copy(), resume["u"].copy()
     bias0 = np.zeros(3) if inertial is None or inertial.bias is None else np.asarray(inertial.bias, float)
     bias = np.tile(bias0, (B, 1))
     rw = None
@@ -1809,6 +1892,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         if inertial.rests:  # start from the rests' readings, linear between
             tr, br = np.array([r[0] for r in inertial.rests]), np.array([r[1] for r in inertial.rests])
             bias = np.column_stack([np.interp(bk.time, tr, br[:, c]) for c in range(3)])
+        if resume is not None and len(resume["bias"]) == B:
+            bias = resume["bias"].copy()
         rw = bias_walk(inertial, rule)
         log(f"gyro bias: {B} knots every {bk.time[1] - bk.time[0]:.1f} s, random walk " + " ".join(f"{v:.4f}" for v in np.degrees(rw))
             + " deg/s/sqrt(s); rests: " + (", ".join(f"{r[0]:.1f} s ({r[2]:.0f} s) " + " ".join(f"{v:+.3f}" for v in np.degrees(r[1])) + " deg/s"
@@ -1819,6 +1904,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                                       "OFF (" + ("the time stamps failed the guard" if not inertial.force else "force_window_s 0")
                                       + "): the tilt between rests is carried by the gyro alone; roll and pitch fixed at the gauge"))
     offset = np.zeros(3)
+    if resume is not None and with_force and np.all(np.isfinite(resume["offset"])):
+        offset = resume["offset"].copy()
     if gauge_t is None:
         cand = [0.5 * (a + b) for a, b in (inertial.still if inertial is not None else []) if b - a >= rule.still_min_s
                 and any(x <= 0.5 * (a + b) < y for x, y in ranges)]
@@ -1835,7 +1922,11 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     placed = []
     by_level = []   # per level: the steps of the correction between neighbouring knots against their limit, and per knot
     #                 the pairs and the pairs whose counterpart changed during the level
+    updates = []    # per update: what it wanted, how far it was scaled, the cost per source before and predicted after
+    travel_k, _ = travel_of(track, knots.time)
     for li, (mult, gate) in enumerate(LEVELS):
+        if li + 1 < first_level:
+            continue
         voxel = mult * rule.voxel_m
         first = last = None
         done = False
@@ -1924,10 +2015,13 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                         force_deg = float(np.degrees(np.sqrt(np.mean(np.sum(fr[:, :2] ** 2, axis=1))) / GRAVITY))
             prior_rows(src["other priors"], knots, theta, u, along, gauge, inertial is not None, with_force, offset, rule, col_o,
                        stations=src["stations and ties"], accel=src["accelerometer"])
-            parts = {}
+            parts, grads = {}, {}
             parts["pairs"], g = lidar.normal(sparse=True)
+            grads["pairs"] = g
+            costs = {"pairs": lidar.cost()}
             for name, rows_ in src.items():
                 parts[name], gn = rows_.normal(sparse=True)
+                grads[name], costs[name] = gn, rows_.cost()
                 g = g + gn
             # a small absolute "stay" on every step: a direction nothing holds has no gradient and must not move by
             # rounding; a damping relative to each unknown's own stiffness would make such a direction the cheap one
@@ -1935,13 +2029,21 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             # chain) otherwise slid along a featureless passage on the pairs' noise
             # only in the motions the pairs do not hold at the knot (in the others it would pull a held correction back)
             parts["the start's prior"] = stay_matrix(held, K, n_unknown, rule)
-            g = g - parts["the start's prior"] @ np.r_[np.hstack([theta, u]).ravel(), np.zeros(n_unknown - 6 * K)]
+            x_now = np.r_[np.hstack([theta, u]).ravel(), np.zeros(n_unknown - 6 * K)]
+            grads["the start's prior"] = -(parts["the start's prior"] @ x_now)
+            costs["the start's prior"] = float(x_now @ (parts["the start's prior"] @ x_now))
+            g = g + grads["the start's prior"]
             N = 1e-3 * np.eye(n_unknown)
             for part in parts.values():
                 N += part.toarray()
             delta = np.linalg.solve(N, g)
             dth, du = delta[:6 * K].reshape(K, 6)[:, :3], delta[:6 * K].reshape(K, 6)[:, 3:]
-            big = max(np.abs(du).max() / max(gate / 3.0, 0.05), np.degrees(np.abs(dth).max()) / 3.0, 1.0)  # no step beyond a third of the gate
+            cap_m = max(gate / 3.0, 0.05)
+            big = max(np.abs(du).max() / cap_m, np.degrees(np.abs(dth).max()) / 3.0, 1.0)  # no step beyond a third of the gate
+            upd = update_reading(knots, travel_k, du, dth, cap_m, big, parts, grads, costs, delta / big)
+            upd.update(level=li + 1, iteration=it + 1)
+            updates.append(upd)
+            log(update_text(upd))
             dth, du = dth / big, du / big
             theta = rot_log(rot_exp(dth) @ rot_exp(theta))
             u = u + du
@@ -1972,7 +2074,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         if not done:
             log(f"  level {li + 1} NOT SETTLED after {it + 1} iterations: the last update {stat['step_m'] * 100:.2f} cm {stat['step_deg']:.3f} deg "
                 f"(settled: under {rule.settle_m * 100:g} cm and {rule.settle_deg:g} deg)")
-        by_level.append(dict(ratio=step_ratio(knots, theta, u, along, inertial is not None, rule), pairs=counterpart_changes(first, last, knots)))
+        by_level.append(dict(level=li + 1, ratio=step_ratio(knots, theta, u, along, inertial is not None, rule), pairs=counterpart_changes(first, last, knots)))
     # what the fit knows: sigmas from the inverse of the normal matrix, and where the pairs hold less than the rest
     cov = np.linalg.inv(N)
     travel, path = travel_of(track, knots.time)
@@ -2000,7 +2102,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                returns_moved=None if moved is None else (float(moved.max()), float(np.percentile(moved, 90)), len(moved)),
                jumps=jump_list(knots, theta, u, along, inertial is not None, by_level, rule),
                places=place_sigmas(N, parts, knots, travel, path, places, gauge),
-               ends=ends, base_pose=track.pose.copy(), ranges=[tuple(r) for r in ranges], rule=vars(rule).copy(),
+               ends=ends, base_pose=track.pose.copy(), ranges=[tuple(r) for r in ranges], rule=vars(rule).copy(), updates=updates,
                matches=matches if keep_matches else None, pairs_normal=parts["pairs"] if keep_matches else None)
     if not (free_space and rule.free_space_round and rule.tie_reach_m > 0):
         return res
@@ -2032,7 +2134,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
 
 
 def write_fit(folder, track, res):
-    """The trajectory folder, revisit_fit.csv (knots) and revisit_pairs.csv (levels)."""
+    """The trajectory folder, revisit_fit.csv (knots), revisit_pairs.csv (levels) and revisit_updates.csv (task 2.34c)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -2082,6 +2184,7 @@ def write_fit(folder, track, res):
                 for ref, (h, pt, rl) in by.items():
                     w.writerow([f"{pl['t']:.2f}", pl["kind"], f"{pl['path']:.2f}", f"{pl['ref_t']:.2f}" if ref == "stop" else f"{kn.time[res['gauge']]:.2f}",
                                 "none" if name == "all" else name, ref, f"{h:.5f}", f"{pt:.5f}", f"{rl:.5f}"])
+    write_updates(folder / "revisit_updates.csv", res.get("updates", []))
     save_state(folder / "revisit_state.npz", track, res)
     if res["bias_t"] is not None:
         with open(folder / "revisit_bias.csv", "w", newline="") as f:
@@ -2226,6 +2329,9 @@ def main(argv=None):
     ap.add_argument("--out")
     ap.add_argument("--no-gyro", action="store_true")
     ap.add_argument("--save-matches", action="store_true", help="fit: keep the last update's matches in revisit_state.npz")
+    ap.add_argument("--resume", help="fit: continue from this revisit_state.npz (its start and corrections; the same capture, "
+                                     "recording, ranges and stations)")
+    ap.add_argument("--first-level", type=int, help="fit: start at this level (1-5; with --resume default 5)")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another value for a constant of the rule")
     a = ap.parse_args(argv)
     rule = replace(Rule(), **{k: type(getattr(Rule(), k))(float(v)) for k, v in (x.split("=") for x in a.set)})
@@ -2276,7 +2382,10 @@ def main(argv=None):
     if along is not None:
         print(f"stations: direction {along.direction[0]:+.4f} {along.direction[1]:+.4f}, {len(along.t)} placement rows with a sigma up to {rule.station_sigma_max_m} m")
     try:
-        res = fit(track, node, xyz, t, ranges, rule, inertial, along, holds, a.gauge, keep_matches=a.save_matches)
+        resume = load_state(a.resume) if a.resume else None
+        first_level = a.first_level or (len(LEVELS) if resume is not None else 1)
+        res = fit(track, node, xyz, t, ranges, rule, inertial, along, holds, a.gauge, keep_matches=a.save_matches,
+                  resume=resume, first_level=first_level)
     except FitStopped as e:
         print(f"STOPPED, nothing written: {e}")
         raise SystemExit(1)
