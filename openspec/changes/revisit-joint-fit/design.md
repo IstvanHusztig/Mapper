@@ -288,6 +288,38 @@ pairs hold least, instead of the attitude.
   the walk still passing.
 - Amends D18 (disjoint windows withdrawn).
 
+### D29 Settling: levels run until they settle, a reversing update is shortened (2026-11-30, task 2.34c)
+
+Measured (task 2.34c, parts 1-3): on recording 9, 12 more updates at the finest level after the 4 of `fit_overlap`
+moved the walk by up to 44 cm and improved the report card (2 fails to 1: the speed check passes, the wall angle spread
+1.74 to 1.18 degrees). The moves were steady progress: one rigid swing of everything beyond 12 m along (0.66 degrees,
+residual 0.1 cm; it was the 150-260 knots over the cap in updates 1-7) and slides along of a few seconds each (68-70 s
++13 cm, 77-80 s +14 to +20, 148-151 s up to +40, 175-187 s +17, 133 and 141 s -14 and -15). The gyro, accelerometer,
+stations and priors land on the step's prediction; only the pairs miss it, as they are chosen anew each update. On the
+made-up passage the last level reverses itself instead: in 22 of 25 consecutive updates the direction against the last
+one is -0.8 to -1.0, updates stay at 0.6-2.5 cm, the error to the truth wanders between 7 and 17 mm, and the cap was
+never active. More updates alone cannot end that; the result depends on where the fit stops.
+
+- **More updates:** each level runs until it settles, at most `max_iterations` (30, as D16).
+- **A reversing update is shortened:** the update's direction (translations, and rotations as the lengths that make
+  `settle_deg` equal `settle_m`) is compared with the last update applied at the same level; against it (cosine
+  below 0) the step's factor halves, otherwise it doubles back to at most 1. The factor multiplies the step after the
+  cap; it starts at 1 on each level. Steady progress is not slowed; a back-and-forth closes in on its middle.
+- **Honest report:** a level is settled when its applied update is under the settling limits, as before; the update
+  it wanted (after the cap, before the factor) and the factor are reported with it, so a level stopped by the factor
+  says so ("settled by damping, wanted ...").
+- **Rejected:** a cap per knot (the large wanted moves were one rigid swing; clipping knots one by one would bend it;
+  after update 7 the whole update was divided by only 1.1-1.5); a hold on a direction nothing measures (the moved
+  directions are measured and improved the result; up never wanted more than 0.4 cm); a step that must lower the cost
+  (the pair cost is not comparable between updates while the pairs change; kept for the case the factor fails).
+- **Not explained:** the made-up passage's error of about 1 cm at the middle of its back-and-forth (the matching, not
+  the settling); two jumps of exactly 15.0 cm in the corrections there without a change of the error.
+- **Test:** the made-up passage resumed at the last level settles within 30 updates, with an error to the truth no
+  larger than before; the factor by hand (alternating steps halve it, steady steps keep 1).
+- **Judged on recording 9** by continuing `fit_settle` at the last level until it settles: does it settle, how many
+  updates, by damping or not, and the report card against `fit_settle`.
+- Amends D16 and D24 (the step rule chosen).
+
 ## Risks / Trade-offs
 
 - [One recording of one corridor] -> the constants are named in one `Rule`; the tests fix behaviour on made-up scenes;

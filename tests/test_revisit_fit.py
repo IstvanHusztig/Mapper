@@ -321,6 +321,42 @@ class Fit(unittest.TestCase):
         self.assertIn("along +12.0 cm", r["top"][0][2])
         self.assertIn("turn 4.00 deg", r["top"][1][2])
 
+    def test_a_reversing_update_is_shortened(self):
+        # design D29, by hand: the first update keeps its factor; against the last update the factor halves, along it
+        # (or at right angles) it doubles back to at most 1
+        a = np.array([1.0, 0.0])
+        self.assertEqual(rf.step_factor(1.0, None, a), 1.0)
+        self.assertEqual(rf.step_factor(1.0, a, -a), 0.5)
+        self.assertEqual(rf.step_factor(0.5, -a, a), 0.25)
+        self.assertEqual(rf.step_factor(0.25, a, 2 * a), 0.5)
+        self.assertEqual(rf.step_factor(0.5, a, np.array([0.0, 1.0])), 1.0)
+        self.assertEqual(rf.step_factor(1.0, a, a), 1.0)
+
+    def test_the_last_level_settles_where_it_went_back_and_forth(self):
+        # design D29: on the made-up passage (no free-space round, as recording 9's runs), the last level continued from
+        # a first fit of 3 updates per level. Without the factor it reversed itself in 50 of 68 updates and two of
+        # three seeds did not settle in 30 (errors 8.5, 10.5, 11.7 mm); with it all three settled in 1-12 updates
+        # (8.5, 9.7, 10.7 mm). Claimed: it settles, and the error to the truth is not larger than the back-and-forth's
+        import tempfile
+        truth, start, node, xyz, t = self.planted_far_visit(23)
+        inertial = inertial_of(truth)
+        rule = replace(RULE, free_space_round=False)
+        a = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, inertial, log=QUIET)
+        with tempfile.TemporaryDirectory() as d:
+            rf.write_fit(d, start, a)
+            state = rf.load_state(Path(d) / "revisit_state.npz")
+        b = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(rule, max_iterations=30), inertial, log=QUIET,
+                   resume=state, first_level=len(rf.LEVELS))
+        last = b["settled"][-1]
+        self.assertTrue(last["settled"], last)
+        self.assertLess(last["step_m"], RULE.settle_m)
+        # settled by damping says what the level still wanted
+        self.assertEqual(last["damped"], last["wanted_m"] >= RULE.settle_m or last["wanted_deg"] >= RULE.settle_deg)
+        self.assertLess(errors(b, truth)[0], 0.012)
+        factors = [u_["factor"] for u_ in b["updates"]]
+        self.assertEqual(factors[0], 1.0)
+        self.assertTrue(all(0.0 < f <= 1.0 for f in factors))
+
     def test_a_fit_resumed_from_its_saved_state_continues_where_it_stopped(self):
         # task 2.34c: a fit stopped after one update per level, written and read back, continued at the last level from
         # its state: the same start and knots, and its first update starts from the saved corrections (its pairs as
