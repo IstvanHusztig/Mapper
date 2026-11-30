@@ -212,10 +212,10 @@ several recesses on the right side (seen from the start towards the far end).
             from the other side, but the face at 21 m does not: the faces disagree among themselves by 20-40 cm, so
             they cannot arbitrate. No far face is sighted in 48-60 s, 60-85 s or 164-179 s.
         14. DONE (2026-11-30, design D32): Codex's deep review of D31 (`codex_settling_result_answer.md`) and the
-            user's confirmation: one light switch about 15 m from the start is drawn twice, its copies 60-88 cm
+            user's confirmation: one pair of light switches about 15 m from the start (the user looked at the real wall) is drawn twice, its copies 60-88 cm
             apart along in every result (the long schedule the farthest), hidden by walls and floor that agree
             within millimetres across. Decided: a yardstick along before any further fit.
-        15. The yardstick along (no fit): small fixed features spread along the walk (the light switch, the recess,
+        15. The yardstick along (no fit): small fixed features spread along the walk (the light switches, the recess,
             the end walls, others found the same way), their returns frozen once; per feature and pass where it
             lies along, on every saved result; the features and their support listed before the scores are read.
         16. **Stop: the user decides the next fit by 15** (one feature withheld, or the voxel grid shifted by half a

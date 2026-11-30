@@ -423,16 +423,18 @@ corrected: marked below).
   travel reference) is tried before any fit: it can say which result is right at 12-15 m.
 - Unchanged: nothing may rest on a passage axis or a steady pace (D30); one recording of one corridor.
 
-### D32 A light switch drawn twice: the passes disagree along where the walls are smooth (2026-11-30, task 2.34c point 14)
+### D32 A pair of light switches drawn twice: the passes disagree along where the walls are smooth (2026-11-30, task 2.34c point 14)
 
 Codex's review of D31 (`experiments\passages\codex_settling_result_answer.md`, scripts and figures in
 `codex_review\settling_result\`), and the user's confirmation.
 
-- **The witness.** A small object on a side wall about 15 m from the start, about 1.5 m above the floor, 4-6 cm proud
-  of the wall (the left wall going from the start to the far end; Codex's frame calls it the right wall): the user
-  confirms it is one light switch, and that it is drawn twice. On the same returns its two copies (the way out seen at
-  68-76 s, the way back at 165-175 s) lie 65.6 cm apart along in `fit_d29`, 59.8 cm in point 9 and 88.1 cm in point 10;
-  in point 10 each pass's rays go through the place of the other pass's copy.
+- **The witness.** A pair of light switches on the left wall going from the start to the far end (Codex's frame
+  calls it the right wall), about 15 m from the start: the user looked at the real wall (two switches, each about
+  10 cm wide, about 6 cm apart, the only pair in that stretch). The scan draws the pair as one box about 20 cm wide,
+  once per pass and at two places (`rec9/wall_picture.py`, `bias/wall_13_17_d29.png`: at 15.6-15.8 m on the way to
+  the far end, seen at 68-76 s, and at 14.95-15.1 m on the return, seen at 165-175 s); each pass records plain wall,
+  densely, where the other pass draws the box, and an edge of the same wall near 17 m lies at one place in both. On
+  the same returns the two copies are 65.6 cm apart along in `fit_d29`, 59.8 cm in point 9 and 88.1 cm in point 10.
 - **What hid it.** At 12.5-14.5 m the walls and the floor of the two passes agree within 1-5 mm across (median; the
   ceiling about 8 cm at the 90th percentile) in both long results, while both passes' returns shift together by 27-36
   cm along between the results. Broad surfaces say nothing along; the fit's pairs are satisfied by them. So "the two
