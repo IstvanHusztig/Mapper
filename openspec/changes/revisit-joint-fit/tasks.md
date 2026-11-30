@@ -193,10 +193,24 @@ several recesses on the right side (seen from the start towards the far end).
             damping at the spot near 61 s (point 10 holds it quietly, 40-50 cm from where point 9 cycles); the fit
             with the recess's returns withheld stays wanted. The two results differ by 25-50 cm along the travel at
             12.5-14.5 m on both passes; which is right is not shown.
-        12. The level-end rule tried on the recorded series of `fit_d29`, point 9 and point 10 (no fit): where each
-            level would have ended.
-        13. An independent reading along the travel over 55-70 s (the range to far surfaces by time), for which
-            result is right at 12-15 m (no fit).
+        12. DONE (2026-11-30, `rec9\level_end_rule.py`, `bias\level_end_rule.out`; no fit; checked by the conclusion
+            reviewer): a patience rule on the cost at the start of an update per pair (all sources; patience 4-8,
+            gain 0.2-1 %) tried on the recorded series. On point 10 it would have ended level 1 after update 9-13
+            (40-63 % above the lowest cost that level reached later, its knots with up to 50 cm of net move still to
+            go) and level 3 after update 15-19 (3-4 % above, 76-81 cm to go); whether the finer levels would have
+            absorbed that is not measured. On `fit_d29`'s level 5 the end depends on the constants (after update 7
+            up to never). Every level of point 10 ended above the lowest cost per pair it had reached (level 1
+            +17 %, 2 +12 %, 3 +2 %, 4 +0.6 %, 5 +0.3 %). Not safe to build in this form.
+        13. DONE (2026-11-30, `rec9ar_face_check.py`, `biasar_face_check.out`; no fit; checked by the conclusion
+            reviewer): where a far face stands (the sensor's place along plus the stations' range to the face) per
+            sighting, for the three results. NOT DECIDED: the far-end wall at 59.75 / 60.25 s (29.7 m away) agrees
+            with its sightings at 85-131 s within 5 cm in point 10 and is 44-50 cm off in `fit_d29` / point 9; the
+            face at about 21 m in the same views (9.8 m away) is 10-12 cm off in `fit_d29` / point 9 and 27-28 cm
+            off the other way in point 10; against the far wall's sightings at 31-48 s both are off (+23 / -15 cm,
+            as the report card's travel check). All three results put the far wall 19-28 cm farther seen from the
+            first 48 s and from 195 s (35-41 m away) than seen from 85-131 s, and the start-end wall shows the same
+            from the other side, but the face at 21 m does not: the faces disagree among themselves by 20-40 cm, so
+            they cannot arbitrate. No far face is sighted in 48-60 s, 60-85 s or 164-179 s.
         14. **Stop: the user decides on 12 and 13.** Then (Opus) the rule and the option to withhold returns built
             and tested; one fit with the rule against point 10; one fit with the recess's returns withheld (each up
             to 3 h, on the go).
