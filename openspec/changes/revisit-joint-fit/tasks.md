@@ -201,7 +201,7 @@ several recesses on the right side (seen from the start towards the far end).
             absorbed that is not measured. On `fit_d29`'s level 5 the end depends on the constants (after update 7
             up to never). Every level of point 10 ended above the lowest cost per pair it had reached (level 1
             +17 %, 2 +12 %, 3 +2 %, 4 +0.6 %, 5 +0.3 %). Not safe to build in this form.
-        13. DONE (2026-11-30, `rec9ar_face_check.py`, `biasar_face_check.out`; no fit; checked by the conclusion
+        13. DONE (2026-11-30, `rec9\far_face_check.py`, `bias\far_face_check.out`; no fit; checked by the conclusion
             reviewer): where a far face stands (the sensor's place along plus the stations' range to the face) per
             sighting, for the three results. NOT DECIDED: the far-end wall at 59.75 / 60.25 s (29.7 m away) agrees
             with its sightings at 85-131 s within 5 cm in point 10 and is 44-50 cm off in `fit_d29` / point 9; the
