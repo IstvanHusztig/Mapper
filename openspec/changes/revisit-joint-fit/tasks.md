@@ -228,10 +228,23 @@ several recesses on the right side (seen from the start towards the far end).
             for it ("it's a cave: important is the size, not necessarily counting formations"). The settling work is
             closed: `fit_d29`'s schedule, no settling rule, no local damping, no further fit; the recess-withheld
             fit dropped.
-        17. The yardstick read per moment of the walk (Opus; about half a day; no fit): each few seconds of view
-            against all other views, so that a short slide is caught; known cases `fit_overlap`'s recess (1.1 m) and
-            the switches (-66 cm on `fit_d29`); tests on made-up scenes with a planted short slide and a repeating
-            pattern; into `tools/` with its README entry and into the report card.
+        17. DONE (2026-11-30; `rec9\along_moments.py`, tests `rec9\test_along_moments.py` (6 pass), runner
+            `rec9\along_moments_runs.sh`, `bias\along_moments.out`, `.csv`, `.png`; no fit, about 2 min per cloud):
+            the yardstick along read per moment: each 2 s of the walk (step 1 s) against all moments at least 8 s
+            away, by the surfaces' small relief; a moment AGREES (within 4 cm, correlation at least 0.35), is OFF
+            (with its amount) or is UNJUDGED (with the reason). Each moment's relief is read against the surface
+            level of its own 2 s (a level shared by the whole walk made every moment agree). Tests on made-up
+            corridors: a clean one has no moment off; a slide of 3 s is read with its size and sign and only there;
+            a repeating pattern and the turn give no false shift; smooth walls stay unjudged. Planted on `fit_d29`:
+            50 cm and 30 cm for 3 s, 15 cm for 2 s and 1.1 m at the recess's time are read off with their size; 60 cm
+            for 1.5 s and anything in the smooth stretch stay unjudged. On the saved results (231 moments; agree /
+            off / unjudged): stations only 35 / 6 / 60 %, `fit_best` 54 / 3 / 43, `fit_overlap` 53 / 6 / 40 (off by
+            about 24 cm over 124-142 s, the far end and the turn), `fit_d29` 68 / 1 / 31 (off: -69 cm at 135-138 s,
+            -64 cm at 169-171 s, the return's view of the switches), point 9 68 / 1 / 31, point 10 69 / 5 / 26 (off
+            +92 cm at 69-75 s, the switches). NOT caught: the recess doubled by 1.1 m in `fit_overlap` reads as a
+            weak match at zero (0.28; the limit of 0.35 was set after it, on this one case), so unjudged, not off;
+            why is not understood (design D34). Not done: it stays in `rec9\` (it uses one straight axis; into
+            `tools/` when a second recording needs it) and is run beside the report card, not from it.
         18. **Stop: the user's look and the acceptance of the prototype** (`scan9_fit_d29.laz`, the report card with
             the yardstick, the stretches not held along listed); then the decision on the production form (3.2).
         7. (After 18.) When the settling fix is finished, the documentation gets it too (the user, 2026-11-30): what settling
