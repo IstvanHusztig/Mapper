@@ -245,8 +245,10 @@ several recesses on the right side (seen from the start towards the far end).
             weak match at zero (0.28; the limit of 0.35 was set after it, on this one case), so unjudged, not off;
             why is not understood (design D34). Not done: it stays in `rec9\` (it uses one straight axis; into
             `tools/` when a second recording needs it) and is run beside the report card, not from it.
-        18. **Stop: the user's look and the acceptance of the prototype** (`scan9_fit_d29.laz`, the report card with
-            the yardstick, the stretches not held along listed); then the decision on the production form (3.2).
+        18. DONE (2026-11-30): the user's look at `scan9_fit_d29.laz` with the measurements of five maps side by side
+            (walls across 0.3 cm in all; outline 3.7 cm rms against a straight line; along 68 % of the moments agree,
+            1 % off; recess 1.7 cm; switches 66 cm; report card 1 of 17): "I like d29, looks good." The prototype's
+            chain on recording 9 is accepted as `fit_d29`'s, with the weaknesses of design D34.
         7. (After 18.) When the settling fix is finished, the documentation gets it too (the user, 2026-11-30): what settling
            is and why a fit that has not settled gives a map that depends on where it stopped; the rule under its
            name, **reversal damping** (the user, 2026-11-30; "settling" and "reversal damping" go into the guide's
