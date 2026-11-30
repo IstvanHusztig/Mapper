@@ -378,6 +378,51 @@ Decided:
 - **Waits for a cave recording:** a stretch with stops, lurches and crawling, a start shifted both ways along its
   weak direction, a third visit or a survey tie. Nothing chosen here may rest on a passage axis or a steady pace.
 
+### D31 Two schedules, two results: what points 8-10 show, and what is decided (2026-11-30, task 2.34c point 11)
+
+Read by Fable from `bias/fit_d30_fine` (point 9: `fit_d29` plus 30 updates at level 5) and `bias/fit_d30_all` (point
+10: the whole fit, 30 updates per level), checked by the conclusion reviewer (two of the first reading's points were
+corrected: marked below).
+
+- **The rule of one update under 0.2 cm fires at no level** within 30 updates. Levels 1 and 3 end in a cycle: at level
+  1 every update still gains 2-14 % on its own pairs, the new pairing gives it back, and the cost at the start of an
+  update is flat from about update 15 (7244-8989, one outlier). Level 2's cost still fell in updates 11-20, level 4's
+  slowly to the end. Level 5 is mostly quiet (rms step 0.3-0.4 cm in updates 11-30); a few knots move centimetres.
+- **Level 5's cost per 1000 pairs:** `fit_d29` 6.071 -> 5.734 over its 30 updates (falling to the end, the step at the
+  cap in most updates: limited by the cap, not at a floor); point 9 5.723 -> 5.765 (no gain in 30 more); point 10
+  5.665 -> 5.633. The drop on the same pairs per update is 0-5 per mille of the cost.
+- **The two end results differ** by up to 0.7 m near 64 s, almost all along the travel; at 12.5-14.5 m along the walked
+  line both passes (out at 65-68 s, back at 171-173 s) are shifted by 25-50 cm between the results (at 12.0 m not
+  alike: 51 and 24.5 cm). Over 57-70 s the two states entered level 5 about 36 cm apart and left it 36 cm apart: the
+  0.1 m gate does not pull that far. Between 100 and 160 s they converged, about 23 -> 9 cm (the first reading called
+  the opposed moves there a disagreement: corrected). That the visits agree with each other in both results is not
+  shown by the time-to-place mapping (it holds by its construction: corrected); it rests on the pairs' cost and the
+  frozen returns only.
+- **The spot near 61 s:** at the knot at 60.8 s point 9 reverses 15 times in 30 updates, often by exactly the cap of
+  5 cm (path 78 cm, net 4 cm); point 10's level 5 moves it at most 0.3 cm per update after update 10, 40-50 cm away,
+  with its own sigma along of 1.0 cm (median, 57-70 s; point 9's file holds `fit_d29`'s 6.8 cm, not recomputed) and a
+  cost per pair 2.3 % lower at the end.
+- **More updates at level 5 improved no check:** wall-angle spread 1.12 -> 1.69 deg (point 10: 1.04; limit 1.0), recess
+  gap on the frozen returns +1.7 -> +3.4 cm (point 10: +3.2), the stairs' gaps within about 1 cm of each other in the
+  three results (themselves -8 to -9 cm at the 20.2 m tread +0.02 and -28 to -31 cm at the two top treads).
+- **Not shown:** which result is right at 12-15 m (the report card's travel over 43.75-59.75 s: reference +5.65 m,
+  point 9 +5.86, point 10 +5.48; the fit's own sigma is smaller than the difference of its two results, so it is
+  overconfident there), and whether the difference comes from the schedule or from a place the pairs leave open. That
+  four updates per coarse level leave places farther off than the finest gate reaches, which more updates at level 5
+  cannot repair, is suggested (the spot near 61 s), not proven: it needs a third schedule or an independent reading.
+
+**Decided:**
+- **A level ends when it has stopped gaining over several updates**, logged as ended without rest, with the stretches
+  that were still moving or going back and forth; "settled" keeps its meaning (the applied update under `settle_m`
+  and `settle_deg`). A design choice, not a result of the data; prototyped first on the recorded series of the three
+  runs (no fit), then built, then one fit against point 10.
+- **No local damping at the spot near 61 s:** point 10 holds it quietly without one; the cycle in point 9 belongs to
+  the state it inherited.
+- **The fit with the recess's returns withheld stays wanted** (D30), after the level-end rule.
+- **An independent reading along the travel over 55-70 s** (the range to far surfaces by time, as the report card's
+  travel reference) is tried before any fit: it can say which result is right at 12-15 m.
+- Unchanged: nothing may rest on a passage axis or a steady pace (D30); one recording of one corridor.
+
 ## Risks / Trade-offs
 
 - [One recording of one corridor] -> the constants are named in one `Rule`; the tests fix behaviour on made-up scenes;

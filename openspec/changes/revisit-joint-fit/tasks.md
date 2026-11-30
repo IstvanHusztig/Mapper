@@ -188,10 +188,19 @@ several recesses on the right side (seen from the start towards the far end).
             from 51 s); report card 1 of 17 fail for all three (wall angle spread 1.12 / 1.69 / 1.04 deg for
             `fit_d29` / point 9 / point 10). The runner was stopped for memory during the fit; the fit went on, and
             the clouds and checks were run again once by `rec9\fit_d30_rest.sh`.
-        11. **Stop: Fable reads 8-10 and decides** the settling rule over several updates, a local damping for the
-            spot near 61 s (only if shown to oscillate), and a fit with the recess's returns withheld (the test of
-            whether the correction near 149 s is placed or only pulled together).
-        7. (After 11.) When the settling fix is finished, the documentation gets it too (the user, 2026-11-30): what settling
+        11. DONE (2026-11-30, design D31): Fable read 8-10, the conclusion reviewer checked the reading. Decided: a
+            level ends when it has stopped gaining over several updates ("settled" keeps its meaning); no local
+            damping at the spot near 61 s (point 10 holds it quietly, 40-50 cm from where point 9 cycles); the fit
+            with the recess's returns withheld stays wanted. The two results differ by 25-50 cm along the travel at
+            12.5-14.5 m on both passes; which is right is not shown.
+        12. The level-end rule tried on the recorded series of `fit_d29`, point 9 and point 10 (no fit): where each
+            level would have ended.
+        13. An independent reading along the travel over 55-70 s (the range to far surfaces by time), for which
+            result is right at 12-15 m (no fit).
+        14. **Stop: the user decides on 12 and 13.** Then (Opus) the rule and the option to withhold returns built
+            and tested; one fit with the rule against point 10; one fit with the recess's returns withheld (each up
+            to 3 h, on the go).
+        7. (After 14.) When the settling fix is finished, the documentation gets it too (the user, 2026-11-30): what settling
            is and why a fit that has not settled gives a map that depends on where it stopped; the rule under its
            name, **reversal damping** (the user, 2026-11-30; "settling" and "reversal damping" go into the guide's
            Fundamentals first, `#t-settling`, `#t-reversal-damping`); and what
