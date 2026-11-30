@@ -357,6 +357,94 @@ class Fit(unittest.TestCase):
         self.assertEqual(factors[0], 1.0)
         self.assertTrue(all(0.0 < f <= 1.0 for f in factors))
 
+    def test_the_moves_of_every_update_are_kept_and_add_up_to_the_correction(self):
+        # design D30: per update every knot's wanted move (as solved) and applied move; the applied ones are the wanted
+        # ones times the factor over the scale, and from a start without corrections their translations add up to the
+        # fit's correction; they are written with the stretch reading
+        import csv
+        import tempfile
+        truth, start, node, xyz, t = self.planted_far_visit(23)
+        res = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(RULE, free_space_round=False), inertial_of(truth), log=QUIET)
+        mv = res["moves"]
+        W, A = np.array(mv["wanted"], float), np.array(mv["applied"], float)
+        self.assertEqual(W.shape, (len(res["updates"]), res["knots"].K, 6))
+        for i, u_ in enumerate(res["updates"]):
+            np.testing.assert_allclose(A[i], W[i] * u_["factor"] / u_["scale"], atol=1e-6)
+        np.testing.assert_allclose(A[:, :, :3].sum(axis=0), res["u"], atol=1e-6)
+        self.assertEqual(mv["level"], [u_["level"] for u_ in res["updates"]])
+        with tempfile.TemporaryDirectory() as d:
+            rf.write_fit(d, start, res)
+            with np.load(Path(d) / "revisit_moves.npz") as z:
+                np.testing.assert_allclose(z["applied"], A, atol=1e-7)
+                np.testing.assert_array_equal(z["t"], res["knots"].time)
+            rows = list(csv.DictReader(open(Path(d) / "revisit_stretches.csv")))
+            levels = list(csv.DictReader(open(Path(d) / "revisit_levels.csv")))
+            updates = list(csv.DictReader(open(Path(d) / "revisit_updates.csv")))
+        self.assertEqual(len(rows), sum(len(s_["stretches"]) for s_ in res["settled"]))
+        for lv in levels:
+            self.assertEqual(sum(int(lv[f"stretches_{v.replace(' ', '_')}"]) for v in rf.VERDICTS),
+                             sum(r["level"] == lv["level"] for r in rows))
+        # the actual cost after: every update for the pairs, all but the fit's last for the gyro
+        self.assertTrue(all(u_["cost_pairs_after"] != "" for u_ in updates))
+        self.assertEqual([u_["cost_gyro_after"] != "" for u_ in updates], [True] * (len(updates) - 1) + [False])
+
+    def test_the_pairs_cost_after_an_update_is_read_on_the_same_pairs(self):
+        # design D30: on the made-up passage the cost of an update's own pairs, with the returns placed after it, drops as
+        # the step's quadratic prediction says, within 30 % of the predicted drop (an error of the reading would show
+        # here: returns not moved give no drop at all); the rises from one update to the next come from new pairs
+        truth, start, node, xyz, t = self.planted_far_visit(23)
+        res = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(RULE, free_space_round=False), inertial_of(truth), log=QUIET)
+        for u_ in res["updates"]:
+            before, predicted = u_["cost"]["pairs"]
+            drop = before - predicted
+            self.assertGreater(drop, 0.0, u_)
+            self.assertLess(abs((before - u_["pairs_after"]) - drop), 0.3 * drop, u_)
+
+    def test_the_same_pairs_cost_follows_the_returns_by_hand(self):
+        # design D30, by hand: two patches of one voxel, 0.05 m apart along z, seen in two time blocks; at the returns
+        # they were formed from the cost is the cost before (w d^2), and moving the second patch's returns up 0.02 m
+        # gives w (d + 0.02)^2
+        g = np.stack(np.meshgrid(np.linspace(0.02, 0.18, 6), np.linspace(0.02, 0.18, 6)), -1).reshape(-1, 2)
+        X = np.r_[np.column_stack([g, np.full(len(g), 0.05)]), np.column_stack([g, np.full(len(g), 0.10)])]
+        t = np.r_[np.full(len(g), 0.1), np.full(len(g), 5.1)]
+        S = X + np.array([0.0, 0.0, 1.0])
+        P = rf.form_patches(X, S, t, RULE)
+        self.assertEqual(len(P["cnt"]), 2)
+        a, b = int(np.argmin(P["tm"])), int(np.argmax(P["tm"]))
+        pr = dict(a=np.array([a]), b=np.array([b]))
+        normal, weight = np.array([[0.0, 0.0, 1.0]]), np.array([4.0])
+        self.assertAlmostEqual(rf.same_pair_cost(X, P, pr, normal, weight), 4.0 * 0.05 ** 2)
+        X2 = X.copy()
+        X2[t > 1.0, 2] += 0.02
+        self.assertAlmostEqual(rf.same_pair_cost(X2, P, pr, normal, weight), 4.0 * 0.07 ** 2)
+
+    def test_the_moves_are_read_per_stretch_by_hand(self):
+        # design D30, by hand: knots over 8 s, stretches of 2 s, four updates. 0-2 s moves 0.5 mm each update (at rest);
+        # 2-4 s one knot +3 / -3 cm in turn (back and forth: moved 12 cm, net 0); 4-6 s one knot +3 cm each update along
+        # the travel (still moving: net 12 cm along); 6-8 s a turn of 0.02 deg each update (above the settling limit:
+        # still moving, though it moves no metre); the knot at 8 s alone does not move (at rest)
+        rule = rf.Rule()
+        knots = rf.Knots([(0.0, 8.0)], 0.2)
+        travel = np.tile([0.0, 1.0, 0.0], (knots.K, 1))
+        A = np.zeros((4, knots.K, 6))
+        q = lambda s: int(np.argmin(np.abs(knots.time - s)))
+        A[:, :q(2.0), 0] = 0.0005
+        A[:, q(3.0), 0] = [0.03, -0.03, 0.03, -0.03]
+        A[:, q(4.4), 1] = 0.03
+        A[:, q(6.6), 5] = np.radians(0.02)
+        st = rf.stretch_reading(knots, travel, A, rule)
+        self.assertEqual([x["verdict"] for x in st], ["at rest", "back and forth", "still moving", "still moving", "at rest"])
+        self.assertAlmostEqual(st[1]["path_m"], 0.12)
+        self.assertAlmostEqual(st[1]["net_m"], 0.0)
+        self.assertAlmostEqual(st[1]["t"], 3.0)
+        self.assertAlmostEqual(st[2]["along_m"], 0.12)
+        self.assertAlmostEqual(st[2]["side_m"], 0.0)
+        self.assertAlmostEqual(st[2]["ratio"], 1.0)
+        self.assertAlmostEqual(st[3]["turn_deg"], 0.08)
+        self.assertEqual((st[0]["t0"], st[4]["t0"]), (0.0, 8.0))
+        self.assertTrue(all(x["updates"] == 4 for x in st))
+        self.assertEqual(rf.stretch_reading(knots, travel, np.zeros((0, knots.K, 6)), rule), [])
+
     def test_a_fit_resumed_from_its_saved_state_continues_where_it_stopped(self):
         # task 2.34c: a fit stopped after one update per level, written and read back, continued at the last level from
         # its state: the same start and knots, and its first update starts from the saved corrections (its pairs as

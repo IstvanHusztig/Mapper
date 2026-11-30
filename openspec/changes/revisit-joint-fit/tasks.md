@@ -159,11 +159,22 @@ several recesses on the right side (seen from the start towards the far end).
            up to 1.00 m (148.8 s), nearly all along; the recess of the two passes about 1 m apart before, 0.12 m
            after; report card 1 of 17 fail before and after (wall spread 1.18 -> 1.12 deg). Read in D30: the fit
            walks, it does not go back and forth; D29 neither confirmed nor contradicted on recording 9.
-        8. Readings, no result changed (D30; Opus, a build with tests on the made-up passage, no recording 9 run):
-           per update every knot's wanted and applied move, saved; the cost before and after the update on the same
-           pairs; per stretch over a window of updates the net move against the distance travelled (at rest, back
-           and forth, still moving, with time and direction); the recess's and the stairs' returns fixed once and
-           measured in one frame, applied to `fit_overlap`, `fit_settle`, `fit_d29`.
+        8. DONE: readings, no result changed (D30). In `tools/revisit_fit.py`: per update every knot's wanted (as
+           solved) and applied move (`revisit_moves.npz`, updates x knots x 6); the pairs' cost after the update on
+           the same pairs (`same_pair_cost`: the same patches, normals, weights; logged with the share of the
+           predicted drop) and for the sources that follow from the state their cost at the next update
+           (`cost_*_after` in `revisit_updates.csv`); per level over its last `stretch_updates` (4) updates, per
+           stretch of `stretch_s` (2 s), the distance moved and the net move at the knot that moved farthest, read
+           at rest / back and forth (net below `cycle_ratio` 0.5 of the distance) / still moving, lengths in three
+           dimensions only (`stretch_reading`, `revisit_stretches.csv`, counts in `revisit_levels.csv`, one log line
+           per level). Tests: the moves add up to the correction; the same-pair drop is the predicted one within 30 %
+           on the made-up passage (there it is within about 0.2 of the cost; the rises between updates come from new
+           pairs); both readings by hand. `rec9\fixed_places.py`: the recess's back wall and the three stairs' tread
+           levels frozen from `scan9_fit_overlap.laz` (385437 returns, frame and passes from its trajectory), measured
+           for any trajectory in that frame (`bias\fixed_places_d30.out`): the recess's gap back minus out, along /
+           sideways, -110.7 / +12.8 cm (`fit_overlap`), -75.1 / +15.3 (`fit_settle`), +1.7 / +0.1 (`fit_d29`); the
+           stairs' returns moved alike on both passes (far stair +13 to +14 cm along, -23 to -25 cm sideways from
+           `fit_overlap` to `fit_d29`). Runner for points 9 and 10: `rec9\fit_d30.sh`.
         9. One run with the readings: the finest level continued from `fit_d29` (at most 30 updates, about 55 min).
         10. One run with the readings: the whole fit from the start, every level until it settles (at most 30 updates
             each, about 3 h); where it ends against point 9, over the whole walk in one frame, by stretch.

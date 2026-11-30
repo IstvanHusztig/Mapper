@@ -76,6 +76,9 @@ class Rule:
     settle_m: float = 0.002           # this translation and
     settle_deg: float = 0.01          # this rotation; one that reaches max_iterations is reported as not settled
     returns_sample: int = 2000        # returns followed through the updates (how far they still move over the last four)
+    stretch_s: float = 2.0            # design D30: the applied moves are read per stretch of the walk of this length ...
+    stretch_updates: int = 4          # ... over the last this many updates of a level: at rest, back and forth, or still
+    cycle_ratio: float = 0.5          # moving; back and forth where the net move is below this share of the distance moved
     sigma_bin_s: float = 5.0          # the sigma of far places: one place per stretch of this length, and every stop
     gyro_arw_deg_sqrt_s: float = 0.0224   # the settings' largest axis
     gyro_scale: float = 0.005         # scale error of the gyro, of the angle turned between two knots
@@ -1720,6 +1723,79 @@ def step_factor(factor, last, now):
     return min(1.0, factor * 2.0)
 
 
+def same_pair_cost(X, P, pr, normal, weight):
+    """Design D30: the pairs' cost with the returns placed at X (all points, in the order P was formed from), on the
+    same pairs: the same patches (their points' centroid), normals and weights; at the X P was formed from it is the
+    cost before the update. The normal is held as it was (an update turns it by hundredths of a degree)."""
+    cnt = P["cnt"].astype(float)
+    c = np.zeros((len(cnt), 3))
+    for i in range(3):
+        c[:, i] = np.bincount(P["group"], weights=X[:, i], minlength=len(cnt)) / cnt
+    d =np.sum(normal * (c[pr["b"]] - c[pr["a"]]), axis=1)
+    return float(np.sum(weight * d ** 2))
+
+
+def stretch_reading(knots, travel, applied, rule):
+    """Design D30: the moves a level applied over its last updates, per stretch of the walk (stretch_s, within a chain).
+    applied (n updates, K, 6): translation [m], rotation [rad] per knot; a rotation counts as the length that makes
+    settle_deg equal settle_m (as D29). Per knot the distance moved (the sum of its update lengths) and the net move
+    (the length of their sum); a stretch is read at its knot that moved farthest: at rest where every update moved every
+    knot of the stretch less than the settling limits, back and forth where the net move is below cycle_ratio of the
+    distance moved, still moving otherwise. Only lengths in three dimensions: no axis of a passage, no pace.
+    -> [dict(t0, t1, t, verdict, path_m, net_m, ratio, along_m, side_m, up_m, turn_deg, updates)]"""
+    applied = np.asarray(applied, float)
+    if applied.ndim != 3 or len(applied) == 0:
+        return []
+    scale = rule.settle_m / np.radians(rule.settle_deg)
+    v = applied.copy()
+    v[..., 3:] *= scale
+    path = np.linalg.norm(v, axis=2).sum(axis=0)
+    total = applied.sum(axis=0)
+    net = np.linalg.norm(v.sum(axis=0), axis=1)
+    peak = np.abs(v).max(axis=(0, 2))
+    up = np.array([0.0, 0.0, 1.0])
+    out = []
+    key = np.floor(knots.time / rule.stretch_s + 1e-9).astype(np.int64)
+    for ch in np.unique(knots.chain):
+        for b in np.unique(key[knots.chain == ch]):
+            m = np.flatnonzero((knots.chain == ch) & (key == b))
+            q = int(m[np.argmax(path[m])])
+            ratio = float(net[q] / path[q]) if path[q] > 0 else 1.0
+            if peak[m].max() < rule.settle_m:
+                verdict = "at rest"
+            elif ratio < rule.cycle_ratio:
+                verdict = "back and forth"
+            else:
+                verdict = "still moving"
+            side = np.cross(up, travel[q])
+            out.append(dict(t0=float(knots.time[m[0]]), t1=float(knots.time[m[-1]]), t=float(knots.time[q]), verdict=verdict,
+                            path_m=float(path[q]), net_m=float(net[q]), ratio=ratio, along_m=float(total[q, :3] @ travel[q]),
+                            side_m=float(total[q, :3] @ side), up_m=float(total[q, 2]),
+                            turn_deg=float(np.degrees(np.linalg.norm(total[q, 3:]))), updates=len(applied)))
+    return out
+
+
+VERDICTS = ("at rest", "back and forth", "still moving")
+
+
+def stretch_text(level, stretches, rule, top=3):
+    if not stretches:
+        return f"  level {level}, moves by stretch: NOT MEASURED (no update)"
+    n = stretches[0]["updates"]
+    parts = []
+    for v in VERDICTS:
+        s_ = [x for x in stretches if x["verdict"] == v]
+        txt = f"{v} {len(s_)}"
+        if s_ and v != "at rest":
+            worst = sorted(s_, key=lambda x: -x["path_m"])[:top]
+            txt += " (" + ", ".join(f"{x['t0']:.1f}-{x['t1'] + rule.knot_s:.1f} s moved {x['path_m'] * 100:.1f} cm, net {x['net_m'] * 100:.1f} cm: "
+                                   f"along {x['along_m'] * 100:+.1f}, side {x['side_m'] * 100:+.1f}, up {x['up_m'] * 100:+.1f} cm, "
+                                   f"turn {x['turn_deg']:.3f} deg" for x in worst) + ")"
+        parts.append(txt)
+    return (f"  level {level}, moves over its last {n} update{'s' if n != 1 else ''} by stretch of {rule.stretch_s:g} s "
+            f"(at its knot that moved farthest): " + "; ".join(parts))
+
+
 def update_text(upd):
     w = upd["wanted"]
     before = sum(v[0] for v in upd["cost"].values())
@@ -1737,17 +1813,22 @@ def write_updates(path, updates):
     names = list(SOURCES)
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
+        # design D30: the actual cost after the update: for the pairs on the same pairs, for the sources that follow from
+        # the state alone their cost at the next update (empty after a fit's last update and for the start's prior)
         w.writerow(["level", "iteration", "scale", "factor", "knots_over_cap", "cap_m"]
                    + [f"wanted_{k}_{x}" for k in ("along", "side", "up", "turn") for x in ("max", "t")]
-                   + [f"cost_{n.replace(' ', '_').replace(chr(39), '')}_{x}" for n in names for x in ("before", "predicted")]
+                   + [f"cost_{n.replace(' ', '_').replace(chr(39), '')}_{x}" for n in names for x in ("before", "predicted", "after")]
                    + ["top"])
         for u_ in updates:
             row = [u_["level"], u_["iteration"], f"{u_['scale']:.4f}", f"{u_.get('factor', 1.0):.5g}", u_["over"], f"{u_['cap_m']:.3f}"]
             for k in ("along", "side", "up", "turn"):
                 row += [f"{u_['wanted'][k][0]:.5f}", f"{u_['wanted'][k][1]:.2f}"]
+            after = dict(u_.get("after") or {})
+            if "pairs_after" in u_:
+                after["pairs"] = u_["pairs_after"]
             for n in names:
                 b, a = u_["cost"].get(n, (np.nan, np.nan))
-                row += [f"{b:.6g}", f"{a:.6g}"]
+                row += [f"{b:.6g}", f"{a:.6g}", f"{after[n]:.6g}" if n in after else ""]
             row.append("; ".join(f"{t_:.1f} s x{r:.2f} {what}" for t_, r, what in u_["top"]))
             w.writerow(row)
 
@@ -1935,7 +2016,10 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     by_level = []   # per level: the steps of the correction between neighbouring knots against their limit, and per knot
     #                 the pairs and the pairs whose counterpart changed during the level
     updates = []    # per update: what it wanted, how far it was scaled, the cost per source before and predicted after
+    # design D30: per update every knot's wanted move (as solved) and applied move, (K, 6) each: translation, rotation
+    moves = dict(level=[], iteration=[], wanted=[], applied=[])
     travel_k, _ = travel_of(track, knots.time)
+    here = None     # the placement at the current corrections, made after an update (for its cost on the same pairs)
     for li, (mult, gate) in enumerate(LEVELS):
         if li + 1 < first_level:
             continue
@@ -1943,9 +2027,13 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         first = last = None
         done = False
         factor, last_dir = 1.0, None   # design D29: a reversing update is shortened; both start afresh on each level
+        level_from = len(moves["applied"])
         for it in range(rule.max_iterations):
-            pose = corrected(track, knots, theta, u, ranges)
-            X, S = place(pose, node, xyz)
+            if here is None:
+                pose = corrected(track, knots, theta, u, ranges)
+                X, S = place(pose, node, xyz)
+            else:
+                pose, X, S = here
             P = form_patches(X, S, t, rule, voxel)
             use = np.ones(len(P["cnt"]), bool)
             if holds:
@@ -2036,6 +2124,9 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 parts[name], gn = rows_.normal(sparse=True)
                 grads[name], costs[name] = gn, rows_.cost()
                 g = g + gn
+            if updates and updates[-1].get("after") == {}:
+                # design D30: these rows follow from the state alone, so their cost now is the last update's actual after
+                updates[-1]["after"] = {name: costs[name] for name in src}
             # a small absolute "stay" on every step: a direction nothing holds has no gradient and must not move by
             # rounding; a damping relative to each unknown's own stiffness would make such a direction the cheap one
             # the start is believed within stay_sigma where nothing else holds a motion: a walk without a gauge (its own
@@ -2061,17 +2152,28 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             take = factor / big
             wanted_m, wanted_deg = float(np.abs(du).max() / big), float(np.degrees(np.abs(dth).max()) / big)
             upd = update_reading(knots, travel_k, du, dth, cap_m, big, parts, grads, costs, delta * take)
-            upd.update(level=li + 1, iteration=it + 1, factor=factor)
+            upd.update(level=li + 1, iteration=it + 1, factor=factor, after={})
             updates.append(upd)
             log(update_text(upd))
+            moves["level"].append(li + 1)
+            moves["iteration"].append(it + 1)
+            moves["wanted"].append(np.hstack([du, dth]).astype(np.float32))
             dth, du = dth * take, du * take
+            moves["applied"].append(np.hstack([du, dth]).astype(np.float32))
             theta = rot_log(rot_exp(dth) @ rot_exp(theta))
             u = u + du
             if B:
                 bias = bias + delta[col_b:col_o].reshape(B, 3) * take
             if with_force:
                 offset = offset + delta[col_o:col_o + 3] * take
-            placed.append(place(corrected(track, knots, theta, u, ranges), node[sample], xyz[sample])[0])
+            pose_now = corrected(track, knots, theta, u, ranges)
+            here = (pose_now, *place(pose_now, node, xyz))
+            # design D30: the update's actual effect on its own pairs (the same patches, normals and weights)
+            upd["pairs_after"] = same_pair_cost(here[1], P, pr, normal, weight)
+            b_, p_ = upd["cost"]["pairs"]
+            log(f"    pairs on the same matches: before {b_:.6g}, predicted {p_:.6g}, after {upd['pairs_after']:.6g}"
+                + (f" ({(b_ - upd['pairs_after']) / (b_ - p_) * 100:.0f} % of the predicted drop)" if b_ - p_ > 0 else ""))
+            placed.append(place(pose_now, node[sample], xyz[sample])[0])
             placed = placed[-5:]
             stat = dict(level=li + 1, voxel=voxel, gate=gate, iteration=it + 1, pairs=len(pr["d"]), counts=counts, outside=outside,
                         median=float(np.median(np.abs(pr["d"]))), p90=float(np.percentile(np.abs(pr["d"]), 90)),
@@ -2090,8 +2192,10 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 break
         # design D29: a level the factor brought under the limits while its update still wanted more is settled by damping
         damped = done and (stat["wanted_m"] >= rule.settle_m or stat["wanted_deg"] >= rule.settle_deg)
+        stretches = stretch_reading(knots, travel_k, np.array(moves["applied"][level_from:][-rule.stretch_updates:]), rule)
         settled.append(dict(level=li + 1, iterations=it + 1, settled=done, damped=damped, step_m=stat["step_m"], step_deg=stat["step_deg"],
-                            wanted_m=stat["wanted_m"], wanted_deg=stat["wanted_deg"], factor=stat["factor"]))
+                            wanted_m=stat["wanted_m"], wanted_deg=stat["wanted_deg"], factor=stat["factor"], stretches=stretches))
+        log(stretch_text(li + 1, stretches, rule))
         log(f"  level {li + 1}, pairs of another visit at its last update: "
             + "; ".join(f"{name} leg{'s' if name == 'opposite' else ''} {v[0]} on {v[1]} patches, {v[2]} voxels, {v[3]} views of {rule.region_s:g} s"
                         for name, v in stat["legs"].items()))
@@ -2131,7 +2235,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                jumps=jump_list(knots, theta, u, along, inertial is not None, by_level, rule),
                places=place_sigmas(N, parts, knots, travel, path, places, gauge),
                ends=ends, base_pose=track.pose.copy(), ranges=[tuple(r) for r in ranges], rule=vars(rule).copy(), updates=updates,
-               matches=matches if keep_matches else None, pairs_normal=parts["pairs"] if keep_matches else None)
+               moves=moves, matches=matches if keep_matches else None, pairs_normal=parts["pairs"] if keep_matches else None)
     if not (free_space and rule.free_space_round and rule.tie_reach_m > 0):
         return res
     # the free-space round (design D11): on the fitted trajectory, ties from what one view saw through and another
@@ -2162,7 +2266,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
 
 
 def write_fit(folder, track, res):
-    """The trajectory folder, revisit_fit.csv (knots), revisit_pairs.csv (levels) and revisit_updates.csv (task 2.34c)."""
+    """The trajectory folder, revisit_fit.csv (knots), revisit_pairs.csv (levels), revisit_updates.csv (task 2.34c), and
+    revisit_stretches.csv and revisit_moves.npz (design D30)."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -2197,10 +2302,26 @@ def write_fit(folder, track, res):
     with open(folder / "revisit_levels.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["level", "iterations", "settled", "by_damping", "last_step_m", "last_step_deg", "last_wanted_m", "last_wanted_deg",
-                    "last_factor"])
+                    "last_factor", "stretch_updates"] + [f"stretches_{v.replace(' ', '_')}" for v in VERDICTS])
         for s_ in res["settled"]:
+            st = s_.get("stretches", [])
             w.writerow([s_["level"], s_["iterations"], int(s_["settled"]), int(s_["damped"]), f"{s_['step_m']:.5f}", f"{s_['step_deg']:.5f}",
-                        f"{s_['wanted_m']:.5f}", f"{s_['wanted_deg']:.5f}", f"{s_['factor']:.5g}"])
+                        f"{s_['wanted_m']:.5f}", f"{s_['wanted_deg']:.5f}", f"{s_['factor']:.5g}", st[0]["updates"] if st else 0]
+                       + [sum(x["verdict"] == v for x in st) for v in VERDICTS])
+    with open(folder / "revisit_stretches.csv", "w", newline="") as f:   # design D30
+        w = csv.writer(f)
+        w.writerow(["level", "t0", "t1", "t_farthest", "verdict", "moved_m", "net_m", "net_share", "net_along_m", "net_side_m", "net_up_m",
+                    "net_turn_deg", "updates"])
+        for s_ in res["settled"]:
+            for x in s_.get("stretches", []):
+                w.writerow([s_["level"], f"{x['t0']:.2f}", f"{x['t1'] + kn.ks:.2f}", f"{x['t']:.2f}", x["verdict"], f"{x['path_m']:.5f}",
+                            f"{x['net_m']:.5f}", f"{x['ratio']:.3f}", f"{x['along_m']:.5f}", f"{x['side_m']:.5f}", f"{x['up_m']:.5f}",
+                            f"{x['turn_deg']:.5f}", x["updates"]])
+    mv = res.get("moves")
+    if mv and mv["applied"]:   # design D30: every knot's wanted and applied move per update, (updates, K, 6): m and rad
+        np.savez_compressed(folder / "revisit_moves.npz", t=kn.time, chain=kn.chain, travel=res["travel"],
+                            level=np.array(mv["level"]), iteration=np.array(mv["iteration"]), wanted=np.array(mv["wanted"]),
+                            applied=np.array(mv["applied"]))
     with open(folder / "revisit_jumps.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["t", "move_m", "turn_deg", "level", "share_changed"])
