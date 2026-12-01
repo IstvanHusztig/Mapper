@@ -545,7 +545,13 @@ return 1.1 m off and the far stair twice; the report card passed. Found and chan
 Not decided by this: Codex's review of 2026-12-01 lists defects of the pair search (a line where the gate is a
 cylinder), of the pair rows (each end projected with its own knot's held directions; a rigid shift responds), of the
 support span (a pair's own time counts), of the gyro bias in turns, and the accelerometer rows' even-second phase; to
-be fixed one by one with a test each. The chain's result is not better than `fit_d29`: equal at the recess, the stairs
+be fixed one by one with a test each. Done so far: the support span counts only the other views (a pair confirmed
+its own plane). Tried and set aside: searching the 27 voxels around each sample on the line (all the gates admit)
+made the fit about 2.5 x slower and two tests worse (the recovered gyro bias 0.39-0.41 deg against 0.3; an update's
+cost on the same pairs 0.029-0.035 off its prediction against 0.014-0.022 allowed); the old search finds mostly
+counterparts nearly along the normal, the wider one also those up to 0.75 voxel aside, which on bent or edged surfaces
+are less exact: the search and `tangent_share` are to be decided together, with the pair rows' projection (Codex's
+first finding). The chain's result is not better than `fit_d29`: equal at the recess, the stairs
 and the walls, 16-26 cm along at the walk out near 40 s (D34).
 
 ## Risks / Trade-offs

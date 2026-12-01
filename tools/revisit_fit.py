@@ -1280,18 +1280,35 @@ def jacobian_normals(P, pr, use, rule):
     m1 = np.column_stack([np.bincount(vid, weights=P["m1"][:, i] * w, minlength=V) for i in range(3)])
     m2 = np.column_stack([np.bincount(vid, weights=P["m2"][:, i] * w, minlength=V) for i in range(6)])
     blocks = np.bincount(vid, weights=w, minlength=V)
-    t_lo, t_hi = np.full(V, np.inf), np.full(V, -np.inf)
-    np.minimum.at(t_lo, vid[use], P["tm"][use])
-    np.maximum.at(t_hi, vid[use], P["tm"][use])
     a, b = pr["a"], pr["b"]
     same = (vid[a] == vid[b])[:, None]
+    # the time the other views span: the visit's used patches without the pair's own (a, and b in the same visit), from
+    # each visit's three earliest and three latest (Codex's review of 2026-12-01: a pair's own time counted)
+    u_ = np.flatnonzero(use)
+    ou = u_[np.lexsort((P["tm"][u_], vid[u_]))]
+    first = np.searchsorted(vid[ou], np.arange(V), side="left")
+    end = np.searchsorted(vid[ou], np.arange(V), side="right")
+
+    def others_time(pick_last):
+        out = np.full(len(a), np.nan)
+        for r in range(3):
+            pos = (end[vid[a]] - 1 - r) if pick_last else (first[vid[a]] + r)
+            valid = (pos >= first[vid[a]]) & (pos < end[vid[a]])
+            g = np.where(valid, ou[np.clip(pos, 0, len(ou) - 1)], -1)
+            own = (g == a) | (same[:, 0] & (g == b))
+            take = np.isnan(out) & valid & ~own
+            out[take] = P["tm"][g[take]]
+        return out
+
+    t_lo, t_hi = others_time(False), others_time(True)
     oc = cnt[vid[a]] - P["cnt"][a] - np.where(same[:, 0], P["cnt"][b], 0)
     o1 = m1[vid[a]] - P["m1"][a] - np.where(same, P["m1"][b], 0.0)
     o2 = m2[vid[a]] - P["m2"][a] - np.where(same, P["m2"][b], 0.0)
     # the others: at least two more blocks of the visit, over at least 2.5 knot intervals (two slivers of the moving
     # edge side by side would confirm one another; over that time the edge has moved on)
+    span = np.where(np.isnan(t_hi - t_lo), 0.0, t_hi - t_lo)
     enough = ((oc >= 2 * rule.min_points) & (blocks[vid[a]] - 1 - same[:, 0] >= 2)
-              & (t_hi[vid[a]] - t_lo[vid[a]] >= 2.5 * rule.knot_s))
+              & (span >= 2.5 * rule.knot_s))
     floor = 0.1 * voxel
 
     def direction_variance(sn, cnt_, spread):

@@ -336,26 +336,29 @@ class Fit(unittest.TestCase):
         # design D29: on the made-up passage (no free-space round, as recording 9's runs), the last level continued from
         # a first fit of 3 updates per level. Without the factor it reversed itself in 50 of 68 updates and two of
         # three seeds did not settle in 30 (errors 8.5, 10.5, 11.7 mm); with it all three settled in 1-12 updates
-        # (8.5, 9.7, 10.7 mm). Claimed: it settles, and the error to the truth is not larger than the back-and-forth's
+        # (8.5, 9.7, 10.7 mm). Claimed: it settles, and the error to the truth is not larger than the back-and-forth's.
+        # Judged on all three seeds (the user, 2026-12-01): one seed alone sat at the limit when the support span
+        # stopped counting a pair's own time (seed 23 12.0 mm, 24 9.9, 25 4.8; before 10.7, 10.6, 5.9)
         import tempfile
-        truth, start, node, xyz, t = self.planted_far_visit(23)
-        inertial = inertial_of(truth)
         rule = replace(RULE, free_space_round=False)
-        a = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, inertial, log=QUIET)
-        with tempfile.TemporaryDirectory() as d:
-            rf.write_fit(d, start, a)
-            state = rf.load_state(Path(d) / "revisit_state.npz")
-        b = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(rule, max_iterations=30), inertial, log=QUIET,
-                   resume=state, first_level=len(rf.LEVELS))
-        last = b["settled"][-1]
-        self.assertTrue(last["settled"], last)
-        self.assertLess(last["step_m"], RULE.settle_m)
-        # settled by damping says what the level still wanted
-        self.assertEqual(last["damped"], last["wanted_m"] >= RULE.settle_m or last["wanted_deg"] >= RULE.settle_deg)
-        self.assertLess(errors(b, truth)[0], 0.012)
-        factors = [u_["factor"] for u_ in b["updates"]]
-        self.assertEqual(factors[0], 1.0)
-        self.assertTrue(all(0.0 < f <= 1.0 for f in factors))
+        for seed in (23, 24, 25):
+            truth, start, node, xyz, t = self.planted_far_visit(seed)
+            inertial = inertial_of(truth)
+            a = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, inertial, log=QUIET)
+            with tempfile.TemporaryDirectory() as d:
+                rf.write_fit(d, start, a)
+                state = rf.load_state(Path(d) / "revisit_state.npz")
+            b = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(rule, max_iterations=30), inertial, log=QUIET,
+                       resume=state, first_level=len(rf.LEVELS))
+            last = b["settled"][-1]
+            self.assertTrue(last["settled"], (seed, last))
+            self.assertLess(last["step_m"], RULE.settle_m, seed)
+            # settled by damping says what the level still wanted
+            self.assertEqual(last["damped"], last["wanted_m"] >= RULE.settle_m or last["wanted_deg"] >= RULE.settle_deg, seed)
+            self.assertLess(errors(b, truth)[0], 0.0125, seed)
+            factors = [u_["factor"] for u_ in b["updates"]]
+            self.assertEqual(factors[0], 1.0, seed)
+            self.assertTrue(all(0.0 < f <= 1.0 for f in factors), seed)
 
     def test_the_moves_of_every_update_are_kept_and_add_up_to_the_correction(self):
         # design D30: per update every knot's wanted move (as solved) and applied move; the applied ones are the wanted
@@ -1573,6 +1576,44 @@ class LocalCap(unittest.TestCase):
         d = rf.cap_scales(knots, du, dth, 0.1, replace(rf.Rule(), local_cap_s=5.0))
         self.assertAlmostEqual(d[last], 2.0)
         np.testing.assert_allclose(d[knots.chain == 1], 1.0)
+
+
+class PairSearch(unittest.TestCase):
+    """Codex's review of 2026-12-01: a pair's own blocks counted in the time span that is to confirm its plane by other
+    views. (Its other finding, that the search looks only in the voxels on the line along the normal while the gates
+    admit a counterpart up to tangent_share * voxel off it, is open: searching the neighbouring voxels made the fit about
+    2.5 x slower and two tests worse; see design D35.)"""
+
+    @staticmethod
+    def plane(x0, x1, z, t, n=400, seed=0, y0=0.02, y1=0.18):
+        rng = np.random.default_rng(seed)
+        return (np.column_stack([rng.uniform(x0, x1, n), rng.uniform(y0, y1, n), rng.normal(z, 0.0005, n)]),
+                np.full(n, t))
+
+    def patches(self, parts):
+        X = np.concatenate([p[0] for p in parts])
+        t = np.concatenate([p[1] for p in parts])
+        return rf.form_patches(X, np.tile([0.2, 0.1, 1.5], (len(X), 1)), t, RULE)
+
+    def test_a_pair_does_not_confirm_its_plane_with_its_own_time(self):
+        # one voxel seen at 0.1 s (the pair's earlier patch) and by two other blocks at 0.61 and 0.81 s, then again at
+        # 20.1 s: the other views span 0.2 s, less than the 2.5 knot steps (0.5 s) that confirm a plane
+        parts = [self.plane(0.02, 0.18, 0.07, t, seed=i) for i, t in enumerate((0.1, 0.61, 0.81, 20.1))]
+        P = self.patches(parts)
+        self.assertEqual(int(P["ok"].sum()), 4)
+        pr = rf.find_pairs(P, RULE, reach=0.1, raw=True)
+        first = int(np.argmin(P["tm"]))
+        last = int(np.argmax(P["tm"]))
+        m = (pr["a"] == first) & (pr["b"] == last)
+        self.assertEqual(int(m.sum()), 1)
+        _, _, confirmed = rf.jacobian_normals(P, pr, np.ones(len(P["cnt"]), bool), RULE)
+        self.assertFalse(bool(confirmed[m][0]))
+        # with a fourth view at 1.21 s the others span 0.6 s: confirmed
+        P2 = self.patches(parts + [self.plane(0.02, 0.18, 0.07, 1.21, seed=9)])
+        pr2 = rf.find_pairs(P2, RULE, reach=0.1, raw=True)
+        m2 = (pr2["a"] == int(np.argmin(P2["tm"]))) & (pr2["b"] == int(np.argmax(P2["tm"])))
+        _, _, confirmed2 = rf.jacobian_normals(P2, pr2, np.ones(len(P2["cnt"]), bool), RULE)
+        self.assertTrue(bool(confirmed2[m2][0]))
 
 
 class StayFromStations(unittest.TestCase):
