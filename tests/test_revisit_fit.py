@@ -468,6 +468,56 @@ class Fit(unittest.TestCase):
         self.assertLess(b["levels"][0]["p90"], a["levels"][-1]["p90"] + 0.001)
         self.assertLess(errors(b, truth)[0], 0.03)
 
+    def test_the_term_table_adds_up_to_the_update_and_changes_no_result(self):
+        # one update per level: with the table every term's share per stretch, over the terms, is the stretch's mean
+        # wanted move (as the moves hold it); the fit without the table gives the same corrections bit for bit; with the
+        # reversal rule off no update is shortened
+        import tempfile
+        truth, start, node, xyz, t = self.planted_far_visit(22)
+        inertial = inertial_of(truth)
+        short = replace(RULE, max_iterations=1, reversal_damping=False)
+        a = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), short, inertial, log=QUIET)
+        b = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(short, term_table=False), inertial, log=QUIET)
+        np.testing.assert_array_equal(a["theta"], b["theta"])
+        np.testing.assert_array_equal(a["u"], b["u"])
+        self.assertEqual(b["terms"], [])
+        self.assertEqual(len(a["terms"]), len(a["updates"]))
+        self.assertTrue(all(u_["factor"] == 1.0 for u_ in a["updates"]))
+        kn = a["knots"]
+        key = np.floor(kn.time / short.stretch_s + 1e-9).astype(np.int64)
+        travel = a["travel"]
+        for tm, wanted in zip(a["terms"], a["moves"]["wanted"]):
+            self.assertEqual(tm["names"], list(rf.PAIR_CLASSES) + list(rf.SOURCES[1:]))
+            along = np.sum(np.asarray(wanted, float)[:, :3] * travel, axis=1)
+            mean = np.array([along[key == k].mean() for k in np.unique(key)])
+            total = tm["values"][:, :, 0].sum(axis=1)
+            np.testing.assert_allclose(total, mean, atol=2e-5 + 1e-3 * np.abs(mean).max())
+        with tempfile.TemporaryDirectory() as d:
+            rf.write_fit(d, start, a)
+            head = (Path(d) / "revisit_terms.csv").read_text().splitlines()
+        self.assertEqual(head[0], "level,iteration,take,t0,t1,term,along_cm,side_cm,up_cm,turn_deg")
+        self.assertEqual(len(head) - 1, sum(len(tm["stretches"]) * len(tm["names"]) for tm in a["terms"]))
+
+    def test_the_local_cap_reaches_the_truth_and_no_knot_moves_beyond_it(self):
+        # local_cap_s: every applied knot move within its level's cap; the fit still finds the planted 0.2 m; the
+        # term table's take per stretch times the shares is what the stretch moved
+        truth, start, node, xyz, t = self.planted_far_visit(22)
+        rule = replace(RULE, local_cap_s=1.0, reversal_damping=False)
+        res = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, inertial_of(truth), log=QUIET)
+        self.assertLess(errors(res, truth)[0], 0.03)
+        for lv, a in zip(res["moves"]["level"], res["moves"]["applied"]):
+            cap = max(rf.LEVELS[lv - 1][1] / 3.0, 0.05)
+            self.assertLessEqual(float(np.abs(np.asarray(a, float)[:, :3]).max()), cap + 1e-6)
+        kn, travel = res["knots"], res["travel"]
+        key = np.floor(kn.time / rule.stretch_s + 1e-9).astype(np.int64)
+        for tm, applied in zip(res["terms"], res["moves"]["applied"]):
+            self.assertIsNotNone(tm["takes"])
+            along = np.sum(np.asarray(applied, float)[:, :3] * travel, axis=1)
+            mean = np.array([along[key == k].mean() for k in np.unique(key)])
+            moved = tm["values"][:, :, 0].sum(axis=1) * tm["takes"]
+            # the mean of a product against the product of means: equal where the take is constant over the stretch
+            self.assertLess(np.abs(moved - mean).max(), 0.02 + 0.2 * np.abs(mean).max())
+
     def test_a_start_beyond_the_gate_stops_the_fit(self):
         truth, node, xyz, t = self.scene(12)
         with self.assertRaises(rf.FitStopped) as c:
@@ -1422,6 +1472,33 @@ class Settled(unittest.TestCase):
                 # 4.5 to 6.6 %: the derivative moves a patch with its mean time and mean sensor, the points with their nodes
                 self.assertAlmostEqual(fd @ col / (col @ col), 1.0, delta=0.03, msg=(tq, c))
                 self.assertLess(np.linalg.norm(fd - col) / np.linalg.norm(col), 0.1, (tq, c))
+        # built in pieces of 50 pairs (as a level's millions of pairs are, in pieces of the rows' chunk): the same sums
+        N_ref, g_ref = rows.normal()
+        pieces = rf.Rows(6 * K, chunk=50)
+        self.assertGreater(len(pr["a"]), 150)
+        rf.pair_rows(pieces, P, pr, knots, np.ones(len(pr["a"])), normal, (eye, eye))
+        self.assertTrue(pieces.flushed)
+        N, g = pieces.normal()
+        np.testing.assert_allclose(N, N_ref, rtol=1e-10, atol=1e-10 * np.abs(N_ref).max())
+        np.testing.assert_allclose(g, g_ref, rtol=1e-10, atol=1e-10 * np.abs(g_ref).max())
+        self.assertAlmostEqual(pieces.cost(), rows.cost(), delta=1e-10 * max(rows.cost(), 1.0))
+        # the term table: the pairs' gradient per class of pair adds up to the pairs' gradient; the shares of the solved
+        # update add up to the update; a share is read per stretch along the knots' travel, sideways and up
+        cls = np.arange(len(pr["a"])) % len(rf.PAIR_CLASSES)
+        G = rf.pair_gradients(P, pr, knots, np.ones(len(pr["a"])), normal, (eye, eye), cls, 6 * K)
+        self.assertTrue(np.all(np.abs(G).max(axis=1) > 0.0))
+        np.testing.assert_allclose(G.sum(axis=0), g_ref, rtol=1e-10, atol=1e-10 * np.abs(g_ref).max())
+        Nd = N_ref + 1e-3 * np.eye(6 * K)
+        prior = np.random.default_rng(3).normal(size=6 * K)
+        shares = rf.term_shares(Nd, dict(zip(rf.PAIR_CLASSES, G), prior=prior))
+        whole = np.linalg.solve(Nd, g_ref + prior)
+        np.testing.assert_allclose(sum(shares.values()), whole, rtol=1e-8, atol=1e-8 * np.abs(whole).max())
+        move = np.tile([0.0, 0.0, 0.001, 0.02, 0.01, 0.03], K)   # per knot: a rotation about up, then a translation
+        st, names, values, takes = rf.term_reading(knots, np.tile([1.0, 0.0, 0.0], (K, 1)), {"one": move}, rf.Rule())
+        self.assertIsNone(takes)
+        self.assertEqual(names, ["one"])
+        self.assertEqual(len(st), len(values))
+        np.testing.assert_allclose(values[:, 0], np.tile([0.02, 0.01, 0.03, np.degrees(0.001)], (len(st), 1)), atol=1e-12)
 
 
 class RowsInChunks(unittest.TestCase):
@@ -1456,6 +1533,83 @@ class RowsInChunks(unittest.TestCase):
         rows = self.problem(chunk=7)
         with self.assertRaises(RuntimeError):
             rows.matrix()
+
+
+class LocalCap(unittest.TestCase):
+    """local_cap_s: the cap's divisor per knot; 0 gives today's one divisor (the worst knot's excess) for all"""
+
+    def setUp(self):
+        self.knots = rf.Knots([(10.0, 20.0)], 0.2)
+        K = self.knots.K
+        self.du = np.full((K, 3), 0.01)
+        self.dth = np.zeros((K, 3))
+        self.q = int(np.argmin(np.abs(self.knots.time - 12.0)))
+        self.du[self.q] = [0.4, 0.0, 0.0]          # one knot 4 x beyond a 0.1 m cap
+        self.r = int(np.argmin(np.abs(self.knots.time - 18.0)))
+        self.du[self.r] = [0.0, 0.08, 0.0]         # a knot within the cap, far away
+
+    def test_without_the_setting_one_divisor_for_all(self):
+        d = rf.cap_scales(self.knots, self.du, self.dth, 0.1, rf.Rule())
+        np.testing.assert_allclose(d, 4.0)
+
+    def test_per_knot_no_knot_beyond_the_cap_and_far_knots_untouched(self):
+        rule = replace(rf.Rule(), local_cap_s=1.0)
+        d = rf.cap_scales(self.knots, self.du, self.dth, 0.1, rule)
+        self.assertAlmostEqual(d[self.q], 4.0)
+        self.assertTrue(np.all(np.abs(self.du / d[:, None]).max(axis=1) <= 0.1 + 1e-12))
+        t = self.knots.time
+        np.testing.assert_allclose(d[np.abs(t - 12.0) >= 1.0 - 1e-9], 1.0)
+        self.assertAlmostEqual(d[self.r], 1.0)
+        # the divisor falls linearly from the knot's excess to 1 over local_cap_s: no step in it larger than one slope
+        near = np.abs(t - 12.0) < 1.0
+        np.testing.assert_allclose(d[near], 1.0 + 3.0 * (1.0 - np.abs(t[near] - 12.0) / 1.0), atol=1e-9)
+
+    def test_a_rotation_beyond_3_deg_counts_and_chains_do_not_mix(self):
+        knots = rf.Knots([(10.0, 11.0), (12.0, 13.0)], 0.2)
+        K = knots.K
+        du, dth = np.zeros((K, 3)), np.zeros((K, 3))
+        last = int(np.flatnonzero(knots.chain == 0)[-1])
+        dth[last, 2] = np.radians(6.0)              # 2 x beyond 3 deg at the end of the first chain
+        d = rf.cap_scales(knots, du, dth, 0.1, replace(rf.Rule(), local_cap_s=5.0))
+        self.assertAlmostEqual(d[last], 2.0)
+        np.testing.assert_allclose(d[knots.chain == 1], 1.0)
+
+
+class StayFromStations(unittest.TestCase):
+    """stay_from_stations: the start's prior along the stations' direction follows their stated sigma at the knot (at
+    least stay_sigma_m); sideways, up and the rotation keep stay_sigma; only the motions the pairs do not hold"""
+
+    def setUp(self):
+        self.knots = rf.Knots([(10.0, 12.0)], 0.2)
+        t = np.arange(9.95, 12.1, 0.1)
+        sigma = np.where(t < 11.0, 0.1, 1.5)
+        d = np.array([0.6, 0.8, 0.0])
+        self.along = rf.Along(direction=d, t=t[sigma <= 0.25], sigma=sigma[sigma <= 0.25], all_t=t, all_sigma=sigma)
+        self.rule = replace(rf.Rule(), stay_from_stations=True)
+
+    def test_the_sigma_follows_the_stations_and_never_falls_below_the_stay(self):
+        s = rf.stay_along_sigma(self.knots, self.along, self.rule)
+        np.testing.assert_allclose(s[self.knots.time < 10.85], self.rule.stay_sigma_m)
+        np.testing.assert_allclose(s[self.knots.time > 11.15], 1.5)
+        np.testing.assert_allclose(rf.stay_along_sigma(self.knots, self.along, rf.Rule()), rf.Rule().stay_sigma_m)
+
+    def test_the_weight_is_loosened_along_the_stations_only(self):
+        K, d = self.knots.K, self.along.direction
+        eye = np.tile(np.eye(3), (K, 1, 1))
+        none = (np.zeros((K, 3, 3)), np.zeros((K, 3, 3)))   # the pairs hold nothing
+        s = rf.stay_along_sigma(self.knots, self.along, self.rule)
+        M = rf.stay_matrix(none, K, 6 * K, self.rule, s, d).toarray()
+        base = rf.stay_matrix(none, K, 6 * K, self.rule).toarray()
+        side = np.cross([0.0, 0.0, 1.0], d)
+        for q in range(K):
+            T = M[6 * q + 3:6 * q + 6, 6 * q + 3:6 * q + 6]
+            self.assertAlmostEqual(d @ T @ d, 1.0 / s[q] ** 2)
+            self.assertAlmostEqual(side @ T @ side, 1.0 / self.rule.stay_sigma_m ** 2)
+            self.assertAlmostEqual(T[2, 2], 1.0 / self.rule.stay_sigma_m ** 2)
+            np.testing.assert_array_equal(M[6 * q:6 * q + 3, 6 * q:6 * q + 3], base[6 * q:6 * q + 3, 6 * q:6 * q + 3])
+        # where the pairs hold every translation the prior adds nothing there, loosened or not
+        held = (np.zeros((K, 3, 3)), eye)
+        self.assertEqual(np.abs(rf.stay_matrix(held, K, 6 * K, self.rule, s, d).toarray()[3:6, 3:6]).max(), 0.0)
 
 
 if __name__ == "__main__":

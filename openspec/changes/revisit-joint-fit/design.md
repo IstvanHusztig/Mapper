@@ -501,11 +501,52 @@ measured on one corridor; whether it matters is read again on a cave recording.
 | The fit's own sigma is too small along | at most 10 cm where two of its own results differ by 0.7 m (D31, D32) | a stated uncertainty along cannot be trusted | it is conditional on one matching and one linearisation |
 | The yardstick along leaves much unjudged and misses one known case | read per moment (`rec9/along_moments.py`, task 2.34c point 17): on `fit_d29` 68 % of the moments agree within 4 cm, 1 % are off, 31 % are unjudged (smooth stretches, the stairs' repeating steps, the turn, weak matches); planted slides of 15-110 cm lasting 2-3 s are read with their size, 60 cm for 1.5 s is not; the recess doubled by 1.1 m in `fit_overlap` reads as a weak match at zero (unjudged), not as off, and why is not understood; the limit for a firm agreement (0.35) was set on that one case | about a third of the walk has no statement along; a short slide can stay unreported | one straight axis and four flat surfaces: for a cave it has to be rebuilt on the walked line and the rock's own relief |
 | The ceiling agrees less than the walls | about 8 cm at the 90th percentile between the passes at 12.5-14.5 m (Codex, D32) | none in plan | not examined |
-| The cost | about 1.5 h and 18 GB of memory for 3.5 minutes of recording | a cave of hundreds of metres needs portions (D23) | not built |
+| The cost | about 2 h and 7.5 GB of memory for 3.5 minutes of recording (18-21 GB before D35) | a cave of hundreds of metres needs portions (D23) | not built |
+| A moment that starts far off is placed by a slow creep | the coarse levels leave the recess moment of the return (146-151 s) 1.1-1.6 m off in every run; the fine level moves it 2-5 cm per update; with one divisor for the update (before D35) the chain's own inputs ended it 0.4-1.5 m off and drew the recess and the far stair twice, while the accepted inputs ended it in place (D35) | a short moment, and the objects seen in it, can be drawn up to metres off along or twice; no automatic check flagged it (report card 0 of 17 fail with the recess 1.5 m off) | the coarse levels' wall pairs pull this moment the wrong way and the accelerometer rows see only even seconds (Codex's review, not yet confirmed); the per-knot cap (D35) is measured on this one moment of one recording |
+| The walk out near the first stair | 38.9-42.5 s lie 16-26 cm along from `fit_d29` in the chain's result with D35 (largest 0.39 m at 40.6 s); the accepted inputs place it within 12 cm | not seen in the stair's sections | it comes from the coarse stage; not examined |
 
 Not weaknesses, as far as measured: across the passage and in height the two passes agree within about 1 cm (walls
 0.3 cm median, 0.8 cm at the 90th percentile over the whole corridor; floor 2-5 mm); wherever the passage has relief
 the passes agree along within about 2 cm; the corridor's width comes out 117-121 cm in every result.
+
+### D35 The chain's fit: the accepted schedule, a cap per knot at the fine level, memory, a table per term (2026-12-01)
+
+The chain's first run from scratch (`chain/scan_chain.py` on recording 9, `chain/full_rec9`) drew the recess on the
+return 1.1 m off and the far stair twice; the report card passed. Found and changed, in order:
+
+- **The schedule.** `fit_overlap` and `fit_settle` were made before D29 existed in the code (their logs: no update
+  shortened); only `fit_d29`'s 30 updates had the reversal rule. The chain shortened updates at every level (level 1:
+  50, 25, 23, 23 cm against 50, 49, 46, 42). The rule's setting `reversal_damping` (default on); the chain runs the
+  accepted three stages: 4 per level and 12 at level 5 with it off, then 30 with it on.
+- **Code or inputs.** Today's code with that schedule on the accepted run's inputs reproduces `fit_d29` (largest
+  difference 6 cm; the recess within 2 cm): the code is not the difference; the chain's own odometry and stations are.
+- **The cap.** An update beyond the cap was divided as a whole by its worst knot. At the recess moment the fine
+  stages of the chain's run lost about 79 cm of the move the fit asked for to a divisor set by a knot elsewhere (29 of
+  42 updates; `chain/bench/cap_fixed.py`), the same inputs over 70 s of walk about 30 cm: a longer walk brakes a
+  slow moment more. `local_cap_s` (default 0 = one divisor): per knot the largest of its neighbours' excess, falling
+  linearly to none over this many seconds within a chain, so no knot exceeds the cap and the divisor has no step.
+  With 1 s at the fine level only, the chain's inputs place the recess moment within 5 cm (the recess drawn at
+  28.75-29.49 m out and 28.58-29.34 m back; `fit_d29` 28.70-29.44 and 28.57-29.33 m), the far stair as `fit_d29` (tread spread 0.15-0.16 m), the walls as
+  before (0.7-0.8 cm at the 90th percentile). At every level it made the recess worse (146-149 s 0.9-1.6 m off after
+  the coarse stage): there the one divisor holds back the coarse wall pairs' wrong-way pulls. Default of the chain:
+  `--local-cap-s 1` at the fine level.
+- **Memory.** `pair_rows` gave all ~9 million rows of a level to `Rows` at once, so the chunked sums never ran; they
+  are built in pieces of `Rows.chunk`: an update takes 7.5 GB instead of 17-21 GB.
+- **A table per term** (`term_table`, default on; it changes no result, tested): the update solved is N^-1 (the sum
+  of the terms' gradients), so each term's share is N^-1 (its gradient); `revisit_terms.csv` holds per update, 2 s
+  stretch and term (the pairs in five classes, gyro, accelerometer, stations, priors, the start's prior) the share
+  along the travel, sideways and up, and the turn (its length: shares of opposite turns do not cancel there), with the
+  multiplier the stretch's update was taken with. It showed the cause above: at the recess every term asked the right
+  way and the divisor took the move away.
+- **Not used:** `stay_from_stations` (the start's prior along the stations' direction as loose as their stated sigma,
+  1.4-1.6 m in that bridge, instead of 0.3 m), written and tested when the coarse stage was the suspect; the coarse
+  stage turned out not to be the difference. Off.
+
+Not decided by this: Codex's review of 2026-12-01 lists defects of the pair search (a line where the gate is a
+cylinder), of the pair rows (each end projected with its own knot's held directions; a rigid shift responds), of the
+support span (a pair's own time counts), of the gyro bias in turns, and the accelerometer rows' even-second phase; to
+be fixed one by one with a test each. The chain's result is not better than `fit_d29`: equal at the recess, the stairs
+and the walls, 16-26 cm along at the walk out near 40 s (D34).
 
 ## Risks / Trade-offs
 

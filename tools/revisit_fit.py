@@ -75,6 +75,13 @@ class Rule:
     max_iterations: int = 30          # per level, at most (design D16): a level ends when its update is under
     settle_m: float = 0.002           # this translation and
     settle_deg: float = 0.01          # this rotation; one that reaches max_iterations is reported as not settled
+    term_table: bool = True           # per update and stretch of the walk, the share of each term in the solved move
+    #                                   (revisit_terms.csv); it reads the update, it changes no result
+    local_cap_s: float = 0.0          # 0: an update beyond the cap is divided as a whole by its worst knot (a knot anywhere in
+    #                                   the walk brakes every other). > 0: per knot, by an envelope of the knots' own excess
+    #                                   that falls linearly to none over this many seconds on either side (within a chain)
+    reversal_damping: bool = True     # design D29: an update that reverses the last one is shortened. False: every update
+    #                                   is taken whole (the coarse levels, whose job is to cross a start that is far off)
     returns_sample: int = 2000        # returns followed through the updates (how far they still move over the last four)
     stretch_s: float = 2.0            # design D30: the applied moves are read per stretch of the walk of this length ...
     stretch_updates: int = 4          # ... over the last this many updates of a level: at rest, back and forth, or still
@@ -146,6 +153,9 @@ class Rule:
                                       # information (less what the normals' noise alone would give) is at least this share of the best's
     stay_sigma_m: float = 0.3         # the start is believed within this (per knot) in the motions the pairs do not hold ...
     stay_sigma_deg: float = 2.0       # ... and within this for its rotation
+    stay_from_stations: bool = False  # along the stations' direction the start is believed only as well as the stations
+    #                                   place it there (their stated sigma at the knot, every view, at least stay_sigma_m):
+    #                                   a bridge the stations place 1.5 m off must not be held at 0.3 m against the IMU
     free_space_round: bool = True     # the free-space round after the first fit (design D11)
 
 
@@ -1087,6 +1097,8 @@ class Along:
     direction: np.ndarray       # (3,) horizontal unit vector: the stations measure the place along it
     t: np.ndarray               # (m,) times of station views
     sigma: np.ndarray           # (m,) their sigma [m]
+    all_t: np.ndarray = None    # (n,) times of every placement view, the ones above station_sigma_max_m too
+    all_sigma: np.ndarray = None  # (n,) their sigma [m] (the start's uncertainty along, design: stay_from_stations)
 
 
 class Knots:
@@ -1177,9 +1189,10 @@ class Rows:
 
     CHUNK = 1_000_000
 
-    def __init__(self, n, chunk=None):
+    def __init__(self, n, chunk=None, gradient_only=False):
         self.n, self.m = n, 0
         self.chunk = chunk or self.CHUNK
+        self.gradient_only = gradient_only   # only -J^T w r and the cost are summed (the term table's pair classes)
         self.i, self.j, self.v, self.r, self.w, self.buffered = [], [], [], [], [], 0
         self.NN, self.g, self.c, self.flushed = None, np.zeros(n), 0.0, False
 
@@ -1207,10 +1220,13 @@ class Rows:
         if self.buffered == 0:
             return
         J, r, w = self._buffer_matrix()
-        JW = J.T.multiply(w).tocsr()
-        NN = (JW @ J).tocsr()
-        self.NN = NN if self.NN is None else (self.NN + NN).tocsr()
-        self.g -= JW @ r
+        if self.gradient_only:
+            self.g -= J.T @ (w * r)
+        else:
+            JW = J.T.multiply(w).tocsr()
+            NN = (JW @ J).tocsr()
+            self.NN = NN if self.NN is None else (self.NN + NN).tocsr()
+            self.g -= JW @ r
         self.c += float(np.sum(w * r ** 2))
         self.i, self.j, self.v, self.r, self.w, self.buffered = [], [], [], [], [], 0
         self.flushed = True
@@ -1229,8 +1245,15 @@ class Rows:
             return sp.csr_matrix((0, self.n)), np.zeros(0), np.zeros(0)
         return self._buffer_matrix()
 
+    def gradient(self):
+        """-J^T w r at delta = 0"""
+        self._flush()
+        return self.g.copy()
+
     def normal(self, sparse=False):
         import scipy.sparse as sp
+        if self.gradient_only:
+            raise RuntimeError("Rows.normal: these rows sum the gradient only")
         self._flush()
         if self.NN is None:
             return (sp.csr_matrix((self.n, self.n)) if sparse else np.zeros((self.n, self.n))), np.zeros(self.n)
@@ -1330,14 +1353,18 @@ def pair_rows(rows, P, pr, knots, weight, normal, held):
     """r = n . (c_b - c_a); a patch moves with its knots: dc = du + dtheta x (c - sensor). A knot moves only in the
     motions the pairs hold there."""
     held_r, held_t = held
-    cols, vals = [], []
-    for side, sign in ((pr["b"], 1.0), (pr["a"], -1.0)):
-        q0, q1, f = knots.weights(P["tm"][side])
-        lever = np.cross(P["c"][side] - P["sensor"][side], normal)
-        for q, w in ((q0, 1.0 - f), (q1, f)):
-            cols.append(6 * q[:, None] + np.arange(6))
-            vals.append(sign * w[:, None] * np.column_stack([np.einsum("mij,mj->mi", held_r[q], lever), np.einsum("mij,mj->mi", held_t[q], normal)]))
-    rows.add(np.hstack(cols), np.hstack(vals), pr["d"], weight)
+    # in pieces of the pairs: a level's ~9 million rows of 24 entries, built and handed over at once, took 13-17 GB
+    for s0 in range(0, len(pr["d"]), rows.chunk):
+        s_ = slice(s0, s0 + rows.chunk)
+        nrm = normal[s_]
+        cols, vals = [], []
+        for side, sign in ((pr["b"][s_], 1.0), (pr["a"][s_], -1.0)):
+            q0, q1, f = knots.weights(P["tm"][side])
+            lever = np.cross(P["c"][side] - P["sensor"][side], nrm)
+            for q, w in ((q0, 1.0 - f), (q1, f)):
+                cols.append(6 * q[:, None] + np.arange(6))
+                vals.append(sign * w[:, None] * np.column_stack([np.einsum("mij,mj->mi", held_r[q], lever), np.einsum("mij,mj->mi", held_t[q], nrm)]))
+        rows.add(np.hstack(cols), np.hstack(vals), pr["d"][s_], weight[s_])
 
 
 def skew(v):
@@ -1669,14 +1696,36 @@ def class_counts(P, pr, track, rule):
 SOURCES = ("pairs", "gyro", "accelerometer", "stations and ties", "other priors", "the start's prior")
 
 
-def stay_matrix(held, K, n_unknown, rule):
-    """The start's prior (sparse): per knot, in the motions the pairs do not hold there."""
+def stay_along_sigma(knots, along, rule):
+    """Per knot the start's sigma along the stations' direction (stay_from_stations): the largest stated sigma of the
+    placement views within half a knot step (the nearest view where none lies within), at least stay_sigma_m; without
+    the setting or without placement views stay_sigma_m everywhere. -> (K,)"""
+    out = np.full(knots.K, rule.stay_sigma_m)
+    if not rule.stay_from_stations or along is None or along.all_t is None or len(along.all_t) == 0:
+        return out
+    o = np.argsort(along.all_t)
+    tt, sg = along.all_t[o], along.all_sigma[o]
+    for qk in range(knots.K):
+        m = np.abs(tt - knots.time[qk]) <= 0.5 * knots.ks
+        s_ = float(sg[m].max()) if m.any() else float(sg[np.argmin(np.abs(tt - knots.time[qk]))])
+        out[qk] = max(rule.stay_sigma_m, s_)
+    return out
+
+
+def stay_matrix(held, K, n_unknown, rule, along_sigma=None, direction=None):
+    """The start's prior (sparse): per knot, in the motions the pairs do not hold there; with along_sigma (K,) and the
+    stations' direction the translation's weight along that direction is 1 / along_sigma^2 instead of 1 / stay_sigma_m^2
+    (the information (I - H) W (I - H), W = stay_sigma_m^-2 I + (along_sigma^-2 - stay_sigma_m^-2) d d^T)."""
     import scipy.sparse as sp
     held_r, held_t = held
     eye = np.eye(3)
     blocks = []
     for qk in range(K):
-        blocks += [sp.csr_matrix((eye - held_r[qk]) / np.radians(rule.stay_sigma_deg) ** 2), sp.csr_matrix((eye - held_t[qk]) / rule.stay_sigma_m ** 2)]
+        Wt = eye / rule.stay_sigma_m ** 2
+        if along_sigma is not None and direction is not None:
+            Wt = Wt + (1.0 / along_sigma[qk] ** 2 - 1.0 / rule.stay_sigma_m ** 2) * np.outer(direction, direction)
+        free_t = eye - held_t[qk]
+        blocks += [sp.csr_matrix((eye - held_r[qk]) / np.radians(rule.stay_sigma_deg) ** 2), sp.csr_matrix(free_t @ Wt @ free_t)]
     M = sp.block_diag(blocks, format="csr")
     return sp.block_diag([M, sp.csr_matrix((n_unknown - 6 * K, n_unknown - 6 * K))], format="csr")
 
@@ -1703,6 +1752,79 @@ def counterpart_changes(first, last, knots):
         total += np.bincount(q0[ok], minlength=knots.K)
         changed += np.bincount(q0[ok], weights=new[ok].astype(float), minlength=knots.K)
     return total, changed
+
+
+PAIR_CLASSES = ("pairs within a pass", "pairs of another visit, vertical", "pairs of another visit, along",
+                "pairs of another visit, sideways", "pairs of another visit, no axis")
+
+
+def pair_class(sep, axis):
+    """The term table's class of each pair: 0 within a pass (or between: under visit_gap_s apart), else 1 + the axis its
+    normal faces (vertical, along the travel, sideways, none), as class_counts gives them."""
+    return np.where(sep != 1, 0, 1 + axis)
+
+
+def pair_gradients(P, pr, knots, weight, normal, held, cls, n_unknown):
+    """The pairs' gradient per class of pair (PAIR_CLASSES): the pair rows of each class built again, only -J^T w r
+    summed. Their sum is the pairs' gradient. -> (len(PAIR_CLASSES), n_unknown)"""
+    out = np.zeros((len(PAIR_CLASSES), n_unknown))
+    for c in range(len(PAIR_CLASSES)):
+        m = cls == c
+        if not m.any():
+            continue
+        rows = Rows(n_unknown, gradient_only=True)
+        pair_rows(rows, P, {k: pr[k][m] for k in ("a", "b", "d")}, knots, weight[m], normal[m], held)
+        out[c] = rows.gradient()
+    return out
+
+
+def term_shares(N, gradients):
+    """The solved update split by term: the update is N^-1 (the sum of the terms' gradients), so each term's share is
+    N^-1 (its gradient) and the shares add up to the update (before the cap and the reversal factor).
+    gradients {name: (n,)} -> {name: (n,)}"""
+    names = list(gradients)
+    D = np.linalg.solve(N, np.column_stack([gradients[k] for k in names]))
+    return {k: D[:, i] for i, k in enumerate(names)}
+
+
+def term_reading(knots, travel, shares, rule, take_k=None):
+    """Per stretch of the walk (stretch_s, within a chain, as stretch_reading) and term: the mean over the stretch's knots
+    of the term's share of the solved move, along the travel, sideways and up [m], and the length of its mean rotation
+    [deg]. Only the knots' own directions: no axis of a passage. take_k (K,): what each knot's update was multiplied by
+    when applied; per stretch its mean.
+    -> (stretches [(t0, t1)], names, values (stretches, terms, 4), takes (stretches,) or None)"""
+    K = knots.K
+    up = np.array([0.0, 0.0, 1.0])
+    side = np.cross(up, travel)
+    key = np.floor(knots.time / rule.stretch_s + 1e-9).astype(np.int64)
+    groups = [np.flatnonzero((knots.chain == ch) & (key == b)) for ch in np.unique(knots.chain) for b in np.unique(key[knots.chain == ch])]
+    names = list(shares)
+    values = np.zeros((len(groups), len(names), 4))
+    for j, name in enumerate(names):
+        x = shares[name][:6 * K].reshape(K, 6)
+        dth, du = x[:, :3], x[:, 3:]
+        comp = np.column_stack([np.sum(du * travel, axis=1), np.sum(du * side, axis=1), du[:, 2]])
+        for i, m in enumerate(groups):
+            values[i, j, :3] = comp[m].mean(axis=0)
+            values[i, j, 3] = np.degrees(np.linalg.norm(dth[m].mean(axis=0)))
+    takes = None if take_k is None else np.array([float(np.mean(take_k[m])) for m in groups])
+    return [(float(knots.time[m[0]]), float(knots.time[m[-1]])) for m in groups], names, values, takes
+
+
+def write_terms(path, terms):
+    """revisit_terms.csv: one row per update, stretch and term; `take` is what the stretch's update was multiplied by
+    when applied (the cap and the reversal factor; with local_cap_s the mean over its knots), so a share times take is
+    what the term moved the stretch by in that update."""
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["level", "iteration", "take", "t0", "t1", "term", "along_cm", "side_cm", "up_cm", "turn_deg"])
+        for tm in terms:
+            for i, (t0, t1) in enumerate(tm["stretches"]):
+                for j, name in enumerate(tm["names"]):
+                    v = tm["values"][i, j]
+                    take = tm["take"] if tm.get("takes") is None else tm["takes"][i]
+                    w.writerow([tm["level"], tm["iteration"], f"{take:.5g}", f"{t0:.1f}", f"{t1:.1f}", name,
+                                f"{v[0] * 100:.3f}", f"{v[1] * 100:.3f}", f"{v[2] * 100:.3f}", f"{v[3]:.4f}"])
 
 
 def update_reading(knots, travel, du, dth, cap_m, scale, parts, grads, costs, step, top=5):
@@ -1738,6 +1860,25 @@ def update_reading(knots, travel, du, dth, cap_m, scale, parts, grads, costs, st
         c0 = costs[name]
         cost[name] = (c0, float(c0 - 2.0 * gs @ step + step @ (Np @ step)))
     return dict(scale=float(scale), over=over, cap_m=float(cap_m), wanted=wanted, top=top_, cost=cost)
+
+
+def cap_scales(knots, du, dth, cap_m, rule):
+    """The divisor of each knot's update so that no knot moves beyond the cap (cap_m, 3 deg): with local_cap_s = 0 one
+    divisor for all, its worst knot's excess (at least 1); otherwise per knot the largest over the knots j of its chain of
+    1 + (excess_j - 1) (1 - |t - t_j| / local_cap_s), so a knot over the cap is divided by its own excess and its
+    neighbours by less the farther they lie (no kink where the division ends). -> (K,), every value >= 1"""
+    excess = np.maximum(np.max(np.abs(du), axis=1) / cap_m, np.degrees(np.max(np.abs(dth), axis=1)) / 3.0)
+    excess = np.maximum(excess, 1.0)
+    if rule.local_cap_s <= 0.0:
+        return np.full(knots.K, excess.max())
+    out = excess.copy()
+    n = int(np.ceil(rule.local_cap_s / knots.ks))
+    for o in range(1, n + 1):
+        fall = max(0.0, 1.0 - o * knots.ks / rule.local_cap_s)
+        for a, b in ((slice(o, None), slice(None, -o)), (slice(None, -o), slice(o, None))):
+            same = knots.chain[a] == knots.chain[b]
+            out[a] = np.where(same, np.maximum(out[a], 1.0 + (excess[b] - 1.0) * fall), out[a])
+    return out
 
 
 def step_factor(factor, last, now):
@@ -2046,7 +2187,12 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     updates = []    # per update: what it wanted, how far it was scaled, the cost per source before and predicted after
     # design D30: per update every knot's wanted move (as solved) and applied move, (K, 6) each: translation, rotation
     moves = dict(level=[], iteration=[], wanted=[], applied=[])
+    terms = []      # per update: each term's share of the solved move, per stretch of the walk (the term table)
     travel_k, _ = travel_of(track, knots.time)
+    stay_sigma_k = stay_along_sigma(knots, along, rule) if rule.stay_from_stations else None
+    if stay_sigma_k is not None:
+        log(f"the start's prior along the stations: sigma {np.median(stay_sigma_k):.2f} m median, {stay_sigma_k.max():.2f} m largest "
+            f"({int((stay_sigma_k > rule.stay_sigma_m).sum())} of {knots.K} knots above {rule.stay_sigma_m:g} m)")
     here = None     # the placement at the current corrections, made after an update (for its cost on the same pairs)
     for li, (mult, gate) in enumerate(LEVELS):
         if li + 1 < first_level:
@@ -2160,7 +2306,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             # the start is believed within stay_sigma where nothing else holds a motion: a walk without a gauge (its own
             # chain) otherwise slid along a featureless passage on the pairs' noise
             # only in the motions the pairs do not hold at the knot (in the others it would pull a held correction back)
-            parts["the start's prior"] = stay_matrix(held, K, n_unknown, rule)
+            parts["the start's prior"] = stay_matrix(held, K, n_unknown, rule, stay_sigma_k, None if along is None else along.direction)
             x_now = np.r_[np.hstack([theta, u]).ravel(), np.zeros(n_unknown - 6 * K)]
             grads["the start's prior"] = -(parts["the start's prior"] @ x_now)
             costs["the start's prior"] = float(x_now @ (parts["the start's prior"] @ x_now))
@@ -2171,22 +2317,33 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             delta = np.linalg.solve(N, g)
             dth, du = delta[:6 * K].reshape(K, 6)[:, :3], delta[:6 * K].reshape(K, 6)[:, 3:]
             cap_m = max(gate / 3.0, 0.05)
-            big = max(np.abs(du).max() / cap_m, np.degrees(np.abs(dth).max()) / 3.0, 1.0)  # no step beyond a third of the gate
+            # no step beyond a third of the gate: one divisor for the whole update, or per knot (local_cap_s); the
+            # unknowns that are not knots (gyro bias, offset) take the largest divisor, as before
+            div = cap_scales(knots, du, dth, cap_m, rule)
+            big = float(div.max())
             # design D29: the update after the cap, as one direction (rotations as the lengths that make settle_deg equal
             # settle_m), against the last one applied at this level
-            direction = np.r_[(du / big).ravel(), (dth / big).ravel() * (rule.settle_m / np.radians(rule.settle_deg))]
-            factor = step_factor(factor, last_dir, direction)
+            direction = np.r_[(du / div[:, None]).ravel(), (dth / div[:, None]).ravel() * (rule.settle_m / np.radians(rule.settle_deg))]
+            factor = step_factor(factor, last_dir, direction) if rule.reversal_damping else 1.0
             last_dir = direction
             take = factor / big
-            wanted_m, wanted_deg = float(np.abs(du).max() / big), float(np.degrees(np.abs(dth).max()) / big)
-            upd = update_reading(knots, travel_k, du, dth, cap_m, big, parts, grads, costs, delta * take)
+            per_knot = factor / div
+            step = delta * take
+            step[:6 * K] = (delta[:6 * K].reshape(K, 6) * per_knot[:, None]).ravel()
+            wanted_m, wanted_deg = float(np.abs(du / div[:, None]).max()), float(np.degrees(np.abs(dth / div[:, None]).max()))
+            upd = update_reading(knots, travel_k, du, dth, cap_m, big, parts, grads, costs, step)
             upd.update(level=li + 1, iteration=it + 1, factor=factor, after={})
             updates.append(upd)
+            if rule.term_table:
+                gr = dict(zip(PAIR_CLASSES, pair_gradients(P, pr, knots, weight, normal, held, pair_class(sep, axis), n_unknown)))
+                gr.update({name: grads[name] for name in SOURCES[1:]})
+                st_, names_, values_, takes_ = term_reading(knots, travel_k, term_shares(N, gr), rule, per_knot)
+                terms.append(dict(level=li + 1, iteration=it + 1, take=float(take), takes=takes_, stretches=st_, names=names_, values=values_))
             log(update_text(upd))
             moves["level"].append(li + 1)
             moves["iteration"].append(it + 1)
             moves["wanted"].append(np.hstack([du, dth]).astype(np.float32))
-            dth, du = dth * take, du * take
+            dth, du = dth * per_knot[:, None], du * per_knot[:, None]
             moves["applied"].append(np.hstack([du, dth]).astype(np.float32))
             theta = rot_log(rot_exp(dth) @ rot_exp(theta))
             u = u + du
@@ -2263,7 +2420,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                jumps=jump_list(knots, theta, u, along, inertial is not None, by_level, rule),
                places=place_sigmas(N, parts, knots, travel, path, places, gauge),
                ends=ends, base_pose=track.pose.copy(), ranges=[tuple(r) for r in ranges], rule=vars(rule).copy(), updates=updates,
-               moves=moves, matches=matches if keep_matches else None, pairs_normal=parts["pairs"] if keep_matches else None)
+               moves=moves, terms=terms, matches=matches if keep_matches else None, pairs_normal=parts["pairs"] if keep_matches else None)
     if not (free_space and rule.free_space_round and rule.tie_reach_m > 0):
         return res
     # the free-space round (design D11): on the fitted trajectory, ties from what one view saw through and another
@@ -2364,6 +2521,8 @@ def write_fit(folder, track, res):
                     w.writerow([f"{pl['t']:.2f}", pl["kind"], f"{pl['path']:.2f}", f"{pl['ref_t']:.2f}" if ref == "stop" else f"{kn.time[res['gauge']]:.2f}",
                                 "none" if name == "all" else name, ref, f"{h:.5f}", f"{pt:.5f}", f"{rl:.5f}"])
     write_updates(folder / "revisit_updates.csv", res.get("updates", []))
+    if res.get("terms"):
+        write_terms(folder / "revisit_terms.csv", res["terms"])
     save_state(folder / "revisit_state.npz", track, res)
     if res["bias_t"] is not None:
         with open(folder / "revisit_bias.csv", "w", newline="") as f:
@@ -2486,13 +2645,16 @@ def stations_of(folder, track_run, track_start, rule=Rule()):
     _, _, vt = np.linalg.svd(move[big], full_matrices=False)
     d = np.array([vt[0, 0], vt[0, 1], 0.0])
     d = d / np.linalg.norm(d)
-    tt, sg = [], []
+    tt, sg, at, asg = [], [], [], []
     for f in sorted(Path(folder).glob("placement_*.csv")):
         for r in csv.DictReader(open(f)):
-            if r["sigma"] not in ("nan", "") and float(r["sigma"]) <= rule.station_sigma_max_m:
-                tt.append(float(r["t"]))
-                sg.append(max(float(r["sigma"]), 0.01))
-    return Along(direction=d, t=np.array(tt), sigma=np.array(sg))
+            if r["sigma"] not in ("nan", ""):
+                at.append(float(r["t"]))
+                asg.append(float(r["sigma"]))
+                if float(r["sigma"]) <= rule.station_sigma_max_m:
+                    tt.append(float(r["t"]))
+                    sg.append(max(float(r["sigma"]), 0.01))
+    return Along(direction=d, t=np.array(tt), sigma=np.array(sg), all_t=np.array(at), all_sigma=np.array(asg))
 
 
 def main(argv=None):
