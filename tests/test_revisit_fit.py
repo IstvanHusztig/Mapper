@@ -1424,5 +1424,39 @@ class Settled(unittest.TestCase):
                 self.assertLess(np.linalg.norm(fd - col) / np.linalg.norm(col), 0.1, (tq, c))
 
 
+class RowsInChunks(unittest.TestCase):
+    """the rows summed into the normal equations chunk by chunk give the sums over all rows at once (only the order of
+    the floating-point additions differs)"""
+
+    def problem(self, chunk):
+        rng = np.random.default_rng(5)
+        n, rows = 60, rf.Rows(60, chunk=chunk)
+        for _ in range(40):
+            k, c = int(rng.integers(1, 30)), int(rng.integers(2, 9))
+            cols = np.array([rng.choice(n, c, replace=False) for _ in range(k)])
+            rows.add(cols, rng.normal(size=(k, c)), rng.normal(size=k), rng.uniform(0.1, 3.0, size=k))
+        return rows
+
+    def test_the_normal_equations_and_the_cost_do_not_depend_on_the_chunk(self):
+        whole = self.problem(chunk=10 ** 9)
+        J, r, w = whole.matrix()
+        N_ref = (J.T.multiply(w) @ J).toarray()
+        g_ref = -(J.T.multiply(w) @ r)
+        c_ref = float(np.sum(w * r ** 2))
+        for chunk in (1, 7, 50, 10 ** 9):
+            rows = self.problem(chunk)
+            N, g = rows.normal(sparse=False)
+            np.testing.assert_allclose(N, N_ref, rtol=1e-12, atol=1e-12)
+            np.testing.assert_allclose(g, np.ravel(g_ref), rtol=1e-12, atol=1e-12)
+            self.assertAlmostEqual(rows.cost(), c_ref, places=10)
+            Ns, _ = rows.normal(sparse=True)
+            np.testing.assert_allclose(Ns.toarray(), N_ref, rtol=1e-12, atol=1e-12)
+
+    def test_the_rows_themselves_are_refused_once_summed_away(self):
+        rows = self.problem(chunk=7)
+        with self.assertRaises(RuntimeError):
+            rows.matrix()
+
+
 if __name__ == "__main__":
     unittest.main()

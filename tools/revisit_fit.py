@@ -1168,45 +1168,73 @@ def end_steps(track, pose, knots, ranges):
 
 
 class Rows:
-    """Rows of the least-squares problem: sum of w (r + J delta)^2."""
+    """Rows of the least-squares problem: sum of w (r + J delta)^2.
 
-    def __init__(self, n):
-        self.n, self.i, self.j, self.v, self.r, self.w, self.m = n, [], [], [], [], [], 0
+    The fit needs only the normal equations and the cost, so the rows are summed into them in chunks of `chunk` rows
+    and dropped: keeping all of a level's ~9 million pair rows (with their int64 indices) until the end took 18-19 GB.
+    The sums over chunks equal the sum over all rows up to the order of the floating-point additions. `matrix()` gives
+    the rows themselves as long as none were summed away (small problems, the tests)."""
+
+    CHUNK = 1_000_000
+
+    def __init__(self, n, chunk=None):
+        self.n, self.m = n, 0
+        self.chunk = chunk or self.CHUNK
+        self.i, self.j, self.v, self.r, self.w, self.buffered = [], [], [], [], [], 0
+        self.NN, self.g, self.c, self.flushed = None, np.zeros(n), 0.0, False
 
     def add(self, cols, vals, r, w):
         cols, vals = np.atleast_2d(cols), np.atleast_2d(vals)
         k = len(cols)
         if k == 0:
             return
-        self.i.append(np.repeat(np.arange(self.m, self.m + k), cols.shape[1]))
+        self.i.append(np.repeat(np.arange(self.buffered, self.buffered + k), cols.shape[1]))
         self.j.append(cols.ravel())
         self.v.append(vals.ravel())
         self.r.append(np.broadcast_to(np.asarray(r, float), (k,)).copy())
         self.w.append(np.broadcast_to(np.asarray(w, float), (k,)).copy())
         self.m += k
+        self.buffered += k
+        if self.buffered >= self.chunk:
+            self._flush()
+
+    def _buffer_matrix(self):
+        import scipy.sparse as sp
+        J = sp.csr_matrix((np.concatenate(self.v), (np.concatenate(self.i), np.concatenate(self.j))), shape=(self.buffered, self.n))
+        return J, np.concatenate(self.r), np.concatenate(self.w)
+
+    def _flush(self):
+        if self.buffered == 0:
+            return
+        J, r, w = self._buffer_matrix()
+        JW = J.T.multiply(w).tocsr()
+        NN = (JW @ J).tocsr()
+        self.NN = NN if self.NN is None else (self.NN + NN).tocsr()
+        self.g -= JW @ r
+        self.c += float(np.sum(w * r ** 2))
+        self.i, self.j, self.v, self.r, self.w, self.buffered = [], [], [], [], [], 0
+        self.flushed = True
 
     def cost(self):
         """sum of w r^2 at delta = 0"""
-        if self.m == 0:
-            return 0.0
-        return float(np.sum(np.concatenate(self.w) * np.concatenate(self.r) ** 2))
+        self._flush()
+        return self.c
 
     def matrix(self):
-        """-> (J (sparse, m x n), r (m,), w (m,))"""
+        """-> (J (sparse, m x n), r (m,), w (m,)); only while no rows were summed away"""
         import scipy.sparse as sp
+        if self.flushed:
+            raise RuntimeError("Rows.matrix: the rows were summed into the normal equations (more than `chunk` rows)")
         if self.m == 0:
             return sp.csr_matrix((0, self.n)), np.zeros(0), np.zeros(0)
-        J = sp.csr_matrix((np.concatenate(self.v), (np.concatenate(self.i), np.concatenate(self.j))), shape=(self.m, self.n))
-        return J, np.concatenate(self.r), np.concatenate(self.w)
+        return self._buffer_matrix()
 
     def normal(self, sparse=False):
         import scipy.sparse as sp
-        if self.m == 0:
+        self._flush()
+        if self.NN is None:
             return (sp.csr_matrix((self.n, self.n)) if sparse else np.zeros((self.n, self.n))), np.zeros(self.n)
-        J, r, w = self.matrix()
-        JW = J.T.multiply(w).tocsr()
-        NN = (JW @ J).tocsr()
-        return (NN if sparse else NN.toarray()), -(JW @ r)
+        return (self.NN if sparse else self.NN.toarray()), self.g.copy()
 
 
 def jacobian_normals(P, pr, use, rule):
