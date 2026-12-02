@@ -316,6 +316,18 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Open questions
 
+- Revisit fit, the whitened accelerometer rows' `drop` (change `passage-bridge-placed-first`): 1e-9 -> 1e-6 changes
+  the normal matrix by 3.9e-8 relative and keeps about 30 % fewer entries (reach 24 windows instead of 37); a speed
+  question, not taken.
+- Revisit fit, which length along is right: from 46 s on the fit with D36 lies about 0.15 m further along than
+  `fit_d29` at the recess and the far stair, and the stretch without relief (50-76 s) up to 0.9-1.0 m behind it; to
+  be checked against the ranges to both end walls (D34 "the length is short"), outside that change.
+- Revisit fit, the exact pair derivative (parked; branch `region/back-end/2026-12-02-accel-phase-and-pair-jacobian`,
+  db69e92): the pair rows project each end with its own knot's held motions, so a common shift changes a pair's
+  predicted distance by 0.08-0.18 per m (lidar-matching, 2026-12-02); exact rows break four guard tests (featureless
+  tube 5.2 cm along, two layers 11.6 cm). How can a pair stay exact and still not slide on its normals' noise in a
+  motion it does not hold? Candidate: the normal's direction variance times the squared tangential separation added to
+  the pair's variance.
 - Revisit fit prototype: is the fit the place to repair a blind stretch's error along, or should its start be placed
   first by a search over offsets (as the stations' ties and this region's fine-time placement do)? The production form
   (a second odometry pass or a batch fit after it) is the user's decision.

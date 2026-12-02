@@ -90,5 +90,5 @@ back-end agent's, on its branch in worktree region-a. Models: runs and reading o
 
 - [ ] 6.1 `python tools/step_checks.py` on the main tree (the Python tool tests are part of it; no C++ number may
       move). Verify: its last line reports every check held.
-- [ ] 6.2 The open questions of design.md (the `drop`, the length along) and the parked exact pair derivative written
+- [x] 6.2 The open questions of design.md (the `drop`, the length along) and the parked exact pair derivative written
       as open questions in the back-end's knowledge file. Verify: the three lines are in `docs/regions/back-end.md`.
