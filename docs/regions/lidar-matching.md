@@ -128,6 +128,18 @@ None (`python tools/function_sizes.py src --min 80`, 2026-11-18: no function of 
 
 ## Experiments
 
+- **2026-11-20 .. 12-02, the revisit fit prototype's pairs (the back-end's `tools/revisit_fit.py`, design D2, D16,
+  D35).** Not the NDT term: pairs of planar patches (one voxel in one 0.2 s knot interval) seen on two visits, searched
+  along the patch's normal within the level's gate, kept only when other views of the same pass confirm the plane.
+  Findings that carry to matching in general:
+  - A pair confirmed its own plane: its own time counted in the support span (Codex, fixed `ba8ad7e`, with a test).
+  - The search samples a line along the normal while the gate admits a cylinder; searching all 27 voxels around each
+    sample made the fit about 2.5x slower and two tests worse (set aside; to be decided with `tangent_share`).
+  - Sideways-facing wall pairs move a moment along the passage only through the wall's shape; on recording 9 at the
+    recess on the return they pulled the wrong way at the coarse levels (+60 cm wanted in one update) and either way
+    at the fine level depending on a 0.17 m difference of the start (`experiments/passages/chain/bench/pairs_148.out`).
+  - Open (Codex): each pair end is projected with its own knot's held directions while the update applies the full
+    motion, so a rigid shift responds to the pair rows.
 - **2026-11-20, consistency harness: the NDT term's claim (F4, K8) and the cell test** (`consistency-harness` 5.4, 5.6,
   5.8; 003103c, 54c04db, 907dc5b; tests `tests/lidar_claim_test.cpp`, `tests/unit_cases_ndt_test.cpp`; log
   `experiments/consistency/fixtures/lidar_claim.log`; `experiments/consistency/fixtures.md` section 4). The term alone

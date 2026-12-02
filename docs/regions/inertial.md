@@ -163,6 +163,16 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 
 ## Experiments
 
+- **2026-11-20 .. 12-02, the revisit fit prototype's inertial rows (the back-end's `tools/revisit_fit.py`, design D4,
+  D15, D18, D28).** The gyro between knots less a bias on knots about 10 s apart (random walk 0.005 deg/s/sqrt(s)), held at two
+  rests (start and end); the accelerometer as the change of velocity over overlapping +-2 s windows (sigma
+  0.02 m/s2, offset within 0.1 m/s2). Findings:
+  - The two-rest gyro bias was needed for recording 9's accepted result (`rec9/bias/`).
+  - On recording 9 the start is 1.1-1.3 m off along at 147-149 s inside a blind stretch of the odometry
+    (137.75-153.75 s), and the fit leaves a bump of 1.3-1.6 m over 2-3 s there after its coarse levels: about
+    0.5-0.7 m/s extra into the moment and back, which the accelerometer rows do not forbid. Open: whether +-2 s windows
+    at 0.02 m/s2 are blind to a bump of that length.
+  - Open (Codex): the accelerometer rows are built only at even seconds; the gyro bias's Jacobian in turns.
 - **2026-11-24/25, layer 1 shipped for the Livox** (`imu_edges_follow_state = true` in `settings/livox-vertical.toml`,
   07c0ae4; change `loop-closure-weak-runs-and-match-check` task 4.3a). The Livox 4 lower-corridor stall (173.5-182.5 s)
   is an inertial one: the placed move equals the guess within 1 mm in the blind half and within 7 cm after, and the

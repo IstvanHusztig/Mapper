@@ -4,6 +4,7 @@
 # - `functions`: "file::function" entries; a function entry overrides its file's owner (a region's function in the
 #   orchestrator's run_odometry.cpp; the back-end's run_consistency and the orchestrator's save_result in the front-end's
 #   lidar_odometry.cpp).
+# - A file named exactly by one region is its own even where another region's glob covers it.
 # - `shared_tests`: test files whose cases don't separate by name; any region may add or change the cases of its own
 #   code there, and the orchestrator reads that part of a branch's diff.
 # - Whatever is not named here belongs to the orchestrator (the main session): shared types and settings, the window
@@ -125,6 +126,10 @@ files = [
     "tests/loop_fine_time_test.cpp",
     "tests/consistency_test.cpp",
     "tests/odometry_snapshot_test.cpp",
+    # the revisit fit prototype (openspec change revisit-joint-fit; the user's decision 2026-12-02): a correction after the
+    # odometry, like loop closure; named exactly, so it is the back-end's inside the verification's tools/**
+    "tools/revisit_fit.py",
+    "tests/test_revisit_fit.py",
 ]
 functions = [
     "src/application/lidar_odometry.cpp::run_consistency",

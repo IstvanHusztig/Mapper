@@ -138,6 +138,17 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 
 ## Experiments
 
+- **2026-12-01, a per-term table in the revisit fit prototype (the back-end's `tools/revisit_fit.py`, `term_table`,
+  design D35).** The Python twin of this region's table: the update is N^-1 (the sum of the terms' gradients), so each
+  term's share is N^-1 (its gradient); `revisit_terms.csv` per update, 2 s stretch and term (pairs in five classes,
+  gyro, accelerometer, stations, priors, the start's prior), along / sideways / up and the turn, with the multiplier
+  taken. Tested to add up to the update and to change no result. It found that a global step cap took the recess
+  move away while every term asked the right way. Reader prototype `experiments/passages/rec9/bias/split_code/terms_read.py`.
+  - Weights there: stations with a sigma above 0.25 m are dropped, not down-weighted (no station rows after 107 s on
+    recording 9); the start's prior is 0.3 m / 2 deg in the motions the pairs do not hold. Taking the start's prior
+    along from the stations' sigma (`stay_from_stations`) was built, not used (off).
+  - Planned (the user, after the passage work): one debug tool over both tables, with probes on a read-only snapshot
+    of each solve; the pair listing `experiments/passages/chain/bench/pairs_near.py` is its first probe.
 - **2026-11-21, consistency harness: the claims against the scatter in the loop** (`consistency-harness` 6.1-6.3;
   `experiments/consistency/loop.md`; candidate settings, `ahrs_gain` 0.05, the world drawn from the settings' own noise
   claims, 20 seeds). With both `honest-inertial-carry` switches on, where the body moves the end velocity's claim is still

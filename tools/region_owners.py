@@ -5,8 +5,10 @@
     python tools/region_owners.py --diff <base>..<branch> --region map
 
 The list names files (or globs) and functions ("file::function", which override their file's owner) per region, and the
-shared test files; whatever it does not name is the orchestrator's. Without arguments: every named file exists (a glob
-matches something), nothing is named twice, every named function is found in its file. Exit 0 only then.
+shared test files; whatever it does not name is the orchestrator's. A file named exactly by one region belongs to it even
+where another region's glob covers it (tools/revisit_fit.py: the back-end's, inside the verification's tools/**). Without
+arguments: every named file exists (a glob matches something), nothing is named twice (two exact names or two globs),
+every named function is found in its file. Exit 0 only then.
 
 With --diff: the files the range changes, and in files that are not the region's own, the functions the changed lines lie
 in (read from the range's right-hand side); everything outside the region's entries is listed with its owner. A shared
@@ -43,16 +45,23 @@ class Owners:
         self.problems = []
         self.file_owner = {}
         self.function_owner = {}
+        exact = {}   # file -> True when its owner names it exactly (an exact name wins over another region's glob)
         for region, entry in self.regions.items():
             for pattern in entry.get("files", []):
-                matched = [f for f in self.tracked if fnmatch.fnmatchcase(f, pattern)] if any(c in pattern for c in "*?[") else \
+                is_glob = any(c in pattern for c in "*?[")
+                matched = [f for f in self.tracked if fnmatch.fnmatchcase(f, pattern)] if is_glob else \
                           ([pattern] if pattern in self.tracked else [])
                 if not matched:
                     self.problems.append(f"{region}: no tracked file matches {pattern}")
                 for f in matched:
                     if f in self.file_owner and self.file_owner[f] != region:
-                        self.problems.append(f"{f} is named by {self.file_owner[f]} and by {region}")
+                        if exact[f] and is_glob:
+                            continue   # the earlier region names it exactly: it keeps it
+                        if is_glob or exact[f]:   # two globs, or two exact names
+                            self.problems.append(f"{f} is named by {self.file_owner[f]} and by {region}")
+                        # otherwise this exact name takes the file from the earlier region's glob
                     self.file_owner[f] = region
+                    exact[f] = not is_glob
             for item in entry.get("functions", []):
                 file, _, name = item.partition("::")
                 if (file, name) in self.function_owner:

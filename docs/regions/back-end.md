@@ -71,6 +71,9 @@ orchestrator's):
   analysis), `Consistency`.
 - `src/domain/odometry_snapshot.h`, `src/infrastructure/odometry_snapshot_file.h` / `.cpp`.
 - Tests: `tests/loop_closure_test.cpp`, `tests/consistency_test.cpp`, `tests/odometry_snapshot_test.cpp`.
+- `tools/revisit_fit.py` and `tests/test_revisit_fit.py`: the revisit fit prototype (the user's decision 2026-12-02;
+  named exactly in `owners.toml`, so it is not the verification's `tools/**`). Not owned: its start
+  (`tools/passage_stations.py`, orchestrator) and its yardstick (`tools/along_check.py`, verification).
 - In the front-end's file `src/application/lidar_odometry.cpp`: `run_consistency` (the passes' driver), by a function
   entry in `owners.toml`.
 - Not owned, though close: the `[loop_closure]` / `[consistency]` members of `OdometryConfig` and the settings files
@@ -112,6 +115,10 @@ orchestrator's):
 
 ## Known flaws
 
+- Revisit fit prototype: a moment that starts more than a metre off along a passage is not repaired by the coarse
+  levels and is placed, or not, by a slow creep at the finest level; the outcome turns on a few decimetres of the
+  start (recording 9, 147-149 s; design D34, D35). Codex's open findings: the pair rows' projection, the pair search
+  against the gate, the gyro bias's Jacobian in turns, a same-level resume, the accelerometer's even-second rows.
 - **C1** (verified): consistency adds pose jitter. One 6-DOF unknown per node, smoothness weights constant and not scaled
   by dt (`consistency.cpp:124`: x 1e6, y and z 1e8, rotation 1/(0.1°)²), no prior to the input poses, only node 0 held
   (`:179`), 10 passes (`num_constistency_iter`). Measured on 44: rotation per IMU sample p50 0.041° (odometry) → 0.167°
@@ -144,6 +151,25 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-11-20 .. 12-02, the revisit fit prototype (now owned here; change `revisit-joint-fit`, design D1-D35,
+  weaknesses D34; Python, no C++, no settings).** A batch correction after the odometry for a walk that passes a place
+  twice: knots every 0.2 s (rotation and translation, linear between), moved jointly by pairs of planar patches seen on
+  two visits, the gyro, the accelerometer, the stations along the passage and priors; coarse to fine over five levels
+  (voxel / gate 0.6/1.5, 0.3/1.0, 0.15/1.0, 0.15/0.3, 0.15/0.1 m). `tools/revisit_fit.py`, tests
+  `tests/test_revisit_fit.py` (78, about 20 min); the start comes from `tools/passage_stations.py`, the yardstick along
+  from `tools/along_check.py` (verification's, kept apart on purpose, D1). The one-command chain for a new scan is
+  `experiments/passages/chain/scan_chain.py` (odometry, capture, stations, fit in three stages, cloud, measures).
+  - Recording 9 (a corridor walked out and back, 232 s): `rec9/bias/fit_d29` accepted by the user (2026-11-30). Walls
+    of the two passes agree within 0.3 cm (median), 0.8 cm (p90); width 117-121 cm; the cost 2 h and 7.5 GB.
+  - The chain reproduces `fit_d29` from its own inputs only at the fine level with a per-knot step cap
+    (`local_cap_s = 1`, D35): `chain/full_rec9/local_cap_fine` (recess within 5 cm; 40-42 s 16-26 cm off).
+  - The return past the recess (147-149 s) is the weak point: the start (odometry + stations, inside the stations'
+    bridge 137.75-153.75 s) is already 1.1-1.3 m off along there with both inputs, and every coarse stage, the
+    accepted one too, leaves it 1.3-1.6 m off; the finest level creeps it back 2-5 cm per update. A 0.17 m different
+    coarse result ended 0.73 m off (`chain/full_rec9`, with the support-span fix; the fix itself changes the pull there
+    by under 1 %: `chain/bench/pairs_near.py`, `pairs_148.out`, `where_148.py`, `start_148.py`). So one run against
+    `fit_d29` at that place is noise, not evidence. Codex review of the coarse-to-fine approach asked
+    (`experiments/passages/codex_creep_review_prompt.md`).
 - **2026-11-25, the settings hash pinned; `turn_rate_threshold_deg_s` retired at 30, no result changes**
   (`check-register` 5.1, 5.2). `tests/odometry_snapshot_test.cpp` ("the settings hash of the defaults and of the
   shipped settings files is pinned") holds `odometry_settings_hash` of `OdometryConfig{}`, `settings/l2-vertical.toml`
@@ -267,6 +293,9 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Open questions
 
+- Revisit fit prototype: is the fit the place to repair a blind stretch's error along, or should its start be placed
+  first by a search over offsets (as the stations' ties and this region's fine-time placement do)? The production form
+  (a second odometry pass or a batch fit after it) is the user's decision.
 - G4a (yaw vote) waits for the cave data (the robust kernel it was to precede was removed 2026-11-25).
 - `crop_to_shared_footprint` has no unit test (`robust-loop-closure` task 3.5).
 - Why C* is 0.2–3.3 cm worse than C10 on the stairwell in 6 of 6 inputs (tracker C22).

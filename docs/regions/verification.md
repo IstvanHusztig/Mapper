@@ -173,6 +173,15 @@ Not applicable to the Python tools. The region's C++ (`tools/cut_recording/cut_r
 
 ## Experiments
 
+- **2026-11-28 .. 12-02, judging the revisit fit prototype (the back-end's `tools/revisit_fit.py`).** Instruments kept
+  apart from the fit (design D1): `tools/along_check.py` (the yardstick along, D7, D26-D27) and the report card
+  (`experiments/passages/rec9/report_card.py`, 17 checks). Findings:
+  - The report card passed with the recess 1.5 m off on the return (0 of 17 fail); the yardstick along leaves about a
+    third of the walk unjudged (D34).
+  - Single runs compared with the accepted `fit_d29` at a fragile place are noise: a 0.17 m different coarse result
+    ended 0.02 or 0.73 m off at 148.4 s. A change of the fit needs a spread from perturbed starts before it is called
+    better or worse there (`verify-robustness` has no fit variant yet).
+  - The settling test judges three made-up seeds (23, 24, 25; limit 12.5 mm), the user's decision 2026-12-01.
 - **2026-11-21, the honesty readings on the recordings** (`consistency-harness` 7.1 to 7.3; `tools/honesty_report.py`,
   dcfcc01; `experiments/consistency/replays.md`, `replays/honesty_report.txt`, `livox4/`): the tool reads a
   `window_features.csv` and prints the start-velocity move (norm, per axis, by quarter of the rotation rate and of the

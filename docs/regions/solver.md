@@ -154,6 +154,19 @@ None (`python tools/function_sizes.py src --min 80`, 2026-11-18: no function of 
 
 ## Experiments
 
+- **2026-11-28 .. 12-02, the revisit fit prototype's iterations (the back-end's `tools/revisit_fit.py`, design D24,
+  D29-D31, D33, D35).** A Gauss-Newton fit over coarse-to-fine levels with patches and pairs formed again at every
+  update; no update is accepted on the cost it reaches. Findings:
+  - The fit never meets its 2 mm settle rule; two schedules differ by up to 0.7 m along in a stretch without relief
+    (D31). It runs a fixed budget: 4 updates per level and 12 at level 5 whole, then 30 with reversal damping (D29: a
+    step that reverses the last one is shortened; Rprop-like).
+  - One step cap for the whole update (the worst knot's divisor) braked a slow moment elsewhere: at the recess on the
+    return 79 cm of the asked move lost over 42 updates, more on a longer walk. A per-knot cap tapered over 1 s within
+    a chain (`local_cap_s`) fixed it at the fine level and made it worse at the coarse levels, where the one divisor
+    held back wrong-way pulls (D35).
+  - A moment that starts 1.1-1.3 m off is not repaired by the coarse levels (1.3-1.6 m after them in every run) and is
+    placed, or not, by a creep of 2-5 cm per update at the 0.1 m gate (D34).
+  - Open (Codex): resuming a saved state at the same level is not the same as a continued run.
 - **2026-11-21, consistency harness: the verdict's readings in the loop and on the recordings** (`consistency-harness`
   6.2-7.3; `experiments/consistency/loop.md`, `replays.md`, `summary.md`; reviewed, no verdict). *Synthetic loop* (20
   seeds, `ahrs_gain` 0.05, the settings' own world): no window bent in 11,800; while the body moves the velocity
