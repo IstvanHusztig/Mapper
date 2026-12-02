@@ -631,6 +631,23 @@ class Fit(unittest.TestCase):
         self.assertTrue(res["weak"][second, 1].all())
         self.assertFalse(res["weak"][second, 0].any())                       # vertical: held by the patches
 
+    def test_a_featureless_tube_is_not_moved_along_with_the_prior_loosened_by_the_stations(self):
+        # change passage-bridge-placed-first (spec: "A featureless stretch is still not moved by noise"): the scene of
+        # the test above with stay_from_stations on, every placement view along the passage stating 1.3 m (as recording
+        # 9's bridge; above station_sigma_max_m, so they only loosen the start's prior), and the gyro and accelerometer
+        # of the walk, which agree with the start within each visit. Nothing faces the travel: the place along stays at
+        # the start within the guard's 3 cm (measured: setting off 0.30 cm, on 0.29 cm)
+        truth, node, xyz, t = passage(np.random.default_rng(17), OUT_AND_BACK, per_node=300)
+        views = np.r_[np.arange(0.0, 5.0, 0.2), np.arange(20.0, 25.0, 0.2)]
+        along = rf.Along(direction=np.array([1.0, 0.0, 0.0]), t=np.zeros(0), sigma=np.zeros(0), all_t=views,
+                         all_sigma=np.full(len(views), 1.3))
+        for on in (False, True):
+            res = rf.fit(moved(truth, [0.3, 0, 0.3], 20.0, 25.0), node, xyz, t, ranges_of(OUT_AND_BACK),
+                         replace(RULE, stay_from_stations=on), inertial_of(truth), along, log=QUIET)
+            second = res["knots"].time >= 20.0
+            self.assertLess(np.abs(res["u"][second, 0]).max(), 0.03, on)      # along: not moved, nothing holds it
+            self.assertLess(np.abs(res["u"][second, 2] + 0.3).max(), 0.03, on)
+
     def test_two_layers_whose_counts_flip_give_no_correction(self):
         visits = [(0.0, 3.0, 2.0, 2.0), (20.0, 23.0, 2.0, 2.0)]
         truth, node, xyz, t = passage(np.random.default_rng(18), visits, layer=(1.0, 3.0, 0.3, (0.4, 0.6)), per_node=300)
