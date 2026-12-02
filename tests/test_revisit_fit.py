@@ -1389,6 +1389,55 @@ class Coverage(unittest.TestCase):
         self.assertGreater(ratio, 0.9)
         self.assertLess(ratio, 1.0)
 
+    def test_a_long_run_of_windows_at_both_phases_is_well_conditioned(self):
+        # design D36: windows T / 2 apart sample the triangle's zero at 1 / T, so the kernels' covariance alone is nearly
+        # singular (cond 2.65e8 over 232 s, 228 windows); an independent part s of each window's sigma keeps it about
+        # 3 (1 - a) / a + 1 with a = s^2 / sigma^2 (73 at 0.004 of 0.02). With s = 0 it is the kernels' covariance
+        truth, inertial = independent_walk(turn=False, rate=self.RATE, duration=232.0)
+        ranges = [(0.0, 232.0)]
+        knots = rf.Knots(ranges, self.RULE.knot_s)
+        made = force_windows(truth, truth.pose, knots, ranges, np.zeros(3), inertial, self.RULE, 6 * knots.K)
+        self.assertGreater(len(made), 200)
+        dt = np.diff(truth.t)
+        s = self.RULE.force_independent_mps2
+        self.assertGreater(s, 0.0)
+        C = rf.force_covariance(made, dt, s)
+        self.assertLess(np.linalg.cond(C), 150.0)
+        # by hand: the kernels' correlation over the shared samples, scaled by the shared part of the stated sigmas
+        energy = [np.sum(w["c"] ** 2 / dt[w["i"]:w["k"]]) for w in made]
+        K0, Ks = np.diag([w["var"] for w in made]), np.diag([w["var"] for w in made])
+        for a in range(len(made)):
+            for b in range(a + 1, min(a + 5, len(made))):
+                wa, wb = made[a], made[b]
+                lo, hi = max(wa["i"], wb["i"]), min(wa["k"], wb["k"])
+                if hi <= lo:
+                    continue
+                rho = np.sum(wa["c"][lo - wa["i"]:hi - wa["i"]] * wb["c"][lo - wb["i"]:hi - wb["i"]] / dt[lo:hi]) / np.sqrt(energy[a] * energy[b])
+                K0[a, b] = K0[b, a] = rho * np.sqrt(wa["var"] * wb["var"])
+                Ks[a, b] = Ks[b, a] = rho * np.sqrt((wa["var"] - s ** 2) * (wb["var"] - s ** 2))
+        np.testing.assert_allclose(rf.force_covariance(made, dt, 0.0), K0, rtol=1e-12, atol=1e-18)
+        np.testing.assert_allclose(C, Ks, rtol=1e-12, atol=1e-18)
+
+    def test_with_the_independent_part_both_phases_claim_no_more_tilt(self):
+        # the constant tilt from the windows at both phases against those of one phase, both whitened with the rule's
+        # independent part (measured: 0.0309 against 0.0315 deg; with s = 0 0.0311 against 0.0317)
+        truth, inertial = independent_walk(turn=False, rate=self.RATE)
+        ranges = [(0.0, 44.0)]
+        knots = rf.Knots(ranges, self.RULE.knot_s)
+        K = knots.K
+        made = force_windows(truth, truth.pose, knots, ranges, np.zeros(3), inertial, self.RULE, 6 * K)
+        dt = np.diff(truth.t)
+        v = np.zeros(6 * K + 3)
+        v[6 * np.arange(K) + 1] = 1.0
+        info = {}
+        for name, use in (("both", made), ("one phase", made[::2])):
+            rows = rf.Rows(6 * K + 3)
+            rf.whitened_force_rows(rows, use, dt, self.RULE.force_independent_mps2)
+            info[name] = v @ rows.normal()[0] @ v
+        ratio = np.sqrt(info["one phase"] / info["both"])   # sigma both / sigma one phase
+        self.assertGreater(ratio, 0.9)
+        self.assertLess(ratio, 1.0)
+
     def test_the_derivative_with_an_offset_and_a_correction(self):
         # a turning walk, an offset of (0.08, -0.04, 0.03) m/s2, corrections of up to 2 degrees and 5 cm on the knots:
         # every column of the term against a central difference under the fit's own update

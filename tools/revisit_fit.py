@@ -107,6 +107,9 @@ class Rule:
     force_window_s: float = 2.0       # the accelerometer term: windows of this half length, centred every half of it (0: off;
     #                                   an even number of knot intervals, design D36); chosen from the check, task 2.14
     force_sigma_mps2: float = 0.02    # its sigma per window: a setting, not a measurement (design D18)
+    force_independent_mps2: float = 0.004  # the part of that sigma a window shares with no other (design D36): read on
+    #                                   recording 9's accepted fits, at most 0.002 on the axes the pairs hold, taken twice
+    #                                   that (experiments/passages/chain/bench/accel_correlation.py)
     accel_density_mps2_sqrt_hz: float = 0.0013  # the settings' noise density: the sigma is never below what it integrates to
     force_offset_sigma_mps2: float = 0.1   # the accelerometer offset's prior about zero (the settings' initial sigma)
     force_guard_ms: float = 10.0      # the term is off when the time-shift guard finds its least beyond this
@@ -1609,18 +1612,24 @@ def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o, 
         vals = [np.r_[uvals, M[:, comp, :].ravel(), A[comp]] for comp in range(3)]
         made.append(dict(i=i, k=k, c=c, cols=np.array(cols), vals=np.array(vals), r=r, var=var))
     if rows is not None:
-        whitened_force_rows(rows, made, dt)
+        whitened_force_rows(rows, made, dt, rule.force_independent_mps2)
     return np.array(centres), np.array(resid).reshape(-1, 3)
 
 
-def force_covariance(run, dt):
+def force_covariance(run, dt, independent=0.0):
     """The covariance of the accelerometer windows `run` (in time order: sample range [i, k), kernel c, stated variance):
     the stated variances on the diagonal, and between every two windows whose samples overlap their kernels'
-    correlation over the shared samples (white noise per sample, design D28, D36), scaled by their stated sigmas. The
-    correlation follows from the kernels; nothing is assumed of the spacing. -> (m, m)"""
+    correlation over the shared samples (white noise per sample, design D28, D36), scaled by the part of their stated
+    sigmas that is not `independent` [m/s2] (an error each window shares with no other): rho sqrt(max(var_a - s^2, 0)
+    max(var_b - s^2, 0)). The correlation follows from the kernels; nothing is assumed of the spacing.
+    Why the independent part: windows T / 2 apart sample the kernels' response at 1 / T, where the triangle's is zero,
+    so from the kernels alone the alternating part of the residuals would have almost no noise (cond 2.65e8 over 232 s)
+    and whitening would amplify whatever the model does not describe by up to the square root of that. With s the
+    weighting is regularised instead of an exact deconvolution (s = 0: the kernels' covariance exactly). -> (m, m)"""
     m = len(run)
     C = np.diag([w["var"] for w in run])
     energy = [np.sum(w["c"] ** 2 / dt[w["i"]:w["k"]]) for w in run]
+    shared = [max(w["var"] - independent ** 2, 0.0) for w in run]
     for a in range(m):
         for b in range(a + 1, m):
             wa, wb = run[a], run[b]
@@ -1629,15 +1638,15 @@ def force_covariance(run, dt):
                 continue
             ca, cb = wa["c"][lo - wa["i"]:hi - wa["i"]], wb["c"][lo - wb["i"]:hi - wb["i"]]
             rho = np.sum(ca * cb / dt[lo:hi]) / np.sqrt(energy[a] * energy[b])
-            C[a, b] = C[b, a] = rho * np.sqrt(wa["var"] * wb["var"])
+            C[a, b] = C[b, a] = rho * np.sqrt(shared[a] * shared[b])
     return C
 
 
-def whitened_force_rows(rows, made, dt, drop=1e-9):
+def whitened_force_rows(rows, made, dt, independent=0.0, drop=1e-9):
     """The accelerometer windows `made` (in time order: their sample range [i, k), kernel c, rows per component, residual,
     stated variance) added with their noise's correlation (design D28, D36): windows whose samples overlap, directly or
-    through others, form a run; in a run the covariance is `force_covariance` (banded: a window overlaps three
-    neighbours on either side); each component's rows are whitened by the inverse of its Cholesky factor (entries
+    through others, form a run; in a run the covariance is `force_covariance` with its independent part [m/s2] (banded:
+    a window overlaps three neighbours on either side); each component's rows are whitened by the inverse of its Cholesky factor (entries
     below `drop` of the diagonal left out) and added with weight 1."""
     from scipy.linalg import solve_triangular
     runs, run = [], []
@@ -1650,7 +1659,7 @@ def whitened_force_rows(rows, made, dt, drop=1e-9):
         runs.append(run)
     for run in runs:
         m = len(run)
-        C = force_covariance(run, dt)
+        C = force_covariance(run, dt, independent)
         W = solve_triangular(np.linalg.cholesky(C), np.eye(m), lower=True)
         R = np.array([w["r"] for w in run])
         for a in range(m):
