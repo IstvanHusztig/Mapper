@@ -501,6 +501,34 @@ class Fit(unittest.TestCase):
         self.assertEqual(head[0], "level,iteration,take,t0,t1,term,along_cm,side_cm,up_cm,turn_deg")
         self.assertEqual(len(head) - 1, sum(len(tm["stretches"]) * len(tm["names"]) for tm in a["terms"]))
 
+    def test_the_motion_reading_per_level_changes_no_result(self):
+        # change passage-bridge-placed-first, design D6: the reading on the start and after each level, in the log and
+        # in revisit_levels.csv; the fit with the reading replaced by nothing gives the same result bit for bit
+        import tempfile
+        truth, start, node, xyz, t = self.planted_far_visit(22)
+        inertial = inertial_of(truth)
+        short = replace(RULE, max_iterations=1)
+        lines = []
+        a = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), short, inertial, log=lines.append)
+        real = rf.motion_reading
+        try:
+            rf.motion_reading = lambda *args: {k: float("nan") for k in rf.READING}
+            b = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), short, inertial, log=QUIET)
+        finally:
+            rf.motion_reading = real
+        for key in ("pose", "theta", "u", "bias", "offset", "sigma", "weak"):
+            np.testing.assert_array_equal(a[key], b[key], key)
+        self.assertEqual([s_["level"] for s_ in a["settled"]], [s_["level"] for s_ in b["settled"]])
+        self.assertEqual(len(a["settled"]), len(rf.LEVELS))
+        self.assertTrue(np.isfinite(a["start_reading"]["speed_mps"]))
+        self.assertTrue(all(np.isfinite(s_["reading"]["centre_mps2"]) for s_ in a["settled"]))
+        self.assertEqual(sum("motion reading" in l_ for l_ in lines), 1 + len(rf.LEVELS))
+        with tempfile.TemporaryDirectory() as d:
+            rf.write_fit(d, start, a)
+            head = (Path(d) / "revisit_levels.csv").read_text().splitlines()
+        self.assertTrue(head[0].endswith(",".join(f"reading_{k}" for k in rf.READING)))
+        self.assertEqual(len(head), 1 + len(rf.LEVELS))
+
     def test_the_local_cap_reaches_the_truth_and_no_knot_moves_beyond_it(self):
         # local_cap_s: every applied knot move within its level's cap; the fit still finds the planted 0.2 m; the
         # term table's take per stretch times the shares is what the stretch moved
@@ -1120,8 +1148,11 @@ class ForceTerm(unittest.TestCase):
         self.assertLess(np.abs(pose[:, 0, 3] - truth.pose[:, 0, 3]).max(), 0.15)
 
     def test_overlapping_windows_are_weighted_by_their_correlation(self):
-        # design D28: a run of windows T apart, each sharing half its samples with a neighbour: the triangle kernels
-        # correlate by 1/4, windows 2 T apart by nothing; the whitened rows give the normal equations of that covariance
+        # replaces the version of design D28 (windows T apart; the user's decision 2026-12-02, design D36): the windows
+        # lie T / 2 apart, each overlapping three neighbours on either side (the one 3 T / 2 apart still does, the one
+        # 2 T apart not); the triangle kernels correlate by about 0.72, 0.25 and 0.03 at T / 2, T and 3 T / 2, scaled by
+        # the part of the stated sigmas the windows share (var - s^2, s = force_independent_mps2); the whitened rows give
+        # the normal equations of that covariance, so each sample's force is weighed once
         truth, imu = out_and_back()
         inertial = inertial_from(imu)
         knots = rf.Knots(self.RANGE, RULE.knot_s)
@@ -1129,27 +1160,34 @@ class ForceTerm(unittest.TestCase):
         rows = rf.Rows(6 * K + 3)
         rf.force_rows(rows, truth, truth.pose, knots, self.RANGE, np.zeros(3), inertial, RULE, 6 * K)
         made = force_windows(truth, truth.pose, knots, self.RANGE, np.zeros(3), inertial, RULE, 6 * K)
-        self.assertGreater(len(made), 15)
-        self.assertTrue(all(b["i"] < a["k"] for a, b in zip(made, made[1:])))        # neighbours overlap
-        self.assertTrue(all(c["i"] >= a["k"] for a, c in zip(made, made[2:])))   # the next but one does not
+        self.assertGreater(len(made), 30)
         dt = np.diff(truth.t)
-        a, b = made[3], made[4]
-        lo, hi = b["i"], a["k"]
-        rho = np.sum(a["c"][lo - a["i"]:] * b["c"][:hi - lo] / dt[lo:hi]) / np.sqrt(
-            np.sum(a["c"] ** 2 / dt[a["i"]:a["k"]]) * np.sum(b["c"] ** 2 / dt[b["i"]:b["k"]]))
-        self.assertAlmostEqual(rho, 0.25, delta=0.01)
+        centre = np.array([truth.t[w["i"]] + RULE.force_window_s for w in made])
+        np.testing.assert_allclose(np.diff(centre), 0.5 * RULE.force_window_s, atol=0.01)
+        self.assertTrue(all(b["i"] < a["k"] for a, b in zip(made, made[3:])))    # 3 T / 2 apart: they overlap
+        self.assertTrue(all(c["i"] >= a["k"] for a, c in zip(made, made[4:])))   # 2 T apart: they do not
+
+        def rho(a, b):
+            lo, hi = max(a["i"], b["i"]), min(a["k"], b["k"])
+            return np.sum(a["c"][lo - a["i"]:hi - a["i"]] * b["c"][lo - b["i"]:hi - b["i"]] / dt[lo:hi]) / np.sqrt(
+                np.sum(a["c"] ** 2 / dt[a["i"]:a["k"]]) * np.sum(b["c"] ** 2 / dt[b["i"]:b["k"]]))
+
+        m = len(made) // 2
+        np.testing.assert_allclose([rho(made[m], made[m + lag]) for lag in (1, 2, 3)], [0.72, 0.25, 0.03], atol=0.01)
         # the normal equations against the stated covariance, built by hand for component x
+        s = RULE.force_independent_mps2
         N, _ = rows.normal()
         J = np.zeros((len(made), 6 * K + 3))
         for m_, w in enumerate(made):
             np.add.at(J[m_], w["cols"][0], w["vals"][0])
         C = np.diag([w["var"] for w in made])
-        for m_ in range(len(made) - 1):
-            C[m_, m_ + 1] = C[m_ + 1, m_] = 0.25 * np.sqrt(made[m_]["var"] * made[m_ + 1]["var"])
+        for a in range(len(made)):
+            for b in range(a + 1, min(a + 4, len(made))):
+                C[a, b] = C[b, a] = rho(made[a], made[b]) * np.sqrt((made[a]["var"] - s ** 2) * (made[b]["var"] - s ** 2))
         Nx = J.T @ np.linalg.solve(C, J)
         cols = np.unique(np.concatenate([w["cols"][0] for w in made]))
         cols = cols[cols % 6 == 3]                                                     # the positions along x
-        np.testing.assert_allclose(N[np.ix_(cols, cols)], Nx[np.ix_(cols, cols)], rtol=0.03, atol=1e-6 * np.abs(Nx).max())
+        np.testing.assert_allclose(N[np.ix_(cols, cols)], Nx[np.ix_(cols, cols)], rtol=1e-6, atol=1e-9 * np.abs(Nx).max())
 
     def test_halving_the_knot_interval_keeps_what_the_term_holds(self):
         # the information of the accelerometer rows alone in a tilt of the whole walk and in a slow bend, the offset
@@ -1320,9 +1358,11 @@ class Coverage(unittest.TestCase):
         self.assertLess(slow / white, 1.6)
 
     def test_what_the_term_does_not_see_of_the_positions(self):
-        # the positions enter only at each window's three times, T apart on a grid: a displacement at 1 / T is unseen
-        # at any phase, one that is zero on the grid is unseen, the same one a quarter period on is seen; the pairs
-        # must hold the rest (the tilt enters through every sample's force)
+        # replaces the version of design D28 (centres T apart, where a displacement zero on their grid was unseen; the
+        # user's decision 2026-12-02, design D36): with centres every T / 2 the positions enter at the times T / 2
+        # apart, and a displacement of period T (p(t + T) - 2 p(t) + p(t - T) = 0 at every centre) is unseen at any
+        # phase: the term's blind spot, left to the pairs. The 0.25 Hz one at phase 0, unseen before, is now seen
+        # (4 x 0.1 m / T^2 = 0.1 m/s2), as at the other phase (the tilt enters through every sample's force)
         truth, inertial = independent_walk(rate=self.RATE)
         knots = rf.Knots([(0.0, 44.0)], 0.2)
         seen = {}
@@ -1334,8 +1374,32 @@ class Coverage(unittest.TestCase):
             seen[f_hz, phase] = np.abs(r1 - r0).max()
         self.assertLess(seen[0.5, 0.0], 1e-3)
         self.assertLess(seen[0.5, 0.5 * np.pi], 1e-3)
-        self.assertLess(seen[0.25, 0.0], 1e-3)
-        self.assertGreater(seen[0.25, 0.5 * np.pi], 0.05)   # 4 x 0.1 m / T^2 = 0.1 m/s2
+        self.assertGreater(seen[0.25, 0.0], 0.05)
+        self.assertGreater(seen[0.25, 0.5 * np.pi], 0.05)
+
+    def test_the_motion_reading_names_a_planted_bump(self):
+        # change passage-bridge-placed-first, design D6: a level that bends a 2-3 s stretch by more than a metre (here
+        # planted on the walk: 1.2 m along over 2.0, 2.5 and 3.0 s at 11 s) is named by the reading with its time, a
+        # speed or a mismatch above the walk's own reading
+        truth, inertial = independent_walk(turn=False, rate=self.RATE)
+        ranges = [(0.0, 44.0)]
+        knots = rf.Knots(ranges, self.RULE.knot_s)
+        before = rf.motion_reading(truth, truth.pose, knots, ranges, np.zeros(3), inertial, self.RULE)
+        for width in (2.0, 2.5, 3.0):
+            x = truth.t - 11.0
+            moved_ = truth.pose.copy()
+            moved_[:, 0, 3] += np.where(np.abs(x) < 0.5 * width, 0.6 * (1.0 + np.cos(2.0 * np.pi * x / width)), 0.0)
+            after = rf.motion_reading(truth, moved_, knots, ranges, np.zeros(3), inertial, self.RULE)
+            named = [k for k in ("speed", "centre", "midway")
+                     if abs(after[f"{k}_t"] - 11.0) <= 0.5 * width + 0.5 * self.RULE.force_window_s
+                     and after[f"{k}_{'mps' if k == 'speed' else 'mps2'}"] > before[f"{k}_{'mps' if k == 'speed' else 'mps2'}"]]
+            self.assertTrue(named, (width, before, after))
+            self.assertIn("speed", named, width)                  # 1.2 m over 2-3 s: about 1.3-1.9 m/s added
+            self.assertGreater(max(after["centre_mps2"], after["midway_mps2"]), 0.3, width)
+        # without the accelerometer the mismatch is not read
+        nothing = rf.motion_reading(truth, truth.pose, knots, ranges, None, inertial, self.RULE)
+        self.assertTrue(np.isnan(nothing["centre_mps2"]) and np.isnan(nothing["midway_mps2"]))
+        self.assertEqual(nothing["speed_mps"], before["speed_mps"])
 
     def test_a_bump_between_the_centres_is_seen(self):
         # the inertial region's finding (2026-12-02): a 1.2 m bump along the travel over 2 s (raised cosine), centred at

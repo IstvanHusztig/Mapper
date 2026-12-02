@@ -1559,42 +1559,25 @@ def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o, 
     n = int(round(T / knots.ks))
     if n % 2:
         raise ValueError(f"force_rows: force_window_s {T:g} s is {n} knot intervals; the windows' centres every half of it need an even number")
-    t, R, p = track.t, pose[:, :3, :3], pose[:, :3, 3]
-    unit = GRAVITY / rest_size(inertial.acc) if inertial.unit is None else inertial.unit
-    dt = np.diff(t)
-    f = inertial.acc[:-1] * unit - np.asarray(offset, float)       # the true force of interval k -> k + 1, body
-    F0 = np.einsum("nij,nj->ni", R[:-1], f)                        # ... with the attitude of its first node
-    F1 = np.einsum("nij,nj->ni", R[1:], f)                         # ... and of its second
-    F = 0.5 * (F0 + F1)
+    fr = force_frame(track, pose, ranges, offset, inertial)
+    t, dt, R = fr["t"], fr["dt"], pose[:, :3, :3]
     Rm = 0.5 * (R[:-1] + R[1:])
-    inside = np.any([(t >= a) & (t < b) for a, b in ranges], axis=0)
-    outside_before = np.r_[0, np.cumsum(~inside)]
-    gaps_before = np.r_[0, np.cumsum(dt > FORCE_GAP_S)]
-    up = np.array([0.0, 0.0, GRAVITY])
-    mid = t[:-1] + 0.5 * dt
     qn0, qn1, _ = knots.weights(t)
     if rows is not None:
         q0, q1, A0, A1 = node_rotation_jacobians(track, knots, theta)
-        G0, G1 = 0.5 * skew(F0), 0.5 * skew(F1)
+        G0, G1 = 0.5 * skew(fr["F0"]), 0.5 * skew(fr["F1"])
         parts = ((q0[:-1], G0 @ A0[:-1]), (q1[:-1], G0 @ A1[:-1]), (q0[1:], G1 @ A0[1:]), (q1[1:], G1 @ A1[1:]))
     centres, resid, made = [], [], []
     for q in range(n, knots.K - n):
         if knots.ids[q] % (n // 2) != 0 or knots.ids[q + n] - knots.ids[q - n] != 2 * n:
             continue
         tc = knots.time[q]
-        i, j, k = (int(x) for x in np.searchsorted(t, [tc - T, tc, tc + T]))
-        if k >= len(t) or not i < j < k:
+        win = force_window(fr, tc, T)
+        if win is None:
             continue
-        if max(abs(t[i] - (tc - T)), abs(t[j] - tc), abs(t[k] - (tc + T))) > FORCE_GAP_S:
+        i, j, k, c, gam, r = win
+        if (qn0[i:k + 1] < 0).any():
             continue
-        if outside_before[k + 1] - outside_before[i] or gaps_before[k] - gaps_before[i] or (qn0[i:k + 1] < 0).any():
-            continue
-        s_ = mid[i:k]
-        hat = np.where(s_ < t[j], (s_ - t[i]) / (t[j] - t[i]), (t[k] - s_) / (t[k] - t[j]))
-        h = 0.5 * (t[k] - t[i])
-        c = dt[i:k] * hat / h
-        gam = np.array([1.0 / (t[j] - t[i]), -1.0 / (t[j] - t[i]) - 1.0 / (t[k] - t[j]), 1.0 / (t[k] - t[j])]) / h
-        r = gam[0] * p[i] + gam[1] * p[j] + gam[2] * p[k] - (c @ F[i:k] - c.sum() * up)
         centres.append(tc)
         resid.append(r)
         if rows is None:
@@ -1614,6 +1597,88 @@ def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o, 
     if rows is not None:
         whitened_force_rows(rows, made, dt, rule.force_independent_mps2)
     return np.array(centres), np.array(resid).reshape(-1, 3)
+
+
+def force_frame(track, pose, ranges, offset, inertial):
+    """What every accelerometer window reads (`force_window`): the nodes' times and positions, the true force of each
+    sample interval k -> k + 1 (the measured force less the offset b [m/s2, body]) rotated by its first node's attitude
+    (F0), by its second's (F1) and by their mean (F), the intervals' middles, and the counts of nodes outside the
+    ranges and of gaps beyond FORCE_GAP_S before each node."""
+    t, R, p = track.t, pose[:, :3, :3], pose[:, :3, 3]
+    unit = GRAVITY / rest_size(inertial.acc) if inertial.unit is None else inertial.unit
+    dt = np.diff(t)
+    f = inertial.acc[:-1] * unit - np.asarray(offset, float)       # the true force of interval k -> k + 1, body
+    F0 = np.einsum("nij,nj->ni", R[:-1], f)                        # ... with the attitude of its first node
+    F1 = np.einsum("nij,nj->ni", R[1:], f)                         # ... and of its second
+    inside = np.any([(t >= a) & (t < b) for a, b in ranges], axis=0)
+    return dict(t=t, p=p, dt=dt, F0=F0, F1=F1, F=0.5 * (F0 + F1), mid=t[:-1] + 0.5 * dt,
+                outside_before=np.r_[0, np.cumsum(~inside)], gaps_before=np.r_[0, np.cumsum(dt > FORCE_GAP_S)])
+
+
+def force_window(fr, tc, T):
+    """One accelerometer window centred at tc (any time) on the frame `fr` (`force_frame`): its nodes i, j, k at
+    tc - T, tc, tc + T, the triangle kernel c over its samples, the positions' coefficients gam and the residual r
+    (3,) [m/s2], the change of velocity from the positions less that from the force (design D15). None where a node
+    lies more than FORCE_GAP_S from its time, the window leaves the ranges, or it spans a gap."""
+    t, p = fr["t"], fr["p"]
+    i, j, k = (int(x) for x in np.searchsorted(t, [tc - T, tc, tc + T]))
+    if k >= len(t) or not i < j < k:
+        return None
+    if max(abs(t[i] - (tc - T)), abs(t[j] - tc), abs(t[k] - (tc + T))) > FORCE_GAP_S:
+        return None
+    if fr["outside_before"][k + 1] - fr["outside_before"][i] or fr["gaps_before"][k] - fr["gaps_before"][i]:
+        return None
+    s_ = fr["mid"][i:k]
+    hat = np.where(s_ < t[j], (s_ - t[i]) / (t[j] - t[i]), (t[k] - s_) / (t[k] - t[j]))
+    h = 0.5 * (t[k] - t[i])
+    c = fr["dt"][i:k] * hat / h
+    gam = np.array([1.0 / (t[j] - t[i]), -1.0 / (t[j] - t[i]) - 1.0 / (t[k] - t[j]), 1.0 / (t[k] - t[j])]) / h
+    r = gam[0] * p[i] + gam[1] * p[j] + gam[2] * p[k] - (c @ fr["F"][i:k] - c.sum() * np.array([0.0, 0.0, GRAVITY]))
+    return i, j, k, c, gam, r
+
+
+def motion_reading(track, pose, knots, ranges, offset, inertial, rule):
+    """The motion's plausibility on a trajectory (change passage-bridge-placed-first, design D6; no rule acts on it):
+    the largest speed over a knot interval of a chain (the positions at the knots' times), and the largest
+    accelerometer mismatch |r| (3-D, m/s2) of the windows at their centres (every T / 2, those of `force_rows`) and
+    midway between two neighbouring centres, each with its time (the interval's middle, the window's centre). A level
+    that bends a 2-3 s stretch by a metre shows here as a speed or a mismatch. offset None: no mismatch (NaN).
+    -> dict(speed_mps, speed_t, centre_mps2, centre_t, midway_mps2, midway_t)"""
+    nan = float("nan")
+    out = dict(speed_mps=nan, speed_t=nan, centre_mps2=nan, centre_t=nan, midway_mps2=nan, midway_t=nan)
+    p = pose[:, :3, 3]
+    pk = np.column_stack([np.interp(knots.time, track.t, p[:, c]) for c in range(3)])
+    q = np.flatnonzero(knots.next)
+    if len(q):
+        v = np.linalg.norm(pk[q + 1] - pk[q], axis=1) / knots.ks
+        b = int(np.argmax(v))
+        out.update(speed_mps=float(v[b]), speed_t=float(knots.time[q[b]] + 0.5 * knots.ks))
+    if offset is None or inertial is None or rule.force_window_s <= 0:
+        return out
+    T = float(rule.force_window_s)
+    centres, resid = force_rows(None, track, pose, knots, ranges, offset, inertial, rule, 0)
+    if len(centres):
+        m = np.linalg.norm(resid, axis=1)
+        b = int(np.argmax(m))
+        out.update(centre_mps2=float(m[b]), centre_t=float(centres[b]))
+    fr = force_frame(track, pose, ranges, offset, inertial)
+    between = centres[:-1][np.isclose(np.diff(centres), 0.5 * T)] + 0.25 * T
+    read = [(tc, force_window(fr, tc, T)) for tc in between]
+    read = [(tc, float(np.linalg.norm(w[5]))) for tc, w in read if w is not None]
+    if read:
+        tc, m = max(read, key=lambda x: x[1])
+        out.update(midway_mps2=m, midway_t=float(tc))
+    return out
+
+
+def reading_text(name, rd):
+    """One log line of a motion reading (design D6 of change passage-bridge-placed-first)."""
+    return (f"  motion reading, {name}: largest speed {rd['speed_mps']:.2f} m/s at {rd['speed_t']:.1f} s; largest accelerometer "
+            f"mismatch at the centres {rd['centre_mps2']:.3f} m/s2 at {rd['centre_t']:.1f} s, midway {rd['midway_mps2']:.3f} m/s2 "
+            f"at {rd['midway_t']:.1f} s")
+
+
+READING = ("speed_mps", "speed_t", "centre_mps2", "centre_t", "midway_mps2", "midway_t")
 
 
 def force_covariance(run, dt, independent=0.0):
@@ -2236,6 +2301,10 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     if stay_sigma_k is not None:
         log(f"the start's prior along the stations: sigma {np.median(stay_sigma_k):.2f} m median, {stay_sigma_k.max():.2f} m largest "
             f"({int((stay_sigma_k > rule.stay_sigma_m).sum())} of {knots.K} knots above {rule.stay_sigma_m:g} m)")
+    # design D6 (change passage-bridge-placed-first): the motion's plausibility on the start, then after each level
+    start_reading = motion_reading(track, corrected(track, knots, theta, u, ranges), knots, ranges,
+                                   offset if with_force else None, inertial, rule)
+    log(reading_text("the start", start_reading))
     here = None     # the placement at the current corrections, made after an update (for its cost on the same pairs)
     for li, (mult, gate) in enumerate(LEVELS):
         if li + 1 < first_level:
@@ -2422,8 +2491,11 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         damped = done and (stat["wanted_m"] >= rule.settle_m or stat["wanted_deg"] >= rule.settle_deg)
         stretches = stretch_reading(knots, travel_k, np.array(moves["applied"][level_from:][-rule.stretch_updates:]), rule)
         settled.append(dict(level=li + 1, iterations=it + 1, settled=done, damped=damped, step_m=stat["step_m"], step_deg=stat["step_deg"],
-                            wanted_m=stat["wanted_m"], wanted_deg=stat["wanted_deg"], factor=stat["factor"], stretches=stretches))
+                            wanted_m=stat["wanted_m"], wanted_deg=stat["wanted_deg"], factor=stat["factor"], stretches=stretches,
+                            reading=motion_reading(track, corrected(track, knots, theta, u, ranges), knots, ranges,
+                                                   offset if with_force else None, inertial, rule)))
         log(stretch_text(li + 1, stretches, rule))
+        log(reading_text(f"level {li + 1}", settled[-1]["reading"]))
         log(f"  level {li + 1}, pairs of another visit at its last update: "
             + "; ".join(f"{name} leg{'s' if name == 'opposite' else ''} {v[0]} on {v[1]} patches, {v[2]} voxels, {v[3]} views of {rule.region_s:g} s"
                         for name, v in stat["legs"].items()))
@@ -2458,7 +2530,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     places = places_of(knots, inertial, gauge, rule)
     res = dict(pose=pose, knots=knots, theta=theta, u=u, bias=bias, bias_t=None if bk is None else bk.time, rw=rw,
                offset=offset if with_force else None, rests=[] if inertial is None else inertial.rests, sigma=sigma, weak=weak,
-               levels=levels, gauge=gauge, still=still, travel=travel, path=path, ties=ties, settled=settled,
+               levels=levels, gauge=gauge, still=still, travel=travel, path=path, ties=ties, settled=settled, start_reading=start_reading,
                returns_moved=None if moved is None else (float(moved.max()), float(np.percentile(moved, 90)), len(moved)),
                jumps=jump_list(knots, theta, u, along, inertial is not None, by_level, rule),
                places=place_sigmas(N, parts, knots, travel, path, places, gauge),
@@ -2530,12 +2602,14 @@ def write_fit(folder, track, res):
     with open(folder / "revisit_levels.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["level", "iterations", "settled", "by_damping", "last_step_m", "last_step_deg", "last_wanted_m", "last_wanted_deg",
-                    "last_factor", "stretch_updates"] + [f"stretches_{v.replace(' ', '_')}" for v in VERDICTS])
+                    "last_factor", "stretch_updates"] + [f"stretches_{v.replace(' ', '_')}" for v in VERDICTS]
+                   + [f"reading_{k}" for k in READING])
         for s_ in res["settled"]:
             st = s_.get("stretches", [])
             w.writerow([s_["level"], s_["iterations"], int(s_["settled"]), int(s_["damped"]), f"{s_['step_m']:.5f}", f"{s_['step_deg']:.5f}",
                         f"{s_['wanted_m']:.5f}", f"{s_['wanted_deg']:.5f}", f"{s_['factor']:.5g}", st[0]["updates"] if st else 0]
-                       + [sum(x["verdict"] == v for x in st) for v in VERDICTS])
+                       + [sum(x["verdict"] == v for x in st) for v in VERDICTS]
+                       + [f"{s_['reading'][k]:.4f}" if "reading" in s_ else "" for k in READING])
     with open(folder / "revisit_stretches.csv", "w", newline="") as f:   # design D30
         w = csv.writer(f)
         w.writerow(["level", "t0", "t1", "t_farthest", "verdict", "moved_m", "net_m", "net_share", "net_along_m", "net_side_m", "net_up_m",
