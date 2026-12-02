@@ -104,8 +104,8 @@ class Rule:
     rest_min_s: float = 3.0               # ... at least this long in a row
     motion_limit_deg: float = 0.3         # the motion check lists its stretches beyond this (R21) ...
     motion_list: int = 5                  # ... and at least this many of its largest, with their times
-    force_window_s: float = 2.0       # the accelerometer term: windows of this half length around every knot (0: off);
-    #                                   chosen from the check, task 2.14
+    force_window_s: float = 2.0       # the accelerometer term: windows of this half length, centred every half of it (0: off;
+    #                                   an even number of knot intervals, design D36); chosen from the check, task 2.14
     force_sigma_mps2: float = 0.02    # its sigma per window: a setting, not a measurement (design D18)
     accel_density_mps2_sqrt_hz: float = 0.0013  # the settings' noise density: the sigma is never below what it integrates to
     force_offset_sigma_mps2: float = 0.1   # the accelerometer offset's prior about zero (the settings' initial sigma)
@@ -1540,16 +1540,22 @@ def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o, 
     a triangle peaked at the knot. The derivative: in the positions at the three times; in the attitude of every knot
     inside the window, through each node's attitude (its two knots' weights and the rotation's interpolation and update,
     `node_rotation_jacobians`; theta None: the corrections taken as small); in the offset.
-    The windows lie T apart on the global knot grid (centres at knot ids 0 mod n), so each shares half its samples with
-    each neighbour and a change of velocity is read across every joint (design D28: disjoint windows, 2 T apart, left
-    each joint unread, and a fit met them with a zigzag of the positions along the passage instead of the attitude).
-    Neighbours' noise is correlated by their kernels' overlap (about 1/4 for the triangle): the rows of a run of
-    overlapping windows are whitened with the Cholesky factor of that covariance (stated sigmas on the diagonal), so
-    each sample's force is weighed once; the knot interval does not change what the term holds.
+    The windows lie T / 2 apart on the global knot grid (centres at knot ids 0 mod n / 2, design D36), so a window
+    shares samples with three neighbours on either side and the positions are read at every T / 2: windows T apart
+    (D28) read them only at every T, and a displacement zero at those times (a 1.2 m bump over 2 s centred between
+    them on recording 9's return) cost nothing; disjoint windows, 2 T apart (D18), also left each joint unread, and a
+    fit met them with a zigzag of the positions along the passage instead of the attitude.
+    Overlapping windows' noise is correlated by their kernels' overlap (`force_covariance`; for the triangle about
+    0.72 at T / 2, 0.25 at T, 0.03 at 3 T / 2): the rows of a run of overlapping windows are whitened with the Cholesky
+    factor of that covariance (stated sigmas on the diagonal), so each sample's force is weighed once and the denser
+    windows claim about what the windows of one phase claim of a tilt; the knot interval does not change what the term
+    holds. T must be an even number of knot intervals.
     rows None: the residuals only (as read, not whitened).
     -> (the knots' times (n,), residuals (n, 3) [m/s2] before the step)"""
     T = float(rule.force_window_s)
     n = int(round(T / knots.ks))
+    if n % 2:
+        raise ValueError(f"force_rows: force_window_s {T:g} s is {n} knot intervals; the windows' centres every half of it need an even number")
     t, R, p = track.t, pose[:, :3, :3], pose[:, :3, 3]
     unit = GRAVITY / rest_size(inertial.acc) if inertial.unit is None else inertial.unit
     dt = np.diff(t)
@@ -1570,7 +1576,7 @@ def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o, 
         parts = ((q0[:-1], G0 @ A0[:-1]), (q1[:-1], G0 @ A1[:-1]), (q0[1:], G1 @ A0[1:]), (q1[1:], G1 @ A1[1:]))
     centres, resid, made = [], [], []
     for q in range(n, knots.K - n):
-        if knots.ids[q] % n != 0 or knots.ids[q + n] - knots.ids[q - n] != 2 * n:
+        if knots.ids[q] % (n // 2) != 0 or knots.ids[q + n] - knots.ids[q - n] != 2 * n:
             continue
         tc = knots.time[q]
         i, j, k = (int(x) for x in np.searchsorted(t, [tc - T, tc, tc + T]))
@@ -1607,16 +1613,36 @@ def force_rows(rows, track, pose, knots, ranges, offset, inertial, rule, col_o, 
     return np.array(centres), np.array(resid).reshape(-1, 3)
 
 
+def force_covariance(run, dt):
+    """The covariance of the accelerometer windows `run` (in time order: sample range [i, k), kernel c, stated variance):
+    the stated variances on the diagonal, and between every two windows whose samples overlap their kernels'
+    correlation over the shared samples (white noise per sample, design D28, D36), scaled by their stated sigmas. The
+    correlation follows from the kernels; nothing is assumed of the spacing. -> (m, m)"""
+    m = len(run)
+    C = np.diag([w["var"] for w in run])
+    energy = [np.sum(w["c"] ** 2 / dt[w["i"]:w["k"]]) for w in run]
+    for a in range(m):
+        for b in range(a + 1, m):
+            wa, wb = run[a], run[b]
+            lo, hi = max(wa["i"], wb["i"]), min(wa["k"], wb["k"])
+            if hi <= lo:
+                continue
+            ca, cb = wa["c"][lo - wa["i"]:hi - wa["i"]], wb["c"][lo - wb["i"]:hi - wb["i"]]
+            rho = np.sum(ca * cb / dt[lo:hi]) / np.sqrt(energy[a] * energy[b])
+            C[a, b] = C[b, a] = rho * np.sqrt(wa["var"] * wb["var"])
+    return C
+
+
 def whitened_force_rows(rows, made, dt, drop=1e-9):
     """The accelerometer windows `made` (in time order: their sample range [i, k), kernel c, rows per component, residual,
-    stated variance) added with their noise's correlation (design D28): windows whose samples overlap form a run; in a
-    run the covariance is tridiagonal (the stated variances, and between neighbours their kernels' correlation over the
-    shared samples, white noise per sample); each component's rows are whitened by the inverse of its Cholesky factor
-    (entries below `drop` of the diagonal left out) and added with weight 1."""
+    stated variance) added with their noise's correlation (design D28, D36): windows whose samples overlap, directly or
+    through others, form a run; in a run the covariance is `force_covariance` (banded: a window overlaps three
+    neighbours on either side); each component's rows are whitened by the inverse of its Cholesky factor (entries
+    below `drop` of the diagonal left out) and added with weight 1."""
     from scipy.linalg import solve_triangular
     runs, run = [], []
     for w in made:
-        if run and w["i"] >= run[-1]["k"]:
+        if run and w["i"] >= max(x["k"] for x in run):
             runs.append(run)
             run = []
         run.append(w)
@@ -1624,16 +1650,7 @@ def whitened_force_rows(rows, made, dt, drop=1e-9):
         runs.append(run)
     for run in runs:
         m = len(run)
-        C = np.diag([w["var"] for w in run])
-        for a in range(m - 1):
-            wa, wb = run[a], run[a + 1]
-            lo, hi = wb["i"], wa["k"]
-            if hi <= lo:
-                continue
-            ca, cb = wa["c"][lo - wa["i"]:hi - wa["i"]], wb["c"][:hi - lo]
-            d = dt[lo:hi]
-            rho = np.sum(ca * cb / d) / np.sqrt(np.sum(wa["c"] ** 2 / dt[wa["i"]:wa["k"]]) * np.sum(wb["c"] ** 2 / dt[wb["i"]:wb["k"]]))
-            C[a, a + 1] = C[a + 1, a] = rho * np.sqrt(wa["var"] * wb["var"])
+        C = force_covariance(run, dt)
         W = solve_triangular(np.linalg.cholesky(C), np.eye(m), lower=True)
         R = np.array([w["r"] for w in run])
         for a in range(m):

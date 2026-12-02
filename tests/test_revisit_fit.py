@@ -1337,6 +1337,58 @@ class Coverage(unittest.TestCase):
         self.assertLess(seen[0.25, 0.0], 1e-3)
         self.assertGreater(seen[0.25, 0.5 * np.pi], 0.05)   # 4 x 0.1 m / T^2 = 0.1 m/s2
 
+    def test_a_bump_between_the_centres_is_seen(self):
+        # the inertial region's finding (2026-12-02): a 1.2 m bump along the travel over 2 s (raised cosine), centred at
+        # an odd second, is zero at every even second (4.2 m/s at its steepest). Windows centred at even seconds only
+        # read 0.000 m/s2 of it; centred at both phases (every T / 2) 0.600
+        truth, inertial = independent_walk(turn=False, rate=self.RATE)
+        ranges = [(0.0, 44.0)]
+        knots = rf.Knots(ranges, 0.2)
+        moved = truth.pose.copy()
+        x = truth.t - 11.0
+        moved[:, 0, 3] += np.where(np.abs(x) < 1.0, 0.6 * (1.0 + np.cos(np.pi * x)), 0.0)
+        _, r0 = rf.force_rows(None, truth, truth.pose, knots, ranges, np.zeros(3), inertial, self.RULE, 0)
+        _, r1 = rf.force_rows(None, truth, moved, knots, ranges, np.zeros(3), inertial, self.RULE, 0)
+        self.assertGreater(np.abs(r1 - r0).max(), 0.3)
+
+    def test_windows_at_both_phases_are_weighted_with_every_overlap_and_claim_no_more_tilt(self):
+        # windows every T / 2, each overlapping three neighbours on either side: the triangle kernels correlate by about
+        # 0.72 at T / 2, 0.25 at T, 0.03 at 3 T / 2 (the inertial region's measurement), nothing at 2 T; the whitened rows
+        # give the normal equations of that full covariance. The constant tilt (the term's main use) is held about as
+        # well as by the windows of one phase alone, weighted the same way (inertial: 0.031 against 0.032 deg); without
+        # the correlation it would be overstated
+        truth, inertial = independent_walk(turn=False, rate=self.RATE)
+        ranges = [(0.0, 44.0)]
+        knots = rf.Knots(ranges, self.RULE.knot_s)
+        K = knots.K
+        made = force_windows(truth, truth.pose, knots, ranges, np.zeros(3), inertial, self.RULE, 6 * K)
+        dt = np.diff(truth.t)
+        centre = np.array([truth.t[w["i"]] + self.RULE.force_window_s for w in made])
+        np.testing.assert_allclose(np.diff(centre), 0.5 * self.RULE.force_window_s, atol=0.01)
+        C = rf.force_covariance(made, dt)
+        m = len(made) // 2
+        rho = [C[m, m + lag] / np.sqrt(C[m, m] * C[m + lag, m + lag]) for lag in (1, 2, 3, 4)]
+        np.testing.assert_allclose(rho, [0.72, 0.25, 0.03, 0.0], atol=0.01)
+        info = {}
+        for name, use in (("both", made), ("one phase", made[::2])):
+            rows = rf.Rows(6 * K + 3)
+            rf.whitened_force_rows(rows, use, dt)
+            N, _ = rows.normal()
+            if name == "both":   # against the full covariance by hand, component y
+                J = np.zeros((len(made), 6 * K + 3))
+                for m_, w in enumerate(made):
+                    np.add.at(J[m_], w["cols"][1], w["vals"][1])
+                Ny = J.T @ np.linalg.solve(C, J)
+                cols = np.unique(np.concatenate([w["cols"][1] for w in made]))
+                cols = cols[cols % 6 == 4]                       # the positions along y (the rotations take every component's rows)
+                np.testing.assert_allclose(N[np.ix_(cols, cols)], Ny[np.ix_(cols, cols)], rtol=1e-6, atol=1e-9 * np.abs(Ny).max())
+            v = np.zeros(6 * K + 3)
+            v[6 * np.arange(K) + 1] = 1.0
+            info[name] = v @ N @ v
+        ratio = np.sqrt(info["one phase"] / info["both"])   # sigma both / sigma one phase
+        self.assertGreater(ratio, 0.9)
+        self.assertLess(ratio, 1.0)
+
     def test_the_derivative_with_an_offset_and_a_correction(self):
         # a turning walk, an offset of (0.08, -0.04, 0.03) m/s2, corrections of up to 2 degrees and 5 cm on the knots:
         # every column of the term against a central difference under the fit's own update
