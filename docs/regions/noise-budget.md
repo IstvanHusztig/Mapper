@@ -138,6 +138,21 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 
 ## Experiments
 
+- **2026-12-02, two weights of the revisit fit set from measured noise (the back-end's `tools/revisit_fit.py`; design
+  D36 of `revisit-joint-fit`; change `passage-bridge-placed-first` D2, D3).**
+  - The accelerometer windows every T/2 are whitened with the kernels' covariance plus an independent part per window,
+    `force_independent_mps2` = 0.004 m/s2 of the stated 0.02: twice the window-to-window part of the residuals on the
+    axes the pairs hold in recording 9's accepted fits (at most 0.002;
+    `experiments/passages/chain/bench/accel_correlation.py`, `.out`). Without it the covariance's condition is 2.65e8
+    over 232 s and up to 46 % of a knot's position information sits in near-null directions; with it 73. A setting
+    with a measured origin, read on one recording.
+  - The start's prior along takes the stations' stated sigma (`stay_from_stations`, set by the chain; on recording 9
+    the median per 10 s is 0.30-1.36 m from 110 s on, 1.4-1.6 m in the bridge), never below `stay_sigma_m` 0.3 m.
+    Recording 9 from both starts: the recess within 4 cm, the stretch without relief at 50-76 s up to 0.9-1.0 m behind
+    `fit_d29` (accepted by the user's look). Runs `experiments/passages/chain/full_rec9`,
+    `experiments/passages/rec9/bias/accel_stay_full`.
+  - Open: the whitened rows' `drop` 1e-9 -> 1e-6 (normal matrix 3.9e-8 relative, about 30 % fewer entries), a speed
+    question.
 - **2026-12-01, a per-term table in the revisit fit prototype (the back-end's `tools/revisit_fit.py`, `term_table`,
   design D35).** The Python twin of this region's table: the update is N^-1 (the sum of the terms' gradients), so each
   term's share is N^-1 (its gradient); `revisit_terms.csv` per update, 2 s stretch and term (pairs in five classes,

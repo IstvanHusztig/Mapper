@@ -151,12 +151,35 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-02, the bridge placed by the inertial rows (change `passage-bridge-placed-first`; `revisit-joint-fit`
+  design D36; `tools/revisit_fit.py` b996067, c2aaa1d, 9d0f689, 5908e75, merged into `narrow-experiment`).**
+  - The accelerometer windows every T/2 (was every T = 2 s, so odd seconds were never read), whitened with the
+    kernels' full covariance (0.72 / 0.25 / 0.03 at T/2, T, 3T/2) plus an independent part of 0.004 m/s2 per window
+    (`force_independent_mps2`): cond over 232 s 2.65e8 -> 73, whitened rows reach 37 windows, `force_rows` 11.9 -> 1.9 s,
+    505 -> 158 MB; constant tilt sigma 0.0317 -> 0.0309 deg; a planted 1.2 m bump over 2 s between the even seconds
+    reads 0.600 m/s2 instead of 0.000. The two D28-layout tests rewritten (the user, 2026-12-02); 85 tests pass.
+  - `stay_from_stations` (the start's prior along from the stations' stated sigma): default off, set by the chain for
+    every stage (the user, 2026-12-02); the featureless-tube guard holds with it on (0.29 cm along, limit 3).
+  - `motion_reading` per level (largest speed over a knot interval, accelerometer mismatch at the centres and midway,
+    with times; log and `revisit_levels.csv`); bit-identical fit with and without it.
+  - Recording 9 from both starts (chain's inputs `experiments/passages/chain/full_rec9`, accepted inputs
+    `experiments/passages/rec9/bias/accel_stay_full`): recess gap +4 / +3 / +4 cm after coarse / settle / fit on both
+    (-122 at the start); speed at 146-152 s 1.16 m/s; recess edges 0.08 / 0.09 m apart between the passes (`fit_d29`
+    0.13 / 0.11); stairs pass; report card 1 of 17 fail as `fit_d29` (wall angle spread 1.27 / 1.20 deg, `fit_d29` 1.12);
+    50-76 s (about 11-15 m along) up to 0.9-1.0 m behind `fit_d29`. Accepted by the user's look ("it looks good").
+    The last level still does not settle (last update 2.8-3.0 cm). Reads: `experiments/passages/chain/bench/coarse_read.py`
+    (now also for resumed stages), `whole_walk.py`, `stretch_50_76.py`, `rec9/section_50_76s.py`.
+  - Exact pair rows (each pair's derivative without per-end projectors; branch
+    `region/back-end/2026-12-02-accel-phase-and-pair-jacobian`, db69e92): a common shift's predicted change 0.100 ->
+    0.000 per m, but four Fit tests fail (featureless tube 5.21 cm along, two layers 11.61 cm, step edge 5.09 cm, last
+    level seed 23 26.0 mm): the pairs' normal noise then pushes motions they do not hold. Not merged; open question below.
+  - Evidence: `experiments/regions/back-end/2026-12-02-accel-phase-and-pair-jacobian/`.
 - **2026-11-20 .. 12-02, the revisit fit prototype (now owned here; change `revisit-joint-fit`, design D1-D35,
   weaknesses D34; Python, no C++, no settings).** A batch correction after the odometry for a walk that passes a place
   twice: knots every 0.2 s (rotation and translation, linear between), moved jointly by pairs of planar patches seen on
   two visits, the gyro, the accelerometer, the stations along the passage and priors; coarse to fine over five levels
   (voxel / gate 0.6/1.5, 0.3/1.0, 0.15/1.0, 0.15/0.3, 0.15/0.1 m). `tools/revisit_fit.py`, tests
-  `tests/test_revisit_fit.py` (78, about 20 min); the start comes from `tools/passage_stations.py`, the yardstick along
+  `tests/test_revisit_fit.py` (85, about 30 min); the start comes from `tools/passage_stations.py`, the yardstick along
   from `tools/along_check.py` (verification's, kept apart on purpose, D1). The one-command chain for a new scan is
   `experiments/passages/chain/scan_chain.py` (odometry, capture, stations, fit in three stages, cloud, measures).
   - Recording 9 (a corridor walked out and back, 232 s): `rec9/bias/fit_d29` accepted by the user (2026-11-30). Walls

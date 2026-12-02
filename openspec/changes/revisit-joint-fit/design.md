@@ -502,8 +502,8 @@ measured on one corridor; whether it matters is read again on a cave recording.
 | The yardstick along leaves much unjudged and misses one known case | read per moment (`rec9/along_moments.py`, task 2.34c point 17): on `fit_d29` 68 % of the moments agree within 4 cm, 1 % are off, 31 % are unjudged (smooth stretches, the stairs' repeating steps, the turn, weak matches); planted slides of 15-110 cm lasting 2-3 s are read with their size, 60 cm for 1.5 s is not; the recess doubled by 1.1 m in `fit_overlap` reads as a weak match at zero (unjudged), not as off, and why is not understood; the limit for a firm agreement (0.35) was set on that one case | about a third of the walk has no statement along; a short slide can stay unreported | one straight axis and four flat surfaces: for a cave it has to be rebuilt on the walked line and the rock's own relief |
 | The ceiling agrees less than the walls | about 8 cm at the 90th percentile between the passes at 12.5-14.5 m (Codex, D32) | none in plan | not examined |
 | The cost | about 2 h and 7.5 GB of memory for 3.5 minutes of recording (18-21 GB before D35) | a cave of hundreds of metres needs portions (D23) | not built |
-| A moment that starts far off is placed by a slow creep | the coarse levels leave the recess moment of the return (146-151 s) 1.1-1.6 m off in every run; the fine level moves it 2-5 cm per update; with one divisor for the update (before D35) the chain's own inputs ended it 0.4-1.5 m off and drew the recess and the far stair twice, while the accepted inputs ended it in place (D35) | a short moment, and the objects seen in it, can be drawn up to metres off along or twice; no automatic check flagged it (report card 0 of 17 fail with the recess 1.5 m off) | the coarse levels' wall pairs pull this moment the wrong way and the accelerometer rows see only even seconds (Codex's review, not yet confirmed); the per-knot cap (D35) is measured on this one moment of one recording |
-| The walk out near the first stair | 38.9-42.5 s lie 16-26 cm along from `fit_d29` in the chain's result with D35 (largest 0.39 m at 40.6 s); the accepted inputs place it within 12 cm | not seen in the stair's sections | it comes from the coarse stage; not examined |
+| A moment that starts far off is placed by a slow creep | the coarse levels leave the recess moment of the return (146-151 s) 1.1-1.6 m off in every run; the fine level moves it 2-5 cm per update; with one divisor for the update (before D35) the chain's own inputs ended it 0.4-1.5 m off and drew the recess and the far stair twice, while the accepted inputs ended it in place (D35) | a short moment, and the objects seen in it, can be drawn up to metres off along or twice; no automatic check flagged it (report card 0 of 17 fail with the recess 1.5 m off) | the coarse levels' wall pairs pull this moment the wrong way and the accelerometer rows see only even seconds (Codex's review, not yet confirmed); the per-knot cap (D35) is measured on this one moment of one recording. **2026-12-02 (D36):** both causes confirmed and changed (the accelerometer every T/2, the start's prior along from the stations' sigma); the coarse stage now leaves the recess +4 cm from both starts (-122 cm at the start) and the later stages keep it within 3-4 cm; shown on one recording |
+| The walk out near the first stair | 38.9-42.5 s lie 16-26 cm along from `fit_d29` in the chain's result with D35 (largest 0.39 m at 40.6 s); the accepted inputs place it within 12 cm | not seen in the stair's sections | it comes from the coarse stage; not examined. **2026-12-02 (D36):** within 1 cm of `fit_d29` from both starts at 38-43 s; not explained further |
 
 Not weaknesses, as far as measured: across the passage and in height the two passes agree within about 1 cm (walls
 0.3 cm median, 0.8 cm at the 90th percentile over the whole corridor; floor 2-5 mm); wherever the passage has relief
@@ -553,6 +553,63 @@ counterparts nearly along the normal, the wider one also those up to 0.75 voxel 
 are less exact: the search and `tangent_share` are to be decided together, with the pair rows' projection (Codex's
 first finding). The chain's result is not better than `fit_d29`: equal at the recess, the stairs
 and the walls, 16-26 cm along at the walk out near 40 s (D34).
+
+### D36 The accelerometer read every T/2; the start believed along only as far as the stations state it (2026-12-02)
+
+Change `passage-bridge-placed-first` (its design D1-D6, tasks groups 1-4). Two causes of the slow creep at the recess
+(D34) were measured on 2026-12-02, and both are changed:
+
+- **The accelerometer saw only even seconds.** `force_rows` kept a window only at knots that are multiples of T/ks, so
+  windows lay 2 s apart and a displacement that is zero at those times was never read. Recording 9 at 149 s: 0.75 m/s2
+  at the odd phase after the coarse stage of the chain's run, while the even rows stayed under 0.2 (the inertial agent,
+  `experiments/regions/inertial/2026-12-02-accelerometer-phase/`). The windows are now centred every T/2 and whitened
+  with the full covariance of their overlapping kernels (correlation 0.72 / 0.25 / 0.03 at T/2, T, 3T/2, derived from
+  the triangle kernel), with an independent part of 0.004 m/s2 of each window's stated 0.02 (`force_independent_mps2`):
+  without it the covariance is nearly singular (cond 2.65e8 over 232 s; the alternating sum of the kernels vanishes
+  inside a run) and whitening would amplify unmodelled error; with it cond 73, the whitened rows reach 37 windows, one
+  `force_rows` call 1.9 s instead of 11.9 s. The 0.004 is twice the window-to-window part of the residuals on the axes
+  the pairs hold in recording 9's accepted fits (at most 0.002; `chain/bench/accel_correlation.py`). D18's sigma is
+  unchanged; a constant tilt is held as before (0.0309 against 0.0317 deg); a planted 1.2 m bump over 2 s between the
+  even seconds reads 0.600 m/s2 instead of 0.000. (The back-end agent, branch
+  `region/back-end/2026-12-02-accel-phase`, commits b996067, c2aaa1d; evidence
+  `experiments/regions/back-end/2026-12-02-accel-phase-and-pair-jacobian/`.)
+- **The start's prior along cancelled the accelerometer inside the stations' bridge.** It held every knot at 0.3 m
+  along in the motions the pairs do not hold, also where the start itself was 1.2 m off. `stay_from_stations = 1`
+  takes the prior's sigma along the stations' direction from their stated sigma (never below `stay_sigma_m`; across
+  and in height unchanged). The fit's default stays off (the user, 2026-12-02); the chain sets it for every stage
+  (`scan_chain.py`). The guard scene of a featureless tube still holds with it on (0.29 cm along against 0.30 off,
+  limit 3 cm; 5908e75).
+- **A reading per level** (`motion_reading`, 9d0f689): after the start and each level, the largest speed over a knot
+  interval and the largest accelerometer mismatch at the centres and midway, with times, in the log and in
+  `revisit_levels.csv`; no rule acts on it, and the fit is bit-identical with and without it.
+
+Result on recording 9, from both starts (the user's limits of `passage-bridge-placed-first` D4, confirmed before the
+runs; code 5908e75; `chain/full_rec9` for the chain's inputs, `rec9/bias/accel_stay_full` for the accepted ones):
+
+| | chain's inputs | accepted inputs | limit / `fit_d29` |
+|---|---|---|---|
+| recess gap after coarse / settle / fit [cm] | +4 / +3 / +4 (start -122) | +4 / +3 / +4 (start -122) | within 20 after coarse |
+| speed over 0.2 s at 146-152 s after coarse | 1.16 m/s | 1.16 m/s | at most 1.75 |
+| recess out / back [m] | 28.84-29.58 / 28.76-29.49 | 28.84-29.58 / 28.76-29.49 | 28.70-29.44 / 28.57-29.33 |
+| recess edges apart between the passes | 0.08 / 0.09 m | 0.08 / 0.09 m | 0.13 / 0.11 m |
+| stairs at 3 / 20 / 32 m (unshifted difference) | 0.002 / 0.004 / 0.004 m | 0.002 / 0.004 / 0.004 m | pass |
+| report card | 1 of 17 fail (wall angle spread 1.27 deg) | 1 of 17 fail (1.20 deg) | 1 of 17 (1.12 deg) |
+| 50-76 s along against `fit_d29` | up to 1.03 m behind at 68 s | up to 0.91 m behind at 68 s | (D34, first row) |
+| walk out near the first stair, 38-43 s | within 1 cm | within 1 cm | |
+
+With the accelerometer change alone (no `stay_from_stations`) the coarse stage on the accepted inputs left the recess
+-111 / -95 cm off (`passage-bridge-placed-first` task 2.1). At the recess and the far stair the map lies about 0.15 m
+further along than `fit_d29`; the stretch without relief at about 11-15 m along (50-76 s) lies up to 0.9-1.0 m
+behind `fit_d29`, on both starts alike (the accelerometer change alone: 0.26 m). The user looked at both runs' pictures
+and the section through that stretch (`section_50_76s.png`): "it looks good" (2026-12-02); the stretch is accepted as
+it is (D34's first row stays). The fit's last level still does not settle (last update 2.76-3.04 cm).
+
+Shown on recording 9 from two starts; one recording. Not taken: the exact pair rows (branch
+`region/back-end/2026-12-02-accel-phase-and-pair-jacobian`, db69e92): a pair's rows projected each end with its own
+knot's held motions, so a common shift changed its predicted distance by 0.08-0.18 per metre (the lidar-matching
+agent, `experiments/regions/lidar-matching/2026-12-02-pair-derivative/`); with exact rows four guard tests fail
+(a featureless tube moves 5.2 cm along, two layers 11.6 cm), because the pairs' normal noise then pushes motions they do
+not hold. Parked as an open question (`docs/regions/back-end.md`).
 
 ## Risks / Trade-offs
 

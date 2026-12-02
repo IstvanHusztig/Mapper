@@ -23,7 +23,7 @@ back-end agent's, on its branch in worktree region-a. Models: runs and reading o
       Verify: the user's decision is recorded here as one of: (A) both starts hold -> group 3; (B) the bridge moves the
       right way but the pairs hold it back -> 2.4; (C) not shown -> group 5.
       Decided 2026-12-02: (A). Coarse stage, recess gap +4 cm from both starts, speed at 146-152 s 1.16 m/s from both
-      (`rec9/bias/accel_stay_coarse`, `chain/full_rec9/accel_stay_coarse`). Open: 50-76 s (16-19 m along) lies up to
+      (`rec9/bias/accel_stay_coarse`, `chain/full_rec9/accel_stay_coarse`). Open: 50-76 s (about 6-17 m along; the difference at 11-15 m) lies up to
       0.95-0.99 m behind `fit_d29` in both runs (0.26 m with the accelerometer change alone): judged in 4.3.
 - [ ] 2.4 Only on (B): a level without pairs before level 1 (design D1's alternative), built by the back-end agent
       with a test on a made-up walk (a bridge with pinned ends and a start 1.2 m off inside comes within 0.2 m with the
@@ -50,16 +50,24 @@ back-end agent's, on its branch in worktree region-a. Models: runs and reading o
 
 ## 4. The full result from both starts
 
-- [ ] 4.1 Full chain run on the chain inputs (about 2 h): cloud, measures, comparisons with `fit_d29` and
+- [x] 4.1 Full chain run on the chain inputs (about 2 h): cloud, measures, comparisons with `fit_d29` and
       `local_cap_fine`. Verify: `four_places_vs_d29.out`, `stairs_sections.png`, `report_card.txt`, `seams_vs_d29.out`
       and `fit_code.txt` exist for the run.
-- [ ] 4.2 The three fit stages on the accepted inputs (about 1.5 h) with the same code, read with the same measures.
+- [x] 4.2 The three fit stages on the accepted inputs (about 1.5 h) with the same code, read with the same measures.
       Verify: the recess gap at the end of each stage and the four-places numbers for it.
-- [ ] 4.3 Stop, numbers and pictures to the user (judgment): both runs against the limits of 1.1; a section through
-      16-19 m along (50-76 s) against `fit_d29` (the stretch the start's prior no longer holds, task 2.3); the user's look.
+      Done 2026-12-02 (`rec9/bias/accel_stay_full`, code 5908e75): recess gap at the end of coarse / settle / fit
+      +4 / +3 / +4 cm (chain inputs +4 / +3 / +4), speed at 146-152 s 1.16 / 1.17 / 1.17 m/s; recess out
+      28.84-29.58 m, back 28.76-29.49 m (edges 0.08 / 0.09 m apart); stairs pass; report card 1 of 17 fail (wall
+      angle spread 1.20 deg, `fit_d29` 1.12); fit level 5 not settled after 30 (last 2.76 cm); 50-76 s up to 0.91 m
+      behind `fit_d29` at 66-68 s.
+- [x] 4.3 Stop, numbers and pictures to the user (judgment): both runs against the limits of 1.1; a section through
+      11-15 m along (50-76 s; the walk out lies at about 6-17 m) against `fit_d29` (the stretch the start's prior no longer holds, task 2.3); the user's look.
       If 50-76 s is wrong there: `stay_from_stations` limited to the stations' bridges, a change of its own.
       Verify: the user's verdict is recorded here.
-- [ ] 4.4 Documents for what was shown: design D36 and the D34 rows ("a moment that starts far off...", "the walk out
+      Decided 2026-12-02 (user, after the pictures of both runs and `section_50_76s.png`): "it looks good". Both runs
+      meet every limit of 1.1; the 50-76 s stretch (up to 0.91 / 1.03 m behind `fit_d29` at 66-68 s) is accepted as
+      it is, so `stay_from_stations` is not limited to the bridges and group 5 is not needed.
+- [x] 4.4 Documents for what was shown: design D36 and the D34 rows ("a moment that starts far off...", "the walk out
       near the first stair") in `revisit-joint-fit`; the knowledge entries of back-end, inertial, lidar-matching and
       noise-budget (the three agents' hand-backs of 2026-12-02 and this change's results); `python
       tools/build_docs_index.py`. Verify: `build_docs_index.py --check` passes and each region file names the

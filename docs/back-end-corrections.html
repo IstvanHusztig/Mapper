@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>After the odometry: loop closure, consistency and the revisit fit</title>
+<style>
+  :root {
+    --bg: #fbfbfa; --panel: #ffffff; --text: #1d2126; --muted: #5b6470; --line: #e3e5e8;
+    --accent: #1f6fb2; --accent-soft: #e8f1fa; --code-bg: #f2f3f5; --warn: #9a5b00; --warn-soft: #fff4e0;
+    --ok: #20703c; --ok-soft: #e6f4ea; --bad: #b3261e; --bad-soft: #fbe9e7;
+    --node: #ffffff; --node-line: #9aa6b4; --arrow: #7a8594;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15181c; --panel: #1c2026; --text: #e4e7eb; --muted: #9aa3ae; --line: #2c323a;
+      --accent: #6cb0ec; --accent-soft: #1d2d3d; --code-bg: #242a31; --warn: #f0b35a; --warn-soft: #3a2c16;
+      --ok: #6ccf8e; --ok-soft: #1a3324; --bad: #f28b82; --bad-soft: #3a1f1d;
+      --node: #222830; --node-line: #56616e; --arrow: #8994a2;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #15181c; --panel: #1c2026; --text: #e4e7eb; --muted: #9aa3ae; --line: #2c323a;
+    --accent: #6cb0ec; --accent-soft: #1d2d3d; --code-bg: #242a31; --warn: #f0b35a; --warn-soft: #3a2c16;
+    --ok: #6ccf8e; --ok-soft: #1a3324; --bad: #f28b82; --bad-soft: #3a1f1d;
+    --node: #222830; --node-line: #56616e; --arrow: #8994a2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 16px 80px; }
+  h1 { font-size: 30px; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 23px; margin: 48px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 18px; margin: 28px 0 8px; }
+  .lead { color: var(--muted); font-size: 17px; margin-top: 0; }
+  code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13.5px; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.45; }
+  pre .del { color: var(--bad); }
+  pre .add { color: var(--ok); }
+  pre .cm { color: var(--muted); }
+  a { color: var(--accent); }
+  .note, .warn, .good {
+    border-left: 3px solid var(--accent); background: var(--accent-soft);
+    padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 16px 0;
+  }
+  .warn { border-left-color: var(--warn); background: var(--warn-soft); }
+  .good { border-left-color: var(--ok); background: var(--ok-soft); }
+  .note b, .warn b, .good b { display: block; margin-bottom: 2px; }
+  .table-wrap { overflow-x: auto; margin: 14px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tldr { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 22px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card .big { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .card .lbl { color: var(--muted); font-size: 13.5px; }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--muted); font-size: 13.5px; margin-top: 6px; }
+  svg { max-width: 100%; height: auto; display: block; }
+  svg text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--text); }
+  svg .muted { fill: var(--muted); }
+  .meta { color: var(--muted); font-size: 13.5px; }
+</style>
+<style>
+  .box { fill: var(--panel); stroke: var(--node-line); stroke-width: 1.4; }
+  .box-proto { fill: var(--warn-soft); stroke: var(--warn); stroke-width: 1.4; stroke-dasharray: 5 4; }
+  .box-in { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.4; }
+  .arr { stroke: var(--arrow); stroke-width: 1.6; fill: none; marker-end: url(#ah); }
+  .arr-d { stroke: var(--warn); stroke-width: 1.4; fill: none; stroke-dasharray: 5 4; marker-end: url(#ahw); }
+  svg .small { font-size: 12px; }
+  svg .title { font-size: 14px; font-weight: 600; }
+  ol.steps > li { margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<main>
+<p class="docs-nav" style="font-size:13px;margin:0 0 8px;color:var(--muted)"><a href="index.html">dMapper docs</a> › How the odometry works · <a href="index.html#documents">All documents</a> · <a href="index.html#contents">Contents</a> · <a href="index.html#search">Search</a></p>
+
+<h1>After the odometry: loop closure, consistency and the revisit fit</h1>
+<p class="lead">What happens to the trajectory once the odometry has placed every window: the loop closure that pulls
+revisits together, the consistency pass that smooths the whole trajectory against its own points, and the revisit fit,
+the newest correction, with its step rule, reversal damping. This page describes how each one works, what it reads, what
+it moves, and where it is known to fail.</p>
+<p class="terms-line" style="font-size:14px;color:var(--muted)">Terms used here: <a href="index.html#t-pose">pose</a>, <a href="index.html#t-node">node</a>, <a href="index.html#t-trajectory">trajectory</a>, <a href="index.html#t-window">window</a>, <a href="index.html#t-segment">segment</a>, <a href="index.html#t-loop-closure">loop closure</a>, <a href="index.html#t-pose-graph">pose graph</a>, <a href="index.html#t-weak-run">weak run</a>, <a href="index.html#t-consistency">consistency</a>, <a href="index.html#t-ndt">NDT map</a>, <a href="index.html#t-voxel">voxel</a>, <a href="index.html#t-term">term</a>, <a href="index.html#t-residual">residual</a>, <a href="index.html#t-sigma">sigma</a>, <a href="index.html#t-cost">cost</a>, <a href="index.html#t-prior">prior</a>, <a href="index.html#t-unknowns">unknowns</a>, <a href="index.html#t-gyro-bias">gyro bias</a>, <a href="index.html#t-acc-offset">acceleration offset</a>. All basic terms: the guide's <a href="index.html#fundamentals">Fundamentals</a>.</p>
+
+<div class="warn"><b>What is in dMapper and what is not yet</b>
+Loop closure and consistency are stages of dMapper (C++, <code>src/application/</code>), run by
+<code>OdometryPipeline::post_process</code> in that order when <code>use_loop_closure</code> and <code>use_consistency</code>
+are set. The revisit fit is a <em>prototype</em> in Python (<code>tools/revisit_fit.py</code>, change
+<code>revisit-joint-fit</code>): it runs after a dMapper run on what that run saved, and is not a stage of dMapper yet. Its
+section describes it as it stands in December 2026, including the change <code>passage-bridge-placed-first</code>.</div>
+
+<div class="tldr">
+  <div class="card"><div class="big">Loop closure</div><div class="lbl">moves segments of 6 windows as rigid blocks, so that two visits of a place agree; a pose graph decides how much</div></div>
+  <div class="card"><div class="big">Consistency</div><div class="lbl">moves every node a little, so that the points agree with the NDT map built from them; a smoothness term holds the nodes together</div></div>
+  <div class="card"><div class="big">Revisit fit</div><div class="lbl">moves the trajectory on knots every 0.2 s, so that surfaces seen twice agree, held by gyro, accelerometer and stations; coarse to fine</div></div>
+  <div class="card"><div class="big">Reversal damping</div><div class="lbl">the revisit fit's step rule: an update that points back against the last one is halved</div></div>
+</div>
+
+<h2 id="1-the-order">1. The order, and what each stage reads</h2>
+
+<figure>
+<svg viewBox="0 0 860 300" role="img" aria-label="The stages after the odometry: loop closure, fine-time placement, consistency, saving; the revisit fit prototype runs outside dMapper on the saved capture and cache">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--arrow)"/></marker>
+    <marker id="ahw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--warn)"/></marker>
+  </defs>
+  <rect class="box-in" x="10" y="40" width="140" height="70" rx="8"/>
+  <text class="title" x="80" y="68" text-anchor="middle">Odometry</text>
+  <text class="small muted" x="80" y="88" text-anchor="middle">windows placed one</text>
+  <text class="small muted" x="80" y="102" text-anchor="middle">after another</text>
+
+  <rect class="box" x="190" y="40" width="160" height="70" rx="8"/>
+  <text class="title" x="270" y="68" text-anchor="middle">Loop closure</text>
+  <text class="small muted" x="270" y="88" text-anchor="middle">segments as blocks,</text>
+  <text class="small muted" x="270" y="102" text-anchor="middle">pose graph</text>
+
+  <rect class="box" x="390" y="40" width="150" height="70" rx="8"/>
+  <text class="title" x="465" y="68" text-anchor="middle">Fine-time step</text>
+  <text class="small muted" x="465" y="88" text-anchor="middle">optional: weak runs</text>
+  <text class="small muted" x="465" y="102" text-anchor="middle">placed along their axis</text>
+
+  <rect class="box" x="580" y="40" width="140" height="70" rx="8"/>
+  <text class="title" x="650" y="68" text-anchor="middle">Consistency</text>
+  <text class="small muted" x="650" y="88" text-anchor="middle">every node,</text>
+  <text class="small muted" x="650" y="102" text-anchor="middle">10 passes</text>
+
+  <rect class="box" x="750" y="40" width="100" height="70" rx="8"/>
+  <text class="title" x="800" y="80" text-anchor="middle">Save</text>
+
+  <path class="arr" d="M150,75 H188"/>
+  <path class="arr" d="M350,75 H388"/>
+  <path class="arr" d="M540,75 H578"/>
+  <path class="arr" d="M720,75 H748"/>
+
+  <text class="small muted" x="270" y="132" text-anchor="middle">writes loop_closure_capture.bin</text>
+  <text class="small muted" x="270" y="147" text-anchor="middle">(capture_loop_closure = true)</text>
+  <path class="arr-d" d="M270,155 V205"/>
+  <path class="arr-d" d="M80,112 V205"/>
+  <text class="small muted" x="80" y="132" text-anchor="middle">points per node:</text>
+  <text class="small muted" x="80" y="147" text-anchor="middle">the recording's cache/</text>
+
+  <rect class="box-proto" x="10" y="210" width="440" height="78" rx="8"/>
+  <text class="title" x="230" y="236" text-anchor="middle">Revisit fit (prototype, Python, outside dMapper)</text>
+  <text class="small muted" x="230" y="256" text-anchor="middle">start: the capture's nodes + stations along the passage + IMU file</text>
+  <text class="small muted" x="230" y="273" text-anchor="middle">writes its own trajectory folder; the cloud is placed again from the cache</text>
+</svg>
+<figcaption>Dark boxes are dMapper stages, in the order <code>post_process</code> runs them. The dashed box is the prototype: it reads
+what a run left on disk and works on its own copy of the trajectory.</figcaption>
+</figure>
+
+<div class="table-wrap"><table>
+  <tr><th>Stage</th><th>Unknowns</th><th>What holds them</th><th>Moves</th></tr>
+  <tr><td>Loop closure</td><td>one pose per segment (6 windows)</td><td>odometry edges between neighbouring segments, loop edges from registrations of revisits</td><td>whole segments, rigidly; nodes between segment starts by interpolation in time</td></tr>
+  <tr><td>Fine-time step</td><td>an offset profile along a weak run's axis</td><td>surfaces across the axis seen by windows at least 12 s away</td><td>node positions along one axis, zero at the run's ends</td></tr>
+  <tr><td>Consistency</td><td>one 6-DOF pose per node (every IMU sample)</td><td>NDT point terms of its own points, a smoothness term, node 0 held</td><td>every node, a little</td></tr>
+  <tr><td>Revisit fit</td><td>a small rotation and a translation per knot (every 0.2 s), linear between</td><td>pairs of surface patches of two visits, gyro, accelerometer, stations, priors</td><td>every node, by the knots around it</td></tr>
+</table></div>
+
+<h2 id="2-loop-closure">2. Loop closure</h2>
+<p><code>run_loop_closure</code> (<code>src/application/loop_closure.cpp</code>). The odometry drifts slowly; when the walk
+comes back to a place, the two drawings of that place are apart. Loop closure finds those places, measures how far apart
+the two visits are by registering their points, and spreads the correction over the trajectory with a pose graph.</p>
+
+<ol class="steps">
+  <li><b>Segments.</b> The windows are grouped into segments of <code>loop_closure_segment_windows</code> (6) windows, about
+  2.4 s. Each segment has a pose (its first node), a centre (mean node position), and the path walked up to it
+  (<code>path_at_windows</code>).</li>
+  <li><b>Revisits.</b> For segment <i>j</i>, an earlier segment <i>i</i> qualifies (<code>same_floor_revisits</code>) when
+  <ul>
+    <li>at least <code>loop_closure_min_path_m</code> (8 m) was walked between them,</li>
+    <li>their heights differ by at most <code>loop_closure_max_vertical_offset_m</code> (1.5 m), and</li>
+    <li>they are horizontally within <code>min(loop_closure_search_radius_m, loop_closure_radius_per_path × path)</code>
+    (8 m, 0.5): the longer the walk in between, the more drift is allowed for.</li>
+  </ul>
+  Up to <code>loop_closure_candidates</code> (4) are tried, taken alternately the nearest and the one with the longest path
+  between (<code>revisit_tries</code>), so a short list keeps both kinds. An optional second pass looks for the floor above
+  and below (cross-floor), using only the footprint both share, and gives an edge with no height in it.</li>
+  <li><b>Registration.</b> The points of segment <i>j</i> are registered against segment <i>i</i> with its neighbours: a
+  coarse search over voxel overlap (0.5 m, then 0.2 m voxels), then an NDT refinement (0.5 and 0.25 m, 15 iterations
+  each). It is accepted when
+  <ul>
+    <li>the share of points in occupied target voxels (fitness) reaches <code>loop_closure_min_fitness</code> (0.5),</li>
+    <li>the shift is at most <code>loop_closure_max_correction_m</code> + 1 m, and</li>
+    <li>the rotation is at most 15°.</li>
+  </ul>
+  The refinement's normal matrix is kept as the edge's information: the registration states how well it fixed each
+  direction (a corridor fixes across, not along).</li>
+  <li><b>Choosing edges.</b> At most <code>loop_closure_edges_per_segment</code> (2) accepted registrations per segment
+  become loop edges (<code>revisit_slots</code>).</li>
+  <li><b>Pose graph.</b> Unknowns: one pose per segment. Odometry edges tie neighbouring segments to the move the odometry
+  made between them, with <code>loop_closure_odometry_sigma_m</code> / <code>_deg</code> (0.1 m, 0.5°) or, with
+  <code>loop_closure_odometry_from_readings</code>, with a sigma from the windows' readings: a run of weak windows is
+  loosened along its weak axis, by its duration and its speed against the pace around it. Loop edges tie the two
+  segments of a revisit to the registered correction, weighted by its information (fallback
+  <code>loop_closure_edge_sigma_m</code> / <code>_deg</code>, 0.05 m / 0.3°). The first segment is fixed. Solved by
+  least squares (<code>optimize_loop_pose_graph</code>).</li>
+  <li><b>Dropping false edges.</b> A loop edge the solution disagrees with by more than
+  <code>loop_closure_max_residual_m</code> / <code>_deg</code> (0.15 m, 2°) is a false match that would bend the
+  trajectory and draw a ghost wall; the worst one is dropped and the graph solved again, until none is left over the
+  limit. With <code>loop_closure_match_check</code> each remaining edge is then tested by what adding it costs the graph
+  solved without it (and without the edges that reuse its scans), against a chi-square quantile (0.999); the worst over
+  its limit is dropped, and the round repeats.</li>
+  <li><b>Plausibility.</b> The result is refused (trajectory unchanged) when it moves things implausibly far
+  (<code>loop_pose_graph_plausible</code>), when no edge is left, or with fewer than two segments.</li>
+  <li><b>Spreading the correction.</b> Each segment's correction <i>C</i> is the solved pose against the odometry's.
+  Every node gets <code>C × pose</code>, with <i>C</i> interpolated in time between the first nodes of its segment and
+  the next one; the last segment keeps its own.</li>
+  <li><b>Fine-time placement</b> (optional, <code>loop_closure_fine_time_placement</code>): for each weak run whose sigma
+  along is at least 1 m, the scans of its windows and one segment on either side are compared with surfaces across the
+  run's axis that windows at least 12 s away saw; a profile of offsets along the axis, zero at both ends, is fitted, and
+  the nodes move along the axis by it. A kept edge that contradicts the profile stops it; no edge is dropped.</li>
+</ol>
+
+<div class="note"><b>What it cannot do</b>
+A segment moves as a rigid block, pinned at its first node, and the correction between segment starts is a straight
+interpolation in time. A drift <em>inside</em> a segment, or a slide along a passage between two revisits, is not
+corrected (back-end flaw C25; the fine-time step covers part of it). There is no robust kernel; false edges are removed
+only by the residual and the match check.</div>
+
+<p><b>Testing a rule without a full run:</b> with <code>capture_loop_closure = true</code> a run writes
+<code>loop_closure_capture.bin</code> (every registration tried, no points), and
+<code>dMapper --replay-loop-closure</code> runs steps 4-9 again in seconds; <code>tools/loop_graph.py</code> solves the
+same pose graph in Python.</p>
+
+<h2 id="3-consistency">3. Consistency</h2>
+<p><code>Consistency</code> (<code>src/application/consistency.cpp</code>), driven by <code>run_consistency</code>. It
+treats the whole trajectory as one problem: every node (one per IMU sample) gets its own 6-DOF pose unknown, and the
+points must agree with an NDT map built from themselves.</p>
+
+<ol class="steps">
+  <li><b>Points and nodes, once per run.</b> Each point's node is found again from its timestamp against the whole
+  trajectory. The points are cut, in the order they were loaded, into chunks of 1,000,000; points outside the
+  trajectory's time are dropped.</li>
+  <li><b>NDT terms, per chunk.</b> Each chunk gets its own NDT map from its points placed with the current poses. Every
+  point is a term against its cell's distribution; its derivative touches only its own node, so each node collects a
+  6×6 block. Chunks are computed in parallel and summed in chunk order, so the result does not depend on the threads.</li>
+  <li><b>Smoothness.</b> A term over each three consecutive nodes asks for the middle one to lie where its neighbours
+  say, with constant weights (x 10<sup>6</sup>, y and z 10<sup>8</sup>, rotation 1/(0.1°)<sup>2</sup>).</li>
+  <li><b>Gauge.</b> Node 0 is held (diagonal 10<sup>6</sup>); nothing else is.</li>
+  <li><b>Solve.</b> The normal matrix is banded (the smoothness reaches 17 parameters from the diagonal); a Cholesky
+  factorisation solves it, its symbolic analysis kept between passes since the pattern does not change. A failed
+  factorisation leaves the poses as they were.</li>
+  <li><b>Passes.</b> <code>num_constistency_iter</code> (10) passes; each starts by setting
+  <code>motion_model_poses = poses</code>.</li>
+</ol>
+
+<div class="note"><b>What it cannot do</b>
+The smoothness weights are constants, not scaled by time, and there is no prior to the input poses, so the pass adds
+pose jitter (back-end flaw C1: rotation per IMU sample p50 0.041° after the odometry, 0.167° after consistency, the gyro
+itself 0.024°). Each chunk has its own map, so two visits in different chunks never meet in a term (C35): it sharpens a
+place seen once, it does not join revisits. It is on in <code>settings/l2-vertical.toml</code> and off in
+<code>settings/livox-vertical.toml</code>.</div>
+
+<h2 id="4-revisit-fit">4. The revisit fit (prototype)</h2>
+<p><code>tools/revisit_fit.py fit</code>. Built for a walk that passes the same place twice, such as a passage walked
+out and back, where loop closure's rigid segments cannot remove a slide along the passage. Unlike loop closure it
+estimates no map and holds no visit: every visit moves, and the surfaces seen on both visits pull them together.</p>
+
+<h3 id="4-1-unknowns">4.1 The unknowns</h3>
+<p>A correction on <b>knots every 0.2 s</b> (<code>knot_s</code>): per knot a small rotation about the sensor and a
+translation, linear between knots, applied in the world frame at each node's time on the start trajectory. The start is
+the run's nodes (from the loop closure capture), placed along the passage by the stations
+(<code>tools/passage_stations.py</code>). Every point is placed again with <code>pose[node] × xyz</code>, read from the
+recording's <code>cache</code>, so nothing of the run's cloud is reused. Also unknown: a gyro bias on knots every 10 s
+and an accelerometer offset of three values.</p>
+
+<h3 id="4-2-terms">4.2 The terms</h3>
+<div class="table-wrap"><table>
+  <tr><th>Term</th><th>What it compares</th><th>Weight</th></tr>
+  <tr><td><b>Pairs of patches</b></td><td>A patch is the points of one voxel within one knot interval, kept if they lie on a
+  plane (centroid, normal toward the sensor, scatter). A pair is two patches of the same place at least 0.3 s apart, with
+  normals within 25° and a distance along the normal within the level's gate; the residual is that distance. Both sides
+  move. A pair counts only if other views of the same pass confirm its plane.</td><td>scatter with a floor; a redescending
+  kernel whose width follows the gate (a counterpart one spacing on loses its pull); one unit per patch over all its
+  pairs</td></tr>
+  <tr><td><b>Gyro</b></td><td>the rotation between knots against the integrated gyro less the bias</td><td>angle random
+  walk × √dt with a floor of 0.02°</td></tr>
+  <tr><td><b>Accelerometer</b></td><td>over windows of 2 s, the change of mean velocity from the positions against the
+  specific force rotated by the attitudes, plus gravity, less the offset. Windows are centred every 1 s (half a window),
+  so a displacement between two centres is seen. Overlapping windows share samples: they are weighted with their
+  correlation (Cholesky whitening) plus an independent part of 0.004 m/s² per window, which keeps the weighting well
+  conditioned.</td><td>0.02 m/s² per window (<code>force_sigma_mps2</code>, a setting)</td></tr>
+  <tr><td><b>Stations</b></td><td>the position along the passage at the station views</td><td>the station's stated sigma;
+  rows above 0.25 m are dropped</td></tr>
+  <tr><td><b>Start's prior</b></td><td>the correction itself, in the motions the pairs do not hold at that knot</td><td>0.3 m
+  and 2°; with <code>stay_from_stations</code> the translation along the stations' direction takes the stations' own
+  sigma where it is larger (a stretch the stations call uncertain is not defended)</td></tr>
+  <tr><td><b>Gauge</b></td><td>translation and heading at one knot, held softly and named in the output</td><td>soft</td></tr>
+</table></div>
+<p>Nothing names a floor, a wall or a passage direction: pairs are classed by gravity and the direction of travel only,
+so the method carries to caves.</p>
+
+<h3 id="4-3-levels">4.3 Coarse to fine</h3>
+<p>Five levels. A coarse level sees far counterparts (large gate) but blurs detail; a fine level is exact but only
+reaches what is already close.</p>
+<div class="table-wrap"><table>
+  <tr><th class="num">Level</th><th class="num">Voxel</th><th class="num">Gate</th><th class="num">Cap per update</th></tr>
+  <tr><td class="num">1</td><td class="num">0.6 m</td><td class="num">1.5 m</td><td class="num">50 cm</td></tr>
+  <tr><td class="num">2</td><td class="num">0.3 m</td><td class="num">1.0 m</td><td class="num">33 cm</td></tr>
+  <tr><td class="num">3</td><td class="num">0.15 m</td><td class="num">1.0 m</td><td class="num">33 cm</td></tr>
+  <tr><td class="num">4</td><td class="num">0.15 m</td><td class="num">0.3 m</td><td class="num">10 cm</td></tr>
+  <tr><td class="num">5</td><td class="num">0.15 m</td><td class="num">0.1 m</td><td class="num">5 cm</td></tr>
+</table></div>
+<p>The cap is a third of the gate, at least 5 cm, and 3° for rotations.</p>
+
+<h3 id="4-4-one-update">4.4 One update</h3>
+<ol class="steps">
+  <li>Place every point with the current trajectory; form the patches of the level's voxel; find the pairs within the
+  gate. The pairs are found anew in every update, so the pair cost of two updates is not comparable.</li>
+  <li>Build the normal equations of all terms (pairs in chunks, so an update of about 9 million pairs takes about 7.5 GB)
+  and solve them for the knots' update: the update the fit <em>wants</em>.</li>
+  <li><b>Cap.</b> A knot that wants to move further than the cap is divided down. With <code>local_cap_s = 0</code> the
+  whole update is divided by its worst knot; with <code>local_cap_s</code> &gt; 0 (1 s in the chain's fine stages) each
+  knot is divided by the largest excess of the knots within that time, falling linearly to none, so a slow moment far
+  from the worst knot is not braked.</li>
+  <li><b>Reversal factor</b> (next section): the capped update is multiplied by it.</li>
+  <li>Apply; read the update's size. A level is <b>settled</b> when its applied update is under 2 mm and 0.01°
+  (<code>settle_m</code>, <code>settle_deg</code>); otherwise the next update follows, up to
+  <code>max_iterations</code>. A level that reaches it is reported NOT SETTLED.</li>
+  <li><b>Readings.</b> After each level: the largest speed over a knot interval and the largest accelerometer mismatch at
+  the windows' centres and midway, with their times (<code>revisit_levels.csv</code>). They change nothing; they show a
+  bump where a level makes it. A per-term table (<code>revisit_terms.csv</code>) gives each term's share of the update per
+  2 s stretch, along, sideways, up and in turn.</li>
+</ol>
+
+<h2 id="5-reversal-damping">5. Reversal damping</h2>
+<p>The revisit fit's step rule (design D29 of <code>revisit-joint-fit</code>). Found on a made-up passage: the finest
+level went back and forth, 50 of 68 updates pointing against the one before, never settling, so the result depended on
+where the fit stopped. More updates alone could not end that.</p>
+
+<div class="good"><b>The rule</b>
+Compare the direction of this update with the last update applied at the same level. If they point against each other
+(cosine below 0), halve the factor; otherwise double it, up to 1. The factor multiplies the step after the cap. It
+starts at 1 on each level.</div>
+
+<ul>
+  <li><b>The direction</b> is the whole update over all knots: translations in metres, and rotations converted to lengths
+  so that <code>settle_deg</code> counts as much as <code>settle_m</code> (0.01° as 2 mm, about 11.5 m per radian).</li>
+  <li><b>Why the whole update and not each unknown:</b> the large moves on the recording were one rigid swing of
+  everything beyond a point; clipping knots one by one would bend it. It is related to Rprop and the "bold driver" of
+  neural-network training, but on the direction of the whole update, not per unknown, and not on the cost, which is not
+  comparable between updates while the pairs change.</li>
+  <li><b>Steady progress is not slowed:</b> updates that keep their direction keep factor 1. A back-and-forth closes in on
+  its middle: 1, ½, ¼ … until the applied update is under the settling limits.</li>
+  <li><b>Honest report:</b> a level settled by the factor says so: "settled by damping, wanted …", with the update it
+  wanted (after the cap, before the factor).</li>
+</ul>
+
+<figure>
+<svg viewBox="0 0 760 170" role="img" aria-label="Example: updates alternating in direction are halved each time and close in on the middle; steady updates keep their full length">
+  <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/></marker></defs>
+  <text class="title" x="10" y="20">Back and forth</text>
+  <line x1="10" y1="60" x2="740" y2="60" stroke="var(--line)"/>
+  <path d="M200,45 H440" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah2)"/>
+  <text class="small muted" x="200" y="38">1: factor 1</text>
+  <path d="M440,60 H320" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah2)"/>
+  <text class="small muted" x="330" y="78">2: reverses → ½</text>
+  <path d="M320,72 H380" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah2)"/>
+  <text class="small muted" x="390" y="92" >3: reverses → ¼</text>
+  <circle cx="370" cy="60" r="4" fill="var(--ok)"/>
+  <text class="small muted" x="520" y="64">settles near the middle</text>
+  <text class="title" x="10" y="125">Steady progress</text>
+  <path d="M200,145 H330" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah2)"/>
+  <path d="M332,145 H460" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah2)"/>
+  <path d="M462,145 H590" stroke="var(--accent)" stroke-width="2" marker-end="url(#ah2)"/>
+  <text class="small muted" x="610" y="149">factor stays 1</text>
+</svg>
+<figcaption>Without the rule the first case keeps swinging; with it each reversal halves the step.</figcaption>
+</figure>
+
+<p><b>What it showed.</b> On the made-up passage three seeds settled in 2, 1 and 12 updates (two by damping), with errors
+to the truth of 8.5, 9.7 and 10.7 mm against 8.5, 10.5 and 11.7 without. On the walked recording the finest level
+turned out not to swing but to <em>walk</em>, about 5 cm per update in one direction, so the rule hardly acted there
+(1 update in 30 was halved). That walk is a real slide along a passage, and it is why the start inside a blind stretch
+matters (section 7).</p>
+
+<h2 id="6-schedule">6. The schedule used, and what it costs</h2>
+<p>The one-command chain for a new scan runs the fit in three stages, the schedule of the accepted result:</p>
+<div class="table-wrap"><table>
+  <tr><th>Stage</th><th>Levels</th><th>Updates</th><th>Reversal damping</th><th>Cap</th></tr>
+  <tr><td><code>fit_coarse</code></td><td>1-5</td><td>4 per level</td><td>off (taken whole)</td><td>one divisor</td></tr>
+  <tr><td><code>fit_settle</code></td><td>5</td><td>12</td><td>off</td><td>per knot, 1 s</td></tr>
+  <tr><td><code>fit</code></td><td>5</td><td>30</td><td>on</td><td>per knot, 1 s</td></tr>
+</table></div>
+<p>With <code>stay_from_stations=1</code> on every stage. About 2 hours and 7.5 GB for a walk of about 4 minutes, in
+Python; each stage resumes from the state the previous one saved (<code>revisit_state.npz</code>).</p>
+
+<h2 id="7-limits">7. Known limits of the revisit fit</h2>
+<ul>
+  <li><b>A blind stretch that starts far off.</b> Where the stations place nothing (a stretch between two placed ends),
+  the start can be more than a metre off along the passage. The coarse levels then pair a surface with its neighbour
+  (a recess face with the plain wall beside it) and hold the wrong place, and only a slow creep at the finest level can
+  repair it. The change <code>passage-bridge-placed-first</code> addresses this: the accelerometer read at both phases,
+  and the start believed along only as far as the stations state it, so the inertial measurements shape the stretch
+  before the surfaces act. If that is not enough, a search over offsets is designed, with guards against false matches.</li>
+  <li><b>One recording.</b> The settings with a measured origin (the independent part, the stations' sigma, the caps)
+  were read on one walked corridor; a cave recording is the test that counts.</li>
+  <li><b>Open questions:</b> the exact derivative of a pair's row (parked: it lets the fit slide in four guard tests),
+  the pair search against the gate, the map's length along.</li>
+</ul>
+
+<h2 id="8-where">8. Where to find it</h2>
+<ul>
+  <li>Loop closure: <code>src/application/loop_closure.{h,cpp}</code>, <code>loop_fine_time.{h,cpp}</code>, replay
+  <code>loop_closure_replay.{h,cpp}</code>; tests <code>tests/loop_closure_test.cpp</code>,
+  <code>tests/loop_fine_time_test.cpp</code>; settings <code>[loop_closure]</code>.</li>
+  <li>Consistency: <code>src/application/consistency.{h,cpp}</code>, <code>run_consistency</code> in
+  <code>src/application/lidar_odometry.cpp</code>; tests <code>tests/consistency_test.cpp</code>; settings
+  <code>[consistency]</code>.</li>
+  <li>Revisit fit: <code>tools/revisit_fit.py</code> (<code>fit</code>, <code>check</code>, <code>motion</code>), tests
+  <code>tests/test_revisit_fit.py</code>; start <code>tools/passage_stations.py</code>; yardstick along
+  <code>tools/along_check.py</code>; design <code>openspec/changes/revisit-joint-fit/design.md</code> (D29 reversal
+  damping, D34 weaknesses, D35 the chain's schedule) and <code>openspec/changes/passage-bridge-placed-first/</code>.</li>
+  <li>The region that owns all three: <a href="regions/back-end.md">back-end</a> (contract, how to check, known flaws).</li>
+</ul>
+
+<h2 id="see-also">See also</h2>
+<ul class="docs-nav"><li><a href="PIPELINE.md">How a run works: windows</a></li><li><a href="loop-closure-research.html">Loop closure research</a></li><li><a href="degeneracy-information.html">Degeneracy information</a></li><li><a href="regions/back-end.md">Region: back-end</a></li><li><a href="index.html#documents">All documents</a></li></ul>
+</main>
+</body>
+</html>

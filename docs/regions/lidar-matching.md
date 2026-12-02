@@ -128,6 +128,16 @@ None (`python tools/function_sizes.py src --min 80`, 2026-11-18: no function of 
 
 ## Experiments
 
+- **2026-12-02, the pair rows' derivative in the revisit fit (read-only; the back-end's `pair_rows`; design D36 of
+  `revisit-joint-fit`).** Each end of a pair was projected with its own knots' held translation and rotation, while
+  the update moves every knot fully. On the chain's level 2 update 3 (148-149.8 s) the per-end projection changes the
+  sideways class's wanted move along from 63.53 cm (exact rows, normal matrix rebuilt) to 59.95 cm; on the accepted
+  inputs 30.07 -> 36.31 cm. Rotation projectors make no difference. Codex's count holds: 2,027 local sideways rows carry
+  +49.82 cm (47.26 with exact rows; they are oblique faces, normals 7-17 % along the corridor). By finite difference a
+  common shift changes a pair's distance by 0.000, the rows as run report +0.08 to +0.18 per m; one projector per pair
+  cancels it but halves the step's prediction. Exact rows were built by the back-end and break four guard tests
+  (D36); not merged. Evidence: `experiments/regions/lidar-matching/2026-12-02-pair-derivative/` (`pair_derivative.py`,
+  `span.out`, `split_current.out`).
 - **2026-11-20 .. 12-02, the revisit fit prototype's pairs (the back-end's `tools/revisit_fit.py`, design D2, D16,
   D35).** Not the NDT term: pairs of planar patches (one voxel in one 0.2 s knot interval) seen on two visits, searched
   along the patch's normal within the level's gate, kept only when other views of the same pass confirm the plane.

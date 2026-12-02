@@ -163,6 +163,22 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 
 ## Experiments
 
+- **2026-12-02, the accelerometer phase in the revisit fit (read-only; the back-end's `tools/revisit_fit.py`; design
+  D36 of `revisit-joint-fit`).** `force_rows` kept a window only at knots that are multiples of T/ks, so the centres
+  lay 2 s apart and positions at odd seconds were never read.
+  - Recording 9 at 149 s: |r| 0.749 / 0.504 m/s2 at the odd phase (the chain's coarse / final result before D35's fix),
+    the even neighbours at most 0.20; the odd maximum appears at level 2 updates 3-4 (12-21 sigma, 1.79 m/s over
+    0.2 s) while the even phase stays at most 5.3 sigma. After every fit the odd phase stays higher over the whole walk
+    (`fit_d29` rms 0.059 / 0.036 m/s2; the start 0.156 / 0.151).
+  - Made-up 1.2 m bump over 2 s centred between even seconds: chi2 0 with even-only rows, 14744 with both phases; with
+    the kernels' full correlation the constant tilt's sigma does not change (0.032 / 0.031 deg).
+  - Taken (back-end, D36): windows every T/2 with the kernels' covariance plus an independent part of 0.004 m/s2; with
+    the start's prior along from the stations' sigma, recording 9's coarse stage leaves the recess +4 cm from both starts
+    and the speed at 146-152 s 1.16 m/s (the limit the user set from this agent's reading: 1.75; the bumps had 1.8-3.9).
+  - Evidence: `experiments/regions/inertial/2026-12-02-accelerometer-phase/` (`phase_mismatch.py`,
+    `level_diagnostic.py`, `synth_bump.py`); the runs `experiments/passages/chain/full_rec9`,
+    `experiments/passages/rec9/bias/accel_stay_full`.
+  - Open: whether the 0.02 m/s2 is kernel-correlated noise (the whitening trusts neighbouring windows' differences).
 - **2026-11-20 .. 12-02, the revisit fit prototype's inertial rows (the back-end's `tools/revisit_fit.py`, design D4,
   D15, D18, D28).** The gyro between knots less a bias on knots about 10 s apart (random walk 0.005 deg/s/sqrt(s)), held at two
   rests (start and end); the accelerometer as the change of velocity over overlapping +-2 s windows (sigma
