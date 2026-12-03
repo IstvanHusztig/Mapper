@@ -18,6 +18,11 @@ moment slow. But it has hard limits:
 - **It reads one run at one moment.** It can't compare two runs or follow a moment through the updates.
 - **It knows only the fit**, and turns lose their sign.
 - **Nothing watches the whole walk.** The fit's report card passed on recording 9 while the recess was 1.5 m off.
+- **A table can miss a term without anyone noticing.** The master reviewer found on 2026-12-03 that the odometry's
+  per-term table has no row for the standing hold (`add_standing_hold`, `accelerometer_term.cpp`), which the window
+  problem does add (`window_term_table.cpp`, `term_rows`). With the hold on, the table would not show the term that
+  holds those windows: the tool meant to find what holds a window gives a wrong answer exactly there. Nothing checks
+  that a table's rows add up to the solve's own equations.
 
 On 2026-12-01 the user decided that the tables should become one tool that can be used flexibly for debugging,
 wherever needed. The form is the user's proposal: the table takes plug-in functions, so its behaviour can be adapted and
@@ -66,6 +71,10 @@ The ten points (numbered P1-P10; design and tasks refer to them):
   - The list is a ranking: limits are set only after the user reads it on recording 9. The known answer is the fit of
     2026-12-02 (span fix), whose recess at 148 s was 0.7 m off and must be listed.
   - Every probe's rows go to one file with stable columns, as learning data for the later tuner.
+
+**Completeness.** Every source a solve adds to its equations is in its snapshot and its table, and a test per stage
+requires the sources to add up to the solve's own normal matrix and right-hand side. The standing hold gets its row in
+the odometry's table.
 
 What does not change: a probe never changes a result. A test on every producer requires every number to be bit for bit
 the same with probes on and off. No setting or result of dMapper or of the fit changes, and probes other than today's

@@ -153,6 +153,15 @@ output and the step checks' reference must stay bit for bit (D7).
 - **The odometry:** the C++ table becomes the sink's first built-in probe. `window_terms.csv`, `window_features.csv`
   and the step checks' replay reference must stay bit for bit.
 
+### D7b. Completeness: the sources add up to the solve
+
+Each stage's snapshot is checked against the solve's own equations: the sum of the sources' `N_s` and `g_s` must
+equal the `N` and `g` the solve used, within rounding. One test per stage. It finds a source the table leaves out, as
+the odometry's table leaves out the standing hold today (master reviewer, 2026-12-03: `add_standing_hold` is added by
+`add_velocity_priors` in `accelerometer_term.cpp` but has no row in `window_term_table.cpp`'s `term_rows`). The
+standing hold gets its row. With the hold off (the default) the table's output is unchanged, so D7's byte identity
+holds.
+
 ### D8. The probes (P1)
 
 | Probe | Reads | Writes per stretch and unknown |

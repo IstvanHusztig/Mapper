@@ -70,6 +70,8 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       Verify: a test compares `revisit_terms.csv` of a fit at the main tree's commit with the branch's, byte for byte.
 - [ ] 2.3 Probes from a saved run (design D4; P3): `tools/term_probes.py fit <run folder> --update L.I` rebuilds the
       update from `revisit_state.npz` and `revisit_moves.npz` and assembles its snapshot without fitting.
+      The completeness test for the fit (design D7b): the sources' normal matrices and gradients add up to the
+      update's own.
       Verify: a test runs a fit with `share` and `pairs` live, then the same probes from its saved states for two
       updates, and gets the same rows within the stated tolerance.
 - [ ] 2.4 Docs: the `revisit_fit.py` section of `tools/README.md` (the probe settings, reading saved runs) and the
@@ -95,6 +97,11 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       and the step checks' replay reference bit for bit.
       Verify: `tests/window_terms_test.cpp` passes unchanged; `tools/step_checks.py` in the worktree reports the
       per-term table replay identical.
+- [ ] 4.1b The standing hold's row in the per-term table, and the completeness test (design D7b): the rows' normal
+      matrices and right-hand sides add up to the window problem's equations, with the standing hold on and the window
+      standing, and with every other term.
+      Verify: a new case in `tests/window_terms_test.cpp` fails at the main tree's commit (no standing hold row) and
+      passes on the branch; with the hold off, `window_terms.csv` and the step checks' reference are unchanged.
 - [ ] 4.2 The snapshot file for a range (design D4; P3, P8): `probe_snapshot_from_s` / `_to_s` / `_stages` outside the
       settings hash; a window capture replay writes `solve_snapshots.bin`; the gyro bias and velocity columns in the
       unknowns' layout (P5).

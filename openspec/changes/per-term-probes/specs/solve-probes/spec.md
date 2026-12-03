@@ -74,6 +74,20 @@ no length given, the length SHALL be the one today's table uses (2 s).
 - **WHEN** the share probe runs on 146-152 s with a stretch length of 0.2 s
 - **THEN** its rows come per 0.2 s stretch, and their sum over each 2 s stretch equals the 2 s rows
 
+### Requirement: Every source of a solve is in its snapshot and its table
+
+Every source a solve adds to its equations SHALL appear in the solve's snapshot and in its per-term table, under its
+own name. The sources' normal matrices and right-hand sides SHALL add up to the solve's own, within rounding, in every
+stage with a probe point, so that a source left out is found by a test and not by a reader.
+
+#### Scenario: The standing hold in the odometry's table
+- **WHEN** a window is solved with the standing hold on and the window standing
+- **THEN** the per-term table has a standing hold row, and the rows' normal matrices and right-hand sides add up to the window problem's
+
+#### Scenario: A source left out
+- **WHEN** a test removes one source from the snapshot of a made-up solve
+- **THEN** the completeness check fails and names the difference
+
 ### Requirement: Today's per-term tables are probes with unchanged output
 
 The revisit fit's term table and the odometry's per-term window table SHALL each be produced by a probe. With the
