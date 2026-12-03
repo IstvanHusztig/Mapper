@@ -17,3 +17,6 @@
       The user's look (2026-12-03): "they are good".
 - [ ] 1.3 After the user's look: the new Livox 3 manifest and baseline folder in their own commit (the old folder renamed
       with the date); `tools/end_runs.py` IDENTICAL against it; the step checks; the master reviewer on the push; archive.
+
+      2026-12-03: new manifest and baseline folder in eff3e82 (old folder raw data/livox/3_baseline_2026-12-03);
+      `tools/end_runs.py --only livox3` at eff3e82: IDENTICAL 35 of 35. Open: the step checks, the master reviewer, archive.
