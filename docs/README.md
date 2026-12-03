@@ -34,6 +34,7 @@ Where the code is going, the current plan, and the review findings.
 
 Drafts, research notes and task texts; each says how current it is.
 
+- [Roadmap](roadmap.md): The order of the work agreed on 2026-12-03 and where each step stands: the passage work into dMapper first, then the solve probes, the normalized reflectivity, the inertial biases, the settings audit and the documentation rework.
 - [Narrow passages: roadmap](narrow-passages-roadmap.md): Plan of 2026-11-28: the stations into dMapper first, then the fit prototype, its production form and the close; where each stands against its limits.
 - [Sensor-neutral retune (draft)](sensor-neutral-retune-plan.md): Draft of 2026-11-10: findings and direction for settings grounded in the sensor; its current status is in agents/roadmap.md.
 - [Loop closure research](loop-closure-research.html): Loop closure in dMapper: diagnosis, and how other systems do it. *From the parameters ([loop_closure]).*
