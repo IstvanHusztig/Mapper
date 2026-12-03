@@ -13,7 +13,8 @@ Usage:
   term_probes.py <query> [query arguments] <input>... [--range T0,T1] [--unknown U]
       a query over rows. An input is a probe_rows.csv, an old table (converted on the fly), or a folder holding one
       (probe_rows.csv first, then revisit_terms.csv, then *window_terms.csv). `term_probes.py <query> -h` lists the
-      query's own arguments.
+      query's own arguments. A range [T0, T1] keeps the stretches [t0, t1) with t0 <= T1 and t1 > T0 (half-open: a
+      moment T0 = T1 keeps exactly the stretch that holds it), and the rows of one time (pairs, windows) inside it.
 
 The probes run on snapshots (probe_lib.Snapshot) handed over by the producers: `run_probes(snapshots, names, ...)`.
 The producers' probe points (the revisit fit live and from saved states, the odometry's, loop closure's and
@@ -144,7 +145,7 @@ def run_probes(snapshots, names, t_range=None, stretch_s=pl.DEFAULT_STRETCH_S, p
     rows, seen_runs = [], set()
     for snap in snapshots:
         t0, t1 = snap.span
-        if not pl.in_range(t0, t1, t_range):
+        if not pl.span_overlaps(t0, t1, t_range):
             continue
         run_key = (snap.producer, snap.run)
         if run_key not in seen_runs:
@@ -339,7 +340,7 @@ def run_query(name, argv, queries_dir=None):
     if hasattr(module, "add_arguments"):
         module.add_arguments(parser)
     parser.add_argument("inputs", nargs="+", help="probe_rows.csv, an old table, or a folder holding one")
-    parser.add_argument("--range", type=parse_range, default=None, help="t0,t1 [s]")
+    parser.add_argument("--range", type=parse_range, default=None, help="t0,t1 [s]: the stretches [t0, t1) with t0 <= T1 and t1 > T0")
     parser.add_argument("--unknown", default=None, choices=pl.UNKNOWNS)
     options = parser.parse_args(argv)
     inputs = [load_input(p) for p in options.inputs]

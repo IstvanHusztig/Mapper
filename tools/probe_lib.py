@@ -222,7 +222,21 @@ class Means:
 
 
 def in_range(t0, t1, t_range):
-    """Whether [t0, t1] overlaps the range (None: everything)."""
+    """The one range rule of every query: whether a row's stretch is reached by the range [a, b] (None: everything).
+    A stretch is half-open, [t0, t1), and is kept when t0 <= b and t1 > a; so a moment a = b keeps exactly the stretch
+    that holds it (as `contains` does), and a range never reads the stretch that only ends where it starts. A row of
+    one time (t0 = t1: a pair, a window) is kept when a <= t0 <= b."""
+    if t_range is None:
+        return True
+    a, b = t_range
+    if t0 == t1:
+        return a <= t0 <= b
+    return t0 <= b and t1 > a
+
+
+def span_overlaps(t0, t1, t_range):
+    """Whether a solve's span of node times, closed [t0, t1], meets the range (None: everything): which solves and
+    solve-level columns a probe reads. Not the query rule (`in_range`): a span ends at its last node, not before it."""
     if t_range is None:
         return True
     return t1 >= t_range[0] and t0 <= t_range[1]
@@ -547,7 +561,7 @@ def factor_rows(snapshot, wanted, factors_by_name):
     for name, f in factors_by_name:
         for j in snapshot.solve_columns:
             t0, t1 = snapshot.solve_span(j)
-            if in_range(t0, t1, wanted.t_range):
+            if span_overlaps(t0, t1, wanted.t_range):
                 rows.append(dict(t0=t0, t1=t1, source=name, item="", unknown=snapshot.columns[j].kind,
                                  quantity="factor", value=float(f[j]), unit="1"))
     return rows
@@ -568,7 +582,7 @@ def _solve_level(snapshot, wanted, series):
     rows = []
     for j in snapshot.solve_columns:
         t0, t1 = snapshot.solve_span(j)
-        if not in_range(t0, t1, wanted.t_range):
+        if not span_overlaps(t0, t1, wanted.t_range):
             continue
         kind = snapshot.columns[j].kind
         for source, quantity, vec in series:
