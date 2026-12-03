@@ -6,7 +6,7 @@ building on Opus medium; the stops marked "judgment" on Fable high, for that ste
 
 ## 1. The reference tool, level A (verification agent)
 
-- [ ] 1.1 `tools/reflectivity.py` on a finished result: the sensor's position per point (design D1), the normals from
+- [x] 1.1 `tools/reflectivity.py` on a finished result: the sensor's position per point (design D1), the normals from
       the thinned cloud (D2), the normalization (D3), the marks (D4), a copy of the merged cloud with the fields of D6.
       A missing trajectory, cloud or point times stops before writing and names what is missing.
       Verify: `tests/test_reflectivity.py` on made-up clouds:
@@ -16,12 +16,13 @@ building on Opus medium; the stops marked "judgment" on Fable high, for that ste
       - a value at the saturation value marked;
       - the written file: same points, same positions, the raw value in its field, the source folder unchanged;
       - a result missing its trajectory refused.
-- [ ] 1.2 Docs: the `tools/README.md` section. The proposed text for `checks/instruments.toml` goes in the hand-back,
+- [x] 1.2 Docs: the `tools/README.md` section. The proposed text for `checks/instruments.toml` goes in the hand-back,
       because that file is the orchestrator's.
       Verify: `python tools/build_docs_index.py --check` holds.
-- [ ] 1.3 Merge into the main tree after `python tools/region_owners.py --diff` (verification's files only) and
+- [x] 1.3 Merge into the main tree after `python tools/region_owners.py --diff` (verification's files only) and
       `tools/step_checks.py` in the worktree.
       Verify: the step checks' last line on the main tree after the merge.
+      Done 2026-12-03: merged into master (a887a24, follow-ups a986b5e, register 9a5c074); step checks on master: ALL HOLD.
 
 ## 2. The reading on a real recording (no dMapper run)
 

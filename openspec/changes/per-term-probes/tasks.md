@@ -7,11 +7,11 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
 
 ## 1. The probe folder, the row form and the reader (verification agent; region-b)
 
-- [ ] 1.1 The row form and its writer (design D6; P5, P9, P10): the columns, the unknowns' names, absent values, the
+- [x] 1.1 The row form and its writer (design D6; P5, P9, P10): the columns, the unknowns' names, absent values, the
       settings hash and the commit in every file.
       Verify: `tests/test_term_probes.py`: a round trip writes and reads every column; an absent value reads as "not
       measured"; adding a probe adds rows and no columns.
-- [ ] 1.2 The registry for probes and queries (design D3; P1, P2): files in `tools/probes/` and
+- [x] 1.2 The registry for probes and queries (design D3; P1, P2): files in `tools/probes/` and
       `tools/probes/queries/` found by name; dependencies between probes ordered; an unknown name stopping before any
       work, with the known names listed.
       Verify: tests:
@@ -19,10 +19,10 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       - "fight" without "share" switched on computes "share" first, and gives the same rows as from written "share"
         rows;
       - a misspelled probe or query stops with the list of names.
-- [ ] 1.3 Ranges and stretches (design D5; P4): one shared grouping function.
+- [x] 1.3 Ranges and stretches (design D5; P4): one shared grouping function.
       Verify: tests: rows of a 0.2 s stretch length sum exactly to the 2 s rows; a range keeps only overlapping solves;
       a pair probe without a range warns and stops at 10,000 rows.
-- [ ] 1.4 The probes `share`, `fight`, `step_taken`, `partner_switch`, `pairs` on made-up snapshots in design D1's
+- [x] 1.4 The probes `share`, `fight`, `step_taken`, `partner_switch`, `pairs` on made-up snapshots in design D1's
       shape (design D8; P1, P5). Each is checked against a made-up solve with a known answer:
       - `fight`: the planted tug of war (1 m against 1 m, net 1 cm);
       - `step_taken`: the planted cap (0.5 m wanted, 0.1 m allowed: 0.4 m taken by the cap), and a planted
@@ -32,11 +32,11 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       - `share`: opposite yaw from two sources gives opposite signs.
 
       Verify: the tests pass.
-- [ ] 1.5 The converters for old `window_terms.csv` and `revisit_terms.csv` (design D6; P9).
+- [x] 1.5 The converters for old `window_terms.csv` and `revisit_terms.csv` (design D6; P9).
       Verify: a converted old fit table gives the same shares as the prototype reader `terms_read.py` on the same range
       (its numbers read once into a fixture), with signed turns reported as not measured; an odometry table and a fit
       table come out in one form with their producers.
-- [ ] 1.6 The queries `who`, `fights`, `dominates`, `taken`, `compare`, `course`, `warn` (design D9; P2, P6, P7, P10).
+- [x] 1.6 The queries `who`, `fights`, `dominates`, `taken`, `compare`, `course`, `warn` (design D9; P2, P6, P7, P10).
       Each is checked on made-up rows with known answers:
       - `compare`: one dropped pair and one doubled share found, nothing else; different recordings refused with the
         cause;
@@ -46,14 +46,15 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
         back-and-forth, and the report has no pass or fail.
 
       Verify: the tests pass.
-- [ ] 1.7 Docs: `tools/README.md` (the reader, the row form, the queries); a section in the guide on adding a probe or
+- [x] 1.7 Docs: `tools/README.md` (the reader, the row form, the queries); a section in the guide on adding a probe or
       a query, in general words (`docs/index.html#instruments`); the instrument's entry in `checks/instruments.toml`
       (known answer: the planted cases now, and 3.1's real case once read; planted fault; smallest effect; valid for;
       guards).
       Verify: `python checks/check_register.py` exits 0; `python tools/build_docs_index.py --check` holds.
-- [ ] 1.8 Merge into the main tree after `python tools/region_owners.py --diff` (verification's files only) and
+- [x] 1.8 Merge into the main tree after `python tools/region_owners.py --diff` (verification's files only) and
       `tools/step_checks.py` in the worktree (all hold; the register shows additions only).
       Verify: the step checks' last line on the main tree after the merge.
+      Done 2026-12-03: merged into master (2687db0, follow-ups a986b5e, register 9a5c074); step checks on master: ALL HOLD.
 
 ## 2. The revisit fit's probe point, live and from saved states (back-end agent; region-a)
 
