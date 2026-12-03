@@ -75,6 +75,9 @@ back-end agent's, on its branch in worktree region-a. Models: runs and reading o
 
 ## 5. The search over offsets (only after (C), or if 4.3 fails)
 
+Not needed (4.3). At the archive (2026-12-03, user) the spec's requirement "A search may place a blind stretch only
+where the evidence singles out one placement" was left out of the main spec `blind-stretch-placement`: nothing builds it.
+
 - [ ] 5.1 Design on Fable high (judgment): design D5 frozen (the score, the profile, the margin, the withheld surface,
       the range), from a read-only prototype on the saved coarse starts of both inputs that scores offsets of the
       bridge and names the best and the second best. Verify: the prototype's table for both starts, and D5 rewritten
