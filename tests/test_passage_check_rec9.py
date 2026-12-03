@@ -97,6 +97,27 @@ def corridor_cloud(path, seed=5, back_shift_across=0.0):
     return path
 
 
+def card_placement():
+    """the stations' placement grid of the made-up walk: (t, kind, x along)"""
+    grid = np.round(np.arange(0.0, 232.0, 0.1), 2)
+    kind = np.where((grid < 12) | (grid > 223), "rest", "walk")
+    return grid, kind, along_of(grid)
+
+
+def card_v(t_end):
+    """report card input (as card_load gives it) of the made-up walk ending at t_end, frame along x, with only floor
+    returns, all at one place along (one 0.25 m bin: too few for a slope), during the first flat on the way out"""
+    t = np.round(np.arange(0.0, t_end, 0.1), 3)
+    p = np.zeros((len(t), 3))
+    p[:, 0] = along_of(t)
+    n = 2000
+    tp = np.linspace(12.0 + 5.0 / 38.0 * (TURN - 12.0), 12.0 + 18.0 / 38.0 * (TURN - 12.0), n)
+    a = np.full(n, 10.0)
+    z = np.full(n, -1.3)
+    return dict(t=t, R=np.tile(np.eye(3), (len(t), 1, 1)), p=p, o=np.zeros(3), D=np.array([1.0, 0.0]), L=np.array([0.0, 1.0]),
+                x=a.copy(), y=np.zeros(n), z=z, tp=tp, a=a, c=np.zeros(n), sa=a.copy(), sz=np.zeros(n))
+
+
 def quiet(fn, *a, **k):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
@@ -233,6 +254,29 @@ class Measures(unittest.TestCase):
         self.assertEqual(rows["walls: angle spread over 10 s slices"][2], "pass")
         self.assertEqual(rows["floor 5-18 m out"][2], "pass")
         self.assertIn("Recording 9's report card", (TMP / "card.txt").read_text(encoding="utf-8"))
+
+    def test_the_report_card_reads_missing_data_as_not_measured(self):
+        """R19: no wall returns (the existing path), too few floor bins and an all-NaN stair profile read NOT MEASURED,
+        not FAIL; a trajectory shorter than 225 s does not raise and its end pose reads NOT MEASURED"""
+        grid, kind, st_x = card_placement()
+        for t_end in (232.0, 200.0):
+            with self.subTest(t_end=t_end):
+                rows = {r[0]: r for r in pr.card("made-up", card_v(t_end), grid, kind, st_x)}
+                self.assertEqual(rows["walls: angle spread over 10 s slices"][2], "-")
+                self.assertIn("NOT MEASURED", rows["walls: angle spread over 10 s slices"][1])
+                self.assertEqual(rows["floor 5-18 m out"][2], "-", rows["floor 5-18 m out"])
+                self.assertIn("NOT MEASURED", rows["floor 5-18 m out"][1])
+                for x0 in pr.CARD_STAIRS:
+                    r = rows[f"stairs near {x0:g} m"]
+                    self.assertEqual(r[2], "-", r)
+                    self.assertIn("NOT MEASURED", r[1])
+                self.assertNotIn("FAIL", [r[2] for r in rows.values() if "NOT MEASURED" in r[1]])
+                end = rows["end pose"]
+                if t_end < 225.0:
+                    self.assertEqual(end[2], "-")
+                    self.assertIn("NOT MEASURED", end[1])
+                else:
+                    self.assertIn(end[2], ("pass", "FAIL"))
 
     def test_along_moments_writes_its_table_and_leaves_smooth_walls_unjudged(self):
         res, out = quiet(pr.along_moments, str(REF), TMP / "along", [("corridor", str(CLOUD))])

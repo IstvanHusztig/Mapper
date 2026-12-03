@@ -837,13 +837,19 @@ def card(name, v, grid, kind, st_x):
     rows = []
     # end pose
     t, R, p = v["t"], v["R"], v["p"]
-    a, b = np.searchsorted(t, 5.0), np.searchsorted(t, 225.0)
-    Rr = R[a].T @ R[b]
-    d = float(np.linalg.norm(p[b] - p[a]))
-    rot = float(np.degrees(np.arccos(np.clip((np.trace(Rr) - 1) / 2, -1, 1))))
-    rows.append(("end pose", f"{d:.3f} m, {rot:.2f} deg", mark(abs(d - END_REF[0]) <= 0.05 and abs(rot - END_REF[1]) <= 0.5)))
+    if t[0] > 5.0 or t[-1] < 225.0:
+        rows.append(("end pose", f"NOT MEASURED (the trajectory covers {t[0]:.1f}-{t[-1]:.1f} s, not 5-225 s)", "-"))
+    else:
+        a, b = np.searchsorted(t, 5.0), np.searchsorted(t, 225.0)
+        Rr = R[a].T @ R[b]
+        d = float(np.linalg.norm(p[b] - p[a]))
+        rot = float(np.degrees(np.arccos(np.clip((np.trace(Rr) - 1) / 2, -1, 1))))
+        rows.append(("end pose", f"{d:.3f} m, {rot:.2f} deg", mark(abs(d - END_REF[0]) <= 0.05 and abs(rot - END_REF[1]) <= 0.5)))
     # travel
     for (t0, t1), ref, tol in TRAVEL:
+        if t0 < t[0] or t1 > t[-1]:
+            rows.append((f"travel {t0:g}-{t1:g} s (ref {ref:+.2f})", f"NOT MEASURED (the trajectory covers {t[0]:.1f}-{t[-1]:.1f} s)", "-"))
+            continue
         dv = float(np.diff(along(v, np.array([t0, t1])))[0])
         rows.append((f"travel {t0:g}-{t1:g} s (ref {ref:+.2f})", f"{dv:+.2f} m", mark(abs(dv - ref) <= tol)))
     # walk
@@ -905,13 +911,17 @@ def card(name, v, grid, kind, st_x):
                 q = k == i
                 if q.sum() >= 20:
                     bx.append(np.median(v["a"][m][q])); bz.append(np.median(v["z"][m][q]))  # noqa: E702
-            slope = float(np.degrees(np.arctan(np.polyfit(bx, bz, 1)[0]))) if len(bx) >= 4 else float("nan")
+            if len(bx) < 4:
+                rows.append((f"floor {lo:g}-{hi:g} m {pname}", f"NOT MEASURED ({len(bx)} bins of 0.25 m with 20 returns, 4 needed)", "-"))
+                continue
+            slope = float(np.degrees(np.arctan(np.polyfit(bx, bz, 1)[0])))
             rows.append((f"floor {lo:g}-{hi:g} m {pname}", f"slope {slope:+.2f} deg", mark(abs(slope) <= 0.3)))
     # stairs
     band = central & (v["z"] > -0.45) & (v["z"] < 0.85)
     for xs_ in CARD_STAIRS:
         i = np.flatnonzero((grid < TURN_S) & (st_x >= xs_))
         if not len(i):
+            rows.append((f"stairs near {xs_:g} m", "NOT MEASURED (the placement never reaches it on the way out)", "-"))
             continue
         a0 = float(along(v, np.array([grid[i[0]]]))[0])
         prof = []
@@ -929,7 +939,11 @@ def card(name, v, grid, kind, st_x):
                 dd = np.abs(po[-s:] - pb[:s])
             if np.isfinite(dd).sum() >= 20:
                 best = min(best, (float(np.nanmean(dd)), s * 0.05))
-        d0 = float(np.nanmean(np.abs(po - pb)))
+        both = np.isfinite(po) & np.isfinite(pb)
+        if not np.isfinite(best[0]) or not both.any():
+            rows.append((f"stairs near {xs_:g} m", f"NOT MEASURED ({both.sum()} bins of 5 cm seen on both passes, 20 needed to shift)", "-"))
+            continue
+        d0 = float(np.mean(np.abs(po - pb)[both]))
         rows.append((f"stairs near {xs_:g} m", f"best shift {best[1]:+.2f} m, difference unshifted {d0:.3f} m",
                      mark(abs(best[1]) <= 0.10 and d0 <= 0.03)))
     return rows
@@ -954,7 +968,8 @@ def report_card(placement, out, cases, force=False):
     w = max(len(c) for c in checks)
     for n in names:
         fails = sum(1 for r in cards[n] if r[2] == "FAIL")
-        lines.append(f"== {n}: {fails} of {len(cards[n])} fail")
+        unmeasured = sum(1 for r in cards[n] if r[2] == "-")
+        lines.append(f"== {n}: {fails} of {len(cards[n])} fail, {unmeasured} not measured")
         for c, val, ok in cards[n]:
             lines.append(f"  {c:<{w}}  {ok:4s}  {val}")
     Path(out).write_text("\n".join(lines) + "\n", encoding="utf-8")
