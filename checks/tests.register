@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 446 python tests
-# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 1295 python assertions
-# python lines by kind: assert 1316, call 113, default 63, guarded 38, loop 77, number 1270, value 43
+# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 505 python tests
+# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 1512 python assertions
+# python lines by kind: assert 1533, call 113, conditional 2, default 75, guarded 52, loop 92, number 1424, value 50
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -5133,6 +5133,8 @@
   number: scene() :: Pq = q[0] + [planted, 0.0, 0.0]
   number: scene() :: return (Pq, q[1], np.concatenate([r1[0], r2[0]]), np.concatenate([r1[1], r2[1]]), np.array([15.0 + planted, 0, 1.2]))
   default: run() :: defaults of run(Pq, tq, Pr, tr, center, rule=RULE)
+  default: BlockAxis.track() :: defaults of track(ratio, weak, rest=None, present=None)
+  number: BlockAxis.track() :: return type('Track', (), {'cap': cap, 't': np.arange(0.0, n + 0.05, 0.1), 'first': np.arange(0, 10 * n + 1, 10)})()
 
 [case] tests/test_along_check.py :: KnownAnswers.test_planted_shifts_are_found_with_their_interval
   markers: -
@@ -5210,6 +5212,21 @@
   loop: for v in (swapped, half, moved)
   assert: self.assertIsNotNone(v)
   assert: self.assertAlmostEqual(v, base, delta=0.04)
+
+[case] tests/test_along_check.py :: BlockAxis.test_a_well_held_window_does_not_turn_the_axis
+  markers: -
+  number: tr = self.track([0.01, 0.9], [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+  number: np.testing.assert_allclose(ac.block_axis(tr, 0.0, 2.0, np.array([1.0, 0.0, 0.0])), [1.0, 0.0, 0.0], atol=1e-12)
+
+[case] tests/test_along_check.py :: BlockAxis.test_resting_and_missing_windows_are_left_out_and_signs_are_aligned
+  markers: -
+  number: tr = self.track([0.01, 0.02, 0.01, 0.01], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]], rest=[False, True, False, False], present=[True, True, False, True])
+  number: np.testing.assert_allclose(ac.block_axis(tr, 0.0, 4.0, np.array([-1.0, 0.0, 0.0])), [-1.0, 0.0, 0.0], atol=1e-12)
+
+[case] tests/test_along_check.py :: BlockAxis.test_a_block_without_a_weak_window_is_not_measured
+  markers: -
+  number: tr = self.track([0.9, float('nan')], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+  assert: self.assertIsNone(ac.block_axis(tr, 0.0, 2.0, np.array([1.0, 0.0, 0.0])))
 
 [file] tests/test_check_register.py
   value: ROOT = Path(__file__).resolve().parents[1]
@@ -6623,6 +6640,567 @@
   number: p.write_bytes(capture_bytes(3, readings, blocks=[[np.eye(3), np.eye(3)]]))
   assert: self.assertIsNone(lg.read_capture(p).fine_time)
 
+[file] tests/test_passage_chain.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  default: walk() :: defaults of walk(rest0=(0.0, 10.0), rest1=(110.0, 120.0), rate=500.0, seed=3, bias0=(0.002, -0.004, 0.001), bias1=(0.003, -0.002, 0.0))
+  number: walk() :: t = np.arange(0, rest1[1], 1 / rate)
+  number: walk() :: moving = (t > rest0[1]) & (t < rest1[0])
+  number: walk() :: g = rng.normal(0, 0.002, (len(t), 3))
+  number: walk() :: g[moving] += rng.normal(0, 0.3, (moving.sum(), 3))
+  number: walk() :: w = np.clip((t - 0.5 * sum(rest0)) / (0.5 * sum(rest1) - 0.5 * sum(rest0)), 0, 1)[:, None]
+  number: walk() :: g += np.array(bias0) * (1 - w) + np.array(bias1) * w
+  number: walk() :: a = np.tile([0.2, 0.0, 0.98], (len(t), 1)) + rng.normal(0, 0.002, (len(t), 3))
+  number: walk() :: a[moving] += rng.normal(0, 0.08, (moving.sum(), 3))
+  default: write_recording() :: defaults of write_recording(folder, rests=True, rate=200.0, imu_t0_ns=1445480, laz_t0_s=1e-05)
+  number: write_recording() :: g, a, t = walk(rate=rate) if rests else walk(rest0=(0.0, 2.0), rest1=(119.0, 120.0), rate=rate)
+  number: write_recording() :: ns = imu_t0_ns + int(round(t[k] * 1000000000.0))
+  number: write_recording() :: f.write(f'{g[k, 0]:.17f} {g[k, 1]:.17f} {g[k, 2]:.17f} {a[k, 0]:.17f} {a[k, 1]:.17f} {a[k, 2]:.17f} 0 {ns} {1795859942058961530 + ns}\n')
+  number: write_recording() :: las = laspy.LasData(laspy.LasHeader(point_format=1, version='1.2'))
+  number: write_recording() :: las.x, las.y, las.z = (np.arange(5.0), np.zeros(5), np.zeros(5))
+  number: write_recording() :: las.gps_time = laz_t0_s + np.array([5e-06, 0.0, 1e-05, 2e-05, 3e-05])
+  default: fake_tools() :: defaults of fake_tools(record, fail=None)
+  number: fake_tools() :: if cmd[0] == str(self_.exe)
+  number: fake_tools() :: out = Path(cmd[3])
+  number: fake_tools() :: out = Path(cmd[cmd.index('--out') + 1])
+  number: fake_tools() :: if cmd[2].endswith('cloud_from_trajectory.py')
+  number: fake_tools() :: Path(cmd[-1]).write_bytes(b'half a cloud' if fail == logfile else b'a cloud')
+  number: fake_tools() :: return 1.0
+  default: fake_carry() :: defaults of fake_carry(self_, t0, t1, folder=None)
+  number: pose() :: T = np.eye(4)
+  number: pose() :: T[:3, :3] = [[c, -s, 0], [s, c, 0], [0, 0, 1]]
+  number: pose() :: T[:3, 3] = p
+  number: trajectory() :: P = np.zeros((len(t), 3))
+  number: trajectory() :: P[:, :2] = xy
+  number: trajectory() :: return (t, np.tile(np.eye(3), (len(t), 1, 1)), P)
+  number: Measures.made_up_chain() :: t = np.arange(0.0, 100.0, 0.1)
+  number: Measures.made_up_chain() :: s = np.clip(t - 5.0, 0, 40.0)
+  number: Measures.made_up_chain() :: xy = np.column_stack([np.minimum(s, 20.0), np.maximum(s - 20.0, 0.0)])
+  number: Measures.made_up_chain() :: f.write(f'{int(t[k] * 1000000000.0)} 1 0 0 {xy[k, 0]} 0 1 0 {xy[k, 1]} 0 0 1 0\n')
+  number: Measures.made_up_chain() :: ch.rest, ch.length, ch.report = (((0.0, 4.0), (96.0, 100.0)), 100.0, ['rests: made up'])
+
+[case] tests/test_passage_chain.py :: Rests.test_both_rests_are_found_within_a_second
+  markers: -
+  assert: self.assertLessEqual(s[0], 1.0)
+  assert: self.assertAlmostEqual(s[1], 10.0, delta=1.0)
+  assert: self.assertAlmostEqual(e[0], 110.0, delta=1.0)
+  assert: self.assertGreaterEqual(e[1], 119.0)
+
+[case] tests/test_passage_chain.py :: Rests.test_a_pause_in_the_middle_is_not_a_rest
+  markers: -
+  number: m = (t > 50) & (t < 58)
+  number: g[m] = np.random.default_rng(1).normal(0, 0.002, (m.sum(), 3))
+  number: a[m] = [0.2, 0.0, 0.98]
+  assert: self.assertLess(s[1], 12)
+  assert: self.assertGreater(e[0], 100)
+
+[case] tests/test_passage_chain.py :: Rests.test_no_rest_at_the_end_leaves_the_start_rest_alone
+  markers: -
+  number: g, a, t = walk(rest1=(119.0, 120.0))
+  assert: self.assertIsNone(e)
+  assert: self.assertAlmostEqual(s[1], 10.0, delta=1.0)
+
+[case] tests/test_passage_chain.py :: Rests.test_a_short_start_rest_is_not_a_rest
+  markers: -
+  number: g, a, t = walk(rest0=(0.0, 2.0))
+  assert: self.assertIsNone(s)
+  assert: self.assertAlmostEqual(e[0], 110.0, delta=1.0)
+
+[case] tests/test_passage_chain.py :: Rests.test_no_rest_at_either_end_stops_with_the_reason
+  markers: -
+  number: g, a, t = walk(rest0=(0.0, 2.0), rest1=(119.0, 120.0))
+  assert: self.assertRaises(ValueError)
+  guarded: pc.find_rests(g, a, t)
+  assert: self.assertIn('at the start or at the end', str(cm.exception))
+
+[case] tests/test_passage_chain.py :: Rests.test_one_rest_takes_its_bias_constant
+  markers: -
+  number: g, a, t = walk(rest0=(0.0, 2.0))
+  assert: self.assertEqual(len(means), 1)
+  assert: self.assertTrue(np.allclose(means[0], [0.003, -0.002, 0.0], atol=0.0003))
+  assert: self.assertTrue(np.allclose(fixed, g - means[0]))
+
+[case] tests/test_passage_chain.py :: Rests.test_the_correction_removes_a_bias_that_drifts_between_the_rests
+  markers: -
+  assert: self.assertTrue(np.allclose(means[0], [0.002, -0.004, 0.001], atol=0.0003))
+  assert: self.assertTrue(np.allclose(means[1], [0.003, -0.002, 0.0], atol=0.0003))
+  number: m = (t >= r[0]) & (t <= r[1])
+  assert: self.assertTrue(np.all(np.abs(fixed[m].mean(0)) < 0.0003))
+
+[case] tests/test_passage_chain.py :: Folders.test_a_missing_executable_stops_before_the_first_step_and_names_it
+  markers: -
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', missing])
+  assert: self.assertIn(str(missing), str(cm.exception))
+  assert: self.assertFalse((work / 'rests.csv').exists())
+  assert: self.assertFalse((work / 'chain.log').exists())
+
+[case] tests/test_passage_chain.py :: Folders.test_the_default_executable_is_the_repos_release_build
+  markers: -
+  assert: self.assertEqual(pc.EXE, ROOT / 'out' / 'build' / 'x64-Release' / 'bin' / 'dMapper.exe')
+  assert: self.assertEqual(pc.REPO, ROOT)
+
+[case] tests/test_passage_chain.py :: Folders.test_a_missing_recording_stops_and_names_it
+  markers: -
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([missing, self.tmp / 'work', '--exe', self.exe])
+  assert: self.assertIn(str(missing.resolve()), str(cm.exception))
+  assert: self.assertFalse((self.tmp / 'work').exists())
+
+[case] tests/test_passage_chain.py :: Folders.test_the_imu_and_the_point_clocks_must_start_together_near_zero
+  markers: -
+  loop: for (name, imu_ns, laz_s, refused) in (("recording 9's", 1445480, 1e-05, None), ('points 0.5 s later', 1445480, 0.5, 'first point time'), ('IMU 0.3 s later', 300000000, 1e-05, 'first point time'), ('both at 5 s', 5000000000, 5.0, 'from its first sample'))
+  assert: self.assertIn('clocks:', (work / 'chain.log').read_text(encoding='utf-8'))
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', self.exe])
+  assert: self.assertIn('0.1 s', str(cm.exception))
+  assert: self.assertIn(refused, str(cm.exception))
+  assert: self.assertFalse((work / 'rests.csv').exists())
+
+[case] tests/test_passage_chain.py :: Folders.test_a_missing_sensor_settings_file_stops_and_names_it
+  markers: -
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, self.tmp / 'work', '--exe', self.exe, '--sensor-settings', missing])
+  assert: self.assertIn(str(missing), str(cm.exception))
+
+[case] tests/test_passage_chain.py :: Folders.test_no_rest_stops_after_the_rests_step_and_says_why
+  markers: -
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', self.exe])
+  assert: self.assertIn('rests:', str(cm.exception))
+  assert: self.assertIn('no rest', str(cm.exception))
+  assert: self.assertFalse((work / 'rests.csv').exists())
+  assert: self.assertFalse((work / 'recording_two_rest').exists())
+
+[case] tests/test_passage_chain.py :: Folders.test_the_imu_copy_has_its_gyro_corrected_and_every_other_column_unchanged
+  markers: -
+  number: rests = (work / 'rests.csv').read_text().splitlines()[1].split(',')
+  assert: self.assertAlmostEqual(float(rests[1]), 10.0, delta=1.0)
+  assert: self.assertAlmostEqual(float(rests[2]), 110.0, delta=1.0)
+  assert: self.assertEqual(src[0], dst[0])
+  assert: self.assertEqual(len(src), len(dst))
+  loop: for r in ((0.0, float(rests[1])), (float(rests[2]), float(rests[3])))
+  number: m = (t - t[0] >= r[0]) & (t - t[0] <= r[1])
+  assert: self.assertTrue(np.all(np.abs(g1[m].mean(0)) < 0.0003))
+  assert: self.assertTrue(np.all(np.abs(g0 - g1 - [0.0025, -0.003, 0.0005]) < 0.002))
+  loop: for (a, b) in zip(src[1:], dst[1:])
+  assert: self.assertEqual(a.split()[3:], b.split()[3:])
+  assert: self.assertEqual((work / 'recording_two_rest' / 'lidar0001.laz').read_bytes(), (rec / 'lidar0001.laz').read_bytes())
+  assert: self.assertIn('gyro bias at the rests', (work / 'chain.log').read_text(encoding='utf-8'))
+
+[case] tests/test_passage_chain.py :: Folders.test_a_step_whose_output_exists_is_kept_and_logged_and_the_later_steps_run
+  markers: -
+  number: with mock.patch.object(pc.Chain, 'run', fake_tools(lambda logfile, cmd: ran.append((logfile, cmd)))), mock.patch.object(pc.Chain, 'free_memory_gb', return_value=64.0)
+  assert: self.assertIn('stations: kept: trajectory exists', log)
+  assert: self.assertEqual([x[0] for x in ran], ['fit_coarse.log', 'fit_settle.log', 'fit.log'])
+  number: coarse = ran[0][1]
+  assert: self.assertIn(str(ROOT / 'tools' / 'revisit_fit.py'), coarse)
+  assert: self.assertIn('stay_from_stations=1', coarse)
+  assert: self.assertIn('max_iterations=4', coarse)
+  assert: self.assertIn('reversal_damping=0', coarse)
+  assert: self.assertNotIn('local_cap_s=1', coarse)
+  assert: self.assertIn('max_iterations=12', ran[1][1])
+  assert: self.assertIn('local_cap_s=1', ran[1][1])
+  assert: self.assertIn('max_iterations=30', ran[2][1])
+  assert: self.assertNotIn('reversal_damping=0', ran[2][1])
+  assert: self.assertAlmostEqual(float(coarse[i + 1]), 12.0, delta=1.0)
+  assert: self.assertAlmostEqual(float(coarse[i + 2]), 108.5, delta=1.0)
+
+[case] tests/test_passage_chain.py :: Folders.test_the_fit_is_refused_below_the_free_memory
+  markers: -
+  number: with mock.patch.object(pc.Chain, 'run', side_effect=AssertionError('the fit must not start')), mock.patch.object(pc.Chain, 'free_memory_gb', return_value=6.0)
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', self.exe, '--steps', 'fit'])
+  assert: self.assertIn('6.0 GB free', str(cm.exception))
+  assert: self.assertIn('--force-memory', str(cm.exception))
+  number: with mock.patch.object(pc.Chain, 'run', fake_tools(lambda logfile, cmd: ran.append(logfile))), mock.patch.object(pc.Chain, 'free_memory_gb', return_value=6.0)
+  assert: self.assertEqual(ran, ['fit_coarse.log', 'fit_settle.log', 'fit.log'])
+
+[case] tests/test_passage_chain.py :: Folders.test_the_odometry_and_capture_runs_get_the_derived_settings
+  markers: -
+  assert: self.assertEqual(ran[0][1], [str(self.exe), str(work / 'recording_two_rest'), str(work / 'odometry.toml'), str(work / 'odometry')])
+  assert: self.assertEqual(ran[1][1][:4], [str(self.exe), str(work / 'recording_two_rest'), str(work / 'capture.toml'), str(work / 'capture')])
+  assert: self.assertEqual(ran[1][1][4:], ['--from-snapshot', str(work / 'odometry' / 'odometry_snapshot.bin')])
+  assert: self.assertIn('derived from', log)
+  assert: self.assertIn('use_gyro_bias_estimation = false', log)
+
+[case] tests/test_passage_chain.py :: Folders.test_an_override_is_used_and_logged
+  markers: -
+  assert: self.assertEqual(ran[0][2], str(mine.resolve()))
+  assert: self.assertIn('(override, not derived)', (work / 'chain.log').read_text(encoding='utf-8'))
+
+[case] tests/test_passage_chain.py :: Folders.test_another_capture_in_the_same_work_folder_gets_another_face_cache
+  markers: -
+  number: caches.append(cmd[cmd.index('--cache') + 1])
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', self.exe, '--steps', 'stations'])
+  assert: self.assertIn('stations', str(cm.exception))
+  assert: self.assertIn('delete', str(cm.exception))
+  assert: self.assertEqual(len(caches), 2)
+  assert: self.assertNotEqual(caches[0], caches[1])
+  assert: self.assertTrue(Path(c).parent.name.startswith('stations'), c)
+  assert: self.assertFalse((work / 'faces.pkl').exists())
+
+[case] tests/test_passage_chain.py :: Folders.test_a_crashed_cloud_or_imu_copy_is_not_kept
+  markers: -
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', self.exe, '--steps', 'cloud'])
+  assert: self.assertTrue((work / 'scan_fit.laz').exists())
+  assert: self.assertFalse((work / 'scan_stations.laz').exists())
+  assert: self.assertEqual(ran, ['cloud_stations.log'])
+  assert: self.assertEqual((work / 'scan_stations.laz').read_bytes(), b'a cloud')
+  assert: self.assertRaises(OSError)
+  guarded: self.run_main([rec, work2, '--exe', self.exe, '--steps', 'rests,imu'])
+  assert: self.assertFalse((work2 / 'recording_two_rest' / 'imu0001.csv').exists())
+  assert: self.assertIn('gyro bias at the rests', (work2 / 'chain.log').read_text(encoding='utf-8').split('rests,imu')[-1])
+  assert: self.assertTrue((work2 / 'recording_two_rest' / 'lidar0001.laz').exists())
+
+[case] tests/test_passage_chain.py :: Folders.test_a_kept_stage_made_with_other_arguments_stops_the_chain_and_names_it
+  markers: -
+  number: with mock.patch.object(pc.Chain, 'run', tools), mock.patch.object(pc.Chain, 'free_memory_gb', return_value=64.0)
+  assert: self.assertEqual(ran, ['stations.log', 'fit_coarse.log', 'fit_settle.log', 'fit.log'])
+  assert: self.assertEqual(ran, [])
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', self.exe, '--steps', 'fit', '--level5', '20'])
+  assert: self.assertIn('fit', str(cm.exception))
+  assert: self.assertIn(str(work / 'fit'), str(cm.exception))
+  assert: self.assertIn('delete', str(cm.exception))
+  assert: self.assertEqual(ran, [])
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', self.exe, '--steps', 'fit'])
+  assert: self.assertIn('fit_settle', str(cm.exception))
+  assert: self.assertEqual(ran, [])
+
+[case] tests/test_passage_chain.py :: Folders.test_kept_settings_that_differ_from_the_derived_ones_stop_the_chain
+  markers: -
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', self.exe, '--steps', 'rests'])
+  assert: self.assertIn('odometry.toml', str(cm.exception))
+
+[case] tests/test_passage_chain.py :: Settings.test_the_derived_files_equal_recording_9s_settings_in_every_setting
+  markers: -
+  loop: for role in ('odometry', 'capture')
+  assert: self.assertEqual(diff, [], f"{role} ({fixture[role]['file']})")
+  assert: self.assertIs(type(got[k]), type(want[k]), f'{role} {k}')
+
+[case] tests/test_passage_chain.py :: Settings.test_the_two_runs_differ_only_in_the_loop_closure_and_the_fine_time_step
+  markers: -
+  assert: self.assertEqual(sorted((k for k in odo if odo[k] != cap.get(k))), [('loop_closure', 'loop_closure_fine_time_placement'), ('loop_closure', 'use_loop_closure')])
+  assert: self.assertFalse(odo['loop_closure', 'use_loop_closure'])
+  assert: self.assertFalse(cap['loop_closure', 'loop_closure_fine_time_placement'])
+
+[case] tests/test_passage_chain.py :: Settings.test_each_change_carries_a_comment_naming_the_chain
+  markers: -
+  assert: self.assertTrue(lines[i - 1].startswith('# passage chain (capture run):'), key)
+
+[case] tests/test_passage_chain.py :: Settings.test_a_setting_or_section_missing_from_the_sensor_file_is_added
+  markers: -
+  assert: self.assertEqual(got['imu_translation', 'imu_acceleration_offset_rw_mps2_sqrt_s'], 0.0001)
+  assert: self.assertEqual(got['imu_translation', 'other'], 3)
+  assert: self.assertFalse(got['gyro_bias_estimation', 'use_gyro_bias_estimation'])
+  assert: self.assertTrue(got['lidar_odometry_debug_info', 'save_odometry_snapshot'])
+  assert: self.assertNotIn(('loop_closure', 'loop_closure_fine_time_placement'), got)
+
+[case] tests/test_passage_chain.py :: Settings.test_the_list_of_changes_is_printed
+  markers: -
+  assert: self.assertIn(key, txt)
+
+[case] tests/test_passage_chain.py :: EndsCarried.test_the_ends_follow_the_first_and_the_last_fitted_node_rigidly
+  markers: -
+  number: t = np.arange(0.0, 20.0, 0.5)
+  number: start = np.array([pose(2.0 * k, [0.3 * k, 0.1 * np.sin(k), 0.0]) for k in range(len(t))])
+  number: corr = pose(3.0, [0.2, -0.1, 0.05])
+  number: inside = (t >= 5.0) & (t < 15.0)
+  number: fit[k] = pose(40.0, [9.0, 9.0, 9.0])
+  number: P, lines = pc.carry_ends(t, fit, start, 5.0, 15.0)
+  assert: self.assertTrue(np.allclose(P[inside], fit[inside]))
+  assert: self.assertTrue(np.allclose(P[k], corr @ start[k], atol=1e-12), k)
+  assert: self.assertEqual(len(lines), 2)
+  assert: self.assertIn('10 nodes before the fitted times carried with the node at 5.0 s', lines[0])
+  assert: self.assertIn('turned 3.00 deg', lines[0])
+
+[case] tests/test_passage_chain.py :: EndsCarried.test_two_different_edge_corrections_are_each_kept
+  markers: -
+  number: t = np.arange(0.0, 10.0, 1.0)
+  number: start = np.array([pose(0.0, [k, 0.0, 0.0]) for k in range(len(t))])
+  number: fit[2] = pose(0.0, [2.0, 0.5, 0.0])
+  number: fit[3:7] = [pose(0.0, [k, 0.2, 0.0]) for k in range(3, 7)]
+  number: fit[7] = pose(10.0, [7.0, -0.3, 0.0])
+  number: P, _ = pc.carry_ends(t, fit, start, 2.0, 8.0)
+  assert: self.assertTrue(np.allclose(P[:2, 1, 3], 0.5))
+  assert: self.assertTrue(np.allclose(P[8:, :3, 3], [[7 + np.cos(np.radians(10)) * (k - 7), -0.3 + np.sin(np.radians(10)) * (k - 7), 0] for k in (8, 9)]))
+
+[case] tests/test_passage_chain.py :: Measures.test_a_bent_walk_names_the_straight_axis_measures_as_not_valid
+  markers: -
+  number: t = np.arange(0.0, 100.0, 0.1)
+  number: s = np.clip(t - 5.0, 0, 40.0)
+  number: bent = np.column_stack([np.minimum(s, 20.0), np.maximum(s - 20.0, 0.0)])
+  assert: self.assertIn('not valid here', txt)
+  assert: self.assertIn('not straight', txt)
+  number: straight = np.column_stack([s, 0.05 * np.sin(s)])
+  assert: self.assertNotIn('not valid', txt)
+  assert: self.assertIn('valid for recording 9 only', txt)
+
+[case] tests/test_passage_chain.py :: Measures.test_a_crash_of_run_health_is_an_error_not_a_verdict
+  markers: -
+  default: defaults of crash(cmd, stdout=None, **kw)
+  number: return mock.Mock(returncode=1)
+  assert: self.assertIn('ERROR', r)
+  assert: self.assertIn('run_health failed (exit 1', md)
+  assert: self.assertIn('not a verdict', md)
+  default: defaults of verdict(cmd, stdout=None, **kw)
+  number: return mock.Mock(returncode=1)
+  assert: self.assertNotIn('ERROR', r)
+  assert: self.assertNotIn('run_health failed', md)
+  assert: self.assertIn('result: TRIGGERS', md)
+  assert: self.assertIn('ERROR', r)
+  assert: self.assertIn('odometry.log missing', (work / 'summary.md').read_text(encoding='utf-8'))
+
+[case] tests/test_passage_chain.py :: Measures.test_the_summary_of_a_bent_walk_says_so
+  markers: -
+  assert: self.assertIn('are not valid here', md)
+  assert: self.assertIn('tools/passage_check_rec9.py', md)
+  assert: self.assertIn('NOT MEASURED', md)
+
+[case] tests/test_passage_chain.py :: Measures.test_the_stations_report_is_read_from_their_log
+  markers: -
+  assert: self.assertEqual(got[0], '2 joins; 3 stretches bridged without a station, largest sigma 1.99 m; 3 views not joined inside a bridge')
+  assert: self.assertTrue(got[1].startswith('placement:'))
+
+[case] tests/test_passage_chain.py :: Measures.test_the_fit_report_counts_the_slices_not_judged_and_the_knots_held_by_the_prior
+  markers: -
+  loop: for k in range(10)
+  number: rows.append(f'''later,"{14 + 2 * k} s, {k} m",another visit,along,{(0 if k < 4 else 500)},{('nan' if k < 4 else '0.0001')},0.002,0.009''')
+  assert: self.assertIn('held by the prior at 45 of 1039 knots', got[0])
+  assert: self.assertIn('along: 4 of 10 slices of 2 s not judged against another visit (40 %)', got)
+
+[case] tests/test_passage_chain.py :: Measures.test_the_motion_reading_per_level_is_read
+  markers: -
+  assert: self.assertEqual(len(got), 1)
+  assert: self.assertIn('level 5: 30 updates', got[0])
+  assert: self.assertIn('speed 1.69 m/s at 221.5 s', got[0])
+  assert: self.assertIn('midway NOT MEASURED', got[0])
+  assert: self.assertIn('NOT MEASURED', pc.levels_text(self.tmp / 'none')[0])
+
+[file] tests/test_passage_check_rec9.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  value: L = np.array([-D[1], D[0]])
+  value: TURN = 136.8
+  value: RECESS = (27.5, 29.5)
+  value: MTURN = 40.0
+  conditional: python module hook setUpModule: def setUpModule(): global TMP, REF, CLOUD, SHIFTED_CLOUD, BENT, BACK_MOVED TMP = Path(tempfile.mkdtemp(prefix='passage_check_rec9_')) t, xy = corridor_walk() RE
+  conditional: python module hook tearDownModule: def tearDownModule(): shutil.rmtree(TMP, ignore_errors=True)
+  number: along_of() :: out = np.clip((t - 12.0) / (TURN - 12.0), 0, 1) * 38.0
+  number: along_of() :: back = np.clip((t - TURN) / (223.0 - TURN), 0, 1) * 38.0
+  number: tread() :: return -0.2 + 0.2 * np.floor((a - x0 + 1.2) / 0.6)
+  default: write_trajectory() :: defaults of write_trajectory(folder, t, xy, z=None)
+  number: write_trajectory() :: f.write(f'{int(round(t[k] * 1000000000.0))} 1 0 0 {xy[k, 0]:.17g} 0 1 0 {xy[k, 1]:.17g} 0 0 1 {z[k]:.17g}\n')
+  number: corridor_walk() :: t = np.round(np.arange(0.0, 232.0, 0.1), 3)
+  number: corridor_walk() :: w = 0.03 * np.sin(0.5 * t)
+  default: corridor_cloud() :: defaults of corridor_cloud(path, seed=5, back_shift_across=0.0)
+  loop: corridor_cloud() :: for tn in np.arange(0.0, 232.0, 0.5)
+  number: corridor_cloud() :: s = float(along_of(np.array([tn]))[0])
+  number: corridor_cloud() :: stamp = tn + rng.uniform(0.0, 0.4, n)
+  number: corridor_cloud() :: parts.append(np.column_stack([a, c + (back_shift_across if tn >= TURN else 0.0), z, stamp]))
+  loop: corridor_cloud() :: for side in (1, -1)
+  number: corridor_cloud() :: a = s + rng.uniform(-3, 3, 400)
+  number: corridor_cloud() :: z = rng.uniform(-1.3, 2.0, 400)
+  number: corridor_cloud() :: c = side * 0.8 + rng.normal(0, 0.003, 400)
+  number: corridor_cloud() :: if side == 1
+  number: corridor_cloud() :: c[(a > RECESS[0]) & (a < RECESS[1]) & (z > 1.0) & (z < 1.5)] += 0.2
+  number: corridor_cloud() :: take(400, c, z, a)
+  number: corridor_cloud() :: a = s + rng.uniform(-3, 3, 200)
+  number: corridor_cloud() :: take(200, rng.uniform(-0.8, 0.8, 200), -1.3 + rng.normal(0, 0.003, 200), a)
+  number: corridor_cloud() :: a = s + rng.uniform(-3, 3, 100)
+  number: corridor_cloud() :: take(100, rng.uniform(-0.8, 0.8, 100), 2.0 + rng.normal(0, 0.003, 100), a)
+  number: corridor_cloud() :: if abs(s - x0) < 4.0
+  number: corridor_cloud() :: a = rng.uniform(x0 - 1.2, x0 + 1.2, 300)
+  number: corridor_cloud() :: take(300, rng.uniform(-0.4, 0.4, 300), tread(a, x0) + rng.normal(0, 0.003, 300), a)
+  number: corridor_cloud() :: xy = P[:, :1] * D + P[:, 1:2] * L
+  number: corridor_cloud() :: h = laspy.LasHeader(point_format=1, version='1.2')
+  number: corridor_cloud() :: h.scales = np.array([0.0001, 0.0001, 0.0001])
+  number: corridor_cloud() :: h.offsets = np.array([0.0, 0.0, 0.0])
+  number: corridor_cloud() :: las.x, las.y, las.z = (xy[:, 0], xy[:, 1], P[:, 2])
+  number: corridor_cloud() :: las.gps_time = P[:, 3] * 1000000000.0
+  number: card_placement() :: grid = np.round(np.arange(0.0, 232.0, 0.1), 2)
+  number: card_placement() :: kind = np.where((grid < 12) | (grid > 223), 'rest', 'walk')
+  number: card_v() :: t = np.round(np.arange(0.0, t_end, 0.1), 3)
+  number: card_v() :: p = np.zeros((len(t), 3))
+  number: card_v() :: p[:, 0] = along_of(t)
+  value: card_v() :: n = 2000
+  number: card_v() :: tp = np.linspace(12.0 + 5.0 / 38.0 * (TURN - 12.0), 12.0 + 18.0 / 38.0 * (TURN - 12.0), n)
+  number: card_v() :: a = np.full(n, 10.0)
+  number: card_v() :: z = np.full(n, -1.3)
+  number: card_v() :: return dict(t=t, R=np.tile(np.eye(3), (len(t), 1, 1)), p=p, o=np.zeros(3), D=np.array([1.0, 0.0]), L=np.array([0.0, 1.0]), x=a.copy(), y=np.zeros(n), z=z, tp=tp, a=a, c=np.zeros(n), sa=a.copy(), sz=np.zeros(n))
+  number: setUpModule() :: moved = xy + np.where(t >= TURN, 0.2, 0.0)[:, None] * D
+  number: setUpModule() :: s = np.clip(t - 5.0, 0, 40.0)
+  number: setUpModule() :: BENT = write_trajectory(TMP / 'bent', t, np.column_stack([np.minimum(s, 20.0), np.maximum(s - 20.0, 0.0)]))
+  number: setUpModule() :: SHIFTED_CLOUD = corridor_cloud(TMP / 'doubled.laz', back_shift_across=0.1)
+  default: moments_corridor() :: defaults of moments_corridor(proud, seed=1, slide=None)
+  loop: moments_corridor() :: for step in range(800)
+  number: moments_corridor() :: t = step * 0.1
+  number: moments_corridor() :: s = 0.5 * t if t < MTURN else 20.0 - 0.5 * (t - MTURN)
+  loop: moments_corridor() :: for side in (1, -1)
+  number: moments_corridor() :: a = s + rng.uniform(-1.5, 1.5, 1000)
+  number: moments_corridor() :: z = rng.uniform(0.8, 1.8, 1000)
+  number: moments_corridor() :: c = side * (0.6 - proud(a, z, side) + rng.normal(0, 0.003, 1000))
+  number: moments_corridor() :: rows.append(np.column_stack([a, c, z, np.full(1000, t + 0.05)]))
+  number: moments_corridor() :: m = (P[:, 3] >= slide[0]) & (P[:, 3] < slide[1])
+  number: moments_corridor() :: P[m, 0] += slide[2]
+  default: scattered() :: defaults of scattered(seed=7, n=45)
+  number: scattered() :: box = [(rng.uniform(-1, 21), rng.uniform(0.9, 1.6), rng.uniform(0.08, 0.3), rng.uniform(0.08, 0.2), rng.choice((1, -1))) for _ in range(n)]
+  number: scattered() :: out[(a >= a0) & (a < a0 + la) & (z >= z0) & (z < z0 + lz)] = 0.05
+  number: repeating() :: return np.where((np.mod(a, 0.5) < 0.12) & (z > 1.0) & (z < 1.6), 0.05, 0.0)
+  default: outside() :: defaults of outside(rows, t0, t1, margin=1.0)
+
+[case] tests/test_passage_check_rec9.py :: StraightAxis.test_the_made_up_corridor_is_within_the_limit_and_the_bent_walk_beyond
+  markers: -
+  assert: self.assertLess(dep['p90_m'], 0.05)
+  assert: self.assertAlmostEqual(dep['length_m'], 38.0, delta=0.1)
+  assert: self.assertGreater(bent['p90_m'], pr.STRAIGHT_LIMIT_M)
+
+[case] tests/test_passage_check_rec9.py :: StraightAxis.test_a_start_rest_beside_the_walked_line_is_not_a_departure
+  markers: -
+  number: aside = xy + np.where(t < 12.0, 0.6, 0.0)[:, None] * L
+  assert: self.assertLessEqual(dep['p90_m'], pr.STRAIGHT_LIMIT_M)
+  assert: self.assertLess(dep['p90_m'], 0.05)
+  assert: self.assertGreater(bent['p90_m'], pr.STRAIGHT_LIMIT_M)
+
+[case] tests/test_passage_check_rec9.py :: StraightAxis.test_every_subcommand_refuses_the_bent_walk_before_reading_a_cloud
+  markers: -
+  loop: for args in (['wall-shape', BENT, TMP / 'x', f'a={missing}'], ['along-moments', BENT, TMP / 'x', f'a={missing}'], ['four-places', TMP / 'x.png', f'a={missing},{BENT}'], ['stairs-sections', TMP / 'x.png', f'a={missing},{BENT}'], ['report-card', TMP / 'none.csv', TMP / 'x.txt', f'a={BENT},{missing}'], ['fixed-places', 'freeze', TMP / 'x.npz', missing, BENT])
+  number: if args[0] == 'report-card'
+  number: with self.subTest(args[0])
+  assert: self.assertRaises(SystemExit)
+  guarded: quiet(pr.main, [str(x) for x in args])
+  assert: self.assertIn('beyond 0.5 m', str(cm.exception))
+  assert: self.assertIn('--force', str(cm.exception))
+
+[case] tests/test_passage_check_rec9.py :: StraightAxis.test_forced_the_measure_runs_and_says_its_numbers_do_not_hold
+  markers: -
+  assert: self.assertIn('measured because forced', out)
+
+[case] tests/test_passage_check_rec9.py :: StraightAxis.test_axis_prints_the_departure
+  markers: -
+  assert: self.assertIn('within 0.5 m', out)
+  assert: self.assertIn('BEYOND 0.5 m', out)
+
+[case] tests/test_passage_check_rec9.py :: Measures.test_wall_shape_reads_a_straight_corridor_and_a_doubled_wall
+  markers: -
+  assert: self.assertTrue((TMP / 'walls.png').exists())
+  loop: for p in ('walk to the far end', 'return')
+  assert: self.assertLess(res['straight'][p]['rms_cm'], 2.0)
+  assert: self.assertAlmostEqual(res['straight'][p]['width_cm'], 160.0, delta=2.0)
+  number: straight = out.split('== doubled')[0]
+  number: largest, at = line.split('largest ')[1].split(' cm at ')
+  number: if float(largest) > 1.0
+  assert: self.assertTrue(RECESS[0] - 0.5 < float(at.split()[0]) < RECESS[1] + 0.5, line)
+  assert: self.assertTrue(all((abs(float(x.split(':')[1])) < 0.5 for x in line.split('[cm]: ')[1].split())), line)
+  number: doubled = out.split('== doubled')[1]
+  loop: for wall in ('left', 'right')
+  number: median = float(doubled.split(f'return minus walk, {wall} wall across [cm]: median ')[1].split(',')[0])
+  assert: self.assertAlmostEqual(median, 10.0, delta=0.5)
+
+[case] tests/test_passage_check_rec9.py :: Measures.test_fixed_places_reads_a_pass_moved_along_on_the_same_returns
+  markers: -
+  assert: self.assertIn('recess back wall', out)
+  assert: self.assertIn(f'stair {x0:g} tread', out)
+  assert: self.assertAlmostEqual(0.5 * (rec['ref', 'out']['along_p10'] + rec['ref', 'out']['along_p90']), 28.5, delta=0.1)
+  assert: self.assertAlmostEqual(rec['ref', 'out']['side_median'] - rec['ref', 'back']['side_median'], 0.0, delta=0.01)
+  assert: self.assertAlmostEqual(rec['moved', 'back']['moved_along'], 0.2, delta=1e-06)
+  assert: self.assertAlmostEqual(rec['moved', 'out']['moved_along'], 0.0, delta=1e-06)
+  assert: self.assertTrue((TMP / 'fixed.csv').exists())
+
+[case] tests/test_passage_check_rec9.py :: Measures.test_four_places_finds_the_recess_on_both_passes
+  markers: -
+  assert: self.assertTrue((TMP / 'four.png').exists())
+  assert: self.assertEqual(len(rec), 2)
+  number: lo, hi = (float(v) for v in x.split()[2].split('-'))
+  assert: self.assertGreater(lo, RECESS[0] - 0.05)
+  assert: self.assertLess(hi, RECESS[1] + 0.05)
+
+[case] tests/test_passage_check_rec9.py :: Measures.test_stairs_sections_sees_each_flight_on_both_passes
+  markers: -
+  assert: self.assertTrue((TMP / 'stairs.png').exists())
+  loop: for p in ('way out', 'way back')
+  assert: self.assertGreater(res['corridor', x0, p], 1000)
+
+[case] tests/test_passage_check_rec9.py :: Measures.test_the_report_card_reads_the_made_up_walk
+  markers: -
+  number: t = np.round(np.arange(0.0, 232.0, 0.1), 2)
+  number: w.writerow([f'{tt:.2f}', 'rest' if tt < 12 or tt > 223 else 'walk', f'{s:.3f}'])
+  number: rows = {r[0]: r for r in cards['corridor']}
+  number: travel = 38.0 / (TURN - 12.0) * 9.0
+  assert: self.assertEqual(rows['travel 34.75-43.75 s (ref +5.41)'][1], f'{travel:+.2f} m')
+  assert: self.assertEqual(rows['walk: backwards while walking'][2], 'pass')
+  assert: self.assertEqual(rows['walk: faster than 2 m/s'][2], 'pass')
+  assert: self.assertEqual(rows['walls: angle spread over 10 s slices'][2], 'pass')
+  assert: self.assertEqual(rows['floor 5-18 m out'][2], 'pass')
+  assert: self.assertIn("Recording 9's report card", (TMP / 'card.txt').read_text(encoding='utf-8'))
+
+[case] tests/test_passage_check_rec9.py :: Measures.test_the_report_card_reads_missing_data_as_not_measured
+  markers: -
+  loop: for t_end in (232.0, 200.0)
+  number: rows = {r[0]: r for r in pr.card('made-up', card_v(t_end), grid, kind, st_x)}
+  assert: self.assertEqual(rows['walls: angle spread over 10 s slices'][2], '-')
+  assert: self.assertIn('NOT MEASURED', rows['walls: angle spread over 10 s slices'][1])
+  assert: self.assertEqual(rows['floor 5-18 m out'][2], '-', rows['floor 5-18 m out'])
+  assert: self.assertIn('NOT MEASURED', rows['floor 5-18 m out'][1])
+  assert: self.assertEqual(r[2], '-', r)
+  assert: self.assertIn('NOT MEASURED', r[1])
+  assert: self.assertNotIn('FAIL', [r[2] for r in rows.values() if 'NOT MEASURED' in r[1]])
+  number: if t_end < 225.0
+  assert: self.assertEqual(end[2], '-')
+  assert: self.assertIn('NOT MEASURED', end[1])
+  assert: self.assertIn(end[2], ('pass', 'FAIL'))
+
+[case] tests/test_passage_check_rec9.py :: Measures.test_along_moments_writes_its_table_and_leaves_smooth_walls_unjudged
+  markers: -
+  assert: self.assertTrue((TMP / 'along.csv').exists() and (TMP / 'along.png').exists())
+  assert: self.assertTrue(all((min((abs(r['along_m'] - x0) for x0 in pr.STAIRS)) < 2.0 for r in off)), [(r['t0'], r['along_m'], r['d_m']) for r in off])
+  assert: self.assertGreater(sum((r['verdict'] == 'agrees' for r in res['corridor'])), 0)
+  assert: self.assertIn('corridor: of', out)
+
+[case] tests/test_passage_check_rec9.py :: Moments.test_a_clean_corridor_has_no_moment_off
+  markers: -
+  assert: self.assertEqual(sum((r['verdict'] == 'off' for r in rows)), 0)
+  assert: self.assertGreater(np.mean([r['verdict'] == 'agrees' for r in rows]), 0.6)
+  assert: self.assertLess(max((abs(r['d_m']) for r in rows if r['verdict'] == 'agrees')), 0.05)
+
+[case] tests/test_passage_check_rec9.py :: Moments.test_a_slide_of_three_seconds_is_read_with_its_size_and_only_there
+  markers: -
+  number: rows = pr.moments(moments_corridor(scattered(), slide=(12.0, 15.0, 0.4)), MTURN)
+  number: hit = inside(rows, 12.0, 15.0)
+  assert: self.assertTrue(hit)
+  assert: self.assertTrue(any((r['verdict'] == 'off' for r in hit)))
+  assert: self.assertNotEqual(r['verdict'], 'agrees')
+  assert: self.assertAlmostEqual(r['d_m'], 0.4, delta=0.04)
+  assert: self.assertEqual(sum((r['verdict'] == 'off' for r in outside(rows, 12.0, 15.0))), 0)
+
+[case] tests/test_passage_check_rec9.py :: Moments.test_a_slide_the_other_way_on_the_return_is_read_with_its_sign
+  markers: -
+  number: rows = pr.moments(moments_corridor(scattered(), slide=(60.0, 63.0, -0.26)), MTURN)
+  number: off = [r for r in inside(rows, 60.0, 63.0) if r['verdict'] == 'off']
+  assert: self.assertTrue(off)
+  assert: self.assertAlmostEqual(r['d_m'], -0.26, delta=0.04)
+
+[case] tests/test_passage_check_rec9.py :: Moments.test_a_repeating_pattern_gives_no_false_shift
+  markers: -
+  assert: self.assertEqual(sum((r['verdict'] == 'off' for r in rows)), 0)
+
+[case] tests/test_passage_check_rec9.py :: Moments.test_smooth_walls_are_unjudged_also_where_a_slide_is_planted
+  markers: -
+  number: rows = pr.moments(moments_corridor(smooth, slide=(12.0, 15.0, 0.4)), MTURN)
+  assert: self.assertTrue(all((r['verdict'] == 'unjudged' for r in rows)))
+
+[case] tests/test_passage_check_rec9.py :: Moments.test_stretches_join_consecutive_moments_that_are_off
+  markers: -
+  number: rows = [dict(t0=float(i), t1=float(i + 2), verdict=v, d_m=d) for i, (v, d) in enumerate([('agrees', 0.0), ('off', 0.4), ('off', 0.42), ('unjudged', None), ('off', -0.3), ('agrees', 0.0)])]
+  assert: self.assertEqual([(a, b, n) for a, b, _, n in got], [(1.0, 4.0, 2), (4.0, 6.0, 1)])
+  assert: self.assertAlmostEqual(got[0][2], 0.41)
+  assert: self.assertAlmostEqual(got[1][2], -0.3)
+
 [file] tests/test_passage_stations.py
   value: ROOT = Path(__file__).resolve().parents[1]
   number: sys.path.insert(0, str(ROOT / 'tools'))
@@ -7474,7 +8052,7 @@
   assert: self.assertEqual(len(rows), sum((len(s_['stretches']) for s_ in res['settled'])))
   assert: self.assertEqual(sum((int(lv[f"stretches_{v.replace(' ', '_')}"]) for v in rf.VERDICTS)), sum((r['level'] == lv['level'] for r in rows)))
   assert: self.assertTrue(all((u_['cost_pairs_after'] != '' for u_ in updates)))
-  assert: self.assertEqual([u_['cost_gyro_after'] != '' for u_ in updates], [True] * (len(updates) - 1) + [False])
+  assert: self.assertTrue(all((u_['cost_gyro_after'] != '' for u_ in updates)))
 
 [case] tests/test_revisit_fit.py :: Fit.test_the_pairs_cost_after_an_update_is_read_on_the_same_pairs
   markers: -
@@ -7539,6 +8117,30 @@
   number: np.testing.assert_allclose(total, mean, atol=2e-05 + 0.001 * np.abs(mean).max())
   assert: self.assertEqual(head[0], 'level,iteration,take,t0,t1,term,along_cm,side_cm,up_cm,turn_deg')
   assert: self.assertEqual(len(head) - 1, sum((len(tm['stretches']) * len(tm['names']) for tm in a['terms'])))
+
+[case] tests/test_revisit_fit.py :: Fit.test_a_pairs_class_is_taken_from_its_confirmed_normal
+  markers: -
+  number: truth, start, node, xyz, t = self.planted_far_visit(22)
+  number: short = replace(RULE, max_iterations=1, reversal_damping=False, free_space_round=False)
+  number: pr['n'] = np.tile([0.0, 0.0, 1.0], (len(pr['n']), 1))
+  assert: self.assertGreater(sum((int(l['counts'][1, 1] + l['counts'][1, 2]) for l in a['levels'])), 0)
+  assert: self.assertEqual(len(a['terms']), len(b['terms']))
+
+[case] tests/test_revisit_fit.py :: Fit.test_the_last_update_of_each_level_has_its_after_costs
+  markers: -
+  number: truth, start, node, xyz, t = self.planted_far_visit(22)
+  number: short = replace(RULE, max_iterations=2, reversal_damping=False, free_space_round=False)
+  number: names = list(rf.SOURCES[1:-1])
+  assert: self.assertEqual(sorted(u_['after']), sorted(names), (u_['level'], u_['iteration']))
+  assert: self.assertTrue(all((np.isfinite(v) for v in u_['after'].values())))
+  loop: for (u_, nxt) in zip(ups[:-1], ups[1:])
+  assert: self.assertEqual(u_['after'][name], nxt['cost'][name][0], (u_['level'], u_['iteration'], name))
+  assert: self.assertEqual(len({u_['level'] for u_ in ups}), len(rf.LEVELS))
+
+[case] tests/test_revisit_fit.py :: Fit.test_the_fitted_positions_are_those_before_the_reporting_fixes
+  markers: -
+  number: truth, start, node, xyz, t = self.planted_far_visit(22)
+  assert: self.assertEqual(digest, {'theta': '729868e3b9a604cc069dd099143e20de52a773597800349cccff17b4a0cb02a4', 'u': '0fce3cb2fef16e52ec217102f14d49129c60199884c7969c8cdf213d3904d4d8', 'pose': '0d6268297490bf6cc7c3316805ffee50d62b037ef7bd8fb696e9019fc58aa1b3'})
 
 [case] tests/test_revisit_fit.py :: Fit.test_the_motion_reading_per_level_changes_no_result
   markers: -
