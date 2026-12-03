@@ -41,6 +41,16 @@ medium; the review on Opus medium.
       region's agent with a test each; those that would change a result given to the user (recorded here with the
       user's decision).
 
+Decided 2026-12-03 (user, after the hand-backs of groups 1 and 2):
+- the straight-axis limit is the p90 of the sideways medians per 0.5 m along, at most 0.5 m (`STRAIGHT_LIMIT_M`; recording
+  9 reads 0.36-0.41 m; single points reach 2.9 m at a side step);
+- the gate (4.2) compares with the accepted run's remaining numbers (`chainull_rec9`: four places, stairs, walls,
+  report card, yardstick, the difference from `fit_d29`), because that run's trajectory files and clouds were removed
+  in the cleanup of 2026-12-03;
+- the changed assertion in `test_the_moves_of_every_update_are_kept_and_add_up_to_the_correction` (every update now has
+  its gyro "after" cost: the old assertion recorded the R4 defect) is accepted;
+- the positions test keeps its exact fingerprints, with a comment that a numpy or BLAS update can require renewing them.
+
 ## 4. Merge and the gate
 
 - [ ] 4.1 Merge groups 1-3 after `region_owners.py --diff` and `tools/step_checks.py` in each worktree; the step checks
