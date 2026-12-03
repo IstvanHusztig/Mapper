@@ -1,5 +1,8 @@
 # Tasks
 
+**Parked 2026-12-03 (user):** waits for `revisit-joint-fit` 3.2, the user's decision on the production form of
+placing a blind stretch (the passage work now places it with the stations and the revisit fit). Resume or drop then.
+
 Experiment folder: `C:\Users\User\Downloads\dLidar\experiments\consistency\livox4_lever\zigzag\` (rule, scripts,
 results). No dMapper run in group 1. Numbers before verdicts; the user judges the maps.
 

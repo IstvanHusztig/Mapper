@@ -1,5 +1,8 @@
 # Tasks
 
+**Parked 2026-12-03 (user):** waits for `revisit-joint-fit` 3.2, the user's decision on the production form of
+placing a blind stretch (the passage work now places it with the stations and the revisit fit). Resume or drop then.
+
 All code on the branch `narrow-experiment`; nothing of this change goes to master before the user says so. Recording 9
 is the only recording (the user, 2026-11-28). Experiment folder: `C:\Users\User\Downloads\dLidar\experiments\passages\`.
 Release only. No run and no agent starts without the user's go; each step names its cost. Numbers before verdicts; the
