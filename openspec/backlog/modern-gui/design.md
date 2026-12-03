@@ -200,7 +200,7 @@ about 1–2 days to phase 5.
 | 3 | glad, ImGui OpenGL 3 backend, buffers and shaders, display list and GLU removed | 4–6 days | speed and GUI vs CLI check |
 | 4 | Edge shading | 1–2 days | screenshots of `44` |
 | 5 | Theme, font, widgets, layout, Run panel, Log panel, toolbar, status bar, preferences, colour scale (as `mockup/target-layout.html`) | 5–7 days | GUI vs CLI check |
-| 6 | Docs, CLAUDE.md, cleanup, Hungarian pages, sync specs, archive | 1–2 days | |
+| 6 | Docs, CLAUDE.md, cleanup, sync specs, archive | 1–2 days | |
 
 About 3.5–4 weeks in all. Rollback: each phase is its own set of commits; reverting a phase restores the previous
 viewer.

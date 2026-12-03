@@ -663,4 +663,4 @@ Builds the documentation's search index (`docs/search-index.js`, read by the sea
     python tools/build_docs_index.py --fix-ids  also add ids to h2/h3 headings that have none
     python tools/build_docs_index.py --check    exit 1 if a file is stale, an anchor is missing or a page is not in docs/README.md
 
-Run it after adding or changing a page. It also prints local links of the HTML pages whose file or anchor is missing. The Hungarian pages (`docs/hu/`) are not indexed yet.
+Run it after adding or changing a page. It also prints local links of the HTML pages whose file or anchor is missing.

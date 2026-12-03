@@ -12,7 +12,7 @@ Start only after `odometry-map-horizon` has shipped or been archived as rejected
 
 - [ ] 2.1 The loop-closure search grid, the weak-geometry ratio, the gravity calibration time constant and the angle sigma become `OdometryConfig` members with today's values (design decision 3), in `POINTERS` and `CATEGORIES`. They are read where the literals were. Verify: Release build; `44_short` point clouds and trajectories bit-identical with `tools/baseline/44_short.manifest.json` (only the parameters TOML differs).
 - [ ] 2.2 The 0.5 m minimum range in `run_odometry.cpp`: merged with `min_distance_lidar` or made its own setting (design decision 3), as the table decided. Verify: as 2.1.
-- [ ] 2.3 Docs: the new settings in the parameter tables (EN/HU). Verify: each new key appears in both.
+- [ ] 2.3 Docs: the new settings in the parameter tables. Verify: each new key appears there.
 
 ## 3. Settings become constants
 
@@ -22,7 +22,7 @@ Start only after `odometry-map-horizon` has shipped or been archived as rejected
 
 - [ ] 4.1 The 13 differing in-class defaults in `odometry_config.h` take the shipped values (design decision 4). Unit tests that relied on the old defaults set them explicitly. Verify: Release `ctest`; `44_short` as 2.1.
 - [ ] 4.2 The golden test writes `settings/default_settings.toml` from the built-in defaults with `LO_UPDATE_GOLDEN=1`. A new test loads the shipped file and checks every `POINTERS` key is present and equal to its built-in default. Golden files and the shipped file are regenerated in their own commit. Verify: `ctest` passes; the new test fails when one key is deleted from the shipped file (tried once, then restored); the GUI starts with the regenerated file and shows it as the active parameter file.
-- [ ] 4.3 Docs: the parameter tables (EN/HU) note the 13 changed built-in defaults; `CLAUDE.md`'s settings paragraph says the shipped file is generated. Verify: both pages and `CLAUDE.md` say so.
+- [ ] 4.3 Docs: the parameter tables note the 13 changed built-in defaults; `CLAUDE.md`'s settings paragraph says the shipped file is generated. Verify: both pages and `CLAUDE.md` say so.
 
 ## 5. Unknown keys are reported
 

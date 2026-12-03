@@ -81,8 +81,8 @@ checks, the guards, the user's look). Not planned yet; a week or more.
 
 ## Phase 4: close
 
-The guide's Fundamentals gain the new terms (blind stretch, face across a passage, station, line of sight); the
-Hungarian pages follow at the end of the body of work; both changes are archived.
+The guide's Fundamentals gain the new terms (blind stretch, face across a passage, station, line of sight); both
+changes are archived.
 
 ## Open questions
 

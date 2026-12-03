@@ -107,5 +107,4 @@ process `44_short` in the GUI on an otherwise idle computer; every output file i
   screenshots; the `clear_color` row says it no longer sets the background. CLAUDE.md: GUI section, layer notes
   (`lo_gui_camera`, `GuiLog`), the vendored libraries list. Verify: the docs' top line, terms line and "See also" are
   intact.
-- [ ] 6.3 The Hungarian pages (`docs/hu/`), at the end of the work.
 - [ ] 6.4 Sync the specs (`gui-workflow`, `run-progress`, `unit-tests`) and archive the change.

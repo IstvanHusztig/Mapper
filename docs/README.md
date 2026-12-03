@@ -1,6 +1,6 @@
 # dMapper documentation
 
-Start with the dMapper guide, [index.html](index.html) (open it in a browser). This file is the map of every page in `docs/`, by what it is for; the same map is the guide's section [All documents](index.html#documents). The Hungarian pages are under `hu/`. Also outside `docs/`: [CLAUDE.md](../CLAUDE.md) (how the code is built, tested and laid out), [tools/README.md](../tools/README.md) (the analysis tools) and `openspec/specs/` (the requirements).
+Start with the dMapper guide, [index.html](index.html) (open it in a browser). This file is the map of every page in `docs/`, by what it is for; the same map is the guide's section [All documents](index.html#documents). Also outside `docs/`: [CLAUDE.md](../CLAUDE.md) (how the code is built, tested and laid out), [tools/README.md](../tools/README.md) (the analysis tools) and `openspec/specs/` (the requirements).
 
 ## Using dMapper
 

@@ -75,6 +75,6 @@ None.
 - **Settings:** none. `[misc] clear_color` is still read and written (no golden TOML change), but no longer sets the
   background.
 - **Docs:** the GUI section of `docs/index.html`, the `clear_color` row of its settings table, CLAUDE.md's GUI and
-  layer notes; the Hungarian pages at the end.
+  layer notes.
 - **Not in this change:** settings widgets, the window inspector, swim mode, settings per part of the trajectory (a
   domain change; see design, "Later work").

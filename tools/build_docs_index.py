@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the documentation's search index and contents page (pure standard library).
 
-Reads every HTML and Markdown page of docs/ (not hu/; agents/ read-only), plus CLAUDE.md and
+Reads every HTML and Markdown page of docs/ (agents/ read-only), plus CLAUDE.md and
 tools/README.md, splits them into sections by heading, and writes
   docs/search-index.js   window.DOCS_INDEX = [...]   (loaded by the search box of docs/index.html, works from file://)
   docs/index.html        the contents at the front of the guide (between the markers BEGIN/END below), grouped as in
@@ -191,7 +191,7 @@ def all_pages():
     pages = []
     for p in sorted(DOCS.rglob("*")):
         rel = p.relative_to(DOCS).as_posix()
-        if rel.startswith("hu/") or p.suffix not in (".html", ".md"):
+        if p.suffix not in (".html", ".md"):
             continue
         if rel in ("contents.html", "search.html"):  # retired pages
             continue
@@ -371,8 +371,6 @@ def check_links(parsed, pages):
                 continue
             path, _, anchor = href.partition("#")
             target = (p.parent / path).resolve() if path else p
-            if path.startswith("hu/") or "/hu/" in path:
-                continue
             if not target.exists():
                 warns.append(f"{rel}: missing file {href}")
                 continue

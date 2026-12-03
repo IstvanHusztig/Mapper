@@ -47,7 +47,7 @@ The repository SHALL ship `settings/l2-vertical.toml` for the Unitree L2 and `se
 - **THEN** its gyro ARW values are 0.0094 / 0.0224 / 0.0144 °/√s with inflation 1 and floor 0.0002°, and its comment names `raw data/livox/4`, 2–20 s, as their source
 
 ### Requirement: User documentation is sensor-neutral
-The user documentation SHALL describe the sensor in general terms (the LiDAR, the IMU). It SHALL NOT contain results or defects of one sensor or one recording. That covers `README.md`, the HTML docs in `docs/` and `docs/hu/`, and the code comments. Sensor-specific facts and their sources SHALL live only in that sensor's settings file and hardware sheet in `settings/`.
+The user documentation SHALL describe the sensor in general terms (the LiDAR, the IMU). It SHALL NOT contain results or defects of one sensor or one recording. That covers `README.md`, the HTML docs in `docs/`, and the code comments. Sensor-specific facts and their sources SHALL live only in that sensor's settings file and hardware sheet in `settings/`.
 
 #### Scenario: No L2 history in the user docs
 - **WHEN** the user documentation and code comments are searched for "Unitree", "L2" and "recording 44"

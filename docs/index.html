@@ -134,9 +134,6 @@
   a.term { color: inherit; text-decoration: underline dotted var(--muted); text-underline-offset: 3px; }
   a.term:hover { color: var(--accent); }
   .theme-btn { float: right; background: var(--panel); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 13px; cursor: pointer; }
-  .lang-switch { float: right; margin-left: 8px; display: inline-flex; align-items: center; gap: 6px; background: var(--panel); color: var(--muted); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; font-size: 13px; text-decoration: none; }
-  .lang-switch:hover { color: var(--accent); }
-  .lang-switch .flag { display: block; border: 1px solid var(--line); box-sizing: content-box; }
   @media (max-width: 900px) {
     .layout { grid-template-columns: 1fr; }
     nav { position: static; height: auto; border-right: none; border-bottom: 1px solid var(--line); padding: 18px 16px; }
@@ -244,15 +241,13 @@
 
 <main>
 <button class="menu-btn menu-show" id="menuShow" type="button" title="Show the menu">&#9776; Menu</button>
-<a class="lang-switch" href="hu/index.html" hreflang="hu" lang="hu" title="Magyar nyelven" aria-label="Magyar nyelven"><svg class="flag" width="20" height="14" viewBox="0 0 3 2" aria-hidden="true" focusable="false"><rect width="3" height="2" fill="#FFFFFF"/><rect width="3" height="0.6667" fill="#CD2A3E"/><rect y="1.3333" width="3" height="0.6667" fill="#436F4D"/></svg><span>HU</span></a>
 <button class="theme-btn" id="themeBtn" type="button">Theme</button>
 <section id="search" hidden>
 <h2 style="margin-top:8px">Search</h2>
 <p class="meta" id="docs-count"></p>
 <ul id="docs-results" style="list-style:none;padding:0;margin:8px 0 24px"></ul>
 <p class="meta">Every word must appear in a section; titles and headings rank above body text. Covers every page of
-<code>docs/</code> (the agent notes marked as such), <code>CLAUDE.md</code> and <code>tools/README.md</code>; the Hungarian
-pages are not included yet. Clear the box to hide the results.</p>
+<code>docs/</code> (the agent notes marked as such), <code>CLAUDE.md</code> and <code>tools/README.md</code>. Clear the box to hide the results.</p>
 </section>
 <h1>dMapper guide</h1>
 <p class="lead"><code>dMapper</code> turns a LiDAR + IMU recording into a trajectory and a point cloud. Five ways into this guide:
@@ -1305,13 +1300,12 @@ branches merged one after the other were never tested together.</li>
 <a href="../tools/README.md">tools/README.md</a> (the verification kit)</div>
 
 <h2 id="documents">All documents</h2>
-<p>Every page of <code>docs/</code>, by what it is for. The same map is in <code>docs/README.md</code>; the Hungarian pages are under <code>docs/hu/</code>. Also outside <code>docs/</code>: <code>CLAUDE.md</code> (how the code is built, tested and laid out), <code>tools/README.md</code> (the analysis tools) and <code>openspec/specs/</code> (the requirements).</p>
-<p>The same map with the main sections of every page is the <a href="#contents">Contents</a> at the front of this guide; every page can be searched with the box at the top of the menu (the Hungarian pages are not included yet). Both are rebuilt by <code>python tools/build_docs_index.py</code>.</p>
+<p>Every page of <code>docs/</code>, by what it is for. The same map is in <code>docs/README.md</code>. Also outside <code>docs/</code>: <code>CLAUDE.md</code> (how the code is built, tested and laid out), <code>tools/README.md</code> (the analysis tools) and <code>openspec/specs/</code> (the requirements).</p>
+<p>The same map with the main sections of every page is the <a href="#contents">Contents</a> at the front of this guide; every page can be searched with the box at the top of the menu. Both are rebuilt by <code>python tools/build_docs_index.py</code>.</p>
 <h3 id="docs-search">How the contents and the search work</h3>
 <p>Both run in the browser and work when this guide is opened straight from disk, without a server.</p>
 <ol>
-<li><b>The index.</b> <code>python tools/build_docs_index.py</code> reads every page of <code>docs/</code> (not the Hungarian
-ones yet) plus <code>CLAUDE.md</code> and <code>tools/README.md</code>, splits each page into sections at its headings,
+<li><b>The index.</b> <code>python tools/build_docs_index.py</code> reads every page of <code>docs/</code> plus <code>CLAUDE.md</code> and <code>tools/README.md</code>, splits each page into sections at its headings,
 strips the markup and writes <code>docs/search-index.js</code>: one entry per section with its page, title, link and
 text.</li>
 <li><b>The contents.</b> The same run writes the <a href="#contents">Contents</a> chapter of this guide, between two
