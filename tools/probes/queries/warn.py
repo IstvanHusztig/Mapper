@@ -1,7 +1,9 @@
 """warn: the whole walk ranked three ways (design D9, D10, P10). A ranking without limits: it states no verdict.
 
-- fight: per moment (stretch) and unknown, the mean fight over the last --last updates (default 3) of each stage's
-  finest level (no fight in an update counts 0); fight rows are computed from share rows where an input has none;
+- fight: per moment (stretch) and unknown, the mean fight over the solves that cover that stretch among the last
+  --last updates (default 3) of each stage's finest level (a covering solve without a fight there counts 0; a solve
+  covers a stretch when it has a share, fight or step_taken row there); fight rows are computed from share rows where
+  an input has none;
 - taken: the sum of the sizes the limits took over the sum of the sizes wanted, over the same updates (from step_taken
   rows; NOT MEASURED without them);
 - back-and-forth: the number of changes of direction of the applied move over all the stage's solves in order (from
@@ -50,18 +52,19 @@ def warn(rows, last=3, top=20, unknown=None):
     picked = set().union(*chosen.values()) if chosen else set()
     notes = []
 
-    # fight
+    # fight, per stretch over the solves that cover it (an odometry window covers a few stretches only)
     fights = {}
-    n_solves = {}
-    for stage, keys in chosen.items():
-        n_solves[stage] = len(keys)
+    covering = {}
+    for r in rows:
+        if r["probe"] in ("share", "fight", "step_taken") and r["t0"] is not None and pl.solve_key(r) in picked:
+            covering.setdefault((pl.stage_key(r), r["t0"], r["t1"]), set()).add(pl.solve_key(r))
     for d in pl.fight_moments([r for r in rows if pl.solve_key(r) in picked or r["probe"] == "run_info"],
                            unknown=unknown):
         stage = tuple(d["key"][:2]) + (d["key"][2],)
         k = (stage, d["t0"], d["t1"], d["unknown"])
         e = fights.setdefault(k, dict(run=stage[1], stage=stage[2], t0=d["t0"], t1=d["t1"], unknown=d["unknown"],
                                       score=0.0, pushes=d.get("pushes"), holds=d.get("holds")))
-        e["score"] += d.get("fight", 0.0) / n_solves[stage]
+        e["score"] += d.get("fight", 0.0) / len(covering[(stage, d["t0"], d["t1"])])
 
     # taken
     taken = {}
@@ -108,8 +111,8 @@ def warn(rows, last=3, top=20, unknown=None):
         title="warnings: the walk ranked by fight, by what the limits took and by back-and-forth",
         columns=[],
         notes=["a ranking only: no limits have been decided, so no moment is judged (design D10)",
-               f"fight and taken over the last {last} updates of each stage's finest level; back-and-forth over all "
-               f"solves"] + notes)
+               f"fight and taken over the last {last} updates of each stage's finest level (the fight per stretch over the "
+               f"solves covering it); back-and-forth over all solves"] + notes)
     head.sections = [
         pl.Table(title="by fight (mean over the updates; 0 where no fight)", columns=cols + ["pushes", "holds"],
                  rows=ranked(fights, top)),
