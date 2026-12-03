@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 439 python tests
-# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 1265 python assertions
-# python lines by kind: assert 1286, call 113, default 63, guarded 38, loop 74, number 1253, value 43
+# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 446 python tests
+# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 1295 python assertions
+# python lines by kind: assert 1316, call 113, default 63, guarded 38, loop 77, number 1270, value 43
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -7041,6 +7041,15 @@
   assert: self.assertEqual(int(self.las.intensity[i]), SAT)
   assert: self.assertEqual(rf.parser().parse_args(['a', 'b']).saturation_value, 151)
 
+[case] tests/test_reflectivity.py :: ReflectivityTests.test_r12_range_factor_sign_stated_in_help_and_readme
+  markers: -
+  assert: self.assertIn('divides by (range / range_ref)^k', help_text)
+  assert: self.assertIn('k < 0', help_text)
+  number: readme = (Path(__file__).resolve().parents[1] / 'tools' / 'README.md').read_text(encoding='utf-8')
+  number: section = readme.split('## reflectivity.py', 1)[1].split('\n## ', 1)[0]
+  assert: self.assertIn('k < 0', section)
+  assert: self.assertEqual(rf.parser().parse_args(['a', 'b']).range_k, 0.0)
+
 [case] tests/test_reflectivity.py :: ReflectivityTests.test_written_file_and_source_unchanged
   markers: -
   assert: self.assertEqual(len(src.points), len(self.las.points))
@@ -8570,6 +8579,68 @@
   markers: -
   assert: self.assertEqual(code, 0)
   assert: self.assertIn('pairs of another visit, sideways', out.getvalue())
+
+[case] tests/test_term_probes.py :: TermProbeReviewFindings.test_r6_a_range_keeps_only_the_stretches_it_reaches_half_open
+  markers: -
+  number: snap = planted({'A': along([0.3, 0.05])}, [147.0, 148.5])
+  loop: for rng in ((148.0, 149.0), (148.0, 148.0))
+  assert: self.assertAlmostEqual(got['A'], 0.05, msg=rng)
+  assert: self.assertEqual(tp.main(['who', str(tmp / 'rows.csv'), '--range', '148,149', '--unknown', 'along']), 0)
+  assert: self.assertNotIn('0.35', out.getvalue())
+  assert: self.assertEqual(query('who', [rows], range=(147.0, 147.5), unknown='along').rows[0]['move'], 0.3)
+  assert: self.assertEqual([r['t0'] for r in pl.select(rows, probe='share', quantity='nodes', t_range=(148.0, 148.0))], [148.0])
+
+[case] tests/test_term_probes.py :: TermProbeReviewFindings.test_r7_travel_is_flattened_and_a_travel_without_a_horizontal_part_reads_not_measured
+  markers: -
+  number: snap = planted({'A': np.array([[0.0, 0.0, 0.5]])}, [0.5], travel=(0.8, 0.0, 0.6))
+  assert: self.assertEqual(got['along'][0], 0.0)
+  assert: self.assertEqual(got['side'][0], 0.0)
+  assert: self.assertEqual(got['up'][0], 0.5)
+  number: tilted = planted({'A': np.array([[0.3, 0.4, 0.0]])}, [0.5], travel=(0.3, 0.4, 0.5))
+  assert: self.assertAlmostEqual(pl.node_components(tilted, tilted.solved)['along'][0], 0.5, places=15)
+  loop: for travel in ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+  number: snap = planted({'A': np.array([[0.2, 0.1, 0.5]])}, [0.5], travel=travel)
+  assert: self.assertFalse(rows_where(rows, probe='share', unknown='along'), travel)
+  assert: self.assertFalse(rows_where(rows, probe='share', unknown='side'), travel)
+  assert: self.assertEqual(one(rows, probe='share', unknown='up', quantity='share')['value'], 0.5)
+  assert: self.assertIn('NOT MEASURED (no rows): along, side', text_of(query('who', [rows])))
+
+[case] tests/test_term_probes.py :: TermProbeReviewFindings.test_r8_a_node_without_columns_does_not_pull_a_limit_factor_below_one
+  markers: -
+  number: snap = planted({'A': along([0.3, 0.2])}, [0.5, 1.5])
+  number: columns = [c for c in snap.columns if c.node == 0] + [pl.Column('bias_x')]
+  number: snap = pl.Snapshot(producer='revisit_fit', run='A', settings_hash='h0', commit='c0', stage='fit', times=[0.5, 1.5], travel=np.tile((1.0, 0.0, 0.0), (2, 1)), columns=columns, sources=[pl.Source('A', normal=np.eye(n), gradient=np.r_[0.3, 0.0, 0.0, 0.0])], solved=np.r_[0.3, 0.0, 0.0, 0.0], applied=np.r_[0.3, 0.0, 0.0, 0.0], limits=[('cap', np.ones(n))], solve=dict(level=1, update=1))
+  assert: self.assertEqual(means(factor), 1.0)
+  assert: self.assertEqual(one(query('course', [rows], moment=1.0).rows)['factor:cap'], 1.0)
+  assert: self.assertEqual(one(rows, probe='step_taken', quantity='nodes')['value'], 2.0)
+
+[case] tests/test_term_probes.py :: TermProbeReviewFindings.test_r9_warn_ranks_a_stretch_by_its_fight_per_covering_solve
+  markers: -
+  loop: for u in range(1, 5)
+  number: times = [1.0, 5.0] if u <= 2 else [5.0]
+  number: snaps.append(planted({'A': along([1.0] * len(times)), 'B': along([-0.99] * len(times))}, times, level=None, update=u))
+  number: scores = {r['t0']: r['score'] for r in table.sections[0].rows}
+  assert: self.assertAlmostEqual(scores[0.0], 99.0, places=6)
+  assert: self.assertAlmostEqual(scores[4.0], 99.0, places=6)
+
+[case] tests/test_term_probes.py :: TermProbeReviewFindings.test_r10_old_fit_stretches_are_contiguous
+  markers: -
+  assert: self.assertEqual(sorted({(r['t0'], r['t1']) for r in fit if r['t0'] not in (None, '')}), [(146.0, 148.0), (148.0, 150.0)])
+  number: rows_out, sources, limits = tp.find_queries()['course'].course(fit, 147.9, 'along')
+  assert: self.assertTrue(rows_out)
+  assert: self.assertTrue(all((r['t0'] == 146.0 and 'applied' in r for r in rows_out)))
+
+[case] tests/test_term_probes.py :: TermProbeReviewFindings.test_r11_a_node_just_below_a_boundary_is_on_the_same_side_at_every_length
+  markers: -
+  number: t = 2.0 - 1.5e-09
+  assert: self.assertEqual(pl.stretch_index(t, 1.0), 1)
+  assert: self.assertEqual(pl.stretch_index(t, 2.0), 0)
+  assert: self.assertEqual(pl.stretch_index(2.0 - 5e-10, 2.0), 1)
+  number: snap = planted({'A': along([1 / 8, 1 / 4, 1 / 2])}, [0.5, t, 2.5])
+  number: fine = {r['t0']: r['value'] for r in rows_where(tp.run_probes([snap], ['share'], stretch_s=1.0), probe='share', quantity='share', unknown='along')}
+  number: coarse = {r['t0']: r['value'] for r in rows_where(tp.run_probes([snap], ['share'], stretch_s=2.0), probe='share', quantity='share', unknown='along')}
+  assert: self.assertEqual(fine, {0.0: 1 / 8, 1.0: 1 / 4, 2.0: 1 / 2})
+  assert: self.assertEqual(coarse, {0.0: fine[0.0] + fine[1.0], 2.0: fine[2.0]})
 
 [file] tests/test_verification_tools.py
   value: ROOT = Path(__file__).resolve().parents[1]
