@@ -60,7 +60,7 @@ Decided 2026-12-03 (user, after the hand-backs of groups 1 and 2):
 
 ## 4. Merge and the gate
 
-- [ ] 4.1 Merge groups 1-3 after `region_owners.py --diff` and `tools/step_checks.py` in each worktree; the step checks
+- [x] 4.1 Merge groups 1-3 after `region_owners.py --diff` and `tools/step_checks.py` in each worktree; the step checks
       on master; the register recorded (additions only).
       Verify: the step checks' last line on master.
 - [ ] 4.2 The chain from the repo on recording 9 into a new work folder (about 2 h, 10 GB free; on the user's go).
