@@ -156,6 +156,10 @@ functions = [
 files = [
     "tools/**",
     "tests/test_term_probes.py",
+    "tests/test_passage_chain.py",
+    "tests/test_passage_check_rec9.py",
+    "tests/data/passage_chain/**",
+    "tests/test_along_check.py",
     "tests/data/term_probes/**",
     ".claude/skills/verify-*/**",
     ".agents/skills/verify-*/**",
