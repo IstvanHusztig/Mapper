@@ -846,7 +846,7 @@ class Chain:
                  "", "## Steps", ""] + [f"- {x}" for x in self.report] + [
                  "", "## The stations", "", "```"] + stations_text(self.work / "stations.log") + ["```", "",
                  "## The fit: updates and the motion reading per level", "", "```"] + levels + ["```", "",
-                 "## The fit: what the points did not hold, and the walk not judged", "", "```"] + fit_text(self.fit / "fit.log", self.fit / "revisit_check.csv") + ["```", "",
+                 "## The fit: what the points did not hold, and the walk not judged", "", "```"] + fit_text(self.work / "fit.log", self.fit / "revisit_check.csv") + ["```", "",
                  "## The odometry's run health", "", "```"] + rh[-25:] + ["```", "",
                  "## Recording 9 only", "",
                  "The walls in plan, the yardstick along per moment, the four places, the stairs, the report card and the frame of "

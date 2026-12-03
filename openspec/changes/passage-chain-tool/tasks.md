@@ -63,9 +63,16 @@ Decided 2026-12-03 (user, after the hand-backs of groups 1 and 2):
 - [x] 4.1 Merge groups 1-3 after `region_owners.py --diff` and `tools/step_checks.py` in each worktree; the step checks
       on master; the register recorded (additions only).
       Verify: the step checks' last line on master.
-- [ ] 4.2 The chain from the repo on recording 9 into a new work folder (about 2 h, 10 GB free; on the user's go).
+- [x] 4.2 The chain from the repo on recording 9 into a new work folder (about 2 h, 10 GB free; on the user's go).
       Verify: the comparison with `chain\full_rec9` against the limits of design D6, and the time-limit count of the
       odometry run.
+      2026-12-04 (`chain\gate_rec9`, fit 114 min): every D6 limit holds. The recess is identical (out 28.84-29.58 m,
+      back 28.76-29.49 m); the walls are identical (return minus walk p90 0.8 / 0.8 cm); the report card is the same
+      (1 of 17 fail, the walls' angle spread 1.27 deg); the stairs pass (0.002 / 0.005 / 0.004 m). Moments along:
+      157 / 4 / 70. Against `fit_d29`: the same largest difference, 1.172 m at 66.4 s. 0 windows at the time limit;
+      straight axis 0.12 m. The run found two defects, both fixed with a test: the stations' folder was created after
+      their face cache (81e118d), and the summary read `fit.log` from `fit/` instead of the work folder. The R17
+      projection line is not exercised on recording 9 (no walk left unpinned after the last station).
 - [ ] 4.3 Stop, numbers and pictures to the user. Verify: the user's verdict recorded here.
 
 ## 5. Close

@@ -588,6 +588,16 @@ class Measures(unittest.TestCase):
         self.assertIn("tools/passage_check_rec9.py", md)
         self.assertIn("NOT MEASURED", md)   # no stations, fit or run health files: said, not skipped
 
+    def test_the_summary_reads_the_fit_log_from_the_work_folder(self):
+        """the fit step writes fit.log into the work folder, not into fit/ (the gate run of 2026-12-04 found the summary
+        saying 'fit.log missing')"""
+        ch, work = self.made_up_chain()
+        (work / "fit.log").write_text("  along    : sigma median 0.9 cm, largest 7.3 cm; held by the prior at 45 of 1039 knots\n", encoding="utf-8")
+        ch.write_summary(work / "fit" / "trajectory_whole")
+        md = (work / "summary.md").read_text(encoding="utf-8")
+        self.assertIn("held by the prior at 45 of 1039 knots", md)
+        self.assertNotIn("fit.log missing", md)
+
     def test_the_stations_report_is_read_from_their_log(self):
         log = self.tmp / "stations.log"
         log.write_text("\n".join([
