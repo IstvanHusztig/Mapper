@@ -1,6 +1,12 @@
 """One command for a new scan: the chain accepted on recording 9 (revisit-joint-fit task 2.34c point 18, `fit_d29`;
 change passage-chain-tool), then its general measures, for any recording folder. Each step writes into the work folder
 and is skipped when its output is already there (delete the output to redo a step); every step's log is kept.
+An output is written under a temporary name (`.partial`) and renamed when its step succeeded, so a crash leaves nothing
+that looks done; dMapper writes its own folder, and there the snapshot or capture it writes last is the output. Each
+step's stamp (`stamps/<step>.json`: its inputs' sizes and times, the settings' content, its arguments) is written after
+it; before the first step every kept output is checked against its stamp, and one made from other inputs or arguments,
+or without a stamp, stops the chain naming what to delete; a step to be redone stops it when a later step's output is
+kept (R14). The stations' face cache lies in their output folder, keyed by the capture (R13).
 
   python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.exe>] [--sensor-settings <toml>]
                                 [--settings <toml>] [--settings-lc <toml>] [--level5-whole 12] [--level5 30]
@@ -60,6 +66,8 @@ short on recording 9; recording 9's yardstick leaves about a third of a walk unj
 anchored joins are stage D's (R25)."""
 import argparse
 import csv
+import hashlib
+import json
 import os
 import re
 import shutil
@@ -331,6 +339,62 @@ def departure_text(dep, limit=None):
                "along, tools/passage_check_rec9.py) are not valid here.**"))
 
 
+# ---------------------------------------------------------------- what each step makes, from what (R14)
+
+# a unit: one output of a step, stamped on its own; UNIT_NEEDS: the units whose outputs it is made from
+UNITS = ("rests", "imu", "odometry", "capture", "stations", "fit_coarse", "fit_settle", "fit", "cloud_fit", "cloud_stations")
+UNIT_STEP = dict(rests="rests", imu="imu", odometry="odometry", capture="capture", stations="stations", fit_coarse="fit",
+                 fit_settle="fit", fit="fit", cloud_fit="cloud", cloud_stations="cloud")
+UNIT_NEEDS = dict(rests=(), imu=("rests",), odometry=("imu",), capture=("odometry", "imu"), stations=("capture",),
+                  fit_coarse=("stations",), fit_settle=("fit_coarse",), fit=("fit_settle",), cloud_fit=("fit", "stations"),
+                  cloud_stations=("stations",))
+
+
+def dependents(unit):
+    """the units made, directly or not, from `unit`'s outputs"""
+    out, todo = [], [unit]
+    while todo:
+        u = todo.pop()
+        for v in UNITS:
+            if u in UNIT_NEEDS[v] and v not in out:
+                out.append(v)
+                todo.append(v)
+    return [u for u in UNITS if u in out]
+
+
+def file_key(p):
+    """a file's size and time; a folder's files' (top level: dMapper's cache and preview folders below a recording are
+    not inputs); 'missing'"""
+    p = Path(p)
+    if not p.exists():
+        return "missing"
+    if p.is_dir():
+        return sorted([x.name, x.stat().st_size, x.stat().st_mtime_ns] for x in p.iterdir() if x.is_file())
+    st = p.stat()
+    return [st.st_size, st.st_mtime_ns]
+
+
+def content_key(p):
+    p = Path(p)
+    return hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else "missing"
+
+
+def partial_of(p):
+    """the temporary name an output is written under (a cloud keeps its .laz ending: the writer compresses by it)"""
+    p = Path(p)
+    return p.with_name(p.stem + ".partial.laz") if p.suffix == ".laz" else p.with_name(p.name + ".partial")
+
+
+def replace_path(tmp, dst):
+    """the finished output `tmp` renamed to `dst` (a stale `dst` removed first)"""
+    dst = Path(dst)
+    if dst.is_dir():
+        shutil.rmtree(dst)
+    elif dst.exists():
+        dst.unlink()
+    os.replace(tmp, dst)
+
+
 # ---------------------------------------------------------------- the steps
 
 class Chain:
@@ -408,27 +472,171 @@ class Chain:
     def kept(output):
         return f"kept: {Path(output).name} exists"
 
+    # ------------------------------------------------ what each step makes, from what (R14)
+
+    def outputs(self, unit):
+        """the outputs whose presence means the unit was done"""
+        w = self.work
+        return {"rests": [w / "rests.csv"],
+                "imu": [self.corrected / x.name for x in self.laz_files] + [self.corrected / self.imu_files[0].name],
+                "odometry": [self.odometry / "odometry_snapshot.bin"],
+                "capture": [self.capture / "loop_closure_capture.bin"],
+                "stations": [self.stations / "trajectory"],
+                "fit_coarse": [self.fit_coarse / "revisit_state.npz"],
+                "fit_settle": [self.fit_settle / "revisit_state.npz"],
+                "fit": [self.fit / "trajectory"],
+                "cloud_fit": [self.fit / "trajectory_whole", w / "scan_fit.laz"],
+                "cloud_stations": [w / "scan_stations.laz"]}[unit]
+
+    def capture_tag(self):
+        """the capture's identity (its size and time), for the stations' face cache (R13)"""
+        k = file_key(self.capture / "loop_closure_capture.bin")
+        return hashlib.sha1(json.dumps(k).encode()).hexdigest()[:12]
+
+    def stations_cmd(self):
+        partial = partial_of(self.stations)
+        return [sys.executable, "-B", TOOLS / "passage_stations.py", self.capture / "loop_closure_capture.bin", self.corrected,
+                "--cache", partial / f"faces_{self.capture_tag()}.pkl", "--out", partial, "--trajectory"]
+
+    def fit_cmds(self):
+        """{stage: command}: the schedule of the accepted result (rec9 fit_overlap, fit_settle, fit_d29): every level 4
+        updates taken whole, the finest level `--level5-whole` more taken whole, then `--level5` with a reversing update
+        shortened (design D29). Shortening at the coarse levels left them short of the start's error (2026-12-01: level
+        1 moved 1.2 m of 1.9 m, a moment of the return stayed 1.5 m off and drew the far stair and a recess twice)"""
+        t0, t1 = self.fit_range()
+        common = [sys.executable, "-u", "-B", TOOLS / "revisit_fit.py", "fit", self.capture / "loop_closure_capture.bin", self.corrected,
+                  "--range", f"{t0:.1f}", f"{t1:.1f}", "--stations", self.stations, "--set", "free_space_round=0", "--set", "tie_reach_m=0",
+                  "--set", "stay_from_stations=1"]   # the start along believed only as well as the stations state it (passage-bridge-placed-first D3)
+        for x in self.args.fit_set:   # more constants of the fit's rule, for every stage
+            common += ["--set", x]
+        whole = ["--set", "reversal_damping=0"]
+        local = ["--set", f"local_cap_s={self.args.local_cap_s:g}"]   # the fine stages only
+        return {"fit_coarse": common + whole + ["--set", "max_iterations=4", "--out", partial_of(self.fit_coarse)],
+                "fit_settle": common + whole + local + ["--set", f"max_iterations={self.args.level5_whole}", "--resume",
+                                                        self.fit_coarse / "revisit_state.npz", "--first-level", "5", "--out", partial_of(self.fit_settle)],
+                "fit": common + local + ["--set", f"max_iterations={self.args.level5}", "--resume", self.fit_settle / "revisit_state.npz",
+                                         "--first-level", "5", "--out", partial_of(self.fit)]}
+
+    def cloud_cmds(self):
+        tool = TOOLS / "cloud_from_trajectory.py"
+        return {"cloud_fit": [sys.executable, "-B", tool, self.capture, self.fit / "trajectory_whole", partial_of(self.work / "scan_fit.laz")],
+                "cloud_stations": [sys.executable, "-B", tool, self.capture, self.stations / "trajectory", partial_of(self.work / "scan_stations.laz")]}
+
+    def stamp(self, unit):
+        """the unit's inputs (each file's size and time, a folder's files', a settings file's content) and arguments"""
+        cap, rec = file_key(self.capture / "loop_closure_capture.bin"), file_key(self.corrected)
+        args = lambda cmd: [str(c) for c in cmd[1:]]  # noqa: E731  (the Python interpreter is not an input)
+        if unit == "rests":
+            s = dict(inputs=dict(imu=file_key(self.imu_files[0])), args=[REST_GYRO_DEG_S, REST_FORCE_SHARE, REST_MIN_S, REST_EDGE_S])
+        elif unit == "imu":
+            s = dict(inputs=dict(imu=file_key(self.imu_files[0]), rests=file_key(self.work / "rests.csv"),
+                                 lidar=[file_key(x) for x in self.laz_files]), args=[])
+        elif unit == "odometry":
+            s = dict(inputs=dict(recording=rec, settings=content_key(self.settings)), args=[str(self.exe)])
+        elif unit == "capture":
+            s = dict(inputs=dict(recording=rec, settings=content_key(self.settings_lc),
+                                 snapshot=file_key(self.odometry / "odometry_snapshot.bin")), args=[str(self.exe)])
+        elif unit == "stations":
+            s = dict(inputs=dict(capture=cap, recording=rec), args=args(self.stations_cmd()))
+        elif unit in ("fit_coarse", "fit_settle", "fit"):
+            inputs = dict(capture=cap, recording=rec, stations=file_key(self.stations / "trajectory"))
+            if unit != "fit_coarse":
+                inputs["resume"] = file_key((self.fit_coarse if unit == "fit_settle" else self.fit_settle) / "revisit_state.npz")
+            s = dict(inputs=inputs, args=args(self.fit_cmds()[unit]))
+        elif unit == "cloud_fit":
+            s = dict(inputs=dict(capture=cap, fit=file_key(self.fit / "trajectory"), stations=file_key(self.stations / "trajectory")),
+                     args=[f"{x:.1f}" for x in self.fit_range()] + args(self.cloud_cmds()[unit]))
+        elif unit == "cloud_stations":
+            s = dict(inputs=dict(capture=cap, stations=file_key(self.stations / "trajectory")), args=args(self.cloud_cmds()[unit]))
+        else:
+            raise ValueError(unit)
+        return json.loads(json.dumps(s))
+
+    def stamp_file(self, unit):
+        return self.work / "stamps" / f"{unit}.json"
+
+    def write_stamp(self, unit, stamp):
+        f = self.stamp_file(unit)
+        f.parent.mkdir(exist_ok=True)
+        tmp = partial_of(f)
+        tmp.write_text(json.dumps(stamp, indent=1), encoding="utf-8")
+        os.replace(tmp, f)
+
+    def refuse(self, unit, why):
+        """stop, naming what to delete: the unit's folder where it writes one (the stations' face cache goes with it)"""
+        folder = dict(imu=self.corrected, odometry=self.odometry, capture=self.capture, stations=self.stations,
+                      fit_coarse=self.fit_coarse, fit_settle=self.fit_settle, fit=self.fit).get(unit)
+        paths = str(folder) if folder is not None else ", ".join(str(p) for p in self.outputs(unit) if p.exists())
+        raise SystemExit(f"{unit} ({UNIT_STEP[unit]} step): {why}: delete {paths} to redo it (and the kept steps after it)")
+
+    def check_kept(self, steps):
+        """before any step (R14): a unit to be (re)done refuses the kept units after it; a kept unit (all its outputs
+        there) whose stamp differs from its inputs and arguments now is refused"""
+        present = {u: [p.exists() for p in self.outputs(u)] for u in UNITS}
+        redo = [u for u in UNITS if (u == "rests" or UNIT_STEP[u] in steps) and not all(present[u])]
+        for u in redo:
+            for later in dependents(u):
+                if any(present[later]):
+                    self.refuse(later, f"made from the outputs of {u}, which is to be redone")
+        if not all(present["rests"]):
+            return
+        self.load_rests()
+        for u in UNITS:
+            if not all(present[u]):
+                continue
+            f = self.stamp_file(u)
+            got = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+            want = self.stamp(u)
+            if got is None:
+                self.refuse(u, f"kept without a stamp ({f} missing: a crashed run or a work folder of an earlier chain)")
+            if got != want:
+                diff = [f"input {k}" for k in sorted(set(got["inputs"]) | set(want["inputs"])) if got["inputs"].get(k) != want["inputs"].get(k)]
+                diff += ["arguments"] if got["args"] != want["args"] else []
+                self.refuse(u, "kept, but made from other " + ", ".join(diff) + " than now")
+
+    def unit(self, unit, make):
+        """the unit kept (all outputs there, its stamp checked in check_kept) or made by `make` and stamped -> make's text"""
+        if all(p.exists() for p in self.outputs(unit)):
+            return None
+        stamp = self.stamp(unit)
+        text = make()
+        missing = [str(p) for p in self.outputs(unit) if not p.exists()]
+        if missing:
+            raise SystemExit(f"{unit}: the step ended without writing {', '.join(missing)}")
+        self.write_stamp(unit, stamp)
+        return text
+
+    # ------------------------------------------------ the steps
+
+    def load_rests(self):
+        row = read_rows(self.work / "rests.csv")[0]
+        pair = lambda a_, b_: (float(row[a_]), float(row[b_])) if row[a_] else None  # noqa: E731
+        self.rest = (pair("start_t0", "start_t1"), pair("end_t0", "end_t1"))
+        self.length = float(row["length_s"])
+
     def rests(self):
         out = self.work / "rests.csv"
         if out.exists():
-            row = read_rows(out)[0]
-            pair = lambda a_, b_: (float(row[a_]), float(row[b_])) if row[a_] else None  # noqa: E731
-            self.rest = (pair("start_t0", "start_t1"), pair("end_t0", "end_t1"))
-            self.length = float(row["length_s"])
+            self.load_rests()
             return f"{self.kept(out)}; {self.rest_text()}"
-        _, _, _, g, a, t = read_imu(self.imu_files[0])
-        t = t - t[0]
-        self.length = float(t[-1])
-        try:
-            self.rest = find_rests(g, a, t)
-        except ValueError as e:
-            raise SystemExit(f"rests: {e}; the chain needs a short rest at the start or the end of the walk")
-        with open(out, "w", newline="") as f:
-            w = csv.writer(f)
-            w.writerow(["start_t0", "start_t1", "end_t0", "end_t1", "length_s"])
-            f1 = lambda r, k: f"{r[k]:.1f}" if r else ""  # noqa: E731
-            w.writerow([f1(self.rest[0], 0), f1(self.rest[0], 1), f1(self.rest[1], 0), f1(self.rest[1], 1), f"{t[-1]:.1f}"])
-        return self.rest_text()
+
+        def make():
+            _, _, _, g, a, t = read_imu(self.imu_files[0])
+            t = t - t[0]
+            self.length = float(t[-1])
+            try:
+                self.rest = find_rests(g, a, t)
+            except ValueError as e:
+                raise SystemExit(f"rests: {e}; the chain needs a short rest at the start or the end of the walk")
+            tmp = partial_of(out)
+            with open(tmp, "w", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["start_t0", "start_t1", "end_t0", "end_t1", "length_s"])
+                f1 = lambda r, k: f"{r[k]:.1f}" if r else ""  # noqa: E731
+                w.writerow([f1(self.rest[0], 0), f1(self.rest[0], 1), f1(self.rest[1], 0), f1(self.rest[1], 1), f"{t[-1]:.1f}"])
+            os.replace(tmp, out)
+            return self.rest_text()
+        return self.unit("rests", make)
 
     def clocks(self):
         """R18: the chain's times (the rests, the fitted range) are seconds from the first IMU sample, and are used as
@@ -464,50 +672,61 @@ class Chain:
         return f"start {txt(self.rest[0])}, end {txt(self.rest[1])} of {self.length:.1f} s{one}"
 
     def imu(self):
-        dst = self.corrected / self.imu_files[0].name
-        if dst.exists():
-            return self.kept(dst)
-        self.corrected.mkdir(parents=True, exist_ok=True)
-        head, rows, col, g, a, t = read_imu(self.imu_files[0])
-        fixed, means = corrected_gyro(g, t - t[0], self.rest)
-        gc = [col["gyroX"], col["gyroY"], col["gyroZ"]]
-        tmp = dst.with_suffix(".tmp")
-        with open(tmp, "w", newline="\n") as f:
-            f.write(head + "\n")
-            for r, v in zip(rows, fixed):
-                r = list(r)
-                for k, c in enumerate(gc):
-                    r[c] = f"{v[k]:.17f}"
-                f.write(" ".join(r) + "\n")
-        tmp.replace(dst)
-        for laz in self.laz_files:
-            target = self.corrected / laz.name
-            if not target.exists():
+        def make():
+            """the point files linked first (each under a temporary name), the IMU copy last: its presence means the
+            copy is whole (R14)"""
+            self.corrected.mkdir(parents=True, exist_ok=True)
+            for laz in self.laz_files:
+                target = self.corrected / laz.name
+                tmp = partial_of(target)
+                tmp.unlink(missing_ok=True)
                 try:
-                    os.link(laz, target)
+                    os.link(laz, tmp)
                 except OSError:
-                    shutil.copy2(laz, target)
-        return ("gyro bias at the rests " + " / ".join(np.array2string(np.degrees(m), precision=3) for m in means) + " deg/s")
+                    shutil.copy2(laz, tmp)
+                os.replace(tmp, target)
+            dst = self.corrected / self.imu_files[0].name
+            head, rows, col, g, a, t = read_imu(self.imu_files[0])
+            fixed, means = corrected_gyro(g, t - t[0], self.rest)
+            gc = [col["gyroX"], col["gyroY"], col["gyroZ"]]
+            tmp = partial_of(dst)
+            with open(tmp, "w", newline="\n") as f:
+                f.write(head + "\n")
+                for r, v in zip(rows, fixed):
+                    r = list(r)
+                    for k, c in enumerate(gc):
+                        r[c] = f"{v[k]:.17f}"
+                    f.write(" ".join(r) + "\n")
+            os.replace(tmp, dst)
+            return "gyro bias at the rests " + " / ".join(np.array2string(np.degrees(m), precision=3) for m in means) + " deg/s"
+        return self.unit("imu", make) or self.kept(self.corrected / self.imu_files[0].name)
 
     def odometry_step(self):
-        if (self.odometry / "odometry_snapshot.bin").exists():
-            return self.kept(self.odometry / "odometry_snapshot.bin")
-        s = self.run([self.exe, self.corrected, self.settings, self.odometry], "odometry.log")
-        return f"{s / 60:.0f} min"
+        """dMapper writes into its output folder itself; the snapshot is the step's output, the stamp written after"""
+        out = self.odometry / "odometry_snapshot.bin"
+        return self.unit("odometry", lambda: f"{self.run([self.exe, self.corrected, self.settings, self.odometry], 'odometry.log') / 60:.0f} min") \
+            or self.kept(out)
 
     def capture_step(self):
-        if (self.capture / "loop_closure_capture.bin").exists():
-            return self.kept(self.capture / "loop_closure_capture.bin")
-        s = self.run([self.exe, self.corrected, self.settings_lc, self.capture, "--from-snapshot", self.odometry / "odometry_snapshot.bin"], "capture.log")
-        return f"{s / 60:.0f} min"
+        out = self.capture / "loop_closure_capture.bin"
+        return self.unit("capture", lambda: f"{self.run([self.exe, self.corrected, self.settings_lc, self.capture, '--from-snapshot', self.odometry / 'odometry_snapshot.bin'], 'capture.log') / 60:.0f} min") \
+            or self.kept(out)
 
     def stations_step(self):
-        if (self.stations / "trajectory").exists():
-            return self.kept(self.stations / "trajectory")
-        s = self.run([sys.executable, "-B", TOOLS / "passage_stations.py", self.capture / "loop_closure_capture.bin", self.corrected,
-                      "--cache", self.work / "faces.pkl", "--out", self.stations, "--trajectory"], "stations.log")
-        joins = sum(1 for x in (self.work / "stations.log").read_text(encoding="utf-8").splitlines() if x.strip().startswith("join view"))
-        return f"{joins} joins, {s / 60:.0f} min"
+        def make():
+            """into stations.partial, renamed on success. The face cache lies there, keyed by the capture (R13): a
+            crashed stations run on the same capture reuses it, deleting stations/ removes it, another capture never
+            reads it. The rest of a crashed run's partial folder is cleared first."""
+            partial = partial_of(self.stations)
+            if partial.exists():
+                for x in partial.iterdir():
+                    if not x.name.startswith(f"faces_{self.capture_tag()}.pkl"):
+                        shutil.rmtree(x) if x.is_dir() else x.unlink()
+            s = self.run(self.stations_cmd(), "stations.log")
+            replace_path(partial, self.stations)
+            joins = sum(1 for x in (self.work / "stations.log").read_text(encoding="utf-8").splitlines() if x.strip().startswith("join view"))
+            return f"{joins} joins, {s / 60:.0f} min"
+        return self.unit("stations", make) or self.kept(self.stations / "trajectory")
 
     def fit_range(self):
         t0 = self.rest[0][1] + FIT_AFTER_REST_S if self.rest[0] else FIT_AFTER_REST_S
@@ -521,7 +740,7 @@ class Chain:
             return None
 
     def fit_step(self):
-        if (self.fit / "trajectory").exists():
+        if all(p.exists() for p in self.outputs("fit")):
             return self.kept(self.fit / "trajectory")
         free = self.free_memory_gb()
         if free is not None and free < FREE_MEMORY_GB and not self.args.force_memory:
@@ -529,29 +748,21 @@ class Chain:
                              "(close other programs, or --force-memory)")
         t0, t1 = self.fit_range()
         env = dict(os.environ, OMP_NUM_THREADS="4")
-        common = [sys.executable, "-u", "-B", TOOLS / "revisit_fit.py", "fit", self.capture / "loop_closure_capture.bin", self.corrected,
-                  "--range", f"{t0:.1f}", f"{t1:.1f}", "--stations", self.stations, "--set", "free_space_round=0", "--set", "tie_reach_m=0",
-                  "--set", "stay_from_stations=1"]   # the start along believed only as well as the stations state it (passage-bridge-placed-first D3)
-        for x in self.args.fit_set:   # more constants of the fit's rule, for every stage
-            common += ["--set", x]
-        # the schedule of the accepted result (rec9 fit_overlap, fit_settle, fit_d29): every level 4 updates taken whole, the
-        # finest level `--level5-whole` more taken whole, then `--level5` with a reversing update shortened (design D29).
-        # Shortening at the coarse levels left them short of the start's error (2026-12-01: level 1 moved 1.2 m of 1.9 m,
-        # a moment of the return stayed 1.5 m off and drew the far stair and a recess twice)
-        whole = ["--set", "reversal_damping=0"]
-        local = ["--set", f"local_cap_s={self.args.local_cap_s:g}"]   # the fine stages only
-        took = 0.0
-        if not (self.fit_coarse / "revisit_state.npz").exists():
-            took += self.run(common + whole + ["--set", "max_iterations=4", "--out", self.fit_coarse], "fit_coarse.log", cwd=REPO, env=env)
-        if not (self.fit_settle / "revisit_state.npz").exists():
-            took += self.run(common + whole + local + ["--set", f"max_iterations={self.args.level5_whole}", "--resume", self.fit_coarse / "revisit_state.npz",
-                                                       "--first-level", "5", "--out", self.fit_settle], "fit_settle.log", cwd=REPO, env=env)
-        took += self.run(common + local + ["--set", f"max_iterations={self.args.level5}", "--resume", self.fit_settle / "revisit_state.npz",
-                                           "--first-level", "5", "--out", self.fit], "fit.log", cwd=REPO, env=env)
-        return f"{t0:.1f}-{t1:.1f} s, {took / 60:.0f} min"
+        took = [0.0]
+        for stage, folder in (("fit_coarse", self.fit_coarse), ("fit_settle", self.fit_settle), ("fit", self.fit)):
+            def make(stage=stage, folder=folder):
+                """each stage into <stage>.partial (cleared first), renamed on success (R14)"""
+                partial = partial_of(folder)
+                if partial.exists():
+                    shutil.rmtree(partial)
+                took[0] += self.run(self.fit_cmds()[stage], f"{stage}.log", cwd=REPO, env=env)
+                replace_path(partial, folder)
+                return stage
+            self.unit(stage, make)
+        return f"{t0:.1f}-{t1:.1f} s, {took[0] / 60:.0f} min"
 
-    def carry_and_write(self, t0, t1):
-        """fit/trajectory_whole: the fitted trajectory with its ends carried (design D4); -> log lines"""
+    def carry_and_write(self, t0, t1, folder):
+        """the fitted trajectory with its ends carried (design D4) into `folder`; -> log lines"""
         import loop_fine_time as ft
         import revisit_fit as rf
         cap = self.capture / "loop_closure_capture.bin"
@@ -562,22 +773,30 @@ class Chain:
         class _D:
             pass
         _D.cap = fit.cap
-        ft.write_trajectory(_D, P, self.fit / "trajectory_whole")
+        ft.write_trajectory(_D, P, folder)
         return lines
 
     def cloud_step(self):
         t0, t1 = self.fit_range()
-        done = []
-        if not (self.work / "scan_fit.laz").exists():
-            lines = self.carry_and_write(t0, t1)
+        cmds = self.cloud_cmds()
+
+        def make_fit():
+            whole = self.fit / "trajectory_whole"
+            partial = partial_of(whole)
+            if partial.exists():
+                shutil.rmtree(partial)
+            lines = self.carry_and_write(t0, t1, partial)
+            replace_path(partial, whole)
             (self.work / "cloud_fit.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
-            self.run([sys.executable, "-B", TOOLS / "cloud_from_trajectory.py", self.capture, self.fit / "trajectory_whole", self.work / "scan_fit.laz"],
-                     "cloud_fit.log", mode="a")
-            done.append("scan_fit.laz")
-        if not (self.work / "scan_stations.laz").exists():
-            self.run([sys.executable, "-B", TOOLS / "cloud_from_trajectory.py", self.capture, self.stations / "trajectory", self.work / "scan_stations.laz"],
-                     "cloud_stations.log")
-            done.append("scan_stations.laz")
+            self.run(cmds["cloud_fit"], "cloud_fit.log", mode="a")
+            os.replace(partial_of(self.work / "scan_fit.laz"), self.work / "scan_fit.laz")
+            return "scan_fit.laz"
+
+        def make_stations():
+            self.run(cmds["cloud_stations"], "cloud_stations.log")
+            os.replace(partial_of(self.work / "scan_stations.laz"), self.work / "scan_stations.laz")
+            return "scan_stations.laz"
+        done = [x for x in (self.unit("cloud_fit", make_fit), self.unit("cloud_stations", make_stations)) if x]
         return ", ".join(done) if done else self.kept(self.work / "scan_fit.laz") + ", scan_stations.laz exists"
 
     def run_health(self):
@@ -667,6 +886,7 @@ def main(argv=None):
         ch.log("  " + x)
     ch.report.append(f"clocks: {ch.clocks()}")  # always: every time the chain hands on is counted from the first IMU sample
     ch.log("  " + ch.report[-1])
+    ch.check_kept(steps)   # R14: before any step, the kept outputs against their stamps
     ch.report.append(f"rests: {ch.rests()}")  # always: the later steps need the rests
     ch.log("  " + ch.report[-1])
     run = dict(imu=ch.imu, odometry=ch.odometry_step, capture=ch.capture_step, stations=ch.stations_step, fit=ch.fit_step,

@@ -296,6 +296,18 @@ python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.e
   level taken whole, 12 more at the finest level, then 30 with a reversing update shortened), `cloud` (the ends outside
   the fitted times carried rigidly with the first and the last fitted node, `fit/trajectory_whole`; `scan_fit.laz` and
   `scan_stations.laz`), `measure` (`summary.md`). Every step's log is kept next to its output; `chain.log` lists the runs.
+- **Kept outputs are checked (R13, R14):** each output is written under a temporary name (`.partial`) and renamed when
+  its step succeeded (dMapper writes its own folder: there the snapshot or capture is the output); each step's stamp
+  (`stamps/<step>.json`: its inputs' sizes and times, the settings' content, its arguments) is written after it. Before
+  the first step a kept output whose stamp differs from its inputs and arguments now, or has none, stops the chain naming
+  the folder to delete, and so does a kept later output when a step before it is to be redone (a redone `fit_coarse`
+  refuses a kept `fit_settle`). The stations' face cache lies in `stations/`, keyed by the capture. A work folder of the
+  chain before these stamps has none: its kept outputs are refused.
+- **Clocks (R18):** the chain's times are seconds from the first IMU sample, read as the recorder's clock; it refuses a
+  recording whose first IMU stamp and first point time differ, or start from zero, by more than 0.1 s (recording 9:
+  1.4 ms and 10 us). The first node time is not the measure (recording 9: 0.63 s, the first window's start).
+- **The measure step (R20):** run_health's exit code is its verdict only with its closing `result:` line; a traceback
+  or a missing odometry log is an ERROR in the summary.
 - **No written-in path:** the repo is the tool's own; dMapper is `--exe` or the repo's x64-Release build.
 - **Settings derived, never copied:** `odometry.toml` and `capture.toml` are written into the work folder from
   `--sensor-settings` (default `settings/livox-vertical.toml`) with a fixed list of changes (`CHANGES`, printed in

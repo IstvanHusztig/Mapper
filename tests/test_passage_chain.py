@@ -10,7 +10,11 @@ python -B -m unittest tests.test_passage_chain -v
 - the settings derived from settings/livox-vertical.toml equal recording 9's two files in every setting (fixture
   tests/data/passage_chain/rec9_settings.json, read once from experiments/passages/rec9/bias);
 - the ends carried rigidly with the first and the last fitted node;
-- the general measures' readers, and the summary naming the straight-axis measures as not valid on a bent walk."""
+- the general measures' readers, and the summary naming the straight-axis measures as not valid on a bent walk;
+- the review of 2026-12-03: the face cache per capture inside the stations' folder (R13); a crashed output not kept, a
+  kept stage made with other arguments refused, a redone stage refusing the kept later ones (R14); the clocks (R18);
+  a crash of run_health is an error, not a verdict (R20). The programs are stand-ins (fake_tools) that write what the
+  real ones would."""
 import contextlib
 import io
 import json
@@ -120,6 +124,39 @@ class Rests(unittest.TestCase):
             self.assertTrue(np.all(np.abs(fixed[m].mean(0)) < 3e-4))
 
 
+def fake_tools(record, fail=None):
+    """a stand-in for Chain.run: hands (logfile, command) to `record` and writes what the program would: dMapper's
+    snapshot or capture, the stations' trajectory, a fit stage's state and trajectory, a cloud, and the step's log.
+    fail = a log name: that step writes half its output and fails (a crash)."""
+    def run(self_, cmd, logfile, **kw):
+        cmd = [str(c) for c in cmd]
+        record(logfile, cmd)
+        (self_.work / logfile).write_text("    join view 1 to 0: made up\n" if logfile == "stations.log" else "", encoding="utf-8")
+        if cmd[0] == str(self_.exe):
+            out = Path(cmd[3])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / ("loop_closure_capture.bin" if "--from-snapshot" in cmd else "odometry_snapshot.bin")).write_bytes(b"made up")
+        elif "--out" in cmd:
+            out = Path(cmd[cmd.index("--out") + 1])
+            (out / "trajectory").mkdir(parents=True, exist_ok=True)
+            (out / "trajectory" / "trajectory_lio_0.csv").write_text("made up")
+            (out / "revisit_state.npz").write_bytes(b"made up")
+        elif cmd[2].endswith("cloud_from_trajectory.py"):
+            Path(cmd[-1]).write_bytes(b"half a cloud" if fail == logfile else b"a cloud")
+        if fail == logfile:
+            raise SystemExit(f"step failed (exit 1): see {self_.work / logfile}")
+        return 1.0
+    return run
+
+
+def fake_carry(self_, t0, t1, folder=None):
+    """a stand-in for Chain.carry_and_write (it reads a real capture)"""
+    folder = Path(folder) if folder is not None else self_.fit / "trajectory_whole"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "trajectory_lio_0.csv").write_text("made up")
+    return ["carried (made up)"]
+
+
 class Folders(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="passage_chain_test_"))
@@ -220,13 +257,11 @@ class Folders(unittest.TestCase):
     def test_a_step_whose_output_exists_is_kept_and_logged_and_the_later_steps_run(self):
         rec = write_recording(self.tmp / "rec")
         work = self.tmp / "work"
-        (work / "stations" / "trajectory").mkdir(parents=True)
+        with mock.patch.object(pc.Chain, "run", fake_tools(lambda *x: None)):
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "stations"])   # the stations made (with their stamp)
         ran = []
-
-        def record(self_, cmd, logfile, **kw):
-            ran.append((logfile, [str(c) for c in cmd]))
-            return 1.0
-        with mock.patch.object(pc.Chain, "run", record), mock.patch.object(pc.Chain, "free_memory_gb", return_value=64.0):
+        with mock.patch.object(pc.Chain, "run", fake_tools(lambda logfile, cmd: ran.append((logfile, cmd)))), \
+                mock.patch.object(pc.Chain, "free_memory_gb", return_value=64.0):
             self.run_main([rec, work, "--exe", self.exe, "--steps", "stations,fit"])
         log = (work / "chain.log").read_text(encoding="utf-8")
         self.assertIn("stations: kept: trajectory exists", log)
@@ -255,7 +290,7 @@ class Folders(unittest.TestCase):
         self.assertIn("6.0 GB free", str(cm.exception))
         self.assertIn("--force-memory", str(cm.exception))
         ran = []
-        with mock.patch.object(pc.Chain, "run", lambda s, cmd, logfile, **kw: ran.append(logfile) or 1.0), \
+        with mock.patch.object(pc.Chain, "run", fake_tools(lambda logfile, cmd: ran.append(logfile))), \
                 mock.patch.object(pc.Chain, "free_memory_gb", return_value=6.0):
             self.run_main([rec, work, "--exe", self.exe, "--steps", "fit", "--force-memory"])
         self.assertEqual(ran, ["fit_coarse.log", "fit_settle.log", "fit.log"])
@@ -264,7 +299,7 @@ class Folders(unittest.TestCase):
         rec = write_recording(self.tmp / "rec")
         work = self.tmp / "work"
         ran = []
-        with mock.patch.object(pc.Chain, "run", lambda s, cmd, logfile, **kw: ran.append((logfile, [str(c) for c in cmd])) or 1.0):
+        with mock.patch.object(pc.Chain, "run", fake_tools(lambda logfile, cmd: ran.append((logfile, cmd)))):
             self.run_main([rec, work, "--exe", self.exe, "--steps", "odometry,capture"])
         self.assertEqual(ran[0][1], [str(self.exe), str(work / "recording_two_rest"), str(work / "odometry.toml"), str(work / "odometry")])
         self.assertEqual(ran[1][1][:4], [str(self.exe), str(work / "recording_two_rest"), str(work / "capture.toml"), str(work / "capture")])
@@ -279,10 +314,88 @@ class Folders(unittest.TestCase):
         mine = self.tmp / "mine.toml"
         mine.write_text("[loop_closure]\nuse_loop_closure = false\n")
         ran = []
-        with mock.patch.object(pc.Chain, "run", lambda s, cmd, logfile, **kw: ran.append([str(c) for c in cmd]) or 1.0):
+        with mock.patch.object(pc.Chain, "run", fake_tools(lambda logfile, cmd: ran.append(cmd))):
             self.run_main([rec, work, "--exe", self.exe, "--steps", "odometry", "--settings", mine])
         self.assertEqual(ran[0][2], str(mine.resolve()))
         self.assertIn("(override, not derived)", (work / "chain.log").read_text(encoding="utf-8"))
+
+    def test_another_capture_in_the_same_work_folder_gets_another_face_cache(self):
+        """R13: the stations' face cache lies in their output folder, keyed by the capture: deleting the stations removes
+        it, and a stations run on another capture never reads the first one's faces"""
+        rec = write_recording(self.tmp / "rec")
+        work = self.tmp / "work"
+        cap = work / "capture" / "loop_closure_capture.bin"
+        caches = []
+
+        def record(logfile, cmd):
+            if logfile == "stations.log":
+                caches.append(cmd[cmd.index("--cache") + 1])
+        with mock.patch.object(pc.Chain, "run", fake_tools(record)):
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "odometry,capture,stations"])   # capture A
+            cap.write_bytes(b"another capture, B")
+            with self.assertRaises(SystemExit) as cm:   # R14: the kept stations were made from capture A
+                self.run_main([rec, work, "--exe", self.exe, "--steps", "stations"])
+            self.assertIn("stations", str(cm.exception))
+            self.assertIn("delete", str(cm.exception))
+            shutil.rmtree(work / "stations")
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "stations"])
+        self.assertEqual(len(caches), 2)
+        self.assertNotEqual(caches[0], caches[1])
+        for c in caches:   # inside the stations' output (written under a temporary name, renamed with it)
+            self.assertTrue(Path(c).parent.name.startswith("stations"), c)
+        self.assertFalse((work / "faces.pkl").exists())
+
+    def test_a_crashed_cloud_or_imu_copy_is_not_kept(self):
+        """R14: each output is written under a temporary name and renamed when its step succeeded"""
+        rec = write_recording(self.tmp / "rec")
+        work = self.tmp / "work"
+        ran = []
+        with mock.patch.object(pc.Chain, "carry_and_write", fake_carry):
+            with mock.patch.object(pc.Chain, "run", fake_tools(lambda logfile, cmd: ran.append(logfile), fail="cloud_stations.log")):
+                with self.assertRaises(SystemExit):
+                    self.run_main([rec, work, "--exe", self.exe, "--steps", "cloud"])
+            self.assertTrue((work / "scan_fit.laz").exists())
+            self.assertFalse((work / "scan_stations.laz").exists())   # half a cloud is not kept
+            ran.clear()
+            with mock.patch.object(pc.Chain, "run", fake_tools(lambda logfile, cmd: ran.append(logfile))):
+                self.run_main([rec, work, "--exe", self.exe, "--steps", "cloud"])
+        self.assertEqual(ran, ["cloud_stations.log"])
+        self.assertEqual((work / "scan_stations.laz").read_bytes(), b"a cloud")
+
+        work2 = self.tmp / "work2"
+        with mock.patch.object(pc.os, "link", side_effect=OSError("made up")), \
+                mock.patch.object(pc.shutil, "copy2", side_effect=OSError("disk full (made up)")):
+            with self.assertRaises(OSError):
+                self.run_main([rec, work2, "--exe", self.exe, "--steps", "rests,imu"])
+        self.assertFalse((work2 / "recording_two_rest" / "imu0001.csv").exists())
+        self.run_main([rec, work2, "--exe", self.exe, "--steps", "rests,imu"])
+        self.assertIn("gyro bias at the rests", (work2 / "chain.log").read_text(encoding="utf-8").split("rests,imu")[-1])
+        self.assertTrue((work2 / "recording_two_rest" / "lidar0001.laz").exists())
+
+    def test_a_kept_stage_made_with_other_arguments_stops_the_chain_and_names_it(self):
+        """R14: a stamp per step (its inputs and arguments); a kept output whose stamp differs is refused, and a redone
+        fit stage refuses the kept stages after it, before anything runs"""
+        rec = write_recording(self.tmp / "rec")
+        work = self.tmp / "work"
+        ran = []
+        tools = fake_tools(lambda logfile, cmd: ran.append(logfile))
+        with mock.patch.object(pc.Chain, "run", tools), mock.patch.object(pc.Chain, "free_memory_gb", return_value=64.0):
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "stations,fit"])
+            self.assertEqual(ran, ["stations.log", "fit_coarse.log", "fit_settle.log", "fit.log"])
+            ran.clear()
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "stations,fit"])   # the same: all kept
+            self.assertEqual(ran, [])
+            with self.assertRaises(SystemExit) as cm:
+                self.run_main([rec, work, "--exe", self.exe, "--steps", "fit", "--level5", "20"])
+            self.assertIn("fit", str(cm.exception))
+            self.assertIn(str(work / "fit"), str(cm.exception))
+            self.assertIn("delete", str(cm.exception))
+            self.assertEqual(ran, [])
+            shutil.rmtree(work / "fit_coarse")
+            with self.assertRaises(SystemExit) as cm:
+                self.run_main([rec, work, "--exe", self.exe, "--steps", "fit"])
+            self.assertIn("fit_settle", str(cm.exception))
+            self.assertEqual(ran, [])   # refused before the coarse stage was redone
 
     def test_kept_settings_that_differ_from_the_derived_ones_stop_the_chain(self):
         rec = write_recording(self.tmp / "rec")
