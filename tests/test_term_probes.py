@@ -455,7 +455,7 @@ class TermProbeConverters(unittest.TestCase):
             want = self.expected["applied_along_cm_summed_over_updates"][t0]
             for long_name, short_name in self.short.items():
                 self.assertLessEqual(abs(got[long_name] - want[short_name]), half, (t0, long_name))
-            self.assertLessEqual(abs(got["(net)"] - want["total"]), half + 10 * half, t0)
+            self.assertLessEqual(abs(got["(net)"] - want["total"]), half, t0)
 
     def test_old_fit_table_course_gives_the_prototype_takes(self):
         rows_out, sources, limits = tp.find_queries()["course"].course(self.fit, 148.4, "along")
