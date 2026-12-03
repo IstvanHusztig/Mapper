@@ -1077,11 +1077,15 @@ def run_stretch(run, s, rule, standing_at, leave_out=None, log=print, speeds=Fal
             speed = float(np.sum(np.abs(np.diff(x))[inside]) / (inside.sum() * rule.grid_s))
             after = np.flatnonzero((grid[:-1] >= t_last) & walk)
             if len(after) > 20:
-                heading = np.sign(np.mean((run.R[np.searchsorted(run.t, grid[after])] @ np.array([1.0, 0.0, 0.0])) @ s["direction"]))
+                # the sign comes from the sensor's x axis against the passage (code review R17: right only where the
+                # sensor's x points along the walk); its mean projection is logged, near 1 in magnitude when it holds
+                projection = float(np.mean((run.R[np.searchsorted(run.t, grid[after])] @ np.array([1.0, 0.0, 0.0])) @ s["direction"]))
+                heading = np.sign(projection)
                 travel = heading * speed * len(after) * rule.grid_s
                 open_spans.append((int(after[0]), int(after[-1]) + 1, travel, rule.open_speed_relative_sigma * abs(travel)))
                 log(f"  not pinned after {t_last:.1f} s: {len(after) * rule.grid_s:.1f} s of walking carried at the pinned walks' {speed:.2f} m/s "
-                    f"({'+' if heading > 0 else '-'} by the sensor's axis): {travel:+.1f} m, sigma {open_spans[-1][3]:.1f} m")
+                    f"({'+' if heading > 0 else '-'} by the sensor's axis, mean projection {projection:+.2f}): {travel:+.1f} m, "
+                    f"sigma {open_spans[-1][3]:.1f} m")
                 x, sig, res = place(grid, kind, held_step, use, along[0], rule, open_spans)
     # where no station spans a step (outside every joined map's first to last epoch and outside the carry), the
     # stretch keeps the odometry's increment: the placement's own increments are used only where stations span them
