@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 395 python tests
-# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 1094 python assertions
-# python lines by kind: assert 1111, call 111, default 58, guarded 29, loop 65, number 1133, value 34
+# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 439 python tests
+# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 1265 python assertions
+# python lines by kind: assert 1286, call 113, default 63, guarded 38, loop 74, number 1253, value 43
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -6975,6 +6975,119 @@
   assert: self.assertLess(abs(x[70] - x[20]), 1e-06)
   assert: self.assertGreater(sig[-1], 1.0)
 
+[file] tests/test_reflectivity.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  value: LEVER = np.array([0.04412, -0.011, -0.02329])
+  value: T0_S = 1.0
+  value: PASS2_S = 40.0
+  value: NODE_DT = 0.1
+  value: SAT = 2000
+  number: yaw() :: return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+  default: write_result() :: defaults of write_result(folder, xyz, t_s, raw, node_t, node_R, node_P, lever=LEVER)
+  number: write_result() :: h = laspy.LasHeader(version='1.2', point_format=1)
+  number: write_result() :: h.scales = np.array([0.0001, 0.0001, 0.0001])
+  number: write_result() :: h.offsets = np.zeros(3)
+  number: write_result() :: las.x, las.y, las.z = (xyz[:, 0], xyz[:, 1], xyz[:, 2])
+  number: write_result() :: las.gps_time = np.asarray(t_s, np.float64) * 1000000000.0
+  number: write_result() :: f.write(f'{round(t * 1000000000.0)} ' + ' '.join((repr(float(v)) for v in m.ravel())) + f' {round(t * 1000000000.0)} 0 0 0\n')
+  default: Scene.__init__() :: defaults of __init__(self, two_materials=False, seed=1)
+  number: Scene.__init__() :: g = np.arange(-1.5, 1.5, 0.01)
+  number: Scene.__init__() :: origins = [np.array([x, y, 1.5]) for x in (-1.2, 0.0, 1.2) for y in (-1.0, 1.0)]
+  number: Scene.__init__() :: origins = origins + [o + np.array([0.3, -0.2, 0.2]) for o in origins]
+  number: Scene.__init__() :: self.node_t = np.r_[T0_S + NODE_DT * np.arange(k // 2), PASS2_S + NODE_DT * np.arange(k - k // 2)]
+  number: Scene.__init__() :: self.node_R = [yaw(0.7 * j + 0.3) for j in range(k)]
+  number: Scene.__init__() :: node = rng.integers(0, k, n)
+  number: Scene.__init__() :: self.grazing = int(np.flatnonzero((np.abs(self.xyz[:, 0] - 0.5) < 1e-09) & (np.abs(self.xyz[:, 1] - 0.5) < 1e-09))[0])
+  number: Scene.__init__() :: o80 = self.xyz[self.grazing] + np.array([-1.5 * math.tan(math.radians(80.0)), 0.0, 1.5])
+  number: Scene.__init__() :: self.node_t = np.r_[self.node_t, PASS2_S + 10.0]
+  number: Scene.__init__() :: self.node_R.append(yaw(-1.1))
+  number: Scene.__init__() :: self.t = self.node_t[node] + 0.05
+  number: Scene.__init__() :: self.range = np.linalg.norm(beam, axis=1)
+  number: Scene.__init__() :: self.cos = np.abs(beam[:, 2]) / self.range
+  number: Scene.__init__() :: self.albedo = np.where(two_materials & (self.xyz[:, 0] >= 0), 500.0, 1000.0)
+  number: Scene.__init__() :: self.saturated = int(np.flatnonzero((np.abs(self.xyz[:, 0] + 0.5) < 1e-09) & (np.abs(self.xyz[:, 1]) < 1e-09))[0])
+  number: ReflectivityTests.setUpClass() :: cls.two = Scene(two_materials=True, seed=2)
+
+[case] tests/test_reflectivity.py :: ReflectivityTests.test_lambertian_plane_equal_within_1_percent
+  markers: -
+  number: rel = mark == 0
+  assert: self.assertGreater(np.count_nonzero(rel), 0.99 * len(mark))
+  assert: self.assertGreater(raw.max() / raw.min(), 2.0)
+  assert: self.assertLess(np.max(np.abs(norm / med - 1.0)), 0.01)
+  assert: self.assertLess(np.max(np.abs(inc - true)), 0.05)
+  assert: self.assertLess(np.max(np.abs(np.asarray(self.las.range_m)[rel] - self.one.range[rel])), 0.001)
+
+[case] tests/test_reflectivity.py :: ReflectivityTests.test_two_materials_factor_2_within_2_percent
+  markers: -
+  number: rel = np.asarray(self.las2.mark) == 0
+  number: left = rel & (self.two.xyz[:, 0] < 0)
+  number: right = rel & (self.two.xyz[:, 0] >= 0)
+  loop: for side in (left, right)
+  assert: self.assertLess(c.min(), 0.6)
+  assert: self.assertGreater(c.max(), 0.95)
+  assert: self.assertAlmostEqual(np.median(norm[left]) / np.median(norm[right]), 2.0, delta=0.04)
+
+[case] tests/test_reflectivity.py :: ReflectivityTests.test_grazing_point_marked_keeps_raw
+  markers: -
+  assert: self.assertEqual(int(self.las.mark[i]), 2)
+  assert: self.assertAlmostEqual(float(self.las.incidence_deg[i]), 80.0, delta=0.05)
+  assert: self.assertEqual(int(self.las.intensity[i]), int(self.one.raw[i]))
+  assert: self.assertEqual(int(self.las.raw_intensity[i]), int(self.one.raw[i]))
+
+[case] tests/test_reflectivity.py :: ReflectivityTests.test_saturation_value_marked_keeps_raw
+  markers: -
+  assert: self.assertEqual(int(self.las.mark[i]), 4)
+  assert: self.assertEqual(int(self.las.intensity[i]), SAT)
+  assert: self.assertEqual(rf.parser().parse_args(['a', 'b']).saturation_value, 151)
+
+[case] tests/test_reflectivity.py :: ReflectivityTests.test_written_file_and_source_unchanged
+  markers: -
+  assert: self.assertEqual(len(src.points), len(self.las.points))
+  loop: for d in ('X', 'Y', 'Z', 'gps_time', 'return_number', 'classification')
+  assert: self.assertEqual(np.asarray(self.las.raw_intensity).dtype, np.uint16)
+  assert: self.assertEqual(np.asarray(self.las.range_m).dtype, np.float32)
+  assert: self.assertEqual(np.asarray(self.las.incidence_deg).dtype, np.float32)
+  assert: self.assertEqual(np.asarray(self.las.mark).dtype, np.uint8)
+  assert: self.assertEqual(folder_digest(self.tmp / 'one'), self.before)
+  assert: self.assertRaises(rf.Refused)
+  guarded: process(self.tmp / 'one', self.tmp / 'one' / 'sub')
+  assert: self.assertEqual(folder_digest(self.tmp / 'one'), self.before)
+
+[case] tests/test_reflectivity.py :: ReflectivityTests.test_readings
+  markers: -
+  assert: self.assertIn('scale factor', self.log)
+  assert: self.assertIn('marks: 0 reliable', self.log)
+  assert: self.assertIn('range reading', self.log)
+  loop: for name in ('raw', 'normalized')
+  number: rel[name] = float(line.split('level median')[1].split('%')[0])
+  assert: self.assertIn('voxels with two such passes', self.log)
+  assert: self.assertLess(rel['normalized'], 1.0)
+  assert: self.assertGreater(rel['raw'], 3.0)
+
+[case] tests/test_reflectivity.py :: ReflectivityTests.test_missing_inputs_refused
+  markers: -
+  assert: self.assertEqual(code, 2)
+  assert: self.assertIn(what, err.getvalue())
+  assert: self.assertFalse((self.tmp / f"out_{what.replace(' ', '_')}").exists())
+  assert: self.assertEqual(rf.main([str(d), str(self.tmp / 'out_no_times')]), 2)
+  assert: self.assertIn('point times', err.getvalue())
+  assert: self.assertFalse((self.tmp / 'out_no_times').exists())
+
+[case] tests/test_reflectivity.py :: NormalTests.test_flat_and_rough
+  markers: -
+  number: g = np.arange(0, 0.5, 0.02)
+  number: plane = np.column_stack([X.ravel(), Y.ravel(), 0.3 * X.ravel()])
+  number: N, stable, flat, count = rf.voxel_normals(plane, 0.1, 10, 0.05)
+  number: expect = np.array([-0.3, 0.0, 1.0]) / math.hypot(0.3, 1.0)
+  assert: self.assertTrue(np.all(stable))
+  assert: self.assertLess(np.max(1.0 - np.abs(N @ expect)), 1e-09)
+  number: rough = np.random.default_rng(3).uniform(0, 0.5, (3000, 3))
+  number: _, stable, _, _ = rf.voxel_normals(rough, 0.1, 10, 0.05)
+  assert: self.assertFalse(np.any(stable))
+  number: _, stable, _, _ = rf.voxel_normals(plane[::40], 0.1, 10, 0.05)
+  assert: self.assertFalse(np.any(stable))
+
 [file] tests/test_revisit_fit.py
   value: ROOT = Path(__file__).resolve().parents[1]
   number: sys.path.insert(0, str(ROOT / 'tools'))
@@ -8105,6 +8218,358 @@
   number: np.testing.assert_array_equal(M[6 * q:6 * q + 3, 6 * q:6 * q + 3], base[6 * q:6 * q + 3, 6 * q:6 * q + 3])
   number: held = (np.zeros((K, 3, 3)), eye)
   assert: self.assertEqual(np.abs(rf.stay_matrix(held, K, 6 * K, self.rule, s, d).toarray()[3:6, 3:6]).max(), 0.0)
+
+[file] tests/test_term_probes.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  default: planted() :: defaults of planted(moves, times, rotations=None, limits=(), travel=(1.0, 0.0, 0.0), stage='fit', run='A', recording='rec', level=1, update=1, items=None, own_equations=False, extra_columns=())
+  number: planted() :: m = np.asarray(moves[name], dtype=float).reshape(T, 3)
+  number: planted() :: r = np.asarray(rotations[name], dtype=float).reshape(T, 3) if rotations else None
+  number: planted() :: v[base:base + 3] = m[i]
+  number: planted() :: v[base + 3:base + 6] = r[i]
+  number: planted() :: f[i * len(kinds):(i + 1) * len(kinds)] = per_node[i]
+  number: planted() :: return pl.Snapshot(producer='revisit_fit', run=run, settings_hash='h0', commit='c0', stage=stage, times=np.asarray(times, dtype=float), travel=np.tile(travel, (T, 1)), columns=columns, sources=sources, solved=solved, applied=solved * take, limits=lim, solve=dict(level=level, update=update), recording=recording, **extra)
+  number: along() :: return np.array([[v, 0.0, 0.0] for v in values])
+  number: one() :: if len(found) != 1
+  number: one() :: return found[0]
+  number: options() :: base = dict(range=None, unknown=None, top=20, last=3, all_quantities=False)
+  number: TermProbeStretches._check() :: fine = tp.run_probes([snap], ['share'], stretch_s=0.2)
+  number: TermProbeStretches._check() :: coarse = tp.run_probes([snap], ['share'], stretch_s=2.0)
+  assert: TermProbeStretches._check() :: self.assertEqual(sum((v for t, v in fine_n.items() if t0 <= t < t0 + 2.0 - 1e-09)), n)
+  value: TermProbeStretches._check() :: checked = 0
+  number: TermProbeStretches._check() :: parts = [w for (s2, q2, u2, t2), w in f.items() if (s2, q2, u2) == (src, q, u) and t0 <= t2 < t0 + 2.0 - 1e-09]
+  assert: TermProbeStretches._check() :: self.assertEqual(total, v)
+  assert: TermProbeStretches._check() :: self.assertLessEqual(abs(total - v), 1e-12 * max(1.0, abs(v)))
+  number: TermProbeStretches._check() :: checked += 1
+  assert: TermProbeStretches._check() :: self.assertGreater(checked, 20)
+  default: TermProbeQueries._compare_runs() :: defaults of run(name, a_148, drop, recording='rec9')
+  loop: TermProbeQueries._compare_runs() :: for u in (1, 2)
+  number: TermProbeQueries._compare_runs() :: items = [pl.Item(f'p{i}', gradient=np.zeros(6), node=i % 2, partner=f's{i}', weight=1.0) for i in range(4) if not (drop and u == 2 and (i == 2))]
+  number: TermProbeQueries._compare_runs() :: snaps.append(planted({'A': along([0.2, a_148 if u == 2 else 0.1]), 'B': along([-0.1, 0.05])}, [146.5, 148.5], items={'A': items}, run=name, update=u, level=2, recording=recording))
+  number: TermProbeQueries._compare_runs() :: return tp.run_probes(snaps, ['share', 'pairs'], t_range=(146.0, 150.0))
+
+[case] tests/test_term_probes.py :: TermProbeRowForm.test_round_trip_writes_and_reads_every_column
+  markers: -
+  number: row = pl.make_row(producer='revisit_fit', run='r1', settings_hash='abc123', commit='eff3e82', stage='fit', level=2, update=3, window=17, state='result', iteration=4, t0=146.2, t1=148.0 + 1e-13, probe='pairs', source='pairs of another visit, along', item=pl.item_text(id='p7', partner='s9'), unknown='yaw', quantity='pull', value=-0.1 + 1e-17, unit='deg')
+  assert: self.assertEqual(back, [row])
+  assert: self.assertEqual(list(back[0]), pl.COLUMNS)
+
+[case] tests/test_term_probes.py :: TermProbeRowForm.test_absent_value_is_no_row_and_reads_not_measured
+  markers: -
+  number: snap = planted({'A': along([0.1, 0.2])}, [0.5, 1.0])
+  assert: self.assertFalse([r for r in rows if r['unknown'] in pl.ROTATION + pl.BIAS + pl.OFFSET])
+  number: bad = pl.make_row(producer='p', run='r', settings_hash='h', commit='c', probe='share', quantity='share', unknown='along', value=float('nan'), t0=0.0, t1=1.0)
+  assert: self.assertRaises(pl.RowFormError)
+  guarded: pl.write_rows(self.tmp / 'x.csv', [bad])
+  assert: self.assertIn('NOT MEASURED (no rows): roll, pitch, yaw, bias_x', text)
+  assert: self.assertIn('offset_z', text)
+
+[case] tests/test_term_probes.py :: TermProbeRowForm.test_settings_hash_and_commit_in_every_row
+  markers: -
+  number: snap = planted({'A': along([0.1])}, [0.5])
+  assert: self.assertTrue(all((r['settings_hash'] == 'h0' and r['commit'] == 'c0' for r in rows)))
+  number: rows[1]['commit'] = ''
+  assert: self.assertRaises(pl.RowFormError)
+  guarded: pl.write_rows(self.tmp / 'x.csv', rows)
+
+[case] tests/test_term_probes.py :: TermProbeRowForm.test_adding_a_probe_adds_rows_and_no_columns
+  markers: -
+  number: snap = planted({'A': along([1.0, 0.2]), 'B': along([-0.9, 0.1])}, [0.5, 2.5])
+  assert: self.assertEqual(a[0], b[0])
+  assert: self.assertGreater(len(b), len(a))
+  assert: self.assertEqual(a, b[:len(a)])
+  assert: self.assertTrue(rows_where(pl.read_rows(self.tmp / 'b.csv'), probe='fight'))
+
+[case] tests/test_term_probes.py :: TermProbeRegistry.test_a_probe_file_dropped_into_the_folder_is_found_and_run
+  markers: -
+  number: snap = planted({'A': along([0.1, 0.2, 0.3])}, [0.5, 1.0, 1.5])
+  assert: self.assertEqual(one(rows, probe='nodes_count')['value'], 3.0)
+  assert: self.assertEqual(folder_digest(tp.PROBES_DIR), before)
+  assert: self.assertNotIn('nodes_count', tp.find_probes())
+
+[case] tests/test_term_probes.py :: TermProbeRegistry.test_fight_without_share_computes_share_first_and_equals_written_share
+  markers: -
+  number: snap = planted({'A': along([1.0, 0.3, 0.5]), 'B': along([-0.99, 0.2, -0.6])}, [0.5, 2.5, 4.5])
+  assert: self.assertEqual({r['probe'] for r in fight_only}, {'run_info', 'fight'})
+  assert: self.assertEqual([r for r in fight_only if r['probe'] == 'fight'], from_written)
+  assert: self.assertTrue(from_written)
+
+[case] tests/test_term_probes.py :: TermProbeRegistry.test_dependencies_are_ordered
+  markers: -
+  assert: self.assertEqual(tp.probe_order(['fight', 'step_taken'], probes), ['share', 'fight', 'step_taken'])
+
+[case] tests/test_term_probes.py :: TermProbeRegistry.test_misspelled_probe_stops_before_any_work_with_the_names
+  markers: -
+  number: snap = planted({'A': along([0.1])}, [0.5])
+  assert: self.assertRaises(tp.UnknownName)
+  guarded: tp.run_probes([snap], ['nodes_count', 'shar'], probes=probes)
+  assert: self.assertEqual(probes['nodes_count'].CALLS, [])
+  loop: for name in ('share', 'fight', 'step_taken', 'partner_switch', 'pairs')
+  assert: self.assertIn(name, str(e.exception))
+
+[case] tests/test_term_probes.py :: TermProbeRegistry.test_misspelled_query_stops_before_reading_with_the_names
+  markers: -
+  assert: self.assertRaises(tp.UnknownName)
+  guarded: tp.run_query('whoo', [str(self.tmp / 'does_not_exist.csv')])
+  loop: for name in ('who', 'fights', 'dominates', 'taken', 'compare', 'course', 'warn')
+  assert: self.assertIn(name, str(e.exception))
+  assert: self.assertEqual(tp.main(['whoo', 'x.csv']), 2)
+  assert: self.assertIn('the known query names are', err.getvalue())
+
+[case] tests/test_term_probes.py :: TermProbeStretches.test_fine_stretches_sum_to_the_two_second_rows
+  markers: -
+  number: rng = np.random.default_rng(7)
+  number: times = np.arange(0.0, 10.0, 0.05) + 146.0
+  number: snap = planted({'A': rng.normal(size=(len(times), 3)), 'B': rng.normal(size=(len(times), 3))}, times, limits=[('cap', rng.uniform(0.2, 1.0, len(times)))], travel=(0.6, 0.8, 0.0))
+  call: self._check(snap, exact=False)
+
+[case] tests/test_term_probes.py :: TermProbeStretches.test_fine_stretches_sum_exactly_for_exact_values
+  markers: -
+  number: rng = np.random.default_rng(8)
+  number: times = np.arange(0.0, 6.0, 0.05) + 146.0
+  number: snap = planted({'A': rng.integers(-64, 64, size=(len(times), 3)) / 1024.0, 'B': rng.integers(-64, 64, size=(len(times), 3)) / 1024.0}, times)
+  call: self._check(snap, exact=True)
+
+[case] tests/test_term_probes.py :: TermProbeStretches.test_default_stretch_is_two_seconds
+  markers: -
+  number: snap = planted({'A': along([0.1, 0.2, 0.3])}, [0.5, 1.9, 2.1])
+  assert: self.assertEqual(sorted({(r['t0'], r['t1']) for r in rows if r['probe'] == 'share'}), [(0.0, 2.0), (2.0, 4.0)])
+
+[case] tests/test_term_probes.py :: TermProbeStretches.test_a_range_keeps_only_overlapping_solves_and_nodes
+  markers: -
+  number: a = planted({'A': along([0.1, 0.2])}, [0.5, 1.5], update=1)
+  number: b = planted({'A': along([0.1, 0.2, 0.3])}, [147.0, 148.5, 151.0], update=2)
+  number: rows = tp.run_probes([a, b], ['share'], t_range=(147.5, 150.0))
+  assert: self.assertEqual({r['update'] for r in shares}, {2})
+  assert: self.assertEqual({r['t0'] for r in shares}, {148.0})
+  assert: self.assertEqual(one(shares, quantity='nodes')['value'], 1.0)
+
+[case] tests/test_term_probes.py :: TermProbeStretches.test_pair_probe_without_range_warns_and_stops_at_ten_thousand_rows
+  markers: -
+  number: items = [pl.Item(id=f'p{i}', gradient=(np.array([0]), np.array([0.001])), node=0, partner='s1', weight=1.0) for i in range(2000)]
+  number: snap = planted({'A': along([0.1, 0.2])}, [0.5, 1.5], items={'A': items})
+  assert: self.assertEqual(len([r for r in rows if r['probe'] == 'pairs']), pl.MAX_ROWS_PER_SOLVE)
+  assert: self.assertTrue(any(('no range' in s for s in said)))
+  assert: self.assertTrue(any(('kept the first 10,000' in s for s in said)))
+  number: tp.run_probes([snap], ['pairs'], t_range=(0.0, 1.0), warn=said.append)
+  assert: self.assertFalse(any(('no range' in s for s in said)))
+
+[case] tests/test_term_probes.py :: TermProbePlanted.test_share_opposite_yaw_gives_opposite_signs
+  markers: -
+  number: rot = {'A': np.array([[0.0, 0.0, 0.01]]), 'B': np.array([[0.0, 0.0, -0.01]])}
+  number: snap = planted({'A': along([0.0]), 'B': along([0.0])}, [0.5], rotations=rot)
+  assert: self.assertAlmostEqual(a, math.degrees(0.01), places=12)
+  assert: self.assertAlmostEqual(b, -math.degrees(0.01), places=12)
+
+[case] tests/test_term_probes.py :: TermProbePlanted.test_share_adds_up_to_the_applied_move
+  markers: -
+  number: snap = planted({'A': along([0.3]), 'B': along([-0.1])}, [0.5], limits=[('cap', [0.5])])
+  assert: self.assertAlmostEqual(total, one(rows, probe='step_taken', source='', quantity='applied', unknown='along')['value'], places=15)
+
+[case] tests/test_term_probes.py :: TermProbePlanted.test_fight_planted_tug_of_war
+  markers: -
+  number: snap = planted({'A': along([1.0, 0.3]), 'B': along([-0.99, 0.2])}, [0.5, 2.5])
+  assert: self.assertEqual({(r['t0'], r['unknown']) for r in rows if r['quantity'] != 'nodes'}, {(0.0, 'along')})
+  assert: self.assertEqual(one(rows, quantity='largest_positive')['source'], 'A')
+  assert: self.assertAlmostEqual(one(rows, quantity='largest_positive')['value'], 1.0)
+  assert: self.assertEqual(one(rows, quantity='largest_negative')['source'], 'B')
+  assert: self.assertAlmostEqual(one(rows, quantity='largest_negative')['value'], -0.99)
+  assert: self.assertAlmostEqual(one(rows, quantity='net')['value'], 0.01, places=12)
+  assert: self.assertAlmostEqual(one(rows, quantity='fight')['value'], 99.0, places=6)
+
+[case] tests/test_term_probes.py :: TermProbePlanted.test_step_taken_planted_cap_and_reversal_damping
+  markers: -
+  number: snap = planted({'A': along([0.3, 0.5, 0.3])}, [0.5, 2.5, 4.5], limits=[('cap', [1.0, 0.2, 1.0]), ('reversal_damping', [1.0, 1.0, 0.5])])
+  assert: self.assertAlmostEqual(cap[2.0], 0.4, places=15)
+  assert: self.assertEqual((cap[0.0], cap[4.0]), (0.0, 0.0))
+  assert: self.assertAlmostEqual(rev[4.0], 0.15, places=15)
+  assert: self.assertEqual((rev[0.0], rev[2.0]), (0.0, 0.0))
+  assert: self.assertAlmostEqual(one(rows, source='', quantity='taken', unknown='along', t0=2.0)['value'], 0.4, places=15)
+  assert: self.assertEqual(factor['cap', 2.0], 0.2)
+  assert: self.assertEqual(factor['reversal_damping', 4.0], 0.5)
+  assert: self.assertEqual(factor['reversal_damping', 2.0], 1.0)
+  assert: self.assertFalse(rows_where(rows, source='unexplained'))
+  assert: self.assertFalse([r for r in rows if r['quantity'] == 'taken' and r['unknown'] == 'side' and (r['value'] != 0)])
+
+[case] tests/test_term_probes.py :: TermProbePlanted.test_step_taken_names_an_unexplained_difference
+  markers: -
+  number: snap = planted({'A': along([0.5])}, [0.5])
+  number: snap = snap.replaced(applied=np.asarray(snap.applied) * 0.9)
+  assert: self.assertAlmostEqual(one(rows, source='unexplained', unknown='along')['value'], 0.05, places=15)
+
+[case] tests/test_term_probes.py :: TermProbePlanted.test_partner_switch_planted
+  markers: -
+  default: defaults of at(update, partners, level=2)
+  number: items = [pl.Item(id=f'p{i}', gradient=np.zeros(6), node=i % 2, partner=p, weight=0.5 + i) for i, p in enumerate(partners)]
+  number: return planted({'A': along([0.1, 0.1])}, [146.5, 148.5], items={'A': items}, update=update, level=level)
+  number: snaps = [at(1, ['s1', 's2', 's3']), at(2, ['s1', 's9', 's3']), at(1, ['s7', 's8', 's3'], level=3)]
+  number: rows = [r for r in tp.run_probes(snaps, ['partner_switch'], t_range=(146.0, 150.0)) if r['probe'] != 'run_info']
+  assert: self.assertEqual(len(rows), 1)
+  number: r = rows[0]
+  assert: self.assertEqual(pl.parse_item(r['item']), {'id': 'p1', 'from': 's2', 'to': 's9'})
+  assert: self.assertEqual((r['level'], r['update'], r['t0'], r['value']), (2, 2, 148.5, 1.5))
+
+[case] tests/test_term_probes.py :: TermProbePlanted.test_pairs_hand_computed_pulls
+  markers: -
+  value: n = 6
+  number: N = 2.0 * np.eye(n)
+  number: N[0, 3] = N[3, 0] = 1.0
+  number: items = [pl.Item('p1', gradient=(np.array([0]), np.array([3.0])), node=0, partner='s1', weight=2.0, visits='1-2', surfaces='a-b', support=True), pl.Item('p2', gradient=(np.array([4]), np.array([0.4])), node=1, partner='s2', weight=1.0, support=False), pl.Item('p3', gradient=(np.array([0]), np.array([3.0])), node=1, partner='s3')]
+  number: snap = pl.Snapshot(producer='revisit_fit', run='A', settings_hash='h', commit='c', stage='fit', times=[146.5, 148.5], travel=[[1.0, 0.0, 0.0]] * 2, columns=[pl.Column(k, node=i) for i in range(2) for k in ('x', 'y', 'z')], sources=[src], solved=solved, applied=solved * 0.5, limits=[('cap', np.full(n, 0.5))], solve=dict(level=2, update=3))
+  number: rows = [r for r in tp.run_probes([snap], ['pairs'], t_range=(146.0, 150.0)) if r['probe'] == 'pairs']
+  assert: self.assertAlmostEqual(pull['p1', 'pull_wanted', 'along'], 2.0, places=14)
+  assert: self.assertAlmostEqual(pull['p1', 'pull', 'along'], 1.0, places=14)
+  assert: self.assertAlmostEqual(pull['p2', 'pull_wanted', 'side'], 0.2, places=14)
+  assert: self.assertAlmostEqual(pull['p3', 'pull_wanted', 'along'], -1.0, places=14)
+  assert: self.assertAlmostEqual(pull['p1', 'pull_wanted', 'up'], 0.0, places=14)
+  assert: self.assertEqual(pull['p1', 'weight', ''], 2.0)
+  assert: self.assertEqual((pull['p1', 'support', ''], pull['p2', 'support', '']), (1.0, 0.0))
+  assert: self.assertNotIn(('p3', 'support', ''), pull)
+  assert: self.assertEqual(pl.parse_item(rows[0]['item']), {'id': 'p1', 'partner': 's1', 'visits': '1-2', 'surfaces': 'a-b'})
+  assert: self.assertEqual(rows[0]['source'], 'pairs of another visit, along')
+
+[case] tests/test_term_probes.py :: TermProbePlanted.test_a_probe_that_writes_raises_and_changes_nothing
+  markers: -
+  number: snap = planted({'A': along([0.1])}, [0.5], own_equations=True)
+  assert: self.assertRaises(ValueError)
+  guarded: tp.run_probes([snap], ['writer'], probes_dir=tmp / 'probes')
+  loop: for arr in (snap.sources[0].normal, snap.sources[0].gradient, snap.applied, snap.normal, snap.times)
+  assert: self.assertRaises(ValueError)
+  guarded: arr.reshape(-1)[0] = 1.0
+
+[case] tests/test_term_probes.py :: TermProbePlanted.test_completeness_names_a_source_left_out
+  markers: -
+  number: snap = planted({'A': along([0.1, 0.2]), 'B': along([0.3, -0.1])}, [0.5, 1.5], own_equations=True)
+  assert: self.assertEqual(pl.completeness(snap), [])
+  number: short = snap.replaced(sources=snap.sources[:1])
+  assert: self.assertEqual(len(gaps), 2)
+  assert: self.assertIn('normal matrix', gaps[0])
+  assert: self.assertIn('x@node0', gaps[0])
+  assert: self.assertIn('gradient', gaps[1])
+
+[case] tests/test_term_probes.py :: TermProbeConverters.test_old_fit_table_gives_the_prototype_shares
+  markers: -
+  number: half = self.expected['printed_precision_cm'] / 2 + 1e-09
+  loop: for t0 in ('146', '148')
+  number: got = {r['source']: r['move'] * 100.0 for r in table.rows}
+  assert: self.assertLessEqual(abs(got[long_name] - want[short_name]), half, (t0, long_name))
+  assert: self.assertLessEqual(abs(got['(net)'] - want['total']), half, t0)
+
+[case] tests/test_term_probes.py :: TermProbeConverters.test_old_fit_table_course_gives_the_prototype_takes
+  markers: -
+  number: rows_out, sources, limits = tp.find_queries()['course'].course(self.fit, 148.4, 'along')
+  assert: self.assertEqual(limits, ['take_mixed'])
+  number: got = {(int(r['solve'].split()[1][1:]), int(r['solve'].split()[2][1:])): r for r in rows_out}
+  assert: self.assertEqual(len(got), len(self.expected['course_148']))
+  assert: self.assertLessEqual(abs(r['factor:take_mixed'] - c['take']), 0.0005 + 1e-12)
+  assert: self.assertLessEqual(abs(r['wanted'] * 100.0 - c['sum_cm']), 0.05 + 1e-09)
+
+[case] tests/test_term_probes.py :: TermProbeConverters.test_old_fit_table_has_no_signed_turn
+  markers: -
+  assert: self.assertFalse([r for r in self.fit if r['unknown'] in pl.ROTATION])
+  assert: self.assertTrue(rows_where(self.fit, quantity='turn_norm_wanted'))
+  number: text = text_of(query('who', [self.fit], range=(148.0, 148.0)))
+  assert: self.assertIn('NOT MEASURED (no rows): roll, pitch, yaw', text)
+
+[case] tests/test_term_probes.py :: TermProbeConverters.test_odometry_and_fit_tables_in_one_form_with_their_producers
+  markers: -
+  assert: self.assertEqual({r['producer'] for r in back}, {'odometry', 'revisit_fit'})
+  assert: self.assertEqual(len(back), len(odo) + len(self.fit))
+  number: r = one(odo, window=50, state='guess', source='ndt_indoor', quantity='pull_turn', unknown='yaw')
+  assert: self.assertAlmostEqual(r['value'], 0.892512757)
+  assert: self.assertEqual(r['unit'], 'deg')
+  assert: self.assertEqual(one(odo, window=50, state='guess', source='ndt_indoor', quantity='pull_shift', unknown='side')['value'], 0.00475045411)
+  assert: self.assertEqual(tp.load_input(DATA / 'window_terms_50_51.csv')[0]['producer'], 'odometry')
+
+[case] tests/test_term_probes.py :: TermProbeQueries.test_who_moves_and_holds
+  markers: -
+  number: snaps = [planted({'A': along([0.3]), 'B': along([-0.1])}, [148.5], update=u) for u in (1, 2)]
+  assert: self.assertAlmostEqual(got['A']['move'], 0.6)
+  assert: self.assertEqual((got['A']['role'], got['B']['role']), ('moves', 'holds'))
+  assert: self.assertAlmostEqual(got['(net)']['move'], 0.4)
+
+[case] tests/test_term_probes.py :: TermProbeQueries.test_fights_ranks_the_planted_fight_first
+  markers: -
+  number: snap = planted({'A': along([0.2, 1.0, 0.2]), 'B': along([-0.1, -0.99, 0.1])}, [0.5, 2.5, 4.5])
+  assert: self.assertEqual(len(table.rows), 2)
+  assert: self.assertEqual((table.rows[0]['t0'], table.rows[0]['pushes'], table.rows[0]['holds']), (2.0, 'A', 'B'))
+  assert: self.assertAlmostEqual(table.rows[0]['fight'], 99.0, places=6)
+
+[case] tests/test_term_probes.py :: TermProbeQueries.test_dominates
+  markers: -
+  number: snap = planted({'A': along([0.9, 0.1]), 'B': along([0.05, 0.4])}, [0.5, 2.5])
+  number: table = query('dominates', [tp.run_probes([snap], ['share'])], source='A', min=0.5)
+  assert: self.assertEqual([(r['t0'], r['unknown']) for r in table.rows], [(0.0, 'along')])
+  assert: self.assertAlmostEqual(table.rows[0]['part'], 0.9 / 0.95)
+
+[case] tests/test_term_probes.py :: TermProbeQueries.test_taken_lists_where_and_by_which_limit
+  markers: -
+  number: snap = planted({'A': along([0.3, 0.5])}, [0.5, 2.5], limits=[('cap', [1.0, 0.2]), ('reversal_damping', [0.5, 1.0])])
+  assert: self.assertAlmostEqual(got[2.0]['taken:cap'], 0.4)
+  assert: self.assertEqual(got[2.0]['taken:reversal_damping'], 0.0)
+  assert: self.assertAlmostEqual(got[0.0]['taken:reversal_damping'], 0.15)
+  assert: self.assertEqual(got[0.0]['taken:cap'], 0.0)
+  number: totals = {r['limit']: r['took'] for r in table.sections[0].rows}
+  assert: self.assertAlmostEqual(totals['cap'], 0.4)
+  assert: self.assertAlmostEqual(totals['reversal_damping'], 0.15)
+
+[case] tests/test_term_probes.py :: TermProbeQueries.test_compare_finds_one_dropped_pair_and_one_doubled_share_and_nothing_else
+  markers: -
+  number: table = query('compare', [run('A', 0.3, False), run('B', 0.6, True)], range=(146.0, 150.0))
+  assert: self.assertEqual(len(table.rows), 2, text_of(table))
+  assert: self.assertEqual((share['source'], share['unknown'], share['t0'], share['solve']), ('A', 'along', 148.0, 'fit L2 u2'))
+  assert: self.assertAlmostEqual(share['A'], 0.3)
+  assert: self.assertAlmostEqual(share['B'], 0.6)
+  assert: self.assertEqual((pair['pair'], pair['status'], pair['solve']), ('p2', 'dropped', 'fit L2 u2'))
+  assert: self.assertIn('pairs kept (same partner): 7', text_of(table))
+
+[case] tests/test_term_probes.py :: TermProbeQueries.test_compare_refuses_different_recordings_with_the_cause
+  markers: -
+  assert: self.assertRaises(pl.QueryRefused)
+  guarded: query('compare', [run('A', 0.3, False), run('B', 0.3, False, recording='rec6')])
+  assert: self.assertIn('different recordings', str(e.exception))
+  assert: self.assertIn('rec9', str(e.exception))
+  assert: self.assertIn('rec6', str(e.exception))
+  number: early = planted({'A': along([0.1])}, [10.5], run='C', recording='rec9')
+  assert: self.assertRaises(pl.QueryRefused)
+  guarded: query('compare', [run('A', 0.3, False), tp.run_probes([early], ['share'])])
+  assert: self.assertIn('different times', str(e.exception))
+
+[case] tests/test_term_probes.py :: TermProbeQueries.test_course_marks_the_turn_and_lists_the_reversal_damping_apart_from_the_cap
+  markers: -
+  number: solved = [0.2, 0.2, 0.2, -0.2, -0.2]
+  number: reversal = [1.0, 1.0, 1.0, 0.5, 0.25]
+  number: snaps = [planted({'A': along([0.05, s]), 'B': along([0.0, 0.0])}, [146.5, 148.5], update=u + 1, limits=[('cap', [1.0, 0.8]), ('reversal_damping', [1.0, reversal[u]])]) for u, s in enumerate(solved)]
+  number: table = query('course', [rows], moment=148.4)
+  assert: self.assertEqual([r['solve'] for r in table.rows], [f'fit L1 u{u}' for u in range(1, 6)])
+  assert: self.assertEqual([r['turn'] for r in table.rows], ['', '', '', 'turn', ''])
+  assert: self.assertEqual([r['factor:reversal_damping'] for r in table.rows], reversal)
+  assert: self.assertEqual([r['factor:cap'] for r in table.rows], [0.8] * 5)
+  assert: self.assertAlmostEqual(r['wanted'], s)
+  assert: self.assertAlmostEqual(r['applied'], s * 0.8 * f)
+  assert: self.assertAlmostEqual(r['A'], s * 0.8 * f)
+
+[case] tests/test_term_probes.py :: TermProbeQueries.test_warn_ranks_the_planted_moments_first_and_states_no_verdict
+  markers: -
+  number: times = [1.0, 3.0, 5.0, 7.0, 9.0, 11.0]
+  loop: for u in range(1, 7)
+  number: a = [0.1, 0.1, 0.1, 1.0, 0.1, 0.1]
+  number: b = [-0.01, -0.01, -0.01, -0.99, -0.01, -0.01]
+  number: a[5] = 0.2 if u % 2 else -0.2
+  number: cap = [1.0, 1.0, 0.1, 1.0, 1.0, 1.0]
+  number: snaps.append(planted({'A': along(a), 'B': along(b)}, times, update=u, level=2, limits=[('cap', cap)]))
+  assert: self.assertEqual((by_fight.rows[0]['rank'], by_fight.rows[0]['t0']), (1, 6.0))
+  assert: self.assertEqual(by_taken.rows[0]['t0'], 4.0)
+  assert: self.assertAlmostEqual(by_taken.rows[0]['score'], 0.9)
+  assert: self.assertEqual((by_back.rows[0]['t0'], by_back.rows[0]['score']), (10.0, 5.0))
+  assert: self.assertEqual(by_back.rows[1]['score'], 0.0)
+  assert: self.assertIn('a ranking only', text)
+  assert: self.assertNotRegex(text.lower(), '\\b(pass|fail|passed|failed|ok)\\b')
+
+[case] tests/test_term_probes.py :: TermProbeQueries.test_cli_reads_an_old_table
+  markers: -
+  assert: self.assertEqual(code, 0)
+  assert: self.assertIn('pairs of another visit, sideways', out.getvalue())
 
 [file] tests/test_verification_tools.py
   value: ROOT = Path(__file__).resolve().parents[1]
