@@ -165,6 +165,57 @@ Checked on a loop closure stage against dMapper's own cloud of that stage: withi
 56 million points. It moves points; it does not register them again. Tests: `CloudFromTrajectoryTests` in
 `tests/test_verification_tools.py`.
 
+## reflectivity.py
+
+The normalized reflectivity of a finished result (change `reflectivity-normalization`, level A): the reference the later
+dMapper setting is checked against, and the tool for the reading on a real recording. It reads `scan_lio_merged.laz`
+(`intensity`, `gps_time` in ns), the trajectory (`trajectory_lio_*.csv` with `session_poses.mrp`) and the lever arm
+(`lidar_imu_lever_arm_*` of the written `dMapper_params_*.toml`), and writes a copy of the merged cloud to another folder:
+
+- the sensor's origin per point: the node at or before the point's time, its pose applied to the lever arm; the range is
+  the length of the beam;
+- the normal: the cloud thinned to a voxel grid (centroids), a PCA over the voxels within the radius (the voxel itself
+  included); fewer than the minimum of such voxels or a flatness (smallest eigenvalue over their sum) above the limit
+  leaves the voxel without a normal;
+- normalized = raw / max(cos(incidence), cos(max incidence)) / (range / range_ref)^k, scaled so that its median equals
+  the raw median over the reliable points under the near-normal limit (the factor is printed); written rounded to
+  `intensity`;
+- the copy's extra fields: `raw_intensity` (uint16), `range_m` (float32), `incidence_deg` (float32, NaN without a normal),
+  `mark` (uint8). Positions, times and every other field are as read.
+
+```
+python tools/reflectivity.py <result folder> <output folder> [options] [--range-reading] [--views-reading]
+```
+
+| Option | Default | |
+|---|---|---|
+| `--min-range-m` | 1.0 | nearer points: mark 1 |
+| `--max-incidence-deg` | 75 | more grazing points: mark 2 |
+| `--normal-radius-m` | 0.10 | PCA radius |
+| `--normal-voxel-m` | 0.02 | thinning grid of the normals |
+| `--min-neighbours` | 10 | voxels within the radius, itself included |
+| `--flatness-max` | 0.05 | above: mark 3 |
+| `--saturation-value` | 151 | raw at or above: mark 4 (Livox: 151; the L2: 255) |
+| `--range-k`, `--range-ref-m` | 0 (off), 10 | the range factor |
+| `--near-normal-deg` | 30 | points of the scale and of the range reading |
+| `--lever-arm X Y Z` | from the settings file | |
+| `--range-reading`, `--range-bin-m` | off, 1.0 | median raw and normalized per range bin, reliable points under the near-normal limit |
+| `--views-reading`, `--views-voxel-m`, `--views-gap-s`, `--views-min-points` | off, 0.05, 20, 3 | per voxel seen in two passes more than the gap apart, the difference of the passes' medians, raw and normalized |
+
+**Marks** (the first that applies wins): 0 reliable, 1 near, 2 grazing, 3 no stable normal, 4 retroreflected or
+saturated. A marked point keeps its raw value in `intensity`. The tool prints the parameters, the share of voxels with a
+normal, the scale factor, the share of each mark and the readings asked for.
+
+It refuses (exit 2, before writing) a result without its merged cloud, trajectory, settings file (unless `--lever-arm` is
+given) or point times, and an output folder that is the result folder or inside it; the result folder is only read.
+About 15 s for 2 million made-up points (the normals take most of it, about 23 µs per voxel).
+
+**What it is not:** it changes nothing in dMapper's output; the setting `[output] normalize_reflectivity` comes later
+(the change's group 3) and is checked against this tool. It is a reading of the reflectivity, not a statement about the
+map. Tests: `tests/test_reflectivity.py` (a Lambertian plane seen from several positions equal within 1 %, two materials
+at a factor of 2 within 2 %, a point at 80° marked grazing, a saturated value marked, the copy's points and fields with the
+source folder unchanged, missing inputs refused).
+
 ## loop_graph.py
 
 dMapper's loop closure pose graph in Python, to prototype a rule in minutes before any C++. It reads a loop closure capture
