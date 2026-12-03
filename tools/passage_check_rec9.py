@@ -6,8 +6,9 @@ recording 9 only; the general measures are tools/passage_chain.py's. Its limits 
 
 Every measure reads the cloud in one corridor frame from a trajectory (origin: the sensor at 5 s; axis: the walked
 line's main direction, the far end positive; way out / way back split at the farthest point along). Each subcommand
-refuses a trajectory whose walked line leaves that straight axis beyond STRAIGHT_LIMIT_M (0.5 m: the 90th percentile of
-the walked line's sideways median per 0.5 m along), the measures' own assumption, unless --force.
+refuses a trajectory whose walked line leaves one straight axis beyond STRAIGHT_LIMIT_M (0.5 m: the 90th percentile of
+the walked line's sideways median per 0.5 m along, against the straight line fitted to those medians), the measures' own
+assumption, unless --force.
 
   python tools/passage_check_rec9.py axis <trajectory> ...
   python tools/passage_check_rec9.py wall-shape <reference trajectory> <out prefix> <name>=<cloud.laz> ...
@@ -85,14 +86,17 @@ def to_frame(X, fr):
 
 
 def walk_departure(traj):
-    """how far the walked line leaves the frame's straight axis: the 90th percentile and the largest of its sideways
-    median per 0.5 m along (p90_m, max_m), the largest single node (node_max_m), and the line's length along"""
+    """how far the walked line leaves one straight axis: its sideways median per 0.5 m along (mx, my) against the
+    straight line fitted to those medians (least squares), the 90th percentile and the largest of the residuals (p90_m,
+    max_m), the largest single node from that line (node_max_m), and the line's length along. Measured from the walked
+    line itself, not from the sensor's place at 5 s: a start rest beside the line is not a departure (R15)"""
     fr = frame_of(traj)
     xy = traj[2][:, :2] - fr["o"][:2]
-    along = xy @ fr["D"]
-    my = np.abs(fr["my"])
-    return dict(length_m=float(along.max() - along.min()), p90_m=float(np.percentile(my, 90)), max_m=float(my.max()),
-                node_max_m=float(np.abs(xy @ fr["L"]).max()))
+    along, side = xy @ fr["D"], xy @ fr["L"]
+    b, a0 = np.polyfit(fr["mx"], fr["my"], 1) if len(fr["mx"]) >= 2 else (0.0, float(fr["my"][0]))
+    res = np.abs(fr["my"] - (a0 + b * fr["mx"]))
+    return dict(length_m=float(along.max() - along.min()), p90_m=float(np.percentile(res, 90)), max_m=float(res.max()),
+                node_max_m=float(np.abs(side - (a0 + b * along)).max()))
 
 
 def require_straight(traj_or_path, force, what):

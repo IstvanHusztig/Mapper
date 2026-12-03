@@ -129,6 +129,16 @@ class StraightAxis(unittest.TestCase):
         bent = pr.walk_departure(pr.cft.load(str(BENT)))
         self.assertGreater(bent["p90_m"], pr.STRAIGHT_LIMIT_M)
 
+    def test_a_start_rest_beside_the_walked_line_is_not_a_departure(self):
+        """R15: the departure is measured from the walked line, not from the sensor's place at 5 s"""
+        t, xy = corridor_walk()
+        aside = xy + np.where(t < 12.0, 0.6, 0.0)[:, None] * L   # the first 12 s (the rest) 0.6 m beside the line
+        dep = pr.walk_departure(pr.cft.load(str(write_trajectory(TMP / "rest_aside", t, aside))))
+        self.assertLessEqual(dep["p90_m"], pr.STRAIGHT_LIMIT_M)
+        self.assertLess(dep["p90_m"], 0.05)
+        bent = pr.walk_departure(pr.cft.load(str(BENT)))
+        self.assertGreater(bent["p90_m"], pr.STRAIGHT_LIMIT_M)
+
     def test_every_subcommand_refuses_the_bent_walk_before_reading_a_cloud(self):
         missing = str(TMP / "no_such.laz")
         for args in (["wall-shape", BENT, TMP / "x", f"a={missing}"],
