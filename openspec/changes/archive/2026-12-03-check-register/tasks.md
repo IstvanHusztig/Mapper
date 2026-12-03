@@ -198,6 +198,8 @@ and goes to the user.
       (2026-11-25, master 07ad407, Release only: step checks ALL HOLD (272 tests, 182 tool tests in 30 s, check register
       IDENTICAL with 15 instruments ok, both guards and replays identical, 44_short IDENTICAL 11 files, 0 windows at the
       time limit); end runs ALL HOLD: 44 IDENTICAL 35 files, Livox 3 IDENTICAL 35 files, 44_short IDENTICAL 11 files.)
-- [ ] 6.2 The master reviewer on the push (done for 82b559a..77c9a60: no code defect, the holes of 5b; again on the
+- [x] 6.2 The master reviewer on the push (done for 82b559a..77c9a60: no code defect, the holes of 5b; again on the
       push of 5b); `openspec validate "check-register" --strict`; archive. Done when the
       reviewer's findings are answered and the change is archived.
+      Done 2026-12-03: the master reviewer on the push 2b2d1a4..5865f85: no defect in active code; its findings R1-R5
+      are recorded in `docs/code-review-tracker.md` and in the changes they belong to; validate --strict holds.
