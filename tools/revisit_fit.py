@@ -1793,10 +1793,11 @@ def leg_counts(P, pr, track, sep, rule):
     return out
 
 
-def class_counts(P, pr, track, rule):
-    """Pairs per (separation, axis): separation 0 same pass, 1 another visit, 2 between; axis 0..2, 3 none."""
+def class_counts(P, pr, normal, track, rule):
+    """Pairs per (separation, axis): separation 0 same pass, 1 another visit, 2 between; axis 0..2, 3 none, the axis
+    the given normal (N, 3) faces (in the fit the confirmed normal, the one the fit uses; master review R3)."""
     travel, _ = travel_of(track, P["tm"][pr["a"]])
-    axis, _ = axis_of(pr["n"], travel, rule)
+    axis, _ = axis_of(normal, travel, rule)
     sep = np.where(pr["dt"] <= rule.same_pass_s, 0, np.where(pr["dt"] >= rule.visit_gap_s, 1, 2))
     return sep, np.where(axis < 0, 3, axis)
 
@@ -2091,7 +2092,7 @@ def write_updates(path, updates):
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
         # design D30: the actual cost after the update: for the pairs on the same pairs, for the sources that follow from
-        # the state alone their cost at the next update (empty after a fit's last update and for the start's prior)
+        # the state alone their cost at the state after it, the last update of each level included (empty for the start's prior)
         w.writerow(["level", "iteration", "scale", "factor", "knots_over_cap", "cap_m"]
                    + [f"wanted_{k}_{x}" for k in ("along", "side", "up", "turn") for x in ("max", "t")]
                    + [f"cost_{n.replace(' ', '_').replace(chr(39), '')}_{x}" for n in names for x in ("before", "predicted", "after")]
@@ -2306,6 +2307,24 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                                    offset if with_force else None, inertial, rule)
     log(reading_text("the start", start_reading))
     here = None     # the placement at the current corrections, made after an update (for its cost on the same pairs)
+
+    def source_rows(pose):
+        """The sources other than the pairs and the start's prior, each on its own rows (design D16 reports what each
+        holds), at the current state and the placement pose. -> (rows per source, gyro residual max deg, accelerometer
+        mismatch rms deg)"""
+        src = {name: Rows(n_unknown) for name in SOURCES[1:-1]}
+        gyro_max, force_deg = 0.0, np.nan
+        if inertial is not None:
+            gyro_max = gyro_rows(src["gyro"], track, knots, theta, bk, bias, inertial, rule, col_b)
+            bias_rows(src["gyro"], bk, bias, bias0, inertial, rw, rule, col_b)
+            if with_force:
+                _, fr = force_rows(src["accelerometer"], track, pose, knots, ranges, offset, inertial, rule, col_o, theta)
+                if len(fr):  # the horizontal mismatch as tilt, rms
+                    force_deg = float(np.degrees(np.sqrt(np.mean(np.sum(fr[:, :2] ** 2, axis=1))) / GRAVITY))
+        prior_rows(src["other priors"], knots, theta, u, along, gauge, inertial is not None, with_force, offset, rule, col_o,
+                   stations=src["stations and ties"], accel=src["accelerometer"])
+        return src, gyro_max, force_deg
+
     for li, (mult, gate) in enumerate(LEVELS):
         if li + 1 < first_level:
             continue
@@ -2331,7 +2350,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 # (stop); at a fine level they are what the fit could not bring together (reported)
                 probe = find_pairs(P, rule, reach=rule.beyond_factor * gate, raw=True)
                 if "b" in probe and len(probe["a"]):
-                    sep, axis = class_counts(P, probe, track, rule)
+                    sep, axis = class_counts(P, probe, probe["n"], track, rule)   # not confirmed yet: their own normal
                     outside = np.zeros((3, 2), int)
                     for ax in range(3):
                         m = (sep == 1) & (axis == ax)
@@ -2369,7 +2388,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             last = (pair_keys(P, pr), P["tm"][pr["a"]], P["tm"][pr["b"]])
             if first is None:
                 first = last
-            sep, axis = class_counts(P, pr, track, rule)
+            sep, axis = class_counts(P, pr, normal, track, rule)
             counts = np.array([[int(((sep == s_) & (axis == ax)).sum()) for ax in range(3)] for s_ in range(2)])
             legs = leg_counts(P, pr, track, sep, rule)
             # weights: the patches' scatter with a floor, a cap of one per patch over its pairs, a robust kernel
@@ -2390,18 +2409,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 re[g_] = np.arange(len(g_))
                 matches = dict(c=P["c"][g_], sensor=P["sensor"][g_], tm=P["tm"][g_], a=re[pr["a"]], b=re[pr["b"]], d=pr["d"].copy(),
                                weight=weight.copy(), normal=normal.copy(), held_r=held[0], held_t=held[1])
-            # the other sources, each on its own rows (design D16 reports what each holds)
-            src = {name: Rows(n_unknown) for name in SOURCES[1:-1]}
-            gyro_max, force_deg = 0.0, np.nan
-            if inertial is not None:
-                gyro_max = gyro_rows(src["gyro"], track, knots, theta, bk, bias, inertial, rule, col_b)
-                bias_rows(src["gyro"], bk, bias, bias0, inertial, rw, rule, col_b)
-                if with_force:
-                    _, fr = force_rows(src["accelerometer"], track, pose, knots, ranges, offset, inertial, rule, col_o, theta)
-                    if len(fr):  # the horizontal mismatch as tilt, rms
-                        force_deg = float(np.degrees(np.sqrt(np.mean(np.sum(fr[:, :2] ** 2, axis=1))) / GRAVITY))
-            prior_rows(src["other priors"], knots, theta, u, along, gauge, inertial is not None, with_force, offset, rule, col_o,
-                       stations=src["stations and ties"], accel=src["accelerometer"])
+            src, gyro_max, force_deg = source_rows(pose)
             parts, grads = {}, {}
             parts["pairs"], g = lidar.normal(sparse=True)
             grads["pairs"] = g
@@ -2487,6 +2495,9 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             if stat["step_m"] < rule.settle_m and stat["step_deg"] < rule.settle_deg:
                 done = True
                 break
+        if updates and updates[-1].get("after") == {}:
+            # design D30, master review R4: the level's last update has no next iteration to read its actual after from
+            updates[-1]["after"] = {name: rows_.cost() for name, rows_ in source_rows(here[0])[0].items()}
         # design D29: a level the factor brought under the limits while its update still wanted more is settled by damping
         damped = done and (stat["wanted_m"] >= rule.settle_m or stat["wanted_deg"] >= rule.settle_deg)
         stretches = stretch_reading(knots, travel_k, np.array(moves["applied"][level_from:][-rule.stretch_updates:]), rule)
