@@ -620,6 +620,71 @@ python tools/window_terms.py <window_terms.csv> [--from S] [--to S] [--state res
   accelerometer sigmas, the three priors' sigmas, the zero-velocity sigma, the NDT scale and Huber cutoff; empty where
   the window has no such weight).
 
+## term_probes.py: solve probes and their reader
+
+Plug-in probes on the linear problem of a solve, and one reader whose questions are plug-ins too (OpenSpec change
+`per-term-probes`, design D1-D10). Pure Python with numpy; it imports no producer's code. The library is
+`probe_lib.py` (the row form, the snapshot, the grouping); the probes are `probes/*.py`, the queries
+`probes/queries/*.py`, one file each, found by name.
+
+```
+python tools/term_probes.py probes                    # the probes found, with what each reads
+python tools/term_probes.py queries                   # the queries found
+python tools/term_probes.py convert <old table> --out probe_rows.csv [--run R] [--stage S] [--recording NAME]
+python tools/term_probes.py <query> [query arguments] <input>... [--range T0,T1] [--unknown U]
+```
+
+- **Inputs:** a `probe_rows.csv`, an old `revisit_terms.csv` or `window_terms.csv` (converted on the fly), or a folder
+  holding one. Exit 2 for an unknown probe or query name (the known names are listed, nothing is read), a refused
+  query or an unreadable input.
+- **The row form** (D6), one value per row: `producer, run, settings_hash, commit, stage, level, update, window,
+  state, iteration, t0, t1, probe, source, item, unknown, quantity, value, unit`. A probe adds rows, never columns.
+  - Unknowns: `along, side, up` [m], `roll, pitch, yaw` [deg] (about the travel, the side and up; signed),
+    `bias_x..z`, `offset_x..z` (the solve's units). Empty for a value of no unknown (a weight, a count).
+  - A value a solve does not have is no row; the reader says NOT MEASURED. The writer refuses nan and rows without the
+    settings hash or the commit (an old file gets `not recorded`).
+  - Per stretch a probe writes the SUM over the stretch's nodes and a `nodes` row; the reader shows means per node
+    (sum / nodes). So rows of a finer stretch length add up to the coarser rows (to rounding; `math.fsum`).
+  - `item` names a single pair, edge or join as `key=value|...`. Each run has one `run_info` row naming its recording.
+- **The snapshot** (`probe_lib.Snapshot`, D1) is what a producer hands the probes for one solve: per source its normal
+  matrix and gradient (or its weighted rows), the solved and the applied step, each limit's factor per column by name
+  and in the order applied (`cap`, `knot_cap`, `reversal_damping`, `damping`), the columns' layout (node and world
+  component; rotations as rotation vectors), the node times and the travel per node, the row identities. Its arrays
+  are read-only: a probe that writes raises. `probe_lib.completeness(snapshot)` checks that the sources add up to the
+  solve's own N and g (D7b) and names the gap. The producers' probe points are later groups of the change; until then
+  probes run on snapshots built in Python (`run_probes`).
+- **Ranges and stretches** (D5): `run_probes(snapshots, names, t_range=(t0, t1), stretch_s=2.0)`. Only solves whose
+  span overlaps the range are probed, and only their nodes in the range count. Stretches are `[i s, (i + 1) s)` of the
+  recording's time. `pairs` and `partner_switch` warn without a range and keep at most 10,000 rows per solve.
+- **Probes:** `share` (each source's share N^-1 g_s of the solved step, `share_wanted`, and of the applied move,
+  `share`), `fight` (reads `share`: the largest positive and negative source, the net, fight = min(|pos|, |neg|) /
+  max(|net|, 1 mm or 0.01 deg per node); only stretches where both exceed that floor), `step_taken` (wanted, applied,
+  taken, and per limit its factor and what it took from the move the limits before it left; an unexplained remainder
+  is its own source), `partner_switch` (pairs whose counterpart changed since the last update of the same level),
+  `pairs` (each pair's pull at its node, weight, support check).
+- **Queries:** `who` (per unknown, each source's move of a range summed over the solves: moves or holds), `fights`
+  (largest fight first; computed from share rows where an input has no fight rows), `dominates --source S [--min
+  0.5]`, `taken` (where and by which limit, with a sum per limit), `compare A B` (share differences and pairs dropped,
+  new or switched; refused for different or unstated recordings and for no common stretch), `course T` (one moment
+  through the solves: shares, wanted, applied, each limit's factor, the turns of direction marked), `warn` (the walk
+  ranked by fight and by taken / wanted over the last `--last` updates of the finest level, and by back-and-forth over
+  all solves; a ranking without limits, it judges nothing).
+- **Old tables:** `revisit_terms.csv` gives `share` and `share_wanted` along / side / up (the file's stretch means,
+  `nodes` = 1), the turn's size as `turn_norm_wanted` without an unknown (roll, pitch and yaw NOT MEASURED), and
+  `step_taken` with the old `take` as the single limit `take_mixed` (the cap and the reversal factor cannot be told
+  apart there). `window_terms.csv` gives probe `window_terms`, one solve per window and state at `time_s`, quantities
+  `weight_<motion>` and `pull_<motion>` with the turn's directions as roll / pitch / yaw.
+- **Adding a probe:** a file in `tools/probes/` with `NAME`, `READS` (`["snapshot"]` or other probes' names; they run
+  first), optionally `MANY_ROWS = True`, and `probe(snapshot, wanted) -> rows` (or a class `Probe` with that method, to
+  keep state between solves). Rows are dicts of `t0, t1, source, item, unknown, quantity, value, unit`; the runner adds
+  the solve's columns. `probe_lib.stretch_rows` reads vectors over the columns per stretch. **Adding a query:** a file
+  in `tools/probes/queries/` with `NAME`, optionally `add_arguments(parser)`, and `query(inputs, options) ->
+  probe_lib.Table` (inputs: one list of rows per input given).
+- **Checked by** `tests/test_term_probes.py` on made-up solves with known answers (the planted tug of war, cap,
+  reversal damping, partner switch, pair pulls, opposite turns, dropped pair, turn of direction, stuck and
+  back-and-forth moments), and the old fit table against the prototype reader's numbers on 146-150 s
+  (`tests/data/term_probes/`).
+
 ## honesty_report.py
 
 Descriptive figures from one or more `window_features.csv` tables, side by side (one column per table): the
