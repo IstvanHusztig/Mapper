@@ -169,5 +169,33 @@ class KnownAnswers(unittest.TestCase):
             self.assertAlmostEqual(v, base, delta=0.04)
 
 
+class BlockAxis(unittest.TestCase):
+    """R16: the block's axis is the weak axis of its weak windows only (present, not at rest, information ratio below the
+    stations' weak_ratio), signs aligned; a block without a weak window is not measured"""
+
+    @staticmethod
+    def track(ratio, weak, rest=None, present=None):
+        n = len(ratio)
+        rd = dict(ratio=np.asarray(ratio, float), weak=np.asarray(weak, float),
+                  rest=np.zeros(n, bool) if rest is None else np.asarray(rest, bool),
+                  present=np.ones(n, bool) if present is None else np.asarray(present, bool))
+        cap = type("Cap", (), {"readings": rd})()
+        # windows of 1 s, 10 nodes each
+        return type("Track", (), {"cap": cap, "t": np.arange(0.0, n + 0.05, 0.1), "first": np.arange(0, 10 * n + 1, 10)})()
+
+    def test_a_well_held_window_does_not_turn_the_axis(self):
+        tr = self.track([0.01, 0.9], [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]])
+        np.testing.assert_allclose(ac.block_axis(tr, 0.0, 2.0, np.array([1.0, 0.0, 0.0])), [1.0, 0.0, 0.0], atol=1e-12)
+
+    def test_resting_and_missing_windows_are_left_out_and_signs_are_aligned(self):
+        tr = self.track([0.01, 0.02, 0.01, 0.01], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0]],
+                        rest=[False, True, False, False], present=[True, True, False, True])
+        np.testing.assert_allclose(ac.block_axis(tr, 0.0, 4.0, np.array([-1.0, 0.0, 0.0])), [-1.0, 0.0, 0.0], atol=1e-12)
+
+    def test_a_block_without_a_weak_window_is_not_measured(self):
+        tr = self.track([0.9, float("nan")], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+        self.assertIsNone(ac.block_axis(tr, 0.0, 2.0, np.array([1.0, 0.0, 0.0])))
+
+
 if __name__ == "__main__":
     unittest.main()

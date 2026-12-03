@@ -7,7 +7,9 @@ revisit-joint-fit, design D26, task 2.32; no dMapper run).
 Per block of block_s seconds (the query) its returns are fixed by identity and placed with the trajectory; the
 reference is every other return placed with the same trajectory that could meet the query anywhere within the search
 (the query's extent widened by search_m along the axis), except the returns within exclude_s of the block (its own
-scan support). The axis is the weak direction the odometry's window readings give (the capture's), or one given.
+scan support). The axis is the weak direction the odometry's window readings give (the capture's), averaged over the
+block's weak windows only (present, not at rest, information ratio below weak_ratio, as passage_stations' blind
+stretches), or one given; a block without a weak window has its axis NOT MEASURED.
 
 The query's returns are weighted by how empty the block's own cells are where a return is slid along the axis, the
 lesser of the two ways (a surface along the axis slides into itself and weighs nothing; a face across it weighs one;
@@ -90,6 +92,7 @@ class Rule:
     visit_s: float = 30.0           # the reference is also measured in stretches of this length of its time
     visit_tol_m: float = 0.3        # stretches further apart: several candidates
     visit_min_returns: int = 2000   # a stretch with fewer returns in the envelope is not measured alone
+    weak_ratio: float = 0.05        # the block's axis: windows with an information ratio below this (passage_stations' weak_ratio)
 
 
 # ---- the block's frame ----------------------------------------------------------------------------------------------------
@@ -388,14 +391,18 @@ def load_returns(track, recording, rule=Rule(), span=None, stride=None):
     return np.concatenate(node), np.concatenate(xyz), np.concatenate(tt)
 
 
-def block_axis(track, t0, t1, sign_ref):
-    """The weak axis of the odometry's readings over the windows that overlap the block (signs aligned), or None."""
+def block_axis(track, t0, t1, sign_ref, rule=Rule()):
+    """The weak axis of the odometry's readings over the weak windows that overlap the block (present, not at rest,
+    information ratio below rule.weak_ratio: the filter of passage_stations' blind stretches), signs aligned; None when
+    the capture has no readings or the block no weak window (its axis not measured). A well-held or resting window's
+    weak axis is arbitrary and is not averaged in (R16)."""
     rd = track.cap.readings if track.cap is not None else None
     if rd is None:
         return None
     start = track.t[track.first[:-1]]
     end = np.r_[start[1:], track.t[-1]]
-    ws = [w for w in range(len(start)) if end[w] > t0 and start[w] < t1 and np.all(np.isfinite(rd["weak"][w]))]
+    weak = rd["present"] & ~rd["rest"] & (np.nan_to_num(rd["ratio"], nan=1.0) < rule.weak_ratio)
+    ws = [w for w in range(len(start)) if end[w] > t0 and start[w] < t1 and weak[w] and np.all(np.isfinite(rd["weak"][w]))]
     if not ws:
         return None
     v = np.array([rd["weak"][w] for w in ws], float)
@@ -440,9 +447,11 @@ def main(argv=None):
         sign_ref = rf.extent_axis(tr, [(float(tr.t[0]), float(tr.t[-1]))])
         for b0, b1 in blocks:
             q = (t >= b0) & (t < b1)
-            axis = np.asarray(a.axis, float) if a.axis else block_axis(tr, b0, b1, sign_ref)
+            axis = np.asarray(a.axis, float) if a.axis else block_axis(tr, b0, b1, sign_ref, rule)
             if axis is None:
-                print(f"{name:>12s} {b0:6.1f}-{b1:6.1f} s  no axis (no readings in the capture: give --axis)")
+                why = ("no readings in the capture: give --axis" if tr.cap is None or tr.cap.readings is None else
+                       f"no weak window in the block (information ratio below {rule.weak_ratio:g}): give --axis")
+                print(f"{name:>12s} {b0:6.1f}-{b1:6.1f} s  axis NOT MEASURED ({why})")
                 continue
             on, ox, ot = own[(b0, b1)]
             r = measure_block(X[q], t[q], X[~q], t[~q], axis, S[q].mean(axis=0) if q.any() else X.mean(axis=0), rule,
