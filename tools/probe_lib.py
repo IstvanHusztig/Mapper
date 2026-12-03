@@ -49,7 +49,7 @@ NOT_MEASURED = "NOT MEASURED"
 MAX_ROWS_PER_SOLVE = 10_000
 DEFAULT_STRETCH_S = 2.0
 NON_ADDITIVE = {"fight", "nodes"}               # quantities that are no sum over a stretch's nodes
-BIN_EPS = 1e-9
+BIN_EPS = 1e-9                                  # [s]: a node this close below a stretch boundary is after it
 HORIZONTAL_MIN = 1e-6                           # a travel with a shorter horizontal part has no along and side
 
 
@@ -517,7 +517,10 @@ def node_factor(snapshot, factors):
 
 
 def stretch_index(t, stretch_s):
-    return math.floor(t / stretch_s + BIN_EPS)
+    """The stretch [i s, (i + 1) s) that holds the time t: floor((t + BIN_EPS) / s), the nudge in seconds, so a node
+    within BIN_EPS below a boundary falls after it at every stretch length, and finer stretches add up to coarser
+    ones."""
+    return math.floor((t + BIN_EPS) / stretch_s)
 
 
 def stretch_bounds(i, stretch_s):
