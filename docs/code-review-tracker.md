@@ -83,6 +83,20 @@ The identifiers that task 5.7 of the change `consistency-harness` assigned or pu
 | F12 | The orientation filter's start-up ramp levels on the accelerometer for 3 s even with `ahrs_gain = 0` | Fusion AHRS start-up (`fusion_orientation_estimator.cpp`); see C2 | — | reported (observation) | D4 check of the rotation edges (`tests/terms_at_truth_test.cpp`); bears on F3 (the filter is open loop only after the ramp) |
 | F13 | The rotation edges' float floor in motion is 4.6e-7 rad, 1.6–1.9× the float32 storage bound (probably Fusion's float arithmetic) | the edges' measurement (`motion_model_terms.cpp`), orientations from Fusion | — | reported (observation) | F-a fixture (`tests/terms_at_truth_test.cpp`); below 0.1 of the edge sigma (asserted) |
 
+## Findings of the master review of 2026-12-03 (push 2b2d1a4..5865f85)
+
+The master reviewer on the merge of `narrow-experiment` (checked in the code by the orchestrator). Nothing in the push
+changes a result: the standing hold is off by default and in both shipped settings files; the two fit items are
+reporting only.
+
+| ID | Finding | Where | Change | Status | Evidence / notes |
+|---|---|---|---|---|---|
+| R1 | The standing hold adds its "within reach" weight (sigma `standing_reach_sigma_m` = 0.3 m) once per node, as if the window's nodes were independent measurements: in effect about 1.6 cm (L2, 360 nodes) or 2.2 cm (Livox, 180) to an anchor that stays fixed through a whole stand; a sweep of the arm while standing would be pulled to the anchor | `accelerometer_term.cpp:243-255` (`add_standing_hold`) | `passage-stations-and-standing-hold` (decided at its 4.2; fixed before the hold is switched on) | verified (code read) | test proposed: the solved nodes' spread against the anchor in held windows, or one weight per window and a replay |
+| R2 | The per-term window table has no row for the standing hold, which the window problem adds (`add_velocity_priors` → `add_standing_hold`): with the hold on, the table does not show what holds those windows | `window_term_table.cpp` (`term_rows`) | `per-term-probes` (design D7b, task 4.1b: the row and a completeness test) | verified (code read) | — |
+| R3 | The revisit fit's pair class (for the counts and the term table) is taken from the pair's own normal, the fit from the confirmed one: a pair near a class boundary can be counted under another axis | `tools/revisit_fit.py` (fit loop, `class_counts`) | `revisit-joint-fit`; the term table's split is read by `per-term-probes` | reported (reporting only) | — |
+| R4 | The last update of each level never gets its "after" costs | `tools/revisit_fit.py:2412` | `revisit-joint-fit` | reported (reporting only) | — |
+| R5 | Not reviewed line by line: most of `tools/passage_stations.py`, `tools/along_check.py` and their Python tests (about 2,500 lines) | — | — | open | a review of their own before either becomes production code (`revisit-joint-fit` 3.2) |
+
 ## See also
 
 - [Architecture](ARCHITECTURE.md)

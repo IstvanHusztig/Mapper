@@ -167,6 +167,9 @@ user judges the maps.
 
 - [ ] 5.1 Corrected (one bounded measurement per window, sigmas from the motion at recording 9's rests, its row in
       the per-term table, the capture format), or removed; step checks, every guard IDENTICAL with it off.
+      Confirmed by the master review of 2026-12-03 (`docs/code-review-tracker.md` R1, R2): the weight is added once per
+      node (about 1.6 cm effective on the L2, 2.2 cm on the Livox, not 0.3 m), and the per-term table has no row for
+      it (the row and a completeness test are `per-term-probes` 4.1b).
 
 ## 6. Close (on the user's decision)
 
