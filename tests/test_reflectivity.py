@@ -160,6 +160,15 @@ class ReflectivityTests(unittest.TestCase):
         self.assertEqual(int(self.las.intensity[i]), SAT)
         self.assertEqual(rf.parser().parse_args(["a", "b"]).saturation_value, 151)   # the design's default
 
+    def test_r12_range_factor_sign_stated_in_help_and_readme(self):
+        help_text = " ".join(rf.parser().format_help().split())
+        self.assertIn("divides by (range / range_ref)^k", help_text)
+        self.assertIn("k < 0", help_text)
+        readme = (Path(__file__).resolve().parents[1] / "tools" / "README.md").read_text(encoding="utf-8")
+        section = readme.split("## reflectivity.py", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("k < 0", section)
+        self.assertEqual(rf.parser().parse_args(["a", "b"]).range_k, 0.0)
+
     def test_written_file_and_source_unchanged(self):
         src = laspy.read(self.tmp / "one" / "scan_lio_merged.laz")
         self.assertEqual(len(src.points), len(self.las.points))

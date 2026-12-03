@@ -615,5 +615,96 @@ class TermProbeQueries(unittest.TestCase):
         self.assertIn("pairs of another visit, sideways", out.getvalue())
 
 
+# ---------------------------------------------------------------------------------------------------------------
+# The master review findings of 2026-12-03, R6-R11 (docs/code-review-tracker.md)
+# ---------------------------------------------------------------------------------------------------------------
+
+class TermProbeReviewFindings(unittest.TestCase):
+    def test_r6_a_range_keeps_only_the_stretches_it_reaches_half_open(self):
+        snap = planted({"A": along([0.3, 0.05])}, [147.0, 148.5])     # stretches [146,148) and [148,150)
+        rows = tp.run_probes([snap], ["share"])
+        for rng in ((148.0, 149.0), (148.0, 148.0)):
+            table = query("who", [rows], range=rng, unknown="along")
+            got = {r["source"]: r["move"] for r in table.rows}
+            self.assertAlmostEqual(got["A"], 0.05, msg=rng)
+        out = io.StringIO()
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            pl.write_rows(tmp / "rows.csv", rows)
+            with contextlib.redirect_stdout(out):
+                self.assertEqual(tp.main(["who", str(tmp / "rows.csv"), "--range", "148,149", "--unknown", "along"]),
+                                 0)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertNotIn("0.35", out.getvalue())
+        self.assertEqual(query("who", [rows], range=(147.0, 147.5), unknown="along").rows[0]["move"], 0.3)
+        self.assertEqual([r["t0"] for r in pl.select(rows, probe="share", quantity="nodes", t_range=(148.0, 148.0))],
+                         [148.0])
+
+    def test_r7_travel_is_flattened_and_a_travel_without_a_horizontal_part_reads_not_measured(self):
+        snap = planted({"A": np.array([[0.0, 0.0, 0.5]])}, [0.5], travel=(0.8, 0.0, 0.6))
+        got = pl.node_components(snap, snap.solved)
+        self.assertEqual(got["along"][0], 0.0)
+        self.assertEqual(got["side"][0], 0.0)
+        self.assertEqual(got["up"][0], 0.5)
+        tilted = planted({"A": np.array([[0.3, 0.4, 0.0]])}, [0.5], travel=(0.3, 0.4, 0.5))
+        self.assertAlmostEqual(pl.node_components(tilted, tilted.solved)["along"][0], 0.5, places=15)
+        for travel in ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0)):
+            snap = planted({"A": np.array([[0.2, 0.1, 0.5]])}, [0.5], travel=travel)
+            rows = tp.run_probes([snap], ["share"])
+            self.assertFalse(rows_where(rows, probe="share", unknown="along"), travel)
+            self.assertFalse(rows_where(rows, probe="share", unknown="side"), travel)
+            self.assertEqual(one(rows, probe="share", unknown="up", quantity="share")["value"], 0.5)
+            self.assertIn("NOT MEASURED (no rows): along, side", text_of(query("who", [rows])))
+
+    def test_r8_a_node_without_columns_does_not_pull_a_limit_factor_below_one(self):
+        snap = planted({"A": along([0.3, 0.2])}, [0.5, 1.5])
+        columns = [c for c in snap.columns if c.node == 0] + [pl.Column("bias_x")]
+        n = len(columns)
+        snap = pl.Snapshot(producer="revisit_fit", run="A", settings_hash="h0", commit="c0", stage="fit",
+                           times=[0.5, 1.5], travel=np.tile((1.0, 0.0, 0.0), (2, 1)), columns=columns,
+                           sources=[pl.Source("A", normal=np.eye(n), gradient=np.r_[0.3, 0.0, 0.0, 0.0])],
+                           solved=np.r_[0.3, 0.0, 0.0, 0.0], applied=np.r_[0.3, 0.0, 0.0, 0.0],
+                           limits=[("cap", np.ones(n))], solve=dict(level=1, update=1))
+        rows = tp.run_probes([snap], ["step_taken"])
+        means = pl.Means(rows)
+        factor = one(rows, probe="step_taken", source="cap", quantity="factor", unknown="along")
+        self.assertEqual(means(factor), 1.0)
+        self.assertEqual(one(query("course", [rows], moment=1.0).rows)["factor:cap"], 1.0)
+        self.assertEqual(one(rows, probe="step_taken", quantity="nodes")["value"], 2.0)     # shares: missing = 0
+
+    def test_r9_warn_ranks_a_stretch_by_its_fight_per_covering_solve(self):
+        snaps = []
+        for u in range(1, 5):
+            times = [1.0, 5.0] if u <= 2 else [5.0]           # [0,2) in two solves, [4,6) in four
+            snaps.append(planted({"A": along([1.0] * len(times)), "B": along([-0.99] * len(times))}, times,
+                                 level=None, update=u))
+        table = query("warn", [tp.run_probes(snaps, ["share", "fight"])], unknown="along")
+        scores = {r["t0"]: r["score"] for r in table.sections[0].rows}
+        self.assertAlmostEqual(scores[0.0], 99.0, places=6)
+        self.assertAlmostEqual(scores[4.0], 99.0, places=6)
+
+    def test_r10_old_fit_stretches_are_contiguous(self):
+        fit = tp.convert_revisit_terms(DATA / "revisit_terms_146_150.csv", run="span_fix", stage="fit")
+        self.assertEqual(sorted({(r["t0"], r["t1"]) for r in fit if r["t0"] not in (None, "")}),
+                         [(146.0, 148.0), (148.0, 150.0)])
+        rows_out, sources, limits = tp.find_queries()["course"].course(fit, 147.9, "along")
+        self.assertTrue(rows_out)
+        self.assertTrue(all(r["t0"] == 146.0 and "applied" in r for r in rows_out))
+
+    def test_r11_a_node_just_below_a_boundary_is_on_the_same_side_at_every_length(self):
+        t = 2.0 - 1.5e-9
+        self.assertEqual(pl.stretch_index(t, 1.0), 1)
+        self.assertEqual(pl.stretch_index(t, 2.0), 0)
+        self.assertEqual(pl.stretch_index(2.0 - 0.5e-9, 2.0), 1)                 # within the nudge: the next one
+        snap = planted({"A": along([1 / 8, 1 / 4, 1 / 2])}, [0.5, t, 2.5])
+        fine = {r["t0"]: r["value"] for r in rows_where(tp.run_probes([snap], ["share"], stretch_s=1.0),
+                                                        probe="share", quantity="share", unknown="along")}
+        coarse = {r["t0"]: r["value"] for r in rows_where(tp.run_probes([snap], ["share"], stretch_s=2.0),
+                                                          probe="share", quantity="share", unknown="along")}
+        self.assertEqual(fine, {0.0: 1 / 8, 1.0: 1 / 4, 2.0: 1 / 2})
+        self.assertEqual(coarse, {0.0: fine[0.0] + fine[1.0], 2.0: fine[2.0]})
+
+
 if __name__ == "__main__":
     unittest.main()
