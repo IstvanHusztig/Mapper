@@ -551,7 +551,9 @@ class Fit(unittest.TestCase):
 
     def test_the_fitted_positions_are_those_before_the_reporting_fixes(self):
         # R3 and R4 are reporting only: the fit on the test walk gives the corrections and the trajectory of master
-        # b137b92 bit for bit (sha256 of the float64 arrays, taken there with this workstation's numpy)
+        # b137b92 bit for bit (sha256 of the float64 arrays, taken there with this workstation's numpy). A numpy or BLAS
+        # update can change the last bits without any change of the code: then renew the digests on master's code and
+        # say so in the commit (kept exact by the user's decision, passage-chain-tool, 2026-12-03)
         import hashlib
         truth, start, node, xyz, t = self.planted_far_visit(22)
         res = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), RULE, inertial_of(truth), log=QUIET)
