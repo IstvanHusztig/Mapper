@@ -188,7 +188,11 @@ def convert_revisit_terms(path, run=None, stage=None, recording=NOT_RECORDED, se
       the turn's size as 'turn_norm_wanted' [deg] without an unknown (no signed roll / pitch / yaw: NOT MEASURED), and a
       nodes row of 1 (the file holds stretch means);
     - probe step_taken: 'wanted' (the terms' sum), 'applied', 'taken' and the take as the factor of 'take_mixed' (the
-      cap and the reversal factor together: the old file can't tell them apart)."""
+      cap and the reversal factor together: the old file can't tell them apart).
+    The stretches are made contiguous like new rows: the old file's t1 is the stretch's last knot (t0 + 1.8 s for 2 s
+    stretches), so each stretch becomes [t0, t0 + step) with step the file's stretch length, the smallest gap between
+    its successive t0 (a file of one stretch keeps its t1). Without that, a moment between the last knot and the next
+    stretch would read NOT MEASURED and the old rows could not be compared with new ones."""
     path = Path(path)
     run = run or path.parent.parent.name
     stage = stage or path.parent.name
@@ -203,7 +207,11 @@ def convert_revisit_terms(path, run=None, stage=None, recording=NOT_RECORDED, se
             key = (int(r["level"]), int(r["iteration"]), float(r["t0"]), float(r["t1"]))
             g = groups.setdefault(key, dict(take=float(r["take"]), terms=[]))
             g["terms"].append(r)
+    starts = sorted({k[2] for k in groups})
+    step = min((b - a for a, b in zip(starts, starts[1:])), default=None)
     for (level, update, t0, t1), g in groups.items():
+        if step is not None:
+            t1 = round(t0 + step, 9)
         base = dict(meta, level=level, update=update, t0=t0, t1=t1)
         take = g["take"]
         rows.append(pl.make_row(**base, probe="share", quantity="nodes", value=1.0, unit="nodes"))
