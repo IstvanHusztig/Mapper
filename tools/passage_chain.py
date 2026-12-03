@@ -547,17 +547,35 @@ class Chain:
             done.append("scan_stations.laz")
         return ", ".join(done) if done else self.kept(self.work / "scan_fit.laz") + ", scan_stations.laz exists"
 
-    def measure_step(self):
-        self.run([sys.executable, "-B", TOOLS / "run_health.py", self.work / "odometry.log", "--toml", self.settings], "run_health.out",
-                 cwd=REPO, ok=(0, 1, 2))  # its exit code is its verdict
-        self.write_summary(self.fit / "trajectory_whole")
-        return "summary.md"
+    def run_health(self):
+        """run_health on the odometry log -> (its output lines, None) for a verdict, or (lines, the error). Its exit code
+        0/1/2 is a verdict only with its closing 'result:' line and no traceback (R20): a crash also exits 1."""
+        log, out = self.work / "odometry.log", self.work / "run_health.out"
+        if not log.exists():
+            return [], f"run_health not run: {log.name} missing"
+        with open(out, "w", encoding="utf-8") as f:
+            r = subprocess.run([str(c) for c in (sys.executable, "-B", TOOLS / "run_health.py", log, "--toml", self.settings)],
+                               stdout=f, stderr=subprocess.STDOUT, cwd=REPO)
+        lines = out.read_text(encoding="utf-8").splitlines()
+        last = next((x for x in reversed(lines) if x.strip()), "")
+        if r.returncode in (0, 1, 2) and last.startswith("result: ") and not any(x.startswith("Traceback") for x in lines):
+            return lines, None
+        return lines, f"run_health failed (exit {r.returncode}, no result line): see {out}"
 
-    def write_summary(self, ref):
+    def measure_step(self):
+        lines, error = self.run_health()
+        health = lines if error is None else lines + [f"ERROR: {error}; this is not a verdict on the run"]
+        self.write_summary(self.fit / "trajectory_whole", health)
+        return "summary.md" + (f"; ERROR: {error}" if error else "")
+
+    def write_summary(self, ref, health=None):
         import cloud_from_trajectory as cft
         dep = rec9.walk_departure(cft.load(str(ref)))
         t0, t1 = self.fit_range()
-        rh = (self.work / "run_health.out").read_text(encoding="utf-8").splitlines() if (self.work / "run_health.out").exists() else ["NOT MEASURED"]
+        if health is not None:
+            rh = health
+        else:
+            rh = (self.work / "run_health.out").read_text(encoding="utf-8").splitlines() if (self.work / "run_health.out").exists() else ["NOT MEASURED"]
         levels = []
         for stage in (self.fit_coarse, self.fit_settle, self.fit):
             n = updates_count(stage)

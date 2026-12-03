@@ -386,8 +386,8 @@ class Measures(unittest.TestCase):
         self.assertNotIn("not valid", txt)
         self.assertIn("valid for recording 9 only", txt)
 
-    def test_the_summary_of_a_bent_walk_says_so(self):
-        """write_summary on a made-up work folder whose walked line bends"""
+    def made_up_chain(self):
+        """a Chain on a made-up work folder whose walked line bends (fit/trajectory_whole written)"""
         work = self.tmp / "work"
         (work / "fit" / "trajectory_whole").mkdir(parents=True)
         t = np.arange(0.0, 100.0, 0.1)
@@ -403,6 +403,43 @@ class Measures(unittest.TestCase):
         ch.fit_coarse, ch.fit_settle, ch.fit = work / "fit_coarse", work / "fit_settle", work / "fit"
         ch.rest, ch.length, ch.report = ((0.0, 4.0), (96.0, 100.0)), 100.0, ["rests: made up"]
         ch.settings, ch.settings_lc = work / "odometry.toml", work / "capture.toml"
+        return ch, work
+
+    def test_a_crash_of_run_health_is_an_error_not_a_verdict(self):
+        """R20: run_health's exit 1 is a verdict only with its result line; a traceback (also exit 1) or a missing log
+        is an error in the summary"""
+        ch, work = self.made_up_chain()
+        (work / "odometry.log").write_text("a log\n", encoding="utf-8")
+
+        def crash(cmd, stdout=None, **kw):
+            stdout.write("Traceback (most recent call last):\n  File \"run_health.py\", line 1\nKeyError: 'x'\n")
+            return mock.Mock(returncode=1)
+        with mock.patch.object(pc.subprocess, "run", crash):
+            r = ch.measure_step()
+        md = (work / "summary.md").read_text(encoding="utf-8")
+        self.assertIn("ERROR", r)
+        self.assertIn("run_health failed (exit 1", md)
+        self.assertIn("not a verdict", md)
+
+        def verdict(cmd, stdout=None, **kw):
+            stdout.write("run health: x\n  coverage bend  TRIGGER  1/2\nresult: TRIGGERS; accuracy NOT ASSESSED\n")
+            return mock.Mock(returncode=1)
+        with mock.patch.object(pc.subprocess, "run", verdict):
+            r = ch.measure_step()
+        md = (work / "summary.md").read_text(encoding="utf-8")
+        self.assertNotIn("ERROR", r)
+        self.assertNotIn("run_health failed", md)
+        self.assertIn("result: TRIGGERS", md)
+
+        (work / "odometry.log").unlink()
+        with mock.patch.object(pc.subprocess, "run", side_effect=AssertionError("no log: run_health must not run")):
+            r = ch.measure_step()
+        self.assertIn("ERROR", r)
+        self.assertIn("odometry.log missing", (work / "summary.md").read_text(encoding="utf-8"))
+
+    def test_the_summary_of_a_bent_walk_says_so(self):
+        """write_summary on a made-up work folder whose walked line bends"""
+        ch, work = self.made_up_chain()
         ch.write_summary(work / "fit" / "trajectory_whole")
         md = (work / "summary.md").read_text(encoding="utf-8")
         self.assertIn("are not valid here", md)
