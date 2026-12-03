@@ -276,6 +276,91 @@ Tests: `tests/test_loop_fine_time.py` (the pieces on constructed numbers; a synt
 blind stretch is taken out to one grid step, a right trajectory stays, a corridor without anything across it is not timed, equal door
 jambs at equal spacing move nothing).
 
+## passage_chain.py
+
+One command that corrects a recording's blind stretches after dMapper (OpenSpec change `passage-chain-tool`): the chain
+accepted on recording 9 on 2026-12-02 (`passage-bridge-placed-first`), moved from the experiment's `scan_chain.py` with
+its steps, outputs and skip rule unchanged.
+
+```
+python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.exe>] [--sensor-settings <toml>]
+                              [--settings <toml>] [--settings-lc <toml>] [--steps rests,imu,odometry,capture,stations,fit,cloud,measure]
+                              [--level5-whole 12] [--level5 30] [--local-cap-s 1] [--fit-set NAME=VALUE] [--force-memory]
+```
+
+- **Steps**, each writing into the work folder and skipped (logged `kept`) when its output exists: `rests` (the start and
+  end rest from the IMU; `rests.csv`), `imu` (a copy of the recording, `recording_two_rest/`, with the gyro bias of the
+  rests taken out, linear between them), `odometry` (dMapper; `odometry/odometry_snapshot.bin`), `capture` (dMapper
+  `--from-snapshot` with the loop closure on; `capture/loop_closure_capture.bin`), `stations` (`passage_stations.py`;
+  `stations/trajectory`), `fit` (`revisit_fit.py` in three stages `fit_coarse`, `fit_settle`, `fit`: 4 updates at every
+  level taken whole, 12 more at the finest level, then 30 with a reversing update shortened), `cloud` (the ends outside
+  the fitted times carried rigidly with the first and the last fitted node, `fit/trajectory_whole`; `scan_fit.laz` and
+  `scan_stations.laz`), `measure` (`summary.md`). Every step's log is kept next to its output; `chain.log` lists the runs.
+- **No written-in path:** the repo is the tool's own; dMapper is `--exe` or the repo's x64-Release build.
+- **Settings derived, never copied:** `odometry.toml` and `capture.toml` are written into the work folder from
+  `--sensor-settings` (default `settings/livox-vertical.toml`) with a fixed list of changes (`CHANGES`, printed in
+  `chain.log`; each changed line carries a comment): gyro bias estimation off, the acceleration offset held (random walk
+  1e-4), the loop closure off for the odometry run, the fine-time step off for the capture run, the odometry snapshot,
+  the loop closure capture, the window diagnostics and verdicts on. From `settings/livox-vertical.toml` they equal
+  recording 9's two files in every setting (test). A kept settings file that differs from the one derived now stops the
+  chain. `--settings` / `--settings-lc` take another file instead (logged as an override).
+- **Refusals:** before the first step, a missing recording, executable (when a dMapper step will run), sensor settings
+  file or repo tool, each named; after the rests step, a recording without a rest of 4 s at either end (with one rest
+  its bias is held constant, and the log says so); the fit below 10 GB of free memory (`--force-memory`).
+- **General measures** (`summary.md`, valid on any recording): the odometry's run health (`run_health.out`), the stations'
+  joins, bridges and views not joined, the fit's updates and motion reading per level and stage, the knots held by the
+  prior instead of the points per axis, the share of the walk's 2 s slices the fit could not judge per axis, and the
+  walked line's departure from one straight axis. Where that departure is beyond 0.5 m the summary names the
+  straight-axis measures (`passage_check_rec9.py`) as not valid.
+- **Cost:** about 2 h and up to 7.5 GB for 3.5 min of walk (recording 9: odometry 14 min, capture 5 min, stations 3 min,
+  fit 106-148 min).
+- **Limits** (revisit-joint-fit design D34): a stretch without relief is not held along; the length came out 0.6 % short
+  on recording 9; the ends are carried rigidly (anchored joins are stage D); one IMU file per recording.
+
+Tests: `tests/test_passage_chain.py` (the rests and the gyro correction on made-up signals; the IMU copy on a made-up IMU
+file; the refusals; a kept step logged and the later steps' commands; the derived settings against recording 9's two
+files, `tests/data/passage_chain/rec9_settings.json`; the ends carried; the measures' readers and the summary of a bent
+walk). No test runs dMapper.
+
+## passage_check_rec9.py
+
+Recording 9's own check of a chain result: the measures that assume one straight passage and recording 9's places,
+moved from the passage experiments (`rec9/wall_shape.py`, `along_moments.py`, `four_places.py`, `stairs_sections.py`,
+`report_card.py`, `fixed_places.py`) into one tool with paths as arguments. Valid for recording 9 only; its limits are
+the ones accepted there (`passage-bridge-placed-first` D4).
+
+```
+python tools/passage_check_rec9.py axis <trajectory> ...
+python tools/passage_check_rec9.py wall-shape <reference trajectory> <out prefix> <name>=<cloud.laz> ...
+python tools/passage_check_rec9.py along-moments <reference trajectory> <out prefix> <name>=<cloud.laz> ... [--plant t0 t1 m]
+python tools/passage_check_rec9.py four-places <out.png> <name>=<cloud.laz>,<trajectory> ...
+python tools/passage_check_rec9.py stairs-sections <out.png> <name>=<cloud.laz>,<trajectory> ...
+python tools/passage_check_rec9.py report-card <stations/placement_0.csv> <out.txt> <name>=<trajectory>,<cloud.laz> ...
+python tools/passage_check_rec9.py fixed-places freeze <frozen.npz> <reference.laz> <reference trajectory>
+python tools/passage_check_rec9.py fixed-places measure <frozen.npz> <name>=<trajectory> ... [--csv out.csv]
+```
+
+- **The frame:** origin at the sensor at 5 s, the walked line's main direction (the far end positive), way out / way
+  back split at the farthest point along.
+- **The refusal:** each subcommand refuses a trajectory whose walked line leaves that straight axis beyond 0.5 m (the
+  90th percentile of the line's sideways median per 0.5 m along), unless `--force` (then it says the numbers do not
+  hold). `axis` prints the departure. On recording 9's accepted trajectories it is 0.36-0.41 m (largest 0.55-0.59 m;
+  single nodes up to 2.9 m, the side step at 208 s).
+- **The measures:** `wall-shape` (each wall's line in plan against a straight line: centre line rms and largest, wall
+  direction per 6 m, width per 4 m, the return against the walk); `along-moments` (each 4 s of the walk against the rest
+  from the surfaces' small relief: agrees, off or unjudged with the reason); `four-places` and `stairs-sections`
+  (pictures of the recess and the three flights per pass, with the recess's place and the far stair's tread spread);
+  `report-card` (end pose, travel, walk, wall angle, floor slope, stairs against references that no stage optimises,
+  pass / FAIL / NOT MEASURED per row); `fixed-places` (the recess's back wall and the stairs' treads frozen once and read
+  for any trajectory: the gap between the passes, each pass's move against the first trajectory).
+- The gap between passes is agreement, not placement (the fit minimises it). A repeating pattern (stairs) can read a
+  moment off by a tread's length; the yardstick leaves about a third of recording 9's walk unjudged.
+
+Tests: `tests/test_passage_check_rec9.py` (every subcommand on a made-up corridor of recording 9's shape: a straight
+corridor's walls and width, a doubled wall read at its size, the recess on both passes, a pass moved along read on the
+frozen returns, the report card's travel and walk; a bent walk refused by every subcommand; the yardstick's
+known-answer cases from the experiment, about 50 s).
+
 ## spot_check.py
 
 Checks one place of a result for a structure drawn twice (a doubled railing or wall) and tells which passes draw which copy. `eval_odometry.py` and revisit checks that fit walls and floors don't see thin structures. Pure Python, plus CloudCompare for the export.
