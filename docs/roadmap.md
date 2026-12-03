@@ -30,17 +30,41 @@ Today the stations, the revisit joint fit with reversal damping and the bridge p
 chain after dMapper (`experiments\passages\chain\scan_chain.py`). A normal dMapper run does not place the recess and the
 stairs of recording 9 correctly. This track is the largest gain for caves.
 
+Decided 2026-12-03 (`revisit-joint-fit` 3.1 written and reviewed, 3.2 decided by the user): the order **C, then D, then
+A** of `experiments\passages\rec9\results_fit.md` section 4. Each stage is its own OpenSpec change.
+
+### Stage C: the chain as a supported tool (about 1-2 days)
+
 | Step | What | Kind |
 |---|---|---|
-| 1.1 | `revisit-joint-fit` 3.1: write up what the joint fit recovers and what it cannot, and what a production form has to do (with the master review's R3-R5) | writing (orchestrator) |
-| 1.2 | `revisit-joint-fit` 3.2: **the user's decision on the production form**: a C++ stage after the loop closure, or dMapper calling the Python fit; the standing hold fixed (R1, R2) or dropped; `blind-stretch-zigzag` kept or dropped | judgment (Fable high) |
-| 1.3 | A new change: the stations, the joint fit with reversal damping, the bridge placed first and the chain's settings (`stay_from_stations`, the stages, the per-knot cap) built into dMapper | C++, region agents (weeks if ported) |
-| 1.4 | Recording 9 through dMapper alone matches the chain's result (recess within the limits, stairs pass, no new report card failure); Livox 3 and 4 for side effects | runs, the user's look |
-| 1.5 | New baselines and docs; `revisit-joint-fit`, `passage-stations-and-standing-hold` and `blind-stretch-zigzag` closed | runs, docs |
+| C.1 | `scan_chain.py`, `extend_and_cloud9.py` and what they use moved into the repo (`tools/`); paths as arguments, not written into the code | Python, agent |
+| C.2 | What is tied to recording 9 (the straight-axis yardstick, the recess and stair measures) split off into a recording-9 check, apart from the general chain | Python, agent |
+| C.3 | The chain's tests in the suite; `passage_stations.py`, `along_check.py` and the chain reviewed line by line (R5); R3 and R4 fixed | Python, agent and reviewer |
+| C.4 | Gate: the chain from the repo reproduces today's recording 9 result (one run, about 2 h) | run, the user's look |
+
+### Stage D: the fit on portions, in Python (about a week)
+
+| Step | What | Kind |
+|---|---|---|
+| D.1 | Design: which stretches become portions (the blind stretches the loop closure flags), their size and margin, the anchored joins (R25) with a limit on the step at a join; recording 9's limits fixed before any run | judgment (Fable high) |
+| D.2 | Built with tests on made-up scenes (a portion with relief, one without, a join with a planted offset) | Python, back-end agent |
+| D.3 | A sparse solve tried; the time per update measured (where the time goes) | Python |
+| D.4 | Gate: recording 9 with portions only holds its limits; the user's look | runs, the user's look |
+
+### Stage A: the C++ stage in dMapper (weeks)
+
+| Step | What | Kind |
+|---|---|---|
+| A.1 | Design: after the loop closure, settings off by default, inputs, failing safe; the standing hold (R1, R2) fixed or dropped | judgment |
+| A.2 | Built in parts: the stations; the patches and pairs; the fit with reversal damping and the per-knot cap; the joins | C++, region agents |
+| A.3 | Each part checked against the Python version with the solve probes (`per-term-probes` groups 2-5) | Python and C++ |
+| A.4 | Recording 9 through dMapper alone matches stage D's numbers; Livox 3 and 4 without a new failure; off means bit for bit unchanged | runs, the user's look |
+| A.5 | On by default only after a second recording (a cave, or at least a passage that is not straight) | runs, the user's look |
+| A.6 | Close: `revisit-joint-fit`, `passage-stations-and-standing-hold` and `blind-stretch-zigzag` (decided after D) archived | docs |
 
 ## 2. Solve probes (`per-term-probes`)
 
-The debugging tool over every solving stage. It also checks the port of step 1.3 probe by probe against the Python fit.
+The debugging tool over every solving stage. It also checks the port of stage A probe by probe against the Python fit; group 2 is needed before A.3.
 
 | Step | What | Kind |
 |---|---|---|
@@ -72,10 +96,9 @@ The whole guide reworked once the work above has settled (the user, 2026-12-03).
 
 ## Next
 
-1. Step 0.
-2. Then 1.1 (the write-up, no runs).
-3. Then 3.1 (minutes, pictures for the user).
-4. Then 1.2 (the user's decision).
+1. Stage C: proposed as an OpenSpec change (2026-12-03); its agent work on the user's go.
+2. The reflectivity look on Livox 3 (3.1 below) in any gap: minutes, pictures for the user.
+3. Stage D's design (Fable high) after C's gate.
 
 ## See also
 
