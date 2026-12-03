@@ -11,6 +11,10 @@ The row form (D6), one row per value, long format; a probe adds rows, never colu
 - Values summed over a stretch: a probe that reads per node writes, per stretch, the SUM over the stretch's nodes and a
   `nodes` row (quantity "nodes") with their number; the stretch's mean is sum / nodes (`Means`). Sums add up, so rows of
   a finer stretch length add up to the coarser rows (D5).
+- A limit's factor (probe step_taken, quantity "factor") is summed over the stretch's nodes that have the unknown's
+  columns only, and its own count is a `factor_nodes` row (source = the limit, unknown = the unknown): its mean is
+  factor / factor_nodes, so a node without the column does not pull the mean below 1. Shares and moves keep the
+  stretch's `nodes` (a missing column is a move of 0 there).
 - Every file holds one `run_info` row per run (probe "run_info", quantity "recording", item = the recording's name), so
   that two runs of different recordings are told apart without a new column.
 
@@ -48,7 +52,7 @@ LIMITS = ("cap", "knot_cap", "reversal_damping", "damping")
 NOT_MEASURED = "NOT MEASURED"
 MAX_ROWS_PER_SOLVE = 10_000
 DEFAULT_STRETCH_S = 2.0
-NON_ADDITIVE = {"fight", "nodes"}               # quantities that are no sum over a stretch's nodes
+NON_ADDITIVE = {"fight", "nodes", "factor_nodes"}   # quantities that are no sum over a stretch's nodes
 BIN_EPS = 1e-9                                  # [s]: a node this close below a stretch boundary is after it
 HORIZONTAL_MIN = 1e-6                           # a travel with a shorter horizontal part has no along and side
 
@@ -203,17 +207,24 @@ def recordings(rows):
 
 
 class Means:
-    """Per-node means of summed rows: a row's value divided by the nodes row of its solve, probe and stretch. Rows
-    without a nodes row (one value per stretch, a solve-level unknown, an item, a converted per-window table) are their
-    own mean."""
+    """Per-node means of summed rows: a row's value divided by the nodes row of its solve, probe and stretch (a factor
+    row by its own factor_nodes row where there is one). Rows without a nodes row (one value per stretch, a solve-level
+    unknown, an item, a converted per-window table) are their own mean."""
 
     def __init__(self, rows):
         self.count = {}
+        self.factor_count = {}
         for r in rows:
             if r["quantity"] == "nodes":
                 self.count[solve_key(r) + (r["probe"], r["t0"], r["t1"])] = r["value"]
+            elif r["quantity"] == "factor_nodes":
+                self.factor_count[solve_key(r) + (r["probe"], r["t0"], r["t1"], r["source"], r["unknown"])] = r["value"]
 
     def nodes(self, row):
+        if row["quantity"] == "factor":
+            k = solve_key(row) + (row["probe"], row["t0"], row["t1"], row["source"], row["unknown"])
+            if k in self.factor_count:
+                return self.factor_count[k]
         return self.count.get(solve_key(row) + (row["probe"], row["t0"], row["t1"]), 1.0)
 
     def __call__(self, row):
@@ -566,12 +577,14 @@ def stretch_rows(snapshot, wanted, series):
 
 
 def factor_rows(snapshot, wanted, factors_by_name):
-    """Per stretch and node unknown, each limit's factor summed over the stretch's nodes (mean = sum / nodes), and the
-    solve-level columns' factors as they are."""
+    """Per stretch and node unknown, each limit's factor summed over the stretch's nodes that have the unknown's
+    columns, with their number as a factor_nodes row (mean = factor / factor_nodes), and the solve-level columns'
+    factors as they are."""
     flat = []
     for name, f in factors_by_name:
         for unknown, values in node_factor(snapshot, f).items():
             flat.append(((name, "factor", unknown, "1"), values))
+            flat.append(((name, "factor_nodes", unknown, "nodes"), np.where(np.isnan(values), np.nan, 1.0)))
     rows = _grouped(snapshot, wanted, flat, add_nodes=False)
     for name, f in factors_by_name:
         for j in snapshot.solve_columns:

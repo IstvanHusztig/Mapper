@@ -19,7 +19,7 @@ def taken_moments(rows, t_range=None, unknown=None):
     means = pl.Means(rows)
     out, limits = {}, []
     for r in rows:
-        if r["quantity"] == "nodes" or r["unknown"] == "":
+        if r["quantity"] in ("nodes", "factor_nodes") or r["unknown"] == "":
             continue
         k = pl.solve_key(r) + (r["t0"], r["t1"], r["unknown"])
         d = out.setdefault(k, dict(run=r["run"], solve=pl.solve_label(r), t0=r["t0"], t1=r["t1"], unknown=r["unknown"],
