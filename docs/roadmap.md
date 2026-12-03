@@ -18,11 +18,11 @@ As of 2026-12-03:
 - Group 1 of `per-term-probes` and of `reflectivity-normalization` is merged (Python only).
 - Housekeeping is done: the old branches, worktrees and experiment data are removed, and so are the Hungarian pages.
 
-## 0. Finishing
+## 0. Finishing (done 2026-12-03)
 
-- The step checks on master after the two merges; then tick `per-term-probes` 1.8 and `reflectivity-normalization` 1.3.
-- Push, and one master review over everything since the last review.
-- Archive `livox-range-100m` (its 1.3: the new Livox 3 baseline, IDENTICAL on a repeat).
+Step checks on master: all hold; `per-term-probes` 1.8 and `reflectivity-normalization` 1.3 ticked; pushed; the
+master review's findings R6-R12 are in the [code-review tracker](code-review-tracker.md) (R6, a query range that
+reads the neighbouring stretches, is to be fixed before `per-term-probes` group 3); `livox-range-100m` archived.
 
 ## 1. The passage work into dMapper (main track)
 
