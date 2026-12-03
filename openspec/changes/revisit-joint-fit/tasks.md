@@ -263,5 +263,7 @@ several recesses on the right side (seen from the start towards the far end).
       normal, not the confirmed one: counts and term table only), R4 (the last update of a level gets no "after"
       costs) and R5 (`passage_stations.py`, `along_check.py` and their tests not yet reviewed line by line).
       The conclusion reviewer on it (one agent, on the user's go).
+      2026-12-03: written (`rec9esults_fit.md`, section "Task 3.1": what it recovers, what it cannot, ten requirements
+      for any production form, forms A-C). Open: the conclusion reviewer, on the user's go.
 - [ ] 3.2 The check register recorded from a clean tree. **Stop: the user decides on the production form (a new
       change) and on what goes to master.**
