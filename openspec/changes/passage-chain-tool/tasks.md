@@ -44,7 +44,7 @@ medium; the review on Opus medium.
 Decided 2026-12-03 (user, after the hand-backs of groups 1 and 2):
 - the straight-axis limit is the p90 of the sideways medians per 0.5 m along, at most 0.5 m (`STRAIGHT_LIMIT_M`; recording
   9 reads 0.36-0.41 m; single points reach 2.9 m at a side step);
-- the gate (4.2) compares with the accepted run's remaining numbers (`chainull_rec9`: four places, stairs, walls,
+- the gate (4.2) compares with the accepted run's remaining numbers (`chain\full_rec9`: four places, stairs, walls,
   report card, yardstick, the difference from `fit_d29`), because that run's trajectory files and clouds were removed
   in the cleanup of 2026-12-03;
 - the changed assertion in `test_the_moves_of_every_update_are_kept_and_add_up_to_the_correction` (every update now has
