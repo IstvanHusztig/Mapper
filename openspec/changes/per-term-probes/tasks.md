@@ -1,0 +1,138 @@
+# Tasks
+
+Every agent and every run needs the user's go that names it. Edits are made by the region agents in their standing
+worktrees, on their own branches (design D11). The orchestrator merges after the step checks and the user's decision.
+Models: building and runs on Opus medium; the stops marked "judgment" on Fable high, for that step only. The points
+P1-P10 are those of `proposal.md`; each task names the points it builds.
+
+## 1. The probe folder, the row form and the reader (verification agent; region-b)
+
+- [ ] 1.1 The row form and its writer (design D6; P5, P9, P10): the columns, the unknowns' names, absent values, the
+      settings hash and the commit in every file.
+      Verify: `tests/test_term_probes.py`: a round trip writes and reads every column; an absent value reads as "not
+      measured"; adding a probe adds rows and no columns.
+- [ ] 1.2 The registry for probes and queries (design D3; P1, P2): files in `tools/probes/` and
+      `tools/probes/queries/` found by name; dependencies between probes ordered; an unknown name stopping before any
+      work, with the known names listed.
+      Verify: tests:
+      - a probe file dropped into a temporary probes folder is found and run, and no other file changed;
+      - "fight" without "share" switched on computes "share" first, and gives the same rows as from written "share"
+        rows;
+      - a misspelled probe or query stops with the list of names.
+- [ ] 1.3 Ranges and stretches (design D5; P4): one shared grouping function.
+      Verify: tests: rows of a 0.2 s stretch length sum exactly to the 2 s rows; a range keeps only overlapping solves;
+      a pair probe without a range warns and stops at 10,000 rows.
+- [ ] 1.4 The probes `share`, `fight`, `step_taken`, `partner_switch`, `pairs` on made-up snapshots in design D1's
+      shape (design D8; P1, P5). Each is checked against a made-up solve with a known answer:
+      - `fight`: the planted tug of war (1 m against 1 m, net 1 cm);
+      - `step_taken`: the planted cap (0.5 m wanted, 0.1 m allowed: 0.4 m taken by the cap), and a planted
+        reversal damping of 0.5 at one knot reported as the reversal damping's, apart from the cap;
+      - `partner_switch`: the planted partner switch;
+      - `pairs`: hand-computed pair pulls;
+      - `share`: opposite yaw from two sources gives opposite signs.
+
+      Verify: the tests pass.
+- [ ] 1.5 The converters for old `window_terms.csv` and `revisit_terms.csv` (design D6; P9).
+      Verify: a converted old fit table gives the same shares as the prototype reader `terms_read.py` on the same range
+      (its numbers read once into a fixture), with signed turns reported as not measured; an odometry table and a fit
+      table come out in one form with their producers.
+- [ ] 1.6 The queries `who`, `fights`, `dominates`, `taken`, `compare`, `course`, `warn` (design D9; P2, P6, P7, P10).
+      Each is checked on made-up rows with known answers:
+      - `compare`: one dropped pair and one doubled share found, nothing else; different recordings refused with the
+        cause;
+      - `course`: forward three updates, back two, with the turn marked at the fourth; a planted reversal damping of
+        1, 1, 1, 0.5, 0.25 listed per update for its knot, apart from the cap's factor;
+      - `warn`: the planted stuck stretch ranks first in fight, the planted back-and-forth moment first in
+        back-and-forth, and the report has no pass or fail.
+
+      Verify: the tests pass.
+- [ ] 1.7 Docs: `tools/README.md` (the reader, the row form, the queries); a section in the guide on adding a probe or
+      a query, in general words (`docs/index.html#instruments`); the instrument's entry in `checks/instruments.toml`
+      (known answer: the planted cases now, and 3.1's real case once read; planted fault; smallest effect; valid for;
+      guards).
+      Verify: `python checks/check_register.py` exits 0; `python tools/build_docs_index.py --check` holds.
+- [ ] 1.8 Merge into the main tree after `python tools/region_owners.py --diff` (verification's files only) and
+      `tools/step_checks.py` in the worktree (all hold; the register shows additions only).
+      Verify: the step checks' last line on the main tree after the merge.
+
+## 2. The revisit fit's probe point, live and from saved states (back-end agent; region-a)
+
+- [ ] 2.1 The fit's snapshot in design D1's shape, read-only (design D2): the pair classes, gyro, accelerometer,
+      stations and priors; the wanted and applied step with its limits; the pair identities.
+      The reversal damping's factor goes into the snapshot per knot, apart from the cap's.
+      Verify: tests in `tests/test_revisit_fit.py`:
+      - a probe that writes raises;
+      - the snapshot's cap and reversal factors multiply to today's per-knot `take`;
+      - a fit on the test walk with every probe on and with none gives identical result files, every file except
+        `probe_rows.csv`.
+- [ ] 2.2 Live probes through `--set probes=... probe_range=... probe_stretch_s=...`, and `term_share` producing
+      `revisit_terms.csv` byte for byte as before (design D4, D7; P1, P4).
+      Verify: a test compares `revisit_terms.csv` of a fit at the main tree's commit with the branch's, byte for byte.
+- [ ] 2.3 Probes from a saved run (design D4; P3): `tools/term_probes.py fit <run folder> --update L.I` rebuilds the
+      update from `revisit_state.npz` and `revisit_moves.npz` and assembles its snapshot without fitting.
+      Verify: a test runs a fit with `share` and `pairs` live, then the same probes from its saved states for two
+      updates, and gets the same rows within the stated tolerance.
+- [ ] 2.4 Docs: the `revisit_fit.py` section of `tools/README.md` (the probe settings, reading saved runs) and the
+      back-end region file's entry (written by the orchestrator from the hand-back).
+      Verify: `build_docs_index.py --check` holds.
+- [ ] 2.5 Merge as in 1.8 (back-end's files only).
+      Verify: the step checks' last line on the main tree.
+
+## 3. The questions on recording 9 (no new fit; probes on saved runs)
+
+- [ ] 3.1 On the saved span-fix fit of 2026-12-02 and on `fit_d29`: `warn` over the whole walk; `course 148.4`;
+      `compare` of the span-fix fit with `local_cap_fine` over 146-150 s, with pairs kept, dropped, new and switched at
+      level 2, update 3. This is the 2026-12-02 question, now asked through the tool.
+      Verify: the outputs in `experiments\passages\probes\` (`warn_*.out`, `course_148.out`, `compare_148.out`), and
+      the rank of a moment within 147-150 s in the span-fix fit.
+- [ ] 3.2 Stop, numbers to the user (judgment): the rankings of both fits, the course of 148.4 s and the comparison.
+      Verify: the user's decision is recorded here: limits for the warnings, no limits yet, or a probe or query to
+      change first.
+
+## 4. The odometry's probe point (noise-budget agent; region-a; after group 3)
+
+- [ ] 4.1 The C++ table as the sink's first built-in probe (design D7), with `window_terms.csv`, `window_features.csv`
+      and the step checks' replay reference bit for bit.
+      Verify: `tests/window_terms_test.cpp` passes unchanged; `tools/step_checks.py` in the worktree reports the
+      per-term table replay identical.
+- [ ] 4.2 The snapshot file for a range (design D4; P3, P8): `probe_snapshot_from_s` / `_to_s` / `_stages` outside the
+      settings hash; a window capture replay writes `solve_snapshots.bin`; the gyro bias and velocity columns in the
+      unknowns' layout (P5).
+      Verify: a doctest on a synthetic window: the snapshot's per-source normal matrices sum to the window's; a planted
+      bias step is read back by `share` in the bias rows; every result is identical with the setting on and off.
+- [ ] 4.3 The Python probes run on the odometry's snapshot file (`term_probes.py run`).
+      Verify: `share` on a 44_short capture replay's snapshot gives, per window, the same pulls as the C++ table's
+      along / sideways / vertical columns within 1e-9.
+- [ ] 4.4 Docs: `CLAUDE.md` (the per-term table bullet), the noise-budget region file, `tools/README.md`.
+      Verify: `build_docs_index.py --check` holds.
+- [ ] 4.5 Merge as in 1.8 (noise-budget's files only), then `tools/end_runs.py --only 44` (about 25 min, on the
+      user's go): IDENTICAL.
+      Verify: the end run's last line.
+
+## 5. The loop closure's and the consistency stage's probe points (back-end agent; region-a; after group 4)
+
+- [ ] 5.1 The loop closure's graph solve writes its snapshot in design D1's shape (odometry steps and kept edges as
+      sources, the edges' identities) from a run and from `--replay-loop-closure` (P3, P8).
+      Verify: a test on the synthetic loop: `share` gives each edge's and each step's share of a stretch's correction,
+      and the shares sum to the correction; the replay with the capture's own settings is still bit for bit.
+- [ ] 5.2 The consistency stage's solve writes its snapshot for a range, from a run and from `--from-snapshot`.
+      Verify: a test in `tests/consistency_test.cpp`: the shares sum to the step; the results are identical with the
+      setting on and off.
+- [ ] 5.3 Docs: `CLAUDE.md` (the loop closure and consistency bullets), the back-end region file.
+      Verify: `build_docs_index.py --check` holds.
+- [ ] 5.4 Merge as in 4.5, with the end run of 44 on the user's go.
+      Verify: the end run's last line.
+
+## 6. The stations' probe point (orchestrator; after group 3)
+
+- [ ] 6.1 `tools/passage_stations.py` hands its placement to the probes (joins and priors as sources, the joins'
+      identities), live on its capture (P8).
+      Verify: a test on a made-up passage: `share` gives each join's share of the placement along it, and the shares
+      sum to the placement; the stations' output is identical with probes on and off.
+
+## 7. Close
+
+- [ ] 7.1 The check register recorded from a clean tree (additions only); the step checks on the main tree; the master
+      reviewer on the push; archive.
+      Verify: the register's diff lists only added cases; the step checks' last line; the reviewer's report has no
+      open defect.
