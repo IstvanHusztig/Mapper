@@ -29,7 +29,7 @@ is mostly saturated. On the L2 the normalization can only mark those values, not
   - the maximum incidence angle (75°);
   - the neighbour radius and the thinning of the normals (10 cm, 2 cm);
   - the flatness limit;
-  - the value from which the sensor reports retroreflectors or saturation (150 for the Livox, 255 for the L2, set in
+  - the value from which the sensor reports retroreflectors or saturation (151 for the Livox, which reports 0-150 for diffuse targets; 255 for the L2, set in
     each sensor's settings file);
   - the optional range factor.
 - **Unreliable points are marked, not hidden:** near returns, grazing angles, points without a stable normal, and

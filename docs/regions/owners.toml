@@ -155,6 +155,8 @@ functions = [
 [verification]
 files = [
     "tools/**",
+    "tests/test_term_probes.py",
+    "tests/data/term_probes/**",
     ".claude/skills/verify-*/**",
     ".agents/skills/verify-*/**",
     "tests/synthetic_recording.h",
