@@ -116,7 +116,7 @@ def text_of(table):
 # 1.1 The row form and its writer (D6)
 # ---------------------------------------------------------------------------------------------------------------
 
-class RowForm(unittest.TestCase):
+class TermProbeRowForm(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
 
@@ -182,7 +182,7 @@ def probe(snapshot, wanted):
 '''
 
 
-class Registry(unittest.TestCase):
+class TermProbeRegistry(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         shutil.copytree(tp.PROBES_DIR, self.tmp / "probes", ignore=shutil.ignore_patterns("__pycache__"))
@@ -238,7 +238,7 @@ class Registry(unittest.TestCase):
 # 1.3 Ranges and stretches (D5)
 # ---------------------------------------------------------------------------------------------------------------
 
-class Stretches(unittest.TestCase):
+class TermProbeStretches(unittest.TestCase):
     def _sums(self, rows):
         return {(r["source"], r["quantity"], r["unknown"], r["t0"]): r["value"] for r in rows
                 if r["probe"] == "share" and r["quantity"] != "nodes"}
@@ -308,7 +308,7 @@ class Stretches(unittest.TestCase):
 # 1.4 The probes on made-up solves (D8)
 # ---------------------------------------------------------------------------------------------------------------
 
-class Probes(unittest.TestCase):
+class TermProbePlanted(unittest.TestCase):
     def test_share_opposite_yaw_gives_opposite_signs(self):
         rot = {"A": np.array([[0.0, 0.0, 0.01]]), "B": np.array([[0.0, 0.0, -0.01]])}
         snap = planted({"A": along([0.0]), "B": along([0.0])}, [0.5], rotations=rot)
@@ -436,7 +436,7 @@ class Probes(unittest.TestCase):
 # 1.5 The converters (D6)
 # ---------------------------------------------------------------------------------------------------------------
 
-class Converters(unittest.TestCase):
+class TermProbeConverters(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.fit = tp.convert_revisit_terms(DATA / "revisit_terms_146_150.csv", run="span_fix", stage="fit",
@@ -495,7 +495,7 @@ class Converters(unittest.TestCase):
 # 1.6 The queries on made-up rows (D9, D10)
 # ---------------------------------------------------------------------------------------------------------------
 
-class Queries(unittest.TestCase):
+class TermProbeQueries(unittest.TestCase):
     def test_who_moves_and_holds(self):
         snaps = [planted({"A": along([0.3]), "B": along([-0.1])}, [148.5], update=u) for u in (1, 2)]
         table = query("who", [tp.run_probes(snaps, ["share"])], unknown="along")
