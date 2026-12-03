@@ -1,0 +1,57 @@
+# Tasks
+
+Every agent and every run needs the user's go that names it. Edits are made by the region agents in their standing
+worktrees, on their own branches. The orchestrator merges after the step checks. Models: building and runs on Opus
+medium; the review on Opus medium.
+
+## 1. The chain as a tool (verification agent)
+
+- [ ] 1.1 `tools/passage_chain.py` from `scan_chain.py` (design D1, D4): the eight steps unchanged, no written-in
+      path, the executable found or given, the ends carried inside it.
+      Verify: `tests/test_passage_chain.py`:
+      - a missing executable or recording stops before the first step and names it;
+      - a step whose output exists is skipped and logged;
+      - the rests found on a made-up IMU file, and the IMU copy's gyro corrected;
+      - refusal below the free memory;
+      - the old `test_scan_chain.py` cases carried over.
+- [ ] 1.2 The settings derived (design D2).
+      Verify: a test derives both files from `settings/livox-vertical.toml` and compares every setting with recording
+      9's two files (their values read once into a fixture).
+- [ ] 1.3 `tools/passage_check_rec9.py` with the moved measures (design D3), paths as arguments; the general measures
+      and `summary.md` in the chain.
+      Verify: tests on made-up clouds for the moved measures' entry points; the straight-axis refusal; the summary
+      naming the check as not valid on a made-up bent walk.
+- [ ] 1.4 Docs: `tools/README.md` sections for both tools. The proposed text for the guide's analysis tools and the
+      `checks/instruments.toml` entries goes in the hand-back (the orchestrator's files).
+      Verify: `python tools/build_docs_index.py --check` holds after the orchestrator's part.
+
+## 2. The fit's reports (back-end agent)
+
+- [ ] 2.1 R3 and R4 in `tools/revisit_fit.py` (design D5).
+      Verify: tests in `tests/test_revisit_fit.py`:
+      - a pair whose own and confirmed normals fall in different classes is counted by the confirmed one;
+      - the last update of a level has its "after" costs;
+      - the fit on the test walk gives identical positions before and after.
+
+## 3. The review of R5 (one review agent, read-only)
+
+- [ ] 3.1 `tools/passage_stations.py`, `tools/along_check.py`, `tools/passage_chain.py` and the moved helpers, line by
+      line.
+      Verify: the findings recorded in `docs/code-review-tracker.md`; those that change no result fixed by the owning
+      region's agent with a test each; those that would change a result given to the user (recorded here with the
+      user's decision).
+
+## 4. Merge and the gate
+
+- [ ] 4.1 Merge groups 1-3 after `region_owners.py --diff` and `tools/step_checks.py` in each worktree; the step checks
+      on master; the register recorded (additions only).
+      Verify: the step checks' last line on master.
+- [ ] 4.2 The chain from the repo on recording 9 into a new work folder (about 2 h, 10 GB free; on the user's go).
+      Verify: the comparison with `chain\full_rec9` against the limits of design D6, and the time-limit count of the
+      odometry run.
+- [ ] 4.3 Stop, numbers and pictures to the user. Verify: the user's verdict recorded here.
+
+## 5. Close
+
+- [ ] 5.1 `docs/roadmap.md` (stage C done), the master reviewer on the push, archive.
+      Verify: the reviewer's report has no open defect; the change archived.
