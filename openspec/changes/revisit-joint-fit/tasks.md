@@ -270,3 +270,6 @@ esults_fit.md`, section "Task 3.1": what it recovers, what it cannot, ten requir
       decision D21/D23, the IMU pre-step, the cost's source, line counts; form D, portions only, added).
 - [ ] 3.2 The check register recorded from a clean tree. **Stop: the user decides on the production form (a new
       change) and on what goes to master.**
+      Decided 2026-12-03 (user): the order C, D, A of `rec9esults_fit.md` section 4: first the chain as a supported
+      tool in the repo (C), then the fit on portions in Python (D's scope, D21/D23), then the C++ stage in dMapper (A) built
+      from the portion version. The standing hold and `blind-stretch-zigzag` are decided later (at A and after D).
