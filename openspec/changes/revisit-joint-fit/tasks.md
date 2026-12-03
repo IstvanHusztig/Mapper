@@ -258,12 +258,15 @@ several recesses on the right side (seen from the start towards the far end).
 
 ## 3. Close
 
-- [ ] 3.1 `rec9\results_fit.md`: what the joint fit recovers and what it cannot, and what a production form has to do.
+- [x] 3.1 `rec9\results_fit.md`: what the joint fit recovers and what it cannot, and what a production form has to do.
       Includes the master review of 2026-12-03 (`docs/code-review-tracker.md`): R3 (a pair's class taken from its own
       normal, not the confirmed one: counts and term table only), R4 (the last update of a level gets no "after"
       costs) and R5 (`passage_stations.py`, `along_check.py` and their tests not yet reviewed line by line).
       The conclusion reviewer on it (one agent, on the user's go).
-      2026-12-03: written (`rec9esults_fit.md`, section "Task 3.1": what it recovers, what it cannot, ten requirements
-      for any production form, forms A-C). Open: the conclusion reviewer, on the user's go.
+      2026-12-03: written (`rec9
+esults_fit.md`, section "Task 3.1": what it recovers, what it cannot, ten requirements
+      for any production form, forms A-C). The conclusion reviewer (2026-12-03): section 1 holds; corrected in sections 2-4
+      (the joins outside the range, the placement never run after fine-time or before consistency, portions as the user's
+      decision D21/D23, the IMU pre-step, the cost's source, line counts; form D, portions only, added).
 - [ ] 3.2 The check register recorded from a clean tree. **Stop: the user decides on the production form (a new
       change) and on what goes to master.**
