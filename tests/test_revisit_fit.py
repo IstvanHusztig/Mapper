@@ -501,6 +501,49 @@ class Fit(unittest.TestCase):
         self.assertEqual(head[0], "level,iteration,take,t0,t1,term,along_cm,side_cm,up_cm,turn_deg")
         self.assertEqual(len(head) - 1, sum(len(tm["stretches"]) * len(tm["names"]) for tm in a["terms"]))
 
+    def test_a_pairs_class_is_taken_from_its_confirmed_normal(self):
+        # master review R3: the fit uses a pair's confirmed normal, so its counts and its term table class it by that
+        # normal too. Every pair is given a made-up own normal, straight up, after the confirmation: a pair whose
+        # confirmed normal faces along or sideways then has its own normal in another class. The counts and the term
+        # table must not change, nor the fit
+        truth, start, node, xyz, t = self.planted_far_visit(22)
+        inertial = inertial_of(truth)
+        short = replace(RULE, max_iterations=1, reversal_damping=False, free_space_round=False)
+        a = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), short, inertial, log=QUIET)
+        confirmed = rf.jacobian_normals
+
+        def own_normal_up(P, pr, use, rule):
+            out = confirmed(P, pr, use, rule)
+            pr["n"] = np.tile([0.0, 0.0, 1.0], (len(pr["n"]), 1))
+            return out
+
+        rf.jacobian_normals = own_normal_up
+        try:
+            b = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), short, inertial, log=QUIET)
+        finally:
+            rf.jacobian_normals = confirmed
+        np.testing.assert_array_equal(a["theta"], b["theta"])
+        np.testing.assert_array_equal(a["u"], b["u"])
+        # pairs between visits whose confirmed normal is not vertical exist, so their own normal is in another class
+        self.assertGreater(sum(int(l["counts"][1, 1] + l["counts"][1, 2]) for l in a["levels"]), 0)
+        for la, lb in zip(a["levels"], b["levels"]):
+            np.testing.assert_array_equal(la["counts"], lb["counts"])
+        self.assertEqual(len(a["terms"]), len(b["terms"]))
+        for ta, tb in zip(a["terms"], b["terms"]):
+            np.testing.assert_array_equal(ta["values"], tb["values"])
+
+    def test_the_fitted_positions_are_those_before_the_reporting_fixes(self):
+        # R3 and R4 are reporting only: the fit on the test walk gives the corrections and the trajectory of master
+        # b137b92 bit for bit (sha256 of the float64 arrays, taken there with this workstation's numpy)
+        import hashlib
+        truth, start, node, xyz, t = self.planted_far_visit(22)
+        res = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), RULE, inertial_of(truth), log=QUIET)
+        digest = {k: hashlib.sha256(np.ascontiguousarray(np.asarray(res[k], np.float64)).tobytes()).hexdigest()
+                  for k in ("theta", "u", "pose")}
+        self.assertEqual(digest, {"theta": "729868e3b9a604cc069dd099143e20de52a773597800349cccff17b4a0cb02a4",
+                                  "u": "0fce3cb2fef16e52ec217102f14d49129c60199884c7969c8cdf213d3904d4d8",
+                                  "pose": "0d6268297490bf6cc7c3316805ffee50d62b037ef7bd8fb696e9019fc58aa1b3"})
+
     def test_the_motion_reading_per_level_changes_no_result(self):
         # change passage-bridge-placed-first, design D6: the reading on the start and after each level, in the log and
         # in revisit_levels.csv; the fit with the reading replaced by nothing gives the same result bit for bit

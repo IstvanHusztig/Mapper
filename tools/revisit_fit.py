@@ -1793,10 +1793,11 @@ def leg_counts(P, pr, track, sep, rule):
     return out
 
 
-def class_counts(P, pr, track, rule):
-    """Pairs per (separation, axis): separation 0 same pass, 1 another visit, 2 between; axis 0..2, 3 none."""
+def class_counts(P, pr, normal, track, rule):
+    """Pairs per (separation, axis): separation 0 same pass, 1 another visit, 2 between; axis 0..2, 3 none, the axis
+    the given normal (N, 3) faces (in the fit the confirmed normal, the one the fit uses; master review R3)."""
     travel, _ = travel_of(track, P["tm"][pr["a"]])
-    axis, _ = axis_of(pr["n"], travel, rule)
+    axis, _ = axis_of(normal, travel, rule)
     sep = np.where(pr["dt"] <= rule.same_pass_s, 0, np.where(pr["dt"] >= rule.visit_gap_s, 1, 2))
     return sep, np.where(axis < 0, 3, axis)
 
@@ -2331,7 +2332,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 # (stop); at a fine level they are what the fit could not bring together (reported)
                 probe = find_pairs(P, rule, reach=rule.beyond_factor * gate, raw=True)
                 if "b" in probe and len(probe["a"]):
-                    sep, axis = class_counts(P, probe, track, rule)
+                    sep, axis = class_counts(P, probe, probe["n"], track, rule)   # not confirmed yet: their own normal
                     outside = np.zeros((3, 2), int)
                     for ax in range(3):
                         m = (sep == 1) & (axis == ax)
@@ -2369,7 +2370,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             last = (pair_keys(P, pr), P["tm"][pr["a"]], P["tm"][pr["b"]])
             if first is None:
                 first = last
-            sep, axis = class_counts(P, pr, track, rule)
+            sep, axis = class_counts(P, pr, normal, track, rule)
             counts = np.array([[int(((sep == s_) & (axis == ax)).sum()) for ax in range(3)] for s_ in range(2)])
             legs = leg_counts(P, pr, track, sep, rule)
             # weights: the patches' scatter with a floor, a cap of one per patch over its pairs, a robust kernel
