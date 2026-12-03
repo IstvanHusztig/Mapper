@@ -330,6 +330,9 @@ class Folders(unittest.TestCase):
         def record(logfile, cmd):
             if logfile == "stations.log":
                 caches.append(cmd[cmd.index("--cache") + 1])
+                # passage_stations.py writes the cache before it creates its output folder: the cache's folder must
+                # exist when the stations start (the gate run of 2026-12-03 stopped on this)
+                self.assertTrue(Path(caches[-1]).parent.is_dir(), caches[-1])
         with mock.patch.object(pc.Chain, "run", fake_tools(record)):
             self.run_main([rec, work, "--exe", self.exe, "--steps", "odometry,capture,stations"])   # capture A
             cap.write_bytes(b"another capture, B")

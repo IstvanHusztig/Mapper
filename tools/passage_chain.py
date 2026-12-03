@@ -722,6 +722,9 @@ class Chain:
                 for x in partial.iterdir():
                     if not x.name.startswith(f"faces_{self.capture_tag()}.pkl"):
                         shutil.rmtree(x) if x.is_dir() else x.unlink()
+            # passage_stations.py writes its face cache before it creates its output folder, so the folder the cache
+            # lies in has to exist first (the gate run of 2026-12-03 stopped on this)
+            partial.mkdir(parents=True, exist_ok=True)
             s = self.run(self.stations_cmd(), "stations.log")
             replace_path(partial, self.stations)
             joins = sum(1 for x in (self.work / "stations.log").read_text(encoding="utf-8").splitlines() if x.strip().startswith("join view"))
