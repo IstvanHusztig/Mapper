@@ -387,9 +387,9 @@ class Fit(unittest.TestCase):
         for lv in levels:
             self.assertEqual(sum(int(lv[f"stretches_{v.replace(' ', '_')}"]) for v in rf.VERDICTS),
                              sum(r["level"] == lv["level"] for r in rows))
-        # the actual cost after: every update for the pairs, all but the fit's last for the gyro
+        # the actual cost after: every update for the pairs and for the gyro, the fit's last included (master review R4)
         self.assertTrue(all(u_["cost_pairs_after"] != "" for u_ in updates))
-        self.assertEqual([u_["cost_gyro_after"] != "" for u_ in updates], [True] * (len(updates) - 1) + [False])
+        self.assertTrue(all(u_["cost_gyro_after"] != "" for u_ in updates))
 
     def test_the_pairs_cost_after_an_update_is_read_on_the_same_pairs(self):
         # design D30: on the made-up passage the cost of an update's own pairs, with the returns placed after it, drops as
@@ -531,6 +531,23 @@ class Fit(unittest.TestCase):
         self.assertEqual(len(a["terms"]), len(b["terms"]))
         for ta, tb in zip(a["terms"], b["terms"]):
             np.testing.assert_array_equal(ta["values"], tb["values"])
+
+    def test_the_last_update_of_each_level_has_its_after_costs(self):
+        # master review R4: every update, the last of each level and the fit's last included, has the actual cost
+        # after it for the sources that follow from the state alone; where another update follows, that is the next
+        # update's cost before
+        truth, start, node, xyz, t = self.planted_far_visit(22)
+        short = replace(RULE, max_iterations=2, reversal_damping=False, free_space_round=False)
+        res = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), short, inertial_of(truth), log=QUIET)
+        ups = res["updates"]
+        names = list(rf.SOURCES[1:-1])
+        for u_ in ups:
+            self.assertEqual(sorted(u_["after"]), sorted(names), (u_["level"], u_["iteration"]))
+            self.assertTrue(all(np.isfinite(v) for v in u_["after"].values()))
+        for u_, nxt in zip(ups[:-1], ups[1:]):
+            for name in names:
+                self.assertEqual(u_["after"][name], nxt["cost"][name][0], (u_["level"], u_["iteration"], name))
+        self.assertEqual(len({u_["level"] for u_ in ups}), len(rf.LEVELS))
 
     def test_the_fitted_positions_are_those_before_the_reporting_fixes(self):
         # R3 and R4 are reporting only: the fit on the test walk gives the corrections and the trajectory of master
