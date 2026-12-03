@@ -13,7 +13,8 @@ Usage:
   term_probes.py <query> [query arguments] <input>... [--range T0,T1] [--unknown U]
       a query over rows. An input is a probe_rows.csv, an old table (converted on the fly), or a folder holding one
       (probe_rows.csv first, then revisit_terms.csv, then *window_terms.csv). `term_probes.py <query> -h` lists the
-      query's own arguments.
+      query's own arguments. A range [T0, T1] keeps the stretches [t0, t1) with t0 <= T1 and t1 > T0 (half-open: a
+      moment T0 = T1 keeps exactly the stretch that holds it), and the rows of one time (pairs, windows) inside it.
 
 The probes run on snapshots (probe_lib.Snapshot) handed over by the producers: `run_probes(snapshots, names, ...)`.
 The producers' probe points (the revisit fit live and from saved states, the odometry's, loop closure's and
@@ -144,7 +145,7 @@ def run_probes(snapshots, names, t_range=None, stretch_s=pl.DEFAULT_STRETCH_S, p
     rows, seen_runs = [], set()
     for snap in snapshots:
         t0, t1 = snap.span
-        if not pl.in_range(t0, t1, t_range):
+        if not pl.span_overlaps(t0, t1, t_range):
             continue
         run_key = (snap.producer, snap.run)
         if run_key not in seen_runs:
@@ -187,7 +188,11 @@ def convert_revisit_terms(path, run=None, stage=None, recording=NOT_RECORDED, se
       the turn's size as 'turn_norm_wanted' [deg] without an unknown (no signed roll / pitch / yaw: NOT MEASURED), and a
       nodes row of 1 (the file holds stretch means);
     - probe step_taken: 'wanted' (the terms' sum), 'applied', 'taken' and the take as the factor of 'take_mixed' (the
-      cap and the reversal factor together: the old file can't tell them apart)."""
+      cap and the reversal factor together: the old file can't tell them apart).
+    The stretches are made contiguous like new rows: the old file's t1 is the stretch's last knot (t0 + 1.8 s for 2 s
+    stretches), so each stretch becomes [t0, t0 + step) with step the file's stretch length, the smallest gap between
+    its successive t0 (a file of one stretch keeps its t1). Without that, a moment between the last knot and the next
+    stretch would read NOT MEASURED and the old rows could not be compared with new ones."""
     path = Path(path)
     run = run or path.parent.parent.name
     stage = stage or path.parent.name
@@ -202,7 +207,11 @@ def convert_revisit_terms(path, run=None, stage=None, recording=NOT_RECORDED, se
             key = (int(r["level"]), int(r["iteration"]), float(r["t0"]), float(r["t1"]))
             g = groups.setdefault(key, dict(take=float(r["take"]), terms=[]))
             g["terms"].append(r)
+    starts = sorted({k[2] for k in groups})
+    step = min((b - a for a, b in zip(starts, starts[1:])), default=None)
     for (level, update, t0, t1), g in groups.items():
+        if step is not None:
+            t1 = round(t0 + step, 9)
         base = dict(meta, level=level, update=update, t0=t0, t1=t1)
         take = g["take"]
         rows.append(pl.make_row(**base, probe="share", quantity="nodes", value=1.0, unit="nodes"))
@@ -339,7 +348,7 @@ def run_query(name, argv, queries_dir=None):
     if hasattr(module, "add_arguments"):
         module.add_arguments(parser)
     parser.add_argument("inputs", nargs="+", help="probe_rows.csv, an old table, or a folder holding one")
-    parser.add_argument("--range", type=parse_range, default=None, help="t0,t1 [s]")
+    parser.add_argument("--range", type=parse_range, default=None, help="t0,t1 [s]: the stretches [t0, t1) with t0 <= T1 and t1 > T0")
     parser.add_argument("--unknown", default=None, choices=pl.UNKNOWNS)
     options = parser.parse_args(argv)
     inputs = [load_input(p) for p in options.inputs]

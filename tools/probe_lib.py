@@ -11,6 +11,10 @@ The row form (D6), one row per value, long format; a probe adds rows, never colu
 - Values summed over a stretch: a probe that reads per node writes, per stretch, the SUM over the stretch's nodes and a
   `nodes` row (quantity "nodes") with their number; the stretch's mean is sum / nodes (`Means`). Sums add up, so rows of
   a finer stretch length add up to the coarser rows (D5).
+- A limit's factor (probe step_taken, quantity "factor") is summed over the stretch's nodes that have the unknown's
+  columns only, and its own count is a `factor_nodes` row (source = the limit, unknown = the unknown): its mean is
+  factor / factor_nodes, so a node without the column does not pull the mean below 1. Shares and moves keep the
+  stretch's `nodes` (a missing column is a move of 0 there).
 - Every file holds one `run_info` row per run (probe "run_info", quantity "recording", item = the recording's name), so
   that two runs of different recordings are told apart without a new column.
 
@@ -48,8 +52,9 @@ LIMITS = ("cap", "knot_cap", "reversal_damping", "damping")
 NOT_MEASURED = "NOT MEASURED"
 MAX_ROWS_PER_SOLVE = 10_000
 DEFAULT_STRETCH_S = 2.0
-NON_ADDITIVE = {"fight", "nodes"}               # quantities that are no sum over a stretch's nodes
-BIN_EPS = 1e-9
+NON_ADDITIVE = {"fight", "nodes", "factor_nodes"}   # quantities that are no sum over a stretch's nodes
+BIN_EPS = 1e-9                                  # [s]: a node this close below a stretch boundary is after it
+HORIZONTAL_MIN = 1e-6                           # a travel with a shorter horizontal part has no along and side
 
 
 class RowFormError(ValueError):
@@ -202,17 +207,24 @@ def recordings(rows):
 
 
 class Means:
-    """Per-node means of summed rows: a row's value divided by the nodes row of its solve, probe and stretch. Rows
-    without a nodes row (one value per stretch, a solve-level unknown, an item, a converted per-window table) are their
-    own mean."""
+    """Per-node means of summed rows: a row's value divided by the nodes row of its solve, probe and stretch (a factor
+    row by its own factor_nodes row where there is one). Rows without a nodes row (one value per stretch, a solve-level
+    unknown, an item, a converted per-window table) are their own mean."""
 
     def __init__(self, rows):
         self.count = {}
+        self.factor_count = {}
         for r in rows:
             if r["quantity"] == "nodes":
                 self.count[solve_key(r) + (r["probe"], r["t0"], r["t1"])] = r["value"]
+            elif r["quantity"] == "factor_nodes":
+                self.factor_count[solve_key(r) + (r["probe"], r["t0"], r["t1"], r["source"], r["unknown"])] = r["value"]
 
     def nodes(self, row):
+        if row["quantity"] == "factor":
+            k = solve_key(row) + (row["probe"], row["t0"], row["t1"], row["source"], row["unknown"])
+            if k in self.factor_count:
+                return self.factor_count[k]
         return self.count.get(solve_key(row) + (row["probe"], row["t0"], row["t1"]), 1.0)
 
     def __call__(self, row):
@@ -222,7 +234,21 @@ class Means:
 
 
 def in_range(t0, t1, t_range):
-    """Whether [t0, t1] overlaps the range (None: everything)."""
+    """The one range rule of every query: whether a row's stretch is reached by the range [a, b] (None: everything).
+    A stretch is half-open, [t0, t1), and is kept when t0 <= b and t1 > a; so a moment a = b keeps exactly the stretch
+    that holds it (as `contains` does), and a range never reads the stretch that only ends where it starts. A row of
+    one time (t0 = t1: a pair, a window) is kept when a <= t0 <= b."""
+    if t_range is None:
+        return True
+    a, b = t_range
+    if t0 == t1:
+        return a <= t0 <= b
+    return t0 <= b and t1 > a
+
+
+def span_overlaps(t0, t1, t_range):
+    """Whether a solve's span of node times, closed [t0, t1], meets the range (None: everything): which solves and
+    solve-level columns a probe reads. Not the query rule (`in_range`): a span ends at its last node, not before it."""
     if t_range is None:
         return True
     return t1 >= t_range[0] and t0 <= t_range[1]
@@ -309,7 +335,10 @@ class Snapshot:
     - producer, run, settings_hash, commit, recording: who solved, which run, with which settings and code, on what.
     - stage and solve: the stage's name and the solve's identity, keys of SOLVE_COLUMNS (level, update, window, state,
       iteration); absent keys are None.
-    - times (T,): each node's time [s]; travel (T, 3): the unit travel direction per node, in the world frame.
+    - times (T,): each node's time [s]; travel (T, 3): the travel direction per node, in the world frame. The probes
+      read along as its horizontal part, normalised (a slope or stairs don't mix the vertical into along and side); a
+      node whose travel has no horizontal part (at rest: zero, or vertical) has no along, side, roll or pitch: those
+      read NOT MEASURED (no rows), never 0. Up and yaw are always read.
     - columns: list of Column, one per unknown (n): which node and which world component each column is. Rotations are
       rotation vectors [rad]; `units` names the bias and offset units.
     - sources: list of Source in the order they were added; the solve's N = sum of their normal matrices, its gradient
@@ -441,9 +470,17 @@ def completeness(snapshot, rtol=1e-9, atol=1e-12):
 # ---------------------------------------------------------------------------------------------------------------
 
 def directions(snapshot):
-    """Per node the along, side and up unit rows, as the fit's table does (side = up x travel)."""
+    """Per node the along, side and up unit rows (side = up x along). Along is the travel's horizontal part, normalised;
+    a node whose travel has no horizontal part (at rest, or vertical: a horizontal length up to HORIZONTAL_MIN) has
+    along and side nan, so what is read along them (along, side, roll, pitch) is no row: NOT MEASURED, not 0. Up is
+    always (0, 0, 1)."""
     up = np.array([0.0, 0.0, 1.0])
-    along = np.asarray(snapshot.travel)
+    travel = np.asarray(snapshot.travel, dtype=float)
+    horizontal = travel * np.array([1.0, 1.0, 0.0])
+    length = np.linalg.norm(horizontal, axis=1)
+    has = length > HORIZONTAL_MIN
+    along = np.full(travel.shape, np.nan)
+    along[has] = horizontal[has] / length[has, None]
     side = np.cross(up, along)
     return along, side, np.tile(up, (len(along), 1))
 
@@ -491,7 +528,10 @@ def node_factor(snapshot, factors):
 
 
 def stretch_index(t, stretch_s):
-    return math.floor(t / stretch_s + BIN_EPS)
+    """The stretch [i s, (i + 1) s) that holds the time t: floor((t + BIN_EPS) / s), the nudge in seconds, so a node
+    within BIN_EPS below a boundary falls after it at every stretch length, and finer stretches add up to coarser
+    ones."""
+    return math.floor((t + BIN_EPS) / stretch_s)
 
 
 def stretch_bounds(i, stretch_s):
@@ -537,17 +577,19 @@ def stretch_rows(snapshot, wanted, series):
 
 
 def factor_rows(snapshot, wanted, factors_by_name):
-    """Per stretch and node unknown, each limit's factor summed over the stretch's nodes (mean = sum / nodes), and the
-    solve-level columns' factors as they are."""
+    """Per stretch and node unknown, each limit's factor summed over the stretch's nodes that have the unknown's
+    columns, with their number as a factor_nodes row (mean = factor / factor_nodes), and the solve-level columns'
+    factors as they are."""
     flat = []
     for name, f in factors_by_name:
         for unknown, values in node_factor(snapshot, f).items():
             flat.append(((name, "factor", unknown, "1"), values))
+            flat.append(((name, "factor_nodes", unknown, "nodes"), np.where(np.isnan(values), np.nan, 1.0)))
     rows = _grouped(snapshot, wanted, flat, add_nodes=False)
     for name, f in factors_by_name:
         for j in snapshot.solve_columns:
             t0, t1 = snapshot.solve_span(j)
-            if in_range(t0, t1, wanted.t_range):
+            if span_overlaps(t0, t1, wanted.t_range):
                 rows.append(dict(t0=t0, t1=t1, source=name, item="", unknown=snapshot.columns[j].kind,
                                  quantity="factor", value=float(f[j]), unit="1"))
     return rows
@@ -568,7 +610,7 @@ def _solve_level(snapshot, wanted, series):
     rows = []
     for j in snapshot.solve_columns:
         t0, t1 = snapshot.solve_span(j)
-        if not in_range(t0, t1, wanted.t_range):
+        if not span_overlaps(t0, t1, wanted.t_range):
             continue
         kind = snapshot.columns[j].kind
         for source, quantity, vec in series:

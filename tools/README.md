@@ -177,7 +177,8 @@ dMapper setting is checked against, and the tool for the reading on a real recor
 - the normal: the cloud thinned to a voxel grid (centroids), a PCA over the voxels within the radius (the voxel itself
   included); fewer than the minimum of such voxels or a flatness (smallest eigenvalue over their sum) above the limit
   leaves the voxel without a normal;
-- normalized = raw / max(cos(incidence), cos(max incidence)) / (range / range_ref)^k, scaled so that its median equals
+- normalized = raw / max(cos(incidence), cos(max incidence)) / (range / range_ref)^k (off by default, k = 0; the range
+  factor divides, so correcting a raw value that falls with range needs k < 0), scaled so that its median equals
   the raw median over the reliable points under the near-normal limit (the factor is printed); written rounded to
   `intensity`;
 - the copy's extra fields: `raw_intensity` (uint16), `range_m` (float32), `incidence_deg` (float32, NaN without a normal),
@@ -196,7 +197,7 @@ python tools/reflectivity.py <result folder> <output folder> [options] [--range-
 | `--min-neighbours` | 10 | voxels within the radius, itself included |
 | `--flatness-max` | 0.05 | above: mark 3 |
 | `--saturation-value` | 151 | raw at or above: mark 4 (Livox: 151; the L2: 255) |
-| `--range-k`, `--range-ref-m` | 0 (off), 10 | the range factor |
+| `--range-k`, `--range-ref-m` | 0 (off), 10 | the range factor: divides by (r / r_ref)^k, so a fall-off with range needs k < 0 |
 | `--near-normal-deg` | 30 | points of the scale and of the range reading |
 | `--lever-arm X Y Z` | from the settings file | |
 | `--range-reading`, `--range-bin-m` | off, 1.0 | median raw and normalized per range bin, reliable points under the near-normal limit |
@@ -691,11 +692,15 @@ python tools/term_probes.py <query> [query arguments] <input>... [--range T0,T1]
 - **The row form** (D6), one value per row: `producer, run, settings_hash, commit, stage, level, update, window,
   state, iteration, t0, t1, probe, source, item, unknown, quantity, value, unit`. A probe adds rows, never columns.
   - Unknowns: `along, side, up` [m], `roll, pitch, yaw` [deg] (about the travel, the side and up; signed),
-    `bias_x..z`, `offset_x..z` (the solve's units). Empty for a value of no unknown (a weight, a count).
+    `bias_x..z`, `offset_x..z` (the solve's units). Empty for a value of no unknown (a weight, a count). Along is the
+    travel's horizontal part, normalised (a slope or stairs don't mix the vertical in); a node whose travel has no
+    horizontal part (at rest, or vertical) has no along, side, roll or pitch rows: NOT MEASURED, not 0.
   - A value a solve does not have is no row; the reader says NOT MEASURED. The writer refuses nan and rows without the
     settings hash or the commit (an old file gets `not recorded`).
   - Per stretch a probe writes the SUM over the stretch's nodes and a `nodes` row; the reader shows means per node
-    (sum / nodes). So rows of a finer stretch length add up to the coarser rows (to rounding; `math.fsum`).
+    (sum / nodes). So rows of a finer stretch length add up to the coarser rows (to rounding; `math.fsum`). A limit's
+    factor is summed over the nodes that have the unknown's columns only, counted in its own `factor_nodes` row, so a
+    node without the column doesn't pull the mean factor below 1 (shares count it as a move of 0).
   - `item` names a single pair, edge or join as `key=value|...`. Each run has one `run_info` row naming its recording.
 - **The snapshot** (`probe_lib.Snapshot`, D1) is what a producer hands the probes for one solve: per source its normal
   matrix and gradient (or its weighted rows), the solved and the applied step, each limit's factor per column by name
@@ -706,7 +711,10 @@ python tools/term_probes.py <query> [query arguments] <input>... [--range T0,T1]
   probes run on snapshots built in Python (`run_probes`).
 - **Ranges and stretches** (D5): `run_probes(snapshots, names, t_range=(t0, t1), stretch_s=2.0)`. Only solves whose
   span overlaps the range are probed, and only their nodes in the range count. Stretches are `[i s, (i + 1) s)` of the
-  recording's time. `pairs` and `partner_switch` warn without a range and keep at most 10,000 rows per solve.
+  recording's time; a node within 1e-9 s below a boundary falls after it, at every stretch length. **A query's
+  `--range a,b`** keeps the stretches `[t0, t1)` with `t0 <= b` and `t1 > a` (half-open, one rule for every query: a
+  moment `a,a` keeps exactly the stretch that holds it, as `course` does), and the rows of one time (pairs, windows)
+  with `a <= t <= b`. `pairs` and `partner_switch` warn without a range and keep at most 10,000 rows per solve.
 - **Probes:** `share` (each source's share N^-1 g_s of the solved step, `share_wanted`, and of the applied move,
   `share`), `fight` (reads `share`: the largest positive and negative source, the net, fight = min(|pos|, |neg|) /
   max(|net|, 1 mm or 0.01 deg per node); only stretches where both exceed that floor), `step_taken` (wanted, applied,
@@ -718,12 +726,14 @@ python tools/term_probes.py <query> [query arguments] <input>... [--range T0,T1]
   0.5]`, `taken` (where and by which limit, with a sum per limit), `compare A B` (share differences and pairs dropped,
   new or switched; refused for different or unstated recordings and for no common stretch), `course T` (one moment
   through the solves: shares, wanted, applied, each limit's factor, the turns of direction marked), `warn` (the walk
-  ranked by fight and by taken / wanted over the last `--last` updates of the finest level, and by back-and-forth over
-  all solves; a ranking without limits, it judges nothing).
+  ranked by fight and by taken / wanted over the last `--last` updates of the finest level, the fight per stretch over
+  the solves that cover it, and by back-and-forth over all solves; a ranking without limits, it judges nothing).
 - **Old tables:** `revisit_terms.csv` gives `share` and `share_wanted` along / side / up (the file's stretch means,
   `nodes` = 1), the turn's size as `turn_norm_wanted` without an unknown (roll, pitch and yaw NOT MEASURED), and
   `step_taken` with the old `take` as the single limit `take_mixed` (the cap and the reversal factor cannot be told
-  apart there). `window_terms.csv` gives probe `window_terms`, one solve per window and state at `time_s`, quantities
+  apart there). Its stretches are made contiguous, `[t0, t0 + step)` with step the file's stretch length (the old `t1`
+  is the last knot, t0 + 1.8 s), so every moment of the walk is measured and old rows compare with new ones.
+  `window_terms.csv` gives probe `window_terms`, one solve per window and state at `time_s`, quantities
   `weight_<motion>` and `pull_<motion>` with the turn's directions as roll / pitch / yaw.
 - **Adding a probe:** a file in `tools/probes/` with `NAME`, `READS` (`["snapshot"]` or other probes' names; they run
   first), optionally `MANY_ROWS = True`, and `probe(snapshot, wanted) -> rows` (or a class `Probe` with that method, to

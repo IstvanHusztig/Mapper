@@ -10,7 +10,8 @@ another folder, with the angle of incidence taken out of `intensity` and the raw
       (10 cm, the voxel itself included, distance <= radius); a voxel with fewer than 10 such voxels or a flatness
       (smallest eigenvalue over their sum) above 0.05 has no stable normal; each point takes its voxel's normal,
       oriented towards the sensor;
-  D3  normalized = raw / max(cos(incidence), cos(max incidence)) / (range / range_ref)^k (k = 0, off, by default), scaled
+  D3  normalized = raw / max(cos(incidence), cos(max incidence)) / (range / range_ref)^k (k = 0, off, by default; the
+      factor divides, so correcting a raw value that falls with range needs k < 0), scaled
       so that its median equals the raw median over the reliable points with incidence under the near-normal limit
       (30 deg); written rounded and clipped to 0-65535; the factor is printed;
   D4  marks: 0 reliable, 1 near (range < min range), 2 grazing (incidence > max incidence), 3 no stable normal,
@@ -426,7 +427,9 @@ def parser():
     ap.add_argument("--min-neighbours", type=int, default=10, help="voxels within the radius, itself included (default 10)")
     ap.add_argument("--flatness-max", type=float, default=0.05, help="smallest eigenvalue over their sum (default 0.05)")
     ap.add_argument("--saturation-value", type=float, default=151, help="raw values at or above are marked 4 (default 151)")
-    ap.add_argument("--range-k", type=float, default=0.0, help="range factor exponent, 0 = off (default 0)")
+    ap.add_argument("--range-k", type=float, default=0.0,
+                    help="range factor exponent: the normalized value divides by (range / range_ref)^k, so correcting "
+                         "a raw value that falls with range needs k < 0; 0 = off (default 0)")
     ap.add_argument("--range-ref-m", type=float, default=10.0, help="range factor reference range (default 10)")
     ap.add_argument("--near-normal-deg", type=float, default=30.0,
                     help="incidence limit of the points the scale and the range reading use (default 30)")

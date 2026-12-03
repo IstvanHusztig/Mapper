@@ -4,7 +4,8 @@ Per stretch and unknown: 'wanted' (the solved step), 'applied', 'taken' = wanted
 the order the solve applied them (the cap, the per-knot cap, the reversal damping, the LM damping): its 'factor' and
 what it 'taken' (the move left by the limits before it, times 1 - its factor). Each limit is a row of its own, so the
 reversal damping is never mixed with the cap. A difference between the applied move and what the limits explain is
-the source 'unexplained'. Moves are sums over the stretch's nodes, factors too (mean = sum / nodes).
+the source 'unexplained'. Moves are sums over the stretch's nodes (mean = sum / nodes); factors are sums over the nodes that have the
+unknown's columns, counted in a factor_nodes row per limit and unknown (mean = factor / factor_nodes).
 """
 import numpy as np
 
