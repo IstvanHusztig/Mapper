@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 505 python tests
-# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 1512 python assertions
-# python lines by kind: assert 1533, call 113, conditional 2, default 75, guarded 52, loop 92, number 1424, value 50
+# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 506 python tests
+# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 1515 python assertions
+# python lines by kind: assert 1536, call 113, conditional 2, default 75, guarded 52, loop 92, number 1424, value 50
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -6832,6 +6832,7 @@
 [case] tests/test_passage_chain.py :: Folders.test_another_capture_in_the_same_work_folder_gets_another_face_cache
   markers: -
   number: caches.append(cmd[cmd.index('--cache') + 1])
+  assert: self.assertTrue(Path(caches[-1]).parent.is_dir(), caches[-1])
   assert: self.assertRaises(SystemExit)
   guarded: self.run_main([rec, work, '--exe', self.exe, '--steps', 'stations'])
   assert: self.assertIn('stations', str(cm.exception))
@@ -6961,6 +6962,11 @@
   assert: self.assertIn('are not valid here', md)
   assert: self.assertIn('tools/passage_check_rec9.py', md)
   assert: self.assertIn('NOT MEASURED', md)
+
+[case] tests/test_passage_chain.py :: Measures.test_the_summary_reads_the_fit_log_from_the_work_folder
+  markers: -
+  assert: self.assertIn('held by the prior at 45 of 1039 knots', md)
+  assert: self.assertNotIn('fit.log missing', md)
 
 [case] tests/test_passage_chain.py :: Measures.test_the_stations_report_is_read_from_their_log
   markers: -
