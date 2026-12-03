@@ -6,7 +6,7 @@ medium; the review on Opus medium.
 
 ## 1. The chain as a tool (verification agent)
 
-- [ ] 1.1 `tools/passage_chain.py` from `scan_chain.py` (design D1, D4): the eight steps unchanged, no written-in
+- [x] 1.1 `tools/passage_chain.py` from `scan_chain.py` (design D1, D4): the eight steps unchanged, no written-in
       path, the executable found or given, the ends carried inside it.
       Verify: `tests/test_passage_chain.py`:
       - a missing executable or recording stops before the first step and names it;
@@ -14,20 +14,20 @@ medium; the review on Opus medium.
       - the rests found on a made-up IMU file, and the IMU copy's gyro corrected;
       - refusal below the free memory;
       - the old `test_scan_chain.py` cases carried over.
-- [ ] 1.2 The settings derived (design D2).
+- [x] 1.2 The settings derived (design D2).
       Verify: a test derives both files from `settings/livox-vertical.toml` and compares every setting with recording
       9's two files (their values read once into a fixture).
-- [ ] 1.3 `tools/passage_check_rec9.py` with the moved measures (design D3), paths as arguments; the general measures
+- [x] 1.3 `tools/passage_check_rec9.py` with the moved measures (design D3), paths as arguments; the general measures
       and `summary.md` in the chain.
       Verify: tests on made-up clouds for the moved measures' entry points; the straight-axis refusal; the summary
       naming the check as not valid on a made-up bent walk.
-- [ ] 1.4 Docs: `tools/README.md` sections for both tools. The proposed text for the guide's analysis tools and the
+- [x] 1.4 Docs: `tools/README.md` sections for both tools. The proposed text for the guide's analysis tools and the
       `checks/instruments.toml` entries goes in the hand-back (the orchestrator's files).
       Verify: `python tools/build_docs_index.py --check` holds after the orchestrator's part.
 
 ## 2. The fit's reports (back-end agent)
 
-- [ ] 2.1 R3 and R4 in `tools/revisit_fit.py` (design D5).
+- [x] 2.1 R3 and R4 in `tools/revisit_fit.py` (design D5).
       Verify: tests in `tests/test_revisit_fit.py`:
       - a pair whose own and confirmed normals fall in different classes is counted by the confirmed one;
       - the last update of a level has its "after" costs;
@@ -35,7 +35,7 @@ medium; the review on Opus medium.
 
 ## 3. The review of R5 (one review agent, read-only)
 
-- [ ] 3.1 `tools/passage_stations.py`, `tools/along_check.py`, `tools/passage_chain.py` and the moved helpers, line by
+- [x] 3.1 `tools/passage_stations.py`, `tools/along_check.py`, `tools/passage_chain.py` and the moved helpers, line by
       line.
       Verify: the findings recorded in `docs/code-review-tracker.md`; those that change no result fixed by the owning
       region's agent with a test each; those that would change a result given to the user (recorded here with the
@@ -43,6 +43,10 @@ medium; the review on Opus medium.
       2026-12-03: the review done: the move kept the behaviour; findings R13-R20 in the tracker. The user agreed: R13,
       R14, R18, R19, R20 fixed (no result changes); R15 measured from the walked line; R16 weak windows only (read at the
       gate); R17 a log line first.
+      Fixed 2026-12-03 (merge 621f6c4; R17 logged in 85e9837). The user accepted: R18 as built (the first IMU stamp
+      against the first LiDAR point time, both within 0.1 s of zero; the first node starts at the first window, 0.63 s on
+      recording 9), and the IMU-copy test comparing the linked file's bytes (the made-up recording now has a real LAZ).
+      Recording 9's straight-axis reading with R15: 0.13 m (was 0.41 m with the start's offset).
 
 Decided 2026-12-03 (user, after the hand-backs of groups 1 and 2):
 - the straight-axis limit is the p90 of the sideways medians per 0.5 m along, at most 0.5 m (`STRAIGHT_LIMIT_M`; recording
