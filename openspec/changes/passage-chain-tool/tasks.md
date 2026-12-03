@@ -40,6 +40,9 @@ medium; the review on Opus medium.
       Verify: the findings recorded in `docs/code-review-tracker.md`; those that change no result fixed by the owning
       region's agent with a test each; those that would change a result given to the user (recorded here with the
       user's decision).
+      2026-12-03: the review done: the move kept the behaviour; findings R13-R20 in the tracker. The user agreed: R13,
+      R14, R18, R19, R20 fixed (no result changes); R15 measured from the walked line; R16 weak windows only (read at the
+      gate); R17 a log line first.
 
 Decided 2026-12-03 (user, after the hand-backs of groups 1 and 2):
 - the straight-axis limit is the p90 of the sideways medians per 0.5 m along, at most 0.5 m (`STRAIGHT_LIMIT_M`; recording
