@@ -220,6 +220,7 @@
 <a class="indent" href="#ins-analysis-tools">Analysis tools: judging a result</a>
 <a class="indent" href="#ins-truth-tests">Truth tests</a>
 <a class="indent" href="#ins-verify-skills">The verify skills</a>
+<a class="indent" href="#ins-proof">What proves an instrument</a>
 <a class="indent" href="#ins-which-to-use">Which one when</a>
 </details>
 <details class="menu-group"><summary><a href="#internals">Internals: how the code is laid out and how the work is organised</a></summary>
@@ -1158,6 +1159,17 @@ See <a href="#fixes">Fixes and map sharpness</a> for measured effects.</div>
 <tr><td>verify-robustness</td><td>Measures the noise floor of a settings file by small perturbations.</td><td>Before a setting is called better or worse</td><td>ask the assistant</td><td><code>.claude/skills/verify-robustness/SKILL.md</code></td></tr>
 <tr><td>verify-recording</td><td>Checks a recording folder: rate, gaps, gyro offsets and bias, noise, rest at the start, timing.</td><td>A new recording arrives</td><td>ask the assistant</td><td><code>.claude/skills/verify-recording/SKILL.md</code></td></tr>
 </table></div>
+
+<h3 id="ins-proof">What proves an instrument</h3>
+<p>An instrument's reading counts only as far as the instrument has been shown to read right. What shows it is listed per instrument in <code>checks/instruments.toml</code>, in five items, each naming the test cases that check it and saying in words what they show:</p>
+<ul>
+<li><b>Known answer:</b> an input whose right output is known independently of the instrument, and the tolerance the output must meet.</li>
+<li><b>Smallest effect:</b> the smallest difference the instrument detects, and where that was measured. A difference below it is not evidence either way.</li>
+<li><b>Planted fault:</b> a fault put in on purpose that the instrument must report, and what it is known not to see.</li>
+<li><b>Valid for:</b> the inputs the instrument is meant for, and whether an input outside them is detected or silently read.</li>
+<li><b>Guards:</b> the checks the instrument applies to its own input before it reports (refused files, missing readings, broken preconditions).</li>
+</ul>
+<p>An item is either given, or marked as not established (a gap that is known and listed) or as not applicable (with the reason). The file is kept by hand; <code>python checks/check_register.py</code> checks that every case it names exists and is not expected to fail, and that a case skipped in the regular run carries the date and place of its last measured result. <code>python checks/check_register.py --instruments</code> prints the table of all instruments and their items. The step checks run the same check, so a renamed or removed test that an instrument relies on stops them.</p>
 
 <h3 id="ins-which-to-use">Which one when</h3>
 <ul>

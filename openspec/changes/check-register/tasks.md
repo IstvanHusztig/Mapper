@@ -71,9 +71,11 @@ and goes to the user.
       Done when `python checks/check_register.py` exits 0 with the file in place and the printed table is pasted into
       this task.
       (2026-11-25: 15 instruments incl. the register tool itself; every named case resolves. Table: known answer not established for run_health, the bit-identity kit and map_quality; smallest effect not established for the simulator, routes and loop world; planted fault not established for the simulator, the kit and map_quality; the rest established or stated.)
-- [ ] 2.3 Docs: the guide's instruments chapter (`docs/index.html#instruments`) says where each instrument's proof is
+- [x] 2.3 Docs: the guide's instruments chapter (`docs/index.html#instruments`) says where each instrument's proof is
       listed and what the five items mean, in general words (no recording names); `docs/regions/verification.md` points
       to the file instead of keeping its own partial lists. Done when `python tools/build_docs_index.py --check` holds.
+      Done 2026-12-03: the guide's section "What proves an instrument" (`#ins-proof`); `verification.md` points to the
+      file; `--check` holds (36 pages), `check_register.py` exits 0.
 
 ## 3. The gaps that are closed (design D10; each requirement is stated there and is not changed after a run)
 

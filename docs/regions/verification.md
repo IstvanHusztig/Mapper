@@ -140,9 +140,10 @@ All of `tools/**`, the verify skills and the test helpers (`docs/regions/owners.
     | First window | conditioned on | none (taken as given) |
     | NDT term: independent draws from an exact cell, two grids | approximate factor | K8 (5.6) |
     | One clock, one position, one set of axes | generated | none (so in every fixture) |
-- **A tool against a known answer:** each `tools/README.md` section records a reference reading (e.g. `stairwell_check.py`
-  on `44_lc_s0`: floor −1 30 cm off floor 0; `holdout_sharpness.py` reproduces +1.85 / −0.87 mm within 0.05 mm; the
-  snapshot reader matched 1517 logged window starts of a Livox 2 run within 0.5 mm). A changed tool reproduces its
+- **What proves each instrument** (known answer, smallest effect, planted fault, valid for, guards) is listed in
+  `checks/instruments.toml`, the one place for it; `python checks/check_register.py --instruments` prints it, and the
+  guide explains the five items (`docs/index.html#ins-proof`). This page keeps no list of its own. A tool without an
+  entry there still has its reference reading in its `tools/README.md` section; a changed tool reproduces its
   reference before its numbers are used.
 - **How results are reported** (memory notes): every run that is compared, shown or reported goes through `verify-run`,
   map comparisons through `verify-map`, `verify-robustness` before a setting is called better, `verify-recording` for new
