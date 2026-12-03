@@ -345,7 +345,7 @@ python tools/passage_check_rec9.py fixed-places measure <frozen.npz> <name>=<tra
 - **The refusal:** each subcommand refuses a trajectory whose walked line leaves one straight axis beyond 0.5 m (the
   90th percentile of the line's sideways median per 0.5 m along, against the straight line fitted to those medians: a
   start rest beside the line is not a departure, R15), unless `--force` (then it says the numbers do not hold). `axis`
-  prints the departure. On recording 9's kept stations trajectory (`chainull_rec9`) it is 0.13 m (largest 0.53 m;
+  prints the departure. On recording 9's kept stations trajectory (`chain\full_rec9`) it is 0.13 m (largest 0.53 m;
   single nodes up to 3.4 m); measured from the sensor's place at 5 s, before R15, it read 0.41 m there.
 - **The measures:** `wall-shape` (each wall's line in plan against a straight line: centre line rms and largest, wall
   direction per 6 m, width per 4 m, the return against the walk); `along-moments` (each 4 s of the walk against the rest
