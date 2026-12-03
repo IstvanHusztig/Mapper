@@ -185,6 +185,7 @@ files = [
     "tests/test_verification_tools.py",
     "tests/test_loop_graph.py",
     "tests/test_loop_fine_time.py",
+    "tests/test_reflectivity.py",
 ]
 
 [orchestrator]
