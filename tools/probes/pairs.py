@@ -49,7 +49,8 @@ def probe(snapshot, wanted):
             base = dict(t0=t, t1=t, source=source, item=item)
             for q, v in (("pull_wanted", wanted_xyz), ("pull", applied_xyz)):
                 for unknown, axis in zip(pl.TRANSLATION, (along[it.node], side[it.node], up[it.node])):
-                    out.append(dict(base, unknown=unknown, quantity=q, value=float(v @ axis), unit="m"))
+                    if np.all(np.isfinite(axis)):           # no along / side without a horizontal travel: no row
+                        out.append(dict(base, unknown=unknown, quantity=q, value=float(v @ axis), unit="m"))
             if math.isfinite(it.weight):
                 out.append(dict(base, unknown="", quantity="weight", value=float(it.weight), unit="1"))
             if it.support is not None:

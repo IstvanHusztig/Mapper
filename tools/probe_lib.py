@@ -50,6 +50,7 @@ MAX_ROWS_PER_SOLVE = 10_000
 DEFAULT_STRETCH_S = 2.0
 NON_ADDITIVE = {"fight", "nodes"}               # quantities that are no sum over a stretch's nodes
 BIN_EPS = 1e-9
+HORIZONTAL_MIN = 1e-6                           # a travel with a shorter horizontal part has no along and side
 
 
 class RowFormError(ValueError):
@@ -323,7 +324,10 @@ class Snapshot:
     - producer, run, settings_hash, commit, recording: who solved, which run, with which settings and code, on what.
     - stage and solve: the stage's name and the solve's identity, keys of SOLVE_COLUMNS (level, update, window, state,
       iteration); absent keys are None.
-    - times (T,): each node's time [s]; travel (T, 3): the unit travel direction per node, in the world frame.
+    - times (T,): each node's time [s]; travel (T, 3): the travel direction per node, in the world frame. The probes
+      read along as its horizontal part, normalised (a slope or stairs don't mix the vertical into along and side); a
+      node whose travel has no horizontal part (at rest: zero, or vertical) has no along, side, roll or pitch: those
+      read NOT MEASURED (no rows), never 0. Up and yaw are always read.
     - columns: list of Column, one per unknown (n): which node and which world component each column is. Rotations are
       rotation vectors [rad]; `units` names the bias and offset units.
     - sources: list of Source in the order they were added; the solve's N = sum of their normal matrices, its gradient
@@ -455,9 +459,17 @@ def completeness(snapshot, rtol=1e-9, atol=1e-12):
 # ---------------------------------------------------------------------------------------------------------------
 
 def directions(snapshot):
-    """Per node the along, side and up unit rows, as the fit's table does (side = up x travel)."""
+    """Per node the along, side and up unit rows (side = up x along). Along is the travel's horizontal part, normalised;
+    a node whose travel has no horizontal part (at rest, or vertical: a horizontal length up to HORIZONTAL_MIN) has
+    along and side nan, so what is read along them (along, side, roll, pitch) is no row: NOT MEASURED, not 0. Up is
+    always (0, 0, 1)."""
     up = np.array([0.0, 0.0, 1.0])
-    along = np.asarray(snapshot.travel)
+    travel = np.asarray(snapshot.travel, dtype=float)
+    horizontal = travel * np.array([1.0, 1.0, 0.0])
+    length = np.linalg.norm(horizontal, axis=1)
+    has = length > HORIZONTAL_MIN
+    along = np.full(travel.shape, np.nan)
+    along[has] = horizontal[has] / length[has, None]
     side = np.cross(up, along)
     return along, side, np.tile(up, (len(along), 1))
 
