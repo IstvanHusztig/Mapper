@@ -22,6 +22,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import laspy
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,17 +45,21 @@ def walk(rest0=(0.0, 10.0), rest1=(110.0, 120.0), rate=500.0, seed=3, bias0=(0.0
     return g, a, t
 
 
-def write_recording(folder, rests=True, rate=200.0):
-    """a made-up recording folder: imu0001.csv in the recorder's columns and an (empty) lidar0001.laz"""
+def write_recording(folder, rests=True, rate=200.0, imu_t0_ns=1445480, laz_t0_s=1e-5):
+    """a made-up recording folder: imu0001.csv in the recorder's columns (the first stamp imu_t0_ns, recording 9's) and
+    a lidar0001.laz of a few points whose times [s] start at laz_t0_s (recording 9's)"""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     g, a, t = walk(rate=rate) if rests else walk(rest0=(0.0, 2.0), rest1=(119.0, 120.0), rate=rate)
     with open(folder / "imu0001.csv", "w", newline="\n") as f:
         f.write("gyroX gyroY gyroZ accX accY accZ imuId timestamp timestampUnix\n")
         for k in range(len(t)):
-            ns = 1445480 + int(round(t[k] * 1e9))
+            ns = imu_t0_ns + int(round(t[k] * 1e9))
             f.write(f"{g[k, 0]:.17f} {g[k, 1]:.17f} {g[k, 2]:.17f} {a[k, 0]:.17f} {a[k, 1]:.17f} {a[k, 2]:.17f} 0 {ns} {1795859942058961530 + ns}\n")
-    (folder / "lidar0001.laz").write_bytes(b"made-up point file")
+    las = laspy.LasData(laspy.LasHeader(point_format=1, version="1.2"))
+    las.x, las.y, las.z = np.arange(5.0), np.zeros(5), np.zeros(5)
+    las.gps_time = laz_t0_s + np.array([5e-6, 0.0, 1e-5, 2e-5, 3e-5])   # not sorted: the earliest is not the first
+    las.write(str(folder / "lidar0001.laz"))
     return folder
 
 
@@ -151,6 +156,27 @@ class Folders(unittest.TestCase):
         self.assertIn(str(missing.resolve()), str(cm.exception))
         self.assertFalse((self.tmp / "work").exists())
 
+    def test_the_imu_and_the_point_clocks_must_start_together_near_zero(self):
+        """R18: the chain's times are seconds from the first IMU sample, read as the recorder's clock: refused when the
+        first IMU stamp and the first point time differ, or both start, beyond 0.1 s"""
+        for name, imu_ns, laz_s, refused in (("recording 9's", 1445480, 1e-5, None),
+                                             ("points 0.5 s later", 1445480, 0.5, "first point time"),
+                                             ("IMU 0.3 s later", 300_000_000, 1e-5, "first point time"),
+                                             ("both at 5 s", 5_000_000_000, 5.0, "from its first sample")):
+            with self.subTest(name):
+                rec = write_recording(self.tmp / name, imu_t0_ns=imu_ns, laz_t0_s=laz_s)
+                work = self.tmp / (name + " work")
+                if refused is None:
+                    self.run_main([rec, work, "--exe", self.exe, "--steps", "rests"])
+                    self.assertIn("clocks:", (work / "chain.log").read_text(encoding="utf-8"))
+                    continue
+                with mock.patch.object(pc.Chain, "run", side_effect=AssertionError("no step may run")):
+                    with self.assertRaises(SystemExit) as cm:
+                        self.run_main([rec, work, "--exe", self.exe])
+                self.assertIn("0.1 s", str(cm.exception))
+                self.assertIn(refused, str(cm.exception))
+                self.assertFalse((work / "rests.csv").exists())
+
     def test_a_missing_sensor_settings_file_stops_and_names_it(self):
         rec = write_recording(self.tmp / "rec")
         missing = self.tmp / "none.toml"
@@ -188,7 +214,7 @@ class Folders(unittest.TestCase):
         self.assertTrue(np.all(np.abs((g0 - g1) - [0.0025, -0.003, 0.0005]) < 2e-3))   # the bias, between the two rests
         for a, b in zip(src[1:], dst[1:]):
             self.assertEqual(a.split()[3:], b.split()[3:])   # accelerometer, id and stamps byte for byte
-        self.assertEqual((work / "recording_two_rest" / "lidar0001.laz").read_bytes(), b"made-up point file")
+        self.assertEqual((work / "recording_two_rest" / "lidar0001.laz").read_bytes(), (rec / "lidar0001.laz").read_bytes())
         self.assertIn("gyro bias at the rests", (work / "chain.log").read_text(encoding="utf-8"))
 
     def test_a_step_whose_output_exists_is_kept_and_logged_and_the_later_steps_run(self):

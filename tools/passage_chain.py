@@ -17,6 +17,10 @@ Settings (design D2): the two settings files are derived into the work folder fr
 recording 9's `settings_bias_off_g.toml` and `settings_bias_off_lc_g.toml` in every setting (tests/test_passage_chain.py).
 `--settings` / `--settings-lc` take another file instead, for experiments; the log says so.
 
+Before the steps the clocks are checked (R18): the chain's times are seconds from the first IMU sample, read as the
+recorder's clock; it refuses a recording whose first IMU stamp and first point time differ, or start from zero, by more
+than 0.1 s [1.4 ms and 10 us].
+
 Steps (recording 9's times in brackets):
  1. rests      the start and the end rest read from the IMU: the longest run of still seconds that begins within the
                first 3 s, and the one that ends within the last 3 s (still: gyro scatter below 2 deg/s on every axis and
@@ -84,6 +88,7 @@ REST_MIN_S = 4.0
 REST_EDGE_S = 3.0
 FIT_AFTER_REST_S, FIT_BEFORE_REST_S = 2.0, 1.5
 FREE_MEMORY_GB = 10.0
+CLOCK_LIMIT_S = 0.1     # R18: the IMU's and the points' clocks start together near zero
 
 # design D2: the changes to the sensor settings file, per run (section, setting, value, runs, why)
 BOTH = ("odometry", "capture")
@@ -425,6 +430,34 @@ class Chain:
             w.writerow([f1(self.rest[0], 0), f1(self.rest[0], 1), f1(self.rest[1], 0), f1(self.rest[1], 1), f"{t[-1]:.1f}"])
         return self.rest_text()
 
+    def clocks(self):
+        """R18: the chain's times (the rests, the fitted range) are seconds from the first IMU sample, and are used as
+        the recorder's clock (the capture's node times). Refused when the first IMU stamp and the first point time
+        differ beyond CLOCK_LIMIT_S, or when the IMU starts beyond it from that clock's zero. (The first node time is
+        not the measure: on recording 9 it is 0.63 s, the first window's start, with the IMU at 1.4 ms.)"""
+        import laspy
+        with open(self.imu_files[0]) as f:
+            head = f.readline().split()
+            first = next(x for x in f if x.strip()).split()
+        imu_t0 = int(first[head.index("timestamp")]) * 1e-9
+        try:
+            with laspy.open(self.laz_files[0]) as r:
+                gt = np.asarray(next(r.chunk_iterator(1_000_000)).gps_time, float)
+        except Exception as e:
+            raise SystemExit(f"clocks: the point times of {self.laz_files[0]} cannot be read ({e})")
+        gt = gt[gt > 0]   # dMapper leaves out points stamped 0
+        if not len(gt):
+            raise SystemExit(f"clocks: {self.laz_files[0]} has no point time above 0 in its first million points")
+        laz_t0 = float(gt.min())
+        txt = f"first IMU stamp {imu_t0:.4f} s, first point time {laz_t0:.4f} s"
+        if abs(imu_t0 - laz_t0) > CLOCK_LIMIT_S:
+            raise SystemExit(f"clocks: {txt}: they differ by {abs(imu_t0 - laz_t0):.3f} s, beyond {CLOCK_LIMIT_S:g} s; the chain "
+                             "reads the IMU's times as the recorder's (a recorder whose clocks do not start together is not handled)")
+        if abs(imu_t0) > CLOCK_LIMIT_S:
+            raise SystemExit(f"clocks: {txt}: the IMU starts {imu_t0:.3f} s from the clock's zero, beyond {CLOCK_LIMIT_S:g} s; the "
+                             "chain's times are counted from its first sample and would be shifted by that much")
+        return txt
+
     def rest_text(self):
         txt = lambda r: f"{r[0]:.1f}-{r[1]:.1f} s" if r else "NONE"  # noqa: E731
         one = "" if all(self.rest) else " (one rest only: the gyro bias of that rest, held constant)"
@@ -632,6 +665,8 @@ def main(argv=None):
     ch.log(f"== {time.strftime('%Y-%m-%d %H:%M:%S')} {ch.rec} -> {ch.work}, steps {a.steps}, dMapper {ch.exe}")
     for x in ch.settings_files():
         ch.log("  " + x)
+    ch.report.append(f"clocks: {ch.clocks()}")  # always: every time the chain hands on is counted from the first IMU sample
+    ch.log("  " + ch.report[-1])
     ch.report.append(f"rests: {ch.rests()}")  # always: the later steps need the rests
     ch.log("  " + ch.report[-1])
     run = dict(imu=ch.imu, odometry=ch.odometry_step, capture=ch.capture_step, stations=ch.stations_step, fit=ch.fit_step,
