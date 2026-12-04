@@ -2,108 +2,146 @@
 
 ## Purpose
 
-The passage chain's fit on portions of a walk instead of the whole walk: which stretches become portions, how far a
-portion's fit reaches into the sound walk, what happens to the walk beyond it, and what the chain reports and refuses.
-It keeps the fit's cost bounded by the blind stretches, not by the length of the recording.
+The passage chain's fit on portions of a walk instead of the whole walk: which stretches become portions, what a
+portion's fit is, how the walk beyond it is moved, which check decides whether a result is published, and what the
+chain reports and refuses. It keeps the fit's cost bounded by the blind stretches, not by the length of the recording.
+What the chain cannot fit soundly it leaves at its start, and says so.
 
 ## ADDED Requirements
 
 ### Requirement: The chain finds the portions and names them before any fit
 
-With portions asked for, the chain SHALL take the blind stretches the stations report, widen each by a stated margin
-into the walk on either side (never beyond the walk between the rests), join ranges that touch or leave less than a
-stated time of sound walk between them, and group stretches that pass the same place into one portion. It SHALL write
-every portion with its time ranges, the sound pieces beside and between them and its estimated memory to the work
-folder and the log before the first fit starts. A recording without a blind stretch SHALL get no fit, an unchanged
-trajectory and a line that says so.
+With portions asked for, the chain SHALL take the blind stretches the stations report, put stretches that pass the same
+place into one portion, and give each portion one time range: from its first stretch to its last, widened by a stated
+margin on either side and never beyond the walk between the rests. Ranges that overlap, touch or leave less than a
+stated time of sound walk between them SHALL become one portion, so that the portions of a walk are disjoint in time.
+A portion whose range passes no place twice SHALL not be fitted and SHALL be listed as such. The chain SHALL write
+every portion with its range, its stretches, whether it is fitted and its estimated memory to the work folder and the
+log before the first fit starts. A recording without a blind stretch SHALL get no fit, an unchanged trajectory and a
+line that says so; a missing or failed stations result SHALL stop the chain.
 
-#### Scenario: One blind stretch
-- **WHEN** the stations report one blind stretch on a made-up walk
-- **THEN** the chain lists one portion whose range is the stretch widened by the margin on both sides, cut at the walk between the rests
+#### Scenario: One blind stretch walked out and back
+- **WHEN** the stations report one blind stretch on a made-up walk that goes out and comes back through it
+- **THEN** the chain lists one portion whose range is the stretch widened by the margin on both sides, cut at the walk between the rests, to be fitted
 
-#### Scenario: Two stretches close in time
-- **WHEN** the stations report two blind stretches whose widened ranges leave less than the stated time of sound walk between them
-- **THEN** the chain lists one portion with one range
+#### Scenario: A passage walked in and out with a sound room between
+- **WHEN** the stations report two blind stretches whose walked lines lie together, with sound walk between them
+- **THEN** the chain lists one portion with one range that runs from the first stretch to the second and holds the room
 
-#### Scenario: A passage walked out and back with a sound room between
-- **WHEN** the stations report two blind stretches whose walked lines lie together and enough sound walk between their widened ranges
-- **THEN** the chain lists one portion with two ranges and the room as a sound piece between them
+#### Scenario: Visits of two places that alternate
+- **WHEN** a made-up walk visits place A, place B, place A and place B, each visit a blind stretch
+- **THEN** the chain lists one portion with one range that holds all four stretches
+
+#### Scenario: Two places apart
+- **WHEN** the stations report blind stretches of two places whose ranges leave more than the stated time of sound walk between them
+- **THEN** the chain lists two portions with disjoint ranges, in the order of the walk
+
+#### Scenario: A stretch walked once
+- **WHEN** the stations report one blind stretch on a made-up walk that passes it once
+- **THEN** the chain lists the portion as not fitted, no fit runs for it, and the trajectory there is the start's
 
 #### Scenario: No blind stretch
 - **WHEN** the stations report no blind stretch
 - **THEN** no fit runs, the trajectory written is the start's, and the summary says that nothing was fitted
 
-### Requirement: A portion's fit is the whole-walk fit on its ranges
+### Requirement: A portion's fit is the whole-walk fit on its range, with each stretch's own direction
 
-Inside a portion's ranges the trajectory SHALL be corrected by the same terms, priors, schedule and constants as the
-whole-walk fit. A portion whose range covers the whole walk SHALL give the whole-walk fit's result, bit for bit. The
-stations' measurements and direction SHALL be those of the portion's own stretches.
+Inside a portion's range the trajectory SHALL be corrected by the same terms, priors, schedule and constants as the
+whole-walk fit. The direction along the passage SHALL be taken per knot from the stretch the knot lies in, or the
+stretch nearest in time, and the stations' measurements SHALL be those of the portion's own stretches, each along its
+stretch's direction. A range that covers the whole walk with its one stretch named SHALL give the whole-walk fit's
+result within a stated small tolerance.
 
 #### Scenario: A range that covers the walk
 - **WHEN** a made-up walk is fitted as one portion whose range is the whole walk
-- **THEN** every fitted position equals the whole-walk fit's
+- **THEN** every fitted position equals the whole-walk fit's within the stated tolerance
 
-#### Scenario: Two passages in different directions
-- **WHEN** a made-up walk has two portions whose passages run in different directions
-- **THEN** each portion's fit uses its own passage's direction for the stations' measurements
+#### Scenario: Two passages at right angles in one range
+- **WHEN** a made-up walk has one range that holds two blind stretches at right angles
+- **THEN** the knots of each stretch use that stretch's direction, and the fit recovers a planted error along each passage
 
-### Requirement: The walk beyond a portion keeps its shape and moves as a whole
+#### Scenario: A start shifted as a whole
+- **WHEN** the same portion is fitted from a start and from that start shifted as a whole by a whole number of voxels
+- **THEN** the two results differ by that shift within rounding
 
-The walk before a portion's first range and after its last SHALL be carried rigidly with the fitted walk it meets: the
-relative poses of its nodes SHALL be unchanged, and the written trajectory SHALL have no step where the fit ends beyond
-the start's own. The motion of every carried piece SHALL be reported, with the largest move of any of its nodes, and a
-motion beyond the stated sizes SHALL be warned about.
+### Requirement: The walk beyond a portion keeps its shape and attitude and moves by a shift
+
+The walk before a portion's range and after it SHALL be moved by one shift per side, taken from the mean of the fit's
+correction over a stated time at that end of the range. No rotation SHALL be carried: every node beyond the range SHALL
+keep the attitude of the start. The pose of the first node beyond the range relative to the last fitted node SHALL be
+the start's own. The fit SHALL write the whole trajectory once, and the chain SHALL use that trajectory for the cloud,
+the measures and the next portion. For every moved piece the shift and the turn that was not carried SHALL be reported,
+and a shift or a turn beyond the stated sizes SHALL be warned about.
 
 #### Scenario: The shape of the walk beyond
 - **WHEN** a portion of a made-up walk is fitted
-- **THEN** for the walk before and after the ranges the relative pose of any two nodes equals the start's within rounding, and the step across each end of a range equals the start's own
+- **THEN** for the walk before and after the range the relative pose of any two nodes equals the start's within rounding, every attitude there equals the start's, and the pose across each end of the range equals the start's own
 
 #### Scenario: The walk after a stretch placed wrongly along the passage
 - **WHEN** the start of a made-up out-and-back walk has everything after the blind stretch shifted along the passage by a planted amount
-- **THEN** the fit moves that walk back as a whole, within the stated tolerance of the planted amount, and reports the motion
+- **THEN** the fit moves that walk back as a whole, within the stated tolerance of the planted amount, and reports the shift
 
-#### Scenario: A large motion
-- **WHEN** a carried piece moves by more than the stated size
-- **THEN** the result is written and the log and the summary carry a warning that names the piece and its motion
+#### Scenario: Attitude noise at the end of a range
+- **WHEN** the fit's correction at the last knots of a range carries a rotation that changes from knot to knot
+- **THEN** a node a hundred metres beyond the range is moved by the shift only, and not by that rotation
 
-### Requirement: A sound piece between two ranges is tied with its own uncertainty and limited
+#### Scenario: A turn that is not carried
+- **WHEN** the fit's correction over the end of a range has a steady rotation about the vertical
+- **THEN** the walk beyond is not turned, the report gives the turn and what it would move the farthest node by, and beyond the stated size the log and the summary carry a warning
 
-A sound piece between two ranges of a portion SHALL enter the fit as a measurement of its shape between the two ranges'
-ends, with a stated uncertainty that grows with the piece's duration. The written trajectory SHALL have no step at
-either end of the piece. The fit SHALL report what the measurement left unexplained. Beyond the stated limit the
-portion SHALL not be written: its start stands, and the chain names the piece and the amount.
+### Requirement: A portion's result is published only when the held-out views do not contradict it
 
-#### Scenario: A room that fits
-- **WHEN** a made-up passage is walked out and back with a sound room between, and the room's shape in the start is right within its stated uncertainty
-- **THEN** the portion is written, the trajectory has no step at either end of the room, and the report gives the amount left unexplained in sigmas
+For every fitted portion the chain SHALL compare the sound walk just outside the range on both sides, which took no
+part in the fit, on the start and on the result. The outcome SHALL be one of three: not judged (the two sides share too
+few surfaces), supported, or contradicted (the two sides lie further apart after the fit than before, by more than a
+stated amount). A contradicted portion SHALL not be published: its start stands, and the summary gives the numbers. An
+outcome that is not judged SHALL be reported as such and SHALL not be counted as support.
 
-#### Scenario: A room whose shape is wrong
-- **WHEN** the room's own shape in the start has a planted error many times its stated uncertainty, so that the two passes of the passage cannot agree while the room keeps its shape
-- **THEN** the portion's result is not written, the trajectory keeps the start there, and the log names the room and the amount
+#### Scenario: A result the witness supports
+- **WHEN** the views outside the range see common surfaces and agree after the fit at least as well as before
+- **THEN** the portion is published and the summary says "supported" with the numbers
 
-### Requirement: Several portions are fitted in a stated order, and one that stops does not stop the rest
+#### Scenario: A result the witness contradicts
+- **WHEN** the views outside the range agree worse after the fit than before, by more than the stated amount
+- **THEN** the portion is not published, the trajectory keeps the start there, and the summary names the portion and the numbers
 
-Portions SHALL be fitted one after another, the one whose times span the least first, each from the trajectory the one
-before left. A portion whose fit stops or is refused SHALL keep its start; the chain SHALL go on with the next portion
-and SHALL name the stopped portion and the reason in its summary.
+#### Scenario: Nothing to judge by
+- **WHEN** the views outside the range share too few surfaces
+- **THEN** the portion is published and the summary says "not judged"
+
+### Requirement: Several portions are fitted in the order of the walk, and one that fails does not stop the rest
+
+Portions SHALL be fitted one after another in the order of the walk, each from the trajectory the one before left. A
+later portion's fit SHALL leave the shape inside an earlier portion's range unchanged. A portion's stages SHALL be
+published together or not at all. A portion whose fit stops, is refused or is contradicted SHALL keep its start; the
+chain SHALL go on with the next portion and SHALL name the portion and the reason in its summary.
 
 #### Scenario: Two portions
 - **WHEN** a made-up walk has two portions
-- **THEN** both are fitted in the stated order, and the second fit leaves the shape inside the first's ranges as the first fit left it
+- **THEN** both are fitted in the order of the walk, the second from the first's trajectory, and the shape inside the first's range is as the first fit left it
 
 #### Scenario: A portion that stops
 - **WHEN** the first of two portions has a start too far off for the fit
 - **THEN** that portion keeps its start, the second is fitted, and the summary names the first with the reason
 
+#### Scenario: A portion stopped between its stages
+- **WHEN** a portion's last stage stops after its first stages finished
+- **THEN** nothing of that portion is published and its start stands
+
 ### Requirement: A portion too large is refused, and the cost is reported
 
 Before a portion's fit the chain SHALL estimate the memory it needs and SHALL refuse the portion, keeping its start and
-saying why, when the machine's free memory is less. For every fitted portion the chain SHALL report the time and the
-peak memory.
+saying why, when the machine's free memory is less. Inside the fit, before its large tables are allocated, the fit
+SHALL check their size against the free memory and SHALL stop with the numbers, nothing written, when it is less. For
+every fitted portion the chain SHALL report the time and the peak memory.
 
-#### Scenario: Too little memory
+#### Scenario: Too little memory before the fit
 - **WHEN** a portion's estimated memory exceeds the free memory and the override is not given
 - **THEN** the portion is not fitted, its start stands, and the summary states the estimate and the free memory
+
+#### Scenario: Too little memory inside the fit
+- **WHEN** the fit's tables for the pairs found would exceed the free memory
+- **THEN** the fit stops before allocating them, writes nothing, and names the sizes
 
 ### Requirement: Without the option the chain is unchanged
 
@@ -117,9 +155,10 @@ bit for bit.
 ### Requirement: On recording 9 the portion's result holds the stated limits
 
 The chain with portions on recording 9 SHALL hold the limits fixed in the design before the run, against the accepted
-whole-walk result: the recess on both passes, the stairs, the walls between the passes, the report card, the yardstick
-along, the trajectory, the walk after the stretch and the places where the fit ends.
+whole-walk result, with the margin at its stated value and at the shorter value the design names: the recess on both
+passes, the stairs, the walls between the passes, the report card, the yardstick along, the trajectory, the walk after
+the stretch, the pose where the fit ends, the turn not carried, the witness and the speed of the written trajectory.
 
 #### Scenario: Recording 9
-- **WHEN** the chain with portions runs on recording 9 from the accepted run's odometry, capture and stations
+- **WHEN** the chain with portions runs on recording 9 from the accepted run's odometry and capture, with stations identical to the accepted run's
 - **THEN** every measure of the design's gate table is within its limit, or the measure that is not is reported to the user as a number without a verdict
