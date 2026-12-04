@@ -438,6 +438,41 @@ class Folders(unittest.TestCase):
                 self.assertIn("delete", str(cm.exception))
                 self.assertEqual(ran, [])
 
+    def test_a_kept_odometry_and_capture_stay_kept_when_dmapper_is_missing_and_the_report_says_so(self):
+        """the user's decision (2026-12-04): no executable at its path -> the build is not compared (everything else in
+        the stamp is), the odometry and capture are kept, and the step's report line and summary.md say so"""
+        rec = write_recording(self.tmp / "rec")
+        work = self.tmp / "work"
+        with mock.patch.object(pc.Chain, "run", fake_tools(lambda *x: None)):
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "odometry,capture"])
+        self.exe.unlink()
+        whole = work / "fit" / "trajectory_whole"   # a made-up straight walk for the summary's departure reading
+        whole.mkdir(parents=True)
+        with open(whole / "trajectory_lio_0.csv", "w") as f:
+            f.write("timestamp_nanoseconds pose00 pose01 pose02 pose03 pose10 pose11 pose12 pose13 pose20 pose21 pose22 pose23\n")
+            for k in range(1200):
+                f.write(f"{k * 100000000} 1 0 0 {k * 0.01} 0 1 0 0 0 0 1 0\n")
+        (whole / "session_poses.mrp").write_text("1\nscan_lio_0.laz\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n")
+        summary_only = lambda self_: (self_.write_summary(self_.fit / "trajectory_whole"), "summary.md")[1]   # noqa: E731
+        with mock.patch.object(pc.Chain, "run", side_effect=AssertionError("nothing must run")), \
+                mock.patch.object(pc.Chain, "measure_step", summary_only):
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "capture,measure"])   # the odometry kept, its step not run
+        note = f"dMapper's build not checked (executable missing: {self.exe})"
+        log = (work / "chain.log").read_text(encoding="utf-8").split("capture,measure")[-1]
+        md = (work / "summary.md").read_text(encoding="utf-8")
+        for text in (log, md):
+            self.assertIn(f"odometry: kept; {note}", text)
+            self.assertIn(f"capture: kept: loop_closure_capture.bin exists; {note}", text)
+
+        settings = work / "odometry.toml"   # the rest of the stamp is still compared
+        settings.write_text(settings.read_text(encoding="utf-8") + "\n# changed\n", encoding="utf-8")
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "capture", "--settings", settings,
+                           "--settings-lc", work / "capture.toml"])
+        self.assertIn("odometry (", str(cm.exception))
+        self.assertIn("input settings", str(cm.exception))
+        self.assertNotIn("dMapper", str(cm.exception).split("than now")[0])
+
     def test_kept_settings_that_differ_from_the_derived_ones_stop_the_chain(self):
         rec = write_recording(self.tmp / "rec")
         work = self.tmp / "work"

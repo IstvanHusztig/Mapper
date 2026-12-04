@@ -417,6 +417,7 @@ class Chain:
         self.fit_settle = self.work / "fit_settle"
         self.fit = self.work / "fit"
         self.report = []
+        self.build_unchecked = {}   # unit -> the note: kept although dMapper's executable was missing (check_kept)
 
     def preflight(self, steps):
         """what the chosen steps need, before the first step: the repo tools, and dMapper when a dMapper step will run"""
@@ -591,6 +592,11 @@ class Chain:
             want = self.stamp(u)
             if got is None:
                 self.refuse(u, f"kept without a stamp ({f} missing: a crashed run or a work folder of an earlier chain)")
+            if u in ("odometry", "capture") and not self.exe.is_file():
+                # the user's decision (2026-12-04): with no executable to compare, the build is not checked (said in the
+                # step's report); everything else in the stamp is. A step that must run dMapper still stops (preflight).
+                got, want = ({**s, "inputs": {k: v for k, v in s["inputs"].items() if k != "dMapper"}} for s in (got, want))
+                self.build_unchecked[u] = f"dMapper's build not checked (executable missing: {self.exe})"
             if got != want:
                 diff = [f"input {k}" for k in sorted(set(got["inputs"]) | set(want["inputs"])) if got["inputs"].get(k) != want["inputs"].get(k)]
                 diff += ["arguments"] if got["args"] != want["args"] else []
@@ -894,6 +900,10 @@ def main(argv=None):
     ch.report.append(f"clocks: {ch.clocks()}")  # always: every time the chain hands on is counted from the first IMU sample
     ch.log("  " + ch.report[-1])
     ch.check_kept(steps)   # R14: before any step, the kept outputs against their stamps
+    for u, note in ch.build_unchecked.items():
+        if u not in steps:   # a kept unit whose step is not run this time: its note still reaches the report
+            ch.report.append(f"{u}: kept; {note}")
+            ch.log("  " + ch.report[-1])
     ch.report.append(f"rests: {ch.rests()}")  # always: the later steps need the rests
     ch.log("  " + ch.report[-1])
     run = dict(imu=ch.imu, odometry=ch.odometry_step, capture=ch.capture_step, stations=ch.stations_step, fit=ch.fit_step,
@@ -902,6 +912,8 @@ def main(argv=None):
         if s in steps:
             ch.log(f"{time.strftime('%H:%M:%S')} {s} ...")
             r = run[s]()
+            if s in ch.build_unchecked:
+                r = f"{r}; {ch.build_unchecked[s]}"
             ch.report.append(f"{s}: {r}")
             ch.log("  " + ch.report[-1])
     ch.log(f"== done {time.strftime('%H:%M:%S')}")
