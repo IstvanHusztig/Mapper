@@ -82,6 +82,11 @@ The debugging tool over every solving stage. It also checks the port of stage A 
 | 3.1 | Task 2.1: the reference tool on Livox 3, readings and pictures for the user's look | Python, minutes |
 | 3.2 | Group 3: the setting in dMapper, on by default; new baselines after the user's look | C++, runs |
 
+Done 2026-12-04, level A only (levels B and C later, the user): merged, new baselines (old `*_2026-12-04`), pushed,
+archived `openspec/changes/archive/2026-12-04-reflectivity-normalization`; main spec
+`openspec/specs/reflectivity-normalization`. Known weakness R25 (the normal grid's memory on long caves; remedy chosen:
+region by region) in `docs/code-review-tracker.md`.
+
 ## 4. The two inertial biases
 
 `start-velocity-over-gap`, then `tail-repropagation-acceleration`. Both are C++ and change numbers: region agent work,
@@ -98,9 +103,8 @@ The whole guide reworked once the work above has settled (the user, 2026-12-03).
 
 ## Next
 
-1. The reflectivity look on Livox 3 (3.1 below) in any gap: minutes, pictures for the user.
-2. Stage D's design (Fable high).
-3. `per-term-probes` group 2.
+1. Stage D's design (Fable high).
+2. `per-term-probes` group 2.
 
 ## See also
 
