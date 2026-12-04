@@ -716,5 +716,433 @@ class Measures(unittest.TestCase):
         self.assertIn("NOT MEASURED", pc.levels_text(self.tmp / "none")[0])
 
 
+# ---------------------------------------------------------------- passage-fit-portions group 1 (tasks 1.1, 1.2)
+
+def line_of(waypoints, dt=0.1):
+    """a walked line through waypoints [(t, x, y, z)] (straight between them), a node every dt seconds"""
+    w = np.array(waypoints, float)
+    t = np.arange(w[0, 0], w[-1, 0] + dt / 2, dt)
+    return pc.Line(t, np.stack([np.interp(t, w[:, 0], w[:, k]) for k in (1, 2, 3)], axis=1))
+
+
+def stretch(n, t0, t1):
+    return dict(n=n, t0=float(t0), t1=float(t1), direction=(1.0, 0.0), weak=10, placement=f"placement_{n}.csv")
+
+
+def out_and_back(x0, x1, t0, y=0.0):
+    """waypoints of a walk from x0 to x1 and back at 1 m/s starting at t0, along y"""
+    d = abs(x1 - x0)
+    return [(t0, x0, y, 0.0), (t0 + d, x1, y, 0.0), (t0 + 2 * d, x0, y, 0.0)]
+
+
+class Portions(unittest.TestCase):
+    """design D1, D8; the list of the portions on made-up stretches and walked lines (no capture, no fit)"""
+
+    def test_the_constants_are_the_designs(self):
+        r = pc.PortionRule()
+        self.assertEqual((r.portion_margin_s, r.portion_margin_min_m, r.portion_margin_max_s, r.portion_cut_min_s),
+                         (20.0, 5.0, 60.0, 20.0))
+        self.assertEqual((r.same_place_m, r.same_place_height_m, r.same_place_share, r.visit_gap_s), (3.0, 1.5, 0.2, 12.0))
+        import revisit_fit as rf
+        self.assertEqual(r.visit_gap_s, rf.Rule().visit_gap_s)   # the chain's "another visit" is the fit's
+
+    def test_one_stretch_walked_out_and_back_is_one_portion_widened_by_the_margin_and_to_be_fitted(self):
+        line = line_of([(0, 0, 0, 0), (70, 98, 0, 0), (140, 0, 0, 0)])   # 1.4 m/s out and back
+        (p,) = pc.list_portions([stretch(0, 40, 100)], line, (14.0, 130.0))
+        self.assertEqual(p["stretches"], [0])
+        self.assertAlmostEqual(p["range"][0], 20.0, delta=1e-9)
+        self.assertAlmostEqual(p["range"][1], 120.0, delta=1e-9)
+        self.assertEqual(p["margins"], [20.0, 20.0])
+        self.assertTrue(p["to_fit"])
+        self.assertEqual(p["reason"], "to be fitted")
+        self.assertGreater(p["pass_share"], 0.6)   # all but the 11 m either side of the turn have another visit 12 s away
+        self.assertAlmostEqual(p["memory_gb"], 100.0 * 0.036 * 1.3)
+        # the same, cut at the walk between the rests: the range starts where the walk does
+        (q,) = pc.list_portions([stretch(0, 20, 100)], line, (14.0, 130.0))
+        self.assertEqual(q["range"][0], 14.0)
+        self.assertEqual(q["margins"][0], 6.0)
+        (r,) = pc.list_portions([stretch(0, 40, 128)], line, (14.0, 130.0))
+        self.assertEqual(r["range"][1], 130.0)
+
+    def test_a_slow_walker_has_the_margin_lengthened_until_5_m_are_covered_and_it_stops_at_60_s(self):
+        line = line_of([(0, 0, 0, 0), (400, 40, 0, 0)])   # 0.1 m/s: 20 s cover 2 m, 5 m need 50 s
+        (p,) = pc.list_portions([stretch(0, 150, 180)], line, (0.0, 400.0))
+        self.assertAlmostEqual(p["margins"][0], 50.0, delta=0.15)
+        self.assertAlmostEqual(p["margins"][1], 50.0, delta=0.15)
+        self.assertGreaterEqual(line.length(p["range"][0], 150.0), 5.0 - 1e-9)
+        slower = line_of([(0, 0, 0, 0), (400, 20, 0, 0)])   # 0.05 m/s: 5 m would need 100 s
+        (q,) = pc.list_portions([stretch(0, 150, 180)], slower, (0.0, 400.0))
+        self.assertEqual(q["margins"], [60.0, 60.0])
+        (w,) = pc.list_portions([stretch(0, 150, 180)], line, (0.0, 400.0), pc.PortionRule(portion_margin_min_m=0.0))
+        self.assertEqual(w["margins"], [20.0, 20.0])   # no least length: the 20 s of the setting
+
+    def test_one_stretch_walked_once_is_listed_one_pass_not_fitted(self):
+        line = line_of([(0, 0, 0, 0), (160, 224, 0, 0)])   # straight on, 1.4 m/s
+        (p,) = pc.list_portions([stretch(0, 40, 100)], line, (0.0, 160.0))
+        self.assertFalse(p["to_fit"])
+        self.assertEqual(p["reason"], "one pass: not fitted")
+        self.assertEqual(p["pass_share"], 0.0)
+        self.assertAlmostEqual(p["range"][0], 20.0)    # its range is listed all the same
+        self.assertIn("one pass: not fitted", pc.portions_text([p])[0])
+
+    def test_two_stretches_80_s_apart_on_the_same_line_are_one_portion_holding_the_80_s_between(self):
+        line = line_of([(0, 0, 0, 0), (90, 90, 0, 0), (180, 0, 0, 0)])   # out to 90 m, back: x 30..50 at 30-50 s and at 130-150 s
+        ports = pc.list_portions([stretch(0, 30, 50), stretch(1, 130, 150)], line, (5.0, 175.0))
+        self.assertEqual(len(ports), 1)
+        (p,) = ports
+        self.assertEqual(p["stretches"], [0, 1])
+        self.assertAlmostEqual(p["range"][0], 10.0)
+        self.assertAlmostEqual(p["range"][1], 170.0)
+        self.assertTrue(p["to_fit"])
+
+    def test_visits_a_b_a_b_are_one_portion_with_one_range(self):
+        line = line_of([(0, 0, 0, 0), (50, 100, 0, 0), (100, 0, 0, 0), (150, 100, 0, 0), (200, 0, 0, 0)])   # 2 m/s between x=0 and 100
+        s = [stretch(0, 5, 15), stretch(1, 35, 45), stretch(2, 85, 95), stretch(3, 135, 145)]   # A (x 10-30), B (70-90), A, B
+        ports = pc.list_portions(s, line, (0.0, 200.0))
+        self.assertEqual(len(ports), 1)
+        self.assertEqual(ports[0]["stretches"], [0, 1, 2, 3])
+        self.assertEqual(ports[0]["range"], [0.0, 165.0])
+        self.assertIn("share a time", ports[0]["notes"][0])
+
+    def test_two_places_80_s_apart_each_walked_out_and_back_are_two_portions_with_their_full_margins(self):
+        wp = out_and_back(0, 40, 0) + [(120, 0, 200, 0)] + out_and_back(0, 40, 120, y=200)[1:]   # P, a transit, Q 200 m away
+        line = line_of(wp)
+        ports = pc.list_portions([stretch(0, 20, 60), stretch(1, 140, 180)], line, (0.0, 200.0))
+        self.assertEqual([p["stretches"] for p in ports], [[0], [1]])    # in the order of the walk
+        self.assertEqual([p["n"] for p in ports], [1, 2])
+        self.assertEqual([p["margins"] for p in ports], [[20.0, 20.0], [20.0, 20.0]])
+        self.assertEqual([p["range"] for p in ports], [[0.0, 80.0], [120.0, 200.0]])
+        self.assertTrue(all(p["to_fit"] for p in ports))
+
+    def two_places(self, gap_s, walk_end):
+        """P (stretch 20-60) and, gap_s of sound walk later, Q (stretch 60+gap_s for 40 s), both out and back"""
+        q0 = 60.0 + gap_s
+        wp = [(0, 0, 0, 0), (40, 40, 0, 0), (60, 20, 0, 0), (q0, 0, 100, 0), (q0 + 20, 40, 100, 0), (q0 + 40, 0, 100, 0), (walk_end, 0, 100, 0)]
+        return line_of(wp), [stretch(0, 20, 60), stretch(1, q0, q0 + 40)]
+
+    def test_two_places_30_s_apart_are_two_portions_whose_ranges_meet_15_s_into_the_sound_walk(self):
+        line, s = self.two_places(30.0, 150.0)
+        ports = pc.list_portions(s, line, (0.0, 150.0))
+        self.assertEqual(len(ports), 2)
+        self.assertEqual([p["range"] for p in ports], [[0.0, 75.0], [75.0, 150.0]])   # the middle of 60..90 s
+        self.assertEqual([p["margins"] for p in ports], [[20.0, 15.0], [15.0, 20.0]])
+        self.assertTrue(all("cut at 75.0 s" in p["notes"][0] for p in ports))
+        self.assertEqual(ports[0]["range"][1], ports[1]["range"][0])   # disjoint in time: they meet
+
+    def test_two_places_12_s_apart_are_one_portion(self):
+        line, s = self.two_places(12.0, 132.0)
+        ports = pc.list_portions(s, line, (0.0, 132.0))
+        self.assertEqual(len(ports), 1)
+        self.assertEqual(ports[0]["stretches"], [0, 1])
+        self.assertEqual(ports[0]["range"], [0.0, 132.0])
+        self.assertIn("12.0 s of sound walk", ports[0]["notes"][0])
+
+    def test_20_s_of_sound_walk_between_two_places_is_cut_and_just_under_it_is_joined(self):
+        line, s = self.two_places(20.0, 140.0)
+        self.assertEqual(len(pc.list_portions(s, line, (0.0, 140.0))), 2)    # each half is the 10 s handle
+        line, s = self.two_places(19.5, 139.5)
+        self.assertEqual(len(pc.list_portions(s, line, (0.0, 139.5))), 1)
+
+    def test_no_merging_when_the_margins_do_not_overlap(self):
+        line, s = self.two_places(12.0, 132.0)
+        ports = pc.list_portions(s, line, (0.0, 132.0), pc.PortionRule(portion_margin_s=5.0, portion_margin_min_m=0.0))
+        self.assertEqual([p["range"] for p in ports], [[15.0, 65.0], [67.0, 117.0]])   # 12 s apart, 5 s margins: two portions
+
+    def test_a_walker_who_stands_for_60_s_beside_another_passage_is_not_grouped(self):
+        """the share is over path, not time: stretch 1 stands 60 s within 3 m of stretch 0's line and then walks away"""
+        wp = [(0, 0, 0, 0), (40, 40, 0, 0), (60, 20, 0, 0), (100, 20, 2, 0), (160, 20, 2, 0), (170, 20, 16, 0), (190, 20, 16, 0)]
+        line = line_of(wp)
+        s0, s1 = stretch(0, 20, 60), stretch(1, 100, 170)
+        rule = pc.PortionRule(portion_margin_min_m=0.0)
+        together, share = pc.same_place(line, s0, s1, rule)
+        self.assertFalse(together)
+        self.assertLess(share, 0.2)                       # about 1 m of 14 m of path
+        ports = pc.list_portions([s0, s1], line, (0.0, 190.0), rule)
+        self.assertEqual([p["stretches"] for p in ports], [[0], [1]])
+        # and by time it would have been: 60 s of its 70 s lie at the place
+        ts, ps = np.array([100.0, 130.0, 160.0]), np.array([[20, 2, 0.0]] * 3)
+        self.assertTrue(pc.near_places(ts, ps, line.t, line.pos, rule).all())
+
+    def test_lines_that_only_touch_or_lie_apart_are_not_one_place_and_close_ones_are(self):
+        rule = pc.PortionRule()
+        cross = line_of([(0, 0, 0, 0), (40, 40, 0, 0), (41, 40, 0, 0), (81, 40, -40, 0)])   # the second leaves the first at a right angle
+        self.assertFalse(pc.same_place(cross, stretch(0, 0, 40), stretch(1, 41, 81), rule)[0])
+        parallel = line_of([(0, 0, 0, 0), (40, 40, 0, 0), (41, 40, 5, 0), (81, 0, 5, 0)])
+        self.assertFalse(pc.same_place(parallel, stretch(0, 0, 40), stretch(1, 41, 81), rule)[0])    # 5 m apart
+        near = line_of([(0, 0, 0, 0), (40, 40, 0, 0), (41, 40, 2, 0), (81, 0, 2, 0)])
+        self.assertTrue(pc.same_place(near, stretch(0, 0, 40), stretch(1, 41, 81), rule)[0])    # 2 m apart: one place
+        above = line_of([(0, 0, 0, 0), (40, 40, 0, 0), (41, 40, 0, 2), (81, 0, 0, 2)])
+        self.assertFalse(pc.same_place(above, stretch(0, 0, 40), stretch(1, 41, 81), rule)[0])  # 2 m above: another level
+
+    def test_no_stretch_is_no_portion_and_the_text_says_nothing_is_fitted(self):
+        self.assertEqual(pc.list_portions([], line_of([(0, 0, 0, 0), (10, 1, 0, 0)]), (0.0, 10.0)), [])
+        self.assertIn("nothing is fitted", pc.portions_text([])[0])
+        self.assertEqual(pc.portions_rows([]), [])
+
+    def test_the_ranges_of_a_walk_are_ordered_disjoint_and_inside_the_walk(self):
+        line, s = self.two_places(30.0, 150.0)
+        for walk in ((0.0, 150.0), (5.0, 140.0)):
+            ports = pc.list_portions(s, line, walk)
+            self.assertEqual([p["n"] for p in ports], list(range(1, len(ports) + 1)))
+            for p in ports:
+                self.assertGreaterEqual(p["range"][0], walk[0])
+                self.assertLessEqual(p["range"][1], walk[1])
+                self.assertLessEqual(p["range"][0], p["span"][0])
+                self.assertGreaterEqual(p["range"][1], p["span"][1])
+            for a, b in zip(ports, ports[1:]):
+                self.assertLessEqual(a["range"][1], b["range"][0])
+
+    def test_the_rows_and_the_log_give_range_stretches_fit_and_memory(self):
+        line = line_of([(0, 0, 0, 0), (70, 98, 0, 0), (140, 0, 0, 0)])
+        ports = pc.list_portions([stretch(0, 40, 100)], line, (14.0, 130.0))
+        (row,) = pc.portions_rows(ports)
+        got = dict(zip(pc.PORTION_COLUMNS, row))
+        self.assertEqual((got["portion"], got["range_t0"], got["range_t1"], got["stretches"], got["to_fit"]), (1, "20.000", "120.000", "0", "yes"))
+        self.assertEqual(got["memory_gb"], "4.68")
+        text = "\n".join(pc.portions_text(ports, free_gb=31.0))
+        self.assertIn("portion 1: range 20.0-120.0 s", text)
+        self.assertIn("memory about 4.7 GB (free 31.0 GB)", text)
+        self.assertIn("1 portion(s), 1 to be fitted, 0 not fitted", text)
+
+
+class StretchesFile(unittest.TestCase):
+    """task 1.1: passage_stations.py writes stretches.csv; main runs on a stand-in Run (no capture, no points)"""
+
+    D = np.array([1.0, 0.0, 0.0])
+    TURNED = np.array([np.cos(np.radians(60)), np.sin(np.radians(60)), 0.0])
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="stretches_test_"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def fake_run(self, ratio, axes):
+        import types
+        n = len(ratio)
+        rd = dict(W=n, present=np.ones(n, bool), rest=np.zeros(n, bool), ratio=np.asarray(ratio, float),
+                  weak=np.asarray(axes, float), dur=np.full(n, 0.36))
+        run = types.SimpleNamespace()
+        run.cap = types.SimpleNamespace(readings=rd, node_pose=np.tile(np.eye(4), (int(n * 3.6), 1, 1)))
+        run.W, run.start, run.end = n, np.arange(n) * 0.36, (np.arange(n) + 1) * 0.36
+        run.t = np.arange(int(n * 3.6)) * 0.1
+        return run
+
+    @staticmethod
+    def refined(first):
+        a = 0.123456789 + 0.01 * first   # what the faces turned the weak axis to: digits the weak axis does not have
+        return np.array([np.cos(a), np.sin(a), 0.0])
+
+    def run_main(self, run, args):
+        """ps.main on the stand-in run; the placement is a bump of 0.5 m along the refined direction inside each stretch"""
+        import passage_stations as ps
+        written = {}
+
+        def fake_stretch(run_, s, rule, standing_at, leave_out=None, log=print, speeds=False, cache=None):
+            grid = run_.start[s["first"]] + np.arange(0.0, 10.8, 0.1)
+            moved = 0.5 * np.sin(np.pi * np.arange(len(grid)) / (len(grid) - 1)) ** 2
+            moved[-1] = 0.0
+            return dict(grid=grid, x=moved, along=np.zeros(len(grid)), sigma=np.full(len(grid), 0.1), used=[], residuals=[],
+                        kind=["walk"] * (len(grid) - 1), faces=[], s=dict(s, direction=self.refined(s["first"])))
+
+        def fake_write(d, P, folder):
+            written["P"], written["folder"] = P, folder
+        with mock.patch.object(ps, "Run", lambda cap, rec: run), mock.patch.object(ps, "standing_reader", lambda rec: (lambda t: np.zeros(len(t), bool))), \
+                mock.patch.object(ps, "run_stretch", fake_stretch), mock.patch.object(ps.ft, "write_trajectory", fake_write), \
+                contextlib.redirect_stdout(io.StringIO()):
+            ps.main(["capture.bin", "recording", *[str(x) for x in args]])
+        return written
+
+    def two_stretches(self):
+        return self.fake_run([0.01] * 60, [self.D] * 30 + [self.TURNED] * 30)
+
+    def test_two_stretches_are_two_rows_with_their_times_weak_windows_and_placement_files(self):
+        run = self.two_stretches()
+        out = self.tmp / "out"
+        self.run_main(run, ["--out", out])
+        rows = pc.read_rows(out / "stretches.csv")
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(list(rows[0]), ["stretch", "t_first", "t_last", "direction_x", "direction_y", "weak_windows", "placement_file"])
+        self.assertEqual([r["stretch"] for r in rows], ["0", "1"])
+        self.assertEqual(float(rows[0]["t_first"]), run.start[0])
+        self.assertEqual(float(rows[0]["t_last"]), run.end[29])
+        self.assertEqual(float(rows[1]["t_first"]), run.start[30])
+        self.assertEqual(float(rows[1]["t_last"]), run.end[59])
+        self.assertEqual([r["weak_windows"] for r in rows], ["30", "30"])
+        self.assertEqual([r["placement_file"] for r in rows], ["placement_0.csv", "placement_1.csv"])
+        for r in rows:
+            self.assertTrue((out / r["placement_file"]).is_file())
+        rows_read = pc.read_stretches(out)   # the chain's reader
+        self.assertEqual([s["n"] for s in rows_read], [0, 1])
+        self.assertEqual((rows_read[1]["t0"], rows_read[1]["t1"], rows_read[1]["weak"]), (run.start[30], run.end[59], 30))
+
+    def test_the_direction_in_the_file_is_the_one_the_placement_used_to_the_last_digit(self):
+        run = self.two_stretches()
+        out = self.tmp / "out"
+        written = self.run_main(run, ["--out", out, "--trajectory"])
+        rows = pc.read_stretches(out)
+        for s, first in zip(rows, (0, 30)):
+            d = self.refined(first)
+            self.assertEqual(s["direction"], (float(d[0]), float(d[1])))   # equal floats, no rounding
+            self.assertNotEqual(s["direction"][0], round(s["direction"][0], 6))   # and it does carry the digits
+        text = (out / "stretches.csv").read_text().splitlines()[1].split(",")
+        self.assertEqual(text[3], repr(float(self.refined(0)[0])))
+        # the nodes were moved along that very direction (the written trajectory), not along the weak axis
+        move = written["P"][:, :3, 3]
+        for first, sel in ((0, run.t < 10.8), (30, run.t >= 10.8)):
+            k = np.flatnonzero(sel)[np.argmax(np.linalg.norm(move[sel], axis=1))]
+            self.assertGreater(np.linalg.norm(move[k]), 0.4)
+            self.assertTrue(np.allclose(move[k] / np.linalg.norm(move[k]), self.refined(first), atol=1e-12))
+        self.assertEqual(written["folder"], out / "trajectory")
+
+    def test_no_stretch_is_the_header_only_and_the_trajectory_is_untouched(self):
+        run = self.fake_run([0.5] * 40, [self.D] * 40)
+        out = self.tmp / "out"
+        written = self.run_main(run, ["--out", out, "--trajectory"])
+        text = (out / "stretches.csv").read_text().splitlines()
+        self.assertEqual(text, ["stretch,t_first,t_last,direction_x,direction_y,weak_windows,placement_file"])
+        self.assertEqual(pc.read_stretches(out), [])
+        self.assertTrue(np.array_equal(written["P"], run.cap.node_pose))
+        self.assertEqual(sorted(x.name for x in out.iterdir()), ["stretches.csv"])
+
+    def test_one_stretch_asked_for_writes_its_own_row_only(self):
+        out = self.tmp / "out"
+        self.run_main(self.two_stretches(), ["--out", out, "--stretch", "1"])
+        self.assertEqual([s["n"] for s in pc.read_stretches(out)], [1])
+
+    def test_without_out_nothing_is_written(self):
+        self.run_main(self.two_stretches(), [])
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
+    def test_the_chains_reader_refuses_a_file_that_is_not_the_stations(self):
+        (self.tmp / "stretches.csv").write_text("a,b\n1,2\n")
+        with self.assertRaises(ValueError):
+            pc.read_stretches(self.tmp)
+        with self.assertRaises(ValueError):
+            pc.read_stretches(self.tmp / "nowhere")
+
+
+class PortionsStep(unittest.TestCase):
+    """task 1.2: the chain's step `portions` behind --portions, with the stand-in programs"""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="passage_portions_test_"))
+        self.exe = self.tmp / "dMapper.exe"
+        self.exe.write_bytes(b"")
+        self.rec = write_recording(self.tmp / "rec")     # rests 0-10 s and 110-120 s: the walk is 12-108.5 s
+        self.work = self.tmp / "work"
+        self.line = line_of([(0, 0, 0, 0), (60, 84, 0, 0), (120, 0, 0, 0)])   # out and back at 1.4 m/s
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def tools(self, record, rows=None, with_file=True):
+        """fake_tools, and the stations' stretches.csv (written with the stations' own writer) when with_file"""
+        base = fake_tools(record)
+
+        def run(self_, cmd, logfile, **kw):
+            r = base(self_, cmd, logfile, **kw)
+            if logfile == "stations.log" and with_file:
+                import passage_stations as ps
+                cmd = [str(c) for c in cmd]
+                ps.write_stretches(Path(cmd[cmd.index("--out") + 1]), rows or [])
+            return r
+        return run
+
+    ROW = [0, "40.0", "80.0", "1.0", "0.0", 30, "placement_0.csv"]
+
+    def run_main(self, args, rows=None, with_file=True):
+        ran = []
+        out = io.StringIO()
+        with mock.patch.object(pc.Chain, "run", self.tools(lambda logfile, cmd: ran.append(logfile), rows, with_file)), \
+                mock.patch.object(pc.Chain, "walked_line", lambda self_: self.line), \
+                mock.patch.object(pc.Chain, "free_memory_gb", return_value=32.0), contextlib.redirect_stdout(out):
+            pc.main([str(x) for x in (self.rec, self.work, "--exe", self.exe, *args)])
+        return out.getvalue(), ran
+
+    def test_with_portions_the_chain_lists_them_and_stops_with_a_line_saying_the_fit_is_not_built(self):
+        out, ran = self.run_main(["--portions"], rows=[self.ROW])
+        self.assertEqual(ran, ["odometry.log", "capture.log", "stations.log"])   # no fit, no cloud, no measures
+        rows = pc.read_rows(self.work / "portions.csv")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(list(rows[0]), pc.PORTION_COLUMNS)
+        self.assertEqual((rows[0]["range_t0"], rows[0]["range_t1"], rows[0]["to_fit"]), ("20.000", "100.000", "yes"))
+        self.assertIn("portion 1: range 20.0-100.0 s", out)
+        self.assertIn("the fit per portion is not built yet", out)
+        log = (self.work / "chain.log").read_text(encoding="utf-8")
+        self.assertIn("portion 1: range 20.0-100.0 s", log)
+        self.assertIn("portions: 1 stretch(es), 1 portion(s), 1 to be fitted", log)
+        self.assertFalse((self.work / "fit").exists() or (self.work / "fit_coarse").exists())
+        self.assertFalse((self.work / "summary.md").exists())
+
+    def test_a_second_run_keeps_the_steps_and_writes_the_same_list(self):
+        self.run_main(["--portions"], rows=[self.ROW])
+        first = (self.work / "portions.csv").read_text()
+        out, ran = self.run_main(["--portions"], rows=[self.ROW])
+        self.assertEqual(ran, [])
+        self.assertEqual((self.work / "portions.csv").read_text(), first)
+
+    def test_no_stretch_is_a_header_only_list_and_a_line_that_says_nothing_is_fitted(self):
+        out, ran = self.run_main(["--portions"], rows=[])
+        self.assertEqual((self.work / "portions.csv").read_text().splitlines(), [",".join(pc.PORTION_COLUMNS)])
+        self.assertIn("no blind stretch: no portion, nothing is fitted", out)
+        self.assertIn("0 stretch(es), 0 portion(s), 0 to be fitted", out)
+
+    def test_a_stretch_walked_once_is_listed_not_fitted(self):
+        self.line = line_of([(0, 0, 0, 0), (120, 168, 0, 0)])
+        out, _ = self.run_main(["--portions"], rows=[self.ROW])
+        (row,) = pc.read_rows(self.work / "portions.csv")
+        self.assertEqual((row["to_fit"], row["reason"]), ("no", "one pass: not fitted"))
+        self.assertIn("one pass: not fitted", out)
+
+    def test_stations_without_stretches_csv_stop_the_chain_and_name_what_to_delete(self):
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--portions"], with_file=False)
+        msg = str(cm.exception)
+        self.assertIn("stretches.csv", msg)
+        self.assertIn(str(self.work / "stations"), msg)
+        self.assertIn("delete", msg)
+        self.assertFalse((self.work / "portions.csv").exists())
+
+    def test_no_stations_result_stops_the_chain(self):
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--portions", "--steps", "portions"], rows=[self.ROW])   # the rests are made, the stations are not
+        self.assertIn("stations' result", str(cm.exception))
+        self.assertFalse((self.work / "portions.csv").exists())
+
+    def test_steps_after_the_list_are_refused_with_portions_and_the_step_is_unknown_without_it(self):
+        for steps in ("stations,fit", "cloud", "portions,measure"):
+            with self.assertRaises(SystemExit) as cm:
+                self.run_main(["--portions", "--steps", steps], rows=[self.ROW])
+            self.assertIn("not built yet", str(cm.exception))
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--steps", "portions"], rows=[self.ROW])
+        self.assertIn("unknown step portions", str(cm.exception))
+        self.assertFalse((self.work / "portions.csv").exists())
+
+    def test_a_constant_is_changed_with_portion_set_and_the_change_is_logged(self):
+        out, _ = self.run_main(["--portions", "--portion-set", "portion_margin_s=5"], rows=[self.ROW])
+        (row,) = pc.read_rows(self.work / "portions.csv")
+        self.assertEqual((row["range_t0"], row["range_t1"]), ("35.000", "85.000"))   # 5 s of a 1.4 m/s walk cover 7 m: no lengthening
+        self.assertIn("portion constants changed: portion_margin_s=5", out)
+        for bad in ("nonsense=1", "portion_margin_s=x", "portion_margin_s"):
+            with self.assertRaises(SystemExit) as cm:
+                self.run_main(["--portions", "--portion-set", bad, "--steps", "portions"], rows=[self.ROW])
+            self.assertIn("--portion-set", str(cm.exception))
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--portion-set", "portion_margin_s=5"], rows=[self.ROW])
+        self.assertIn("needs --portions", str(cm.exception))
+
+    def test_without_portions_the_chain_is_the_chain_of_before(self):
+        self.assertEqual(pc.STEPS, ("rests", "imu", "odometry", "capture", "stations", "fit", "cloud", "measure"))
+        a = pc.parse(["rec", "work"])
+        self.assertFalse(a.portions)
+        self.assertEqual(a.portion_set, [])
+        self.assertEqual(a.steps, ",".join(pc.STEPS))
+        self.assertEqual(pc.UNITS, ("rests", "imu", "odometry", "capture", "stations", "fit_coarse", "fit_settle", "fit",
+                                    "cloud_fit", "cloud_stations"))
+        self.assertEqual(pc.NEEDED_TOOLS, ("passage_stations.py", "revisit_fit.py", "cloud_from_trajectory.py", "run_health.py"))
+
+
 if __name__ == "__main__":
     unittest.main()

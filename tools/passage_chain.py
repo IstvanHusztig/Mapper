@@ -12,6 +12,7 @@ kept (R14). The stations' face cache lies in their output folder, keyed by the c
                                 [--settings <toml>] [--settings-lc <toml>] [--level5-whole 12] [--level5 30]
                                 [--local-cap-s 1] [--fit-set NAME=VALUE ...]
                                 [--steps rests,imu,odometry,capture,stations,fit,cloud,measure] [--force-memory]
+                                [--portions [--portion-set NAME=VALUE ...]]
 
 The repo is this file's folder's parent; dMapper is `--exe`, else the repo's out/build/x64-Release/bin/dMapper.exe (as
 the verification kit finds it, tools/kit_lib.py). The chain refuses to start, naming what is missing, without the
@@ -63,7 +64,21 @@ Steps (recording 9's times in brackets):
 
 Known limits (revisit-joint-fit design D34): a stretch without relief is not held along; the length came out 0.6 %
 short on recording 9; recording 9's yardstick leaves about a third of a walk unjudged. The ends are carried rigidly;
-anchored joins are stage D's (R25)."""
+anchored joins are stage D's (R25).
+
+--portions (change passage-fit-portions, design D1, D7, D8; group 1: the listing only): after the stations a step
+`portions` reads their `stretches.csv` and the stations' trajectory (the start of any fit) and lists the portions, before
+any fit: stretches of one place are grouped (the walked lines within `same_place_m` in plan and `same_place_height_m` in
+height over at least `same_place_share` of the shorter one's path: path length, not time), ranges whose stretches share
+a time are joined, each portion gets one range (its first stretch to its last, widened by the margin: `portion_margin_s`
+20 s, lengthened until the walk covered `portion_margin_min_m` 5 m, at most `portion_margin_max_s` 60 s, cut at the walk
+between the rests); where only the margins of two neighbours overlap, the sound walk between them is cut in its middle
+when it is at least `portion_cut_min_s` (20 s), else the two are one portion. A portion is fitted only when its range
+passes a place twice (at least `same_place_share` of its stretches' path has another part of the range's walk at least
+`visit_gap_s` away in time within the same distances); otherwise "one pass: not fitted". `portions.csv` and the log give
+each portion's range, stretches, margins, whether it is fitted and its estimated memory (0.036 GB per second times
+1.3). The fit per portion is not built yet: with --portions the chain stops after the list and says so. The constants
+are `PortionRule`'s; --portion-set NAME=VALUE changes one (logged). Without --portions nothing of this runs."""
 import argparse
 import csv
 import hashlib
@@ -75,6 +90,7 @@ import subprocess
 import sys
 import time
 import tomllib
+from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
 import numpy as np
@@ -88,6 +104,7 @@ import passage_check_rec9 as rec9  # noqa: E402  (the walked line's straight axi
 EXE = kit_lib.BIN / "dMapper.exe"
 SENSOR_SETTINGS = REPO / "settings" / "livox-vertical.toml"
 STEPS = ("rests", "imu", "odometry", "capture", "stations", "fit", "cloud", "measure")
+STEPS_PORTIONS = ("rests", "imu", "odometry", "capture", "stations", "portions")   # --portions: the list only (group 1)
 NEEDED_TOOLS = ("passage_stations.py", "revisit_fit.py", "cloud_from_trajectory.py", "run_health.py")
 
 REST_GYRO_DEG_S = 2.0      # as revisit_fit.Rule.rest_gyro_scatter_deg_s
@@ -337,6 +354,230 @@ def departure_text(dep, limit=None):
                "along) can be read here; they are valid for recording 9 only." if held else
                f"**Beyond {limit:g} m: the passage is not straight; the straight-axis measures (the walls in plan, the yardstick "
                "along, tools/passage_check_rec9.py) are not valid here.**"))
+
+
+# ---------------------------------------------------------------- the portions (passage-fit-portions D1, D7, D8)
+
+@dataclass(frozen=True)
+class PortionRule:
+    """the constants of the listing, named as in the design"""
+    portion_margin_s: float = 20.0       # D1: the walk widened on either side of the stretches
+    portion_margin_min_m: float = 5.0    # ... lengthened until the walk has covered this much there (0: not lengthened)
+    portion_margin_max_s: float = 60.0   # ... and at most this long
+    portion_cut_min_s: float = 20.0      # D1: two neighbours whose margins overlap are cut in the middle of the sound walk
+    #                                      between them when it is at least this long (each half at least the 10 s handle), else one portion
+    same_place_m: float = 3.0            # D1: walked lines within this in plan ...
+    same_place_height_m: float = 1.5     # ... and this in height ...
+    same_place_share: float = 0.2        # ... over at least this share of the shorter one's path (also: "passes a place twice")
+    visit_gap_s: float = 12.0            # D1: another visit is at least this far in time (the fit's own, revisit_fit.Rule.visit_gap_s)
+    memory_gb_per_s: float = 0.036       # D8: recording 9, 7.5 GB for 207.5 s
+    memory_factor: float = 1.3
+    path_step_m: float = 0.25            # the walked line is read at this step of path (a distance is off by half of it at most)
+
+
+PORTION_COLUMNS = ["portion", "range_t0", "range_t1", "span_t0", "span_t1", "margin_before_s", "margin_after_s", "stretches",
+                   "to_fit", "reason", "pass_share", "memory_gb", "note"]
+
+
+def read_stretches(folder):
+    """[dict(n, t0, t1, direction (x, y), weak, placement)] from the stations' stretches.csv, in the file's order.
+    ValueError: the file is missing or is not the stations' (so the stations were made before it, or failed)."""
+    f = Path(folder) / "stretches.csv"
+    if not f.is_file():
+        raise ValueError(f"{f} is missing")
+    with open(f, newline="") as fh:
+        from_file = next(csv.reader(fh), [])
+    rows = read_rows(f)
+    if from_file != ["stretch", "t_first", "t_last", "direction_x", "direction_y", "weak_windows", "placement_file"]:
+        raise ValueError(f"{f} has the columns {from_file}, not the stations'")
+    return [dict(n=int(r["stretch"]), t0=float(r["t_first"]), t1=float(r["t_last"]),
+                 direction=(float(r["direction_x"]), float(r["direction_y"])), weak=int(r["weak_windows"]),
+                 placement=r["placement_file"]) for r in rows]
+
+
+class Line:
+    """the walked line: node times t (n,) strictly increasing, positions pos (n, 3); the arc length at each node"""
+
+    def __init__(self, t, pos):
+        self.t, self.pos = np.asarray(t, float), np.asarray(pos, float)
+        self.arc = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(self.pos, axis=0), axis=1))]
+
+    def at(self, times):
+        times = np.asarray(times, float)
+        return np.stack([np.interp(times, self.t, self.pos[:, k]) for k in range(3)], axis=-1)
+
+    def arc_at(self, times):
+        return np.interp(np.asarray(times, float), self.t, self.arc)
+
+    def length(self, t0, t1):
+        return float(self.arc_at(t1) - self.arc_at(t0))
+
+    def nodes(self, t0, t1):
+        """(times, positions) of the nodes in [t0, t1] and the line at t0 and t1 themselves"""
+        k = (self.t > t0) & (self.t < t1)
+        times = np.r_[t0, self.t[k], t1]
+        return times, self.at(times)
+
+    def samples(self, t0, t1, step):
+        """(times, positions) at equal steps of path from t0 to t1, ends included: a pause adds none (path, not time)"""
+        a0, a1 = float(self.arc_at(t0)), float(self.arc_at(t1))
+        n = max(int(np.ceil((a1 - a0) / step)), 1)
+        s = np.linspace(a0, a1, n + 1)
+        # the time at which the walk first reaches each arc length (arc is not decreasing; a pause is a flat part)
+        i = np.clip(np.searchsorted(self.arc, s, side="left"), 1, len(self.t) - 1)
+        lo, hi = self.arc[i - 1], self.arc[i]
+        w = np.where(hi > lo, (s - lo) / np.where(hi > lo, hi - lo, 1.0), 1.0)
+        times = np.clip(self.t[i - 1] + w * (self.t[i] - self.t[i - 1]), t0, t1)
+        times[0], times[-1] = t0, t1
+        return times, self.at(times)
+
+    def dense(self, t0, t1, step):
+        """the nodes and the path samples of [t0, t1] together: the points another part of the walk is looked for among"""
+        tn, pn = self.nodes(t0, t1)
+        ts, ps = self.samples(t0, t1, step)
+        return np.r_[tn, ts], np.concatenate([pn, ps])
+
+
+def near_places(ta, pa, tb, pb, rule, min_dt=0.0):
+    """per point of A (times ta, positions pa): is there a point of B within `same_place_m` in plan and
+    `same_place_height_m` in height, at least `min_dt` away in time?"""
+    out = np.zeros(len(ta), bool)
+    for i in range(0, len(ta), 400):
+        sl = slice(i, i + 400)
+        plan = np.hypot(pa[sl, None, 0] - pb[None, :, 0], pa[sl, None, 1] - pb[None, :, 1])
+        high = np.abs(pa[sl, None, 2] - pb[None, :, 2])
+        ok = (plan <= rule.same_place_m) & (high <= rule.same_place_height_m) & (np.abs(ta[sl, None] - tb[None, :]) >= min_dt)
+        out[sl] = ok.any(axis=1)
+    return out
+
+
+def same_place(line, a, b, rule):
+    """(together, share, note): two stretches a, b (dicts with t0, t1) belong together when at least `same_place_share` of
+    the shorter one's path has the other's walked line within the distances (the share is over path length, not time)"""
+    la, lb = line.length(a["t0"], a["t1"]), line.length(b["t0"], b["t1"])
+    short, long_ = (a, b) if la <= lb else (b, a)
+    ts, ps = line.samples(short["t0"], short["t1"], rule.path_step_m)
+    tl, pl = line.dense(long_["t0"], long_["t1"], rule.path_step_m)
+    share = float(near_places(ts, ps, tl, pl, rule).mean())
+    return share >= rule.same_place_share, share
+
+
+def margin_s(line, edge, side, rule, walk):
+    """the margin at the time `edge` on `side` (-1 before, +1 after): `portion_margin_s`, lengthened until the walk has covered
+    `portion_margin_min_m` there, at most `portion_margin_max_s`; never beyond the walk (t0, t1) -> (seconds, why)"""
+    m = rule.portion_margin_s
+    if rule.portion_margin_min_m > 0:
+        target = line.arc_at(edge) + side * rule.portion_margin_min_m
+        if side < 0:
+            i = int(np.searchsorted(line.arc, target, side="right")) - 1
+            need = edge - line.t[i] if i >= 0 else np.inf
+        else:
+            i = int(np.searchsorted(line.arc, target, side="left"))
+            need = line.t[i] - edge if i < len(line.t) else np.inf
+        m = max(m, need)
+    m = min(m, rule.portion_margin_max_s)
+    limit = edge - walk[0] if side < 0 else walk[1] - edge
+    return max(min(m, limit), 0.0)
+
+
+def list_portions(stretches, line, walk, rule=PortionRule()):
+    """The portions of a walk before any fit (design D1): [dict(n, range, span, margins, stretches (numbers), to_fit, reason,
+    pass_share, memory_gb, note)] in the order of the walk, ranges disjoint. `stretches` as read_stretches, `line` the start's
+    walked line, `walk` = (t0, t1) the walk between the rests."""
+    if not stretches:
+        return []
+    S = {s["n"]: s for s in stretches}
+    parent = {n: n for n in S}
+
+    def root(n):
+        while parent[n] != n:
+            parent[n] = parent[parent[n]]
+            n = parent[n]
+        return n
+    ns = sorted(S)
+    for i, a in enumerate(ns):
+        for b in ns[i + 1:]:
+            together, _ = same_place(line, S[a], S[b], rule)
+            if together:
+                parent[root(b)] = root(a)
+    groups = {}
+    for n in ns:
+        groups.setdefault(root(n), []).append(n)
+    ports = [dict(stretches=sorted(g, key=lambda n: S[n]["t0"]), notes=[]) for g in groups.values()]
+
+    def span(p):
+        return min(S[n]["t0"] for n in p["stretches"]), max(S[n]["t1"] for n in p["stretches"])
+
+    def merge(p, q, why):
+        p["stretches"] = sorted(set(p["stretches"]) | set(q["stretches"]), key=lambda n: S[n]["t0"])
+        p["notes"] += q["notes"] + [why]
+        ports.remove(q)
+
+    while True:   # ranges whose stretches share a time are one portion (A, B, A, B)
+        ports.sort(key=lambda p: span(p)[0])
+        pair = next(((p, q) for p, q in zip(ports, ports[1:]) if span(p)[1] > span(q)[0]), None)
+        if pair is None:
+            break
+        merge(*pair, "stretches share a time: joined")
+    while True:
+        for p in ports:
+            p["span"] = span(p)
+            p["margins"] = [margin_s(line, p["span"][0], -1, rule, walk), margin_s(line, p["span"][1], +1, rule, walk)]
+            p["range"] = [p["span"][0] - p["margins"][0], p["span"][1] + p["margins"][1]]
+            p["cuts"] = []
+        ports.sort(key=lambda p: p["span"][0])
+        joined = False
+        for p, q in zip(ports, ports[1:]):
+            if p["range"][1] > q["range"][0]:   # only the margins overlap: the spans are disjoint
+                gap = q["span"][0] - p["span"][1]
+                if gap < rule.portion_cut_min_s:
+                    merge(p, q, f"only {gap:.1f} s of sound walk between two places: joined")
+                    joined = True
+                    break
+                mid = 0.5 * (p["span"][1] + q["span"][0])
+                p["range"][1] = q["range"][0] = mid
+                p["margins"][1], q["margins"][0] = mid - p["span"][1], q["span"][0] - mid
+                for x in (p, q):
+                    x["cuts"].append(f"cut at {mid:.1f} s, the middle of {gap:.1f} s of sound walk")
+        if not joined:
+            break
+    for k, p in enumerate(ports, 1):
+        p["n"] = k
+        r0, r1 = p["range"]
+        tr, pr = line.dense(r0, r1, rule.path_step_m)
+        flags = []
+        for n in p["stretches"]:
+            ts, ps = line.samples(S[n]["t0"], S[n]["t1"], rule.path_step_m)
+            flags.append(near_places(ts, ps, tr, pr, rule, min_dt=rule.visit_gap_s))
+        p["pass_share"] = float(np.concatenate(flags).mean())
+        p["to_fit"] = p["pass_share"] >= rule.same_place_share
+        p["reason"] = "to be fitted" if p["to_fit"] else "one pass: not fitted"
+        p["memory_gb"] = (r1 - r0) * rule.memory_gb_per_s * rule.memory_factor
+        p["notes"] = list(dict.fromkeys(p["notes"] + p["cuts"]))
+    return ports
+
+
+def portions_rows(ports):
+    return [[p["n"], f"{p['range'][0]:.3f}", f"{p['range'][1]:.3f}", f"{p['span'][0]:.3f}", f"{p['span'][1]:.3f}",
+             f"{p['margins'][0]:.3f}", f"{p['margins'][1]:.3f}", " ".join(str(n) for n in p["stretches"]),
+             "yes" if p["to_fit"] else "no", p["reason"], f"{p['pass_share']:.3f}", f"{p['memory_gb']:.2f}", "; ".join(p["notes"])]
+            for p in ports]
+
+
+def portions_text(ports, free_gb=None):
+    """the log lines of the list: one per portion, and the summary"""
+    if not ports:
+        return ["no blind stretch: no portion, nothing is fitted; the trajectory stays the stations'"]
+    out = []
+    for p in ports:
+        free = f" (free {free_gb:.1f} GB)" if free_gb is not None else ""
+        out.append(f"portion {p['n']}: range {p['range'][0]:.1f}-{p['range'][1]:.1f} s ({p['range'][1] - p['range'][0]:.1f} s), stretches "
+                   f"{' '.join(str(n) for n in p['stretches'])} ({p['span'][0]:.1f}-{p['span'][1]:.1f} s), margins "
+                   f"{p['margins'][0]:.1f} / {p['margins'][1]:.1f} s, {p['reason']} (share of path with another visit "
+                   f"{p['pass_share']:.2f}), memory about {p['memory_gb']:.1f} GB{free}" + (f"; {'; '.join(p['notes'])}" if p["notes"] else ""))
+    fitted = sum(p["to_fit"] for p in ports)
+    out.append(f"{len(ports)} portion(s), {fitted} to be fitted, {len(ports) - fitted} not fitted (one pass)")
+    return out
 
 
 # ---------------------------------------------------------------- what each step makes, from what (R14)
@@ -739,6 +980,51 @@ class Chain:
             return f"{joins} joins, {s / 60:.0f} min"
         return self.unit("stations", make) or self.kept(self.stations / "trajectory")
 
+    def walked_line(self):
+        """the start of any fit: the stations' trajectory as a walked line"""
+        import cloud_from_trajectory as cft
+        t, _, pos = cft.load(str(self.stations / "trajectory"))
+        return Line(t, pos)
+
+    def portion_rule(self):
+        """PortionRule with the --portion-set values"""
+        names = {f.name: f for f in fields(PortionRule)}
+        changes = {}
+        for x in self.args.portion_set:
+            name, _, value = x.partition("=")
+            if name not in names or not value:
+                raise SystemExit(f"--portion-set {x}: NAME=VALUE with NAME one of {', '.join(names)}")
+            try:
+                changes[name] = float(value)
+            except ValueError:
+                raise SystemExit(f"--portion-set {x}: {value!r} is not a number")
+        return replace(PortionRule(), **changes)
+
+    def portions_step(self):
+        """design D7: the list of the portions, before any fit: portions.csv and the log; no fit yet (group 3)"""
+        if not (self.stations / "trajectory").exists():
+            raise SystemExit(f"portions: the stations' result {self.stations / 'trajectory'} is missing (run the stations step)")
+        try:
+            stretches = read_stretches(self.stations)
+        except ValueError as e:
+            raise SystemExit(f"portions: {e}: the stations were made before they wrote stretches.csv, or did not finish: "
+                             f"delete {self.stations} to redo them (and the kept steps after them)")
+        rule = self.portion_rule()
+        if self.args.portion_set:
+            self.log("  portion constants changed: " + ", ".join(self.args.portion_set))
+        ports = list_portions(stretches, self.walked_line(), self.fit_range(), rule)
+        out = self.work / "portions.csv"
+        tmp = partial_of(out)
+        with open(tmp, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(PORTION_COLUMNS)
+            w.writerows(portions_rows(ports))
+        os.replace(tmp, out)
+        for x in portions_text(ports, self.free_memory_gb()):
+            self.log("  " + x)
+        return (f"{len(stretches)} stretch(es), {len(ports)} portion(s), {sum(p['to_fit'] for p in ports)} to be fitted: "
+                f"{out.name}")
+
     def fit_range(self):
         t0 = self.rest[0][1] + FIT_AFTER_REST_S if self.rest[0] else FIT_AFTER_REST_S
         t1 = self.rest[1][0] - FIT_BEFORE_REST_S if self.rest[1] else self.length - FIT_BEFORE_REST_S
@@ -883,15 +1169,27 @@ def parse(argv=None):
     ap.add_argument("--level5", type=int, default=30, help="updates at the finest level after those, a reversing one shortened (default 30: 46 in all)")
     ap.add_argument("--steps", default=",".join(STEPS))
     ap.add_argument("--force-memory", action="store_true")
+    ap.add_argument("--portions", action="store_true",
+                    help="list the portions (the stretches of one place with their ranges) after the stations, before any fit; "
+                         "the fit per portion is not built yet, so the chain stops after the list")
+    ap.add_argument("--portion-set", action="append", default=[], metavar="NAME=VALUE",
+                    help="another value for a constant of the listing (PortionRule), e.g. portion_margin_s=5")
     return ap.parse_args(argv)
 
 
 def main(argv=None):
     a = parse(argv)
+    if a.portions and a.steps == ",".join(STEPS):
+        a.steps = ",".join(STEPS_PORTIONS)   # the default steps with portions: up to the list
+    allowed = STEPS_PORTIONS if a.portions else STEPS
     steps = a.steps.split(",")
     for s in steps:
-        if s not in STEPS:
-            raise SystemExit(f"unknown step {s}; steps: {','.join(STEPS)}")
+        if s not in allowed:
+            raise SystemExit(f"unknown step {s}; steps: {','.join(allowed)}"
+                             + ("; the fit per portion is not built yet (passage-fit-portions group 3), so --portions "
+                                "stops after the list" if a.portions and s in STEPS else ""))
+    if a.portion_set and not a.portions:
+        raise SystemExit("--portion-set needs --portions")
     ch = Chain(a.recording, a.work, a)
     ch.preflight(steps)
     ch.log(f"== {time.strftime('%Y-%m-%d %H:%M:%S')} {ch.rec} -> {ch.work}, steps {a.steps}, dMapper {ch.exe}")
@@ -907,8 +1205,8 @@ def main(argv=None):
     ch.report.append(f"rests: {ch.rests()}")  # always: the later steps need the rests
     ch.log("  " + ch.report[-1])
     run = dict(imu=ch.imu, odometry=ch.odometry_step, capture=ch.capture_step, stations=ch.stations_step, fit=ch.fit_step,
-               cloud=ch.cloud_step, measure=ch.measure_step)
-    for s in STEPS[1:]:
+               cloud=ch.cloud_step, measure=ch.measure_step, portions=ch.portions_step)
+    for s in (allowed[1:]):
         if s in steps:
             ch.log(f"{time.strftime('%H:%M:%S')} {s} ...")
             r = run[s]()
@@ -916,6 +1214,9 @@ def main(argv=None):
                 r = f"{r}; {ch.build_unchecked[s]}"
             ch.report.append(f"{s}: {r}")
             ch.log("  " + ch.report[-1])
+    if a.portions:
+        ch.log("  the fit per portion is not built yet (change passage-fit-portions, group 3): the chain stops after the list of "
+               "the portions; no fit, no cloud, no measures were made")
     ch.log(f"== done {time.strftime('%H:%M:%S')}")
 
 

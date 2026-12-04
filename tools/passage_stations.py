@@ -7,7 +7,10 @@ From a run's loop closure capture (windows as the odometry left them, their read
 windows' points): the blind stretches (D2), the faces across each stretch's direction from the points and the nodes'
 ROTATIONS only (D3), the ties between times that see the same faces, with every competing shift (D4), and the
 placement of the stretch along its direction (D5). Prints each step; --out writes faces.csv, ties.csv, placement.csv
-and, with --trajectory, a trajectory folder with the nodes moved along the direction (for cloud_from_trajectory.py).
+(per stretch), stretches.csv (one row per stretch: its number, first and last time, the direction the placement
+applied at full precision, its weak windows, its placement file; the header only when there is no stretch; with
+--stretch N the rows of that stretch only) and, with --trajectory, a trajectory folder with the nodes moved along the
+direction (for cloud_from_trajectory.py).
 --leave-out drops every tie that touches a time in [T0, T1] and reports where the placement puts that time.
 
 Positions of the run enter in two places only, both said in the output: the increments of windows that are not weak
@@ -1157,6 +1160,30 @@ def standing_reader(recording):
     return at
 
 
+STRETCH_COLUMNS = ["stretch", "t_first", "t_last", "direction_x", "direction_y", "weak_windows", "placement_file"]
+
+
+def stretch_row(i, run, s, d):
+    """One row of stretches.csv: the stretch's number, its first and last time (the first window's start, the last
+    window's end), the direction `d` the placement applied (x, y, repr: every digit), the number of its weak windows and
+    the name of its placement file. Numbers are written with repr so that reading them back gives the same floats."""
+    return [i, repr(float(run.start[s["first"]])), repr(float(run.end[s["last"]])), repr(float(d[0])), repr(float(d[1])),
+            int(s["weak"]), f"placement_{i}.csv"]
+
+
+def write_stretches(out, rows):
+    """stretches.csv in the folder `out`: the header and one row per stretch (header only: no stretch). Written under a
+    temporary name and renamed, so a crash leaves no half file."""
+    out = Path(out)
+    out.mkdir(parents=True, exist_ok=True)
+    tmp = out / "stretches.csv.partial"
+    with open(tmp, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(STRETCH_COLUMNS)
+        w.writerows(rows)
+    tmp.replace(out / "stretches.csv")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("capture")
@@ -1177,6 +1204,7 @@ def main(argv=None):
     print(f"{a.capture}: {run.W} windows; {len(stretches)} blind stretch(es)")
     standing_at = standing_reader(a.recording)
     P = run.cap.node_pose.copy()
+    rows = []
     for i, s in enumerate(stretches):
         print(f"stretch {i}: windows {s['first']}-{s['last']} ({run.start[s['first']]:.1f}-{run.end[s['last']]:.1f} s, {s['weak']} weak), "
               f"weak axis {s['direction'][0]:+.4f} {s['direction'][1]:+.4f}")
@@ -1194,6 +1222,7 @@ def main(argv=None):
         d = r["s"]["direction"]
         shift = np.interp(run.t, g, moved, left=0.0, right=moved[-1])
         P[:, :3, 3] += np.outer(shift, d)
+        rows.append(stretch_row(i, run, s, d))   # the direction just applied above
         if a.out:
             out = Path(a.out)
             out.mkdir(parents=True, exist_ok=True)
@@ -1211,6 +1240,8 @@ def main(argv=None):
                 w.writerow(["t", "x", "sigma", "odometry", "kind"])
                 w.writerows([[f"{g[k]:.2f}", f"{x[k]:.3f}", f"{r['sigma'][k]:.3f}", f"{r['along'][k]:.3f}", r["kind"][min(k, len(r["kind"]) - 1)]]
                              for k in range(len(g))])
+    if a.out:
+        write_stretches(a.out, rows)   # with --stretch N: the rows of the stretch placed only
     if a.out and a.trajectory:
         class _D:
             cap = run.cap

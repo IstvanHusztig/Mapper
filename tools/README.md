@@ -117,6 +117,15 @@ python tools/trajectory_seams.py "<raw data>/44/lio_result_2" "<raw data>/44/lio
 - The first folder is the reference; each further folder is compared pose by pose (same recording and settings, same number of poses).
 - Strict (2026-11-21): timestamps are read exactly from the CSV text (Decimal nanoseconds). A result with another number of poses, a timestamp that differs from the reference's, timestamps not strictly increasing, a malformed row or a non-finite value is refused (`refused: <reason>`, exit 2), not compared with a warning as before. `validate(rows)` is the check; `compare` also returns `seconds_above_<cm>` per threshold (the time spent above it). `snapshot_trajectory.load_snapshot` reads an `odometry_snapshot.bin` into the same rows, so `perturbation_sweep.py` compares the odometry stage and the final stage this way.
 - Per result it prints the route length, the largest position difference with its time and the reference position, the first time the difference exceeds each threshold (`--thresholds`, default 5, 20 and 50 cm), and the longest stretch above the first threshold.
+- `--window T0 T1` (repeatable; `passage-fit-portions` D9): T0 and T1 are seconds on the clock of the stamps as they are (the
+  chain's clock, the capture's node times), **not** seconds from the first pose, which is what the other times of this tool
+  count. Per result it then also prints the largest 3-D position distance of the nodes inside the windows (T0 <= stamp <= T1,
+  the union of the windows) and of the nodes outside them, each with the number of nodes compared, its stamp and the
+  reference position; a part without a node is `NOT MEASURED`, not zero. `compare(ref, res, thresholds, windows)` returns the
+  same as `['windows']['inside' | 'outside']`. A window with T0 > T1 or a non-finite bound is refused (exit 2). Without the
+  option the output and the returned keys are those of before. Test: `tests/test_verification_tools.py` (`SeamsWindows`:
+  stamps that do not start at zero, a planted difference inside and another outside a window, the union of two windows, an
+  empty part, the output without the option).
 - Used for `odometry-stall-fix`: a `/fp:fast` and a `/fp:precise` build of the same code should stay within a few centimetres over the whole 44.
 - Positions are world positions: each chunk's rows are placed with its pose from `session_poses.mrp`. Before 2026-10-10 the tool compared the chunk-relative rows, so it missed what loop closure moves (the chunk poses) and mixed frames in the route length. Earlier comparisons of loop-closure variants with it understate the differences.
 
@@ -276,6 +285,33 @@ Tests: `tests/test_loop_fine_time.py` (the pieces on constructed numbers; a synt
 blind stretch is taken out to one grid step, a right trajectory stays, a corridor without anything across it is not timed, equal door
 jambs at equal spacing move nothing).
 
+## passage_stations.py
+
+Places each blind stretch of a walk along its passage from the faces across it (OpenSpec change
+`passage-stations-and-standing-hold`); the chain's `stations` step runs it. It reads a run's loop closure capture and the
+recording's `cache` (the windows' points), no dMapper run.
+
+```
+python tools/passage_stations.py <loop_closure_capture.bin> <recording folder> [--out FOLDER] [--trajectory]
+                                 [--stretch N] [--leave-out T0 T1] [--cache PKL] [--speeds] [--at T ...] [--set NAME=VALUE]
+```
+
+- The blind stretches come from the capture's window readings (information ratio below 0.05, axes within 20 degrees,
+  joined over at most 10 s of windows that are not weak, at least 5 s of weak windows). Each is placed along its own
+  direction, over its times plus 5 s on either side.
+- `--out` writes per stretch `faces_<n>.csv`, `ties_<n>.csv` and `placement_<n>.csv`, and with `--trajectory` a trajectory
+  folder (`trajectory/`) with the nodes moved along the direction, for `cloud_from_trajectory.py` and the fit.
+- **`stretches.csv`** (`passage-fit-portions` D1; written with `--out`, whatever else is asked): one row per blind stretch,
+  `stretch` (its number), `t_first` and `t_last` (the first window's start and the last window's end, seconds on the
+  capture's clock), `direction_x`, `direction_y` (the direction the placement applied, after the faces turned the weak axis,
+  written with `repr` so that reading the text back gives the same floats), `weak_windows` and `placement_file`. A recording
+  without a stretch gets the file with its header only; the chain and the fit tell that from a stations run that did not
+  finish (no file). With `--stretch N` only that stretch is placed and only its row is written. The placement, the other
+  files and the trajectory are as before (a test compares them with the code before the change).
+
+Tests: `tests/test_passage_stations.py` (the stretches, the faces, the joins, the placement on made-up readings) and, for
+`stretches.csv`, `tests/test_passage_chain.py` (`StretchesFile`: `main` on a stand-in run with two stretches and with none).
+
 ## passage_chain.py
 
 One command that corrects a recording's blind stretches after dMapper (OpenSpec change `passage-chain-tool`): the chain
@@ -328,11 +364,41 @@ python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.e
   fit 106-148 min).
 - **Limits** (revisit-joint-fit design D34): a stretch without relief is not held along; the length came out 0.6 % short
   on recording 9; the ends are carried rigidly (anchored joins are stage D); one IMU file per recording.
+- **`--portions`** (`passage-fit-portions` D1, D7, D8; **the list only, the fit per portion is not built yet**): after the
+  stations a step `portions` reads their `stretches.csv` and the stations' trajectory (the start of any fit), lists the
+  portions before any fit and then **stops with a line saying so**: no fit, no cloud, no measures; `--steps` may not name a
+  step after `portions` with it (`rests,imu,odometry,capture,stations,portions`; the default with `--portions`).
+  Without `--portions` nothing of this runs and the chain is the one above, bit for bit.
+  - *Grouping by place:* two stretches belong together when at least a fifth (`same_place_share`) of the shorter one's path
+    has the other's walked line within 3 m in plan (`same_place_m`) and 1.5 m in height (`same_place_height_m`); the share
+    is over path length (the walked line read at equal steps of 0.25 m), so a pause is not a place. Stretches that share a
+    group, and groups whose first-to-last spans overlap in time, are one portion (visits A, B, A, B).
+  - *One range per portion:* from its first stretch to its last, widened by the margin on either side: 20 s
+    (`portion_margin_s`), lengthened until the walk has covered 5 m there (`portion_margin_min_m`; 0 = not lengthened), at most
+    60 s (`portion_margin_max_s`), and never beyond the walk between the rests (the fit's range).
+  - *Neighbours:* where only the margins of two neighbouring ranges overlap, the sound walk between them is cut in its
+    middle when it is at least 20 s (`portion_cut_min_s`: each half at least the 10 s handle), else the two are one portion;
+    so the portions of a walk are disjoint in time.
+  - *Passes a place twice:* a portion is to be fitted only when at least a fifth of its stretches' path has another part of
+    the range's walk within the same distances and at least `visit_gap_s` (12 s, the fit's own) away in time; else it is
+    listed `one pass: not fitted`.
+  - *Output:* `portions.csv` (written under a temporary name and renamed, rewritten at each run, not stamped:
+    `portion, range_t0, range_t1, span_t0, span_t1, margin_before_s, margin_after_s, stretches, to_fit, reason, pass_share,
+    memory_gb, note`) and one log line per portion with the free memory beside the estimate (0.036 GB per second of range
+    times 1.3, the same estimate as the whole walk's 7.5 GB for 207.5 s). The list does not refuse a portion for memory.
+  - *No stretch:* header-only `portions.csv` and a line "no blind stretch: no portion, nothing is fitted"; *no
+    `stretches.csv`* (stations made before it, or not finished) or no stations result: the chain stops and names the
+    stations folder to delete.
+  - `--portion-set NAME=VALUE` (repeatable, only with `--portions`; logged) changes a constant of `PortionRule`, e.g.
+    `--portion-set portion_margin_s=5 --portion-set portion_margin_min_m=0` for the 5 s margin of design D10.
 
 Tests: `tests/test_passage_chain.py` (the rests and the gyro correction on made-up signals; the IMU copy on a made-up IMU
 file; the refusals; a kept step logged and the later steps' commands; the derived settings against recording 9's two
 files, `tests/data/passage_chain/rec9_settings.json`; the ends carried; the measures' readers and the summary of a bent
-walk). No test runs dMapper.
+walk). No test runs dMapper. For `--portions`: `Portions` (the list on made-up stretches and walked lines: out and back, a slow
+walker, a stretch walked once, two stretches 80 s apart, visits A, B, A, B, two places 80, 30, 20 and 12 s apart, a walker who
+stands beside another passage, no stretch), `StretchesFile` and `PortionsStep` (the step with the stand-in programs: the list,
+the stop, the refusals, `--portion-set`, the chain without the option unchanged).
 
 ## passage_check_rec9.py
 

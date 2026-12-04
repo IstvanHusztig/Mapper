@@ -1270,5 +1270,87 @@ class CompareBaselineTests(unittest.TestCase):
         self.assertIn("DIFFERENT: 1 of 5 files", out)
 
 
+class SeamsWindows(unittest.TestCase):
+    """passage-fit-portions task 1.3 (design D9): time windows on the stamps as they are"""
+    BASE = Decimal('1794269921500000000')   # the first stamp is 1794269921.5 s, not zero (the chain's clock is not the first pose's)
+
+    def trajectories(self, plant):
+        """ref: 10 nodes 1 s apart along x; res: the same with the {node: (dx, dy, dz)} of `plant` added"""
+        ref = [(self.BASE + k * 1_000_000_000, float(k), 0., 0.) for k in range(10)]
+        res = [(t, x + plant.get(k, (0, 0, 0))[0], y + plant.get(k, (0, 0, 0))[1], z + plant.get(k, (0, 0, 0))[2])
+               for k, (t, x, y, z) in enumerate(ref)]
+        return ref, res
+
+    def test_a_difference_inside_and_another_outside_a_window_on_the_stamps(self):
+        ref, res = self.trajectories({3: (0.3, 0.4, 0.0), 8: (0.0, 0.0, 0.9)})
+        s0 = float(self.BASE / 1_000_000_000)
+        r = seams.compare(ref, res, [.05], [(s0 + 2, s0 + 4)])
+        inside, outside = r['windows']['inside'], r['windows']['outside']
+        self.assertEqual(inside['count'], 3)                       # the nodes at +2, +3, +4 s, ends included
+        self.assertAlmostEqual(inside['max_diff_m'], 0.5)          # 3-D: 0.3 and 0.4 together
+        self.assertAlmostEqual(inside['max_stamp_s'], s0 + 3)
+        self.assertEqual(outside['count'], 7)
+        self.assertAlmostEqual(outside['max_diff_m'], 0.9)
+        self.assertAlmostEqual(outside['max_stamp_s'], s0 + 8)
+        self.assertEqual(inside['count'] + outside['count'], len(ref))
+        # seconds from the first pose would be 2..4 s: there is no such stamp, and the window must not be read that way
+        self.assertIsNone(seams.compare(ref, res, [.05], [(2, 4)])['windows']['inside'])
+
+    def test_several_windows_are_their_union_and_a_window_without_nodes_is_not_measured(self):
+        ref, res = self.trajectories({1: (0.1, 0, 0), 6: (0, 0.2, 0)})
+        s0 = float(self.BASE / 1_000_000_000)
+        r = seams.compare(ref, res, [.05], [(s0 + 0.5, s0 + 1.5), (s0 + 5.5, s0 + 6.5)])
+        self.assertEqual((r['windows']['inside']['count'], r['windows']['outside']['count']), (2, 8))
+        self.assertAlmostEqual(r['windows']['inside']['max_diff_m'], 0.2)
+        self.assertAlmostEqual(r['windows']['outside']['max_diff_m'], 0.0)
+        none = seams.compare(ref, res, [.05], [(s0 - 100, s0 + 100)])['windows']
+        self.assertEqual(none['inside']['count'], 10)
+        self.assertIsNone(none['outside'])                          # no node outside: NOT MEASURED, not zero
+        for bad in ([(5, 4)], [(1, float('nan'))], [], [(1,)]):
+            with self.assertRaises(ValueError):
+                seams.compare(ref, res, [.05], bad)
+
+    def test_without_windows_the_result_is_the_old_one(self):
+        ref, res = self.trajectories({3: (0.3, 0.4, 0.0)})
+        r = seams.compare(ref, res, [.05, .2])
+        self.assertNotIn('windows', r)
+        self.assertEqual(set(r), {'count', 'max_diff_m', 'max_time_s', 'max_ref_position', 'route_m', 'first_above_s',
+                                  'seconds_above_005', 'seconds_above_020', 'stretch'})
+        self.assertAlmostEqual(r['max_time_s'], 3.0)               # from the first pose, as before
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def folder(self, name, rows):
+        d = Path(self.tmp.name) / name
+        d.mkdir()
+        (d / 'session_poses.mrp').write_text('1\nscan_lio_0.laz\n1 0 0 0\n0 1 0 0\n0 0 1 0\n0 0 0 1\n')
+        (d / 'trajectory_lio_0.csv').write_text(' '.join(['h'] * 13) + '\n' + ''.join(
+            f'{t} 1 0 0 {x} 0 1 0 {y} 0 0 1 {z}\n' for t, x, y, z in rows))
+        return d
+
+    def run_cli(self, *args):
+        p = subprocess.run([sys.executable, '-B', str(ROOT / 'tools/trajectory_seams.py'), *map(str, args)], capture_output=True, text=True)
+        return p.returncode, p.stdout
+
+    def test_the_command_line_prints_both_parts_and_only_with_the_option(self):
+        ref, res = self.trajectories({3: (0.3, 0.4, 0.0), 8: (0.0, 0.0, 0.9)})
+        a, b = self.folder('a', ref), self.folder('b', res)
+        s0 = self.BASE / 1_000_000_000
+        code0, plain = self.run_cli(a, b)
+        code1, with_window = self.run_cli(a, b, '--window', s0 + 2, s0 + 4)
+        self.assertEqual((code0, code1), (0, 0))
+        self.assertNotIn('inside', plain)
+        self.assertTrue(with_window.startswith(plain))             # the old lines first, unchanged
+        added = with_window[len(plain):].splitlines()
+        self.assertEqual(len(added), 2)
+        self.assertIn('3 nodes, largest 3-D distance 0.500 m', added[0])
+        self.assertIn('7 nodes, largest 3-D distance 0.900 m', added[1])
+        code, out = self.run_cli(a, b, '--window', 5, 4)
+        self.assertEqual(code, 2)
+        self.assertIn('refused', out)
+
+
 if __name__=='__main__':
     unittest.main()
