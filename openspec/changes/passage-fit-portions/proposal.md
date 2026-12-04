@@ -10,34 +10,37 @@ on portions, in Python, so that the C++ stage (A) is built from the form that sc
 
 Readings taken for this design on the accepted recording 9 result (`chain\gate_rec9`, no new fit):
 - The stations find one blind stretch, 36.3-195.4 s. The fit covers 14.0-221.5 s.
-- The accepted fit moved the sound walk after the stretch (200.4-221.5 s) by 34.7 cm along the passage, as a plain
-  shift (steady within about 1 cm over the 21 s). The loop closure's own registration of the walk's end against its
-  start asks for that shift (the disagreement drops from 32.7 cm to 1.7 cm).
-- The rotations the fit added at single nodes there are noise (0.15 to 0.24 deg from node to node; the registration
-  agreed with the start's attitude to 0.05 deg and with the fit's to 0.20 deg). Carried over 100 m they would move a
-  point by 26 to 42 cm.
+- The accepted fit moved the sound walk after the stretch (200.4-221.5 s) by 34.7 cm along the passage, as a piece
+  (steady within about 1 cm over the 21 s). The loop closure's own registration of the walk's end against its start
+  asks for that move (the disagreement drops from 32.7 cm to 1.7 cm).
+- The fit's rotation at a single node there wanders by 0.15 to 0.24 deg from one possible end to the next; carried over
+  100 m, as the chain carries its ends today with one node, that is 26 to 42 cm. Its mean over seconds is steadier, and
+  the same at both ends of the walk (+0.21 and +0.22 deg about the vertical).
 - So "the poses outside a portion do not change" (criterion R25 of `revisit-joint-fit`, read literally) would leave the
-  return's end 0.35 m from where the accepted result puts it; and carrying the walk beyond with one node's rotation, as
-  the chain does today at its ends, would not be safe on a long piece.
+  return's end 0.35 m from where the accepted result puts it; and carrying the walk beyond with one node's rotation
+  would not be safe on a long piece.
 
-The design was reviewed twice (the conclusion reviewer, then Codex). The user's direction for the last revision: robust
-and precise. What the chain cannot fit soundly it leaves at its start, and says so.
+The design was reviewed three times (the conclusion reviewer, Codex, the conclusion reviewer again). The user's
+direction for the last revisions: robust and precise. What the chain cannot fit soundly it leaves at its start, and
+says so.
 
 ## What Changes
 
 - **Portions found by the chain, not given by hand.** A portion is one place the scans do not hold along: the blind
   stretches the stations already find (`passage_stations.py`, `blind_stretches`) that pass the same place, everything
   between them, and 20 s of the sound walk on either side. A portion has one range, and the portions of a walk are
-  disjoint in time. The chain names every portion with its times before any fit. On recording 9 the portion is
+  disjoint in time; two places close in time share the sound walk between them, half each. The chain names every portion with its times before any fit. On recording 9 the portion is
   16.3-215.4 s.
 - **Only a place passed twice is fitted.** A stretch walked once has nothing the revisit fit could use; the stations'
   placement stands there.
 - **The fit of a portion** (`tools/revisit_fit.py`) is the whole-walk fit on the portion's range, with each stretch's
   own direction and measurements from the stations (the direction per knot, so a range can hold a bend).
-- **The walk beyond a portion** keeps its shape and its attitude and is moved by a shift, taken from the mean of the
-  last 10 s of the fitted walk. No turn is carried. The trajectory is written once, by the fit.
-- **A held-out check (the witness).** The sound walk just outside the range, which the fit never saw, is compared on
-  both sides before and after. A result that makes the two sides agree worse is not published.
+- **The walk beyond a portion** keeps its shape and moves rigidly with the last 10 s of the fitted walk (their mean
+  motion, not one node's). What the turn does to the far end of a long piece is reported and warned about. The
+  trajectory is written once, by the fit.
+- **A held-out check (the witness).** The sound walk just outside the range, which takes no part in the fit, is
+  compared between its two sides before and after, per direction. A result that makes the two sides agree worse is not
+  published; without a reading along the passage a result is never called supported.
 - **Several portions in one walk** are fitted in the order of the walk, each from the result of the one before. A
   portion that stops, is refused or is contradicted keeps its start, and the chain goes on.
 - **The chain's option `--portions`.** The whole-walk fit stays the default until the gate; the user decides the default
@@ -72,8 +75,8 @@ default at the gate, the requirement "The chain from the repo reproduces the acc
 ## Impact
 
 - `tools/passage_chain.py` (the portions step, `--portions`, the witness, the summary), `tools/revisit_fit.py` (the
-  direction and the stations' rows per stretch, the walk beyond a range moved by a shift, the one written trajectory,
-  the pieces' report, the memory guard), `tools/passage_stations.py` (its stretches written to a file; no change to a
+  direction and the stations' rows per stretch, the walk beyond a range moved rigidly with the handle, the one written
+  trajectory, the pieces' report, the check's pairs between two sides, the memory guard), `tools/passage_stations.py` (its stretches written to a file; no change to a
   placement), `tools/trajectory_seams.py` (time windows).
 - Tests: `tests/test_revisit_fit.py`, `tests/test_passage_chain.py` (made-up scenes: a portion with relief, one
   without, a walk after the stretch planted off, attitude noise at a range's end, a range with two directions, two
