@@ -740,8 +740,9 @@ class Portions(unittest.TestCase):
 
     def test_the_constants_are_the_designs(self):
         r = pc.PortionRule()
-        self.assertEqual((r.portion_margin_s, r.portion_margin_min_m, r.portion_margin_max_s, r.portion_cut_min_s),
-                         (20.0, 5.0, 60.0, 20.0))
+        self.assertEqual((r.portion_margin_s, r.portion_margin_min_m, r.portion_margin_max_s, r.end_handle_s),
+                         (20.0, 5.0, 60.0, 10.0))
+        self.assertEqual(r.same_place_path_m, 10.0)
         self.assertEqual((r.same_place_m, r.same_place_height_m, r.same_place_share, r.visit_gap_s), (3.0, 1.5, 0.2, 12.0))
         import revisit_fit as rf
         self.assertEqual(r.visit_gap_s, rf.Rule().visit_gap_s)   # the chain's "another visit" is the fit's
@@ -842,6 +843,40 @@ class Portions(unittest.TestCase):
         self.assertEqual(len(pc.list_portions(s, line, (0.0, 140.0))), 2)    # each half is the 10 s handle
         line, s = self.two_places(19.5, 139.5)
         self.assertEqual(len(pc.list_portions(s, line, (0.0, 139.5))), 1)
+
+    def test_the_cut_threshold_is_twice_the_handle(self):
+        rule = pc.PortionRule(end_handle_s=5.0)
+        line, s = self.two_places(10.0, 130.0)
+        self.assertEqual(len(pc.list_portions(s, line, (0.0, 130.0), rule)), 2)    # 10 s = twice the 5 s handle: cut
+        self.assertEqual(len(pc.list_portions(s, line, (0.0, 130.0))), 1)          # with the 10 s handle it is joined
+        line, s = self.two_places(9.5, 129.5)
+        self.assertEqual(len(pc.list_portions(s, line, (0.0, 129.5), rule)), 1)    # just under: joined
+        line, s = self.two_places(10.0, 130.0)
+        a, b = pc.list_portions(s, line, (0.0, 130.0), rule)
+        self.assertEqual(a["range"][1], 65.0)                                       # the middle of 60..70 s
+        self.assertEqual(a["margins"][1], 5.0)
+
+    def test_a_pause_inside_a_stretch_walked_once_is_not_a_second_visit(self):
+        # 0.25 m/s to x=10, 30 s standing there, on: the stretch has 6 m of its 7.5 m of path within 3 m of the standing nodes
+        line = line_of([(0, 0, 0, 0), (40, 10, 0, 0), (70, 10, 0, 0), (110, 20, 0, 0)])
+        (p,) = pc.list_portions([stretch(0, 30, 90)], line, (0.0, 110.0))
+        self.assertFalse(p["to_fit"])
+        self.assertEqual(p["reason"], "one pass: not fitted")
+        self.assertEqual(p["pass_share"], 0.0)
+        # without the path condition the pause would have been taken for a second visit
+        ts, ps = line.samples(30, 90, 0.25)
+        tr, pr = line.dense(10.0, 110.0, 0.25)
+        self.assertGreater(pc.near_places(ts, ps, tr, pr, pc.PortionRule(), min_dt=12.0).mean(), 0.2)
+
+    def test_a_very_slow_walker_through_a_stretch_walked_once_is_one_pass(self):
+        line = line_of([(0, 0, 0, 0), (400, 40, 0, 0)])    # 0.1 m/s
+        (p,) = pc.list_portions([stretch(0, 150, 180)], line, (0.0, 400.0))
+        self.assertFalse(p["to_fit"])
+        self.assertEqual(p["reason"], "one pass: not fitted")
+
+    def test_a_pause_beside_a_passage_does_not_group_it_either(self):
+        line = line_of([(0, 0, 0, 0), (60, 60, 0, 0), (120, 60, 0.5, 0), (180, 60, 0.5, 0)])   # walk, then 120 s standing 0.5 m off its end
+        self.assertFalse(pc.same_place(line, stretch(0, 0, 60), stretch(1, 120, 180), pc.PortionRule())[0])
 
     def test_no_merging_when_the_margins_do_not_overlap(self):
         line, s = self.two_places(12.0, 132.0)

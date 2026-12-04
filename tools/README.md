@@ -377,10 +377,10 @@ python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.e
     (`portion_margin_s`), lengthened until the walk has covered 5 m there (`portion_margin_min_m`; 0 = not lengthened), at most
     60 s (`portion_margin_max_s`), and never beyond the walk between the rests (the fit's range).
   - *Neighbours:* where only the margins of two neighbouring ranges overlap, the sound walk between them is cut in its
-    middle when it is at least 20 s (`portion_cut_min_s`: each half at least the 10 s handle), else the two are one portion;
+    middle when it is at least twice the handle (`end_handle_s` 10 s: 20 s; each half at least the handle), else the two are one portion;
     so the portions of a walk are disjoint in time.
   - *Passes a place twice:* a portion is to be fitted only when at least a fifth of its stretches' path has another part of
-    the range's walk within the same distances and at least `visit_gap_s` (12 s, the fit's own) away in time; else it is
+    the range's walk within the same distances and at least `visit_gap_s` (12 s, the fit's own) away in time and at least `same_place_path_m` (10 m) away along the walked path (a pause or a very slow walk is not a second visit; the same rule applies to the grouping by place); else it is
     listed `one pass: not fitted`.
   - *Output:* `portions.csv` (written under a temporary name and renamed, rewritten at each run, not stamped:
     `portion, range_t0, range_t1, span_t0, span_t1, margin_before_s, margin_after_s, stretches, to_fit, reason, pass_share,

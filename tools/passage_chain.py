@@ -73,9 +73,9 @@ height over at least `same_place_share` of the shorter one's path: path length, 
 a time are joined, each portion gets one range (its first stretch to its last, widened by the margin: `portion_margin_s`
 20 s, lengthened until the walk covered `portion_margin_min_m` 5 m, at most `portion_margin_max_s` 60 s, cut at the walk
 between the rests); where only the margins of two neighbours overlap, the sound walk between them is cut in its middle
-when it is at least `portion_cut_min_s` (20 s), else the two are one portion. A portion is fitted only when its range
+when it is at least twice `end_handle_s` (10 s: 20 s), else the two are one portion. A portion is fitted only when its range
 passes a place twice (at least `same_place_share` of its stretches' path has another part of the range's walk at least
-`visit_gap_s` away in time within the same distances); otherwise "one pass: not fitted". `portions.csv` and the log give
+`visit_gap_s` away in time and at least `same_place_path_m` (10 m) away along the walked path, within the same distances: a pause is not a second visit); otherwise "one pass: not fitted". `portions.csv` and the log give
 each portion's range, stretches, margins, whether it is fitted and its estimated memory (0.036 GB per second times
 1.3). The fit per portion is not built yet: with --portions the chain stops after the list and says so. The constants
 are `PortionRule`'s; --portion-set NAME=VALUE changes one (logged). Without --portions nothing of this runs."""
@@ -364,8 +364,9 @@ class PortionRule:
     portion_margin_s: float = 20.0       # D1: the walk widened on either side of the stretches
     portion_margin_min_m: float = 5.0    # ... lengthened until the walk has covered this much there (0: not lengthened)
     portion_margin_max_s: float = 60.0   # ... and at most this long
-    portion_cut_min_s: float = 20.0      # D1: two neighbours whose margins overlap are cut in the middle of the sound walk
-    #                                      between them when it is at least this long (each half at least the 10 s handle), else one portion
+    end_handle_s: float = 10.0           # D3 handle: two neighbours whose margins overlap are cut in the middle of the sound walk
+    #                                      between them when each half is at least this long (the walk is twice this), else one portion
+    same_place_path_m: float = 10.0      # another part of the walk counts as a visit only this far away along the walked path (a pause is none)
     same_place_m: float = 3.0            # D1: walked lines within this in plan ...
     same_place_height_m: float = 1.5     # ... and this in height ...
     same_place_share: float = 0.2        # ... over at least this share of the shorter one's path (also: "passes a place twice")
@@ -438,15 +439,21 @@ class Line:
         return np.r_[tn, ts], np.concatenate([pn, ps])
 
 
-def near_places(ta, pa, tb, pb, rule, min_dt=0.0):
+def near_places(ta, pa, tb, pb, rule, min_dt=0.0, line=None):
     """per point of A (times ta, positions pa): is there a point of B within `same_place_m` in plan and
-    `same_place_height_m` in height, at least `min_dt` away in time?"""
+    `same_place_height_m` in height, at least `min_dt` away in time and, with `line`, at least `same_place_path_m` away along its
+    walked path (so that a pause or a slow walk is not another visit)?"""
+    sa = sb = None
+    if line is not None and rule.same_place_path_m > 0:
+        sa, sb = line.arc_at(ta), line.arc_at(tb)
     out = np.zeros(len(ta), bool)
     for i in range(0, len(ta), 400):
         sl = slice(i, i + 400)
         plan = np.hypot(pa[sl, None, 0] - pb[None, :, 0], pa[sl, None, 1] - pb[None, :, 1])
         high = np.abs(pa[sl, None, 2] - pb[None, :, 2])
         ok = (plan <= rule.same_place_m) & (high <= rule.same_place_height_m) & (np.abs(ta[sl, None] - tb[None, :]) >= min_dt)
+        if sa is not None:
+            ok &= np.abs(sa[sl, None] - sb[None, :]) >= rule.same_place_path_m
         out[sl] = ok.any(axis=1)
     return out
 
@@ -458,7 +465,7 @@ def same_place(line, a, b, rule):
     short, long_ = (a, b) if la <= lb else (b, a)
     ts, ps = line.samples(short["t0"], short["t1"], rule.path_step_m)
     tl, pl = line.dense(long_["t0"], long_["t1"], rule.path_step_m)
-    share = float(near_places(ts, ps, tl, pl, rule).mean())
+    share = float(near_places(ts, ps, tl, pl, rule, line=line).mean())
     return share >= rule.same_place_share, share
 
 
@@ -530,7 +537,7 @@ def list_portions(stretches, line, walk, rule=PortionRule()):
         for p, q in zip(ports, ports[1:]):
             if p["range"][1] > q["range"][0]:   # only the margins overlap: the spans are disjoint
                 gap = q["span"][0] - p["span"][1]
-                if gap < rule.portion_cut_min_s:
+                if gap < 2 * rule.end_handle_s:
                     merge(p, q, f"only {gap:.1f} s of sound walk between two places: joined")
                     joined = True
                     break
@@ -548,7 +555,7 @@ def list_portions(stretches, line, walk, rule=PortionRule()):
         flags = []
         for n in p["stretches"]:
             ts, ps = line.samples(S[n]["t0"], S[n]["t1"], rule.path_step_m)
-            flags.append(near_places(ts, ps, tr, pr, rule, min_dt=rule.visit_gap_s))
+            flags.append(near_places(ts, ps, tr, pr, rule, min_dt=rule.visit_gap_s, line=line))
         p["pass_share"] = float(np.concatenate(flags).mean())
         p["to_fit"] = p["pass_share"] >= rule.same_place_share
         p["reason"] = "to be fitted" if p["to_fit"] else "one pass: not fitted"
