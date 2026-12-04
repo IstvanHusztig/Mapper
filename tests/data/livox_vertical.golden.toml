@@ -200,6 +200,17 @@ rotation_sigma_floor_deg = 2e-04
 rotation_sigma_inflation_k = 1.0
 use_time_scaled_rotation_sigma = true
 
+[output]
+normalize_reflectivity = true
+reflectivity_flatness_max = 0.05
+reflectivity_max_incidence_deg = 75.0
+reflectivity_min_range_m = 1.0
+reflectivity_normal_radius_m = 0.1
+reflectivity_normal_voxel_m = 0.02
+reflectivity_range_k = 0.0
+reflectivity_range_ref_m = 10.0
+reflectivity_saturation_value = 151
+
 [paths]
 current_output_dir = ''
 working_directory_preview = ''
