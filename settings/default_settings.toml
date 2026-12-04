@@ -132,6 +132,20 @@ rotation_sigma_floor_deg = 0.0035449077
 rotation_sigma_inflation_k = 7.0898154
 use_time_scaled_rotation_sigma = true
 
+# The normalized reflectivity of the output clouds: `intensity` with the angle of incidence taken out; the raw value,
+# range, incidence angle and a reliability mark (0 reliable, 1 near, 2 grazing, 3 no stable normal, 4 retroreflected or
+# saturated) in extra LAZ fields. false: every output file as without it. Not part of the odometry settings hash.
+[output]
+normalize_reflectivity = true
+reflectivity_min_range_m = 1.0        # nearer points are marked near (1)
+reflectivity_max_incidence_deg = 75.0 # more grazing points are marked grazing (2); also the cosine's floor
+reflectivity_normal_radius_m = 0.1    # the normals' PCA radius over the thinned cloud
+reflectivity_normal_voxel_m = 0.02    # the thinning grid of the normals
+reflectivity_flatness_max = 0.05      # smallest eigenvalue over their sum; above: no stable normal (3)
+reflectivity_saturation_value = 151   # raw values at or above are marked 4: the sensor's retroreflector or saturation value (Livox: 151, L2: 255)
+reflectivity_range_k = 0.0            # range factor exponent: divides by (range / range_ref)^k; 0 = off
+reflectivity_range_ref_m = 10.0       # range factor reference range
+
 [paths]
 current_output_dir = ''
 
