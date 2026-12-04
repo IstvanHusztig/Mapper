@@ -61,11 +61,13 @@ building on Opus medium; the stops marked "judgment" on Fable high, for that ste
       (the user accepted this as "off = identical"; the new manifests take it). With it on: positions, times,
       trajectories identical; the LAZ files gain the four fields (about 1.7x larger). Computed on the positions as
       written (0.1 mm; a constant, the user's decision).
-- [ ] 3.3 The C++ output against the reference tool on the same Livox 3 result with the same parameters.
+- [x] 3.3 The C++ output against the reference tool on the same Livox 3 result with the same parameters.
       Verify: the normalized values agree within the stated tolerance for the points marked alike, and the marks agree
       for at least 99.9 % of the points.
       2026-12-04, on 44_short (saturation 255 in both): marks agree 100.0000 % of 1,734,375 points, normalized values
-      identical, scale factor 0.936179 in both. Livox 3: no snapshot fits; compared from the 3.6 end run (open).
+      identical, scale factor 0.936179 in both. Livox 3 (the 3.6 end run against `experiments\reflectivity\livox3`,
+      `compare_cpp.out`): marks agree 100.0000 % of 38,912,317 points, normalized difference max 0, incidence max
+      0.000°, positions, times and raw values equal; scale factor 0.935410.
 - [ ] 3.4 The cost: the saving's duration on 44 and Livox 3 with the setting off and on (the run's stage timing).
       Verify: both numbers reported.
       2026-12-04, 44_short: saving 1.8 s off, 3.6 s on (normals and scale 1.3 s). 44 and Livox 3: from the 3.6 end runs
