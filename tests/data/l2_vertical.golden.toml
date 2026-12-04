@@ -209,7 +209,7 @@ reflectivity_normal_radius_m = 0.1
 reflectivity_normal_voxel_m = 0.02
 reflectivity_range_k = 0.0
 reflectivity_range_ref_m = 10.0
-reflectivity_saturation_value = 151
+reflectivity_saturation_value = 255
 
 [paths]
 current_output_dir = ''
