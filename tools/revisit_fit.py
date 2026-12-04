@@ -1,9 +1,10 @@
 """Agreement between visits of a place, for any trajectory of a recording (change revisit-joint-fit; no dMapper run).
 
   python tools/revisit_fit.py check <loop_closure_capture.bin> <recording folder> --range T0 T1 [--range T0 T1 ...]
-         [--trajectory FOLDER] [--hold T0 T1 ...] [--out FOLDER] [--set NAME=VALUE ...] [--no-gyro]
+         [--trajectory FOLDER] [--hold T0 T1 ...] [--out FOLDER] [--set NAME=VALUE ...] [--no-gyro] [--between]
   python tools/revisit_fit.py fit   <loop_closure_capture.bin> <recording folder> --range T0 T1 [--range ...] --out FOLDER
-         [--stations FOLDER | --trajectory FOLDER] [--hold T0 T1 ...] [--gauge T] [--set NAME=VALUE ...]
+         [--stations FOLDER [--stretch N ...]] [--trajectory FOLDER] [--hold T0 T1 ...] [--gauge T] [--set NAME=VALUE ...]
+         [--resume STATE [--first-level L]] [--last-level L] [--force-memory]
   python tools/revisit_fit.py motion <loop_closure_capture.bin> <recording folder> --range T0 T1 [--range ...]
          [--trajectory FOLDER] [--out FOLDER] [--set NAME=VALUE ...]
 
@@ -23,6 +24,17 @@ force rotated by the attitudes, with an accelerometer offset unknown; it holds t
 with --stations (the --out folder of passage_stations.py), to the stations as measurements along the passage with
 their sigma; a direction no patch faces keeps its prior and is flagged. --hold: those views give no pairs and are
 measured against the rest afterwards. Writes a trajectory folder, revisit_fit.csv (knots), revisit_pairs.csv (levels).
+
+A portion's fit (change passage-fit-portions): --stretch names the stations' blind stretches of the range (their
+stretches.csv); each knot takes the direction of the stretch it lies in (else of the one nearest in time), turned with
+the start where the start is turned against the stations' trajectory, and only those stretches' placements are read.
+--set end_handle_s=10: the walk before and after the one range moves rigidly with the handle (the fitted nodes of the
+first / last 10 s: their mean rotation and the shift that goes with it), blended in over the handle; the trajectory
+folder holds the whole walk, revisit_pieces.csv each piece's motion, its lever and the pose across the end. The saved
+state names its start, range and stretches; --resume refuses another's. Before each update's pair rows and normal
+matrix the fit compares their size with the free memory and stops, writing nothing, unless --force-memory.
+check --between (two ranges): only pairs with one view in each; revisit_check.csv gains the later range's displacement
+against the earlier along the travel, sideways and vertical, with its sigma and the pairs facing each direction.
 
 motion: no points are read. How far the trajectory's own motion departs from the accelerometer: over windows of 1, 2
 and 5 s the change of the mean velocity from one half of the window to the other, from the positions and from the
@@ -160,6 +172,12 @@ class Rule:
     #                                   place it there (their stated sigma at the knot, every view, at least stay_sigma_m):
     #                                   a bridge the stations place 1.5 m off must not be held at 0.3 m against the IMU
     free_space_round: bool = True     # the free-space round after the first fit (design D11)
+    # the walk beyond the range (change passage-fit-portions, design D3)
+    end_handle_s: float = 0.0         # 0: the nodes beyond are carried with the nearest fitted node (design D25). > 0: with the
+    #                                   rigid motion of the fitted nodes of this many seconds at that end of the range (their
+    #                                   mean rotation and the shift that goes with it), blended in over those seconds
+    piece_move_warn_m: float = 1.0    # a warning when a carried piece's shift exceeds this ...
+    piece_turn_warn_m: float = 0.10   # ... or the spread of the handle's rotation times the distance to its farthest node
 
 
 # ---- constants of the coarse tie along the travel (design D10) are in Rule below the fit's ----
@@ -426,6 +444,41 @@ def axis_of(normal, travel, rule=Rule()):
     k = np.argmax(np.abs(comp), axis=1)
     val = comp[np.arange(len(k)), k]
     return np.where(np.abs(val) >= np.cos(np.radians(rule.class_deg)), k, -1), np.sign(val)
+
+
+def class_displacement(normals, d, axes, cluster, rule=Rule(), passes=4):
+    """Design D6: the displacement per direction, each from the pairs whose normal faces it (within class_deg) only: a
+    wall's pairs say nothing of a move along the wall, and in a joint solve their normals' noise pulls that component
+    toward zero (4 % on the made-up passage). The other components, from their own classes, are taken off first (a few
+    passes in turn). Robust as `displacement`; the sigma counts the clusters (the earlier patch's voxel) as the
+    independent evidence: the sandwich over the clusters' summed gradients. A direction held by less than min_info in
+    squared cosines: nan. -> (components (3,), sigmas (3,))"""
+    proj = normals @ axes.T
+    facing = np.abs(proj) >= np.cos(np.radians(rule.class_deg))
+    cls = np.where(facing.any(axis=1), np.argmax(np.abs(proj), axis=1), -1)
+    held = np.array([np.sum(proj[cls == k, k] ** 2) >= rule.min_info for k in range(3)])
+    comp, sigma = np.zeros(3), np.full(3, np.nan)
+    w = np.ones(len(d))
+    for _ in range(passes):
+        for k in np.flatnonzero(held):
+            m = cls == k
+            p, rest = proj[m, k], d[m] - proj[m] @ np.where(np.arange(3) == k, 0.0, comp)
+            wk = np.ones(m.sum())
+            for _ in range(8):
+                s = float(np.sum(wk * p * rest) / np.sum(wk * p * p))
+                r = p * s - rest
+                scale = max(1.4826 * np.median(np.abs(r)), 0.005)
+                wk = np.where(np.abs(r) <= 2.0 * scale, 1.0, 2.0 * scale / np.maximum(np.abs(r), 1e-12))
+            comp[k], w[m] = s, wk
+    for k in np.flatnonzero(held):
+        m = cls == k
+        p = proj[m, k]
+        r = p * comp[k] - (d[m] - proj[m] @ np.where(np.arange(3) == k, 0.0, comp))
+        _, c = np.unique(cluster[m], axis=0, return_inverse=True)
+        g = np.bincount(np.asarray(c).ravel(), weights=w[m] * p * r)
+        sigma[k] = float(np.sqrt(np.sum(g ** 2)) / np.sum(w[m] * p * p))
+    comp[~held] = np.nan
+    return comp, sigma
 
 
 def displacement(normals, d, axes, rule=Rule()):
@@ -766,12 +819,48 @@ def print_report(title, rows, vectors, rule, log=print):
             + "  ".join(f"{AXES[i]} {fmt(v['comp'][i])} ({size(v['sigma'][i])})" for i in range(3)))
 
 
-def check(track, node, xyz, t, rule=Rule(), holds=(), imu=None, ranges=(), log=print):
+BETWEEN_AXES = (1, 2, 0)   # the order the check between two ranges reports: along the travel, sideways, vertical
+
+
+def between_ranges(P, track, ranges, rule=Rule()):
+    """Design D6 (change passage-fit-portions): only pairs with one view in each of the two ranges (a pair within one
+    range, however far apart in time, does not count); the one displacement of the later range against the earlier along
+    the travel (the earlier views' mean), sideways and vertical, each from the pairs facing it (class_displacement), with
+    their number and its sigma with the earlier patch's voxel as the unit of evidence (the pairs of one voxel are not
+    independent).
+    -> dict(n (all such pairs), comp (3,) [m], sigma (3,), count (3,), voxels (3,)) in AXES order; a direction no surface
+    faces: nan"""
+    (a0, b0), (a1, b1) = sorted(tuple(r) for r in ranges)
+    pr = find_pairs(P, rule, raw=True)
+    side = lambda g: np.where((P["tm"][g] >= a0) & (P["tm"][g] < b0), 0, np.where((P["tm"][g] >= a1) & (P["tm"][g] < b1), 1, -1))
+    keep = (side(pr["a"]) == 0) & (side(pr["b"]) == 1)   # a is the earlier view: in the earlier range, b in the later
+    a, n, d = pr["a"][keep], pr["n"][keep], pr["d"][keep]
+    out = dict(n=int(keep.sum()), comp=np.full(3, np.nan), sigma=np.full(3, np.nan), count=np.zeros(3, int), voxels=np.zeros(3, int))
+    if len(a) < 3:
+        return out
+    travel, _ = travel_of(track, P["tm"][a])
+    tr = travel.mean(axis=0)
+    tr = tr / max(np.linalg.norm(tr), 1e-9)
+    axes = np.array([[0.0, 0.0, 1.0], tr, np.cross([0.0, 0.0, 1.0], tr)])
+    facing = np.abs(n @ axes.T) >= np.cos(np.radians(rule.class_deg))
+    out["count"] = facing.sum(axis=0).astype(int)
+    out["voxels"] = np.array([len(np.unique(P["iv"][a[facing[:, k]]], axis=0)) for k in range(3)])
+    out["comp"], out["sigma"] = class_displacement(n, d, axes, P["iv"][a], rule)
+    return out
+
+
+def check(track, node, xyz, t, rule=Rule(), holds=(), imu=None, ranges=(), log=print, between=False):
     X, S = place(track.pose, node, xyz)
     P = form_patches(X, S, t, rule)
     log(f"{len(t)} points, {len(P['cnt'])} groups (voxel {rule.voxel_m} m, block {rule.knot_s} s), {int(P['ok'].sum())} patches "
         f"({P['cnt'][P['ok']].sum() / len(t) * 100:.0f} % of the points); agreement between views, not accuracy")
     out = dict(P=P)
+    if between:
+        bt = between_ranges(P, track, ranges, rule)
+        out["between"] = bt
+        log(f"the later range against the earlier, only pairs with one view in each ({bt['n']} pairs), displacement [cm] (sigma, "
+            "pairs facing): " + ", ".join(f"{AXES[ax]} {fmt(bt['comp'][ax])} ({size(bt['sigma'][ax])}, {bt['count'][ax]})"
+                                          for ax in BETWEEN_AXES))
     pairs = find_pairs(P, rule)
     out["rows"], out["vectors"] = agreement(P, pairs, track, rule)
     print_report("the later view against the earlier (distance along the normal, signed along +axis: up, the travel, left of it)",
@@ -805,12 +894,20 @@ def check(track, node, xyz, t, rule=Rule(), holds=(), imu=None, ranges=(), log=p
 
 
 def write_rows(path, out):
+    """revisit_check.csv; with the check between two ranges (design D6) a column sigma_m and one row per direction
+    (subject between: the later range's displacement against the earlier, its sigma, the pairs facing it)."""
+    bt = out.get("between")
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["subject", "place", "separation", "axis", "n", "signed_m", "size_m", "p90_m"])
+        w.writerow(["subject", "place", "separation", "axis", "n", "signed_m", "size_m", "p90_m"] + (["sigma_m"] if bt is not None else []))
         for subject, key in (("later", "rows"), ("withheld", "held_rows")):
             for r in out.get(key, []):
-                w.writerow([subject, r["place"], SEPARATIONS[r["sep"]], AXES[r["axis"]], r["n"]] + [f"{r[k]:.4f}" for k in ("signed", "size", "p90")])
+                w.writerow([subject, r["place"], SEPARATIONS[r["sep"]], AXES[r["axis"]], r["n"]] + [f"{r[k]:.4f}" for k in ("signed", "size", "p90")]
+                           + ([""] if bt is not None else []))
+        if bt is not None:
+            for ax in BETWEEN_AXES:
+                w.writerow(["between", "all", "between ranges", AXES[ax], int(bt["count"][ax]), f"{bt['comp'][ax]:.4f}", "", "",
+                            f"{bt['sigma'][ax]:.4f}"])
 
 
 # ---- the coarse tie along the travel (design D10) ----------------------------------------------------------------------
@@ -1102,6 +1199,43 @@ class Along:
     sigma: np.ndarray           # (m,) their sigma [m]
     all_t: np.ndarray = None    # (n,) times of every placement view, the ones above station_sigma_max_m too
     all_sigma: np.ndarray = None  # (n,) their sigma [m] (the start's uncertainty along, design: stay_from_stations)
+    view_direction: np.ndarray = None  # (m, 3) with --stretch: each station view's direction (its stretch's); None: `direction`
+    stretches: tuple = ()       # with --stretch (change passage-fit-portions, design D2): dict(number, t0, t1, direction (3,),
+    #                             turn_deg (the turn of the start against the stations' trajectory there)); the direction per
+    #                             knot is that of the stretch it lies in, else of the one nearest in time
+
+
+def knot_directions(times, along):
+    """The direction along the passage at each time (design D2): `along.direction` everywhere without stretches; with
+    them the direction of the stretch the time lies in, else of the stretch nearest in time. -> (n, 3), None without along"""
+    if along is None:
+        return None
+    times = np.asarray(times, float)
+    if not along.stretches:
+        return np.tile(along.direction, (len(times), 1))
+    t0 = np.array([s_["t0"] for s_ in along.stretches])
+    t1 = np.array([s_["t1"] for s_ in along.stretches])
+    gap = np.maximum(t0[None, :] - times[:, None], times[:, None] - t1[None, :])   # <= 0 inside
+    which = np.argmin(np.maximum(gap, 0.0), axis=1)
+    return np.array([along.stretches[k]["direction"] for k in which], float).reshape(len(times), 3)
+
+
+def direction_groups(dirs, index):
+    """The entries of `index` (knot numbers) grouped by the direction at them. -> [(direction (3,), the entries)], one
+    group (all entries, in order) where every knot has the same direction."""
+    if len(index) == 0:
+        return []
+    uniq, inv = np.unique(dirs[index], axis=0, return_inverse=True)
+    inv = np.asarray(inv).ravel()
+    return [(uniq[g], index[inv == g]) for g in range(len(uniq))]
+
+
+def along_with_views(along, t_more, sigma_more):
+    """The stations with more views (the coarse ties) at their own knots' direction. As before this change, the
+    placement views of the start's prior (all_t, all_sigma) are not carried (an open question of the hand-back)."""
+    vd = None if along.view_direction is None else np.r_[along.view_direction, knot_directions(t_more, along)].reshape(-1, 3)
+    return Along(direction=along.direction, t=np.r_[along.t, t_more], sigma=np.r_[along.sigma, sigma_more], view_direction=vd,
+                 stretches=along.stretches)
 
 
 class Knots:
@@ -1165,6 +1299,109 @@ def carry_outside(track, pose, knots, ranges):
     pose[rest, :3, :3] = dR @ track.pose[rest, :3, :3]
     pose[rest, :3, 3] = pose[e, :3, 3] + np.einsum("nij,nj->ni", dR, track.pose[rest, :3, 3] - track.pose[e, :3, 3])
     return pose
+
+
+def carry_with_handle(t, start, fitted, idx, handle_s, rule=Rule(), log=print):
+    """Design D3 (change passage-fit-portions): the walk before and after the fitted nodes `idx` (one range, contiguous)
+    moved by one rigid motion per side, that of the handle: the fitted nodes of the first / last handle_s (at most half
+    the fitted span). Its rotation is the mean of the correction's rotation vectors over the handle, its shift the least
+    squares one that goes with it (the mean of fitted position - rotation @ start position). Over the handle the
+    correction goes linearly in time from the fit's own (the handle's inner end) to that motion (the end node), so the
+    pose of the first node beyond relative to the end node is the start's own.
+    -> (poses (N, 4, 4), [one dict per side that has nodes beyond: what revisit_pieces.csv holds])"""
+    pose = fitted.copy()
+    if len(idx) == 0:
+        return pose, []
+    th = rot_log(fitted[idx, :3, :3] @ np.transpose(start[idx, :3, :3], (0, 2, 1)))   # the correction per fitted node
+    uu = fitted[idx, :3, 3] - start[idx, :3, 3]
+    h = min(float(handle_s), 0.5 * float(t[idx[-1]] - t[idx[0]]))
+    pieces = []
+    for side in ("before", "after"):
+        if side == "before":
+            beyond, end = np.arange(0, idx[0]), 0
+            w = 1.0 - (t[idx] - t[idx[0]]) / h if h > 0 else np.where(np.arange(len(idx)) == 0, 1.0, -1.0)
+        else:
+            beyond, end = np.arange(idx[-1] + 1, len(t)), len(idx) - 1
+            w = 1.0 - (t[idx[-1]] - t[idx]) / h if h > 0 else np.where(np.arange(len(idx)) == len(idx) - 1, 1.0, -1.0)
+        if len(beyond) == 0:
+            continue
+        hm = w >= 0.0
+        w = np.clip(w, 0.0, 1.0)
+        m = th[hm].mean(axis=0)
+        Rm = rot_exp(m[None])[0]
+        s = (fitted[idx[hm], :3, 3] - start[idx[hm], :3, 3] @ Rm.T).mean(axis=0)
+        # the blend over the handle (w = 0 at its inner end: the fit's own correction; 1 at the end node: the motion)
+        k = idx[hm]
+        wk = w[hm][:, None]
+        tb = (1.0 - wk) * th[hm] + wk * m
+        ub = (1.0 - wk) * uu[hm] + wk * (start[k, :3, 3] @ Rm.T + s - start[k, :3, 3])
+        pose[k, :3, :3] = rot_exp(tb) @ start[k, :3, :3]
+        pose[k, :3, 3] = start[k, :3, 3] + ub
+        rigid = np.r_[beyond, k[w[hm] == 1.0]]
+        pose[rigid, :3, :3] = Rm @ start[rigid, :3, :3]
+        pose[rigid, :3, 3] = start[rigid, :3, 3] @ Rm.T + s
+        # the report (design D3)
+        e = idx[end]
+        first = beyond[-1] if side == "before" else beyond[0]
+        spread = float(np.sqrt(np.mean(np.sum((th[hm] - m) ** 2, axis=1))))
+        far = float(np.linalg.norm(start[beyond, :3, 3] - start[e, :3, 3], axis=1).max())
+        shift = pose[e, :3, 3] - start[e, :3, 3]
+        a, b = (first, e) if side == "before" else (e, first)
+        across = lambda P: np.linalg.inv(P[a]) @ P[b]
+        D = np.linalg.inv(across(start)) @ across(pose)
+        span = np.r_[k, first] if side == "after" else np.r_[first, k]
+        span = np.sort(span)
+        rate = lambda P: rot_log(np.transpose(P[span[:-1], :3, :3], (0, 2, 1)) @ P[span[1:], :3, :3]) / np.diff(t[span])[:, None]
+        blend_rate = float(np.degrees(np.linalg.norm(rate(pose) - rate(start), axis=1).max())) if len(span) > 1 else 0.0
+        piece = dict(side=side, t_end=float(t[e]), handle_t0=float(t[k].min()), handle_t1=float(t[k].max()), handle_nodes=int(len(k)),
+                     nodes=int(len(beyond)), t_far=float(t[beyond[0]] if side == "before" else t[beyond[-1]]), shift=shift,
+                     turn_deg=np.degrees(m), spread_deg=float(np.degrees(spread)), far_m=far, lever_m=spread * far,
+                     blend_rate_deg_s=blend_rate, across=np.r_[D[:3, 3], np.degrees(rot_log(D[None, :3, :3])[0])])
+        piece["warn_move"] = bool(np.linalg.norm(shift) > rule.piece_move_warn_m)
+        piece["warn_turn"] = bool(piece["lever_m"] > rule.piece_turn_warn_m)
+        log(f"  the walk {side} the range ({piece['nodes']} nodes to {piece['t_far']:.1f} s) moved with the handle "
+            f"{piece['handle_t0']:.2f}-{piece['handle_t1']:.2f} s: shift {shift[0]:+.3f} {shift[1]:+.3f} {shift[2]:+.3f} m at {t[e]:.2f} s, turn "
+            f"about the vertical {piece['turn_deg'][2]:+.3f} deg, tilt {piece['turn_deg'][0]:+.3f} {piece['turn_deg'][1]:+.3f} deg; the "
+            f"rotation's spread over the handle {piece['spread_deg']:.3f} deg, its lever to the farthest node ({far:.1f} m) "
+            f"{piece['lever_m'] * 100:.1f} cm; the blend's largest rate against the start {blend_rate:.3f} deg/s; the pose across the "
+            "end against the start's " + " ".join(f"{v:+.2e}" for v in piece["across"]) + " (m, deg)")
+        if piece["warn_move"]:
+            log(f"  WARNING: the walk {side} the range is shifted by {np.linalg.norm(shift):.2f} m, beyond piece_move_warn_m "
+                f"{rule.piece_move_warn_m:g} m (written)")
+        if piece["warn_turn"]:
+            log(f"  WARNING: the walk {side} the range is turned with a lever of {piece['lever_m'] * 100:.1f} cm (the handle's "
+                f"rotation spread {piece['spread_deg']:.3f} deg over {far:.1f} m), beyond piece_turn_warn_m {rule.piece_turn_warn_m:g} m (written)")
+        pieces.append(piece)
+    return pose, pieces
+
+
+def written_pose(track, fitted, knots, ranges, rule=Rule(), log=print):
+    """The whole walk as written: the fitted nodes, and the nodes the correction does not reach carried with the nearest
+    fitted node (end_handle_s = 0, design D25) or with the handle (design D3, one range). -> (poses, pieces)"""
+    if rule.end_handle_s <= 0:
+        return carry_outside(track, fitted, knots, ranges), []
+    if len(ranges) != 1:
+        raise SystemExit(f"end_handle_s > 0 needs one range, not {len(ranges)}")
+    idx = corrected_nodes(track, knots, ranges)[0]
+    return carry_with_handle(track.t, track.pose, fitted, idx, rule.end_handle_s, rule, log)
+
+
+PIECE_COLUMNS = ["side", "t_end", "handle_t0", "handle_t1", "handle_nodes", "nodes", "t_far", "shift_x_m", "shift_y_m", "shift_z_m",
+                 "turn_x_deg", "turn_y_deg", "turn_vertical_deg", "spread_deg", "farthest_m", "lever_m", "blend_rate_deg_s",
+                 "across_x_m", "across_y_m", "across_z_m", "across_rx_deg", "across_ry_deg", "across_rz_deg", "warn_move", "warn_turn"]
+
+
+def write_pieces(path, pieces):
+    """revisit_pieces.csv: per carried piece its motion, the handle, the lever, the blend's rate and the pose across the
+    end against the start's (design D3)."""
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(PIECE_COLUMNS)
+        for p in pieces:
+            w.writerow([p["side"], f"{p['t_end']:.3f}", f"{p['handle_t0']:.3f}", f"{p['handle_t1']:.3f}", p["handle_nodes"], p["nodes"],
+                        f"{p['t_far']:.3f}"] + [f"{v:.6f}" for v in p["shift"]] + [f"{v:.6f}" for v in p["turn_deg"]]
+                       + [f"{p['spread_deg']:.6f}", f"{p['far_m']:.3f}", f"{p['lever_m']:.6f}", f"{p['blend_rate_deg_s']:.6f}"]
+                       + [f"{v:.3e}" for v in p["across"]] + [int(p["warn_move"]), int(p["warn_turn"])])
 
 
 def end_steps(track, pose, knots, ranges):
@@ -1743,23 +1980,34 @@ def prior_rows(rows, knots, theta, u, along, gauge, with_gyro, with_force, offse
     K = knots.K
     q = np.flatnonzero(knots.next)
     up = np.array([0.0, 0.0, 1.0])
-    if along is not None:
-        d = along.direction
-        free = [up, np.cross(up, d)]
-    else:
-        d, free = None, [np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), up]
-    for e in free:  # random walk of the translation
-        cols = np.column_stack([6 * (q + 1)[:, None] + 3 + np.arange(3), 6 * q[:, None] + 3 + np.arange(3)])
-        rows.add(cols, np.tile(np.r_[e, -e], (len(q), 1)), (u[q + 1] - u[q]) @ e, 1.0 / rule.step_sigma_m ** 2)
-    if d is not None:  # along: a walker's acceleration, and the stations
+    # the direction per knot (design D2: that of the knot's stretch); one group where it is one direction everywhere
+    dk = knot_directions(knots.time, along)
+    if along is None:
+        steps = [(np.array([1.0, 0.0, 0.0]), q), (np.array([0.0, 1.0, 0.0]), q), (up, q)]
+    else:   # a step's directions are those of its first knot
+        steps = [(e, qg) for d, qg in direction_groups(dk, q) for e in (up, np.cross(up, d))]
+    for e, qg in steps:  # random walk of the translation
+        cols = np.column_stack([6 * (qg + 1)[:, None] + 3 + np.arange(3), 6 * qg[:, None] + 3 + np.arange(3)])
+        rows.add(cols, np.tile(np.r_[e, -e], (len(qg), 1)), (u[qg + 1] - u[qg]) @ e, 1.0 / rule.step_sigma_m ** 2)
+    if along is not None:  # along: a walker's acceleration (the direction of the middle knot), and the stations
         q2 = np.flatnonzero(knots.next & np.r_[knots.next[1:], False])
-        cols = np.column_stack([6 * q2[:, None] + 3 + np.arange(3), 6 * (q2 + 1)[:, None] + 3 + np.arange(3), 6 * (q2 + 2)[:, None] + 3 + np.arange(3)])
-        rows.add(cols, np.tile(np.r_[d, -2 * d, d], (len(q2), 1)), (u[q2] - 2 * u[q2 + 1] + u[q2 + 2]) @ d,
-                 1.0 / (rule.walk_acc_mps2 * knots.ks ** 2) ** 2)
+        for d, mid in direction_groups(dk, q2 + 1):
+            qg = mid - 1
+            cols = np.column_stack([6 * qg[:, None] + 3 + np.arange(3), 6 * (qg + 1)[:, None] + 3 + np.arange(3), 6 * (qg + 2)[:, None] + 3 + np.arange(3)])
+            rows.add(cols, np.tile(np.r_[d, -2 * d, d], (len(qg), 1)), (u[qg] - 2 * u[qg + 1] + u[qg + 2]) @ d,
+                     1.0 / (rule.walk_acc_mps2 * knots.ks ** 2) ** 2)
         for qs in range(K):
             m = np.abs(along.t - knots.time[qs]) <= 0.5 * knots.ks
-            if m.any():
+            if not m.any():
+                continue
+            if along.view_direction is None:
+                d = along.direction
                 stations.add(6 * qs + 3 + np.arange(3), d, u[qs] @ d, 1.0 / float(np.min(along.sigma[m])) ** 2)
+                continue
+            # each view along its own stretch's direction: one row per direction among the views at the knot
+            vm = np.flatnonzero(m)
+            for d, vg in direction_groups(along.view_direction, vm):
+                stations.add(6 * qs + 3 + np.arange(3), d, u[qs] @ d, 1.0 / float(np.min(along.sigma[vg])) ** 2)
     if not with_gyro:
         cols = np.column_stack([6 * (q + 1)[:, None] + np.arange(3), 6 * q[:, None] + np.arange(3)])
         for c in range(3):
@@ -1771,7 +2019,7 @@ def prior_rows(rows, knots, theta, u, along, gauge, with_gyro, with_force, offse
             accel.add([col_o + c], [1.0], offset[c], 1.0 / rule.force_offset_sigma_mps2 ** 2)
     # the gauge: place (not along a passage with stations) and heading at one knot
     wg = 1.0 / rule.gauge_sigma_m ** 2
-    for e in (free if (along is not None and len(along.t)) else [np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), up]):
+    for e in ([up, np.cross(up, dk[gauge])] if (along is not None and len(along.t)) else [np.array([1.0, 0.0, 0.0]), np.array([0.0, 1.0, 0.0]), up]):
         rows.add(6 * gauge + 3 + np.arange(3), e, u[gauge] @ e, wg)
     for c in ((2,) if with_force else (0, 1, 2)):  # heading; roll and pitch too where the accelerometer does not hold them
         rows.add([6 * gauge + c], [1.0], theta[gauge, c], 1.0 / np.radians(rule.gauge_sigma_deg) ** 2)
@@ -1824,15 +2072,17 @@ def stay_along_sigma(knots, along, rule):
 def stay_matrix(held, K, n_unknown, rule, along_sigma=None, direction=None):
     """The start's prior (sparse): per knot, in the motions the pairs do not hold there; with along_sigma (K,) and the
     stations' direction the translation's weight along that direction is 1 / along_sigma^2 instead of 1 / stay_sigma_m^2
-    (the information (I - H) W (I - H), W = stay_sigma_m^-2 I + (along_sigma^-2 - stay_sigma_m^-2) d d^T)."""
+    (the information (I - H) W (I - H), W = stay_sigma_m^-2 I + (along_sigma^-2 - stay_sigma_m^-2) d d^T). direction: one
+    (3,) for every knot, or (K, 3), one per knot (design D2)."""
     import scipy.sparse as sp
     held_r, held_t = held
     eye = np.eye(3)
     blocks = []
+    dirs = None if direction is None else np.broadcast_to(np.asarray(direction, float), (K, 3))
     for qk in range(K):
         Wt = eye / rule.stay_sigma_m ** 2
-        if along_sigma is not None and direction is not None:
-            Wt = Wt + (1.0 / along_sigma[qk] ** 2 - 1.0 / rule.stay_sigma_m ** 2) * np.outer(direction, direction)
+        if along_sigma is not None and dirs is not None:
+            Wt = Wt + (1.0 / along_sigma[qk] ** 2 - 1.0 / rule.stay_sigma_m ** 2) * np.outer(dirs[qk], dirs[qk])
         free_t = eye - held_t[qk]
         blocks += [sp.csr_matrix((eye - held_r[qk]) / np.radians(rule.stay_sigma_deg) ** 2), sp.csr_matrix(free_t @ Wt @ free_t)]
     M = sp.block_diag(blocks, format="csr")
@@ -2111,7 +2361,7 @@ def write_updates(path, updates):
             w.writerow(row)
 
 
-def step_limits(knots, along, with_gyro, rule):
+def step_limits(knots, with_gyro, rule):
     """Three sigmas of the step prior between neighbouring knots: of the translation in the directions it holds, of the
     rotation (the gyro's sigma over a knot interval, or the rotation's step prior without a gyro)."""
     rot = np.sqrt(np.radians(rule.gyro_arw_deg_sqrt_s) ** 2 * knots.ks + np.radians(rule.gyro_floor_deg) ** 2) if with_gyro \
@@ -2119,30 +2369,39 @@ def step_limits(knots, along, with_gyro, rule):
     return 3.0 * rule.step_sigma_m, 3.0 * rot
 
 
-def step_sizes(knots, theta, u, along):
+def step_sizes(knots, theta, u, dirs):
     """Per knot interval of a chain: the change of the translation correction in the directions the step prior holds
-    (vertical and sideways along a passage with stations, all three otherwise) and of the rotation (largest axis)."""
+    (vertical and sideways along a passage with stations, all three otherwise) and of the rotation (largest axis).
+    dirs: the direction along the passage per knot (knot_directions), None without stations; an interval takes its first
+    knot's."""
     q = np.flatnonzero(knots.next)
     du, dth = u[q + 1] - u[q], theta[q + 1] - theta[q]
     up = np.array([0.0, 0.0, 1.0])
-    dirs = [up, np.cross(up, along.direction)] if along is not None else [np.eye(3)[i] for i in range(3)]
-    return q, np.max(np.abs(du @ np.array(dirs).T), axis=1), np.max(np.abs(dth), axis=1)
+    if dirs is None:
+        tr = np.max(np.abs(du @ np.array([np.eye(3)[i] for i in range(3)]).T), axis=1)
+    else:
+        tr = np.zeros(len(q))
+        pos = np.full(knots.K, -1)
+        pos[q] = np.arange(len(q))
+        for d, qg in direction_groups(dirs, q):
+            tr[pos[qg]] = np.max(np.abs(du[pos[qg]] @ np.array([up, np.cross(up, d)]).T), axis=1)
+    return q, tr, np.max(np.abs(dth), axis=1)
 
 
-def step_ratio(knots, theta, u, along, with_gyro, rule):
-    q, tr, rot = step_sizes(knots, theta, u, along)
-    lt, lr = step_limits(knots, along, with_gyro, rule)
+def step_ratio(knots, theta, u, dirs, with_gyro, rule):
+    q, tr, rot = step_sizes(knots, theta, u, dirs)
+    lt, lr = step_limits(knots, with_gyro, rule)
     out = np.zeros(knots.K)
     out[q] = np.maximum(tr / lt, rot / lr)
     return out
 
 
-def jump_list(knots, theta, u, along, with_gyro, by_level, rule):
+def jump_list(knots, theta, u, dirs, with_gyro, by_level, rule):
     """The changes of the correction between neighbouring knots beyond three sigmas of the step prior (design D16), with
     the level where each grew most and the share of the pairs at its two knots whose counterpart changed in that level.
     -> [dict(t, move_m, turn_deg, level, share)]"""
-    q, tr, rot = step_sizes(knots, theta, u, along)
-    lt, lr = step_limits(knots, along, with_gyro, rule)
+    q, tr, rot = step_sizes(knots, theta, u, dirs)
+    lt, lr = step_limits(knots, with_gyro, rule)
     out = []
     for k in np.flatnonzero((tr > lt) | (rot > lr)):
         qq = int(q[k])
@@ -2211,15 +2470,85 @@ def place_sigmas(N, parts, knots, travel, path, places, gauge):
     return out
 
 
+class MemoryRefused(FitStopped):
+    """The fit's tables for the pairs found would not fit in the free memory (design D8); nothing is written."""
+
+
+def free_memory_bytes():
+    """The machine's free physical memory [bytes], None where it cannot be read."""
+    try:
+        import kit_lib
+        return float(kit_lib.free_memory_bytes())
+    except Exception:
+        return None
+
+
+PAIR_ROW_BYTES = 24 * 72    # a pair row in a chunk of Rows: 24 entries, each as columns, values, the buffers' copies and the
+#                             sparse products (int64 and float64), about 72 bytes
+PAIR_BYTES = 200            # a pair kept for the whole update (its indices, distance, normals, variance, weight)
+NORMAL_COPIES = 4           # dense n x n matrices alive at once: the normal matrix, a source's dense part or the solve's
+#                             factor, and at the end its inverse with the pairs' and the rest's parts
+
+
+def fit_memory(n_pairs, n_unknown, chunk=Rows.CHUNK):
+    """Design D8: the size of what one update allocates for its pairs and unknowns. -> dict(pair_rows, pairs, normal,
+    total) [bytes]"""
+    rows_b = float(min(n_pairs, chunk)) * PAIR_ROW_BYTES
+    pairs_b = float(n_pairs) * PAIR_BYTES
+    normal_b = float(NORMAL_COPIES) * 8.0 * float(n_unknown) ** 2
+    return dict(pair_rows=rows_b, pairs=pairs_b, normal=normal_b, total=rows_b + pairs_b + normal_b)
+
+
+def memory_guard(n_pairs, n_unknown, free_memory, force, where, log=print):
+    """Before the pair rows and the normal matrix are allocated: their size against the free memory; a stop with the
+    numbers (MemoryRefused) unless forced. free_memory: a callable giving bytes or None (not read: no guard)."""
+    need = fit_memory(n_pairs, n_unknown)
+    free = free_memory() if free_memory is not None else None
+    if free is None or need["total"] <= free:
+        return need
+    text = (f"{where}: {n_pairs} pairs and {n_unknown} unknowns need about {need['total'] / 2 ** 30:.2f} GB (pair rows "
+            f"{need['pair_rows'] / 2 ** 30:.2f}, pairs {need['pairs'] / 2 ** 30:.2f}, normal matrix and its copies "
+            f"{need['normal'] / 2 ** 30:.2f} GB), {free / 2 ** 30:.2f} GB free")
+    if force:
+        log(f"  memory: {text}; going on (--force-memory)")
+        return need
+    raise MemoryRefused(text + " (--force-memory to go on)")
+
+
+def start_key(pose):
+    """A key of a start (its poses at full precision), so that a saved state names the start it belongs to."""
+    import hashlib
+    return hashlib.sha256(np.ascontiguousarray(np.asarray(pose, np.float64)).tobytes()).hexdigest()[:16]
+
+
+def resume_names(resume, key, ranges, stretches, log=print):
+    """Design D3: a saved state is continued only from the start, the range and the stretches it names. A state that
+    predates the names is taken with a line that says so (its node times and knots are still checked)."""
+    if "start_key" not in resume:
+        log("the state to resume names no start, range or stretches (written before change passage-fit-portions): not checked")
+        return
+    if str(resume["start_key"]) != key:
+        raise SystemExit(f"the state to resume belongs to another start (its key {resume['start_key']}, this start's {key})")
+    theirs = [tuple(float(v) for v in r) for r in np.asarray(resume["ranges"], float).reshape(-1, 2)]
+    if theirs != [tuple(float(v) for v in r) for r in ranges]:
+        raise SystemExit(f"the state to resume has another range ({theirs}, here {list(ranges)})")
+    if sorted(int(v) for v in resume["stretches"]) != sorted(int(v) for v in stretches):
+        raise SystemExit(f"the state to resume has other stretches ({[int(v) for v in resume['stretches']]}, here {list(stretches)})")
+
+
 def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print, free_space=True,
-        keep_matches=False, resume=None, first_level=1):
+        keep_matches=False, resume=None, first_level=1, last_level=len(LEVELS), free_memory=free_memory_bytes, force_memory=False):
     """The joint fit (see the module's text). -> dict(pose (all nodes, corrected inside the ranges, carried rigidly
     outside), knots, theta, u, bias, sigma, weak, levels, gauge, still, ends, base_pose (the start the correction is
     applied to, after the coarse ties), updates (what each update wanted and did, task 2.34c), and with keep_matches the
     last update's matches). resume: a saved state (load_state) to continue from: its start (base_pose, no coarse tie)
-    and its corrections, bias and offset; the levels from first_level (1-based) on. Raises FitStopped."""
+    and its corrections, bias and offset; the levels from first_level to last_level (1-based). free_memory, force_memory:
+    the guard before each update's pair rows and normal matrix (design D8). Raises FitStopped (MemoryRefused)."""
     ties = []
+    key = start_key(track.pose)
+    numbers = [s_["number"] for s_ in along.stretches] if along is not None else []
     if resume is not None:
+        resume_names(resume, key, ranges, numbers, log)
         if not np.array_equal(resume["t"], track.t):
             raise SystemExit("the state to resume has other node times than the start")
         track = Track(t=track.t, pose=resume["base_pose"].copy(), unix=track.unix, first=track.first, cap=track.cap)
@@ -2238,10 +2567,15 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             pose0, _ = apply_ties(track, ties, anchors, ranges)
             track = Track(t=track.t, pose=pose0, unix=track.unix, first=track.first, cap=track.cap)
             if along is not None:
-                along = Along(direction=along.direction, t=np.r_[along.t, [tie["t"] for tie in ties]],
-                              sigma=np.r_[along.sigma, np.full(len(ties), rule.tie_sigma_m)])
+                along = along_with_views(along, np.array([tie["t"] for tie in ties], float), np.full(len(ties), rule.tie_sigma_m))
     knots = Knots(ranges, rule.knot_s)
     K = knots.K
+    dk = knot_directions(knots.time, along)   # the direction along the passage per knot (design D2)
+    if along is not None and along.stretches:
+        log("the direction along per stretch (design D2): " + "; ".join(
+            f"stretch {s_['number']} {s_['t0']:.1f}-{s_['t1']:.1f} s {s_['direction'][0]:+.6f} {s_['direction'][1]:+.6f} (turned "
+            f"{s_['turn_deg']:+.3f} deg with the start), {int(np.sum(np.all(dk == np.asarray(s_['direction']), axis=1)))} knots"
+            for s_ in along.stretches))
     # the unknowns: per knot rotation and translation; the gyro bias per bias knot; the accelerometer offset
     with_force = inertial is not None and inertial.force and rule.force_window_s > 0
     bk = None
@@ -2326,7 +2660,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         return src, gyro_max, force_deg
 
     for li, (mult, gate) in enumerate(LEVELS):
-        if li + 1 < first_level:
+        if li + 1 < first_level or li + 1 > last_level:
             continue
         voxel = mult * rule.voxel_m
         first = last = None
@@ -2385,6 +2719,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             normal, nvar = normal[again], nvar[again]
             if len(pr["a"]) == 0:
                 raise FitStopped(f"level {li + 1} (voxel {voxel:g} m, gate {gate:g} m): no pair whose plane other views confirm")
+            # design D8: the pair rows and the normal matrix against the free memory, before they are allocated
+            memory_guard(len(pr["a"]), n_unknown, free_memory, force_memory, f"level {li + 1} iteration {it + 1}", log)
             last = (pair_keys(P, pr), P["tm"][pr["a"]], P["tm"][pr["b"]])
             if first is None:
                 first = last
@@ -2426,7 +2762,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             # the start is believed within stay_sigma where nothing else holds a motion: a walk without a gauge (its own
             # chain) otherwise slid along a featureless passage on the pairs' noise
             # only in the motions the pairs do not hold at the knot (in the others it would pull a held correction back)
-            parts["the start's prior"] = stay_matrix(held, K, n_unknown, rule, stay_sigma_k, None if along is None else along.direction)
+            parts["the start's prior"] = stay_matrix(held, K, n_unknown, rule, stay_sigma_k, dk)
             x_now = np.r_[np.hstack([theta, u]).ravel(), np.zeros(n_unknown - 6 * K)]
             grads["the start's prior"] = -(parts["the start's prior"] @ x_now)
             costs["the start's prior"] = float(x_now @ (parts["the start's prior"] @ x_now))
@@ -2517,7 +2853,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         elif damped:
             log(f"  level {li + 1} settled BY DAMPING after {it + 1} iterations: the last update {stat['step_m'] * 100:.2f} cm "
                 f"{stat['step_deg']:.3f} deg, wanted {stat['wanted_m'] * 100:.2f} cm {stat['wanted_deg']:.3f} deg (factor {stat['factor']:.3g})")
-        by_level.append(dict(level=li + 1, ratio=step_ratio(knots, theta, u, along, inertial is not None, rule), pairs=counterpart_changes(first, last, knots)))
+        by_level.append(dict(level=li + 1, ratio=step_ratio(knots, theta, u, dk, inertial is not None, rule), pairs=counterpart_changes(first, last, knots)))
     # what the fit knows: sigmas from the inverse of the normal matrix, and where the pairs hold less than the rest
     cov = np.linalg.inv(N)
     travel, path = travel_of(track, knots.time)
@@ -2534,7 +2870,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 sigma[qk, block + c] = np.sqrt(max(e @ cov[sl, sl] @ e, 0.0))
                 weak[qk, block + c] = (e @ NL[sl, sl] @ e) < rule.weak_ratio * (e @ NR[sl, sl] @ e)
     del cov, NL, NR
-    pose = carry_outside(track, corrected(track, knots, theta, u, ranges), knots, ranges)
+    pose, pieces = written_pose(track, corrected(track, knots, theta, u, ranges), knots, ranges, rule, log)
     ends = end_steps(track, pose, knots, ranges)
     still = np.array([any(a <= x <= b for a, b in inertial.still) for x in knots.time]) if inertial is not None else np.zeros(K, bool)
     moved = np.linalg.norm(placed[-1] - placed[0], axis=1) if len(placed) >= 5 and len(sample) else None
@@ -2543,10 +2879,12 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                offset=offset if with_force else None, rests=[] if inertial is None else inertial.rests, sigma=sigma, weak=weak,
                levels=levels, gauge=gauge, still=still, travel=travel, path=path, ties=ties, settled=settled, start_reading=start_reading,
                returns_moved=None if moved is None else (float(moved.max()), float(np.percentile(moved, 90)), len(moved)),
-               jumps=jump_list(knots, theta, u, along, inertial is not None, by_level, rule),
+               jumps=jump_list(knots, theta, u, dk, inertial is not None, by_level, rule),
                places=place_sigmas(N, parts, knots, travel, path, places, gauge),
                ends=ends, base_pose=track.pose.copy(), ranges=[tuple(r) for r in ranges], rule=vars(rule).copy(), updates=updates,
-               moves=moves, terms=terms, matches=matches if keep_matches else None, pairs_normal=parts["pairs"] if keep_matches else None)
+               moves=moves, terms=terms, matches=matches if keep_matches else None, pairs_normal=parts["pairs"] if keep_matches else None,
+               pieces=pieces, start_key=key, stretches=numbers, directions=dk,
+               stretch_list=[] if along is None else list(along.stretches))
     if not (free_space and rule.free_space_round and rule.tie_reach_m > 0):
         return res
     # the free-space round (design D11): on the fitted trajectory, ties from what one view saw through and another
@@ -2566,12 +2904,12 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     start1 = Track(t=track.t, pose=pose1, unix=track.unix, first=track.first, cap=track.cap)
     along1 = along
     if along is not None:
-        along1 = Along(direction=along.direction, t=np.r_[along.t, [tie["t"] for tie in more]],
-                       sigma=np.r_[along.sigma, np.full(len(more), rule.tie_sigma_m)])
+        along1 = along_with_views(along, np.array([tie["t"] for tie in more], float), np.full(len(more), rule.tie_sigma_m))
     log("the levels again, from the fitted trajectory with the free-space ties:")
     res2 = fit(start1, node, xyz, t, ranges, replace(rule, tie_reach_m=0.0), inertial, along1, holds, gauge_t, log, free_space=False,
-               keep_matches=keep_matches)
+               keep_matches=keep_matches, last_level=last_level, free_memory=free_memory, force_memory=force_memory)
     res2["ties"] = ties + more
+    res2["start_key"] = key   # the state names the start this fit was given
     # the correction against the original start, for the knot table
     return res2
 
@@ -2648,6 +2986,8 @@ def write_fit(folder, track, res):
                 for ref, (h, pt, rl) in by.items():
                     w.writerow([f"{pl['t']:.2f}", pl["kind"], f"{pl['path']:.2f}", f"{pl['ref_t']:.2f}" if ref == "stop" else f"{kn.time[res['gauge']]:.2f}",
                                 "none" if name == "all" else name, ref, f"{h:.5f}", f"{pt:.5f}", f"{rl:.5f}"])
+    if res["rule"].get("end_handle_s", 0.0) > 0:   # design D3 (header only where no node lies beyond the range)
+        write_pieces(folder / "revisit_pieces.csv", res["pieces"])
     write_updates(folder / "revisit_updates.csv", res.get("updates", []))
     if res.get("terms"):
         write_terms(folder / "revisit_terms.csv", res["terms"])
@@ -2669,7 +3009,10 @@ def save_state(path, track, res):
                bias=res["bias"] if res["bias"] is not None else np.zeros((0, 3)),
                bias_t=res["bias_t"] if res["bias_t"] is not None else np.zeros(0),
                offset=res["offset"] if res["offset"] is not None else np.full(3, np.nan), gauge=res["gauge"],
-               ranges=np.array(res["ranges"], float), rule=np.array(repr(res["rule"])))
+               ranges=np.array(res["ranges"], float), rule=np.array(repr(res["rule"])),
+               # change passage-fit-portions, design D3: the start, range and stretches the state belongs to, and the carry
+               start_key=np.array(res["start_key"]), stretches=np.array(res["stretches"], np.int64),
+               end_handle_s=float(res["rule"]["end_handle_s"]))
     if res.get("matches") is not None:
         out.update({f"m_{k}": v for k, v in res["matches"].items()})
     np.savez_compressed(path, **out)
@@ -2686,7 +3029,8 @@ def state_pose(state):
     knots = Knots(ranges, float(state["knot_s"]))
     assert np.array_equal(knots.ids, state["knot_ids"]), "the knots of the state differ from those of its ranges"
     track = Track(t=state["t"], pose=state["base_pose"], unix=state["t"] * 1e9, first=np.array([0, len(state["t"])]))
-    return carry_outside(track, corrected(track, knots, state["theta"], state["u"], ranges), knots, ranges)
+    rule = replace(Rule(), end_handle_s=float(state["end_handle_s"]) if "end_handle_s" in state else 0.0)
+    return written_pose(track, corrected(track, knots, state["theta"], state["u"], ranges), knots, ranges, rule, log=lambda *a: None)[0]
 
 
 def state_pair_normal(state):
@@ -2717,9 +3061,22 @@ def report_fit(res, rule, log=print):
                 + " ".join(f"{v:+.3f}" for v in fitted) + " deg/s")
     if res["offset"] is not None:
         log("  accelerometer offset " + " ".join(f"{v:+.3f}" for v in res["offset"]) + " m/s2")
+    handle = res["rule"].get("end_handle_s", 0.0)
     for e in res.get("ends", []):
         log(f"  at the end of the fitted nodes at {e['t']:.2f} s: the written trajectory steps {e['turn']:.3f} deg, {e['move'] * 100:.2f} cm "
-            f"(the start: {e['turn_start']:.3f} deg, {e['move_start'] * 100:.2f} cm); the nodes beyond are carried with the last fitted one")
+            f"(the start: {e['turn_start']:.3f} deg, {e['move_start'] * 100:.2f} cm); the nodes beyond are carried "
+            + (f"with the handle of {handle:g} s" if handle > 0 else "with the last fitted one"))
+    for p in res.get("pieces", []):
+        log(f"  the walk {p['side']} the range: shift {np.linalg.norm(p['shift']) * 100:.1f} cm, turn about the vertical "
+            f"{p['turn_deg'][2]:+.3f} deg, lever {p['lever_m'] * 100:.1f} cm"
+            + ("; WARNING: shift beyond piece_move_warn_m" if p["warn_move"] else "")
+            + ("; WARNING: lever beyond piece_turn_warn_m" if p["warn_turn"] else ""))
+    stl = res.get("stretch_list", [])
+    if stl:   # design D2: the direction per stretch, and the knots that took it
+        dk = res["directions"]
+        for s_ in stl:
+            log(f"  stretch {s_['number']} ({s_['t0']:.1f}-{s_['t1']:.1f} s): direction {s_['direction'][0]:+.6f} {s_['direction'][1]:+.6f}, "
+                f"turned {s_['turn_deg']:+.3f} deg with the start, {int(np.sum(np.all(dk == np.asarray(s_['direction']), axis=1)))} knots")
     # design D16: settled or not, how far returns still move, jumps, the sigma of far places
     log("levels: " + "; ".join(f"{s_['level']} {('settled by damping' if s_['damped'] else 'settled') if s_['settled'] else 'NOT SETTLED'} after {s_['iterations']} "
                                f"(last {s_['step_m'] * 100:.2f} cm {s_['step_deg']:.3f} deg)" for s_ in res["settled"]))
@@ -2785,6 +3142,69 @@ def stations_of(folder, track_run, track_start, rule=Rule()):
     return Along(direction=d, t=np.array(tt), sigma=np.array(sg), all_t=np.array(at), all_sigma=np.array(asg))
 
 
+STRETCH_COLUMNS = ("stretch", "first_s", "last_s", "direction_x", "direction_y", "weak_windows", "placement")
+
+
+def read_stretches(folder):
+    """stretches.csv of the --out folder of passage_stations.py (change passage-fit-portions, design D1): one row per blind
+    stretch. -> {number: dict(t0, t1, direction (3,), weak, placement (path))}"""
+    path = Path(folder) / "stretches.csv"
+    if not path.exists():
+        raise SystemExit(f"{path}: missing (the stations write it; --stretch needs it)")
+    with open(path, newline="") as f:
+        rd = csv.DictReader(f)
+        missing = [c for c in STRETCH_COLUMNS if c not in (rd.fieldnames or [])]
+        if missing:
+            raise SystemExit(f"{path}: no column {', '.join(missing)} (expected {', '.join(STRETCH_COLUMNS)})")
+        out = {}
+        for r in rd:
+            d = np.array([float(r["direction_x"]), float(r["direction_y"]), 0.0])
+            if abs(np.linalg.norm(d) - 1.0) > 1e-6:
+                raise SystemExit(f"{path}: stretch {r['stretch']}: its direction is not a unit vector ({d[0]} {d[1]})")
+            out[int(r["stretch"])] = dict(t0=float(r["first_s"]), t1=float(r["last_s"]), direction=d, weak=int(r["weak_windows"]),
+                                          placement=Path(folder) / r["placement"])
+    return out
+
+
+def yaw_between(R_from, R_to):
+    """The turn about the vertical [rad] that takes the attitude R_from to R_to (in the world frame)."""
+    M = R_to @ R_from.T
+    return float(np.arctan2(M[1, 0] - M[0, 1], M[0, 0] + M[1, 1]))
+
+
+def stretch_along(folder, numbers, track_stations, track_start, rule=Rule(), log=print):
+    """Design D2: the stations of the named stretches, each along its own direction from stretches.csv, turned with the
+    start where the start is turned against the stations' trajectory (about the vertical, at the stretch's first node);
+    the station views and the placement views (the start's prior along) of those stretches only."""
+    table = read_stretches(folder)
+    unknown = [n for n in numbers if n not in table]
+    if unknown:
+        raise SystemExit(f"{folder}: no stretch {', '.join(map(str, unknown))} in stretches.csv (it has {sorted(table)})")
+    stretches, tt, sg, vd, at, asg = [], [], [], [], [], []
+    for n in numbers:
+        s_ = table[n]
+        i = int(np.clip(np.searchsorted(track_start.t, s_["t0"]), 0, len(track_start.t) - 1))
+        Ra, Rb = track_stations.pose[i, :3, :3], track_start.pose[i, :3, :3]
+        turn = 0.0 if np.array_equal(Ra, Rb) else yaw_between(Ra, Rb)
+        d = s_["direction"] if turn == 0.0 else np.array([np.cos(turn) * s_["direction"][0] - np.sin(turn) * s_["direction"][1],
+                                                          np.sin(turn) * s_["direction"][0] + np.cos(turn) * s_["direction"][1], 0.0])
+        stretches.append(dict(number=n, t0=s_["t0"], t1=s_["t1"], direction=d, turn_deg=float(np.degrees(turn))))
+        if not s_["placement"].exists():
+            raise SystemExit(f"{s_['placement']}: missing (stretch {n}'s placement)")
+        for r in csv.DictReader(open(s_["placement"])):
+            if r["sigma"] not in ("nan", ""):
+                at.append(float(r["t"]))
+                asg.append(float(r["sigma"]))
+                if float(r["sigma"]) <= rule.station_sigma_max_m:
+                    tt.append(float(r["t"]))
+                    sg.append(max(float(r["sigma"]), 0.01))
+                    vd.append(d)
+        log(f"stretch {n}: {s_['t0']:.2f}-{s_['t1']:.2f} s, direction {d[0]:+.6f} {d[1]:+.6f} (the stations' {s_['direction'][0]:+.6f} "
+            f"{s_['direction'][1]:+.6f}, turned {np.degrees(turn):+.3f} deg with the start), {s_['weak']} weak windows")
+    return Along(direction=stretches[0]["direction"], t=np.array(tt), sigma=np.array(sg), all_t=np.array(at), all_sigma=np.array(asg),
+                 view_direction=np.array(vd, float).reshape(-1, 3), stretches=tuple(stretches))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("command", choices=["check", "fit", "motion"])
@@ -2801,11 +3221,21 @@ def main(argv=None):
     ap.add_argument("--resume", help="fit: continue from this revisit_state.npz (its start and corrections; the same capture, "
                                      "recording, ranges and stations)")
     ap.add_argument("--first-level", type=int, help="fit: start at this level (1-5; with --resume default 5)")
+    ap.add_argument("--last-level", type=int, default=len(LEVELS), help="fit: end after this level (1-5; default 5)")
+    ap.add_argument("--stretch", type=int, nargs="+", help="fit: the stations' stretches of this range (stretches.csv): each its own "
+                                                         "direction along, turned with the start; only their placements (needs --stations)")
+    ap.add_argument("--force-memory", action="store_true", help="fit: go on when the pair rows and the normal matrix exceed the free memory")
+    ap.add_argument("--between", action="store_true", help="check: two ranges; only pairs with one view in each, and the displacement "
+                                                         "of the later range against the earlier per direction")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another value for a constant of the rule")
     a = ap.parse_args(argv)
     rule = replace(Rule(), **{k: type(getattr(Rule(), k))(float(v)) for k, v in (x.split("=") for x in a.set)})
     ranges = [tuple(r) for r in a.range]
     holds = [tuple(h) for h in a.hold]
+    if a.between and (a.command != "check" or len(ranges) != 2):
+        raise SystemExit("--between is an option of check with two ranges")
+    if a.stretch and not a.stations:
+        raise SystemExit("--stretch needs --stations (its stretches.csv and placements)")
     if a.command == "motion":
         track = load_track(a.capture, a.trajectory)
         print(f"{a.capture}; trajectory: {a.trajectory or 'the capture (the run)'}; ranges " + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges))
@@ -2818,7 +3248,7 @@ def main(argv=None):
         track = load_track(a.capture, a.trajectory)
         node, xyz, t = load_points(track, a.recording, ranges)
         print(f"{a.capture}; trajectory: {a.trajectory or 'the capture (the run)'}; ranges " + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges))
-        out = check(track, node, xyz, t, rule, holds, None if a.no_gyro else gait.load_imu(a.recording), ranges)
+        out = check(track, node, xyz, t, rule, holds, None if a.no_gyro else gait.load_imu(a.recording), ranges, between=a.between)
         if a.out:
             Path(a.out).mkdir(parents=True, exist_ok=True)
             write_rows(Path(a.out) / "revisit_check.csv", out)
@@ -2829,7 +3259,10 @@ def main(argv=None):
         raise SystemExit("fit needs --out")
     start_folder = a.trajectory or (str(Path(a.stations) / "trajectory") if a.stations else None)
     track = load_track(a.capture, start_folder)
-    along = stations_of(a.stations, load_track(a.capture), track, rule) if a.stations else None
+    if a.stretch:   # design D2: per stretch its direction, turned where the start is turned against the stations' trajectory
+        along = stretch_along(a.stations, a.stretch, load_track(a.capture, str(Path(a.stations) / "trajectory")), track, rule)
+    else:
+        along = stations_of(a.stations, load_track(a.capture), track, rule) if a.stations else None
     node, xyz, t = load_points(track, a.recording, ranges)
     imu = gait.load_imu(a.recording)
     inertial = None if a.no_gyro else nodes_inertial(track, imu, rule)
@@ -2849,12 +3282,14 @@ def main(argv=None):
         print(f"the start's rotations against the integrated gyro over {rule.gyro_span_s} s spans: median {g['raw'][0]:.2f}, p90 {g['raw'][1]:.2f} deg; "
               f"with the constant rate removed: median {g['left'][0]:.2f}, p90 {g['left'][1]:.2f}, max {g['left'][2]:.2f} deg")
     if along is not None:
-        print(f"stations: direction {along.direction[0]:+.4f} {along.direction[1]:+.4f}, {len(along.t)} placement rows with a sigma up to {rule.station_sigma_max_m} m")
+        print(f"stations: " + (f"{len(along.stretches)} stretch(es)" if along.stretches else
+                               f"direction {along.direction[0]:+.4f} {along.direction[1]:+.4f}")
+              + f", {len(along.t)} placement rows with a sigma up to {rule.station_sigma_max_m} m")
     try:
         resume = load_state(a.resume) if a.resume else None
         first_level = a.first_level or (len(LEVELS) if resume is not None else 1)
         res = fit(track, node, xyz, t, ranges, rule, inertial, along, holds, a.gauge, keep_matches=a.save_matches,
-                  resume=resume, first_level=first_level)
+                  resume=resume, first_level=first_level, last_level=a.last_level, force_memory=a.force_memory)
     except FitStopped as e:
         print(f"STOPPED, nothing written: {e}")
         raise SystemExit(1)
