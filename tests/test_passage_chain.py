@@ -142,6 +142,8 @@ def fake_tools(record, fail=None):
             (out / "trajectory" / "trajectory_lio_0.csv").write_text("made up")
             (out / "revisit_state.npz").write_bytes(b"made up")
         elif cmd[2].endswith("cloud_from_trajectory.py"):
+            if Path(cmd[-1]).exists():   # as the real tool: it refuses an existing output (exit 2)
+                raise SystemExit(f"step failed (exit 2): {cmd[-1]} exists")
             Path(cmd[-1]).write_bytes(b"half a cloud" if fail == logfile else b"a cloud")
         if fail == logfile:
             raise SystemExit(f"step failed (exit 1): see {self_.work / logfile}")
@@ -399,6 +401,42 @@ class Folders(unittest.TestCase):
                 self.run_main([rec, work, "--exe", self.exe, "--steps", "fit"])
             self.assertIn("fit_settle", str(cm.exception))
             self.assertEqual(ran, [])   # refused before the coarse stage was redone
+
+    def test_a_kept_odometry_or_capture_made_by_another_build_of_dmapper_stops_the_chain(self):
+        """R14: the odometry's and the capture's stamps hold the executable's size and time; a stamp written before they
+        did, or a rebuilt dMapper, is refused like any other differing stamp, before anything runs"""
+        rec = write_recording(self.tmp / "rec")
+        work = self.tmp / "work"
+        ran = []
+        stamp = lambda u: work / "stamps" / f"{u}.json"   # noqa: E731
+        with mock.patch.object(pc.Chain, "run", fake_tools(lambda logfile, cmd: ran.append(logfile))):
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "odometry,capture"])
+            ran.clear()
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "odometry,capture"])   # the same build: kept
+            self.assertEqual(ran, [])
+            stamps = {u: json.loads(stamp(u).read_text(encoding="utf-8")) for u in ("odometry", "capture")}
+
+            for unit in ("odometry", "capture"):   # a stamp of the old form (the path only): refused, not a crash
+                old = dict(stamps[unit], inputs={k: v for k, v in stamps[unit]["inputs"].items() if k != "dMapper"})
+                stamp(unit).write_text(json.dumps(old), encoding="utf-8")
+                with self.assertRaises(SystemExit) as cm:
+                    self.run_main([rec, work, "--exe", self.exe, "--steps", "odometry,capture"])
+                self.assertIn(f"{unit} (", str(cm.exception))
+                self.assertIn("input dMapper", str(cm.exception))
+                self.assertEqual(ran, [])
+                stamp(unit).write_text(json.dumps(stamps[unit]), encoding="utf-8")
+
+            self.exe.write_bytes(b"another build")   # rebuilt at the same path
+            for unit in ("odometry", "capture"):
+                if unit == "capture":   # the odometry as if redone by the new build: the capture's own stamp is checked
+                    redone = dict(stamps["odometry"], inputs=dict(stamps["odometry"]["inputs"], dMapper=pc.file_key(self.exe)))
+                    stamp("odometry").write_text(json.dumps(redone), encoding="utf-8")
+                with self.assertRaises(SystemExit) as cm:
+                    self.run_main([rec, work, "--exe", self.exe, "--steps", "odometry,capture"])
+                self.assertIn(f"{unit} (", str(cm.exception))
+                self.assertIn("input dMapper", str(cm.exception))
+                self.assertIn("delete", str(cm.exception))
+                self.assertEqual(ran, [])
 
     def test_kept_settings_that_differ_from_the_derived_ones_stop_the_chain(self):
         rec = write_recording(self.tmp / "rec")

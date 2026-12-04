@@ -523,7 +523,8 @@ class Chain:
                 "cloud_stations": [sys.executable, "-B", tool, self.capture, self.stations / "trajectory", partial_of(self.work / "scan_stations.laz")]}
 
     def stamp(self, unit):
-        """the unit's inputs (each file's size and time, a folder's files', a settings file's content) and arguments"""
+        """the unit's inputs (each file's size and time, a folder's files', a settings file's content; for a dMapper run
+        also the executable's size and time: a rebuild makes the kept output another program's) and arguments"""
         cap, rec = file_key(self.capture / "loop_closure_capture.bin"), file_key(self.corrected)
         args = lambda cmd: [str(c) for c in cmd[1:]]  # noqa: E731  (the Python interpreter is not an input)
         if unit == "rests":
@@ -532,9 +533,10 @@ class Chain:
             s = dict(inputs=dict(imu=file_key(self.imu_files[0]), rests=file_key(self.work / "rests.csv"),
                                  lidar=[file_key(x) for x in self.laz_files]), args=[])
         elif unit == "odometry":
-            s = dict(inputs=dict(recording=rec, settings=content_key(self.settings)), args=[str(self.exe)])
+            s = dict(inputs=dict(recording=rec, settings=content_key(self.settings), dMapper=file_key(self.exe)),
+                     args=[str(self.exe)])
         elif unit == "capture":
-            s = dict(inputs=dict(recording=rec, settings=content_key(self.settings_lc),
+            s = dict(inputs=dict(recording=rec, settings=content_key(self.settings_lc), dMapper=file_key(self.exe),
                                  snapshot=file_key(self.odometry / "odometry_snapshot.bin")), args=[str(self.exe)])
         elif unit == "stations":
             s = dict(inputs=dict(capture=cap, recording=rec), args=args(self.stations_cmd()))
@@ -791,11 +793,13 @@ class Chain:
             lines = self.carry_and_write(t0, t1, partial)
             replace_path(partial, whole)
             (self.work / "cloud_fit.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            partial_of(self.work / "scan_fit.laz").unlink(missing_ok=True)   # a crashed run's: the cloud tool refuses an existing output
             self.run(cmds["cloud_fit"], "cloud_fit.log", mode="a")
             os.replace(partial_of(self.work / "scan_fit.laz"), self.work / "scan_fit.laz")
             return "scan_fit.laz"
 
         def make_stations():
+            partial_of(self.work / "scan_stations.laz").unlink(missing_ok=True)   # a crashed run's, as above
             self.run(cmds["cloud_stations"], "cloud_stations.log")
             os.replace(partial_of(self.work / "scan_stations.laz"), self.work / "scan_stations.laz")
             return "scan_stations.laz"
