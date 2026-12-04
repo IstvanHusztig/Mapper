@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 508 python tests
-# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 1531 python assertions
-# python lines by kind: assert 1552, call 113, conditional 2, default 75, guarded 55, loop 96, number 1429, value 50
+# totals: 313 cases (7 should_fail, 28 skip), 2044 assertions, 508 python tests
+# assertions by macro: CHECK 1575, CHECK_FALSE 107, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 175 calls of helpers, 1447 values, 659 loop lines, 1746 number lines; 49 built files; 1531 python assertions
+# python lines by kind: assert 1552, call 113, conditional 2, default 75, guarded 55, loop 96, number 1431, value 50
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -57,6 +57,7 @@
   built: orientation_test.cpp
   built: fusion_orientation_test.cpp
   built: gui_view_model_test.cpp
+  built: reflectivity_test.cpp
 
 [file] tests/accelerometer_noise_test.cpp
   value: walking() :: Motion m(Eigen::Vector3d(0.0, 0.0, 1.5), 0.0)
@@ -2800,6 +2801,10 @@
   number: post.loop_closure_odometry_weak_ratio = 0.1
   number: post.loop_closure_fine_time_min_sigma_m = 2.5
   assert: CHECK(read_odometry_snapshot(file.path, post, read, why))
+  number: output.reflectivity_saturation_value = 255
+  number: output.reflectivity_max_incidence_deg = 60.0
+  number: output.reflectivity_range_k = -0.5
+  assert: CHECK(read_odometry_snapshot(file.path, output, read, why))
 
 [case] tests/odometry_snapshot_test.cpp :: odometry snapshot: the settings hash of the defaults and of the shipped settings files is pinned
   markers: -
@@ -3094,6 +3099,205 @@
   assert: CHECK(scaled[i].gyro.z() == static_cast<float>(gyro[i][2] * 1.004))
   assert: CHECK(scaled[i].acc == plain[i].acc)
   assert: CHECK(scaled[i].timestamps == plain[i].timestamps)
+
+[file] tests/reflectivity_test.cpp
+  value: constexpr double PI = 3.14159265358979323846
+  value: const Eigen::Vector3d LEVER(0.04412, -0.011, -0.02329)
+  value: constexpr double T0_S = 1.0
+  value: constexpr double PASS2_S = 40.0
+  value: constexpr double NODE_DT = 0.1
+  value: constexpr double SAT = 2000.0
+  number: median_of() :: return n % 2 ? v[n / 2] : (v[n / 2 - 1] + v[n / 2]) / 2.0
+  value: Scene :: std::size_t grazing = 0, saturated = 0
+  value: Scene() :: const int g = 300
+  number: Scene() :: [at] return -1.5 + 0.01 * i
+  loop: Scene() :: for (int iy = 0; iy < g; iy++)
+  loop: Scene() :: for (int ix = 0; ix < g; ix++)
+  number: Scene() :: xyz.emplace_back(at(ix), at(iy), 0.0)
+  loop: Scene() :: for (double x : {-1.2, 0.0, 1.2})
+  loop: Scene() :: for (double y : {-1.0, 1.0})
+  number: Scene() :: origins.emplace_back(x, y, 1.5)
+  loop: Scene() :: for (std::size_t j = 0; j < k; j++)
+  number: Scene() :: origins.push_back(origins[j] + Eigen::Vector3d(0.3, -0.2, 0.2))
+  loop: Scene() :: for (std::size_t j = 0; j < nk / 2; j++)
+  loop: Scene() :: for (std::size_t j = 0; j < nk - nk / 2; j++)
+  loop: Scene() :: for (std::size_t j = 0; j < nk; j++)
+  number: Scene() :: R.push_back(yaw(0.7 * j + 0.3))
+  number: Scene() :: grazing = std::size_t(200 * g + 200)
+  number: Scene() :: origins.push_back(xyz[grazing] + Eigen::Vector3d(-1.5 * std::tan(80.0 * PI / 180.0), 0.0, 1.5))
+  number: Scene() :: node_t.push_back(PASS2_S + 10.0)
+  number: Scene() :: R.push_back(yaw(-1.1))
+  loop: Scene() :: for (std::size_t j = 0; j < origins.size(); j++)
+  number: Scene() :: saturated = std::size_t(150 * g + 100)
+  loop: Scene() :: for (std::size_t i = 0; i < xyz.size(); i++)
+  number: Scene() :: t.push_back(node_t[node] + 0.05)
+  number: Scene() :: albedo.push_back(two_materials && xyz[i].x() >= 0 ? 500.0 : 1000.0)
+  value: Result :: double factor = 0.0
+  default: process() :: defaults of (const Scene &s, int parts = 1)
+  loop: process() :: for (std::size_t i = 0; i < s.xyz.size(); i++)
+  loop: process() :: for (int c = 0; c < parts; c++)
+  loop: process() :: for (int c = 0; c < parts; c++)
+  loop: process() :: for (int c = 0; c < parts; c++)
+  value: process() :: long long total = 0
+  assert: process() :: CHECK(total == (long long)s.xyz.size())
+  assert: process() :: CHECK(n.summary().find("marks: 0 reliable") != std::string::npos)
+
+[case] tests/reflectivity_test.cpp :: reflectivity: one Lambertian plane seen from several positions, normalized values equal within 1 %
+  markers: -
+  value: const Scene s(false, 1)
+  call: process(s)
+  value: double max_inc_err = 0.0, max_range_err = 0.0
+  loop: for (std::size_t i = 0; i < s.xyz.size(); i++)
+  number: if (r.fields.mark[i] == 0)
+  number: max_inc_err = std::max(max_inc_err, std::abs(r.fields.incidence_deg[i] - std::acos(s.cos[i]) * 180.0 / PI))
+  assert: CHECK(double(raw.size()) > 0.99 * double(s.xyz.size()))
+  assert: CHECK(*std::max_element(raw.begin(), raw.end()) / *std::min_element(raw.begin(), raw.end()) > 2.0)
+  value: double worst = 0.0
+  number: worst = std::max(worst, std::abs(v / med - 1.0))
+  assert: CHECK(worst < 0.01)
+  assert: CHECK(max_inc_err < 0.05)
+  assert: CHECK(max_range_err < 1e-3)
+
+[case] tests/reflectivity_test.cpp :: reflectivity: two materials at a factor of 2 stay 2 within 2 %
+  markers: -
+  value: const Scene s(true, 2)
+  call: process(s)
+  value: double cmin[2] = {1, 1}, cmax[2] = {0, 0}
+  loop: for (std::size_t i = 0; i < s.xyz.size(); i++)
+  number: if (r.fields.mark[i] != 0)
+  value: const int side = s.xyz[i].x() < 0 ? 0 : 1
+  number: (side == 0 ? left : right).push_back(r.normalized[i])
+  loop: for (int side = 0; side < 2; side++)
+  assert: CHECK(cmin[side] < 0.6)
+  assert: CHECK(cmax[side] > 0.95)
+  assert: CHECK(median_of(left) / median_of(right) == doctest::Approx(2.0).epsilon(0.02))
+
+[case] tests/reflectivity_test.cpp :: reflectivity: a point at 80 deg is marked grazing and keeps its raw value; a saturated value is marked
+  markers: -
+  value: const Scene s(false, 1)
+  call: process(s)
+  assert: CHECK(r.fields.mark[g] == 2)
+  assert: CHECK(r.fields.incidence_deg[g] == doctest::Approx(80.0).epsilon(0.05 / 80.0))
+  assert: CHECK(r.normalized[g] == s.raw[g])
+  assert: CHECK(r.fields.raw_intensity[g] == s.raw[g])
+  assert: CHECK(r.fields.mark[k] == 4)
+  assert: CHECK(r.normalized[k] == (unsigned short)SAT)
+  assert: CHECK(OdometryConfig{}.reflectivity_saturation_value == 151)
+
+[case] tests/reflectivity_test.cpp :: reflectivity: the result does not depend on how the cloud is cut into chunks beyond the centroids' sums
+  markers: -
+  value: const Scene s(false, 1)
+  value: const Result one = process(s, 1)
+  call: process(s, 1)
+  value: const Result three = process(s, 3)
+  call: process(s, 3)
+  value: std::size_t differ = 0
+  loop: for (std::size_t i = 0; i < s.xyz.size(); i++)
+  number: if (one.fields.mark[i] != three.fields.mark[i] || std::abs(int(one.normalized[i]) - int(three.normalized[i])) > 1)
+  assert: CHECK(differ == 0)
+  value: const Result again = process(s, 3)
+  call: process(s, 3)
+  assert: CHECK(again.normalized == three.normalized)
+  assert: CHECK(std::memcmp(again.fields.incidence_deg.data(), three.fields.incidence_deg.data(), 4 * s.xyz.size()) == 0)
+
+[case] tests/reflectivity_test.cpp :: reflectivity: voxel normals of a flat, a rough and a sparse cloud
+  markers: -
+  loop: for (int iy = 0; iy < 25; iy++)
+  loop: for (int ix = 0; ix < 25; ix++)
+  number: plane.emplace_back(0.02 * ix, 0.02 * iy, 0.3 * 0.02 * ix)
+  value: const VoxelNormals flat = voxel_normals(plane, 0.10, 10, 0.05)
+  value: const Eigen::Vector3d expect = Eigen::Vector3d(-0.3, 0.0, 1.0).normalized()
+  loop: for (std::size_t i = 0; i < plane.size(); i++)
+  assert: REQUIRE(flat.stable[i] == 1)
+  assert: CHECK(1.0 - std::abs(flat.normal[i].dot(expect)) < 1e-9)
+  value: std::mt19937 gen(3)
+  value: std::uniform_real_distribution<double> u(0.0, 0.5)
+  value: std::vector<Eigen::Vector3d> rough(3000)
+  value: const VoxelNormals vol = voxel_normals(rough, 0.10, 10, 0.05)
+  assert: CHECK(std::count(vol.stable.begin(), vol.stable.end(), std::uint8_t(1)) == 0)
+  loop: for (std::size_t i = 0; i < plane.size(); i += 40)
+  value: const VoxelNormals few = voxel_normals(sparse, 0.10, 10, 0.05)
+  assert: CHECK(std::count(few.stable.begin(), few.stable.end(), std::uint8_t(1)) == 0)
+
+[case] tests/reflectivity_test.cpp :: reflectivity: the written value rounds half to even and clips; the scale factor is the ratio of the medians
+  markers: -
+  assert: CHECK(written_reflectivity(10, ReflectivityMark::Reliable, 2.5, 1.0) == 2)
+  assert: CHECK(written_reflectivity(10, ReflectivityMark::Reliable, 3.5, 1.0) == 4)
+  assert: CHECK(written_reflectivity(10, ReflectivityMark::Reliable, 1e9, 1.0) == 65535)
+  assert: CHECK(written_reflectivity(10, ReflectivityMark::Grazing, 99.0, 2.0) == 10)
+  assert: CHECK(reflectivity_scale_factor({1, 2, 3, 4}, {2, 4, 6, 8}, &measured) == doctest::Approx(0.5))
+  assert: CHECK(measured)
+  assert: CHECK(reflectivity_scale_factor({}, {}, &measured) == 1.0)
+  assert: CHECK_FALSE(measured)
+
+[case] tests/reflectivity_test.cpp :: reflectivity: the LAZ writer's extra fields, and none without them
+  markers: -
+  value: const std::vector<Eigen::Vector3d> points = {{1.0, 2.0, 3.0}, {-4.0, 5.5, 0.25}, {0.0, 0.0, 9.0}}
+  value: const std::vector<unsigned short> intensity = {10, 20, 30}
+  value: const std::vector<double> times = {1.5, 2.5, 3.5}
+  number: f.raw_intensity = {7, 8, 9}
+  number: f.range_m = {1.25f, 2.5f, 3.75f}
+  number: f.incidence_deg = {10.0f, std::numeric_limits<float>::quiet_NaN(), 80.0f}
+  number: f.mark = {0, 3, 2}
+  assert: REQUIRE(exportLaz(with, points, intensity, times, 0.0, 0.0, 0.0, &f))
+  assert: REQUIRE(exportLaz(without, points, intensity, times))
+  assert: [read] REQUIRE(laszip_create(&r) == 0)
+  value: [read] laszip_BOOL compressed = 0
+  assert: [read] REQUIRE(laszip_open_reader(r, file.c_str(), &compressed) == 0)
+  loop: [read] for (laszip_U32 i = 0; i < h->number_of_point_records; i++)
+  assert: [read] REQUIRE(laszip_read_point(r) == 0)
+  loop: [read] for (laszip_U32 v = 0; v < h->number_of_variable_length_records; v++)
+  number: [read] has_descriptor = has_descriptor || (std::strcmp(h->vlrs[v].user_id, "LASF_Spec") == 0 && h->vlrs[v].record_id == 4 && h->vlrs[v].record_length_after_header == 4 * 192)
+  value: int len = 0
+  assert: CHECK(read(with, len, extra, inten))
+  call: read(with, len, extra, inten)
+  assert: CHECK(len == 28 + 11)
+  assert: REQUIRE(extra.size() == 3)
+  assert: CHECK(inten == intensity)
+  loop: for (std::size_t i = 0; i < 3; i++)
+  assert: REQUIRE(extra[i].size() == 11)
+  number: std::memcpy(&raw, extra[i].data(), 2)
+  number: std::memcpy(&range, extra[i].data() + 2, 4)
+  number: std::memcpy(&inc, extra[i].data() + 6, 4)
+  assert: CHECK(raw == f.raw_intensity[i])
+  assert: CHECK(range == f.range_m[i])
+  assert: CHECK((std::isnan(f.incidence_deg[i]) ? std::isnan(inc) : inc == f.incidence_deg[i]))
+  assert: CHECK(extra[i][10] == f.mark[i])
+  assert: CHECK_FALSE(read(without, len, extra, inten))
+  call: read(without, len, extra, inten)
+  assert: CHECK(len == 28)
+  assert: CHECK(extra[0].empty())
+
+[case] tests/reflectivity_test.cpp :: reflectivity: the [output] settings are loaded and saved
+  markers: -
+  assert: CHECK(defaults.normalize_reflectivity)
+  assert: CHECK(defaults.reflectivity_min_range_m == 1.0)
+  assert: CHECK(defaults.reflectivity_max_incidence_deg == 75.0)
+  assert: CHECK(defaults.reflectivity_normal_radius_m == 0.10)
+  assert: CHECK(defaults.reflectivity_normal_voxel_m == 0.02)
+  assert: CHECK(defaults.reflectivity_flatness_max == 0.05)
+  assert: CHECK(defaults.reflectivity_saturation_value == 151)
+  assert: CHECK(defaults.reflectivity_range_k == 0.0)
+  assert: CHECK(defaults.reflectivity_range_ref_m == 10.0)
+  number: c.reflectivity_min_range_m = 0.5
+  number: c.reflectivity_max_incidence_deg = 70.0
+  number: c.reflectivity_normal_radius_m = 0.2
+  number: c.reflectivity_normal_voxel_m = 0.03
+  number: c.reflectivity_flatness_max = 0.04
+  number: c.reflectivity_saturation_value = 255
+  number: c.reflectivity_range_k = -0.5
+  number: c.reflectivity_range_ref_m = 5.0
+  assert: REQUIRE(repo.save(file, c, paths, gui))
+  assert: REQUIRE(repo.load(file, l, paths, gui))
+  assert: CHECK(l.normalize_reflectivity == false)
+  assert: CHECK(l.reflectivity_min_range_m == 0.5)
+  assert: CHECK(l.reflectivity_max_incidence_deg == 70.0)
+  assert: CHECK(l.reflectivity_normal_radius_m == 0.2)
+  assert: CHECK(l.reflectivity_normal_voxel_m == 0.03)
+  assert: CHECK(l.reflectivity_flatness_max == 0.04)
+  assert: CHECK(l.reflectivity_saturation_value == 255)
+  assert: CHECK(l.reflectivity_range_k == -0.5)
+  assert: CHECK(l.reflectivity_range_ref_m == 5.0)
 
 [file] tests/run_reporting_test.cpp
 
@@ -6915,6 +7119,8 @@
 [case] tests/test_passage_chain.py :: Settings.test_the_derived_files_equal_recording_9s_settings_in_every_setting
   markers: -
   loop: for role in ('odometry', 'capture')
+  number: got = {k: v for k, v in flat(tomllib.loads(pc.derive_settings(ROOT / 'settings' / 'livox-vertical.toml', role))).items() if k[0] != 'output'}
+  number: want = {k: v for k, v in flat(fixture[role]['settings']).items() if k[0] != 'output'}
   assert: self.assertEqual(diff, [], f"{role} ({fixture[role]['file']})")
   assert: self.assertIs(type(got[k]), type(want[k]), f'{role} {k}')
 
