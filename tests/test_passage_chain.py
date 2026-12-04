@@ -493,8 +493,11 @@ class Settings(unittest.TestCase):
     def test_the_derived_files_equal_recording_9s_settings_in_every_setting(self):
         fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
         for role in ("odometry", "capture"):
-            got = flat(tomllib.loads(pc.derive_settings(ROOT / "settings" / "livox-vertical.toml", role)))
-            want = flat(fixture[role]["settings"])
+            # [output] is left out: it came after recording 9's files (reflectivity-normalization) and changes no
+            # position (outside the odometry settings hash); the user's decision 2026-12-04
+            got = {k: v for k, v in flat(tomllib.loads(pc.derive_settings(ROOT / "settings" / "livox-vertical.toml",
+                                                                          role))).items() if k[0] != "output"}
+            want = {k: v for k, v in flat(fixture[role]["settings"]).items() if k[0] != "output"}
             diff = sorted(str(k) for k in set(got) | set(want) if got.get(k, "<missing>") != want.get(k, "<missing>"))
             self.assertEqual(diff, [], f"{role} ({fixture[role]['file']})")
             for k in want:   # the types too (0.0001 a float, true a bool)
