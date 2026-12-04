@@ -1980,10 +1980,9 @@ class PortionDirections(unittest.TestCase):
     def tearDownClass(cls):
         cls.tmp.cleanup()
 
-    def right_angle(self, start=None, stations=None):
+    def right_angle(self, key="plain", start=None, stations=None):
         """The fit of the right-angle portion (one range over both passages) from a start, the stations' trajectory being
-        the truth; cached per start."""
-        key = "plain" if start is None else id(start)
+        the truth; cached per key (the planted start for "plain")."""
         if key not in self.results:
             start = planted(self.truth, along_error) if start is None else start
             along = rf.stretch_along(self.folder, [0, 1], self.truth if stations is None else stations, start, PORTION, log=QUIET)
@@ -2072,7 +2071,7 @@ class PortionDirections(unittest.TestCase):
         shift = np.array([4.0, -2.0, 2.0]) * PORTION.voxel_m * rf.LEVELS[0][0]   # whole voxels of every level
         start = planted(self.truth, along_error)
         moved_start = turned_track(start, 0.0, shift)
-        along2, res2 = self.right_angle(moved_start, turned_track(self.truth, 0.0, shift))
+        along2, res2 = self.right_angle("shifted", moved_start, turned_track(self.truth, 0.0, shift))
         dp = np.abs(res2["pose"][:, :3, 3] - shift - res["pose"][:, :3, 3]).max()
         dr = np.abs(res2["pose"][:, :3, :3] - res["pose"][:, :3, :3]).max()
         print(f"\n  shifted by {shift} m: positions {dp:.2e} m, rotation entries {dr:.2e}")
@@ -2082,7 +2081,7 @@ class PortionDirections(unittest.TestCase):
     def test_a_start_turned_by_30_degrees_turns_the_directions_and_recovers_the_error(self):
         start = turned_track(planted(self.truth, along_error), 30.0)
         truth = turned_track(self.truth, 30.0)
-        along, res = self.right_angle(start)   # the stations' trajectory is not turned
+        along, res = self.right_angle("turned", start)   # the stations' trajectory is not turned
         a = np.radians(30.0)
         for s_, d in zip(along.stretches, ([1.0, 0.0], [0.0, 1.0])):
             np.testing.assert_allclose(s_["direction"], [np.cos(a) * d[0] - np.sin(a) * d[1], np.sin(a) * d[0] + np.cos(a) * d[1], 0.0], atol=1e-9)
