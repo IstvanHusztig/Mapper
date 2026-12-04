@@ -1903,7 +1903,7 @@ PORTION = replace(RULE, tie_reach_m=0.0, free_space_round=False, stay_from_stati
 
 def stations_folder(folder, stretches, placements):
     """A made-up --out folder of passage_stations.py: stretches.csv (the interface of tasks.md) and one placement file
-    per stretch. stretches: [(number, first_s, last_s, direction_x, direction_y, weak)]; placements: {number: [(t, sigma)]}"""
+    per stretch. stretches: [(number, t_first, t_last, direction_x, direction_y, weak)]; placements: {number: [(t, sigma)]}"""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     lines = [",".join(rf.STRETCH_COLUMNS)]
@@ -2021,7 +2021,7 @@ class PortionDirections(unittest.TestCase):
                 self.assertAlmostEqual(both.stretches[k]["turn_deg"], 30.0, places=9)
             with self.assertRaises(SystemExit):
                 rf.stretch_along(folder, [1], track, track, rf.Rule(), log=QUIET)       # no such stretch
-            (Path(d) / "stretches.csv").write_text("stretch,first_s,last_s\n0,1,3\n")
+            (Path(d) / "stretches.csv").write_text("stretch,t_first,t_last\n0,1,3\n")
             with self.assertRaises(SystemExit) as e:
                 rf.stretch_along(folder, [0], track, track, rf.Rule(), log=QUIET)
             self.assertIn("direction_x", str(e.exception))

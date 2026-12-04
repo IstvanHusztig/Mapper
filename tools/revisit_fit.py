@@ -3142,7 +3142,7 @@ def stations_of(folder, track_run, track_start, rule=Rule()):
     return Along(direction=d, t=np.array(tt), sigma=np.array(sg), all_t=np.array(at), all_sigma=np.array(asg))
 
 
-STRETCH_COLUMNS = ("stretch", "first_s", "last_s", "direction_x", "direction_y", "weak_windows", "placement")
+STRETCH_COLUMNS = ("stretch", "t_first", "t_last", "direction_x", "direction_y", "weak_windows", "placement_file")
 
 
 def read_stretches(folder):
@@ -3161,8 +3161,8 @@ def read_stretches(folder):
             d = np.array([float(r["direction_x"]), float(r["direction_y"]), 0.0])
             if abs(np.linalg.norm(d) - 1.0) > 1e-6:
                 raise SystemExit(f"{path}: stretch {r['stretch']}: its direction is not a unit vector ({d[0]} {d[1]})")
-            out[int(r["stretch"])] = dict(t0=float(r["first_s"]), t1=float(r["last_s"]), direction=d, weak=int(r["weak_windows"]),
-                                          placement=Path(folder) / r["placement"])
+            out[int(r["stretch"])] = dict(t0=float(r["t_first"]), t1=float(r["t_last"]), direction=d, weak=int(r["weak_windows"]),
+                                          placement=Path(folder) / r["placement_file"])
     return out
 
 
