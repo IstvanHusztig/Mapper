@@ -78,5 +78,9 @@ Decided 2026-12-03 (user, after the hand-backs of groups 1 and 2):
 
 ## 5. Close
 
-- [ ] 5.1 `docs/roadmap.md` (stage C done), the master reviewer on the push, archive.
+- [x] 5.1 `docs/roadmap.md` (stage C done), the master reviewer on the push, archive.
       Verify: the reviewer's report has no open defect; the change archived.
+      2026-12-04: the master review of b137b92..92329e4 found R21-R24 (tracker): R21 and R22 fixed (merge 850232c, a
+      test each; a missing executable keeps the kept odometry and capture with a note, the user's decision), R23 and R24
+      recorded without a fix; no open defect. Step checks on master: all hold but the unrecorded register, recorded
+      (additions only), then IDENTICAL.

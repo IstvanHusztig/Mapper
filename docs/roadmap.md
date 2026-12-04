@@ -12,8 +12,8 @@ when a step finishes or the order changes.
 ## Where we stand
 
 As of 2026-12-04:
-- Stage C (`passage-chain-tool`) is built and its gate holds: the chain from the repo reproduces recording 9's
-  accepted result; the user's look: "excellent". Left: the master review, then the archive.
+- Stage C (`passage-chain-tool`) is closed and archived: the chain from the repo reproduces recording 9's accepted
+  result (the user's look: "excellent"); the master review's R21 and R22 fixed, R23 and R24 recorded.
 - The narrow-passage work (`passage-bridge-placed-first`) is accepted and archived.
 - `check-register` is archived.
 - The Livox 3 baseline is renewed for the 100 m range.
@@ -35,7 +35,7 @@ stairs of recording 9 correctly. This track is the largest gain for caves.
 Decided 2026-12-03 (`revisit-joint-fit` 3.1 written and reviewed, 3.2 decided by the user): the order **C, then D, then
 A** of `experiments\passages\rec9\results_fit.md` section 4. Each stage is its own OpenSpec change.
 
-### Stage C: the chain as a supported tool (done 2026-12-04, archive pending)
+### Stage C: the chain as a supported tool (done, archived 2026-12-04)
 
 | Step | What | Kind |
 |---|---|---|
@@ -98,10 +98,9 @@ The whole guide reworked once the work above has settled (the user, 2026-12-03).
 
 ## Next
 
-1. Stage C's close: the master reviewer on the passage-chain-tool commits, then the archive.
-2. The reflectivity look on Livox 3 (3.1 below) in any gap: minutes, pictures for the user.
-3. Stage D's design (Fable high).
-4. `per-term-probes` group 2.
+1. The reflectivity look on Livox 3 (3.1 below) in any gap: minutes, pictures for the user.
+2. Stage D's design (Fable high).
+3. `per-term-probes` group 2.
 
 ## See also
 
