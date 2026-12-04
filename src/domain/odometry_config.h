@@ -303,6 +303,20 @@ struct OdometryConfig
     bool ablation_study_use_hierarchical_rgd = true;
     bool ablation_study_use_view_point_and_normal_vectors = true;
     bool save_index_pose = false;
+
+    // [output] the normalized reflectivity of the output clouds (reflectivity.h, change reflectivity-normalization):
+    // `intensity` divided by the cosine of the angle of incidence (and by (range / range_ref)^k when k != 0), scaled
+    // back to the raw values' level; the raw value, range, incidence and a mark go to extra LAZ fields. Off: every
+    // output file as without it. Not part of the odometry settings hash.
+    bool normalize_reflectivity = true;
+    double reflectivity_min_range_m = 1.0;          // nearer points are marked near (1)
+    double reflectivity_max_incidence_deg = 75.0;   // more grazing points are marked grazing (2); also the cosine's floor
+    double reflectivity_normal_radius_m = 0.10;     // the normals' PCA radius over the thinned cloud
+    double reflectivity_normal_voxel_m = 0.02;      // the thinning grid of the normals
+    double reflectivity_flatness_max = 0.05;        // smallest eigenvalue over their sum; above: no stable normal (3)
+    int reflectivity_saturation_value = 151;        // raw values at or above are marked retroreflected or saturated (4)
+    double reflectivity_range_k = 0.0;              // range factor exponent (0 = off; the value divides by (r / r_ref)^k)
+    double reflectivity_range_ref_m = 10.0;         // range factor reference range
 };
 
 // folders of one run; current_output_dir and working_directory_preview are the [paths] section of the TOML

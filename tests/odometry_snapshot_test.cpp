@@ -194,6 +194,14 @@ TEST_CASE("odometry snapshot: refused for other odometry settings, accepted for 
     post.loop_closure_fine_time_placement = !post.loop_closure_fine_time_placement;
     post.loop_closure_fine_time_min_sigma_m = 2.5;
     CHECK(read_odometry_snapshot(file.path, post, read, why));
+
+    // the [output] table (the normalized reflectivity) is applied when saving: outside the hash
+    OdometryConfig output = config;
+    output.normalize_reflectivity = !output.normalize_reflectivity;
+    output.reflectivity_saturation_value = 255;
+    output.reflectivity_max_incidence_deg = 60.0;
+    output.reflectivity_range_k = -0.5;
+    CHECK(read_odometry_snapshot(file.path, output, read, why));
 }
 
 // The odometry settings hash is pinned: of the built-in defaults and of each shipped settings file. Snapshots, window

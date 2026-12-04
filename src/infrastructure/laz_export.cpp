@@ -2,15 +2,76 @@
 
 #include <laszip/laszip_api.h>
 
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <iostream>
 #include <limits>
+
+namespace
+{
+// one LAS extra bytes descriptor (LAS 1.4 R15, table 24), 192 bytes
+struct ExtraBytesDescriptor
+{
+    std::uint8_t reserved[2];
+    std::uint8_t data_type;
+    std::uint8_t options;
+    char name[32];
+    std::uint8_t unused[4];
+    std::uint8_t no_data[24];
+    std::uint8_t min[24];
+    std::uint8_t max[24];
+    double scale[3];
+    double offset[3];
+    char description[32];
+};
+static_assert(sizeof(ExtraBytesDescriptor) == 192, "LAS extra bytes descriptor");
+
+// LAS data types: 1 unsigned char, 3 unsigned short, 9 float
+constexpr struct
+{
+    std::uint8_t data_type;
+    const char *name;
+    const char *description;
+} REFLECTIVITY_EXTRA_BYTES[] = {{3, "raw_intensity", "reflectivity as recorded"},
+                                {9, "range_m", "sensor to point [m]"},
+                                {9, "incidence_deg", "incidence [deg], NaN: no normal"},
+                                {1, "mark", "reliability mark 0-4"}};
+constexpr laszip_U16 REFLECTIVITY_EXTRA_BYTES_PER_POINT = 2 + 4 + 4 + 1;
+} // namespace
+
+bool add_reflectivity_extra_bytes(laszip_POINTER writer, laszip_header *header)
+{
+    ExtraBytesDescriptor d[4];
+    std::memset(d, 0, sizeof(d));
+    for (int i = 0; i < 4; i++)
+    {
+        d[i].data_type = REFLECTIVITY_EXTRA_BYTES[i].data_type;
+        std::strncpy(d[i].name, REFLECTIVITY_EXTRA_BYTES[i].name, sizeof(d[i].name));
+        std::strncpy(d[i].description, REFLECTIVITY_EXTRA_BYTES[i].description, sizeof(d[i].description));
+        d[i].scale[0] = d[i].scale[1] = d[i].scale[2] = 1.0; // as LASzip's own descriptor; unused without option bit 3
+    }
+    if (laszip_add_vlr(writer, "LASF_Spec", 4, laszip_U16(sizeof(d)), "reflectivity fields", reinterpret_cast<const laszip_U8 *>(d)))
+        return false;
+    header->point_data_record_length += REFLECTIVITY_EXTRA_BYTES_PER_POINT;
+    return true;
+}
+
+void set_reflectivity_extra_bytes(laszip_point *point, const ReflectivityFields &fields, std::size_t i)
+{
+    laszip_U8 *b = point->extra_bytes;
+    std::memcpy(b + 0, &fields.raw_intensity[i], 2);
+    std::memcpy(b + 2, &fields.range_m[i], 4);
+    std::memcpy(b + 6, &fields.incidence_deg[i], 4);
+    std::memcpy(b + 10, &fields.mark[i], 1);
+}
 
 bool exportLaz(const std::string &filename,
                       const std::vector<Eigen::Vector3d> &pointcloud,
                       const std::vector<unsigned short> &intensity,
                       const std::vector<double> &timestamps,
-                      double offset_x, double offset_y, double offset_alt)
+                      double offset_x, double offset_y, double offset_alt,
+                      const ReflectivityFields *fields)
 {
     double min_ts = std::numeric_limits<double>::max();
     double max_ts = std::numeric_limits<double>::lowest();
@@ -97,6 +158,12 @@ bool exportLaz(const std::string &filename,
     header->y_offset = offset_y;
     header->z_offset = offset_alt;
 
+    if (fields && !add_reflectivity_extra_bytes(laszip_writer, header))
+    {
+        fprintf(stderr, "DLL ERROR: adding the reflectivity fields to '%s'\n", filename.c_str());
+        return false;
+    }
+
     // optional: use the bounding box and the scale factor to create a "good" offset
     // open the writer
     laszip_BOOL compress = (strstr(filename.c_str(), ".laz") != 0);
@@ -126,6 +193,8 @@ bool exportLaz(const std::string &filename,
         const auto &p = pointcloud[i];
         point->intensity = intensity[i];
         point->gps_time = timestamps[i] * 1e9;
+        if (fields)
+            set_reflectivity_extra_bytes(point, *fields, i);
 
         if (point->gps_time < min_ts)
         {

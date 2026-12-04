@@ -1,7 +1,8 @@
 #pragma once
 
 // ResultSink adapter: one output folder (infrastructure). File names and formats:
-//   point_sizes_per_chunk.json, scan_lio_<i>.laz, scan_lio_merged.laz, trajectory_lio_<i>.csv,
+//   point_sizes_per_chunk.json, scan_lio_<i>.laz, scan_lio_merged.laz (with the reflectivity's extra fields when given),
+//   trajectory_lio_<i>.csv,
 //   session_ini_poses.mri, session_poses.mrp, index_poses.json, session.mjs,
 //   dMapper_params_<version>_<date-time>.toml (through a ConfigRepository), dMapper_results_<version>_<date-time>.json
 
@@ -19,11 +20,13 @@ public:
 
     bool begin() override;
     void point_sizes(const std::vector<int> &sizes) override;
-    bool open_merged_cloud() override;
+    bool open_merged_cloud(bool reflectivity_fields) override;
     void chunk_cloud(std::size_t chunk, const std::vector<Eigen::Vector3d> &points,
-                     const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps) override;
+                     const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps,
+                     const ReflectivityFields *fields) override;
     void merged_cloud(const std::vector<Eigen::Vector3d> &world_points,
-                      const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps) override;
+                      const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps,
+                      const ReflectivityFields *fields) override;
     bool chunk_trajectory(std::size_t chunk, const std::vector<TrajectoryRow> &rows) override;
     void close_merged_cloud() override;
     void chunk_poses(const std::vector<Eigen::Affine3d> &first_poses) override;
