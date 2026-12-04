@@ -46,6 +46,23 @@ void parallel_blocks(std::size_t n, std::size_t block, Body body)
                   [&](std::size_t b) { body(b, std::min(n, b + block)); });
 }
 
+// a time as written and read back: through nanoseconds
+double via_ns(double t_s) { return (t_s * 1e9) * 1e-9; }
+
+// a position as the merged LAZ stores it: LASzip's I32_QUANTIZE of (x - 0) / quantum, read back as X * quantum
+Eigen::Vector3d as_written(const Eigen::Vector3d &p, double quantum)
+{
+    if (quantum <= 0.0)
+        return p;
+    Eigen::Vector3d q;
+    for (int a = 0; a < 3; a++)
+    {
+        const double n = p[a] / quantum;
+        q[a] = double(n >= 0.0 ? std::int64_t(n + 0.5) : std::int64_t(n - 0.5)) * quantum;
+    }
+    return q;
+}
+
 // np.median: the middle value, or the mean of the two middle values
 double median(std::vector<double> &v)
 {
@@ -76,7 +93,7 @@ SensorTrack::SensorTrack(const std::vector<double> &times_s, const std::vector<E
     origins_.reserve(order.size());
     for (std::size_t i : order)
     {
-        times_.push_back(times_s[i]);
+        times_.push_back(via_ns(times_s[i]));
         origins_.push_back(poses[i].linear() * lever_arm + poses[i].translation());
     }
     if (times_.size() > 1)
@@ -92,14 +109,15 @@ Eigen::Vector3d SensorTrack::origin(double t_s) const
 {
     if (times_.empty())
         return Eigen::Vector3d::Constant(NaN);
-    const auto it = std::upper_bound(times_.begin(), times_.end(), t_s);
+    const auto it = std::upper_bound(times_.begin(), times_.end(), via_ns(t_s));
     const std::size_t i = it == times_.begin() ? 0 : std::size_t(it - times_.begin()) - 1;
     return origins_[i];
 }
 
 bool SensorTrack::outside(double t_s) const
 {
-    return times_.empty() || t_s < times_.front() || t_s > times_.back() + spacing_;
+    const double t = via_ns(t_s);
+    return times_.empty() || t < times_.front() || t > times_.back() + spacing_;
 }
 
 // ---- D2 ----------------------------------------------------------------------------------------------------------------
@@ -316,7 +334,13 @@ ReflectivityNormalizer::ReflectivityNormalizer(const ReflectivityParameters &par
 {
 }
 
-void ReflectivityNormalizer::add_to_grid(const std::vector<Eigen::Vector3d> &world_points) { grid_.add(world_points); }
+void ReflectivityNormalizer::add_to_grid(const std::vector<Eigen::Vector3d> &world_points)
+{
+    std::vector<Eigen::Vector3d> written(world_points.size());
+    for (std::size_t i = 0; i < world_points.size(); i++)
+        written[i] = as_written(world_points[i], params_.coordinate_quantum_m);
+    grid_.add(written);
+}
 
 void ReflectivityNormalizer::finish_grid() { grid_.finish(params_.normal_radius_m, params_.min_neighbours, params_.flatness_max); }
 
@@ -328,8 +352,10 @@ std::vector<PointReflectivity> ReflectivityNormalizer::terms(const std::vector<E
     parallel_blocks(world_points.size(), 16384, [&](std::size_t b0, std::size_t b1)
     {
         for (std::size_t i = b0; i < b1; i++)
-            out[i] = point_reflectivity(world_points[i], track_.origin(timestamps_s[i]), grid_.normal_at(world_points[i]),
-                                        double(intensity[i]), params_);
+        {
+            const Eigen::Vector3d p = as_written(world_points[i], params_.coordinate_quantum_m);
+            out[i] = point_reflectivity(p, track_.origin(timestamps_s[i]), grid_.normal_at(p), double(intensity[i]), params_);
+        }
     });
     return out;
 }

@@ -35,6 +35,9 @@ struct ReflectivityParameters
     double range_k = 0.0;
     double range_ref_m = 10.0;
     double near_normal_deg = 30.0; // incidence limit of the points the scale factor uses (not a setting)
+    // positions and times as the merged LAZ stores them (coordinates quantized to this step with LASzip's rounding,
+    // times through nanoseconds), so the computation sees the cloud as written, as the reference tool reads it; 0: as given
+    double coordinate_quantum_m = 0.0001;
 };
 
 enum class ReflectivityMark : std::uint8_t
@@ -61,7 +64,8 @@ struct ReflectivityFields
 class SensorTrack
 {
 public:
-    // the nodes (any order; sorted by time here) and the lever arm in the node's frame
+    // the nodes (any order; sorted by time here) and the lever arm in the node's frame. Times are taken through
+    // nanoseconds ((t * 1e9) * 1e-9), as the written trajectory and point times give them back.
     SensorTrack(const std::vector<double> &times_s, const std::vector<Eigen::Affine3d> &poses, const Eigen::Vector3d &lever_arm);
     Eigen::Vector3d origin(double t_s) const;
     // before the first node or more than one node spacing (the median) after the last
