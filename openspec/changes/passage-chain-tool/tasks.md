@@ -73,7 +73,8 @@ Decided 2026-12-03 (user, after the hand-backs of groups 1 and 2):
       straight axis 0.12 m. The run found two defects, both fixed with a test: the stations' folder was created after
       their face cache (81e118d), and the summary read `fit.log` from `fit/` instead of the work folder. The R17
       projection line is not exercised on recording 9 (no walk left unpinned after the last station).
-- [ ] 4.3 Stop, numbers and pictures to the user. Verify: the user's verdict recorded here.
+- [x] 4.3 Stop, numbers and pictures to the user. Verify: the user's verdict recorded here.
+      2026-12-04: the user looked at `chain\gate_rec9` (the cloud and the pictures): "excellent".
 
 ## 5. Close
 
