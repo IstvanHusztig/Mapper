@@ -1363,9 +1363,9 @@ namespace
         std::vector<Eigen::Affine3d> first_poses;
         bool begin() override { return true; }
         void point_sizes(const std::vector<int> &) override {}
-        bool open_merged_cloud() override { return true; }
-        void chunk_cloud(std::size_t, const std::vector<Eigen::Vector3d> &, const std::vector<unsigned short> &, const std::vector<double> &) override {}
-        void merged_cloud(const std::vector<Eigen::Vector3d> &, const std::vector<unsigned short> &, const std::vector<double> &) override {}
+        bool open_merged_cloud(bool) override { return true; }
+        void chunk_cloud(std::size_t, const std::vector<Eigen::Vector3d> &, const std::vector<unsigned short> &, const std::vector<double> &, const ReflectivityFields *) override {}
+        void merged_cloud(const std::vector<Eigen::Vector3d> &, const std::vector<unsigned short> &, const std::vector<double> &, const ReflectivityFields *) override {}
         bool chunk_trajectory(std::size_t, const std::vector<TrajectoryRow> &r) override
         {
             rows.push_back(r);

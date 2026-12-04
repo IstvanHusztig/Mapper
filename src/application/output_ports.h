@@ -6,6 +6,7 @@
 
 #include "odometry_config.h"
 #include "odometry_state.h"
+#include "reflectivity.h"
 #include "window.h"
 
 #include <Eigen/Dense>
@@ -43,12 +44,15 @@ public:
     virtual bool begin() = 0;
     // number of points of each window
     virtual void point_sizes(const std::vector<int> &sizes) = 0;
-    virtual bool open_merged_cloud() = 0;
-    // a chunk's points relative to its first pose
+    // reflectivity_fields: the merged cloud carries the reflectivity's extra fields (every merged_cloud call gives them)
+    virtual bool open_merged_cloud(bool reflectivity_fields) = 0;
+    // a chunk's points relative to its first pose; fields: the reflectivity's extra fields, or none (null)
     virtual void chunk_cloud(std::size_t chunk, const std::vector<Eigen::Vector3d> &points,
-                             const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps) = 0;
+                             const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps,
+                             const ReflectivityFields *fields) = 0;
     virtual void merged_cloud(const std::vector<Eigen::Vector3d> &world_points,
-                              const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps) = 0;
+                              const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps,
+                              const ReflectivityFields *fields) = 0;
     // false: the result can't be written, stop saving
     virtual bool chunk_trajectory(std::size_t chunk, const std::vector<TrajectoryRow> &rows) = 0;
     virtual void close_merged_cloud() = 0;

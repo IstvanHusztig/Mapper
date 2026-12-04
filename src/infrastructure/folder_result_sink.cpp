@@ -30,7 +30,7 @@ class FolderResultSink::MergedLazWriter
 public:
     explicit MergedLazWriter(Logger &logger) : logger_(&logger) {}
 
-    bool open(const std::string &filename)
+    bool open(const std::string &filename, bool reflectivity_fields)
     {
         if (laszip_create(&writer_))
             return false;
@@ -45,21 +45,33 @@ public:
         header->point_data_record_length = 28;
         header->x_scale_factor = header->y_scale_factor = header->z_scale_factor = 0.0001;
         header->x_offset = header->y_offset = header->z_offset = 0.0;
+        if (reflectivity_fields && !add_reflectivity_extra_bytes(writer_, header))
+            return false;
+        fields_ = reflectivity_fields;
         if (laszip_open_writer(writer_, filename.c_str(), 1) || laszip_get_point_pointer(writer_, &point_))
             return false;
         open_ = true;
         return true;
     }
 
-    void write(const std::vector<Eigen::Vector3d> &points, const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps)
+    void write(const std::vector<Eigen::Vector3d> &points, const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps,
+               const ReflectivityFields *fields)
     {
         if (!open_)
             return;
+        if (fields_ && !fields)
+        {
+            log_error(*logger_) << "merged LAZ: points without the reflectivity fields the file was opened with, file incomplete";
+            close();
+            return;
+        }
         for (size_t i = 0; i < points.size(); i++)
         {
             laszip_F64 coordinates[3] = {points[i].x(), points[i].y(), points[i].z()};
             point_->intensity = intensity[i];
             point_->gps_time = timestamps[i] * 1e9;
+            if (fields_)
+                set_reflectivity_extra_bytes(point_, *fields, i);
             if (laszip_set_coordinates(writer_, coordinates) || laszip_write_point(writer_) || laszip_update_inventory(writer_))
             {
                 log_error(*logger_) << "merged LAZ: write error, file incomplete";
@@ -86,6 +98,7 @@ private:
     laszip_POINTER writer_ = nullptr;
     laszip_point *point_ = nullptr;
     bool open_ = false;
+    bool fields_ = false;
     long long count_ = 0;
 };
 
@@ -147,10 +160,10 @@ void FolderResultSink::point_sizes(const std::vector<int> &sizes)
     }
 }
 
-bool FolderResultSink::open_merged_cloud()
+bool FolderResultSink::open_merged_cloud(bool reflectivity_fields)
 {
     merged_ = std::make_unique<MergedLazWriter>(*logger_);
-    if (!merged_->open((outwd_ / "scan_lio_merged.laz").string()))
+    if (!merged_->open((outwd_ / "scan_lio_merged.laz").string(), reflectivity_fields))
     {
         log_error(*logger_) << "can not open " << (outwd_ / "scan_lio_merged.laz") << " for writing";
         return false;
@@ -159,20 +172,25 @@ bool FolderResultSink::open_merged_cloud()
 }
 
 void FolderResultSink::chunk_cloud(std::size_t chunk, const std::vector<Eigen::Vector3d> &points,
-                                   const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps)
+                                   const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps,
+                                   const ReflectivityFields *fields)
 {
     log_info(*logger_) << "------------------------";
     fs::path path(outwd_);
     path /= chunk_laz_name(chunk);
     log_info(*logger_) << "saving to: " << path;
-    exportLaz(path.string(), points, intensity, timestamps);
+    if (fields)
+        exportLaz(path.string(), points, intensity, timestamps, 0.0, 0.0, 0.0, fields);
+    else
+        exportLaz(path.string(), points, intensity, timestamps);
 }
 
 void FolderResultSink::merged_cloud(const std::vector<Eigen::Vector3d> &world_points,
-                                    const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps)
+                                    const std::vector<unsigned short> &intensity, const std::vector<double> &timestamps,
+                                    const ReflectivityFields *fields)
 {
     if (merged_)
-        merged_->write(world_points, intensity, timestamps);
+        merged_->write(world_points, intensity, timestamps, fields);
 }
 
 bool FolderResultSink::chunk_trajectory(std::size_t chunk, const std::vector<TrajectoryRow> &rows)

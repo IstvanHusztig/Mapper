@@ -108,7 +108,7 @@ bool read_window_readings(Reader &r, std::vector<Window> &windows)
 std::uint64_t odometry_settings_hash(const OdometryConfig &config)
 {
     // categories whose settings the odometry doesn't read
-    static const std::set<std::string> not_odometry = {"loop_closure", "consistency", "lidar_odometry_debug_info", "paths", "misc", "version_info"};
+    static const std::set<std::string> not_odometry = {"loop_closure", "consistency", "lidar_odometry_debug_info", "output", "paths", "misc", "version_info"};
     TomlIO io;
     std::set<std::string> excluded;
     for (const auto &[category, keys] : io.CATEGORIES)

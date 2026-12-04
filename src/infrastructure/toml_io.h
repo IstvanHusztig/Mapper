@@ -156,7 +156,17 @@ public:
         {"lidar_odometry_motion_model_fix_origin_z_1_sigma_m", &OdometryConfig::lidar_odometry_motion_model_fix_origin_z_1_sigma_m},
         {"lidar_odometry_motion_model_fix_origin_om_1_sigma_deg", &OdometryConfig::lidar_odometry_motion_model_fix_origin_om_1_sigma_deg},
         {"lidar_odometry_motion_model_fix_origin_fi_1_sigma_deg", &OdometryConfig::lidar_odometry_motion_model_fix_origin_fi_1_sigma_deg},
-        {"lidar_odometry_motion_model_fix_origin_ka_1_sigma_deg", &OdometryConfig::lidar_odometry_motion_model_fix_origin_ka_1_sigma_deg}};
+        {"lidar_odometry_motion_model_fix_origin_ka_1_sigma_deg", &OdometryConfig::lidar_odometry_motion_model_fix_origin_ka_1_sigma_deg},
+
+        {"normalize_reflectivity", &OdometryConfig::normalize_reflectivity},
+        {"reflectivity_min_range_m", &OdometryConfig::reflectivity_min_range_m},
+        {"reflectivity_max_incidence_deg", &OdometryConfig::reflectivity_max_incidence_deg},
+        {"reflectivity_normal_radius_m", &OdometryConfig::reflectivity_normal_radius_m},
+        {"reflectivity_normal_voxel_m", &OdometryConfig::reflectivity_normal_voxel_m},
+        {"reflectivity_flatness_max", &OdometryConfig::reflectivity_flatness_max},
+        {"reflectivity_saturation_value", &OdometryConfig::reflectivity_saturation_value},
+        {"reflectivity_range_k", &OdometryConfig::reflectivity_range_k},
+        {"reflectivity_range_ref_m", &OdometryConfig::reflectivity_range_ref_m}};
 
     // [paths] keys, stored in RunPaths
     const std::map<std::string, std::string RunPaths::*> RUN_PATH_POINTERS = {
@@ -187,6 +197,7 @@ public:
         {"imu_translation", {"use_imu_translation_prediction", "imu_acc_smoothing_s", "use_zero_velocity_detection", "zero_velocity_acc_threshold_mps2", "zero_velocity_gyro_threshold_deg_s", "imu_acceleration_span_s", "imu_acceleration_offset_initial_sigma_mps2", "imu_acceleration_offset_rw_mps2_sqrt_s", "imu_always_on", "imu_accel_noise_density_mps2_sqrt_hz", "imu_accel_floor_sigma_mps2", "imu_velocity_initial_sigma_mps", "imu_zero_velocity_sigma_mps", "degenerate_projection_ratio", "degenerate_projection_ratio_full", "lm_step_check", "ndt_huber_cutoff", "ndt_information_scale", "imu_position_information_scale", "imu_edges_follow_state", "use_standing_hold", "standing_velocity_sigma_mps", "standing_reach_sigma_m"}},
         {"motion_model_correction", {"motion_model_correction_om", "motion_model_correction_fi", "motion_model_correction_ka"}},
         {"motion_model_first_node_prior_uncertainty", {"lidar_odometry_motion_model_fix_origin_x_1_sigma_m", "lidar_odometry_motion_model_fix_origin_y_1_sigma_m", "lidar_odometry_motion_model_fix_origin_z_1_sigma_m", "lidar_odometry_motion_model_fix_origin_om_1_sigma_deg", "lidar_odometry_motion_model_fix_origin_fi_1_sigma_deg", "lidar_odometry_motion_model_fix_origin_ka_1_sigma_deg"}},
+        {"output", {"normalize_reflectivity", "reflectivity_min_range_m", "reflectivity_max_incidence_deg", "reflectivity_normal_radius_m", "reflectivity_normal_voxel_m", "reflectivity_flatness_max", "reflectivity_saturation_value", "reflectivity_range_k", "reflectivity_range_ref_m"}},
         {"paths", {"current_output_dir", "working_directory_preview"}},
         { "misc", {"clear_color"} } };
 

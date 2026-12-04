@@ -9,6 +9,9 @@
 #include "consistency.h"
 #include <mutex>
 #include <optional>
+#include "reflectivity.h"
+#include <chrono>
+#include <memory>
 
 namespace fs = std::filesystem;
 
@@ -544,10 +547,71 @@ void save_result(std::vector<Window> &windows, const OdometryConfig &params, con
 
     sink.point_sizes(point_sizes_per_chunk);
 
+    // the normalized reflectivity (reflectivity.h, change reflectivity-normalization): the normals over the whole
+    // placed cloud and the scale factor take two passes over the chunks before they are written; the third pass is the
+    // writing loop below, which places the same points the same way
+    std::unique_ptr<ReflectivityNormalizer> reflectivity;
+    if (params.normalize_reflectivity)
+    {
+        const auto t0 = std::chrono::steady_clock::now();
+        std::vector<double> node_times;
+        std::vector<Eigen::Affine3d> node_poses;
+        for (const auto &chunk : chunks)
+            for (size_t j = 0; j < chunk.poses.size(); j++)
+            {
+                node_times.push_back(chunk.timestamps[j].first);
+                node_poses.push_back(chunk.poses[j]);
+            }
+        ReflectivityParameters rp;
+        rp.min_range_m = params.reflectivity_min_range_m;
+        rp.max_incidence_deg = params.reflectivity_max_incidence_deg;
+        rp.normal_radius_m = params.reflectivity_normal_radius_m;
+        rp.normal_voxel_m = params.reflectivity_normal_voxel_m;
+        rp.flatness_max = params.reflectivity_flatness_max;
+        rp.saturation_value = params.reflectivity_saturation_value;
+        rp.range_k = params.reflectivity_range_k;
+        rp.range_ref_m = params.reflectivity_range_ref_m;
+        reflectivity = std::make_unique<ReflectivityNormalizer>(rp, SensorTrack(node_times, node_poses, get_lidar_imu_lever_arm(params)));
+
+        // a chunk's points in world coordinates, placed as in the writing loop
+        const auto place_chunk = [&](size_t i, std::vector<Eigen::Vector3d> &world, std::vector<unsigned short> &intensity, std::vector<double> &timestamps)
+        {
+            std::vector<Point3Di> points;
+            if (!point_store.load(PointSet::SessionChunk, i, points))
+                log_info(logger) << "problem with point store: session chunk " << i;
+            std::vector<Eigen::Vector3d> local;
+            points_to_vector(points, chunks[i].poses, params.threshould_output_filter, nullptr, local, intensity, timestamps, true, false);
+            const Eigen::Affine3d &chunk_pose = chunks[i].poses[0];
+            world.resize(local.size());
+            for (size_t k = 0; k < local.size(); k++)
+                world[k] = chunk_pose * local[k];
+        };
+        for (size_t i = 0; i < chunks.size(); i++)
+        {
+            std::vector<Eigen::Vector3d> world;
+            std::vector<unsigned short> intensity;
+            std::vector<double> timestamps;
+            place_chunk(i, world, intensity, timestamps);
+            reflectivity->add_to_grid(world);
+        }
+        reflectivity->finish_grid();
+        for (size_t i = 0; i < chunks.size(); i++)
+        {
+            std::vector<Eigen::Vector3d> world;
+            std::vector<unsigned short> intensity;
+            std::vector<double> timestamps;
+            place_chunk(i, world, intensity, timestamps);
+            reflectivity->add_to_scale(world, intensity, timestamps);
+        }
+        reflectivity->finish_scale();
+        log_info(logger) << "reflectivity: normals and scale factor " << std::fixed << std::setprecision(1)
+                         << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s";
+    }
+
     std::vector<Eigen::Affine3d> m_poses;
     std::vector<std::vector<int>> index_poses;
     if (params.export_merged_laz)
-        sink.open_merged_cloud();
+        sink.open_merged_cloud(reflectivity != nullptr);
 
     for (int i = 0; i < chunks.size(); i++)
     {
@@ -564,17 +628,26 @@ void save_result(std::vector<Window> &windows, const OdometryConfig &params, con
         points_to_vector(
             original_points_to_save, chunks[i].poses,
             params.threshould_output_filter, &index_poses_i, global_pointcloud, intensity, timestamps, true, params.save_index_pose);
-        sink.chunk_cloud(i, global_pointcloud, intensity, timestamps);
 
-        if (params.export_merged_laz)
+        // chunk points are stored relative to the chunk's first pose: back to world coordinates
+        std::vector<Eigen::Vector3d> world;
+        if (params.export_merged_laz || reflectivity)
         {
-            // chunk points are stored relative to the chunk's first pose: back to world coordinates
             const Eigen::Affine3d &chunk_pose = chunks[i].poses[0];
-            std::vector<Eigen::Vector3d> world(global_pointcloud.size());
+            world.resize(global_pointcloud.size());
             for (size_t k = 0; k < global_pointcloud.size(); k++)
                 world[k] = chunk_pose * global_pointcloud[k];
-            sink.merged_cloud(world, intensity, timestamps);
         }
+        // the chunk cloud and the merged cloud carry the same points: the same values by index
+        ReflectivityFields fields;
+        if (reflectivity)
+            reflectivity->apply(world, intensity, timestamps, fields);
+        const ReflectivityFields *chunk_fields = reflectivity ? &fields : nullptr;
+
+        sink.chunk_cloud(i, global_pointcloud, intensity, timestamps, chunk_fields);
+
+        if (params.export_merged_laz)
+            sink.merged_cloud(world, intensity, timestamps, chunk_fields);
         
         if(params.save_index_pose){
             index_poses.push_back(index_poses_i);
@@ -595,6 +668,8 @@ void save_result(std::vector<Window> &windows, const OdometryConfig &params, con
     }
     if (params.export_merged_laz)
         sink.close_merged_cloud();
+    if (reflectivity)
+        log_info(logger) << reflectivity->summary();
 
     sink.chunk_poses(m_poses);
 
