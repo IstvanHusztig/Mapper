@@ -26,12 +26,15 @@ building on Opus medium; the stops marked "judgment" on Fable high, for that ste
 
 ## 2. The reading on a real recording (no dMapper run)
 
-- [ ] 2.1 The reference tool on the Livox 3 baseline result (`raw data/livox/3_baseline`, minutes):
+- [x] 2.1 The reference tool on the Livox 3 baseline result (`raw data/livox/3_baseline`, minutes):
       - the range reading and the views reading of design D8;
       - top views coloured by raw and by normalized reflectivity;
       - the LAZ for the user's look.
 
       Verify: the outputs in `experiments\reflectivity\livox3\` (`range.out`, `views.out`, the two pictures, the LAZ).
+      2026-12-04: done with the defaults (k = 0), 4 min 43 s. `reflectivity.out` (the whole log), `range.out`,
+      `views.out`, `top_raw.png`, `top_normalized.png` (mean of the reliable points per 5 cm pixel, the same points in
+      both; `refl_topviews.py`), `scan_lio_merged.laz`. Reliable 60.6 %, no stable normal 23.4 %, near 14.6 %.
 - [ ] 2.2 Stop, numbers and pictures to the user (judgment). Verify: the user's decision is recorded here:
       - the parameters as they are;
       - a range factor (with its k);
