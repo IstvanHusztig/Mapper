@@ -44,21 +44,33 @@ building on Opus medium; the stops marked "judgment" on Fable high, for that ste
 
 ## 3. The setting in dMapper (after 2.2; the agent of the region that owns the saving, per `owners.toml`)
 
-- [ ] 3.1 The settings of design D5: `OdometryConfig`, `TomlIO::POINTERS`, the `[output]` table in `CATEGORIES`,
+- [x] 3.1 The settings of design D5: `OdometryConfig`, `TomlIO::POINTERS`, the `[output]` table in `CATEGORIES`,
       `[output]` in `not_odometry` of `odometry_settings_hash`; the two sensor files with their saturation value.
       Verify: a unit test loads and saves the table; a snapshot made with one `[output]` value is accepted with another;
       the golden TOML files regenerated with `LO_UPDATE_GOLDEN=1` in their own commit.
-- [ ] 3.2 `src/domain/reflectivity.{h,cpp}` (design D1-D4, the parallel search of D2), called from `save_result`; the
+      2026-12-04: merged 4ecc325 (81a5187, golden a31a793); the sensor files' saturation values (L2 255, Livox 151, the
+      user's decision) d159dfa, golden 7796e01. Tests: the table loaded and saved; a snapshot accepted with other
+      `[output]` values.
+- [x] 3.2 `src/domain/reflectivity.{h,cpp}` (design D1-D4, the parallel search of D2), called from `save_result`; the
       LAZ writer's extra fields (D6); the log line with the parameters and the shares of the marks.
       Verify: doctest cases with the same made-up known answers as 1.1; with the setting off every output file
       byte-identical (44_short against its manifest: IDENTICAL); with it on, the trajectories and point positions
       identical.
+      2026-12-04: 8 doctest cases with the reference's known answers. 44_short with the setting off: every LAZ,
+      trajectory, session and results file IDENTICAL; the written params TOML differs by the new `[output]` table only
+      (the user accepted this as "off = identical"; the new manifests take it). With it on: positions, times,
+      trajectories identical; the LAZ files gain the four fields (about 1.7x larger). Computed on the positions as
+      written (0.1 mm; a constant, the user's decision).
 - [ ] 3.3 The C++ output against the reference tool on the same Livox 3 result with the same parameters.
       Verify: the normalized values agree within the stated tolerance for the points marked alike, and the marks agree
       for at least 99.9 % of the points.
+      2026-12-04, on 44_short (saturation 255 in both): marks agree 100.0000 % of 1,734,375 points, normalized values
+      identical, scale factor 0.936179 in both. Livox 3: no snapshot fits; compared from the 3.6 end run (open).
 - [ ] 3.4 The cost: the saving's duration on 44 and Livox 3 with the setting off and on (the run's stage timing).
       Verify: both numbers reported.
-- [ ] 3.5 Docs: `CLAUDE.md` (the output files and the setting), the guide's parameter table and output files, the
+      2026-12-04, 44_short: saving 1.8 s off, 3.6 s on (normals and scale 1.3 s). 44 and Livox 3: from the 3.6 end runs
+      (open).
+- [x] 3.5 Docs: `CLAUDE.md` (the output files and the setting), the guide's parameter table and output files, the
       sensor files' comments, `default_settings.toml`.
       Verify: `build_docs_index.py --check` holds.
 - [ ] 3.6 Merge after the step checks in the worktree; then the end runs of 44 and Livox 3 and 44_short against the old
