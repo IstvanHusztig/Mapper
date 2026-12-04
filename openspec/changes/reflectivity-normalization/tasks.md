@@ -80,6 +80,13 @@ building on Opus medium; the stops marked "judgment" on Fable high, for that ste
       manifests (expected: only the LAZ files and the written settings file differ; positions checked equal), the
       Livox 3 cloud for the user's look, and the new baselines in their own commit after the user's go.
       Verify: the end runs' lines, the user's decision recorded here, the new manifests IDENTICAL on a repeat.
+      2026-12-04: step checks on master (1d6e35c): FAILED only where expected (44_short's LAZ and params, the register)
+      and one tool test, fixed (8ccbc4a, the user's decision (a)). End runs at 1d6e35c: 44, Livox 3, 44_short differ
+      only in the LAZ files and the params TOML (16 of 35, 16 of 35, 4 of 11); merged clouds against the old baselines:
+      X, Y, Z, time equal for every point (16,420,620 / 38,912,317 / 1,734,375), raw_intensity = old intensity. The
+      user's look at the Livox 3 cloud and its cross sections (`experiments\reflectivity\livox3\sections\`): good; new
+      baselines: the end-run results, old folders `*_2026-12-04`; the new manifests IDENTICAL on the new folders. The
+      repeat (an end run against the new manifests) is in 4.1's step checks and end runs.
 
 ## 4. Close
 
