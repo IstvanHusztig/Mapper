@@ -48,7 +48,7 @@ A** of `experiments\passages\rec9\results_fit.md` section 4. Each stage is its o
 
 | Step | What | Kind |
 |---|---|---|
-| D.1 | Design: which stretches become portions (the blind stretches the loop closure flags), their size and margin, the anchored joins (R25) with a limit on the step at a join; recording 9's limits fixed before any run | judgment (Fable high) |
+| D.1 | Design: which stretches become portions (the blind stretches the loop closure flags), their size and margin, the joins (criterion R25 of `revisit-joint-fit`) with a limit on the step at a join; recording 9's limits fixed before any run. **Done 2026-12-04:** change `passage-fit-portions`; sound parts move as rigid pieces, the limits confirmed by the user | judgment (Fable high) |
 | D.2 | Built with tests on made-up scenes (a portion with relief, one without, a join with a planted offset) | Python, back-end agent |
 | D.3 | A sparse solve tried; the time per update measured (where the time goes) | Python |
 | D.4 | Gate: recording 9 with portions only holds its limits; the user's look | runs, the user's look |
@@ -103,7 +103,7 @@ The whole guide reworked once the work above has settled (the user, 2026-12-03).
 
 ## Next
 
-1. Stage D's design (Fable high).
+1. Stage D built (`passage-fit-portions` groups 1 and 2: the verification and the back-end agent, side by side).
 2. `per-term-probes` group 2.
 
 ## See also
