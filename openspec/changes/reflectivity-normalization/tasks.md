@@ -76,7 +76,7 @@ building on Opus medium; the stops marked "judgment" on Fable high, for that ste
 - [x] 3.5 Docs: `CLAUDE.md` (the output files and the setting), the guide's parameter table and output files, the
       sensor files' comments, `default_settings.toml`.
       Verify: `build_docs_index.py --check` holds.
-- [ ] 3.6 Merge after the step checks in the worktree; then the end runs of 44 and Livox 3 and 44_short against the old
+- [x] 3.6 Merge after the step checks in the worktree; then the end runs of 44 and Livox 3 and 44_short against the old
       manifests (expected: only the LAZ files and the written settings file differ; positions checked equal), the
       Livox 3 cloud for the user's look, and the new baselines in their own commit after the user's go.
       Verify: the end runs' lines, the user's decision recorded here, the new manifests IDENTICAL on a repeat.
@@ -86,7 +86,7 @@ building on Opus medium; the stops marked "judgment" on Fable high, for that ste
       X, Y, Z, time equal for every point (16,420,620 / 38,912,317 / 1,734,375), raw_intensity = old intensity. The
       user's look at the Livox 3 cloud and its cross sections (`experiments\reflectivity\livox3\sections\`): good; new
       baselines: the end-run results, old folders `*_2026-12-04`; the new manifests IDENTICAL on the new folders. The
-      repeat (an end run against the new manifests) is in 4.1's step checks and end runs.
+      repeat at df09dec: end runs 44 IDENTICAL 35 files, Livox 3 IDENTICAL 35, 44_short IDENTICAL 11.
 
 ## 4. Close
 
