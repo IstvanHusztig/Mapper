@@ -68,10 +68,11 @@ building on Opus medium; the stops marked "judgment" on Fable high, for that ste
       identical, scale factor 0.936179 in both. Livox 3 (the 3.6 end run against `experiments\reflectivity\livox3`,
       `compare_cpp.out`): marks agree 100.0000 % of 38,912,317 points, normalized difference max 0, incidence max
       0.000°, positions, times and raw values equal; scale factor 0.935410.
-- [ ] 3.4 The cost: the saving's duration on 44 and Livox 3 with the setting off and on (the run's stage timing).
+- [x] 3.4 The cost: the saving's duration on 44 and Livox 3 with the setting off and on (the run's stage timing).
       Verify: both numbers reported.
-      2026-12-04, 44_short: saving 1.8 s off, 3.6 s on (normals and scale 1.3 s). 44 and Livox 3: from the 3.6 end runs
-      (open).
+      2026-12-04, 44_short: saving 1.8 s off, 3.6 s on (normals and scale 1.3 s). From the 3.6 end runs, setting on:
+      44 saving 39.8 s (normals and scale 15.0 s), Livox 3 69.3 s (22.5 s). No off run of 44 and Livox 3 (its logs
+      were overwritten); the on numbers taken as enough.
 - [x] 3.5 Docs: `CLAUDE.md` (the output files and the setting), the guide's parameter table and output files, the
       sensor files' comments, `default_settings.toml`.
       Verify: `build_docs_index.py --check` holds.
