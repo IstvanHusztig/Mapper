@@ -224,6 +224,10 @@ rotation_sigma_floor_deg = 0.0002
 rotation_sigma_inflation_k = 1.0
 use_time_scaled_rotation_sigma = true
 
+[output]
+# Livox reports 0-150 for diffuse targets and above 150 for retroreflectors
+reflectivity_saturation_value = 151
+
 [paths]
 current_output_dir = ''
 working_directory_preview = ''

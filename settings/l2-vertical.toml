@@ -179,6 +179,10 @@ rotation_sigma_floor_deg = 0.0035449077
 rotation_sigma_inflation_k = 7.0898154
 use_time_scaled_rotation_sigma = true
 
+[output]
+# the L2's reflectivity values end at 255, and most of its points sit there (median 247): marked 4, kept raw
+reflectivity_saturation_value = 255
+
 [paths]
 current_output_dir = ''
 working_directory_preview = 'C:\Users\User\Downloads\dLidar\raw data\42\preview'
