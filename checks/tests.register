@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 506 python tests
-# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 1515 python assertions
-# python lines by kind: assert 1536, call 113, conditional 2, default 75, guarded 52, loop 92, number 1424, value 50
+# totals: 305 cases (7 should_fail, 28 skip), 1974 assertions, 508 python tests
+# assertions by macro: CHECK 1517, CHECK_FALSE 105, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 329, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 68 of them in asserting helpers; 167 calls of helpers, 1413 values, 634 loop lines, 1707 number lines; 48 built files; 1531 python assertions
+# python lines by kind: assert 1552, call 113, conditional 2, default 75, guarded 55, loop 96, number 1429, value 50
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -6664,6 +6664,8 @@
   number: fake_tools() :: out = Path(cmd[3])
   number: fake_tools() :: out = Path(cmd[cmd.index('--out') + 1])
   number: fake_tools() :: if cmd[2].endswith('cloud_from_trajectory.py')
+  number: fake_tools() :: if Path(cmd[-1]).exists()
+  number: fake_tools() :: raise SystemExit(f'step failed (exit 2): {cmd[-1]} exists')
   number: fake_tools() :: Path(cmd[-1]).write_bytes(b'half a cloud' if fail == logfile else b'a cloud')
   number: fake_tools() :: return 1.0
   default: fake_carry() :: defaults of fake_carry(self_, t0, t1, folder=None)
@@ -6871,6 +6873,38 @@
   guarded: self.run_main([rec, work, '--exe', self.exe, '--steps', 'fit'])
   assert: self.assertIn('fit_settle', str(cm.exception))
   assert: self.assertEqual(ran, [])
+
+[case] tests/test_passage_chain.py :: Folders.test_a_kept_odometry_or_capture_made_by_another_build_of_dmapper_stops_the_chain
+  markers: -
+  assert: self.assertEqual(ran, [])
+  loop: for unit in ('odometry', 'capture')
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', self.exe, '--steps', 'odometry,capture'])
+  assert: self.assertIn(f'{unit} (', str(cm.exception))
+  assert: self.assertIn('input dMapper', str(cm.exception))
+  assert: self.assertEqual(ran, [])
+  loop: for unit in ('odometry', 'capture')
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', self.exe, '--steps', 'odometry,capture'])
+  assert: self.assertIn(f'{unit} (', str(cm.exception))
+  assert: self.assertIn('input dMapper', str(cm.exception))
+  assert: self.assertIn('delete', str(cm.exception))
+  assert: self.assertEqual(ran, [])
+
+[case] tests/test_passage_chain.py :: Folders.test_a_kept_odometry_and_capture_stay_kept_when_dmapper_is_missing_and_the_report_says_so
+  markers: -
+  loop: for k in range(1200)
+  number: f.write(f'{k * 100000000} 1 0 0 {k * 0.01} 0 1 0 0 0 0 1 0\n')
+  number: summary_only = lambda self_: (self_.write_summary(self_.fit / 'trajectory_whole'), 'summary.md')[1]
+  number: log = (work / 'chain.log').read_text(encoding='utf-8').split('capture,measure')[-1]
+  loop: for text in (log, md)
+  assert: self.assertIn(f'odometry: kept; {note}', text)
+  assert: self.assertIn(f'capture: kept: loop_closure_capture.bin exists; {note}', text)
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main([rec, work, '--exe', self.exe, '--steps', 'capture', '--settings', settings, '--settings-lc', work / 'capture.toml'])
+  assert: self.assertIn('odometry (', str(cm.exception))
+  assert: self.assertIn('input settings', str(cm.exception))
+  assert: self.assertNotIn('dMapper', str(cm.exception).split('than now')[0])
 
 [case] tests/test_passage_chain.py :: Folders.test_kept_settings_that_differ_from_the_derived_ones_stop_the_chain
   markers: -
