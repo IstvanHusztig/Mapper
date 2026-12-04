@@ -35,11 +35,12 @@ building on Opus medium; the stops marked "judgment" on Fable high, for that ste
       2026-12-04: done with the defaults (k = 0), 4 min 43 s. `reflectivity.out` (the whole log), `range.out`,
       `views.out`, `top_raw.png`, `top_normalized.png` (mean of the reliable points per 5 cm pixel, the same points in
       both; `refl_topviews.py`), `scan_lio_merged.laz`. Reliable 60.6 %, no stable normal 23.4 %, near 14.6 %.
-- [ ] 2.2 Stop, numbers and pictures to the user (judgment). Verify: the user's decision is recorded here:
+- [x] 2.2 Stop, numbers and pictures to the user (judgment). Verify: the user's decision is recorded here:
       - the parameters as they are;
       - a range factor (with its k);
       - other defaults;
       - or the change is dropped.
+      2026-12-04, the user: the parameters as they are (k = 0); go with group 3.
 
 ## 3. The setting in dMapper (after 2.2; the agent of the region that owns the saving, per `owners.toml`)
 
