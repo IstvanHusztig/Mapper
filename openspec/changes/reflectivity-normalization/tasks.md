@@ -90,6 +90,9 @@ building on Opus medium; the stops marked "judgment" on Fable high, for that ste
 
 ## 4. Close
 
-- [ ] 4.1 The check register recorded from a clean tree (additions only); the step checks; the master reviewer on the
+- [x] 4.1 The check register recorded from a clean tree (additions only); the step checks; the master reviewer on the
       push; archive.
       Verify: the register's diff lists only added cases; the reviewer's report has no open defect.
+      2026-12-04: register dd4631d (additions only); step checks at df09dec ALL HOLD; master reviewer on the push
+      (a4a8b35): no defect of results, crashes or data; R25-R30 recorded in `docs/code-review-tracker.md`, R25 (the
+      normal grid's memory on long caves) a known weakness, the user's remedy: region by region. Pushed b5f1834.
