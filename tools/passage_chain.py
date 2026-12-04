@@ -417,6 +417,7 @@ class Chain:
         self.fit_settle = self.work / "fit_settle"
         self.fit = self.work / "fit"
         self.report = []
+        self.build_unchecked = {}   # unit -> the note: kept although dMapper's executable was missing (check_kept)
 
     def preflight(self, steps):
         """what the chosen steps need, before the first step: the repo tools, and dMapper when a dMapper step will run"""
@@ -523,7 +524,8 @@ class Chain:
                 "cloud_stations": [sys.executable, "-B", tool, self.capture, self.stations / "trajectory", partial_of(self.work / "scan_stations.laz")]}
 
     def stamp(self, unit):
-        """the unit's inputs (each file's size and time, a folder's files', a settings file's content) and arguments"""
+        """the unit's inputs (each file's size and time, a folder's files', a settings file's content; for a dMapper run
+        also the executable's size and time: a rebuild makes the kept output another program's) and arguments"""
         cap, rec = file_key(self.capture / "loop_closure_capture.bin"), file_key(self.corrected)
         args = lambda cmd: [str(c) for c in cmd[1:]]  # noqa: E731  (the Python interpreter is not an input)
         if unit == "rests":
@@ -532,9 +534,10 @@ class Chain:
             s = dict(inputs=dict(imu=file_key(self.imu_files[0]), rests=file_key(self.work / "rests.csv"),
                                  lidar=[file_key(x) for x in self.laz_files]), args=[])
         elif unit == "odometry":
-            s = dict(inputs=dict(recording=rec, settings=content_key(self.settings)), args=[str(self.exe)])
+            s = dict(inputs=dict(recording=rec, settings=content_key(self.settings), dMapper=file_key(self.exe)),
+                     args=[str(self.exe)])
         elif unit == "capture":
-            s = dict(inputs=dict(recording=rec, settings=content_key(self.settings_lc),
+            s = dict(inputs=dict(recording=rec, settings=content_key(self.settings_lc), dMapper=file_key(self.exe),
                                  snapshot=file_key(self.odometry / "odometry_snapshot.bin")), args=[str(self.exe)])
         elif unit == "stations":
             s = dict(inputs=dict(capture=cap, recording=rec), args=args(self.stations_cmd()))
@@ -589,6 +592,11 @@ class Chain:
             want = self.stamp(u)
             if got is None:
                 self.refuse(u, f"kept without a stamp ({f} missing: a crashed run or a work folder of an earlier chain)")
+            if u in ("odometry", "capture") and not self.exe.is_file():
+                # the user's decision (2026-12-04): with no executable to compare, the build is not checked (said in the
+                # step's report); everything else in the stamp is. A step that must run dMapper still stops (preflight).
+                got, want = ({**s, "inputs": {k: v for k, v in s["inputs"].items() if k != "dMapper"}} for s in (got, want))
+                self.build_unchecked[u] = f"dMapper's build not checked (executable missing: {self.exe})"
             if got != want:
                 diff = [f"input {k}" for k in sorted(set(got["inputs"]) | set(want["inputs"])) if got["inputs"].get(k) != want["inputs"].get(k)]
                 diff += ["arguments"] if got["args"] != want["args"] else []
@@ -791,11 +799,13 @@ class Chain:
             lines = self.carry_and_write(t0, t1, partial)
             replace_path(partial, whole)
             (self.work / "cloud_fit.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
+            partial_of(self.work / "scan_fit.laz").unlink(missing_ok=True)   # a crashed run's: the cloud tool refuses an existing output
             self.run(cmds["cloud_fit"], "cloud_fit.log", mode="a")
             os.replace(partial_of(self.work / "scan_fit.laz"), self.work / "scan_fit.laz")
             return "scan_fit.laz"
 
         def make_stations():
+            partial_of(self.work / "scan_stations.laz").unlink(missing_ok=True)   # a crashed run's, as above
             self.run(cmds["cloud_stations"], "cloud_stations.log")
             os.replace(partial_of(self.work / "scan_stations.laz"), self.work / "scan_stations.laz")
             return "scan_stations.laz"
@@ -890,6 +900,10 @@ def main(argv=None):
     ch.report.append(f"clocks: {ch.clocks()}")  # always: every time the chain hands on is counted from the first IMU sample
     ch.log("  " + ch.report[-1])
     ch.check_kept(steps)   # R14: before any step, the kept outputs against their stamps
+    for u, note in ch.build_unchecked.items():
+        if u not in steps:   # a kept unit whose step is not run this time: its note still reaches the report
+            ch.report.append(f"{u}: kept; {note}")
+            ch.log("  " + ch.report[-1])
     ch.report.append(f"rests: {ch.rests()}")  # always: the later steps need the rests
     ch.log("  " + ch.report[-1])
     run = dict(imu=ch.imu, odometry=ch.odometry_step, capture=ch.capture_step, stations=ch.stations_step, fit=ch.fit_step,
@@ -898,6 +912,8 @@ def main(argv=None):
         if s in steps:
             ch.log(f"{time.strftime('%H:%M:%S')} {s} ...")
             r = run[s]()
+            if s in ch.build_unchecked:
+                r = f"{r}; {ch.build_unchecked[s]}"
             ch.report.append(f"{s}: {r}")
             ch.log("  " + ch.report[-1])
     ch.log(f"== done {time.strftime('%H:%M:%S')}")
