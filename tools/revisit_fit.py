@@ -2521,12 +2521,14 @@ def start_key(pose):
     return hashlib.sha256(np.ascontiguousarray(np.asarray(pose, np.float64)).tobytes()).hexdigest()[:16]
 
 
-def resume_names(resume, key, ranges, stretches, log=print):
+def resume_names(resume, key, ranges, stretches):
     """Design D3: a saved state is continued only from the start, the range and the stretches it names. A state that
-    predates the names is taken with a line that says so (its node times and knots are still checked)."""
-    if "start_key" not in resume:
-        log("the state to resume names no start, range or stretches (written before change passage-fit-portions): not checked")
-        return
+    names none (written before change passage-fit-portions) is refused: there is nothing to check it against (the
+    user's decision, 2026-12-05)."""
+    if any(k not in resume for k in ("start_key", "ranges", "stretches")):
+        raise SystemExit(f"{resume.get('state_file', 'the state to resume')}: it names no start, range or stretches (written "
+                         "before change passage-fit-portions), so there is nothing to check it against: refused. Run the fit "
+                         "without --resume")
     if str(resume["start_key"]) != key:
         raise SystemExit(f"the state to resume belongs to another start (its key {resume['start_key']}, this start's {key})")
     theirs = [tuple(float(v) for v in r) for r in np.asarray(resume["ranges"], float).reshape(-1, 2)]
@@ -2548,7 +2550,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     key = start_key(track.pose)
     numbers = [s_["number"] for s_ in along.stretches] if along is not None else []
     if resume is not None:
-        resume_names(resume, key, ranges, numbers, log)
+        resume_names(resume, key, ranges, numbers)
         if not np.array_equal(resume["t"], track.t):
             raise SystemExit("the state to resume has other node times than the start")
         track = Track(t=track.t, pose=resume["base_pose"].copy(), unix=track.unix, first=track.first, cap=track.cap)
@@ -3020,7 +3022,7 @@ def save_state(path, track, res):
 
 def load_state(path):
     with np.load(path, allow_pickle=False) as z:
-        return {k: z[k] for k in z.files}
+        return dict({k: z[k] for k in z.files}, state_file=str(path))
 
 
 def state_pose(state):

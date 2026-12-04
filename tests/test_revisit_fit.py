@@ -2266,6 +2266,23 @@ class WalkBeyond(unittest.TestCase):
                 rf.fit(track, node, xyz, t, ranges, rule, inertial, along, log=QUIET, resume=state, first_level=len(rf.LEVELS))
             self.assertIn(why, str(e.exception))
 
+    def test_a_state_written_before_the_names_is_refused(self):
+        # the user's decision (2026-12-05): a state without its start key and stretches (as written before this change:
+        # the old keys, ranges among them) has nothing to check it against and is refused, naming the file and the remedy
+        import tempfile
+        truth, start, node, xyz, t = beyond_scene(43)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "revisit_state.npz"
+            np.savez_compressed(path, t=start.t, base_pose=start.pose, knot_ids=np.arange(3), knot_s=0.2, theta=np.zeros((3, 3)),
+                                u=np.zeros((3, 3)), bias=np.zeros((0, 3)), bias_t=np.zeros(0), offset=np.full(3, np.nan), gauge=0,
+                                ranges=np.array([BEYOND_RANGE], float), rule=np.array("old"))
+            old = rf.load_state(path)
+        with self.assertRaises(SystemExit) as e:
+            rf.fit(start, node, xyz, t, [BEYOND_RANGE], HANDLE, log=QUIET, resume=old, first_level=len(rf.LEVELS))
+        text = str(e.exception)
+        for part in (str(path), "names no start, range or stretches", "nothing to check it against", "without --resume"):
+            self.assertIn(part, text)
+
 
 class BetweenRanges(unittest.TestCase):
     """Task 2.3 (design D6): check --between, only pairs with one view in each of two ranges."""
