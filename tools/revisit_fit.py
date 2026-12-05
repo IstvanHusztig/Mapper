@@ -32,7 +32,9 @@ the start where the start is turned against the stations' trajectory, and only t
 first / last 10 s: their mean rotation and the shift that goes with it), blended in over the handle; the trajectory
 folder holds the whole walk, revisit_pieces.csv each piece's motion, its lever and the pose across the end. The saved
 state names its start, range and stretches; --resume refuses another's. Before each update's pair rows and normal
-matrix the fit compares their size with the free memory and stops, writing nothing, unless --force-memory.
+matrix the fit compares their size with the free memory and stops, writing nothing, unless --force-memory. Above
+--set dense_max_unknowns (12000) an update's normal matrix is solved sparse and the sigmas at the end come from solves for
+the knots' blocks (design D8); up to it the dense solve and the full inverse, as before.
 check --between (two ranges): only pairs with one view in each; revisit_check.csv gains the later range's displacement
 against the earlier along the travel, sideways and vertical, with its sigma and the pairs facing each direction.
 
@@ -89,6 +91,9 @@ class Rule:
     settle_deg: float = 0.01          # this rotation; one that reaches max_iterations is reported as not settled
     term_table: bool = True           # per update and stretch of the walk, the share of each term in the solved move
     #                                   (revisit_terms.csv); it reads the update, it changes no result
+    dense_max_unknowns: int = 12000   # design D8: up to this many unknowns an update's normal matrix is dense (numpy's solve,
+    #                                   the full inverse at the end); above it sparse (scipy's SuperLU), and at the end only the
+    #                                   blocks the report needs, by solves
     local_cap_s: float = 0.0          # 0: an update beyond the cap is divided as a whole by its worst knot (a knot anywhere in
     #                                   the walk brakes every other). > 0: per knot, by an envelope of the knots' own excess
     #                                   that falls linearly to none over this many seconds on either side (within a chain)
@@ -1500,6 +1505,62 @@ class Rows:
         return (self.NN if sparse else self.NN.toarray()), self.g.copy()
 
 
+class SparseNormal:
+    """Design D8: an update's normal matrix above rule.dense_max_unknowns unknowns, kept sparse (the damping plus the
+    sources' sparse parts) and factored once, on its first solve, by SuperLU (scipy.sparse.linalg.splu: the ordering for
+    a symmetric matrix, pivots on the diagonal, as the matrix is positive definite). Up to that size the fit keeps the
+    dense matrix and numpy's solve."""
+
+    def __init__(self, N):
+        self.N = N.tocsc()
+        self.n = self.N.shape[0]
+        self.lu = None
+
+    @classmethod
+    def of_parts(cls, parts, n):
+        import scipy.sparse as sp
+        N = 1e-3 * sp.identity(n, format="csr")
+        for part in parts.values():
+            N = N + part
+        return cls(N)
+
+    def solve(self, b):
+        """N^-1 b, b (n,) or (n, k)"""
+        if self.lu is None:
+            from scipy.sparse.linalg import splu
+            try:
+                self.lu = splu(self.N, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options=dict(SymmetricMode=True))
+            except RuntimeError as e:   # exactly singular
+                raise np.linalg.LinAlgError(str(e)) from None
+        return self.lu.solve(np.asarray(b, np.float64))
+
+    def fill(self):
+        """-> (entries of the factor L + U, entries of the matrix); after the first solve"""
+        return int(self.lu.L.nnz + self.lu.U.nnz), int(self.N.nnz)
+
+    def less(self, part):
+        return SparseNormal(self.N - part)
+
+    def inverse_blocks(self, K, size=6, batch=256):
+        """The diagonal blocks of N^-1 of the first K blocks of `size` unknowns (the knots), by solves for `batch` knots at
+        a time; the full inverse is never formed. -> (K, size, size)"""
+        out = np.empty((K, size, size))
+        for q0 in range(0, K, batch):
+            q1 = min(K, q0 + batch)
+            E = np.zeros((self.n, size * (q1 - q0)))
+            E[size * q0:size * q1] = np.eye(size * (q1 - q0))
+            X = self.solve(E)
+            for q in range(q0, q1):
+                out[q] = X[size * q:size * q + size, size * (q - q0):size * (q - q0) + size]
+        return out
+
+
+def diagonal_blocks(M, K, size=6):
+    """The first K diagonal blocks of `size` unknowns of a sparse matrix. -> (K, size, size)"""
+    M = M.tocsr()
+    return np.array([M[size * q:size * q + size, size * q:size * q + size].toarray() for q in range(K)])
+
+
 def jacobian_normals(P, pr, use, rule):
     """The direction along which a pair's distance changes when a patch moves, taken from the other views of the place
     in the same pass: the plane of all points of the earlier patch's voxel seen within its visit (blocks less than
@@ -2142,7 +2203,8 @@ def term_shares(N, gradients):
     N^-1 (its gradient) and the shares add up to the update (before the cap and the reversal factor).
     gradients {name: (n,)} -> {name: (n,)}"""
     names = list(gradients)
-    D = np.linalg.solve(N, np.column_stack([gradients[k] for k in names]))
+    B = np.column_stack([gradients[k] for k in names])
+    D = N.solve(B) if isinstance(N, SparseNormal) else np.linalg.solve(N, B)
     return {k: D[:, i] for i, k in enumerate(names)}
 
 
@@ -2438,12 +2500,14 @@ def places_of(knots, inertial, gauge, rule):
 def place_sigmas(N, parts, knots, travel, path, places, gauge):
     """From the final normal equations of all knots together (the biases and the offset free): the sigma of the height
     and of the tilt (about the axis across the travel: what lies ahead rises; about the travel) of each place against
-    the gauge and against the stop before it, with all sources and with each removed in turn (design D16).
+    the gauge and against the stop before it, with all sources and with each removed in turn (design D16). N: dense, or
+    a SparseNormal (design D8).
     -> [dict(t, kind, path, ref_t, sigma {source or 'all': {'gauge' | 'stop': (height [m], pitch [deg], roll [deg])}})]"""
     if not places:
         return []
     up = np.array([0.0, 0.0, 1.0])
-    n, m = N.shape[0], len(places)
+    sparse = isinstance(N, SparseNormal)
+    n, m = N.n if sparse else N.shape[0], len(places)
     E = np.zeros((n, 6 * m))
     for i, (q, _, r) in enumerate(places):
         across = np.cross(up, travel[q])
@@ -2457,9 +2521,9 @@ def place_sigmas(N, parts, knots, travel, path, places, gauge):
     for name in ("all",) + SOURCES:
         if name != "all" and (name not in parts or parts[name].nnz == 0):
             continue
-        Nv = N if name == "all" else N - parts[name].toarray()
+        Nv = N if name == "all" else (N.less(parts[name]) if sparse else N - parts[name].toarray())
         try:
-            X = np.linalg.solve(Nv, E)
+            X = Nv.solve(E) if sparse else np.linalg.solve(Nv, E)
             sd = np.sqrt(np.maximum(np.sum(E * X, axis=0), 0.0)).reshape(m, 2, 3)
         except np.linalg.LinAlgError:   # nothing else holds some motion: free
             sd = np.full((m, 2, 3), np.inf)
@@ -2490,19 +2554,20 @@ NORMAL_COPIES = 4           # dense n x n matrices alive at once: the normal mat
 #                             factor, and at the end its inverse with the pairs' and the rest's parts
 
 
-def fit_memory(n_pairs, n_unknown, chunk=Rows.CHUNK):
+def fit_memory(n_pairs, n_unknown, chunk=Rows.CHUNK, dense=True):
     """Design D8: the size of what one update allocates for its pairs and unknowns. -> dict(pair_rows, pairs, normal,
-    total) [bytes]"""
+    total) [bytes]. dense False (above rule.dense_max_unknowns): the normal matrix is sparse and its factor's size depends
+    on the walk; it is not known before the factor is made, so it is not counted (normal 0)."""
     rows_b = float(min(n_pairs, chunk)) * PAIR_ROW_BYTES
     pairs_b = float(n_pairs) * PAIR_BYTES
-    normal_b = float(NORMAL_COPIES) * 8.0 * float(n_unknown) ** 2
+    normal_b = float(NORMAL_COPIES) * 8.0 * float(n_unknown) ** 2 if dense else 0.0
     return dict(pair_rows=rows_b, pairs=pairs_b, normal=normal_b, total=rows_b + pairs_b + normal_b)
 
 
-def memory_guard(n_pairs, n_unknown, free_memory, force, where, log=print):
+def memory_guard(n_pairs, n_unknown, free_memory, force, where, log=print, dense=True):
     """Before the pair rows and the normal matrix are allocated: their size against the free memory; a stop with the
     numbers (MemoryRefused) unless forced. free_memory: a callable giving bytes or None (not read: no guard)."""
-    need = fit_memory(n_pairs, n_unknown)
+    need = fit_memory(n_pairs, n_unknown, dense=dense)
     free = free_memory() if free_memory is not None else None
     if free is None or need["total"] <= free:
         return need
@@ -2722,7 +2787,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             if len(pr["a"]) == 0:
                 raise FitStopped(f"level {li + 1} (voxel {voxel:g} m, gate {gate:g} m): no pair whose plane other views confirm")
             # design D8: the pair rows and the normal matrix against the free memory, before they are allocated
-            memory_guard(len(pr["a"]), n_unknown, free_memory, force_memory, f"level {li + 1} iteration {it + 1}", log)
+            memory_guard(len(pr["a"]), n_unknown, free_memory, force_memory, f"level {li + 1} iteration {it + 1}", log,
+                         dense=n_unknown <= rule.dense_max_unknowns)
             last = (pair_keys(P, pr), P["tm"][pr["a"]], P["tm"][pr["b"]])
             if first is None:
                 first = last
@@ -2769,10 +2835,16 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             grads["the start's prior"] = -(parts["the start's prior"] @ x_now)
             costs["the start's prior"] = float(x_now @ (parts["the start's prior"] @ x_now))
             g = g + grads["the start's prior"]
-            N = 1e-3 * np.eye(n_unknown)
-            for part in parts.values():
-                N += part.toarray()
-            delta = np.linalg.solve(N, g)
+            if n_unknown <= rule.dense_max_unknowns:
+                N = 1e-3 * np.eye(n_unknown)
+                for part in parts.values():
+                    N += part.toarray()
+                delta = np.linalg.solve(N, g)
+            else:   # design D8: sparse above the size
+                N = SparseNormal.of_parts(parts, n_unknown)
+                delta = N.solve(g)
+                fill, nnz = N.fill()
+                log(f"    sparse solve: {n_unknown} unknowns, the matrix {nnz} entries, its factor {fill} ({fill / nnz:.1f} times)")
             dth, du = delta[:6 * K].reshape(K, 6)[:, :3], delta[:6 * K].reshape(K, 6)[:, 3:]
             cap_m = max(gate / 3.0, 0.05)
             # no step beyond a third of the gate: one divisor for the whole update, or per knot (local_cap_s); the
@@ -2857,21 +2929,28 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 f"{stat['step_deg']:.3f} deg, wanted {stat['wanted_m'] * 100:.2f} cm {stat['wanted_deg']:.3f} deg (factor {stat['factor']:.3g})")
         by_level.append(dict(level=li + 1, ratio=step_ratio(knots, theta, u, dk, inertial is not None, rule), pairs=counterpart_changes(first, last, knots)))
     # what the fit knows: sigmas from the inverse of the normal matrix, and where the pairs hold less than the rest
-    cov = np.linalg.inv(N)
+    dense = not isinstance(N, SparseNormal)
+    if dense:
+        cov = np.linalg.inv(N)
+        NL = parts["pairs"].toarray()
+        NR = N - NL
+    else:   # design D8: only the knots' diagonal blocks, of the inverse by solves
+        cov = N.inverse_blocks(K)
+        NL = diagonal_blocks(parts["pairs"], K)
+        NR = diagonal_blocks(N.N, K) - NL
     travel, path = travel_of(track, knots.time)
     up = np.array([0.0, 0.0, 1.0])
     sigma, weak = np.zeros((K, 6)), np.zeros((K, 6), bool)
-    NL = parts["pairs"].toarray()
-    NR = N - NL
     for qk in range(K):
         axes = np.array([up, travel[qk], np.cross(up, travel[qk])])
+        C, L, R, at = (cov, NL, NR, 6 * qk) if dense else (cov[qk], NL[qk], NR[qk], 0)
         for block, off in ((0, 3), (3, 0)):  # translation along the axes, rotation about them
-            sl = slice(6 * qk + off, 6 * qk + off + 3)
+            sl = slice(at + off, at + off + 3)
             for c in range(3):
                 e = axes[c]
-                sigma[qk, block + c] = np.sqrt(max(e @ cov[sl, sl] @ e, 0.0))
-                weak[qk, block + c] = (e @ NL[sl, sl] @ e) < rule.weak_ratio * (e @ NR[sl, sl] @ e)
-    del cov, NL, NR
+                sigma[qk, block + c] = np.sqrt(max(e @ C[sl, sl] @ e, 0.0))
+                weak[qk, block + c] = (e @ L[sl, sl] @ e) < rule.weak_ratio * (e @ R[sl, sl] @ e)
+    del cov, NL, NR, C, L, R
     pose, pieces = written_pose(track, corrected(track, knots, theta, u, ranges), knots, ranges, rule, log)
     ends = end_steps(track, pose, knots, ranges)
     still = np.array([any(a <= x <= b for a, b in inertial.still) for x in knots.time]) if inertial is not None else np.zeros(K, bool)

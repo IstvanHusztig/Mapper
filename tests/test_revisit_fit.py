@@ -2349,6 +2349,71 @@ class BetweenRanges(unittest.TestCase):
         self.assertTrue(np.isfinite(sd) and np.isfinite(ss))
 
 
+class SparseSolve(unittest.TestCase):
+    """Task 4.2 (design D8): above dense_max_unknowns the update is solved on the sparse normal matrix and the sigmas at
+    the end come from solves for the knots' blocks; up to it nothing changes (the digest test of Fit)."""
+
+    def one_update(self, dense_max):
+        """One update (level 1, one iteration) on the made-up walk; -> (the solved update, the result)"""
+        truth, start, node, xyz, t = Fit().planted_far_visit(22)
+        rule = replace(PORTION, max_iterations=1, dense_max_unknowns=dense_max)
+        solved = []
+        dense_solve, sparse_solve, inverse = np.linalg.solve, rf.SparseNormal.solve, np.linalg.inv
+
+        def keep_dense(a, b):
+            x = dense_solve(a, b)
+            if np.ndim(b) == 1:   # the update's g; the term table and the places solve for several columns
+                solved.append(x)
+            return x
+
+        def keep_sparse(self_, b):
+            x = sparse_solve(self_, b)
+            if np.ndim(b) == 1:
+                solved.append(x)
+            return x
+
+        def no_inverse(a):
+            raise AssertionError("the full inverse was formed above dense_max_unknowns")
+
+        np.linalg.solve, rf.SparseNormal.solve = keep_dense, keep_sparse
+        if dense_max == 0:
+            np.linalg.inv = no_inverse
+        try:
+            res = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, inertial_of(truth), log=QUIET, last_level=1)
+        finally:
+            np.linalg.solve, rf.SparseNormal.solve, np.linalg.inv = dense_solve, sparse_solve, inverse
+        self.assertEqual(len(solved), 1)
+        return solved[0], res
+
+    def test_the_sparse_update_and_sigmas_agree_with_the_dense_ones(self):
+        dense, a = self.one_update(rf.Rule().dense_max_unknowns)
+        sparse, b = self.one_update(0)
+        self.assertGreater(np.abs(dense).max(), 0.0)
+        self.assertLessEqual(np.abs(sparse - dense).max(), 1e-8 * np.abs(dense).max())
+        for k in ("theta", "u"):
+            self.assertLessEqual(np.abs(b[k] - a[k]).max(), 1e-8 * np.abs(a[k]).max(), k)
+        # the report's sigmas: per knot and direction, and per place, source and reference
+        self.assertTrue(np.all(np.isfinite(a["sigma"])) and np.all(a["sigma"] > 0))
+        np.testing.assert_array_less(np.abs(b["sigma"] - a["sigma"]), 1e-6 * a["sigma"] + 1e-300)
+        np.testing.assert_array_equal(b["weak"], a["weak"])
+        self.assertGreater(len(a["places"]), 0)
+        compared = 0
+        for pa, pb in zip(a["places"], b["places"]):
+            self.assertEqual(sorted(pa["sigma"]), sorted(pb["sigma"]))
+            for name in pa["sigma"]:
+                for ref in ("gauge", "stop"):
+                    va, vb = np.array(pa["sigma"][name][ref]), np.array(pb["sigma"][name][ref])
+                    finite = np.isfinite(va)
+                    np.testing.assert_array_equal(finite, np.isfinite(vb))
+                    self.assertTrue(np.all(np.abs(vb - va)[finite] <= 1e-6 * np.abs(va)[finite]), (name, ref, va, vb))
+                    compared += int(finite.sum())
+        self.assertGreater(compared, 0)
+
+    def test_above_the_size_the_memory_guard_counts_no_dense_matrix(self):
+        self.assertEqual(rf.fit_memory(1000, 20000, dense=False)["normal"], 0.0)
+        self.assertEqual(rf.fit_memory(1000, 20000, dense=False)["pairs"], rf.fit_memory(1000, 20000)["pairs"])
+
+
 class MemoryGuard(unittest.TestCase):
     """Task 2.4 (design D8): before the pair rows and the normal matrix, their size against the free memory."""
 
