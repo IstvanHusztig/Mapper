@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 313 cases (7 should_fail, 28 skip), 2044 assertions, 597 python tests
-# assertions by macro: CHECK 1575, CHECK_FALSE 107, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 175 calls of helpers, 1447 values, 659 loop lines, 1746 number lines; 49 built files; 1948 python assertions
-# python lines by kind: assert 1970, call 115, conditional 2, default 88, guarded 79, loop 122, number 1756, value 60
+# totals: 313 cases (7 should_fail, 28 skip), 2044 assertions, 599 python tests
+# assertions by macro: CHECK 1575, CHECK_FALSE 107, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 175 calls of helpers, 1447 values, 659 loop lines, 1746 number lines; 49 built files; 1954 python assertions
+# python lines by kind: assert 1976, call 115, conditional 2, default 88, guarded 80, loop 123, number 1756, value 60
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -7588,7 +7588,7 @@
 [case] tests/test_passage_chain.py :: PortionsStep.test_the_portions_step_exists_only_with_the_option_and_an_unknown_step_is_refused
   markers: -
   assert: self.assertRaises(SystemExit)
-  guarded: self.run_main(['--steps', 'portions'], rows=[self.ROW])
+  guarded: self.run_main(['--whole-walk', '--steps', 'portions'], rows=[self.ROW])
   assert: self.assertIn('unknown step portions', str(cm.exception))
   assert: self.assertRaises(SystemExit)
   guarded: self.run_main(['--portions', '--steps', 'stations,nonsense'], rows=[self.ROW])
@@ -7605,8 +7605,22 @@
   guarded: self.run_main(['--portions', '--portion-set', bad, '--steps', 'portions'], rows=[self.ROW])
   assert: self.assertIn('--portion-set', str(cm.exception))
   assert: self.assertRaises(SystemExit)
-  guarded: self.run_main(['--portion-set', 'portion_margin_s=5'], rows=[self.ROW])
-  assert: self.assertIn('needs --portions', str(cm.exception))
+  guarded: self.run_main(['--whole-walk', '--portion-set', 'portion_margin_s=5'], rows=[self.ROW])
+  assert: self.assertIn('refused with --whole-walk', str(cm.exception))
+
+[case] tests/test_passage_chain.py :: PortionsStep.test_the_default_is_portions_and_the_portions_option_is_an_alias_that_changes_nothing
+  markers: -
+  assert: self.assertTrue(a.portions)
+  assert: self.assertEqual(vars(a), {**vars(b), 'portions': True})
+  assert: self.assertEqual((a.portion_set, a.whole_walk, b.whole_walk), ([], False, False))
+  assert: self.assertIn('steps ' + ','.join(pc.STEPS_PORTIONS), out)
+
+[case] tests/test_passage_chain.py :: PortionsStep.test_whole_walk_excludes_portions_and_portion_set
+  markers: -
+  loop: for bad in (['--portions'], ['--portion-set', 'portion_margin_s=5'])
+  assert: self.assertRaises(SystemExit)
+  guarded: pc.parse(['rec', 'work', '--whole-walk', *bad])
+  assert: self.assertIn('--whole-walk', str(cm.exception))
 
 [case] tests/test_passage_chain.py :: PortionsStep.test_without_portions_the_chain_is_the_chain_of_before
   markers: -
