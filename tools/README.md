@@ -312,6 +312,23 @@ python tools/passage_stations.py <loop_closure_capture.bin> <recording folder> [
 Tests: `tests/test_passage_stations.py` (the stretches, the faces, the joins, the placement on made-up readings) and, for
 `stretches.csv`, `tests/test_passage_chain.py` (`StretchesFile`: `main` on a stand-in run with two stretches and with none).
 
+### revisit_fit.py: a portion's fit and the check between two sides
+`fit ... --stations F --stretch N [N ...] [--trajectory START] --set end_handle_s=10 [--last-level L] [--force-memory]`.
+
+Each knot takes the direction of the stations' stretch it lies in, or of the nearest stretch outside them. The stretches come from `stretches.csv` (columns `stretch, t_first, t_last, direction_x, direction_y, weak_windows, placement_file`; the placement file relative to the stations folder). Each direction is turned by the start's yaw against the stations' trajectory, and only those stretches' placements are read.
+
+With `end_handle_s > 0` (one range only), the walk before and after the range moves rigidly with the mean rotation and shift of the first and last `end_handle_s` of fitted nodes, blended in over that time. The pose across each end of the range equals the start's.
+
+`trajectory/` is the whole walk. `revisit_pieces.csv` gives, per side: the shift, the turn, the rotation's spread, its lever to the farthest node, the blend's largest rate, and the pose across the end. A warning is printed above `piece_move_warn_m` (1.0) and `piece_turn_warn_m` (0.10).
+
+`revisit_state.npz` names its start key, range and stretches. `--resume` refuses a state of another start, range or stretch list. It also refuses a state written before these names existed, naming the file; run such a fit again without `--resume`.
+
+Before each update, the size of the pair rows and the normal matrix is compared with the free memory. If it does not fit, the fit stops with the sizes and writes nothing, unless `--force-memory` is given.
+
+`check --range A B --range C D --between`: only pairs with one view in each range count. `revisit_check.csv` gains a `sigma_m` column and three `between` rows (along, sideways, vertical): the later range's displacement, each direction from the pairs facing it. The sigma treats voxels as the independent units, and `n` is the number of pairs facing that direction. `nan` means NOT MEASURED.
+
+Without these options, the outputs and the results are unchanged.
+
 ## passage_chain.py
 
 One command that corrects a recording's blind stretches after dMapper (OpenSpec change `passage-chain-tool`): the chain
@@ -364,11 +381,11 @@ python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.e
   fit 106-148 min).
 - **Limits** (revisit-joint-fit design D34): a stretch without relief is not held along; the length came out 0.6 % short
   on recording 9; the ends are carried rigidly (anchored joins are stage D); one IMU file per recording.
-- **`--portions`** (`passage-fit-portions` D1, D7, D8; **the list only, the fit per portion is not built yet**): after the
-  stations a step `portions` reads their `stretches.csv` and the stations' trajectory (the start of any fit), lists the
-  portions before any fit and then **stops with a line saying so**: no fit, no cloud, no measures; `--steps` may not name a
-  step after `portions` with it (`rests,imu,odometry,capture,stations,portions`; the default with `--portions`).
-  Without `--portions` nothing of this runs and the chain is the one above, bit for bit.
+- **`--portions`** (`passage-fit-portions` D1-D8; the default steps with it are `rests,imu,odometry,capture,stations,portions,fit,cloud,measure`):
+  after the stations a step `portions` reads their `stretches.csv` and the stations' trajectory (the start of any fit) and
+  lists the portions before any fit, the step `fit` fits each portion and decides whether it is published, `cloud` and `measure`
+  work on the last published trajectory. Without `--portions` nothing of this runs and the chain is the one above, bit for
+  bit (the whole-walk steps `fit` and `cloud` and the units `fit_coarse`, `fit_settle`, `fit`, `cloud_fit` are not used with it).
   - *Grouping by place:* two stretches belong together when at least a fifth (`same_place_share`) of the shorter one's path
     has the other's walked line within 3 m in plan (`same_place_m`) and 1.5 m in height (`same_place_height_m`); the share
     is over path length (the walked line read at equal steps of 0.25 m), so a pause is not a place. Stretches that share a
@@ -391,6 +408,45 @@ python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.e
     stations folder to delete.
   - `--portion-set NAME=VALUE` (repeatable, only with `--portions`; logged) changes a constant of `PortionRule`, e.g.
     `--portion-set portion_margin_s=5 --portion-set portion_margin_min_m=0` for the 5 s margin of design D10.
+  - **The fit per portion** (`fit` step; design D2, D3, D5, D7): the portions to be fitted, in the order of the walk, each
+    from the trajectory the one before published (the stations' for the first). Per portion three stages, `fit_p<n>_coarse`,
+    `fit_p<n>_settle`, `fit_p<n>`, with the schedule of the whole-walk chain (4 updates per level taken whole; 12 at the finest
+    level taken whole with `local_cap_s`; 30 there with reversal damping; `--level5-whole`, `--level5` and `--local-cap-s` apply)
+    and the settings written out: `--range` the portion's range, `--stretch` its stretches, `--trajectory` its start,
+    `stay_from_stations=1`, `tie_reach_m=0`, `free_space_round=0`, `end_handle_s=10` (the listing's `end_handle_s`: set it with
+    `--portion-set end_handle_s=5`; `--fit-set end_handle_s=...` is refused), `--force-memory` when the chain's is given.
+    `fit_p<n>/trajectory` is the whole walk, written once by the fit (the walk beyond the range moved with the handle); **the
+    chain carries nothing a second time** (`carry_ends` is the whole-walk chain's). Logs `fit_p<n>_coarse.log` ... `fit_p<n>.log`.
+  - *Published or not:* the three stages and the witness are published together or not at all. A stage that stops by the fit's
+    own rule (`STOPPED, nothing written` in its log, also its memory guard) leaves the portion at its start, the chain goes on
+    with the next portion from the same start, and `portions_result.csv` (`portion, range_t0, range_t1, stretches, status,
+    witness, reason, wall_s, peak_gb`), the log and the summary name the portion and the reason; `status` is `published`,
+    `contradicted`, `stopped`, `refused` (memory) or `not fitted` (one pass). A crash or a refused argument (not the fit's own
+    stop) stops the chain. A stopped portion is tried again at the next run; the stages kept before it are resumed.
+  - *Memory:* before a portion's fit its estimate (the list's `memory_gb`) is compared with the free memory; more than free:
+    refused and named, no fit, unless `--force-memory`. The fit has its own guard inside (before the pair rows and the normal
+    matrix). Peak memory is the child's peak working set (Windows), kept in the stage's stamp.
+  - *The witness* (design D6): `revisit_fit.py check --between --no-gyro` on the walk up to `witness_s` (20 s) before the
+    range and after it, cut at the walk between the rests and at the neighbouring portions' ranges (a side shorter than
+    `witness_min_s`, 1 s, is none: then no check runs and the outcome is "not judged along"), on the start and on the result
+    (`witness_p<n>_start/`, `witness_p<n>_result/`). Per direction (along, sideways, vertical): *judged* when both readings have
+    at least the tool's `min_pairs` pairs and a displacement and a sigma; *worse* when the displacement's size after the fit
+    exceeds its size before by more than `witness_worse_m` (0.03 m) and by more than `witness_sigmas` (3) of its sigma (the
+    larger of the two readings' sigmas: a choice the design does not state). Any judged direction worse: `contradicted`, not
+    published, the start stands. Along judged and none worse: `supported`. Otherwise `not judged along`: published, never counted
+    as support.
+  - *Kept steps:* every stage and witness reading has a stamp (`stamps/fit_p<n>*.json`, `witness_p<n>_*.json`: the capture,
+    the recording, the stations' trajectory and stretches, the start it was made from, whether the portion before was
+    published, the state it resumes, the command with its range and stretches; plus the cost, not compared). A kept unit
+    made for another list of portions or from another start stops the chain and names the folders to delete; so does a missing
+    early stage with a later one kept, and stations to be redone while portions made from them are kept.
+  - *The summary* (`summary.md`): per portion its range, stretches, status with the reason, the pieces' motions and levers (the
+    fit's `revisit_pieces.csv`) with their warnings, the witness per direction with its numbers, time and peak memory, the
+    stages' levels and the fit's report; the speed of the written trajectory (largest over the fit's knot interval, read on the
+    trajectory that is written, design D9); and what the recording did not exercise (more than one portion, a range with two
+    directions, a room between two visits, a refusal for memory, a contradicted witness, a fit that stops).
+    The cloud (`scan_fit.laz`) is made from the last published trajectory; `--steps cloud` or `measure` without `fit` in the same run
+    stops (the published state comes from the fit step, which only reads kept portions).
 
 Tests: `tests/test_passage_chain.py` (the rests and the gyro correction on made-up signals; the IMU copy on a made-up IMU
 file; the refusals; a kept step logged and the later steps' commands; the derived settings against recording 9's two
@@ -399,6 +455,12 @@ walk). No test runs dMapper. For `--portions`: `Portions` (the list on made-up s
 walker, a stretch walked once, two stretches 80 s apart, visits A, B, A, B, two places 80, 30, 20 and 12 s apart, a walker who
 stands beside another passage, no stretch), `StretchesFile` and `PortionsStep` (the step with the stand-in programs: the list,
 the stop, the refusals, `--portion-set`, the chain without the option unchanged).
+For the fit per portion: `PortionsFit` (two portions in the order of the walk with the second from the first's trajectory and
+the first range's relative poses unchanged, the first portion's fit stops, the last stage stops after two finished, the memory
+refusal and `--force-memory`, a kept fit for another list or another start, the written-out settings and the stamp, the
+summary, the witness outcomes and ranges; the fit and the check are stand-ins that write what the real ones write, the
+trajectory by the fit's contract, `revisit_check.csv` by `revisit_fit.write_rows`) and `WitnessReading` (the judgement on the
+numbers, the reading of the rows, the ranges, the speed reading).
 
 ## passage_check_rec9.py
 
