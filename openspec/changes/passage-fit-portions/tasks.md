@@ -19,11 +19,11 @@ The interface both agents build to (design D1-D3, D6):
 
 ## 1. The portions in the chain (verification agent)
 
-- [ ] 1.1 `passage_stations.py` writes `stretches.csv` (design D1). No placement changes.
+- [x] 1.1 `passage_stations.py` writes `stretches.csv` (design D1). No placement changes.
       Verify: a test reads the file for a made-up capture with two stretches and for one with none; the direction in
       the file is the one the placement used, to the last digit; the placements and the trajectory of the existing
       stations tests are identical before and after.
-- [ ] 1.2 The chain's step `portions` behind `--portions` (design D1, D7, D8): stretches of the same place grouped (the
+- [x] 1.2 The chain's step `portions` behind `--portions` (design D1, D7, D8): stretches of the same place grouped (the
       share over path length), one range per portion, the margin (20 s, lengthened to 5 m of walk, at most 60 s, cut at
       the rests), ranges that share a time joined, two neighbours whose margins overlap cut in the middle of the sound
       walk between them or joined when it is under 20 s, the test "passes a place twice", the memory estimate;
@@ -40,19 +40,19 @@ The interface both agents build to (design D1-D3, D6):
       - two places 12 s apart: one portion;
       - a walker who stands for 60 s beside another passage: not grouped (the share is over path, not time);
       - no stretch: no portion, and the summary says nothing was fitted; no `stretches.csv`: the chain stops.
-- [ ] 1.3 `tools/trajectory_seams.py`: time windows on the stamps as they are (design D9), the largest 3-D distance
+- [x] 1.3 `tools/trajectory_seams.py`: time windows on the stamps as they are (design D9), the largest 3-D distance
       inside given times and outside them, with the number of nodes compared. Its output without the new arguments is
       unchanged.
       Verify: a test on two made-up trajectories whose first stamp is not zero, with a planted difference inside and
       another outside a window.
-- [ ] 1.4 Docs: the `tools/README.md` sections of the four tools (the verification agent writes this file alone: the
+- [x] 1.4 Docs: the `tools/README.md` sections of the four tools (the verification agent writes this file alone: the
       text for `revisit_fit.py` comes from the back-end agent's hand-back, added at task 3.1). The proposed text for
       the guide's analysis tools and for `checks/instruments.toml` goes in the hand-back (the orchestrator's files).
       Verify: `python tools/build_docs_index.py --check` holds after the orchestrator's part.
 
 ## 2. The fit of a portion (back-end agent)
 
-- [ ] 2.1 The direction and the stations' rows per stretch (design D2): `--stretch`; the direction per knot from
+- [x] 2.1 The direction and the stations' rows per stretch (design D2): `--stretch`; the direction per knot from
       `stretches.csv`, turned with the start where the start is turned against the stations' trajectory; in every use
       of the direction: `stations_of`, `prior_rows` (the steps, the walker's acceleration, the stations' rows, the
       gauge and its test on `along.t`), `stay_matrix` and `stay_along_sigma`, `step_sizes`, `step_ratio`, `jump_list`,
@@ -70,7 +70,7 @@ The interface both agents build to (design D1-D3, D6):
         holds);
       - the same portion from a start turned as a whole by 30 deg about the vertical: the directions used are turned
         by 30 deg, and the planted error is recovered as before within 3 cm.
-- [ ] 2.2 The walk beyond the range (design D3): the handle's rigid motion (the mean rotation over `end_handle_s` and
+- [x] 2.2 The walk beyond the range (design D3): the handle's rigid motion (the mean rotation over `end_handle_s` and
       the shift that goes with it), the blend over the handle, at both ends; the whole trajectory written once;
       `revisit_pieces.csv` (the shift, the turn, the rotation's spread over the handle and its lever to the farthest
       node, the blend's largest rate against the start, the pose across each end in six components); the warnings; the
@@ -91,7 +91,7 @@ The interface both agents build to (design D1-D3, D6):
       - a shift beyond the warning's size is warned about and still written;
       - a fit resumed at the finest level equals the same fit run through; a state resumed with another start, range
         or stretch list is refused with the reason.
-- [ ] 2.3 The check between two sides (design D6): `check --between`, only pairs with one view in each range; the
+- [x] 2.3 The check between two sides (design D6): `check --between`, only pairs with one view in each range; the
       displacement per direction with its sigma and number of pairs written to `revisit_check.csv`. Without the option
       the check's output is unchanged.
       Verify: tests on a made-up scene with two ranges on either side of a gap:
@@ -100,12 +100,12 @@ The interface both agents build to (design D1-D3, D6):
       - a side 30 s long that passes its own start again: without `--between` its own pairs count as another visit,
         with it they do not;
       - no surface facing along the travel: along reads NOT MEASURED, the other two are given.
-- [ ] 2.4 The memory guard inside the fit (design D8): before the pair rows and before the normal matrix are
+- [x] 2.4 The memory guard inside the fit (design D8): before the pair rows and before the normal matrix are
       allocated, their size from the pairs and unknowns found against the free memory; a stop with the numbers, nothing
       written; an override.
       Verify: a test with the free memory given as a small number: the fit stops before allocating, names the sizes
       and writes nothing; with the override it runs.
-- [ ] 2.5 Docs, in the hand-back only (the back-end agent edits no shared file): the text for `tools/README.md`
+- [x] 2.5 Docs, in the hand-back only (the back-end agent edits no shared file): the text for `tools/README.md`
       (`revisit_fit.py`) and for `docs/regions/back-end.md` (the contract of a portion's fit, the design's recorded
       weaknesses).
       Verify: the hand-back holds both texts.
