@@ -155,6 +155,9 @@ The interface both agents build to (design D1-D3, D6):
       times and the factor's fill in `cost.md`; below the setting the fit's results are bit for bit today's.
 - [ ] 4.3 Stop, the numbers to the user (judgment). Verify: the user's decision is recorded here: the rule of design D8
       as proposed, another size, or dense only.
+      **Decided 2026-12-05 (the user):** the rule of design D8 as proposed (dense up to `dense_max_unknowns` 12,000,
+      sparse above); the memory guard counts the sparse factor's reservation above the size (follow-up on the branch).
+      Numbers: `experiments\passages\chain\portions\cost.md`.
 
 ## 5. The gate on recording 9 (the orchestrator; each run on the user's go)
 
