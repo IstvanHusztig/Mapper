@@ -175,11 +175,14 @@ The interface both agents build to (design D1-D3, D6):
       Verify: the four readings in `experiments\passages\chain\portions\gate.md`: per direction judged or not, and the
       numbers. If along is not judged with either margin, the user is told before the runs what the witness can then
       not show.
-- [ ] 5.3 The chain with `--portions` on recording 9 in a new work folder, the margin at 20 s, with the odometry and
+- [x] 5.3 The chain with `--portions` on recording 9 in a new work folder, the margin at 20 s, with the odometry and
       capture copied from `chain\gate_rec9`, the stations run again with `gate_rec9`'s faces cache (about 2 h, 10 GB
       free; nothing else running on the recording).
       Verify: the new stations' placement and trajectory are identical to `gate_rec9`'s; `summary.md`;
       `tools/passage_check_rec9.py` on the result; the gate table of design D10 filled in, in `gate.md`.
+      Done 2026-12-05 (`portions\gate_m20`; odometry, capture and stations redone with today's dMapper, the user's
+      choice): stations identical to `gate_rec9`'s; two limits missed: the yardstick 8 off (limit 6), the trajectory
+      outside 50-76 s 0.353 m (limit 0.35); the table in `gate.md`.
 - [ ] 5.4 The same with the margin at 5 s (`portion_margin_min_m` 0, the handle 5 s; about 2 h).
       Verify: the second gate table in `gate.md`.
 - [ ] 5.5 Stop, the numbers to the user, no verdict (judgment). Then the user's look at `four_places`,
