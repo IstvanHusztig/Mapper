@@ -183,8 +183,10 @@ The interface both agents build to (design D1-D3, D6):
       Done 2026-12-05 (`portions\gate_m20`; odometry, capture and stations redone with today's dMapper, the user's
       choice): stations identical to `gate_rec9`'s; two limits missed: the yardstick 8 off (limit 6), the trajectory
       outside 50-76 s 0.353 m (limit 0.35); the table in `gate.md`.
-- [ ] 5.4 The same with the margin at 5 s (`portion_margin_min_m` 0, the handle 5 s; about 2 h).
+- [x] 5.4 The same with the margin at 5 s (`portion_margin_min_m` 0, the handle 5 s; about 2 h).
       Verify: the second gate table in `gate.md`.
+      Done 2026-12-05 (`portions\gate_m5`): stations identical; two limits missed: the yardstick 19 off (limit 6), the
+      trajectory outside 50-76 s 0.407 m (limit 0.35); the table in `gate.md`.
 - [ ] 5.5 Stop, the numbers to the user, no verdict (judgment). Then the user's look at `four_places`,
       `stairs_sections`, `wall_shape`, `along_moments`, each beside `gate_rec9`'s.
       Verify: the user's decision is recorded here: accepted, a limit to be looked into, or not accepted.
