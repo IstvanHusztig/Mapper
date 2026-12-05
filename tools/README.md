@@ -325,6 +325,8 @@ With `end_handle_s > 0` (one range only), the walk before and after the range mo
 
 Before each update, the size of the pair rows and the normal matrix is compared with the free memory. If it does not fit, the fit stops with the sizes and writes nothing, unless `--force-memory` is given.
 
+Above `--set dense_max_unknowns` (12000) an update's normal matrix is solved sparse (SuperLU) and the sigmas at the end come from solves for the knots' blocks; up to it, the dense solve and the full inverse. Above the size the memory guard counts SuperLU's reservation, 750 bytes per matrix entry (2000 entries per unknown before the matrix exists), and checks it again just before the factor using the matrix's own entries. The whole need is compared with the free commit (RAM and page file not yet committed), and the need without the reservation with the free physical memory.
+
 `check --range A B --range C D --between`: only pairs with one view in each range count. `revisit_check.csv` gains a `sigma_m` column and three `between` rows (along, sideways, vertical): the later range's displacement, each direction from the pairs facing it. The sigma treats voxels as the independent units, and `n` is the number of pairs facing that direction. `nan` means NOT MEASURED.
 
 Without these options, the outputs and the results are unchanged.
