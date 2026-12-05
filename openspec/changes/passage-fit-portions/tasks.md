@@ -195,7 +195,9 @@ The interface both agents build to (design D1-D3, D6):
 - [ ] 6.1 The knowledge file `docs/regions/back-end.md`, the guide's analysis tools and `checks/instruments.toml`
       written from the hand-backs; `docs/roadmap.md` (stage D done; stage A takes over the design's table of recorded
       weaknesses); `revisit-joint-fit` tasks 2.26-2.29 noted as replaced by this change, and its R25, D23 and R27 noted
-      as the design's table of earlier requirements states.
+      as the design's table of earlier requirements states. The witness (design D6) documented under that name in the
+      guide: a term in Fundamentals (`#t-witness`) and its place in the passage chain (the user, 2026-12-05: "keep it
+      by name, let's document it later").
       Verify: `python tools/build_docs_index.py --check` holds.
 - [ ] 6.2 The check register recorded from a clean tree (additions only); the step checks; the master reviewer on the
       push; archive.
