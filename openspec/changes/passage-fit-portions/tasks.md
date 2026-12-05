@@ -169,7 +169,7 @@ The interface both agents build to (design D1-D3, D6):
       this sense you have my go". The table of D10 as it now stands needs the user's answer before the run.
       **2026-12-05, the user ("Yes confirm"):** D10's limits as they stand (the wall angle spread at most 1.5 deg
       included) and the table of earlier requirements confirmed.
-- [ ] 5.2 A reading before any fit (minutes, the orchestrator, on the user's go, after task 2.3 is merged): the witness
+- [x] 5.2 A reading before any fit (minutes, the orchestrator, on the user's go, after task 2.3 is merged): the witness
       of design D6 on the accepted result, `revisit_fit.py check --between` on `chain\gate_rec9` with the witness
       ranges of both margins, on the start and on the accepted trajectory.
       Verify: the four readings in `experiments\passages\chain\portions\gate.md`: per direction judged or not, and the
