@@ -432,6 +432,8 @@ The odometry and the capture are kept from `chain\gate_rec9`. The stations are r
 | A passage that is blind along the vertical (a shaft) | The stations' direction is level; such a stretch is not supported | A direction in three dimensions |
 | The agreement of two sound visits far from every portion | The cloud, the measures, the user's look | The loop closure |
 | The recess measured on frozen returns in one frame | Each result selects its own returns, as at stage C | With the next recording's measures |
+| Whether a portion is fitted depends on the free memory at run time (code-review R33) | A refused or stopped portion leaves its start; later portions start from it; the summary says so | Memory planned before the run, not read live |
+| A margin shorter than the handle (near a rest) lets the handle reach into the blind stretch (code-review R35) | Clipped to half the fitted span only | The handle clipped to the margin, or shared ends |
 | The gate on recording 9 (margin 20 s) missed two limits narrowly: the trajectory 0.353 m from the accepted one outside 50-76 s (limit 0.35), the yardstick along 8 moments off (limit 6; new at 49.6, 52.6 and 181.6-183.6 s); the user saw the stairs near 3 m a bit noisier | Accepted by the user (2026-12-05), not investigated | Checked again on the next recording |
 
 ## Earlier requirements: what this design replaces, and what stays open
