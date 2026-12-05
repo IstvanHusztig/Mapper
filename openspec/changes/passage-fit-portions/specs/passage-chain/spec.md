@@ -11,6 +11,6 @@ passes, and the report card.
 - **WHEN** the chain from the repo runs on recording 9 without naming a fit
 - **THEN** the recess edges, the stairs' differences, the walls' agreement and the report card are within the limits stated in the design against `chain\portions\gate_m20`
 
-#### Scenario: Recording 9, the whole walk
+#### Scenario: Recording 9
 - **WHEN** the chain from the repo runs on recording 9 with the whole walk asked for
 - **THEN** the recess edges, the stairs' differences, the walls' agreement and the report card are within the limits stated in the design against `chain\full_rec9`
