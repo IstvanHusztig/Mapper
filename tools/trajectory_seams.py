@@ -2,6 +2,7 @@
 
 Usage:
   python tools/trajectory_seams.py <reference_result> <result> [<result> ...] [--thresholds 0.05 0.2 0.5]
+                                   [--window T0 T1 [--window T0 T1 ...]]
 
 Each folder holds trajectory_lio_<n>.csv (one per chunk, relative to the chunk: the first row is the identity) and
 session_poses.mrp (the chunk poses: a count, then per chunk the laz file name and a 4x4 matrix). The positions
@@ -17,6 +18,11 @@ Reported per result:
   first >     for each threshold the first time the difference exceeds it
   stretch     the longest run of consecutive poses above the first threshold: start, end [s], and its largest value
   route       length of the result's path [m] (reference's in the header)
+
+With --window T0 T1 (passage-fit-portions D9; repeatable, seconds on the clock of the stamps as they are, the chain's
+clock, NOT seconds from the first pose) every result also gets the largest 3-D position distance inside the windows
+(T0 <= stamp <= T1, the union of the windows) and outside them, each with the number of nodes compared, its stamp and
+the reference position; a part with no node is NOT MEASURED. Without the option the output is the one above, unchanged.
 
 Strict: timestamps are read exactly, as Decimal nanoseconds from the CSV text, and a result is compared only when it
 has the reference's number of poses with the very same timestamps, strictly increasing, and every value finite.
@@ -112,7 +118,45 @@ def route(rows):
     return sum(math.dist(rows[i][1:], rows[i + 1][1:]) for i in range(len(rows) - 1))
 
 
-def compare(ref, res, thresholds):
+def seconds_of(stamp):
+    """a stamp (Decimal or int nanoseconds) as seconds on the stamps' own clock"""
+    return float(Decimal(stamp) / Decimal(1_000_000_000))
+
+
+def window_bounds(windows):
+    """[(low, high)] as exact Decimal nanoseconds from windows given in seconds (int, float, Decimal or text); ValueError for
+    a window that is not two finite numbers with low <= high"""
+    out = []
+    for w in windows:
+        if len(w) != 2:
+            raise ValueError(f"a window is (T0, T1): {w!r}")
+        lo, hi = (Decimal(str(x)) for x in w)
+        if not (lo.is_finite() and hi.is_finite()) or lo > hi:
+            raise ValueError(f"window {w!r}: T0 and T1 must be finite with T0 <= T1")
+        out.append((lo * 1_000_000_000, hi * 1_000_000_000))
+    if not out:
+        raise ValueError("no window given")
+    return out
+
+
+def window_report(ref, diff, windows):
+    """{'inside': part, 'outside': part}: the part is None (no node) or dict(count, max_diff_m, max_stamp_s, max_ref_position):
+    the largest 3-D distance of the nodes whose stamp lies in one of the windows (inclusive) and of the others, on the
+    stamps as they are"""
+    bounds = window_bounds(windows)
+    inside = [i for i in range(len(ref)) if any(lo <= Decimal(ref[i][0]) <= hi for lo, hi in bounds)]
+    taken = set(inside)
+    outside = [i for i in range(len(ref)) if i not in taken]
+
+    def part(ix):
+        if not ix:
+            return None
+        k = max(ix, key=lambda i: diff[i])
+        return {"count": len(ix), "max_diff_m": diff[k], "max_stamp_s": seconds_of(ref[k][0]), "max_ref_position": ref[k][1:]}
+    return {"inside": part(inside), "outside": part(outside)}
+
+
+def compare(ref, res, thresholds, windows=None):
     """Pose-by-pose world position difference of res against ref. Both are validated, and they must have the same
     number of poses with identical timestamps; otherwise ValueError. Thresholds in metres, finite, positive.
     Besides the fields printed by the CLI: seconds_above_<cm> per threshold, the summed duration of the stretches
@@ -151,6 +195,8 @@ def compare(ref, res, thresholds):
                 best = (start, i, max(diff[start:i]))
             start = None
     out["stretch"] = None if best[1] == best[0] else (sec(best[0]), sec(best[1] - 1), best[2])
+    if windows is not None:
+        out["windows"] = window_report(ref, diff, windows)
     return out
 
 
@@ -159,6 +205,9 @@ def main():
     ap.add_argument("reference")
     ap.add_argument("results", nargs="+")
     ap.add_argument("--thresholds", type=float, nargs="+", default=[0.05, 0.2, 0.5])
+    ap.add_argument("--window", type=Decimal, nargs=2, action="append", metavar=("T0", "T1"),
+                    help="seconds on the stamps' own clock (not from the first pose); the largest 3-D distance inside the "
+                         "windows and outside them is printed with the number of nodes; repeatable")
     a = ap.parse_args()
     try:
         ref = load(a.reference)
@@ -170,7 +219,7 @@ def main():
     for folder in a.results:
         try:
             res = load(folder)
-            r = compare(ref, res, a.thresholds)
+            r = compare(ref, res, a.thresholds, a.window)
         except ValueError as error:
             print(f"{folder}: refused: {error}")
             refused += 1
@@ -184,6 +233,16 @@ def main():
             print(f"  longest stretch above {a.thresholds[0] * 100:g} cm: {s:.1f} .. {e:.1f} s, largest {m:.3f} m")
         else:
             print(f"  nowhere above {a.thresholds[0] * 100:g} cm")
+        if a.window:
+            label = " ".join(f"{lo.normalize():f}..{hi.normalize():f}" for lo, hi in a.window)
+            for name, text in (("inside", f"inside {label} s"), ("outside", "outside those times")):
+                w = r["windows"][name]
+                if w is None:
+                    print(f"  {text} (stamps as they are): no node: NOT MEASURED")
+                else:
+                    q = w["max_ref_position"]
+                    print(f"  {text} (stamps as they are): {w['count']} nodes, largest 3-D distance {w['max_diff_m']:.3f} m at stamp "
+                          f"{w['max_stamp_s']:.3f} s (reference position {q[0]:.1f} {q[1]:.1f} {q[2]:.1f})")
     return 2 if refused else 0
 
 
