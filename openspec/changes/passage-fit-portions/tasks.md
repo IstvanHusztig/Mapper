@@ -187,13 +187,21 @@ The interface both agents build to (design D1-D3, D6):
       Verify: the second gate table in `gate.md`.
       Done 2026-12-05 (`portions\gate_m5`): stations identical; two limits missed: the yardstick 19 off (limit 6), the
       trajectory outside 50-76 s 0.407 m (limit 0.35); the table in `gate.md`.
-- [ ] 5.5 Stop, the numbers to the user, no verdict (judgment). Then the user's look at `four_places`,
+- [x] 5.5 Stop, the numbers to the user, no verdict (judgment). Then the user's look at `four_places`,
       `stairs_sections`, `wall_shape`, `along_moments`, each beside `gate_rec9`'s.
       Verify: the user's decision is recorded here: accepted, a limit to be looked into, or not accepted.
+      Decided 2026-12-05 (the user): the margin 20 s result accepted. The user's look: the stairs near 3 m a bit
+      noisier, the rest ok. The two narrow misses (the trajectory 0.353 m against 0.35 m outside 50-76 s; the
+      yardstick 8 off against 6) and the stairs near 3 m are recorded as weaknesses (design), not investigated.
+      The margin 5 s result (19 off, 0.407 m) is not taken.
 - [ ] 5.6 The user's decision on the chain's default (portions or the whole walk). If portions: the delta spec gains
       the amended requirement of `passage-chain` ("The chain from the repo reproduces the accepted result"), and the
       chain's default and its tests follow.
       Verify: the decision recorded here; with a new default, the step checks hold.
+      Decided 2026-12-05 (the user, on the orchestrator's recommendation): the chain's default becomes portions with
+      the margin 20 s; the whole-walk fit stays as an option (`--whole-walk`), so the accepted result of 2026-12-02
+      can still be reproduced. Delta spec amended (the passage-chain requirement, and "Without the option" now
+      the whole-walk option). The default and its tests: the verification region's (it owns `tools/`), on its own go.
 
 ## 6. Close
 

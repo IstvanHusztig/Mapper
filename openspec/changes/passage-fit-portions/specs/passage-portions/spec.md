@@ -171,13 +171,17 @@ every fitted portion the chain SHALL report the time and the peak memory.
 - **WHEN** the fit's tables for the pairs found would exceed the free memory
 - **THEN** the fit stops before allocating them, writes nothing, and names the sizes
 
-### Requirement: Without the option the chain is unchanged
+### Requirement: The chain fits portions by default, and the whole walk on request
 
-Without portions asked for, the chain SHALL run the whole-walk fit and give the same result as before this capability,
-bit for bit.
+The chain SHALL fit portions with a margin of 20 s unless the whole walk is asked for. With the whole walk asked for,
+the chain SHALL run the whole-walk fit and give the same result as before this capability, bit for bit.
+
+#### Scenario: The default
+- **WHEN** the chain runs without naming a fit
+- **THEN** it lists the portions and fits them, with the margin at 20 s
 
 #### Scenario: The whole-walk chain
-- **WHEN** the chain's tests of the whole-walk fit run before and after this capability
+- **WHEN** the chain's tests of the whole-walk fit run, with the whole walk asked for, before and after this capability
 - **THEN** every fitted position is identical
 
 ### Requirement: On recording 9 the portion's result holds the stated limits
