@@ -161,12 +161,14 @@ The interface both agents build to (design D1-D3, D6):
 
 ## 5. The gate on recording 9 (the orchestrator; each run on the user's go)
 
-- [ ] 5.1 The limits of design D10 and its table of earlier requirements confirmed by the user before the first run.
+- [x] 5.1 The limits of design D10 and its table of earlier requirements confirmed by the user before the first run.
       Verify: the user's answer is recorded here with its date.
       2026-12-04, the user ("go by your suggestion"): the first version's limits, and the walk outside a portion as
       rigid pieces that may move. The design was revised three times the same day (the conclusion reviewer, Codex, the
       conclusion reviewer); the user on the revision after Codex: "i just want that design is robust and precise, in
       this sense you have my go". The table of D10 as it now stands needs the user's answer before the run.
+      **2026-12-05, the user ("Yes confirm"):** D10's limits as they stand (the wall angle spread at most 1.5 deg
+      included) and the table of earlier requirements confirmed.
 - [ ] 5.2 A reading before any fit (minutes, the orchestrator, on the user's go, after task 2.3 is merged): the witness
       of design D6 on the accepted result, `revisit_fit.py check --between` on `chain\gate_rec9` with the witness
       ranges of both margins, on the start and on the accepted trajectory.
