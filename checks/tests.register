@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 313 cases (7 should_fail, 28 skip), 2044 assertions, 566 python tests
-# assertions by macro: CHECK 1575, CHECK_FALSE 107, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 175 calls of helpers, 1447 values, 659 loop lines, 1746 number lines; 49 built files; 1777 python assertions
-# python lines by kind: assert 1798, call 113, conditional 2, default 84, guarded 70, loop 111, number 1671, value 59
+# totals: 313 cases (7 should_fail, 28 skip), 2044 assertions, 594 python tests
+# assertions by macro: CHECK 1575, CHECK_FALSE 107, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 175 calls of helpers, 1447 values, 659 loop lines, 1746 number lines; 49 built files; 1933 python assertions
+# python lines by kind: assert 1954, call 113, conditional 2, default 88, guarded 78, loop 119, number 1741, value 59
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -6913,6 +6913,38 @@
   number: PortionsStep.tools() :: ps.write_stretches(Path(cmd[cmd.index('--out') + 1]), rows or [])
   default: PortionsStep.run_main() :: defaults of run_main(self, args, rows=None, with_file=True)
   number: PortionsStep.run_main() :: with mock.patch.object(pc.Chain, 'run', self.tools(lambda logfile, cmd: ran.append(logfile), rows, with_file)), mock.patch.object(pc.Chain, 'walked_line', lambda self_: self.line), mock.patch.object(pc.Chain, 'free_memory_gb', return_value=32.0), contextlib.redirect_stdout(out)
+  number: write_traj() :: f.write(f'{int(round(t[k] * 1000000000.0))} 1 0 0 {pos[k, 0]:.9f} 0 1 0 {pos[k, 1]:.9f} 0 0 1 {pos[k, 2]:.9f}\n')
+  number: read_traj() :: rows = [x.split() for x in (Path(folder) / 'trajectory_lio_0.csv').read_text().splitlines()[1:]]
+  number: read_traj() :: return (np.array([float(r[0]) * 1e-09 for r in rows]), np.array([[float(r[4]), float(r[8]), float(r[12])] for r in rows]))
+  loop: opts() :: for x in [str(c) for c in cmd][5:]
+  number: good_witness() :: return dict(along=(200, 0.02, 0.01), sideways=(150, -0.01, 0.01), vertical=(100, 0.005, 0.01))
+  default: PortionTools.__init__() :: defaults of __init__(self, rows, line, witness=good_witness, stops=(), plant=None, peak=2.5)
+  number: PortionTools.__init__() :: self.plant = {1: dict(before=(0.0, 0.0, 0.0), ramp=(0.0, 0.2, 0.0), after=(0.0, 0.2, 0.0)), 2: dict(before=(0.0, 0.07, 0.0), ramp=(0.1, 0.0, 0.0), after=(0.1, 0.0, 0.0))}
+  number: PortionTools.logs() :: return [x[0] for x in self.ran]
+  number: PortionTools.__call__() :: if len(cmd) > 4 and cmd[3].endswith('revisit_fit.py') and (cmd[4] in ('fit', 'check'))
+  number: PortionTools.__call__() :: out = Path(o['--out'][0])
+  number: PortionTools.__call__() :: if cmd[4] == 'check'
+  number: PortionTools.__call__() :: n, which = (int(name.split('_')[1][1:]), name.split('_')[2])
+  number: PortionTools.__call__() :: rf.write_rows(out / 'revisit_check.csv', dict(between=dict(count=pick(0).astype(int), comp=pick(1), sigma=pick(2))))
+  number: PortionTools.__call__() :: return 1.0
+  number: PortionTools.__call__() :: n = int(name.split('_')[1][1:])
+  number: PortionTools.__call__() :: t, pos = read_traj(o['--trajectory'][0])
+  loop: PortionTools.__call__() :: for (side, e) in (('before', r0), ('after', r1))
+  number: PortionTools.__call__() :: row = dict(side=side, t_end=e, handle_t0=e, handle_t1=e + 10, handle_nodes=10, nodes=20, t_far=e + 20, shift_x_m=0.0, shift_y_m=0.2, shift_z_m=0.0, turn_x_deg=0.0, turn_y_deg=0.0, turn_vertical_deg=0.2, spread_deg=0.05, farthest_m=30.0, lever_m=0.03, blend_rate_deg_s=0.02, across_x_m=0, across_y_m=0, across_z_m=0, across_rx_deg=0, across_ry_deg=0, across_rz_deg=0, warn_move=0, warn_turn=0)
+  number: PortionTools.__call__() :: return 3.0
+  number: PortionTools.__call__() :: partial = Path(cmd[cmd.index('--out') + 1])
+  number: PortionTools.__call__() :: t = np.arange(0.0, self.line.t[-1] + 0.5, 1.0)
+  default: two_portions_line() :: defaults of two_portions_line(gap=50.0)
+  number: two_portions_line() :: q0 = 80.0 + gap
+  number: two_portions_line() :: wp = [(0, 0, 0, 0), (60, 84, 0, 0), (120, 0, 0, 0), (q0, 0, 200, 0), (q0 + 40, 84, 200, 0), (q0 + 80, 0, 200, 0), (q0 + 190, 0, 200, 0)]
+  number: two_portions_line() :: return (line_of(wp), [PortionsStep.ROW, [1, f'{q0:.1f}', f'{q0 + 80:.1f}', '1.0', '0.0', 30, 'placement_1.csv']], q0 + 190)
+  number: PortionsFit.setUp() :: self.one = line_of([(0, 0, 0, 0), (60, 84, 0, 0), (120, 0, 0, 0)])
+  default: PortionsFit.chain() :: defaults of chain(self, tools, args=(), steps=None, walk=None, free=32.0, line=None)
+  number: PortionsFit.final_of() :: return Path(cmd[4])
+  number: PortionsFit.one_portion_with() :: return (tools, out, self.results()[1])
+  default: WitnessReading.reading() :: defaults of reading(self, a, b, n=200, sigma=0.01)
+  number: WitnessReading.reading() :: mk = lambda v: {'along': (n, v[0], sigma), 'sideways': (n, v[1], sigma), 'vertical': (n, v[2], sigma)}
+  number: WitnessReading.reading() :: return pc.judge_witness(mk(a), mk(b), 20)
 
 [case] tests/test_passage_chain.py :: Rests.test_both_rests_are_found_within_a_second
   markers: -
@@ -7507,14 +7539,14 @@
   assert: self.assertRaises(ValueError)
   guarded: pc.read_stretches(self.tmp / 'nowhere')
 
-[case] tests/test_passage_chain.py :: PortionsStep.test_with_portions_the_chain_lists_them_and_stops_with_a_line_saying_the_fit_is_not_built
+[case] tests/test_passage_chain.py :: PortionsStep.test_with_the_steps_up_to_the_list_the_chain_lists_the_portions_and_runs_no_fit
   markers: -
   assert: self.assertEqual(ran, ['odometry.log', 'capture.log', 'stations.log'])
   assert: self.assertEqual(len(rows), 1)
   assert: self.assertEqual(list(rows[0]), pc.PORTION_COLUMNS)
   assert: self.assertEqual((rows[0]['range_t0'], rows[0]['range_t1'], rows[0]['to_fit']), ('20.000', '100.000', 'yes'))
   assert: self.assertIn('portion 1: range 20.0-100.0 s', out)
-  assert: self.assertIn('the fit per portion is not built yet', out)
+  assert: self.assertNotIn('not built yet', out)
   assert: self.assertIn('portion 1: range 20.0-100.0 s', log)
   assert: self.assertIn('portions: 1 stretch(es), 1 portion(s), 1 to be fitted', log)
   assert: self.assertFalse((self.work / 'fit').exists() or (self.work / 'fit_coarse').exists())
@@ -7553,15 +7585,15 @@
   assert: self.assertIn("stations' result", str(cm.exception))
   assert: self.assertFalse((self.work / 'portions.csv').exists())
 
-[case] tests/test_passage_chain.py :: PortionsStep.test_steps_after_the_list_are_refused_with_portions_and_the_step_is_unknown_without_it
+[case] tests/test_passage_chain.py :: PortionsStep.test_the_portions_step_exists_only_with_the_option_and_an_unknown_step_is_refused
   markers: -
-  loop: for steps in ('stations,fit', 'cloud', 'portions,measure')
-  assert: self.assertRaises(SystemExit)
-  guarded: self.run_main(['--portions', '--steps', steps], rows=[self.ROW])
-  assert: self.assertIn('not built yet', str(cm.exception))
   assert: self.assertRaises(SystemExit)
   guarded: self.run_main(['--steps', 'portions'], rows=[self.ROW])
   assert: self.assertIn('unknown step portions', str(cm.exception))
+  assert: self.assertRaises(SystemExit)
+  guarded: self.run_main(['--portions', '--steps', 'stations,nonsense'], rows=[self.ROW])
+  assert: self.assertIn('unknown step nonsense', str(cm.exception))
+  assert: self.assertIn('portions,fit,cloud,measure', str(cm.exception))
   assert: self.assertFalse((self.work / 'portions.csv').exists())
 
 [case] tests/test_passage_chain.py :: PortionsStep.test_a_constant_is_changed_with_portion_set_and_the_change_is_logged
@@ -7584,6 +7616,304 @@
   assert: self.assertEqual(a.steps, ','.join(pc.STEPS))
   assert: self.assertEqual(pc.UNITS, ('rests', 'imu', 'odometry', 'capture', 'stations', 'fit_coarse', 'fit_settle', 'fit', 'cloud_fit', 'cloud_stations'))
   assert: self.assertEqual(pc.NEEDED_TOOLS, ('passage_stations.py', 'revisit_fit.py', 'cloud_from_trajectory.py', 'run_health.py'))
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_two_portions_are_fitted_in_the_order_of_the_walk_the_second_from_the_first_and_the_first_range_keeps_its_shape
+  markers: -
+  number: self.chain(tools, steps=self.UP_TO_FIT + ',cloud', walk=(12.0, 320.0), line=self.two)
+  assert: self.assertEqual([x for x in tools.logs() if x.startswith(('fit_p', 'witness_p'))], ['fit_p1_coarse.log', 'fit_p1_settle.log', 'fit_p1.log', 'witness_p1_start.log', 'witness_p1_result.log', 'fit_p2_coarse.log', 'fit_p2_settle.log', 'fit_p2.log', 'witness_p2_start.log', 'witness_p2_result.log'])
+  loop: for stage in ('fit_p1_coarse.log', 'fit_p1_settle.log', 'fit_p1.log')
+  assert: self.assertEqual(opts(tools.cmds(stage)[0])['--trajectory'], [str(stations)])
+  loop: for stage in ('fit_p2_coarse.log', 'fit_p2_settle.log', 'fit_p2.log')
+  assert: self.assertEqual(opts(tools.cmds(stage)[0])['--trajectory'], [str(self.work / 'fit_p1' / 'trajectory')])
+  assert: self.assertEqual(opts(tools.cmds('fit_p1.log')[0])['--stretch'], ['0'])
+  assert: self.assertEqual(opts(tools.cmds('fit_p2.log')[0])['--stretch'], ['1'])
+  assert: self.assertEqual((res[1]['status'], res[2]['status']), ('published', 'published'))
+  assert: self.assertEqual(final, self.work / 'fit_p2' / 'trajectory')
+  number: inside = (tf >= 20.0) & (tf <= 100.0)
+  number: rel = lambda p: p[inside] - p[inside][0]
+  assert: self.assertTrue(np.allclose(rel(pf), rel(p1), atol=1e-09))
+  assert: self.assertFalse(np.allclose(rel(pf), rel(ps_), atol=0.001))
+  assert: self.assertTrue(np.allclose(pf[inside] - p1[inside], [0.0, 0.07, 0.0], atol=1e-09))
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_the_first_portions_fit_stops_its_start_stands_the_second_is_fitted_and_the_summary_names_the_first_and_why
+  markers: -
+  number: self.chain(tools, steps=self.UP_TO_FIT + ',cloud,measure', walk=(12.0, 320.0), line=self.two)
+  assert: self.assertNotIn('witness_p1_start.log', tools.logs())
+  assert: self.assertEqual(opts(tools.cmds('fit_p2.log')[0])['--trajectory'], [str(self.work / 'stations' / 'trajectory')])
+  assert: self.assertEqual(res[1]['status'], 'stopped')
+  assert: self.assertIn('too far off', res[1]['reason'])
+  assert: self.assertEqual(res[2]['status'], 'published')
+  assert: self.assertEqual(self.final_of(tools), self.work / 'fit_p2' / 'trajectory')
+  assert: self.assertEqual(stamp['inputs']['previous'], 'not published')
+  loop: for text in ((self.work / 'chain.log').read_text(encoding='utf-8'), (self.work / 'summary.md').read_text(encoding='utf-8'))
+  assert: self.assertIn('portion 1', text)
+  assert: self.assertIn('NOT PUBLISHED, its start stands: the coarse stage stopped: the start is too far off', text)
+  assert: self.assertFalse((self.work / 'fit_p1').exists())
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_a_last_stage_that_stops_after_the_first_two_publishes_nothing_and_a_rerun_resumes_it
+  markers: -
+  assert: self.assertTrue((self.work / 'fit_p1_coarse' / 'revisit_state.npz').exists())
+  assert: self.assertTrue((self.work / 'fit_p1_settle' / 'revisit_state.npz').exists())
+  assert: self.assertFalse((self.work / 'fit_p1').exists())
+  assert: self.assertFalse(any((x.startswith('witness') for x in tools.logs())))
+  assert: self.assertEqual(self.results()[1]['status'], 'stopped')
+  assert: self.assertIn('the final stage stopped', self.results()[1]['reason'])
+  assert: self.assertEqual(self.final_of(tools), self.work / 'stations' / 'trajectory')
+  assert: self.assertEqual([x for x in again.logs() if x.startswith(('fit_p', 'witness_p'))], ['fit_p1.log', 'witness_p1_start.log', 'witness_p1_result.log'])
+  assert: self.assertEqual(self.results()[1]['status'], 'published')
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_a_portion_whose_estimate_exceeds_the_free_memory_is_refused_and_named_and_force_memory_runs_it
+  markers: -
+  number: out = self.chain(tools, free=0.5, steps=self.UP_TO_FIT + ',cloud')
+  assert: self.assertFalse(any((x.startswith(('fit_p', 'witness_p')) for x in tools.logs())))
+  number: r = self.results()[1]
+  assert: self.assertEqual(r['status'], 'refused')
+  assert: self.assertIn('estimated 3.7 GB, 0.5 GB free', r['reason'])
+  assert: self.assertIn('portion 1', out)
+  assert: self.assertIn('refused for memory, its start stands', out)
+  assert: self.assertEqual(self.final_of(tools), self.work / 'stations' / 'trajectory')
+  number: self.chain(tools, args=['--force-memory'], free=0.5)
+  assert: self.assertEqual(self.results()[1]['status'], 'published')
+  loop: for stage in ('fit_p1_coarse.log', 'fit_p1_settle.log', 'fit_p1.log')
+  assert: self.assertIn('--force-memory', tools.cmds(stage)[0])
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_a_kept_fit_for_another_list_of_portions_or_from_another_start_stops_the_chain_and_names_what_to_delete
+  markers: -
+  assert: self.assertRaises(SystemExit)
+  guarded: self.chain(again, args=['--portion-set', 'portion_margin_s=10'])
+  assert: self.assertIn('fit_p1_coarse', msg)
+  assert: self.assertIn('another list of portions, or another start', msg)
+  assert: self.assertIn(f"delete {self.work / 'fit_p1_coarse'}", msg)
+  assert: self.assertIn(str(self.work / 'fit_p1'), msg)
+  assert: self.assertEqual(again.logs(), [])
+  assert: self.assertRaises(SystemExit)
+  guarded: self.chain(PortionTools([PortionsStep.ROW], self.one))
+  assert: self.assertIn('input start', str(cm.exception))
+  assert: self.assertIn('delete', str(cm.exception))
+  assert: self.assertRaises(SystemExit)
+  guarded: self.chain(PortionTools([PortionsStep.ROW], self.one))
+  assert: self.assertIn('were made from its outputs', str(cm.exception))
+  assert: self.assertIn(str(self.work / 'fit_p1'), str(cm.exception))
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_a_kept_portion_is_not_run_again_and_a_missing_early_stage_with_a_later_one_kept_is_refused
+  markers: -
+  assert: self.assertEqual(again.logs(), [])
+  assert: self.assertEqual(self.results()[1]['status'], 'published')
+  assert: self.assertRaises(SystemExit)
+  guarded: self.chain(PortionTools([PortionsStep.ROW], self.one))
+  assert: self.assertIn('the coarse stage is missing but a later stage is kept', str(cm.exception))
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_the_fit_commands_write_out_the_accepted_settings_and_schedule_and_the_stamp_covers_start_range_and_stretches
+  markers: -
+  number: c, s_, f_ = (tools.cmds(x)[0] for x in ('fit_p1_coarse.log', 'fit_p1_settle.log', 'fit_p1.log'))
+  loop: for cmd in (c, s_, f_)
+  assert: self.assertEqual(o['--range'], ['20.000', '100.000'])
+  assert: self.assertEqual(o['--stretch'], ['0'])
+  assert: self.assertEqual(o['--stations'], [str(self.work / 'stations')])
+  loop: for setting in ('stay_from_stations=1', 'tie_reach_m=0', 'free_space_round=0', 'end_handle_s=10')
+  assert: self.assertIn(setting, o['--set'])
+  assert: self.assertIn('max_iterations=4', opts(c)['--set'])
+  assert: self.assertIn('reversal_damping=0', opts(c)['--set'])
+  assert: self.assertNotIn('--resume', opts(c))
+  assert: self.assertIn('max_iterations=12', opts(s_)['--set'])
+  assert: self.assertEqual(opts(s_)['--resume'], [str(self.work / 'fit_p1_coarse' / 'revisit_state.npz')])
+  assert: self.assertIn('max_iterations=30', opts(f_)['--set'])
+  assert: self.assertNotIn('reversal_damping=0', opts(f_)['--set'])
+  assert: self.assertEqual(opts(f_)['--resume'], [str(self.work / 'fit_p1_settle' / 'revisit_state.npz')])
+  assert: self.assertEqual((opts(s_)['--first-level'], opts(f_)['--first-level']), (['5'], ['5']))
+  assert: self.assertEqual(sorted(stamp['inputs']), ['capture', 'previous', 'recording', 'resume', 'start', 'stations', 'stretches'])
+  assert: self.assertEqual(stamp['inputs']['previous'], 'first')
+  assert: self.assertIn('20.000', stamp['args'])
+  assert: self.assertEqual(stamp['cost']['peak_gb'], 2.5)
+  assert: self.assertRaises(SystemExit)
+  guarded: self.chain(PortionTools([PortionsStep.ROW], self.one), args=['--fit-set', 'end_handle_s=5'])
+  assert: self.assertIn('--portion-set end_handle_s', str(cm.exception))
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_the_handle_is_the_listings_end_handle_s
+  markers: -
+  assert: self.assertIn('end_handle_s=5', opts(tools.cmds('fit_p1.log')[0])['--set'])
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_a_stretch_walked_once_is_not_fitted_and_no_stretch_fits_nothing
+  markers: -
+  number: once = line_of([(0, 0, 0, 0), (120, 168, 0, 0)])
+  assert: self.assertEqual(self.results()[1]['status'], 'not fitted')
+  assert: self.assertFalse(any((x.startswith(('fit_p', 'witness_p')) for x in tools.logs())))
+  assert: self.assertEqual(self.final_of(tools), self.work / 'stations' / 'trajectory')
+  assert: self.assertIn('no blind stretch: nothing is fitted', out)
+  assert: self.assertEqual(pc.read_rows(self.work / 'portions_result.csv'), [])
+  assert: self.assertEqual(self.final_of(tools), self.work / 'stations' / 'trajectory')
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_the_cloud_and_the_summary_come_from_the_last_published_trajectory_and_the_summary_reads_the_written_one
+  markers: -
+  assert: self.assertEqual(cmd[3:5], [str(self.work / 'capture'), str(self.work / 'fit_p1' / 'trajectory')])
+  loop: for want in ('## The portions', '### Portion 1: 20.0-100.0 s (80.0 s), stretches 0', 'published, witness: supported', 'the walk before the range', 'the walk after the range', 'lever to the farthest node', 'witness: supported', 'along: before', 'time 0.2 min, peak memory 2.5 GB', 'The speed of the written trajectory', 'largest speed', 'What this recording did not exercise: more than one portion fitted; a range with two directions')
+  assert: self.assertIn(want, md)
+  assert: self.assertNotIn('fit_coarse', md)
+  assert: self.assertRaises(SystemExit)
+  guarded: self.chain(PortionTools([PortionsStep.ROW], self.one), steps='measure')
+  assert: self.assertIn('run the fit step too', str(cm.exception))
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_the_summary_of_the_whole_walk_chain_is_unchanged_without_portions
+  markers: -
+  assert: self.assertIn('## The fit: updates and the motion reading per level', md)
+  assert: self.assertNotIn('## The portions', md)
+  assert: self.assertIn('anchored joins: stage D', md)
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_along_judged_and_every_direction_as_good_after_is_published_and_supported
+  markers: -
+  number: tools, out, r = self.one_portion_with(lambda n, which: dict(along=(200, 0.1 if which == 'start' else 0.02, 0.01), sideways=(150, -0.02, 0.01), vertical=(100, 0.01, 0.01)))
+  assert: self.assertEqual((r['status'], r['witness'], r['reason']), ('published', 'supported', 'supported'))
+  assert: self.assertEqual(self.final_of(tools), self.work / 'fit_p1' / 'trajectory')
+  assert: self.assertIn('witness: supported', out)
+  assert: self.assertIn('along: before +10.0 cm (sigma 1.0, 200 pairs), after +2.0 cm (sigma 1.0, 200 pairs): not worse', out)
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_a_judged_direction_5_cm_and_five_sigmas_further_apart_is_not_published_and_the_numbers_are_in_the_summary
+  markers: -
+  number: tools, out, r = self.one_portion_with(lambda n, which: dict(along=(200, 0.02, 0.01), sideways=(150, -0.01, 0.01), vertical=(100, 0.02 if which == 'start' else 0.07, 0.01)))
+  assert: self.assertEqual((r['status'], r['witness']), ('contradicted', 'contradicted'))
+  assert: self.assertEqual(self.final_of(tools), self.work / 'stations' / 'trajectory')
+  assert: self.assertIn("vertical: the two sides' displacement +2.0 cm before, +7.0 cm after the fit (sigma 1.0 cm)", r['reason'])
+  assert: self.assertIn('NOT PUBLISHED, its start stands: the witness contradicts it', out)
+  assert: self.assertIn('vertical: before +2.0 cm (sigma 1.0, 100 pairs), after +7.0 cm (sigma 1.0, 100 pairs): WORSE', out)
+  assert: self.assertIn('along: before +2.0 cm', out)
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_5_cm_further_apart_but_within_three_sigmas_is_not_worse
+  markers: -
+  number: tools, out, r = self.one_portion_with(lambda n, which: dict(along=(200, 0.02 if which == 'start' else 0.07, 0.02), sideways=(150, -0.01, 0.01), vertical=(100, 0.01, 0.01)))
+  assert: self.assertEqual((r['status'], r['witness']), ('published', 'supported'))
+  assert: self.assertIn('along: before +2.0 cm (sigma 2.0, 200 pairs), after +7.0 cm (sigma 2.0, 200 pairs): not worse', out)
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_across_and_height_judged_and_fine_with_along_not_measured_is_published_as_not_judged_along
+  markers: -
+  number: tools, out, r = self.one_portion_with(lambda n, which: dict(along=(0, nan, nan), sideways=(150, -0.01, 0.01), vertical=(100, 0.01, 0.01)))
+  assert: self.assertEqual((r['status'], r['witness'], r['reason']), ('published', 'not judged along', 'not judged along'))
+  assert: self.assertEqual(self.final_of(tools), self.work / 'fit_p1' / 'trajectory')
+  assert: self.assertIn('along: not judged, fewer than 20 pairs (0 before, 0 after)', out)
+  assert: self.assertIn('witness: not judged along (published, not counted as support)', out)
+  assert: self.assertNotIn('supported', out)
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_fewer_pairs_than_the_tools_min_pairs_in_every_direction_is_published_as_not_judged_along
+  markers: -
+  number: few = rf.Rule().min_pairs - 1
+  number: tools, out, r = self.one_portion_with(lambda n, which: dict(along=(few, 0.02 if which == 'start' else 0.09, 0.001), sideways=(few, 0.0, 0.001), vertical=(few, 0.0, 0.001)))
+  assert: self.assertEqual((r['status'], r['witness']), ('published', 'not judged along'))
+  assert: self.assertEqual(out.count('not judged, fewer than 20 pairs'), 3)
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_the_witness_ranges_are_cut_at_the_rest_and_at_the_next_portion
+  markers: -
+  number: starts = tools.cmds('witness_p1_start.log')[0]
+  assert: self.assertEqual(opts(starts)['--range'], ['12.000', '20.000', '100.000', '108.500'])
+  assert: self.assertIn('--between', starts)
+  assert: self.assertEqual(opts(starts)['--trajectory'], [str(self.work / 'stations' / 'trajectory')])
+  assert: self.assertEqual(opts(tools.cmds('witness_p1_result.log')[0])['--trajectory'], [str(self.work / 'fit_p1' / 'trajectory')])
+  assert: self.assertIn('before: cut at the rest (12.0 s)', out)
+  assert: self.assertIn('after: cut at the rest (108.5 s)', out)
+  number: self.chain(tools, walk=(12.0, 320.0), line=self.two)
+  assert: self.assertEqual(opts(tools.cmds('witness_p1_start.log')[0])['--range'], ['12.000', '20.000', '100.000', '110.000'])
+  assert: self.assertEqual(opts(tools.cmds('witness_p2_start.log')[0])['--range'], ['100.000', '110.000', '270.000', '290.000'])
+
+[case] tests/test_passage_chain.py :: PortionsFit.test_a_witness_with_a_side_missing_is_not_run_and_is_not_judged_along
+  markers: -
+  number: out = self.chain(tools, walk=(20.0, 100.0))
+  number: r = self.results()[1]
+  assert: self.assertEqual((r['status'], r['witness']), ('published', 'not judged along'))
+  assert: self.assertFalse(any((x.startswith('witness_p') for x in tools.logs())))
+  assert: self.assertIn('no witness before the range', out)
+  assert: self.assertIn('no witness after the range', out)
+
+[case] tests/test_passage_chain.py :: WitnessReading.test_the_limits_are_the_designs
+  markers: -
+  assert: self.assertEqual((r.witness_s, r.witness_worse_m, r.witness_sigmas), (20.0, 0.03, 3.0))
+
+[case] tests/test_passage_chain.py :: WitnessReading.test_worse_needs_more_than_3_cm_and_more_than_three_sigmas
+  markers: -
+  number: w = self.reading((0.0, 0.0, 0.0), (0.031, 0.0, 0.0), sigma=0.005)
+  assert: self.assertEqual((w['outcome'], w['worse']), ('contradicted', ['along']))
+  number: w = self.reading((0.0, 0.0, 0.0), (0.029, 0.0, 0.0), sigma=0.005)
+  assert: self.assertEqual(w['outcome'], 'supported')
+  number: w = self.reading((0.0, 0.0, 0.0), (0.0, 0.0, 0.05), sigma=0.017)
+  assert: self.assertEqual(w['outcome'], 'supported')
+  number: w = self.reading((0.0, 0.0, 0.0), (0.0, 0.0, 0.05), sigma=0.016)
+  assert: self.assertEqual((w['outcome'], w['worse']), ('contradicted', ['vertical']))
+
+[case] tests/test_passage_chain.py :: WitnessReading.test_the_size_counts_not_the_sign_and_a_closer_pair_of_sides_is_never_worse
+  markers: -
+  assert: self.assertEqual(self.reading((0.1, 0.0, 0.0), (-0.2, 0.0, 0.0))['worse'], ['along'])
+  assert: self.assertEqual(self.reading((0.1, 0.1, 0.1), (-0.01, 0.0, 0.01))['outcome'], 'supported')
+
+[case] tests/test_passage_chain.py :: WitnessReading.test_the_larger_of_the_two_sigmas_is_the_uncertainty
+  markers: -
+  number: a = {ax: (200, 0.0, 0.005) for ax in pc.WITNESS_AXES}
+  number: b = dict(a, along=(200, 0.05, 0.02))
+  assert: self.assertEqual(pc.judge_witness(a, b, 20)['outcome'], 'supported')
+  assert: self.assertEqual(pc.judge_witness(b, dict(a, along=(200, 0.12, 0.005)), 20)['outcome'], 'contradicted')
+  assert: self.assertEqual(pc.judge_witness(b, dict(a, along=(200, 0.1, 0.005)), 20)['outcome'], 'supported')
+
+[case] tests/test_passage_chain.py :: WitnessReading.test_a_direction_with_too_few_pairs_or_no_value_is_not_judged_and_never_worse
+  markers: -
+  number: a = {'along': (200, 0.0, 0.01), 'sideways': (19, 0.0, 0.01), 'vertical': (200, nan, nan)}
+  number: b = {'along': (200, 0.0, 0.01), 'sideways': (19, 0.5, 0.01), 'vertical': (200, 0.5, 0.01)}
+  number: w = pc.judge_witness(a, b, 20)
+  assert: self.assertEqual([d[x]['judged'] for x in pc.WITNESS_AXES], [True, False, False])
+  assert: self.assertIn('fewer than 20 pairs', d['sideways']['why'])
+  assert: self.assertIn('NOT MEASURED', d['vertical']['why'])
+  assert: self.assertEqual((w['outcome'], w['worse']), ('supported', []))
+  number: full = {k: (200, 0.0, 0.01) for k in pc.WITNESS_AXES}
+  number: w = pc.judge_witness(full, {**full, 'along': (5, 0.9, 0.01)}, 20)
+  assert: self.assertEqual(w['outcome'], 'not judged along')
+
+[case] tests/test_passage_chain.py :: WitnessReading.test_the_min_pairs_is_the_tools
+  markers: -
+  assert: self.assertEqual(rf.Rule().min_pairs, 20)
+
+[case] tests/test_passage_chain.py :: WitnessReading.test_the_reading_is_taken_from_the_between_rows_the_tool_writes
+  markers: -
+  number: rf.write_rows(tmp / 'revisit_check.csv', dict(between=dict(count=np.array([100, 200, 0]), comp=np.array([0.01, -0.02, nan]), sigma=np.array([0.004, 0.005, nan]))))
+  assert: self.assertEqual(got['along'], (200, -0.02, 0.005))
+  assert: self.assertEqual(got['vertical'], (100, 0.01, 0.004))
+  assert: self.assertEqual(got['sideways'][0], 0)
+  assert: self.assertTrue(np.isnan(got['sideways'][1]) and np.isnan(got['sideways'][2]))
+  assert: self.assertRaises(ValueError)
+  guarded: pc.read_witness(tmp)
+  assert: self.assertRaises(ValueError)
+  guarded: pc.read_witness(tmp / 'nowhere')
+
+[case] tests/test_passage_chain.py :: WitnessReading.test_the_witness_ranges_of_a_portion_between_neighbours
+  markers: -
+  number: ports = [dict(n=1, range=[20.0, 100.0]), dict(n=2, range=[110.0, 270.0]), dict(n=3, range=[270.0, 300.0])]
+  number: b, a, notes = pc.witness_ranges(ports, 0, (12.0, 320.0))
+  assert: self.assertEqual((b, a), ((12.0, 20.0), (100.0, 110.0)))
+  assert: self.assertIn('before: cut at the rest (12.0 s)', notes)
+  assert: self.assertIn('after: cut at portion 2 (110.0 s)', notes)
+  number: b, a, notes = pc.witness_ranges(ports, 1, (12.0, 320.0))
+  assert: self.assertEqual((b, a), ((100.0, 110.0), None))
+  assert: self.assertIn('no witness after the range', ' '.join(notes))
+  number: b, a, notes = pc.witness_ranges(ports, 2, (12.0, 320.0))
+  assert: self.assertEqual((b, a), (None, (300.0, 320.0)))
+  number: b, a, _ = pc.witness_ranges([dict(n=1, range=[100.0, 150.0])], 0, (12.0, 400.0))
+  assert: self.assertEqual((b, a), ((80.0, 100.0), (150.0, 170.0)))
+  number: b, a, _ = pc.witness_ranges([dict(n=1, range=[100.0, 150.0])], 0, (12.0, 400.0), pc.PortionRule(witness_s=5.0))
+  assert: self.assertEqual((b, a), ((95.0, 100.0), (150.0, 155.0)))
+
+[case] tests/test_passage_chain.py :: WitnessReading.test_the_speed_reading_is_the_largest_over_an_interval
+  markers: -
+  number: t = np.arange(0.0, 20.0, 0.1)
+  number: x = np.where(t < 10, 1.0 * t, 10 + 3.0 * (t - 10))
+  number: v, at = pc.speed_reading(t, pos, 0.0, 19.9, 0.2)
+  assert: self.assertAlmostEqual(v, 3.0, places=6)
+  assert: self.assertGreaterEqual(at, 10.0)
+  assert: self.assertIsNone(pc.speed_reading(t, pos, 50.0, 60.0, 0.2))
+  number: v, _ = pc.speed_reading(t, pos, 0.0, 9.0, 0.2)
+  assert: self.assertAlmostEqual(v, 1.0, places=6)
+
+[case] tests/test_passage_chain.py :: WitnessReading.test_what_the_recording_did_not_exercise
+  markers: -
+  number: S = [dict(n=0, direction=(1.0, 0.0)), dict(n=1, direction=(0.0, 1.0)), dict(n=2, direction=(-1.0, 0.0))]
+  number: one = [dict(status='published', stretches=[0])]
+  assert: self.assertEqual(pc.not_exercised(one, S), ['more than one portion fitted', 'a range with two directions', 'a room between two visits (a range with more than one stretch)', 'a refusal for memory', 'a contradicted witness', 'a fit that stops'])
+  number: many = [dict(status='published', stretches=[0, 1]), dict(status='contradicted', stretches=[2]), dict(status='refused', stretches=[0]), dict(status='stopped', stretches=[0])]
+  assert: self.assertEqual(pc.not_exercised(many, S), [])
+  assert: self.assertIn('a range with two directions', pc.not_exercised([dict(status='published', stretches=[0, 2])] * 2, S))
 
 [file] tests/test_passage_check_rec9.py
   value: ROOT = Path(__file__).resolve().parents[1]

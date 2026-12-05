@@ -112,7 +112,7 @@ The interface both agents build to (design D1-D3, D6):
 
 ## 3. The chain fits the portions (verification agent, after groups 1 and 2 are merged)
 
-- [ ] 3.1 The fit per portion with the accepted schedule and its settings written out (design D2, D5, D7): the three
+- [x] 3.1 The fit per portion with the accepted schedule and its settings written out (design D2, D5, D7): the three
       stages per portion, the order of the walk, each from the last published trajectory, the stages published together
       or not at all; no second carry in the chain; the cloud and the measures from the last published trajectory; the
       speed read on the written trajectory (design D9); the stamps (the start's key, the range, the stretches, whether
@@ -125,7 +125,7 @@ The interface both agents build to (design D1-D3, D6):
       - a portion whose estimate exceeds the free memory is refused and named; `--force-memory` runs it;
       - a kept fit made for another list of portions, or from another start, stops the chain and names what to delete;
       - without `--portions` every existing test of the chain passes unchanged.
-- [ ] 3.2 The witness (design D6): per fitted portion, `revisit_fit.py check --between` on the walk up to 20 s outside
+- [x] 3.2 The witness (design D6): per fitted portion, `revisit_fit.py check --between` on the walk up to 20 s outside
       the range on both sides, on the start and on the result; the outcome per direction and for the portion; a
       contradicted portion not published; the summary's section per portion (range, stretches, the pieces' motions and
       levers, the witness with its numbers per direction, time, peak memory, what the recording did not exercise).
@@ -137,7 +137,7 @@ The interface both agents build to (design D1-D3, D6):
       - across and height judged and fine, along not measured: published, "not judged along";
       - fewer pairs than the tool's `min_pairs` in every direction: published, "not judged along";
       - a witness range cut at the rest and at the next portion.
-- [ ] 3.3 Merge after `python tools/region_owners.py --diff` and `tools/step_checks.py` in the worktree.
+- [x] 3.3 Merge after `python tools/region_owners.py --diff` and `tools/step_checks.py` in the worktree.
       Verify: the step checks' last line on the main tree after the merge; the check register recorded (additions only).
 
 ## 4. The cost, and a sparse solve (back-end agent)
