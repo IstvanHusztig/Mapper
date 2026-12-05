@@ -2409,9 +2409,44 @@ class SparseSolve(unittest.TestCase):
                     compared += int(finite.sum())
         self.assertGreater(compared, 0)
 
-    def test_above_the_size_the_memory_guard_counts_no_dense_matrix(self):
-        self.assertEqual(rf.fit_memory(1000, 20000, dense=False)["normal"], 0.0)
-        self.assertEqual(rf.fit_memory(1000, 20000, dense=False)["pairs"], rf.fit_memory(1000, 20000)["pairs"])
+    def test_above_the_size_the_memory_guard_counts_the_sparse_factor(self):
+        # the user's decision 2026-12-05: SuperLU's reservation per matrix entry, before the matrix exists per unknown
+        need = rf.fit_memory(1000, 20000, dense=False)
+        self.assertEqual(need["normal"], rf.SUPERLU_BYTES_PER_ENTRY * rf.SPARSE_ENTRIES_PER_UNKNOWN * 20000)
+        self.assertGreater(need["normal"], 0.0)
+        self.assertEqual(rf.fit_memory(1000, 20000, dense=False, entries=5e6)["normal"], rf.SUPERLU_BYTES_PER_ENTRY * 5e6)
+        self.assertEqual(need["pairs"], rf.fit_memory(1000, 20000)["pairs"])
+
+    def test_a_sparse_update_without_the_commit_for_its_factor_is_refused_with_the_sizes(self):
+        truth, start, node, xyz, t = Fit().planted_far_visit(22)
+        rule = replace(PORTION, max_iterations=1, dense_max_unknowns=0)
+        guard, seen = rf.memory_guard, []
+
+        def record(*a, **kw):
+            need = guard(*a, **kw)
+            seen.append(need)
+            return need
+
+        rf.memory_guard = record
+        try:   # the first guard's sizes, with memory enough
+            rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, log=QUIET, last_level=1,
+                   free_memory=lambda: 1e15, free_commit=lambda: 1e15)
+        finally:
+            rf.memory_guard = guard
+        need = seen[0]
+        self.assertGreater(need["normal"], 0.0)
+        touched = need["total"] - need["normal"]
+        commit = touched + 0.5 * need["normal"]   # enough for all but the factor's reservation
+        with self.assertRaises(rf.MemoryRefused) as e:
+            rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, log=QUIET, last_level=1,
+                   free_memory=lambda: 1e15, free_commit=lambda: commit)
+        text = str(e.exception)
+        for word in ("pairs and", "unknowns", "pair rows", "the sparse factor's reservation", "bytes per entry",
+                     "GB free commit", "--force-memory"):
+            self.assertIn(word, text)
+        # the free physical memory is compared with what is touched, the reservation left out
+        rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, log=QUIET, last_level=1,
+               free_memory=lambda: touched + 1e6, free_commit=lambda: 1e15)
 
 
 class MemoryGuard(unittest.TestCase):

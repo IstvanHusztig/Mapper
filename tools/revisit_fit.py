@@ -34,7 +34,9 @@ folder holds the whole walk, revisit_pieces.csv each piece's motion, its lever a
 state names its start, range and stretches; --resume refuses another's. Before each update's pair rows and normal
 matrix the fit compares their size with the free memory and stops, writing nothing, unless --force-memory. Above
 --set dense_max_unknowns (12000) an update's normal matrix is solved sparse and the sigmas at the end come from solves for
-the knots' blocks (design D8); up to it the dense solve and the full inverse, as before.
+the knots' blocks (design D8); up to it the dense solve and the full inverse, as before. Above it the guard counts the
+sparse factor's reservation (750 bytes per matrix entry; before the matrix exists 2000 entries per unknown) against the
+free commit, and runs again before the factor with the matrix's own entries.
 check --between (two ranges): only pairs with one view in each; revisit_check.csv gains the later range's displacement
 against the earlier along the travel, sideways and vertical, with its sigma and the pairs facing each direction.
 
@@ -1543,7 +1545,7 @@ class SparseNormal:
 
     def release(self):
         """Drops the factor (made again on the next solve). SuperLU reserves far more memory than its factor fills
-        (measured on recording 9: a factor of 22 M entries took about 7 GB of commit), so two factors are not kept alive."""
+        (SUPERLU_BYTES_PER_ENTRY), so two factors are not kept alive."""
         self.lu = None
 
     def inverse_blocks(self, K, size=6, batch=256):
@@ -2554,33 +2556,73 @@ def free_memory_bytes():
         return None
 
 
+def free_commit_bytes():
+    """The memory the machine can still commit (RAM and page file not yet committed) [bytes], None where it cannot be
+    read (outside Windows)."""
+    try:
+        import ctypes
+        import ctypes.wintypes as wt
+
+        class Status(ctypes.Structure):
+            _fields_ = [("dwLength", wt.DWORD), ("dwMemoryLoad", wt.DWORD)] + [(n, ctypes.c_ulonglong) for n in (
+                "ullTotalPhys", "ullAvailPhys", "ullTotalPageFile", "ullAvailPageFile", "ullTotalVirtual", "ullAvailVirtual",
+                "ullAvailExtendedVirtual")]
+        st = Status()
+        st.dwLength = ctypes.sizeof(st)
+        if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(st)):
+            return None
+        return float(st.ullAvailPageFile)
+    except Exception:
+        return None
+
+
 PAIR_ROW_BYTES = 24 * 72    # a pair row in a chunk of Rows: 24 entries, each as columns, values, the buffers' copies and the
 #                             sparse products (int64 and float64), about 72 bytes
 PAIR_BYTES = 200            # a pair kept for the whole update (its indices, distance, normals, variance, weight)
 NORMAL_COPIES = 4           # dense n x n matrices alive at once: the normal matrix, a source's dense part or the solve's
 #                             factor, and at the end its inverse with the pairs' and the rest's parts
+SUPERLU_BYTES_PER_ENTRY = 750   # design D8, above dense_max_unknowns: SuperLU reserves (commits) about this much per entry
+#                                 of the matrix it factors, far more than its factor fills; measured 2026-12-05: 723 and 718
+#                                 on recording 9's coarse and fine updates (6.1 and 7.6 GB for 9.0 M and 11.4 M entries), 734 on
+#                                 a made-up matrix (27.2 GB for 39.8 M entries, of which 0.8 GB touched)
+SPARSE_ENTRIES_PER_UNKNOWN = 2000   # the matrix's entries before it exists: recording 9 had 1429 (coarse) and 1811 (fine)
+#                                     per unknown; one factor is alive at a time
 
 
-def fit_memory(n_pairs, n_unknown, chunk=Rows.CHUNK, dense=True):
+def fit_memory(n_pairs, n_unknown, chunk=Rows.CHUNK, dense=True, entries=None):
     """Design D8: the size of what one update allocates for its pairs and unknowns. -> dict(pair_rows, pairs, normal,
-    total) [bytes]. dense False (above rule.dense_max_unknowns): the normal matrix is sparse and its factor's size depends
-    on the walk; it is not known before the factor is made, so it is not counted (normal 0)."""
+    total, entries) [bytes]. dense False (above rule.dense_max_unknowns): `normal` is the SuperLU factor's reservation,
+    SUPERLU_BYTES_PER_ENTRY times the matrix's entries (`entries`, else SPARSE_ENTRIES_PER_UNKNOWN per unknown)."""
     rows_b = float(min(n_pairs, chunk)) * PAIR_ROW_BYTES
     pairs_b = float(n_pairs) * PAIR_BYTES
-    normal_b = float(NORMAL_COPIES) * 8.0 * float(n_unknown) ** 2 if dense else 0.0
-    return dict(pair_rows=rows_b, pairs=pairs_b, normal=normal_b, total=rows_b + pairs_b + normal_b)
+    if dense:
+        entries, normal_b = None, float(NORMAL_COPIES) * 8.0 * float(n_unknown) ** 2
+    else:
+        entries = float(SPARSE_ENTRIES_PER_UNKNOWN * n_unknown if entries is None else entries)
+        normal_b = SUPERLU_BYTES_PER_ENTRY * entries
+    return dict(pair_rows=rows_b, pairs=pairs_b, normal=normal_b, total=rows_b + pairs_b + normal_b, entries=entries)
 
 
-def memory_guard(n_pairs, n_unknown, free_memory, force, where, log=print, dense=True):
+def memory_guard(n_pairs, n_unknown, free_memory, force, where, log=print, dense=True, free_commit=None, entries=None):
     """Before the pair rows and the normal matrix are allocated: their size against the free memory; a stop with the
-    numbers (MemoryRefused) unless forced. free_memory: a callable giving bytes or None (not read: no guard)."""
-    need = fit_memory(n_pairs, n_unknown, dense=dense)
+    numbers (MemoryRefused) unless forced. free_memory, free_commit: callables giving bytes or None (not read: that
+    comparison is not made). Dense: everything against the free physical memory. Sparse (dense False): everything, the
+    factor's reservation included, against the free commit, and everything but the reservation (which SuperLU mostly
+    does not touch) against the free physical memory."""
+    need = fit_memory(n_pairs, n_unknown, dense=dense, entries=entries)
     free = free_memory() if free_memory is not None else None
-    if free is None or need["total"] <= free:
+    commit = free_commit() if (free_commit is not None and not dense) else None
+    touched = need["total"] if dense else need["total"] - need["normal"]
+    if (free is None or touched <= free) and (commit is None or need["total"] <= commit):
         return need
-    text = (f"{where}: {n_pairs} pairs and {n_unknown} unknowns need about {need['total'] / 2 ** 30:.2f} GB (pair rows "
-            f"{need['pair_rows'] / 2 ** 30:.2f}, pairs {need['pairs'] / 2 ** 30:.2f}, normal matrix and its copies "
-            f"{need['normal'] / 2 ** 30:.2f} GB), {free / 2 ** 30:.2f} GB free")
+    gb = lambda v: f"{v / 2 ** 30:.2f}"
+    matrix = (f"normal matrix and its copies {gb(need['normal'])} GB" if dense else
+              f"the sparse factor's reservation {gb(need['normal'])} GB ({SUPERLU_BYTES_PER_ENTRY} bytes per entry of "
+              f"{need['entries']:.0f} matrix entries)")
+    text = (f"{where}: {n_pairs} pairs and {n_unknown} unknowns need about {gb(need['total'])} GB (pair rows "
+            f"{gb(need['pair_rows'])}, pairs {gb(need['pairs'])}, {matrix}), "
+            + ("unknown" if free is None else gb(free)) + " GB free"
+            + ("" if dense else ", " + ("unknown" if commit is None else gb(commit)) + " GB free commit"))
     if force:
         log(f"  memory: {text}; going on (--force-memory)")
         return need
@@ -2611,13 +2653,16 @@ def resume_names(resume, key, ranges, stretches):
 
 
 def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print, free_space=True,
-        keep_matches=False, resume=None, first_level=1, last_level=len(LEVELS), free_memory=free_memory_bytes, force_memory=False):
+        keep_matches=False, resume=None, first_level=1, last_level=len(LEVELS), free_memory=free_memory_bytes, force_memory=False,
+        free_commit=free_commit_bytes):
     """The joint fit (see the module's text). -> dict(pose (all nodes, corrected inside the ranges, carried rigidly
     outside), knots, theta, u, bias, sigma, weak, levels, gauge, still, ends, base_pose (the start the correction is
     applied to, after the coarse ties), updates (what each update wanted and did, task 2.34c), and with keep_matches the
     last update's matches). resume: a saved state (load_state) to continue from: its start (base_pose, no coarse tie)
     and its corrections, bias and offset; the levels from first_level to last_level (1-based). free_memory, force_memory:
-    the guard before each update's pair rows and normal matrix (design D8). Raises FitStopped (MemoryRefused)."""
+    the guard before each update's pair rows and normal matrix (design D8); free_commit: the commit still free, read
+    above dense_max_unknowns, where the guard also runs before the factor with the matrix's own entries. Raises
+    FitStopped (MemoryRefused)."""
     ties = []
     key = start_key(track.pose)
     numbers = [s_["number"] for s_ in along.stretches] if along is not None else []
@@ -2795,7 +2840,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 raise FitStopped(f"level {li + 1} (voxel {voxel:g} m, gate {gate:g} m): no pair whose plane other views confirm")
             # design D8: the pair rows and the normal matrix against the free memory, before they are allocated
             memory_guard(len(pr["a"]), n_unknown, free_memory, force_memory, f"level {li + 1} iteration {it + 1}", log,
-                         dense=n_unknown <= rule.dense_max_unknowns)
+                         dense=n_unknown <= rule.dense_max_unknowns, free_commit=free_commit)
             last = (pair_keys(P, pr), P["tm"][pr["a"]], P["tm"][pr["b"]])
             if first is None:
                 first = last
@@ -2849,6 +2894,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 delta = np.linalg.solve(N, g)
             else:   # design D8: sparse above the size
                 N = SparseNormal.of_parts(parts, n_unknown)
+                memory_guard(len(pr["a"]), n_unknown, free_memory, force_memory, f"level {li + 1} iteration {it + 1}, before "
+                             "the sparse factor", log, dense=False, free_commit=free_commit, entries=N.N.nnz)
                 delta = N.solve(g)
                 fill, nnz = N.fill()
                 log(f"    sparse solve: {n_unknown} unknowns, the matrix {nnz} entries, its factor {fill} ({fill / nnz:.1f} times)")
@@ -2995,7 +3042,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         along1 = along_with_views(along, np.array([tie["t"] for tie in more], float), np.full(len(more), rule.tie_sigma_m))
     log("the levels again, from the fitted trajectory with the free-space ties:")
     res2 = fit(start1, node, xyz, t, ranges, replace(rule, tie_reach_m=0.0), inertial, along1, holds, gauge_t, log, free_space=False,
-               keep_matches=keep_matches, last_level=last_level, free_memory=free_memory, force_memory=force_memory)
+               keep_matches=keep_matches, last_level=last_level, free_memory=free_memory, force_memory=force_memory,
+               free_commit=free_commit)
     res2["ties"] = ties + more
     res2["start_key"] = key   # the state names the start this fit was given
     # the correction against the original start, for the knot table
