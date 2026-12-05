@@ -151,6 +151,27 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-05, the fit on portions (change `passage-fit-portions`, stage D; groups 3 and 4 by this region, merged
+  a28139d and b769d7c; the default decided by the user 2026-12-05).**
+  - `revisit_fit.py fit --stretch N ...`: each knot takes the direction of the stations' stretch it lies in (or the
+    nearest), from the stations' `stretches.csv`; `--set end_handle_s=10` fits one range and carries the walk before and
+    after it rigidly with the mean motion of the first / last 10 s of fitted nodes, blended in over that time, so the
+    pose across each end of the range is the start's own (largest difference on recording 9 about 1e-15).
+    `revisit_pieces.csv` per side: shift, turn, the rotation's spread, its lever, the blend's largest rate, the pose
+    across the end; warnings above 1.0 m and 0.10 m. The saved state names its start, range and stretches.
+  - `check --between`: the witness (design D6), the later side's displacement against the earlier one per direction,
+    from the pairs with one view on each side; voxels as the units of the sigma; `nan` = NOT MEASURED.
+  - The sparse solve (SuperLU) above `dense_max_unknowns` 12,000 (the user's rule D8); the memory guard counts its
+    reservation (750 B per matrix entry, 2000 entries per unknown before the matrix exists) and checks again before the
+    factor. Recording 9 (6,309 unknowns forced sparse): fill 1.9-2.1, solve 5-6 s against 1.3 s dense, a fine update
+    139 s, peak 7.5 GB (`experiments/passages/chain/portions/cost.md`).
+  - The gate on recording 9 (`experiments/passages/chain/portions/gate.md`), stations identical to the accepted run's:
+    margin 20 s (range 16.3-215.4 s) published, witness supported in all three directions, 107 min, 7.3 GB; every limit
+    held but two, narrowly: the trajectory 0.353 m from the accepted one outside 50-76 s (limit 0.35) and the yardstick
+    along 8 moments off (limit 6); report card 0 of 17 fail (wall angle spread 0.99 deg). Margin 5 s: 19 off, 0.407 m,
+    not taken. Accepted by the user with the stairs near 3 m a bit noisier; recorded as a weakness, not investigated.
+  - The passage chain now fits portions (margin 20 s) by default; `--whole-walk` gives the whole-walk fit.
+
 - **2026-12-02, the bridge placed by the inertial rows (change `passage-bridge-placed-first`; `revisit-joint-fit`
   design D36; `tools/revisit_fit.py` b996067, c2aaa1d, 9d0f689, 5908e75, merged into `narrow-experiment`).**
   - The accelerometer windows every T/2 (was every T = 2 s, so odd seconds were never read), whitened with the

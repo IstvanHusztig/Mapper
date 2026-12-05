@@ -217,6 +217,11 @@ generator, before it is trusted; the tolerances fixed there. Into the fit only o
 
 ### D23 A fit of places, not of a recording
 
+> 2026-12-05: replaced by `passage-fit-portions` (design D1-D10). R25: the poses outside a portion move rigidly with
+> the fitted walk (the user, 2026-12-04), the gyro across a join kept as "the pose across each end is the start's";
+> the surfaces across a join replaced by the witness. D23's anchors were not built; a failed boundary is reported, not
+> grown. R27 stays open. See that design's table "Earlier requirements".
+
 A place is seeded where the readings are weak, where D22 contradicts, or where it is given; its portion is every time
 whose returns end in the place or whose rays cross it, on every visit. Knots inside move; views from a sound part
 observe. Each end is tied to the trajectory around it as a measurement (anchors, not clamps). A join is judged (R25);

@@ -63,6 +63,9 @@ Fable, high.
       trajectories. **Stop: the numbers to the user.**
 - [x] 2.25 D25: the rests read on recording 9 (6.0 s and 227.0 s), the ends carried, pairs per leg, the state saved,
       the check's largest stretches listed; 57 tests pass.
+      **Replaced 2026-12-05 (2.26-2.29):** by change `passage-fit-portions` (stage D), whose gate on recording 9 the
+      user accepted; R25, D23 and R27 as its design's table of earlier requirements states. These four tasks stay
+      open here and are closed with this change (roadmap A.6).
 - [ ] 2.26 D23, the fit of a place (Opus high; about a day): the times that see a place, named; knots that move and
       views that observe; anchors as measurements; the join's report (R25). Tests: a made-up stair fitted without one
       of its viewing intervals stays doubled and says which is missing; a misplaced anchor does not bend the inside
@@ -270,6 +273,7 @@ esults_fit.md`, section "Task 3.1": what it recovers, what it cannot, ten requir
       decision D21/D23, the IMU pre-step, the cost's source, line counts; form D, portions only, added).
 - [ ] 3.2 The check register recorded from a clean tree. **Stop: the user decides on the production form (a new
       change) and on what goes to master.**
-      Decided 2026-12-03 (user): the order C, D, A of `rec9esults_fit.md` section 4: first the chain as a supported
+      Decided 2026-12-03 (user): the order C, D, A of `rec9
+esults_fit.md` section 4: first the chain as a supported
       tool in the repo (C), then the fit on portions in Python (D's scope, D21/D23), then the C++ stage in dMapper (A) built
       from the portion version. The standing hold and `blind-stretch-zigzag` are decided later (at A and after D).

@@ -11,7 +11,11 @@ when a step finishes or the order changes.
 
 ## Where we stand
 
-As of 2026-12-04:
+As of 2026-12-05:
+- Stage D (`passage-fit-portions`) is built and its gate passed: on recording 9 the portion fit (margin 20 s) gives
+  the accepted map within its limits but two narrow misses (the trajectory 0.353 m against 0.35 m, the yardstick
+  8 moments off against 6), accepted by the user with the stairs near 3 m a bit noisier; the passage chain fits
+  portions by default, `--whole-walk` gives the whole-walk fit. Closing (docs, review, archive) under way.
 - Stage C (`passage-chain-tool`) is closed and archived: the chain from the repo reproduces recording 9's accepted
   result (the user's look: "excellent"); the master review's R21 and R22 fixed, R23 and R24 recorded.
 - The narrow-passage work (`passage-bridge-placed-first`) is accepted and archived.
@@ -52,6 +56,11 @@ A** of `experiments\passages\rec9\results_fit.md` section 4. Each stage is its o
 | D.2 | Built with tests on made-up scenes (a portion with relief, one without, a join with a planted offset) | Python, back-end agent |
 | D.3 | A sparse solve tried; the time per update measured (where the time goes) | Python |
 | D.4 | Gate: recording 9 with portions only holds its limits; the user's look | runs, the user's look |
+
+**Done 2026-12-05.** D.2 and D.3 built and merged (the sparse solve above 12,000 unknowns, with the memory guard
+counting its reservation). D.4: margin 20 s accepted with the two narrow misses recorded, margin 5 s not taken
+(`experiments\passages\chain\portions\gate.md`); portions with 20 s are the chain's default. Stage A takes over
+the design's table of recorded weaknesses (`passage-fit-portions` design, "Recorded weaknesses").
 
 ### Stage A: the C++ stage in dMapper (weeks)
 
@@ -103,7 +112,7 @@ The whole guide reworked once the work above has settled (the user, 2026-12-03).
 
 ## Next
 
-1. Stage D built (`passage-fit-portions` groups 1 and 2: the verification and the back-end agent, side by side).
+1. `passage-fit-portions` closed: docs, the master review, archive.
 2. `per-term-probes` group 2.
 
 ## See also
