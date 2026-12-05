@@ -1541,6 +1541,11 @@ class SparseNormal:
     def less(self, part):
         return SparseNormal(self.N - part)
 
+    def release(self):
+        """Drops the factor (made again on the next solve). SuperLU reserves far more memory than its factor fills
+        (measured on recording 9: a factor of 22 M entries took about 7 GB of commit), so two factors are not kept alive."""
+        self.lu = None
+
     def inverse_blocks(self, K, size=6, batch=256):
         """The diagonal blocks of N^-1 of the first K blocks of `size` unknowns (the knots), by solves for `batch` knots at
         a time; the full inverse is never formed. -> (K, size, size)"""
@@ -2527,6 +2532,8 @@ def place_sigmas(N, parts, knots, travel, path, places, gauge):
             sd = np.sqrt(np.maximum(np.sum(E * X, axis=0), 0.0)).reshape(m, 2, 3)
         except np.linalg.LinAlgError:   # nothing else holds some motion: free
             sd = np.full((m, 2, 3), np.inf)
+        if sparse:
+            Nv.release()   # one factor alive at a time (the matrix with all sources is not solved again here)
         for i in range(m):
             out[i]["sigma"][name] = {ref: (float(sd[i, j, 0]), float(np.degrees(sd[i, j, 1])), float(np.degrees(sd[i, j, 2])))
                                      for j, ref in enumerate(("gauge", "stop"))}
