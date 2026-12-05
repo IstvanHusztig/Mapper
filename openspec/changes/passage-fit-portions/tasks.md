@@ -194,7 +194,7 @@ The interface both agents build to (design D1-D3, D6):
       noisier, the rest ok. The two narrow misses (the trajectory 0.353 m against 0.35 m outside 50-76 s; the
       yardstick 8 off against 6) and the stairs near 3 m are recorded as weaknesses (design), not investigated.
       The margin 5 s result (19 off, 0.407 m) is not taken.
-- [ ] 5.6 The user's decision on the chain's default (portions or the whole walk). If portions: the delta spec gains
+- [x] 5.6 The user's decision on the chain's default (portions or the whole walk). If portions: the delta spec gains
       the amended requirement of `passage-chain` ("The chain from the repo reproduces the accepted result"), and the
       chain's default and its tests follow.
       Verify: the decision recorded here; with a new default, the step checks hold.
@@ -202,6 +202,9 @@ The interface both agents build to (design D1-D3, D6):
       the margin 20 s; the whole-walk fit stays as an option (`--whole-walk`), so the accepted result of 2026-12-02
       can still be reproduced. Delta spec amended (the passage-chain requirement, and "Without the option" now
       the whole-walk option). The default and its tests: the verification region's (it owns `tools/`), on its own go.
+      Done 2026-12-05: merged 03612fe (c56043c: the default is portions, `--whole-walk` the old chain, `--portions` a
+      no-op alias); register recorded c6cc1a5 (2 guarded tests changed, approved by the user; +2 cases); step checks on
+      master ALL HOLD.
 
 ## 6. Close
 
