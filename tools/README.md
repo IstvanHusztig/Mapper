@@ -341,7 +341,13 @@ its steps, outputs and skip rule unchanged.
 python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.exe>] [--sensor-settings <toml>]
                               [--settings <toml>] [--settings-lc <toml>] [--steps rests,imu,odometry,capture,stations,fit,cloud,measure]
                               [--level5-whole 12] [--level5 30] [--local-cap-s 1] [--fit-set NAME=VALUE] [--force-memory]
+                              [--portion-set NAME=VALUE ...] | [--whole-walk]
 ```
+
+The fit is per portion by default (margin 20 s; `passage-fit-portions`, decided 2026-12-05), and the steps below with `--steps`
+default `rests,imu,odometry,capture,stations,portions,fit,cloud,measure`. `--whole-walk` fits the whole walk, with the steps
+`rests,imu,odometry,capture,stations,fit,cloud,measure` described first, bit for bit what the chain gave before portions
+became the default; `--portion-set` is refused with it.
 
 - **Steps**, each writing into the work folder and skipped (logged `kept`) when its output exists: `rests` (the start and
   end rest from the IMU; `rests.csv`), `imu` (a copy of the recording, `recording_two_rest/`, with the gyro bias of the
@@ -383,11 +389,11 @@ python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.e
   fit 106-148 min).
 - **Limits** (revisit-joint-fit design D34): a stretch without relief is not held along; the length came out 0.6 % short
   on recording 9; the ends are carried rigidly (anchored joins are stage D); one IMU file per recording.
-- **`--portions`** (`passage-fit-portions` D1-D8; the default steps with it are `rests,imu,odometry,capture,stations,portions,fit,cloud,measure`):
+- **Portions** (the default; `passage-fit-portions` D1-D8; the default steps are `rests,imu,odometry,capture,stations,portions,fit,cloud,measure`; `--portions` is still accepted and does nothing, and is refused with `--whole-walk`):
   after the stations a step `portions` reads their `stretches.csv` and the stations' trajectory (the start of any fit) and
   lists the portions before any fit, the step `fit` fits each portion and decides whether it is published, `cloud` and `measure`
-  work on the last published trajectory. Without `--portions` nothing of this runs and the chain is the one above, bit for
-  bit (the whole-walk steps `fit` and `cloud` and the units `fit_coarse`, `fit_settle`, `fit`, `cloud_fit` are not used with it).
+  work on the last published trajectory. With `--whole-walk` nothing of this runs and the chain is the one above, bit for
+  bit (the whole-walk steps `fit` and `cloud` and the units `fit_coarse`, `fit_settle`, `fit`, `cloud_fit` are not used with portions).
   - *Grouping by place:* two stretches belong together when at least a fifth (`same_place_share`) of the shorter one's path
     has the other's walked line within 3 m in plan (`same_place_m`) and 1.5 m in height (`same_place_height_m`); the share
     is over path length (the walked line read at equal steps of 0.25 m), so a pause is not a place. Stretches that share a
@@ -408,7 +414,7 @@ python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.e
   - *No stretch:* header-only `portions.csv` and a line "no blind stretch: no portion, nothing is fitted"; *no
     `stretches.csv`* (stations made before it, or not finished) or no stations result: the chain stops and names the
     stations folder to delete.
-  - `--portion-set NAME=VALUE` (repeatable, only with `--portions`; logged) changes a constant of `PortionRule`, e.g.
+  - `--portion-set NAME=VALUE` (repeatable, refused with `--whole-walk`; logged) changes a constant of `PortionRule`, e.g.
     `--portion-set portion_margin_s=5 --portion-set portion_margin_min_m=0` for the 5 s margin of design D10.
   - **The fit per portion** (`fit` step; design D2, D3, D5, D7): the portions to be fitted, in the order of the walk, each
     from the trajectory the one before published (the stations' for the first). Per portion three stages, `fit_p<n>_coarse`,
@@ -453,10 +459,10 @@ python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.e
 Tests: `tests/test_passage_chain.py` (the rests and the gyro correction on made-up signals; the IMU copy on a made-up IMU
 file; the refusals; a kept step logged and the later steps' commands; the derived settings against recording 9's two
 files, `tests/data/passage_chain/rec9_settings.json`; the ends carried; the measures' readers and the summary of a bent
-walk). No test runs dMapper. For `--portions`: `Portions` (the list on made-up stretches and walked lines: out and back, a slow
+walk; these run with `--whole-walk`, the default being portions). No test runs dMapper. For the portions: `Portions` (the list on made-up stretches and walked lines: out and back, a slow
 walker, a stretch walked once, two stretches 80 s apart, visits A, B, A, B, two places 80, 30, 20 and 12 s apart, a walker who
 stands beside another passage, no stretch), `StretchesFile` and `PortionsStep` (the step with the stand-in programs: the list,
-the stop, the refusals, `--portion-set`, the chain without the option unchanged).
+the stop, the refusals, `--portion-set`, the default being portions and `--whole-walk` the chain of before).
 For the fit per portion: `PortionsFit` (two portions in the order of the walk with the second from the first's trajectory and
 the first range's relative poses unchanged, the first portion's fit stops, the last stage stops after two finished, the memory
 refusal and `--force-memory`, a kept fit for another list or another start, the written-out settings and the stamp, the

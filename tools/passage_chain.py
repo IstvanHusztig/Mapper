@@ -12,7 +12,7 @@ kept (R14). The stations' face cache lies in their output folder, keyed by the c
                                 [--settings <toml>] [--settings-lc <toml>] [--level5-whole 12] [--level5 30]
                                 [--local-cap-s 1] [--fit-set NAME=VALUE ...]
                                 [--steps rests,imu,odometry,capture,stations,fit,cloud,measure] [--force-memory]
-                                [--portions [--portion-set NAME=VALUE ...]]
+                                [--portion-set NAME=VALUE ...] | [--whole-walk]
 
 The repo is this file's folder's parent; dMapper is `--exe`, else the repo's out/build/x64-Release/bin/dMapper.exe (as
 the verification kit finds it, tools/kit_lib.py). The chain refuses to start, naming what is missing, without the
@@ -66,8 +66,11 @@ Known limits (revisit-joint-fit design D34): a stretch without relief is not hel
 short on recording 9; recording 9's yardstick leaves about a third of a walk unjudged. The ends are carried rigidly;
 anchored joins are stage D's (R25).
 
---portions (change passage-fit-portions, design D1-D8, D10): after the stations the steps are `portions`, `fit`, `cloud`, `measure`;
-without it nothing of this runs and the chain is the one above, bit for bit.
+The fit is per portion by default (change passage-fit-portions, design D1-D8, D10, default decided 2026-12-05): after the
+stations the steps are `portions`, `fit`, `cloud`, `measure` (STEPS_PORTIONS), with the margin 20 s (PortionRule's defaults).
+`--whole-walk` fits the whole walk instead: the steps are STEPS (`fit`, `cloud`, `measure`), nothing of the portions runs,
+and the chain is the one described above, bit for bit what the chain gave before portions were its default;
+`--portion-set` is refused with it. `--portions` is still accepted and does nothing (the default; refused with `--whole-walk`).
  - portions    reads the stations' `stretches.csv` and trajectory (the start of any fit) and lists the portions before any fit:
                stretches of one place are grouped (the walked lines within `same_place_m` in plan and `same_place_height_m` in
                height over at least `same_place_share` of the shorter one's path: path length, not time), ranges whose stretches
@@ -1724,19 +1727,25 @@ def parse(argv=None):
     ap.add_argument("--level5", type=int, default=30, help="updates at the finest level after those, a reversing one shortened (default 30: 46 in all)")
     ap.add_argument("--steps", default=",".join(STEPS))
     ap.add_argument("--force-memory", action="store_true")
+    ap.add_argument("--whole-walk", action="store_true",
+                    help="fit the whole walk (the steps fit, cloud, measure; the chain before portions were the default) instead of portions")
     ap.add_argument("--portions", action="store_true",
-                    help="after the stations list the portions (the stretches of one place with their ranges), fit each one (the accepted "
+                    help="the default, accepted and ignored (refused with --whole-walk): after the stations list the portions (the stretches of one place with their ranges), fit each one (the accepted "
                          "schedule on its range, its stretches' directions, the walk beyond moved with the handle), publish it unless its "
                          "witness contradicts it, then the cloud and the measures on the last published trajectory")
     ap.add_argument("--portion-set", action="append", default=[], metavar="NAME=VALUE",
                     help="another value for a constant of the listing (PortionRule), e.g. portion_margin_s=5")
-    return ap.parse_args(argv)
+    a = ap.parse_args(argv)
+    if a.whole_walk and a.portions:
+        raise SystemExit("--portions and --whole-walk exclude each other (portions are the default)")
+    if a.whole_walk and a.portion_set:
+        raise SystemExit("--portion-set is refused with --whole-walk (the whole walk has no portions)")
+    a.portions = not a.whole_walk   # the chain's one switch: the default fits portions
+    return a
 
 
 def main(argv=None):
     a = parse(argv)
-    if a.portion_set and not a.portions:
-        raise SystemExit("--portion-set needs --portions")
     if a.portions and a.steps == ",".join(STEPS):
         a.steps = ",".join(STEPS_PORTIONS)   # the default steps with portions: the list, a fit per portion, the cloud, the measures
     allowed = STEPS_PORTIONS if a.portions else STEPS
