@@ -66,19 +66,45 @@ Known limits (revisit-joint-fit design D34): a stretch without relief is not hel
 short on recording 9; recording 9's yardstick leaves about a third of a walk unjudged. The ends are carried rigidly;
 anchored joins are stage D's (R25).
 
---portions (change passage-fit-portions, design D1, D7, D8; group 1: the listing only): after the stations a step
-`portions` reads their `stretches.csv` and the stations' trajectory (the start of any fit) and lists the portions, before
-any fit: stretches of one place are grouped (the walked lines within `same_place_m` in plan and `same_place_height_m` in
-height over at least `same_place_share` of the shorter one's path: path length, not time), ranges whose stretches share
-a time are joined, each portion gets one range (its first stretch to its last, widened by the margin: `portion_margin_s`
-20 s, lengthened until the walk covered `portion_margin_min_m` 5 m, at most `portion_margin_max_s` 60 s, cut at the walk
-between the rests); where only the margins of two neighbours overlap, the sound walk between them is cut in its middle
-when it is at least twice `end_handle_s` (10 s: 20 s), else the two are one portion. A portion is fitted only when its range
-passes a place twice (at least `same_place_share` of its stretches' path has another part of the range's walk at least
-`visit_gap_s` away in time and at least `same_place_path_m` (10 m) away along the walked path, within the same distances: a pause is not a second visit); otherwise "one pass: not fitted". `portions.csv` and the log give
-each portion's range, stretches, margins, whether it is fitted and its estimated memory (0.036 GB per second times
-1.3). The fit per portion is not built yet: with --portions the chain stops after the list and says so. The constants
-are `PortionRule`'s; --portion-set NAME=VALUE changes one (logged). Without --portions nothing of this runs."""
+--portions (change passage-fit-portions, design D1-D8, D10): after the stations the steps are `portions`, `fit`, `cloud`, `measure`;
+without it nothing of this runs and the chain is the one above, bit for bit.
+ - portions    reads the stations' `stretches.csv` and trajectory (the start of any fit) and lists the portions before any fit:
+               stretches of one place are grouped (the walked lines within `same_place_m` in plan and `same_place_height_m` in
+               height over at least `same_place_share` of the shorter one's path: path length, not time), ranges whose stretches
+               share a time are joined, each portion gets one range (its first stretch to its last, widened by the margin:
+               `portion_margin_s` 20 s, lengthened until the walk covered `portion_margin_min_m` 5 m, at most `portion_margin_max_s`
+               60 s, cut at the walk between the rests); where only the margins of two neighbours overlap, the sound walk between
+               them is cut in its middle when it is at least twice `end_handle_s` (10 s: 20 s), else the two are one portion. A
+               portion is fitted only when its range passes a place twice (at least `same_place_share` of its stretches' path has
+               another part of the range's walk at least `visit_gap_s` away in time and `same_place_path_m` (10 m) away along the
+               walked path, within the same distances: a pause is not a second visit); otherwise "one pass: not fitted".
+               `portions.csv` and the log give each portion's range, stretches, margins, whether it is fitted and its estimated
+               memory (0.036 GB per second times 1.3).
+ - fit         each portion to be fitted, in the order of the walk, each from the trajectory the one before published (the
+               stations' for the first): `fit_p<n>_coarse`, `fit_p<n>_settle`, `fit_p<n>` with the accepted schedule of the whole
+               walk on the portion's range and `--stretch` its stretches (each knot takes the direction of its stretch), the
+               settings written out (stay_from_stations=1, tie_reach_m=0, free_space_round=0, end_handle_s=10): the walk beyond the
+               range moves rigidly with the mean of the handle, and the fit writes the whole trajectory once (no second carry here).
+               The three stages are published together or not at all: a stage that stops by the fit's own rule (`STOPPED, nothing
+               written`) leaves the portion at its start, the chain goes on with the next and the summary names the portion and the
+               reason. A portion whose estimate (0.036 GB per second times 1.3) exceeds the free memory is refused before its fit
+               (`--force-memory` runs it; the fit has its own guard inside). Then the witness (design D6): `revisit_fit.py check
+               --between` on the walk up to `witness_s` (20 s) before the range and after it (cut at the rests and at the neighbouring
+               portions), on the start and on the result (`witness_p<n>_start`, `_result`), only pairs with one view on each side. A
+               judged direction (both readings with at least the tool's `min_pairs` pairs and a sigma) is worse when its displacement
+               grew by more than `witness_worse_m` (3 cm) and `witness_sigmas` (3) of its sigma (the larger of the two readings'); a
+               portion with a worse direction is not published, its start stands. A portion is "supported" only when along the travel is
+               judged and nothing is worse; otherwise it is published as "not judged along" and never counted as support.
+               `portions_result.csv` has each portion's status. A kept stage or witness is checked against its stamp (the capture, the
+               recording, the stations' trajectory and stretches, the start it was made from, whether the portion before was
+               published, the command with its range and stretches); another list of portions or another start stops the chain naming
+               the folders to delete. A stopped fit is tried again on the next run (the kept stages before it are resumed).
+ - cloud       the cloud of the whole recording from the last published trajectory (`scan_fit.laz`), and the stations' own cloud.
+ - measure     the summary: the stations, a section per portion (range, stretches, the pieces' motions and levers, the witness per
+               direction, time, peak memory, the stages' levels) and what the recording did not exercise; the speed of the written
+               trajectory is read on it (design D9).
+The constants of the listing and the witness are `PortionRule`'s; --portion-set NAME=VALUE changes one (logged), and `end_handle_s` there
+is also the fit's handle. Peak memory is the child's peak working set (Windows)."""
 import argparse
 import csv
 import hashlib
@@ -104,7 +130,7 @@ import passage_check_rec9 as rec9  # noqa: E402  (the walked line's straight axi
 EXE = kit_lib.BIN / "dMapper.exe"
 SENSOR_SETTINGS = REPO / "settings" / "livox-vertical.toml"
 STEPS = ("rests", "imu", "odometry", "capture", "stations", "fit", "cloud", "measure")
-STEPS_PORTIONS = ("rests", "imu", "odometry", "capture", "stations", "portions")   # --portions: the list only (group 1)
+STEPS_PORTIONS = ("rests", "imu", "odometry", "capture", "stations", "portions", "fit", "cloud", "measure")   # --portions (D7)
 NEEDED_TOOLS = ("passage_stations.py", "revisit_fit.py", "cloud_from_trajectory.py", "run_health.py")
 
 REST_GYRO_DEG_S = 2.0      # as revisit_fit.Rule.rest_gyro_scatter_deg_s
@@ -374,6 +400,10 @@ class PortionRule:
     memory_gb_per_s: float = 0.036       # D8: recording 9, 7.5 GB for 207.5 s
     memory_factor: float = 1.3
     path_step_m: float = 0.25            # the walked line is read at this step of path (a distance is off by half of it at most)
+    witness_s: float = 20.0              # D6: the witness views, this far outside the range on either side (cut at the rests and the next portion)
+    witness_worse_m: float = 0.03        # D6: a judged direction is worse when its displacement grew by more than this ...
+    witness_sigmas: float = 3.0          # ... and by more than this many of its sigmas
+    witness_min_s: float = 1.0           # a witness side shorter than this is none (not stated in the design; a side with no walk cannot be read)
 
 
 PORTION_COLUMNS = ["portion", "range_t0", "range_t1", "span_t0", "span_t1", "margin_before_s", "margin_after_s", "stretches",
@@ -587,12 +617,209 @@ def portions_text(ports, free_gb=None):
     return out
 
 
+# ---------------------------------------------------------------- the witness (passage-fit-portions D6)
+
+WITNESS_AXES = ("along", "sideways", "vertical")   # the order of revisit_fit's `check --between` rows
+
+
+def witness_ranges(ports, k, walk, rule=PortionRule()):
+    """The witness views of portion k of `ports` (design D6): up to `witness_s` of the walk before its range and after it,
+    cut at the walk between the rests (`walk`) and at the neighbouring portions' ranges (any portion, fitted or not: its
+    walk is blind or fitted itself). -> (before, after, notes): each (t0, t1) or None when it is shorter than
+    `witness_min_s`; notes say where a side was cut and why one is missing."""
+    r0, r1 = ports[k]["range"]
+    lo, hi = r0 - rule.witness_s, r1 + rule.witness_s
+    notes = []
+    if lo < walk[0]:
+        lo = walk[0]
+        notes.append(f"before: cut at the rest ({walk[0]:.1f} s)")
+    if k > 0 and lo < ports[k - 1]["range"][1]:
+        lo = ports[k - 1]["range"][1]
+        notes.append(f"before: cut at portion {ports[k - 1]['n']} ({lo:.1f} s)")
+    if hi > walk[1]:
+        hi = walk[1]
+        notes.append(f"after: cut at the rest ({walk[1]:.1f} s)")
+    if k + 1 < len(ports) and hi > ports[k + 1]["range"][0]:
+        hi = ports[k + 1]["range"][0]
+        notes.append(f"after: cut at portion {ports[k + 1]['n']} ({hi:.1f} s)")
+    before = (lo, r0) if r0 - lo >= rule.witness_min_s else None
+    after = (r1, hi) if hi - r1 >= rule.witness_min_s else None
+    if before is None:
+        notes.append(f"no witness before the range (under {rule.witness_min_s:g} s of walk)")
+    if after is None:
+        notes.append(f"no witness after the range (under {rule.witness_min_s:g} s of walk)")
+    return before, after, notes
+
+
+def read_witness(folder):
+    """{axis: (pairs, displacement [m], sigma [m])} from the `between` rows of <folder>/revisit_check.csv (nan: NOT MEASURED).
+    ValueError: the file is missing or holds no such rows (a check made without --between)."""
+    f = Path(folder) / "revisit_check.csv"
+    if not f.is_file():
+        raise ValueError(f"{f} is missing")
+    got = {}
+    for r in read_rows(f):
+        if r.get("subject") == "between":
+            sig = r.get("sigma_m", "")
+            got[r["axis"]] = (int(r["n"]), float(r["signed_m"]), float(sig) if sig != "" else float("nan"))
+    if sorted(got) != sorted(WITNESS_AXES):
+        raise ValueError(f"{f} has the between rows for {sorted(got)}, not {sorted(WITNESS_AXES)} (a check made without --between?)")
+    return got
+
+
+def judge_witness(start, result, min_pairs, rule=PortionRule()):
+    """Design D6: the reading on the start and on the result (read_witness) judged per direction. A direction is judged
+    when both readings have at least `min_pairs` pairs and a displacement and a sigma; it is worse when the displacement's
+    size after the fit exceeds its size before by more than `witness_worse_m` and by more than `witness_sigmas` of its
+    sigma (the larger of the two readings'). The portion is contradicted when a judged direction is worse, supported when
+    along is judged and none is worse, else not judged along.
+    -> dict(outcome, worse (axes), directions [dict(axis, n_start, n_result, before, after, sigma_start, sigma_result,
+    judged, worse, why)])"""
+    dirs = []
+    for ax in WITNESS_AXES:
+        n0, c0, s0 = start[ax]
+        n1, c1, s1 = result[ax]
+        d = dict(axis=ax, n_start=n0, n_result=n1, before=c0, after=c1, sigma_start=s0, sigma_result=s1, judged=False, worse=False, why="")
+        if min(n0, n1) < min_pairs:
+            d["why"] = f"fewer than {min_pairs} pairs ({n0} before, {n1} after)"
+        elif not all(np.isfinite([c0, c1, s0, s1])):
+            d["why"] = "NOT MEASURED (no displacement or sigma)"
+        else:
+            d["judged"] = True
+            grew = abs(c1) - abs(c0)
+            d["worse"] = bool(grew > rule.witness_worse_m and grew > rule.witness_sigmas * max(s0, s1))
+        dirs.append(d)
+    worse = [d["axis"] for d in dirs if d["worse"]]
+    along = next(d for d in dirs if d["axis"] == "along")
+    outcome = "contradicted" if worse else ("supported" if along["judged"] else "not judged along")
+    return dict(outcome=outcome, worse=worse, directions=dirs)
+
+
+def witness_text(w, rule=PortionRule()):
+    """one line per direction, then the outcome"""
+    cm = lambda v: f"{v * 100:+.1f}" if np.isfinite(v) else "NOT MEASURED"  # noqa: E731
+    out = []
+    for d in w["directions"]:
+        if d["judged"]:
+            out.append(f"{d['axis']}: before {cm(d['before'])} cm (sigma {d['sigma_start'] * 100:.1f}, {d['n_start']} pairs), after {cm(d['after'])} cm "
+                       f"(sigma {d['sigma_result'] * 100:.1f}, {d['n_result']} pairs): " + ("WORSE" if d["worse"] else "not worse"))
+        else:
+            out.append(f"{d['axis']}: not judged, {d['why']}")
+    out.append("witness: " + w["outcome"] + (f" in {', '.join(w['worse'])}" if w["worse"] else "")
+               + (" (along the travel is judged and nothing is worse)" if w["outcome"] == "supported" else
+                  " (published, not counted as support)" if w["outcome"] == "not judged along" else
+                  f" (a judged direction's displacement grew by more than {rule.witness_worse_m * 100:g} cm and {rule.witness_sigmas:g} sigmas): not published"))
+    return out
+
+
+def speed_reading(t, pos, t0, t1, step):
+    """the largest speed [m/s] of the walked line between t0 and t1 over intervals of `step` seconds (positions at equal
+    times, linear between nodes, as the fit's motion reading takes them over a knot interval) -> (speed, time of the
+    interval's middle), or None where fewer than two samples lie inside"""
+    t, pos = np.asarray(t, float), np.asarray(pos, float)
+    times = np.arange(t0, t1 + 1e-9, step)
+    times = times[(times >= t[0]) & (times <= t[-1])]
+    if len(times) < 2:
+        return None
+    p = np.stack([np.interp(times, t, pos[:, c]) for c in range(3)], axis=-1)
+    v = np.linalg.norm(np.diff(p, axis=0), axis=1) / np.diff(times)
+    b = int(np.argmax(v))
+    return float(v[b]), float(0.5 * (times[b] + times[b + 1]))
+
+
+def pieces_text(rows):
+    """the log lines of a portion's revisit_pieces.csv (the carried pieces' motions, levers and warnings); rows as read_rows"""
+    out = []
+    for r in rows:
+        out.append(f"the walk {r['side']} the range ({r['nodes']} nodes) moved with the handle {float(r['handle_t0']):.1f}-{float(r['handle_t1']):.1f} s: "
+                   f"shift {float(r['shift_x_m']):+.3f} {float(r['shift_y_m']):+.3f} {float(r['shift_z_m']):+.3f} m, turn about the vertical "
+                   f"{float(r['turn_vertical_deg']):+.3f} deg, tilt {float(r['turn_x_deg']):+.3f} {float(r['turn_y_deg']):+.3f} deg, the rotation's spread "
+                   f"{float(r['spread_deg']):.3f} deg, its lever to the farthest node ({float(r['farthest_m']):.1f} m) {float(r['lever_m']) * 100:.1f} cm, "
+                   f"the blend's largest rate {float(r['blend_rate_deg_s']):.3f} deg/s")
+        if int(r["warn_move"]):
+            out.append(f"WARNING: the walk {r['side']} the range is shifted beyond the fit's warning size")
+        if int(r["warn_turn"]):
+            out.append(f"WARNING: the walk {r['side']} the range is turned with a lever of {float(r['lever_m']) * 100:.1f} cm, beyond the fit's warning size")
+    return out
+
+
+def stop_reason(log):
+    """the reason after `STOPPED, nothing written:` in a fit's log, or None (the fit crashed or refused its arguments)"""
+    f = Path(log)
+    if not f.is_file():
+        return None
+    for x in reversed(f.read_text(encoding="utf-8", errors="replace").splitlines()):
+        if x.startswith("STOPPED, nothing written:"):
+            return x.split(":", 1)[1].strip()
+    return None
+
+
+class PortionStopped(Exception):
+    """a portion's stage stopped by the fit's own rule (STOPPED, nothing written): the portion keeps its start"""
+
+    def __init__(self, stage, reason):
+        super().__init__(f"{stage}: {reason}")
+        self.stage, self.reason = stage, reason
+
+
+def not_exercised(results, stretches):
+    """what the recording did not exercise (design D10, last bullet): [str] from the portions' results and the stretches"""
+    fitted = [r for r in results if r["status"] in ("published", "contradicted")]
+    S = {s["n"]: s for s in stretches}
+    out = []
+    if len(fitted) < 2:
+        out.append("more than one portion fitted")
+
+    def two_directions(r):   # two passage axes (lines, not signed directions) more than 20 degrees apart
+        d = [S[n]["direction"] for n in r["stretches"] if n in S]
+        return any(abs(a[0] * b[1] - a[1] * b[0]) > np.sin(np.radians(20)) for i, a in enumerate(d) for b in d[i + 1:])
+    if not any(two_directions(r) for r in fitted):
+        out.append("a range with two directions")
+    if not any(len(r["stretches"]) > 1 for r in fitted):
+        out.append("a room between two visits (a range with more than one stretch)")
+    if not any(r["status"] == "refused" for r in results):
+        out.append("a refusal for memory")
+    if not any(r["status"] == "contradicted" for r in results):
+        out.append("a contradicted witness")
+    if not any(r["status"] == "stopped" for r in results):
+        out.append("a fit that stops")
+    return out
+
+
+RESULT_COLUMNS = ["portion", "range_t0", "range_t1", "stretches", "status", "witness", "reason", "wall_s", "peak_gb"]
+
+
+def portion_result_text(res):
+    """the log lines of one portion's result: the status with its reason, then (when it was fitted) the pieces and the witness"""
+    head = f"portion {res['n']} ({res['range'][0]:.1f}-{res['range'][1]:.1f} s, stretches {' '.join(str(n) for n in res['stretches'])}): "
+    if res["status"] == "published":
+        out = [head + f"published, witness: {res['reason']}"]
+    elif res["status"] == "contradicted":
+        out = [head + f"NOT PUBLISHED, its start stands: the witness contradicts it, {res['reason']}"]
+    elif res["status"] == "stopped":
+        out = [head + f"NOT PUBLISHED, its start stands: {res['reason']}"]
+    elif res["status"] == "refused":
+        out = [head + f"NOT FITTED, refused for memory, its start stands: {res['reason']}"]
+    else:
+        out = [head + f"not fitted, its start stands: {res['reason']}"]
+    out += ["  " + x for x in pieces_text(res["pieces"])]
+    w = res["witness"]
+    if w and w["directions"]:
+        out += ["  witness: " + x for x in w["notes"]] + ["  " + x for x in witness_text(w)]
+    elif w:
+        out.append("  witness: not judged along, " + "; ".join(w["notes"]))
+    if res["wall_s"] is not None:
+        out.append(f"  time {res['wall_s'] / 60:.1f} min" + (f", peak memory {res['peak_gb']:.1f} GB" if res["peak_gb"] is not None else ", peak memory NOT MEASURED"))
+    return out
+
+
 # ---------------------------------------------------------------- what each step makes, from what (R14)
 
 # a unit: one output of a step, stamped on its own; UNIT_NEEDS: the units whose outputs it is made from
 UNITS = ("rests", "imu", "odometry", "capture", "stations", "fit_coarse", "fit_settle", "fit", "cloud_fit", "cloud_stations")
 UNIT_STEP = dict(rests="rests", imu="imu", odometry="odometry", capture="capture", stations="stations", fit_coarse="fit",
                  fit_settle="fit", fit="fit", cloud_fit="cloud", cloud_stations="cloud")
+PORTION_SKIPPED = ("fit_coarse", "fit_settle", "fit", "cloud_fit")   # with --portions the fit and the cloud are the portions' own
 UNIT_NEEDS = dict(rests=(), imu=("rests",), odometry=("imu",), capture=("odometry", "imu"), stations=("capture",),
                   fit_coarse=("stations",), fit_settle=("fit_coarse",), fit=("fit_settle",), cloud_fit=("fit", "stations"),
                   cloud_stations=("stations",))
@@ -645,7 +872,18 @@ def replace_path(tmp, dst):
 
 # ---------------------------------------------------------------- the steps
 
+def peak_memory_gb(proc):
+    """the peak working set [GB] of a finished process (Windows), None where it cannot be read"""
+    try:
+        return kit_lib._process_cost(int(proc._handle))[1] / 2 ** 30
+    except Exception:
+        return None
+
+
 class Chain:
+    portion_results = None   # --portions: one dict per portion, set by the fit step
+    ports = None             # the list of the portions (portion_list)
+
     def __init__(self, rec, work, args):
         self.rec, self.work, self.args = Path(rec).resolve(), Path(work).resolve(), args
         if not self.rec.is_dir():
@@ -665,6 +903,7 @@ class Chain:
         self.fit_settle = self.work / "fit_settle"
         self.fit = self.work / "fit"
         self.report = []
+        self.last_peak_gb = None    # of the last program Chain.run ran
         self.build_unchecked = {}   # unit -> the note: kept although dMapper's executable was missing (check_kept)
 
     def preflight(self, steps):
@@ -712,9 +951,11 @@ class Chain:
     def run(self, cmd, logfile, cwd=None, env=None, ok=(0,), mode="w"):
         t0 = time.time()
         with open(self.work / logfile, mode, encoding="utf-8") as f:
-            r = subprocess.run([str(c) for c in cmd], stdout=f, stderr=subprocess.STDOUT, cwd=cwd, env=env)
-        if r.returncode not in ok:
-            raise SystemExit(f"step failed (exit {r.returncode}): see {self.work / logfile}")
+            proc = subprocess.Popen([str(c) for c in cmd], stdout=f, stderr=subprocess.STDOUT, cwd=cwd, env=env)
+            code = proc.wait()
+            self.last_peak_gb = peak_memory_gb(proc)
+        if code not in ok:
+            raise SystemExit(f"step failed (exit {code}): see {self.work / logfile}")
         return time.time() - t0
 
     @staticmethod
@@ -824,11 +1065,19 @@ class Chain:
         """before any step (R14): a unit to be (re)done refuses the kept units after it; a kept unit (all its outputs
         there) whose stamp differs from its inputs and arguments now is refused"""
         present = {u: [p.exists() for p in self.outputs(u)] for u in UNITS}
-        redo = [u for u in UNITS if (u == "rests" or UNIT_STEP[u] in steps) and not all(present[u])]
+        portions = bool(getattr(self.args, "portions", False))
+        if portions:   # the whole-walk fit's units are not this chain's: a portion's units are checked as they come (portion_unit)
+            for u in PORTION_SKIPPED:
+                present[u] = [False]
+        redo = [u for u in UNITS if (u == "rests" or UNIT_STEP[u] in steps) and not all(present[u]) and not (portions and u in PORTION_SKIPPED)]
         for u in redo:
             for later in dependents(u):
                 if any(present[later]):
                     self.refuse(later, f"made from the outputs of {u}, which is to be redone")
+            kept = self.portion_outputs() if portions and u in ("rests", "imu", "odometry", "capture", "stations") else []
+            if kept:
+                raise SystemExit(f"{u} ({UNIT_STEP[u]} step): to be redone, but the portions' results {', '.join(str(k) for k in kept)} were made from "
+                                 f"its outputs: delete them to redo it (and the kept steps after it)")
         if not all(present["rests"]):
             return
         self.load_rests()
@@ -1007,19 +1256,25 @@ class Chain:
                 raise SystemExit(f"--portion-set {x}: {value!r} is not a number")
         return replace(PortionRule(), **changes)
 
+    def portion_list(self):
+        """the portions of the walk (design D1) from the stations' stretches.csv and trajectory, listed once per run"""
+        if getattr(self, "ports", None) is None:
+            if not (self.stations / "trajectory").exists():
+                raise SystemExit(f"portions: the stations' result {self.stations / 'trajectory'} is missing (run the stations step)")
+            try:
+                self.stretches = read_stretches(self.stations)
+            except ValueError as e:
+                raise SystemExit(f"portions: {e}: the stations were made before they wrote stretches.csv, or did not finish: "
+                                 f"delete {self.stations} to redo them (and the kept steps after them)")
+            self.rule_p = self.portion_rule()
+            self.ports = list_portions(self.stretches, self.walked_line(), self.fit_range(), self.rule_p)
+        return self.ports
+
     def portions_step(self):
-        """design D7: the list of the portions, before any fit: portions.csv and the log; no fit yet (group 3)"""
-        if not (self.stations / "trajectory").exists():
-            raise SystemExit(f"portions: the stations' result {self.stations / 'trajectory'} is missing (run the stations step)")
-        try:
-            stretches = read_stretches(self.stations)
-        except ValueError as e:
-            raise SystemExit(f"portions: {e}: the stations were made before they wrote stretches.csv, or did not finish: "
-                             f"delete {self.stations} to redo them (and the kept steps after them)")
-        rule = self.portion_rule()
+        """design D7: the list of the portions, before any fit: portions.csv and the log"""
         if self.args.portion_set:
             self.log("  portion constants changed: " + ", ".join(self.args.portion_set))
-        ports = list_portions(stretches, self.walked_line(), self.fit_range(), rule)
+        ports = self.portion_list()
         out = self.work / "portions.csv"
         tmp = partial_of(out)
         with open(tmp, "w", newline="") as f:
@@ -1029,7 +1284,7 @@ class Chain:
         os.replace(tmp, out)
         for x in portions_text(ports, self.free_memory_gb()):
             self.log("  " + x)
-        return (f"{len(stretches)} stretch(es), {len(ports)} portion(s), {sum(p['to_fit'] for p in ports)} to be fitted: "
+        return (f"{len(self.stretches)} stretch(es), {len(ports)} portion(s), {sum(p['to_fit'] for p in ports)} to be fitted: "
                 f"{out.name}")
 
     def fit_range(self):
@@ -1065,6 +1320,226 @@ class Chain:
             self.unit(stage, make)
         return f"{t0:.1f}-{t1:.1f} s, {took[0] / 60:.0f} min"
 
+    # ------------------------------------------------ the fit per portion (passage-fit-portions D2, D5, D6, D7)
+
+    STAGES = ("coarse", "settle", "final")
+
+    def portion_folder(self, n, stage, witness=None):
+        if witness:
+            return self.work / f"witness_p{n}_{witness}"
+        return self.work / {"coarse": f"fit_p{n}_coarse", "settle": f"fit_p{n}_settle", "final": f"fit_p{n}"}[stage]
+
+    def portion_output(self, n, stage):
+        """what a stage's presence means: the state the next stage resumes from, the trajectory for the last"""
+        return self.portion_folder(n, stage) / ("trajectory" if stage == "final" else "revisit_state.npz")
+
+    def portion_outputs(self):
+        """the portions' finished folders in the work folder (fit_p<n>*, witness_p<n>_*)"""
+        found = [x for pat in ("fit_p[0-9]*", "witness_p[0-9]*") for x in self.work.glob(pat) if x.is_dir() and not x.name.endswith(".partial")]
+        return sorted(found)
+
+    def portion_delete(self, n, stage):
+        """what to delete to redo a portion from `stage` on: its folders from there, and its witness"""
+        names = [self.portion_folder(n, st) for st in self.STAGES[self.STAGES.index(stage):]]
+        names += [self.portion_folder(n, None, w) for w in ("start", "result")]
+        return ", ".join(str(x) for x in names)
+
+    def portion_cmds(self, p, start):
+        """{stage: command} of one portion's fit: the accepted schedule of fit_cmds on the portion's range, with each stretch's
+        direction (--stretch) and the walk beyond moved with the handle (end_handle_s), from `start` (the trajectory the
+        portion before left). The settings are written out, not inherited (design D2)."""
+        t0, t1 = p["range"]
+        for x in self.args.fit_set:
+            if x.partition("=")[0] == "end_handle_s":
+                raise SystemExit(f"--fit-set {x}: with --portions the handle is --portion-set end_handle_s (the listing's cut and the "
+                                 "fit's handle are one value)")
+        common = [sys.executable, "-u", "-B", TOOLS / "revisit_fit.py", "fit", self.capture / "loop_closure_capture.bin", self.corrected,
+                  "--range", f"{t0:.3f}", f"{t1:.3f}", "--stations", self.stations, "--stretch", *[str(n) for n in p["stretches"]],
+                  "--trajectory", start, "--set", "free_space_round=0", "--set", "tie_reach_m=0", "--set", "stay_from_stations=1",
+                  "--set", f"end_handle_s={self.rule_p.end_handle_s:g}"]
+        for x in self.args.fit_set:
+            common += ["--set", x]
+        if self.args.force_memory:
+            common += ["--force-memory"]
+        n = p["n"]
+        whole = ["--set", "reversal_damping=0"]
+        local = ["--set", f"local_cap_s={self.args.local_cap_s:g}"]
+        state = lambda st: self.portion_folder(n, st) / "revisit_state.npz"  # noqa: E731
+        return {"coarse": common + whole + ["--set", "max_iterations=4", "--out", partial_of(self.portion_folder(n, "coarse"))],
+                "settle": common + whole + local + ["--set", f"max_iterations={self.args.level5_whole}", "--resume", state("coarse"),
+                                                    "--first-level", "5", "--out", partial_of(self.portion_folder(n, "settle"))],
+                "final": common + local + ["--set", f"max_iterations={self.args.level5}", "--resume", state("settle"),
+                                           "--first-level", "5", "--out", partial_of(self.portion_folder(n, "final"))]}
+
+    def portion_stamp(self, cmd, start, previous, resume=None):
+        """a portion unit's inputs (the capture, the recording, the stations' trajectory and stretches, the start it was made
+        from, whether the portion before was published, the state it resumes) and arguments (the command: range, stretches,
+        settings)"""
+        inputs = dict(capture=file_key(self.capture / "loop_closure_capture.bin"), recording=file_key(self.corrected),
+                      stations=file_key(self.stations / "trajectory"), stretches=content_key(self.stations / "stretches.csv"),
+                      start=file_key(start), previous=previous)
+        if resume is not None:
+            inputs["resume"] = file_key(resume)
+        return json.loads(json.dumps(dict(inputs=inputs, args=[str(c) for c in cmd[1:]])))
+
+    def portion_unit(self, name, outputs, stamp, make, delete):
+        """a portion's unit kept (all outputs there, the stamp's inputs and arguments checked: another list of portions or
+        another start stops the chain, naming what to delete) or made by `make` and stamped. -> (made, cost) with
+        cost = dict(wall_s, peak_gb) as `make` returned it (or as the stamp kept it)"""
+        f = self.stamp_file(name)
+        if all(x.exists() for x in outputs):
+            got = json.loads(f.read_text(encoding="utf-8")) if f.exists() else None
+            if got is None:
+                raise SystemExit(f"{name}: kept without a stamp ({f} missing: a crashed run or a work folder of an earlier chain): "
+                                 f"delete {delete} to redo it (and the kept steps after it)")
+            diff = [f"input {k}" for k in sorted(set(got["inputs"]) | set(stamp["inputs"])) if got["inputs"].get(k) != stamp["inputs"].get(k)]
+            diff += ["arguments"] if got["args"] != stamp["args"] else []
+            if diff:
+                raise SystemExit(f"{name}: kept, but made from other {', '.join(diff)} than now (another list of portions, or another "
+                                 f"start): delete {delete} to redo it (and the kept steps after it)")
+            return False, got.get("cost") or {}
+        cost = make()
+        missing = [str(x) for x in outputs if not x.exists()]
+        if missing:
+            raise SystemExit(f"{name}: the step ended without writing {', '.join(missing)}")
+        self.write_stamp(name, dict(stamp, cost=cost))
+        return True, cost
+
+    def portion_stage(self, p, stage, start, previous):
+        """one stage of a portion's fit into <folder>.partial, renamed on success; a stop by the fit's own rule is a
+        PortionStopped (the portion keeps its start), any other failure stops the chain. -> (made, cost)"""
+        n, folder = p["n"], self.portion_folder(p["n"], stage)
+        cmd = self.portion_cmds(p, start)[stage]
+        before = self.STAGES[self.STAGES.index(stage) - 1] if stage != "coarse" else None
+        stamp = self.portion_stamp(cmd, start, previous, self.portion_output(n, before) if before else None)
+
+        def make():
+            partial = partial_of(folder)
+            if partial.exists():
+                shutil.rmtree(partial)
+            try:
+                secs = self.run(cmd, f"{folder.name}.log", cwd=REPO, env=dict(os.environ, OMP_NUM_THREADS="4"))
+            except SystemExit:
+                reason = stop_reason(self.work / f"{folder.name}.log")
+                if reason is None:
+                    raise
+                raise PortionStopped(stage, reason)
+            replace_path(partial, folder)
+            return dict(wall_s=secs, peak_gb=self.last_peak_gb)
+        return self.portion_unit(folder.name, [self.portion_output(n, stage)], stamp, make, self.portion_delete(n, stage))
+
+    def portion_witness(self, p, ports, k, start, previous):
+        """design D6: `revisit_fit.py check --between` on the walk outside the range, on the start and on the result.
+        -> dict(outcome, worse, directions, notes, costs); outcome 'not judged along' with no directions where a side is missing"""
+        import revisit_fit as rf
+        n = p["n"]
+        before, after, notes = witness_ranges(ports, k, self.fit_range(), self.rule_p)
+        w = dict(outcome="not judged along", worse=[], directions=[], notes=notes, costs=[])
+        if before is None or after is None:
+            return w
+        reads = {}
+        for which, traj in (("start", start), ("result", self.portion_folder(n, "final") / "trajectory")):
+            folder = self.portion_folder(n, None, which)
+            cmd = [sys.executable, "-u", "-B", TOOLS / "revisit_fit.py", "check", self.capture / "loop_closure_capture.bin", self.corrected,
+                   "--range", f"{before[0]:.3f}", f"{before[1]:.3f}", "--range", f"{after[0]:.3f}", f"{after[1]:.3f}", "--between", "--no-gyro",
+                   "--trajectory", traj, "--out", partial_of(folder)]
+            stamp = self.portion_stamp(cmd, traj, previous)
+
+            def make(cmd=cmd, folder=folder):
+                partial = partial_of(folder)
+                if partial.exists():
+                    shutil.rmtree(partial)
+                secs = self.run(cmd, f"{folder.name}.log", cwd=REPO)
+                replace_path(partial, folder)
+                return dict(wall_s=secs, peak_gb=self.last_peak_gb)
+            _, cost = self.portion_unit(folder.name, [folder / "revisit_check.csv"], stamp, make,
+                                        f"{self.portion_folder(n, None, 'start')}, {self.portion_folder(n, None, 'result')}")
+            w["costs"].append(cost)
+            try:
+                reads[which] = read_witness(folder)
+            except ValueError as e:
+                raise SystemExit(f"witness of portion {n}: {e}")
+        j = judge_witness(reads["start"], reads["result"], rf.Rule().min_pairs, self.rule_p)
+        return dict(j, notes=notes, costs=w["costs"])
+
+    def fit_portion(self, p, ports, k, previous):
+        """one portion: the three stages from the published trajectory, then the witness, then the decision (design D5, D6).
+        -> dict(n, range, stretches, status (published, contradicted, stopped, refused, not fitted), reason, witness, pieces,
+        wall_s, peak_gb, kept)"""
+        n = p["n"]
+        res = dict(n=n, range=tuple(p["range"]), stretches=list(p["stretches"]), status=None, reason="", witness=None, pieces=[],
+                   wall_s=None, peak_gb=None, kept=False)
+        if not p["to_fit"]:
+            return dict(res, status="not fitted", reason=p["reason"])
+        start = self.current
+        present = [self.portion_output(n, st).exists() for st in self.STAGES]
+        for i, st in enumerate(self.STAGES[:-1]):
+            if not present[i] and any(present[i + 1:]):
+                raise SystemExit(f"portion {n}: the {st} stage is missing but a later stage is kept: delete {self.portion_delete(n, st)} to redo it")
+        free = self.free_memory_gb()
+        if not all(present) and free is not None and p["memory_gb"] > free and not self.args.force_memory:
+            return dict(res, status="refused", reason=f"estimated {p['memory_gb']:.1f} GB, {free:.1f} GB free (--force-memory to go on)")
+        costs, kept = [], True
+        try:
+            for st in self.STAGES:
+                made, cost = self.portion_stage(p, st, start, previous)
+                kept &= not made
+                costs.append(cost)
+        except PortionStopped as e:
+            return dict(res, status="stopped", reason=f"the {e.stage} stage stopped: {e.reason}")
+        final = self.portion_folder(n, "final")
+        if (final / "revisit_pieces.csv").exists():
+            res["pieces"] = read_rows(final / "revisit_pieces.csv")
+        w = self.portion_witness(p, ports, k, start, previous)
+        costs += w["costs"]
+        cost_wall = [c.get("wall_s") for c in costs]
+        cost_peak = [c.get("peak_gb") for c in costs]
+        res.update(witness=w, kept=kept, wall_s=sum(cost_wall) if all(x is not None for x in cost_wall) else None,
+                   peak_gb=max([x for x in cost_peak if x is not None], default=None))
+        if w["outcome"] == "contradicted":
+            bad = [d for d in w["directions"] if d["worse"]]
+            return dict(res, status="contradicted", reason="; ".join(
+                f"{d['axis']}: the two sides' displacement {d['before'] * 100:+.1f} cm before, {d['after'] * 100:+.1f} cm after the fit "
+                f"(sigma {max(d['sigma_start'], d['sigma_result']) * 100:.1f} cm)" for d in bad))
+        return dict(res, status="published", reason=w["outcome"])
+
+    def fit_portions_step(self):
+        """design D5, D7: every portion to be fitted, in the order of the walk, each from the trajectory the one before
+        published; the portions' results into portions_result.csv; `self.final` is the last published trajectory"""
+        ports = self.portion_list()
+        self.portion_results = []
+        self.current = self.stations / "trajectory"
+        previous = "first"
+        if not ports:
+            self.log("  no blind stretch: nothing is fitted; the trajectory stays the stations'")
+        for k, p in enumerate(ports):
+            res = self.fit_portion(p, ports, k, previous)
+            self.portion_results.append(res)
+            for x in portion_result_text(res):
+                self.log("  " + x)
+            if res["status"] == "published":
+                self.current = self.portion_folder(p["n"], "final") / "trajectory"
+            previous = "published" if res["status"] == "published" else "not published"
+        self.final = self.current
+        out = self.work / "portions_result.csv"
+        tmp = partial_of(out)
+        with open(tmp, "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(RESULT_COLUMNS)
+            for r in self.portion_results:
+                w.writerow([r["n"], f"{r['range'][0]:.3f}", f"{r['range'][1]:.3f}", " ".join(str(n) for n in r["stretches"]), r["status"],
+                            r["witness"]["outcome"] if r["witness"] else "", r["reason"],
+                            "" if r["wall_s"] is None else f"{r['wall_s']:.0f}", "" if r["peak_gb"] is None else f"{r['peak_gb']:.2f}"])
+        os.replace(tmp, out)
+        count = lambda s_: sum(r["status"] == s_ for r in self.portion_results)  # noqa: E731
+        return (f"{len(ports)} portion(s): {count('published')} published, {count('contradicted')} contradicted, {count('stopped')} stopped, "
+                f"{count('refused')} refused, {count('not fitted')} not fitted (one pass); the trajectory written is {self.final}")
+
+    def need_portions(self, step):
+        if self.portion_results is None:
+            raise SystemExit(f"{step}: with --portions it reads the last published trajectory, which the fit step finds; run the fit "
+                             "step too (kept portions are not redone)")
+
     def carry_and_write(self, t0, t1, folder):
         """the fitted trajectory with its ends carried (design D4) into `folder`; -> log lines"""
         import loop_fine_time as ft
@@ -1097,13 +1572,32 @@ class Chain:
             os.replace(partial_of(self.work / "scan_fit.laz"), self.work / "scan_fit.laz")
             return "scan_fit.laz"
 
-        def make_stations():
-            partial_of(self.work / "scan_stations.laz").unlink(missing_ok=True)   # a crashed run's, as above
-            self.run(cmds["cloud_stations"], "cloud_stations.log")
-            os.replace(partial_of(self.work / "scan_stations.laz"), self.work / "scan_stations.laz")
-            return "scan_stations.laz"
-        done = [x for x in (self.unit("cloud_fit", make_fit), self.unit("cloud_stations", make_stations)) if x]
+        done = [x for x in (self.unit("cloud_fit", make_fit), self.unit("cloud_stations", self.make_cloud_stations)) if x]
         return ", ".join(done) if done else self.kept(self.work / "scan_fit.laz") + ", scan_stations.laz exists"
+
+    def make_cloud_stations(self):
+        partial_of(self.work / "scan_stations.laz").unlink(missing_ok=True)   # a crashed run's, as above
+        self.run(self.cloud_cmds()["cloud_stations"], "cloud_stations.log")
+        os.replace(partial_of(self.work / "scan_stations.laz"), self.work / "scan_stations.laz")
+        return "scan_stations.laz"
+
+    def cloud_portions_step(self):
+        """with --portions: the cloud of the whole recording from the last published trajectory (design D7: the one
+        trajectory the fits wrote; no carry here), and the stations' own cloud"""
+        self.need_portions("cloud")
+        out = self.work / "scan_fit.laz"
+        cmd = [sys.executable, "-B", TOOLS / "cloud_from_trajectory.py", self.capture, self.final, partial_of(out)]
+        stamp = json.loads(json.dumps(dict(inputs=dict(capture=file_key(self.capture / "loop_closure_capture.bin"), final=file_key(self.final)),
+                                           args=[str(c) for c in cmd[1:]])))
+
+        def make():
+            partial_of(out).unlink(missing_ok=True)   # a crashed run's: the cloud tool refuses an existing output
+            self.run(cmd, "cloud_fit.log")
+            os.replace(partial_of(out), out)
+            return {}
+        made, _ = self.portion_unit("cloud_fit_portions", [out], stamp, make, str(out))
+        st = self.unit("cloud_stations", self.make_cloud_stations)
+        return ", ".join(x for x in ((out.name if made else None), st) if x) or self.kept(out) + ", scan_stations.laz exists"
 
     def run_health(self):
         """run_health on the odometry log -> (its output lines, None) for a verdict, or (lines, the error). Its exit code
@@ -1123,8 +1617,55 @@ class Chain:
     def measure_step(self):
         lines, error = self.run_health()
         health = lines if error is None else lines + [f"ERROR: {error}; this is not a verdict on the run"]
-        self.write_summary(self.fit / "trajectory_whole", health)
+        if self.portion_results is None and getattr(getattr(self, "args", None), "portions", False):
+            self.need_portions("measure")
+        self.write_summary(self.final if self.portion_results is not None else self.fit / "trajectory_whole", health)
         return "summary.md" + (f"; ERROR: {error}" if error else "")
+
+    def portions_summary(self, ref):
+        """the summary's section per portion (design D7, task 3.2): range, stretches, the pieces' motions and levers, the witness
+        with its numbers per direction, time and peak memory, the stages' levels, and what the recording did not exercise"""
+        import cloud_from_trajectory as cft
+        import revisit_fit as rf
+        out = ["## The portions (change passage-fit-portions)", ""]
+        rule = self.rule_p
+        out.append(f"Each portion is the accepted fit on its range ({self.args.level5_whole + 4} updates at the finest level taken whole, "
+                   f"then {self.args.level5} with reversal damping; local_cap_s {self.args.local_cap_s:g}) with stay_from_stations=1, "
+                   f"tie_reach_m=0, free_space_round=0, end_handle_s={rule.end_handle_s:g}; the walk beyond moves rigidly with the handle's "
+                   f"mean; the witness is the walk up to {rule.witness_s:g} s outside the range, a direction is worse beyond "
+                   f"{rule.witness_worse_m * 100:g} cm and {rule.witness_sigmas:g} sigmas. The portions' list: portions.csv; their results: "
+                   "portions_result.csv.")
+        out.append("")
+        if not self.portion_results:
+            out += ["**No blind stretch: nothing was fitted; the trajectory is the stations'.**" if not self.ports else
+                    "**No portion was fitted.**", ""]
+        for r in self.portion_results:
+            out += [f"### Portion {r['n']}: {r['range'][0]:.1f}-{r['range'][1]:.1f} s ({r['range'][1] - r['range'][0]:.1f} s), "
+                    f"stretches {' '.join(str(n) for n in r['stretches'])}", "", "```"]
+            out += portion_result_text(r)
+            if r["kept"]:
+                out.append("(kept from an earlier run of the chain: the time and the memory are those it was made with)")
+            out.append("```")
+            if r["status"] in ("published", "contradicted"):
+                folder = self.portion_folder(r["n"], "final")
+                lv = []
+                for st in self.STAGES:
+                    f = self.portion_folder(r["n"], st)
+                    n = updates_count(f)
+                    lv.append(f"{f.name}: " + (f"{n} updates" if n is not None else "updates NOT MEASURED (revisit_updates.csv missing)"))
+                    lv += ["  " + x for x in levels_text(f)]
+                out += ["", "```"] + lv + fit_text(self.work / f"{folder.name}.log", folder / "revisit_check.csv") + ["```"]
+            out.append("")
+        try:
+            t, _, pos = cft.load(str(ref))
+            sp = speed_reading(t, pos, *self.fit_range(), rf.Rule().knot_s)
+            sp_text = (f"largest speed {sp[0]:.2f} m/s at {sp[1]:.1f} s (over {rf.Rule().knot_s:g} s, the fit's knot interval; "
+                       "the fit's own reading, taken before its carry, is in its log)") if sp else "NOT MEASURED (no nodes in the fitted times)"
+        except Exception as e:  # a reading that cannot be made is said, not skipped
+            sp_text = f"NOT MEASURED ({type(e).__name__}: {e})"
+        out += [f"The speed of the written trajectory {ref}: {sp_text}.", "",
+                "What this recording did not exercise: " + "; ".join(not_exercised(self.portion_results, getattr(self, "stretches", []))) + ".", ""]
+        return out
 
     def write_summary(self, ref, health=None):
         import cloud_from_trajectory as cft
@@ -1134,29 +1675,36 @@ class Chain:
             rh = health
         else:
             rh = (self.work / "run_health.out").read_text(encoding="utf-8").splitlines() if (self.work / "run_health.out").exists() else ["NOT MEASURED"]
-        levels = []
-        for stage in (self.fit_coarse, self.fit_settle, self.fit):
-            n = updates_count(stage)
-            levels.append(f"{stage.name}: " + (f"{n} updates" if n is not None else "updates NOT MEASURED (revisit_updates.csv missing)"))
-            levels += ["  " + x for x in levels_text(stage)]
+        portions = self.portion_results is not None
         check = (f"python tools/passage_check_rec9.py <subcommand> ... with the reference trajectory {ref} and the clouds "
                  f"{self.work / 'scan_stations.laz'}, {self.work / 'scan_fit.laz'}")
+        if portions:
+            fit_sections = self.portions_summary(ref)
+            known = ("Known limits (passage-fit-portions design): the walk beyond a portion moves rigidly with the mean of its handle "
+                     "(its turn is an assumption recording 9 cannot test; the lever is reported); portions are fitted one after another, "
+                     "not in a common solve; a stretch walked once is not fitted.")
+        else:
+            levels = []
+            for stage in (self.fit_coarse, self.fit_settle, self.fit):
+                n = updates_count(stage)
+                levels.append(f"{stage.name}: " + (f"{n} updates" if n is not None else "updates NOT MEASURED (revisit_updates.csv missing)"))
+                levels += ["  " + x for x in levels_text(stage)]
+            fit_sections = ["## The fit: updates and the motion reading per level", "", "```"] + levels + ["```", "",
+                            "## The fit: what the points did not hold, and the walk not judged", "", "```"]                 + fit_text(self.work / "fit.log", self.fit / "revisit_check.csv") + ["```", ""]
+            known = ("Known limits (revisit-joint-fit design D34): a stretch without relief is not held along; the length came out 0.6 % short on "
+                     "recording 9; the ends outside the fitted times are carried rigidly (anchored joins: stage D).")
         lines = [f"# {self.rec.name}: the chain and its general measures", "",
                  f"Recording `{self.rec}`, work folder `{self.work}`, {time.strftime('%Y-%m-%d %H:%M')}.", "",
                  f"- Rests: {self.rest_text()}; fitted {t0:.1f}-{t1:.1f} s.",
                  f"- Settings: odometry `{self.settings}`, capture `{self.settings_lc}`.",
                  f"- {departure_text(dep)}",
                  "", "## Steps", ""] + [f"- {x}" for x in self.report] + [
-                 "", "## The stations", "", "```"] + stations_text(self.work / "stations.log") + ["```", "",
-                 "## The fit: updates and the motion reading per level", "", "```"] + levels + ["```", "",
-                 "## The fit: what the points did not hold, and the walk not judged", "", "```"] + fit_text(self.work / "fit.log", self.fit / "revisit_check.csv") + ["```", "",
+                 "", "## The stations", "", "```"] + stations_text(self.work / "stations.log") + ["```", ""]             + fit_sections + [
                  "## The odometry's run health", "", "```"] + rh[-25:] + ["```", "",
                  "## Recording 9 only", "",
                  "The walls in plan, the yardstick along per moment, the four places, the stairs, the report card and the frame of "
                  "fixed places assume one straight passage and recording 9's places: `tools/passage_check_rec9.py` (it refuses a "
-                 f"walked line beyond {rec9.STRAIGHT_LIMIT_M:g} m from its axis). For recording 9: {check}.", "",
-                 "Known limits (revisit-joint-fit design D34): a stretch without relief is not held along; the length came out 0.6 % short on "
-                 "recording 9; the ends outside the fitted times are carried rigidly (anchored joins: stage D)."]
+                 f"walked line beyond {rec9.STRAIGHT_LIMIT_M:g} m from its axis). For recording 9: {check}.", "", known]
         (self.work / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -1177,8 +1725,9 @@ def parse(argv=None):
     ap.add_argument("--steps", default=",".join(STEPS))
     ap.add_argument("--force-memory", action="store_true")
     ap.add_argument("--portions", action="store_true",
-                    help="list the portions (the stretches of one place with their ranges) after the stations, before any fit; "
-                         "the fit per portion is not built yet, so the chain stops after the list")
+                    help="after the stations list the portions (the stretches of one place with their ranges), fit each one (the accepted "
+                         "schedule on its range, its stretches' directions, the walk beyond moved with the handle), publish it unless its "
+                         "witness contradicts it, then the cloud and the measures on the last published trajectory")
     ap.add_argument("--portion-set", action="append", default=[], metavar="NAME=VALUE",
                     help="another value for a constant of the listing (PortionRule), e.g. portion_margin_s=5")
     return ap.parse_args(argv)
@@ -1186,17 +1735,15 @@ def parse(argv=None):
 
 def main(argv=None):
     a = parse(argv)
+    if a.portion_set and not a.portions:
+        raise SystemExit("--portion-set needs --portions")
     if a.portions and a.steps == ",".join(STEPS):
-        a.steps = ",".join(STEPS_PORTIONS)   # the default steps with portions: up to the list
+        a.steps = ",".join(STEPS_PORTIONS)   # the default steps with portions: the list, a fit per portion, the cloud, the measures
     allowed = STEPS_PORTIONS if a.portions else STEPS
     steps = a.steps.split(",")
     for s in steps:
         if s not in allowed:
-            raise SystemExit(f"unknown step {s}; steps: {','.join(allowed)}"
-                             + ("; the fit per portion is not built yet (passage-fit-portions group 3), so --portions "
-                                "stops after the list" if a.portions and s in STEPS else ""))
-    if a.portion_set and not a.portions:
-        raise SystemExit("--portion-set needs --portions")
+            raise SystemExit(f"unknown step {s}; steps: {','.join(allowed)}")
     ch = Chain(a.recording, a.work, a)
     ch.preflight(steps)
     ch.log(f"== {time.strftime('%Y-%m-%d %H:%M:%S')} {ch.rec} -> {ch.work}, steps {a.steps}, dMapper {ch.exe}")
@@ -1213,6 +1760,8 @@ def main(argv=None):
     ch.log("  " + ch.report[-1])
     run = dict(imu=ch.imu, odometry=ch.odometry_step, capture=ch.capture_step, stations=ch.stations_step, fit=ch.fit_step,
                cloud=ch.cloud_step, measure=ch.measure_step, portions=ch.portions_step)
+    if a.portions:   # the fit and the cloud are the portions' own (design D7)
+        run.update(fit=ch.fit_portions_step, cloud=ch.cloud_portions_step)
     for s in (allowed[1:]):
         if s in steps:
             ch.log(f"{time.strftime('%H:%M:%S')} {s} ...")
@@ -1221,9 +1770,6 @@ def main(argv=None):
                 r = f"{r}; {ch.build_unchecked[s]}"
             ch.report.append(f"{s}: {r}")
             ch.log("  " + ch.report[-1])
-    if a.portions:
-        ch.log("  the fit per portion is not built yet (change passage-fit-portions, group 3): the chain stops after the list of "
-               "the portions; no fit, no cloud, no measures were made")
     ch.log(f"== done {time.strftime('%H:%M:%S')}")
 
 
