@@ -171,7 +171,7 @@ class Folders(unittest.TestCase):
     def run_main(self, args):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            pc.main([str(x) for x in args])
+            pc.main([str(x) for x in args] + ["--whole-walk"])   # these cases are the whole-walk chain; the default is portions
         return out.getvalue()
 
     def test_a_missing_executable_stops_before_the_first_step_and_names_it(self):
@@ -1149,7 +1149,7 @@ class PortionsStep(unittest.TestCase):
 
     def test_the_portions_step_exists_only_with_the_option_and_an_unknown_step_is_refused(self):
         with self.assertRaises(SystemExit) as cm:
-            self.run_main(["--steps", "portions"], rows=[self.ROW])
+            self.run_main(["--whole-walk", "--steps", "portions"], rows=[self.ROW])
         self.assertIn("unknown step portions", str(cm.exception))
         with self.assertRaises(SystemExit) as cm:
             self.run_main(["--portions", "--steps", "stations,nonsense"], rows=[self.ROW])
@@ -1167,12 +1167,28 @@ class PortionsStep(unittest.TestCase):
                 self.run_main(["--portions", "--portion-set", bad, "--steps", "portions"], rows=[self.ROW])
             self.assertIn("--portion-set", str(cm.exception))
         with self.assertRaises(SystemExit) as cm:
-            self.run_main(["--portion-set", "portion_margin_s=5"], rows=[self.ROW])
-        self.assertIn("needs --portions", str(cm.exception))
+            self.run_main(["--whole-walk", "--portion-set", "portion_margin_s=5"], rows=[self.ROW])
+        self.assertIn("refused with --whole-walk", str(cm.exception))
+
+    def test_the_default_is_portions_and_the_portions_option_is_an_alias_that_changes_nothing(self):
+        a = pc.parse(["rec", "work"])
+        b = pc.parse(["rec", "work", "--portions"])
+        self.assertTrue(a.portions)
+        self.assertEqual(vars(a), {**vars(b), "portions": True})
+        self.assertEqual((a.portion_set, a.whole_walk, b.whole_walk), ([], False, False))
+        with mock.patch.object(pc.Chain, "cloud_portions_step", lambda self_: "stand-in"),                 mock.patch.object(pc.Chain, "measure_step", lambda self_: "stand-in"):
+            out, _ = self.run_main(["--steps", ",".join(pc.STEPS)], rows=[])   # the whole-walk list of steps becomes the portions' one
+        self.assertIn("steps " + ",".join(pc.STEPS_PORTIONS), out)
+
+    def test_whole_walk_excludes_portions_and_portion_set(self):
+        for bad in (["--portions"], ["--portion-set", "portion_margin_s=5"]):
+            with self.assertRaises(SystemExit) as cm:
+                pc.parse(["rec", "work", "--whole-walk", *bad])
+            self.assertIn("--whole-walk", str(cm.exception))
 
     def test_without_portions_the_chain_is_the_chain_of_before(self):
         self.assertEqual(pc.STEPS, ("rests", "imu", "odometry", "capture", "stations", "fit", "cloud", "measure"))
-        a = pc.parse(["rec", "work"])
+        a = pc.parse(["rec", "work", "--whole-walk"])
         self.assertFalse(a.portions)
         self.assertEqual(a.portion_set, [])
         self.assertEqual(a.steps, ",".join(pc.STEPS))
