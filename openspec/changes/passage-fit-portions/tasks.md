@@ -142,18 +142,18 @@ The interface both agents build to (design D1-D3, D6):
 
 ## 4. The cost, and a sparse solve (back-end agent)
 
-- [ ] 4.1 The cost of one update measured (design D8) on recording 9's saved runs, nothing written into those folders:
+- [x] 4.1 The cost of one update measured (design D8) on recording 9's saved runs, nothing written into those folders:
       the coarsest level from the original start (level 1, its first update), the finest from a saved stage boundary
       and its recorded next update. Time per part of the update, peak memory and what holds it; the covariance at the
       end apart.
       Verify: the table in `experiments\passages\chain\portions\cost.md`; each update's result equals the saved run's
       recorded one (same state, same code).
-- [ ] 4.2 A sparse solve on the same normal matrix (design D8), behind `dense_max_unknowns`; above it the covariance at
+- [x] 4.2 A sparse solve on the same normal matrix (design D8), behind `dense_max_unknowns`; above it the covariance at
       the end by solves for the blocks the report needs.
       Verify: a test: the dense and the sparse update agree within 1e-8 of the update's size on a made-up scene, and
       the report's sigmas agree within 1e-6 of their size; recording 9's update from 4.1 solved both ways, with both
       times and the factor's fill in `cost.md`; below the setting the fit's results are bit for bit today's.
-- [ ] 4.3 Stop, the numbers to the user (judgment). Verify: the user's decision is recorded here: the rule of design D8
+- [x] 4.3 Stop, the numbers to the user (judgment). Verify: the user's decision is recorded here: the rule of design D8
       as proposed, another size, or dense only.
       **Decided 2026-12-05 (the user):** the rule of design D8 as proposed (dense up to `dense_max_unknowns` 12,000,
       sparse above); the memory guard counts the sparse factor's reservation above the size (follow-up on the branch).

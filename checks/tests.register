@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 313 cases (7 should_fail, 28 skip), 2044 assertions, 594 python tests
-# assertions by macro: CHECK 1575, CHECK_FALSE 107, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 175 calls of helpers, 1447 values, 659 loop lines, 1746 number lines; 49 built files; 1933 python assertions
-# python lines by kind: assert 1954, call 113, conditional 2, default 88, guarded 78, loop 119, number 1741, value 59
+# totals: 313 cases (7 should_fail, 28 skip), 2044 assertions, 597 python tests
+# assertions by macro: CHECK 1575, CHECK_FALSE 107, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 175 calls of helpers, 1447 values, 659 loop lines, 1746 number lines; 49 built files; 1948 python assertions
+# python lines by kind: assert 1970, call 115, conditional 2, default 88, guarded 79, loop 122, number 1756, value 60
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -8857,6 +8857,14 @@
   number: WalkBeyond.straight() :: x = np.where(t < 40.0, t, 40.0 + (t - 40.0) * beyond_m / (t_end - 40.0 - 0.01))
   number: WalkBeyond.straight() :: pose[:, 0, 3], pose[:, 1, 3], pose[:, 2, 3] = (x, 0.3 * np.sin(t / 7.0), 1.2 + 0.01 * t)
   number: WalkBeyond.straight() :: return rf.Track(t=t, pose=pose, unix=t * 1000000000.0, first=np.array([0, len(t)]))
+  number: SparseSolve.one_update() :: truth, start, node, xyz, t = Fit().planted_far_visit(22)
+  number: SparseSolve.one_update() :: rule = replace(PORTION, max_iterations=1, dense_max_unknowns=dense_max)
+  number: SparseSolve.one_update() :: if np.ndim(b) == 1
+  number: SparseSolve.one_update() :: if np.ndim(b) == 1
+  number: SparseSolve.one_update() :: if dense_max == 0
+  number: SparseSolve.one_update() :: res = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, inertial_of(truth), log=QUIET, last_level=1)
+  assert: SparseSolve.one_update() :: self.assertEqual(len(solved), 1)
+  number: SparseSolve.one_update() :: return (solved[0], res)
 
 [case] tests/test_revisit_fit.py :: Patches.test_a_plane_gives_one_patch_per_voxel_with_its_normal_toward_the_sensor
   markers: -
@@ -10038,6 +10046,45 @@
   assert: self.assertTrue(np.isnan(al) and np.isnan(sa))
   assert: self.assertAlmostEqual(up, 0.05, delta=max(3 * su, 0.005))
   assert: self.assertTrue(np.isfinite(sd) and np.isfinite(ss))
+
+[case] tests/test_revisit_fit.py :: SparseSolve.test_the_sparse_update_and_sigmas_agree_with_the_dense_ones
+  markers: -
+  call: self.one_update(rf.Rule().dense_max_unknowns)
+  call: self.one_update(0)
+  assert: self.assertGreater(np.abs(dense).max(), 0.0)
+  assert: self.assertLessEqual(np.abs(sparse - dense).max(), 1e-08 * np.abs(dense).max())
+  loop: for k in ('theta', 'u')
+  assert: self.assertLessEqual(np.abs(b[k] - a[k]).max(), 1e-08 * np.abs(a[k]).max(), k)
+  assert: self.assertTrue(np.all(np.isfinite(a['sigma'])) and np.all(a['sigma'] > 0))
+  number: np.testing.assert_array_less(np.abs(b['sigma'] - a['sigma']), 1e-06 * a['sigma'] + 1e-300)
+  assert: self.assertGreater(len(a['places']), 0)
+  value: compared = 0
+  assert: self.assertEqual(sorted(pa['sigma']), sorted(pb['sigma']))
+  loop: for ref in ('gauge', 'stop')
+  assert: self.assertTrue(np.all(np.abs(vb - va)[finite] <= 1e-06 * np.abs(va)[finite]), (name, ref, va, vb))
+  assert: self.assertGreater(compared, 0)
+
+[case] tests/test_revisit_fit.py :: SparseSolve.test_above_the_size_the_memory_guard_counts_the_sparse_factor
+  markers: -
+  number: need = rf.fit_memory(1000, 20000, dense=False)
+  assert: self.assertEqual(need['normal'], rf.SUPERLU_BYTES_PER_ENTRY * rf.SPARSE_ENTRIES_PER_UNKNOWN * 20000)
+  assert: self.assertGreater(need['normal'], 0.0)
+  assert: self.assertEqual(rf.fit_memory(1000, 20000, dense=False, entries=5000000.0)['normal'], rf.SUPERLU_BYTES_PER_ENTRY * 5000000.0)
+  assert: self.assertEqual(need['pairs'], rf.fit_memory(1000, 20000)['pairs'])
+
+[case] tests/test_revisit_fit.py :: SparseSolve.test_a_sparse_update_without_the_commit_for_its_factor_is_refused_with_the_sizes
+  markers: -
+  number: truth, start, node, xyz, t = Fit().planted_far_visit(22)
+  number: rule = replace(PORTION, max_iterations=1, dense_max_unknowns=0)
+  number: rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, log=QUIET, last_level=1, free_memory=lambda: 1000000000000000.0, free_commit=lambda: 1000000000000000.0)
+  number: need = seen[0]
+  assert: self.assertGreater(need['normal'], 0.0)
+  number: commit = touched + 0.5 * need['normal']
+  assert: self.assertRaises(rf.MemoryRefused)
+  guarded: rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, log=QUIET, last_level=1, free_memory=lambda: 1000000000000000.0, free_commit=lambda: commit)
+  loop: for word in ('pairs and', 'unknowns', 'pair rows', "the sparse factor's reservation", 'bytes per entry', 'GB free commit', '--force-memory')
+  assert: self.assertIn(word, text)
+  number: rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, log=QUIET, last_level=1, free_memory=lambda: touched + 1000000.0, free_commit=lambda: 1000000000000000.0)
 
 [case] tests/test_revisit_fit.py :: MemoryGuard.test_too_little_free_memory_stops_before_the_pair_rows_and_the_override_runs
   markers: -
