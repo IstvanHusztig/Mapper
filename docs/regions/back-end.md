@@ -171,6 +171,9 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
     along 8 moments off (limit 6); report card 0 of 17 fail (wall angle spread 0.99 deg). Margin 5 s: 19 off, 0.407 m,
     not taken. Accepted by the user with the stairs near 3 m a bit noisier; recorded as a weakness, not investigated.
   - The passage chain now fits portions (margin 20 s) by default; `--whole-walk` gives the whole-walk fit.
+  - Review fixes 2026-12-05 (code-review R31, R34; merged d865b0c): the witness sigma carries G/(G-1) over its voxels
+    and is `nan` (not judged) below 5 voxels; `check --between` writes a `voxels` column; `fit` refuses its arguments
+    before the first level. The fit is bit-identical.
 
 - **2026-12-02, the bridge placed by the inertial rows (change `passage-bridge-placed-first`; `revisit-joint-fit`
   design D36; `tools/revisit_fit.py` b996067, c2aaa1d, 9d0f689, 5908e75, merged into `narrow-experiment`).**
