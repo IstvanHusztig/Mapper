@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 312 cases (7 should_fail, 28 skip), 2037 assertions, 625 python tests
-# assertions by macro: CHECK 1568, CHECK_FALSE 107, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 174 calls of helpers, 1446 values, 657 loop lines, 1742 number lines; 49 built files; 2057 python assertions
+# totals: 312 cases (7 should_fail, 28 skip), 2039 assertions, 625 python tests
+# assertions by macro: CHECK 1569, CHECK_FALSE 108, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 174 calls of helpers, 1446 values, 657 loop lines, 1742 number lines; 49 built files; 2057 python assertions
 # python lines by kind: assert 2079, call 115, conditional 2, default 92, guarded 94, loop 134, number 1823, value 62
 
 [file] tests/CMakeLists.txt
@@ -11685,6 +11685,8 @@
   assert: CHECK_FALSE(loads("[imu_translation]\nimu_carry_joint_covariance = true\n"))
   assert: CHECK_FALSE(loads("[imu_translation]\nimu_accel_window_sigma_mps2 = 0.05\n"))
   assert: CHECK_FALSE(loads("[loop_closure]\nloop_closure_kernel_scale = 0.5\n"))
+  assert: CHECK(loads("[imu_translation]\nuse_standing_hold = false\nstanding_velocity_sigma_mps = 0.2\nstanding_reach_sigma_m = 0.3\n"))
+  assert: CHECK_FALSE(loads("[imu_translation]\nuse_standing_hold = true\n"))
   assert: CHECK_FALSE(loads("[robust_lidar_odometry]\nno_such_setting = 1.0\n"))
   assert: CHECK(check("[motion_model_uncertainty]\nturn_rate_threshold_deg_s = 30.0\n", ignored).empty())
   assert: REQUIRE(ignored.size() == 1)
