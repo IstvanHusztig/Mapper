@@ -31,6 +31,10 @@ namespace
         return c;
     }
 
+    // until the rests are built (GYRO_BIAS_FROM_RESTS_BUILT) a run with gyro_bias_from_rests on carries this one refusal
+    // more; the cases below count it, and lose it when group 3 sets the constant
+    const std::size_t NOT_BUILT = GYRO_BIAS_FROM_RESTS_BUILT ? 0 : 1;
+
     bool names(const std::vector<std::string> &refusals, const std::string &text)
     {
         return std::any_of(refusals.begin(), refusals.end(), [&](const std::string &r) { return r.find(text) != std::string::npos; });
@@ -55,9 +59,18 @@ TEST_CASE("settings refusals: nothing is refused with the passage stage off, or 
     off.use_passage_fit = false;
     off.use_consistency = true; // any combination is the user's own with the stage off
     off.passage_fit_updates_whole = 0;
-    CHECK(settings_refusals(off).empty());
-    CHECK(settings_refusals(accepted_settings()).empty());
+    CHECK(settings_refusals(off).size() == NOT_BUILT);
+    CHECK(settings_refusals(accepted_settings()).size() == NOT_BUILT);
     CHECK(settings_refusals(accepted_settings(), SettingsUse::PassageReplay).empty());
+    if (!GYRO_BIAS_FROM_RESTS_BUILT)
+    {
+        // the rests alone, the stage off: refused for a run, since the load cannot do it yet
+        OdometryConfig rests;
+        rests.gyro_bias_from_rests = true;
+        const auto r = settings_refusals(rests);
+        REQUIRE(r.size() == 1);
+        CHECK(r[0] == "gyro_bias_from_rests = true: the gyro bias from the rests is not built yet in this version");
+    }
 }
 
 TEST_CASE("settings refusals: the passage stage refuses each setting it has never run with, naming it and the reason")
@@ -65,14 +78,14 @@ TEST_CASE("settings refusals: the passage stage refuses each setting it has neve
     {
         OdometryConfig c = accepted_settings();
         c.use_loop_closure = false;
-        const auto r = settings_refusals(c);
+        const auto r = settings_refusals(c, SettingsUse::PassageReplay);
         REQUIRE(r.size() == 1);
         CHECK(r[0] == "use_passage_fit needs use_loop_closure = true: the passage stage runs after the loop closure, on its trajectory");
     }
     {
         OdometryConfig c = accepted_settings();
         c.loop_closure_fine_time_placement = true;
-        const auto r = settings_refusals(c);
+        const auto r = settings_refusals(c, SettingsUse::PassageReplay);
         REQUIRE(r.size() == 1);
         CHECK(names(r, "use_passage_fit refuses loop_closure_fine_time_placement = true"));
         CHECK(names(r, "stations place the blind stretches"));
@@ -80,7 +93,7 @@ TEST_CASE("settings refusals: the passage stage refuses each setting it has neve
     {
         OdometryConfig c = accepted_settings();
         c.use_consistency = true;
-        const auto r = settings_refusals(c);
+        const auto r = settings_refusals(c, SettingsUse::PassageReplay);
         REQUIRE(r.size() == 1);
         CHECK(names(r, "use_passage_fit refuses use_consistency = true"));
         CHECK(names(r, "never run after the passage stage"));
@@ -88,7 +101,7 @@ TEST_CASE("settings refusals: the passage stage refuses each setting it has neve
     {
         OdometryConfig c = accepted_settings();
         c.use_gyro_bias_estimation = true;
-        const auto r = settings_refusals(c);
+        const auto r = settings_refusals(c, SettingsUse::PassageReplay);
         REQUIRE(r.size() == 1);
         CHECK(names(r, "use_passage_fit refuses use_gyro_bias_estimation = true"));
         CHECK(names(r, "the running estimate off"));
@@ -107,13 +120,13 @@ TEST_CASE("settings refusals: the passage stage refuses each setting it has neve
         c.passage_fit_updates_whole = 0;
         c.passage_fit_updates_capped = -3;
         c.passage_fit_updates_damped = 0;
-        const auto r = settings_refusals(c);
+        const auto r = settings_refusals(c, SettingsUse::PassageReplay);
         REQUIRE(r.size() == 3);
         CHECK(r[0] == "passage_fit_updates_whole = 0: every stage of the passage fit's schedule needs at least 1 update");
         CHECK(names(r, "passage_fit_updates_capped = -3"));
         CHECK(names(r, "passage_fit_updates_damped = 0"));
         c.passage_fit_updates_whole = c.passage_fit_updates_capped = c.passage_fit_updates_damped = 1;
-        CHECK(settings_refusals(c).empty());
+        CHECK(settings_refusals(c, SettingsUse::PassageReplay).empty());
     }
     {
         // every refusal at once: the stage on in an otherwise default file
@@ -202,7 +215,7 @@ TEST_CASE("settings refusals: an odometry snapshot serves any [passage_fit] valu
 
 // settings/livox-vertical-passages.toml is the sensor's file with exactly the settings the accepted passage chain changes
 // (design D3; tools/passage_chain.py's CHANGES for its capture run, and the stage itself), and the stage accepts it
-TEST_CASE("settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly five settings and is not refused")
+TEST_CASE("settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly five settings and is not refused") // (but for the rests, until built)
 {
     const std::filesystem::path settings = std::filesystem::path(LO_REPO_DIR) / "settings";
     TomlConfigRepository repo;
@@ -223,11 +236,18 @@ TEST_CASE("settings refusals: livox-vertical-passages.toml differs from livox-ve
     CHECK_FALSE(passages.use_gyro_bias_estimation);
     CHECK_FALSE(passages.loop_closure_fine_time_placement);
     CHECK(passages.imu_acceleration_offset_rw_mps2_sqrt_s == 0.0001);
-    // the NDT grids and the paths are not in the settings table: compared apart
-    CHECK(passages.in_out_params_indoor.resolution_X == sensor.in_out_params_indoor.resolution_X);
-    CHECK(passages.in_out_params_outdoor.resolution_X == sensor.in_out_params_outdoor.resolution_X);
+    // the settings outside the table (the NDT grids, the motion model correction) are odometry settings: with the three
+    // odometry settings of the five copied over, the sensor file's odometry settings hash is the passages file's
+    OdometryConfig copied = sensor;
+    copied.use_gyro_bias_estimation = passages.use_gyro_bias_estimation;
+    copied.gyro_bias_from_rests = passages.gyro_bias_from_rests;
+    copied.imu_acceleration_offset_rw_mps2_sqrt_s = passages.imu_acceleration_offset_rw_mps2_sqrt_s;
+    CHECK(odometry_settings_hash(copied) == odometry_settings_hash(passages));
+    CHECK(odometry_settings_hash(sensor) != odometry_settings_hash(passages));
     CHECK(passages_paths.current_output_dir == sensor_paths.current_output_dir);
+    CHECK(passages_paths.working_directory_preview == sensor_paths.working_directory_preview);
 
-    CHECK(settings_refusals(passages).empty());
+    CHECK(settings_refusals(passages).size() == NOT_BUILT); // only the rests, until they are built
+    CHECK(settings_refusals(passages, SettingsUse::PassageReplay).empty());
     CHECK(settings_refusals(sensor).empty()); // the stage is off there
 }

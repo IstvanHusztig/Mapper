@@ -13,7 +13,8 @@ checked against the Python chain.
 
 The setting `[passage_fit] use_passage_fit` SHALL be off by default and in every shipped settings file except
 `settings/livox-vertical-passages.toml`. With it off, and with `gyro_bias_from_rests` off, every output file of a run
-SHALL be bit for bit what the build before this change gives. The settings of `[passage_fit]` SHALL be outside the
+SHALL be bit for bit what the build before this change gives, except the parameters file a run writes, which names
+the new settings at their defaults. The settings of `[passage_fit]` SHALL be outside the
 odometry settings hash, so an odometry snapshot serves any of their values; `gyro_bias_from_rests` SHALL be inside it.
 
 #### Scenario: The guards with the stage off
