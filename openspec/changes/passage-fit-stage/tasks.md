@@ -1,0 +1,155 @@
+# Tasks
+
+Rules for every group: an agent works in its standing worktree on its own branch and edits only its region's files; the
+orchestrator merges after the ownership check and the step checks; a run or an agent starts on the user's go; a number
+is shown before any verdict; a changed or removed check goes to the user. Release builds only (the one Debug build is
+task 8.5, asked first).
+
+## 1. Before the port: decisions and the two Python measures
+
+- [ ] 1.1 The user's answers to the design's two open questions: the standing hold (remove, proposed, or fix and keep);
+      the per-update gyro bias and accelerometer offset in the Python fit's saved moves (`per-term-probes` 2.3).
+      Verify: both answers written into the design's "Open Questions" with the date.
+- [ ] 1.2 A start trajectory for the Python stations and the chain (verification agent; the back-end's
+      `revisit_fit.py` already takes one): `passage_stations.py --start FOLDER` and the chain's option that starts the
+      stations and the fit from the loop closure's replay trajectory of its own capture. Without the option every
+      output is unchanged.
+      Verify: tests (additions only): the stations from a start equal to the capture's nodes give the files of a run
+      without the option, byte for byte; the chain's stamps refuse a kept unit made from another start.
+- [ ] 1.3 The loop-closed start on recording 9 (design D2): the loop closure's replay on the gate's capture with the
+      Livox rules and the fine-time step off; how far its trajectory lies from the odometry's
+      (`trajectory_seams.py`); then one chain run from it (about 2 h, background), read with the gate's scripts
+      against `gate_m20`.
+      Verify: the gate's table with one more column, in `experiments\passages\chain\portions\loop_closed_start.md`.
+- [ ] 1.4 **Stop: numbers to the user.** The order stands (the run becomes the port's reference), or the design goes
+      back to the user with the numbers.
+- [ ] 1.5 The Python fit's floor (design D8): recording 9's portion fitted once more from the reference start moved
+      by 1e-9 m (about 107 min, background); the difference of the two results per stretch.
+      Verify: the table in `experiments\passages\chain\portions\floor.md`.
+- [ ] 1.6 **Stop: numbers to the user.** The tolerance of a whole fit, fixed by the user from the floor.
+- [ ] 1.7 If decided in 1.1: the standing hold removed (inertial agent): `use_standing_hold`,
+      `standing_reach_sigma_m`, `add_standing_hold`, its noise-model entries, tests and docs; the gait reading stays.
+      The golden TOML files regenerated in their own commit. Tracker R1 closed as removed; `per-term-probes` 4.1b
+      marked without subject.
+      Verify: the step checks IDENTICAL; the register's removed cases listed and approved by the user.
+
+## 2. The frame: settings, the pipeline, the replay (orchestrator)
+
+- [ ] 2.1 `docs/regions/owners.toml`: the new files of design D4 named per region.
+      Verify: `python tools/region_owners.py` reports 0 problems.
+- [ ] 2.2 The settings of design D7 in `OdometryConfig` and `TomlIO` (`[passage_fit]` outside the settings hash;
+      `gyro_bias_from_rests` inside); the refusals before the run, in one function the CLI and the GUI's view-model
+      call; the golden TOML files regenerated in their own commit.
+      Verify: tests: each refusal with its message; a snapshot accepted with other `[passage_fit]` values and refused
+      with another `gyro_bias_from_rests`; the step checks IDENTICAL.
+- [ ] 2.3 The port `PassageReport` and its folder adapter; `RunStage::PassageFit`; the stage's call in `post_process`
+      (an empty stage that reports "not built"); the stage durations line; the GUI's stage name.
+      Verify: `gui_view_model_test` and the pipeline's tests pass; with the stage off the step checks IDENTICAL.
+- [ ] 2.4 `dMapper --replay-passages` (design D8): the loop closure's replay, then the stage, on the recording's cache
+      and IMU; `--passage-parts`; refusals as the loop closure's replay.
+      Verify: on the gate's capture the trajectory before the stage is bit for bit the loop closure replay's; a
+      missing cache exits 1 and names the file.
+- [ ] 2.5 `settings/livox-vertical-passages.toml` and the test that compares it with `livox-vertical.toml` setting by
+      setting.
+      Verify: the test; the file is not refused.
+
+## 3. The rests (inertial agent; region-b)
+
+- [ ] 3.1 `src/domain/passage_rests.{h,cpp}`: the rests and the corrected gyro (design D3), and their use in the load.
+      Verify: `tests/passage_rests_test.cpp`: two rests with a drifting bias, one rest, none, a rest that is too
+      short, overlapping rests; with the setting off the step checks IDENTICAL.
+- [ ] 3.2 Recording 9's IMU: dMapper's rests against the chain's `rests.csv`.
+      Verify: times equal, means within 1e-9 rad/s.
+- [ ] 3.3 The odometry of recording 9 from the raw files with the three settings, against the chain's odometry
+      (`trajectory_seams.py`; one run, about 15 min, on the user's go). A number for the record, no limit.
+      Verify: the largest position difference and where, in the inertial region's notes.
+
+## 4. The stations (back-end agent; region-a)
+
+- [ ] 4.1 `passage_faces` and `passage_stations` in the domain: the stretches from the readings, the faces, the
+      epochs and groups, the joins with the line-of-sight rule, the placement along, the list of stretches.
+      Verify: doctest cases carried over from `tests/test_passage_stations.py` (the stretches, the faces, the joins,
+      the placement on made-up readings), each naming its Python case.
+- [ ] 4.2 The stations in the stage and the replay (`--passage-parts stations`); their report file.
+      Verify: on the reference capture and start against `passage_stations.py`: the comparison of design D8's row,
+      written by a tool of the verification kit (`tools/passage_port_check.py stations`).
+- [ ] 4.3 `passage_portions` and its report; `--passage-parts portions`.
+      Verify: doctest cases from `Portions` of `tests/test_passage_chain.py` (out and back, a slow walker, a stretch
+      walked once, two stretches 80 s apart, A B A B, a walker beside another passage, no stretch); the list on the
+      reference capture equal to the Python's.
+- [ ] 4.4 Merge after the ownership check and the step checks (stage off: IDENTICAL; the register: additions only).
+
+## 5. The fit's parts (back-end agent; region-a)
+
+- [ ] 5.1 `revisit_patches` and `revisit_pairs`: patches per level, pairs within the gate, confirmed normals, the
+      second gate, classes, weights (the cap per patch, the kernel), held directions.
+      Verify: doctest cases from `tests/test_revisit_fit.py` for these parts; on the reference start per level the
+      sets equal to the Python's and the values within 1e-9 (`passage_port_check.py pairs`).
+- [ ] 5.2 `revisit_terms`: the rows of the pairs, the gyro with its bias knots and rests, the accelerometer windows
+      with their correlation, the stations along, the priors and the stay; the time-shift guard; the motion reading.
+      The normal matrix summed per chunk in a fixed order, per source with probes on (design D4).
+      Verify: each term on its own equations against a finite difference; one thread against many, bit for bit.
+- [ ] 5.3 `revisit_solve`: dense and sparse Cholesky, the sigmas (the inverse, or the knots' blocks by solves).
+      Verify: on made-up systems the two solves agree within 1e-10 relative; a system above the dense size solves
+      sparse; the blocks equal the inverse's.
+- [ ] 5.4 The state exchange (verification agent, with 5.5): `revisit_fit.py` exports a saved state before an update
+      in a plain binary form; the replay's `--passage-state`; the stage's probe snapshot in `per-term-probes`'s form.
+      Needs `per-term-probes` 2.3 as decided in 1.1 and its snapshot file (its group 4), or the writer built here
+      under that design.
+      Verify: a state exported and read back equals the Python's arrays bit for bit.
+- [ ] 5.5 `revisit_fit`: one update (the solve, the cap per knot, reversal damping, the applied step), the levels, the
+      three stages of the schedule, the fit's own stops.
+      Verify: one update from a Python state at level 1 and at level 5 (design D8's row; `passage_port_check.py
+      update`, the probes' `compare` per source); the guard scenes of `tests/test_revisit_fit.py` as doctest cases
+      (the planted bump, the featureless tube, a start too far off), the long ones `doctest::skip`.
+- [ ] 5.6 **Stop: numbers to the user** if "one update" does not hold its tolerance after the cause is named per
+      source; else go on.
+- [ ] 5.7 `revisit_carry` and `revisit_witness`: the handle, the pieces; the displacement between two sides with its
+      sigma over voxels, the judgement.
+      Verify: doctest cases from `BetweenRanges`, `WitnessSigma` and `WitnessReading`; on the same fitted poses
+      against the Python (design D8's row).
+- [ ] 5.8 Merge as 4.4.
+
+## 6. The whole stage (back-end agent, then the orchestrator)
+
+- [ ] 6.1 The stage's loop over the portions: each from the last trajectory, the outcomes of design D5, the limit of
+      D6, the reports of D7, the error caught at the stage's edge, `passage_fit_strict`.
+      Verify: tests on made-up walks: no stretch; one pass; the first portion stops; a contradicted witness; too
+      large; an allocation that fails (a planted failure); two portions in the order of the walk. In each the poses
+      are bit for bit unchanged where nothing is published.
+- [ ] 6.2 Progress and Pause per update; `run_health.py` reads the summary line (verification agent).
+      Verify: the view-model test (a paused fit resumes to the same result); `run_health`'s tests.
+- [ ] 6.3 The whole fit on the reference capture by the replay (one run, on the user's go): the trajectory and the
+      moves per update against the Python reference, per stretch; time and peak memory beside the chain's.
+      Verify: `passage_port_check.py fit` against the tolerance of 1.6; the replay run twice gives identical files.
+- [ ] 6.4 **Stop: numbers to the user** (gate 2 of design D9): every part's comparison, the whole fit, the cost.
+- [ ] 6.5 Merge as 4.4; the conclusion reviewer on the comparison's summary before it is stated.
+
+## 7. The gates on recordings
+
+- [ ] 7.1 The limits of gate 3 and what counts as a failure at gate 4, proposed from stage D's table and the floor.
+      **Stop: fixed by the user before any run.**
+- [ ] 7.2 Recording 9 through dMapper alone (one run with `livox-vertical-passages.toml`, on the user's go): the run
+      check (verify-run), `passage_check_rec9.py`, the trajectory against `gate_m20`, the stage's reports, time and
+      memory.
+      Verify: the table against the fixed limits; the pictures for the user's look.
+- [ ] 7.3 Livox 3 and Livox 4 with the same file (two runs, one after the other, on the user's go): the run check, the
+      stage's outcomes, the clouds for the user's look; what the stage does at Livox 4's stall.
+- [ ] 7.4 **Stop: the user's look and decision** on recording 9, Livox 3 and Livox 4; `blind-stretch-zigzag` kept or
+      dropped.
+
+## 8. Close
+
+- [ ] 8.1 Docs: `CLAUDE.md` (the stage, the replay, the rests setting), the guide (`docs/index.html`: the stage in the
+      pipeline, its settings, its reports; the terms Station and Blind stretch if not yet there), `docs/PIPELINE.md`,
+      `docs/regions/back-end.md` and `inertial.md` from the hand-backs, `tools/README.md`
+      (`passage_port_check.py`, the chain's start option), `checks/instruments.toml` (the port check as an instrument),
+      the roadmap; `python tools/build_docs_index.py`.
+      Verify: `build_docs_index.py --check` holds.
+- [ ] 8.2 The table of recorded weaknesses carried into this change's design as it stands after the gates (what stage
+      A did not take, and what the gates added).
+- [ ] 8.3 The check register recorded from a clean tree; the step checks and the end runs (stage off: IDENTICAL).
+- [ ] 8.4 The master reviewer on the push; its findings fixed or recorded.
+- [ ] 8.5 One Debug build and the stage's tests in it, asked of the user first (new memory handling and threading).
+- [ ] 8.6 Roadmap A.6: `revisit-joint-fit` and `passage-stations-and-standing-hold` archived with their notes;
+      `blind-stretch-zigzag` as decided in 7.4. Archive this change.

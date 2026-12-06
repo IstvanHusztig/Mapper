@@ -1,0 +1,304 @@
+# Design
+
+Stage A of the passage work (roadmap, section 1): the accepted Python chain as a stage of dMapper. This file is task
+A.1. It fixes where the stage runs, what it reads, what is ported and what is not, how the port is checked, and how it
+fails safe. It contains no result: every number below is from stages C and D.
+
+## Context
+
+**What exists.** `tools/passage_chain.py` runs, after dMapper: the rests from the IMU and a corrected copy of the
+recording (the gyro minus the rests' bias); an odometry run with the running bias estimate off and the acceleration
+offset held; a second dMapper run from the snapshot that writes the loop closure capture; the stations
+(`passage_stations.py`, 1,250 lines); the list of portions; per portion the fit in three stages (`revisit_fit.py`, 4,000
+lines with its check, its probes and code paths the accepted chain does not use); the witness; the cloud and the
+measures. Recording 9: one portion (16.3-215.4 s of a 232 s walk), published, witness supported; 107 min, 7.3 GB.
+
+**Three facts the design rests on, read from the code on 2026-12-06:**
+
+1. **The chain does not start from the loop closure's result.** The loop closure capture holds the windows as the
+   odometry left them, and the stations and the fit read those (`loop_graph.read_capture`, `load_track`). The capture
+   run's loop closure only produces the file. `results_fit.md` 3.1 says the stage is "shown only on the loop closure's
+   output": that is not so. A start from the loop-closed trajectory has never run. The archived design lists it for
+   this stage ("the loop-closed start", table of earlier requirements).
+2. **The fit's memory is its pair rows**, kept for every update (7.5 GB on recording 9); the normal matrix is 0.4 GB.
+   A row touches at most four knots.
+3. **dMapper already has part of what the stage needs**: every window's readings (`Window::readings`: information
+   ratio, weak axis), the windows' points in the `PointStore` (the same `intermediate_points` the Python reads from
+   `cache/`), the gait reading (`src/domain/gait`, the rule of `tools/gait.py`), the loop closure's replay from a
+   capture, and Eigen with a dense and a sparse Cholesky.
+
+**Constraints.**
+- Precision before speed; the time is reported, not avoided.
+- Off means bit for bit unchanged (the step checks, the end runs).
+- The method was shown on one recording, a straight corridor walked out and back. Nothing here may claim more.
+- No field routine beyond a short rest at the start and the end (the user, 2026-11-28).
+- The regions' rules: agents edit only their region's files; at most two at once; nothing merges without the step
+  checks; a number changes only by the user's decision.
+
+## Goals / Non-Goals
+
+**Goals:**
+- Recording 9 through dMapper alone gives the map stage D gave, within limits fixed before the runs.
+- Each part of the port is checked against its Python part on the same input, before the next part is built on it.
+- With the stage off, nothing changes. With it on and nothing to do, or anything failing, the loop closure's result
+  stands and the run says why.
+- The stage's result does not depend on the number of threads, on the free memory or on the machine's speed.
+- The cost on recording 9 is measured and reported (time, peak memory), in C++ against the Python chain.
+
+**Non-Goals:**
+- Any change to the method. The table "Recorded weaknesses" of `passage-fit-portions` stays as it is, with one
+  exception (D6: the memory read live). A common solve over portions with the loop closure's edges, grouping by seen
+  surfaces, a stretch walked once, a portion split: each is a later change, judged on a recording.
+- On by default (roadmap A.5: after a second recording).
+- The code paths the accepted chain does not use: the coarse ties along the travel, the free-space round, `--hold`,
+  `--gauge`, the whole-walk fit, the `motion` tool, the recording-9 checks, the cloud and measure steps. They stay
+  Python tools.
+- The L2. The stage is built and judged on the Mid-360S recordings.
+- Removing the Python chain. It stays the reference and the place where the method changes first.
+
+## Decisions
+
+### D1. What is ported: the accepted chain, nothing else
+
+The stage is these parts, each the C++ form of a named Python part, with the same constants:
+
+| Part | Python | What it gives |
+|---|---|---|
+| The rests | `passage_chain.find_rests`, `corrected_gyro` | the gyro bias at the start and end rest, taken out of the IMU at load (D3) |
+| The stations | `passage_stations.py` | the blind stretches, the faces across each, the ties and joins, the placement along; the list of stretches with their directions |
+| The portions | `passage_chain.list_portions` | the ranges to fit, and why a range is not fitted |
+| The fit | `revisit_fit.fit` as the chain calls it | patches, pairs with confirmed normals, weights and held directions; the gyro, accelerometer, station and prior terms; five levels; three stages (4 updates per level whole, 12 at level 5 with the per-knot cap, 30 with reversal damping) |
+| The carry | `carry_with_handle`, `written_pose` | the walk beyond the range moved rigidly with the handle (10 s) |
+| The witness | `check --between`, `judge_witness` | published or not, per portion |
+
+The constants (the two `Rule` classes and `PortionRule`, about 120 values) become named constants in the domain code,
+with the Python values. Only these are settings (D7). *Why:* none of the constants has been read on a second
+recording; a hundred settings would invite tuning without evidence, and the settings audit is still to come.
+
+*Alternative considered:* port and improve at once (shared ends, the loop closure's edges in the solve). Rejected: a
+part that differs from the Python by design cannot be checked against it, and an improvement cannot be judged on the
+one recording that exists.
+
+### D2. Where it runs: after the loop closure, from its trajectory, if a Python run shows that this holds
+
+The intended order is: odometry, loop closure (the fine-time step off), **the passage stage**, saving. The stage starts
+from the loop closure's trajectory and moves the windows' poses; the saving then writes the corrected map.
+
+This order has never run (Context, fact 1). So before any C++ of the stage is wired into the run, the Python chain
+runs once on recording 9 from the loop-closed start: the stations and the fit start from the trajectory the loop
+closure's replay writes for the gate's capture, with the Livox settings' loop closure rules and the fine-time step
+off. The result is read with the gate's own table against `gate_m20`. It needs a small addition to the tools (a start
+trajectory for the stations and for the chain), and one chain run (about 2 h).
+
+- **It holds the limits:** the order stands, and that run becomes the port's reference.
+- **It does not:** stop. The numbers go to the user. The alternatives (the stage from the odometry's trajectory with
+  the loop closure's result set aside where a portion is published; the stage before the loop closure) are not
+  designed here, because each changes what the loop closure does and needs its own evidence.
+
+*Why after the loop closure at all:* a cave walk closes loops through sound places, which only the loop closure
+holds; the stations read the nodes' rotations and the steps of the windows that are not weak, which the loop closure
+changes little; and the stage's last word on a blind stretch then stands in the saved map.
+
+*Known and recorded, not solved here:* the carry moves the walk beyond a portion rigidly, so a loop the loop closure
+closed beyond a portion is not held closed (weakness table, row 1). The stage reports each carried piece's shift, turn
+and lever, as the Python does.
+
+### D3. The pre-step: the gyro bias from the rests, as a setting of the load
+
+`[gyro_bias_estimation] gyro_bias_from_rests` (new, off by default, inside the odometry settings hash). On: when the
+recording is loaded, the rests are found with the chain's rule (blocks of 1 s; gyro scatter under 2 deg/s on every
+axis and the force's size scattering under 2.5 %; at least 4 s, within 3 s of the start or the end), and the gyro of
+every sample loses the bias: the rests' means, linear between the rests' middles; with one rest, that rest's mean,
+held constant, and the log says so. The corrected samples are what every later stage sees, as with the chain's
+corrected copy.
+
+- **No rest at either end:** the load fails with a message that names the setting and what to do (process the
+  recording with the sensor's plain settings file). It does not go on uncorrected: with the running estimate off that
+  would be a worse map than today's, silently. This is the chain's own refusal.
+- The other two odometry settings of the chain's list exist already (`use_gyro_bias_estimation = false`,
+  `imu_acceleration_offset_rw_mps2_sqrt_s = 0.0001`).
+- `settings/livox-vertical-passages.toml` is `livox-vertical.toml` with exactly the listed differences (the three
+  above, the fine-time step off, the stage on). A test compares the two files setting by setting, as the chain's test
+  does for its derived files.
+
+*Not the same bits as the chain:* the chain writes the corrected gyro to a text file and dMapper reads it back;
+dMapper corrects in memory. The odometry of the two therefore differs in the last digits, and, being an iterative
+process with a time limit, later by more. This is why the port is checked on the chain's own capture (D8), and
+recording 9 from the raw files is judged by limits, not by identity (D9).
+
+### D4. The stage in the code
+
+- **Domain** (pure, Eigen only, tested on made-up scenes): `passage_rests`, `passage_faces`, `passage_stations`,
+  `passage_portions`, `revisit_patches`, `revisit_pairs`, `revisit_terms` (the rows of every term), `revisit_solve`,
+  `revisit_fit` (levels, the cap, reversal damping), `revisit_carry`, `revisit_witness`.
+- **Application:** `passage_stage.{h,cpp}`: `run_passage_stage(windows, config, points, imu, logger, progress,
+  report)`. It reads points only through the `PointStore`, writes no file, and changes the windows' poses only when a
+  portion is published. `passage_stage_replay.{h,cpp}` for D8.
+- **A new port** `PassageReport` (output ports): the stage's tables (D7). Its adapter writes the CSV files into the
+  output folder; the results JSON gets a `passage_fit` block.
+- **The pipeline:** `post_process` calls the stage between the loop closure and the consistency stage;
+  `RunStage::PassageFit` with progress per update and a checkpoint per update (Pause works).
+- **Regions:** the stage and the fit are the back-end's ("a correction after the odometry, like loop closure"); the
+  rests are the inertial region's; the pipeline, the settings, the CLI and the report adapter are the orchestrator's;
+  the comparison tools are the verification's. `docs/regions/owners.toml` names the new files before the first agent
+  starts.
+
+**The solve.** Up to `dense_max_unknowns` (12,000) a dense Cholesky, above it Eigen's sparse Cholesky; the matrix is
+symmetric and positive definite (every update adds 1e-3 to its diagonal). The Python uses a general dense solve and
+SuperLU: the results agree to rounding, not bit for bit (D8 states the tolerance). The sigmas at the end: the full
+inverse (dense) or the knots' blocks by solves (sparse), as in the Python.
+
+**The pair rows are not kept** (Context, fact 2). Each chunk of pairs adds its rows' products straight into the normal
+matrix and the right-hand side, in a fixed order, and is dropped. With probes on, each pair class is summed apart, as
+the snapshot needs. *Why:* 7.5 GB becomes well under 1 GB on recording 9 by estimate, to be measured; a 30 minute
+walk's portions fit a normal PC. The numbers change only by the order of the sums.
+
+**Threads.** Parallel loops go through the `ParallelExecutor`; every sum that reaches a result is reduced in a fixed
+order (per chunk, then over the chunks in order), so the result is the same for any number of threads. A test runs
+the fit's first update with one thread and with many and compares bit for bit, as `scan_to_map_test` does.
+
+### D5. Published or not: the Python rules, and nothing moves unless published
+
+Per portion, in the order of the walk, each from the trajectory the one before left:
+
+| Outcome | When | The trajectory |
+|---|---|---|
+| `not fitted` | the portion passes its place once | unchanged |
+| `refused` | its size is above the stage's limit (D6) | unchanged |
+| `stopped` | the fit stops by its own rule (the start too far off, no pairs, no confirmed pair) or runs out of memory | unchanged |
+| `contradicted` | a judged direction of the witness is worse | unchanged |
+| `published` | otherwise; the witness is `supported` or `not judged along` | the fitted range and the carried walk |
+
+The stage works on a copy of the poses and writes the windows once per published portion. If no stretch is found, or
+the stations fail, the stage ends with one line and the loop closure's trajectory stands. An exception inside the
+stage is caught at the stage's edge: the run goes on to the saving with the loop closure's trajectory, the log
+carries the error, and the CLI's exit code is 0 only if the stage was not asked to be strict
+(`passage_fit_strict`, default off; on: such a failure exits 1 without saving, for the checks).
+
+### D6. No result depends on the free memory (the one weakness taken over: code-review R33)
+
+The Python reads the free memory before each portion and inside each update; the same inputs can give another map.
+The stage does not read it. A portion is refused when its number of unknowns exceeds `passage_fit_max_unknowns`
+(default 60,000, about a 33 minute range; an estimate, to be set from the measured cost), known before any fit. A
+failed allocation stops that portion (`stopped: out of memory`), the trajectory unchanged. Both are in the report.
+
+### D7. Settings and reports
+
+`[passage_fit]`, outside the odometry settings hash, so a snapshot serves any of its values:
+
+| Setting | Default | |
+|---|---|---|
+| `use_passage_fit` | false | the stage |
+| `passage_fit_margin_s` | 20 | the margin of a portion (the user's decision of 2026-12-05) |
+| `passage_fit_updates_whole` / `_capped` / `_damped` | 4 / 12 / 30 | the three stages of the schedule |
+| `passage_fit_dense_max_unknowns` | 12000 | dense up to it (the user's rule D8 of stage D) |
+| `passage_fit_max_unknowns` | 60000 | a larger portion is refused (D6) |
+| `passage_fit_strict` | false | a failure exits 1 (D5) |
+
+**Refused before the run starts** (the CLI exits 1, the GUI shows the message; nothing is processed): the stage on with
+`use_loop_closure` off, with `loop_closure_fine_time_placement` on (the stations place the blind stretches), with
+`use_consistency` on (never run after the stage), with `use_gyro_bias_estimation` on or `gyro_bias_from_rests` off (the
+accepted result rests on them), or with a schedule value below 1.
+
+**Reports** (through `PassageReport`; the Python files' columns, so the same tools read both):
+`passage_stretches.csv`, `passage_portions.csv` (the list with `to_fit` and `reason`), `passage_result.csv` (status,
+witness per direction with its numbers, time, peak memory), per published or stopped portion `passage_fit_p<n>.csv`
+(the knots: correction, sigma, held by the prior per axis), `passage_updates_p<n>.csv`, `passage_pieces_p<n>.csv` (the
+carry: shift, turn, lever, warnings). The log carries one line per stretch, portion, level and update, the motion
+reading per level, and a closing `passage fit summary` line; `tools/run_health.py` learns to read it. What the stage
+cannot do stays visible: the knots held by the prior along, per stretch, and "not judged along" beside a result.
+
+### D8. The port is checked on the chain's own capture, part by part
+
+`dMapper --replay-passages <loop_closure_capture.bin> <recording folder> <params.toml> <output folder>` runs the loop
+closure's replay (its nodes bit for bit, as today) and then the stage, with the points from the recording's `cache`
+and the IMU from the recording folder. No odometry: minutes plus the fit. `--passage-parts stations|portions|fit`
+stops after a part; `--passage-state <file> --update L.I` starts the fit at a state exported from a Python fit and
+runs one update.
+
+Both programs then read the same capture and the same start, and each part is compared before the next is built:
+
+| Part | Compared | Tolerance |
+|---|---|---|
+| The rests | the rests' times and means on recording 9's IMU | times equal; means 1e-9 rad/s |
+| The stations | stretches (times, windows), directions, faces, joins, placement | the lists equal; directions 1e-9; placement 1e-6 m |
+| The portions | the list | ranges 1e-9 s; `to_fit` and reasons equal |
+| Patches and pairs | per level, from the same poses: the patches, the pairs and their classes | the sets equal; values 1e-9 |
+| One update | from an exported Python state: each source's matrix and gradient, the solved step, the cap and reversal factors (the probes' snapshot, `per-term-probes` D1) | relative 1e-9 on the sums, 1e-6 m on the step |
+| A whole fit | the trajectory, the moves per update | **the Python fit's own floor**, below |
+| The carry and the witness | from the same fitted poses | 1e-9 m; the witness rows 1e-6 m |
+
+**The floor.** The fit chooses pairs by gates and repeats 46 updates; two runs that differ in the last digit drift
+apart. How far is not known. Before the whole fit is compared, the Python fit of recording 9's portion runs once more
+from a start moved by 1e-9 m (about 107 min), and the difference of the two results (largest and 90th percentile
+position difference, per stretch) is the floor. The tolerance for the whole fit is fixed from it, by the user, before
+the C++ fit's whole run is read. If a tight tolerance fails at "one update", the cause is found there with the probes'
+`compare` query, per source.
+
+This needs from `per-term-probes`: the snapshot file a C++ stage writes (its group 4) and the per-update gyro bias and
+accelerometer offset in the Python fit's saved moves (its task 2.3, open: the user's decision; without it a Python
+state cannot be exported exactly when the gyro is on).
+
+### D9. The gates
+
+1. **Off is unchanged:** the step checks and the end runs with the stage off, IDENTICAL.
+2. **The port on the chain's capture** (D8): every part within its tolerance; the whole fit within the floor.
+3. **Recording 9 through dMapper alone:** one run of `dMapper` on the raw recording with
+   `livox-vertical-passages.toml`. Read with stage D's measures (`passage_check_rec9.py`, the trajectory against
+   `gate_m20`). The limits are fixed by the user before this run, from stage D's table and the floor; then the user's
+   look at the cloud.
+4. **Livox 3 and 4** with the same settings file: no new failure (the run check; the stage's outcomes listed), and the
+   user's look. What "failure" means there is fixed before the runs, with the limits of 3.
+5. **Debug build:** asked of the user before it runs, once, for the stage's tests (new memory handling and threading).
+
+The cost is read at 2 and 3: time and peak memory of the stage against the chain's 107 min and 7.3 GB.
+
+### D10. The standing hold, and the older changes
+
+- **The standing hold** (`use_standing_hold`, off): it is not in the accepted chain, it has a known fault (R1: its
+  weight counted per node) and no row in the per-term table (R2). Proposed: remove it with its settings and tests in
+  this change's first group; the gait reading stays (the fit uses the still moments). R1 closes as removed, and
+  `per-term-probes` task 4.1b loses its subject. **The user decides** (the rule: ask before removing).
+- `passage-stations-and-standing-hold`: its C++ tasks (3.1-3.3, the stations before the loop closure) are replaced by
+  this change; it is archived with a note at this change's end.
+- `revisit-joint-fit`: closed at this change's end (its open tasks 2.26-2.29 were replaced by stage D).
+- `blind-stretch-zigzag`: it repairs the fine-time step, which is off whenever the stage is on. Kept parked until gate
+  4 shows what the stage does on Livox 4's stall; decided by the user then.
+
+## Risks / Trade-offs
+
+- **[The loop-closed start does not hold]** → Measured first, in Python, before the stage is wired (D2). A stop, not a
+  workaround.
+- **[The port drifts from the Python and nobody can say why]** → Part by part on the same input, one update from an
+  exported state, the probes per source (D8). No part is built on an unchecked one.
+- **[The floor is large]** (two Python fits differ by decimetres in the stretch without relief, as two starts did:
+  0.7 m) → Then the whole-fit comparison is weak there, and the weight lies on "one update" and on the gates' measures.
+  Said in the result, per stretch.
+- **[Weeks of C++ on a method shown on one recording]** → The user's decision of 2026-12-03, with this named. The
+  stage stays off by default until a second recording (A.5); the Python chain stays for changes of the method.
+- **[A later change to the method must be made twice]** → Python first, then the port, checked by the same
+  comparison. The comparison tools are kept as part of the kit.
+- **[Rounding differs between numpy and Eigen]** → Tolerances, not identity; fixed sums' order makes dMapper's own
+  result repeatable.
+- **[No rest in a recording]** → The load fails with the reason (D3). What a default-on form does then is a question
+  for A.5.
+- **[The time is unknown]** → Measured at gate 2; reported in the log and the results file. Not traded against
+  precision.
+- **[Settings grow]** → Nine new settings, the rest constants (D1); the settings audit reads them later.
+
+## Migration Plan
+
+Nothing migrates: the stage is off by default, the baselines do not change, and no file format changes (the results
+JSON gains a block only when the stage is on). Removal of the standing hold, if decided, removes two settings from the
+TOML tables (a file that still names them: the loader's usual handling of an unknown key, checked in the task).
+Rollback is the setting.
+
+## Open Questions
+
+For the user, before the tasks start:
+1. **The standing hold:** remove it (proposed), or fix R1 and R2 and keep it?
+2. **The per-update gyro bias and accelerometer offset in the Python fit's saved moves** (`per-term-probes` 2.3):
+   save them? D8's "one update" check needs it. Proposed: yes; one result file of the Python fit gains two arrays.
+
+Decided later, at their stops: the tolerance of the whole fit (from the floor); the limits of gates 3 and 4; what
+happens if the loop-closed start fails; `blind-stretch-zigzag`.

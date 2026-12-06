@@ -66,6 +66,10 @@ the design's table of recorded weaknesses (`passage-fit-portions` design, "Recor
 
 ### Stage A: the C++ stage in dMapper (weeks)
 
+Change `passage-fit-stage` (written 2026-12-06, not yet reviewed by the user). Its design found that the Python
+chain starts from the odometry's trajectory, not from the loop closure's: the start after the loop closure is
+measured in Python first (its task 1.3). `per-term-probes` group 2 is merged (its 2.3 partly open).
+
 | Step | What | Kind |
 |---|---|---|
 | A.1 | Design: after the loop closure, settings off by default, inputs, failing safe; the standing hold (R1, R2) fixed or dropped | judgment |
@@ -114,8 +118,10 @@ The whole guide reworked once the work above has settled (the user, 2026-12-03).
 
 ## Next
 
-1. `per-term-probes` group 2 (under way 2026-12-06).
-2. Stage A, A.1: the design (judgment).
+1. Stage A, A.1: the design is written (2026-12-06, change `passage-fit-stage`); it waits for the user's review and
+   two answers (the standing hold; the per-update bias and offset in the Python fit's saved moves).
+2. Then `passage-fit-stage` group 1: the loop-closed start and the Python fit's floor, measured in Python before
+   the port.
 
 ## See also
 
