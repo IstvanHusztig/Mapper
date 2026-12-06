@@ -174,6 +174,11 @@ Not applicable to the Python tools. The region's C++ (`tools/cut_recording/cut_r
 
 ## Experiments
 
+- **2026-12-06, a start trajectory for the stations and the chain (`passage-fit-stage` 1.2).**
+  `passage_stations.py --start` reads the nodes' poses with `revisit_fit.load_track` (node count and stamps within
+  1 us checked); `passage_chain.py --start` converts dMapper's chunked replay folder (chunks of 51 windows, poses
+  relative to `session_poses.mrp`) into `stations/start`; the start enters the stations' stamp and the face cache
+  key. Without the option every output is byte for byte master's (tested). `--whole-walk` refuses `--start`.
 - **2026-11-28 .. 12-02, judging the revisit fit prototype (the back-end's `tools/revisit_fit.py`).** Instruments kept
   apart from the fit (design D1): `tools/along_check.py` (the yardstick along, D7, D26-D27) and the report card
   (`experiments/passages/rec9/report_card.py`, 17 checks). Findings:

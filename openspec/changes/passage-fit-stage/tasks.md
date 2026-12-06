@@ -11,12 +11,17 @@ task 8.5, asked first).
       the per-update gyro bias and accelerometer offset in the Python fit's saved moves (`per-term-probes` 2.3).
       Verify: both answers written into the design's "Open Questions" with the date.
       **Done 2026-12-06:** remove the standing hold (1.7); save the per-update bias and offset (`per-term-probes` 2.3).
-- [ ] 1.2 A start trajectory for the Python stations and the chain (verification agent; the back-end's
+- [x] 1.2 A start trajectory for the Python stations and the chain (verification agent; the back-end's
       `revisit_fit.py` already takes one): `passage_stations.py --start FOLDER` and the chain's option that starts the
       stations and the fit from the loop closure's replay trajectory of its own capture. Without the option every
       output is unchanged.
       Verify: tests (additions only): the stations from a start equal to the capture's nodes give the files of a run
       without the option, byte for byte; the chain's stamps refuse a kept unit made from another start.
+      **Done 2026-12-06** (08689ef, merged): `--start FOLDER` on both; the chain converts dMapper's chunked replay
+      folder into `stations/start` (the capture's stamps, a 1 us check); the start is in the stations' stamp and the
+      face cache key. 7 test cases (additions only); without the option byte for byte master's files; step checks
+      ALL HOLD. `--whole-walk` refuses `--start` (`revisit_fit.stations_of` measures against the capture's nodes;
+      lifting it needs the back-end).
 - [ ] 1.3 The loop-closed start on recording 9 (design D2): the loop closure's replay on the gate's capture with the
       Livox rules and the fine-time step off; how far its trajectory lies from the odometry's
       (`trajectory_seams.py`); then one chain run from it (about 2 h, background), read with the gate's scripts
