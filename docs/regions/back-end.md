@@ -151,6 +151,14 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-06, the revisit fit's probe point (`per-term-probes` group 2; merged 4ceefdc).** A snapshot per update,
+  read-only (pair classes, gyro, accelerometer, stations and ties, priors, the stay; the step with cap and reversal
+  factors apart; pairs as items); `--set probes=... probe_range=... probe_stretch_s=...` writes `probe_rows.csv`;
+  `term_share` is the old term table. Every result file identical with probes off against master and with every
+  probe on against off (test walk, three rules). `revisit_fit.py probes --saved F --update L.I` rebuilds an update
+  from the saved states: without the gyro within 5e-9 m; with the gyro the bias and offset rows are not reproduced
+  (the saved moves hold no per-update bias and offset; open question for the user). All probes on cost 113-119 s
+  against a fit of about 50 s on the test walk; probes are refused above `dense_max_unknowns`.
 - **2026-12-05, the fit on portions (change `passage-fit-portions`, stage D; groups 3 and 4 by this region, merged
   a28139d and b769d7c; the default decided by the user 2026-12-05).**
   - `revisit_fit.py fit --stretch N ...`: each knot takes the direction of the stations' stretch it lies in (or the

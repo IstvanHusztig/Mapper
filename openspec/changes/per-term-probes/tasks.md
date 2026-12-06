@@ -58,7 +58,7 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
 
 ## 2. The revisit fit's probe point, live and from saved states (back-end agent; region-a)
 
-- [ ] 2.1 The fit's snapshot in design D1's shape, read-only (design D2): the pair classes, gyro, accelerometer,
+- [x] 2.1 The fit's snapshot in design D1's shape, read-only (design D2): the pair classes, gyro, accelerometer,
       stations and priors; the wanted and applied step with its limits; the pair identities.
       The reversal damping's factor goes into the snapshot per knot, apart from the cap's.
       Verify: tests in `tests/test_revisit_fit.py`:
@@ -66,18 +66,27 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       - the snapshot's cap and reversal factors multiply to today's per-knot `take`;
       - a fit on the test walk with every probe on and with none gives identical result files, every file except
         `probe_rows.csv`.
-- [ ] 2.2 Live probes through `--set probes=... probe_range=... probe_stretch_s=...`, and `term_share` producing
+- [x] 2.2 Live probes through `--set probes=... probe_range=... probe_stretch_s=...`, and `term_share` producing
       `revisit_terms.csv` byte for byte as before (design D4, D7; P1, P4).
       Verify: a test compares `revisit_terms.csv` of a fit at the main tree's commit with the branch's, byte for byte.
+      **Done 2026-12-06 (2.1, 2.2, 2.4; merged 4ceefdc, branch 7ca9766):** every result file identical with probes off
+      against master and with every probe on against off (test walk, three rules); `revisit_terms.csv` pinned by
+      master's sha256; tests 115 -> 124 (additions only).
 - [ ] 2.3 Probes from a saved run (design D4; P3): `tools/term_probes.py fit <run folder> --update L.I` rebuilds the
       update from `revisit_state.npz` and `revisit_moves.npz` and assembles its snapshot without fitting.
       The completeness test for the fit (design D7b): the sources' normal matrices and gradients add up to the
       update's own.
       Verify: a test runs a fit with `share` and `pairs` live, then the same probes from its saved states for two
       updates, and gets the same rows within the stated tolerance.
-- [ ] 2.4 Docs: the `revisit_fit.py` section of `tools/README.md` (the probe settings, reading saved runs) and the
+- [x] 2.4 Docs: the `revisit_fit.py` section of `tools/README.md` (the probe settings, reading saved runs) and the
       back-end region file's entry (written by the orchestrator from the hand-back).
       Verify: `build_docs_index.py --check` holds.
+      **Partly done 2026-12-06:** built as `revisit_fit.py probes <capture> <recording> --saved F --update L.I`;
+      completeness test at relative 1e-12. Saved against live: without the gyro within 4.9e-9 m. With the gyro the
+      bias and offset rows are not reproduced (the saved moves hold no per-update bias and offset; at 2.2 up to
+      1.5x the value, the knot rows within 4e-6 m). Open: `term_probes.py fit` delegating to it (verification's
+      file, with `run_probes` making a new stateful probe per call); whether to save the per-update bias and offset
+      steps in `revisit_moves.npz` (a result file changes: the user's decision).
 - [ ] 2.5 Merge as in 1.8 (back-end's files only).
       Verify: the step checks' last line on the main tree.
 
