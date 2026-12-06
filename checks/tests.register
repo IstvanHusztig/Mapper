@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 318 cases (7 should_fail, 28 skip), 2116 assertions, 625 python tests
-# assertions by macro: CHECK 1621, CHECK_FALSE 118, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 354, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 174 calls of helpers, 1446 values, 657 loop lines, 1760 number lines; 50 built files; 2057 python assertions
+# totals: 324 cases (7 should_fail, 28 skip), 2156 assertions, 625 python tests
+# assertions by macro: CHECK 1653, CHECK_FALSE 121, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 359, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 174 calls of helpers, 1450 values, 660 loop lines, 1764 number lines; 51 built files; 2057 python assertions
 # python lines by kind: assert 2079, call 115, conditional 2, default 92, guarded 94, loop 134, number 1823, value 62
 
 [file] tests/CMakeLists.txt
@@ -59,6 +59,7 @@
   built: gui_view_model_test.cpp
   built: reflectivity_test.cpp
   built: settings_refusals_test.cpp
+  built: passage_frame_test.cpp
 
 [file] tests/accelerometer_noise_test.cpp
   value: walking() :: Motion m(Eigen::Vector3d(0.0, 0.0, 1.5), 0.0)
@@ -344,6 +345,14 @@
   assert: CHECK(notifier.saved == 0)
   assert: CHECK(model.run_parameters().empty())
   assert: CHECK_FALSE(fs::exists(folder.path / "cache"))
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: the rests switch alone is refused while it is not built, not reported as a folder that cannot be loaded
+  markers: -
+  assert: REQUIRE(model.load_parameters(file.string()))
+  assert: CHECK_FALSE(model.start_run(folder.path.string()))
+  assert: REQUIRE(notifier.refusals.size() == 1)
+  assert: CHECK(notifier.refusals[0].find("not built yet") != std::string::npos)
+  assert: CHECK(notifier.load_failures.empty())
 
 [case] tests/gui_view_model_test.cpp :: gui view-model: a run on an empty folder fails to load
   markers: -
@@ -3034,6 +3043,64 @@
   assert: CHECK(yaw_deg == doctest::Approx(35.0).epsilon(0.01))
   assert: CHECK(tilt_deg < 0.01)
 
+[file] tests/passage_frame_test.cpp
+  value: RecordingProgress :: int checkpoints = 0
+  loop: same_poses() :: for (std::size_t w = 0; w < a.size(); w++)
+  loop: same_poses() :: for (std::size_t k = 0; k < a[w].poses.size(); k++)
+
+[case] tests/passage_frame_test.cpp :: passage frame: the stage has its name, between the loop closure and the consistency pass
+  markers: -
+  assert: CHECK(std::string(run_stage_name(RunStage::PassageFit)) == "Passage fit")
+  assert: CHECK(static_cast<int>(RunStage::LoopClosure) < static_cast<int>(RunStage::PassageFit))
+  assert: CHECK(static_cast<int>(RunStage::PassageFit) < static_cast<int>(RunStage::Consistency))
+
+[case] tests/passage_frame_test.cpp :: passage frame: the stage that is not built says so and leaves the windows bit for bit
+  markers: -
+  value: std::vector<Window> windows = loop_recording(1).windows
+  assert: CHECK(s.ran)
+  assert: CHECK(s.status == "not built")
+  assert: CHECK(s.error.empty())
+  assert: CHECK(s.portions.empty())
+  assert: CHECK(same_poses(windows, before))
+  assert: CHECK(progress.checkpoints >= 1)
+  assert: CHECK(logger.has("passage fit: not built in this version"))
+  assert: CHECK(logger.has("passage fit summary: not built"))
+
+[case] tests/passage_frame_test.cpp :: passage frame: the pipeline runs the stage only when it is on, reports it as a stage and names it in the stage durations
+  markers: -
+  value: const Recording recording = loop_recording(1)
+  loop: for (const bool on : {false, true})
+  assert: CHECK(same_poses(pipeline.windows, recording.windows))
+  assert: CHECK(pipeline.state.passage_fit.ran == on)
+  assert: CHECK(reported == on)
+  assert: CHECK(logger.has("passage fit: not built") == on)
+  assert: CHECK(pipeline.state.passage_fit.status == "not built")
+
+[case] tests/passage_frame_test.cpp :: passage frame: the folder report writes each table as <name>.csv with the stage's columns and values
+  markers: -
+  assert: CHECK(report.table(t))
+  assert: CHECK(read_text(folder.path / "out" / "passage_portions.csv") == "portion,t0,t1,to_fit,reason\n1,16.268,215.388,1,\n2,300.000,340.500,0,one pass\n")
+  assert: CHECK(report.table(t))
+  assert: CHECK(read_text(folder.path / "out" / "passage_portions.csv") == "portion,t0,t1,to_fit,reason\n1,16.268,215.388,1,\n")
+  assert: CHECK(report.failed().empty())
+  assert: CHECK_FALSE(blocked.table(t))
+  assert: REQUIRE(blocked.failed().size() == 1)
+  assert: CHECK(blocked.failed()[0] == "passage_portions")
+
+[case] tests/passage_frame_test.cpp :: passage frame: the results file carries a passage_fit block only when the stage ran
+  markers: -
+  number: [results_of] sink.processing_results(config, state, {}, 1.0)
+  number: [results_of] if (entry.path().filename().string().rfind("dMapper_results_", 0) == 0)
+  assert: REQUIRE(off.is_object())
+  assert: CHECK_FALSE(off.dump().find("passage_fit") != std::string::npos)
+  number: s.portions.push_back({1, 16.268, 215.388, "published", "witness: supported"})
+  number: s.portions.push_back({2, 300.0, 340.5, "not fitted", "one pass"})
+  assert: CHECK(text.find("\"passage_fit\"") != std::string::npos)
+  assert: CHECK(text.find("\"status\":\"done\"") != std::string::npos)
+  assert: CHECK(text.find("\"status\":\"published\"") != std::string::npos)
+  assert: CHECK(text.find("\"reason\":\"one pass\"") != std::string::npos)
+  assert: CHECK(text.find("\"t_end_s\":215.388") != std::string::npos)
+
 [file] tests/phase_timing_test.cpp
 
 [case] tests/phase_timing_test.cpp :: phase timer: a null target does nothing
@@ -3903,14 +3970,17 @@
   loop: for_each_index() :: for (std::size_t i = 0; i < n; i++)
 
 [file] tests/settings_refusals_test.cpp
+  value: const std::size_t NOT_BUILT = GYRO_BIAS_FROM_RESTS_BUILT ? 0 : 1
 
 [case] tests/settings_refusals_test.cpp :: settings refusals: nothing is refused with the passage stage off, or with the settings it was accepted with
   markers: -
   assert: CHECK(settings_refusals(OdometryConfig{}).empty())
   number: off.passage_fit_updates_whole = 0
-  assert: CHECK(settings_refusals(off).empty())
-  assert: CHECK(settings_refusals(accepted_settings()).empty())
+  assert: CHECK(settings_refusals(off).size() == NOT_BUILT)
+  assert: CHECK(settings_refusals(accepted_settings()).size() == NOT_BUILT)
   assert: CHECK(settings_refusals(accepted_settings(), SettingsUse::PassageReplay).empty())
+  assert: REQUIRE(r.size() == 1)
+  assert: CHECK(r[0] == "gyro_bias_from_rests = true: the gyro bias from the rests is not built yet in this version")
 
 [case] tests/settings_refusals_test.cpp :: settings refusals: the passage stage refuses each setting it has never run with, naming it and the reason
   markers: -
@@ -3936,7 +4006,7 @@
   assert: CHECK(names(r, "passage_fit_updates_capped = -3"))
   assert: CHECK(names(r, "passage_fit_updates_damped = 0"))
   number: c.passage_fit_updates_whole = c.passage_fit_updates_capped = c.passage_fit_updates_damped = 1
-  assert: CHECK(settings_refusals(c).empty())
+  assert: CHECK(settings_refusals(c, SettingsUse::PassageReplay).empty())
   assert: CHECK(settings_refusals(c).size() == 5)
   assert: CHECK(settings_refusals(c, SettingsUse::PassageReplay).size() == 4)
 
@@ -3998,10 +4068,12 @@
   assert: CHECK_FALSE(passages.use_gyro_bias_estimation)
   assert: CHECK_FALSE(passages.loop_closure_fine_time_placement)
   assert: CHECK(passages.imu_acceleration_offset_rw_mps2_sqrt_s == 0.0001)
-  assert: CHECK(passages.in_out_params_indoor.resolution_X == sensor.in_out_params_indoor.resolution_X)
-  assert: CHECK(passages.in_out_params_outdoor.resolution_X == sensor.in_out_params_outdoor.resolution_X)
+  assert: CHECK(odometry_settings_hash(copied) == odometry_settings_hash(passages))
+  assert: CHECK(odometry_settings_hash(sensor) != odometry_settings_hash(passages))
   assert: CHECK(passages_paths.current_output_dir == sensor_paths.current_output_dir)
-  assert: CHECK(settings_refusals(passages).empty())
+  assert: CHECK(passages_paths.working_directory_preview == sensor_paths.working_directory_preview)
+  assert: CHECK(settings_refusals(passages).size() == NOT_BUILT)
+  assert: CHECK(settings_refusals(passages, SettingsUse::PassageReplay).empty())
   assert: CHECK(settings_refusals(sensor).empty())
 
 [file] tests/smoke_test.cpp
