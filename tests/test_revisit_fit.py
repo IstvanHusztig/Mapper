@@ -2551,5 +2551,224 @@ class MemoryGuard(unittest.TestCase):
         self.assertIsNone(rf.memory_guard(10, 10, lambda: None, False, "x", QUIET) and None)
 
 
+KEEP_PROBE = '''"""A test probe: what each snapshot lets a probe do, kept for the test (it writes no row)."""
+import sys
+
+import numpy as np
+
+import probe_lib as pl
+
+NAME = "keep"
+READS = ["snapshot"]
+
+
+def probe(snapshot, wanted):
+    tries = {}
+    item = next((it for s in snapshot.sources for it in s.items), None)
+    for what, act in (("solved", lambda: snapshot.solved.__setitem__(0, 0.0)),
+                      ("applied", lambda: snapshot.applied.__setitem__(0, 0.0)),
+                      ("a source's normal matrix", lambda: snapshot.sources[0].normal.__setitem__((0, 0), 1.0)),
+                      ("a source's gradient", lambda: snapshot.sources[0].gradient.__setitem__(0, 1.0)),
+                      ("the solve's normal matrix", lambda: snapshot.normal.__setitem__((0, 0), 1.0)),
+                      ("a limit's factors", lambda: snapshot.limits[0][1].__setitem__(0, 1.0)),
+                      ("a pair's gradient", lambda: item.gradient[1].__setitem__(0, 1.0))):
+        if item is None and what == "a pair's gradient":
+            continue
+        try:
+            act()
+            tries[what] = False
+        except ValueError:
+            tries[what] = True
+    N, g = np.asarray(snapshot.normal), np.asarray(snapshot.gradient)
+    gap_n = float(np.abs(np.asarray(snapshot.normal_sum()) - N).max() / np.abs(N).max())
+    gap_g = float(np.abs(np.asarray(snapshot.gradient_sum()) - g).max() / np.abs(g).max())
+    left_out = pl.completeness(snapshot.replaced(sources=[s for s in snapshot.sources if s.name != "gyro"]))
+    sys.modules["revisit_probe_box"].kept.append(dict(
+        level=snapshot.solve["level"], update=snapshot.solve["update"], tries=tries, item=item is not None,
+        sources=[s.name for s in snapshot.sources], limits=[n for n, _ in snapshot.limits], take=snapshot.take().copy(),
+        solved=np.array(snapshot.solved), applied=np.array(snapshot.applied), complete=pl.completeness(snapshot),
+        gap_normal=gap_n, gap_gradient=gap_g, left_out=left_out))
+    return []
+'''
+
+WRITER_PROBE = '''NAME = "writer"
+READS = ["snapshot"]
+
+
+def probe(snapshot, wanted):
+    snapshot.solved[0] = 0.0
+    return []
+'''
+
+# change per-term-probes, task 2.2: sha256 of revisit_terms.csv of the Probes fixture's fit (planted_far_visit(22), RULE
+# without coarse tie or free-space round, gyro and accelerometer) written by master 91755de's revisit_fit.py, with this
+# workstation's numpy (2.5.4); a numpy or BLAS update can change the last bits without a change of the code (as in
+# test_the_fitted_positions_are_those_before_the_reporting_fixes)
+MASTER_TERMS_SHA256 = "df47e55840c0e30d540c80bae9121886dbebf64c9d688660dc828953541013b9"
+REBUILD_ATOL, REBUILD_RTOL = 1e-7, 1e-6   # task 2.3: rebuilt rows against live (no gyro: the moves' float32 is all that differs)
+
+
+class Probes(unittest.TestCase):
+    """Change per-term-probes, group 2: the fit's probe point. One fit without probes, the same fit with every probe on
+    (and a test probe that tries to write and keeps what it saw), and a fit without the gyro whose updates are assembled
+    again from its saved states."""
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        import tempfile
+        import types
+        cls.tmp = tempfile.TemporaryDirectory()
+        root = Path(cls.tmp.name)
+        probes = root / "probes"
+        probes.mkdir()
+        for p in (ROOT / "tools" / "probes").glob("*.py"):
+            shutil.copy(p, probes / p.name)
+        (probes / "keep.py").write_text(KEEP_PROBE)
+        cls.probes_dir = probes
+        cls.box = types.ModuleType("revisit_probe_box")
+        cls.box.kept = []
+        sys.modules["revisit_probe_box"] = cls.box
+        case = Fit("test_errors_planted_on_both_visits_are_recovered")
+        truth, cls.start, cls.node, cls.xyz, cls.t = case.planted_far_visit(22)
+        cls.inertial = inertial_of(truth)
+        cls.rule = replace(RULE, free_space_round=False, tie_reach_m=0.0)
+        ranges = ranges_of(OUT_AND_BACK)
+        cls.off = rf.fit(cls.start, cls.node, cls.xyz, cls.t, ranges, cls.rule, cls.inertial, log=QUIET)
+        rf.write_fit(root / "off", cls.start, cls.off)
+        names = ("share", "fight", "step_taken", "pairs", "partner_switch", "keep", rf.TERM_SHARE)
+        cls.point = rf.ProbePoint(rf.ProbeSettings(names=names, t_range=(2.0, 2.2)), "walk", "fit", "made-up",
+                                  rf.rule_hash(cls.rule), commit="test", probes_dir=probes, log=QUIET)
+        cls.on = rf.fit(cls.start, cls.node, cls.xyz, cls.t, ranges, cls.rule, cls.inertial, log=QUIET, probes=cls.point)
+        rf.write_fit(root / "on", cls.start, cls.on, probes=cls.point)
+        cls.root = root
+
+    @classmethod
+    def tearDownClass(cls):
+        sys.modules.pop("revisit_probe_box", None)
+        cls.tmp.cleanup()
+
+    def test_the_term_table_is_written_as_by_the_code_before(self):
+        import hashlib
+        digest = hashlib.sha256((self.root / "off" / "revisit_terms.csv").read_bytes()).hexdigest()
+        self.assertEqual(digest, MASTER_TERMS_SHA256)
+        self.assertEqual((self.root / "off" / "revisit_terms.csv").read_bytes(), (self.root / "on" / "revisit_terms.csv").read_bytes())
+
+    def test_every_file_but_the_probe_rows_is_the_same_with_every_probe_on(self):
+        # CSV files byte for byte; .npz array for array (a zip's time stamps differ between any two writes)
+        off = sorted(p.name for p in (self.root / "off").iterdir())
+        on = sorted(p.name for p in (self.root / "on").iterdir())
+        self.assertEqual(on, sorted(off + ["probe_rows.csv"]))
+        for name in off:
+            a, b = self.root / "off" / name, self.root / "on" / name
+            if name.endswith(".npz"):
+                with np.load(a) as za, np.load(b) as zb:
+                    self.assertEqual(sorted(za.files), sorted(zb.files), name)
+                    for k in za.files:
+                        np.testing.assert_array_equal(za[k], zb[k], f"{name} {k}")
+            else:
+                self.assertEqual(a.read_bytes(), b.read_bytes(), name)
+        rows = self.point.rows
+        for probe in ("share", "fight", "step_taken", "pairs"):
+            self.assertTrue(any(r["probe"] == probe for r in rows), probe)
+        self.assertFalse(any(r["probe"] == "keep" for r in rows))
+        self.assertEqual(len(self.box.kept), len(self.on["updates"]))
+
+    def test_a_probe_cannot_write_the_snapshot(self):
+        for k in self.box.kept:
+            self.assertTrue(k["item"], (k["level"], k["update"]))
+            self.assertTrue(all(k["tries"].values()), k["tries"])
+
+    def test_a_probe_that_writes_raises(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "writer.py").write_text(WRITER_PROBE)
+            point = rf.ProbePoint(rf.ProbeSettings(names=("writer",)), "walk", "fit", "made-up", "h", commit="test", probes_dir=d, log=QUIET)
+            with self.assertRaises(ValueError) as e:
+                rf.fit(self.start, self.node, self.xyz, self.t, ranges_of(OUT_AND_BACK), replace(self.rule, max_iterations=1),
+                       self.inertial, log=QUIET, probes=point, last_level=1)
+        self.assertIn("read-only", str(e.exception))
+
+    def test_the_cap_and_the_reversal_factors_multiply_to_the_take_of_each_knot(self):
+        kn = self.on["knots"]
+        K = kn.K
+        reversed_once = False
+        for k, upd, applied in zip(self.box.kept, self.on["updates"], self.on["moves"]["applied"]):
+            self.assertEqual((k["level"], k["update"]), (upd["level"], upd["iteration"]))
+            self.assertEqual(k["limits"], ["cap", "reversal_damping"])
+            x = k["solved"][:6 * K].reshape(K, 6)
+            cap_m = max(rf.LEVELS[k["level"] - 1][1] / 3.0, 0.05)
+            div = rf.cap_scales(kn, x[:, 3:], x[:, :3], cap_m, self.rule)
+            np.testing.assert_array_equal(k["take"][:6 * K], np.repeat(upd["factor"] / div, 6))
+            np.testing.assert_array_equal(k["applied"], k["solved"] * k["take"])
+            a = k["applied"][:6 * K].reshape(K, 6)
+            np.testing.assert_array_equal(np.hstack([a[:, 3:], a[:, :3]]).astype(np.float32), applied)
+            reversed_once |= upd["factor"] < 1.0
+        self.assertTrue(reversed_once)   # the walk has updates the reversal damping shortened
+
+    def test_the_sources_add_up_to_the_update_and_one_left_out_is_named(self):
+        # design D7b: the sources' normal matrices and gradients are the update's own within rounding (largest gap on this
+        # walk, relative to the largest entry: kept below 1e-12); without the gyro the check fails and names the gap
+        for k in self.box.kept:
+            self.assertEqual(k["complete"], [], (k["level"], k["update"]))
+            self.assertLess(max(k["gap_normal"], k["gap_gradient"]), 1e-12, (k["level"], k["update"]))
+            self.assertTrue(k["left_out"] and "the sources add up to" in k["left_out"][0], k["left_out"])
+            self.assertEqual(k["sources"][-1], rf.STAY_SOURCE)
+            self.assertIn("gyro", k["sources"])
+            self.assertIn("accelerometer", k["sources"])
+
+    def test_the_first_rounds_rows_are_relabelled_when_the_free_space_round_fits_again(self):
+        import probe_lib as pl
+        point = rf.ProbePoint(rf.ProbeSettings(names=("share",)), "walk", "fit", "made-up", "h", commit="test")
+        point.rows.append(pl.make_row(producer="revisit_fit", run="walk", settings_hash="h", commit="test", stage="fit", level=1,
+                                      update=1, probe="share", quantity="nodes", value=1.0, unit="nodes", t0=0.0, t1=2.0))
+        point.next_round()
+        self.assertEqual(point.rows[-1]["stage"], "fit, before the free-space round")
+        self.assertEqual(point.rows[0]["probe"], "run_info")
+
+    def test_the_probe_settings_are_read_apart_from_the_rule_and_a_wrong_name_stops_first(self):
+        s, rest = rf.split_probe_settings(["probes=share,pairs", "probe_range=146,150", "probe_stretch_s=0.2", "voxel_m=0.2"])
+        self.assertEqual((s.names, s.t_range, s.stretch_s, rest), (("share", "pairs"), (146.0, 150.0), 0.2, ["voxel_m=0.2"]))
+        for bad in ("probe_range=150,146", "probe_range=1", "probe_stretch_s=0"):
+            with self.assertRaises(SystemExit):
+                rf.split_probe_settings([bad])
+        with self.assertRaises(SystemExit) as e:   # before any file is read: the capture does not exist
+            rf.main(["fit", "no_such_capture.bin", "no_such_recording", "--range", "0", "1", "--out", str(self.root / "x"),
+                     "--set", "probes=shar"])
+        self.assertIn("'shar'", str(e.exception))
+        self.assertIn("share", str(e.exception))
+        self.assertFalse((self.root / "x").exists())
+
+    def test_probes_from_the_saved_states_give_the_live_rows(self):
+        # task 2.3: a fit without the gyro (no bias or offset unknowns, which the saved moves do not hold) with share and
+        # pairs live; the same probes on two updates assembled again from its revisit_state.npz and revisit_moves.npz (a
+        # level's first update and a later one, whose reversal factor is rebuilt): the same rows, each value within
+        # REBUILD_ATOL + REBUILD_RTOL |value| (measured 2026-12-06: largest difference 4.9e-9 m and 3.8e-9 deg; the moves are
+        # float32)
+        ranges = ranges_of(OUT_AND_BACK)
+        settings = rf.ProbeSettings(names=("share", "pairs"), t_range=(2.0, 2.2))
+        live = rf.ProbePoint(settings, "walk", "fit", "made-up", rf.rule_hash(self.rule), commit="test", log=QUIET)
+        res = rf.fit(self.start, self.node, self.xyz, self.t, ranges, self.rule, None, log=QUIET, probes=live)
+        folder = self.root / "nogyro" / "fit"
+        rf.write_fit(folder, self.start, res, probes=live)
+        updates = [(2, 1), (5, 3)]
+        again = rf.ProbePoint(settings, "walk", "fit", "made-up", rf.rule_hash(self.rule), commit="test", log=QUIET)
+        rows = rf.rebuild_probe_rows(folder, self.start, self.node, self.xyz, self.t, None, None, (), updates, again, log=QUIET)
+
+        def key(r):
+            return (r["level"], r["update"], r["t0"], r["t1"], r["probe"], r["source"], r["item"], r["unknown"], r["quantity"])
+
+        a = {key(r): r["value"] for r in live.rows if (r["level"], r["update"]) in updates}
+        b = {key(r): r["value"] for r in rows if r["probe"] in ("share", "pairs")}
+        self.assertEqual(set(a), set(b))
+        self.assertGreater(sum(k[4] == "pairs" for k in a), 0)
+        for k in a:
+            self.assertLessEqual(abs(a[k] - b[k]), REBUILD_ATOL + REBUILD_RTOL * abs(a[k]), k)
+        self.assertTrue(any(r["probe"] == "run_info" and r["quantity"] == "rebuilt" for r in rows))
+        self.assertEqual(sorted({(r["level"], r["update"]) for r in rows if r["probe"] == "rebuild"}), updates)
+        with self.assertRaises(SystemExit):   # an update the saved moves do not hold
+            rf.rebuild_probe_rows(folder, self.start, self.node, self.xyz, self.t, None, None, (), [(5, 9)], again, log=QUIET)
+
+
 if __name__ == "__main__":
     unittest.main()
