@@ -2606,6 +2606,8 @@ def probe(snapshot, wanted):
 # test_the_fitted_positions_are_those_before_the_reporting_fixes)
 MASTER_TERMS_SHA256 = "df47e55840c0e30d540c80bae9121886dbebf64c9d688660dc828953541013b9"
 REBUILD_ATOL, REBUILD_RTOL = 1e-7, 1e-6   # task 2.3: rebuilt rows against live (no gyro: the moves' float32 is all that differs)
+REBUILD_GYRO_ATOL = 1e-7   # task 2.3, with the gyro and the accelerometer: the saved bias and offset are float64, the knot
+#                            corrections float32 (largest difference measured 3.7e-8, in deg: see the test's comment)
 
 
 class Probes(unittest.TestCase):
@@ -2768,6 +2770,68 @@ class Probes(unittest.TestCase):
         self.assertEqual(sorted({(r["level"], r["update"]) for r in rows if r["probe"] == "rebuild"}), updates)
         with self.assertRaises(SystemExit):   # an update the saved moves do not hold
             rf.rebuild_probe_rows(folder, self.start, self.node, self.xyz, self.t, None, None, (), [(5, 9)], again, log=QUIET)
+
+    def _rebuilt_with_gyro(self, folder, updates):
+        settings = rf.ProbeSettings(names=("share", "pairs"), t_range=(2.0, 2.2))
+        again = rf.ProbePoint(settings, "walk", "fit", "made-up", rf.rule_hash(self.rule), commit="test", log=QUIET)
+        logs = []
+        rows = rf.rebuild_probe_rows(folder, self.start, self.node, self.xyz, self.t, self.inertial, None, (), updates, again,
+                                     log=logs.append)
+        return rows, logs
+
+    @staticmethod
+    def _probe_values(rows, updates):
+        return {(r["level"], r["update"], r["t0"], r["t1"], r["probe"], r["source"], r["item"], r["unknown"], r["quantity"]):
+                r["value"] for r in rows if r["probe"] in ("share", "pairs") and (r["level"], r["update"]) in updates}
+
+    def test_probes_from_the_saved_states_give_the_live_rows_with_the_gyro_and_the_accelerometer(self):
+        # task 2.3, the open half (the user's decision of 2026-12-06): revisit_moves.npz holds per update the gyro bias
+        # and the accelerometer offset it started from (float64), so the fit with both terms (the 'on' fit, share and
+        # pairs live among its probes) is assembled again on an early and a late update with the bias and offset rows
+        # too within REBUILD_GYRO_ATOL + REBUILD_RTOL |value|; the knot corrections stay float32 (measured 2026-12-06 on
+        # updates 2.2 and 5.3 with share, step_taken and pairs over 1-3 s: largest difference 3.8e-9 m, 3.7e-8 deg,
+        # 6.9e-12 rad/s, 4.9e-10 m/s2)
+        updates = [(2, 2), (5, 3)]
+        with np.load(self.root / "on" / "revisit_moves.npz") as z:
+            n = len(z["level"])
+            self.assertEqual((z["bias_before"].dtype, z["offset_before"].dtype), (np.float64, np.float64))
+            self.assertEqual(z["bias_before"].shape, (n, len(self.on["bias"]), 3))
+            self.assertEqual(z["offset_before"].shape, (n, 3))
+            self.assertTrue(np.all(np.isfinite(z["offset_before"])))
+            self.assertFalse(np.array_equal(z["bias_before"][-1], self.on["bias"]))   # the last update moved the bias
+        rows, logs = self._rebuilt_with_gyro(self.root / "on", updates)
+        self.assertTrue(any("saved per update" in line for line in logs))
+        self.assertTrue(any(r["probe"] == "run_info" and "saved per update" in r["item"] for r in rows))
+        a, b = self._probe_values(self.point.rows, updates), self._probe_values(rows, updates)
+        self.assertEqual(set(a), set(b))
+        solve_level = {k for k in a if k[7].startswith(("bias", "offset"))}
+        self.assertGreater(len(solve_level), 0)
+        for k in a:
+            self.assertLessEqual(abs(a[k] - b[k]), REBUILD_GYRO_ATOL + REBUILD_RTOL * abs(a[k]), k)
+
+    def test_a_moves_file_without_the_bias_and_offset_still_rebuilds_from_the_final_ones(self):
+        # a fit saved before 2026-12-06: its revisit_moves.npz has no bias_before / offset_before; the rebuild takes the
+        # stage's final bias and offset for every update, as it did, and says so: the same rows as a moves file whose
+        # per-update values are all the final ones
+        import shutil
+        import tempfile
+        updates = [(5, 3)]
+        with tempfile.TemporaryDirectory() as d:
+            old, final = Path(d) / "old", Path(d) / "final"
+            for f in (old, final):
+                f.mkdir()
+                shutil.copy(self.root / "on" / "revisit_state.npz", f / "revisit_state.npz")
+            with np.load(self.root / "on" / "revisit_moves.npz") as z:
+                moves = {k: z[k] for k in z.files}
+            n = len(moves["level"])
+            np.savez_compressed(old / "revisit_moves.npz", **{k: v for k, v in moves.items() if k not in ("bias_before", "offset_before")})
+            np.savez_compressed(final / "revisit_moves.npz", **dict(moves, bias_before=np.repeat(self.on["bias"][None], n, axis=0),
+                                                                    offset_before=np.repeat(self.on["offset"][None], n, axis=0)))
+            rows_old, logs = self._rebuilt_with_gyro(old, updates)
+            rows_final, _ = self._rebuilt_with_gyro(final, updates)
+        self.assertTrue(any("holds none per update" in line for line in logs))
+        self.assertTrue(any(r["probe"] == "run_info" and "the stage's final" in r["item"] for r in rows_old))
+        self.assertEqual(self._probe_values(rows_old, updates), self._probe_values(rows_final, updates))
 
 
 if __name__ == "__main__":
