@@ -10,6 +10,10 @@ where another region's glob covers it (tools/revisit_fit.py: the back-end's, ins
 arguments: every named file exists (a glob matches something), nothing is named twice (two exact names or two globs),
 every named function is found in its file. Exit 0 only then.
 
+`planned` entries of a region (files or globs, as `files`) name files that a change is about to create: they need not
+exist, a new file that matches one is the region's in --diff, and a tracked file that matches one is the region's as if
+named in `files`. The summary counts the planned entries without a file.
+
 With --diff: the files the range changes, and in files that are not the region's own, the functions the changed lines lie
 in (read from the range's right-hand side); everything outside the region's entries is listed with its owner. A shared
 test file is listed for the orchestrator to read and does not fail the check. Exit 1 when the range leaves the region.
@@ -43,15 +47,18 @@ class Owners:
         self.regions = data
         self.tracked = [l for l in git("ls-files").splitlines() if l]
         self.problems = []
+        self.planned = []   # (pattern, region): entries that need not exist yet
         self.file_owner = {}
         self.function_owner = {}
         exact = {}   # file -> True when its owner names it exactly (an exact name wins over another region's glob)
         for region, entry in self.regions.items():
-            for pattern in entry.get("files", []):
+            planned = entry.get("planned", [])
+            self.planned += [(pattern, region) for pattern in planned]
+            for pattern in entry.get("files", []) + planned:
                 is_glob = any(c in pattern for c in "*?[")
                 matched = [f for f in self.tracked if fnmatch.fnmatchcase(f, pattern)] if is_glob else \
                           ([pattern] if pattern in self.tracked else [])
-                if not matched:
+                if not matched and pattern not in planned:
                     self.problems.append(f"{region}: no tracked file matches {pattern}")
                 for f in matched:
                     if f in self.file_owner and self.file_owner[f] != region:
@@ -74,7 +81,12 @@ class Owners:
                 self.problems.append(f"shared test file {f} is also named by {self.file_owner[f]}")
 
     def owner_of_file(self, file):
-        return self.file_owner.get(file, ORCHESTRATOR)
+        if file in self.file_owner:
+            return self.file_owner[file]
+        for pattern, region in self.planned:   # a file that is not tracked here yet (new on a branch)
+            if fnmatch.fnmatchcase(file, pattern):
+                return region
+        return ORCHESTRATOR
 
     def owner_of_function(self, file, name):
         return self.function_owner.get((file, name), self.owner_of_file(file))
@@ -157,7 +169,9 @@ def main():
         code = [f for f in owners.tracked if f.startswith(("src/", "tests/"))]
         print(f"ownership list: {len(owners.regions)} owners, {named} files and {len(owners.function_owner)} functions named, "
               f"{len(owners.shared_tests)} shared test files; {sum(f not in owners.file_owner and f not in owners.shared_tests for f in code)} "
-              f"of {len(code)} files under src/ and tests/ are the orchestrator's by default; {len(owners.problems)} problem(s)")
+              f"of {len(code)} files under src/ and tests/ are the orchestrator's by default; "
+              f"{sum(not any(fnmatch.fnmatchcase(f, p) for f in owners.tracked) for p, _ in owners.planned)} of {len(owners.planned)} "
+              f"planned entries without a file yet; {len(owners.problems)} problem(s)")
     sys.exit(1 if owners.problems else 0)
 
 

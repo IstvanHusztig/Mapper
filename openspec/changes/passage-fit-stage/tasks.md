@@ -62,7 +62,7 @@ task 8.5, asked first).
 
 ## 2. The frame: settings, the pipeline, the replay (orchestrator)
 
-- [ ] 2.1 `docs/regions/owners.toml`: the new files of design D4 named per region.
+- [x] 2.1 `docs/regions/owners.toml`: the new files of design D4 named per region.
       Verify: `python tools/region_owners.py` reports 0 problems.
 - [ ] 2.2 The settings of design D7 in `OdometryConfig` and `TomlIO` (`[passage_fit]` outside the settings hash;
       `gyro_bias_from_rests` inside); the refusals before the run, in one function the CLI and the GUI's view-model

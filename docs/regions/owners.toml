@@ -1,6 +1,8 @@
 # Who owns what in dMapper (stage 7 of docs/code-split-and-region-agents-plan.md). Checked by tools/region_owners.py.
 #
 # - `files`: files (or globs) a region owns whole.
+# - `planned`: files (or globs) a change is about to create; they need not exist yet, and a new file that matches is the
+#   region's. When the change is closed they move to `files`.
 # - `functions`: "file::function" entries; a function entry overrides its file's owner (a region's function in the
 #   orchestrator's run_odometry.cpp; the back-end's run_consistency and the orchestrator's save_result in the front-end's
 #   lidar_odometry.cpp).
@@ -72,6 +74,12 @@ files = [
     "src/domain/window_steps.cpp",
     "tests/window_steps_test.cpp",
 ]
+# the passage stage (openspec change passage-fit-stage, design D3, D4): the gyro bias from the rests, used in the load
+planned = [
+    "src/domain/passage_rests.h",
+    "src/domain/passage_rests.cpp",
+    "tests/passage_rests_test.cpp",
+]
 functions = [
     "src/application/run_odometry.cpp::load_and_predict",
     "src/application/run_odometry.cpp::prepare_acc_term",
@@ -130,6 +138,28 @@ files = [
     # odometry, like loop closure; named exactly, so it is the back-end's inside the verification's tools/**
     "tools/revisit_fit.py",
     "tests/test_revisit_fit.py",
+]
+# the passage stage in dMapper (openspec change passage-fit-stage, design D4): the stations, the portions, the fit,
+# the carry and the witness in the domain; the stage and its replay in the application layer. The pipeline's call,
+# the settings, the CLI, the port PassageReport and its adapter are the orchestrator's.
+planned = [
+    "src/domain/passage_faces.*",
+    "src/domain/passage_stations.*",
+    "src/domain/passage_portions.*",
+    "src/domain/revisit_patches.*",
+    "src/domain/revisit_pairs.*",
+    "src/domain/revisit_terms.*",
+    "src/domain/revisit_solve.*",
+    "src/domain/revisit_fit.*",
+    "src/domain/revisit_carry.*",
+    "src/domain/revisit_witness.*",
+    "src/application/passage_stage.*",
+    "src/application/passage_stage_replay.*",
+    "tests/passage_faces_test.cpp",
+    "tests/passage_stations_test.cpp",
+    "tests/passage_portions_test.cpp",
+    "tests/revisit_*_test.cpp",
+    "tests/passage_stage_test.cpp",
 ]
 functions = [
     "src/application/lidar_odometry.cpp::run_consistency",
