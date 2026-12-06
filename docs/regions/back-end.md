@@ -151,6 +151,12 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-06, the per-update bias and offset saved (`per-term-probes` 2.3; merged 8840f9f).** `revisit_moves.npz`
+  gained float64 `bias_before` (updates, B, 3) and `offset_before` (updates, 3): the values each update started
+  from, copied into the rebuild's state without arithmetic. On the test walk, saved against live with the gyro on
+  (updates 2.2, 5.1, 5.3): at most 3.8e-9 m, 3.7e-8 deg, 6.9e-12 rad/s, 4.9e-10 m/s2 (before: the bias and offset
+  rows off by up to 1.5x their value). Every other file and array unchanged under the short rule, the chain rule
+  and RULE. A moves file without the arrays falls back to the final values and says so.
 - **2026-12-06, the revisit fit's probe point (`per-term-probes` group 2; merged 4ceefdc).** A snapshot per update,
   read-only (pair classes, gyro, accelerometer, stations and ties, priors, the stay; the step with cap and reversal
   factors apart; pairs as items); `--set probes=... probe_range=... probe_stretch_s=...` writes `probe_rows.csv`;

@@ -163,6 +163,12 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 
 ## Experiments
 
+- **2026-12-06, the standing hold removed (`passage-fit-stage` 1.7, the user's decision; merged a53a015).** The
+  settings `use_standing_hold`, `standing_velocity_sigma_mps`, `standing_reach_sigma_m`, `add_standing_hold`, its
+  noise-model entries, the window loop's standing state and its test case. Guards, replays and the term table
+  IDENTICAL; the output params TOML loses three lines (the 44 and 44_short manifests updated for that file only);
+  the `noise budget` and `window noise` log lines are shorter. A settings file that still names a removed key is
+  refused. The gait reading (`src/domain/gait.*`) stays, but no production code calls it any more.
 - **2026-12-02, the accelerometer phase in the revisit fit (read-only; the back-end's `tools/revisit_fit.py`; design
   D36 of `revisit-joint-fit`).** `force_rows` kept a window only at knots that are multiples of T/ks, so the centres
   lay 2 s apart and positions at odd seconds were never read.
