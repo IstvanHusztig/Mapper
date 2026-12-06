@@ -15,7 +15,8 @@ class LoopClosureCaptureSink; // loop_closure_capture.h (not included: loop_clos
 // One processing run, shared by the CLI and the GUI:
 //   load (load_data -> calculate_trajectory -> compute_step_1)
 //   -> run_odometry (optimize_windows)
-//   -> post_process (loop closure if use_loop_closure, then consistency if use_consistency)
+//   -> post_process (loop closure if use_loop_closure, then the passage stage if use_passage_fit, then consistency if
+//      use_consistency)
 //   -> save (save_result)
 // Each stage is reported to the ProgressReporter (with a pause checkpoint at its start); messages go to
 // the Logger. The pipeline owns the run's inputs (recording, point store, preview). The config, logger and
@@ -45,12 +46,15 @@ public:
     // in place of run_odometry, after load: takes the windows and run state from a snapshot of an earlier run with the same
     // recording; false (and `why` names the difference) if its window count or window timestamps differ from the loaded ones
     bool restore_odometry(const OdometrySnapshot &snapshot, std::string &why);
-    // loop closure and the consistency pass, each only when enabled in the config
+    // loop closure, the passage stage and the consistency pass, each only when enabled in the config. An error inside
+    // the passage stage is caught here: the windows are the loop closure's again, state.passage_fit says "failed" with
+    // the error, and the run goes on (the CLI ends it with exit 1 when passage_fit_strict is on)
     void post_process();
     // run_odometry + post_process; returns run_odometry's result (post-processing runs regardless, as in the CLI)
     bool run_all();
-    // writes the result (session, trajectories, LAZ, parameters, results report) to the sink
-    void save(ResultSink &sink, const GuiPreferences &gui, double elapsed_seconds);
+    // writes the result (session, trajectories, LAZ, parameters, results report) to the sink, and the passage stage's
+    // tables to passage_report (kept in memory since the stage ran; null: not written)
+    void save(ResultSink &sink, const GuiPreferences &gui, double elapsed_seconds, PassageReport *passage_report = nullptr);
 
     // removes the run's stored points (the GUI at exit)
     void clear_point_store();
@@ -73,9 +77,11 @@ private:
     WindowCaptureSink *capture_ = nullptr;
     LoopClosureCaptureSink *loop_closure_capture_ = nullptr;
     WindowTermSink *terms_ = nullptr;
-    // seconds per stage (loading, odometry, loop closure, consistency, saving) of this run, < 0 for a stage that did not
-    // run; logged as one "stage durations" line at the end of save() (tools/run_health.py reads it)
-    double stage_seconds_[5] = {-1.0, -1.0, -1.0, -1.0, -1.0};
+    // seconds per stage (loading, odometry, loop closure, consistency, saving, and last the passage stage) of this run,
+    // < 0 for a stage that did not run; logged as one "stage durations" line at the end of save() (tools/run_health.py
+    // reads it). The line names the passage stage, after the loop closure, only when use_passage_fit is on.
+    double stage_seconds_[6] = {-1.0, -1.0, -1.0, -1.0, -1.0, -1.0};
+    std::vector<PassageReportTable> passage_tables_; // the passage stage's tables, until save()
     RunInputs inputs_;
     RunServices services_;
 };

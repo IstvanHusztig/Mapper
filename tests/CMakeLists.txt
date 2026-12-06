@@ -49,7 +49,8 @@ add_executable(lidar_odometry_tests
   fusion_orientation_test.cpp
   gui_view_model_test.cpp
   reflectivity_test.cpp
-  settings_refusals_test.cpp)
+  settings_refusals_test.cpp
+  passage_frame_test.cpp)
 
 # the code under test comes from the layer libraries (lo_gui_view_model brings lo_infrastructure, lo_application and
 # lo_domain)

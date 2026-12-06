@@ -2,6 +2,7 @@
 
 #include "console_reporting.h"
 #include "folder_inputs.h"
+#include "folder_passage_report.h"
 #include "folder_result_sink.h"
 #include "format_time.h"
 #include "loop_closure_capture_file.h"
@@ -102,6 +103,11 @@ int run_cli(int argc, char *argv[])
         }
     }
     pipeline.post_process();
+    if (config.passage_fit_strict && pipeline.state.passage_fit.status == "failed")
+    {
+        log_error(reporter) << "passage_fit_strict: the passage stage failed (" << pipeline.state.passage_fit.error << "); nothing is saved";
+        return 1;
+    }
 
     end = std::chrono::system_clock::now();
     std::chrono::duration<double> elapsed_seconds = end - start;
@@ -111,7 +117,8 @@ int run_cli(int argc, char *argv[])
               << "Elapsed time: " << formatTime(elapsed_seconds.count()).c_str() << "s\n";
 
     FolderResultSink sink(argv[3], config_repository, reporter);
-    pipeline.save(sink, gui, elapsed_seconds.count());
+    FolderPassageReport passage_report(argv[3]); // use_passage_fit: the stage's tables, passage_*.csv
+    pipeline.save(sink, gui, elapsed_seconds.count(), &passage_report);
     return 0;
 }
 

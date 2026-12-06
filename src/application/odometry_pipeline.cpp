@@ -3,9 +3,11 @@
 
 #include "loop_closure.h"
 #include "loop_closure_capture.h"
+#include "passage_stage.h"
 
 #include <algorithm>
 #include <chrono>
+#include <exception>
 #include <iomanip>
 
 namespace
@@ -52,6 +54,20 @@ namespace
     private:
         double &seconds_;
         std::chrono::steady_clock::time_point start_;
+    };
+    // keeps the passage stage's tables until the run is saved (the output folder is not known before)
+    class CollectedPassageReport : public PassageReport
+    {
+    public:
+        explicit CollectedPassageReport(std::vector<PassageReportTable> &tables) : tables_(tables) {}
+        bool table(const PassageReportTable &table) override
+        {
+            tables_.push_back(table);
+            return true;
+        }
+
+    private:
+        std::vector<PassageReportTable> &tables_;
     };
 } // namespace
 
@@ -150,6 +166,32 @@ void OdometryPipeline::post_process()
         run_loop_closure(windows, params, *inputs_.points, *logger_, params.capture_loop_closure ? loop_closure_capture_ : nullptr);
     }
 
+    if (params.use_passage_fit)
+    {
+        progress_->stage_started(RunStage::PassageFit);
+        progress_->checkpoint();
+        StepTiming timing(params, *logger_, "passage_fit");
+        StageClock clock(stage_seconds_[5]);
+        // the stage moves the windows only for a portion it publishes; should it throw, the loop closure's stand again
+        const std::vector<Window> before = windows;
+        passage_tables_.clear();
+        CollectedPassageReport report(passage_tables_);
+        try
+        {
+            state.passage_fit = run_passage_stage(windows, params, *inputs_.points, imu, *logger_, *progress_, &report);
+        }
+        catch (const std::exception &e)
+        {
+            windows = before;
+            state.passage_fit = PassageFitSummary{};
+            state.passage_fit.ran = true;
+            state.passage_fit.status = "failed";
+            state.passage_fit.error = e.what();
+            log_error(*logger_) << "passage fit failed: " << e.what() << "; the loop closure's trajectory stands";
+            log_info(*logger_) << "passage fit summary: failed";
+        }
+    }
+
     if (params.use_consistency && params.num_constistency_iter > 0)
     {
         progress_->stage_started(RunStage::Consistency);
@@ -167,21 +209,31 @@ bool OdometryPipeline::run_all()
     return ok;
 }
 
-void OdometryPipeline::save(ResultSink &sink, const GuiPreferences &gui, double elapsed_seconds)
+void OdometryPipeline::save(ResultSink &sink, const GuiPreferences &gui, double elapsed_seconds, PassageReport *passage_report)
 {
     progress_->stage_started(RunStage::Saving);
     {
         StageClock clock(stage_seconds_[4]);
         StepTiming timing(*config_, *logger_, "save");
         save_result(windows, *config_, state, gui, elapsed_seconds, sink, *inputs_.points, *logger_);
+        if (passage_report)
+            for (const PassageReportTable &table : passage_tables_)
+                if (!passage_report->table(table))
+                    log_error(*logger_) << "passage fit: the table " << table.name << " could not be written";
     }
     // one line with every stage's seconds (tools/run_health.py reads it); "n/a" for a stage that did not run
     auto line = log_info(*logger_);
     line << "stage durations: ";
-    const char *names[5] = {"loading", "odometry", "loop closure", "consistency", "saving"};
-    for (int k = 0; k < 5; k++)
+    const char *names[6] = {"loading", "odometry", "loop closure", "consistency", "saving", "passage fit"};
+    // the passage stage after the loop closure, and only when it is on: with it off the line is the one before the stage
+    std::vector<int> order = {0, 1, 2, 3, 4};
+    if (config_->use_passage_fit)
+        order = {0, 1, 2, 5, 3, 4};
+    bool first = true;
+    for (const int k : order)
     {
-        line << (k ? ", " : "") << names[k] << " ";
+        line << (first ? "" : ", ") << names[k] << " ";
+        first = false;
         if (stage_seconds_[k] < 0.0)
             line << "n/a";
         else

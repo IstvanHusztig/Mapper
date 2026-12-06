@@ -3,6 +3,7 @@
 // Output-side ports of a processing run (application layer):
 //   ResultSink       - the result of one run (clouds, trajectories, poses, session, parameters, report)
 //   ConfigRepository - loading and saving the settings
+//   PassageReport    - the tables of the passage stage (stretches, portions, results, knots, updates, pieces)
 
 #include "odometry_config.h"
 #include "odometry_state.h"
@@ -63,6 +64,24 @@ public:
     virtual void parameters(const OdometryConfig &config, const RunPaths &paths, const GuiPreferences &gui) = 0;
     virtual void processing_results(const OdometryConfig &config, const OdometryState &state,
                                     const std::vector<Window> &windows, double elapsed_seconds) = 0;
+};
+
+// One table of the passage stage: `name` without an extension (passage_stretches, passage_portions, passage_result,
+// passage_fit_p<n>, passage_updates_p<n>, passage_pieces_p<n>), the column names, and the rows as the stage formats
+// them. The columns are the Python chain's files' columns, so the same tools read both; the stage owns them.
+struct PassageReportTable
+{
+    std::string name;
+    std::vector<std::string> columns;
+    std::vector<std::vector<std::string>> rows;
+};
+
+class PassageReport
+{
+public:
+    virtual ~PassageReport() = default;
+    // false: the table could not be kept
+    virtual bool table(const PassageReportTable &table) = 0;
 };
 
 class ConfigRepository

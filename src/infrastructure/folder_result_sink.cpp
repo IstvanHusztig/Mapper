@@ -456,6 +456,15 @@ void FolderResultSink::processing_results(const OdometryConfig &config, const Od
             results["gyro_bias_per_window"] = track;
         }
 
+        // the passage stage (use_passage_fit): what it did, and each portion's outcome
+        if (state.passage_fit.ran)
+        {
+            nlohmann::json portions = nlohmann::json::array();
+            for (const PassagePortionOutcome &p : state.passage_fit.portions)
+                portions.push_back({{"portion", p.portion}, {"t_begin_s", p.t_begin_s}, {"t_end_s", p.t_end_s}, {"status", p.status}, {"reason", p.reason}});
+            results["passage_fit"] = {{"status", state.passage_fit.status}, {"error", state.passage_fit.error}, {"portions", portions}};
+        }
+
         // Transformation matrix (if needed for debugging)
         auto &m_g = state.m_g;
         for (int i = 0; i < 4; ++i)

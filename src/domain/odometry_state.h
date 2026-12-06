@@ -6,6 +6,7 @@
 #include <structures.h>
 #include "ndt_map.h"
 #include "odometry_config.h"
+#include "passage_fit_summary.h"
 
 // what a run produces and consumes (the settings are in OdometryConfig)
 struct OdometryState
@@ -19,6 +20,7 @@ struct OdometryState
     NDTBucketMapType buckets_indoor;
     NDTBucketMapType buckets_outdoor;
     RunPaths paths;
+    PassageFitSummary passage_fit; // what the passage stage did (ran = false: not asked for)
 };
 
 #endif

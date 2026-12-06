@@ -1,6 +1,7 @@
 #include "gui_view_model.h"
 
 #include "folder_inputs.h"
+#include "folder_passage_report.h"
 #include "folder_result_sink.h"
 #include "run_services.h"
 #include "settings_refusals.h"
@@ -134,7 +135,8 @@ void GuiViewModel::process(const std::string &folder)
         fs::path outwd = get_next_result_path(working_directory_);
         TomlConfigRepository config_repository;
         FolderResultSink sink(outwd, config_repository, console_);
-        pipeline_.save(sink, preferences_, elapsed_seconds.count());
+        FolderPassageReport passage_report(outwd); // use_passage_fit: the stage's tables, passage_*.csv
+        pipeline_.save(sink, preferences_, elapsed_seconds.count(), &passage_report);
     }
 
     running_ = false;

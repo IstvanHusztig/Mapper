@@ -30,6 +30,7 @@ enum class RunStage
     Loading,
     Odometry,
     LoopClosure,
+    PassageFit,
     Consistency,
     Saving
 };
@@ -41,6 +42,7 @@ inline const char *run_stage_name(RunStage stage)
     case RunStage::Loading: return "Loading";
     case RunStage::Odometry: return "Odometry";
     case RunStage::LoopClosure: return "Loop closure";
+    case RunStage::PassageFit: return "Passage fit";
     case RunStage::Consistency: return "Consistency";
     case RunStage::Saving: return "Saving";
     }

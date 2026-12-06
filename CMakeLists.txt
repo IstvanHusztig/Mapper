@@ -188,6 +188,7 @@ add_library(lo_application STATIC
   src/application/loop_closure_replay.cpp
   src/application/loop_fine_time.cpp
   src/application/consistency.cpp
+  src/application/passage_stage.cpp
   src/application/window_replay.cpp)
 target_include_directories(lo_application PUBLIC src/application)
 target_link_libraries(lo_application PUBLIC lo_domain)
@@ -205,6 +206,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/run_services.cpp
   src/infrastructure/tbb_executor.cpp
   src/infrastructure/folder_result_sink.cpp
+  src/infrastructure/folder_passage_report.cpp
   src/infrastructure/toml_io.cpp
   src/infrastructure/toml_config_repository.cpp
   src/infrastructure/odometry_snapshot_file.cpp
