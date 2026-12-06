@@ -252,8 +252,48 @@ the C++ fit's whole run is read. If a tight tolerance fails at "one update", the
 `compare` query, per source.
 
 This needs from `per-term-probes`: the snapshot file a C++ stage writes (its group 4) and the per-update gyro bias and
-accelerometer offset in the Python fit's saved moves (its task 2.3, open: the user's decision; without it a Python
-state cannot be exported exactly when the gyro is on).
+accelerometer offset in the Python fit's saved moves (its task 2.3: saved since 2026-12-06, in runs made from then on).
+
+**The floor measured, and the tolerance fixed by the user (2026-12-06, tasks 1.5 and 1.6;
+`experiments\passages\chain\portions\floor.md`, read by the conclusion reviewer).**
+
+Two fits of recording 9's portion, the second from the start moved by 1e-9 m, part at the first update by 3 pairs of
+230444 and end up to 0.419 m apart (172 s; 90th percentile 0.026 m, median 0.005 m). All of it is along the passage
+inside the blind stretch (13 of 100 stretches of 2 s above 5 cm); sideways the two differ by at most 6.2 mm, in height
+3.5 mm, in turn 0.07 deg, and outside the blind stretch by at most 7 mm. After the coarse stage alone they are 0.231 m
+and 0.61 deg apart. The two are not one converged solution read twice: the fit stops after a fixed number of capped,
+damped updates, and the two end at costs 0.7 % apart (48088 and 48410). The floor is the fit's reproducibility from
+one pair of runs; it is not the map's accuracy, and 0.42 m is one draw, not a bound. More runs (the unmoved start on
+the code of 2026-12-06, and another moved start) give the per-stretch numbers; they are added to the note.
+
+So the C++ fit cannot be expected to follow the Python fit along the passage in the blind stretch closer than the
+Python follows itself, and the whole-fit comparison is fixed in this form:
+
+| What, on the final trajectory, C++ against the Python reference from the same start | Limit |
+|---|---|
+| sideways and height, everywhere | 2 cm |
+| turn, everywhere | 0.2 deg |
+| along the passage, outside the blind stretch (the carried walk included) | 2 cm |
+| along the passage, inside the blind stretch, per stretch of 2 s | the larger of 5 cm and 3 times the largest Python-against-Python difference in that stretch |
+| the Python fit's cost, per term, assembled at the C++ fit's final state | within the Python runs' own spread, with the margin fixed when the runs are in |
+
+The limits apply to the final result only (the stages in between differ more). A limit exceeded is a stop with the
+numbers to the user, not a failure by itself. The position limits catch a gross error (a term missing, a sign) and
+have little power along the passage in the blind stretch, which is the stage's own work; the cost row is there for
+that: it asks whether the C++ result is as good a solution of the same problem as a Python result. It needs the
+state exchange of task 5.4 read the other way (a C++ state assembled by the Python fit, its matches made anew there).
+
+What this moves onto "one update", which is exact and therefore carries the proof that the port is right:
+- **More states:** the first update of every level and three updates at the finest level, not one coarse and one
+  finest.
+- **Exported live, in double precision.** A state rebuilt from a saved run reaches about 1e-7 m, not 1e-9: the saved
+  moves are single precision. The Python fit exports the states it is asked for while it runs.
+- **On the same pairs.** A last-digit difference can move a pair across a gate (3 of 230444 here, if the 1e-9 m and not
+  the commits between the two runs caused them). The exported state carries its pair list; the sums are compared on
+  the common pairs at relative 1e-9, and the pairs only one side has are listed with their distance to the gate that
+  decided them. The same holds for the row "Patches and pairs".
+- **The reference run** for these checks is a run of the Python fit made on or after 2026-12-06 from `gate_m20`'s
+  start (its saved moves hold the per-update bias and offset; `gate_m20`'s own do not).
 
 ### D9. The gates
 

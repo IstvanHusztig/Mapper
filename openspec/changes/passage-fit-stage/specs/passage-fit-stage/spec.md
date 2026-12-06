@@ -108,15 +108,18 @@ the design states for it; the tolerance of a whole fit SHALL be the one fixed fr
 - **THEN** the ranges agree within 1e-9 s and `to_fit` and the reasons are equal
 
 #### Scenario: One update from a Python state
-- **WHEN** the replay starts the fit at a state exported from the Python fit and runs one update, at a coarse level and
-  at the finest
-- **THEN** the pairs are the same set, each source's normal matrix and gradient agree within relative 1e-9, and the
-  applied step agrees within 1e-6 m
+- **WHEN** the replay starts the fit at a state the Python fit exported in double precision while it ran, and runs one
+  update, at the first update of every level and at three updates of the finest
+- **THEN** the pairs are the same set but for pairs listed with their distance to the gate that decided them, each
+  source's normal matrix and gradient on the common pairs agree within relative 1e-9, and the applied step agrees
+  within 1e-6 m
 
 #### Scenario: A whole fit
 - **WHEN** the replay fits recording 9's portion from the same start as the Python reference
-- **THEN** the trajectories differ by no more than the tolerance fixed from the floor, and the report gives the
-  difference per stretch
+- **THEN** the final trajectories differ by no more than the tolerance fixed from the floor (sideways and height
+  2 cm, turn 0.2 deg, along the passage 2 cm outside the blind stretch and, inside it, per stretch of 2 s the larger
+  of 5 cm and 3 times the Python fit's own largest difference there), the Python fit's cost per term at the stage's
+  result lies within the Python runs' own spread, and the report gives the difference per stretch
 
 #### Scenario: The carry and the witness
 - **WHEN** both carry the walk beyond the range from the same fitted poses and read the witness

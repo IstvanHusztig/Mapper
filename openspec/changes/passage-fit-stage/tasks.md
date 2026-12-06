@@ -45,6 +45,11 @@ task 8.5, asked first).
       0.07 deg); outside the blind stretch at most 7 mm. 9 of 100 stretches of 2 s above 10 cm. The runs part at
       the first update by 3 pairs of 230444. Not separated: the 1e-9 m from three commits to the fit since `gate_m20`.
 - [ ] 1.6 **Stop: numbers to the user.** The tolerance of a whole fit, fixed by the user from the floor.
+      **The form fixed by the user, 2026-12-06** (design D8, "The floor measured"; after the conclusion reviewer):
+      sideways, height 2 cm, turn 0.2 deg, along outside the blind stretch 2 cm; along inside it per stretch of 2 s
+      the larger of 5 cm and 3 times the Python's own largest difference there; the Python cost per term at the C++
+      result within the Python runs' spread. Open until the runs `floor_same` and `floor_y` are in: the per-stretch
+      numbers and the cost's margin.
 - [x] 1.7 Decided in 1.1: the standing hold removed (inertial agent): `use_standing_hold`,
       `standing_reach_sigma_m`, `add_standing_hold`, its noise-model entries, tests and docs; the gait reading stays.
       The golden TOML files regenerated in their own commit. Tracker R1 closed as removed; `per-term-probes` 4.1b
@@ -118,11 +123,18 @@ task 8.5, asked first).
       Needs `per-term-probes` 2.3 as decided in 1.1 and its snapshot file (its group 4), or the writer built here
       under that design.
       Verify: a state exported and read back equals the Python's arrays bit for bit.
+      **Added 2026-12-06 (design D8, "The floor measured"):** the Python fit exports the asked states while it
+      runs, in double precision, with the update's pair list (a state rebuilt from saved moves reaches about 1e-7 m
+      only); and the exchange the other way: a C++ state assembled by the Python fit, for the cost per term at the
+      C++ result.
 - [ ] 5.5 `revisit_fit`: one update (the solve, the cap per knot, reversal damping, the applied step), the levels, the
       three stages of the schedule, the fit's own stops.
       Verify: one update from a Python state at level 1 and at level 5 (design D8's row; `passage_port_check.py
       update`, the probes' `compare` per source); the guard scenes of `tests/test_revisit_fit.py` as doctest cases
       (the planted bump, the featureless tube, a start too far off), the long ones `doctest::skip`.
+      **Added 2026-12-06 (design D8):** the updates checked are the first of every level and three at the finest;
+      the sums on the common pairs, the pairs only one side has listed with their distance to the gate; the
+      reference run is a Python fit made on or after 2026-12-06 from `gate_m20`'s start.
 - [ ] 5.6 **Stop: numbers to the user** if "one update" does not hold its tolerance after the cause is named per
       source; else go on.
 - [ ] 5.7 `revisit_carry` and `revisit_witness`: the handle, the pieces; the displacement between two sides with its
@@ -142,7 +154,8 @@ task 8.5, asked first).
       Verify: the view-model test (a paused fit resumes to the same result); `run_health`'s tests.
 - [ ] 6.3 The whole fit on the reference capture by the replay (one run, on the user's go): the trajectory and the
       moves per update against the Python reference, per stretch; time and peak memory beside the chain's.
-      Verify: `passage_port_check.py fit` against the tolerance of 1.6; the replay run twice gives identical files.
+      Verify: `passage_port_check.py fit` against the tolerance of 1.6 (positions per direction and per stretch, and
+      the Python cost per term at the C++ result); the replay run twice gives identical files.
 - [ ] 6.4 **Stop: numbers to the user** (gate 2 of design D9): every part's comparison, the whole fit, the cost.
 - [ ] 6.5 Merge as 4.4; the conclusion reviewer on the comparison's summary before it is stated.
 
