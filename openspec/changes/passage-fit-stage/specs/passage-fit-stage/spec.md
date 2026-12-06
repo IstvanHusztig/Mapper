@@ -118,8 +118,8 @@ the design states for it; the tolerance of a whole fit SHALL be the one fixed fr
 - **WHEN** the replay fits recording 9's portion from the same start as the Python reference
 - **THEN** the final trajectories differ by no more than the tolerance fixed from the floor (sideways and height
   2 cm, turn 0.2 deg, along the passage 2 cm outside the blind stretch and, inside it, per stretch of 2 s the larger
-  of 5 cm and 3 times the Python fit's own largest difference there), the Python fit's cost per term at the stage's
-  result lies within the Python runs' own spread, and the report gives the difference per stretch
+  of 5 cm and 3 times the Python fit's own largest difference there), the Python fit's cost, in total and per term, at the
+  stage's result is at most the largest of the Python runs' plus their spread, and the report gives the difference per stretch
 
 #### Scenario: The carry and the witness
 - **WHEN** both carry the walk beyond the range from the same fitted poses and read the witness

@@ -127,9 +127,11 @@ The whole guide reworked once the work above has settled (the user, 2026-12-03).
 
 1. Stage A, A.1: the design is written (2026-12-06, change `passage-fit-stage`); the user's answers of 2026-12-06: the
    standing hold is removed; the per-update bias and offset are saved in the Python fit's moves.
-2. `passage-fit-stage` group 1: the standing hold removed (1.7), the chain's start option (1.2), the loop-closed start
-   measured (1.3, 1.4) are done. Next: the Python fit's floor (1.5, about 107 min), then the tolerance fixed by the
-   user (1.6), then the port (groups 2 to 6).
+2. `passage-fit-stage` group 1 is done (2026-12-06): the standing hold removed (1.7), the chain's start option (1.2),
+   the loop-closed start measured (1.3, 1.4), the Python fit's floor (1.5: four runs; three end within 3.6 cm of each
+   other, one 0.42 m off along the passage in the blind stretch; sideways, height and outside the blind stretch within
+   8 mm) and the whole fit's tolerance fixed by the user (1.6, design D8). Next: the port, groups 2 to 6, starting with
+   the frame (group 2: settings, the empty stage, the replay).
 3. Before the gates on recordings (group 7): the loop closure's edges in a blind stretch, in their own change.
 
 ## See also

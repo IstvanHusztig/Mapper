@@ -263,8 +263,17 @@ inside the blind stretch (13 of 100 stretches of 2 s above 5 cm); sideways the t
 3.5 mm, in turn 0.07 deg, and outside the blind stretch by at most 7 mm. After the coarse stage alone they are 0.231 m
 and 0.61 deg apart. The two are not one converged solution read twice: the fit stops after a fixed number of capped,
 damped updates, and the two end at costs 0.7 % apart (48088 and 48410). The floor is the fit's reproducibility from
-one pair of runs; it is not the map's accuracy, and 0.42 m is one draw, not a bound. More runs (the unmoved start on
-the code of 2026-12-06, and another moved start) give the per-stretch numbers; they are added to the note.
+runs of the fit; it is not the map's accuracy, and 0.42 m is one draw, not a bound.
+
+Two more runs the same evening (the same start unmoved on the code of 2026-12-06; the start with y moved by 1e-9 m)
+make four runs and six pairs. The x-moved run is the one far run (0.41 to 0.43 m from each of the others, and the
+largest cost: total 48410, accelerometer 377 against 222 to 227). The other three have the same pairs at the first
+update, lie within 1.5e-10 m of each other after the settle stage (beside the 1e-9 m of the y move), and end 0.028 to
+0.036 m apart: the final stage of 30 updates alone spreads runs that enter it 1e-10 m apart to about 3 cm. The unmoved
+run is not the gate run bit for bit (4.9e-12 m after the coarse stage); whether that is the three commits between them
+or the fit not repeating to the last digit is not separated. Over all pairs: sideways at most 7.4 mm, height 3.5 mm,
+turn 0.073 deg, along outside the blind stretch 7.1 mm. The cost before the last update spreads by 1.0 % in total
+(47911 to 48410; pairs 0.7 %, gyro 1.3 %, accelerometer 59 %).
 
 So the C++ fit cannot be expected to follow the Python fit along the passage in the blind stretch closer than the
 Python follows itself, and the whole-fit comparison is fixed in this form:
@@ -275,9 +284,11 @@ Python follows itself, and the whole-fit comparison is fixed in this form:
 | turn, everywhere | 0.2 deg |
 | along the passage, outside the blind stretch (the carried walk included) | 2 cm |
 | along the passage, inside the blind stretch, per stretch of 2 s | the larger of 5 cm and 3 times the largest Python-against-Python difference in that stretch |
-| the Python fit's cost, per term, assembled at the C++ fit's final state | within the Python runs' own spread, with the margin fixed when the runs are in |
+| the Python fit's cost, in total and per term, assembled at the C++ fit's final state | at most the largest value of the Python runs plus their spread (largest minus smallest), the runs' costs assembled the same way; a lower cost passes |
 
-The limits apply to the final result only (the stages in between differ more). A limit exceeded is a stop with the
+The per-stretch limits are in `experiments\passages\chain\portions\floor\floor_limits.csv` (of the 80 stretches of 2 s
+touching the blind stretch 57 have 5 cm, 23 more, 9 above 30 cm, 2 above 1 m: 170 to 174 s). The limits apply to the
+final result only (the stages in between differ more). A limit exceeded is a stop with the
 numbers to the user, not a failure by itself. The position limits catch a gross error (a term missing, a sign) and
 have little power along the passage in the blind stretch, which is the stage's own work; the cost row is there for
 that: it asks whether the C++ result is as good a solution of the same problem as a Python result. It needs the
@@ -288,8 +299,8 @@ What this moves onto "one update", which is exact and therefore carries the proo
   finest.
 - **Exported live, in double precision.** A state rebuilt from a saved run reaches about 1e-7 m, not 1e-9: the saved
   moves are single precision. The Python fit exports the states it is asked for while it runs.
-- **On the same pairs.** A last-digit difference can move a pair across a gate (3 of 230444 here, if the 1e-9 m and not
-  the commits between the two runs caused them). The exported state carries its pair list; the sums are compared on
+- **On the same pairs.** A last-digit difference can move a pair across a gate (3 of 230444 here, from the x move of
+  1e-9 m). The exported state carries its pair list; the sums are compared on
   the common pairs at relative 1e-9, and the pairs only one side has are listed with their distance to the gate that
   decided them. The same holds for the row "Patches and pairs".
 - **The reference run** for these checks is a run of the Python fit made on or after 2026-12-06 from `gate_m20`'s

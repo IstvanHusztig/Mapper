@@ -44,12 +44,13 @@ task 8.5, asked first).
       median 0.005 m; all of it along the passage in the blind stretch (sideways at most 6 mm, up 4 mm, turn
       0.07 deg); outside the blind stretch at most 7 mm. 9 of 100 stretches of 2 s above 10 cm. The runs part at
       the first update by 3 pairs of 230444. Not separated: the 1e-9 m from three commits to the fit since `gate_m20`.
-- [ ] 1.6 **Stop: numbers to the user.** The tolerance of a whole fit, fixed by the user from the floor.
+- [x] 1.6 **Stop: numbers to the user.** The tolerance of a whole fit, fixed by the user from the floor.
       **The form fixed by the user, 2026-12-06** (design D8, "The floor measured"; after the conclusion reviewer):
       sideways, height 2 cm, turn 0.2 deg, along outside the blind stretch 2 cm; along inside it per stretch of 2 s
       the larger of 5 cm and 3 times the Python's own largest difference there; the Python cost per term at the C++
-      result within the Python runs' spread. Open until the runs `floor_same` and `floor_y` are in: the per-stretch
-      numbers and the cost's margin.
+      result within the Python runs' spread. **Closed 2026-12-06** with the runs `floor_same` and `floor_y` (four
+      runs, six pairs; `floor.md`, "Four runs"): the per-stretch limits are `floor\floor_limits.csv`; the cost's
+      margin, by the user: at most the largest Python value plus the runs' spread, in total and per term.
 - [x] 1.7 Decided in 1.1: the standing hold removed (inertial agent): `use_standing_hold`,
       `standing_reach_sigma_m`, `add_standing_hold`, its noise-model entries, tests and docs; the gait reading stays.
       The golden TOML files regenerated in their own commit. Tracker R1 closed as removed; `per-term-probes` 4.1b
