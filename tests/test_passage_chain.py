@@ -1785,5 +1785,238 @@ class WitnessReading(unittest.TestCase):
         self.assertIn("a range with two directions", pc.not_exercised([dict(status="published", stretches=[0, 2])] * 2, S))   # opposite signs: one axis
 
 
+def made_up_capture(recording, windows=100, per=10, dt=0.036, seed=5):
+    """passage-fit-stage task 1.2: a capture (loop_graph.Capture, no file) of a walk along x at 0.5 m/s, windows 20-79 weak
+    along x, and the recording's point cache (walls across x every 3 m on one side, side walls, a floor) in the nodes' frames"""
+    import loop_fine_time as ft
+    import loop_graph as lg
+    rng = np.random.default_rng(seed)
+    t = np.arange(windows * per + 1) * dt
+    pose = np.tile(np.eye(4), (len(t), 1, 1))
+    pose[:, 0, 3] = 0.5 * t
+    first = np.arange(windows + 1) * per
+    first[-1] = len(t)
+    ratio = np.full(windows, 0.5)
+    ratio[20:80] = 0.01
+    rd = dict(W=windows, present=np.ones(windows, bool), rest=np.zeros(windows, bool), ratio=ratio, weak=np.tile([1.0, 0.0, 0.0], (windows, 1)),
+              dur=np.full(windows, per * dt), move=np.zeros((windows, 3)), t=t[first[:-1]])
+    cap = lg.Capture(settings={}, segments=[], win_first_node=first, node_pose=pose, node_t=t, node_unix_ns=1.7e9 + t, readings=rd)
+    cache = Path(recording) / "cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    for w in range(windows):
+        n0, n1, m = first[w], first[w + 1], 1500
+        node = rng.integers(0, n1 - n0, m)
+        g = n0 + node
+        kind = rng.integers(0, 4, m)
+        p = np.c_[pose[g, 0, 3] + rng.uniform(-6, 8, m), rng.choice([-1.0, 1.0], m), rng.uniform(-1, 1, m)]
+        wall = kind == 0
+        p[wall, 0] = np.round((pose[g[wall], 0, 3] + rng.uniform(1.3, 7, wall.sum())) / 3) * 3
+        p[wall, 1] = rng.uniform(0, 1, wall.sum())
+        floor = kind == 1
+        p[floor, 2], p[floor, 1] = -1.0, rng.uniform(-1, 1, floor.sum())
+        r = np.zeros(m, ft.CACHE_POINT)
+        r["xyz"], r["t"], r["node"], r["index"] = p - pose[g, :3, 3], t[g] + rng.uniform(0, dt, m), node, np.arange(m)
+        np.sort(r, order="t").tofile(cache / f"intermediate_points_{w}.cache")
+    return cap
+
+
+def capture_copy(cap):
+    import loop_graph as lg
+    return lg.Capture(**{k: getattr(cap, k) for k in cap.__dataclass_fields__})
+
+
+def write_poses(folder, cap, P):
+    """a trajectory folder of the trajectory tools (loop_fine_time's writer) with the poses P on the capture's nodes"""
+    import loop_fine_time as ft
+
+    class _D:
+        pass
+    _D.cap = cap
+    ft.write_trajectory(_D, P, folder)
+
+
+def write_result_folder(folder, cap, P, chunk_windows=51):
+    """a trajectory as dMapper's result or replay folder holds it (FolderResultSink): a chunk after every 51 windows, each
+    chunk's poses relative to its first pose at 10 digits, the chunk poses in session_poses.mrp at 17"""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    first = cap.win_first_node
+    starts = [first[w] for w in range(0, len(first) - 1, chunk_windows)] + [len(P)]
+    mrp = [str(len(starts) - 1)]
+    for k in range(len(starts) - 1):
+        M = P[starts[k]]
+        mrp += [f"scan_lio_{k}.laz"] + [" ".join(f"{v:.17g}" for v in row) for row in M]
+        with open(folder / f"trajectory_lio_{k}.csv", "w") as f:
+            f.write("timestamp_nanoseconds pose00 pose01 pose02 pose03 pose10 pose11 pose12 pose13 pose20 pose21 pose22 pose23 "
+                    "timestampUnix_nanoseconds om_rad fi_rad ka_rad\n")
+            for j in range(starts[k], starts[k + 1]):
+                rel = np.linalg.inv(M) @ P[j]
+                f.write(f"{cap.node_t[j] * 1e9:.20g} " + " ".join(f"{v:.10g}" for v in rel[:3].ravel())
+                        + f" {cap.node_unix_ns[j] * 1e9:.20g} 0 0 0\n")
+    (folder / "session_poses.mrp").write_text("\n".join(mrp) + "\n")
+
+
+def files_of(folder):
+    """{relative path: bytes} of every file below folder"""
+    folder = Path(folder)
+    return {str(p.relative_to(folder)): p.read_bytes() for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+class StartTrajectory(unittest.TestCase):
+    """passage-fit-stage task 1.2 (design D2): passage_stations.py --start and the chain's --start. The stations run for real
+    (run_stretch on a made-up capture and point cache); the chain's programs are the stand-ins of fake_tools."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="start_test_"))
+        self.rec = self.tmp / "rec"
+        self.cap = made_up_capture(self.rec)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def stations(self, out, *extra):
+        import loop_graph as lg
+        import passage_stations as ps
+        with mock.patch.object(lg, "read_capture", lambda path: capture_copy(self.cap)), \
+                mock.patch.object(ps, "standing_reader", lambda rec: (lambda t: np.zeros(np.shape(t), bool))), \
+                contextlib.redirect_stdout(io.StringIO()) as log:
+            ps.main(["capture.bin", str(self.rec), "--out", str(out), "--trajectory", *[str(x) for x in extra]])
+        return log.getvalue()
+
+    def test_stations_from_a_start_equal_to_the_capture_give_the_files_of_a_run_without_it_byte_for_byte(self):
+        write_poses(self.tmp / "start", self.cap, self.cap.node_pose)
+        log = self.stations(self.tmp / "without")
+        self.assertIn("face observations", log)   # the stretch was run: faces found with the rays, placed on the positions
+        self.stations(self.tmp / "with", "--start", self.tmp / "start")
+        without, with_ = files_of(self.tmp / "without"), files_of(self.tmp / "with")
+        self.assertEqual(sorted(without), ["faces_0.csv", "placement_0.csv", "stretches.csv", "ties_0.csv",
+                                           str(Path("trajectory") / "session_poses.mrp"), str(Path("trajectory") / "trajectory_lio_0.csv")])
+        self.assertEqual(sorted(without), sorted(with_))
+        for name in without:
+            self.assertEqual(without[name], with_[name], name)
+
+    def test_stations_from_another_start_read_its_poses(self):
+        """the option is not ignored: a start 0.25 m further along x and turned 2 degrees moves the placement's odometry
+        column and the written trajectory"""
+        P = self.cap.node_pose.copy()
+        a = np.radians(2.0)
+        P[:, :3, :3] = np.array([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]])
+        P[:, 0, 3] += 0.25
+        write_poses(self.tmp / "start", self.cap, P)
+        self.stations(self.tmp / "without")
+        log = self.stations(self.tmp / "with", "--start", self.tmp / "start")
+        self.assertIn("start: the nodes' poses of", log)
+        without, with_ = files_of(self.tmp / "without"), files_of(self.tmp / "with")
+        self.assertNotEqual(without["placement_0.csv"], with_["placement_0.csv"])
+        _, pos = read_traj(self.tmp / "with" / "trajectory")
+        self.assertAlmostEqual(pos[0, 0], 0.25, places=6)   # before the stretch the start's nodes, unmoved
+
+    def test_stations_refuse_a_start_of_other_nodes(self):
+        short = capture_copy(self.cap)
+        short.node_t, short.node_unix_ns = self.cap.node_t[:-5], self.cap.node_unix_ns[:-5]
+        write_poses(self.tmp / "start", short, self.cap.node_pose[:-5])
+        with self.assertRaises(SystemExit) as cm:
+            self.stations(self.tmp / "with", "--start", self.tmp / "start")
+        self.assertIn("rows, the capture has", str(cm.exception))
+
+    # ---- the chain
+
+    def chain(self, work, *extra, steps="stations"):
+        import loop_graph as lg
+        rec = self.tmp / "recording"
+        if not rec.exists():
+            write_recording(rec)
+        exe = self.tmp / "dMapper.exe"
+        if not exe.exists():   # once: a rewritten executable is another build (the odometry's stamp)
+            exe.write_bytes(b"")
+        cmds = {}
+        with mock.patch.object(lg, "read_capture", lambda path: capture_copy(self.cap)), \
+                mock.patch.object(pc.Chain, "run", fake_tools(lambda logfile, cmd: cmds.update({logfile: cmd}))), \
+                contextlib.redirect_stdout(io.StringIO()):
+            pc.main([str(rec), str(work), "--exe", str(exe), "--steps", steps, *[str(x) for x in extra]])
+        return cmds
+
+    def test_the_chain_writes_a_replay_folder_as_a_trajectory_of_the_capture_nodes(self):
+        """dMapper's chunks placed with their chunk poses; one row per node with the capture's stamps; a trajectory folder
+        of the capture's own nodes comes out byte for byte as the trajectory tools write it"""
+        P = self.cap.node_pose.copy()
+        P[:, 1, 3] += 0.01 * np.sin(self.cap.node_t)   # a loop closure's correction (made up)
+        write_result_folder(self.tmp / "replay", self.cap, P)
+        self.assertEqual(len(list((self.tmp / "replay").glob("trajectory_lio_*.csv"))), 2)
+        ch = pc.Chain(write_recording(self.tmp / "recording"), self.tmp / "work", pc.parse([str(self.tmp / "recording"), str(self.tmp / "work"),
+                                                                                             "--start", str(self.tmp / "replay")]))
+        import loop_graph as lg
+        with mock.patch.object(lg, "read_capture", lambda path: capture_copy(self.cap)):
+            line = ch.write_start(self.tmp / "converted")
+        self.assertIn("1001 nodes", line)
+        t, pos = read_traj(self.tmp / "converted")
+        self.assertTrue(np.array_equal(np.rint(t * 1e9), np.rint(self.cap.node_t * 1e9)))
+        self.assertLess(np.abs(pos - P[:, :3, 3]).max(), 1e-7)
+        write_poses(self.tmp / "own", self.cap, self.cap.node_pose)
+        ch.start = (self.tmp / "own").resolve()
+        with mock.patch.object(lg, "read_capture", lambda path: capture_copy(self.cap)):
+            ch.write_start(self.tmp / "own_converted")
+        self.assertEqual(files_of(self.tmp / "own"), files_of(self.tmp / "own_converted"))
+
+    def test_the_chain_refuses_a_start_of_another_run(self):
+        import loop_graph as lg
+        write_result_folder(self.tmp / "short", capture_copy(self.cap), self.cap.node_pose, chunk_windows=51)
+        rows = (self.tmp / "short" / "trajectory_lio_1.csv").read_text().splitlines()
+        (self.tmp / "short" / "trajectory_lio_1.csv").write_text("\n".join(rows[:-3]) + "\n")   # a last chunk cut short
+        P = self.cap.node_pose.copy()
+        later = capture_copy(self.cap)
+        later.node_t = self.cap.node_t + 0.002   # 2 ms later: another run
+        write_result_folder(self.tmp / "later", later, P)
+        args = lambda s: pc.parse([str(self.tmp / "recording"), str(self.tmp / "work"), "--start", str(s)])  # noqa: E731
+        write_recording(self.tmp / "recording")
+        for folder, why in (("short", "1001"), ("later", "time stamps")):
+            ch = pc.Chain(self.tmp / "recording", self.tmp / "work", args(self.tmp / folder))
+            with self.subTest(folder), mock.patch.object(lg, "read_capture", lambda path: capture_copy(self.cap)):
+                with self.assertRaises(SystemExit) as cm:
+                    ch.write_start(self.tmp / f"{folder}_converted")
+                self.assertIn(why, str(cm.exception))
+        with self.assertRaises(SystemExit) as cm:
+            pc.parse([str(self.tmp / "recording"), str(self.tmp / "work"), "--start", str(self.tmp / "later"), "--whole-walk"])
+        self.assertIn("--whole-walk", str(cm.exception))
+
+    def test_the_chains_stamps_refuse_stations_kept_from_another_start_or_from_none(self):
+        write_poses(self.tmp / "a", self.cap, self.cap.node_pose)
+        P = self.cap.node_pose.copy()
+        P[:, 0, 3] += 0.1
+        write_poses(self.tmp / "b", self.cap, P)
+        work = self.tmp / "work"
+        cmds = self.chain(work, steps="odometry,capture,stations")   # stations without a start
+        self.assertNotIn("--start", cmds["stations.log"])
+        for start, made in ((self.tmp / "a", "none"), (self.tmp / "b", "a")):
+            with self.subTest(f"start {start.name}, kept from {made}"):
+                with self.assertRaises(SystemExit) as cm:
+                    self.chain(work, "--start", start)
+                msg = str(cm.exception)
+                self.assertIn("stations (stations step): kept, but made from other", msg)
+                self.assertIn(f"delete {work / 'stations'}", msg)
+                shutil.rmtree(work / "stations")
+                cmds = self.chain(work, "--start", start)   # made from this start
+                i = cmds["stations.log"].index("--start")
+                self.assertEqual(cmds["stations.log"][i + 1], str(work / "stations.partial" / "start"))
+                self.assertEqual(files_of(work / "stations" / "start"), files_of(start))   # the start as the stations read it
+                self.assertEqual(self.chain(work, "--start", start), {})   # the same start: kept
+        with self.assertRaises(SystemExit) as cm:   # kept from start b, now without a start
+            self.chain(work)
+        self.assertIn(f"delete {work / 'stations'}", str(cm.exception))
+
+    def test_without_start_the_stations_command_stamp_and_face_cache_are_the_ones_before_the_option(self):
+        work = self.tmp / "work"
+        cmds = self.chain(work, steps="odometry,capture,stations")
+        stamp = json.loads((work / "stamps" / "stations.json").read_text(encoding="utf-8"))
+        self.assertEqual(sorted(stamp["inputs"]), ["capture", "recording"])
+        cap_key = pc.file_key(work / "capture" / "loop_closure_capture.bin")
+        tag = __import__("hashlib").sha1(json.dumps(cap_key).encode()).hexdigest()[:12]
+        partial = work / "stations.partial"
+        self.assertEqual(cmds["stations.log"][1:], ["-B", str(ROOT / "tools" / "passage_stations.py"), str(work / "capture" / "loop_closure_capture.bin"),
+                                                    str(work / "recording_two_rest"), "--cache", str(partial / f"faces_{tag}.pkl"),
+                                                    "--out", str(partial), "--trajectory"])
+        self.assertEqual(stamp["args"], cmds["stations.log"][1:])
+
+
 if __name__ == "__main__":
     unittest.main()

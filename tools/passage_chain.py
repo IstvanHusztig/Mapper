@@ -12,7 +12,7 @@ kept (R14). The stations' face cache lies in their output folder, keyed by the c
                                 [--settings <toml>] [--settings-lc <toml>] [--level5-whole 12] [--level5 30]
                                 [--local-cap-s 1] [--fit-set NAME=VALUE ...]
                                 [--steps rests,imu,odometry,capture,stations,fit,cloud,measure] [--force-memory]
-                                [--portion-set NAME=VALUE ...] | [--whole-walk]
+                                [--portion-set NAME=VALUE ...] | [--whole-walk] [--start FOLDER]
 
 The repo is this file's folder's parent; dMapper is `--exe`, else the repo's out/build/x64-Release/bin/dMapper.exe (as
 the verification kit finds it, tools/kit_lib.py). The chain refuses to start, naming what is missing, without the
@@ -106,6 +106,14 @@ and the chain is the one described above, bit for bit what the chain gave before
  - measure     the summary: the stations, a section per portion (range, stretches, the pieces' motions and levers, the witness per
                direction, time, peak memory, the stages' levels) and what the recording did not exercise; the speed of the written
                trajectory is read on it (design D9).
+--start FOLDER (change passage-fit-stage, design D2): the stations, and through their trajectory every portion's fit, start
+from the trajectory in FOLDER instead of the capture's nodes (as the odometry left them): the loop closure's replay of the
+chain's own capture (`dMapper --replay-loop-closure`, a result folder with its chunk poses) or a trajectory folder of the
+trajectory tools. The stations step writes it as a trajectory folder (one row per node, the capture's stamps; refused when
+its node count or its times differ from the capture's nodes by more than 1 us) into `stations/start` and gives it to
+passage_stations.py --start. The start's files enter the stations' stamp and the face cache's key: stations kept from
+another start, or from none, stop the chain naming the folder to delete. Refused with --whole-walk (its fit reads the
+stations' moves against the capture's nodes). Without --start every command, stamp and output is the one before the option.
 The constants of the listing and the witness are `PortionRule`'s; --portion-set NAME=VALUE changes one (logged), and `end_handle_s` there
 is also the fit's handle. Peak memory is the child's peak working set (Windows)."""
 import argparse
@@ -887,6 +895,7 @@ def peak_memory_gb(proc):
 class Chain:
     portion_results = None   # --portions: one dict per portion, set by the fit step
     ports = None             # the list of the portions (portion_list)
+    start = None             # --start: the folder the stations start from (design D2); None: the capture's nodes
 
     def __init__(self, rec, work, args):
         self.rec, self.work, self.args = Path(rec).resolve(), Path(work).resolve(), args
@@ -909,6 +918,8 @@ class Chain:
         self.report = []
         self.last_peak_gb = None    # of the last program Chain.run ran
         self.build_unchecked = {}   # unit -> the note: kept although dMapper's executable was missing (check_kept)
+        start = getattr(args, "start", None)
+        self.start = Path(start).resolve() if start else None   # --start: the folder the stations start from (design D2)
 
     def preflight(self, steps):
         """what the chosen steps need, before the first step: the repo tools, and dMapper when a dMapper step will run"""
@@ -924,6 +935,9 @@ class Chain:
                            ("--sensor-settings", (self.args.sensor_settings or SENSOR_SETTINGS) if derived else None)):
             if path and not Path(path).is_file():
                 raise SystemExit(f"{flag} {path} does not exist")
+        if self.start is not None and not (self.start / "session_poses.mrp").is_file():
+            raise SystemExit(f"--start {self.start}: no session_poses.mrp there (a result or replay folder of dMapper, or a "
+                             "trajectory folder of the trajectory tools, is needed)")
 
     def settings_files(self):
         """the odometry and capture settings: derived into the work folder (design D2), or the overrides"""
@@ -985,12 +999,44 @@ class Chain:
     def capture_tag(self):
         """the capture's identity (its size and time), for the stations' face cache (R13)"""
         k = file_key(self.capture / "loop_closure_capture.bin")
+        if self.start is not None:   # the faces are found with the start's rotations: another start never reads them
+            k = [k, file_key(self.start)]
         return hashlib.sha1(json.dumps(k).encode()).hexdigest()[:12]
 
     def stations_cmd(self):
         partial = partial_of(self.stations)
-        return [sys.executable, "-B", TOOLS / "passage_stations.py", self.capture / "loop_closure_capture.bin", self.corrected,
-                "--cache", partial / f"faces_{self.capture_tag()}.pkl", "--out", partial, "--trajectory"]
+        cmd = [sys.executable, "-B", TOOLS / "passage_stations.py", self.capture / "loop_closure_capture.bin", self.corrected,
+               "--cache", partial / f"faces_{self.capture_tag()}.pkl", "--out", partial, "--trajectory"]
+        if self.start is not None:
+            cmd += ["--start", partial / "start"]
+        return cmd
+
+    def write_start(self, folder):
+        """--start (design D2): the start's trajectory (a dMapper result or replay folder, its chunks placed with their chunk
+        poses; or a trajectory folder) written into `folder` as a trajectory folder of the trajectory tools (one row per node,
+        as loop_fine_time writes it, which revisit_fit.py --trajectory and passage_stations.py --start read). Refused when its
+        node count or its times differ from the capture's nodes (more than 1 us, revisit_fit's rule). -> a log line"""
+        import cloud_from_trajectory as cft
+        import loop_fine_time as ft
+        import loop_graph as lg
+        cap = lg.read_capture(self.capture / "loop_closure_capture.bin")
+        t, R, pos = cft.load(str(self.start))
+        if len(t) != len(cap.node_t):
+            raise SystemExit(f"--start {self.start}: {len(t)} nodes, the capture has {len(cap.node_t)} (another run, or a result "
+                             "whose last chunk was left out: min_counter_concatenated_trajectory_nodes)")
+        off = np.abs(np.rint(t * 1e9).astype(np.int64) - np.rint(cap.node_t * 1e9).astype(np.int64))
+        if off.max() > 1000:
+            raise SystemExit(f"--start {self.start}: its time stamps differ from the capture's nodes by up to {off.max() / 1e6:.3f} ms "
+                             "(another recording or run)")
+        P = np.tile(np.eye(4), (len(t), 1, 1))
+        P[:, :3, :3], P[:, :3, 3] = R, pos
+
+        class _D:
+            pass
+        _D.cap = cap
+        ft.write_trajectory(_D, P, folder)
+        move = np.linalg.norm(pos - cap.node_pose[:, :3, 3], axis=1)
+        return f"start: {self.start} ({len(t)} nodes; from the capture's nodes up to {move.max():.3f} m, median {np.median(move):.3f} m)"
 
     def fit_cmds(self):
         """{stage: command}: the schedule of the accepted result (rec9 fit_overlap, fit_settle, fit_d29): every level 4
@@ -1036,6 +1082,8 @@ class Chain:
                                  snapshot=file_key(self.odometry / "odometry_snapshot.bin")), args=[str(self.exe)])
         elif unit == "stations":
             s = dict(inputs=dict(capture=cap, recording=rec), args=args(self.stations_cmd()))
+            if self.start is not None:   # design D2: the start's files (without --start the stamp is the one before the option)
+                s["inputs"]["start"] = file_key(self.start)
         elif unit in ("fit_coarse", "fit_settle", "fit"):
             inputs = dict(capture=cap, recording=rec, stations=file_key(self.stations / "trajectory"))
             if unit != "fit_coarse":
@@ -1239,10 +1287,13 @@ class Chain:
             # passage_stations.py writes its face cache before it creates its output folder, so the folder the cache
             # lies in has to exist first (the gate run of 2026-12-03 stopped on this)
             partial.mkdir(parents=True, exist_ok=True)
+            start = self.write_start(partial / "start") if self.start is not None else None
+            if start:
+                self.log("  " + start)
             s = self.run(self.stations_cmd(), "stations.log")
             replace_path(partial, self.stations)
             joins = sum(1 for x in (self.work / "stations.log").read_text(encoding="utf-8").splitlines() if x.strip().startswith("join view"))
-            return f"{joins} joins, {s / 60:.0f} min"
+            return f"{joins} joins, {s / 60:.0f} min" + (f", from the start {self.start}" if start else "")
         return self.unit("stations", make) or self.kept(self.stations / "trajectory")
 
     def walked_line(self):
@@ -1706,6 +1757,7 @@ class Chain:
                  f"Recording `{self.rec}`, work folder `{self.work}`, {time.strftime('%Y-%m-%d %H:%M')}.", "",
                  f"- Rests: {self.rest_text()}; fitted {t0:.1f}-{t1:.1f} s.",
                  f"- Settings: odometry `{self.settings}`, capture `{self.settings_lc}`.",
+                 *([f"- Start: `{self.start}` (the stations and the fits start from it, not from the capture's nodes)."] if self.start else []),
                  f"- {departure_text(dep)}",
                  "", "## Steps", ""] + [f"- {x}" for x in self.report] + [
                  "", "## The stations", "", "```"] + stations_text(self.work / "stations.log") + ["```", ""]             + fit_sections + [
@@ -1741,7 +1793,12 @@ def parse(argv=None):
                          "witness contradicts it, then the cloud and the measures on the last published trajectory")
     ap.add_argument("--portion-set", action="append", default=[], metavar="NAME=VALUE",
                     help="another value for a constant of the listing (PortionRule), e.g. portion_margin_s=5")
+    ap.add_argument("--start", help="the stations and the portions' fits start from this trajectory (the loop closure's replay "
+                                    "folder of the chain's capture, or a trajectory folder) instead of the capture's nodes")
     a = ap.parse_args(argv)
+    if a.whole_walk and a.start:
+        raise SystemExit("--start is refused with --whole-walk (the whole walk's fit reads the stations' moves against the "
+                         "capture's nodes: revisit_fit.py stations_of)")
     if a.whole_walk and a.portions:
         raise SystemExit("--portions and --whole-walk exclude each other (portions are the default)")
     if a.whole_walk and a.portion_set:
