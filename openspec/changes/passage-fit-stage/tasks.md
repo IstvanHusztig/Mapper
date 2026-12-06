@@ -66,7 +66,7 @@ task 8.5, asked first).
       Verify: `python tools/region_owners.py` reports 0 problems.
       **Done 2026-12-06** (e0eebf7): the files do not exist yet, so they are `planned` entries (new in
       `tools/region_owners.py`: a planned file need not exist, and a new file that matches is the region's).
-- [ ] 2.2 The settings of design D7 in `OdometryConfig` and `TomlIO` (`[passage_fit]` outside the settings hash;
+- [x] 2.2 The settings of design D7 in `OdometryConfig` and `TomlIO` (`[passage_fit]` outside the settings hash;
       `gyro_bias_from_rests` inside); the refusals before the run, in one function the CLI and the GUI's view-model
       call; the golden TOML files regenerated in their own commit.
       Verify: tests: each refusal with its message; a snapshot accepted with other `[passage_fit]` values and refused
@@ -76,12 +76,21 @@ task 8.5, asked first).
       `added_later` (hashed only when on, so every existing snapshot and capture still matches) and `[passage_fit]`
       is outside the hash and accepted by the loop closure replay; with `gyro_bias_from_rests` on the load fails
       ("not built yet") until group 3; the CLI exits 1 when a recording cannot be loaded (it crashed before).
+      After the master review (R38-R40, 2026-12-07): a run with `gyro_bias_from_rests` on is refused before it starts
+      while the rests are not built (`GYRO_BIAS_FROM_RESTS_BUILT`, set by group 3), and the window replay refuses it.
       Tests: `tests/settings_refusals_test.cpp` (4 cases) and one view-model case; 290 C++ cases pass; the golden
-      TOML files regenerated in their own commit. **Open:** the step checks: the parameters file a run writes gains
-      the new keys, so the 44 and 44_short manifests need that file's reference renewed (the user's approval).
-- [ ] 2.3 The port `PassageReport` and its folder adapter; `RunStage::PassageFit`; the stage's call in `post_process`
+      TOML files regenerated in their own commit. The parameters file a run writes gains the new keys: its
+      reference in the 44 and 44_short manifests renewed with the user's approval (be813e0), 44_short IDENTICAL.
+- [x] 2.3 The port `PassageReport` and its folder adapter; `RunStage::PassageFit`; the stage's call in `post_process`
       (an empty stage that reports "not built"); the stage durations line; the GUI's stage name.
       Verify: `gui_view_model_test` and the pipeline's tests pass; with the stage off the step checks IDENTICAL.
+      **Built 2026-12-07** (d21f2ce): the port takes named tables (the stage owns the Python columns) and the
+      pipeline keeps them until `save` hands them to `FolderPassageReport` (the GUI's output folder is not known
+      before); `state.passage_fit` carries the outcome into the results file; an exception inside the stage restores
+      the windows; `passage_fit_strict` ends the CLI with exit 1 before saving. The stage durations line names
+      `passage fit` after the loop closure only when the stage is on (`tools/run_health.py` reads the five-stage
+      line as before; the six-stage one is task 6.2). `tests/passage_frame_test.cpp`, 5 cases. The step checks
+      with the stage off: run before the push.
 - [ ] 2.4 `dMapper --replay-passages` (design D8): the loop closure's replay, then the stage, on the recording's cache
       and IMU; `--passage-parts`; refusals as the loop closure's replay.
       Verify: on the gate's capture the trajectory before the stage is bit for bit the loop closure replay's; a
