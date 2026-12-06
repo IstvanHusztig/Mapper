@@ -256,9 +256,9 @@ The cost is read at 2 and 3: time and peak memory of the stage against the chain
 ### D10. The standing hold, and the older changes
 
 - **The standing hold** (`use_standing_hold`, off): it is not in the accepted chain, it has a known fault (R1: its
-  weight counted per node) and no row in the per-term table (R2). Proposed: remove it with its settings and tests in
-  this change's first group; the gait reading stays (the fit uses the still moments). R1 closes as removed, and
-  `per-term-probes` task 4.1b loses its subject. **The user decides** (the rule: ask before removing).
+  weight counted per node) and no row in the per-term table (R2). Removed with its settings and tests in
+  this change's first group (the user, 2026-12-06); the gait reading stays (the fit uses the still moments). R1 closes as removed, and
+  `per-term-probes` task 4.1b loses its subject.
 - `passage-stations-and-standing-hold`: its C++ tasks (3.1-3.3, the stations before the loop closure) are replaced by
   this change; it is archived with a note at this change's end.
 - `revisit-joint-fit`: closed at this change's end (its open tasks 2.26-2.29 were replaced by stage D).
@@ -297,8 +297,10 @@ Rollback is the setting.
 
 For the user, before the tasks start:
 1. **The standing hold:** remove it (proposed), or fix R1 and R2 and keep it?
+   **Decided by the user, 2026-12-06: remove it** (task 1.7).
 2. **The per-update gyro bias and accelerometer offset in the Python fit's saved moves** (`per-term-probes` 2.3):
    save them? D8's "one update" check needs it. Proposed: yes; one result file of the Python fit gains two arrays.
+   **Decided by the user, 2026-12-06: save them** (done under `per-term-probes` 2.3).
 
 Decided later, at their stops: the tolerance of the whole fit (from the floor); the limits of gates 3 and 4; what
 happens if the loop-closed start fails; `blind-stretch-zigzag`.

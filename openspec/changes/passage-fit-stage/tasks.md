@@ -7,9 +7,10 @@ task 8.5, asked first).
 
 ## 1. Before the port: decisions and the two Python measures
 
-- [ ] 1.1 The user's answers to the design's two open questions: the standing hold (remove, proposed, or fix and keep);
+- [x] 1.1 The user's answers to the design's two open questions: the standing hold (remove, proposed, or fix and keep);
       the per-update gyro bias and accelerometer offset in the Python fit's saved moves (`per-term-probes` 2.3).
       Verify: both answers written into the design's "Open Questions" with the date.
+      **Done 2026-12-06:** remove the standing hold (1.7); save the per-update bias and offset (`per-term-probes` 2.3).
 - [ ] 1.2 A start trajectory for the Python stations and the chain (verification agent; the back-end's
       `revisit_fit.py` already takes one): `passage_stations.py --start FOLDER` and the chain's option that starts the
       stations and the fit from the loop closure's replay trajectory of its own capture. Without the option every
@@ -27,7 +28,7 @@ task 8.5, asked first).
       by 1e-9 m (about 107 min, background); the difference of the two results per stretch.
       Verify: the table in `experiments\passages\chain\portions\floor.md`.
 - [ ] 1.6 **Stop: numbers to the user.** The tolerance of a whole fit, fixed by the user from the floor.
-- [ ] 1.7 If decided in 1.1: the standing hold removed (inertial agent): `use_standing_hold`,
+- [ ] 1.7 Decided in 1.1: the standing hold removed (inertial agent): `use_standing_hold`,
       `standing_reach_sigma_m`, `add_standing_hold`, its noise-model entries, tests and docs; the gait reading stays.
       The golden TOML files regenerated in their own commit. Tracker R1 closed as removed; `per-term-probes` 4.1b
       marked without subject.

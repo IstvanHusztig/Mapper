@@ -87,6 +87,7 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       1.5x the value, the knot rows within 4e-6 m). Open: `term_probes.py fit` delegating to it (verification's
       file, with `run_probes` making a new stateful probe per call); whether to save the per-update bias and offset
       steps in `revisit_moves.npz` (a result file changes: the user's decision).
+      **Decided by the user, 2026-12-06: save them.**
 - [x] 2.5 Merge as in 1.8 (back-end's files only). **Done 2026-12-06:** 4ceefdc; step checks ALL HOLD on eea3c46.
       Verify: the step checks' last line on the main tree.
 

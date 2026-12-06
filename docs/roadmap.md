@@ -118,8 +118,8 @@ The whole guide reworked once the work above has settled (the user, 2026-12-03).
 
 ## Next
 
-1. Stage A, A.1: the design is written (2026-12-06, change `passage-fit-stage`); it waits for the user's review and
-   two answers (the standing hold; the per-update bias and offset in the Python fit's saved moves).
+1. Stage A, A.1: the design is written (2026-12-06, change `passage-fit-stage`); the user's answers of 2026-12-06: the
+   standing hold is removed; the per-update bias and offset are saved in the Python fit's moves.
 2. Then `passage-fit-stage` group 1: the loop-closed start and the Python fit's floor, measured in Python before
    the port.
 
