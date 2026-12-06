@@ -178,7 +178,12 @@ namespace
         {"consistency_gyro_gate_deg", std::nullopt},
         // 2026-11-25: the robust (Cauchy) kernel on the loop edges (off in every settings file, never run on real data;
         // removed on the user's decision)
-        {"loop_closure_kernel_scale", 0.0}};
+        {"loop_closure_kernel_scale", 0.0},
+        // 2026-12-06: the standing hold (off in every settings file; removed on the user's decision, passage-fit-stage
+        // 1.7). Every parameters file a run wrote from 2026-11-25 on names the three at these defaults.
+        {"use_standing_hold", 0.0},
+        {"standing_velocity_sigma_mps", std::nullopt},
+        {"standing_reach_sigma_m", std::nullopt}};
     // sections whose every key was retired
     const std::set<std::string> RETIRED_SECTIONS = {"robust_lidar_odometry"};
 
