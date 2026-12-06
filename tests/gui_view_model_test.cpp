@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <future>
 #include <string>
 #include <thread>
@@ -20,9 +21,11 @@ namespace
 
     struct RecordingNotifier : RunNotifier
     {
+        std::vector<std::string> refusals;
         std::vector<std::string> load_failures;
         std::vector<std::string> run_failures;
         int saved = 0;
+        void run_refused(const std::string &reason) override { refusals.push_back(reason); }
         void load_failed(const std::string &folder) override { load_failures.push_back(folder); }
         void run_failed(const std::string &reason) override { run_failures.push_back(reason); }
         void run_saved(const std::string &, double, double) override { saved++; }
@@ -87,6 +90,30 @@ TEST_CASE("gui view-model: a run on a folder that doesn't exist doesn't start")
     model.wait_for_run();
     CHECK(notifier.load_failures.empty());
     CHECK(model.run_parameters().empty());
+}
+
+TEST_CASE("gui view-model: a run the loaded settings refuse doesn't start, and the reason goes to the notifier")
+{
+    TemporaryFolder folder;
+    RecordingNotifier notifier;
+    GuiViewModel model(notifier);
+    // the passage stage switched on in an otherwise default file: it needs the loop closure, the rests, and the running
+    // gyro bias estimate off (settings_refusals.h)
+    const fs::path file = fs::temp_directory_path() / "lo_gui_view_model_test_refused.toml";
+    std::ofstream(file, std::ios::binary) << "[passage_fit]\nuse_passage_fit = true\n";
+    REQUIRE(model.load_parameters(file.string()));
+    fs::remove(file);
+
+    CHECK_FALSE(model.start_run(folder.path.string()));
+    CHECK_FALSE(model.running());
+    model.wait_for_run();
+    REQUIRE(notifier.refusals.size() == 1);
+    CHECK(notifier.refusals[0].find("use_passage_fit needs use_loop_closure = true") != std::string::npos);
+    CHECK(notifier.refusals[0].find("gyro_bias_from_rests") != std::string::npos);
+    CHECK(notifier.load_failures.empty());
+    CHECK(notifier.saved == 0);
+    CHECK(model.run_parameters().empty()); // no run started
+    CHECK_FALSE(fs::exists(folder.path / "cache"));
 }
 
 TEST_CASE("gui view-model: a run on an empty folder fails to load")

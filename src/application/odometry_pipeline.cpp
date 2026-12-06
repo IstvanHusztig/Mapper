@@ -70,6 +70,13 @@ bool OdometryPipeline::load()
     progress_->checkpoint();
     if (!inputs_.complete() || !services_.complete() || !inputs_.recording->open(*logger_))
         return false;
+    if (params.gyro_bias_from_rests)
+    {
+        // passage-fit-stage group 3 builds the rests; until then the load fails instead of going on with an uncorrected gyro
+        log_error(*logger_) << "gyro_bias_from_rests = true: the gyro bias from the rests is not built yet in this version; "
+                               "nothing is processed";
+        return false;
+    }
     state.paths.working_directory_preview = inputs_.preview->location();
     state.paths.working_directory_cache = inputs_.points->location();
     {

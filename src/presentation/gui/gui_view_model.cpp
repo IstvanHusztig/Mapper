@@ -3,6 +3,7 @@
 #include "folder_inputs.h"
 #include "folder_result_sink.h"
 #include "run_services.h"
+#include "settings_refusals.h"
 #include "toml_config_repository.h"
 
 #include <exception>
@@ -61,6 +62,20 @@ bool GuiViewModel::start_run(const std::string &folder)
 
     if (!fs::exists(folder))
         return false;
+
+    // settings a stage has never run with: refused before anything is loaded, as the CLI does
+    const std::vector<std::string> refusals = settings_refusals(config_);
+    if (!refusals.empty())
+    {
+        std::string reason;
+        for (const std::string &refusal : refusals)
+        {
+            log_error(console_) << "Settings refused: " << refusal;
+            reason += (reason.empty() ? "" : "\n") + refusal;
+        }
+        notifier_->run_refused(reason);
+        return false;
+    }
 
     std::vector<std::string> input_file_names;
     for (const auto &entry : fs::directory_iterator(folder))

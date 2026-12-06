@@ -48,10 +48,11 @@ namespace
         return keys;
     }
 
-    // categories whose settings neither the odometry nor the loop closure reads
+    // categories whose settings neither the odometry nor the loop closure reads (passage_fit: the stage runs after the
+    // loop closure, on its result)
     const std::set<std::string> &output_only_categories()
     {
-        static const std::set<std::string> c = {"consistency", "lidar_odometry_debug_info", "paths", "misc", "version_info"};
+        static const std::set<std::string> c = {"consistency", "lidar_odometry_debug_info", "passage_fit", "paths", "misc", "version_info"};
         return c;
     }
 

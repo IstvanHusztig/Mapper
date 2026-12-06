@@ -216,6 +216,10 @@ struct OdometryConfig
     double gyro_bias_rw_deg_s_sqrt_s = 0.05;       // bias random walk: prior sigma grows by rw * sqrt(window duration)
     double gyro_bias_initial_sigma_deg_s = 10.0;   // prior sigma of the bias in the first window
     double gyro_bias_max_deg_s = 20.0;             // per-axis clamp of the estimated bias
+    // the gyro bias taken from the rests at the start and the end of the recording when it is loaded (the mean of each
+    // rest, linear between the rests' middles; change passage-fit-stage, design D3): every later stage sees the corrected
+    // gyro. Without a rest the load fails. The passage stage needs it, with the running estimate above off.
+    bool gyro_bias_from_rests = false;
 
     // window hand-off: the last handoff_tail_nodes nodes of each window are re-propagated from the IMU
     // before they seed the next window (they carry almost no points); 0 = disabled
@@ -310,6 +314,19 @@ struct OdometryConfig
     int reflectivity_saturation_value = 151;        // raw values at or above are marked retroreflected or saturated (4)
     double reflectivity_range_k = 0.0;              // range factor exponent (0 = off; the value divides by (r / r_ref)^k)
     double reflectivity_range_ref_m = 10.0;         // range factor reference range
+
+    // [passage_fit] the passage stage (change passage-fit-stage): after the loop closure it places the blind stretches
+    // along their passages and fits the portions of the walk that pass a place twice, as tools/passage_chain.py does.
+    // Not part of the odometry settings hash: a snapshot serves any of these values. settings_refusals.h says which
+    // other settings the stage refuses to run with.
+    bool use_passage_fit = false;
+    double passage_fit_margin_s = 20.0;          // the walk fitted on either side of a portion's blind stretches
+    int passage_fit_updates_whole = 4;           // the schedule: updates per level, taken whole
+    int passage_fit_updates_capped = 12;         // then at the finest level, with the cap per knot
+    int passage_fit_updates_damped = 30;         // then at the finest level, with reversal damping
+    int passage_fit_dense_max_unknowns = 12000;  // a dense solve up to this size, a sparse one above
+    int passage_fit_max_unknowns = 60000;        // a portion with more unknowns is refused (no result depends on the free memory)
+    bool passage_fit_strict = false;             // an error inside the stage ends the CLI run with exit 1 instead of saving the loop closure's result
 };
 
 // folders of one run; current_output_dir and working_directory_preview are the [paths] section of the TOML

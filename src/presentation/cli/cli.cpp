@@ -9,6 +9,7 @@
 #include "odometry_pipeline.h"
 #include "odometry_snapshot_file.h"
 #include "run_services.h"
+#include "settings_refusals.h"
 #include "toml_config_repository.h"
 #include "window_capture_file.h"
 #include "window_term_csv.h"
@@ -37,6 +38,12 @@ int run_cli(int argc, char *argv[])
         return 1;
     }
     std::cout << "Parameters loaded OK from: " << argv[2] << std::endl;
+    // settings a stage has never run with: refused before any data is read
+    const std::vector<std::string> refusals = settings_refusals(config);
+    for (const std::string &refusal : refusals)
+        std::cerr << "Settings refused: " << refusal << std::endl;
+    if (!refusals.empty())
+        return 1;
 
     std::chrono::time_point<std::chrono::system_clock> start, end;
     start = std::chrono::system_clock::now();
@@ -60,8 +67,13 @@ int run_cli(int argc, char *argv[])
     FolderWindowTermSink terms(argv[3]); // log_window_terms: window_terms.csv and window_features.csv in the output folder
     if (config.log_window_terms)
         pipeline.set_window_terms(&terms);
-    if (pipeline.load())
-        log_info(reporter) << "step_1_done";
+    if (!pipeline.load())
+    {
+        // (before 2026-12-06 the run went on without data and crashed in a later stage)
+        log_error(reporter) << "the recording could not be loaded from '" << argv[1] << "'; nothing is processed";
+        return 1;
+    }
+    log_info(reporter) << "step_1_done";
 
     if (argc == 6)
     {

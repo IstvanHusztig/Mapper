@@ -108,7 +108,8 @@ bool read_window_readings(Reader &r, std::vector<Window> &windows)
 std::uint64_t odometry_settings_hash(const OdometryConfig &config)
 {
     // categories whose settings the odometry doesn't read
-    static const std::set<std::string> not_odometry = {"loop_closure", "consistency", "lidar_odometry_debug_info", "output", "paths", "misc", "version_info"};
+    static const std::set<std::string> not_odometry = {"loop_closure", "consistency", "lidar_odometry_debug_info", "output", "passage_fit", "paths",
+                                                       "misc", "version_info"};
     TomlIO io;
     std::set<std::string> excluded;
     for (const auto &[category, keys] : io.CATEGORIES)
@@ -124,7 +125,7 @@ std::uint64_t odometry_settings_hash(const OdometryConfig &config)
     // removal are refused.
     static const std::set<std::string> added_later = {
         "holdout_block_s", "lm_step_check", "ndt_huber_cutoff", "ndt_information_scale", "imu_position_information_scale",
-        "gyro_scale_x", "gyro_scale_y", "gyro_scale_z", "imu_edges_follow_state"};
+        "gyro_scale_x", "gyro_scale_y", "gyro_scale_z", "imu_edges_follow_state", "gyro_bias_from_rests"};
     static const OdometryConfig defaults{};
     // settings removed later that were always hashed: hashed with the value they always had, in their place by name,
     // so snapshots and captures made before the removal still match (the turn gyro weighting, removed 2026-11-25)

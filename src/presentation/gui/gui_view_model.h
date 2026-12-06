@@ -19,6 +19,8 @@
 struct RunNotifier
 {
     virtual ~RunNotifier() = default;
+    // the settings refuse the run (settings_refusals.h); nothing was started
+    virtual void run_refused(const std::string &reason) = 0;
     // the recording could not be loaded; the run ends here
     virtual void load_failed(const std::string &folder) = 0;
     // the run threw (e.g. a non-finite NDT distance): nothing is saved
@@ -50,7 +52,8 @@ public:
     // ---- a run ----
     // Start -> Load data and process: lists the folder's files, starts a fresh run on them (nothing from a previous
     // folder carries over; the [paths] loaded with the settings do) and loads, processes and saves it on a worker
-    // thread. False if the folder doesn't exist (nothing starts).
+    // thread. False if the folder doesn't exist or the settings refuse the run (nothing starts; a refusal goes to the
+    // notifier's run_refused).
     bool start_run(const std::string &folder);
     // waits until the worker thread has finished (tests)
     void wait_for_run();

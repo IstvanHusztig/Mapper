@@ -63,6 +63,16 @@ public:
     }
 
     // tells the user; the program stays open (nothing was saved)
+    void run_refused(const std::string &reason) override
+    {
+        const std::string message_info = "The run was not started, the loaded parameters refuse it:\n" + reason;
+        std::cout << message_info << std::endl;
+        [[maybe_unused]]
+        pfd::message message(
+            "Parameters refused",
+            message_info.c_str(),
+            pfd::choice::ok, pfd::icon::error);
+    }
     void run_failed(const std::string &reason) override
     {
         const std::string message_info = "The run stopped with an error and nothing was saved:\n" + reason;

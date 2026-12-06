@@ -126,6 +126,7 @@ public:
         {"gyro_bias_rw_deg_s_sqrt_s", &OdometryConfig::gyro_bias_rw_deg_s_sqrt_s},
         {"gyro_bias_initial_sigma_deg_s", &OdometryConfig::gyro_bias_initial_sigma_deg_s},
         {"gyro_bias_max_deg_s", &OdometryConfig::gyro_bias_max_deg_s},
+        {"gyro_bias_from_rests", &OdometryConfig::gyro_bias_from_rests},
         {"handoff_tail_nodes", &OdometryConfig::handoff_tail_nodes},
         {"handoff_tail_velocity_span_nr_samples", &OdometryConfig::handoff_tail_velocity_span_nr_samples},
         {"use_imu_translation_prediction", &OdometryConfig::use_imu_translation_prediction},
@@ -163,7 +164,16 @@ public:
         {"reflectivity_flatness_max", &OdometryConfig::reflectivity_flatness_max},
         {"reflectivity_saturation_value", &OdometryConfig::reflectivity_saturation_value},
         {"reflectivity_range_k", &OdometryConfig::reflectivity_range_k},
-        {"reflectivity_range_ref_m", &OdometryConfig::reflectivity_range_ref_m}};
+        {"reflectivity_range_ref_m", &OdometryConfig::reflectivity_range_ref_m},
+
+        {"use_passage_fit", &OdometryConfig::use_passage_fit},
+        {"passage_fit_margin_s", &OdometryConfig::passage_fit_margin_s},
+        {"passage_fit_updates_whole", &OdometryConfig::passage_fit_updates_whole},
+        {"passage_fit_updates_capped", &OdometryConfig::passage_fit_updates_capped},
+        {"passage_fit_updates_damped", &OdometryConfig::passage_fit_updates_damped},
+        {"passage_fit_dense_max_unknowns", &OdometryConfig::passage_fit_dense_max_unknowns},
+        {"passage_fit_max_unknowns", &OdometryConfig::passage_fit_max_unknowns},
+        {"passage_fit_strict", &OdometryConfig::passage_fit_strict}};
 
     // [paths] keys, stored in RunPaths
     const std::map<std::string, std::string RunPaths::*> RUN_PATH_POINTERS = {
@@ -189,12 +199,13 @@ public:
         {"consistency", {"use_consistency", "num_constistency_iter"}},
         {"evaluation", {"holdout_block_s"}},
         {"motion_model_uncertainty", {"lidar_odometry_motion_model_x_1_sigma_m", "lidar_odometry_motion_model_y_1_sigma_m", "lidar_odometry_motion_model_z_1_sigma_m", "lidar_odometry_motion_model_om_1_sigma_deg", "lidar_odometry_motion_model_fi_1_sigma_deg", "lidar_odometry_motion_model_ka_1_sigma_deg", "lidar_odometry_motion_model_acc_1_sigma_mps2", "max_prior_velocity_mps", "prior_velocity_span_nr_samples", "use_time_scaled_rotation_sigma", "gyro_arw_x_deg_sqrt_s", "gyro_arw_y_deg_sqrt_s", "gyro_arw_z_deg_sqrt_s", "rotation_sigma_inflation_k", "rotation_sigma_floor_deg"}},
-        {"gyro_bias_estimation", {"use_gyro_bias_estimation", "gyro_bias_rw_deg_s_sqrt_s", "gyro_bias_initial_sigma_deg_s", "gyro_bias_max_deg_s", "handoff_tail_nodes", "handoff_tail_velocity_span_nr_samples"}},
+        {"gyro_bias_estimation", {"use_gyro_bias_estimation", "gyro_bias_rw_deg_s_sqrt_s", "gyro_bias_initial_sigma_deg_s", "gyro_bias_max_deg_s", "gyro_bias_from_rests", "handoff_tail_nodes", "handoff_tail_velocity_span_nr_samples"}},
         {"loop_closure", {"use_loop_closure", "loop_closure_segment_windows", "loop_closure_min_path_m", "loop_closure_radius_per_path", "loop_closure_edges_per_segment", "loop_closure_search_radius_m", "loop_closure_max_vertical_offset_m", "loop_closure_max_correction_m", "loop_closure_min_fitness", "loop_closure_odometry_sigma_m", "loop_closure_odometry_sigma_deg", "loop_closure_odometry_from_readings", "loop_closure_odometry_weak_ratio", "loop_closure_odometry_axis_tolerance_deg", "loop_closure_odometry_accelerometer_error_mps2", "loop_closure_match_check", "loop_closure_match_check_quantile", "loop_closure_fine_time_placement", "loop_closure_fine_time_min_sigma_m", "loop_closure_edge_sigma_m", "loop_closure_edge_sigma_deg", "loop_closure_candidates", "loop_closure_max_residual_m", "loop_closure_max_residual_deg", "loop_closure_cross_floor_max_vertical_m", "loop_closure_cross_floor_min_fitness", "loop_closure_cross_floor_max_angle_deg", "loop_closure_cross_floor_min_time_gap_s", "loop_closure_cross_floor_search_m", "loop_closure_cross_floor_min_information_ratio", "loop_closure_cross_floor_exclude_segments", "loop_closure_cross_floor_only_near"}},
         {"imu_translation", {"use_imu_translation_prediction", "imu_acc_smoothing_s", "use_zero_velocity_detection", "zero_velocity_acc_threshold_mps2", "zero_velocity_gyro_threshold_deg_s", "imu_acceleration_span_s", "imu_acceleration_offset_initial_sigma_mps2", "imu_acceleration_offset_rw_mps2_sqrt_s", "imu_always_on", "imu_accel_noise_density_mps2_sqrt_hz", "imu_accel_floor_sigma_mps2", "imu_velocity_initial_sigma_mps", "imu_zero_velocity_sigma_mps", "degenerate_projection_ratio", "degenerate_projection_ratio_full", "lm_step_check", "ndt_huber_cutoff", "ndt_information_scale", "imu_position_information_scale", "imu_edges_follow_state"}},
         {"motion_model_correction", {"motion_model_correction_om", "motion_model_correction_fi", "motion_model_correction_ka"}},
         {"motion_model_first_node_prior_uncertainty", {"lidar_odometry_motion_model_fix_origin_x_1_sigma_m", "lidar_odometry_motion_model_fix_origin_y_1_sigma_m", "lidar_odometry_motion_model_fix_origin_z_1_sigma_m", "lidar_odometry_motion_model_fix_origin_om_1_sigma_deg", "lidar_odometry_motion_model_fix_origin_fi_1_sigma_deg", "lidar_odometry_motion_model_fix_origin_ka_1_sigma_deg"}},
         {"output", {"normalize_reflectivity", "reflectivity_min_range_m", "reflectivity_max_incidence_deg", "reflectivity_normal_radius_m", "reflectivity_normal_voxel_m", "reflectivity_flatness_max", "reflectivity_saturation_value", "reflectivity_range_k", "reflectivity_range_ref_m"}},
+        {"passage_fit", {"use_passage_fit", "passage_fit_margin_s", "passage_fit_updates_whole", "passage_fit_updates_capped", "passage_fit_updates_damped", "passage_fit_dense_max_unknowns", "passage_fit_max_unknowns", "passage_fit_strict"}},
         {"paths", {"current_output_dir", "working_directory_preview"}},
         { "misc", {"clear_color"} } };
 
