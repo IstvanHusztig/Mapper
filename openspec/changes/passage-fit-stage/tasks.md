@@ -129,6 +129,8 @@ task 8.5, asked first).
       with their correlation, the stations along, the priors and the stay; the time-shift guard; the motion reading.
       The normal matrix summed per chunk in a fixed order, per source with probes on (design D4).
       Verify: each term on its own equations against a finite difference; one thread against many, bit for bit.
+      Also here (code-review R37, the user 2026-12-06): if the terms do not use `src/domain/gait.*`, it is removed
+      with its test (the removed cases listed for the user).
 - [ ] 5.3 `revisit_solve`: dense and sparse Cholesky, the sigmas (the inverse, or the knots' blocks by solves).
       Verify: on made-up systems the two solves agree within 1e-10 relative; a system above the dense size solves
       sparse; the blocks equal the inverse's.

@@ -325,8 +325,8 @@ The cost is read at 2 and 3: time and peak memory of the stage against the chain
 - **The standing hold** (`use_standing_hold`, off): it is not in the accepted chain, it has a known fault (R1: its
   weight counted per node) and no row in the per-term table (R2). Removed with its settings and tests in
   this change's first group (the user, 2026-12-06); the gait reading (`src/domain/gait.*`) stays for now without a caller in `src/` (the Python fit takes its still
-  moments from `tools/gait.py`; whether the stage's terms need the C++ reading is seen at task 5.2; code-review R37, the
-  user's decision). R1 closes as removed, and
+  moments from `tools/gait.py`; whether the stage's terms need the C++ reading is seen at task 5.2, and if not it is removed there: code-review R37, the
+  user 2026-12-06). R1 closes as removed, and
   `per-term-probes` task 4.1b loses its subject.
 - `passage-stations-and-standing-hold`: its C++ tasks (3.1-3.3, the stations before the loop closure) are replaced by
   this change; it is archived with a note at this change's end.
