@@ -217,6 +217,9 @@ The interface both agents build to (design D1-D3, D6):
       Verify: `python tools/build_docs_index.py --check` holds.
       Done 2026-12-05: back-end.md (experiment entry), instruments.toml (the witness), the guide (terms Portion and
       Witness, the passage_chain row), roadmap, revisit-joint-fit notes; the docs index check holds.
-- [ ] 6.2 The check register recorded from a clean tree (additions only); the step checks; the master reviewer on the
+- [x] 6.2 The check register recorded from a clean tree (additions only); the step checks; the master reviewer on the
       push; archive.
       Verify: the register's diff lists only added cases; the reviewer's report has no open defect.
+      **Done 2026-12-06:** register a666f39 (+8 cases; one assertion changed, the `voxels` column, approved by the
+      user); the reviewer's R31, R32, R34 fixed (d865b0c, 2436996), R33 and R35 recorded weaknesses; step checks ALL
+      HOLD on a666f39; pushed 91755de.
