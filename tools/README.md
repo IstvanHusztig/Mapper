@@ -377,7 +377,9 @@ revisit_fit.py probes <capture> <recording> --saved <fit folder> --update 5.3 [-
   and `--hold`: the holds are not saved and not checked.
 - `probe_rows.csv` gets a `run_info` row `rebuilt`, and per update `rebuild` rows `wanted_gap`: how far the rebuilt
   wanted move lies from the saved one (m, deg).
-- **The gyro bias and the accelerometer offset** are the stage's final ones, because the moves do not hold them per update.
+- **The gyro bias and the accelerometer offset** before the update are taken from `revisit_moves.npz` (`bias_before`,
+  `offset_before`, float64, saved per update). A fit saved before 2026-12-06 has none; the stage's final ones are then
+  used, and the log and the `run_info` row say so.
   - Without the gyro, rebuilt rows equal the live ones within 5e-9 m and 4e-9 deg on the test walk.
   - With the gyro, the bias and offset rows of an early update are not those of the live update, and the shares along
     differ by up to a few µm (`experiments/regions/back-end/2026-12-06-probes-group2/`).

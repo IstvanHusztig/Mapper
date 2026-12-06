@@ -15,7 +15,8 @@ Probes (change per-term-probes): fit with --set probes=NAME,NAME (the probes of 
 table), probe_range=T0,T1 and probe_stretch_s=S (default 2) hands each update's linear problem to the probes and writes
 their rows to probe_rows.csv; every other file is the same with any probe on or off. probes assembles updates of a saved
 fit again from its revisit_state.npz and revisit_moves.npz (no fitting) and runs the probes on them, from the fit's own
-inputs; the gyro bias and the accelerometer offset are the stage's final ones (the moves do not hold theirs per update).
+inputs; the gyro bias and the accelerometer offset before each update are the moves' own (a fit saved before 2026-12-06
+holds none per update: the stage's final ones are taken).
 
 check: the points of the time ranges are placed with the trajectory (the capture's nodes, or a trajectory folder
 written by the trajectory tools, one row per node), gathered into small oriented patches (the points of one voxel in
@@ -3079,8 +3080,9 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     by_level = []   # per level: the steps of the correction between neighbouring knots against their limit, and per knot
     #                 the pairs and the pairs whose counterpart changed during the level
     updates = []    # per update: what it wanted, how far it was scaled, the cost per source before and predicted after
-    # design D30: per update every knot's wanted move (as solved) and applied move, (K, 6) each: translation, rotation
-    moves = dict(level=[], iteration=[], wanted=[], applied=[])
+    # design D30: per update every knot's wanted move (as solved) and applied move, (K, 6) each: translation, rotation;
+    # the gyro bias (B, 3) and the accelerometer offset (3,) the update started from, float64 (nan offset without the term)
+    moves = dict(level=[], iteration=[], wanted=[], applied=[], bias_before=[], offset_before=[])
     terms = []      # per update: each term's share of the solved move, per stretch of the walk (the term table)
     travel_k, _ = travel_of(track, knots.time)
     stay_sigma_k = stay_along_sigma(knots, along, rule) if rule.stay_from_stations else None
@@ -3267,6 +3269,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             moves["wanted"].append(np.hstack([du, dth]).astype(np.float32))
             dth, du = dth * per_knot[:, None], du * per_knot[:, None]
             moves["applied"].append(np.hstack([du, dth]).astype(np.float32))
+            moves["bias_before"].append(bias.copy())
+            moves["offset_before"].append(offset.copy() if with_force else np.full(3, np.nan))
             theta = rot_log(rot_exp(dth) @ rot_exp(theta))
             u = u + du
             if B:
@@ -3448,9 +3452,13 @@ def write_fit(folder, track, res, probes=None):
                             f"{x['turn_deg']:.5f}", x["updates"]])
     mv = res.get("moves")
     if mv and mv["applied"]:   # design D30: every knot's wanted and applied move per update, (updates, K, 6): m and rad
+        # per update the gyro bias on its knots (updates, B, 3) [rad/s] and the offset (updates, 3) [m/s2] it started
+        # from, float64: a past update is assembled again from them exactly (B = 0 without the gyro, nan without the
+        # accelerometer term)
         np.savez_compressed(folder / "revisit_moves.npz", t=kn.time, chain=kn.chain, travel=res["travel"],
                             level=np.array(mv["level"]), iteration=np.array(mv["iteration"]), wanted=np.array(mv["wanted"]),
-                            applied=np.array(mv["applied"]))
+                            applied=np.array(mv["applied"]), bias_before=np.array(mv["bias_before"], dtype=np.float64),
+                            offset_before=np.array(mv["offset_before"], dtype=np.float64))
     with open(folder / "revisit_jumps.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["t", "move_m", "turn_deg", "level", "share_changed"])
@@ -3572,8 +3580,9 @@ def rebuild_probe_rows(folder, track, node, xyz, t, inertial, along, holds, upda
     The fit itself assembles it: it starts at that update's level, from the corrections before it (state_before_update),
     with the level's reversal factor and last direction (level_before_update), and stops once the probes ran
     (point.stop). track, node, xyz, t, inertial, along, holds: the fit's own inputs (its start, points, IMU, stations,
-    withheld times). The gyro bias and the accelerometer offset are not in the saved moves: the stage's final ones are
-    used (rows marked so). Refused (SystemExit): a start other than the state's, a start the fit tied (coarse or
+    withheld times). The gyro bias and the accelerometer offset before the update are the saved moves' (bias_before,
+    offset_before); moves saved without them (before 2026-12-06) give the stage's final ones (the run_info row and the
+    log say which). Refused (SystemExit): a start other than the state's, a start the fit tied (coarse or
     free-space ties: their views are not saved), an update not in the moves. -> the rows (point.rows) with the rebuild
     rows: per update the largest difference between the rebuilt wanted move and the saved one (probe 'rebuild')."""
     import probe_lib as pl
@@ -3593,15 +3602,21 @@ def rebuild_probe_rows(folder, track, node, xyz, t, inertial, along, holds, upda
     if not np.array_equal(knots.ids, state["knot_ids"]):
         raise SystemExit(f"{folder}: the knots of the state differ from those of its ranges")
     gauge_t = float(knots.time[int(state["gauge"])])
+    per_update = "bias_before" in moves and "offset_before" in moves
+    log("the gyro bias and the accelerometer offset before each update: " + ("saved per update (revisit_moves.npz)" if per_update
+        else "the stage's final ones (revisit_moves.npz holds none per update: saved before 2026-12-06)"))
     point.stop = True
     point.rows.append(pl.make_row(producer="revisit_fit", run=point.run, settings_hash=point.settings_hash, commit=point.commit,
                                   probe="run_info", item=pl.item_text(source="revisit_state.npz and revisit_moves.npz",
-                                                                       bias_and_offset="the stage's final"),
+                                                                       bias_and_offset="saved per update" if per_update
+                                                                       else "the stage's final"),
                                   quantity="rebuilt", value=1.0, unit=""))
     for level, iteration in updates:
         j = saved_update_index(moves, level, iteration)
         theta, u = state_before_update(state, moves, j)
         resume = dict(state, theta=theta, u=u)
+        if per_update:
+            resume.update(bias=moves["bias_before"][j].copy(), offset=moves["offset_before"][j].copy())
         try:
             fit(track, node, xyz, t, ranges, replace(rule, term_table=False), inertial, along, holds, gauge_t, log=log,
                 free_space=False, resume=resume, first_level=level, last_level=level, force_memory=force_memory, probes=point,
