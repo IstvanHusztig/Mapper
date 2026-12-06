@@ -282,6 +282,50 @@ class Folders(unittest.TestCase):
         self.assertAlmostEqual(float(coarse[i + 1]), 12.0, delta=1.0)    # 2 s after the start rest
         self.assertAlmostEqual(float(coarse[i + 2]), 108.5, delta=1.0)   # 1.5 s before the end rest
 
+    def test_whole_walk_force_memory_reaches_every_fit_stage_and_is_not_part_of_the_stamp(self):
+        """R26a: the fit's own memory guard sits inside revisit_fit; --force-memory must reach it in the whole-walk chain too"""
+        rec = write_recording(self.tmp / "rec")
+        work = self.tmp / "work"
+        ran = {}
+        with mock.patch.object(pc.Chain, "run", fake_tools(lambda logfile, cmd: ran.update({logfile: cmd}))):
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "fit", "--force-memory"])
+            for stage in ("fit_coarse", "fit_settle", "fit"):
+                self.assertIn("--force-memory", ran[f"{stage}.log"])
+            ran.clear()
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "fit"])   # without the flag: the kept stages are the same
+            self.assertEqual(ran, {})
+            shutil.rmtree(work / "fit_coarse")
+            shutil.rmtree(work / "fit_settle")
+            shutil.rmtree(work / "fit")
+            for u in ("fit_coarse", "fit_settle", "fit"):
+                (work / "stamps" / f"{u}.json").unlink()
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "fit"])
+            for stage in ("fit_coarse", "fit_settle", "fit"):
+                self.assertNotIn("--force-memory", ran[f"{stage}.log"])
+
+    def test_a_kept_fit_stage_made_before_the_state_format_is_refused_and_named_for_deletion(self):
+        """R26b: a fit_coarse kept from before revisit_fit's state named its start (its stamp has no state_format) with fit_settle
+        missing is "made from other input state_format", not a crash of the settle stage"""
+        rec = write_recording(self.tmp / "rec")
+        work = self.tmp / "work"
+        ran = []
+        with mock.patch.object(pc.Chain, "run", fake_tools(lambda logfile, cmd: ran.append(logfile))):
+            self.run_main([rec, work, "--exe", self.exe, "--steps", "fit"])
+            self.assertEqual(json.loads((work / "stamps" / "fit_coarse.json").read_text())["inputs"]["state_format"], pc.FIT_STATE_FORMAT)
+            stamp = work / "stamps" / "fit_coarse.json"
+            old = json.loads(stamp.read_text())
+            del old["inputs"]["state_format"]
+            stamp.write_text(json.dumps(old), encoding="utf-8")
+            shutil.rmtree(work / "fit_settle")
+            shutil.rmtree(work / "fit")
+            ran.clear()
+            with self.assertRaises(SystemExit) as cm:
+                self.run_main([rec, work, "--exe", self.exe, "--steps", "fit"])
+            self.assertIn("fit_coarse (", str(cm.exception))
+            self.assertIn("input state_format", str(cm.exception))
+            self.assertIn(str(work / "fit_coarse"), str(cm.exception))
+            self.assertEqual(ran, [])
+
     def test_the_fit_is_refused_below_the_free_memory(self):
         rec = write_recording(self.tmp / "rec")
         work = self.tmp / "work"
@@ -1687,6 +1731,18 @@ class WitnessReading(unittest.TestCase):
                 pc.read_witness(tmp)
             with self.assertRaises(ValueError):
                 pc.read_witness(tmp / "nowhere")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_the_reading_is_by_column_name_so_an_added_column_cannot_break_it(self):
+        tmp = Path(tempfile.mkdtemp(prefix="witness_cols_"))
+        try:
+            rows = ["subject,axis,n,voxels,signed_m,sigma_m"] + [f"between,{a},{n},{n // 2},{d},0.005" for a, n, d in
+                                                                  (("along", 200, -0.02), ("vertical", 100, 0.01), ("sideways", 50, 0.0))]
+            (tmp / "revisit_check.csv").write_text(chr(10).join(rows) + chr(10), encoding="utf-8")   # a voxels column in the middle
+            got = pc.read_witness(tmp)
+            self.assertEqual(got["along"], (200, -0.02, 0.005))
+            self.assertEqual(got["sideways"], (50, 0.0, 0.005))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

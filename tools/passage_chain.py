@@ -819,6 +819,7 @@ def portion_result_text(res):
 # ---------------------------------------------------------------- what each step makes, from what (R14)
 
 # a unit: one output of a step, stamped on its own; UNIT_NEEDS: the units whose outputs it is made from
+FIT_STATE_FORMAT = 2   # revisit_fit's saved state: 1 named no start, range or stretches (resume refuses it), 2 (design D3) names them
 UNITS = ("rests", "imu", "odometry", "capture", "stations", "fit_coarse", "fit_settle", "fit", "cloud_fit", "cloud_stations")
 UNIT_STEP = dict(rests="rests", imu="imu", odometry="odometry", capture="capture", stations="stations", fit_coarse="fit",
                  fit_settle="fit", fit="fit", cloud_fit="cloud", cloud_stations="cloud")
@@ -1002,6 +1003,8 @@ class Chain:
                   "--set", "stay_from_stations=1"]   # the start along believed only as well as the stations state it (passage-bridge-placed-first D3)
         for x in self.args.fit_set:   # more constants of the fit's rule, for every stage
             common += ["--set", x]
+        if self.args.force_memory:   # the fit's own guard (memory_guard in revisit_fit) is overridden like the chain's (R26a)
+            common += ["--force-memory"]
         whole = ["--set", "reversal_damping=0"]
         local = ["--set", f"local_cap_s={self.args.local_cap_s:g}"]   # the fine stages only
         return {"fit_coarse": common + whole + ["--set", "max_iterations=4", "--out", partial_of(self.fit_coarse)],
@@ -1037,7 +1040,10 @@ class Chain:
             inputs = dict(capture=cap, recording=rec, stations=file_key(self.stations / "trajectory"))
             if unit != "fit_coarse":
                 inputs["resume"] = file_key((self.fit_coarse if unit == "fit_settle" else self.fit_settle) / "revisit_state.npz")
-            s = dict(inputs=inputs, args=args(self.fit_cmds()[unit]))
+            # --force-memory only lifts a guard: not part of what the output was made from. FIT_STATE_FORMAT: a stage kept from
+            # before revisit_fit's state named its start, range and stretches is "made from other" input state_format (R26b)
+            inputs["state_format"] = FIT_STATE_FORMAT
+            s = dict(inputs=inputs, args=[a for a in args(self.fit_cmds()[unit]) if a != "--force-memory"])
         elif unit == "cloud_fit":
             s = dict(inputs=dict(capture=cap, fit=file_key(self.fit / "trajectory"), stations=file_key(self.stations / "trajectory")),
                      args=[f"{x:.1f}" for x in self.fit_range()] + args(self.cloud_cmds()[unit]))
