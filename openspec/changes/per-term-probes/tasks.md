@@ -87,7 +87,9 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       1.5x the value, the knot rows within 4e-6 m). Open: `term_probes.py fit` delegating to it (verification's
       file, with `run_probes` making a new stateful probe per call); whether to save the per-update bias and offset
       steps in `revisit_moves.npz` (a result file changes: the user's decision).
-      **Decided by the user, 2026-12-06: save them.**
+      **Decided by the user, 2026-12-06: save them.** Done in 8840f9f: `revisit_moves.npz` holds float64
+      `bias_before` and `offset_before` (each update's start); saved against live with the gyro at most 3.8e-9 m,
+      3.7e-8 deg, 6.9e-12 rad/s, 4.9e-10 m/s2. Still open: `term_probes.py fit` delegating to the rebuild.
 - [x] 2.5 Merge as in 1.8 (back-end's files only). **Done 2026-12-06:** 4ceefdc; step checks ALL HOLD on eea3c46.
       Verify: the step checks' last line on the main tree.
 
