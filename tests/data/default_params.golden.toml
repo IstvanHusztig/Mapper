@@ -27,6 +27,7 @@ min_counter_concatenated_trajectory_nodes = 0
 threshould_output_filter = 0.5
 
 [gyro_bias_estimation]
+gyro_bias_from_rests = false
 gyro_bias_initial_sigma_deg_s = 10.0
 gyro_bias_max_deg_s = 20.0
 gyro_bias_rw_deg_s_sqrt_s = 0.05
@@ -207,6 +208,16 @@ reflectivity_normal_voxel_m = 0.02
 reflectivity_range_k = 0.0
 reflectivity_range_ref_m = 10.0
 reflectivity_saturation_value = 151
+
+[passage_fit]
+passage_fit_dense_max_unknowns = 12000
+passage_fit_margin_s = 20.0
+passage_fit_max_unknowns = 60000
+passage_fit_strict = false
+passage_fit_updates_capped = 12
+passage_fit_updates_damped = 30
+passage_fit_updates_whole = 4
+use_passage_fit = false
 
 [paths]
 current_output_dir = ''
