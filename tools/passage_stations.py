@@ -1,7 +1,7 @@
 """Passage stations, prototype (change passage-stations-and-standing-hold, design D7; no dMapper run).
 
   python tools/passage_stations.py <loop_closure_capture.bin> <recording folder> [--out FOLDER]
-         [--leave-out T0 T1] [--stretch N] [--trajectory]
+         [--leave-out T0 T1] [--stretch N] [--trajectory] [--start FOLDER]
 
 From a run's loop closure capture (windows as the odometry left them, their readings) and the recording's cache (the
 windows' points): the blind stretches (D2), the faces across each stretch's direction from the points and the nodes'
@@ -15,6 +15,10 @@ direction (for cloud_from_trajectory.py).
 
 Positions of the run enter in two places only, both said in the output: the increments of windows that are not weak
 (held by the scans), and the gauge (the stretch starts where the odometry had it).
+--start FOLDER (change passage-fit-stage, design D2): the nodes' poses are those of a trajectory folder (one row per node,
+read as `revisit_fit.py --trajectory` reads it, `load_track`) instead of the capture's: the rays are turned with its
+rotations, the increments and the gauge are its positions, and --trajectory moves its nodes. The windows, their readings
+and the points stay the capture's and the recording's. Without it every output is the one before the option.
 """
 import argparse
 import csv
@@ -917,8 +921,14 @@ def place_predictor(groups, grid, kind, held_step, x0, rule=Rule()):
 
 # ---- the run ---------------------------------------------------------------------------------------------------------------
 class Run:
-    def __init__(self, capture, recording):
-        self.cap = lg.read_capture(capture)
+    def __init__(self, capture, recording, start=None):
+        if start is None:
+            self.cap = lg.read_capture(capture)
+        else:   # the start's poses in place of the odometry's (load_track checks the node count and the time stamps)
+            import dataclasses
+            import revisit_fit as rf
+            track = rf.load_track(capture, start)
+            self.cap = dataclasses.replace(track.cap, node_pose=track.pose)
         c = self.cap
         if c.readings is None:
             raise SystemExit("the capture has no window readings")
@@ -1196,9 +1206,15 @@ def main(argv=None):
     ap.add_argument("--at", type=float, nargs="*", default=[], help="times at which the placement is printed")
     ap.add_argument("--cache", help="keep the faces of each stretch in <cache>.<n> and read them from there")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another value for a constant of the rule")
+    ap.add_argument("--start", help="the nodes' poses from this trajectory folder (as revisit_fit.py --trajectory reads it) "
+                                    "instead of the capture's")
     a = ap.parse_args(argv)
     rule = replace(Rule(), **{k: type(getattr(Rule(), k))(float(v)) for k, v in (x.split("=") for x in a.set)})
-    run = Run(a.capture, a.recording)
+    if a.start is None:
+        run = Run(a.capture, a.recording)
+    else:
+        run = Run(a.capture, a.recording, a.start)
+        print(f"start: the nodes' poses of {a.start} (not the capture's)")
     rd = run.cap.readings
     stretches = blind_stretches(rd, run.start, run.end, rule)
     print(f"{a.capture}: {run.W} windows; {len(stretches)} blind stretch(es)")

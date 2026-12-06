@@ -294,6 +294,7 @@ recording's `cache` (the windows' points), no dMapper run.
 ```
 python tools/passage_stations.py <loop_closure_capture.bin> <recording folder> [--out FOLDER] [--trajectory]
                                  [--stretch N] [--leave-out T0 T1] [--cache PKL] [--speeds] [--at T ...] [--set NAME=VALUE]
+                                 [--start FOLDER]
 ```
 
 - The blind stretches come from the capture's window readings (information ratio below 0.05, axes within 20 degrees,
@@ -308,6 +309,10 @@ python tools/passage_stations.py <loop_closure_capture.bin> <recording folder> [
   without a stretch gets the file with its header only; the chain and the fit tell that from a stations run that did not
   finish (no file). With `--stretch N` only that stretch is placed and only its row is written. The placement, the other
   files and the trajectory are as before (a test compares them with the code before the change).
+- **`--start FOLDER`** (`passage-fit-stage` D2): the nodes' poses come from a trajectory folder of the trajectory tools (one
+  row per node, read by `revisit_fit.py`'s `load_track`, which refuses another node count or stamps more than 1 us off)
+  instead of the capture's; the rays, the increments, the gauge and `--trajectory` follow it, the readings and the points
+  stay the capture's. Without it every output is as before; with a start equal to the capture's nodes, byte for byte the same.
 
 Tests: `tests/test_passage_stations.py` (the stretches, the faces, the joins, the placement on made-up readings) and, for
 `stretches.csv`, `tests/test_passage_chain.py` (`StretchesFile`: `main` on a stand-in run with two stretches and with none).
@@ -402,8 +407,15 @@ its steps, outputs and skip rule unchanged.
 python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.exe>] [--sensor-settings <toml>]
                               [--settings <toml>] [--settings-lc <toml>] [--steps rests,imu,odometry,capture,stations,fit,cloud,measure]
                               [--level5-whole 12] [--level5 30] [--local-cap-s 1] [--fit-set NAME=VALUE] [--force-memory]
-                              [--portion-set NAME=VALUE ...] | [--whole-walk]
+                              [--portion-set NAME=VALUE ...] | [--whole-walk] [--start FOLDER]
 ```
+
+`--start FOLDER` (`passage-fit-stage` D2): the stations, and through their trajectory every portion's fit, start from the
+trajectory in FOLDER (the loop closure's replay of the chain's capture as `dMapper --replay-loop-closure` writes it, chunks
+placed with `session_poses.mrp`, or a trajectory folder) instead of the capture's nodes; it is written into `stations/start`
+(refused for another node count or stamps more than 1 us off), its files enter the stations' stamp and the face cache's key
+(stations kept from another start or from none stop the chain naming `stations` to delete), and it is refused with
+`--whole-walk` (whose fit reads the stations' moves against the capture's nodes). Without it nothing changes.
 
 The fit is per portion by default (margin 20 s; `passage-fit-portions`, decided 2026-12-05), and the steps below with `--steps`
 default `rests,imu,odometry,capture,stations,portions,fit,cloud,measure`. `--whole-walk` fits the whole walk, with the steps
@@ -524,6 +536,10 @@ walk; these run with `--whole-walk`, the default being portions). No test runs d
 walker, a stretch walked once, two stretches 80 s apart, visits A, B, A, B, two places 80, 30, 20 and 12 s apart, a walker who
 stands beside another passage, no stretch), `StretchesFile` and `PortionsStep` (the step with the stand-in programs: the list,
 the stop, the refusals, `--portion-set`, the default being portions and `--whole-walk` the chain of before).
+For `--start`: `StartTrajectory` (the real stations on a made-up capture and point cache: from a start equal to the capture's nodes
+the files of a run without it, byte for byte; another start moves the placement; a start of other nodes refused; a replay folder
+in dMapper's chunks written as the capture's nodes; the stamps refusing stations kept from another start or from none; without
+it the stations' command and stamp of before).
 For the fit per portion: `PortionsFit` (two portions in the order of the walk with the second from the first's trajectory and
 the first range's relative poses unchanged, the first portion's fit stops, the last stage stops after two finished, the memory
 refusal and `--force-memory`, a kept fit for another list or another start, the written-out settings and the stamp, the
