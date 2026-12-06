@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 312 cases (7 should_fail, 28 skip), 2039 assertions, 625 python tests
-# assertions by macro: CHECK 1569, CHECK_FALSE 108, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 174 calls of helpers, 1446 values, 657 loop lines, 1742 number lines; 49 built files; 2057 python assertions
+# totals: 318 cases (7 should_fail, 28 skip), 2116 assertions, 625 python tests
+# assertions by macro: CHECK 1621, CHECK_FALSE 118, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 354, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 174 calls of helpers, 1446 values, 657 loop lines, 1760 number lines; 50 built files; 2057 python assertions
 # python lines by kind: assert 2079, call 115, conditional 2, default 92, guarded 94, loop 134, number 1823, value 62
 
 [file] tests/CMakeLists.txt
@@ -58,6 +58,7 @@
   built: fusion_orientation_test.cpp
   built: gui_view_model_test.cpp
   built: reflectivity_test.cpp
+  built: settings_refusals_test.cpp
 
 [file] tests/accelerometer_noise_test.cpp
   value: walking() :: Motion m(Eigen::Vector3d(0.0, 0.0, 1.5), 0.0)
@@ -330,6 +331,19 @@
   assert: CHECK_FALSE(model.running())
   assert: CHECK(notifier.load_failures.empty())
   assert: CHECK(model.run_parameters().empty())
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: a run the loaded settings refuse doesn't start, and the reason goes to the notifier
+  markers: -
+  assert: REQUIRE(model.load_parameters(file.string()))
+  assert: CHECK_FALSE(model.start_run(folder.path.string()))
+  assert: CHECK_FALSE(model.running())
+  assert: REQUIRE(notifier.refusals.size() == 1)
+  assert: CHECK(notifier.refusals[0].find("use_passage_fit needs use_loop_closure = true") != std::string::npos)
+  assert: CHECK(notifier.refusals[0].find("gyro_bias_from_rests") != std::string::npos)
+  assert: CHECK(notifier.load_failures.empty())
+  assert: CHECK(notifier.saved == 0)
+  assert: CHECK(model.run_parameters().empty())
+  assert: CHECK_FALSE(fs::exists(folder.path / "cache"))
 
 [case] tests/gui_view_model_test.cpp :: gui view-model: a run on an empty folder fails to load
   markers: -
@@ -3887,6 +3901,108 @@
 
 [file] tests/serial_executor.h
   loop: for_each_index() :: for (std::size_t i = 0; i < n; i++)
+
+[file] tests/settings_refusals_test.cpp
+
+[case] tests/settings_refusals_test.cpp :: settings refusals: nothing is refused with the passage stage off, or with the settings it was accepted with
+  markers: -
+  assert: CHECK(settings_refusals(OdometryConfig{}).empty())
+  number: off.passage_fit_updates_whole = 0
+  assert: CHECK(settings_refusals(off).empty())
+  assert: CHECK(settings_refusals(accepted_settings()).empty())
+  assert: CHECK(settings_refusals(accepted_settings(), SettingsUse::PassageReplay).empty())
+
+[case] tests/settings_refusals_test.cpp :: settings refusals: the passage stage refuses each setting it has never run with, naming it and the reason
+  markers: -
+  assert: REQUIRE(r.size() == 1)
+  assert: CHECK(r[0] == "use_passage_fit needs use_loop_closure = true: the passage stage runs after the loop closure, on its trajectory")
+  assert: REQUIRE(r.size() == 1)
+  assert: CHECK(names(r, "use_passage_fit refuses loop_closure_fine_time_placement = true"))
+  assert: CHECK(names(r, "stations place the blind stretches"))
+  assert: REQUIRE(r.size() == 1)
+  assert: CHECK(names(r, "use_passage_fit refuses use_consistency = true"))
+  assert: CHECK(names(r, "never run after the passage stage"))
+  assert: REQUIRE(r.size() == 1)
+  assert: CHECK(names(r, "use_passage_fit refuses use_gyro_bias_estimation = true"))
+  assert: CHECK(names(r, "the running estimate off"))
+  assert: REQUIRE(r.size() == 1)
+  assert: CHECK(names(r, "use_passage_fit needs gyro_bias_from_rests = true"))
+  assert: CHECK(settings_refusals(c, SettingsUse::PassageReplay).empty())
+  number: c.passage_fit_updates_whole = 0
+  number: c.passage_fit_updates_capped = -3
+  number: c.passage_fit_updates_damped = 0
+  assert: REQUIRE(r.size() == 3)
+  assert: CHECK(r[0] == "passage_fit_updates_whole = 0: every stage of the passage fit's schedule needs at least 1 update")
+  assert: CHECK(names(r, "passage_fit_updates_capped = -3"))
+  assert: CHECK(names(r, "passage_fit_updates_damped = 0"))
+  number: c.passage_fit_updates_whole = c.passage_fit_updates_capped = c.passage_fit_updates_damped = 1
+  assert: CHECK(settings_refusals(c).empty())
+  assert: CHECK(settings_refusals(c).size() == 5)
+  assert: CHECK(settings_refusals(c, SettingsUse::PassageReplay).size() == 4)
+
+[case] tests/settings_refusals_test.cpp :: settings refusals: the [passage_fit] table and gyro_bias_from_rests are loaded and saved
+  markers: -
+  assert: CHECK_FALSE(defaults.use_passage_fit)
+  assert: CHECK(defaults.passage_fit_margin_s == 20.0)
+  assert: CHECK(defaults.passage_fit_updates_whole == 4)
+  assert: CHECK(defaults.passage_fit_updates_capped == 12)
+  assert: CHECK(defaults.passage_fit_updates_damped == 30)
+  assert: CHECK(defaults.passage_fit_dense_max_unknowns == 12000)
+  assert: CHECK(defaults.passage_fit_max_unknowns == 60000)
+  assert: CHECK_FALSE(defaults.passage_fit_strict)
+  assert: CHECK_FALSE(defaults.gyro_bias_from_rests)
+  number: c.passage_fit_margin_s = 5.0
+  number: c.passage_fit_updates_whole = 3
+  number: c.passage_fit_updates_capped = 7
+  number: c.passage_fit_updates_damped = 11
+  number: c.passage_fit_dense_max_unknowns = 900
+  number: c.passage_fit_max_unknowns = 30000
+  assert: REQUIRE(repo.save(file.path.string(), c, paths, gui))
+  assert: REQUIRE(repo.load(file.path.string(), l, paths, gui))
+  assert: CHECK(l.use_passage_fit)
+  assert: CHECK(l.passage_fit_margin_s == 5.0)
+  assert: CHECK(l.passage_fit_updates_whole == 3)
+  assert: CHECK(l.passage_fit_updates_capped == 7)
+  assert: CHECK(l.passage_fit_updates_damped == 11)
+  assert: CHECK(l.passage_fit_dense_max_unknowns == 900)
+  assert: CHECK(l.passage_fit_max_unknowns == 30000)
+  assert: CHECK(l.passage_fit_strict)
+  assert: CHECK(l.gyro_bias_from_rests)
+
+[case] tests/settings_refusals_test.cpp :: settings refusals: an odometry snapshot serves any [passage_fit] values and is refused for another gyro_bias_from_rests
+  markers: -
+  number: written.windows.resize(1)
+  assert: REQUIRE(write_odometry_snapshot(file.path, written, config, why))
+  assert: REQUIRE(read_odometry_snapshot(file.path, config, read, why))
+  number: stage.passage_fit_margin_s = 5.0
+  number: stage.passage_fit_updates_whole = 1
+  number: stage.passage_fit_updates_capped = 2
+  number: stage.passage_fit_updates_damped = 3
+  number: stage.passage_fit_dense_max_unknowns = 100
+  number: stage.passage_fit_max_unknowns = 200
+  assert: CHECK(read_odometry_snapshot(file.path, stage, read, why))
+  assert: CHECK(odometry_settings_hash(stage) == odometry_settings_hash(config))
+  assert: CHECK_FALSE(read_odometry_snapshot(file.path, rests, read, why))
+  assert: CHECK(why.find("odometry settings") != std::string::npos)
+  assert: REQUIRE(write_odometry_snapshot(file.path, written, rests, why))
+  assert: CHECK(read_odometry_snapshot(file.path, rests, read, why))
+  assert: CHECK_FALSE(read_odometry_snapshot(file.path, config, read, why))
+
+[case] tests/settings_refusals_test.cpp :: settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly five settings and is not refused
+  markers: -
+  assert: REQUIRE(repo.load((settings / "livox-vertical.toml").string(), sensor, sensor_paths, gui))
+  assert: REQUIRE(repo.load((settings / "livox-vertical-passages.toml").string(), passages, passages_paths, gui))
+  assert: CHECK(different == std::set<std::string>{"gyro_bias_from_rests", "imu_acceleration_offset_rw_mps2_sqrt_s", "loop_closure_fine_time_placement", "use_gyro_bias_estimation", "use_passage_fit"})
+  assert: CHECK(passages.use_passage_fit)
+  assert: CHECK(passages.gyro_bias_from_rests)
+  assert: CHECK_FALSE(passages.use_gyro_bias_estimation)
+  assert: CHECK_FALSE(passages.loop_closure_fine_time_placement)
+  assert: CHECK(passages.imu_acceleration_offset_rw_mps2_sqrt_s == 0.0001)
+  assert: CHECK(passages.in_out_params_indoor.resolution_X == sensor.in_out_params_indoor.resolution_X)
+  assert: CHECK(passages.in_out_params_outdoor.resolution_X == sensor.in_out_params_outdoor.resolution_X)
+  assert: CHECK(passages_paths.current_output_dir == sensor_paths.current_output_dir)
+  assert: CHECK(settings_refusals(passages).empty())
+  assert: CHECK(settings_refusals(sensor).empty())
 
 [file] tests/smoke_test.cpp
 
