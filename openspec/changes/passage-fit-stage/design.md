@@ -95,6 +95,22 @@ trajectory for the stations and for the chain), and one chain run (about 2 h).
   the loop closure's result set aside where a portion is published; the stage before the loop closure) are not
   designed here, because each changes what the loop closure does and needs its own evidence.
 
+**Measured 2026-12-06 (task 1.3; `experiments\passages\chain\portions\loop_closed_start.md`):** on recording 9 the loop closure leaves the odometry's trajectory
+(0.000 m): its pose graph's result moves a segment by 15.45 m, above the size limit of 12.72 m, and is discarded. So
+the loop-closed start is the odometry's start, `gate_m20` is the port's reference (the user, 2026-12-06), and no
+second chain run was needed. Two things follow:
+- **The order is not tested by recording 9** beyond "the loop closure changed nothing". The stage on a trajectory a
+  loop closure has changed is not measured.
+- **The discarded result was wrong, not only large.** Against the accepted fit it lies up to 27.88 m off (the
+  odometry: 16.98 m), and from about 40 to 160 s it moves the walk the other way than the stations do. The kept edges
+  with a segment in a blind stretch (52 of 72) are no better along the passage than the odometry's own relative pose
+  (error along, median 7.9 to 10.7 m against the accepted fit), while the graph holds each to 0.05-0.25 m along: the
+  registration's information is scaled so that its best direction has 5 cm. With the readings rule off the same
+  edges still pull the wrong way (9.30 m, under the size limit, in the Python solve). Not measured: whether a
+  shorter passage stays under the limit and is published. This is a flaw of the loop closure, recorded in
+  `docs/regions/back-end.md`; it is fixed in its own change before the gates on recordings (task 7.0), not here:
+  the port is compared with the Python chain from the same start, which a fix would change.
+
 *Why after the loop closure at all:* a cave walk closes loops through sound places, which only the loop closure
 holds; the stations read the nodes' rotations and the steps of the windows that are not weak, which the loop closure
 changes little; and the stage's last word on a blind stretch then stands in the saved map.
@@ -268,7 +284,11 @@ The cost is read at 2 and 3: time and peak memory of the stage against the chain
 ## Risks / Trade-offs
 
 - **[The loop-closed start does not hold]** → Measured first, in Python, before the stage is wired (D2). A stop, not a
-  workaround.
+  workaround. Measured 2026-12-06: on recording 9 the loop closure changes nothing, so the start holds there.
+- **[A loop closure that publishes a wrong pull along a blind passage, and the stage starts from it]** → Not met on
+  recording 9 (the result is discarded by its size). The loop closure's edges in a blind stretch are fixed in their
+  own change before the gates on recordings (task 7.0); until then the stage's reports say what the loop closure
+  did (its outcome and largest correction are in its own log).
 - **[The port drifts from the Python and nobody can say why]** → Part by part on the same input, one update from an
   exported state, the probes per source (D8). No part is built on an unchecked one.
 - **[The floor is large]** (two Python fits differ by decimetres in the stretch without relief, as two starts did:

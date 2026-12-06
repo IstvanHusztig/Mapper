@@ -115,6 +115,19 @@ orchestrator's):
 
 ## Known flaws
 
+- **Loop edges in a blind stretch claim a position along the passage that they do not have** (found 2026-12-06,
+  recording 9, `passage-fit-stage` task 1.3; `experiments\passages\chain\portions\loop_closed_start.md`; read by the conclusion reviewer). Against the accepted
+  passage fit, the kept edges with a segment in a weak run of 5 s or more (52 of 72) are wrong along the passage by
+  7.9 m (one segment) to 10.7 m (both) in the median, up to 19.2 m: no better than the odometry's own relative pose.
+  The graph holds each to 0.05-0.25 m along, because `loop_edge_information` scales the registration's information
+  so that its best translation direction has `loop_closure_edge_sigma_m`; sideways they are right within
+  centimetres, in height 0.3-0.5 m off. With the readings rule on the odometry steps there are loosened (17 m per
+  step), the graph follows the edges fully (all residuals under 0.3 m, so neither the pruning nor the match check
+  has anything to drop) and moves the far part of the walk 15.45 m, up to 27.9 m from the accepted fit (the
+  odometry: 17.0 m). Only `loop_pose_graph_plausible` stopped it (limit 12.72 m). With the rule off the same edges
+  give 9.30 m in the Python solve, under that limit. The 15 edges between the open start and end areas are right
+  within 1 cm. Not measured: a shorter passage, another recording, whether the scans can fix the position along.
+  To be fixed in its own change before `passage-fit-stage` group 7 (its task 7.0; the user, 2026-12-06).
 - Revisit fit prototype: a moment that starts more than a metre off along a passage is not repaired by the coarse
   levels and is placed, or not, by a slow creep at the finest level; the outcome turns on a few decimetres of the
   start (recording 9, 147-149 s; design D34, D35). Codex's open findings: the pair rows' projection, the pair search

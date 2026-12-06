@@ -22,13 +22,21 @@ task 8.5, asked first).
       face cache key. 7 test cases (additions only); without the option byte for byte master's files; step checks
       ALL HOLD. `--whole-walk` refuses `--start` (`revisit_fit.stations_of` measures against the capture's nodes;
       lifting it needs the back-end).
-- [ ] 1.3 The loop-closed start on recording 9 (design D2): the loop closure's replay on the gate's capture with the
+- [x] 1.3 The loop-closed start on recording 9 (design D2): the loop closure's replay on the gate's capture with the
       Livox rules and the fine-time step off; how far its trajectory lies from the odometry's
       (`trajectory_seams.py`); then one chain run from it (about 2 h, background), read with the gate's scripts
       against `gate_m20`.
       Verify: the gate's table with one more column, in `experiments\passages\chain\portions\loop_closed_start.md`.
-- [ ] 1.4 **Stop: numbers to the user.** The order stands (the run becomes the port's reference), or the design goes
+      **Done 2026-12-06, without the chain run:** the loop closure's replay is bit for bit the capturing run and its
+      trajectory is the odometry's (0.000 m): the pose graph's result (largest segment correction 15.45 m, size
+      limit 12.72 m) is discarded as implausible. So the loop-closed start is the odometry's start and the column is
+      `gate_m20`'s. What the discarded graph wanted, each kept edge against the accepted fit, and the solve with
+      the readings rule off are in the note (read by the conclusion reviewer).
+- [x] 1.4 **Stop: numbers to the user.** The order stands (the run becomes the port's reference), or the design goes
       back to the user with the numbers.
+      **The user, 2026-12-06:** the order stands and `gate_m20` is the port's reference. The loop edges in a blind
+      stretch are to be fixed "at the right time and place": in the loop closure, as its own change, after gate 2
+      and before the gates on recordings (task 7.0).
 - [ ] 1.5 The Python fit's floor (design D8): recording 9's portion fitted once more from the reference start moved
       by 1e-9 m (about 107 min, background); the difference of the two results per stretch.
       Verify: the table in `experiments\passages\chain\portions\floor.md`.
@@ -136,6 +144,11 @@ task 8.5, asked first).
 
 ## 7. The gates on recordings
 
+- [ ] 7.0 Before any run of this group: the loop closure's edges in a blind stretch (design D2, "Measured"; the
+      back-end's known flaw) fixed in their own OpenSpec change (the back-end region), or the user's decision to
+      run the gates without it. From then on the stage starts from what the loop closure really leaves; whether
+      recording 9's loop closure then changes the trajectory, and what the stage gives from it, is measured there.
+      Verify: that change archived, or the decision written here with its date.
 - [ ] 7.1 The limits of gate 3 and what counts as a failure at gate 4, proposed from stage D's table and the floor.
       **Stop: fixed by the user before any run.**
 - [ ] 7.2 Recording 9 through dMapper alone (one run with `livox-vertical-passages.toml`, on the user's go): the run

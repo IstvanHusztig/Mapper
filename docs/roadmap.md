@@ -70,6 +70,13 @@ Change `passage-fit-stage` (written 2026-12-06, not yet reviewed by the user). I
 chain starts from the odometry's trajectory, not from the loop closure's: the start after the loop closure is
 measured in Python first (its task 1.3). `per-term-probes` group 2 is merged (its 2.3 partly open).
 
+Measured 2026-12-06 (its tasks 1.3, 1.4): on recording 9 the loop closure leaves the odometry's trajectory (its pose
+graph's result, 15.45 m, is discarded by the size limit), so `gate_m20` is the port's reference. The discarded result
+was wrong along the passage (up to 27.9 m from the accepted fit): loop edges in a blind stretch claim a position
+along that they do not have (`docs/regions/back-end.md`, Known flaws). The user: fixed at the right time and place,
+that is in the loop closure, as its own change, after the port is checked against the Python (gate 2) and before the
+gates on recordings (`passage-fit-stage` task 7.0).
+
 | Step | What | Kind |
 |---|---|---|
 | A.1 | Design: after the loop closure, settings off by default, inputs, failing safe; the standing hold (R1, R2) fixed or dropped | judgment |
@@ -120,8 +127,10 @@ The whole guide reworked once the work above has settled (the user, 2026-12-03).
 
 1. Stage A, A.1: the design is written (2026-12-06, change `passage-fit-stage`); the user's answers of 2026-12-06: the
    standing hold is removed; the per-update bias and offset are saved in the Python fit's moves.
-2. Then `passage-fit-stage` group 1: the loop-closed start and the Python fit's floor, measured in Python before
-   the port.
+2. `passage-fit-stage` group 1: the standing hold removed (1.7), the chain's start option (1.2), the loop-closed start
+   measured (1.3, 1.4) are done. Next: the Python fit's floor (1.5, about 107 min), then the tolerance fixed by the
+   user (1.6), then the port (groups 2 to 6).
+3. Before the gates on recordings (group 7): the loop closure's edges in a blind stretch, in their own change.
 
 ## See also
 
