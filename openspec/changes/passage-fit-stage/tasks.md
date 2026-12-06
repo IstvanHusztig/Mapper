@@ -28,11 +28,14 @@ task 8.5, asked first).
       by 1e-9 m (about 107 min, background); the difference of the two results per stretch.
       Verify: the table in `experiments\passages\chain\portions\floor.md`.
 - [ ] 1.6 **Stop: numbers to the user.** The tolerance of a whole fit, fixed by the user from the floor.
-- [ ] 1.7 Decided in 1.1: the standing hold removed (inertial agent): `use_standing_hold`,
+- [x] 1.7 Decided in 1.1: the standing hold removed (inertial agent): `use_standing_hold`,
       `standing_reach_sigma_m`, `add_standing_hold`, its noise-model entries, tests and docs; the gait reading stays.
       The golden TOML files regenerated in their own commit. Tracker R1 closed as removed; `per-term-probes` 4.1b
       marked without subject.
       Verify: the step checks IDENTICAL; the register's removed cases listed and approved by the user.
+      **Done 2026-12-06:** merged a53a015 (3 settings incl. `standing_velocity_sigma_mps`, 175 lines out); guards,
+      replays and term table IDENTICAL; one removed case approved by the user; the output params TOML loses three
+      lines, so both manifests and baseline folders were updated for that file only (44_short IDENTICAL after).
 
 ## 2. The frame: settings, the pipeline, the replay (orchestrator)
 

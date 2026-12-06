@@ -115,6 +115,8 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       standing, and with every other term.
       Verify: a new case in `tests/window_terms_test.cpp` fails at the main tree's commit (no standing hold row) and
       passes on the branch; with the hold off, `window_terms.csv` and the step checks' reference are unchanged.
+      **2026-12-06: without subject for the standing hold**, which was removed (a53a015, `passage-fit-stage` 1.7).
+      The completeness test with the other terms stays open.
 - [ ] 4.2 The snapshot file for a range (design D4; P3, P8): `probe_snapshot_from_s` / `_to_s` / `_stages` outside the
       settings hash; a window capture replay writes `solve_snapshots.bin`; the gyro bias and velocity columns in the
       unknowns' layout (P5).
