@@ -37,9 +37,13 @@ task 8.5, asked first).
       **The user, 2026-12-06:** the order stands and `gate_m20` is the port's reference. The loop edges in a blind
       stretch are to be fixed "at the right time and place": in the loop closure, as its own change, after gate 2
       and before the gates on recordings (task 7.0).
-- [ ] 1.5 The Python fit's floor (design D8): recording 9's portion fitted once more from the reference start moved
+- [x] 1.5 The Python fit's floor (design D8): recording 9's portion fitted once more from the reference start moved
       by 1e-9 m (about 107 min, background); the difference of the two results per stretch.
       Verify: the table in `experiments\passages\chain\portions\floor.md`.
+      **Done 2026-12-06** (101 min): the two results differ by at most 0.419 m (172 s), 90th percentile 0.026 m,
+      median 0.005 m; all of it along the passage in the blind stretch (sideways at most 6 mm, up 4 mm, turn
+      0.07 deg); outside the blind stretch at most 7 mm. 9 of 100 stretches of 2 s above 10 cm. The runs part at
+      the first update by 3 pairs of 230444. Not separated: the 1e-9 m from three commits to the fit since `gate_m20`.
 - [ ] 1.6 **Stop: numbers to the user.** The tolerance of a whole fit, fixed by the user from the floor.
 - [x] 1.7 Decided in 1.1: the standing hold removed (inertial agent): `use_standing_hold`,
       `standing_reach_sigma_m`, `add_standing_hold`, its noise-model entries, tests and docs; the gait reading stays.
