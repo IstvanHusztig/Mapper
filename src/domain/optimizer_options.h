@@ -93,11 +93,6 @@ struct MotionModelTranslationImuOptions
     bool edges_follow_state = false; // honest inertial carry, layer 1 (OdometryConfig::imu_edges_follow_state)
     Eigen::Vector3d velocity_guess = Eigen::Vector3d::Zero();          // the start velocity the guess was integrated from
     bool guess_integrated = false;                                     // the guess was integrated from the accelerometer
-    // standing hold (OdometryConfig::use_standing_hold): the window's gait reading is standing
-    bool standing = false;
-    double standing_velocity_sigma_mps = 0.2;
-    double standing_reach_sigma_m = 0.3;
-    Eigen::Vector3d standing_anchor = Eigen::Vector3d::Zero(); // where the standing began (world)
 };
 
 ScanToMapOptions get_scan_to_map_options(const OdometryConfig &config);
