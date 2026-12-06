@@ -331,6 +331,65 @@ Above `--set dense_max_unknowns` (12000) an update's normal matrix is solved spa
 
 Without these options, the outputs and the results are unchanged.
 
+### revisit_fit.py: probes, live and from a saved fit
+
+Change `per-term-probes`, group 2. The fit is a producer of the solve probes (`term_probes.py`, `tools/probes/`, the row
+form in `probe_lib.py`).
+
+**Live:** `fit ... --set probes=share,pairs --set probe_range=146,150 --set probe_stretch_s=0.2`.
+- `probes`: names of `tools/probes/` (a misspelled one stops the fit before any file is read, listing the known names),
+  and `term_share`, the fit's built-in probe: `revisit_terms.csv` as before (also on with the rule's `term_table`, the
+  default).
+- `probe_range` (default: the whole walk) and `probe_stretch_s` (default 2 s): as `term_probes.py`. The probe settings
+  are not part of the rule: the saved state is the same with or without them.
+- Each update hands the probes a read-only snapshot (design D1, D2). Its sources are the five pair classes, `gyro`,
+  `accelerometer`, `stations and ties`, `other priors`, `the start's prior` and `the stay` (1e-3 on every unknown's
+  diagonal); each has its normal matrix and gradient, and together they add up to the update's own (D7b). The snapshot
+  also holds the solved and the applied step; the limits `cap` (or `knot_cap` with `local_cap_s`) and `reversal_damping`
+  per column, apart, whose product is each knot's take; and the columns per knot (rotation, translation), the gyro bias
+  knots (each with the time span it reaches) and the accelerometer offset.
+- Pairs are row identities only when a probe with many rows is on (`pairs`, `partner_switch`). There is one item per end
+  of a pair whose nearer knot lies in the range. Its id is `block:ix:iy:iz>block_b@a|b` (the earlier patch, the later
+  patch's knot interval, the end); its partner is the later patch's voxel. It also carries the two times, the normal and
+  the weight; its support is always 1 (every pair kept has its plane confirmed).
+- The rows go to `probe_rows.csv` in `--out`. Run and stage are the folder's parent and the folder, as the converter
+  names an old `revisit_terms.csv`. Solve: level and update. With a free-space round, the first round's rows have the
+  stage `<stage>, before the free-space round`. The log gives the rows and the probes' time.
+- With probes on, every other file is the same as without them; `revisit_terms.csv` is byte for byte the code before
+  (tests `Probes`).
+- Cost:
+  - every source's normal matrix is held dense while the probes run, so the memory guard counts 15 more n x n
+    matrices;
+  - above `dense_max_unknowns` probes are refused;
+  - `pairs` over a wide range is slow and stops at 10,000 rows per update.
+
+**From a saved fit:**
+```
+revisit_fit.py probes <capture> <recording> --saved <fit folder> --update 5.3 [--update 2.1 ...] --out <folder>
+    --set probes=share,pairs [--set probe_range=...] [--stations F] [--trajectory F] [--hold T0 T1 ...]
+```
+- Each named update is assembled again by the fit's own code, without fitting.
+- The corrections before it are the stage's final ones with the update's and every later update's applied move taken
+  back (`revisit_moves.npz`, float32).
+- The level's reversal factor and last direction are rebuilt from the level's earlier wanted moves; each earlier applied
+  move is checked against them.
+- The rule, ranges, stretches and gauge come from `revisit_state.npz`. Give the fit's own `--stations`, `--trajectory`
+  and `--hold`: the holds are not saved and not checked.
+- `probe_rows.csv` gets a `run_info` row `rebuilt`, and per update `rebuild` rows `wanted_gap`: how far the rebuilt
+  wanted move lies from the saved one (m, deg).
+- **The gyro bias and the accelerometer offset** are the stage's final ones, because the moves do not hold them per update.
+  - Without the gyro, rebuilt rows equal the live ones within 5e-9 m and 4e-9 deg on the test walk.
+  - With the gyro, the bias and offset rows of an early update are not those of the live update, and the shares along
+    differ by up to a few µm (`experiments/regions/back-end/2026-12-06-probes-group2/`).
+- Refused:
+  - another start;
+  - a fit that tied its start (coarse or free-space ties: their views are not saved; the chain fits without ties);
+  - an update the moves do not hold;
+  - rule settings in `--set`;
+  - `term_share`.
+- `term_probes.py fit <run folder> --update L.I` (design D4) is not built: that file is the verification's. Until then
+  this command is the entry.
+
 ## passage_chain.py
 
 One command that corrects a recording's blind stretches after dMapper (OpenSpec change `passage-chain-tool`): the chain

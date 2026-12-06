@@ -7,6 +7,15 @@
          [--resume STATE [--first-level L]] [--last-level L] [--force-memory]
   python tools/revisit_fit.py motion <loop_closure_capture.bin> <recording folder> --range T0 T1 [--range ...]
          [--trajectory FOLDER] [--out FOLDER] [--set NAME=VALUE ...]
+  python tools/revisit_fit.py probes <loop_closure_capture.bin> <recording folder> --saved FIT_FOLDER --update L.I [...]
+         --out FOLDER --set probes=NAME,NAME [--set probe_range=T0,T1] [--set probe_stretch_s=S] [--stations FOLDER]
+         [--trajectory FOLDER] [--hold T0 T1 ...] [--force-memory]
+
+Probes (change per-term-probes): fit with --set probes=NAME,NAME (the probes of tools/probes/, and term_share, the term
+table), probe_range=T0,T1 and probe_stretch_s=S (default 2) hands each update's linear problem to the probes and writes
+their rows to probe_rows.csv; every other file is the same with any probe on or off. probes assembles updates of a saved
+fit again from its revisit_state.npz and revisit_moves.npz (no fitting) and runs the probes on them, from the fit's own
+inputs; the gyro bias and the accelerometer offset are the stage's final ones (the moves do not hold theirs per update).
 
 check: the points of the time ranges are placed with the trajectory (the capture's nodes, or a trajectory folder
 written by the trajectory tools, one row per node), gathered into small oriented patches (the points of one voxel in
@@ -2596,10 +2605,11 @@ SPARSE_ENTRIES_PER_UNKNOWN = 2000   # the matrix's entries before it exists: rec
 #                                     per unknown; one factor is alive at a time
 
 
-def fit_memory(n_pairs, n_unknown, chunk=Rows.CHUNK, dense=True, entries=None):
+def fit_memory(n_pairs, n_unknown, chunk=Rows.CHUNK, dense=True, entries=None, extra_copies=0):
     """Design D8: the size of what one update allocates for its pairs and unknowns. -> dict(pair_rows, pairs, normal,
     total, entries) [bytes]. dense False (above rule.dense_max_unknowns): `normal` is the SuperLU factor's reservation,
-    SUPERLU_BYTES_PER_ENTRY times the matrix's entries (`entries`, else SPARSE_ENTRIES_PER_UNKNOWN per unknown)."""
+    SUPERLU_BYTES_PER_ENTRY times the matrix's entries (`entries`, else SPARSE_ENTRIES_PER_UNKNOWN per unknown).
+    extra_copies: further dense n x n matrices (the probes' snapshot, ProbePoint.extra_copies), counted in `normal`."""
     rows_b = float(min(n_pairs, chunk)) * PAIR_ROW_BYTES
     pairs_b = float(n_pairs) * PAIR_BYTES
     if dense:
@@ -2607,16 +2617,18 @@ def fit_memory(n_pairs, n_unknown, chunk=Rows.CHUNK, dense=True, entries=None):
     else:
         entries = float(SPARSE_ENTRIES_PER_UNKNOWN * n_unknown if entries is None else entries)
         normal_b = SUPERLU_BYTES_PER_ENTRY * entries
+    if extra_copies:
+        normal_b += float(extra_copies) * 8.0 * float(n_unknown) ** 2
     return dict(pair_rows=rows_b, pairs=pairs_b, normal=normal_b, total=rows_b + pairs_b + normal_b, entries=entries)
 
 
-def memory_guard(n_pairs, n_unknown, free_memory, force, where, log=print, dense=True, free_commit=None, entries=None):
+def memory_guard(n_pairs, n_unknown, free_memory, force, where, log=print, dense=True, free_commit=None, entries=None, extra_copies=0):
     """Before the pair rows and the normal matrix are allocated: their size against the free memory; a stop with the
     numbers (MemoryRefused) unless forced. free_memory, free_commit: callables giving bytes or None (not read: that
     comparison is not made). Dense: everything against the free physical memory. Sparse (dense False): everything, the
     factor's reservation included, against the free commit, and everything but the reservation (which SuperLU mostly
-    does not touch) against the free physical memory."""
-    need = fit_memory(n_pairs, n_unknown, dense=dense, entries=entries)
+    does not touch) against the free physical memory. extra_copies: as fit_memory."""
+    need = fit_memory(n_pairs, n_unknown, dense=dense, entries=entries, extra_copies=extra_copies)
     free = free_memory() if free_memory is not None else None
     commit = free_commit() if (free_commit is not None and not dense) else None
     touched = need["total"] if dense else need["total"] - need["normal"]
@@ -2670,17 +2682,316 @@ def refuse_fit_arguments(ranges, rule, first_level, last_level):
         raise SystemExit(f"end_handle_s > 0 needs one range, not {len(ranges)}")
 
 
+# ---- the probe point (OpenSpec change per-term-probes, group 2) ---------------------------------------------------------------
+# Each update hands the probes of tools/probes/ a read-only snapshot of its linear problem, split by source (design D1, D2):
+# the pair classes, the gyro, the accelerometer, the stations and ties, the other priors, the start's prior and the stay
+# (1e-3 on every unknown's diagonal), each with its normal matrix and gradient; the solved and the applied step with the cap's
+# and the reversal damping's factors apart; the pairs of the probe range as row identities. The probes' rows go to
+# probe_rows.csv (probe_lib's row form); the fit's numbers and every other file are the same with any probe on or off.
+# term_share is the fit's built-in probe: revisit_terms.csv, with the code of before (design D7).
+PROBE_SETTINGS = ("probes", "probe_range", "probe_stretch_s")
+TERM_SHARE = "term_share"
+STAY_SOURCE = "the stay"
+PROBE_DENSE_COPIES = 15   # dense n x n matrices alive while the probes run: one per source (at most 11), their sum and its
+#                           running total, the solve's copy, and the pairs probe's columns of the inverse
+
+
+@dataclass(frozen=True)
+class ProbeSettings:
+    """--set probes=NAME,NAME probe_range=T0,T1 probe_stretch_s=S (design D4, D5). Not part of the Rule: the saved state's
+    rule, and so every file of a fit, stays as without probes."""
+    names: tuple = ()
+    t_range: tuple = None
+    stretch_s: float = 2.0
+
+
+def split_probe_settings(entries):
+    """--set entries -> (ProbeSettings, the entries for the Rule). Refused (SystemExit): a malformed value, a range whose
+    end is before its start, a stretch length not above 0."""
+    names, t_range, stretch_s, rest = (), None, 2.0, []
+    for x in entries:
+        k, _, v = x.partition("=")
+        if k == "probes":
+            names = tuple(n.strip() for n in v.split(",") if n.strip())
+        elif k == "probe_range":
+            try:
+                a, b = (float(p) for p in v.split(","))
+            except ValueError:
+                raise SystemExit(f"probe_range={v}: give T0,T1 in seconds") from None
+            if b < a:
+                raise SystemExit(f"probe_range={v}: the end is before the start")
+            t_range = (a, b)
+        elif k == "probe_stretch_s":
+            stretch_s = float(v)
+            if not stretch_s > 0.0:
+                raise SystemExit(f"probe_stretch_s={v}: must be above 0")
+        else:
+            rest.append(x)
+    return ProbeSettings(names=names, t_range=t_range, stretch_s=stretch_s), rest
+
+
+def rule_hash(rule):
+    """The settings hash of the probe rows: the first 16 hex digits of the sha256 of the rule's repr."""
+    import hashlib
+    rule = rule if isinstance(rule, dict) else vars(rule)
+    return hashlib.sha256(repr(rule).encode()).hexdigest()[:16]
+
+
+def tools_commit():
+    """The commit of the code that wrote the rows (git, in the tools' folder); 'not recorded' without git."""
+    import subprocess
+    try:
+        r = subprocess.run(["git", "-C", str(Path(__file__).resolve().parent), "rev-parse", "--short=12", "HEAD"],
+                           capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return "not recorded"
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else "not recorded"
+
+
+def run_and_stage(folder):
+    """The run and stage names of a fit's output folder, as term_probes.py's converter names an old revisit_terms.csv:
+    the folder's parent and the folder (without the chain's temporary '.partial')."""
+    folder = Path(folder)
+    stage = folder.name[:-len(".partial")] if folder.name.endswith(".partial") else folder.name
+    return folder.parent.name, stage
+
+
+class UpdateAssembled(Exception):
+    """A rebuilt update's snapshot is assembled and probed: the fit stops there (rebuild_probe_rows)."""
+
+
+class _KeptProbe:
+    """A stateful probe (a class Probe) of term_probes' registry with one instance for the whole round, so that it sees
+    every update (term_probes.run_probes makes a new instance per call)."""
+
+    def __init__(self, module):
+        for k, v in vars(module).items():
+            if not k.startswith("__") and k != "Probe":
+                setattr(self, k, v)
+        self._instance = module.Probe()
+
+    def Probe(self):
+        return self._instance
+
+
+class _RowCapture:
+    """Takes the rows pair_rows hands over, unsummed (a pair's own gradient)."""
+    chunk = Rows.CHUNK
+
+    def __init__(self):
+        self.cols, self.vals, self.r, self.w = [], [], [], []
+
+    def add(self, cols, vals, r, w):
+        self.cols.append(np.atleast_2d(cols))
+        self.vals.append(np.atleast_2d(vals))
+        self.r.append(np.asarray(r, float))
+        self.w.append(np.asarray(w, float))
+
+
+def pair_class_parts(P, pr, knots, weight, normal, held, cls, n_unknown):
+    """Per class of pair with pairs (PAIR_CLASSES), its own normal matrix (sparse) and gradient, from the pair rows of its
+    pairs. Their sums are the pairs' (up to the order of the additions). -> [(class, name, normal, gradient)]"""
+    out = []
+    for c, name in enumerate(PAIR_CLASSES):
+        m = cls == c
+        if not m.any():
+            continue
+        rows = Rows(n_unknown)
+        pair_rows(rows, P, {k: pr[k][m] for k in ("a", "b", "d")}, knots, weight[m], normal[m], held)
+        Nc, gc = rows.normal(sparse=True)
+        out.append((c, name, Nc, gc))
+    return out
+
+
+def pair_items(P, pr, knots, weight, normal, held, cls, t_range):
+    """The pairs as row identities (design D1), per class: one item per end of a pair whose knot (the nearer of the two
+    around the patch's time) lies in t_range (None: every end). id 'block:ix:iy:iz>block_b@a|b' (the earlier patch by its
+    knot interval and voxel, the later one's knot interval, the end), partner the later patch's voxel 'ix:iy:iz', visits
+    the two patches' times, surfaces the pair's normal, weight, support True (every pair kept has its plane confirmed by
+    other views), gradient the pair's own -J^T w r (columns, values; read-only). -> {class: [probe_lib.Item]}"""
+    import probe_lib as pl
+    ends = {}
+    for end, side in (("a", pr["a"]), ("b", pr["b"])):
+        q0, q1, f = knots.weights(P["tm"][side])
+        node = np.where(f < 0.5, q0, q1)
+        inside = (q0 >= 0) & (q1 >= 0)
+        if t_range is not None:
+            tn = knots.time[np.clip(node, 0, knots.K - 1)]
+            inside &= (tn >= t_range[0]) & (tn <= t_range[1])
+        ends[end] = (node, inside)
+    sel = np.flatnonzero(ends["a"][1] | ends["b"][1])
+    out = {}
+    if len(sel) == 0:
+        return out
+    cap = _RowCapture()
+    pair_rows(cap, P, {k: pr[k][sel] for k in ("a", "b", "d")}, knots, weight[sel], normal[sel], held)
+    cols, vals = np.vstack(cap.cols), np.vstack(cap.vals)
+    g = -vals * (np.concatenate(cap.w) * np.concatenate(cap.r))[:, None]
+    for k, i in enumerate(sel):
+        a, b = int(pr["a"][i]), int(pr["b"][i])
+        ia, ib = P["iv"][a], P["iv"][b]
+        base = f"{int(P['block'][a])}:{ia[0]}:{ia[1]}:{ia[2]}>{int(P['block'][b])}"
+        c_, v_ = cols[k].copy(), g[k].copy()
+        c_.setflags(write=False)
+        v_.setflags(write=False)
+        for end in ("a", "b"):
+            node, inside = ends[end]
+            if not inside[i]:
+                continue
+            out.setdefault(int(cls[i]), []).append(pl.Item(
+                id=f"{base}@{end}", gradient=(c_, v_), node=int(node[i]), partner=f"{ib[0]}:{ib[1]}:{ib[2]}",
+                weight=float(weight[i]), visits=f"{P['tm'][a]:.3f}>{P['tm'][b]:.3f}",
+                surfaces=f"{normal[i, 0]:+.4f}:{normal[i, 1]:+.4f}:{normal[i, 2]:+.4f}", support=True))
+    return out
+
+
+def update_step(delta, div, factor, K):
+    """The applied step of an update: the knots' unknowns times factor / div (their own cap's divisor), the others times
+    factor / the largest divisor, as the fit applies it."""
+    take = factor / float(div.max())
+    step = delta * take
+    step[:6 * K] = (delta[:6 * K].reshape(K, 6) * (factor / div)[:, None]).ravel()
+    return step
+
+
+class ProbePoint:
+    """The fit's probe point (change per-term-probes, design D1, D2, D4): per update a read-only snapshot of its linear
+    problem for the probes of tools/probes/ (term_probes' registry), their rows kept in probe_lib's row form for
+    probe_rows.csv. The run and stage name the fit (run_and_stage of its output folder); the rows of a first round that
+    the free-space round fits again are relabelled '<stage>, before the free-space round' (next_round). With stop True
+    (rebuild_probe_rows) the fit stops after the first update probed (UpdateAssembled). Unknown probe names stop here,
+    before any work (term_probes.UnknownName)."""
+
+    def __init__(self, settings, run, stage, recording, settings_hash, commit=None, probes_dir=None, log=print, stop=False):
+        import probe_lib as pl
+        import term_probes as tp
+        self.settings = settings
+        self.names = [n for n in settings.names if n != TERM_SHARE]
+        self.term_share = TERM_SHARE in settings.names
+        found = tp.find_probes(probes_dir)
+        self.order = tp.probe_order(self.names, found)
+        self.items = any(getattr(found[n], "MANY_ROWS", False) for n in self.order)
+        self.run, self.stage, self.recording = run, stage, recording
+        self.settings_hash, self.commit = settings_hash, commit or tools_commit()
+        self.log, self.stop = log, stop
+        self.rows = [pl.run_info_row("revisit_fit", run, self.settings_hash, self.commit, recording)] if self.names else []
+        self.seconds, self.last, self._warned = 0.0, None, set()
+        self._modules = found
+        self._fresh()
+
+    def _fresh(self):
+        """Stateful probes start afresh (a new round of levels)."""
+        self.found = {n: (_KeptProbe(m) if hasattr(m, "Probe") else m) for n, m in self._modules.items()}
+
+    @property
+    def snapshots(self):
+        return bool(self.names)
+
+    def extra_copies(self):
+        """What the probes add to the memory guard's dense n x n matrices."""
+        return PROBE_DENSE_COPIES if self.snapshots else 0
+
+    def check_size(self, n_unknown, rule):
+        if self.snapshots and n_unknown > rule.dense_max_unknowns:
+            raise SystemExit(f"probes {', '.join(self.names)}: the snapshot holds every source's normal matrix dense "
+                             f"({n_unknown} unknowns, {8.0 * n_unknown ** 2 / 2 ** 30:.2f} GB each), above dense_max_unknowns "
+                             f"({rule.dense_max_unknowns}): refused")
+
+    def _warn(self, text):
+        if text not in self._warned:
+            self._warned.add(text)
+            self.log(f"  probes: {text}")
+
+    def next_round(self):
+        """The free-space round fits the levels again: the rows so far belong to the first round."""
+        for r in self.rows:
+            if r["stage"] == self.stage:
+                r["stage"] = f"{self.stage}, before the free-space round"
+        self._fresh()
+
+    def snapshot(self, level, iteration, knots, travel, P, pr, weight, normal, held, cls, parts, grads, N, g, delta, div,
+                 factor, bk, n_unknown, col_b, col_o, with_force, rule):
+        """The update's snapshot (design D1). The sources' normal matrices are dense copies of the fit's sparse parts; N, g
+        and the steps are the fit's own arrays behind read-only views."""
+        import probe_lib as pl
+        K = knots.K
+        sources = []
+        items = pair_items(P, pr, knots, weight, normal, held, cls, self.settings.t_range) if self.items else {}
+        for c, name, Nc, gc in pair_class_parts(P, pr, knots, weight, normal, held, cls, n_unknown):
+            sources.append(pl.Source(name, normal=Nc.toarray(), gradient=gc, items=items.get(c, [])))
+        for name in SOURCES[1:]:
+            if parts[name].nnz == 0 and not np.any(grads[name]):
+                continue
+            sources.append(pl.Source(name, normal=parts[name].toarray(), gradient=grads[name]))
+        sources.append(pl.Source(STAY_SOURCE, normal=1e-3 * np.eye(n_unknown), gradient=np.zeros(n_unknown)))
+        columns = []
+        for q in range(K):
+            columns += [pl.Column(kind, q) for kind in ("rx", "ry", "rz", "x", "y", "z")]
+        if bk is not None:
+            for b in range(bk.B):
+                t0, t1 = float(bk.time[max(b - 1, 0)]), float(bk.time[min(b + 1, bk.B - 1)])
+                columns += [pl.Column(kind, None, t0, t1) for kind in pl.BIAS]
+        if with_force:
+            columns += [pl.Column(kind) for kind in pl.OFFSET]
+        if len(columns) != n_unknown:
+            raise RuntimeError(f"the snapshot's layout has {len(columns)} columns, the update {n_unknown} unknowns")
+        cap = np.full(n_unknown, 1.0 / float(div.max()))
+        cap[:6 * K] = np.repeat(1.0 / div, 6)
+        limits = [("cap" if rule.local_cap_s <= 0.0 else "knot_cap", cap)]
+        if rule.reversal_damping:
+            limits.append(("reversal_damping", np.full(n_unknown, float(factor))))
+        return pl.Snapshot(producer="revisit_fit", run=self.run, settings_hash=self.settings_hash, commit=self.commit,
+                           stage=self.stage, times=knots.time, travel=travel, columns=columns, sources=sources,
+                           solved=delta, applied=update_step(delta, div, factor, K), limits=limits,
+                           solve=dict(level=level, update=iteration), recording=self.recording,
+                           normal=N, gradient=g, units={"bias": "rad/s", "offset": "m/s2"})
+
+    def update(self, **ctx):
+        """One update: its snapshot, the probes on it, their rows kept. In a rebuild (stop) the fit stops here."""
+        import time
+        import term_probes as tp
+        started = time.perf_counter()
+        snap = self.snapshot(**ctx)
+        rows = tp.run_probes([snap], self.names, t_range=self.settings.t_range, stretch_s=self.settings.stretch_s,
+                             warn=self._warn, probes=self.found)
+        self.rows += [r for r in rows if r["probe"] != "run_info"]
+        K = ctx["knots"].K
+        x = np.asarray(ctx["delta"])[:6 * K].reshape(K, 6)
+        self.last = dict(snapshot=snap, wanted=np.hstack([x[:, 3:], x[:, :3]]), level=ctx["level"], iteration=ctx["iteration"])
+        self.seconds += time.perf_counter() - started
+        if self.stop:
+            raise UpdateAssembled()
+
+    def write(self, folder):
+        """probe_rows.csv in the folder (with probes on)."""
+        import probe_lib as pl
+        if not self.snapshots:
+            return
+        pl.write_rows(Path(folder) / "probe_rows.csv", self.rows)
+
+
+def term_share(N, P, pr, knots, weight, normal, held, cls, n_unknown, grads, travel, rule, per_knot, take, level, iteration):
+    """The fit's built-in probe term_share (change per-term-probes, design D7): each term's share of the solved move per
+    stretch of the walk, for revisit_terms.csv (write_terms), with the code and the order of before."""
+    gr = dict(zip(PAIR_CLASSES, pair_gradients(P, pr, knots, weight, normal, held, cls, n_unknown)))
+    gr.update({name: grads[name] for name in SOURCES[1:]})
+    st_, names_, values_, takes_ = term_reading(knots, travel, term_shares(N, gr), rule, per_knot)
+    return dict(level=level, iteration=iteration, take=float(take), takes=takes_, stretches=st_, names=names_, values=values_)
+
+
 def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print, free_space=True,
         keep_matches=False, resume=None, first_level=1, last_level=len(LEVELS), free_memory=free_memory_bytes, force_memory=False,
-        free_commit=free_commit_bytes):
+        free_commit=free_commit_bytes, probes=None, from_update=None):
     """The joint fit (see the module's text). -> dict(pose (all nodes, corrected inside the ranges, carried rigidly
     outside), knots, theta, u, bias, sigma, weak, levels, gauge, still, ends, base_pose (the start the correction is
     applied to, after the coarse ties), updates (what each update wanted and did, task 2.34c), and with keep_matches the
     last update's matches). resume: a saved state (load_state) to continue from: its start (base_pose, no coarse tie)
     and its corrections, bias and offset; the levels from first_level to last_level (1-based). free_memory, force_memory:
     the guard before each update's pair rows and normal matrix (design D8); free_commit: the commit still free, read
-    above dense_max_unknowns, where the guard also runs before the factor with the matrix's own entries. Raises
-    FitStopped (MemoryRefused); SystemExit for what refuse_fit_arguments refuses."""
+    above dense_max_unknowns, where the guard also runs before the factor with the matrix's own entries. probes: a
+    ProbePoint (change per-term-probes): each update hands it a snapshot; it changes no result. from_update (only for
+    rebuild_probe_rows): first_level starts at its update dict(iteration (0-based), factor, last_dir) instead of its first.
+    Raises FitStopped (MemoryRefused); SystemExit for what refuse_fit_arguments refuses."""
     refuse_fit_arguments(ranges, rule, first_level, last_level)
     ties = []
     key = start_key(track.pose)
@@ -2723,6 +3034,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     B = 0 if bk is None else bk.B
     col_b, col_o = 6 * K, 6 * K + 3 * B
     n_unknown = col_o + (3 if with_force else 0)
+    if probes is not None:
+        probes.check_size(n_unknown, rule)
     theta, u = np.zeros((K, 3)), np.zeros((K, 3))
     if resume is not None:
         if not np.array_equal(resume["knot_ids"], knots.ids):
@@ -2804,8 +3117,12 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         first = last = None
         done = False
         factor, last_dir = 1.0, None   # design D29: a reversing update is shortened; both start afresh on each level
+        it_from = 0
+        if from_update is not None and li + 1 == first_level:   # a rebuilt update: its level's factor and direction before it
+            it_from, factor, last_dir = from_update["iteration"], from_update["factor"], from_update["last_dir"]
         level_from = len(moves["applied"])
-        for it in range(rule.max_iterations):
+        extra = 0 if probes is None else probes.extra_copies()
+        for it in range(it_from, rule.max_iterations):
             if here is None:
                 pose = corrected(track, knots, theta, u, ranges)
                 X, S = place(pose, node, xyz)
@@ -2859,7 +3176,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
                 raise FitStopped(f"level {li + 1} (voxel {voxel:g} m, gate {gate:g} m): no pair whose plane other views confirm")
             # design D8: the pair rows and the normal matrix against the free memory, before they are allocated
             memory_guard(len(pr["a"]), n_unknown, free_memory, force_memory, f"level {li + 1} iteration {it + 1}", log,
-                         dense=n_unknown <= rule.dense_max_unknowns, free_commit=free_commit)
+                         dense=n_unknown <= rule.dense_max_unknowns, free_commit=free_commit, extra_copies=extra)
             last = (pair_keys(P, pr), P["tm"][pr["a"]], P["tm"][pr["b"]])
             if first is None:
                 first = last
@@ -2914,7 +3231,7 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             else:   # design D8: sparse above the size
                 N = SparseNormal.of_parts(parts, n_unknown)
                 memory_guard(len(pr["a"]), n_unknown, free_memory, force_memory, f"level {li + 1} iteration {it + 1}, before "
-                             "the sparse factor", log, dense=False, free_commit=free_commit, entries=N.N.nnz)
+                             "the sparse factor", log, dense=False, free_commit=free_commit, entries=N.N.nnz, extra_copies=extra)
                 delta = N.solve(g)
                 fill, nnz = N.fill()
                 log(f"    sparse solve: {n_unknown} unknowns, the matrix {nnz} entries, its factor {fill} ({fill / nnz:.1f} times)")
@@ -2937,11 +3254,13 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             upd = update_reading(knots, travel_k, du, dth, cap_m, big, parts, grads, costs, step)
             upd.update(level=li + 1, iteration=it + 1, factor=factor, after={})
             updates.append(upd)
-            if rule.term_table:
-                gr = dict(zip(PAIR_CLASSES, pair_gradients(P, pr, knots, weight, normal, held, pair_class(sep, axis), n_unknown)))
-                gr.update({name: grads[name] for name in SOURCES[1:]})
-                st_, names_, values_, takes_ = term_reading(knots, travel_k, term_shares(N, gr), rule, per_knot)
-                terms.append(dict(level=li + 1, iteration=it + 1, take=float(take), takes=takes_, stretches=st_, names=names_, values=values_))
+            if rule.term_table or (probes is not None and probes.term_share):
+                terms.append(term_share(N, P, pr, knots, weight, normal, held, pair_class(sep, axis), n_unknown, grads, travel_k, rule,
+                                        per_knot, take, li + 1, it + 1))
+            if probes is not None and probes.snapshots:
+                probes.update(level=li + 1, iteration=it + 1, knots=knots, travel=travel_k, P=P, pr=pr, weight=weight, normal=normal,
+                              held=held, cls=pair_class(sep, axis), parts=parts, grads=grads, N=N, g=g, delta=delta, div=div,
+                              factor=factor, bk=bk, n_unknown=n_unknown, col_b=col_b, col_o=col_o, with_force=with_force, rule=rule)
             log(update_text(upd))
             moves["level"].append(li + 1)
             moves["iteration"].append(it + 1)
@@ -3060,20 +3379,24 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     if along is not None:
         along1 = along_with_views(along, np.array([tie["t"] for tie in more], float), np.full(len(more), rule.tie_sigma_m))
     log("the levels again, from the fitted trajectory with the free-space ties:")
+    if probes is not None:
+        probes.next_round()
     res2 = fit(start1, node, xyz, t, ranges, replace(rule, tie_reach_m=0.0), inertial, along1, holds, gauge_t, log, free_space=False,
                keep_matches=keep_matches, last_level=last_level, free_memory=free_memory, force_memory=force_memory,
-               free_commit=free_commit)
+               free_commit=free_commit, probes=probes)
     res2["ties"] = ties + more
     res2["start_key"] = key   # the state names the start this fit was given
     # the correction against the original start, for the knot table
     return res2
 
 
-def write_fit(folder, track, res):
+def write_fit(folder, track, res, probes=None):
     """The trajectory folder, revisit_fit.csv (knots), revisit_pairs.csv (levels), revisit_updates.csv (task 2.34c), and
-    revisit_stretches.csv and revisit_moves.npz (design D30)."""
+    revisit_stretches.csv and revisit_moves.npz (design D30); with probes (a ProbePoint with probes on) probe_rows.csv."""
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
+    if probes is not None:
+        probes.write(folder)
 
     class _D:
         cap = track.cap
@@ -3186,6 +3509,116 @@ def state_pose(state):
     track = Track(t=state["t"], pose=state["base_pose"], unix=state["t"] * 1e9, first=np.array([0, len(state["t"])]))
     rule = replace(Rule(), end_handle_s=float(state["end_handle_s"]) if "end_handle_s" in state else 0.0)
     return written_pose(track, corrected(track, knots, state["theta"], state["u"], ranges), knots, ranges, rule, log=lambda *a: None)[0]
+
+
+def rule_of_state(state):
+    """The Rule a saved state was fitted with (its repr, read back)."""
+    import ast
+    return Rule(**ast.literal_eval(str(state["rule"])))
+
+
+def saved_update_index(moves, level, iteration):
+    """The position of update `level`.`iteration` in a stage's revisit_moves.npz; SystemExit naming the updates it has."""
+    hit = np.flatnonzero((moves["level"] == level) & (moves["iteration"] == iteration))
+    if len(hit) != 1:
+        have = ", ".join(f"{int(a)}.{int(b)}" for a, b in zip(moves["level"], moves["iteration"]))
+        raise SystemExit(f"no update {level}.{iteration} in the saved moves (they hold {have})")
+    return int(hit[0])
+
+
+def state_before_update(state, moves, j):
+    """The corrections before the update at position j: the stage's final ones with the applied moves of update j and
+    of every later one taken back, latest first (R_before = Exp(-dtheta) R_after, u_before = u_after - du). The moves are
+    saved as float32: the corrections are rebuilt to that precision. -> (theta (K, 3), u (K, 3))"""
+    theta, u = np.asarray(state["theta"], float).copy(), np.asarray(state["u"], float).copy()
+    for k in range(len(moves["applied"]) - 1, j - 1, -1):
+        A = np.asarray(moves["applied"][k], float)
+        u = u - A[:, :3]
+        theta = rot_log(rot_exp(-A[:, 3:]) @ rot_exp(theta))
+    return theta, u
+
+
+def level_before_update(knots, moves, j, rule):
+    """What update j's level carried into it (design D29): the reversal damping's factor and the last update's direction,
+    rebuilt from the level's earlier wanted moves in this stage (each one's cap divisor by cap_scales, the factor by
+    step_factor from 1 at the level's first update). None for a level's first update. Each earlier update's saved applied
+    move must be its wanted one times factor / divisor (float32 precision), else SystemExit."""
+    L, I = int(moves["level"][j]), int(moves["iteration"][j])
+    if I == 1:
+        return None
+    earlier = [k for k in range(len(moves["level"])) if int(moves["level"][k]) == L and int(moves["iteration"][k]) < I]
+    if [int(moves["iteration"][k]) for k in earlier] != list(range(1, I)):
+        raise SystemExit(f"the saved moves of level {L} do not hold its updates 1 to {I - 1} in order")
+    cap_m = max(LEVELS[L - 1][1] / 3.0, 0.05)
+    scale = rule.settle_m / np.radians(rule.settle_deg)
+    factor, last = 1.0, None
+    for k in earlier:
+        W = np.asarray(moves["wanted"][k], float)
+        du, dth = W[:, :3], W[:, 3:]
+        div = cap_scales(knots, du, dth, cap_m, rule)
+        direction = np.r_[(du / div[:, None]).ravel(), (dth / div[:, None]).ravel() * scale]
+        factor = step_factor(factor, last, direction) if rule.reversal_damping else 1.0
+        last = direction
+        A = np.asarray(moves["applied"][k], float)
+        if not np.allclose(A, W * (factor / div)[:, None], rtol=1e-5, atol=1e-12):
+            raise SystemExit(f"update {L}.{int(moves['iteration'][k])}: its saved applied move is not its wanted move times the "
+                             f"factor {factor:g} over its cap's divisor as rebuilt: the reversal rule cannot be followed")
+    return dict(iteration=I - 1, factor=factor, last_dir=last)
+
+
+def rebuild_probe_rows(folder, track, node, xyz, t, inertial, along, holds, updates, point, log=print, force_memory=False):
+    """Probes from a saved run (change per-term-probes, design D4): each update `level`.`iteration` of `updates` is
+    assembled again from the stage's revisit_state.npz and revisit_moves.npz, and its snapshot probed; nothing is fitted.
+    The fit itself assembles it: it starts at that update's level, from the corrections before it (state_before_update),
+    with the level's reversal factor and last direction (level_before_update), and stops once the probes ran
+    (point.stop). track, node, xyz, t, inertial, along, holds: the fit's own inputs (its start, points, IMU, stations,
+    withheld times). The gyro bias and the accelerometer offset are not in the saved moves: the stage's final ones are
+    used (rows marked so). Refused (SystemExit): a start other than the state's, a start the fit tied (coarse or
+    free-space ties: their views are not saved), an update not in the moves. -> the rows (point.rows) with the rebuild
+    rows: per update the largest difference between the rebuilt wanted move and the saved one (probe 'rebuild')."""
+    import probe_lib as pl
+    folder = Path(folder)
+    state = load_state(folder / "revisit_state.npz")
+    with np.load(folder / "revisit_moves.npz", allow_pickle=False) as z:
+        moves = {k: z[k] for k in z.files}
+    rule = rule_of_state(state)
+    ranges = [tuple(float(v) for v in r) for r in np.asarray(state["ranges"], float).reshape(-1, 2)]
+    if str(state["start_key"]) != start_key(track.pose):
+        raise SystemExit(f"{folder}: the saved state belongs to another start (its key {state['start_key']}, this start's "
+                         f"{start_key(track.pose)})")
+    if not np.array_equal(state["base_pose"], track.pose):
+        raise SystemExit(f"{folder}: the fit tied its start (coarse or free-space ties); the ties' station views are not saved, "
+                         "so its updates cannot be assembled again")
+    knots = Knots(ranges, float(state["knot_s"]))
+    if not np.array_equal(knots.ids, state["knot_ids"]):
+        raise SystemExit(f"{folder}: the knots of the state differ from those of its ranges")
+    gauge_t = float(knots.time[int(state["gauge"])])
+    point.stop = True
+    point.rows.append(pl.make_row(producer="revisit_fit", run=point.run, settings_hash=point.settings_hash, commit=point.commit,
+                                  probe="run_info", item=pl.item_text(source="revisit_state.npz and revisit_moves.npz",
+                                                                       bias_and_offset="the stage's final"),
+                                  quantity="rebuilt", value=1.0, unit=""))
+    for level, iteration in updates:
+        j = saved_update_index(moves, level, iteration)
+        theta, u = state_before_update(state, moves, j)
+        resume = dict(state, theta=theta, u=u)
+        try:
+            fit(track, node, xyz, t, ranges, replace(rule, term_table=False), inertial, along, holds, gauge_t, log=log,
+                free_space=False, resume=resume, first_level=level, last_level=level, force_memory=force_memory, probes=point,
+                from_update=level_before_update(knots, moves, j, rule))
+        except UpdateAssembled:
+            pass
+        else:
+            raise SystemExit(f"update {level}.{iteration} was not reached")
+        last = point.last
+        gap = np.abs(last["wanted"] - np.asarray(moves["wanted"][j], float))
+        t0, t1 = last["snapshot"].span
+        meta = last["snapshot"].meta()
+        for q, v, unit in (("wanted_gap", float(gap[:, :3].max()), "m"), ("wanted_gap", float(np.degrees(gap[:, 3:].max())), "deg")):
+            point.rows.append(pl.make_row(**meta, t0=t0, t1=t1, probe="rebuild", quantity=q, value=v, unit=unit))
+        log(f"rebuilt update {level}.{iteration}: its wanted move within {gap[:, :3].max() * 100:.2g} cm and "
+            f"{np.degrees(gap[:, 3:].max()):.2g} deg of the saved one")
+    return point.rows
 
 
 def state_pair_normal(state):
@@ -3360,12 +3793,90 @@ def stretch_along(folder, numbers, track_stations, track_start, rule=Rule(), log
                  view_direction=np.array(vd, float).reshape(-1, 3), stretches=tuple(stretches))
 
 
+def set_fit_inertial(inertial, g, track, imu, ranges, rule, log=print):
+    """The fit's gyro bias start (the start's constant rate against the gyro, g = rotation_against_gyro), its rests, and
+    the accelerometer term on or off by the time-shift guard (logged)."""
+    inertial.bias = -np.radians(g["rate"]) if g["n"] else np.zeros(3)
+    inertial.rests = gyro_rests(imu, track, rule)
+    if rule.force_window_s > 0:
+        shifts, rms, best = time_shift_guard(track, imu, ranges, rule)
+        inertial.force = best is None or abs(best) <= rule.force_guard_ms
+        log("time-shift guard on the start: " + ("NOT MEASURED (the mismatch does not turn inside the shifts)" if best is None
+                                                 else f"least at {best:+.1f} ms") + ("" if inertial.force else
+                                                                                    f": beyond {rule.force_guard_ms:g} ms, the accelerometer term is OFF"))
+
+
+def probes_main(a):
+    """revisit_fit.py probes: the probes on updates of a saved fit (rebuild_probe_rows), from the fit's own inputs; the
+    rule, the ranges, the stretches and the gauge are the saved state's."""
+    import term_probes as tp
+    if not (a.saved and a.update and a.out):
+        raise SystemExit("probes needs --saved FOLDER, --update L.I (one or more) and --out FOLDER")
+    if a.range or a.resume or a.stretch or a.first_level or a.between or a.save_matches:
+        raise SystemExit("probes takes the ranges, stretches and levels from the saved state: no --range, --resume, --stretch, "
+                         "--first-level, --between or --save-matches")
+    probe_set, rule_set = split_probe_settings(a.set)
+    if rule_set:
+        raise SystemExit(f"probes: the rule is the saved fit's; only {', '.join(PROBE_SETTINGS)} can be set (not {', '.join(rule_set)})")
+    if not probe_set.names:
+        raise SystemExit("probes: name the probes with --set probes=NAME,NAME")
+    if TERM_SHARE in probe_set.names:
+        raise SystemExit(f"probes: {TERM_SHARE} writes revisit_terms.csv during a fit; the saved fit holds its own")
+    updates = []
+    for text in a.update:
+        try:
+            lv, it = (int(v) for v in text.split("."))
+        except ValueError:
+            raise SystemExit(f"--update {text}: give level.iteration, e.g. 5.3") from None
+        updates.append((lv, it))
+    state = load_state(Path(a.saved) / "revisit_state.npz")
+    rule = rule_of_state(state)
+    try:
+        point = ProbePoint(probe_set, *run_and_stage(a.saved), Path(a.recording).name, rule_hash(rule))
+    except tp.UnknownName as e:
+        raise SystemExit(str(e)) from None
+    ranges = [tuple(float(v) for v in r) for r in np.asarray(state["ranges"], float).reshape(-1, 2)]
+    numbers = [int(v) for v in state["stretches"]]
+    if numbers and not a.stations:
+        raise SystemExit(f"the saved fit has stretches {numbers}: give its --stations")
+    start_folder = a.trajectory or (str(Path(a.stations) / "trajectory") if a.stations else None)
+    track = load_track(a.capture, start_folder)
+    if numbers:
+        along = stretch_along(a.stations, numbers, load_track(a.capture, str(Path(a.stations) / "trajectory")), track, rule)
+    else:
+        along = stations_of(a.stations, load_track(a.capture), track, rule) if a.stations else None
+    node, xyz, t = load_points(track, a.recording, ranges)
+    inertial = None
+    if len(state["bias_t"]):   # the fit had the gyro (its bias knots are saved)
+        imu = gait.load_imu(a.recording)
+        inertial = nodes_inertial(track, imu, rule)
+        set_fit_inertial(inertial, rotation_against_gyro(track, imu, ranges, rule), track, imu, ranges, rule)
+    with_force = inertial is not None and inertial.force and rule.force_window_s > 0
+    if with_force != bool(np.all(np.isfinite(state["offset"]))):
+        raise SystemExit("the accelerometer term is " + ("on" if with_force else "off") + " here but was " + ("off" if with_force else "on")
+                         + " in the saved fit")
+    print(f"{a.capture}; saved fit {a.saved}; start: {start_folder or 'the capture (the run)'}; ranges "
+          + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges) + f"; updates {', '.join(a.update)}; probes {', '.join(point.names)}")
+    print("withheld (--hold, as the fit had them; not saved, not checked): " + (", ".join(f"{x:g}-{y:g} s" for x, y in a.hold) or "none"))
+    try:
+        rows = rebuild_probe_rows(a.saved, track, node, xyz, t, inertial, along, [tuple(h) for h in a.hold], updates, point,
+                                  force_memory=a.force_memory)
+    except FitStopped as e:
+        print(f"STOPPED, nothing written: {e}")
+        raise SystemExit(1)
+    Path(a.out).mkdir(parents=True, exist_ok=True)
+    point.write(a.out)
+    print(f"probes {', '.join(point.names)}: {len(rows)} rows in {Path(a.out) / 'probe_rows.csv'}, {point.seconds:.1f} s")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=["check", "fit", "motion"])
+    ap.add_argument("command", choices=["check", "fit", "motion", "probes"])
     ap.add_argument("capture")
     ap.add_argument("recording")
-    ap.add_argument("--range", type=float, nargs=2, action="append", required=True, metavar=("T0", "T1"))
+    ap.add_argument("--range", type=float, nargs=2, action="append", metavar=("T0", "T1"))
+    ap.add_argument("--saved", help="probes: the output folder of a fit (its revisit_state.npz and revisit_moves.npz)")
+    ap.add_argument("--update", action="append", default=[], metavar="L.I", help="probes: the update to assemble again, level.iteration")
     ap.add_argument("--trajectory", help="the trajectory to check, or the fit's start (default: the capture's)")
     ap.add_argument("--stations", help="fit: the --out folder of passage_stations.py (its trajectory is the start, its stations measure along)")
     ap.add_argument("--hold", type=float, nargs=2, action="append", default=[], metavar=("T0", "T1"))
@@ -3384,7 +3895,16 @@ def main(argv=None):
                                                          "of the later range against the earlier per direction")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another value for a constant of the rule")
     a = ap.parse_args(argv)
-    rule = replace(Rule(), **{k: type(getattr(Rule(), k))(float(v)) for k, v in (x.split("=") for x in a.set)})
+    if a.command == "probes":
+        return probes_main(a)
+    if a.range is None:
+        ap.error("the following arguments are required: --range")
+    if a.saved or a.update:
+        ap.error("--saved and --update are options of probes")
+    probe_set, rule_set = split_probe_settings(a.set)
+    if probe_set.names and a.command != "fit":
+        raise SystemExit("the probe settings are settings of fit and probes")
+    rule = replace(Rule(), **{k: type(getattr(Rule(), k))(float(v)) for k, v in (x.split("=") for x in rule_set)})
     ranges = [tuple(r) for r in a.range]
     holds = [tuple(h) for h in a.hold]
     if a.between and (a.command != "check" or len(ranges) != 2):
@@ -3414,6 +3934,13 @@ def main(argv=None):
         raise SystemExit("fit needs --out")
     first_level = a.first_level or (len(LEVELS) if a.resume else 1)
     refuse_fit_arguments(ranges, rule, first_level, a.last_level)
+    point = None
+    if probe_set.names:   # unknown probe names stop here, before the data are read
+        import term_probes as tp
+        try:
+            point = ProbePoint(probe_set, *run_and_stage(a.out), Path(a.recording).name, rule_hash(rule))
+        except tp.UnknownName as e:
+            raise SystemExit(str(e)) from None
     start_folder = a.trajectory or (str(Path(a.stations) / "trajectory") if a.stations else None)
     track = load_track(a.capture, start_folder)
     if a.stretch:   # design D2: per stretch its direction, turned where the start is turned against the stations' trajectory
@@ -3425,14 +3952,7 @@ def main(argv=None):
     inertial = None if a.no_gyro else nodes_inertial(track, imu, rule)
     g = rotation_against_gyro(track, imu, ranges, rule)
     if inertial is not None:
-        inertial.bias = -np.radians(g["rate"]) if g["n"] else np.zeros(3)
-        inertial.rests = gyro_rests(imu, track, rule)
-        if rule.force_window_s > 0:
-            shifts, rms, best = time_shift_guard(track, imu, ranges, rule)
-            inertial.force = best is None or abs(best) <= rule.force_guard_ms
-            print("time-shift guard on the start: " + ("NOT MEASURED (the mismatch does not turn inside the shifts)" if best is None
-                                                         else f"least at {best:+.1f} ms") + ("" if inertial.force else
-                                                                                            f": beyond {rule.force_guard_ms:g} ms, the accelerometer term is OFF"))
+        set_fit_inertial(inertial, g, track, imu, ranges, rule)
     print(f"{a.capture}; start: {start_folder or 'the capture (the run)'}; ranges " + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges))
     print("rule: " + ", ".join(f"{k}={v}" for k, v in vars(rule).items()))
     if g["n"]:
@@ -3445,12 +3965,14 @@ def main(argv=None):
     try:
         resume = load_state(a.resume) if a.resume else None
         res = fit(track, node, xyz, t, ranges, rule, inertial, along, holds, a.gauge, keep_matches=a.save_matches,
-                  resume=resume, first_level=first_level, last_level=a.last_level, force_memory=a.force_memory)
+                  resume=resume, first_level=first_level, last_level=a.last_level, force_memory=a.force_memory, probes=point)
     except FitStopped as e:
         print(f"STOPPED, nothing written: {e}")
         raise SystemExit(1)
     report_fit(res, rule)
-    write_fit(a.out, track, res)
+    write_fit(a.out, track, res, probes=point)
+    if point is not None and point.snapshots:
+        print(f"probes {', '.join(point.names)}: {len(point.rows)} rows in probe_rows.csv, {point.seconds:.1f} s")
     fitted = Track(t=track.t, pose=res["pose"], unix=track.unix, first=track.first, cap=track.cap)
     print("the fitted trajectory, measured:")
     out = check(fitted, node, xyz, t, rule, holds, imu, ranges)
