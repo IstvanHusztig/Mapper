@@ -115,11 +115,6 @@ struct WindowNoiseModel
     Eigen::Matrix3d velocity_prior_information = Eigen::Matrix3d::Zero();
     bool at_rest = false;
     double zero_velocity_weight = 0.0;
-    // the standing hold: a velocity of zero (not at rest only) and every node at the anchor
-    bool standing = false;
-    double standing_velocity_weight = 0.0;
-    double standing_reach_weight = 0.0;
-    Eigen::Vector3d standing_anchor = Eigen::Vector3d::Zero();
     Eigen::Vector3d offset_prior_mean = Eigen::Vector3d::Zero();
     Eigen::Matrix3d offset_prior_cov = Eigen::Matrix3d::Zero();
     Eigen::Matrix3d offset_prior_information = Eigen::Matrix3d::Zero();
@@ -158,7 +153,6 @@ struct WindowNoiseSigmas
     Eigen::Vector3d bias_prior_deg_s = Eigen::Vector3d::Constant(kNoiseNaN);
     Eigen::Vector3d offset_prior_mps2 = Eigen::Vector3d::Constant(kNoiseNaN);
     double zero_velocity_mps = kNoiseNaN; // only at rest
-    double standing_velocity_mps = kNoiseNaN, standing_reach_m = kNoiseNaN; // only standing
     double ndt_information_scale = kNoiseNaN;
     double ndt_huber_cutoff = kNoiseNaN;
 };

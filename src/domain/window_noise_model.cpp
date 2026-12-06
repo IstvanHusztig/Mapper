@@ -188,14 +188,6 @@ WindowNoiseModel build_window_noise_model(const Window &window, const ScanToMapO
         if (m.at_rest)
             m.zero_velocity_weight =
                 1.0 / (translation_imu_options.zero_velocity_sigma_mps * translation_imu_options.zero_velocity_sigma_mps);
-        if (translation_imu_options.standing)
-        {
-            m.standing = true;
-            if (!m.at_rest)
-                m.standing_velocity_weight = 1.0 / (translation_imu_options.standing_velocity_sigma_mps * translation_imu_options.standing_velocity_sigma_mps);
-            m.standing_reach_weight = 1.0 / (translation_imu_options.standing_reach_sigma_m * translation_imu_options.standing_reach_sigma_m);
-            m.standing_anchor = translation_imu_options.standing_anchor;
-        }
         m.offset_prior_mean = translation_imu_options.offset_prior_mean;
         m.offset_prior_cov = translation_imu_options.offset_prior_cov;
         m.offset_prior_information = translation_imu_options.offset_prior_cov.inverse();
@@ -272,12 +264,6 @@ WindowNoiseSigmas window_noise_sigmas(const WindowNoiseModel &m)
         s.offset_prior_mps2 = sigmas_of(m.offset_prior_cov);
         if (m.at_rest)
             s.zero_velocity_mps = sigma_of(m.zero_velocity_weight);
-        if (m.standing)
-        {
-            if (m.standing_velocity_weight > 0.0)
-                s.standing_velocity_mps = sigma_of(m.standing_velocity_weight);
-            s.standing_reach_m = sigma_of(m.standing_reach_weight);
-        }
     }
     if (m.unknowns.estimate_bias)
         s.bias_prior_deg_s = sigmas_of(m.bias_prior_cov) / DEG_TO_RAD;
@@ -295,8 +281,7 @@ void log_window_noise(int window, const WindowNoiseSigmas &s, Logger &logger)
                      << text(s.accelerometer_max_mps, 4) << " m/s; start velocity prior sigma " << triple(s.velocity_prior_mps, 4)
                      << " m/s; gyro bias prior sigma " << triple(s.bias_prior_deg_s, 4) << " deg/s; acceleration offset prior sigma "
                      << triple(s.offset_prior_mps2, 4) << " m/s^2; zero velocity sigma " << text(s.zero_velocity_mps, 4)
-                     << " m/s; ndt information scale " << text(s.ndt_information_scale, 4) << ", huber cutoff " << text(s.ndt_huber_cutoff, 4)
-                     << "; standing velocity sigma " << text(s.standing_velocity_mps, 4) << " m/s, reach sigma " << text(s.standing_reach_m, 4) << " m";
+                     << " m/s; ndt information scale " << text(s.ndt_information_scale, 4) << ", huber cutoff " << text(s.ndt_huber_cutoff, 4);
 }
 
 void log_noise_budget(const OdometryConfig &p, Logger &logger)
@@ -316,8 +301,7 @@ void log_noise_budget(const OdometryConfig &p, Logger &logger)
                      << "accelerometer term " << (p.imu_always_on ? "on" : "off") << ", density " << v(p.imu_accel_noise_density_mps2_sqrt_hz)
                      << " m/s^2/sqrt(Hz), floor " << v(p.imu_accel_floor_sigma_mps2) << " m/s^2, span " << v(p.imu_acceleration_span_s)
                      << " s; edges follow the state "
-                     << (p.imu_edges_follow_state ? "yes" : "no") << "; standing hold " << (p.use_standing_hold ? "on" : "off") << ", velocity sigma "
-                     << v(p.standing_velocity_sigma_mps) << " m/s, reach sigma " << v(p.standing_reach_sigma_m) << " m; zero velocity sigma " << v(p.imu_zero_velocity_sigma_mps) << " m/s; first start velocity sigma "
+                     << (p.imu_edges_follow_state ? "yes" : "no") << "; zero velocity sigma " << v(p.imu_zero_velocity_sigma_mps) << " m/s; first start velocity sigma "
                      << v(p.imu_velocity_initial_sigma_mps) << " m/s; gyro bias " << (p.use_gyro_bias_estimation ? "estimated" : "off")
                      << ", initial sigma " << v(p.gyro_bias_initial_sigma_deg_s) << " deg/s, random walk " << v(p.gyro_bias_rw_deg_s_sqrt_s)
                      << " deg/s/sqrt(s); acceleration offset initial sigma " << v(p.imu_acceleration_offset_initial_sigma_mps2)

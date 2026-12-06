@@ -123,12 +123,6 @@ int run_replay(const char *capture_file, const char *params_file)
         log_error(reporter) << "Cannot read the window capture: " << why;
         return 1;
     }
-    // the standing hold needs the gait reading of every window of the run, which a capture does not hold: refused, not skipped
-    if (config.use_standing_hold)
-    {
-        log_error(reporter) << "use_standing_hold = true: the window capture holds no gait readings (they need the whole run); replay refused";
-        return 1;
-    }
     const bool same_settings = hash == odometry_settings_hash(config);
     const std::size_t n = capture.last - capture.first + 1;
     log_info(reporter) << "replay of windows " << capture.first + 1 << " to " << capture.last + 1 << " of " << capture.n_windows << " ("

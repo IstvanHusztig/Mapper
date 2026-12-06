@@ -31,9 +31,6 @@ void add_zero_velocity(WindowEquations &equations, const WindowNoiseModel &noise
 void add_weak_end_velocity_tie(WindowEquations &equations, const WindowNoiseModel &noise, const Window &window, bool end_tied);
 
 // the three above, in this order
-// the standing hold (noise.standing): the start and end velocity measured as zero (not at rest; at rest add_zero_velocity
-// does that) and every node's position measured at noise.standing_anchor
-void add_standing_hold(WindowEquations &equations, const WindowNoiseModel &noise, const Window &window);
 void add_velocity_priors(WindowEquations &equations, const WindowNoiseModel &noise, const Window &window, bool end_tied);
 
 // the acceleration offset stays near the prior carried from the previous window
