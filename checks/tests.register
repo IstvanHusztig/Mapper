@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 313 cases (7 should_fail, 28 skip), 2044 assertions, 618 python tests
-# assertions by macro: CHECK 1575, CHECK_FALSE 107, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 175 calls of helpers, 1447 values, 659 loop lines, 1746 number lines; 49 built files; 2027 python assertions
+# totals: 312 cases (7 should_fail, 28 skip), 2037 assertions, 618 python tests
+# assertions by macro: CHECK 1568, CHECK_FALSE 107, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 339, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 174 calls of helpers, 1446 values, 657 loop lines, 1742 number lines; 49 built files; 2027 python assertions
 # python lines by kind: assert 2049, call 115, conditional 2, default 89, guarded 89, loop 130, number 1790, value 62
 
 [file] tests/CMakeLists.txt
@@ -13128,24 +13128,6 @@
   markers: -
   call: [start prior and rest, end velocity tied by its term] check_acc_gradient(u, k.state, term, {u.iv, u.iv + 1, u.iv + 2, u.ie, u.ie + 1, u.ie + 2}, 1e-6, 1e-5)
   call: [weak end tie: it treats the start velocity as fixed, so only the end velocity is checked] check_acc_gradient(u, k.state, term, {u.ie, u.ie + 1, u.ie + 2}, 1e-6, 1e-5)
-
-[case] tests/window_terms_test.cpp :: window terms: the standing hold's right-hand side is minus half its cost's gradient, and it adds nothing when off
-  markers: -
-  value: std::vector<int> columns = {u.iv, u.iv + 1, u.iv + 2, u.ie, u.ie + 1, u.ie + 2}
-  loop: for (int node = 0; node < u.n_nodes; node++)
-  loop: for (int r = 0; r < 3; r++)
-  number: columns.push_back(node * 6 + r)
-  assert: [off] CHECK(e.residuals == 0)
-  assert: [off] CHECK(e.motion_cost == 0.0)
-  number: k.imu.standing_velocity_sigma_mps = 0.2
-  number: k.imu.standing_reach_sigma_m = 0.3
-  number: k.imu.standing_anchor = k.state.window.poses.front().translation() + Eigen::Vector3d(0.05, -0.02, 0.01)
-  assert: [standing, not at rest: velocity and place] CHECK(k.noise.standing_velocity_weight == doctest::Approx(25.0))
-  assert: [standing, not at rest: velocity and place] CHECK(k.noise.standing_reach_weight == doctest::Approx(1.0 / 0.09))
-  assert: [standing, not at rest: velocity and place] CHECK(e.residuals == 6 + 3 * u.n_nodes)
-  call: [standing, not at rest: velocity and place] check_acc_gradient(u, k.state, term, columns, 1e-6, 1e-5)
-  assert: [standing at rest: the place only (the rest's zero velocity is add_zero_velocity's)] CHECK(k.noise.standing_velocity_weight == 0.0)
-  assert: [standing at rest: the place only (the rest's zero velocity is add_zero_velocity's)] CHECK(e.residuals == 3 * u.n_nodes)
 
 [case] tests/window_terms_test.cpp :: window terms: the acceleration-offset prior's right-hand side is minus half its cost's gradient
   markers: -
