@@ -64,11 +64,21 @@ task 8.5, asked first).
 
 - [x] 2.1 `docs/regions/owners.toml`: the new files of design D4 named per region.
       Verify: `python tools/region_owners.py` reports 0 problems.
+      **Done 2026-12-06** (e0eebf7): the files do not exist yet, so they are `planned` entries (new in
+      `tools/region_owners.py`: a planned file need not exist, and a new file that matches is the region's).
 - [ ] 2.2 The settings of design D7 in `OdometryConfig` and `TomlIO` (`[passage_fit]` outside the settings hash;
       `gyro_bias_from_rests` inside); the refusals before the run, in one function the CLI and the GUI's view-model
       call; the golden TOML files regenerated in their own commit.
       Verify: tests: each refusal with its message; a snapshot accepted with other `[passage_fit]` values and refused
       with another `gyro_bias_from_rests`; the step checks IDENTICAL.
+      **Built 2026-12-06:** `src/domain/settings_refusals.{h,cpp}` (the CLI exits 1 before reading data; the GUI's
+      view-model does not start and calls the notifier's new `run_refused`); `gyro_bias_from_rests` is in
+      `added_later` (hashed only when on, so every existing snapshot and capture still matches) and `[passage_fit]`
+      is outside the hash and accepted by the loop closure replay; with `gyro_bias_from_rests` on the load fails
+      ("not built yet") until group 3; the CLI exits 1 when a recording cannot be loaded (it crashed before).
+      Tests: `tests/settings_refusals_test.cpp` (4 cases) and one view-model case; 290 C++ cases pass; the golden
+      TOML files regenerated in their own commit. **Open:** the step checks: the parameters file a run writes gains
+      the new keys, so the 44 and 44_short manifests need that file's reference renewed (the user's approval).
 - [ ] 2.3 The port `PassageReport` and its folder adapter; `RunStage::PassageFit`; the stage's call in `post_process`
       (an empty stage that reports "not built"); the stage durations line; the GUI's stage name.
       Verify: `gui_view_model_test` and the pipeline's tests pass; with the stage off the step checks IDENTICAL.
@@ -76,9 +86,12 @@ task 8.5, asked first).
       and IMU; `--passage-parts`; refusals as the loop closure's replay.
       Verify: on the gate's capture the trajectory before the stage is bit for bit the loop closure replay's; a
       missing cache exits 1 and names the file.
-- [ ] 2.5 `settings/livox-vertical-passages.toml` and the test that compares it with `livox-vertical.toml` setting by
+- [x] 2.5 `settings/livox-vertical-passages.toml` and the test that compares it with `livox-vertical.toml` setting by
       setting.
       Verify: the test; the file is not refused.
+      **Done 2026-12-06:** five settings differ (`use_passage_fit`, `loop_closure_fine_time_placement`,
+      `use_gyro_bias_estimation`, `gyro_bias_from_rests`, `imu_acceleration_offset_rw_mps2_sqrt_s`), each marked in
+      the file; the test compares every setting of the table. A run with it stops at the load until group 3.
 
 ## 3. The rests (inertial agent; region-b)
 

@@ -3,10 +3,13 @@
 #include "odometry_snapshot_file.h"
 #include "settings_refusals.h"
 #include "toml_config_repository.h"
+#include "toml_io.h"
 
 #include <algorithm>
 #include <filesystem>
+#include <set>
 #include <string>
+#include <variant>
 #include <vector>
 
 // The passage stage's settings (change passage-fit-stage, design D7): what a run is refused for before any data is
@@ -195,4 +198,36 @@ TEST_CASE("settings refusals: an odometry snapshot serves any [passage_fit] valu
     REQUIRE(write_odometry_snapshot(file.path, written, rests, why));
     CHECK(read_odometry_snapshot(file.path, rests, read, why));
     CHECK_FALSE(read_odometry_snapshot(file.path, config, read, why));
+}
+
+// settings/livox-vertical-passages.toml is the sensor's file with exactly the settings the accepted passage chain changes
+// (design D3; tools/passage_chain.py's CHANGES for its capture run, and the stage itself), and the stage accepts it
+TEST_CASE("settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly five settings and is not refused")
+{
+    const std::filesystem::path settings = std::filesystem::path(LO_REPO_DIR) / "settings";
+    TomlConfigRepository repo;
+    OdometryConfig sensor, passages;
+    RunPaths sensor_paths, passages_paths;
+    GuiPreferences gui;
+    REQUIRE(repo.load((settings / "livox-vertical.toml").string(), sensor, sensor_paths, gui));
+    REQUIRE(repo.load((settings / "livox-vertical-passages.toml").string(), passages, passages_paths, gui));
+
+    std::set<std::string> different;
+    for (const auto &[name, member] : TomlIO().POINTERS)
+        if (!std::visit([&](auto pointer) { return sensor.*pointer == passages.*pointer; }, member))
+            different.insert(name);
+    CHECK(different == std::set<std::string>{"gyro_bias_from_rests", "imu_acceleration_offset_rw_mps2_sqrt_s", "loop_closure_fine_time_placement",
+                                             "use_gyro_bias_estimation", "use_passage_fit"});
+    CHECK(passages.use_passage_fit);
+    CHECK(passages.gyro_bias_from_rests);
+    CHECK_FALSE(passages.use_gyro_bias_estimation);
+    CHECK_FALSE(passages.loop_closure_fine_time_placement);
+    CHECK(passages.imu_acceleration_offset_rw_mps2_sqrt_s == 0.0001);
+    // the NDT grids and the paths are not in the settings table: compared apart
+    CHECK(passages.in_out_params_indoor.resolution_X == sensor.in_out_params_indoor.resolution_X);
+    CHECK(passages.in_out_params_outdoor.resolution_X == sensor.in_out_params_outdoor.resolution_X);
+    CHECK(passages_paths.current_output_dir == sensor_paths.current_output_dir);
+
+    CHECK(settings_refusals(passages).empty());
+    CHECK(settings_refusals(sensor).empty()); // the stage is off there
 }
