@@ -82,6 +82,7 @@ class Rule:
     region_s: float = 2.0         # the report's rows: by the time of the earlier (or held) view, in steps of this
     min_pairs: int = 20           # fewer patches in a class: NOT MEASURED
     min_info: float = 5.0         # displacement vector: an axis held by less than this many facing patches: NOT MEASURED
+    min_voxels: int = 5           # check --between (design D6): a direction whose pairs come from fewer distinct voxels: NOT MEASURED
     gyro_span_s: float = 0.5      # rotations against the gyro are compared over spans of this length
     motion_bin_s: float = 5.0     # the motion against the accelerometer is reported per stretch of this length
     motion_guard_s: float = 0.25  # ... and its time-shift guard uses windows of this half length
@@ -458,8 +459,10 @@ def class_displacement(normals, d, axes, cluster, rule=Rule(), passes=4):
     wall's pairs say nothing of a move along the wall, and in a joint solve their normals' noise pulls that component
     toward zero (4 % on the made-up passage). The other components, from their own classes, are taken off first (a few
     passes in turn). Robust as `displacement`; the sigma counts the clusters (the earlier patch's voxel) as the
-    independent evidence: the sandwich over the clusters' summed gradients. A direction held by less than min_info in
-    squared cosines: nan. -> (components (3,), sigmas (3,))"""
+    independent evidence: the sandwich over the clusters' summed gradients, with the small-sample factor G/(G-1) for G
+    clusters (the summed gradients sum to zero at the solution: G clusters leave G-1 degrees of freedom). A direction
+    held by less than min_info in squared cosines, or whose pairs come from fewer than min_voxels clusters: nan (value
+    and sigma; the others are fitted as before). -> (components (3,), sigmas (3,))"""
     proj = normals @ axes.T
     facing = np.abs(proj) >= np.cos(np.radians(rule.class_deg))
     cls = np.where(facing.any(axis=1), np.argmax(np.abs(proj), axis=1), -1)
@@ -483,8 +486,10 @@ def class_displacement(normals, d, axes, cluster, rule=Rule(), passes=4):
         r = p * comp[k] - (d[m] - proj[m] @ np.where(np.arange(3) == k, 0.0, comp))
         _, c = np.unique(cluster[m], axis=0, return_inverse=True)
         g = np.bincount(np.asarray(c).ravel(), weights=w[m] * p * r)
-        sigma[k] = float(np.sqrt(np.sum(g ** 2)) / np.sum(w[m] * p * p))
-    comp[~held] = np.nan
+        G = len(g)
+        if G >= max(rule.min_voxels, 2):
+            sigma[k] = float(np.sqrt(G / (G - 1) * np.sum(g ** 2)) / np.sum(w[m] * p * p))
+    comp[~held | ~np.isfinite(sigma)] = np.nan
     return comp, sigma
 
 
@@ -834,7 +839,7 @@ def between_ranges(P, track, ranges, rule=Rule()):
     range, however far apart in time, does not count); the one displacement of the later range against the earlier along
     the travel (the earlier views' mean), sideways and vertical, each from the pairs facing it (class_displacement), with
     their number and its sigma with the earlier patch's voxel as the unit of evidence (the pairs of one voxel are not
-    independent).
+    independent; a direction whose pairs come from fewer than min_voxels voxels: nan).
     -> dict(n (all such pairs), comp (3,) [m], sigma (3,), count (3,), voxels (3,)) in AXES order; a direction no surface
     faces: nan"""
     (a0, b0), (a1, b1) = sorted(tuple(r) for r in ranges)
@@ -901,20 +906,22 @@ def check(track, node, xyz, t, rule=Rule(), holds=(), imu=None, ranges=(), log=p
 
 
 def write_rows(path, out):
-    """revisit_check.csv; with the check between two ranges (design D6) a column sigma_m and one row per direction
-    (subject between: the later range's displacement against the earlier, its sigma, the pairs facing it)."""
+    """revisit_check.csv; with the check between two ranges (design D6) the columns sigma_m and voxels and one row per
+    direction (subject between: the later range's displacement against the earlier, its sigma, the pairs facing it and
+    the distinct voxels they come from; voxels nan where a between result carries none)."""
     bt = out.get("between")
     with open(path, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["subject", "place", "separation", "axis", "n", "signed_m", "size_m", "p90_m"] + (["sigma_m"] if bt is not None else []))
+        w.writerow(["subject", "place", "separation", "axis", "n", "signed_m", "size_m", "p90_m"] + (["sigma_m", "voxels"] if bt is not None else []))
         for subject, key in (("later", "rows"), ("withheld", "held_rows")):
             for r in out.get(key, []):
                 w.writerow([subject, r["place"], SEPARATIONS[r["sep"]], AXES[r["axis"]], r["n"]] + [f"{r[k]:.4f}" for k in ("signed", "size", "p90")]
-                           + ([""] if bt is not None else []))
+                           + (["", "nan"] if bt is not None else []))
         if bt is not None:
+            voxels = bt.get("voxels")
             for ax in BETWEEN_AXES:
                 w.writerow(["between", "all", "between ranges", AXES[ax], int(bt["count"][ax]), f"{bt['comp'][ax]:.4f}", "", "",
-                            f"{bt['sigma'][ax]:.4f}"])
+                            f"{bt['sigma'][ax]:.4f}", int(voxels[ax]) if voxels is not None else "nan"])
 
 
 # ---- the coarse tie along the travel (design D10) ----------------------------------------------------------------------
@@ -2652,6 +2659,17 @@ def resume_names(resume, key, ranges, stretches):
         raise SystemExit(f"the state to resume has other stretches ({[int(v) for v in resume['stretches']]}, here {list(stretches)})")
 
 
+def refuse_fit_arguments(ranges, rule, first_level, last_level):
+    """What a fit cannot do, refused before any work (SystemExit): levels outside 1..len(LEVELS) or the last before the
+    first, and end_handle_s > 0 with other than one range (design D3)."""
+    if not 1 <= first_level <= len(LEVELS) or not 1 <= last_level <= len(LEVELS):
+        raise SystemExit(f"the levels run from 1 to {len(LEVELS)}, not first {first_level}, last {last_level}")
+    if last_level < first_level:
+        raise SystemExit(f"the last level ({last_level}) is before the first ({first_level})")
+    if rule.end_handle_s > 0 and len(ranges) != 1:
+        raise SystemExit(f"end_handle_s > 0 needs one range, not {len(ranges)}")
+
+
 def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print, free_space=True,
         keep_matches=False, resume=None, first_level=1, last_level=len(LEVELS), free_memory=free_memory_bytes, force_memory=False,
         free_commit=free_commit_bytes):
@@ -2662,7 +2680,8 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
     and its corrections, bias and offset; the levels from first_level to last_level (1-based). free_memory, force_memory:
     the guard before each update's pair rows and normal matrix (design D8); free_commit: the commit still free, read
     above dense_max_unknowns, where the guard also runs before the factor with the matrix's own entries. Raises
-    FitStopped (MemoryRefused)."""
+    FitStopped (MemoryRefused); SystemExit for what refuse_fit_arguments refuses."""
+    refuse_fit_arguments(ranges, rule, first_level, last_level)
     ties = []
     key = start_key(track.pose)
     numbers = [s_["number"] for s_ in along.stretches] if along is not None else []
@@ -3393,6 +3412,8 @@ def main(argv=None):
         return
     if not a.out:
         raise SystemExit("fit needs --out")
+    first_level = a.first_level or (len(LEVELS) if a.resume else 1)
+    refuse_fit_arguments(ranges, rule, first_level, a.last_level)
     start_folder = a.trajectory or (str(Path(a.stations) / "trajectory") if a.stations else None)
     track = load_track(a.capture, start_folder)
     if a.stretch:   # design D2: per stretch its direction, turned where the start is turned against the stations' trajectory
@@ -3423,7 +3444,6 @@ def main(argv=None):
               + f", {len(along.t)} placement rows with a sigma up to {rule.station_sigma_max_m} m")
     try:
         resume = load_state(a.resume) if a.resume else None
-        first_level = a.first_level or (len(LEVELS) if resume is not None else 1)
         res = fit(track, node, xyz, t, ranges, rule, inertial, along, holds, a.gauge, keep_matches=a.save_matches,
                   resume=resume, first_level=first_level, last_level=a.last_level, force_memory=a.force_memory)
     except FitStopped as e:

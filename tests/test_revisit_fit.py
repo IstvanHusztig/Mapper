@@ -2314,11 +2314,14 @@ class BetweenRanges(unittest.TestCase):
             plain = rf.check(track, node, xyz, t, RULE, log=QUIET)
             rf.write_rows(Path(d) / "plain.csv", plain)
             head = (Path(d) / "plain.csv").read_text().splitlines()[0]
-        self.assertEqual(rows[0][-1], "sigma_m")
+        self.assertEqual(rows[0][-2:], ["sigma_m", "voxels"])   # review R25: the voxels column after sigma_m
         self.assertEqual(head, "subject,place,separation,axis,n,signed_m,size_m,p90_m")   # without --between as before
         between = [r for r in rows if r[0] == "between"]
         self.assertEqual([r[3] for r in between], ["along", "sideways", "vertical"])
         self.assertAlmostEqual(float(between[0][5]), al, places=4)
+        self.assertEqual([int(r[-1]) for r in between], [int(out["between"]["voxels"][ax]) for ax in rf.BETWEEN_AXES])
+        self.assertGreaterEqual(int(between[0][-1]), RULE.min_voxels)
+        self.assertTrue(all(r[-1] == "nan" for r in rows[1:] if r[0] != "between"))
 
     def test_pairs_within_one_side_do_not_count(self):
         # the earlier side (0-30 s) goes out to 10 m and comes back to 7 m: its two passes over 5-12 m are 15 s apart;
@@ -2347,6 +2350,71 @@ class BetweenRanges(unittest.TestCase):
         self.assertTrue(np.isnan(al) and np.isnan(sa))
         self.assertAlmostEqual(up, 0.05, delta=max(3 * su, 0.005))
         self.assertTrue(np.isfinite(sd) and np.isfinite(ss))
+
+
+def facing_pairs(rng, voxels, n=400, error_m=0.03, move_m=0.02):
+    """Review R25: n pairs whose normals face x (5 % scatter), spread evenly over `voxels` voxels, each voxel with its
+    own error (the pairs of one voxel are not independent) and 5 mm noise per pair; the displacement along x move_m."""
+    normals = np.tile([1.0, 0.0, 0.0], (n, 1)) + 0.05 * rng.standard_normal((n, 3))
+    normals /= np.linalg.norm(normals, axis=1)[:, None]
+    voxel = np.repeat(np.arange(voxels), -(-n // voxels))[:n]
+    d = move_m * normals[:, 0] + rng.normal(0.0, error_m, voxels)[voxel] + rng.normal(0.0, 0.005, n)
+    return normals, d, voxel[:, None] * np.array([[1, 0, 0]])
+
+
+class WitnessSigma(unittest.TestCase):
+    """Review R25 (design D6): the check between two ranges counts voxels as its units of evidence: too few of them is
+    NOT MEASURED, and the sandwich over them carries the factor G/(G-1)."""
+
+    def test_pairs_from_one_or_two_voxels_read_not_measured(self):
+        for voxels in (1, 2, RULE.min_voxels - 1):
+            normals, d, cluster = facing_pairs(np.random.default_rng(60 + voxels), voxels)
+            comp, sigma = rf.class_displacement(normals, d, np.eye(3), cluster, RULE)
+            self.assertTrue(np.isnan(comp[0]) and np.isnan(sigma[0]), f"{voxels} voxel(s): {comp[0]}, {sigma[0]}")
+        normals, d, cluster = facing_pairs(np.random.default_rng(70), RULE.min_voxels)
+        comp, sigma = rf.class_displacement(normals, d, np.eye(3), cluster, RULE)
+        self.assertTrue(np.isfinite(comp[0]) and np.isfinite(sigma[0]) and sigma[0] > 0)
+
+    def test_the_small_sample_factor_on_a_known_case(self):
+        # 5 voxels of 2 pairs facing x exactly, voxel means -2..2 mm about 3 mm, the pairs 0.5 mm either side; all weights
+        # 1 (the residuals stay within twice the 5 mm floor of the scale): the displacement is the mean, 3 mm; the summed
+        # residuals per voxel are 4, 2, 0, -2, -4 mm, so the sigma is sqrt(5/4 * 40) / 10 = 0.7071 mm (0.6325 without)
+        e = np.repeat([-0.002, -0.001, 0.0, 0.001, 0.002], 2) + np.tile([-0.0005, 0.0005], 5)
+        normals = np.tile([1.0, 0.0, 0.0], (10, 1))
+        cluster = np.repeat(np.arange(5), 2)[:, None] * np.array([[1, 0, 0]])
+        comp, sigma = rf.class_displacement(normals, 0.003 + e, np.eye(3), cluster, RULE)
+        self.assertAlmostEqual(comp[0], 0.003, places=12)
+        self.assertAlmostEqual(sigma[0], np.sqrt(5.0 / 4.0 * 40.0e-6) / 10.0, places=12)
+        self.assertTrue(np.isnan(comp[1:]).all() and np.isnan(sigma[1:]).all())   # nothing faces y or z
+
+    def test_a_direction_not_measured_for_its_voxels_is_written_nan_with_its_voxels(self):
+        import tempfile
+        bt = dict(count=np.array([300, 400, 0]), comp=np.array([0.01, np.nan, np.nan]), sigma=np.array([0.002, np.nan, np.nan]),
+                  voxels=np.array([12, 1, 0]))
+        with tempfile.TemporaryDirectory() as d:
+            rf.write_rows(Path(d) / "revisit_check.csv", dict(between=bt))
+            rows = [r.split(",") for r in (Path(d) / "revisit_check.csv").read_text().splitlines()]
+        got = {r[3]: (r[4], r[5], r[8], r[9]) for r in rows[1:]}
+        self.assertEqual(got["along"], ("400", "nan", "nan", "1"))
+        self.assertEqual(got["vertical"], ("300", "0.0100", "0.0020", "12"))
+
+
+class FitArguments(unittest.TestCase):
+    """Review R28: what a fit cannot do is refused at its start, before any work (track and points are not touched)."""
+
+    def test_the_last_level_before_the_first_is_refused(self):
+        with self.assertRaisesRegex(SystemExit, "before the first"):
+            rf.fit(None, None, None, None, [(0.0, 10.0)], RULE, log=QUIET, first_level=3, last_level=2)
+        with self.assertRaisesRegex(SystemExit, "before the first"):
+            rf.main(["fit", "no capture", "no recording", "--range", "0", "10", "--out", "no out", "--first-level", "3",
+                     "--last-level", "2"])
+
+    def test_a_handle_with_two_ranges_is_refused_at_the_start(self):
+        with self.assertRaisesRegex(SystemExit, "needs one range"):
+            rf.fit(None, None, None, None, [(0.0, 10.0), (20.0, 30.0)], replace(RULE, end_handle_s=10.0), log=QUIET)
+        with self.assertRaisesRegex(SystemExit, "needs one range"):
+            rf.main(["fit", "no capture", "no recording", "--range", "0", "10", "--range", "20", "30", "--out", "no out",
+                     "--set", "end_handle_s=10"])
 
 
 class SparseSolve(unittest.TestCase):
