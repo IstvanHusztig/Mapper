@@ -2834,5 +2834,106 @@ class Probes(unittest.TestCase):
         self.assertEqual(self._probe_values(rows_old, updates), self._probe_values(rows_final, updates))
 
 
+STATE_BYTES = ("444d5053544154450100000005000000050000007468657461640202000000000000000300000000000000182d4454fb210940555555555555d53f0000"
+               "0000000000800100000000000000a0c8eb85f3cce17f00000000000004c00300000069647371010200000000000000ffffffffffffffff000000000001"
+               "00000500000063656c6c73690202000000000000000100000000000000f9ffffff0300000005000000666c6167734201020000000000000000ff050000"
+               "00656d707479640200000000000000000300000000000000")
+
+
+class StateFile(unittest.TestCase):
+    """The state exchange with dMapper's passage stage (change passage-fit-stage, task 5.4): a plain binary file of named
+    arrays, written while a fit runs (--export-update)."""
+
+    ARRAYS = dict(theta=np.array([[np.pi, 1 / 3, -0.0], [5e-324, 1e308, -2.5]]), ids=np.array([-1, 2 ** 40], np.int64),
+                  cells=np.array([[-7], [3]], np.int32), flags=np.array([0, 255], np.uint8), empty=np.zeros((0, 3)))
+
+    def test_the_bytes_are_the_ones_dmapper_reads(self):
+        # tests/passage_state_file_test.cpp holds the same bytes: both write them, both read them bit for bit
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s.bin"
+            rf.write_state_file(path, self.ARRAYS)
+            self.assertEqual(path.read_bytes().hex(), STATE_BYTES)
+            back = rf.read_state_file(path)
+        self.assertEqual(list(back), list(self.ARRAYS))
+        for k, v in self.ARRAYS.items():
+            self.assertEqual(back[k].dtype, v.dtype, k)
+            self.assertEqual(back[k].shape, v.shape, k)
+            self.assertEqual(back[k].tobytes(), v.tobytes(), k)
+
+    def test_a_state_in_the_stage_form_is_resumed_as_the_saved_one(self):
+        # dMapper's passage stage writes a fit's state in save_state's names in this form: load_state reads it, and the
+        # fit resumed from it continues as from revisit_state.npz, bit for bit
+        import tempfile
+        truth, start, node, xyz, t = Fit().planted_far_visit(22)
+        inertial = inertial_of(truth)
+        rule = replace(RULE, max_iterations=1, tie_reach_m=0.0, free_space_round=False)
+        a = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, inertial, log=QUIET)
+        with tempfile.TemporaryDirectory() as d:
+            rf.write_fit(d, start, a)
+            npz = rf.load_state(Path(d) / "revisit_state.npz")
+            keys = ("t", "base_pose", "knot_ids", "theta", "u", "bias", "bias_t", "offset", "gauge", "ranges", "stretches")
+            arrays = {k: np.asarray(npz[k]) for k in keys}
+            arrays.update(knot_s=np.array([float(npz["knot_s"])]), end_handle_s=np.array([float(npz["end_handle_s"])]))
+            rf.write_state_file(Path(d) / "state.bin", arrays)
+            binary = rf.load_state(Path(d) / "state.bin")
+        self.assertEqual(str(binary["start_key"]), str(npz["start_key"]))
+        b = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(rule, max_iterations=2), inertial, log=QUIET, resume=npz, first_level=5)
+        c = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(rule, max_iterations=2), inertial, log=QUIET, resume=binary, first_level=5)
+        for k in ("theta", "u", "bias", "pose"):
+            np.testing.assert_array_equal(b[k], c[k])
+
+    def test_another_file_is_refused(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "s.bin"
+            path.write_bytes(b"NOTSTATE and more")
+            with self.assertRaises(SystemExit):
+                rf.read_state_file(path)
+
+    def test_an_exported_update_holds_the_state_it_started_from_and_changes_no_result(self):
+        # a fit exporting its updates 1.1, 1.2 and 5.1 gives the same corrections, moves and updates as one without; each
+        # file holds the corrections the update started from (zero for 1.1, the first update's applied move for 1.2), its
+        # pairs, every source's normal equations, the solved and the applied step as the moves hold it
+        import tempfile
+        import scipy.sparse as sp
+        truth, start, node, xyz, t = Fit().planted_far_visit(22)
+        inertial = inertial_of(truth)
+        rule = replace(RULE, max_iterations=2, tie_reach_m=0.0, free_space_round=False)   # as the chain fits
+        a = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, inertial, log=QUIET)
+        with tempfile.TemporaryDirectory() as d:
+            export = rf.UpdateExport(d, [(1, 1), (1, 2), (5, 1)], log=QUIET)
+            b = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, inertial, log=QUIET, export=export)
+            files = {p.name: rf.read_state_file(p) for p in export.written}
+        for k in ("theta", "u", "bias", "pose"):
+            np.testing.assert_array_equal(a[k], b[k])
+        for k in ("wanted", "applied", "bias_before"):
+            np.testing.assert_array_equal(np.array(a["moves"][k]), np.array(b["moves"][k]))
+        self.assertEqual(sorted(files), ["state_1.1.bin", "state_1.2.bin", "state_5.1.bin"])
+        kn = a["knots"]
+        K = kn.K
+        first, second = files["state_1.1.bin"], files["state_1.2.bin"]
+        np.testing.assert_array_equal(first["theta"], np.zeros((K, 3)))
+        np.testing.assert_array_equal(first["base_pose"], start.pose)
+        np.testing.assert_array_equal(first["knot_ids"], kn.ids)
+        applied = np.asarray(a["moves"]["applied"][0], float)
+        np.testing.assert_allclose(second["u"], applied[:, :3], atol=1e-7)
+        self.assertEqual(float(second["factor_before"][0]), 1.0)
+        self.assertEqual(len(second["last_dir"]), 6 * K)
+        self.assertEqual(len(first["last_dir"]), 0)
+        for f, j in ((first, 0), (second, 1)):
+            step = f["step"][:6 * K].reshape(K, 6)
+            np.testing.assert_array_equal(np.hstack([step[:, 3:], step[:, :3]]).astype(np.float32), a["moves"]["applied"][j])
+            n = int(f["n_unknown"][0])
+            N = 1e-3 * np.eye(n)
+            g = np.zeros(n)
+            for i in range(len(rf.SOURCES)):
+                N += sp.csr_matrix((f[f"source{i}_data"], f[f"source{i}_indices"], f[f"source{i}_indptr"]), shape=(n, n)).toarray()
+                g += f[f"source{i}_gradient"]
+            np.testing.assert_allclose(N @ f["delta"], g, rtol=1e-9, atol=1e-9 * np.abs(g).max())
+            self.assertEqual(len(f["pair_d"]), len(f["pair_a"]))
+            self.assertEqual(f["pair_a"].shape[1], 4)
+
+
 if __name__ == "__main__":
     unittest.main()

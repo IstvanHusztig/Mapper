@@ -9,6 +9,8 @@
 #include "loop_closure_replay.h"
 #include "passage_rests.h"
 #include "passage_stage.h"
+#include "passage_state_file.h"
+#include "run_services.h"
 #include "settings_refusals.h"
 #include "toml_config_repository.h"
 
@@ -210,6 +212,20 @@ int run_passage_replay(const char *capture_file, const char *recording_folder, c
         std::cerr << "--passage-state and --update go together" << std::endl;
         return 1;
     }
+    // the state exported by tools/revisit_fit.py (--export-update), read here: the stage does no file I/O
+    RevisitStateFile state;
+    if (!options.state_file.empty())
+    {
+        std::string error;
+        if (!read_passage_state(options.state_file, state, error))
+        {
+            std::cerr << "--passage-state: " << error << std::endl;
+            return 1;
+        }
+        options.state = &state;
+    }
+    std::vector<std::pair<std::string, RevisitStateFile>> states_out;
+    options.states_out = &states_out;
 
     const SettingsCheck settings_check = [](const OdometryConfig &config, Logger &logger)
     {
@@ -272,11 +288,12 @@ int run_passage_replay(const char *capture_file, const char *recording_folder, c
 
         ConsoleReporter progress;
         FolderPassageReport report(output_folder);
+        RunServices services = make_run_services();
         const auto start = std::chrono::steady_clock::now();
         PassageFitSummary summary;
         try
         {
-            summary = run_passage_stage(windows, config, points, imu, logger, progress, &report, options);
+            summary = run_passage_stage(windows, config, points, imu, *services.parallel, logger, progress, &report, options);
         }
         catch (const std::exception &e)
         {
@@ -288,6 +305,17 @@ int run_passage_replay(const char *capture_file, const char *recording_folder, c
                          << std::setprecision(1) << seconds << " s";
         for (const std::string &name : report.failed())
             log_error(logger) << "passage replay: the table " << name << " could not be written";
+        for (const auto &[name, arrays] : states_out)
+        {
+            std::string error;
+            const std::string path = (fs::path(output_folder) / (name + ".bin")).string();
+            if (!write_passage_state(path, arrays, error))
+            {
+                log_error(logger) << "passage replay: " << error;
+                return false;
+            }
+            log_info(logger) << "passage replay: written " << path;
+        }
         return report.failed().empty() && summary.status != "failed";
     };
     return loop_closure_replay(capture_file, params_file, output_folder, nullptr, settings_check, stage);

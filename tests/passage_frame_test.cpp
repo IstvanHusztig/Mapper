@@ -5,6 +5,7 @@
 #include "memory_point_store.h"
 #include "odometry_pipeline.h"
 #include "passage_stage.h"
+#include "serial_executor.h"
 #include "synthetic_recording.h"
 #include "toml_config_repository.h"
 
@@ -111,7 +112,8 @@ TEST_CASE("passage frame: on windows without readings the stage fails, says why,
     const Imu imu;
     RecordingLogger logger;
     RecordingProgress progress;
-    const PassageFitSummary s = run_passage_stage(windows, config, points, imu, logger, progress, nullptr);
+    SerialExecutor serial;
+    const PassageFitSummary s = run_passage_stage(windows, config, points, imu, serial, logger, progress, nullptr);
     CHECK(s.ran);
     CHECK(s.status == "failed");
     CHECK(!s.error.empty());

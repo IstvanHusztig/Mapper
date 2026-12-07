@@ -11,10 +11,13 @@
 #include "odometry_config.h"
 #include "output_ports.h"
 #include "passage_fit_summary.h"
+#include "revisit_fit.h"
 #include "run_reporting.h"
+#include "service_ports.h"
 #include "window.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 // What the replay asks of the stage beyond a run's (design D8); a run uses the defaults.
@@ -25,9 +28,15 @@ struct PassageStageOptions
     // each portion to fit (tables passage_levels_p<n>, passage_patches_p<n>_l<L>_<part>, passage_pairs_p<n>_l<L>_<part>,
     // passage_held_p<n>_l<L>) for tools/passage_port_check.py pairs
     std::string parts;
-    // start the fit at a state exported from the Python fit and run the one update `update` ("level.iteration")
+    // start the fit at a state exported from the Python fit and run the one update `update` ("level.iteration"): the
+    // file's name (for the log) and its arrays, read by the caller (the stage does no file I/O)
     std::string state_file;
     std::string update;
+    const RevisitStateFile *state = nullptr;
+    // what the stage hands back for the caller to write (named; the one update: passage_update_<L>.<I> with the stage's
+    // own inputs, _python_inputs with the state's, and _after: the state after it in the form of revisit_fit.py's
+    // save_state, which its fit --resume continues from)
+    std::vector<std::pair<std::string, RevisitStateFile>> *states_out = nullptr;
 };
 
 // tools/passage_chain.py's clock guard (R18, CLOCK_LIMIT_S): the stage counts the rests, the standing reading and the
@@ -41,6 +50,8 @@ std::string passage_clock_refusal(const Imu &imu, double first_node_t, double la
 // Reads the windows' points only through `points`, writes no file, and changes the windows' poses only for a portion
 // it publishes (design D5). The tables go to `report` (may be null: nothing is kept). Progress and a checkpoint per
 // update of the fit, so that Pause works.
+// The fit's parallel loops run through `parallel`; every sum is reduced in a fixed order, so the result does not depend on
+// the executor.
 PassageFitSummary run_passage_stage(std::vector<Window> &windows, const OdometryConfig &config, PointStore &points, const Imu &imu,
-                                    Logger &logger, ProgressReporter &progress, PassageReport *report,
+                                    ParallelExecutor &parallel, Logger &logger, ProgressReporter &progress, PassageReport *report,
                                     const PassageStageOptions &options = {});

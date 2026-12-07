@@ -164,6 +164,9 @@ add_library(lo_domain STATIC
   src/domain/revisit_pairs.cpp
   src/domain/revisit_terms.cpp
   src/domain/revisit_solve.cpp
+  src/domain/revisit_fit.cpp
+  src/domain/revisit_carry.cpp
+  src/domain/revisit_witness.cpp
   src/domain/optimizer_options.cpp
   src/domain/scan_to_map.cpp
   src/domain/window_equations.cpp
@@ -214,6 +217,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/tbb_executor.cpp
   src/infrastructure/folder_result_sink.cpp
   src/infrastructure/folder_passage_report.cpp
+  src/infrastructure/passage_state_file.cpp
   src/infrastructure/toml_io.cpp
   src/infrastructure/toml_config_repository.cpp
   src/infrastructure/odometry_snapshot_file.cpp

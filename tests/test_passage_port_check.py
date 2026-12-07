@@ -174,5 +174,57 @@ class Portions(unittest.TestCase):
         self.assertEqual(rep.failed, ["portions"])
 
 
+def update_file(path, step_scale=1.0, gyro_matrix=1.0, extra_pair=False):
+    """a made-up one-update file in the names of revisit_fit.py's UpdateExport: 2 knots, 12 unknowns"""
+    import numpy as np
+    import scipy.sparse as sp
+    import revisit_fit as rf
+    K, n = 2, 12
+    a = {"level": np.array([5], np.int64), "iteration": np.array([1], np.int64), "seconds": np.array([1.0]),
+         "knot_ids": np.array([10, 11], np.int64), "theta": np.zeros((K, 3)), "u": np.full((K, 3), 0.1), "bias": np.zeros((0, 3)),
+         "offset": np.full(3, np.nan), "gauge": np.array([0], np.int64), "factor_before": np.array([1.0]), "last_dir": np.zeros(0),
+         "n_unknown": np.array([n], np.int64), "gyro": np.zeros((3, 3)), "acc": np.ones((3, 3))}
+    pairs = [[1, 2, 3, 4], [5, 6, 7, 8]] + ([[9, 9, 9, 9]] if extra_pair else [])
+    a.update(pair_a=np.array(pairs, np.int32), pair_b=np.array(pairs, np.int32) + 1, pair_d=np.full(len(pairs), 0.02),
+             pair_weight=np.full(len(pairs), 100.0), outside=np.zeros((0, 2), np.int64))
+    for i in range(6):
+        M = sp.csr_matrix(np.eye(n) * (gyro_matrix if i == 1 else 1.0) * (i + 1))
+        a.update({f"source{i}_indptr": M.indptr.astype(np.int64), f"source{i}_indices": M.indices.astype(np.int64),
+                  f"source{i}_data": M.data, f"source{i}_gradient": np.full(n, 0.5), f"source{i}_cost": np.array([3.0])})
+    step = np.full(n, 0.01) * step_scale
+    a.update(delta=step * 2, div=np.full(K, 2.0), factor=np.array([1.0]), step=step)
+    rf.write_state_file(path, a)
+
+
+class Update(unittest.TestCase):
+    def test_equal_files_hold_and_a_step_off_by_2e_6_differs(self):
+        with tempfile.TemporaryDirectory() as d:
+            py, cpp = Path(d) / "py.bin", Path(d) / "cpp.bin"
+            update_file(py)
+            update_file(cpp)
+            rep = pp.check_update(py, cpp)
+            self.assertEqual(rep.failed, [], rep.lines)
+            update_file(cpp, step_scale=1.0002)
+            self.assertEqual(pp.check_update(py, cpp).failed, ["5.1 applied step"])
+
+    def test_a_source_off_by_more_than_1e_9_differs(self):
+        with tempfile.TemporaryDirectory() as d:
+            py, cpp = Path(d) / "py.bin", Path(d) / "cpp.bin"
+            update_file(py)
+            update_file(cpp, gyro_matrix=1.0 + 2e-9)
+            self.assertEqual(pp.check_update(py, cpp).failed, ["5.1 gyro"])
+
+    def test_a_pair_only_one_side_has_is_listed_with_its_distance_to_the_gate(self):
+        with tempfile.TemporaryDirectory() as d:
+            py, cpp = Path(d) / "py.bin", Path(d) / "cpp.bin"
+            update_file(py, extra_pair=True)
+            update_file(cpp)
+            rep = pp.check_update(py, cpp)
+            self.assertIn("5.1 pairs", rep.failed)
+            listed = [x for x in rep.lines if "pair only in the Python" in x]
+            self.assertEqual(len(listed), 1, rep.lines)
+            self.assertIn("+0.08 m inside the gate of 0.1 m", listed[0])
+
+
 if __name__ == "__main__":
     unittest.main()
