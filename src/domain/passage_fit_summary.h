@@ -20,7 +20,7 @@ struct PassagePortionOutcome
 struct PassageFitSummary
 {
     bool ran = false;   // the stage was asked for (use_passage_fit) and reached
-    std::string status; // not built | no blind stretch | done | failed
+    std::string status; // no blind stretch | done | failed
     std::string error;  // with "failed": the error; the trajectory is then the loop closure's
     std::vector<PassagePortionOutcome> portions;
 };

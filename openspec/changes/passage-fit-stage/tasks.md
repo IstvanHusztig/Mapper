@@ -240,13 +240,25 @@ task 8.5, asked first).
 
 ## 6. The whole stage (back-end agent, then the orchestrator)
 
-- [ ] 6.1 The stage's loop over the portions: each from the last trajectory, the outcomes of design D5, the limit of
+- [x] 6.1 The stage's loop over the portions: each from the last trajectory, the outcomes of design D5, the limit of
       D6, the reports of D7, the error caught at the stage's edge, `passage_fit_strict`.
       Verify: tests on made-up walks: no stretch; one pass; the first portion stops; a contradicted witness; too
       large; an allocation that fails (a planted failure); two portions in the order of the walk. In each the poses
       are bit for bit unchanged where nothing is published.
-- [ ] 6.2 Progress and Pause per update; `run_health.py` reads the summary line (verification agent).
+- [x] 6.2 Progress and Pause per update; `run_health.py` reads the summary line (verification agent).
       Verify: the view-model test (a paused fit resumes to the same result); `run_health`'s tests.
+      **6.1 and 6.2 done 2026-12-07** (branch commits 8535a46, 50cf64f; merged). The loop `passage_fit_portions`
+      with the three stages per portion, the size known before any fit (6K + 3B + 3 against
+      `passage_fit_max_unknowns`), `stopped` by the fit's rule or by `std::bad_alloc`, the decision `passage_settle`
+      (design D5), and the windows written only for a published portion. Tables `passage_result`, `passage_fit_p<n>`,
+      `passage_updates_p<n>`, `passage_pieces_p<n>`, and two new ones, `passage_witness` and
+      `passage_witness_judged`. Tests on made-up corridors: no stretch, one pass, too large, an allocation that fails
+      (an executor that throws), the contradicted witness, a published fit (21 s); skipped by default and passing
+      with `--no-skip`: the first portion stops (43 s), two portions (91 s), one thread against many (35 s), a
+      paused fit equals an unpaused one (7.5 s). `run_health.py` reads the six-stage line and the summary line. On the
+      gate's capture the single updates 1.1 and fit 5.2 and the carry are bit for bit the earlier job's. Open (the
+      orchestrator): the peak memory reader (the stage says NOT MEASURED), the view-model's own pause case, a `fit`
+      test of the port check, `run_replay.py` for `--replay-passages`.
 - [ ] 6.3 The whole fit on the reference capture by the replay (one run, on the user's go): the trajectory and the
       moves per update against the Python reference, per stretch; time and peak memory beside the chain's.
       Verify: `passage_port_check.py fit` against the tolerance of 1.6 (positions per direction and per stretch, and

@@ -178,6 +178,12 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-07, the whole stage wired (`passage-fit-stage` 6.1, 6.2, R47; merged).** The loop over the portions, the
+  outcomes of D5, the size limit of D6, the reports of D7, progress and a checkpoint per update. On made-up
+  corridors: published, refused, stopped (by its rule and by memory), not fitted; one thread and many bit for bit; a
+  paused fit equals an unpaused one. On the gate's capture the updates 1.1 and fit 5.2 and the carry are bit for bit
+  the earlier job's. The whole fit on recording 9 is task 6.3. Evidence:
+  `experiments/regions/back-end/2026-12-07-stage-loop/`.
 - **2026-12-07, the fit's update, the carry and the witness in C++ (`passage-fit-stage` 5.4-5.7; merged).** The
   state exchange DMPSTATE (the Python exports a state while it runs; the stage reads it and writes its own, from
   which the Python resumes bit for bit). One update at 1.1, 2.1, 3.1, 4.1, 5.1, settle 5.1, fit 5.1 and 5.2: from the
