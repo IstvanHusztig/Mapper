@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 397 cases (7 should_fail, 29 skip), 2494 assertions, 632 python tests
-# assertions by macro: CHECK 1904, CHECK_FALSE 146, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 421, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 175 calls of helpers, 1603 values, 696 loop lines, 1857 number lines; 55 built files; 2068 python assertions
-# python lines by kind: assert 2090, call 115, conditional 2, default 94, guarded 94, loop 134, number 1836, value 63
+# totals: 428 cases (7 should_fail, 29 skip), 2608 assertions, 636 python tests
+# assertions by macro: CHECK 2000, CHECK_FALSE 151, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 434, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 71 of them in asserting helpers; 182 calls of helpers, 1730 values, 750 loop lines, 1950 number lines; 59 built files; 2081 python assertions
+# python lines by kind: assert 2103, call 115, conditional 2, default 95, guarded 94, loop 134, number 1844, value 63
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -64,6 +64,10 @@
   built: passage_faces_test.cpp
   built: passage_stations_test.cpp
   built: passage_portions_test.cpp
+  built: passage_stage_test.cpp
+  built: revisit_pairs_test.cpp
+  built: revisit_terms_test.cpp
+  built: revisit_solve_test.cpp
 
 [file] tests/accelerometer_noise_test.cpp
   value: walking() :: Motion m(Eigen::Vector3d(0.0, 0.0, 1.5), 0.0)
@@ -3598,6 +3602,44 @@
   number: MESSAGE(std::setprecision(6) << imu.size() << " samples; corrected gyro before narrowing vs the copy's text: largest difference " << largest_unscaled << " rad/s; stored float vs the copy as read: largest " << largest_stored << " rad/s, " << differing << " samples not bit-equal, largest difference " << largest_steps << " float steps")
   assert: CHECK(largest_steps <= 1.0f)
 
+[file] tests/passage_stage_test.cpp
+  loop: imu_from() :: for (double t = 0.0; t <= length + 1e-9; t += 0.005)
+  number: imu_from() :: imu.push_back({{t0 + t, 1.7e9 + t0 + t}, Eigen::Vector3f::Zero(), Eigen::Vector3f(0.0f, 0.0f, 1.0f)})
+  loop: walk_until() :: for (double w0 = 0.6; w0 + 0.4 <= end + 1e-9; w0 += 0.4)
+  loop: walk_until() :: for (int k = 0; k < 80; k++)
+  value: walk_until() :: const double t = w0 + 0.005 * k
+  number: walk_until() :: pose.translation() = Eigen::Vector3d(0.5 * t, 0.0, 0.0)
+  number: walk_until() :: w.timestamps.push_back({t, 1.7e9 + t})
+
+[case] tests/passage_stage_test.cpp :: passage stage: the clocks agree when the IMU starts at the clock's zero and spans the nodes
+  markers: -
+  value: const Imu imu = imu_from(0.0014, 30.0)
+  assert: CHECK(passage_clock_refusal(imu, 0.63, 29.9).empty())
+  assert: CHECK(passage_clock_refusal(imu, 0.0, 30.05).empty())
+
+[case] tests/passage_stage_test.cpp :: passage stage: an IMU that starts away from the clock's zero is refused
+  markers: -
+  value: const std::string why = passage_clock_refusal(imu_from(0.2, 30.0), 0.63, 29.9)
+  assert: CHECK(why.find("the IMU starts 0.2000 s from the windows' clock's zero") != std::string::npos)
+
+[case] tests/passage_stage_test.cpp :: passage stage: nodes outside the IMU's samples are refused
+  markers: -
+  value: const Imu imu = imu_from(0.0, 30.0)
+  assert: CHECK(passage_clock_refusal(imu, 100.6, 129.9).find("lie outside the IMU's samples") != std::string::npos)
+  assert: CHECK(passage_clock_refusal(imu, -0.5, 29.9).find("lie outside the IMU's samples") != std::string::npos)
+
+[case] tests/passage_stage_test.cpp :: passage stage: IMU stamps 100 s off the node times stop the stage before the stations, the windows untouched
+  markers: -
+  value: std::vector<Window> windows = walk_until(20.0)
+  value: const PassageFitSummary s = run_passage_stage(windows, config, points, imu_from(100.0, 30.0), logger, progress, nullptr)
+  assert: CHECK(s.ran)
+  assert: CHECK(s.status == "failed")
+  assert: CHECK(s.error.find("the clocks: the IMU starts 100.0000 s") != std::string::npos)
+  assert: REQUIRE(windows.size() == before.size())
+  loop: for (std::size_t w = 0; w < windows.size(); w++)
+  loop: for (std::size_t k = 0; k < windows[w].poses.size(); k++)
+  assert: CHECK(windows[w].poses[k].matrix() == before[w].poses[k].matrix())
+
 [file] tests/passage_stations_test.cpp
   value: const Eigen::Vector3d D(1.0, 0.0, 0.0)
   default: readings() :: defaults of (const std::vector<double> &ratio, const std::vector<Eigen::Vector3d> &axes = {}, const std::vector<bool> &rest = {}, double dur = 0.36)
@@ -4227,6 +4269,467 @@
   assert: CHECK(l.reflectivity_saturation_value == 255)
   assert: CHECK(l.reflectivity_range_k == -0.5)
   assert: CHECK(l.reflectivity_range_ref_m == 5.0)
+
+[file] tests/revisit_pairs_test.cpp
+  number: test_rule() :: r.voxel_m = 0.2
+  number: test_rule() :: r.max_iterations = 3
+  value: Scene :: Eigen::Vector3d sensor{1.0, 0.5, 1.2}
+  loop: plane() :: for (std::size_t i = 0; i < n; i++)
+  number: placed() :: p.node.assign(X.size(), 0)
+  value: patches_of() :: std::size_t n = 0
+  value: threads() :: const std::size_t T = 4
+  loop: threads() :: for (std::size_t k = 0; k < T; k++)
+  loop: threads() :: for (std::size_t i = n; i-- > 0;)
+  default: six_views() :: defaults of (double later_lift = 0.0)
+  number: six_views() :: s.sensor = Eigen::Vector3d(0.5, 0.3, 1.5)
+  loop: six_views() :: for (int v = 0; v < 6; v++)
+  value: six_views() :: std::mt19937_64 rng(10 + v)
+  number: six_views() :: s.plane(rng, 4000, 0.0, 1.0, 0.0, 0.6, 0.07 + (v == 5 ? later_lift : 0.0), 0.002, 0.1 + 0.6 * v)
+
+[case] tests/revisit_pairs_test.cpp :: revisit patches: a plane gives one patch per voxel with its normal toward the sensor (Patches.test_a_plane_gives_one_patch_per_voxel_with_its_normal_toward_the_sensor)
+  markers: -
+  value: std::mt19937_64 rng(1)
+  number: s.plane(rng, 20000, 0.0, 2.0, 0.0, 1.0, 0.07, 0.003, 0.05)
+  value: const RevisitPatches P = revisit_form_patches(s.placed(), test_rule(), 0.2)
+  assert: CHECK(patches_of(P) == 50)
+  loop: for (std::size_t g = 0; g < P.size(); g++)
+  assert: CHECK(P.n[g].z() > 0.99)
+  assert: CHECK(std::abs(P.c[g].z() - 0.07) < 0.003)
+
+[case] tests/revisit_pairs_test.cpp :: revisit patches: a voxel with two surfaces gives no patch (Patches.test_a_voxel_with_two_surfaces_gives_no_patch)
+  markers: -
+  value: std::mt19937_64 rng(2)
+  number: s.plane(rng, 10000, 0.0, 2.0, 0.0, 1.0, 0.03, 0.003, 0.05)
+  number: s.plane(rng, 10000, 0.0, 2.0, 0.0, 1.0, 0.15, 0.003, 0.05)
+  assert: CHECK(patches_of(revisit_form_patches(s.placed(), test_rule(), 0.2)) == 0)
+
+[case] tests/revisit_pairs_test.cpp :: revisit pairs: a patch is never compared within the gap (Patches.test_a_patch_is_never_compared_within_the_gap, on the fit's raw pairs)
+  markers: -
+  loop: for (const double later : {0.3, 1.3})
+  value: std::mt19937_64 rng(3)
+  number: s.plane(rng, 20000, 0.0, 2.0, 0.0, 1.0, 0.07, 0.003, 0.1)
+  number: s.plane(rng, 20000, 0.0, 2.0, 0.0, 1.0, 0.07, 0.003, later)
+  value: const RevisitPatches P = revisit_form_patches(s.placed(), rule, 0.2)
+  value: const RevisitRawPairs pr = revisit_find_pairs(P, rule, 1.5, revisit_serial())
+  number: if (later < 1.0)
+  assert: CHECK(pr.size() == 0)
+  assert: CHECK(pr.size() == 50)
+  loop: for (std::size_t i = 0; i < pr.size(); i++)
+  assert: CHECK(pr.dt[i] == doctest::Approx(1.2))
+
+[case] tests/revisit_pairs_test.cpp :: revisit pairs: a pair does not confirm its plane with its own time (PairSearch.test_a_pair_does_not_confirm_its_plane_with_its_own_time)
+  markers: -
+  number: [confirmed_first_last] s.sensor = Eigen::Vector3d(0.2, 0.1, 1.5)
+  loop: [confirmed_first_last] for (std::size_t i = 0; i < times.size(); i++)
+  number: [confirmed_first_last] s.plane(rng, 400, 0.02, 0.18, 0.02, 0.18, 0.07, 0.0005, times[i])
+  value: [confirmed_first_last] const RevisitPatches P = revisit_form_patches(s.placed(), rule, 0.2)
+  assert: [confirmed_first_last] CHECK(patches_of(P) == times.size())
+  value: [confirmed_first_last] const RevisitRawPairs pr = revisit_find_pairs(P, rule, 0.1, revisit_serial())
+  value: [confirmed_first_last] std::size_t first = 0, last = 0
+  loop: [confirmed_first_last] for (std::size_t g = 0; g < P.size(); g++)
+  value: [confirmed_first_last] int found = 0
+  loop: [confirmed_first_last] for (std::size_t i = 0; i < pr.size(); i++)
+  number: [confirmed_first_last] confirmed = nm.confirmed[i] != 0
+  assert: [confirmed_first_last] CHECK(found == 1)
+  assert: CHECK_FALSE(confirmed_first_last({0.1, 0.61, 0.81, 20.1}))
+  call: confirmed_first_last({0.1, 0.61, 0.81, 20.1})
+  assert: CHECK(confirmed_first_last({0.1, 0.61, 0.81, 20.1, 1.21}))
+  call: confirmed_first_last({0.1, 0.61, 0.81, 20.1, 1.21})
+
+[case] tests/revisit_pairs_test.cpp :: revisit pairs: the class comes from the normal given and the separation (the class_counts of Fit.test_a_pairs_class_is_taken_from_its_confirmed_normal)
+  markers: -
+  value: const Eigen::Vector3d travel(1.0, 0.0, 0.0)
+  assert: CHECK(revisit_axis_of(Eigen::Vector3d(0.0, 0.0, 1.0), travel, rule) == 0)
+  assert: CHECK(revisit_axis_of(Eigen::Vector3d(-1.0, 0.0, 0.0), travel, rule) == 1)
+  assert: CHECK(revisit_axis_of(Eigen::Vector3d(0.0, 1.0, 0.0), travel, rule) == 2)
+  assert: CHECK(revisit_axis_of(Eigen::Vector3d(0.0, std::sqrt(0.5), std::sqrt(0.5)), travel, rule) == -1)
+  assert: CHECK(revisit_axis_of(Eigen::Vector3d(1.0, 0.0, 0.0), Eigen::Vector3d(0.0, 1.0, 0.0), rule) == 2)
+
+[case] tests/revisit_pairs_test.cpp :: revisit pairs: the weight caps a patch at one over its pairs and the kernel follows the gate (no Python case; the weights of fit())
+  markers: -
+  value: const Scene s = six_views(0.05)
+  value: const RevisitPatches P = revisit_form_patches(s.placed(), rule, 0.2)
+  assert: REQUIRE(patches_of(P) == 6 * 15)
+  loop: for (double t = 0.0; t < 4.0; t += 0.01)
+  loop: for (std::size_t k = 0; k < times.size(); k++)
+  number: where[k].x() += 0.5 * times[k]
+  value: const double gate = 0.3
+  assert: CHECK(pr.size() == 15 * 15)
+  assert: CHECK(pr.regated == 0)
+  value: std::vector<int> uses(P.size(), 0)
+  loop: for (std::size_t i = 0; i < pr.size(); i++)
+  value: const double width = std::max(gate / 3.0, 3.0 * rule.pair_sigma_m)
+  value: int lifted = 0
+  loop: for (std::size_t i = 0; i < pr.size(); i++)
+  assert: CHECK(uses[a] == 5)
+  value: const double robust = 1.0 / std::pow(1.0 + std::pow(pr.d[i] / width, 2), 2)
+  assert: CHECK(pr.weight[i] == doctest::Approx(robust / (5.0 * var)).epsilon(1e-12))
+  assert: CHECK(pr.cls[i] == RevisitPairClass::within_pass)
+  assert: CHECK(pr.axis[i] == 0)
+  number: if (P.tm[b] > 3.0)
+  assert: CHECK(pr.d[i] == doctest::Approx(0.05).epsilon(0.05))
+  assert: CHECK(robust == doctest::Approx(1.0 / (1.25 * 1.25)).epsilon(0.05))
+  assert: CHECK(lifted == 5 * 15)
+
+[case] tests/revisit_pairs_test.cpp :: revisit pairs: a floor holds the height and the tilts, not the place along it or the heading (no Python case; held_directions)
+  markers: -
+  value: const RevisitPatches P = revisit_form_patches(s.placed(), rule, 0.2)
+  value: std::vector<double> times{0.0, 4.0}
+  value: const RevisitTravel travel = revisit_travel(times, {Eigen::Vector3d(0.0, 0.0, 0.0), Eigen::Vector3d(2.0, 0.0, 0.0)})
+  value: const RevisitPairs pr = revisit_level_pairs(P, travel, 0.3, rule, revisit_serial())
+  value: const RevisitKnots knots = revisit_knots({{0.0, 3.6}}, rule.knot_s)
+  value: int seen = 0
+  loop: for (int q = 0; q < knots.K(); q++)
+  assert: CHECK((T - Eigen::Vector3d::UnitZ() * Eigen::Vector3d::UnitZ().transpose()).norm() < 1e-2)
+  assert: CHECK((R - Eigen::Vector3d(1.0, 1.0, 0.0).asDiagonal().toDenseMatrix()).norm() < 1e-2)
+  assert: CHECK(seen >= 6)
+
+[case] tests/revisit_pairs_test.cpp :: revisit pairs: of two surfaces about as near in one later block neither is taken (no Python case; find_pairs' clear_ratio)
+  markers: -
+  value: std::mt19937_64 rng(5)
+  number: s.plane(rng, 400, 0.02, 0.18, 0.02, 0.18, 0.19, 0.0005, 0.1)
+  number: s.plane(rng, 400, 0.02, 0.18, 0.02, 0.18, 0.09, 0.0005, 1.3)
+  number: s.plane(rng, 400, 0.02, 0.18, 0.02, 0.18, 0.29, 0.0005, 1.3)
+  number: s.sensor = Eigen::Vector3d(0.1, 0.1, 1.5)
+  value: const RevisitPatches P = revisit_form_patches(s.placed(), rule, 0.2)
+  assert: REQUIRE(patches_of(P) == 3)
+  assert: CHECK(revisit_find_pairs(P, rule, 0.3, revisit_serial()).size() == 0)
+  value: std::mt19937_64 rng2(5)
+  number: s2.plane(rng2, 400, 0.02, 0.18, 0.02, 0.18, 0.19, 0.0005, 0.1)
+  number: s2.plane(rng2, 400, 0.02, 0.18, 0.02, 0.18, 0.21, 0.0005, 1.3)
+  number: s2.plane(rng2, 400, 0.02, 0.18, 0.02, 0.18, 0.46, 0.0005, 1.3)
+  value: const RevisitRawPairs pr = revisit_find_pairs(revisit_form_patches(s2.placed(), rule, 0.2), rule, 0.3, revisit_serial())
+  assert: REQUIRE(pr.size() == 1)
+  assert: CHECK(pr.d[0] == doctest::Approx(0.02).epsilon(0.1))
+
+[case] tests/revisit_pairs_test.cpp :: revisit pairs: one thread and many give the same pairs bit for bit (design D4)
+  markers: -
+  value: const Scene s = six_views(0.03)
+  value: const RevisitPatches P = revisit_form_patches(s.placed(), rule, 0.2)
+  value: const RevisitRawPairs one = revisit_find_pairs(P, rule, 1.0, revisit_serial())
+  value: const RevisitRawPairs many = revisit_find_pairs(P, rule, 1.0, threads())
+  assert: REQUIRE(one.size() == many.size())
+  assert: CHECK(one.size() > 0)
+  loop: for (std::size_t i = 0; i < one.size(); i++)
+  assert: CHECK(one.a[i] == many.a[i])
+  assert: CHECK(one.b[i] == many.b[i])
+  assert: CHECK(one.d[i] == many.d[i])
+  assert: CHECK(one.n[i] == many.n[i])
+
+[file] tests/revisit_solve_test.cpp
+  value: made_up() :: const int n = 6 * K + extra
+  value: made_up() :: std::normal_distribution<double> nd(0.0, 1.0)
+  number: made_up() :: std::uniform_int_distribution<int> any(0, K - 1), jitter(-3, 3)
+  number: made_up() :: int cols[12]
+  number: made_up() :: double vals[12]
+  loop: made_up() :: for (int q = 0; q + 1 < K; q++)
+  loop: made_up() :: for (int r = 0; r < 4; r++)
+  loop: made_up() :: for (int c = 0; c < 6; c++)
+  number: made_up() :: cols[c] = 6 * q + c
+  number: made_up() :: cols[6 + c] = 6 * (q + 1) + c
+  number: made_up() :: vals[6 + c] = nd(rng)
+  number: made_up() :: near.add(cols, vals, 12, nd(rng), 1.0 + 0.1 * r)
+  loop: made_up() :: for (int x = 0; x < 3 * K; x++)
+  value: made_up() :: const int a = any(rng), b = std::clamp(K - 1 - a + jitter(rng), 0, K - 1)
+  loop: made_up() :: for (int c = 0; c < 6; c++)
+  number: made_up() :: cols[c] = 6 * a + c
+  number: made_up() :: cols[6 + c] = 6 * b + c
+  number: made_up() :: vals[6 + c] = -vals[c]
+  number: made_up() :: far.add(cols, vals, 12, nd(rng), 50.0)
+  loop: made_up() :: for (int e = 0; e < extra; e++)
+  loop: made_up() :: for (int q = 0; q < K; q += 10)
+  value: made_up() :: const int c2[2] = {6 * K + e, 6 * q + e % 6}
+  number: made_up() :: const double v2[2] = {nd(rng), nd(rng)}
+  number: made_up() :: tail.add(c2, v2, 2, nd(rng), 2.0)
+
+[case] tests/revisit_solve_test.cpp :: revisit solve: the dense and the sparse Cholesky agree within 1e-10 relative
+  markers: -
+  loop: for (const unsigned seed : {1u, 2u, 3u})
+  value: const std::vector<RevisitNormal> parts = made_up(200, 9, seed)
+  value: const int n = parts[0].n()
+  value: const RevisitSolver dense(pointers(parts), n, 12000)
+  value: const RevisitSolver sparse(pointers(parts), n, n - 1)
+  assert: REQUIRE(dense.ok())
+  assert: REQUIRE(sparse.ok())
+  assert: CHECK_FALSE(dense.sparse())
+  assert: CHECK(sparse.sparse())
+  assert: CHECK((a - b).norm() <= 1e-10 * a.norm())
+  assert: CHECK((dense.dense_matrix() * a - g).norm() <= 1e-10 * g.norm())
+  assert: CHECK(sparse.factor_entries() > 0)
+  assert: CHECK(sparse.matrix_entries() < static_cast<std::size_t>(n) * static_cast<std::size_t>(n))
+
+[case] tests/revisit_solve_test.cpp :: revisit solve: a system above the dense size is solved sparse
+  markers: -
+  value: const std::vector<RevisitNormal> parts = made_up(2100, 75, 4)
+  value: const int n = parts[0].n()
+  assert: REQUIRE(n > RevisitRule{}.dense_max_unknowns)
+  assert: REQUIRE(s.ok())
+  assert: CHECK(s.sparse())
+  assert: CHECK(s.dense_matrix().size() == 0)
+  value: Eigen::VectorXd Nx = 1e-3 * x
+  assert: CHECK((Nx - g).norm() <= 1e-10 * g.norm())
+
+[case] tests/revisit_solve_test.cpp :: revisit solve: the knots' blocks by solves equal the full inverse's
+  markers: -
+  value: const std::vector<RevisitNormal> parts = made_up(150, 6, 5)
+  value: const int n = parts[0].n()
+  value: const RevisitSolver dense(pointers(parts), n, 12000)
+  value: const RevisitSolver sparse(pointers(parts), n, 0)
+  value: const std::vector<Eigen::Matrix<double, 6, 6>> a = dense.inverse_blocks(150), b = sparse.inverse_blocks(150, 64)
+  value: double worst = 0.0, scale = 0.0
+  loop: for (int q = 0; q < 150; q++)
+  value: const Eigen::Matrix<double, 6, 6> full = inv.block<6, 6>(6 * q, 6 * q)
+  assert: CHECK(worst <= 1e-10 * scale)
+  value: const std::vector<Eigen::Matrix<double, 6, 6>> d = revisit_diagonal_blocks(parts[0], 150)
+  value: const Eigen::MatrixXd D = parts[0].dense()
+  loop: for (int q = 0; q < 150; q += 17)
+  assert: CHECK((d[static_cast<std::size_t>(q)] - D.block<6, 6>(6 * q, 6 * q)).norm() == 0.0)
+
+[case] tests/revisit_solve_test.cpp :: revisit solve: a matrix that is not positive definite is reported, not solved
+  markers: -
+  value: RevisitNormal bad(6)
+  value: const int col = 0
+  value: const double v = 1.0
+  number: bad.add(&col, &v, 1, 0.0, -1.0)
+  assert: CHECK_FALSE(RevisitSolver({&bad}, 6, 12000).ok())
+  assert: CHECK_FALSE(RevisitSolver({&bad}, 6, 0).ok())
+
+[file] tests/revisit_terms_test.cpp
+  value: constexpr double PI = 3.141592653589793
+  number: rad() :: return deg * (PI / 180.0)
+  number: test_rule() :: r.voxel_m = 0.2
+  number: test_rule() :: r.max_iterations = 3
+  number: smooth() :: x = std::clamp(x, 0.0, 1.0)
+  number: smooth() :: return x * x * x * (10.0 - 15.0 * x + 6.0 * x * x)
+  number: attitude() :: return revisit_rot_exp(Eigen::Vector3d(0, 0, yaw(t))) * revisit_rot_exp(Eigen::Vector3d(0, pitch(t), 0)) * revisit_rot_exp(Eigen::Vector3d(roll(t), 0, 0))
+  default: hand_walk() :: defaults of (const Fn3 &position, const Fn1 &yaw, const Fn1 &pitch, const Fn1 &roll, double duration, double rate = 500.0, double noise = 0.0, unsigned seed = 0, Eigen::Vector3d offset = Eigen::Vector3d::Zero())
+  value: hand_walk() :: std::normal_distribution<double> nd(0.0, 1.0)
+  loop: hand_walk() :: for (std::size_t k = 0; k < n; k++)
+  value: hand_walk() :: const double mid = t + 0.5 / rate, h = 2e-3
+  value: hand_walk() :: const Eigen::Vector3d acc = (position(mid + h) - 2.0 * position(mid) + position(mid - h)) / (h * h)
+  value: hand_walk() :: Eigen::Vector3d f = attitude(yaw, pitch, roll, mid).transpose() * (acc + Eigen::Vector3d(0, 0, REVISIT_GRAVITY)) + offset
+  loop: hand_walk() :: for (int c = 0; c < 3; c++)
+  loop: hand_walk() :: for (std::size_t k = 1; k < n; k++)
+  number: hand_walk() :: w.imu.gyro[k] = revisit_rot_log(w.track.R[k - 1].transpose() * w.track.R[k]) * rate
+  number: hand_walk() :: w.imu.gyro[0] = w.imu.gyro[1]
+  value: const Fn1 zero = [](double) {...}
+  number: zero() :: return 0.0
+  number: walking() :: return smooth((t - 3.0) / 1.0) * (1.0 - smooth((t - 19.0) / 1.0)) + smooth((t - 24.0) / 1.0) * (1.0 - smooth((t - 40.0) / 1.0))
+  value: out_and_back_at() :: const double x = 20.0 * (smooth((t - 3.0) / 17.0) - smooth((t - 24.0) / 17.0))
+  number: out_and_back_at() :: return Eigen::Vector3d(x + 0.01 * w * std::sin(4.0 * PI * t), 0.015 * w * std::sin(2.0 * PI * t), 1.2 + 0.02 * w * std::sin(4.0 * PI * t + 1.0))
+  value: threads() :: const std::size_t T = 4
+  loop: threads() :: for (std::size_t k = 0; k < T; k++)
+  loop: threads() :: for (std::size_t i = n; i-- > 0;)
+  number: moved() :: if (col < 6 * L.K)
+  value: moved() :: const std::size_t q = static_cast<std::size_t>(col / 6)
+  value: moved() :: const int c = col % 6
+  number: moved() :: if (c < 3)
+  number: moved() :: s.u[q][c - 3] += h
+  number: moved() :: s.bias[static_cast<std::size_t>((col - L.col_b()) / 3)][(col - L.col_b()) % 3] += h
+  value: check_gradient() :: const double fd = (rows_at(x.moved(col, h, L)).cost() - rows_at(x.moved(col, -h, L)).cost()) / (2.0 * h)
+  value: check_gradient() :: const double rows = -2.0 * at.gradient()[col]
+  assert: check_gradient() :: CHECK(std::abs(fd - rows) <= rel * std::max(std::abs(fd), 1e-6 * std::max(1.0, at.cost())))
+  default: at_rest() :: defaults of (double yaw_rate_deg, double pitch_deg, double tremor_deg, double tremor_m, unsigned seed = 3)
+  value: at_rest() :: const double f = 8.0
+  value: at_rest() :: Walk w = hand_walk([&](double t) {...}, [&](double t) {...}, [&](double t) {...}, [&](double t) {...}, 10.0, 500.0, 0.05, seed)
+  value: at_rest() :: std::normal_distribution<double> nd(0.0, rad(0.6))
+  value: at_rest() :: const Eigen::Vector3d bias(rad(-0.23), rad(-0.33), rad(0.02))
+  value: InertialScene :: std::vector<std::pair<double, double>> ranges{{2.0, 30.0}}
+  number: inertial_scene() :: s.walk = hand_walk(out_and_back_at, [](double t) {...}, [](double t) {...}, [](double t) {...}, 32.0, 200.0, 0.02, 7)
+  number: inertial_scene() :: return 0.3 * std::sin(0.2 * t)
+  number: inertial_scene() :: return 0.05 * std::sin(0.31 * t)
+  number: inertial_scene() :: return 0.04 * std::cos(0.23 * t)
+  number: inertial_scene() :: s.in.rests = {{1.0, Eigen::Vector3d(1e-4, -2e-4, 3e-5), 2.0}}
+  number: inertial_scene() :: s.knots = revisit_knots(s.ranges, 0.2)
+  number: inertial_scene() :: s.bk = revisit_bias_knots(1.0, s.knots.time.back(), 10.0)
+  value: inertial_scene() :: std::mt19937_64 rng(11)
+  value: inertial_scene() :: std::normal_distribution<double> nd(0.0, 1.0)
+  loop: inertial_scene() :: for (int q = 0; q < s.L.K; q++)
+  number: inertial_scene() :: s.x.theta.emplace_back(2e-3 * nd(rng), 2e-3 * nd(rng), 2e-3 * nd(rng))
+  number: inertial_scene() :: s.x.u.emplace_back(0.01 * nd(rng), 0.01 * nd(rng), 0.01 * nd(rng))
+  loop: inertial_scene() :: for (int m = 0; m < s.L.B; m++)
+  number: inertial_scene() :: s.x.bias.emplace_back(1e-4 * nd(rng), 1e-4 * nd(rng), 1e-4 * nd(rng))
+  number: inertial_scene() :: s.x.offset = Eigen::Vector3d(0.01, -0.02, 0.005)
+  loop: some_columns() :: for (int c = 0; c < L.n(); c += stride)
+  value: PairScene :: std::vector<std::pair<double, double>> ranges{{0.0, 26.0}}
+  value: pair_scene() :: std::mt19937_64 rng(21)
+  value: pair_scene() :: std::uniform_real_distribution<double> u01(0.0, 1.0)
+  value: pair_scene() :: std::normal_distribution<double> nd(0.0, 0.003)
+  loop: pair_scene() :: for (int visit = 0; visit < 2; visit++)
+  loop: pair_scene() :: for (int k = 0; k < 50; k++)
+  value: pair_scene() :: const double tn = visit * 20.0 + 0.1 * k
+  value: pair_scene() :: const Eigen::Vector3d off = visit ? Eigen::Vector3d(0.0, 0.03, 0.02) : Eigen::Vector3d::Zero()
+  value: pair_scene() :: const Eigen::Vector3d s_(0.5 + 0.08 * k, 0.6, 1.2)
+  loop: pair_scene() :: for (int i = 0; i < 1500; i++)
+  value: pair_scene() :: const double x = s_.x() - 1.0 + 2.0 * u01(rng)
+  value: pair_scene() :: const int surf = static_cast<int>(u01(rng) * 4.0)
+  value: pair_scene() :: Eigen::Vector3d p = surf == 0 ? Eigen::Vector3d(x, 1.2 * u01(rng), nd(rng)) : surf == 1 ? Eigen::Vector3d(x, 1.2 * u01(rng), 2.4 + nd(rng)) : surf == 2 ? Eigen::Vector3d(x, nd(rng), 2.4 * u01(rng)) : Eigen::Vector3d(x, 1.2 + nd(rng), 2.4 * u01(rng))
+  number: pair_scene() :: X.push_back(p + off + Eigen::Vector3d(0.037, 0.053, 0.071))
+  number: pair_scene() :: t.push_back(tn + 0.1 * u01(rng))
+  number: pair_scene() :: node.push_back(static_cast<std::int32_t>(sensor.size() - 1))
+  number: pair_scene() :: x += Eigen::Vector3d(0.037, 0.053, 0.071)
+  number: pair_scene() :: s.P = revisit_form_patches(placed, rule, 0.2)
+  value: pair_scene() :: std::vector<double> tt{0.0, 5.0, 20.0, 25.0}
+  value: pair_scene() :: const RevisitTravel travel = revisit_travel(tt, {Eigen::Vector3d(0, 0, 0), Eigen::Vector3d(4, 0, 0), Eigen::Vector3d(4, 0, 0), Eigen::Vector3d(8, 0, 0)})
+  number: pair_scene() :: s.pr = revisit_level_pairs(s.P, travel, 0.3, rule, revisit_serial())
+  number: pair_scene() :: s.knots = revisit_knots(s.ranges, 0.2)
+  value: moved_cost() :: double cost = 0.0
+  loop: moved_cost() :: for (std::size_t i = 0; i < s.pr.size(); i++)
+  number: moved_cost() :: Eigen::Vector3d c[2]
+  loop: moved_cost() :: for (int side = 0; side < 2; side++)
+  value: moved_cost() :: const std::size_t g = static_cast<std::size_t>(side == 0 ? s.pr.a[i] : s.pr.b[i])
+  value: moved_cost() :: const Eigen::Vector3d th = (1 - at.f) * x.theta[static_cast<std::size_t>(at.q0)] + at.f * x.theta[static_cast<std::size_t>(at.q1)]
+  value: moved_cost() :: const Eigen::Vector3d du = (1 - at.f) * x.u[static_cast<std::size_t>(at.q0)] + at.f * x.u[static_cast<std::size_t>(at.q1)]
+  value: moved_cost() :: const double d = s.pr.normal[i].dot(c[1] - c[0])
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: a rest held in the hand is read (Rests.test_a_rest_held_in_the_hand_is_read)
+  markers: -
+  value: const Walk w = at_rest(0.0, 0.0, 0.03, 1e-4)
+  assert: REQUIRE(rests.size() == 1)
+  assert: CHECK(std::abs(rests[0].mean.x() * 180.0 / PI + 0.23) < 0.05)
+  assert: CHECK(std::abs(rests[0].mean.y() * 180.0 / PI + 0.33) < 0.05)
+  assert: CHECK(std::abs(rests[0].mean.z() * 180.0 / PI - 0.02) < 0.05)
+  assert: CHECK(rests[0].length >= 8.0)
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: a steady turn about gravity is no rest (Rests.test_a_steady_turn_about_gravity_is_no_rest)
+  markers: -
+  assert: CHECK(revisit_gyro_rests(at_rest(2.0, 0.0, 0.0, 0.0).imu, at_rest(2.0, 0.0, 0.0, 0.0).track, test_rule()).empty())
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: a rest at sixty degrees of pitch is read (Rests.test_a_rest_at_sixty_degrees_of_pitch_is_read)
+  markers: -
+  value: const Walk w = at_rest(0.0, 60.0, 0.0, 0.0)
+  assert: REQUIRE(rests.size() == 1)
+  assert: CHECK(std::abs(rests[0].mean.x() * 180.0 / PI + 0.23) < 0.05)
+  assert: CHECK(std::abs(rests[0].mean.y() * 180.0 / PI + 0.33) < 0.05)
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: the time-shift guard says when it cannot tell (Motion.test_the_time_shift_guard_says_when_it_cannot_tell)
+  markers: -
+  value: const Walk w = hand_walk([](double) {...}, zero, zero, zero, 20.0)
+  assert: CHECK_FALSE(revisit_time_shift_guard(w.track, w.track.t, w.imu, {{0.0, 20.0}}, test_rule()).has_value())
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: the time-shift guard finds a shift (Motion.test_the_time_shift_guard_finds_a_shift)
+  markers: -
+  value: Walk w = hand_walk([](double t) {...}, zero, zero, zero, 20.0)
+  number: u += 0.008
+  number: rule.motion_guard_s = 0.1
+  value: const std::optional<double> best = revisit_time_shift_guard(w.track, w.track.t, w.imu, {{0.0, 20.0}}, rule)
+  assert: REQUIRE(best.has_value())
+  assert: CHECK(*best == doctest::Approx(8.0).epsilon(0.25))
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: the motion reading names a planted bump with its time (Coverage.test_the_motion_reading_names_a_planted_bump)
+  markers: -
+  value: const Walk w = hand_walk(out_and_back_at, zero, zero, zero, 44.0, 200.0)
+  value: const std::vector<std::pair<double, double>> ranges{{0.0, 44.0}}
+  loop: for (const double width : {2.0, 2.5, 3.0})
+  loop: for (std::size_t k = 0; k < moved.t.size(); k++)
+  value: const double x = moved.t[k] - 11.0
+  number: if (std::abs(x) < 0.5 * width)
+  number: moved.p[k].x() += 0.6 * (1.0 + std::cos(2.0 * PI * x / width))
+  assert: CHECK(std::abs(after.speed_t - 11.0) <= 0.5 * width + 0.5 * rule.force_window_s)
+  assert: CHECK(after.speed_mps > before.speed_mps)
+  assert: CHECK(std::max(after.centre_mps2, after.midway_mps2) > 0.3)
+  assert: CHECK(std::isnan(nothing.centre_mps2))
+  assert: CHECK(std::isnan(nothing.midway_mps2))
+  assert: CHECK(nothing.speed_mps == before.speed_mps)
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: neighbouring accelerometer windows correlate by 0.72, 0.25, 0.03 at T/2, T, 3T/2 (from ForceTerm.test_overlapping_windows_are_weighted_by_their_correlation)
+  markers: -
+  value: const double T = 2.0, dt_ = 0.002
+  value: const std::size_t per_s = 500
+  value: std::vector<double> dt(20 * per_s, dt_)
+  loop: for (int w = 0; w < 5; w++)
+  number: x.k = x.i + 4 * per_s
+  value: const double mid = (static_cast<double>(s - x.i) + 0.5) * dt_
+  number: x.c.push_back(dt_ * (mid < T ? mid / T : (2 * T - mid) / T) / T)
+  number: x.var = 0.02 * 0.02
+  value: const Eigen::MatrixXd C = revisit_force_covariance(run, dt, 0.0)
+  assert: CHECK(C(0, 1) / C(0, 0) == doctest::Approx(0.72).epsilon(0.02))
+  assert: CHECK(C(0, 2) / C(0, 0) == doctest::Approx(0.25).epsilon(0.04))
+  assert: CHECK(C(0, 3) / C(0, 0) == doctest::Approx(0.03).epsilon(0.34))
+  assert: CHECK(C(0, 4) == 0.0)
+  value: const Eigen::MatrixXd Cs = revisit_force_covariance(run, dt, 0.004)
+  assert: CHECK(Cs(0, 0) == C(0, 0))
+  assert: CHECK(Cs(0, 1) / C(0, 1) == doctest::Approx((0.02 * 0.02 - 0.004 * 0.004) / (0.02 * 0.02)))
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: the gyro rows' derivative is that of their residuals (no Python case; gyro_rows against a finite difference)
+  markers: -
+  loop: for (int c = 0; c < s.L.col_b(); c += 7)
+  call: check_gradient(rows_for(s), s.x, s.L, knot_cols, 1e-6, 2e-2)
+  number: straight.walk = hand_walk(out_and_back_at, zero, zero, zero, 32.0, 200.0, 0.02, 7)
+  call: check_gradient(rows_for(straight), straight.x, straight.L, bias_cols, 1e-6, 2e-2)
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: the bias rows are those of their residuals (no Python case; bias_rows against a finite difference)
+  markers: -
+  loop: for (const bool with_rests : {true, false})
+  number: [rows_at] revisit_bias_rows(r, s.bk, x.bias, Eigen::Vector3d(1e-5, 0, 0), in, rw, rule, s.L.col_b())
+  call: check_gradient(rows_at, s.x, s.L, cols, 1e-6, 1e-6)
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: the accelerometer rows' derivative is that of their residuals, whitened (no Python case; force_rows against a finite difference)
+  markers: -
+  assert: CHECK(rows_at(s.x).cost() > 0.0)
+  call: check_gradient(rows_at, s.x, s.L, some_columns(s.L, 5), 1e-6, 1e-4)
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: the priors and the stations are those of their residuals (no Python case; prior_rows against a finite difference)
+  markers: -
+  number: along.direction = Eigen::Vector3d(0.6, 0.8, 0.0)
+  number: along.stretches = {{0, 5.0, 15.0, Eigen::Vector3d(0.6, 0.8, 0.0)}, {1, 18.0, 28.0, Eigen::Vector3d(-0.8, 0.6, 0.0)}}
+  loop: for (double t = 6.0; t < 27.0; t += 1.3)
+  number: along.sigma.push_back(0.05 + 0.01 * t)
+  number: along.view_direction.push_back(revisit_knot_directions({t}, along)[0])
+  value: const int gauge = 40
+  loop: for (const bool with_gyro : {true, false})
+  call: check_gradient(rows_at, x0, s.L, some_columns(s.L, 3), 1e-6, 1e-6)
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: the pair rows' derivative is that of the patches moved with their knots (no Python case; pair_rows against a finite difference)
+  markers: -
+  assert: REQUIRE(s.pr.size() > 100)
+  assert: CHECK(rows.cost() == doctest::Approx(moved_cost(s, x0)).epsilon(1e-12))
+  loop: for (int col = 0; col < L.n(); col += 7)
+  value: const double h = 1e-6
+  value: const double fd = (moved_cost(s, x0.moved(col, h, L)) - moved_cost(s, x0.moved(col, -h, L))) / (2.0 * h)
+  assert: CHECK(std::abs(fd + 2.0 * rows.gradient()[col]) <= 1e-5 * std::max(std::abs(fd), 1.0))
+  value: double along = 0.0, across = 0.0
+  loop: for (int q = 0; q < L.K; q++)
+  number: along = std::max(along, std::abs(N(6 * q + 3, 6 * q + 3)))
+  number: across = std::max(across, std::abs(N(6 * q + 4, 6 * q + 4)))
+  assert: CHECK(across > 0.0)
+  assert: CHECK(along < 1e-4 * across)
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: one thread and many give the pairs' normal equations bit for bit (design D4)
+  markers: -
+  value: const int n = 6 * s.knots.K()
+  value: const RevisitNormal one = revisit_pair_rows(s.P, s.pr, s.knots, held, n, revisit_serial(), std::nullopt, 50)
+  value: const RevisitNormal many = revisit_pair_rows(s.P, s.pr, s.knots, held, n, threads(), std::nullopt, 50)
+  assert: CHECK(one.blocks() == many.blocks())
+  assert: CHECK(one.cost() == many.cost())
+  assert: CHECK((one.gradient().array() == many.gradient().array()).all())
+  assert: CHECK((one.dense().array() == many.dense().array()).all())
+  assert: CHECK(one.cost() > 0.0)
+  loop: for (int c = 0; c < 5; c++)
+  number: parts.merge(revisit_pair_rows(s.P, s.pr, s.knots, held, n, revisit_serial(), static_cast<RevisitPairClass>(c), 50))
+  assert: CHECK(parts.cost() == doctest::Approx(one.cost()).epsilon(1e-12))
+  assert: CHECK((parts.dense() - one.dense()).norm() <= 1e-12 * one.dense().norm())
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: the start's prior holds only the motions the pairs do not, loosened along the stations (StayFromStations.test_the_weight_is_loosened_along_the_stations_only)
+  markers: -
+  number: held.translation = {Eigen::Vector3d(0, 0, 1).asDiagonal().toDenseMatrix(), Eigen::Matrix3d::Zero()}
+  value: const std::vector<double> sigma{1.5, 0.3}
+  value: const std::vector<Eigen::Vector3d> dir{Eigen::Vector3d(1, 0, 0), Eigen::Vector3d(0, 1, 0)}
+  value: const Eigen::MatrixXd S = revisit_stay_matrix(held, 2, 12, rule, &sigma, &dir).dense()
+  value: const double ws = 1.0 / (0.3 * 0.3), wa = 1.0 / (1.5 * 1.5), wr = 1.0 / std::pow(rad(2.0), 2)
+  assert: CHECK(S.block(0, 0, 3, 3).norm() == 0.0)
+  assert: CHECK(S(3, 3) == doctest::Approx(wa))
+  assert: CHECK(S(4, 4) == doctest::Approx(ws))
+  assert: CHECK(S(5, 5) == 0.0)
+  assert: CHECK(S(6, 6) == doctest::Approx(wr))
+  assert: CHECK(S(9, 9) == doctest::Approx(ws))
+  assert: CHECK(S(10, 10) == doctest::Approx(ws))
+  number: along.all_t = {0.0, 0.05, 1.0}
+  number: along.all_sigma = {0.5, 0.9, 0.1}
+  value: const RevisitKnots k = revisit_knots({{0.0, 1.0}}, 0.2)
+  assert: CHECK(st[0] == 0.9)
+  assert: CHECK(st[1] == 0.9)
+  assert: CHECK(st[5] == 0.3)
 
 [file] tests/run_reporting_test.cpp
 
@@ -9313,6 +9816,14 @@
   number: folders() :: write(cpp / 'passage_faces_0.csv', ['t', 'd', 'kind', 'n', 'across', 'vertical', 'mad'], [['31.25', '-3.92612', 'near', 40, '1.2111', '2.0298', '0.01204']])
   number: folders() :: write(cpp / 'passage_joins_0.csv', ['view', 'to_view', 'shift', 'faces', 'rms', 'one_closing_wall', 'predicted', 'sigma'], [[40, 36, '-2.3311', 5, '0.02', 'no', '-2.37', '0.11']])
   number: folders() :: write(cpp / 'passage_stations_nodes.csv', ['node', 't', 'x', 'y', 'z'], [[0, '0.001', '0.5', '-1.25', repr(node_z)]])
+  default: pair_tables() :: defaults of pair_tables(folder, weight='40000.0', extra_pair=False, seconds='1.0')
+  number: pair_tables() :: p1 = [0, 1, 2, 0, '0.15', '0.25', '0.07', '0.0', '0.0', '1.0', '0.002', '0.04', '30.0', '0.1', '0.2', '0.3', '1.5']
+  number: pair_tables() :: p2 = [100, 1, 2, 0, '0.15', '0.25', '0.08', '0.0', '0.0', '1.0', '0.002', '0.04', '30.0', '20.1', '0.2', '0.3', '1.5']
+  number: pair_tables() :: p3 = [101, 1, 2, 0, '0.15', '0.25', '0.075', '0.0', '0.0', '1.0', '0.002', '0.04', '30.0', '20.3', '0.2', '0.3', '1.5']
+  number: pair_tables() :: pairs = [[0, 1, 2, 0, 100, 1, 2, 0, '0.01', '20.0', '0.0', '0.0', '1.0', '1e-05', weight, 1, 0]]
+  number: pair_tables() :: pairs.append([0, 1, 2, 0, 101, 1, 2, 0, '0.005', '20.2', '0.0', '0.0', '1.0', '1e-05', weight, 1, 0])
+  number: pair_tables() :: write(folder / 'passage_levels_p1.csv', LEVEL_HEAD, [[1, '0.6', '1.5', 3, 3, n, n, 0, n, 0, n, 0, 0, 0, seconds]])
+  number: pair_tables() :: write(folder / 'passage_held_p1_l1.csv', ['knot', 't'] + [f'{k}{i}{j}' for k in 'rt' for i in range(3) for j in range(3)], [[0, '0.0'] + ['1.0' if i == j else '0.0' for i in range(3) for j in range(3)] + ['0.0'] * 8 + ['1.0']])
   default: Portions.rows() :: defaults of rows(self, t0='16.26817176', reason='to be fitted')
 
 [case] tests/test_passage_port_check.py :: Stations.test_equal_within_the_printing_holds
@@ -9341,6 +9852,32 @@
 [case] tests/test_passage_port_check.py :: Stations.test_a_missing_face_row_differs
   markers: -
   assert: self.assertIn('faces 0', pp.check_stations(py, cpp).failed)
+
+[case] tests/test_passage_port_check.py :: Stations.test_a_missing_log_or_trajectory_is_not_checked_and_fails_unless_allowed
+  markers: -
+  assert: self.assertEqual(rep.failed, [], rep.lines)
+  assert: self.assertEqual(rep.unchecked, ["stretches' windows", 'joins', 'node positions'], rep.lines)
+  assert: self.assertEqual(rep.print(), 1)
+  assert: self.assertEqual(rep.print(allow_not_checked=True), 0)
+  assert: self.assertIn('NOT CHECKED', out.getvalue())
+  assert: self.assertEqual((rep.failed, rep.unchecked), ([], []), rep.lines)
+
+[case] tests/test_passage_port_check.py :: Pairs.test_equal_tables_hold_and_a_weight_off_by_more_than_1e_9_differs
+  markers: -
+  assert: self.assertEqual((rep.failed, rep.unchecked), ([], []), rep.lines)
+  number: pair_tables(cpp, weight=repr(40000.0 * (1 + 2e-09)))
+  assert: self.assertEqual(pp.check_pairs(py, cpp).failed, ['level 1 pairs'])
+
+[case] tests/test_passage_port_check.py :: Pairs.test_a_pair_only_one_side_has_is_listed_with_the_gate_that_decided_it
+  markers: -
+  assert: self.assertIn('level 1 counts', rep.failed)
+  assert: self.assertIn('level 1 pairs', rep.failed)
+  assert: self.assertEqual(len(listed), 1, rep.lines)
+  assert: self.assertRegex(listed[0], '\\(0, 1, 2, 0\\) -> \\(101, 1, 2, 0\\): .* [+-]\\d')
+
+[case] tests/test_passage_port_check.py :: Pairs.test_missing_tables_are_not_checked
+  markers: -
+  assert: self.assertEqual(rep.unchecked, ['level 1 patches and pairs'])
 
 [case] tests/test_passage_port_check.py :: Portions.test_equal_lists_hold_and_a_range_off_by_more_than_1e_9_differs
   markers: -
