@@ -2,6 +2,7 @@
 
   python tools/passage_port_check.py stations <python stations folder> <replay output folder> [--python-log F] [--replay-log F]
   python tools/passage_port_check.py portions <python chain folder> <replay output folder>
+  python tools/passage_port_check.py pairs <python tables folder> <replay output folder> [--portion N] [--list N]
 
 stations: tools/passage_stations.py's output folder (stretches.csv, faces_<n>.csv, ties_<n>.csv, placement_<n>.csv,
 trajectory/) against the tables `dMapper --replay-passages ... --passage-parts stations` wrote (passage_stretches.csv,
@@ -18,8 +19,19 @@ replay's passage_portions.csv (`--passage-parts portions`). portions.csv has 3 d
 again at full precision with passage_chain.list_portions from the same files (checked against portions.csv first), and
 compared with the C++ list: ranges within 1e-9 s, to_fit, reasons and stretches equal.
 
+pairs: the fit's patches, pairs and held directions at the start, per level (design D8's row "Patches and pairs"): the
+tables the replay writes with `--passage-parts fit` (passage_levels_p<n>.csv, passage_patches_p<n>_l<L>_<part>.csv,
+passage_pairs_p<n>_l<L>_<part>.csv, passage_held_p<n>_l<L>.csv) against the same tables made by revisit_fit.py's own
+functions from the same start. Patches by their block and voxel, pairs by their two patches: the sets equal, the values
+within 1e-9 (positions, distances and normals absolute; the variances and weights relative). A patch or a pair that
+only one side has is listed (up to --list) with its distance to the gate that decided it, as far as the tables tell:
+for a patch the count, scatter and spread against their limits; for a pair its distance and in-plane offset against the
+gate, the angle of its patches' normals, the time between them, a missing patch, or another counterpart in the same
+block; else "the confirmation (not in the tables)".
+
 Prints one line per item (the largest difference and its limit, or what differs first) and exits 1 when an item does not
-hold. Pure Python; numbers, no verdict.
+hold. An item whose input is missing (stations: the logs, the trajectory folder) is NOT CHECKED and also exits 1, unless
+--allow-not-checked. Pure Python; numbers, no verdict.
 """
 import argparse
 import csv
@@ -71,18 +83,25 @@ def close(py_text, cpp_value, tol):
 
 class Report:
     def __init__(self):
-        self.lines, self.failed = [], []
+        self.lines, self.failed, self.unchecked = [], [], []
 
     def item(self, name, holds, text):
         self.lines.append(f"{name:<28} {'holds' if holds else 'DIFFERS'}  {text}")
         if not holds:
             self.failed.append(name)
 
-    def print(self):
+    def not_checked(self, name, why):
+        """an item that could not be compared (its input is missing): listed, and it fails the check unless allowed"""
+        self.lines.append(f"{name:<28} NOT CHECKED  {why}")
+        self.unchecked.append(name)
+
+    def print(self, allow_not_checked=False):
         for x in self.lines:
             print(x)
-        print(f"{len(self.lines) - len(self.failed)} of {len(self.lines)} items hold" + (f"; differ: {', '.join(self.failed)}" if self.failed else ""))
-        return 1 if self.failed else 0
+        held = len(self.lines) - len(self.failed) - len(self.unchecked)
+        print(f"{held} of {len(self.lines)} items hold" + (f"; differ: {', '.join(self.failed)}" if self.failed else "")
+              + (f"; not checked: {', '.join(self.unchecked)}" + (" (allowed)" if allow_not_checked else "") if self.unchecked else ""))
+        return 1 if self.failed or (self.unchecked and not allow_not_checked) else 0
 
 
 # ---------------------------------------------------------------- stations
@@ -168,6 +187,9 @@ def check_stations(py, cpp, python_log=None, replay_log=None):
     cpp_windows = log_lines(replay_log, STRETCH)
     if py_windows is not None and cpp_windows is not None:
         rep.item("stretches' windows", py_windows == cpp_windows, f"Python {py_windows}, C++ {cpp_windows}")
+    else:
+        rep.not_checked("stretches' windows", "no " + " and no ".join(
+            x for x, v in (("Python log (--python-log)", py_windows), ("replay log (--replay-log)", cpp_windows)) if v is None))
     for p in ps:
         n = p["stretch"]
         compare_table(rep, f"faces {n}", rows_of(py / f"faces_{n}.csv"), rows_of(cpp / f"passage_faces_{n}.csv"),
@@ -176,7 +198,9 @@ def check_stations(py, cpp, python_log=None, replay_log=None):
         compare_table(rep, f"placement {n}", rows_of(py / f"placement_{n}.csv"), rows_of(cpp / f"passage_placement_{n}.csv"),
                       ("t", "x", "sigma", "odometry"), ("kind",), PLACEMENT_TOL_M)
     joins = stretch_joins(python_log)
-    if joins is not None:
+    if joins is None:
+        rep.not_checked("joins", f"no Python log ({python_log}): the joins are in its join lines")
+    else:
         for k, p in enumerate(ps):
             n = p["stretch"]
             cj = rows_of(cpp / f"passage_joins_{n}.csv")
@@ -211,6 +235,8 @@ def check_stations(py, cpp, python_log=None, replay_log=None):
                 if d > worst:
                     worst, at = d, k
             rep.item("node positions", worst <= PLACEMENT_TOL_M, f"{len(a)} nodes; largest difference {worst:.3g} m at node {at} (limit {PLACEMENT_TOL_M:g} m)")
+    else:
+        rep.not_checked("node positions", f"no trajectory folder {tp}")
     return rep
 
 
@@ -259,6 +285,196 @@ def check_portions(chain, cpp):
     return rep
 
 
+# ---------------------------------------------------------------- pairs
+
+PAIR_VALUE_TOL = 1e-9
+PATCH_KEY = ("block", "ix", "iy", "iz")
+
+
+def vec(r, names):
+    return [num(r[k]) for k in names]
+
+
+def patch_margin(r, voxel, rule):
+    """how far a patch lies from the limits that make it one: count, scatter, spread (negative: outside)"""
+    m = [("count", num(r["cnt"]) - rule["min_points"] * (voxel / rule["voxel_m"]) ** 2),
+         ("scatter", rule["planar_m"] - num(r["sn"])), ("spread", num(r["spread"]) - rule["support_share"] * voxel)]
+    return min(m, key=lambda x: abs(x[1]))
+
+
+RULE_LIMITS = dict(min_points=6, voxel_m=0.15, planar_m=0.025, support_share=0.15, normal_deg=25.0, tangent_share=0.75, min_gap_s=0.3,
+                   clear_ratio=0.5)
+
+
+def pair_margin(pr, pa, pb, gate, voxel, other_pairs_from_a):
+    """the gate nearest to deciding a pair, from its row pr and its patches' rows pa, pb of the side that has it"""
+    ca, cb = vec(pa, ("cx", "cy", "cz")), vec(pb, ("cx", "cy", "cz"))
+    na, nb = vec(pa, ("nx", "ny", "nz")), vec(pb, ("nx", "ny", "nz"))
+    gap = [cb[i] - ca[i] for i in range(3)]
+    n = vec(pr, ("nx", "ny", "nz"))
+    d = sum(n[i] * gap[i] for i in range(3))
+    off = math.sqrt(sum((gap[i] - d * n[i]) ** 2 for i in range(3)))
+    s = [na[i] + nb[i] for i in range(3)]
+    ln = max(math.sqrt(sum(x * x for x in s)), 1e-12)
+    s = [x / ln for x in s]
+    d_raw = sum(s[i] * gap[i] for i in range(3))
+    off_raw = math.sqrt(sum((gap[i] - d_raw * s[i]) ** 2 for i in range(3)))
+    cosine = sum(na[i] * nb[i] for i in range(3))
+    m = [("gate along the confirmed normal", gate - abs(d)), ("in-plane offset along the confirmed normal", RULE_LIMITS["tangent_share"] * voxel - off),
+         ("gate along the pair's normal", gate - abs(d_raw)), ("in-plane offset along the pair's normal", RULE_LIMITS["tangent_share"] * voxel - off_raw),
+         ("angle of the normals (cosine)", cosine - math.cos(math.radians(RULE_LIMITS["normal_deg"]))),
+         ("time apart", num(pr["dt"]) - RULE_LIMITS["min_gap_s"])]
+    near = min(m, key=lambda x: abs(x[1]) / (1.0 if "cosine" in x[0] else max(gate, 1e-9)))
+    if other_pairs_from_a:
+        return f"another counterpart in the same block on the other side ({len(other_pairs_from_a)}); nearest gate: {near[0]} {near[1]:+.3g}"
+    return f"{near[0]} {near[1]:+.3g}"
+
+
+def load_parts(folder, stem, columns):
+    """a table written in parts as one float64 array (rows, columns in the given order); None when there is none. The
+    tables of a recording's level hold millions of rows: numpy, not dicts (numpy is imported only here)"""
+    import numpy as np
+    files = sorted(Path(folder).glob(f"{stem}_*.csv"), key=lambda f: int(f.stem.rsplit("_", 1)[1]))
+    if not files:
+        return None
+    out = []
+    for f in files:
+        with open(f) as fh:
+            head = fh.readline().strip().split(",")
+        idx = [head.index(c) for c in columns]
+        a = np.loadtxt(f, delimiter=",", skiprows=1, ndmin=2)
+        out.append(a[:, idx] if len(a) else np.zeros((0, len(columns))))
+    return np.concatenate(out)
+
+
+def voxel_key(a):
+    """one int64 per (block, ix, iy, iz): 20 bits of block, 14 bits per voxel index (+-8192 voxels)"""
+    import numpy as np
+    k = a.astype(np.int64)
+    return (((k[:, 0] << 14) + (k[:, 1] + 8192)) << 14 | (k[:, 2] + 8192)) << 14 | (k[:, 3] + 8192)
+
+
+def match(ka, kb):
+    """the rows of two sides with equal keys (each key a tuple of int64 arrays, at most once per side). -> (common
+    indices of a, of b, rows only in a, rows only in b)"""
+    import numpy as np
+    n = len(ka[0])
+    keys = [np.concatenate([x, y]) for x, y in zip(ka, kb)]
+    side = np.r_[np.zeros(n, np.int8), np.ones(len(kb[0]), np.int8)]
+    pos = np.r_[np.arange(n), np.arange(len(kb[0]))]
+    o = np.lexsort([side] + list(reversed(keys)))
+    same = np.ones(len(o) - 1, bool) if len(o) else np.zeros(0, bool)
+    for k in keys:
+        same &= k[o][1:] == k[o][:-1]
+    pair = np.flatnonzero(same)
+    ia, ib = pos[o][pair], pos[o][pair + 1]
+    in_pair = np.zeros(len(o), bool)
+    in_pair[pair] = in_pair[pair + 1] = True
+    alone = o[~in_pair]
+    return ia, ib, pos[alone[side[alone] == 0]], pos[alone[side[alone] == 1]]
+
+
+PATCH_VALUES = ("cx", "cy", "cz", "nx", "ny", "nz", "sn", "spread", "cnt", "tm", "sx", "sy", "sz")
+PAIR_VALUES = ("d", "dt", "nx", "ny", "nz", "var", "weight", "sep", "axis")
+
+
+def check_pairs(py, cpp, portion=1, listed=10):
+    import numpy as np
+    py, cpp = Path(py), Path(cpp)
+    rep = Report()
+    tag = f"_p{portion}"
+    pl, cl = rows_of(py / f"passage_levels{tag}.csv"), rows_of(cpp / f"passage_levels{tag}.csv")
+    if len(pl) != len(cl):
+        rep.item("levels", False, f"{len(pl)} levels in the Python, {len(cl)} in the C++")
+        return rep
+    for p, c in zip(pl, cl):
+        lv = int(p["level"])
+        voxel, gate = num(p["voxel"]), num(p["gate"])
+        counts = ("groups", "patches", "raw", "confirmed", "regated", "pairs", "within_pass", "visit_vertical", "visit_along", "visit_sideways", "visit_no_axis")
+        rep.item(f"level {lv} counts", all(p[k] == c[k] for k in counts),
+                 "; ".join(f"{k} {p[k]}" + ("" if p[k] == c[k] else f" against {c[k]}") for k in counts)
+                 + f"; seconds Python {p['seconds']}, C++ {c['seconds']}")
+        stem = f"{tag}_l{lv}"
+        pcol = PATCH_KEY + PATCH_VALUES
+        qcol = ("a_block", "a_ix", "a_iy", "a_iz", "b_block", "b_ix", "b_iy", "b_iz") + PAIR_VALUES
+        pp_, cp_ = load_parts(py, f"passage_patches{stem}", pcol), load_parts(cpp, f"passage_patches{stem}", pcol)
+        pq, cq = load_parts(py, f"passage_pairs{stem}", qcol), load_parts(cpp, f"passage_pairs{stem}", qcol)
+        if pp_ is None or cp_ is None or pq is None or cq is None:
+            rep.not_checked(f"level {lv} patches and pairs", "a table is missing")
+            continue
+        # the patches
+        kp, kc = voxel_key(pp_[:, :4]), voxel_key(cp_[:, :4])
+        ia, ib, only_p, only_c = match((kp,), (kc,))
+        worst = {}
+        for name, cols in (("centroid m", (4, 5, 6)), ("normal", (7, 8, 9)), ("scatter m", (10,)), ("spread m", (11,)), ("count", (12,)),
+                           ("time s", (13,)), ("sensor m", (14, 15, 16))):
+            dd = np.abs(pp_[np.ix_(ia, cols)] - cp_[np.ix_(ib, cols)]).max() if len(ia) else 0.0
+            worst[name] = float(dd)
+        holds = not len(only_p) and not len(only_c) and all(v <= PAIR_VALUE_TOL for v in worst.values())
+        rep.item(f"level {lv} patches", holds, f"{len(kp)} Python, {len(kc)} C++, {len(only_p)} only in the Python, {len(only_c)} only in the C++; "
+                                                f"largest differences " + ", ".join(f"{n} {v:.3g}" for n, v in worst.items()))
+        as_row = lambda a, i, cols: {k: repr(float(a[i, j])) for j, k in enumerate(cols)}  # noqa: E731
+        for side, rows, keys in (("Python", pp_, only_p), ("C++", cp_, only_c)):
+            for i in keys[:listed]:
+                name, m = patch_margin(as_row(rows, i, pcol), voxel, RULE_LIMITS)
+                rep.lines.append(f"    patch only in the {side}: block {int(rows[i, 0])} voxel {tuple(int(x) for x in rows[i, 1:4])}: {name} {m:+.3g} from its limit")
+        # the pairs
+        pka, pkb, cka, ckb = voxel_key(pq[:, 0:4]), voxel_key(pq[:, 4:8]), voxel_key(cq[:, 0:4]), voxel_key(cq[:, 4:8])
+        ja, jb, only_p, only_c = match((pka, pkb), (cka, ckb))
+        worst = {}
+        for name, cols, rel in (("d m", (8,), False), ("dt s", (9,), False), ("normal", (10, 11, 12), False), ("variance (rel)", (13,), True),
+                                ("weight (rel)", (14,), True)):
+            if not len(ja):
+                worst[name] = 0.0
+                continue
+            a, b = pq[np.ix_(ja, cols)], cq[np.ix_(jb, cols)]
+            dd = np.abs(a - b) / (np.maximum(np.abs(a), 1e-300) if rel else 1.0)
+            worst[name] = float(dd.max())
+        cls_diff = int(np.sum(np.any(pq[ja][:, 15:17] != cq[jb][:, 15:17], axis=1))) if len(ja) else 0
+        over = int(np.sum(np.abs(pq[ja, 14] - cq[jb, 14]) > PAIR_VALUE_TOL * np.abs(pq[ja, 14]))) if len(ja) else 0
+        holds = not len(only_p) and not len(only_c) and cls_diff == 0 and all(v <= PAIR_VALUE_TOL for v in worst.values())
+        rep.item(f"level {lv} pairs", holds, f"{len(pka)} Python, {len(cka)} C++, {len(only_p)} only in the Python, {len(only_c)} only in the C++, "
+                                              f"{cls_diff} common pairs of another class, {over} with a weight beyond 1e-9 relative; largest differences on "
+                                              "the common pairs " + ", ".join(f"{n} {v:.3g}" for n, v in worst.items()))
+        prow = {"Python": (pp_, kp), "C++": (cp_, kc)}
+        pairs_of = {"Python": (pq, pka, pkb), "C++": (cq, cka, ckb)}
+        for side, other, keys in (("Python", "C++", only_p), ("C++", "Python", only_c)):
+            rows, ka_, kb_ = pairs_of[side]
+            patches, pk = prow[side]
+            opatches, opk = prow[other]
+            orows, oka, okb = pairs_of[other]
+            index = {int(k): i for i, k in enumerate(pk)}
+            oset = set(int(k) for k in opk)
+            for i in keys[:listed]:
+                a_key, b_key = int(ka_[i]), int(kb_[i])
+                ka_t, kb_t = tuple(int(x) for x in rows[i, 0:4]), tuple(int(x) for x in rows[i, 4:8])
+                if a_key not in oset or b_key not in oset:
+                    missing = a_key if a_key not in oset else b_key
+                    mrow = as_row(patches, index[missing], pcol)
+                    name, m = patch_margin(mrow, voxel, RULE_LIMITS)
+                    why = f"its patch {ka_t if missing == a_key else kb_t} is not one in the {other} ({name} {m:+.3g} from its limit)"
+                else:
+                    alt = np.flatnonzero((oka == a_key) & (orows[:, 4] == rows[i, 4]) & (okb != b_key))
+                    why = pair_margin(as_row(rows, i, qcol), as_row(patches, index[a_key], pcol), as_row(patches, index[b_key], pcol), gate, voxel,
+                                      list(alt))
+                rep.lines.append(f"    pair only in the {side}: {ka_t} -> {kb_t}: {why}")
+        # the held directions
+        ph, ch = rows_of(py / f"passage_held{stem}.csv"), rows_of(cpp / f"passage_held{stem}.csv")
+        if len(ph) != len(ch):
+            rep.item(f"level {lv} held", False, f"{len(ph)} knots in the Python, {len(ch)} in the C++")
+            continue
+        cols = [c for c in ph[0] if c not in ("knot", "t")] if ph else []
+        worst_h, at, kinds = 0.0, None, 0
+        for a, b in zip(ph, ch):
+            dd = max(abs(num(a[x]) - num(b[x])) for x in cols)
+            if dd > worst_h:
+                worst_h, at = dd, a["t"]
+            rank = lambda r, k: round(sum(num(r[f"{k}{i}{i}"]) for i in range(3)))  # noqa: E731  the trace of a projector: its rank
+            kinds += (rank(a, "r"), rank(a, "t")) != (rank(b, "r"), rank(b, "t"))
+        rep.item(f"level {lv} held", worst_h <= PAIR_VALUE_TOL and kinds == 0,
+                 f"{len(ph)} knots; {kinds} with another number of held motions; largest difference of the projectors {worst_h:.3g}" + (f" at {at} s" if at else ""))
+    return rep
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="part", required=True)
@@ -267,13 +483,21 @@ def main(argv=None):
     s.add_argument("replay")
     s.add_argument("--python-log")
     s.add_argument("--replay-log")
+    s.add_argument("--allow-not-checked", action="store_true", help="exit 0 although an item could not be checked (its input missing)")
     p = sub.add_parser("portions")
     p.add_argument("chain")
     p.add_argument("replay")
+    q = sub.add_parser("pairs")
+    q.add_argument("python")
+    q.add_argument("replay")
+    q.add_argument("--portion", type=int, default=1)
+    q.add_argument("--list", type=int, default=10, help="the patches and pairs only one side has, listed per level and side at most")
     a = ap.parse_args(argv)
+    if a.part == "pairs":
+        return check_pairs(a.python, a.replay, a.portion, a.list).print()
     if a.part == "stations":
         log = a.python_log or str(Path(a.python).with_suffix(".log"))
-        return check_stations(a.python, a.replay, log, a.replay_log).print()
+        return check_stations(a.python, a.replay, log, a.replay_log).print(a.allow_not_checked)
     return check_portions(a.chain, a.replay).print()
 
 
