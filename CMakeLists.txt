@@ -165,6 +165,8 @@ add_library(lo_domain STATIC
   src/domain/revisit_terms.cpp
   src/domain/revisit_solve.cpp
   src/domain/revisit_fit.cpp
+  src/domain/revisit_carry.cpp
+  src/domain/revisit_witness.cpp
   src/domain/optimizer_options.cpp
   src/domain/scan_to_map.cpp
   src/domain/window_equations.cpp

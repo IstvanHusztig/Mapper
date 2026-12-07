@@ -4,7 +4,9 @@
 #include "passage_rests.h"
 #include "passage_stations.h"
 #include "revisit_pairs.h"
+#include "revisit_carry.h"
 #include "revisit_fit.h"
+#include "revisit_witness.h"
 #include "revisit_patches.h"
 
 #include <charconv>
@@ -308,16 +310,22 @@ namespace
             s.t1 = track.end[static_cast<std::size_t>(r.stretch.last)];
             s.direction = Eigen::Vector3d(r.stretch.direction.x(), r.stretch.direction.y(), 0.0);
             along.stretches.push_back(s);
+            // RECORDED FLAW (the user's decision at passage-fit-stage 5.6, 2026-12-07): the Python fit reads the
+            // stations from their placement files, which print the time with 2 decimals and the sigma with 3; the
+            // stage hands the fit the same rounded values (and what follows from them: which views are stations, the
+            // 0.01 m floor), here only. The stations' own tables and the portions keep every digit. Both go to full
+            // precision together later.
             for (std::size_t k = 0; k < r.grid.size(); k++)
             {
                 if (std::isnan(r.sigma[k]))
                     continue;
-                along.all_t.push_back(r.grid[k]);
-                along.all_sigma.push_back(r.sigma[k]);
-                if (r.sigma[k] <= rule.station_sigma_max_m)
+                const double t = std::stod(revisit_py_format(r.grid[k], ".2f")), sigma = std::stod(revisit_py_format(r.sigma[k], ".3f"));
+                along.all_t.push_back(t);
+                along.all_sigma.push_back(sigma);
+                if (sigma <= rule.station_sigma_max_m)
                 {
-                    along.t.push_back(r.grid[k]);
-                    along.sigma.push_back(std::max(r.sigma[k], 0.01));
+                    along.t.push_back(t);
+                    along.sigma.push_back(std::max(sigma, 0.01));
                     along.view_direction.push_back(s.direction);
                 }
             }
@@ -327,16 +335,23 @@ namespace
         return along;
     }
 
-    // the IMU on the nodes' clock as gyro_rests reads it (the first node's time plus the unix stamps' difference to the
-    // first node's), unix seconds, gyro and accelerometer (the floats dMapper read, widened)
-    RevisitImu revisit_imu_of(const Imu &imu, double node_t0, double node_unix0)
+    // the IMU the fit reads: on the nodes' clock as gyro_rests reads it (the first node's time plus the unix stamps'
+    // difference to the first node's), unix seconds, gyro and accelerometer (the floats dMapper read, widened).
+    // RECORDED FLAW (the user's decision at passage-fit-stage 5.6, 2026-12-07): the Python fit reads the recording's raw
+    // IMU file and never applies the measured gyro scale (`gyro_scale_*`); the stage follows it, so the scale the load
+    // applied is divided out here, the one place the fit's IMU is made (its gyro and bias rows, the rests' means, the
+    // bias's start value). To be fixed in the Python and the C++ together, with the gyro bias derivative. The
+    // accelerometer carries no scale; the stations' standing reading and the stage's own rests (find_gyro_rests) read
+    // the IMU before any of this and are unchanged.
+    RevisitImu revisit_imu_of(const Imu &imu, double node_t0, double node_unix0, const Eigen::Vector3d &gyro_scale)
     {
         RevisitImu out;
         for (const ImuSample &s : imu)
         {
             out.t.push_back(node_t0 + (s.timestamps.second - node_unix0));
             out.unix_s.push_back(s.timestamps.second);
-            out.gyro.push_back(s.gyro.cast<double>());
+            const Eigen::Vector3d g = s.gyro.cast<double>();
+            out.gyro.emplace_back(g.x() / gyro_scale.x(), g.y() / gyro_scale.y(), g.z() / gyro_scale.z());
             out.acc.push_back(s.acc.cast<double>());
         }
         return out;
@@ -589,11 +604,141 @@ namespace
         return f;
     }
 
+    // the witness's reading of one trajectory (check --between of the Python, as the chain runs it: the default rule, the
+    // two witness ranges to the millisecond)
+    RevisitBetween witness_of(const RevisitTrack &pose, const FitPoints &fp, const std::vector<std::pair<double, double>> &ranges,
+                              const RevisitParallelFor &parallel)
+    {
+        const RevisitRule rule;
+        const RevisitPlacedPoints placed = revisit_place(pose, fp.node, fp.xyz, fp.t);
+        const RevisitPatches P = revisit_form_patches(placed, rule, rule.voxel_m);
+        return revisit_between_ranges(P, revisit_travel(pose.t, pose.p), ranges, rule, parallel);
+    }
+
+    void put_between(RevisitStateFile &f, const std::string &key, const RevisitBetween &b)
+    {
+        f.put_int(key + "_n", {1}, {b.n});
+        f.put(key + "_comp", {3}, {b.comp.x(), b.comp.y(), b.comp.z()});
+        f.put(key + "_sigma", {3}, {b.sigma.x(), b.sigma.y(), b.sigma.z()});
+        f.put_int(key + "_count", {3}, {b.count[0], b.count[1], b.count[2]});
+        f.put_int(key + "_voxels", {3}, {b.voxels[0], b.voxels[1], b.voxels[2]});
+    }
+
+    // the carry and the witness from a fit's saved state (--passage-state F --update carry; task 5.7): the walk carried
+    // with the handle from the state's corrections, the witness on the state's start and on the carried walk, judged
+    std::string carry_and_witness(const PassageTrack &track, const std::vector<PassagePortion> &portions, std::pair<double, double> walk,
+                                  const PassageWindowPoints &load, const RevisitParallelFor &parallel, const PassageStageOptions &options, Logger &logger)
+    {
+        const RevisitStateFile &st = *options.state;
+        std::string why;
+        for (const char *name : {"t", "base_pose", "knot_ids", "theta", "u", "ranges", "end_handle_s"})
+            need(st, name, why);
+        if (!why.empty())
+            return why;
+        const std::vector<double> &t = st.find("t")->f;
+        if (t != track.t)
+            return "the state's node times are not this walk's";
+        const std::vector<double> &rf = st.find("ranges")->f;
+        std::vector<std::pair<double, double>> ranges;
+        for (std::size_t i = 0; i + 1 < rf.size(); i += 2)
+            ranges.emplace_back(rf[i], rf[i + 1]);
+        RevisitRule rule;
+        rule.end_handle_s = st.find("end_handle_s")->f[0];
+        const RevisitKnots knots = revisit_knots(ranges, rule.knot_s);
+        if (knots.ids != st.find("knot_ids")->q)
+            return "the state's knots are not those of its range";
+        RevisitTrack start;
+        start.t = t;
+        const std::vector<double> &bp = st.find("base_pose")->f;
+        for (std::size_t k = 0; k < t.size(); k++)
+        {
+            const double *m = &bp[16 * k];
+            Eigen::Matrix3d R;
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                    R(i, j) = m[4 * i + j];
+            start.R.push_back(R);
+            start.p.emplace_back(m[3], m[7], m[11]);
+        }
+        const RevisitTrack fitted = revisit_corrected(start, knots, rows3(*st.find("theta")), rows3(*st.find("u")), ranges);
+        std::vector<RevisitPiece> pieces;
+        const RevisitTrack carried = revisit_written_pose(start, fitted, knots, ranges, rule, pieces, logger, why);
+        if (!why.empty())
+            return why;
+        // the witness: the portion whose range the state's is, its ranges as the chain cuts them
+        std::vector<std::pair<int, std::pair<double, double>>> ports;
+        std::size_t k = portions.size();
+        for (std::size_t i = 0; i < portions.size(); i++)
+        {
+            ports.push_back({portions[i].n, {portions[i].range[0], portions[i].range[1]}});
+            if (ranges.size() == 1 && millisecond(portions[i].range[0]) == ranges[0].first && millisecond(portions[i].range[1]) == ranges[0].second)
+                k = i;
+        }
+        if (k == portions.size())
+            return "no portion of this walk has the state's range";
+        const RevisitWitnessRanges wr = revisit_witness_ranges(ports, k, walk, RevisitWitnessRule{});
+        for (const std::string &note : wr.notes)
+            log_info(logger) << "  witness: " << note;
+        RevisitStateFile out;
+        using U = std::vector<std::uint64_t>;
+        std::vector<double> pose;
+        for (std::size_t n = 0; n < t.size(); n++)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                for (int j = 0; j < 3; j++)
+                    pose.push_back(carried.R[n](i, j));
+                pose.push_back(carried.p[n][i]);
+            }
+            for (const double v : {0.0, 0.0, 0.0, 1.0})
+                pose.push_back(v);
+        }
+        out.put("pose", U{t.size(), 4, 4}, pose);
+        std::vector<double> pv;
+        for (const RevisitPiece &p : pieces)
+        {
+            for (const double v : {p.side == "before" ? 0.0 : 1.0, p.t_end, p.handle_t0, p.handle_t1, static_cast<double>(p.handle_nodes),
+                                   static_cast<double>(p.nodes), p.t_far, p.shift.x(), p.shift.y(), p.shift.z(), p.turn_deg.x(), p.turn_deg.y(), p.turn_deg.z(),
+                                   p.spread_deg, p.far_m, p.lever_m, p.blend_rate_deg_s})
+                pv.push_back(v);
+            for (const double v : p.across)
+                pv.push_back(v);
+            pv.push_back(p.warn_move ? 1.0 : 0.0);
+            pv.push_back(p.warn_turn ? 1.0 : 0.0);
+        }
+        out.put("pieces", U{pieces.size(), 25}, pv);
+        if (wr.before && wr.after)
+        {
+            const std::vector<std::pair<double, double>> wranges{{millisecond(wr.before->first), millisecond(wr.before->second)},
+                                                                 {millisecond(wr.after->first), millisecond(wr.after->second)}};
+            FitPoints fp;
+            if (!fit_points(track, load, wranges, fp))
+                return "the points of the witness ranges could not be read";
+            const RevisitBetween b0 = witness_of(start, fp, wranges, parallel), b1 = witness_of(carried, fp, wranges, parallel);
+            const RevisitWitness w = revisit_judge_witness(revisit_witness_reading(b0), revisit_witness_reading(b1), RevisitRule{}.min_pairs, RevisitWitnessRule{});
+            put_between(out, "witness_start", b0);
+            put_between(out, "witness_result", b1);
+            out.put("witness_ranges", U{2, 2}, {wranges[0].first, wranges[0].second, wranges[1].first, wranges[1].second});
+            out.put_int("witness_outcome", {1}, {w.outcome == "supported" ? 0 : (w.outcome == "contradicted" ? 2 : 1)});
+            for (const RevisitWitnessDirection &d : w.directions)
+                log_info(logger) << "  witness " << d.axis << ": " << (d.judged ? "before " + revisit_py_format(d.before * 100, "+.1f") + " cm (sigma " +
+                                                                                       revisit_py_format(d.sigma_start * 100, ".1f") + ", " + std::to_string(d.n_start) +
+                                                                                       " pairs), after " + revisit_py_format(d.after * 100, "+.1f") + " cm (sigma " +
+                                                                                       revisit_py_format(d.sigma_result * 100, ".1f") + ", " + std::to_string(d.n_result) +
+                                                                                       " pairs): " + (d.worse ? "WORSE" : "not worse")
+                                                                                 : "not judged, " + d.why);
+            log_info(logger) << "  witness: " << w.outcome;
+        }
+        if (options.states_out)
+            options.states_out->emplace_back("passage_carry", std::move(out));
+        return {};
+    }
+
     // one update from the state the Python fit exported (--passage-state F --update L.I), with the stage's own inputs and
     // with the Python's (the state carries them), for tools/passage_port_check.py update. -> empty, or why not
     std::string one_update(const PassageTrack &track, const std::vector<double> &node_unix_s, const PassageStationsResult &stations,
-                           const std::vector<PassagePortion> &portions, const Imu &imu, const PassageWindowPoints &load, const RevisitParallelFor &parallel,
-                           const PassageStageOptions &options, Logger &logger)
+                           const std::vector<PassagePortion> &portions, const Imu &imu, const Eigen::Vector3d &gyro_scale, const PassageWindowPoints &load,
+                           const RevisitParallelFor &parallel, const PassageStageOptions &options, Logger &logger)
     {
         const RevisitStateFile &st = *options.state;
         std::string why;
@@ -654,7 +799,7 @@ namespace
         if (!fit_points(track, load, ranges, fp))
             return "the points of the state's range could not be read";
         const RevisitAlong own_along = along_of(track, stations, portion->stretches, rule);
-        const RevisitImu rimu = revisit_imu_of(imu, track.t.front(), node_unix_s.front());
+        const RevisitImu rimu = revisit_imu_of(imu, track.t.front(), node_unix_s.front(), gyro_scale);
         std::string inertial_why;
         const RevisitInertial own_inertial = inertial_of(start, node_unix_s, rimu, imu, ranges, rule, logger, inertial_why);
         if (!inertial_why.empty())
@@ -817,13 +962,23 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
                          << " to be fitted";
         return summary;
     }
+    if (options.state && options.update == "carry")
+    {
+        if (const std::string why = carry_and_witness(track, portions, walk, load, revisit_parallel, options, logger); !why.empty())
+            return failed("the carry and the witness from " + options.state_file + ": " + why);
+        summary.status = "done";
+        log_info(logger) << "passage fit summary: the carry and the witness from " << options.state_file << " (task 5.7); the loop closure's trajectory stands";
+        return summary;
+    }
     if (options.state)
     {
         std::vector<double> node_unix_s;
         for (const Window &w : windows)
             for (const auto &ts : w.timestamps)
                 node_unix_s.push_back(ts.second);
-        if (const std::string why = one_update(track, node_unix_s, stations, portions, imu, load, revisit_parallel, options, logger); !why.empty())
+        if (const std::string why = one_update(track, node_unix_s, stations, portions, imu,
+                                                 Eigen::Vector3d(config.gyro_scale_x, config.gyro_scale_y, config.gyro_scale_z), load, revisit_parallel,
+                                                 options, logger); !why.empty())
             return failed("one update from " + options.state_file + ": " + why);
         summary.status = "done";
         log_info(logger) << "passage fit: one update " << options.update << " from " << options.state_file << " (design D8); the loop closure's trajectory stands";

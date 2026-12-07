@@ -74,6 +74,7 @@ struct RevisitRule
     double end_handle_s = 10.0;     // the chain's setting (the Python's default is 0)
     double piece_move_warn_m = 1.0;
     double piece_turn_warn_m = 0.10;
+    double reach_m = 1.5;           // check: how far along the normal the other patch is looked for (the witness)
     int min_pairs = 20;             // the outside probe: fewer patches beyond the gate never stop the fit
     int min_voxels = 5;             // the witness: a direction whose pairs come from fewer distinct voxels is not judged
     double min_info = 5.0;          // the witness's displacement: an axis held by fewer facing patches is not measured

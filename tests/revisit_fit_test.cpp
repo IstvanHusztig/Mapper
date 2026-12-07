@@ -1,7 +1,14 @@
 #include <doctest/doctest.h>
 
+#include "revisit_carry.h"
 #include "revisit_fit.h"
+#include "revisit_witness.h"
 
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <limits>
+#include <optional>
 #include <cmath>
 #include <functional>
 #include <random>
@@ -450,4 +457,245 @@ TEST_CASE("revisit fit: errors planted on both visits are recovered (Fit.test_er
     const auto [pos, rot] = errors(res, s.truth);
     CHECK(pos < 0.03);
     CHECK(rot < 0.3);
+}
+
+// ---- the carry and the witness (task 5.7) ------------------------------------------------------------------------------
+
+
+TEST_CASE("revisit carry: the walk beyond keeps its shape and the pose across each end is the start's (WalkBeyond.test_the_walk_beyond_keeps_its_shape_"
+          "and_the_pose_across_each_end_is_the_starts, on a made-up correction)")
+{
+    // a walk 0-48 s, turning slowly; inside the range 10-35 s a correction that grows with time (shift and turn), as a fit
+    // leaves it; the walk before and after carried with the handle of 10 s
+    RevisitTrack start;
+    for (double t = 0.0; t < 48.0; t += 0.01)
+    {
+        start.t.push_back(t);
+        start.R.push_back(revisit_rot_exp(Eigen::Vector3d(0.0, 0.0, 0.02 * t)));
+        start.p.emplace_back(0.5 * t, 0.1 * std::sin(t), 1.2);
+    }
+    const std::vector<std::pair<double, double>> ranges{{10.0, 35.0}};
+    const RevisitKnots knots = revisit_knots(ranges, 0.2);
+    std::vector<Eigen::Vector3d> theta, u;
+    for (const double tq : knots.time)
+    {
+        theta.emplace_back(0.001 * (tq - 10.0), 0.0005, 0.002 * (tq - 20.0));
+        u.emplace_back(0.01 * (tq - 10.0), -0.02, 0.003 * tq);
+    }
+    const RevisitTrack fitted = revisit_corrected(start, knots, theta, u, ranges);
+    RevisitRule rule;
+    rule.end_handle_s = 10.0;
+    std::vector<RevisitPiece> pieces;
+    QuietLogger logger;
+    std::string why;
+    const RevisitTrack P = revisit_written_pose(start, fitted, knots, ranges, rule, pieces, logger, why);
+    REQUIRE(why.empty());
+    const std::vector<std::size_t> idx = revisit_corrected_nodes(start, knots, ranges);
+    REQUIRE(pieces.size() == 2);
+    CHECK(pieces[0].side == "before");
+    CHECK(pieces[1].side == "after");
+    const auto M = [](const RevisitTrack &X, std::size_t k)
+    {
+        Eigen::Matrix4d m = Eigen::Matrix4d::Identity();
+        m.block<3, 3>(0, 0) = X.R[k];
+        m.block<3, 1>(0, 3) = X.p[k];
+        return m;
+    };
+    const std::size_t b0 = 0, b1 = idx.front() - 1, a0 = idx.back() + 1, a1 = start.t.size() - 1;
+    for (const auto &[from, to] : {std::pair<std::size_t, std::size_t>{b0, b1}, {a0, a1}})
+        for (std::size_t k = from; k <= to; k += 50)
+            CHECK(((M(P, from).inverse() * M(P, k)) - (M(start, from).inverse() * M(start, k))).cwiseAbs().maxCoeff() < 1e-9);
+    for (const auto &[a, b] : {std::pair<std::size_t, std::size_t>{b1, idx.front()}, {idx.back(), a0}})
+        CHECK(((M(P, a).inverse() * M(P, b)) - (M(start, a).inverse() * M(start, b))).cwiseAbs().maxCoeff() < 1e-9);
+    for (const RevisitPiece &p : pieces)
+        for (const double v : p.across)
+            CHECK(std::abs(v) < 1e-6);
+    CHECK((P.p[a1] - start.p[a1]).norm() > 0.2); // the walk after the range did move
+}
+
+namespace
+{
+    // facing_pairs of the Python test: n pairs facing x (5 % scatter), spread over `voxels` voxels, each with its own error
+    void facing_pairs(std::uint64_t seed, int voxels, std::vector<Eigen::Vector3d> &normals, std::vector<double> &d,
+                      std::vector<std::array<std::int64_t, 3>> &cluster, int n = 400, double error_m = 0.03, double move_m = 0.02)
+    {
+        std::mt19937_64 rng(seed);
+        std::normal_distribution<double> g(0.0, 1.0);
+        std::vector<double> ve(static_cast<std::size_t>(voxels));
+        for (double &e : ve)
+            e = error_m * g(rng);
+        const int per = (n + voxels - 1) / voxels;
+        for (int i = 0; i < n; i++)
+        {
+            Eigen::Vector3d nm = Eigen::Vector3d(1.0, 0.0, 0.0) + 0.05 * Eigen::Vector3d(g(rng), g(rng), g(rng));
+            nm.normalize();
+            const int v = i / per;
+            normals.push_back(nm);
+            d.push_back(move_m * nm.x() + ve[static_cast<std::size_t>(v)] + 0.005 * g(rng));
+            cluster.push_back({v, 0, 0});
+        }
+    }
+} // namespace
+
+TEST_CASE("revisit witness: pairs from one or two voxels read not measured (WitnessSigma.test_pairs_from_one_or_two_voxels_read_not_measured)")
+{
+    const RevisitRule rule = test_rule();
+    for (const int voxels : {1, 2, rule.min_voxels - 1})
+    {
+        std::vector<Eigen::Vector3d> normals;
+        std::vector<double> d;
+        std::vector<std::array<std::int64_t, 3>> cluster;
+        facing_pairs(60 + static_cast<std::uint64_t>(voxels), voxels, normals, d, cluster);
+        const auto [comp, sigma] = revisit_class_displacement(normals, d, Eigen::Matrix3d::Identity(), cluster, rule);
+        CAPTURE(voxels);
+        CHECK(std::isnan(comp[0]));
+        CHECK(std::isnan(sigma[0]));
+    }
+    std::vector<Eigen::Vector3d> normals;
+    std::vector<double> d;
+    std::vector<std::array<std::int64_t, 3>> cluster;
+    facing_pairs(70, rule.min_voxels, normals, d, cluster);
+    const auto [comp, sigma] = revisit_class_displacement(normals, d, Eigen::Matrix3d::Identity(), cluster, rule);
+    CHECK(std::isfinite(comp[0]));
+    CHECK(sigma[0] > 0.0);
+}
+
+TEST_CASE("revisit witness: the small-sample factor on a known case (WitnessSigma.test_the_small_sample_factor_on_a_known_case)")
+{
+    std::vector<Eigen::Vector3d> normals(10, Eigen::Vector3d::UnitX());
+    std::vector<double> d;
+    std::vector<std::array<std::int64_t, 3>> cluster;
+    const double mean[5] = {-0.002, -0.001, 0.0, 0.001, 0.002};
+    for (int v = 0; v < 5; v++)
+        for (const double e : {-0.0005, 0.0005})
+        {
+            d.push_back(0.003 + mean[v] + e);
+            cluster.push_back({v, 0, 0});
+        }
+    const auto [comp, sigma] = revisit_class_displacement(normals, d, Eigen::Matrix3d::Identity(), cluster, test_rule());
+    CHECK(comp[0] == doctest::Approx(0.003).epsilon(1e-12));
+    CHECK(sigma[0] == doctest::Approx(std::sqrt(5.0 / 4.0 * 40.0e-6) / 10.0).epsilon(1e-12));
+    CHECK((std::isnan(comp[1]) && std::isnan(comp[2]) && std::isnan(sigma[1]) && std::isnan(sigma[2])));
+}
+
+namespace
+{
+    RevisitBetween between_of(const Scene &s, const RevisitTrack &track, const std::vector<std::pair<double, double>> &ranges)
+    {
+        const RevisitRule rule = test_rule();
+        const RevisitPlacedPoints placed = revisit_place(track, s.node, s.xyz, s.t);
+        const RevisitPatches P = revisit_form_patches(placed, rule, rule.voxel_m);
+        return revisit_between_ranges(P, revisit_travel(track.t, track.p), ranges, rule, revisit_serial());
+    }
+} // namespace
+
+TEST_CASE("revisit witness: the later side planted off along reads its displacement (BetweenRanges.test_the_later_side_planted_off_along_reads_its_"
+          "displacement)")
+{
+    SceneOptions o;
+    o.pilasters = true;
+    o.step = true;
+    o.step_x = 2.6;
+    const Scene s = passage(51, OUT_AND_BACK, o);
+    const RevisitBetween b = between_of(s, moved(s.truth, Eigen::Vector3d(0.10, 0.0, 0.0), 20.0, 25.0), ranges_of(OUT_AND_BACK));
+    const RevisitRule rule = test_rule();
+    CHECK(std::min({b.count[0], b.count[1], b.count[2]}) >= rule.min_pairs);
+    CHECK(std::abs(b.comp[1] - 0.10) <= 2.0 * b.sigma[1]);
+    CHECK(std::abs(b.comp[0]) <= std::max(2.0 * b.sigma[0], 0.001));
+    CHECK(std::abs(b.comp[2]) <= std::max(2.0 * b.sigma[2], 0.001));
+    CHECK(b.voxels[1] >= rule.min_voxels);
+}
+
+TEST_CASE("revisit witness: no surface facing along is not measured and the others are given (BetweenRanges.test_no_surface_facing_along_is_not_"
+          "measured_and_the_others_are_given)")
+{
+    const Scene s = passage(53, OUT_AND_BACK, SceneOptions{});
+    const RevisitBetween b = between_of(s, moved(s.truth, Eigen::Vector3d(0.10, 0.0, 0.05), 20.0, 25.0), ranges_of(OUT_AND_BACK));
+    CHECK((std::isnan(b.comp[1]) && std::isnan(b.sigma[1])));
+    CHECK(std::abs(b.comp[0] - 0.05) <= std::max(3.0 * b.sigma[0], 0.005));
+    CHECK((std::isfinite(b.comp[2]) && std::isfinite(b.sigma[2])));
+}
+
+namespace
+{
+    std::array<RevisitWitnessReading, 3> reading(double along, double side, double up, long long n = 200, double sigma = 0.01)
+    {
+        return {RevisitWitnessReading{n, along, sigma}, RevisitWitnessReading{n, side, sigma}, RevisitWitnessReading{n, up, sigma}};
+    }
+} // namespace
+
+TEST_CASE("revisit witness: worse needs more than 3 cm and more than three sigmas (WitnessReading.test_worse_needs_more_than_3_cm_and_more_than_three_"
+          "sigmas, test_the_size_counts_not_the_sign..., test_the_larger_of_the_two_sigmas..., test_a_direction_with_too_few_pairs...)")
+{
+    const RevisitWitnessRule r;
+    CHECK(r.witness_s == 20.0);
+    CHECK(r.witness_worse_m == 0.03);
+    CHECK(r.witness_sigmas == 3.0);
+    RevisitWitness w = revisit_judge_witness(reading(0, 0, 0, 200, 0.005), reading(0.031, 0, 0, 200, 0.005), 20, r);
+    CHECK(w.outcome == "contradicted");
+    CHECK(w.worse == std::vector<std::string>{"along"});
+    CHECK(revisit_judge_witness(reading(0, 0, 0, 200, 0.005), reading(0.029, 0, 0, 200, 0.005), 20, r).outcome == "supported");
+    CHECK(revisit_judge_witness(reading(0, 0, 0, 200, 0.017), reading(0, 0, 0.05, 200, 0.017), 20, r).outcome == "supported");
+    w = revisit_judge_witness(reading(0, 0, 0, 200, 0.016), reading(0, 0, 0.05, 200, 0.016), 20, r);
+    CHECK(w.worse == std::vector<std::string>{"vertical"});
+    CHECK(revisit_judge_witness(reading(0.10, 0, 0), reading(-0.20, 0, 0), 20, r).worse == std::vector<std::string>{"along"});
+    CHECK(revisit_judge_witness(reading(0.10, 0.10, 0.10), reading(-0.01, 0.0, 0.01), 20, r).outcome == "supported");
+    // the larger of the two sigmas
+    auto a = reading(0, 0, 0, 200, 0.005), b = a;
+    b[0] = {200, 0.05, 0.020};
+    CHECK(revisit_judge_witness(a, b, 20, r).outcome == "supported");
+    auto c = a;
+    c[0] = {200, 0.12, 0.005};
+    CHECK(revisit_judge_witness(b, c, 20, r).outcome == "contradicted");
+    c[0] = {200, 0.10, 0.005};
+    CHECK(revisit_judge_witness(b, c, 20, r).outcome == "supported");
+    // too few pairs or no value: not judged, never worse; along short: not judged along
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const std::array<RevisitWitnessReading, 3> s0{RevisitWitnessReading{200, 0.0, 0.01}, {19, 0.0, 0.01}, {200, nan, nan}};
+    const std::array<RevisitWitnessReading, 3> s1{RevisitWitnessReading{200, 0.0, 0.01}, {19, 0.5, 0.01}, {200, 0.5, 0.01}};
+    w = revisit_judge_witness(s0, s1, 20, r);
+    CHECK(w.directions[0].judged);
+    CHECK_FALSE(w.directions[1].judged);
+    CHECK_FALSE(w.directions[2].judged);
+    CHECK(w.directions[1].why.find("fewer than 20 pairs") != std::string::npos);
+    CHECK(w.directions[2].why.find("NOT MEASURED") != std::string::npos);
+    CHECK(w.outcome == "supported");
+    auto full = reading(0, 0, 0);
+    auto shortly = full;
+    shortly[0] = {5, 0.9, 0.01};
+    CHECK(revisit_judge_witness(full, shortly, 20, r).outcome == "not judged along");
+}
+
+TEST_CASE("revisit witness: the witness ranges of a portion between neighbours (WitnessReading.test_the_witness_ranges_of_a_portion_between_neighbours)")
+{
+    const std::vector<std::pair<int, std::pair<double, double>>> ports{{1, {20.0, 100.0}}, {2, {110.0, 270.0}}, {3, {270.0, 300.0}}};
+    const RevisitWitnessRule r;
+    RevisitWitnessRanges w = revisit_witness_ranges(ports, 0, {12.0, 320.0}, r);
+    CHECK(w.before == std::make_optional(std::make_pair(12.0, 20.0)));
+    CHECK(w.after == std::make_optional(std::make_pair(100.0, 110.0)));
+    CHECK(std::find(w.notes.begin(), w.notes.end(), "before: cut at the rest (12.0 s)") != w.notes.end());
+    CHECK(std::find(w.notes.begin(), w.notes.end(), "after: cut at portion 2 (110.0 s)") != w.notes.end());
+    w = revisit_witness_ranges(ports, 1, {12.0, 320.0}, r);
+    CHECK(w.before == std::make_optional(std::make_pair(100.0, 110.0)));
+    CHECK_FALSE(w.after.has_value());
+    w = revisit_witness_ranges(ports, 2, {12.0, 320.0}, r);
+    CHECK_FALSE(w.before.has_value());
+    CHECK(w.after == std::make_optional(std::make_pair(300.0, 320.0)));
+}
+
+TEST_CASE("revisit witness: the reading is the between row as the chain reads it, rounded to its 4 decimals (WitnessReading.test_the_reading_is_taken_"
+          "from_the_between_rows_the_tool_writes)")
+{
+    RevisitBetween b;
+    b.count = {100, 200, 0};
+    b.comp = Eigen::Vector3d(0.01004, -0.02, std::numeric_limits<double>::quiet_NaN());
+    b.sigma = Eigen::Vector3d(0.004, 0.00504, std::numeric_limits<double>::quiet_NaN());
+    const std::array<RevisitWitnessReading, 3> r = revisit_witness_reading(b);
+    CHECK(r[0].n == 200);
+    CHECK(r[0].comp == -0.02);
+    CHECK(r[0].sigma == 0.005);
+    CHECK(r[2].n == 100);
+    CHECK(r[2].comp == 0.01);
+    CHECK(r[1].n == 0);
+    CHECK((std::isnan(r[1].comp) && std::isnan(r[1].sigma)));
 }
