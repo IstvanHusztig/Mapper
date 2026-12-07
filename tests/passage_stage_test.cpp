@@ -4,11 +4,13 @@
 #include "passage_stage.h"
 #include "serial_executor.h"
 
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdint>
-#include <cstdio>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <optional>
 #include <random>
@@ -274,7 +276,8 @@ TEST_CASE("passage stage: IMU stamps 100 s off the node times stop the stage bef
 
 // ---- the portions' loop (task 6.1) on made-up walks ------------------------------------------------------------------
 // The whole fits take 20 to 85 s each (Release): the planted seam runs; the first portion that stops (40 s), two
-// portions (85 s) and one thread against many (33 s) are doctest::skip: -tc="passage stage*" --no-skip.
+// portions (85 s), one thread against many (33 s) and the paused fit (about 40 s) are doctest::skip:
+// -tc="passage stage*" --no-skip.
 
 namespace
 {
@@ -734,4 +737,55 @@ TEST_CASE("passage stage: one thread and many give the portions' loop bit for bi
         CAPTURE(name);
         CHECK(same_table(ra->tables, rb->tables, name));
     }
+}
+
+namespace
+{
+    // Pause during the fit (the spec's "Paused during the fit"): the run waits at a checkpoint until another thread
+    // resumes it, as the GUI's Pause and Resume do
+    struct PausingProgress : ProgressReporter
+    {
+        std::size_t checkpoints = 0, pause_at = 3;
+        bool paused = false;
+        std::mutex m;
+        std::condition_variable cv;
+        bool resumed = false;
+        void stage_started(RunStage) override {}
+        void progress(std::size_t, std::size_t) override {}
+        void checkpoint() override
+        {
+            if (++checkpoints != pause_at)
+                return;
+            paused = true;
+            std::thread resume([this]
+                               {
+                                   std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                                   std::lock_guard<std::mutex> lock(m);
+                                   resumed = true;
+                                   cv.notify_all();
+                               });
+            {
+                std::unique_lock<std::mutex> lock(m);
+                cv.wait(lock, [this] { return resumed; });
+            }
+            resume.join();
+        }
+    };
+} // namespace
+
+TEST_CASE("passage stage: a fit paused at a checkpoint and resumed gives the result of a run not paused (task 6.2)" * doctest::skip())
+{
+    auto a = corridor(1, 0.15, 7.6);
+    auto b = corridor(1, 0.15, 7.6);
+    SerialExecutor serial;
+    const auto ra = run_loop(*a, plan_of(a->windows, {portion(1, 4.0, 11.0)}, 14.6), short_schedule(), serial);
+    PausingProgress pausing;
+    const auto rb = run_loop(*b, plan_of(b->windows, {portion(1, 4.0, 11.0)}, 14.6), short_schedule(), serial, &pausing);
+    CHECK(pausing.paused);
+    REQUIRE(ra->loop.portions.size() == 1);
+    CHECK(ra->loop.portions[0].status == "published");
+    CHECK(pausing.checkpoints >= 7);
+    CHECK(ra->loop.portions[0].status == rb->loop.portions[0].status);
+    CHECK(same_poses(a->windows, b->windows));
+    CHECK(same_table(ra->tables, rb->tables, "passage_updates_p1"));
 }

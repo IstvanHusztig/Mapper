@@ -515,6 +515,39 @@ class RunHealthTimingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.run_log(extra)
 
+    PASSAGE = ("stage durations: loading 12.5 s, odometry 400 s, loop closure 20.25 s, passage fit 1830.5 s, consistency n/a s, "
+               "saving 3 s\n")
+    SUMMARY = ("passage fit summary: done, 1 stretches, 1 portions: 1 published, 0 contradicted, 0 stopped, 0 refused, 0 not fitted; "
+               "12 knots held by the prior along; 1830.4 s\n")
+
+    def test_the_six_stage_line_with_the_passage_stage_is_read(self):
+        r = self.run_log(self.PASSAGE)
+        self.assertEqual(list(r["stage_durations"]), ["loading", "odometry", "loop closure", "passage fit", "consistency", "saving"])
+        self.assertEqual(r["stage_durations"]["passage fit"], 1830.5)
+        self.assertIsNone(r["stage_durations"]["consistency"])
+        self.assertIn("passage fit 1830.5 s", self.rows(r)["stage durations"][1])
+
+    def test_the_passage_stage_in_another_place_is_malformed(self):
+        with self.assertRaises(ValueError):
+            self.run_log("stage durations: loading 12.5 s, passage fit 2 s, odometry 400 s, loop closure 20.25 s, consistency n/a s, saving 3 s\n")
+
+    def test_the_passage_fit_summary_is_read_descriptive_without_a_limit(self):
+        r = self.run_log(self.PASSAGE + self.SUMMARY)
+        self.assertTrue(r["passage_fit"].startswith("done, 1 stretches, 1 portions: 1 published"))
+        row = self.rows(r)["passage fit"]
+        self.assertIn("12 knots held by the prior along", row[1])
+        self.assertEqual(row[2], "descriptive only")
+        self.assertEqual(row[3], "")
+
+    def test_without_the_passage_stage_no_passage_row(self):
+        r = self.run_log(self.STAGES)
+        self.assertIsNone(r["passage_fit"])
+        self.assertNotIn("passage fit", self.rows(r))
+
+    def test_two_passage_fit_summaries_are_an_error(self):
+        with self.assertRaises(ValueError):
+            self.run_log(self.SUMMARY * 2)
+
 
 class CloudFromTrajectoryTests(unittest.TestCase):
     def setUp(self):
