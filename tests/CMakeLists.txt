@@ -55,6 +55,7 @@ add_executable(lidar_odometry_tests
   passage_stations_test.cpp
   passage_portions_test.cpp
   passage_stage_test.cpp
+  passage_state_file_test.cpp
   revisit_pairs_test.cpp
   revisit_terms_test.cpp
   revisit_solve_test.cpp)

@@ -63,6 +63,7 @@ NOT MEASURED. Nothing names a floor, a wall or a passage direction: classes come
 import argparse
 import csv
 import sys
+import time
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -2980,9 +2981,123 @@ def term_share(N, P, pr, knots, weight, normal, held, cls, n_unknown, grads, tra
     return dict(level=level, iteration=iteration, take=float(take), takes=takes_, stretches=st_, names=names_, values=values_)
 
 
+# ---- the state exchange with dMapper's passage stage (change passage-fit-stage, task 5.4, design D8) ------------------------
+# A plain binary file of named arrays, little-endian: b"DMPSTATE", uint32 version (1), uint32 count; per array uint32 name
+# length, the name (UTF-8), one byte type ('d' float64, 'q' int64, 'i' int32, 'B' uint8), one byte ndim, ndim uint64 sizes,
+# the values in C order. dMapper reads and writes the same form (src/infrastructure/passage_state_file.{h,cpp}).
+STATE_MAGIC = b"DMPSTATE"
+STATE_VERSION = 1
+STATE_TYPES = {"d": np.dtype("<f8"), "q": np.dtype("<i8"), "i": np.dtype("<i4"), "B": np.dtype("u1")}
+
+
+def write_state_file(path, arrays):
+    """arrays {name: array of float64, int64, int32 or uint8} -> the file, the values exactly as given."""
+    import struct
+    codes = {v: k for k, v in STATE_TYPES.items()}
+    with open(path, "wb") as f:
+        f.write(STATE_MAGIC + struct.pack("<II", STATE_VERSION, len(arrays)))
+        for name, a in arrays.items():
+            a = np.asarray(a)
+            dt = a.dtype.newbyteorder("<") if a.dtype.byteorder not in ("|",) else a.dtype
+            if dt not in codes:
+                raise ValueError(f"write_state_file: {name}: no type for {a.dtype}")
+            key = name.encode()
+            f.write(struct.pack("<I", len(key)) + key + codes[dt].encode() + struct.pack("<B", a.ndim)
+                    + struct.pack(f"<{a.ndim}Q", *a.shape))
+            f.write(np.ascontiguousarray(a, dtype=dt).tobytes())
+
+
+def read_state_file(path):
+    """The file -> {name: array} (the values as written)."""
+    import struct
+    with open(path, "rb") as f:
+        data = f.read()
+    if data[:8] != STATE_MAGIC:
+        raise SystemExit(f"{path}: not a state file (no {STATE_MAGIC!r})")
+    version, count = struct.unpack_from("<II", data, 8)
+    if version != STATE_VERSION:
+        raise SystemExit(f"{path}: state file version {version}, this reader knows {STATE_VERSION}")
+    at, out = 16, {}
+    for _ in range(count):
+        (n,) = struct.unpack_from("<I", data, at)
+        name = data[at + 4:at + 4 + n].decode()
+        at += 4 + n
+        dt = STATE_TYPES[chr(data[at])]
+        nd = data[at + 1]
+        shape = struct.unpack_from(f"<{nd}Q", data, at + 2)
+        at += 2 + 8 * nd
+        size = int(np.prod(shape, dtype=np.int64)) * dt.itemsize
+        out[name] = np.frombuffer(data, dt, int(np.prod(shape, dtype=np.int64)), at).reshape(shape).copy()
+        at += size
+    return out
+
+
+def _csr_arrays(prefix, M, n):
+    """A sparse source matrix as CSR arrays (indptr, indices, data) under prefix_*."""
+    import scipy.sparse as sp
+    C = sp.csr_matrix(M) if M is not None else sp.csr_matrix((n, n))
+    C.sum_duplicates()
+    return {f"{prefix}_indptr": C.indptr.astype(np.int64), f"{prefix}_indices": C.indices.astype(np.int64),
+            f"{prefix}_data": C.data.astype(np.float64)}
+
+
+class UpdateExport:
+    """--export-update L.I (repeatable) --export-dir FOLDER: while the fit runs, each named update is written to
+    state_<L>.<I>.bin in the folder: the state it starts from (the start, the knots' corrections, the gyro bias, the offset,
+    the level's reversal factor and last direction, the gauge), the inputs it is assembled from (the IMU at the nodes, the
+    rests, the stations), its pairs (both patches' knot interval and voxel, the distance, the weight) and what it gives
+    (each source's normal matrix, gradient and cost, the solved step, the cap's divisors, the factor, the applied step).
+    Read-only: the fit's numbers and its files are the same with it or without it."""
+
+    def __init__(self, folder, updates, log=print):
+        self.folder, self.updates, self.log = Path(folder), set(updates), log
+        self.written = []
+        self.folder.mkdir(parents=True, exist_ok=True)
+
+    def wants(self, level, iteration):
+        return (level, iteration) in self.updates
+
+    def write(self, level, iteration, seconds, **a):
+        P, pr = a["P"], a["pr"]
+        K, n = a["knots"].K, a["n_unknown"]
+        inertial, along = a["inertial"], a["along"]
+        cells = lambda g: np.column_stack([P["block"][g], P["iv"][g]]).astype(np.int32)   # noqa: E731
+        out = dict(level=np.array([level], np.int64), iteration=np.array([iteration], np.int64), seconds=np.array([seconds]),
+                   t=a["track"].t, base_pose=a["track"].pose, knot_ids=a["knots"].ids, knot_s=np.array([a["knots"].ks]),
+                   ranges=np.array(a["ranges"], float).reshape(-1, 2), theta=a["theta"], u=a["u"],
+                   bias=a["bias"].reshape(-1, 3), bias_t=np.zeros(0) if a["bk"] is None else a["bk"].time,
+                   offset=a["offset"] if a["with_force"] else np.full(3, np.nan), gauge=np.array([a["gauge"]], np.int64),
+                   factor_before=np.array([a["factor_before"]]),
+                   last_dir=np.zeros(0) if a["last_dir"] is None else np.asarray(a["last_dir"], float),
+                   local_cap_s=np.array([a["rule"].local_cap_s]), reversal_damping=np.array([int(a["rule"].reversal_damping)], np.int64),
+                   n_unknown=np.array([n], np.int64), with_force=np.array([int(a["with_force"])], np.int64))
+        if inertial is not None:
+            out.update(gyro=inertial.gyro, acc=inertial.acc, unit=np.array([np.nan if inertial.unit is None else inertial.unit]),
+                       bias0=np.asarray(a["bias0"], float), force=np.array([int(inertial.force)], np.int64),
+                       still=np.array(inertial.still, float).reshape(-1, 2),
+                       rests=np.array([[r[0], *r[1], r[2]] for r in inertial.rests], float).reshape(-1, 5), rw=np.asarray(a["rw"], float))
+        if along is not None:
+            out.update(along_t=along.t, along_sigma=along.sigma, along_all_t=along.all_t, along_all_sigma=along.all_sigma,
+                       along_view_direction=np.zeros((0, 3)) if along.view_direction is None else along.view_direction,
+                       along_direction=along.direction, directions=a["dk"],
+                       stretches=np.array([[s_["number"], s_["t0"], s_["t1"], *s_["direction"]] for s_ in along.stretches], float).reshape(-1, 6))
+        out.update(pair_a=cells(pr["a"]), pair_b=cells(pr["b"]), pair_d=pr["d"], pair_weight=a["weight"],
+                   outside=np.zeros((0, 2), np.int64) if a["outside"] is None else np.asarray(a["outside"], np.int64))
+        for i, name in enumerate(SOURCES):
+            key = f"source{i}"
+            out.update(_csr_arrays(key, a["parts"][name], n))
+            out[f"{key}_gradient"] = np.asarray(a["grads"][name], float)
+            out[f"{key}_cost"] = np.array([a["costs"][name]])
+        out.update(delta=a["delta"], div=a["div"], factor=np.array([a["factor"]]), step=a["step"])
+        path = self.folder / f"state_{level}.{iteration}.bin"
+        write_state_file(path, out)
+        self.written.append(path)
+        self.log(f"    exported update {level}.{iteration} to {path} ({len(pr['a'])} pairs, {seconds:.1f} s)")
+
+
 def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, holds=(), gauge_t=None, log=print, free_space=True,
         keep_matches=False, resume=None, first_level=1, last_level=len(LEVELS), free_memory=free_memory_bytes, force_memory=False,
-        free_commit=free_commit_bytes, probes=None, from_update=None):
+        free_commit=free_commit_bytes, probes=None, from_update=None, export=None):
     """The joint fit (see the module's text). -> dict(pose (all nodes, corrected inside the ranges, carried rigidly
     outside), knots, theta, u, bias, sigma, weak, levels, gauge, still, ends, base_pose (the start the correction is
     applied to, after the coarse ties), updates (what each update wanted and did, task 2.34c), and with keep_matches the
@@ -3125,6 +3240,9 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
         level_from = len(moves["applied"])
         extra = 0 if probes is None else probes.extra_copies()
         for it in range(it_from, rule.max_iterations):
+            exporting = export is not None and export.wants(li + 1, it + 1)
+            if exporting:
+                started, factor_before, last_dir_before = time.perf_counter(), factor, last_dir
             if here is None:
                 pose = corrected(track, knots, theta, u, ranges)
                 X, S = place(pose, node, xyz)
@@ -3252,6 +3370,12 @@ def fit(track, node, xyz, t, ranges, rule=Rule(), inertial=None, along=None, hol
             per_knot = factor / div
             step = delta * take
             step[:6 * K] = (delta[:6 * K].reshape(K, 6) * per_knot[:, None]).ravel()
+            if exporting:
+                export.write(li + 1, it + 1, time.perf_counter() - started, track=track, knots=knots, ranges=ranges, theta=theta, u=u,
+                             bias=bias, bk=bk, offset=offset, with_force=with_force, gauge=gauge, factor_before=factor_before,
+                             last_dir=last_dir_before, rule=rule, n_unknown=n_unknown, inertial=inertial, bias0=bias0, rw=rw,
+                             along=along, dk=dk, P=P, pr=pr, weight=weight, outside=outside, parts=parts, grads=grads, costs=costs,
+                             delta=delta, div=div, factor=factor, step=step)
             wanted_m, wanted_deg = float(np.abs(du / div[:, None]).max()), float(np.degrees(np.abs(dth / div[:, None]).max()))
             upd = update_reading(knots, travel_k, du, dth, cap_m, big, parts, grads, costs, step)
             upd.update(level=li + 1, iteration=it + 1, factor=factor, after={})
@@ -3909,6 +4033,9 @@ def main(argv=None):
     ap.add_argument("--between", action="store_true", help="check: two ranges; only pairs with one view in each, and the displacement "
                                                          "of the later range against the earlier per direction")
     ap.add_argument("--set", action="append", default=[], metavar="NAME=VALUE", help="another value for a constant of the rule")
+    ap.add_argument("--export-update", action="append", default=[], metavar="L.I", help="fit: write the state before update "
+                    "level.iteration and what the update gives to --export-dir (dMapper's passage replay starts from it)")
+    ap.add_argument("--export-dir", help="fit: the folder of --export-update's files (state_<L>.<I>.bin)")
     a = ap.parse_args(argv)
     if a.command == "probes":
         return probes_main(a)
@@ -3947,6 +4074,16 @@ def main(argv=None):
         return
     if not a.out:
         raise SystemExit("fit needs --out")
+    if bool(a.export_update) != bool(a.export_dir):
+        raise SystemExit("--export-update and --export-dir go together")
+    export_updates = []
+    for text in a.export_update:
+        try:
+            export_updates.append(tuple(int(v) for v in text.split(".")))
+        except ValueError:
+            raise SystemExit(f"--export-update {text}: give level.iteration, e.g. 5.3") from None
+        if len(export_updates[-1]) != 2:
+            raise SystemExit(f"--export-update {text}: give level.iteration, e.g. 5.3")
     first_level = a.first_level or (len(LEVELS) if a.resume else 1)
     refuse_fit_arguments(ranges, rule, first_level, a.last_level)
     point = None
@@ -3979,8 +4116,10 @@ def main(argv=None):
               + f", {len(along.t)} placement rows with a sigma up to {rule.station_sigma_max_m} m")
     try:
         resume = load_state(a.resume) if a.resume else None
+        export = UpdateExport(a.export_dir, export_updates) if export_updates else None
         res = fit(track, node, xyz, t, ranges, rule, inertial, along, holds, a.gauge, keep_matches=a.save_matches,
-                  resume=resume, first_level=first_level, last_level=a.last_level, force_memory=a.force_memory, probes=point)
+                  resume=resume, first_level=first_level, last_level=a.last_level, force_memory=a.force_memory, probes=point,
+                  export=export)
     except FitStopped as e:
         print(f"STOPPED, nothing written: {e}")
         raise SystemExit(1)

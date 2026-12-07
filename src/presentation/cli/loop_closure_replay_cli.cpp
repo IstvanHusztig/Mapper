@@ -9,6 +9,7 @@
 #include "loop_closure_replay.h"
 #include "passage_rests.h"
 #include "passage_stage.h"
+#include "passage_state_file.h"
 #include "run_services.h"
 #include "settings_refusals.h"
 #include "toml_config_repository.h"
@@ -210,6 +211,18 @@ int run_passage_replay(const char *capture_file, const char *recording_folder, c
     {
         std::cerr << "--passage-state and --update go together" << std::endl;
         return 1;
+    }
+    // the state exported by tools/revisit_fit.py (--export-update), read here: the stage does no file I/O
+    RevisitStateFile state;
+    if (!options.state_file.empty())
+    {
+        std::string error;
+        if (!read_passage_state(options.state_file, state, error))
+        {
+            std::cerr << "--passage-state: " << error << std::endl;
+            return 1;
+        }
+        options.state = &state;
     }
 
     const SettingsCheck settings_check = [](const OdometryConfig &config, Logger &logger)

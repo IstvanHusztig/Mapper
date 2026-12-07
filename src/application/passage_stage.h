@@ -11,6 +11,7 @@
 #include "odometry_config.h"
 #include "output_ports.h"
 #include "passage_fit_summary.h"
+#include "revisit_fit.h"
 #include "run_reporting.h"
 #include "service_ports.h"
 #include "window.h"
@@ -26,9 +27,11 @@ struct PassageStageOptions
     // each portion to fit (tables passage_levels_p<n>, passage_patches_p<n>_l<L>_<part>, passage_pairs_p<n>_l<L>_<part>,
     // passage_held_p<n>_l<L>) for tools/passage_port_check.py pairs
     std::string parts;
-    // start the fit at a state exported from the Python fit and run the one update `update` ("level.iteration")
+    // start the fit at a state exported from the Python fit and run the one update `update` ("level.iteration"): the
+    // file's name (for the log) and its arrays, read by the caller (the stage does no file I/O)
     std::string state_file;
     std::string update;
+    const RevisitStateFile *state = nullptr;
 };
 
 // tools/passage_chain.py's clock guard (R18, CLOCK_LIMIT_S): the stage counts the rests, the standing reading and the
