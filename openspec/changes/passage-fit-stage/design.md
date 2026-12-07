@@ -185,7 +185,14 @@ Per portion, in the order of the walk, each from the trajectory the one before l
 | `contradicted` | a judged direction of the witness is worse | unchanged |
 | `published` | otherwise; the witness is `supported` or `not judged along` | the fitted range and the carried walk |
 
-The stage works on a copy of the poses and writes the windows once per published portion. If no stretch is found, or
+**The base the stage writes (the user, 2026-12-07; code-review R49):** as the Python chain does, the stations'
+trajectory is the stage's base. Once the stations have placed the stretches, their trajectory is written to the
+windows, whether or not a portion is published afterwards; "unchanged" in the table above then means "as the
+stations left it", and a published portion refines it. Only when no stretch is found or the stations fail does the
+loop closure's trajectory stand. (Before this decision the stations' placement reached the map only when some
+portion was published, so one portion's witness switched the placement of unrelated stretches.)
+
+The stage works on a copy of the poses and writes the windows once for the stations and once per published portion. If no stretch is found, or
 the stations fail, the stage ends with one line and the loop closure's trajectory stands. An exception inside the
 stage is caught at the stage's edge: the run goes on to the saving with the loop closure's trajectory, the log
 carries the error, and the CLI's exit code is 0 only if the stage was not asked to be strict

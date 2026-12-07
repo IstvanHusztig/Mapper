@@ -130,8 +130,9 @@ the design states for it; the tolerance of a whole fit SHALL be the one fixed fr
 
 For each portion the stage SHALL end with one of `published`, `not fitted` (one pass), `refused` (more unknowns than
 `passage_fit_max_unknowns`), `stopped` (the fit's own stop, or memory that could not be allocated) or `contradicted`
-(a judged direction of the witness worse by the Python rule). Only `published` SHALL change the windows' poses: the
-fitted range and the walk carried beyond it. A later portion SHALL start from the trajectory the one before left. A
+(a judged direction of the witness worse by the Python rule). The stations' trajectory SHALL be written to the
+windows once the stations have placed the stretches, whatever the portions' outcomes; beyond that only `published`
+SHALL change the windows' poses: the fitted range and the walk carried beyond it. A later portion SHALL start from the trajectory the one before left. A
 recording without a blind stretch, or stations that fail, SHALL leave the loop closure's trajectory, with one line
 saying so. An error inside the stage SHALL leave the loop closure's trajectory and the run SHALL go on to the saving,
 with the error in the log and in the results file; with `passage_fit_strict` on the CLI SHALL exit 1 instead.
@@ -143,11 +144,11 @@ with the error in the log and in the results file; with `passage_fit_strict` on 
 
 #### Scenario: A stretch walked once
 - **WHEN** a walk passes its only blind stretch once
-- **THEN** the portion is listed `not fitted` with the reason, and the saved trajectory is the loop closure's
+- **THEN** the portion is listed `not fitted` with the reason, and the saved trajectory is the stations'
 
 #### Scenario: A contradicted witness
 - **WHEN** a made-up fit leaves a judged direction of the witness 5 cm and five sigmas further apart
-- **THEN** the portion is `contradicted`, its numbers are in the report, and the poses are unchanged
+- **THEN** the portion is `contradicted`, its numbers are in the report, and the poses are the stations'
 
 #### Scenario: The first portion stops
 - **WHEN** the first of two portions stops by the fit's rule

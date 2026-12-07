@@ -259,6 +259,13 @@ task 8.5, asked first).
       gate's capture the single updates 1.1 and fit 5.2 and the carry are bit for bit the earlier job's. Open (the
       orchestrator): the peak memory reader (the stage says NOT MEASURED), the view-model's own pause case, a `fit`
       test of the port check, `run_replay.py` for `--replay-passages`.
+- [ ] 6.2b The review's findings on the loop (code-review R49-R52, 2026-12-07; back-end agent, R52 the orchestrator):
+      the stations' trajectory written as the stage's base whatever the portions' outcomes (R49, the user's
+      decision); a later portion's stretch direction turned with its start (R50); an allocation failing before the
+      portion's `try` stops that portion only (R51); the tables of rolled-back portions not saved (R52). Also owed
+      from 6.1 and 6.2: the peak memory in the result row, and the Pause case through the GUI's view-model.
+      Verify: a test per finding (two portions, the first published or contradicted: the other stretch's poses the
+      same); the step checks IDENTICAL with the stage off.
 - [ ] 6.3 The whole fit on the reference capture by the replay (one run, on the user's go): the trajectory and the
       moves per update against the Python reference, per stretch; time and peak memory beside the chain's.
       Verify: `passage_port_check.py fit` against the tolerance of 1.6 (positions per direction and per stretch, and
@@ -268,7 +275,7 @@ task 8.5, asked first).
 
 ## 7. The gates on recordings
 
-- [ ] 7.0 Before any run of this group: the loop closure's edges in a blind stretch (design D2, "Measured"; the
+- [ ] 7.0 (change `loop-edges-blind-stretch`, proposed 2026-12-07) Before any run of this group: the loop closure's edges in a blind stretch (design D2, "Measured"; the
       back-end's known flaw) fixed in their own OpenSpec change (the back-end region), or the user's decision to
       run the gates without it. From then on the stage starts from what the loop closure really leaves; whether
       recording 9's loop closure then changes the trajectory, and what the stage gives from it, is measured there.
