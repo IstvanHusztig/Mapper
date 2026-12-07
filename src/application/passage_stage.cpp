@@ -1,6 +1,7 @@
 #include "passage_stage.h"
 
 #include "passage_portions.h"
+#include "passage_rests.h"
 #include "passage_stations.h"
 
 #include <charconv>
@@ -105,74 +106,6 @@ namespace
         keep(report, nodes, logger);
     }
 
-    // The rests of the walk by the chain's rule (passage_chain.still_seconds and find_rests: blocks of 1 s whose gyro
-    // scatters under 2 deg/s on every axis and whose force's size scatters under 2.5 % of its median, at least 10 samples;
-    // runs of at least 4 s beginning within 3 s of the first sample or ending within 3 s of the last), only to give the
-    // portions the walk between the rests (fit_range). A stand-in: the rests are group 3's (passage_rests, the inertial
-    // region), and this goes when they are merged. Times from the first sample, as the chain's rests.csv.
-    struct Rests
-    {
-        std::optional<std::pair<double, double>> start, end;
-        double length = 0.0;
-        std::string error;
-    };
-
-    Rests rests_of(const Imu &imu)
-    {
-        Rests out;
-        const std::size_t n = imu.size();
-        std::vector<double> t(n);
-        const double t0 = static_cast<double>(std::llround(imu[0].timestamps.first * 1e9)) * 1e-9;
-        for (std::size_t i = 0; i < n; i++)
-            t[i] = static_cast<double>(std::llround(imu[i].timestamps.first * 1e9)) * 1e-9 - t0;
-        out.length = t.back();
-        std::vector<double> size(n);
-        for (std::size_t i = 0; i < n; i++)
-            size[i] = passage_np::norm3(imu[i].acc.cast<double>());
-        const std::vector<double> edges = passage_np::arange(t.front(), t.back() + 1.0, 1.0);
-        std::vector<std::pair<double, double>> runs;
-        std::optional<std::pair<double, double>> cur;
-        for (std::size_t b = 0; b + 1 < edges.size(); b++)
-        {
-            const std::size_t s0 = passage_np::searchsorted_left(t, edges[b]), s1 = passage_np::searchsorted_left(t, edges[b + 1]);
-            bool quiet = false;
-            if (s1 - s0 >= 10)
-            {
-                double most = 0.0;
-                for (int axis = 0; axis < 3; axis++)
-                {
-                    std::vector<double> g;
-                    for (std::size_t i = s0; i < s1; i++)
-                        g.push_back(static_cast<double>(imu[i].gyro(axis)));
-                    most = std::max(most, passage_np::degrees(passage_np::std_dev(g)));
-                }
-                const std::vector<double> part(size.begin() + static_cast<std::ptrdiff_t>(s0), size.begin() + static_cast<std::ptrdiff_t>(s1));
-                quiet = most < 2.0 && passage_np::std_dev(part) < 0.025 * passage_np::median(part);
-            }
-            if (quiet)
-                cur = cur ? std::make_pair(cur->first, edges[b + 1]) : std::make_pair(edges[b], edges[b + 1]);
-            else if (cur)
-            {
-                runs.push_back(*cur);
-                cur.reset();
-            }
-        }
-        if (cur)
-            runs.push_back(*cur);
-        for (const auto &r : runs)
-        {
-            if (r.first <= t.front() + 3.0 && r.second - r.first >= 4.0 && (!out.start || r.second - r.first > out.start->second - out.start->first))
-                out.start = r;
-            if (r.second >= t.back() - 3.0 && r.second - r.first >= 4.0 && (!out.end || r.second - r.first > out.end->second - out.end->first))
-                out.end = r;
-        }
-        if (!out.start && !out.end)
-            out.error = "no rest of at least 4 s at the start or at the end";
-        else if (out.start && out.end && out.start->second >= out.end->first)
-            out.error = "the start and the end rest overlap: no walk between them";
-        return out;
-    }
-
     std::string seconds_text(std::chrono::steady_clock::time_point since)
     {
         std::ostringstream s;
@@ -181,11 +114,32 @@ namespace
     }
 } // namespace
 
+std::string passage_clock_refusal(const Imu &imu, double first_node_t, double last_node_t, double limit_s)
+{
+    if (imu.empty())
+        return "no IMU samples";
+    const double imu_t0 = imu.front().timestamps.first, imu_t1 = imu.back().timestamps.first;
+    std::ostringstream s;
+    s << std::fixed << std::setprecision(4);
+    if (std::abs(imu_t0) > limit_s)
+    {
+        s << "the IMU starts " << imu_t0 << " s from the windows' clock's zero, beyond " << limit_s
+          << " s; the stage's times are counted from its first sample and would be shifted by that much";
+        return s.str();
+    }
+    if (first_node_t < imu_t0 - limit_s || last_node_t > imu_t1 + limit_s)
+    {
+        s << "the nodes (" << first_node_t << "-" << last_node_t << " s) lie outside the IMU's samples (" << imu_t0 << "-" << imu_t1
+          << " s) by more than " << limit_s << " s: the IMU's and the windows' clocks do not agree";
+        return s.str();
+    }
+    return {};
+}
+
 PassageFitSummary run_passage_stage(std::vector<Window> &windows, const OdometryConfig &config, PointStore &points, const Imu &imu,
                                     Logger &logger, ProgressReporter &progress, PassageReport *report,
                                     const PassageStageOptions &options)
 {
-    (void)config;
     progress.checkpoint();
     PassageFitSummary summary;
     summary.ran = true;
@@ -207,6 +161,8 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
         return failed("the stations cannot run: no window has readings (the blind stretches are found from them)");
     if (imu.size() < 2)
         return failed("the stations cannot run: no IMU samples (the standing reading is taken from them)");
+    if (const std::string why = passage_clock_refusal(imu, track.t.front(), track.t.back()); !why.empty())
+        return failed("the clocks: " + why);
     PassageStandingReader standing(imu);
     const PassageWindowPoints load = [&points](std::size_t w, std::vector<Point3Di> &out) { return points.load(PointSet::WindowIntermediate, w, out); };
     const auto start = std::chrono::steady_clock::now();
@@ -231,11 +187,14 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
         return summary;
     }
     // the portions (design D1): the stations' trajectory as the walked line, its node times as the chain reads them back
-    // from the trajectory folder (whole nanoseconds), the walk between the rests
-    const Rests rests = rests_of(imu);
-    if (!rests.error.empty())
-        return failed("the portions cannot be listed: " + rests.error + " (the walk between the rests is the portions' bound)");
-    const std::pair<double, double> walk = portion_walk(rests.start, rests.end, rests.length);
+    // from the trajectory folder (whole nanoseconds), the walk between the rests (fit_range): the rests by the chain's
+    // rule (passage_rests, the inertial region), found on the IMU the stage is given, times from its first sample
+    const RestsFound rests = find_gyro_rests(imu, Eigen::Vector3d(config.gyro_scale_x, config.gyro_scale_y, config.gyro_scale_z));
+    if (!rests.failure.empty())
+        return failed("the portions cannot be listed: " + rests.failure + " (the walk between the rests is the portions' bound)");
+    const auto span = [](const std::optional<GyroRest> &r) { return r ? std::optional<std::pair<double, double>>({r->t0, r->t1}) : std::nullopt; };
+    const std::pair<double, double> walk =
+        portion_walk(span(rests.start), span(rests.end), imu.back().timestamps.first - imu.front().timestamps.first);
     std::vector<double> line_t(track.t.size());
     for (std::size_t k = 0; k < track.t.size(); k++)
         line_t[k] = static_cast<double>(std::llrint(track.t[k] * 1e9)) * 1e-9;
@@ -248,8 +207,8 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
     std::ostringstream walk_text;
     walk_text << std::fixed << std::setprecision(1) << walk.first << "-" << walk.second;
     log_info(logger) << "passage fit: the walk between the rests " << walk_text.str() << " s (rests "
-                     << (rests.start ? std::to_string(rests.start->first) + "-" + std::to_string(rests.start->second) : std::string("none")) << " / "
-                     << (rests.end ? std::to_string(rests.end->first) + "-" + std::to_string(rests.end->second) : std::string("none")) << " s)";
+                     << (rests.start ? std::to_string(rests.start->t0) + "-" + std::to_string(rests.start->t1) : std::string("none")) << " / "
+                     << (rests.end ? std::to_string(rests.end->t0) + "-" + std::to_string(rests.end->t1) : std::string("none")) << " s)";
     for (const std::string &text : portion_text(portions))
         log_info(logger) << text;
     keep(report, PassageReportTable{"passage_portions", portion_columns(), portion_rows(portions)}, logger);

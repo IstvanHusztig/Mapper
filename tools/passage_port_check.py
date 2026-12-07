@@ -19,7 +19,8 @@ again at full precision with passage_chain.list_portions from the same files (ch
 compared with the C++ list: ranges within 1e-9 s, to_fit, reasons and stretches equal.
 
 Prints one line per item (the largest difference and its limit, or what differs first) and exits 1 when an item does not
-hold. Pure Python; numbers, no verdict.
+hold. An item whose input is missing (stations: the logs, the trajectory folder) is NOT CHECKED and also exits 1, unless
+--allow-not-checked. Pure Python; numbers, no verdict.
 """
 import argparse
 import csv
@@ -71,18 +72,25 @@ def close(py_text, cpp_value, tol):
 
 class Report:
     def __init__(self):
-        self.lines, self.failed = [], []
+        self.lines, self.failed, self.unchecked = [], [], []
 
     def item(self, name, holds, text):
         self.lines.append(f"{name:<28} {'holds' if holds else 'DIFFERS'}  {text}")
         if not holds:
             self.failed.append(name)
 
-    def print(self):
+    def not_checked(self, name, why):
+        """an item that could not be compared (its input is missing): listed, and it fails the check unless allowed"""
+        self.lines.append(f"{name:<28} NOT CHECKED  {why}")
+        self.unchecked.append(name)
+
+    def print(self, allow_not_checked=False):
         for x in self.lines:
             print(x)
-        print(f"{len(self.lines) - len(self.failed)} of {len(self.lines)} items hold" + (f"; differ: {', '.join(self.failed)}" if self.failed else ""))
-        return 1 if self.failed else 0
+        held = len(self.lines) - len(self.failed) - len(self.unchecked)
+        print(f"{held} of {len(self.lines)} items hold" + (f"; differ: {', '.join(self.failed)}" if self.failed else "")
+              + (f"; not checked: {', '.join(self.unchecked)}" + (" (allowed)" if allow_not_checked else "") if self.unchecked else ""))
+        return 1 if self.failed or (self.unchecked and not allow_not_checked) else 0
 
 
 # ---------------------------------------------------------------- stations
@@ -168,6 +176,9 @@ def check_stations(py, cpp, python_log=None, replay_log=None):
     cpp_windows = log_lines(replay_log, STRETCH)
     if py_windows is not None and cpp_windows is not None:
         rep.item("stretches' windows", py_windows == cpp_windows, f"Python {py_windows}, C++ {cpp_windows}")
+    else:
+        rep.not_checked("stretches' windows", "no " + " and no ".join(
+            x for x, v in (("Python log (--python-log)", py_windows), ("replay log (--replay-log)", cpp_windows)) if v is None))
     for p in ps:
         n = p["stretch"]
         compare_table(rep, f"faces {n}", rows_of(py / f"faces_{n}.csv"), rows_of(cpp / f"passage_faces_{n}.csv"),
@@ -176,7 +187,9 @@ def check_stations(py, cpp, python_log=None, replay_log=None):
         compare_table(rep, f"placement {n}", rows_of(py / f"placement_{n}.csv"), rows_of(cpp / f"passage_placement_{n}.csv"),
                       ("t", "x", "sigma", "odometry"), ("kind",), PLACEMENT_TOL_M)
     joins = stretch_joins(python_log)
-    if joins is not None:
+    if joins is None:
+        rep.not_checked("joins", f"no Python log ({python_log}): the joins are in its join lines")
+    else:
         for k, p in enumerate(ps):
             n = p["stretch"]
             cj = rows_of(cpp / f"passage_joins_{n}.csv")
@@ -211,6 +224,8 @@ def check_stations(py, cpp, python_log=None, replay_log=None):
                 if d > worst:
                     worst, at = d, k
             rep.item("node positions", worst <= PLACEMENT_TOL_M, f"{len(a)} nodes; largest difference {worst:.3g} m at node {at} (limit {PLACEMENT_TOL_M:g} m)")
+    else:
+        rep.not_checked("node positions", f"no trajectory folder {tp}")
     return rep
 
 
@@ -267,13 +282,14 @@ def main(argv=None):
     s.add_argument("replay")
     s.add_argument("--python-log")
     s.add_argument("--replay-log")
+    s.add_argument("--allow-not-checked", action="store_true", help="exit 0 although an item could not be checked (its input missing)")
     p = sub.add_parser("portions")
     p.add_argument("chain")
     p.add_argument("replay")
     a = ap.parse_args(argv)
     if a.part == "stations":
         log = a.python_log or str(Path(a.python).with_suffix(".log"))
-        return check_stations(a.python, a.replay, log, a.replay_log).print()
+        return check_stations(a.python, a.replay, log, a.replay_log).print(a.allow_not_checked)
     return check_portions(a.chain, a.replay).print()
 
 

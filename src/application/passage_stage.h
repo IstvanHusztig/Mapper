@@ -27,6 +27,14 @@ struct PassageStageOptions
     std::string update;
 };
 
+// tools/passage_chain.py's clock guard (R18, CLOCK_LIMIT_S): the stage counts the rests, the standing reading and the
+// walk's bound in seconds from the first IMU sample and uses them on the windows' clock (the node times). That holds only
+// when the IMU starts within the limit of that clock's zero. The chain also compares the first IMU stamp with the first
+// point time of the recording; the stage sees no point before the first window, so the nodes stand in for the points:
+// every node is an IMU sample of the windows' clock, so the first and the last node must lie within the IMU's span (to
+// the limit). -> empty, or why the clocks are refused
+std::string passage_clock_refusal(const Imu &imu, double first_node_t, double last_node_t, double limit_s = 0.1);
+
 // Reads the windows' points only through `points`, writes no file, and changes the windows' poses only for a portion
 // it publishes (design D5). The tables go to `report` (may be null: nothing is kept). Progress and a checkpoint per
 // update of the fit, so that Pause works.

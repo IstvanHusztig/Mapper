@@ -76,6 +76,27 @@ class Stations(unittest.TestCase):
             write(cpp / "passage_faces_0.csv", ["t", "d", "kind", "n", "across", "vertical", "mad"], [])
             self.assertIn("faces 0", pp.check_stations(py, cpp).failed)
 
+    def test_a_missing_log_or_trajectory_is_not_checked_and_fails_unless_allowed(self):
+        import io
+        import shutil
+        from contextlib import redirect_stdout
+        with tempfile.TemporaryDirectory() as d:
+            py, cpp = folders(Path(d))
+            shutil.rmtree(py / "trajectory")
+            rep = pp.check_stations(py, cpp, Path(d) / "no.log")
+            self.assertEqual(rep.failed, [], rep.lines)
+            self.assertEqual(rep.unchecked, ["stretches' windows", "joins", "node positions"], rep.lines)
+            with redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(rep.print(), 1)
+                self.assertEqual(rep.print(allow_not_checked=True), 0)
+            self.assertIn("NOT CHECKED", out.getvalue())
+            # with both logs and the trajectory every item is checked
+            log = Path(d) / "py.log"
+            (py / "trajectory").mkdir()
+            (py / "trajectory" / "trajectory_lio_0.csv").write_text("header\n1 1 0 0 0.5 0 1 0 -1.25 0 0 1 0.25 2 0 0 0\n")
+            rep = pp.check_stations(py, cpp, log, log)
+            self.assertEqual((rep.failed, rep.unchecked), ([], []), rep.lines)
+
 
 class Portions(unittest.TestCase):
     def rows(self, t0="16.26817176", reason="to be fitted"):
