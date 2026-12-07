@@ -232,6 +232,12 @@ and the IMU from the recording folder. No odometry: minutes plus the fit. `--pas
 stops after a part; `--passage-state <file> --update L.I` starts the fit at a state exported from a Python fit and
 runs one update.
 
+*The rests setting in the replay (found at task 2.4):* the replay takes the capture's odometry and the recording
+folder's IMU as they are, so `gyro_bias_from_rests` is whatever the capture was made with (the capture refuses another
+value, as for every odometry setting), and the refusal "the stage needs `gyro_bias_from_rests`" (D7) applies to runs
+from a recording only. The chain's capture was made from the chain's corrected copy of the recording with the setting
+off; it is replayed with its own settings and the stage switched on.
+
 Both programs then read the same capture and the same start, and each part is compared before the next is built:
 
 | Part | Compared | Tolerance |

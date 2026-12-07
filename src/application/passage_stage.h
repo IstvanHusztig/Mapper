@@ -14,10 +14,22 @@
 #include "run_reporting.h"
 #include "window.h"
 
+#include <string>
 #include <vector>
+
+// What the replay asks of the stage beyond a run's (design D8); a run uses the defaults.
+struct PassageStageOptions
+{
+    // stop after this part: "stations", "portions", "fit" (the fit without the carry and the witness), or empty: all
+    std::string parts;
+    // start the fit at a state exported from the Python fit and run the one update `update` ("level.iteration")
+    std::string state_file;
+    std::string update;
+};
 
 // Reads the windows' points only through `points`, writes no file, and changes the windows' poses only for a portion
 // it publishes (design D5). The tables go to `report` (may be null: nothing is kept). Progress and a checkpoint per
 // update of the fit, so that Pause works.
 PassageFitSummary run_passage_stage(std::vector<Window> &windows, const OdometryConfig &config, PointStore &points, const Imu &imu,
-                                    Logger &logger, ProgressReporter &progress, PassageReport *report);
+                                    Logger &logger, ProgressReporter &progress, PassageReport *report,
+                                    const PassageStageOptions &options = {});

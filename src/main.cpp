@@ -1,5 +1,6 @@
 // composition root: 3 arguments (or 3 + --from-snapshot <file>) run the command line, --replay <capture> <params> replays a
-// window capture, --replay-loop-closure <capture> <params> <output> [--reject-tries i-j,...] a loop closure capture, anything else opens the GUI
+// window capture, --replay-loop-closure <capture> <params> <output> [--reject-tries i-j,...] a loop closure capture,
+// --replay-passages <capture> <recording folder> <params> <output> [...] the passage stage on a loop closure capture, anything else opens the GUI
 
 #include "cli.h"
 
@@ -20,6 +21,31 @@ int main(int argc, char *argv[])
             return run_replay(argv[2], argv[3]);
         if ((argc == 5 || (argc == 7 && std::string(argv[5]) == "--reject-tries")) && std::string(argv[1]) == "--replay-loop-closure")
             return run_loop_closure_replay(argv[2], argv[3], argv[4], argc == 7 ? argv[6] : nullptr);
+        if (argc >= 6 && std::string(argv[1]) == "--replay-passages")
+        {
+            // --replay-passages <capture> <recording folder> <params> <output> [--passage-parts P] [--passage-state F --update L.I]
+            const char *parts = nullptr, *state = nullptr, *update = nullptr;
+            bool ok = (argc - 6) % 2 == 0;
+            for (int k = 6; ok && k + 1 < argc; k += 2)
+            {
+                const std::string option = argv[k];
+                if (option == "--passage-parts")
+                    parts = argv[k + 1];
+                else if (option == "--passage-state")
+                    state = argv[k + 1];
+                else if (option == "--update")
+                    update = argv[k + 1];
+                else
+                    ok = false;
+            }
+            if (!ok)
+            {
+                std::cerr << "usage: dMapper --replay-passages <loop_closure_capture.bin> <recording folder> <params.toml> <output folder> "
+                             "[--passage-parts stations|portions|fit] [--passage-state <file> --update <level.iteration>]" << std::endl;
+                return 1;
+            }
+            return run_passage_replay(argv[2], argv[3], argv[4], argv[5], parts, state, update);
+        }
         if (argc == 4 || (argc == 6 && std::string(argv[4]) == "--from-snapshot")) // running from the command line
             return run_cli(argc, argv);
         return run_gui(argc, argv);

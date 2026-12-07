@@ -1,8 +1,10 @@
 #include "passage_stage.h"
 
 PassageFitSummary run_passage_stage(std::vector<Window> &windows, const OdometryConfig &config, PointStore &points, const Imu &imu,
-                                    Logger &logger, ProgressReporter &progress, PassageReport *report)
+                                    Logger &logger, ProgressReporter &progress, PassageReport *report,
+                                    const PassageStageOptions &options)
 {
+    (void)options;
     (void)windows;
     (void)config;
     (void)points;

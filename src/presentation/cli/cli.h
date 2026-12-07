@@ -20,3 +20,13 @@ int run_replay(const char *capture_file, const char *params_file);
 // --reject-tries: the named captured tries count as rejected registrations (loop_closure_replay.h); a named try the capture
 // doesn't hold exits 1 naming it; the comparison with the run then decides nothing (the trajectory is written).
 int run_loop_closure_replay(const char *capture_file, const char *params_file, const char *output_folder, const char *reject_tries = nullptr);
+
+// dMapper --replay-passages <loop_closure_capture.bin> <recording folder> <params.toml> <output_folder>
+//         [--passage-parts stations|portions|fit] [--passage-state <file> --update <level.iteration>]:
+// the loop closure's replay as above (the same refusals and messages), then the passage stage on its trajectory, with the
+// windows' points from the recording folder's cache and the IMU from the recording folder; no odometry. Writes what the
+// loop closure replay writes, with the trajectory the stage leaves, and the stage's tables (passage_*.csv). The stage's
+// settings are asked of settings_refusals as a replay (the rests setting is the capture's). Exit 1 also when a window's
+// cache file or the IMU is missing (named), or the stage fails.
+int run_passage_replay(const char *capture_file, const char *recording_folder, const char *params_file, const char *output_folder,
+                       const char *parts = nullptr, const char *state_file = nullptr, const char *update = nullptr);

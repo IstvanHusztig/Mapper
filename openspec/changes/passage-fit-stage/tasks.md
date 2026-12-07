@@ -91,10 +91,16 @@ task 8.5, asked first).
       `passage fit` after the loop closure only when the stage is on (`tools/run_health.py` reads the five-stage
       line as before; the six-stage one is task 6.2). `tests/passage_frame_test.cpp`, 5 cases. The step checks
       with the stage off: run before the push.
-- [ ] 2.4 `dMapper --replay-passages` (design D8): the loop closure's replay, then the stage, on the recording's cache
+- [x] 2.4 `dMapper --replay-passages` (design D8): the loop closure's replay, then the stage, on the recording's cache
       and IMU; `--passage-parts`; refusals as the loop closure's replay.
       Verify: on the gate's capture the trajectory before the stage is bit for bit the loop closure replay's; a
       missing cache exits 1 and names the file.
+      **Done 2026-12-07:** on the gate's capture (`loop_closed_start\passage_replay`, the capture's settings with the
+      stage on) the 13 trajectory files and `session_poses.mrp` are byte for byte the loop closure replay's; an empty
+      recording folder exits 1 naming `cache\intermediate_points_0.cache`; the stage off in the parameters exits 1.
+      The stage's settings are asked as a replay: the rests setting is the capture's own (design D8). No unit test
+      (the CLI's replays have none); `--passage-parts` and `--passage-state` are parsed and handed to the stage,
+      which does not read them yet.
 - [x] 2.5 `settings/livox-vertical-passages.toml` and the test that compares it with `livox-vertical.toml` setting by
       setting.
       Verify: the test; the file is not refused.
