@@ -27,6 +27,9 @@ struct WindowCapture
     OdometryState state;                      // the maps and the run state before window `first` (no initial points or paths)
     WindowLoopCarry carry;                    // what passes from window to window (without timing and convergence)
     std::vector<WindowOutcome> outcomes;      // what the run made of windows first..last
+    // the capturing run took the gyro bias from the rests (gyro_bias_from_rests): the captured windows' IMU values are
+    // the corrected ones, and a replay cannot switch that (file format 3; false in an older file, made before the setting)
+    bool gyro_bias_from_rests = false;
 };
 
 // the range of windows whose first node lies within [from_s, to_s] seconds of the first window's first node; false if the

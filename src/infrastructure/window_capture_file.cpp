@@ -15,7 +15,7 @@ namespace
     constexpr char MAGIC[8] = {'D', 'M', 'C', 'A', 'P', 'T', '0', '1'};
     // 2: the carry's velocity-offset cross block (change honest-inertial-carry; its layer 2 was removed 2026-11-25, the
     // block is written as zeros and dropped on reading); format 1 is still read
-    constexpr std::uint32_t FORMAT_VERSION = 2;
+    constexpr std::uint32_t FORMAT_VERSION = 3; // 3: gyro_bias_from_rests of the capturing run, at the end
     constexpr std::uint32_t OLDEST_READ_VERSION = 1;
 
     // everything a window needs, beyond what the snapshot's window record holds
@@ -181,6 +181,8 @@ bool write_window_capture(const std::filesystem::path &file, const WindowCapture
                w.value(o.last_iteration);
                w.list(o.poses, [&](const Eigen::Affine3d &p) { w.matrix(p.matrix()); });
            });
+    if (version >= 3)
+        w.value(static_cast<std::uint8_t>(config.gyro_bias_from_rests ? 1 : 0));
     out.flush();
     if (!out)
     {
@@ -249,6 +251,14 @@ bool read_window_capture(const std::filesystem::path &file, WindowCapture &captu
                     ok = r.list(o.poses, [&](Eigen::Affine3d &p) { r.matrix(p.matrix()); }) && ok;
                 }, 1000000ULL) || !ok)
         return damaged("outcomes");
+    if (version >= 3)
+    {
+        std::uint8_t rests = 0;
+        r.value(rests);
+        if (!r.ok() || rests > 1)
+            return damaged("rests flag");
+        c.gyro_bias_from_rests = rests == 1;
+    }
     capture = std::move(c);
     return true;
 }

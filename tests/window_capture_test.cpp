@@ -369,6 +369,44 @@ TEST_CASE("window capture: a file of the previous format reads and replays")
     CHECK(same.identical == sink.kept.outcomes.size());
 }
 
+// format 3 keeps whether the capturing run took the gyro bias from the rests (the captured IMU values are then the
+// corrected ones: the replay refuses to switch the setting, cli.cpp); a file of format 1 or 2 was made before the setting
+TEST_CASE("window capture: the file says whether the capturing run took the gyro bias from the rests")
+{
+    const Recording r = loop_recording(1);
+    OdometryConfig c = capture_config();
+    c.capture_windows_from_s = 5.0;
+    c.capture_windows_to_s = 12.0;
+    KeepCapture sink;
+    run(r, c, &sink);
+    REQUIRE(sink.written);
+    const fs::path file = fs::temp_directory_path() / "lidar_odometry_tests_window_capture_rests.bin";
+    std::string why;
+    WindowCapture read;
+    std::uint64_t hash = 0;
+    for (const bool rests : {false, true})
+    {
+        CAPTURE(rests);
+        OdometryConfig written = c;
+        written.gyro_bias_from_rests = rests;
+        REQUIRE(write_window_capture(file, sink.kept, written, why));
+        REQUIRE(read_window_capture(file, read, hash, why));
+        CHECK(read.gyro_bias_from_rests == rests);
+        CHECK(hash == odometry_settings_hash(written));
+        // an older format has no flag: read as off
+        REQUIRE(write_window_capture(file, sink.kept, written, why, 2));
+        REQUIRE(read_window_capture(file, read, hash, why));
+        CHECK_FALSE(read.gyro_bias_from_rests);
+    }
+    // the flag cut off: damaged
+    OdometryConfig written = c;
+    REQUIRE(write_window_capture(file, sink.kept, written, why));
+    fs::resize_file(file, fs::file_size(file) - 1);
+    CHECK_FALSE(read_window_capture(file, read, hash, why));
+    CHECK(why.find("rests flag") != std::string::npos);
+    fs::remove(file);
+}
+
 namespace
 {
     // a record with made-up values in every field the features file had before the handed-on state (consistency-harness

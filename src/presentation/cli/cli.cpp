@@ -146,14 +146,15 @@ int run_replay(const char *capture_file, const char *params_file)
         return 1;
     }
     const bool same_settings = hash == odometry_settings_hash(config);
-    if (config.gyro_bias_from_rests && !same_settings)
+    if (config.gyro_bias_from_rests != capture.gyro_bias_from_rests)
     {
-        // the replay runs the capture's own IMU samples: the bias from the rests cannot be taken out here, and going on
-        // would show the uncorrected gyro as if it were the setting's effect
-        log_error(reporter) << "replay: gyro_bias_from_rests = true with other odometry settings than the capture's: a window "
-                               "capture is replayed with its own IMU samples, and it does not say whether they were corrected, so "
-                               "the replay cannot tell the setting's effect from the other settings' (a capture made with these "
-                               "settings, or a full run, is needed)";
+        // the replay runs the capture's own IMU values: whether the bias of the rests was taken out is the capturing
+        // run's, and cannot be switched here (code-review R39, R44)
+        log_error(reporter) << "replay: gyro_bias_from_rests is " << (config.gyro_bias_from_rests ? "on" : "off")
+                            << " in the given parameters, and the capture was made with it "
+                            << (capture.gyro_bias_from_rests ? "on" : "off")
+                            << ": a window capture is replayed with its own IMU values, so the setting cannot be changed in a "
+                               "replay (a full run is needed)";
         return 1;
     }
     const std::size_t n = capture.last - capture.first + 1;
