@@ -112,4 +112,7 @@ gains one line (the manifests' reference for that file is renewed, as for the st
 
 For the user:
 1. The rule: "an edge that touches any weak run is not used" (proposed), or with a length threshold.
+   **Decided by the user, 2026-12-07: any weak run** ("throw out any edge that is uncertain"): a missing edge leaves
+   drift, a wrong one bends the map; one good edge closes a loop.
 2. Whether the passage stage must refuse to run without the setting (proposed: yes).
+   **Decided by the user, 2026-12-07: yes, refused.**

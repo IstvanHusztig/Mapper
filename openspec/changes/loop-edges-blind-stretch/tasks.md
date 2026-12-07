@@ -6,8 +6,9 @@ to the user. Release builds only.
 
 ## 1. The decision
 
-- [ ] 1.1 The user's answers to the design's two open questions (the rule; the stage's refusal).
+- [x] 1.1 The user's answers to the design's two open questions (the rule; the stage's refusal).
       Verify: both written into the design with the date.
+      **Done 2026-12-07:** any weak run; the stage refuses to run without the setting.
 
 ## 2. The rule (back-end agent; the settings: orchestrator)
 
