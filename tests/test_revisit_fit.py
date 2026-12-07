@@ -2861,6 +2861,28 @@ class StateFile(unittest.TestCase):
             self.assertEqual(back[k].shape, v.shape, k)
             self.assertEqual(back[k].tobytes(), v.tobytes(), k)
 
+    def test_a_state_in_the_stage_form_is_resumed_as_the_saved_one(self):
+        # dMapper's passage stage writes a fit's state in save_state's names in this form: load_state reads it, and the
+        # fit resumed from it continues as from revisit_state.npz, bit for bit
+        import tempfile
+        truth, start, node, xyz, t = Fit().planted_far_visit(22)
+        inertial = inertial_of(truth)
+        rule = replace(RULE, max_iterations=1, tie_reach_m=0.0, free_space_round=False)
+        a = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), rule, inertial, log=QUIET)
+        with tempfile.TemporaryDirectory() as d:
+            rf.write_fit(d, start, a)
+            npz = rf.load_state(Path(d) / "revisit_state.npz")
+            keys = ("t", "base_pose", "knot_ids", "theta", "u", "bias", "bias_t", "offset", "gauge", "ranges", "stretches")
+            arrays = {k: np.asarray(npz[k]) for k in keys}
+            arrays.update(knot_s=np.array([float(npz["knot_s"])]), end_handle_s=np.array([float(npz["end_handle_s"])]))
+            rf.write_state_file(Path(d) / "state.bin", arrays)
+            binary = rf.load_state(Path(d) / "state.bin")
+        self.assertEqual(str(binary["start_key"]), str(npz["start_key"]))
+        b = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(rule, max_iterations=2), inertial, log=QUIET, resume=npz, first_level=5)
+        c = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(rule, max_iterations=2), inertial, log=QUIET, resume=binary, first_level=5)
+        for k in ("theta", "u", "bias", "pose"):
+            np.testing.assert_array_equal(b[k], c[k])
+
     def test_another_file_is_refused(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:

@@ -3,6 +3,7 @@
   python tools/passage_port_check.py stations <python stations folder> <replay output folder> [--python-log F] [--replay-log F]
   python tools/passage_port_check.py portions <python chain folder> <replay output folder>
   python tools/passage_port_check.py pairs <python tables folder> <replay output folder> [--portion N] [--list N]
+  python tools/passage_port_check.py update <python state_L.I.bin> <replay passage_update_L.I.bin> [--list N]
 
 stations: tools/passage_stations.py's output folder (stretches.csv, faces_<n>.csv, ties_<n>.csv, placement_<n>.csv,
 trajectory/) against the tables `dMapper --replay-passages ... --passage-parts stations` wrote (passage_stretches.csv,
@@ -28,6 +29,15 @@ only one side has is listed (up to --list) with its distance to the gate that de
 for a patch the count, scatter and spread against their limits; for a pair its distance and in-plane offset against the
 gate, the angle of its patches' normals, the time between them, a missing patch, or another counterpart in the same
 block; else "the confirmation (not in the tables)".
+
+update: one update of the fit from a state the Python fit exported while it ran (revisit_fit.py --export-update), against
+the same update the replay ran from it (`--passage-state F --update L.I`, its passage_update_<L>.<I>.bin; design D8's row
+"One update"). The start the C++ took from the file must equal the file's; its inputs (the IMU at the nodes, the
+rests, the still moments, the stations) are compared with the Python's and their largest differences named; the pairs
+by both patches' knot interval and voxel: the sets equal but for pairs listed (up to --list) with their distance to the
+gate (|d| against the level's gate); each source's normal matrix and gradient within relative 1e-9 (the largest entry's
+difference over the largest entry of the Python's), on the common pairs when the sets are equal; the solved step, the
+cap's divisors and the factor; the applied step within 1e-6 m (rotations: within 1e-6 m at 1 m, 1e-6 rad).
 
 Prints one line per item (the largest difference and its limit, or what differs first) and exits 1 when an item does not
 hold. An item whose input is missing (stations: the logs, the trajectory folder) is NOT CHECKED and also exits 1, unless
@@ -475,6 +485,115 @@ def check_pairs(py, cpp, portion=1, listed=10):
                  f"{len(ph)} knots; {kinds} with another number of held motions; largest difference of the projectors {worst_h:.3g}" + (f" at {at} s" if at else ""))
     return rep
 
+
+# ---------------------------------------------------------------- one update
+
+UPDATE_SUM_TOL = 1e-9     # relative, each source's normal matrix and gradient
+UPDATE_STEP_TOL_M = 1e-6  # the applied step
+SOURCE_NAMES = ("pairs", "gyro", "accelerometer", "stations and ties", "other priors", "the start's prior")
+LEVEL_GATES = (1.5, 1.0, 1.0, 0.3, 0.1)
+
+
+def read_state(path):
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import revisit_fit
+    return revisit_fit.read_state_file(path)
+
+
+def source_matrix(st, i):
+    import scipy.sparse as sp
+    n = int(st["n_unknown"][0])
+    return sp.csr_matrix((st[f"source{i}_data"], st[f"source{i}_indices"], st[f"source{i}_indptr"]), shape=(n, n))
+
+
+def relative_gap(a, b):
+    """the largest difference over the largest magnitude of a (0 where both are zero)"""
+    import numpy as np
+    scale = float(np.abs(a).max()) if np.size(a) else 0.0
+    gap = float(np.abs(a - b).max()) if np.size(a) else 0.0
+    return gap / scale if scale > 0 else gap
+
+
+def check_update(py, cpp, listed=10):
+    import numpy as np
+    rep = Report()
+    P, C = read_state(py), read_state(cpp)
+    level, iteration = int(P["level"][0]), int(P["iteration"][0])
+    if (int(C["level"][0]), int(C["iteration"][0])) != (level, iteration):
+        rep.item("update", False, f"the Python's {level}.{iteration}, the C++'s {int(C['level'][0])}.{int(C['iteration'][0])}")
+        return rep
+    K = len(P["knot_ids"])
+    # the state the update started from
+    same = []
+    for k in ("knot_ids", "theta", "u", "bias", "offset", "gauge", "factor_before", "last_dir"):
+        a, b = P[k], C.get(k)
+        same.append((k, b is not None and a.shape == b.shape and np.array_equal(a, b, equal_nan=a.dtype.kind == "f")))
+    rep.item(f"{level}.{iteration} the start", all(v for _, v in same), "taken from the file bit for bit: " + ", ".join(
+        f"{k} {'equal' if v else 'DIFFERS'}" for k, v in same))
+    # the inputs: the C++'s own against the Python's
+    worst = []
+    for k, unit in (("gyro", "rad/s"), ("acc", "g"), ("bias0", "rad/s"), ("rw", "rad/s/sqrt(s)"), ("unit", "m/s2 per g"), ("rests", ""),
+                    ("still", "s"), ("along_t", "s"), ("along_sigma", "m"), ("along_all_t", "s"), ("along_all_sigma", "m"), ("directions", "")):
+        if k not in P or k not in C:
+            worst.append(f"{k} missing in the {'Python' if k not in P else 'C++'}")
+            continue
+        a, b = P[k], C[k]
+        if a.shape != b.shape:
+            worst.append(f"{k} {a.shape} against {b.shape}")
+            continue
+        d = float(np.nanmax(np.abs(a - b))) if a.size else 0.0
+        worst.append(f"{k} {d:.3g}" + (f" {unit}" if unit else ""))
+    rep.lines.append(f"{f'{level}.{iteration} inputs':<28} (read)   the C++'s own against the Python's, largest difference: " + ", ".join(worst))
+    # the pairs
+    gate = LEVEL_GATES[level - 1]
+    key = lambda a, b: [tuple(int(x) for x in r) for r in np.hstack([a, b])]  # noqa: E731
+    pk, ck = key(P["pair_a"], P["pair_b"]), key(C["pair_a"], C["pair_b"])
+    pi, ci = {k: i for i, k in enumerate(pk)}, {k: i for i, k in enumerate(ck)}
+    only_p = [k for k in pk if k not in ci]
+    only_c = [k for k in ck if k not in pi]
+    common = [k for k in pk if k in ci]
+    ia, ib = np.array([pi[k] for k in common], int), np.array([ci[k] for k in common], int)
+    dd = float(np.abs(P["pair_d"][ia] - C["pair_d"][ib]).max()) if len(ia) else 0.0
+    dw = relative_gap(P["pair_weight"][ia], C["pair_weight"][ib]) if len(ia) else 0.0
+    rep.item(f"{level}.{iteration} pairs", not only_p and not only_c and dw <= UPDATE_SUM_TOL,
+             f"{len(pk)} Python, {len(ck)} C++, {len(only_p)} only in the Python, {len(only_c)} only in the C++; on the common pairs d within {dd:.3g} m, "
+             f"weights within {dw:.3g} relative")
+    for side, keys, st, idx in (("Python", only_p, P, pi), ("C++", only_c, C, ci)):
+        for k in keys[:listed]:
+            d = float(st["pair_d"][idx[k]])
+            rep.lines.append(f"    pair only in the {side}: {k[:4]} -> {k[4:]}: d {d:+.6f} m, {gate - abs(d):+.3g} m inside the gate of {gate:g} m")
+    sets_equal = not only_p and not only_c
+    # each source's normal matrix and gradient
+    for i, name in enumerate(SOURCE_NAMES):
+        A, B = source_matrix(P, i), source_matrix(C, i)
+        gn = relative_gap(A.toarray() if A.shape[0] <= 20000 else A.data, B.toarray() if B.shape[0] <= 20000 else B.data) if A.nnz or B.nnz else 0.0
+        gg = relative_gap(P[f"source{i}_gradient"], C[f"source{i}_gradient"])
+        gc = abs(float(P[f"source{i}_cost"][0]) - float(C[f"source{i}_cost"][0])) / max(abs(float(P[f"source{i}_cost"][0])), 1e-300)
+        note = "" if sets_equal or i != 0 else " (the pair sets differ: not on common pairs)"
+        rep.item(f"{level}.{iteration} {name}", gn <= UPDATE_SUM_TOL and gg <= UPDATE_SUM_TOL,
+                 f"matrix {gn:.3g}, gradient {gg:.3g}, cost {gc:.3g} relative (limit {UPDATE_SUM_TOL:g} on the matrix and the gradient){note}")
+    # the step
+    dP, dC = P["delta"][:6 * K].reshape(K, 6), C["delta"][:6 * K].reshape(K, 6)
+    sP, sC = P["step"][:6 * K].reshape(K, 6), C["step"][:6 * K].reshape(K, 6)
+    rest = slice(6 * K, None)
+    rep.lines.append(f"{f'{level}.{iteration} solved step':<28} (read)   translation within {np.abs(dP[:, 3:] - dC[:, 3:]).max():.3g} m, rotation "
+                     f"{np.abs(dP[:, :3] - dC[:, :3]).max():.3g} rad, bias and offset {np.abs(P['delta'][rest] - C['delta'][rest]).max(initial=0.0):.3g}; "
+                     f"divisors within {np.abs(P['div'] - C['div']).max():.3g} (largest {P['div'].max():.6g} / {C['div'].max():.6g}); factor "
+                     f"{float(P['factor'][0]):g} / {float(C['factor'][0]):g}")
+    st_t, st_r = float(np.abs(sP[:, 3:] - sC[:, 3:]).max()), float(np.abs(sP[:, :3] - sC[:, :3]).max())
+    st_o = float(np.abs(P["step"][rest] - C["step"][rest]).max(initial=0.0))
+    rep.item(f"{level}.{iteration} applied step", st_t <= UPDATE_STEP_TOL_M and st_r <= UPDATE_STEP_TOL_M and float(P["factor"][0]) == float(C["factor"][0]),
+             f"translation within {st_t:.3g} m, rotation {st_r:.3g} rad, bias and offset {st_o:.3g} (limit {UPDATE_STEP_TOL_M:g}); the largest applied "
+             f"translation {np.abs(sP[:, 3:]).max():.4g} m")
+    po, co = P["outside"], C["outside"]
+    if po.size or co.size:
+        rep.item(f"{level}.{iteration} outside probe", po.shape == co.shape and np.array_equal(po, co),
+                 "within / outside the gate per axis: Python " + str(po.tolist()) + ", C++ " + str(co.tolist()))
+    rep.lines.append(f"{f'{level}.{iteration} time':<28} (read)   Python {float(P['seconds'][0]):.1f} s, C++ {float(C['seconds'][0]):.1f} s (the update, "
+                     "from the corrected trajectory to the applied step)")
+    return rep
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="part", required=True)
@@ -492,7 +611,13 @@ def main(argv=None):
     q.add_argument("replay")
     q.add_argument("--portion", type=int, default=1)
     q.add_argument("--list", type=int, default=10, help="the patches and pairs only one side has, listed per level and side at most")
+    u = sub.add_parser("update")
+    u.add_argument("python")
+    u.add_argument("replay")
+    u.add_argument("--list", type=int, default=10, help="the pairs only one side has, listed per side at most")
     a = ap.parse_args(argv)
+    if a.part == "update":
+        return check_update(a.python, a.replay, a.list).print()
     if a.part == "pairs":
         return check_pairs(a.python, a.replay, a.portion, a.list).print()
     if a.part == "stations":

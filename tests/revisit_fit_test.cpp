@@ -1,0 +1,452 @@
+#include <doctest/doctest.h>
+
+#include "revisit_fit.h"
+
+#include <cmath>
+#include <functional>
+#include <random>
+#include <string>
+#include <string_view>
+#include <thread>
+#include <vector>
+
+// The revisit fit (change passage-fit-stage, task 5.5) on made-up passages. Each case names the case of
+// tests/test_revisit_fit.py it carries over. The scenes are drawn with this file's own random numbers, and the fit
+// runs as the chain runs it (no coarse tie, no free-space round, which the Python's tests have on), so the limits the
+// Python asserts hold, not its values. The whole fits take tens of seconds: those cases are doctest::skip (run them
+// with -tc="revisit fit*" --no-skip).
+
+namespace
+{
+    constexpr double PI = 3.141592653589793;
+    const Eigen::Vector3d OFF_GRID(0.037, 0.053, 0.071);
+
+    // the Python tests' RULE: 0.2 m voxels, 3 updates per level
+    RevisitRule test_rule()
+    {
+        RevisitRule r;
+        r.voxel_m = 0.2;
+        r.max_iterations = 3;
+        return r;
+    }
+
+    class QuietLogger : public Logger
+    {
+    public:
+        void write(LogLevel, std::string_view message) override { text += std::string(message) + "\n"; }
+        std::string text;
+    };
+
+    struct Visit
+    {
+        double t0, t1, x0, x1;
+    };
+    const std::vector<Visit> OUT_AND_BACK{{0.0, 5.0, 0.0, 5.0}, {20.0, 25.0, 5.0, 0.0}};
+
+    std::vector<std::pair<double, double>> ranges_of(const std::vector<Visit> &visits)
+    {
+        std::vector<std::pair<double, double>> r;
+        for (const Visit &v : visits)
+            r.emplace_back(v.t0, v.t1);
+        return r;
+    }
+
+    struct SceneOptions
+    {
+        double width = 1.2, height = 2.0, step_h = 0.3, bumps = 0.0, rate = 100.0, reach = 2.0, noise = 0.004, spacing = 2.5;
+        bool step = false, pilasters = false, turn = false;
+        double step_x = 0.0;
+        int per_node = 400;
+    };
+
+    struct Scene
+    {
+        RevisitTrack truth;
+        std::vector<std::int32_t> node;
+        std::vector<Eigen::Vector3d> xyz;
+        std::vector<double> t;
+    };
+
+    // passage() of the Python test: a passage along x, a sensor walked through it 1.2 m above the ground, the points of
+    // the ground (a step, bumps), ceiling, walls, the step's riser and pilasters every `spacing` where the sensor is
+    Scene passage(std::uint64_t seed, const std::vector<Visit> &visits, const SceneOptions &o)
+    {
+        std::mt19937_64 rng(seed);
+        std::uniform_real_distribution<double> unit(0.0, 1.0);
+        std::normal_distribution<double> gauss(0.0, o.noise);
+        Scene s;
+        std::vector<double> px;
+        std::vector<int> visit;
+        bool back = false;
+        std::vector<bool> heading;
+        for (std::size_t k = 0; k < visits.size(); k++)
+        {
+            const Visit &v = visits[k];
+            back = v.x1 == v.x0 ? back : v.x1 < v.x0;
+            heading.push_back(back);
+            for (double t = v.t0; t < v.t1 - 1e-12; t += 1.0 / o.rate)
+            {
+                s.truth.t.push_back(t);
+                px.push_back(v.x0 + (v.x1 - v.x0) * (t - v.t0) / (v.t1 - v.t0));
+                visit.push_back(static_cast<int>(k));
+            }
+        }
+        const std::size_t N = s.truth.t.size();
+        const Eigen::Matrix3d turned = Eigen::AngleAxisd(PI, Eigen::Vector3d::UnitZ()).toRotationMatrix();
+        for (std::size_t k = 0; k < N; k++)
+        {
+            s.truth.R.push_back(o.turn && heading[static_cast<std::size_t>(visit[k])] ? turned : Eigen::Matrix3d::Identity());
+            s.truth.p.emplace_back(px[k], 0.0, 1.2);
+        }
+        const auto ground = [&](double x, double y)
+        {
+            const double z = o.step && x >= o.step_x ? o.step_h : 0.0;
+            return z + o.bumps * (std::sin(2 * PI * x / 1.1 + 0.3) + 0.5 * std::sin(2 * PI * y / 0.9 + 1.0) + std::sin(2 * PI * (x + y) / 1.7)) / 2.5;
+        };
+        const std::vector<double> area{2 * o.reach * o.width, 2 * o.reach * o.width, 2 * o.reach * o.height, 2 * o.reach * o.height,
+                                       o.step ? o.width * o.step_h : 0.0, o.pilasters ? 4 * 0.25 * o.height * (2 * o.reach / o.spacing) : 0.0};
+        std::discrete_distribution<int> which(area.begin(), area.end());
+        for (std::size_t k = 0; k < N; k++)
+        {
+            const double sx = px[k];
+            for (int i = 0; i < o.per_node; i++)
+            {
+                const int w = which(rng);
+                const double x = sx + (2 * unit(rng) - 1) * o.reach, y = (unit(rng) - 0.5) * o.width, z = unit(rng) * o.height;
+                Eigen::Vector3d W;
+                bool keep = true;
+                if (w == 0)
+                {
+                    W = Eigen::Vector3d(x, y, ground(x, y));
+                    if (o.step && sx >= o.step_x && x < o.step_x)
+                        keep = 1.2 - 1.2 * (sx - o.step_x) / std::max(sx - x, 1e-9) >= o.step_h;
+                }
+                else if (w == 1)
+                    W = Eigen::Vector3d(x, y, o.height + (o.step ? o.step_h : 0.0));
+                else if (w == 2 || w == 3)
+                {
+                    const double yy = w == 2 ? o.width / 2 : -o.width / 2;
+                    W = Eigen::Vector3d(x, yy, z + ground(x, yy));
+                }
+                else if (w == 4)
+                {
+                    W = Eigen::Vector3d(o.step_x, y, unit(rng) * o.step_h);
+                    keep = sx < o.step_x && std::abs(sx - o.step_x) < o.reach;
+                }
+                else
+                {
+                    const double base = std::nearbyint(x / o.spacing) * o.spacing;
+                    const bool backface = unit(rng) < 0.5;
+                    const double fx = base + (backface ? 0.15 : 0.0);
+                    const double side = unit(rng) < 0.5 ? 1.0 : -1.0;
+                    W = Eigen::Vector3d(fx, side * (o.width / 2 - unit(rng) * 0.25), z);
+                    keep = (backface ? sx > fx : sx < fx) && std::abs(sx - fx) < o.reach;
+                }
+                W += Eigen::Vector3d(gauss(rng), gauss(rng), gauss(rng));
+                if (!keep)
+                    continue;
+                s.node.push_back(static_cast<std::int32_t>(k));
+                s.xyz.push_back(s.truth.R[k].transpose() * (W - s.truth.p[k]));
+                s.t.push_back(s.truth.t[k] + unit(rng) / o.rate);
+            }
+        }
+        for (Eigen::Vector3d &p : s.truth.p)
+            p += OFF_GRID; // the points go with the poses: the whole scene lies off the voxel grid
+        return s;
+    }
+
+    // the track with its poses between t0 and t1 displaced by `shift` (the planted error: the points go with them)
+    RevisitTrack moved(const RevisitTrack &track, const Eigen::Vector3d &shift, double t0, double t1)
+    {
+        RevisitTrack out = track;
+        for (std::size_t k = 0; k < out.t.size(); k++)
+            if (out.t[k] >= t0 && out.t[k] < t1)
+                out.p[k] += shift;
+        return out;
+    }
+
+    // inertial_of of the Python test: the gyro of the turn between nodes, the specific force of the true motion in g
+    RevisitInertial inertial_of(const RevisitTrack &track)
+    {
+        const std::size_t n = track.t.size();
+        RevisitInertial in;
+        in.gyro.assign(n, Eigen::Vector3d::Zero());
+        in.acc.assign(n, Eigen::Vector3d::Zero());
+        std::vector<Eigen::Vector3d> v(n - 1), jump(n, Eigen::Vector3d::Zero()), acc(n, Eigen::Vector3d::Zero());
+        std::vector<double> dt(n - 1);
+        for (std::size_t k = 0; k + 1 < n; k++)
+        {
+            dt[k] = track.t[k + 1] - track.t[k];
+            v[k] = (track.p[k + 1] - track.p[k]) / dt[k];
+        }
+        for (std::size_t k = 1; k + 1 < n; k++)
+            if (dt[k - 1] <= 0.05 && dt[k] <= 0.05)
+                jump[k] = v[k] - v[k - 1];
+        for (std::size_t k = 0; k + 1 < n; k++)
+            acc[k] = 0.5 * (jump[k] + jump[k + 1]) / dt[k];
+        for (std::size_t k = 0; k + 1 < n; k++)
+            if (dt[k] <= 0.05)
+                in.gyro[k + 1] += revisit_rot_log(track.R[k].transpose() * track.R[k + 1]) / dt[k];
+        for (std::size_t k = 0; k < n; k++)
+            in.acc[k] = track.R[k].transpose() * (acc[k] + Eigen::Vector3d(0.0, 0.0, REVISIT_GRAVITY)) / REVISIT_GRAVITY;
+        in.unit = REVISIT_GRAVITY / revisit_rest_size(in.acc);
+        return in;
+    }
+
+    RevisitFitResult run_fit(const Scene &s, const RevisitTrack &start, const RevisitRule &rule, const RevisitInertial *inertial,
+                             const std::vector<Visit> &visits, const RevisitParallelFor &parallel, RevisitFitOptions options = {})
+    {
+        RevisitFitInputs in;
+        in.start = start;
+        in.node = &s.node;
+        in.xyz = &s.xyz;
+        in.t = &s.t;
+        in.ranges = ranges_of(visits);
+        in.inertial = inertial;
+        QuietLogger logger;
+        return revisit_fit(in, rule, options, parallel, logger);
+    }
+
+    // a ParallelFor on threads: indices handed out from the end, so the order differs from the serial one
+    RevisitParallelFor threads()
+    {
+        return [](std::size_t n, const std::function<void(std::size_t)> &body)
+        {
+            std::vector<std::thread> pool;
+            const std::size_t T = 4;
+            for (std::size_t k = 0; k < T; k++)
+                pool.emplace_back([&, k]
+                                  {
+                                      for (std::size_t i = n; i-- > 0;)
+                                          if (i % T == k)
+                                              body(i);
+                                  });
+            for (std::thread &th : pool)
+                th.join();
+        };
+    }
+
+    // errors of the Python test: the largest position error with the mean offset removed inside the knots [m], the
+    // largest rotation error [deg]
+    std::pair<double, double> errors(const RevisitFitResult &res, const RevisitTrack &truth)
+    {
+        std::vector<std::size_t> in;
+        Eigen::Vector3d mean = Eigen::Vector3d::Zero();
+        for (std::size_t k = 0; k < truth.t.size(); k++)
+            if (truth.t[k] >= res.knots.time.front() && truth.t[k] <= res.knots.time.back())
+            {
+                in.push_back(k);
+                mean += res.pose.p[k] - truth.p[k];
+            }
+        mean /= static_cast<double>(in.size());
+        double pos = 0.0, rot = 0.0;
+        for (const std::size_t k : in)
+        {
+            pos = std::max(pos, (res.pose.p[k] - truth.p[k] - mean).norm());
+            rot = std::max(rot, revisit_rot_log(res.pose.R[k] * truth.R[k].transpose()).norm() * 180.0 / PI);
+        }
+        return {pos, rot};
+    }
+} // namespace
+
+TEST_CASE("revisit fit: without the local cap one divisor for all (LocalCap.test_without_the_setting_one_divisor_for_all)")
+{
+    const RevisitKnots knots = revisit_knots({{10.0, 20.0}}, 0.2);
+    std::vector<Eigen::Vector3d> du(static_cast<std::size_t>(knots.K()), Eigen::Vector3d::Constant(0.01)), dth(du.size(), Eigen::Vector3d::Zero());
+    const auto at = [&](double t)
+    {
+        std::size_t q = 0;
+        for (std::size_t k = 0; k < knots.time.size(); k++)
+            if (std::abs(knots.time[k] - t) < std::abs(knots.time[q] - t))
+                q = k;
+        return q;
+    };
+    du[at(12.0)] = Eigen::Vector3d(0.4, 0.0, 0.0);
+    du[at(18.0)] = Eigen::Vector3d(0.0, 0.08, 0.0);
+    const Eigen::VectorXd d = revisit_cap_scales(knots, du, dth, 0.1, RevisitRule{});
+    for (int q = 0; q < d.size(); q++)
+        CHECK(d[q] == doctest::Approx(4.0).epsilon(1e-12));
+
+    SUBCASE("per knot: no knot beyond the cap, far knots untouched (LocalCap.test_per_knot_no_knot_beyond_the_cap_and_far_knots_untouched)")
+    {
+        RevisitRule rule;
+        rule.local_cap_s = 1.0;
+        const Eigen::VectorXd e = revisit_cap_scales(knots, du, dth, 0.1, rule);
+        CHECK(e[static_cast<int>(at(12.0))] == doctest::Approx(4.0));
+        CHECK(e[static_cast<int>(at(18.0))] == doctest::Approx(1.0));
+        for (int q = 0; q < e.size(); q++)
+        {
+            const double t = knots.time[static_cast<std::size_t>(q)];
+            CHECK(du[static_cast<std::size_t>(q)].cwiseAbs().maxCoeff() / e[q] <= 0.1 + 1e-12);
+            if (std::abs(t - 12.0) >= 1.0 - 1e-9)
+                CHECK(e[q] == doctest::Approx(1.0));
+            else
+                CHECK(e[q] == doctest::Approx(1.0 + 3.0 * (1.0 - std::abs(t - 12.0))).epsilon(1e-9));
+        }
+    }
+}
+
+TEST_CASE("revisit fit: a rotation beyond 3 deg counts and chains do not mix (LocalCap.test_a_rotation_beyond_3_deg_counts_and_chains_do_not_mix)")
+{
+    const RevisitKnots knots = revisit_knots({{10.0, 11.0}, {12.0, 13.0}}, 0.2);
+    std::vector<Eigen::Vector3d> du(static_cast<std::size_t>(knots.K()), Eigen::Vector3d::Zero()), dth = du;
+    int last = 0;
+    for (int q = 0; q < knots.K(); q++)
+        if (knots.chain[static_cast<std::size_t>(q)] == 0)
+            last = q;
+    dth[static_cast<std::size_t>(last)].z() = 6.0 * PI / 180.0;
+    RevisitRule rule;
+    rule.local_cap_s = 5.0;
+    const Eigen::VectorXd d = revisit_cap_scales(knots, du, dth, 0.1, rule);
+    CHECK(d[last] == doctest::Approx(2.0));
+    for (int q = 0; q < knots.K(); q++)
+        if (knots.chain[static_cast<std::size_t>(q)] == 1)
+            CHECK(d[q] == 1.0);
+}
+
+TEST_CASE("revisit fit: a reversing update is shortened (Fit.test_a_reversing_update_is_shortened)")
+{
+    const std::vector<double> a{1.0, 0.0}, minus{-1.0, 0.0}, twice{2.0, 0.0}, across{0.0, 1.0};
+    CHECK(revisit_step_factor(1.0, {}, a) == 1.0);
+    CHECK(revisit_step_factor(1.0, a, minus) == 0.5);
+    CHECK(revisit_step_factor(0.5, minus, a) == 0.25);
+    CHECK(revisit_step_factor(0.25, a, twice) == 0.5);
+    CHECK(revisit_step_factor(0.5, a, across) == 1.0);
+    CHECK(revisit_step_factor(1.0, a, a) == 1.0);
+}
+
+TEST_CASE("revisit fit: the moves are read per stretch by hand (Fit.test_the_moves_are_read_per_stretch_by_hand, its verdicts)")
+{
+    // two stretches of 2 s: one moved back and forth by 1 cm, one by 1 cm twice the same way; the rest at rest
+    const RevisitKnots knots = revisit_knots({{0.0, 5.9}}, 0.2);
+    const std::size_t K = static_cast<std::size_t>(knots.K());
+    std::vector<Eigen::Vector3d> travel(K, Eigen::Vector3d::UnitX());
+    std::vector<std::vector<std::array<float, 6>>> applied(2, std::vector<std::array<float, 6>>(K, std::array<float, 6>{}));
+    applied[0][3][0] = 0.01f;
+    applied[1][3][0] = -0.01f;
+    applied[0][13][0] = 0.01f;
+    applied[1][13][0] = 0.01f;
+    RevisitRule rule;
+    const std::vector<RevisitStretchMove> st = revisit_stretch_reading(knots, travel, applied, rule);
+    REQUIRE(st.size() == 4);
+    CHECK(st[0].verdict == "back and forth");
+    CHECK(st[0].path_m == doctest::Approx(0.02).epsilon(1e-6));
+    CHECK(st[0].net_m == doctest::Approx(0.0).epsilon(1e-9));
+    CHECK(st[1].verdict == "still moving");
+    CHECK(st[1].along_m == doctest::Approx(0.02).epsilon(1e-6));
+    CHECK(st[2].verdict == "at rest");
+    CHECK(st[0].updates == 2);
+}
+
+TEST_CASE("revisit fit: one thread and many give an update's normal matrix, step and poses bit for bit (design D4; the spec's \"One thread and many\")")
+{
+    SceneOptions o;
+    o.pilasters = true;
+    o.step = true;
+    o.step_x = 3.6;
+    o.bumps = 0.02;
+    o.per_node = 120;
+    const Scene s = passage(31, OUT_AND_BACK, o);
+    const RevisitTrack start = moved(s.truth, Eigen::Vector3d(0.05, 0.02, 0.04), 20.0, 25.0);
+    const RevisitInertial inertial = inertial_of(s.truth);
+    RevisitFitOptions opt;
+    opt.one_update = true;
+    const RevisitRule rule = test_rule();
+    const RevisitFitResult a = run_fit(s, start, rule, &inertial, OUT_AND_BACK, revisit_serial(), opt);
+    const RevisitFitResult b = run_fit(s, start, rule, &inertial, OUT_AND_BACK, threads(), opt);
+    REQUIRE(a.stopped.empty());
+    REQUIRE(a.one.has_value());
+    REQUIRE(b.one.has_value());
+    CHECK(a.one->pair_d == b.one->pair_d);
+    for (std::size_t p = 0; p < a.one->parts.size(); p++)
+    {
+        CAPTURE(p);
+        CHECK(a.one->parts[p].dense() == b.one->parts[p].dense());
+        CHECK(a.one->gradients[p] == b.one->gradients[p]);
+    }
+    CHECK(a.one->delta == b.one->delta);
+    CHECK(a.one->step == b.one->step);
+
+    // and a whole level-1 update applied: the same corrections bit for bit
+    RevisitRule one_level = rule;
+    one_level.max_iterations = 1;
+    RevisitFitOptions first;
+    first.last_level = 1;
+    const RevisitFitResult c = run_fit(s, start, one_level, &inertial, OUT_AND_BACK, revisit_serial(), first);
+    const RevisitFitResult d = run_fit(s, start, one_level, &inertial, OUT_AND_BACK, threads(), first);
+    REQUIRE(c.stopped.empty());
+    CHECK(c.theta == d.theta);
+    CHECK(c.u == d.u);
+    CHECK(c.pose.p == d.pose.p);
+}
+
+TEST_CASE("revisit fit: a start beyond the gate stops the fit (Fit.test_a_start_beyond_the_gate_stops_the_fit)")
+{
+    SceneOptions o;
+    o.pilasters = true;
+    o.step = true;
+    o.step_x = 3.6;
+    o.bumps = 0.02;
+    o.per_node = 300;
+    const Scene s = passage(12, OUT_AND_BACK, o);
+    const RevisitFitResult res = run_fit(s, moved(s.truth, Eigen::Vector3d(0.0, 0.0, 2.5), 20.0, 25.0), test_rule(), nullptr, OUT_AND_BACK, revisit_serial());
+    CHECK(res.stopped.find("too far off") != std::string::npos);
+    CHECK(res.updates_run == 0);
+}
+
+TEST_CASE("revisit fit: a featureless tube keeps along at the prior and says so (Fit.test_a_featureless_tube_keeps_along_at_the_prior_and_says_so)" *
+          doctest::skip())
+{
+    SceneOptions o;
+    o.per_node = 300;
+    const Scene s = passage(17, OUT_AND_BACK, o);
+    const RevisitFitResult res = run_fit(s, moved(s.truth, Eigen::Vector3d(0.3, 0.0, 0.3), 20.0, 25.0), test_rule(), nullptr, OUT_AND_BACK, revisit_serial());
+    REQUIRE(res.stopped.empty());
+    double along = 0.0, height = 0.0, sigma_along = 1e300, sigma_up = 0.0;
+    bool weak_along = true, weak_up = false;
+    for (std::size_t q = 0; q < res.knots.time.size(); q++)
+        if (res.knots.time[q] >= 20.0)
+        {
+            along = std::max(along, std::abs(res.u[q].x()));
+            height = std::max(height, std::abs(res.u[q].z() + 0.3));
+            sigma_along = std::min(sigma_along, res.sigma[q][1]);
+            sigma_up = std::max(sigma_up, res.sigma[q][0]);
+            weak_along = weak_along && res.weak[q][1];
+            weak_up = weak_up || res.weak[q][0];
+        }
+    CHECK(along < 0.03);  // along: not moved, nothing holds it
+    CHECK(height < 0.03); // the height is still recovered
+    CHECK(sigma_along > 10.0 * sigma_up);
+    CHECK(weak_along);
+    CHECK_FALSE(weak_up); // vertical: held by the patches
+}
+
+TEST_CASE("revisit fit: errors planted on both visits are recovered (Fit.test_errors_planted_on_both_visits_are_recovered)" * doctest::skip())
+{
+    SceneOptions o;
+    o.pilasters = true;
+    o.step = true;
+    o.step_x = 3.6;
+    o.bumps = 0.02;
+    o.per_node = 300;
+    o.turn = true;
+    const Scene s = passage(11, OUT_AND_BACK, o);
+    RevisitTrack start = s.truth;
+    for (std::size_t k = 0; k < start.t.size(); k++)
+    {
+        const double t = start.t[k];
+        if (t < 20.0)
+            start.p[k].z() += 0.02 * t; // the first visit drifts up by 0.1 m
+        else
+        {
+            start.p[k] += Eigen::Vector3d(0.30, 0.15, 0.3 + 0.04 * (t - 20.0));
+            start.R[k] = revisit_rot_exp(Eigen::Vector3d(0.0, PI / 180.0, 0.0)) * start.R[k];
+        }
+    }
+    const RevisitInertial inertial = inertial_of(s.truth);
+    const RevisitFitResult res = run_fit(s, start, test_rule(), &inertial, OUT_AND_BACK, revisit_serial());
+    REQUIRE(res.stopped.empty());
+    const auto [pos, rot] = errors(res, s.truth);
+    CHECK(pos < 0.03);
+    CHECK(rot < 0.3);
+}

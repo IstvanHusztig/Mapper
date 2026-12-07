@@ -354,6 +354,9 @@ public:
     explicit PassageStandingReader(const Imu &imu);
     bool standing_at(double t);
     std::size_t readings() const { return times_.size(); }
+    // the reading `row`: its time (on the IMU's clock from its first sample) and whether it is standing
+    double time_of(std::size_t row) const { return times_[row]; }
+    bool standing_row(std::size_t row) { return standing_of(row); }
 
 private:
     std::vector<double> t_, vertical_, times_;

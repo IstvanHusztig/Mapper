@@ -224,6 +224,8 @@ int run_passage_replay(const char *capture_file, const char *recording_folder, c
         }
         options.state = &state;
     }
+    std::vector<std::pair<std::string, RevisitStateFile>> states_out;
+    options.states_out = &states_out;
 
     const SettingsCheck settings_check = [](const OdometryConfig &config, Logger &logger)
     {
@@ -303,6 +305,17 @@ int run_passage_replay(const char *capture_file, const char *recording_folder, c
                          << std::setprecision(1) << seconds << " s";
         for (const std::string &name : report.failed())
             log_error(logger) << "passage replay: the table " << name << " could not be written";
+        for (const auto &[name, arrays] : states_out)
+        {
+            std::string error;
+            const std::string path = (fs::path(output_folder) / (name + ".bin")).string();
+            if (!write_passage_state(path, arrays, error))
+            {
+                log_error(logger) << "passage replay: " << error;
+                return false;
+            }
+            log_info(logger) << "passage replay: written " << path;
+        }
         return report.failed().empty() && summary.status != "failed";
     };
     return loop_closure_replay(capture_file, params_file, output_folder, nullptr, settings_check, stage);

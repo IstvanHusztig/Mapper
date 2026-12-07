@@ -127,6 +127,10 @@ RevisitPatches revisit_form_patches(const RevisitPlacedPoints &points, const Rev
             starts.push_back(s);
     starts.push_back(n);
     const std::size_t G = starts.size() - 1;
+    P.group.resize(n);
+    for (std::size_t g = 0; g < G; g++)
+        for (std::size_t k = starts[g]; k < starts[g + 1]; k++)
+            P.group[order[k]] = static_cast<std::int32_t>(g);
     P.c.resize(G);
     P.n.resize(G);
     P.m1.resize(G);

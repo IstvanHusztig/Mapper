@@ -3629,6 +3629,16 @@ def save_state(path, track, res):
 
 
 def load_state(path):
+    """A saved state: revisit_state.npz, or a state file (write_state_file's form) dMapper's passage stage wrote in
+    save_state's names (its start's key is computed from its base_pose, as save_state's from the start)."""
+    if Path(path).suffix == ".bin":
+        z = read_state_file(path)
+        missing = [k for k in ("t", "base_pose", "knot_ids", "knot_s", "theta", "u", "bias", "offset", "ranges", "stretches") if k not in z]
+        if missing:
+            raise SystemExit(f"{path}: not a fit's state (no {', '.join(missing)})")
+        z["knot_s"] = np.float64(z["knot_s"][0])
+        z["start_key"] = np.array(start_key(z["base_pose"]))
+        return dict(z, state_file=str(path))
     with np.load(path, allow_pickle=False) as z:
         return dict({k: z[k] for k in z.files}, state_file=str(path))
 

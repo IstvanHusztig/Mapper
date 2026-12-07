@@ -17,6 +17,7 @@
 #include "window.h"
 
 #include <string>
+#include <utility>
 #include <vector>
 
 // What the replay asks of the stage beyond a run's (design D8); a run uses the defaults.
@@ -32,6 +33,10 @@ struct PassageStageOptions
     std::string state_file;
     std::string update;
     const RevisitStateFile *state = nullptr;
+    // what the stage hands back for the caller to write (named; the one update: passage_update_<L>.<I> with the stage's
+    // own inputs, _python_inputs with the state's, and _after: the state after it in the form of revisit_fit.py's
+    // save_state, which its fit --resume continues from)
+    std::vector<std::pair<std::string, RevisitStateFile>> *states_out = nullptr;
 };
 
 // tools/passage_chain.py's clock guard (R18, CLOCK_LIMIT_S): the stage counts the rests, the standing reading and the

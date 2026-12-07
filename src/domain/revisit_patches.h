@@ -74,6 +74,13 @@ struct RevisitRule
     double end_handle_s = 10.0;     // the chain's setting (the Python's default is 0)
     double piece_move_warn_m = 1.0;
     double piece_turn_warn_m = 0.10;
+    int min_pairs = 20;             // the outside probe: fewer patches beyond the gate never stop the fit
+    int min_voxels = 5;             // the witness: a direction whose pairs come from fewer distinct voxels is not judged
+    double min_info = 5.0;          // the witness's displacement: an axis held by fewer facing patches is not measured
+    bool term_table = true;         // per update and stretch of the walk the share of each term in the solved move
+    double stretch_s = 2.0;         // the moves read per stretch of the walk of this length ...
+    int stretch_updates = 4;        // ... over the last this many updates of a level
+    double cycle_ratio = 0.5;       // back and forth where the net move is below this share of the distance moved
 };
 
 // LEVELS: (voxel as a multiple of voxel_m, gate along the normal [m])
@@ -125,6 +132,7 @@ struct RevisitPatches
     std::vector<std::int64_t> block;
     std::vector<std::array<std::int64_t, 3>> iv;
     std::vector<std::uint8_t> ok;
+    std::vector<std::int32_t> group; // per point its group (np.unique's inverse), in the points' order
     std::size_t size() const { return cnt.size(); }
 };
 
