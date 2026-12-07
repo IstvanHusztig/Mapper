@@ -170,7 +170,8 @@ task 8.5, asked first).
       The normal matrix summed per chunk in a fixed order, per source with probes on (design D4).
       Verify: each term on its own equations against a finite difference; one thread against many, bit for bit.
       Also here (code-review R37, the user 2026-12-06): if the terms do not use `src/domain/gait.*`, it is removed
-      with its test (the removed cases listed for the user).
+      with its test (the removed cases listed for the user). **Removed 2026-12-07** (the user's go): the terms do not
+      use it; `tests/gait_test.cpp`'s 5 cases went with it.
 - [x] 5.3 `revisit_solve`: dense and sparse Cholesky, the sigmas (the inverse, or the knots' blocks by solves).
       Verify: on made-up systems the two solves agree within 1e-10 relative; a system above the dense size solves
       sparse; the blocks equal the inverse's.
@@ -182,7 +183,8 @@ task 8.5, asked first).
       1e-9 for the values; the sets are equal). C++ serial 2 to 11 s per level against the Python's 6 to 60 s; the
       replay up to the fit's start 238 s, 2.3 GB. 5.2: every term against a finite difference; one thread against many
       bit for bit; the gyro bias's derivative is the Python's approximation, about 2x off on z in a turn in the
-      Python's own rows (Codex's open finding; the user's decision: carried or fixed in the Python first). 5.3:
+      Python's own rows (Codex's open finding). **The user, 2026-12-07: carried for now, then fixed, in the Python
+      and the C++ together** (recorded in the back-end's known flaws). 5.3:
       dense and sparse within 1e-10, 12675 unknowns sparse. 26 C++ cases. Gait: the fit does not need
       `src/domain/gait.*` (the stations' standing reader already ports `gait.detect`): R37 can close by removal.
       Open for 5.5: the stage has no `ParallelExecutor` yet (a signature change in the pipeline and the replay);

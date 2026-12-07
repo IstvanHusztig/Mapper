@@ -115,6 +115,12 @@ orchestrator's):
 
 ## Known flaws
 
+- **The revisit fit's gyro bias derivative is an approximation that is wrong in a turn** (Codex's finding; measured
+  2026-12-07 with `experiments/regions/back-end/2026-12-07-fit-parts-1/fd/gyro_fd.py`): on a walk turning 0.06 rad/s
+  the finite difference against the Python fit's own rows differs by about 2x on z (-684 against +1324). The C++
+  port (`revisit_terms`) carries the same approximation, and its test checks the bias columns on a walk without
+  turns. The user, 2026-12-07: carried for now, then fixed in the Python and the C++ together (a change of the
+  method: the reference runs are made again then).
 - **Loop edges in a blind stretch claim a position along the passage that they do not have** (found 2026-12-06,
   recording 9, `passage-fit-stage` task 1.3; `experiments\passages\chain\portions\loop_closed_start.md`; read by the conclusion reviewer). Against the accepted
   passage fit, the kept edges with a segment in a weak run of 5 s or more (52 of 72) are wrong along the passage by
