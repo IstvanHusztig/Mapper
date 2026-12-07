@@ -12,6 +12,7 @@
 #include <cmath>
 #include <functional>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -320,6 +321,12 @@ TEST_CASE("revisit fit: a reversing update is shortened (Fit.test_a_reversing_up
     CHECK(revisit_step_factor(0.25, a, twice) == 0.5);
     CHECK(revisit_step_factor(0.5, a, across) == 1.0);
     CHECK(revisit_step_factor(1.0, a, a) == 1.0);
+}
+
+TEST_CASE("revisit fit: a last direction of another length is refused, not read beyond its end (code review R47)")
+{
+    CHECK_THROWS_AS(revisit_step_factor(1.0, {1.0}, {1.0, 0.0}), std::invalid_argument);
+    CHECK_THROWS_AS(revisit_step_factor(1.0, {1.0, 0.0, 0.0}, {1.0, 0.0}), std::invalid_argument);
 }
 
 TEST_CASE("revisit fit: the moves are read per stretch by hand (Fit.test_the_moves_are_read_per_stretch_by_hand, its verdicts)")

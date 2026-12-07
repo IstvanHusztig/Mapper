@@ -12,8 +12,11 @@ against fixed limits. It needs no map and no reference run, so it is the first c
   closure        distance between the last and the first window start, per 100 m of path, before loop closure;
                  reported only as a proxy, never a physical closure verdict
   loop closure   accepted loops and the largest segment correction
+  passage fit    the passage stage's closing line (`passage fit summary: ...`) as it stands, descriptive only, no limit;
+                 no row when the line is missing (the stage off)
   log            warnings, dropped window slices, iteration range (stop reasons unavailable)
-  timing         `stage durations: loading <s> s, odometry <s> s, loop closure <s> s, consistency <s> s, saving <s> s`
+  timing         `stage durations: loading <s> s, odometry <s> s, loop closure <s> s, consistency <s> s, saving <s> s`,
+                 or with the passage stage on `... loop closure <s> s, passage fit <s> s, consistency ...`
                  (a stage that did not run may print `n/a`): listed when present, NOT MEASURED when the line is missing
   time limit     `windows stopped at the time limit: <n>`: 0 = result independent of the machine's load, n > 0 = the
                  result depends on the machine's load (the limit ended iterations), line missing = NOT MEASURED
@@ -182,28 +185,43 @@ def analyse(log_path, toml_path=None, t_from=None, t_to=None):
     m = re.search(r"loop closure: (\d+) loop\(s\) accepted, largest segment correction (" + NUM + ") m", text)
     r["loops"], r["lc_max_m"] = (int(m.group(1)), float(m.group(2))) if m else (None, None)
     r["stage_durations"], r["time_limit_windows"] = read_timing(text)
+    r["passage_fit"] = read_passage_fit(text)
     r["warnings"] = len(re.findall(r"(?im)^.*warning.*$", text))
     r["dropped_slices"] = len(re.findall(r"window slice \d+ dropped", text))
     return r
 
 
 STAGES = ("loading", "odometry", "loop closure", "consistency", "saving")
+# with the passage stage on (change passage-fit-stage) the line names it after the loop closure
+STAGES_PASSAGE = ("loading", "odometry", "loop closure", "passage fit", "consistency", "saving")
+
+
+def read_passage_fit(text):
+    """the text after 'passage fit summary: ' of a log (the stage's closing line), None where the line is missing (the
+    stage off); twice is an error"""
+    lines = re.findall(r"^passage fit summary: (.*?)\s*$", text, re.M)
+    if len(lines) > 1:
+        raise ValueError("duplicate 'passage fit summary' lines")
+    return lines[0] if lines else None
 
 
 def read_timing(text):
     """(stage durations {stage: seconds or None for n/a}, windows stopped at the time limit) of a log; None for a line
-    that is missing. A line that starts as one of the two but does not parse, or appears twice, is an error."""
+    that is missing. A line that starts as one of the two but does not parse, or appears twice, is an error. The stage
+    durations line has five stages, or six with the passage stage after the loop closure."""
     durations = limit = None
     value = r"(" + NUM + r"|n/a)"
-    pattern = r"^stage durations: " + ", ".join(f"{name} {value} s" for name in STAGES) + r"\s*$"
     lines = re.findall(r"^stage durations:.*$", text, re.M)
     if len(lines) > 1:
         raise ValueError("duplicate 'stage durations' lines")
     if lines:
-        m = re.match(pattern, lines[0])
-        if not m:
+        for names in (STAGES, STAGES_PASSAGE):
+            m = re.match(r"^stage durations: " + ", ".join(f"{name} {value} s" for name in names) + r"\s*$", lines[0])
+            if m:
+                durations = {name: (None if v == "n/a" else float(v)) for name, v in zip(names, m.groups())}
+                break
+        if durations is None:
             raise ValueError("malformed 'stage durations' line")
-        durations = {name: (None if v == "n/a" else float(v)) for name, v in zip(STAGES, m.groups())}
     lines = re.findall(r"^windows stopped at the time limit:.*$", text, re.M)
     if len(lines) > 1:
         raise ValueError("duplicate 'windows stopped at the time limit' lines")
@@ -264,6 +282,8 @@ def judge(r, args):
     row("path before loop closure", f"{r['path_m']:.0f} m, height {r['z_min']:.2f} to {r['z_max']:.2f} m")
     row("window-start endpoint proxy", f"{r['closure_m']:.2f} m (height {r['closure_z_m']:.2f} m)", "not physical closure accuracy")
     row("loop closure", "NOT MEASURED" if r["loops"] is None else f"{r['loops']} loops, largest correction {r['lc_max_m']:.2f} m", "descriptive only")
+    if r.get("passage_fit") is not None:
+        row("passage fit", r["passage_fit"], "descriptive only")
     d = r.get("stage_durations")
     if d is None:
         rows.append(("stage durations", "NOT MEASURED", "no 'stage durations' line in the log", "NOT MEASURED"))

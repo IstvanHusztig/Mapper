@@ -11,6 +11,8 @@
 #include <memory>
 #include <numeric>
 #include <sstream>
+#include <stdexcept>
+#include <string>
 #include <tuple>
 
 using passage_np::degrees;
@@ -434,6 +436,9 @@ double revisit_step_factor(double factor, const std::vector<double> &last, const
 {
     if (last.empty())
         return factor;
+    if (last.size() != now.size())
+        throw std::invalid_argument("revisit_step_factor: the last direction has " + std::to_string(last.size()) + " values, this update's " +
+                                    std::to_string(now.size()));
     double nn = 0.0, ll = 0.0, dot = 0.0;
     for (std::size_t i = 0; i < now.size(); i++)
     {
@@ -659,6 +664,11 @@ RevisitFitResult revisit_fit(const RevisitFitInputs &in, const RevisitRule &rule
         if (resume->theta.size() != theta.size() || resume->u.size() != u.size())
         {
             res.stopped = "the state to resume has other knots than these ranges and knot_s";
+            return res;
+        }
+        if (!resume->last_dir.empty() && resume->last_dir.size() != static_cast<std::size_t>(6 * K))
+        {
+            res.stopped = "the state to resume has a last direction of " + std::to_string(resume->last_dir.size()) + " values, not " + std::to_string(6 * K);
             return res;
         }
         theta = resume->theta;

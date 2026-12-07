@@ -222,7 +222,8 @@ RevisitFitResult revisit_fit(const RevisitFitInputs &in, const RevisitRule &rule
 // cap_scales: per knot the divisor so that no knot moves beyond the cap (cap_m, 3 deg)
 Eigen::VectorXd revisit_cap_scales(const RevisitKnots &knots, const std::vector<Eigen::Vector3d> &du, const std::vector<Eigen::Vector3d> &dth,
                                    double cap_m, const RevisitRule &rule);
-// step_factor: design D29's factor of the next update (last empty: the factor as given)
+// step_factor: design D29's factor of the next update (last empty: the factor as given; a last of another length than
+// `now`: std::invalid_argument)
 double revisit_step_factor(double factor, const std::vector<double> &last, const std::vector<double> &now);
 // stretch_reading: the moves (updates x knots x 6, translation then rotation) per stretch
 std::vector<RevisitStretchMove> revisit_stretch_reading(const RevisitKnots &knots, const std::vector<Eigen::Vector3d> &travel,
