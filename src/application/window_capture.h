@@ -30,6 +30,7 @@ struct WindowCapture
     // the capturing run took the gyro bias from the rests (gyro_bias_from_rests): the captured windows' IMU values are
     // the corrected ones, and a replay cannot switch that (file format 3; false in an older file, made before the setting)
     bool gyro_bias_from_rests = false;
+    bool rests_flag_in_file = false; // read from a file of format 3 on (an older file does not say)
 };
 
 // the range of windows whose first node lies within [from_s, to_s] seconds of the first window's first node; false if the

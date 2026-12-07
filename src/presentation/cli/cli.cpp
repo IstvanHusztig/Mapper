@@ -146,13 +146,18 @@ int run_replay(const char *capture_file, const char *params_file)
         return 1;
     }
     const bool same_settings = hash == odometry_settings_hash(config);
-    if (config.gyro_bias_from_rests != capture.gyro_bias_from_rests)
+    // the replay runs the capture's own IMU values: whether the bias of the rests was taken out is the capturing run's,
+    // and cannot be switched here (code-review R39, R44, R48). A file before format 3 does not say: it is read from the
+    // capture's settings hash, and when that cannot tell (other odometry settings) the setting must be off, as it was
+    // in every capture made before the setting existed
+    bool rests_known = false;
+    const bool capture_rests = capture_took_gyro_bias_from_rests(capture, hash, config, rests_known);
+    if (rests_known ? config.gyro_bias_from_rests != capture_rests : config.gyro_bias_from_rests)
     {
-        // the replay runs the capture's own IMU values: whether the bias of the rests was taken out is the capturing
-        // run's, and cannot be switched here (code-review R39, R44)
         log_error(reporter) << "replay: gyro_bias_from_rests is " << (config.gyro_bias_from_rests ? "on" : "off")
-                            << " in the given parameters, and the capture was made with it "
-                            << (capture.gyro_bias_from_rests ? "on" : "off")
+                            << " in the given parameters, and the capture "
+                            << (rests_known ? (capture_rests ? "was made with it on" : "was made with it off")
+                                            : "is of an older format that does not say whether it was on")
                             << ": a window capture is replayed with its own IMU values, so the setting cannot be changed in a "
                                "replay (a full run is needed)";
         return 1;

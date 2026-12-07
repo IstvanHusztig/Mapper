@@ -57,6 +57,15 @@ bool read_passage_state(const std::string &path, RevisitStateFile &out, std::str
         error = path + ": state file version " + std::to_string(version) + ", this reader knows " + std::to_string(VERSION);
         return false;
     }
+    // the bytes left in the file bound every size read from it (a damaged file must be refused, not allocated for)
+    const auto bytes_left = [&]() -> std::uint64_t
+    {
+        const std::streampos here = f.tellg();
+        f.seekg(0, std::ios::end);
+        const std::streampos end = f.tellg();
+        f.seekg(here);
+        return here < 0 || end < here ? 0 : static_cast<std::uint64_t>(end - here);
+    };
     for (std::uint32_t k = 0; k < count; k++)
     {
         std::uint32_t name_length = 0;
@@ -84,7 +93,19 @@ bool read_passage_state(const std::string &path, RevisitStateFile &out, std::str
                 error = path + ": damaged at array " + name;
                 return false;
             }
+            // n * item_size must stay within the bytes left: checked without overflow, dimension by dimension
+            const std::uint64_t most = bytes_left() / item_size(type);
+            if (a.shape[d] != 0 && n > most / a.shape[d])
+            {
+                error = path + ": damaged: array " + name + " is larger than the file";
+                return false;
+            }
             n *= a.shape[d];
+        }
+        if (n > bytes_left() / item_size(type))
+        {
+            error = path + ": damaged: array " + name + " is larger than the file";
+            return false;
         }
         std::vector<char> raw(static_cast<std::size_t>(n) * item_size(type));
         if (!raw.empty() && !f.read(raw.data(), static_cast<std::streamsize>(raw.size())))
@@ -119,6 +140,11 @@ bool read_passage_state(const std::string &path, RevisitStateFile &out, std::str
             }
         }
         out.arrays.emplace_back(std::move(name), std::move(a));
+    }
+    if (bytes_left() != 0)
+    {
+        error = path + ": damaged: bytes after the last array";
+        return false;
     }
     return true;
 }

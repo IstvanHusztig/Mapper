@@ -397,6 +397,19 @@ TEST_CASE("window capture: the file says whether the capturing run took the gyro
         REQUIRE(write_window_capture(file, sink.kept, written, why, 2));
         REQUIRE(read_window_capture(file, read, hash, why));
         CHECK_FALSE(read.gyro_bias_from_rests);
+        // ... and then the settings hash says it (code-review R48): with the capture's own settings, or with the
+        // setting switched, the capturing run's value is known; with other odometry settings it is not
+        bool known = false;
+        CHECK(capture_took_gyro_bias_from_rests(read, hash, written, known) == rests);
+        CHECK(known);
+        OdometryConfig switched = written;
+        switched.gyro_bias_from_rests = !rests;
+        CHECK(capture_took_gyro_bias_from_rests(read, hash, switched, known) == rests);
+        CHECK(known);
+        OdometryConfig other = written;
+        other.nr_iter += 1;
+        capture_took_gyro_bias_from_rests(read, hash, other, known);
+        CHECK_FALSE(known);
     }
     // the flag cut off: damaged
     OdometryConfig written = c;

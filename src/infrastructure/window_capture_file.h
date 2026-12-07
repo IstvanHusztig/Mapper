@@ -34,3 +34,9 @@ private:
     std::filesystem::path folder_;
     const OdometryConfig &config_;
 };
+
+// Whether the capturing run took the gyro bias from the rests, for the replay with the given settings. Format 3 says so
+// in the file. An older file does not: it was made with the setting on exactly when its settings hash is the hash of the
+// given settings with the setting on; if the hash is neither that nor the hash with the setting off (other odometry
+// settings), it cannot be told, and `known` is false.
+bool capture_took_gyro_bias_from_rests(const WindowCapture &capture, std::uint64_t capture_hash, const OdometryConfig &config, bool &known);

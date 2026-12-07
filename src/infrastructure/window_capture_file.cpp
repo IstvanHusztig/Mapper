@@ -258,6 +258,7 @@ bool read_window_capture(const std::filesystem::path &file, WindowCapture &captu
         if (!r.ok() || rests > 1)
             return damaged("rests flag");
         c.gyro_bias_from_rests = rests == 1;
+        c.rests_flag_in_file = true;
     }
     capture = std::move(c);
     return true;
@@ -274,4 +275,20 @@ std::filesystem::path FolderWindowCaptureSink::file() const
 bool FolderWindowCaptureSink::write(const WindowCapture &capture, std::string &why)
 {
     return write_window_capture(file(), capture, config_, why);
+}
+
+bool capture_took_gyro_bias_from_rests(const WindowCapture &capture, std::uint64_t capture_hash, const OdometryConfig &config, bool &known)
+{
+    known = true;
+    if (capture.rests_flag_in_file)
+        return capture.gyro_bias_from_rests;
+    OdometryConfig with = config, without = config;
+    with.gyro_bias_from_rests = true;
+    without.gyro_bias_from_rests = false;
+    if (capture_hash == odometry_settings_hash(with))
+        return true;
+    if (capture_hash == odometry_settings_hash(without))
+        return false;
+    known = false;
+    return false;
 }

@@ -107,3 +107,41 @@ TEST_CASE("passage state file: a file of another kind, or cut short, is refused 
     CHECK(error.find("cannot be opened") != std::string::npos);
     std::filesystem::remove(p);
 }
+
+// code-review R46: sizes read from the file are bounded by the file before anything is allocated
+TEST_CASE("passage state file: an array larger than the file, or bytes after the last array, is refused without allocating")
+{
+    namespace fs = std::filesystem;
+    const fs::path file = fs::temp_directory_path() / "lidar_odometry_tests_passage_state_huge.bin";
+    RevisitStateFile good;
+    RevisitStateArray a;
+    a.type = 'd';
+    a.shape = {3};
+    a.f = {1.0, 2.0, 3.0};
+    good.arrays.emplace_back("x", a);
+    std::string error;
+    REQUIRE(write_passage_state(file.string(), good, error));
+    std::string bytes;
+    {
+        std::ifstream in(file, std::ios::binary);
+        bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+    // the one shape value (the 8 bytes before the 24 bytes of data) replaced by 2^61, and by 2^32
+    REQUIRE(bytes.size() > 32);
+    for (const std::uint64_t huge : {std::uint64_t(1) << 61, std::uint64_t(1) << 32})
+    {
+        std::string damaged = bytes;
+        std::memcpy(damaged.data() + damaged.size() - 32, &huge, 8);
+        std::ofstream(file, std::ios::binary) << damaged;
+        RevisitStateFile read;
+        CHECK_FALSE(read_passage_state(file.string(), read, error));
+        CHECK(error.find("larger than the file") != std::string::npos);
+    }
+    std::ofstream(file, std::ios::binary) << bytes << "junk";
+    RevisitStateFile read;
+    CHECK_FALSE(read_passage_state(file.string(), read, error));
+    CHECK(error.find("bytes after the last array") != std::string::npos);
+    std::ofstream(file, std::ios::binary) << bytes;
+    CHECK(read_passage_state(file.string(), read, error));
+    fs::remove(file);
+}
