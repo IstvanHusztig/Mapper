@@ -630,7 +630,8 @@ def result_poses(folder):
                 p = [float(v[4]), float(v[8]), float(v[12])]
                 R = [[sum(m[i][k] * r[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
                 P = [sum(m[i][k] * p[k] for k in range(3)) + m[i][3] for i in range(3)]
-                rows.append((int(v[0]), R, P))
+                # dMapper prints some stamps as a float a hair off the whole nanosecond (1001548909.9999998808)
+                rows.append((int(round(float(v[0]))), R, P))
     rows.sort(key=lambda x: x[0])
     return rows
 
