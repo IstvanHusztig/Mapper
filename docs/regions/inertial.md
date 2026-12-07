@@ -163,6 +163,11 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 
 ## Experiments
 
+- **2026-12-07, `passage-fit-stage` 3.3:** the odometry of recording 9 from the raw files with the chain's odometry settings and `gyro_bias_from_rests`
+  (588 s; rests 0-12 s and 223-232 s) against the chain's odometry (`gate_m20\odometry`): within 9 mm up to 60 s,
+  above 5 cm from 62.9 s, above 50 cm from 69.4 s, largest 7.006 m at 171 s (82-193 s above 5 cm throughout);
+  route 104.8 m against 115.1 m. The two part in the blind stretch (36-195 s), where the odometry stalls.
+  Evidence: `experiments/regions/inertial/2026-12-07-passage-rests/run_33/`.
 - **2026-12-07, the gyro bias from the rests (`passage-fit-stage` 3.1, 3.2; merged).** The chain's rest rule ported to
   `src/domain/passage_rests.{h,cpp}` and called in `OdometryPipeline::load` after `load_data` when
   `gyro_bias_from_rests` is on; the rests are found on the gyro before `gyro_scale`. Recording 9: rests 0-12 s and

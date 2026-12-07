@@ -122,9 +122,16 @@ task 8.5, asked first).
       dMapper corrects the float it read, the chain the text's double). The passage replay applies the same
       correction when the capture was made with the setting. The "not built" branch of `settings_refusals` and the
       tests' `NOT_BUILT` removed with the user's approval (2026-12-07).
-- [ ] 3.3 The odometry of recording 9 from the raw files with the three settings, against the chain's odometry
+- [x] 3.3 The odometry of recording 9 from the raw files with the three settings, against the chain's odometry
       (`trajectory_seams.py`; one run, about 15 min, on the user's go). A number for the record, no limit.
       Verify: the largest position difference and where, in the inertial region's notes.
+      **Done 2026-12-07:** the odometry of recording 9 from the raw files with the chain's odometry settings and `gyro_bias_from_rests`
+      (588 s; rests 0-12 s and 223-232 s) against the chain's odometry (`gate_m20\odometry`): within 9 mm up to 60 s,
+      above 5 cm from 62.9 s, above 50 cm from 69.4 s, largest 7.006 m at 171 s (82-193 s above 5 cm throughout);
+      route 104.8 m against 115.1 m. The two part in the blind stretch (36-195 s), where the odometry stalls.
+      Evidence: `experiments/regions/inertial/2026-12-07-passage-rests/run_33/`.
+      A number for the record: the port is checked on the chain's own capture (D8), and recording 9 from the raw
+      files is judged by the gates' limits (D9), not against the chain's odometry.
 
 ## 4. The stations (back-end agent; region-a)
 
