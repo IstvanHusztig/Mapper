@@ -4,6 +4,8 @@
   python tools/passage_port_check.py portions <python chain folder> <replay output folder>
   python tools/passage_port_check.py pairs <python tables folder> <replay output folder> [--portion N] [--list N]
   python tools/passage_port_check.py update <python state_L.I.bin> <replay passage_update_L.I.bin> [--list N]
+  python tools/passage_port_check.py fit <python trajectory folder> <replay output folder> --limits floor_limits.csv
+          [--stretches F] [--cost-cpp F --cost-python F...] [--list N]
 
 stations: tools/passage_stations.py's output folder (stretches.csv, faces_<n>.csv, ties_<n>.csv, placement_<n>.csv,
 trajectory/) against the tables `dMapper --replay-passages ... --passage-parts stations` wrote (passage_stretches.csv,
@@ -38,6 +40,14 @@ by both patches' knot interval and voxel: the sets equal but for pairs listed (u
 gate (|d| against the level's gate); each source's normal matrix and gradient within relative 1e-9 (the largest entry's
 difference over the largest entry of the Python's), on the common pairs when the sets are equal; the solved step, the
 cap's divisors and the factor; the applied step within 1e-6 m (rotations: within 1e-6 m at 1 m, 1e-6 rad).
+
+fit: the whole fit (design D8, "The floor measured"): the replay's final trajectory against the Python reference's fit
+from the same start, per node in the passage's direction of its stretch (the nearest stretch outside them): sideways and
+height everywhere within 2 cm, the turn within 0.2 deg, along outside the blind stretch (the carried walk included)
+within 2 cm, along inside it per stretch of 2 s within that stretch's limit of floor_limits.csv; and the Python fit's
+cost per term and in total at the C++ result (--cost-cpp: the first update's cost before, of revisit_fit.py fit resumed
+for one update from the state the replay wrote) at most the largest of the Python runs' (--cost-python, assembled the
+same way) plus their spread. Without the cost files the cost is NOT CHECKED.
 
 Prints one line per item (the largest difference and its limit, or what differs first) and exits 1 when an item does not
 hold. An item whose input is missing (stations: the logs, the trajectory folder) is NOT CHECKED and also exits 1, unless
@@ -595,6 +605,119 @@ def check_update(py, cpp, listed=10):
     return rep
 
 
+# ---------------------------------------------------------------- the whole fit (design D8, "The floor measured")
+
+FIT_SIDEWAYS_M = 0.02
+FIT_HEIGHT_M = 0.02
+FIT_TURN_DEG = 0.2
+FIT_ALONG_OUTSIDE_M = 0.02
+COST_TERMS = ("pairs", "gyro", "accelerometer", "stations_and_ties", "other_priors", "the_starts_prior")
+
+
+def result_poses(folder):
+    """[(nanosecond stamp as text, rotation 3x3 as rows, position)] of a dMapper result or a Python trajectory folder
+    (session_poses.mrp and its trajectory_lio_<n>.csv), in time order, world frame"""
+    import trajectory_seams
+    rows = []
+    for name, m in trajectory_seams.chunk_poses(str(folder)):
+        with open(Path(folder) / name) as f:
+            f.readline()
+            for line in f:
+                v = line.split()
+                if not v:
+                    continue
+                r = [[float(v[1 + 4 * i + j]) for j in range(3)] for i in range(3)]
+                p = [float(v[4]), float(v[8]), float(v[12])]
+                R = [[sum(m[i][k] * r[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+                P = [sum(m[i][k] * p[k] for k in range(3)) + m[i][3] for i in range(3)]
+                rows.append((int(v[0]), R, P))
+    rows.sort(key=lambda x: x[0])
+    return rows
+
+
+def turn_deg(ra, rb):
+    """the angle of ra^T rb [deg]"""
+    tr = sum(ra[k][i] * rb[k][i] for i in range(3) for k in range(3))
+    return math.degrees(math.acos(max(-1.0, min(1.0, (tr - 1.0) / 2.0))))
+
+
+def first_costs(path):
+    """{term: cost before} and the total of the first update of a revisit_updates.csv (the Python fit resumed from a
+    state for one update: its cost per term assembled at that state)"""
+    row = rows_of(path)[0]
+    got = {t: float(row[f"cost_{t}_before"]) for t in COST_TERMS}
+    got["total"] = sum(got[t] for t in COST_TERMS)
+    return got
+
+
+def check_fit(python, cpp, limits, stretches=None, cost_cpp=None, cost_python=(), listed=10):
+    """the C++ fit's final trajectory against the Python reference's from the same start (the replay's output folder, the
+    Python's trajectory folder), positions split by the passage's direction per node; and the Python's cost per term at
+    the C++ result against the Python runs' (each a revisit_updates.csv of a one-update resume)"""
+    cpp = Path(cpp)
+    rep = Report()
+    pa, pc = result_poses(python), result_poses(cpp)
+    if len(pa) != len(pc) or any(a[0] != c[0] for a, c in zip(pa, pc)):
+        rep.item("nodes", False, f"{len(pa)} nodes in the Python, {len(pc)} in the C++, or other stamps")
+        return rep
+    nodes = rows_of(cpp / "passage_stations_nodes.csv")
+    if len(nodes) != len(pc):
+        rep.not_checked("nodes", f"passage_stations_nodes.csv has {len(nodes)} nodes, the trajectory {len(pc)}")
+        return rep
+    t = [float(n["t"]) for n in nodes]
+    st = rows_of(stretches or cpp / "passage_stretches.csv")
+    dirs = []
+    for s in st:
+        dx, dy = float(s["direction_x"]), float(s["direction_y"])
+        h = math.hypot(dx, dy)
+        dirs.append((float(s["t_first"]), float(s["t_last"]), (dx / h, dy / h)))
+    lim = [r for r in rows_of(limits) if r["touches_blind_stretch"] == "1"]
+    worst = dict(side=(0.0, None), up=(0.0, None), turn=(0.0, None), out=(0.0, None))
+    per = {}
+    missing = 0
+    for k, (a, c) in enumerate(zip(pa, pc)):
+        d = [c[2][i] - a[2][i] for i in range(3)]
+        inside = [x for x in dirs if x[0] <= t[k] <= x[1]]
+        ax = (inside or [min(dirs, key=lambda x: min(abs(t[k] - x[0]), abs(t[k] - x[1])))])[0][2]
+        along = d[0] * ax[0] + d[1] * ax[1]
+        side = -d[0] * ax[1] + d[1] * ax[0]
+        for key, v in (("side", abs(side)), ("up", abs(d[2])), ("turn", turn_deg(a[1], c[1]))):
+            if v > worst[key][0]:
+                worst[key] = (v, t[k])
+        if not inside:
+            if abs(along) > worst["out"][0]:
+                worst["out"] = (abs(along), t[k])
+            continue
+        row = next((r for r in lim if float(r["t0_s"]) <= t[k] < float(r["t1_s"])), None)
+        if row is None:
+            missing += 1
+            continue
+        key = row["t0_s"]
+        per[key] = (max(per.get(key, (0.0, 0.0))[0], abs(along)), float(row["limit_along_m"]), float(row["t1_s"]))
+    for key, name, limit, unit, f in (("side", "sideways", FIT_SIDEWAYS_M, "m", "{:.4f}"), ("up", "height", FIT_HEIGHT_M, "m", "{:.4f}"),
+                                      ("turn", "turn", FIT_TURN_DEG, "deg", "{:.4f}"), ("out", "along outside the blind stretch", FIT_ALONG_OUTSIDE_M, "m", "{:.4f}")):
+        v, at = worst[key]
+        rep.item(name, v <= limit, f"largest {f.format(v)} {unit}" + (f" at {at:.1f} s" if at is not None else "") + f", limit {limit:g} {unit}")
+    over = sorted(((v / L, a, v, L) for a, (v, L, _) in per.items() if v > L), reverse=True)
+    top = sorted(((v / L, a, v, L) for a, (v, L, _) in per.items()), reverse=True)[:listed]
+    rep.item("along inside, per 2 s", not over and not missing,
+             f"{len(per)} stretches, {len(over)} above their limit" + (f", {missing} nodes without a limit row" if missing else "")
+             + "; largest share of the limit: " + ", ".join(f"{a} s {v:.3f}/{L:.3f} m" for _, a, v, L in top))
+    if cost_cpp is None:
+        rep.not_checked("cost", "no --cost-cpp (the Python fit resumed for one update from the C++ state)")
+        return rep
+    if not cost_python:
+        rep.not_checked("cost", "no --cost-python (the Python runs, each resumed the same way from its own final state)")
+        return rep
+    c = first_costs(cost_cpp)
+    runs = [first_costs(p) for p in cost_python]
+    for term in COST_TERMS + ("total",):
+        vals = [r[term] for r in runs]
+        limit = max(vals) + (max(vals) - min(vals))
+        rep.item(f"cost {term}", c[term] <= limit, f"C++ {c[term]:.6g}, Python {min(vals):.6g} to {max(vals):.6g} ({len(vals)} runs), limit {limit:.6g}")
+    return rep
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="part", required=True)
@@ -616,7 +739,18 @@ def main(argv=None):
     u.add_argument("python")
     u.add_argument("replay")
     u.add_argument("--list", type=int, default=10, help="the pairs only one side has, listed per side at most")
+    w = sub.add_parser("fit")
+    w.add_argument("python", help="the Python reference's trajectory folder (fit_p<n>/trajectory of the chain)")
+    w.add_argument("replay", help="the replay's output folder (its trajectory, passage_stations_nodes.csv, passage_stretches.csv)")
+    w.add_argument("--limits", required=True, help="floor_limits.csv: the limit along per 2 s inside the blind stretch")
+    w.add_argument("--stretches", help="the stretches (default: the replay's passage_stretches.csv)")
+    w.add_argument("--cost-cpp", help="revisit_updates.csv of the Python fit resumed for one update from the C++ final state")
+    w.add_argument("--cost-python", nargs="*", default=[], help="revisit_updates.csv of each Python run resumed the same way from its final state")
+    w.add_argument("--list", type=int, default=10, help="the stretches of 2 s listed with their share of the limit")
+    w.add_argument("--allow-not-checked", action="store_true", help="exit 0 although the cost could not be checked")
     a = ap.parse_args(argv)
+    if a.part == "fit":
+        return check_fit(a.python, a.replay, a.limits, a.stretches, a.cost_cpp, a.cost_python, a.list).print(a.allow_not_checked)
     if a.part == "update":
         return check_update(a.python, a.replay, a.list).print()
     if a.part == "pairs":
