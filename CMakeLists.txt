@@ -161,6 +161,8 @@ add_library(lo_domain STATIC
   src/domain/passage_faces.cpp
   src/domain/passage_stations.cpp
   src/domain/passage_portions.cpp
+  src/domain/revisit_patches.cpp
+  src/domain/revisit_pairs.cpp
   src/domain/optimizer_options.cpp
   src/domain/scan_to_map.cpp
   src/domain/window_equations.cpp

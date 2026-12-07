@@ -98,6 +98,62 @@ class Stations(unittest.TestCase):
             self.assertEqual((rep.failed, rep.unchecked), ([], []), rep.lines)
 
 
+LEVEL_HEAD = ["level", "voxel", "gate", "groups", "patches", "raw", "confirmed", "regated", "pairs", "within_pass", "visit_vertical",
+              "visit_along", "visit_sideways", "visit_no_axis", "seconds"]
+PATCH_HEAD = ["block", "ix", "iy", "iz", "cx", "cy", "cz", "nx", "ny", "nz", "sn", "spread", "cnt", "tm", "sx", "sy", "sz"]
+PAIR_HEAD = ["a_block", "a_ix", "a_iy", "a_iz", "b_block", "b_ix", "b_iy", "b_iz", "d", "dt", "nx", "ny", "nz", "var", "weight", "sep", "axis"]
+
+
+def pair_tables(folder, weight="40000.0", extra_pair=False, seconds="1.0"):
+    """one level: two patches on a floor 20 s apart and their pair; extra_pair: a second pair the other side lacks"""
+    p1 = [0, 1, 2, 0, "0.15", "0.25", "0.07", "0.0", "0.0", "1.0", "0.002", "0.04", "30.0", "0.1", "0.2", "0.3", "1.5"]
+    p2 = [100, 1, 2, 0, "0.15", "0.25", "0.08", "0.0", "0.0", "1.0", "0.002", "0.04", "30.0", "20.1", "0.2", "0.3", "1.5"]
+    p3 = [101, 1, 2, 0, "0.15", "0.25", "0.075", "0.0", "0.0", "1.0", "0.002", "0.04", "30.0", "20.3", "0.2", "0.3", "1.5"]
+    pairs = [[0, 1, 2, 0, 100, 1, 2, 0, "0.01", "20.0", "0.0", "0.0", "1.0", "1e-05", weight, 1, 0]]
+    if extra_pair:
+        pairs.append([0, 1, 2, 0, 101, 1, 2, 0, "0.005", "20.2", "0.0", "0.0", "1.0", "1e-05", weight, 1, 0])
+    n = len(pairs)
+    write(folder / "passage_levels_p1.csv", LEVEL_HEAD, [[1, "0.6", "1.5", 3, 3, n, n, 0, n, 0, n, 0, 0, 0, seconds]])
+    write(folder / "passage_patches_p1_l1_0.csv", PATCH_HEAD, [p1, p2, p3])
+    write(folder / "passage_pairs_p1_l1_0.csv", PAIR_HEAD, pairs)
+    write(folder / "passage_held_p1_l1.csv", ["knot", "t"] + [f"{k}{i}{j}" for k in "rt" for i in range(3) for j in range(3)],
+          [[0, "0.0"] + ["1.0" if i == j else "0.0" for i in range(3) for j in range(3)] + ["0.0"] * 8 + ["1.0"]])
+
+
+class Pairs(unittest.TestCase):
+    def test_equal_tables_hold_and_a_weight_off_by_more_than_1e_9_differs(self):
+        with tempfile.TemporaryDirectory() as d:
+            py, cpp = Path(d) / "py", Path(d) / "cpp"
+            pair_tables(py)
+            pair_tables(cpp, seconds="0.3")
+            rep = pp.check_pairs(py, cpp)
+            self.assertEqual((rep.failed, rep.unchecked), ([], []), rep.lines)
+            pair_tables(cpp, weight=repr(40000.0 * (1 + 2e-9)))
+            self.assertEqual(pp.check_pairs(py, cpp).failed, ["level 1 pairs"])
+
+    def test_a_pair_only_one_side_has_is_listed_with_the_gate_that_decided_it(self):
+        with tempfile.TemporaryDirectory() as d:
+            py, cpp = Path(d) / "py", Path(d) / "cpp"
+            pair_tables(py, extra_pair=True)
+            pair_tables(cpp)
+            rep = pp.check_pairs(py, cpp)
+            self.assertIn("level 1 counts", rep.failed)
+            self.assertIn("level 1 pairs", rep.failed)
+            listed = [x for x in rep.lines if "pair only in the Python" in x]
+            self.assertEqual(len(listed), 1, rep.lines)
+            # both patches are patches on the other side too: the gate nearest to deciding it is named with its margin
+            self.assertRegex(listed[0], r"\(0, 1, 2, 0\) -> \(101, 1, 2, 0\): .* [+-]\d")
+
+    def test_missing_tables_are_not_checked(self):
+        with tempfile.TemporaryDirectory() as d:
+            py, cpp = Path(d) / "py", Path(d) / "cpp"
+            pair_tables(py)
+            pair_tables(cpp)
+            (cpp / "passage_pairs_p1_l1_0.csv").unlink()
+            rep = pp.check_pairs(py, cpp)
+            self.assertEqual(rep.unchecked, ["level 1 patches and pairs"])
+
+
 class Portions(unittest.TestCase):
     def rows(self, t0="16.26817176", reason="to be fitted"):
         return [dict(portion="1", range_t0=t0, range_t1="215.38824073", stretches="0", to_fit="yes", reason=reason)]

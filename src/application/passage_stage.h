@@ -3,8 +3,8 @@
 // The passage stage (change passage-fit-stage): after the loop closure it places the blind stretches of the walk along
 // their passages (the stations) and fits the portions that pass a place twice, as tools/passage_chain.py does.
 //
-// The frame only, so far: the stage is called by the pipeline and the replay, reports that it is not built, and leaves
-// the windows as they are. The parts come in groups 4 to 6 of the change.
+// Built so far: the stations and the portions (group 4); the fit's parts in the domain (revisit_*, group 5) are not yet
+// run as a fit, so the stage reports "not built" after the portions and leaves the windows as they are.
 
 #include "imu_sample.h"
 #include "input_ports.h"
@@ -20,7 +20,10 @@
 // What the replay asks of the stage beyond a run's (design D8); a run uses the defaults.
 struct PassageStageOptions
 {
-    // stop after this part: "stations", "portions", "fit" (the fit without the carry and the witness), or empty: all
+    // stop after this part: "stations", "portions", "fit" (the fit without the carry and the witness), or empty: all.
+    // Until the fit is built (tasks 5.4, 5.5), "fit" reports the start's patches, pairs and held directions per level of
+    // each portion to fit (tables passage_levels_p<n>, passage_patches_p<n>_l<L>_<part>, passage_pairs_p<n>_l<L>_<part>,
+    // passage_held_p<n>_l<L>) for tools/passage_port_check.py pairs
     std::string parts;
     // start the fit at a state exported from the Python fit and run the one update `update` ("level.iteration")
     std::string state_file;
