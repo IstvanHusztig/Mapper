@@ -98,7 +98,11 @@ bool OdometryPipeline::load()
     // reads it; without a rest the load fails (no uncorrected gyro goes on). Off: the samples are not touched.
     if (params.gyro_bias_from_rests &&
         !remove_gyro_bias_from_rests(imu, Eigen::Vector3d(params.gyro_scale_x, params.gyro_scale_y, params.gyro_scale_z), *logger_))
+    {
+        load_refusal_ = "gyro_bias_from_rests = true, and the recording has no rest of 4 s at its start or its end to take the gyro "
+                        "bias from (the log says what was found). The recording can be processed with the setting off.";
         return false;
+    }
     {
         StepTiming timing(params, *logger_, "calculate_trajectory");
         calculate_trajectory(imu_trajectory, imu, params.fusionConventionNwu, params.fusionConventionEnu, params.fusionConventionNed,

@@ -32,6 +32,8 @@ public:
 
     // reads the recording, estimates the IMU orientation and cuts the windows; false if loading failed
     bool load();
+    // why load() failed, when the recording itself could be read (gyro_bias_from_rests without a rest); empty otherwise
+    const std::string &load_refusal() const { return load_refusal_; }
     // LiDAR odometry over all windows; false on failure
     bool run_odometry();
     // where run_odometry writes a window capture (capture_windows_from_s / _to_s); none if not set
@@ -82,6 +84,7 @@ private:
     // reads it). The line names the passage stage, after the loop closure, only when use_passage_fit is on.
     double stage_seconds_[6] = {-1.0, -1.0, -1.0, -1.0, -1.0, -1.0};
     std::vector<PassageReportTable> passage_tables_; // the passage stage's tables, until save()
+    std::string load_refusal_;
     RunInputs inputs_;
     RunServices services_;
 };

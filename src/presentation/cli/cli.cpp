@@ -71,7 +71,10 @@ int run_cli(int argc, char *argv[])
     if (!pipeline.load())
     {
         // (before 2026-12-06 the run went on without data and crashed in a later stage)
-        log_error(reporter) << "the recording could not be loaded from '" << argv[1] << "'; nothing is processed";
+        if (!pipeline.load_refusal().empty())
+            log_error(reporter) << pipeline.load_refusal() << " Nothing is processed.";
+        else
+            log_error(reporter) << "the recording could not be loaded from '" << argv[1] << "'; nothing is processed";
         return 1;
     }
     log_info(reporter) << "step_1_done";
@@ -148,7 +151,9 @@ int run_replay(const char *capture_file, const char *params_file)
         // the replay runs the capture's own IMU samples: the bias from the rests cannot be taken out here, and going on
         // would show the uncorrected gyro as if it were the setting's effect
         log_error(reporter) << "replay: gyro_bias_from_rests = true with other odometry settings than the capture's: a window "
-                               "capture is replayed with its own IMU samples, so the setting cannot be tried here (a full run is needed)";
+                               "capture is replayed with its own IMU samples, and it does not say whether they were corrected, so "
+                               "the replay cannot tell the setting's effect from the other settings' (a capture made with these "
+                               "settings, or a full run, is needed)";
         return 1;
     }
     const std::size_t n = capture.last - capture.first + 1;

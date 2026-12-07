@@ -105,6 +105,13 @@ void GuiViewModel::process(const std::string &folder)
 {
     if (!pipeline_.load())
     {
+        if (!pipeline_.load_refusal().empty())
+        {
+            // the recording was read, but the settings cannot be applied to it: say why and stay open (code-review R43)
+            running_ = false;
+            notifier_->run_refused(pipeline_.load_refusal());
+            return;
+        }
         notifier_->load_failed(folder);
         running_ = false;
         return;
