@@ -20,7 +20,7 @@ enum class SettingsUse
 
 // false until the load can take the gyro bias from the rests (passage-fit-stage group 3): a run with
 // gyro_bias_from_rests on is then refused, also with the passage stage off
-inline constexpr bool GYRO_BIAS_FROM_RESTS_BUILT = false;
+inline constexpr bool GYRO_BIAS_FROM_RESTS_BUILT = true;
 
 // One message per refusal, each naming the setting and the reason; empty when the run may start.
 std::vector<std::string> settings_refusals(const OdometryConfig &config, SettingsUse use = SettingsUse::Run);
