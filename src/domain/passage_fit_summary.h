@@ -10,7 +10,8 @@
 struct PassagePortionOutcome
 {
     int portion = 0;        // numbered from 1, in the order of the walk
-    double t_begin_s = 0.0; // the fitted range, seconds from the first IMU sample
+    double t_begin_s = 0.0; // the fitted range, seconds on the windows' clock (equal to seconds from the first IMU
+                            // sample, which the stage's clock guard requires)
     double t_end_s = 0.0;
     std::string status;     // published | not fitted | refused | stopped | contradicted
     std::string reason;     // why it was not published, or what the witness says beside "published"

@@ -164,6 +164,13 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-07, the fit's parts in C++ (`passage-fit-stage` 5.1-5.3; merged).** `revisit_patches`, `revisit_pairs`,
+  `revisit_terms`, `revisit_solve` in the domain. On recording 9's gate capture every level's patch, pair and class
+  sets equal the Python's (level 1: 230444 pairs; levels 3-5: about 6.5 million); from the same start the values agree
+  within 1e-11 relative; the C++ stations' start itself differs by 2.75e-9 m. C++ serial 2-11 s per level against the
+  Python's 6-60 s. The gyro bias's derivative is the Python's approximation (about 2x off on z in a turn, in the
+  Python's own rows). The stage takes its rests from `passage_rests` and refuses mismatched clocks (R41, R42).
+  Evidence: `experiments/regions/back-end/2026-12-07-fit-parts-1/`.
 - **2026-12-07, the stations and the portions in C++ (`passage-fit-stage` 4.1-4.3; merged 21d738f).** `passage_faces`,
   `passage_stations`, `passage_portions` in the domain, run by `run_passage_stage` and `--replay-passages
   --passage-parts stations|portions`; tables `passage_stretches`, `passage_faces_<n>`, `passage_ties_<n>`,

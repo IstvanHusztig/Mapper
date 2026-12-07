@@ -161,19 +161,33 @@ task 8.5, asked first).
 
 ## 5. The fit's parts (back-end agent; region-a)
 
-- [ ] 5.1 `revisit_patches` and `revisit_pairs`: patches per level, pairs within the gate, confirmed normals, the
+- [x] 5.1 `revisit_patches` and `revisit_pairs`: patches per level, pairs within the gate, confirmed normals, the
       second gate, classes, weights (the cap per patch, the kernel), held directions.
       Verify: doctest cases from `tests/test_revisit_fit.py` for these parts; on the reference start per level the
       sets equal to the Python's and the values within 1e-9 (`passage_port_check.py pairs`).
-- [ ] 5.2 `revisit_terms`: the rows of the pairs, the gyro with its bias knots and rests, the accelerometer windows
+- [x] 5.2 `revisit_terms`: the rows of the pairs, the gyro with its bias knots and rests, the accelerometer windows
       with their correlation, the stations along, the priors and the stay; the time-shift guard; the motion reading.
       The normal matrix summed per chunk in a fixed order, per source with probes on (design D4).
       Verify: each term on its own equations against a finite difference; one thread against many, bit for bit.
       Also here (code-review R37, the user 2026-12-06): if the terms do not use `src/domain/gait.*`, it is removed
       with its test (the removed cases listed for the user).
-- [ ] 5.3 `revisit_solve`: dense and sparse Cholesky, the sigmas (the inverse, or the knots' blocks by solves).
+- [x] 5.3 `revisit_solve`: dense and sparse Cholesky, the sigmas (the inverse, or the knots' blocks by solves).
       Verify: on made-up systems the two solves agree within 1e-10 relative; a system above the dense size solves
       sparse; the blocks equal the inverse's.
+      **5.1-5.3 done 2026-12-07** (branch commits 54eab44, a7276ba, e1db24b; merged). 5.1: at every level the patch,
+      pair and class sets and the held ranks equal the Python's at the reference start, no pair on one side only
+      (level 1: 15725 patches, 230444 pairs; levels 3-5: 493032 patches, 6.4 to 6.7 million pairs). Values: from the
+      same start within 1e-11 relative (centroids 7e-15 m); from the C++ stations' start up to 2.75e-9 m, normals
+      1.7e-8, weights 6.1e-8 relative, because that start differs from the Python's by up to 2.75e-9 m (above D8's
+      1e-9 for the values; the sets are equal). C++ serial 2 to 11 s per level against the Python's 6 to 60 s; the
+      replay up to the fit's start 238 s, 2.3 GB. 5.2: every term against a finite difference; one thread against many
+      bit for bit; the gyro bias's derivative is the Python's approximation, about 2x off on z in a turn in the
+      Python's own rows (Codex's open finding; the user's decision: carried or fixed in the Python first). 5.3:
+      dense and sparse within 1e-10, 12675 unknowns sparse. 26 C++ cases. Gait: the fit does not need
+      `src/domain/gait.*` (the stations' standing reader already ports `gait.detect`): R37 can close by removal.
+      Open for 5.5: the stage has no `ParallelExecutor` yet (a signature change in the pipeline and the replay);
+      the IMU reaches the stage as floats (gyro sums about 1e-8 relative at "one update"); a Debug build before the
+      fit runs (thread-local scratch, the parallel loop over pair chunks, large allocations).
 - [ ] 5.4 The state exchange (verification agent, with 5.5): `revisit_fit.py` exports a saved state before an update
       in a plain binary form; the replay's `--passage-state`; the stage's probe snapshot in `per-term-probes`'s form.
       Needs `per-term-probes` 2.3 as decided in 1.1 and its snapshot file (its group 4), or the writer built here
