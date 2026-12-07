@@ -19,8 +19,8 @@
 #include <string_view>
 #include <vector>
 
-// The frame of the passage stage (change passage-fit-stage, group 2): the stage as the pipeline calls it (not built yet:
-// it says so and leaves the windows), its name and place among the stages, the report port's folder adapter, and the
+// The frame of the passage stage (change passage-fit-stage, group 2): the stage as the pipeline calls it (on the
+// made-up walk, whose windows have no readings, it fails safe and leaves the windows), its name and place among the stages, the report port's folder adapter, and the
 // results file's passage_fit block. The parts of the stage have their own tests (the back-end's).
 
 namespace fs = std::filesystem;
@@ -101,7 +101,7 @@ TEST_CASE("passage frame: the stage has its name, between the loop closure and t
     CHECK(static_cast<int>(RunStage::PassageFit) < static_cast<int>(RunStage::Consistency));
 }
 
-TEST_CASE("passage frame: the stage that is not built says so and leaves the windows bit for bit")
+TEST_CASE("passage frame: on windows without readings the stage fails, says why, and leaves the windows bit for bit")
 {
     std::vector<Window> windows = loop_recording(1).windows;
     const std::vector<Window> before = windows;
@@ -113,13 +113,13 @@ TEST_CASE("passage frame: the stage that is not built says so and leaves the win
     RecordingProgress progress;
     const PassageFitSummary s = run_passage_stage(windows, config, points, imu, logger, progress, nullptr);
     CHECK(s.ran);
-    CHECK(s.status == "not built");
-    CHECK(s.error.empty());
+    CHECK(s.status == "failed");
+    CHECK(!s.error.empty());
     CHECK(s.portions.empty());
     CHECK(same_poses(windows, before));
     CHECK(progress.checkpoints >= 1);
-    CHECK(logger.has("passage fit: not built in this version"));
-    CHECK(logger.has("passage fit summary: not built"));
+    CHECK(logger.has("passage fit: the stations cannot run: no window has readings"));
+    CHECK(logger.has("passage fit summary: failed"));
 }
 
 TEST_CASE("passage frame: the pipeline runs the stage only when it is on, reports it as a stage and names it in the stage durations")
@@ -142,9 +142,9 @@ TEST_CASE("passage frame: the pipeline runs the stage only when it is on, report
         CHECK(pipeline.state.passage_fit.ran == on);
         const bool reported = std::find(progress.stages.begin(), progress.stages.end(), RunStage::PassageFit) != progress.stages.end();
         CHECK(reported == on);
-        CHECK(logger.has("passage fit: not built") == on);
+        CHECK(logger.has("passage fit: the stations cannot run") == on);
         if (on)
-            CHECK(pipeline.state.passage_fit.status == "not built");
+            CHECK(pipeline.state.passage_fit.status == "failed");
     }
 }
 
