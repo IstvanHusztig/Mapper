@@ -4,6 +4,7 @@
 #include "loop_closure.h"
 #include "loop_closure_capture.h"
 #include "passage_stage.h"
+#include "passage_rests.h"
 
 #include <algorithm>
 #include <chrono>
@@ -86,13 +87,6 @@ bool OdometryPipeline::load()
     progress_->checkpoint();
     if (!inputs_.complete() || !services_.complete() || !inputs_.recording->open(*logger_))
         return false;
-    if (params.gyro_bias_from_rests)
-    {
-        // passage-fit-stage group 3 builds the rests; until then the load fails instead of going on with an uncorrected gyro
-        log_error(*logger_) << "gyro_bias_from_rests = true: the gyro bias from the rests is not built yet in this version; "
-                               "nothing is processed";
-        return false;
-    }
     state.paths.working_directory_preview = inputs_.preview->location();
     state.paths.working_directory_cache = inputs_.points->location();
     {
@@ -100,6 +94,11 @@ bool OdometryPipeline::load()
         if (!load_data(*inputs_.recording, *inputs_.preview, params, points_per_file, imu, debug_, *services_.parallel, *logger_))
             return false;
     }
+    // gyro_bias_from_rests (passage-fit-stage, design D3): the gyro loses the bias of the rests before any later stage
+    // reads it; without a rest the load fails (no uncorrected gyro goes on). Off: the samples are not touched.
+    if (params.gyro_bias_from_rests &&
+        !remove_gyro_bias_from_rests(imu, Eigen::Vector3d(params.gyro_scale_x, params.gyro_scale_y, params.gyro_scale_z), *logger_))
+        return false;
     {
         StepTiming timing(params, *logger_, "calculate_trajectory");
         calculate_trajectory(imu_trajectory, imu, params.fusionConventionNwu, params.fusionConventionEnu, params.fusionConventionNed,
