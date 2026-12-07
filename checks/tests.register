@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 333 cases (7 should_fail, 29 skip), 2242 assertions, 625 python tests
-# assertions by macro: CHECK 1705, CHECK_FALSE 130, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 384, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 174 calls of helpers, 1470 values, 672 loop lines, 1792 number lines; 52 built files; 2057 python assertions
-# python lines by kind: assert 2079, call 115, conditional 2, default 92, guarded 94, loop 134, number 1823, value 62
+# totals: 396 cases (7 should_fail, 29 skip), 2483 assertions, 632 python tests
+# assertions by macro: CHECK 1901, CHECK_FALSE 144, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 415, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 174 calls of helpers, 1601 values, 695 loop lines, 1854 number lines; 55 built files; 2068 python assertions
+# python lines by kind: assert 2090, call 115, conditional 2, default 94, guarded 94, loop 134, number 1836, value 63
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -61,6 +61,9 @@
   built: settings_refusals_test.cpp
   built: passage_frame_test.cpp
   built: passage_rests_test.cpp
+  built: passage_faces_test.cpp
+  built: passage_stations_test.cpp
+  built: passage_portions_test.cpp
 
 [file] tests/accelerometer_noise_test.cpp
   value: walking() :: Motion m(Eigen::Vector3d(0.0, 0.0, 1.5), 0.0)
@@ -346,14 +349,6 @@
   assert: CHECK(notifier.saved == 0)
   assert: CHECK(model.run_parameters().empty())
   assert: CHECK_FALSE(fs::exists(folder.path / "cache"))
-
-[case] tests/gui_view_model_test.cpp :: gui view-model: the rests switch alone is refused while it is not built, not reported as a folder that cannot be loaded
-  markers: -
-  assert: REQUIRE(model.load_parameters(file.string()))
-  assert: CHECK_FALSE(model.start_run(folder.path.string()))
-  assert: REQUIRE(notifier.refusals.size() == 1)
-  assert: CHECK(notifier.refusals[0].find("not built yet") != std::string::npos)
-  assert: CHECK(notifier.load_failures.empty())
 
 [case] tests/gui_view_model_test.cpp :: gui view-model: a run on an empty folder fails to load
   markers: -
@@ -3044,6 +3039,82 @@
   assert: CHECK(yaw_deg == doctest::Approx(35.0).epsilon(0.01))
   assert: CHECK(tilt_deg < 0.01)
 
+[file] tests/passage_faces_test.cpp
+  value: const Eigen::Vector3d D(1.0, 0.0, 0.0)
+  default: tube() :: defaults of (truth_stats::Rng &rng, int n = 6000, double half_w = 0.5, double length = 30.0)
+  loop: tube() :: for (int i = 0; i < n; i++)
+  value: tube() :: const double x = uniform(rng, 0.3, length)
+  value: tube() :: const double y = rng.uniform() < 0.5 ? -half_w : half_w
+  value: tube() :: const double z = uniform(rng, -1.2, 1.1)
+  loop: wall() :: for (int i = 0; i < n; i++)
+  number: wall() :: out.emplace_back(x, uniform(rng, -0.5, 0.5), uniform(rng, -1.2, 1.1))
+
+[case] tests/passage_faces_test.cpp :: passage faces: an end wall far away is one far face (test_an_end_wall_far_away)
+  markers: -
+  value: truth_stats::Rng rng(1)
+  value: std::vector<Eigen::Vector3d> x = tube(rng, 6000, 0.5, 24.0)
+  value: const std::vector<Eigen::Vector3d> w = wall(rng, 60, 25.0, 0.01)
+  assert: REQUIRE(f.size() == 1)
+  assert: CHECK(std::abs(f[0].d - 25.0) <= 0.05)
+
+[case] tests/passage_faces_test.cpp :: passage faces: side walls cut at a range limit are not a face (test_side_walls_cut_at_a_range_limit_are_not_a_face)
+  markers: -
+  value: truth_stats::Rng rng(2)
+  loop: for (const Eigen::Vector3d &p : tube(rng, 20000, 0.5, 60.0))
+  number: if (passage_np::norm3(p) <= 40.0)
+  assert: CHECK(passage_far_faces(x, D, PassageRule{}).empty())
+
+[case] tests/passage_faces_test.cpp :: passage faces: a wall close by is found by its normal (test_a_wall_close_by_is_found_by_its_normal)
+  markers: -
+  value: truth_stats::Rng rng(3)
+  value: const std::vector<Eigen::Vector3d> w = wall(rng, 4000, 2.5, 0.003)
+  value: const std::vector<Eigen::Vector3d> side = tube(rng, 4000, 0.5, 2.5)
+  assert: REQUIRE(f.size() == 1)
+  assert: CHECK(std::abs(f[0].d - 2.5) <= 0.05)
+  assert: CHECK(passage_near_faces(side, D, PassageRule{}).empty())
+
+[case] tests/passage_faces_test.cpp :: passage faces: the rays that cross the middle and end off to the side are seen through (test_rays_that_cross_the_middle_and_end_off_to_the_side_are_seen_through)
+  markers: -
+  value: truth_stats::Rng rng(3)
+  loop: for (int i = 0; i < 21; i++)
+  number: at_face.emplace_back(4.0, uniform(rng, -0.3, 0.3), uniform(rng, -0.3, 0.3))
+  loop: for (int i = 0; i < 40; i++)
+  number: x.emplace_back(12.0, 1.5, uniform(rng, -0.3, 0.3))
+  value: const PassageSection section{2.0, 2.6}
+  value: const MiddleStats m = passage_middle_stats(x, D, 1.0, 4.0, at_face, &section, PassageRule{})
+  assert: CHECK(m.stop == 21)
+  assert: CHECK(m.beyond == 40)
+  assert: CHECK(passage_seen_through(m, PassageRule{}))
+
+[case] tests/passage_faces_test.cpp :: passage faces: numpy's arithmetic as the port uses it
+  markers: -
+  assert: CHECK(passage_np::percentile({4.0, 1.0, 3.0, 2.0}, 90) == doctest::Approx(3.7).epsilon(1e-15))
+  assert: CHECK(passage_np::percentile({4.0, 1.0, 3.0, 2.0}, 10) == doctest::Approx(1.3).epsilon(1e-15))
+  assert: CHECK(passage_np::median({3.0, 1.0, 2.0, 10.0}) == 2.5)
+  assert: CHECK(passage_np::round2(2.675) == 2.67)
+  assert: CHECK(passage_np::round2(0.125) == 0.12)
+  assert: CHECK(passage_np::round2(-1.006) == -1.01)
+  value: const std::vector<double> g = passage_np::arange(0.0, 1.0, 0.1)
+  assert: CHECK(g.size() == 10)
+  assert: CHECK(g[3] == 0.0 + 3 * ((0.0 + 0.1) - 0.0))
+  number: const std::vector<double> xp{0.0, 1.0, 3.0}, fp{0.0, 10.0, 30.0}
+  assert: CHECK(passage_np::interp(1.0, xp, fp) == 10.0)
+  assert: CHECK(passage_np::interp(2.0, xp, fp) == 20.0)
+  assert: CHECK(passage_np::interp(-1.0, xp, fp, 7.0, 9.0) == 7.0)
+  assert: CHECK(passage_np::interp(4.0, xp, fp, 7.0, 9.0) == 9.0)
+  value: const std::vector<double> nine{1, 2, 3, 4, 5, 6, 7, 8, 9}
+  assert: CHECK(passage_np::sum(nine) == 45.0)
+
+[case] tests/passage_faces_test.cpp :: passage faces: the local planes of a wall face the axis and those of the floor do not
+  markers: -
+  loop: for (int i = 0; i < 40; i++)
+  loop: for (int j = 0; j < 40; j++)
+  number: x.emplace_back(3.0, -1.0 + 0.05 * i, -1.0 + 0.05 * j)
+  number: x.emplace_back(1.0 + 0.05 * i, -1.0 + 0.05 * j, -1.3)
+  value: const std::vector<std::size_t> idx = plane_patches(x, D, 0.05)
+  assert: REQUIRE(!idx.empty())
+  assert: CHECK(x[i].x() == 3.0)
+
 [file] tests/passage_frame_test.cpp
   value: RecordingProgress :: int checkpoints = 0
   loop: same_poses() :: for (std::size_t w = 0; w < a.size(); w++)
@@ -3055,17 +3126,17 @@
   assert: CHECK(static_cast<int>(RunStage::LoopClosure) < static_cast<int>(RunStage::PassageFit))
   assert: CHECK(static_cast<int>(RunStage::PassageFit) < static_cast<int>(RunStage::Consistency))
 
-[case] tests/passage_frame_test.cpp :: passage frame: the stage that is not built says so and leaves the windows bit for bit
+[case] tests/passage_frame_test.cpp :: passage frame: on windows without readings the stage fails, says why, and leaves the windows bit for bit
   markers: -
   value: std::vector<Window> windows = loop_recording(1).windows
   assert: CHECK(s.ran)
-  assert: CHECK(s.status == "not built")
-  assert: CHECK(s.error.empty())
+  assert: CHECK(s.status == "failed")
+  assert: CHECK(!s.error.empty())
   assert: CHECK(s.portions.empty())
   assert: CHECK(same_poses(windows, before))
   assert: CHECK(progress.checkpoints >= 1)
-  assert: CHECK(logger.has("passage fit: not built in this version"))
-  assert: CHECK(logger.has("passage fit summary: not built"))
+  assert: CHECK(logger.has("passage fit: the stations cannot run: no window has readings"))
+  assert: CHECK(logger.has("passage fit summary: failed"))
 
 [case] tests/passage_frame_test.cpp :: passage frame: the pipeline runs the stage only when it is on, reports it as a stage and names it in the stage durations
   markers: -
@@ -3074,8 +3145,8 @@
   assert: CHECK(same_poses(pipeline.windows, recording.windows))
   assert: CHECK(pipeline.state.passage_fit.ran == on)
   assert: CHECK(reported == on)
-  assert: CHECK(logger.has("passage fit: not built") == on)
-  assert: CHECK(pipeline.state.passage_fit.status == "not built")
+  assert: CHECK(logger.has("passage fit: the stations cannot run") == on)
+  assert: CHECK(pipeline.state.passage_fit.status == "failed")
 
 [case] tests/passage_frame_test.cpp :: passage frame: the folder report writes each table as <name>.csv with the stage's columns and values
   markers: -
@@ -3101,6 +3172,255 @@
   assert: CHECK(text.find("\"status\":\"published\"") != std::string::npos)
   assert: CHECK(text.find("\"reason\":\"one pass\"") != std::string::npos)
   assert: CHECK(text.find("\"t_end_s\":215.388") != std::string::npos)
+
+[file] tests/passage_portions_test.cpp
+  default: line_of() :: defaults of (const std::vector<Waypoint> &w, double dt = 0.1)
+  number: line_of() :: wt.push_back(p[0])
+  number: line_of() :: wx.push_back(p[1])
+  number: line_of() :: wy.push_back(p[2])
+  number: line_of() :: wz.push_back(p[3])
+  value: line_of() :: const std::vector<double> t = passage_np::arange(w.front()[0], w.back()[0] + dt / 2, dt)
+  default: out_and_back() :: defaults of (double x0, double x1, double t0, double y = 0.0)
+  number: out_and_back() :: return {{t0, x0, y, 0.0}, {t0 + d, x1, y, 0.0}, {t0 + 2 * d, x0, y, 0.0}}
+  value: two_places() :: const double q0 = 60.0 + gap_s
+  number: two_places() :: return {line_of({{0, 0, 0, 0}, {40, 40, 0, 0}, {60, 20, 0, 0}, {q0, 0, 100, 0}, {q0 + 20, 40, 100, 0}, {q0 + 40, 0, 100, 0}, {walk_end, 0, 100, 0}}), {stretch(0, 20, 60), stretch(1, q0, q0 + 40)}}
+  number: ranges() :: std::vector<std::array<double, 2>> out
+  number: ranges() :: out.push_back({p.range[0], p.range[1]})
+  number: margins() :: std::vector<std::array<double, 2>> out
+  number: margins() :: out.push_back({p.margins[0], p.margins[1]})
+
+[case] tests/passage_portions_test.cpp :: passage portions: the constants are the design's (Portions.test_the_constants_are_the_designs)
+  markers: -
+  assert: CHECK(r.portion_margin_s == 20.0)
+  assert: CHECK(r.portion_margin_min_m == 5.0)
+  assert: CHECK(r.portion_margin_max_s == 60.0)
+  assert: CHECK(r.end_handle_s == 10.0)
+  assert: CHECK(r.same_place_path_m == 10.0)
+  assert: CHECK(r.same_place_m == 3.0)
+  assert: CHECK(r.same_place_height_m == 1.5)
+  assert: CHECK(r.same_place_share == 0.2)
+  assert: CHECK(r.visit_gap_s == 12.0)
+
+[case] tests/passage_portions_test.cpp :: passage portions: one stretch walked out and back is one portion widened by the margin and to be fitted (Portions.test_one_stretch_walked_out_and_back_is_one_portion_widened_by_the_margin_and_to_be_fitted)
+  markers: -
+  value: const PortionLine line = line_of({{0, 0, 0, 0}, {70, 98, 0, 0}, {140, 0, 0, 0}})
+  value: const std::vector<PassagePortion> ports = passage_list_portions({stretch(0, 40, 100)}, line, {14.0, 130.0})
+  assert: REQUIRE(ports.size() == 1)
+  value: const PassagePortion &p = ports[0]
+  assert: CHECK(p.stretches == std::vector<int>{0})
+  assert: CHECK(std::abs(p.range[0] - 20.0) <= 1e-9)
+  assert: CHECK(std::abs(p.range[1] - 120.0) <= 1e-9)
+  assert: CHECK(p.margins[0] == 20.0)
+  assert: CHECK(p.margins[1] == 20.0)
+  assert: CHECK(p.to_fit)
+  assert: CHECK(p.reason == "to be fitted")
+  assert: CHECK(p.pass_share > 0.6)
+  assert: CHECK(p.memory_gb == doctest::Approx(100.0 * 0.036 * 1.3))
+  value: const std::vector<PassagePortion> q = passage_list_portions({stretch(0, 20, 100)}, line, {14.0, 130.0})
+  assert: CHECK(q[0].range[0] == 14.0)
+  assert: CHECK(q[0].margins[0] == 6.0)
+  value: const std::vector<PassagePortion> r = passage_list_portions({stretch(0, 40, 128)}, line, {14.0, 130.0})
+  assert: CHECK(r[0].range[1] == 130.0)
+
+[case] tests/passage_portions_test.cpp :: passage portions: a slow walker has the margin lengthened until 5 m are covered and it stops at 60 s (Portions.test_a_slow_walker_has_the_margin_lengthened_until_5_m_are_covered_and_it_stops_at_60_s)
+  markers: -
+  value: const PortionLine line = line_of({{0, 0, 0, 0}, {400, 40, 0, 0}})
+  value: const PassagePortion p = passage_list_portions({stretch(0, 150, 180)}, line, {0.0, 400.0})[0]
+  assert: CHECK(std::abs(p.margins[0] - 50.0) <= 0.15)
+  assert: CHECK(std::abs(p.margins[1] - 50.0) <= 0.15)
+  assert: CHECK(line.length(p.range[0], 150.0) >= 5.0 - 1e-9)
+  value: const PortionLine slower = line_of({{0, 0, 0, 0}, {400, 20, 0, 0}})
+  value: const PassagePortion q = passage_list_portions({stretch(0, 150, 180)}, slower, {0.0, 400.0})[0]
+  assert: CHECK(q.margins[0] == 60.0)
+  assert: CHECK(q.margins[1] == 60.0)
+  number: no_least.portion_margin_min_m = 0.0
+  value: const PassagePortion w = passage_list_portions({stretch(0, 150, 180)}, line, {0.0, 400.0}, no_least)[0]
+  assert: CHECK(w.margins[0] == 20.0)
+  assert: CHECK(w.margins[1] == 20.0)
+
+[case] tests/passage_portions_test.cpp :: passage portions: one stretch walked once is listed one pass, not fitted (Portions.test_one_stretch_walked_once_is_listed_one_pass_not_fitted)
+  markers: -
+  value: const PortionLine line = line_of({{0, 0, 0, 0}, {160, 224, 0, 0}})
+  value: const std::vector<PassagePortion> ports = passage_list_portions({stretch(0, 40, 100)}, line, {0.0, 160.0})
+  assert: REQUIRE(ports.size() == 1)
+  assert: CHECK_FALSE(ports[0].to_fit)
+  assert: CHECK(ports[0].reason == "one pass: not fitted")
+  assert: CHECK(ports[0].pass_share == 0.0)
+  assert: CHECK(ports[0].range[0] == doctest::Approx(20.0))
+  assert: CHECK(portion_text(ports)[0].find("one pass: not fitted") != std::string::npos)
+
+[case] tests/passage_portions_test.cpp :: passage portions: two stretches 80 s apart on the same line are one portion holding the 80 s between (Portions.test_two_stretches_80_s_apart_on_the_same_line_are_one_portion_holding_the_80_s_between)
+  markers: -
+  value: const PortionLine line = line_of({{0, 0, 0, 0}, {90, 90, 0, 0}, {180, 0, 0, 0}})
+  value: const std::vector<PassagePortion> ports = passage_list_portions({stretch(0, 30, 50), stretch(1, 130, 150)}, line, {5.0, 175.0})
+  assert: REQUIRE(ports.size() == 1)
+  assert: CHECK(ports[0].stretches == std::vector<int>{0, 1})
+  assert: CHECK(ports[0].range[0] == doctest::Approx(10.0))
+  assert: CHECK(ports[0].range[1] == doctest::Approx(170.0))
+  assert: CHECK(ports[0].to_fit)
+
+[case] tests/passage_portions_test.cpp :: passage portions: visits A B A B are one portion with one range (Portions.test_visits_a_b_a_b_are_one_portion_with_one_range)
+  markers: -
+  value: const PortionLine line = line_of({{0, 0, 0, 0}, {50, 100, 0, 0}, {100, 0, 0, 0}, {150, 100, 0, 0}, {200, 0, 0, 0}})
+  value: const std::vector<PassagePortion> ports = passage_list_portions({stretch(0, 5, 15), stretch(1, 35, 45), stretch(2, 85, 95), stretch(3, 135, 145)}, line, {0.0, 200.0})
+  assert: REQUIRE(ports.size() == 1)
+  assert: CHECK(ports[0].stretches == std::vector<int>{0, 1, 2, 3})
+  assert: CHECK(ranges(ports) == std::vector<std::array<double, 2>>{{0.0, 165.0}})
+  assert: REQUIRE(!ports[0].notes.empty())
+  assert: CHECK(ports[0].notes[0].find("share a time") != std::string::npos)
+
+[case] tests/passage_portions_test.cpp :: passage portions: two places 80 s apart, each walked out and back, are two portions with their full margins (Portions.test_two_places_80_s_apart_each_walked_out_and_back_are_two_portions_with_their_full_margins)
+  markers: -
+  value: std::vector<Waypoint> wp = out_and_back(0, 40, 0)
+  number: wp.push_back({120, 0, 200, 0})
+  value: const std::vector<Waypoint> q = out_and_back(0, 40, 120, 200)
+  number: wp.insert(wp.end(), q.begin() + 1, q.end())
+  value: const std::vector<PassagePortion> ports = passage_list_portions({stretch(0, 20, 60), stretch(1, 140, 180)}, line_of(wp), {0.0, 200.0})
+  assert: REQUIRE(ports.size() == 2)
+  assert: CHECK(ports[0].stretches == std::vector<int>{0})
+  assert: CHECK(ports[1].stretches == std::vector<int>{1})
+  assert: CHECK(ports[0].n == 1)
+  assert: CHECK(ports[1].n == 2)
+  assert: CHECK(margins(ports) == std::vector<std::array<double, 2>>{{20.0, 20.0}, {20.0, 20.0}})
+  assert: CHECK(ranges(ports) == std::vector<std::array<double, 2>>{{0.0, 80.0}, {120.0, 200.0}})
+  assert: CHECK(ports[0].to_fit)
+  assert: CHECK(ports[1].to_fit)
+
+[case] tests/passage_portions_test.cpp :: passage portions: two places 30 s apart are two portions whose ranges meet 15 s into the sound walk (Portions.test_two_places_30_s_apart_are_two_portions_whose_ranges_meet_15_s_into_the_sound_walk)
+  markers: -
+  value: const auto [line, s] = two_places(30.0, 150.0)
+  value: const std::vector<PassagePortion> ports = passage_list_portions(s, line, {0.0, 150.0})
+  assert: REQUIRE(ports.size() == 2)
+  assert: CHECK(ranges(ports) == std::vector<std::array<double, 2>>{{0.0, 75.0}, {75.0, 150.0}})
+  assert: CHECK(margins(ports) == std::vector<std::array<double, 2>>{{20.0, 15.0}, {15.0, 20.0}})
+  assert: CHECK(p.notes[0].find("cut at 75.0 s") != std::string::npos)
+  assert: CHECK(ports[0].range[1] == ports[1].range[0])
+
+[case] tests/passage_portions_test.cpp :: passage portions: two places 12 s apart are one portion (Portions.test_two_places_12_s_apart_are_one_portion)
+  markers: -
+  value: const auto [line, s] = two_places(12.0, 132.0)
+  value: const std::vector<PassagePortion> ports = passage_list_portions(s, line, {0.0, 132.0})
+  assert: REQUIRE(ports.size() == 1)
+  assert: CHECK(ports[0].stretches == std::vector<int>{0, 1})
+  assert: CHECK(ranges(ports) == std::vector<std::array<double, 2>>{{0.0, 132.0}})
+  assert: CHECK(ports[0].notes[0].find("12.0 s of sound walk") != std::string::npos)
+
+[case] tests/passage_portions_test.cpp :: passage portions: 20 s of sound walk between two places is cut and just under it is joined (Portions.test_20_s_of_sound_walk_between_two_places_is_cut_and_just_under_it_is_joined)
+  markers: -
+  value: const auto [line, s] = two_places(20.0, 140.0)
+  assert: CHECK(passage_list_portions(s, line, {0.0, 140.0}).size() == 2)
+  value: const auto [line, s] = two_places(19.5, 139.5)
+  assert: CHECK(passage_list_portions(s, line, {0.0, 139.5}).size() == 1)
+
+[case] tests/passage_portions_test.cpp :: passage portions: the cut threshold is twice the handle (Portions.test_the_cut_threshold_is_twice_the_handle)
+  markers: -
+  number: rule.end_handle_s = 5.0
+  value: const auto [line, s] = two_places(10.0, 130.0)
+  assert: CHECK(passage_list_portions(s, line, {0.0, 130.0}, rule).size() == 2)
+  assert: CHECK(passage_list_portions(s, line, {0.0, 130.0}).size() == 1)
+  value: const std::vector<PassagePortion> ab = passage_list_portions(s, line, {0.0, 130.0}, rule)
+  assert: CHECK(ab[0].range[1] == 65.0)
+  assert: CHECK(ab[0].margins[1] == 5.0)
+  value: const auto [line, s] = two_places(9.5, 129.5)
+  assert: CHECK(passage_list_portions(s, line, {0.0, 129.5}, rule).size() == 1)
+
+[case] tests/passage_portions_test.cpp :: passage portions: a pause inside a stretch walked once is not a second visit (Portions.test_a_pause_inside_a_stretch_walked_once_is_not_a_second_visit)
+  markers: -
+  value: const PortionLine line = line_of({{0, 0, 0, 0}, {40, 10, 0, 0}, {70, 10, 0, 0}, {110, 20, 0, 0}})
+  value: const PassagePortion p = passage_list_portions({stretch(0, 30, 90)}, line, {0.0, 110.0})[0]
+  assert: CHECK_FALSE(p.to_fit)
+  assert: CHECK(p.reason == "one pass: not fitted")
+  assert: CHECK(p.pass_share == 0.0)
+  number: line.samples(30, 90, 0.25, ts, ps)
+  number: line.dense(10.0, 110.0, 0.25, tr, pr)
+  value: const std::vector<bool> near = portion_near_places(ts, ps, tr, pr, PortionRule{}, 12.0)
+  assert: CHECK(static_cast<double>(std::count(near.begin(), near.end(), true)) / static_cast<double>(near.size()) > 0.2)
+
+[case] tests/passage_portions_test.cpp :: passage portions: a very slow walker through a stretch walked once is one pass (Portions.test_a_very_slow_walker_through_a_stretch_walked_once_is_one_pass)
+  markers: -
+  value: const PortionLine line = line_of({{0, 0, 0, 0}, {400, 40, 0, 0}})
+  value: const PassagePortion p = passage_list_portions({stretch(0, 150, 180)}, line, {0.0, 400.0})[0]
+  assert: CHECK_FALSE(p.to_fit)
+  assert: CHECK(p.reason == "one pass: not fitted")
+
+[case] tests/passage_portions_test.cpp :: passage portions: a pause beside a passage does not group it either (Portions.test_a_pause_beside_a_passage_does_not_group_it_either)
+  markers: -
+  value: const PortionLine line = line_of({{0, 0, 0, 0}, {60, 60, 0, 0}, {120, 60, 0.5, 0}, {180, 60, 0.5, 0}})
+  assert: CHECK_FALSE(portion_same_place(line, stretch(0, 0, 60), stretch(1, 120, 180), PortionRule{}).first)
+
+[case] tests/passage_portions_test.cpp :: passage portions: no merging when the margins do not overlap (Portions.test_no_merging_when_the_margins_do_not_overlap)
+  markers: -
+  value: const auto [line, s] = two_places(12.0, 132.0)
+  number: rule.portion_margin_s = 5.0
+  number: rule.portion_margin_min_m = 0.0
+  assert: CHECK(ranges(passage_list_portions(s, line, {0.0, 132.0}, rule)) == std::vector<std::array<double, 2>>{{15.0, 65.0}, {67.0, 117.0}})
+
+[case] tests/passage_portions_test.cpp :: passage portions: a walker who stands for 60 s beside another passage is not grouped (Portions.test_a_walker_who_stands_for_60_s_beside_another_passage_is_not_grouped)
+  markers: -
+  value: const PortionLine line = line_of({{0, 0, 0, 0}, {40, 40, 0, 0}, {60, 20, 0, 0}, {100, 20, 2, 0}, {160, 20, 2, 0}, {170, 20, 16, 0}, {190, 20, 16, 0}})
+  value: const PortionStretch s0 = stretch(0, 20, 60), s1 = stretch(1, 100, 170)
+  number: rule.portion_margin_min_m = 0.0
+  assert: CHECK_FALSE(together)
+  assert: CHECK(share < 0.2)
+  value: const std::vector<PassagePortion> ports = passage_list_portions({s0, s1}, line, {0.0, 190.0}, rule)
+  assert: REQUIRE(ports.size() == 2)
+  assert: CHECK(ports[0].stretches == std::vector<int>{0})
+  assert: CHECK(ports[1].stretches == std::vector<int>{1})
+  number: line.nodes(-1.0, 1000.0, ln_t, ln_p)
+  value: const std::vector<bool> near = portion_near_places({100.0, 130.0, 160.0}, std::vector<Eigen::Vector3d>(3, Eigen::Vector3d(20, 2, 0)), ln_t, ln_p, rule)
+  assert: CHECK(std::all_of(near.begin(), near.end(), [](bool b) { return b; }))
+
+[case] tests/passage_portions_test.cpp :: passage portions: lines that only touch or lie apart are not one place and close ones are (Portions.test_lines_that_only_touch_or_lie_apart_are_not_one_place_and_close_ones_are)
+  markers: -
+  assert: CHECK_FALSE(portion_same_place(line_of({{0, 0, 0, 0}, {40, 40, 0, 0}, {41, 40, 0, 0}, {81, 40, -40, 0}}), stretch(0, 0, 40), stretch(1, 41, 81), rule).first)
+  assert: CHECK_FALSE(portion_same_place(line_of({{0, 0, 0, 0}, {40, 40, 0, 0}, {41, 40, 5, 0}, {81, 0, 5, 0}}), stretch(0, 0, 40), stretch(1, 41, 81), rule).first)
+  assert: CHECK(portion_same_place(line_of({{0, 0, 0, 0}, {40, 40, 0, 0}, {41, 40, 2, 0}, {81, 0, 2, 0}}), stretch(0, 0, 40), stretch(1, 41, 81), rule).first)
+  assert: CHECK_FALSE(portion_same_place(line_of({{0, 0, 0, 0}, {40, 40, 0, 0}, {41, 40, 0, 2}, {81, 0, 0, 2}}), stretch(0, 0, 40), stretch(1, 41, 81), rule).first)
+
+[case] tests/passage_portions_test.cpp :: passage portions: no stretch is no portion and the text says nothing is fitted (Portions.test_no_stretch_is_no_portion_and_the_text_says_nothing_is_fitted)
+  markers: -
+  assert: CHECK(passage_list_portions({}, line_of({{0, 0, 0, 0}, {10, 1, 0, 0}}), {0.0, 10.0}).empty())
+  assert: CHECK(portion_text({})[0].find("nothing is fitted") != std::string::npos)
+  assert: CHECK(portion_rows({}).empty())
+
+[case] tests/passage_portions_test.cpp :: passage portions: the ranges of a walk are ordered, disjoint and inside the walk (Portions.test_the_ranges_of_a_walk_are_ordered_disjoint_and_inside_the_walk)
+  markers: -
+  value: const auto [line, s] = two_places(30.0, 150.0)
+  loop: for (const std::pair<double, double> walk : {std::pair<double, double>{0.0, 150.0}, std::pair<double, double>{5.0, 140.0}})
+  loop: for (std::size_t k = 0; k < ports.size(); k++)
+  assert: CHECK(ports[k].n == static_cast<int>(k) + 1)
+  assert: CHECK(ports[k].range[0] >= walk.first)
+  assert: CHECK(ports[k].range[1] <= walk.second)
+  assert: CHECK(ports[k].range[0] <= ports[k].span[0])
+  assert: CHECK(ports[k].range[1] >= ports[k].span[1])
+  number: if (k + 1 < ports.size())
+  assert: CHECK(ports[k].range[1] <= ports[k + 1].range[0])
+
+[case] tests/passage_portions_test.cpp :: passage portions: the rows and the log give range, stretches, fit and memory (Portions.test_the_rows_and_the_log_give_range_stretches_fit_and_memory)
+  markers: -
+  value: const PortionLine line = line_of({{0, 0, 0, 0}, {70, 98, 0, 0}, {140, 0, 0, 0}})
+  value: const std::vector<PassagePortion> ports = passage_list_portions({stretch(0, 40, 100)}, line, {14.0, 130.0})
+  assert: REQUIRE(rows.size() == 1)
+  number: [col] return rows[0][static_cast<std::size_t>(std::find(cols.begin(), cols.end(), name) - cols.begin())]
+  assert: CHECK(col("portion") == "1")
+  assert: CHECK(std::stod(col("range_t0")) == doctest::Approx(20.0))
+  assert: CHECK(std::stod(col("range_t1")) == doctest::Approx(120.0))
+  assert: CHECK(col("stretches") == "0")
+  assert: CHECK(col("to_fit") == "yes")
+  assert: CHECK(std::stod(col("memory_gb")) == doctest::Approx(4.68))
+  assert: CHECK(text.find("portion 1: range 20.0-120.0 s") != std::string::npos)
+  assert: CHECK(text.find("memory about 4.7 GB") != std::string::npos)
+  assert: CHECK(text.find("1 portion(s), 1 to be fitted, 0 not fitted") != std::string::npos)
+
+[case] tests/passage_portions_test.cpp :: passage portions: the walk between the rests (passage_chain fit_range)
+  markers: -
+  value: const auto both = portion_walk(std::make_pair(0.0, 12.0), std::make_pair(223.0, 232.0), 231.8)
+  assert: CHECK(both.first == 14.0)
+  assert: CHECK(both.second == 221.5)
+  value: const auto none_at_end = portion_walk(std::make_pair(0.0, 12.0), std::nullopt, 231.8)
+  assert: CHECK(none_at_end.second == 231.8 - 1.5)
+  value: const auto none_at_start = portion_walk(std::nullopt, std::make_pair(223.0, 232.0), 231.8)
+  assert: CHECK(none_at_start.first == 2.0)
 
 [file] tests/passage_rests_test.cpp
   value: constexpr double PI = 3.14159265358979323846
@@ -3277,6 +3597,357 @@
   loop: for (int k = 0; k < 3; k++)
   number: MESSAGE(std::setprecision(6) << imu.size() << " samples; corrected gyro before narrowing vs the copy's text: largest difference " << largest_unscaled << " rad/s; stored float vs the copy as read: largest " << largest_stored << " rad/s, " << differing << " samples not bit-equal, largest difference " << largest_steps << " float steps")
   assert: CHECK(largest_steps <= 1.0f)
+
+[file] tests/passage_stations_test.cpp
+  value: const Eigen::Vector3d D(1.0, 0.0, 0.0)
+  default: readings() :: defaults of (const std::vector<double> &ratio, const std::vector<Eigen::Vector3d> &axes = {}, const std::vector<bool> &rest = {}, double dur = 0.36)
+  loop: readings() :: for (std::size_t k = 0; k < ratio.size(); k++)
+  number: readings() :: r.end.push_back(static_cast<double>(k + 1) * dur)
+  default: face() :: defaults of (double p, double seen = 0.0, bool blocking = false)
+  number: face() :: f.n = 3
+  default: view() :: defaults of (const std::vector<double> &faces, double seen = 0.0, const std::vector<double> &blocking = {})
+  default: group() :: defaults of (double t, const std::vector<double> &faces, double seen = 0.0, const std::vector<double> &blocking = {})
+  number: group() :: g.t1 = t + 1.0
+  number: group() :: g.offsets = {0.0}
+  default: wall() :: defaults of (double p, double seen = 0.0, int stop = 0, int beyond = 0, double cover = 0.0, bool closes = false, bool far = false)
+  number: wgroup() :: g.t1 = t + 1.0
+  number: wgroup() :: g.offsets = {0.0}
+  default: epoch_face() :: defaults of (double d, int stop, int beyond, double across = 1.0, double vertical = 1.0, int side = 0)
+  number: epoch_face() :: f.n = 40
+  number: epoch_face() :: f.obs = 1
+  default: grid2() :: defaults of (std::pair<double, double> lat, std::pair<double, double> up, double step = 0.05)
+  value: grid2() :: const std::vector<double> u = passage_np::arange(lat.first, lat.second + 1e-9, step)
+  value: grid2() :: const std::vector<double> v = passage_np::arange(up.first, up.second + 1e-9, step)
+  value: const std::pair<double, double> SECTION_LAT{-0.8, 0.8}, SECTION_UP{-1.3, 1.3}
+  default: outlined() :: defaults of (double p, const PassageOutline &hit, const PassageOutline &through = {}, double seen = 0.0, bool blocking = false)
+  default: joins_of() :: defaults of (const std::vector<PassageView> &views, const PassagePredict *predict = nullptr)
+  number: with_faces() :: g.offsets = {0.0}
+  default: side_opening() :: defaults of (bool with_outlines = true)
+  value: side_opening() :: const PassageOutline across = grid2(SECTION_LAT, SECTION_UP, 0.1)
+  loop: side_opening() :: for (const double p : {10.0, 17.0, 30.0})
+  loop: side_opening() :: for (const double p : {10.0, 17.0, 30.0})
+  number: side_opening() :: fb.push_back(outlined(p - 25.0, across))
+  number: side_opening() :: fb.push_back(outlined(1.27, grid2({-3.2, -1.4}, {-1.0, 0.8}), grid2({-0.6, -0.3}, {0.5, 1.2}), 0.0, true))
+  loop: side_opening() :: for (std::vector<MapFace> *fs : {&fa, &fb})
+  number: side_opening() :: return {with_faces(0.0, 1.0, fa), with_faces(40.0, 41.0, fb)}
+  number: doorway() :: if (!(std::abs(v.x()) < 0.4f && v.y() < 0.7f))
+  value: doorway() :: const MapFace w = outlined(20.0, kept, grid2({-0.35, 0.35}, {-1.25, 0.65}), 0.0, true)
+  number: doorway() :: return {{w}, {outlined(-15.0, seen_face_hit)}}
+
+[case] tests/passage_stations_test.cpp :: passage stations: a straight blind run (Stretches.test_a_straight_blind_run)
+  markers: -
+  value: const Readings r = readings(repeat({{0.5, 5}, {0.01, 30}, {0.5, 5}}))
+  assert: CHECK(spans(s) == std::vector<std::pair<int, int>>{{5, 34}})
+  assert: CHECK(std::abs(std::abs(s[0].direction.dot(D)) - 1.0) < 1e-7)
+
+[case] tests/passage_stations_test.cpp :: passage stations: a look along the passage stays inside (Stretches.test_a_look_along_the_passage_stays_inside)
+  markers: -
+  value: const Readings r = readings(repeat({{0.01, 20}, {0.5, 5}, {0.01, 20}}))
+  assert: CHECK(spans(passage_blind_stretches(r.rd, r.start, r.end, RULE)) == std::vector<std::pair<int, int>>{{0, 44}})
+
+[case] tests/passage_stations_test.cpp :: passage stations: a bend ends a stretch (Stretches.test_a_bend_ends_a_stretch)
+  markers: -
+  value: const Eigen::Vector3d turned(std::cos(passage_np::radians(60)), std::sin(passage_np::radians(60)), 0.0)
+  value: std::vector<Eigen::Vector3d> axes(20, D)
+  number: axes.insert(axes.end(), 20, turned)
+  value: const Readings r = readings(repeat({{0.01, 40}}), axes)
+  assert: CHECK(spans(passage_blind_stretches(r.rd, r.start, r.end, RULE)) == std::vector<std::pair<int, int>>{{0, 19}, {20, 39}})
+
+[case] tests/passage_stations_test.cpp :: passage stations: short or mostly seeing runs are not stretches (Stretches.test_short_or_mostly_seeing_runs_are_not_stretches)
+  markers: -
+  value: const Readings r = readings(repeat({{0.01, 8}}))
+  assert: CHECK(passage_blind_stretches(r.rd, r.start, r.end, RULE).empty())
+  loop: for (int k = 0; k < 5; k++)
+  value: const std::vector<double> part = repeat({{0.01, 3}, {0.5, 12}})
+  assert: CHECK(passage_blind_stretches(r2.rd, r2.start, r2.end, RULE).empty())
+
+[case] tests/passage_stations_test.cpp :: passage stations: rest is never weak (Stretches.test_rest_is_never_weak)
+  markers: -
+  value: const Readings r = readings(repeat({{0.01, 30}}), {}, std::vector<bool>(30, true))
+  assert: CHECK(passage_blind_stretches(r.rd, r.start, r.end, RULE).empty())
+
+[case] tests/passage_stations_test.cpp :: passage stations: a face that stops the middle is not one seen through (Identity.test_a_face_that_stops_the_middle_is_not_one_seen_through)
+  markers: -
+  value: const PassageView a = wgroup(0.0, {wall(10.0, 0.0, 100, 400), wall(13.0), wall(25.0, 0.0, 50, 0)})
+  value: const PassageView b = wgroup(30.0, {wall(4.0, 0.0, 900, 0, 0.3), wall(7.0)})
+  assert: CHECK_FALSE(passage_same_face_possible(a.faces[0], b.faces[0], RULE))
+  assert: CHECK(joins_of({a, b}).empty())
+
+[case] tests/passage_stations_test.cpp :: passage stations: one closing wall joins two views (Identity.test_one_closing_wall_joins_two_views)
+  markers: -
+  value: const PassageView a = wgroup(0.0, {wall(-3.9, 0.0, 2700, 0, 0.7, true), wall(14.8, 0.0, 11, 51), wall(40.76, 0.0, 71, 0, 0.0, true)})
+  value: const PassageView b = wgroup(40.0, {wall(1.79, 0.0, 6900, 125, 0.74, true)})
+  assert: REQUIRE(joins.size() == 1)
+  assert: CHECK(joins[0].single)
+  assert: CHECK(std::abs(joins[0].shift - 38.97) < 1e-6)
+
+[case] tests/passage_stations_test.cpp :: passage stations: two possible pairings refuse a single wall join in either order (Identity.test_two_possible_pairings_refuse_a_single_wall_join_in_either_order)
+  markers: -
+  value: const PassageView a = wgroup(0.0, {wall(20.0, 17.0, 500, 0, 0.7, true)})
+  value: const PassageView b = wgroup(30.0, {wall(2.0, 0.0, 500, 0, 0.7, true), wall(6.0, 5.0, 500, 0, 0.7, true)})
+  assert: CHECK(passage_single_wall_shifts(a.faces, b.faces, RULE).size() == 2)
+  assert: CHECK(joins_of({a, b}).empty())
+  assert: CHECK(joins_of({b, a}).empty())
+
+[case] tests/passage_stations_test.cpp :: passage stations: a single wall join does not depend on the order of the views (Identity.test_a_single_wall_join_does_not_depend_on_the_order_of_the_views)
+  markers: -
+  value: const PassageView entry = wgroup(0.0, {wall(-3.9, 0.0, 2700, 0, 0.7, true), wall(40.76, 0.0, 71, 0, 0.0, false, true)})
+  value: const PassageView turn = wgroup(40.0, {wall(1.79, 0.0, 6900, 125, 0.74, true)})
+  loop: for (const bool entry_first : {true, false})
+  assert: REQUIRE(m.joins.size() == 1)
+  value: const int k_entry = entry_first ? 0 : 1, k_turn = entry_first ? 1 : 0
+  assert: CHECK(std::abs(m.origin[k_turn] - m.origin[k_entry] - 38.97) < 1e-6)
+
+[case] tests/passage_stations_test.cpp :: passage stations: a pairing that puts a closing wall in front of a seen wall is impossible (Identity.test_a_pairing_that_puts_a_closing_wall_in_front_of_a_seen_wall_is_impossible)
+  markers: -
+  value: PassageView a = wgroup(0.0, {wall(20.0, 0.0, 30, 300), wall(40.76, 0.0, 71, 0, 0.0, false, true)})
+  value: const PassageView b = wgroup(30.0, {wall(1.79, 0.0, 6900, 0, 0.74, true)})
+  assert: CHECK(passage_score_shift(a.faces, b.faces, 18.21, RULE).bad > 0)
+
+[case] tests/passage_stations_test.cpp :: passage stations: a matched wall still hides what lies behind it (Identity.test_a_matched_wall_still_hides_what_lies_behind_it)
+  markers: -
+  value: const PassageView a = wgroup(0.0, {wall(5.0, 0.0, 500, 0, 0.7, true)})
+  value: const PassageView b = wgroup(30.0, {wall(5.0), wall(10.0)})
+  value: const ShiftScoreResult r = passage_score_shift(a.faces, b.faces, 0.0, RULE)
+  assert: CHECK(r.matches == 1)
+  assert: CHECK(r.bad > 0)
+
+[case] tests/passage_stations_test.cpp :: passage stations: flags are recomputed after a merge (Identity.test_flags_are_recomputed_after_a_merge)
+  markers: -
+  value: MapFace f = face(10.0)
+  number: f.stop = 20
+  number: f.beyond = 15
+  value: MapFace g = face(14.0)
+  number: g.stop = 5
+  assert: CHECK_FALSE(faces[0].end)
+  assert: CHECK_FALSE(faces[0].closes)
+
+[case] tests/passage_stations_test.cpp :: passage stations: two epochs are not one view by a face that stops in one and is seen through in the other (Identity.test_two_epochs_are_not_one_view_by_a_face_that_stops_in_one_and_is_seen_through_in_the_other)
+  markers: -
+  number: [epoch] return PassageEpoch{t, {epoch_face(10.0, stop, beyond, 1.0, 1.0, -1)}}
+  value: const PassageSection section{2.0, 2.6}
+  assert: CHECK(passage_views({epoch(0.25, 40, 0), epoch(0.75, 0, 40)}, section, RULE).size() == 2)
+  assert: CHECK(passage_views({epoch(0.25, 40, 0), epoch(0.75, 40, 0)}, section, RULE).size() == 1)
+
+[case] tests/passage_stations_test.cpp :: passage stations: a closing wall seen from the other side is another wall (Identity.test_a_closing_wall_seen_from_the_other_side_is_another_wall)
+  markers: -
+  assert: CHECK_FALSE(passage_same_face_possible(wall(-4.0, 0.0, 0, 0, 0.0, true), wall(3.0, 0.0, 0, 0, 0.0, true), RULE))
+  assert: CHECK(passage_same_face_possible(wall(-4.0, 0.0, 0, 0, 0.0, true), wall(-3.0, 1.0, 0, 0, 0.0, true), RULE))
+
+[case] tests/passage_stations_test.cpp :: passage stations: a far face with no rays down the middle is no end (Identity.test_a_far_face_with_no_rays_down_the_middle_is_no_end)
+  markers: -
+  number: [epoch] return PassageEpoch{0.25, {epoch_face(-7.75, stop, 0, 2.0, 2.0)}}
+  value: const PassageSection section{3.0, 2.6}
+  value: const MapFace blind = passage_views({epoch(0)}, section, RULE)[0].faces[0]
+  value: const MapFace seen = passage_views({epoch(40)}, section, RULE)[0].faces[0]
+  assert: CHECK_FALSE(blind.end)
+  assert: CHECK(seen.end)
+
+[case] tests/passage_stations_test.cpp :: passage stations: four faces seen from both ends (Joins.test_four_faces_seen_from_both_ends)
+  markers: -
+  value: const PassageMaps m = passage_build_map({group(0.0, {10.0, 13.0, 17.5, 30.0}), group(40.0, {4.0, 7.0, 11.5, 24.0})}, RULE)
+  assert: REQUIRE(m.joins.size() == 1)
+  assert: CHECK(std::abs(m.joins[0].shift - 6.0) < 1e-6)
+  assert: CHECK(m.comp[0] == m.comp[1])
+
+[case] tests/passage_stations_test.cpp :: passage stations: identical doors at even spacing are not joined (Joins.test_identical_doors_at_even_spacing_are_not_joined)
+  markers: -
+  value: const PassageMaps m = passage_build_map({group(0.0, {3.0, 6.0, 9.0, 12.0}), group(40.0, {2.0, 5.0, 8.0, 11.0})}, RULE)
+  assert: CHECK(m.joins.empty())
+  assert: CHECK(m.refused.size() == 1)
+
+[case] tests/passage_stations_test.cpp :: passage stations: two competing shifts are not joined (Joins.test_two_competing_shifts_are_not_joined)
+  markers: -
+  assert: CHECK(joins_of({group(0.0, {5.0, 9.0, 20.0, 24.0}), group(60.0, {2.0, 6.0, 12.0, 16.0})}).empty())
+
+[case] tests/passage_stations_test.cpp :: passage stations: a shift that hides a seen wall is impossible (Joins.test_a_shift_that_hides_a_seen_wall_is_impossible)
+  markers: -
+  value: const PassageView a = group(0.0, {12.0, 15.0, 30.0}, 0.0, {30.0})
+  value: const PassageView b = group(60.0, {-8.0, 0.0, 10.0}, 0.0, {10.0})
+  assert: REQUIRE(best)
+  assert: CHECK(std::abs(best->shift - 20.0) < 1e-6)
+  assert: CHECK(passage_score_shift(a.faces, b.faces, 15.0, RULE).bad > 0)
+
+[case] tests/passage_stations_test.cpp :: passage stations: a shift where two faces agree only between pair distances is found (Joins.test_a_shift_where_two_faces_agree_only_between_pair_distances_is_found)
+  markers: -
+  value: const std::vector<double> spans_found = passage_agreeing_spans({0.0, 2.18, 10.0, 12.0}, {0.0, 2.0}, 0.10, 2)
+  assert: CHECK(std::any_of(spans_found.begin(), spans_found.end(), [](double s) { return std::abs(s - 0.09) < 0.011; }))
+  value: const auto [best, runner] = passage_best_shift(view({0.0, 2.18, 10.0, 12.0}), view({0.0, 2.0}), RULE)
+  assert: REQUIRE(best)
+  assert: REQUIRE(runner)
+  assert: CHECK(std::abs(best->shift - 10.0) < 1e-6)
+  assert: CHECK(runner->matches == 2)
+  assert: CHECK(std::abs(runner->shift - 0.09) <= 0.011)
+  assert: CHECK(joins_of({group(0.0, {0.0, 2.18, 10.0, 12.0}), group(40.0, {0.0, 2.0})}).empty())
+
+[case] tests/passage_stations_test.cpp :: passage stations: a stretch found between pairs is scored where its faces agree (Joins.test_a_stretch_found_between_pairs_is_scored_where_its_faces_agree)
+  markers: -
+  number: const std::vector<double> pa{0.0, 3.0, 7.12}, pb{0.0, 3.06, 7.0}
+  value: const std::vector<double> found = passage_agreeing_spans(pa, pb, 0.10, 2)
+  assert: CHECK(std::any_of(found.begin(), found.end(), [&](double s) { return passage_match(pa, pb, s, 0.10).size() == 3; }))
+
+[case] tests/passage_stations_test.cpp :: passage stations: doors with one distinct closing wall join on the true shift (Joins.test_doors_with_one_distinct_closing_wall_join_on_the_true_shift)
+  markers: -
+  value: PassageView a = wgroup(0.0, {wall(3.0), wall(6.0), wall(9.0), wall(12.0), wall(14.0, 0.0, 0, 0, 0.0, true)})
+  value: PassageView b = wgroup(40.0, {wall(0.0, -1.0), wall(3.0), wall(6.0), wall(9.0), wall(11.0, 0.0, 0, 0, 0.0, true)})
+  assert: REQUIRE(joins.size() == 1)
+  assert: CHECK(std::abs(joins[0].shift - 3.0) < 1e-6)
+  loop: for (PassageView *g : {&a, &b})
+  assert: CHECK(joins_of({a, b}).empty())
+
+[case] tests/passage_stations_test.cpp :: passage stations: three chance faces do not win over the true two (Joins.test_three_chance_faces_do_not_win_over_the_true_two)
+  markers: -
+  value: const std::vector<PassageView> views{group(0.0, {5.0, 8.0, 11.0, 40.0, 46.0}), group(60.0, {2.0, 5.0, 8.0, 30.0, 36.0})}
+  assert: CHECK(m.joins.empty())
+  assert: REQUIRE(!cands.empty())
+  loop: for (const ScoredShift &q : cands[0].shifts)
+  assert: CHECK(shifts[3.0] == 3)
+  assert: CHECK(shifts[10.0] == 2)
+
+[case] tests/passage_stations_test.cpp :: passage stations: a chance match far from its place is vetoed (Joins.test_a_chance_match_far_from_its_place_is_vetoed)
+  markers: -
+  value: const std::vector<PassageView> views{group(0.0, {10.0, 13.0}), group(57.0, {-8.0, -5.0})}
+  number: [at_zero] return std::pair<double, double>(0.0, 1.0)
+  assert: CHECK(m.joins.empty())
+  assert: REQUIRE(m.vetoed.size() == 1)
+  assert: CHECK(std::abs(m.vetoed[0].shift - 18.0) < 1e-6)
+  assert: REQUIRE(!cands.empty())
+  assert: CHECK(cands[0].why == "vetoed by the place")
+  number: [at_17] return std::pair<double, double>(17.0, 1.0)
+  assert: REQUIRE(joins.size() == 1)
+  assert: CHECK(joins[0].predicted == doctest::Approx(17.0))
+
+[case] tests/passage_stations_test.cpp :: passage stations: a duplicated view adds no evidence (Joins.test_a_duplicated_view_adds_no_evidence)
+  markers: -
+  loop: for (const Case &c : {Case{{10.0, 13.0, 17.5, 30.0}, {4.0, 7.0, 11.5, 24.0}, true}, Case{{3.0, 6.0, 9.0, 12.0}, {2.0, 5.0, 8.0, 11.0}, false}})
+  value: const PassageMaps plain = passage_build_map({group(0.0, c.a), group(40.0, c.b)}, RULE)
+  value: const PassageMaps doubled = passage_build_map({group(0.0, c.a), group(0.0, c.a), group(40.0, c.b)}, RULE)
+  assert: CHECK(doubled.comp[0] == doubled.comp[1])
+  assert: CHECK(std::abs(doubled.origin[1] - doubled.origin[0]) < 1e-6)
+  assert: CHECK((doubled.comp[2] == doubled.comp[0]) == c.joined)
+  assert: CHECK(std::abs((doubled.origin[2] - doubled.origin[0]) - (plain.origin[1] - plain.origin[0])) < 1e-6)
+
+[case] tests/passage_stations_test.cpp :: passage stations: a missing outline is told from a seen obstruction (Joins.test_a_missing_outline_is_told_from_a_seen_obstruction)
+  markers: -
+  loop: for (int i = 0; i < 9; i++)
+  loop: for (int j = 0; j < 9; j++)
+  number: square.emplace_back(static_cast<float>(-0.4 + 0.1 * i), static_cast<float>(-0.4 + 0.1 * j))
+  number: twice.emplace_back(v * 2.0f)
+  value: const MapFace seen = outlined(10.0, twice)
+  loop: for (const bool with_outline : {true, false})
+  value: MapFace hider = face(5.0, 0.0, true)
+  value: const ShiftScoreResult r = passage_score_shift({hider}, {seen}, 0.0, RULE, &why)
+  assert: CHECK(r.bad == 1)
+  assert: REQUIRE(why.size() == 1)
+  assert: CHECK(why[0].kind == (with_outline ? "hides" : "hides (no outline: by place)"))
+  assert: CHECK(why[0].share.has_value() == with_outline)
+  assert: CHECK(*why[0].share == 1.0)
+  assert: CHECK(why[0].samples == (with_outline ? 81 : 0))
+
+[case] tests/passage_stations_test.cpp :: passage stations: a join of two views at a stretch's end moves nothing outside them (Joins.test_a_join_of_two_views_at_a_stretchs_end_moves_nothing_outside_them)
+  markers: -
+  value: const std::vector<double> grid = passage_np::arange(0.0, 20.05, 0.1)
+  value: const std::vector<PassageStep> kind(grid.size() - 1, PassageStep::walk)
+  loop: for (std::size_t k = 0; k < grid.size(); k++)
+  number: along[k] = grid[k] * 1.0
+  number: x[k] = grid[k] < 16.0 ? grid[k] * 0.2 : 3.2 + (grid[k] - 16.0) * 0.85
+  value: const auto free = passage_keep_unspanned(grid, kind, y, along, {{16.0, 18.0}})
+  assert: REQUIRE(free.size() == 2)
+  assert: CHECK(passage_np::round2(free[0].first) == 0.0)
+  assert: CHECK(passage_np::round2(free[0].second) == 16.0)
+  assert: CHECK(passage_np::round2(free[1].first) == 18.0)
+  assert: CHECK(passage_np::round2(free[1].second) == 20.0)
+  value: const std::size_t k16 = 160, k18 = 180
+  assert: CHECK(std::abs(y[k16] - along[k16]) < 1e-9)
+  assert: CHECK(std::abs((y[k18] - y[k16]) - (x[k18] - x[k16])) < 1e-9)
+  assert: CHECK(std::abs((y.back() - y[k18]) - (along.back() - along[k18])) < 1e-9)
+  assert: CHECK(passage_keep_unspanned(grid, kind, z, along, {{0.0, 20.0}}).empty())
+  assert: CHECK(z == x)
+
+[case] tests/passage_stations_test.cpp :: passage stations: a join beyond a walker's reach is refused (Joins.test_a_join_beyond_a_walkers_reach_is_refused)
+  markers: -
+  assert: CHECK(joins_of({group(0.0, {10.0, 13.0, 17.5, 30.0}), group(2.0, {4.0 - 34.0, 7.0 - 34.0, 11.5 - 34.0, 24.0 - 34.0})}).empty())
+
+[case] tests/passage_stations_test.cpp :: passage stations: one near face links two epochs only at its own speed (Joins.test_one_near_face_links_two_epochs_only_at_its_own_speed)
+  markers: -
+  number: const PassageEpoch a{10.0, {f(2.0, 1.0)}}, b{10.5, {f(1.5, 1.0)}}
+  assert: CHECK(passage_continuous(a, b, passage_tie(a, b, RULE, 1), RULE))
+  value: const PassageEpoch b2{10.5, {f(3.2, 1.0)}}
+  assert: CHECK_FALSE(passage_continuous(a, b2, passage_tie(a, b2, RULE, 1), RULE))
+
+[case] tests/passage_stations_test.cpp :: passage stations: the wall of a side opening does not refuse the join (Sightline.test_the_wall_of_a_side_opening_does_not_refuse_the_join)
+  markers: -
+  assert: REQUIRE(m.joins.size() == 1)
+  assert: CHECK(std::abs(m.joins[0].shift - 25.0) < 1e-6)
+  assert: CHECK(m.contradicted.empty())
+
+[case] tests/passage_stations_test.cpp :: passage stations: without outlines the place alone hides and the refusal is reported (Sightline.test_without_outlines_the_place_alone_hides_and_the_refusal_is_reported)
+  markers: -
+  assert: CHECK(m.joins.empty())
+  assert: REQUIRE(m.contradicted.size() == 1)
+  value: const PassageContradicted &c = m.contradicted[0]
+  assert: CHECK(std::abs(c.shift - 25.0) < 1e-6)
+  assert: CHECK(c.matches == 3)
+  assert: CHECK(std::any_of(c.why.begin(), c.why.end(), [](const ShiftWhy &w) { return w.kind.rfind("hides", 0) == 0 && std::abs(w.hider_at - 26.27) < 1e-6; }))
+
+[case] tests/passage_stations_test.cpp :: passage stations: a wall with a doorway hides nothing behind the doorway (Sightline.test_a_wall_with_a_doorway_hides_nothing_behind_the_doorway)
+  markers: -
+  value: const auto [A, B] = doorway(grid2({-0.9, 0.9}, {-1.2, 0.0}))
+  assert: CHECK(passage_score_shift(A, B, 25.0, RULE, &why).bad == 0)
+  assert: CHECK(why.empty())
+
+[case] tests/passage_stations_test.cpp :: passage stations: a wall with a doorway hides what is behind its solid part (Sightline.test_a_wall_with_a_doorway_hides_what_is_behind_its_solid_part)
+  markers: -
+  value: const auto [A, B] = doorway(grid2({1.5, 2.4}, {-1.2, 1.2}))
+  assert: CHECK(passage_score_shift(A, B, 25.0, RULE, &why).bad == 1)
+  assert: REQUIRE(why.size() == 1)
+  assert: CHECK(why[0].kind == "hides")
+  assert: CHECK(why[0].hider_at == doctest::Approx(20.0))
+  assert: CHECK(why[0].hidden == doctest::Approx(10.0))
+
+[case] tests/passage_stations_test.cpp :: passage stations: a merge keeps the outlines of both views (Sightline.test_a_merge_keeps_the_outlines_of_both_views)
+  markers: -
+  assert: REQUIRE(m.faces.size() == 1)
+  value: const auto f30 = std::find_if(faces.begin(), faces.end(), [](const MapFace &f) {...})
+  assert: REQUIRE(f30 != faces.end())
+  assert: CHECK(f30->has_outline)
+  assert: CHECK_FALSE(f30->filled.has_value())
+
+[case] tests/passage_stations_test.cpp :: passage stations: a span without a station is reported with its sigma and the views not joined (Bridged.test_a_span_without_a_station_is_reported_with_its_sigma_and_the_views_not_joined)
+  markers: -
+  value: const std::vector<PassageView> views{g(0.0, 1.0, {0.0, 0.5, 1.0}), g(5.0, 6.0, {5.0, 5.5}), g(10.0, 10.5, {10.0, 10.5})}
+  value: const std::vector<double> grid = passage_np::arange(0.0, 11.0, 0.1)
+  number: sigma.push_back(std::min(std::abs(t - 1.0), std::abs(t - 10.0)) * 0.2)
+  value: const std::vector<PassageBridged> b = passage_bridged_spans(views, {0, 1, 0}, grid, sigma, RULE)
+  assert: REQUIRE(b.size() == 1)
+  assert: CHECK(b[0].t0 == 1.0)
+  assert: CHECK(b[0].t1 == 10.0)
+  assert: CHECK(std::abs(b[0].sigma - 0.9) <= 0.02)
+  assert: CHECK(b[0].unjoined == std::vector<std::string>{"view 1 (5.00-6.00 s)"})
+
+[case] tests/passage_stations_test.cpp :: passage stations: a walk between two stations is one walk (Placement.test_a_walk_between_two_stations_is_one_walk)
+  markers: -
+  value: const std::vector<double> grid = passage_np::arange(0.0, 30.0, 0.1)
+  value: std::vector<PassageStep> kind(20, PassageStep::held)
+  number: kind.insert(kind.end(), 260, PassageStep::walk)
+  number: kind.insert(kind.end(), 19, PassageStep::held)
+  assert: REQUIRE(kind.size() == grid.size() - 1)
+  value: const PassagePlacement p = passage_place(grid, kind, std::vector<double>(grid.size() - 1, 0.0), {{1.0, 29.0, 20.0, 0.05}}, 0.0, RULE)
+  assert: CHECK(std::abs(p.x[290] - p.x[10] - 20.0) <= 0.05)
+  loop: for (std::size_t k = 0; k + 1 < p.x.size(); k++)
+  assert: CHECK(p.x[k + 1] - p.x[k] > -1e-3)
+  assert: CHECK(p.sigma[150] > 10 * p.sigma[290])
+
+[case] tests/passage_stations_test.cpp :: passage stations: standing is held and no station means a large sigma (Placement.test_standing_is_held_and_no_station_means_a_large_sigma)
+  markers: -
+  value: const std::vector<double> grid = passage_np::arange(0.0, 20.0, 0.1)
+  value: std::vector<PassageStep> kind(20, PassageStep::held)
+  number: kind.insert(kind.end(), 50, PassageStep::standing)
+  number: kind.insert(kind.end(), 129, PassageStep::walk)
+  assert: REQUIRE(kind.size() == grid.size() - 1)
+  value: const PassagePlacement p = passage_place(grid, kind, std::vector<double>(grid.size() - 1, 0.0), {}, 0.0, RULE)
+  assert: CHECK(std::abs(p.x[70] - p.x[20]) < 1e-6)
+  assert: CHECK(p.sigma.back() > 1.0)
 
 [file] tests/phase_timing_test.cpp
 
@@ -4147,17 +4818,14 @@
   loop: for_each_index() :: for (std::size_t i = 0; i < n; i++)
 
 [file] tests/settings_refusals_test.cpp
-  value: const std::size_t NOT_BUILT = GYRO_BIAS_FROM_RESTS_BUILT ? 0 : 1
 
 [case] tests/settings_refusals_test.cpp :: settings refusals: nothing is refused with the passage stage off, or with the settings it was accepted with
   markers: -
   assert: CHECK(settings_refusals(OdometryConfig{}).empty())
   number: off.passage_fit_updates_whole = 0
-  assert: CHECK(settings_refusals(off).size() == NOT_BUILT)
-  assert: CHECK(settings_refusals(accepted_settings()).size() == NOT_BUILT)
+  assert: CHECK(settings_refusals(off).empty())
+  assert: CHECK(settings_refusals(accepted_settings()).empty())
   assert: CHECK(settings_refusals(accepted_settings(), SettingsUse::PassageReplay).empty())
-  assert: REQUIRE(r.size() == 1)
-  assert: CHECK(r[0] == "gyro_bias_from_rests = true: the gyro bias from the rests is not built yet in this version")
 
 [case] tests/settings_refusals_test.cpp :: settings refusals: the passage stage refuses each setting it has never run with, naming it and the reason
   markers: -
@@ -4249,7 +4917,7 @@
   assert: CHECK(odometry_settings_hash(sensor) != odometry_settings_hash(passages))
   assert: CHECK(passages_paths.current_output_dir == sensor_paths.current_output_dir)
   assert: CHECK(passages_paths.working_directory_preview == sensor_paths.working_directory_preview)
-  assert: CHECK(settings_refusals(passages).size() == NOT_BUILT)
+  assert: CHECK(settings_refusals(passages).empty())
   assert: CHECK(settings_refusals(passages, SettingsUse::PassageReplay).empty())
   assert: CHECK(settings_refusals(sensor).empty())
 
@@ -8634,6 +9302,56 @@
   assert: self.assertEqual([(a, b, n) for a, b, _, n in got], [(1.0, 4.0, 2), (4.0, 6.0, 1)])
   assert: self.assertAlmostEqual(got[0][2], 0.41)
   assert: self.assertAlmostEqual(got[1][2], -0.3)
+
+[file] tests/test_passage_port_check.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  default: folders() :: defaults of folders(root, direction_y=0.9966820109360038, x_full=0.18512, node_z=0.25)
+  number: folders() :: write(py / 'stretches.csv', ['stretch', 't_first', 't_last', 'direction_x', 'direction_y', 'weak_windows', 'placement_file'], [[0, '36.26817176', '195.38824073', '0.08139391301911558', '0.9966820109360038', 400, 'placement_0.csv']])
+  number: folders() :: write(cpp / 'passage_stretches.csv', ['stretch', 't_first', 't_last', 'direction_x', 'direction_y', 'weak_windows', 'placement_file'], [[0, '36.26817176', '195.38824073', '0.08139391301911558', repr(direction_y), 400, 'passage_placement_0.csv']])
+  number: folders() :: write(py / 'faces_0.csv', ['t', 'd', 'kind', 'n', 'across', 'vertical', 'mad'], [['31.25', '-3.926', 'near', 40, '1.21', '2.03', '0.012']])
+  number: folders() :: write(cpp / 'passage_faces_0.csv', ['t', 'd', 'kind', 'n', 'across', 'vertical', 'mad'], [['31.25', '-3.92612', 'near', 40, '1.2111', '2.0298', '0.01204']])
+  number: folders() :: write(cpp / 'passage_joins_0.csv', ['view', 'to_view', 'shift', 'faces', 'rms', 'one_closing_wall', 'predicted', 'sigma'], [[40, 36, '-2.3311', 5, '0.02', 'no', '-2.37', '0.11']])
+  number: folders() :: write(cpp / 'passage_stations_nodes.csv', ['node', 't', 'x', 'y', 'z'], [[0, '0.001', '0.5', '-1.25', repr(node_z)]])
+  default: Portions.rows() :: defaults of rows(self, t0='16.26817176', reason='to be fitted')
+
+[case] tests/test_passage_port_check.py :: Stations.test_equal_within_the_printing_holds
+  markers: -
+  assert: self.assertEqual(rep.failed, [], rep.lines)
+  assert: self.assertTrue(any((x.startswith('joins 0') for x in rep.lines)))
+  assert: self.assertTrue(any((x.startswith('node positions') for x in rep.lines)))
+
+[case] tests/test_passage_port_check.py :: Stations.test_a_direction_off_by_more_than_1e_9_differs
+  markers: -
+  number: py, cpp = folders(Path(d), direction_y=0.9966820109360038 + 2e-09)
+  assert: self.assertIn('directions', pp.check_stations(py, cpp).failed)
+
+[case] tests/test_passage_port_check.py :: Stations.test_a_placement_beyond_its_printing_and_1e_6_differs
+  markers: -
+  number: py, cpp = folders(Path(d), x_full=0.185 + 0.0005 + 2e-06)
+  assert: self.assertIn('placement 0', pp.check_stations(py, cpp).failed)
+  number: py, cpp = folders(Path(d), x_full=0.185 + 0.0005 + 5e-07)
+  assert: self.assertNotIn('placement 0', pp.check_stations(py, cpp).failed)
+
+[case] tests/test_passage_port_check.py :: Stations.test_a_node_position_off_by_2e_6_differs
+  markers: -
+  number: py, cpp = folders(Path(d), node_z=0.25 + 2e-06)
+  assert: self.assertIn('node positions', pp.check_stations(py, cpp).failed)
+
+[case] tests/test_passage_port_check.py :: Stations.test_a_missing_face_row_differs
+  markers: -
+  assert: self.assertIn('faces 0', pp.check_stations(py, cpp).failed)
+
+[case] tests/test_passage_port_check.py :: Portions.test_equal_lists_hold_and_a_range_off_by_more_than_1e_9_differs
+  markers: -
+  number: py = [dict(n=1, range=[16.26817176, 215.38824073], stretches=[0], to_fit=True, reason='to be fitted')]
+  assert: self.assertEqual(rep.failed, [])
+  assert: self.assertEqual(rep.failed, ['portions'])
+
+[case] tests/test_passage_port_check.py :: Portions.test_another_reason_differs
+  markers: -
+  number: py = [dict(n=1, range=[16.26817176, 215.38824073], stretches=[0], to_fit=True, reason='to be fitted')]
+  assert: self.assertEqual(rep.failed, ['portions'])
 
 [file] tests/test_passage_stations.py
   value: ROOT = Path(__file__).resolve().parents[1]
