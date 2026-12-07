@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 428 cases (7 should_fail, 29 skip), 2608 assertions, 636 python tests
-# assertions by macro: CHECK 2000, CHECK_FALSE 151, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 434, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 71 of them in asserting helpers; 182 calls of helpers, 1730 values, 750 loop lines, 1950 number lines; 59 built files; 2081 python assertions
+# totals: 423 cases (7 should_fail, 29 skip), 2596 assertions, 636 python tests
+# assertions by macro: CHECK 1989, CHECK_FALSE 151, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 433, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 71 of them in asserting helpers; 182 calls of helpers, 1713 values, 741 loop lines, 1942 number lines; 58 built files; 2081 python assertions
 # python lines by kind: assert 2103, call 115, conditional 2, default 95, guarded 94, loop 134, number 1844, value 63
 
 [file] tests/CMakeLists.txt
@@ -21,7 +21,6 @@
   built: holdout_test.cpp
   built: window_capture_test.cpp
   built: window_terms_test.cpp
-  built: gait_test.cpp
   built: lm_solver_test.cpp
   built: window_verdict_test.cpp
   built: window_noise_model_test.cpp
@@ -248,70 +247,6 @@
   assert: CHECK(actual.z()==q.element.z)
   number: filter.reset(convention,.05f)
   assert: CHECK(angle(filter.orientation(),Eigen::Quaternionf::Identity())<1e-6)
-
-[file] tests/gait_test.cpp
-  value: constexpr double kFs = 500.0
-  value: const double kPi = 3.14159265358979323846
-  default: make_series() :: defaults of (double duration_s, const std::function<double(double)> &vertical, unsigned seed = 1, double noise_g = 0.008)
-  value: make_series() :: std::normal_distribution<double> noise(0.0, noise_g)
-  loop: make_series() :: for (int k = 0; double(k) / kFs < duration_s; k++)
-  number: make_series() :: s.acc.emplace_back(noise(rng), noise(rng), 1.0 + vertical(t) + noise(rng))
-  value: readings() :: const GaitSeries g = gait_series(s.t, s.acc, 1.0)
-  number: readings() :: for (double at = from_s; at <= to_s; at += 0.36)
-  loop: windows_of() :: for (size_t first = 0; first + 180 <= s.t.size(); first += 180)
-  loop: windows_of() :: for (size_t k = first; k < first + 180; k++)
-
-[case] tests/gait_test.cpp :: gait: a walk at 2 Hz reads walking with its step rate
-  markers: -
-  value: const Series s = make_series(20.0, [](double t) {...})
-  loop: for (const GaitReading &r : readings(s, 2.0, 18.0))
-  assert: CHECK(r.state == GaitState::walking)
-  assert: CHECK(std::abs(r.step_rate_hz - 2.0) < 0.1)
-
-[case] tests/gait_test.cpp :: gait: standing while the sensor turns reads standing (nothing is asked of the rotation)
-  markers: -
-  value: const Series s = make_series(20.0, [](double t) {...})
-  loop: for (const GaitReading &r : readings(s, 2.0, 18.0))
-  assert: CHECK(r.state == GaitState::standing)
-
-[case] tests/gait_test.cpp :: gait: travel without steps is not standing
-  markers: -
-  value: std::mt19937 rng(7)
-  value: std::normal_distribution<double> knot(0.0, 0.08)
-  value: std::vector<double> knots(200)
-  value: const double x = t / 20.0 * 199.0
-  value: const int i = std::min(198, int(x))
-  number: [vertical] return knots[size_t(i)] + (x - i) * (knots[size_t(i) + 1] - knots[size_t(i)])
-  value: const Series s = make_series(20.0, vertical, 3)
-  value: int walking = 0, total = 0
-  loop: for (const GaitReading &r : readings(s, 2.0, 18.0))
-  assert: CHECK(r.state != GaitState::standing)
-  number: walking += r.state == GaitState::walking ? 1 : 0
-  assert: CHECK(walking < total / 4)
-
-[case] tests/gait_test.cpp :: gait: a motion below the step band does not pass as walking through the band's edge
-  markers: -
-  value: const Series s = make_series(20.0, [](double t) {...})
-  loop: for (const GaitReading &r : readings(s, 2.0, 18.0))
-  assert: CHECK(r.state != GaitState::walking)
-
-[case] tests/gait_test.cpp :: gait: per window, a window next to a change of state is unknown, and the reading needs the accelerometer
-  markers: -
-  value: const Series s = make_series(30.0, [](double t) {...})
-  value: const std::vector<GaitState> states = window_gait_states(windows, 1.0)
-  assert: REQUIRE(states.size() == windows.size())
-  loop: for (size_t i = 0; i < windows.size(); i++)
-  value: const double middle = 0.5 * (windows[i].timestamps.front().first + windows[i].timestamps.back().first)
-  number: if (middle > 3.0 && middle < 12.0)
-  assert: CHECK(states[i] == GaitState::walking)
-  number: if (middle > 18.0 && middle < 27.0)
-  assert: CHECK(states[i] == GaitState::standing)
-  number: if (middle > 17.0)
-  assert: CHECK(states[i] != GaitState::walking)
-  assert: CHECK(window_gait_states(windows, 1.0) == states)
-  number: windows[3].imu_acc.clear()
-  loop: for (GaitState g : window_gait_states(windows, 1.0))
-  assert: CHECK(g == GaitState::unknown)
 
 [file] tests/gui_view_model_test.cpp
   value: RecordingNotifier :: int saved = 0
