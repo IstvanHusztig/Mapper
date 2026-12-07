@@ -115,6 +115,13 @@ orchestrator's):
 
 ## Known flaws
 
+- **The revisit fit reads the gyro without the measured scale, and the stations at 2 to 3 decimals** (found at
+  `passage-fit-stage` 5.6, 2026-12-07). The Python fit reads the raw IMU file: `gyro_scale_z` = 1.004, which the load
+  applies and the odometry uses, never reaches its gyro terms. It reads the stations' placement from files printed
+  with 2 to 3 decimals (a time 31.23 for 31.22804; a sigma 0.001 that the fit raises to 0.01; 322 station views
+  where full digits give 319). One update's step differs by 1.3 to 4.7 mm between the two readings. The user,
+  2026-12-07: the C++ stage follows the Python in both for now; fixed in the Python and the C++ together, with the
+  gyro bias derivative (a change of the method: the reference runs are made again then).
 - **The revisit fit's gyro bias derivative is an approximation that is wrong in a turn** (Codex's finding; measured
   2026-12-07 with `experiments/regions/back-end/2026-12-07-fit-parts-1/fd/gyro_fd.py`): on a walk turning 0.06 rad/s
   the finite difference against the Python fit's own rows differs by about 2x on z (-684 against +1324). The C++

@@ -207,8 +207,17 @@ task 8.5, asked first).
       **Added 2026-12-06 (design D8):** the updates checked are the first of every level and three at the finest;
       the sums on the common pairs, the pairs only one side has listed with their distance to the gate; the
       reference run is a Python fit made on or after 2026-12-06 from `gate_m20`'s start.
-- [ ] 5.6 **Stop: numbers to the user** if "one update" does not hold its tolerance after the cause is named per
+- [x] 5.6 **Stop: numbers to the user** if "one update" does not hold its tolerance after the cause is named per
       source; else go on.
+      **Reached 2026-12-07.** From the Python's exported states with the Python's inputs, one update at 1.1, 2.1,
+      3.1, 4.1, 5.1 and at settle 5.1 and fit 5.1, 5.2: the same pairs (230444 to 7.66 million), every source within
+      2.6e-13 relative, the applied step within 1.3e-11 m. With the stage's own inputs the gyro source, the stations
+      and ties, the start's prior and the applied step (1.3 to 4.7 mm) differed, from two input differences: the
+      Python fit reads the raw gyro, without the measured `gyro_scale_z` 1.004 the load applies; and it reads the
+      stations from files printed with 2 to 3 decimals (322 station views against 319). **The user, 2026-12-07:**
+      the stage follows the Python in both for now (the fit's gyro without the scale; the stations rounded as the
+      files), each recorded as a flaw to fix in the Python and the C++ together, with the gyro bias derivative.
+      C++ 15 to 27 s per update against the Python's 11 to 207 s; peak 6.0 GB at the finest level against 6 to 7 GB.
 - [ ] 5.7 `revisit_carry` and `revisit_witness`: the handle, the pieces; the displacement between two sides with its
       sigma over voxels, the judgement.
       Verify: doctest cases from `BetweenRanges`, `WitnessSigma` and `WitnessReading`; on the same fitted poses
