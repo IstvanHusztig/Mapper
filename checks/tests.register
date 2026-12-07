@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 396 cases (7 should_fail, 29 skip), 2483 assertions, 632 python tests
-# assertions by macro: CHECK 1901, CHECK_FALSE 144, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 415, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 174 calls of helpers, 1601 values, 695 loop lines, 1854 number lines; 55 built files; 2068 python assertions
+# totals: 397 cases (7 should_fail, 29 skip), 2494 assertions, 632 python tests
+# assertions by macro: CHECK 1904, CHECK_FALSE 146, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 421, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 70 of them in asserting helpers; 175 calls of helpers, 1603 values, 696 loop lines, 1857 number lines; 55 built files; 2068 python assertions
 # python lines by kind: assert 2090, call 115, conditional 2, default 94, guarded 94, loop 134, number 1836, value 63
 
 [file] tests/CMakeLists.txt
@@ -13386,6 +13386,27 @@
   assert: CHECK(hash == odometry_settings_hash(c))
   assert: CHECK_FALSE(same.cancelled)
   assert: CHECK(same.identical == sink.kept.outcomes.size())
+
+[case] tests/window_capture_test.cpp :: window capture: the file says whether the capturing run took the gyro bias from the rests
+  markers: -
+  value: const Recording r = loop_recording(1)
+  number: c.capture_windows_from_s = 5.0
+  number: c.capture_windows_to_s = 12.0
+  call: run(r, c, &sink)
+  assert: REQUIRE(sink.written)
+  value: std::uint64_t hash = 0
+  loop: for (const bool rests : {false, true})
+  assert: REQUIRE(write_window_capture(file, sink.kept, written, why))
+  assert: REQUIRE(read_window_capture(file, read, hash, why))
+  assert: CHECK(read.gyro_bias_from_rests == rests)
+  assert: CHECK(hash == odometry_settings_hash(written))
+  assert: REQUIRE(write_window_capture(file, sink.kept, written, why, 2))
+  assert: REQUIRE(read_window_capture(file, read, hash, why))
+  assert: CHECK_FALSE(read.gyro_bias_from_rests)
+  assert: REQUIRE(write_window_capture(file, sink.kept, written, why))
+  number: fs::resize_file(file, fs::file_size(file) - 1)
+  assert: CHECK_FALSE(read_window_capture(file, read, hash, why))
+  assert: CHECK(why.find("rests flag") != std::string::npos)
 
 [case] tests/window_capture_test.cpp :: window term csv: the features file's old columns keep their names, order and values; the new ones follow
   markers: -
