@@ -9,6 +9,7 @@
 #include "loop_closure_replay.h"
 #include "passage_rests.h"
 #include "passage_stage.h"
+#include "run_services.h"
 #include "settings_refusals.h"
 #include "toml_config_repository.h"
 
@@ -272,11 +273,12 @@ int run_passage_replay(const char *capture_file, const char *recording_folder, c
 
         ConsoleReporter progress;
         FolderPassageReport report(output_folder);
+        RunServices services = make_run_services();
         const auto start = std::chrono::steady_clock::now();
         PassageFitSummary summary;
         try
         {
-            summary = run_passage_stage(windows, config, points, imu, logger, progress, &report, options);
+            summary = run_passage_stage(windows, config, points, imu, *services.parallel, logger, progress, &report, options);
         }
         catch (const std::exception &e)
         {

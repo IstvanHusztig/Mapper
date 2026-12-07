@@ -2,6 +2,7 @@
 
 #include "memory_point_store.h"
 #include "passage_stage.h"
+#include "serial_executor.h"
 
 #include <string>
 #include <string_view>
@@ -86,7 +87,8 @@ TEST_CASE("passage stage: IMU stamps 100 s off the node times stop the stage bef
     QuietLogger logger;
     QuietProgress progress;
     OdometryConfig config;
-    const PassageFitSummary s = run_passage_stage(windows, config, points, imu_from(100.0, 30.0), logger, progress, nullptr);
+    SerialExecutor serial;
+    const PassageFitSummary s = run_passage_stage(windows, config, points, imu_from(100.0, 30.0), serial, logger, progress, nullptr);
     CHECK(s.ran);
     CHECK(s.status == "failed");
     CHECK(s.error.find("the clocks: the IMU starts 100.0000 s") != std::string::npos);

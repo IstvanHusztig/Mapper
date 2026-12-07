@@ -12,6 +12,7 @@
 #include "output_ports.h"
 #include "passage_fit_summary.h"
 #include "run_reporting.h"
+#include "service_ports.h"
 #include "window.h"
 
 #include <string>
@@ -41,6 +42,8 @@ std::string passage_clock_refusal(const Imu &imu, double first_node_t, double la
 // Reads the windows' points only through `points`, writes no file, and changes the windows' poses only for a portion
 // it publishes (design D5). The tables go to `report` (may be null: nothing is kept). Progress and a checkpoint per
 // update of the fit, so that Pause works.
+// The fit's parallel loops run through `parallel`; every sum is reduced in a fixed order, so the result does not depend on
+// the executor.
 PassageFitSummary run_passage_stage(std::vector<Window> &windows, const OdometryConfig &config, PointStore &points, const Imu &imu,
-                                    Logger &logger, ProgressReporter &progress, PassageReport *report,
+                                    ParallelExecutor &parallel, Logger &logger, ProgressReporter &progress, PassageReport *report,
                                     const PassageStageOptions &options = {});

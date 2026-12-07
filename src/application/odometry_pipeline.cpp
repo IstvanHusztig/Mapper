@@ -9,10 +9,22 @@
 #include <algorithm>
 #include <chrono>
 #include <exception>
+#include <functional>
 #include <iomanip>
 
 namespace
 {
+    // runs every index in order on the calling thread
+    class SerialPassageExecutor : public ParallelExecutor
+    {
+    public:
+        void for_each_index(std::size_t n, const std::function<void(std::size_t)> &body) override
+        {
+            for (std::size_t i = 0; i < n; i++)
+                body(i);
+        }
+    };
+
     // log_stage_timing: logs "timing <step> N s" when the step ends (stop() or the end of the scope)
     class StepTiming
     {
@@ -181,7 +193,11 @@ void OdometryPipeline::post_process()
         CollectedPassageReport report(passage_tables_);
         try
         {
-            state.passage_fit = run_passage_stage(windows, params, *inputs_.points, imu, *logger_, *progress_, &report);
+            // a pipeline built without services (as the tests build one) runs the stage's loops on this thread: the
+            // stage's sums are reduced in a fixed order, so the result is the same
+            SerialPassageExecutor serial;
+            ParallelExecutor &parallel = services_.parallel ? *services_.parallel : static_cast<ParallelExecutor &>(serial);
+            state.passage_fit = run_passage_stage(windows, params, *inputs_.points, imu, parallel, *logger_, *progress_, &report);
         }
         catch (const std::exception &e)
         {

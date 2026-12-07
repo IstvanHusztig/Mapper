@@ -182,7 +182,7 @@ namespace
     // tools/passage_port_check.py pairs. Tables passage_levels_p<n>, passage_patches_p<n>_l<L>_<part> (the patches),
     // passage_pairs_p<n>_l<L>_<part>, passage_held_p<n>_l<L>.
     void report_start_pairs(const PassageTrack &track, const std::vector<Eigen::Vector3d> &positions, const PassagePortion &portion,
-                            const PassageWindowPoints &load, PassageReport *report, Logger &logger)
+                            const PassageWindowPoints &load, const RevisitParallelFor &parallel, PassageReport *report, Logger &logger)
     {
         const RevisitRule rule;
         const std::vector<std::pair<double, double>> ranges{{millisecond(portion.range[0]), millisecond(portion.range[1])}};
@@ -218,7 +218,7 @@ namespace
             const auto t0 = std::chrono::steady_clock::now();
             const double voxel = REVISIT_LEVELS[li].first * rule.voxel_m, gate = REVISIT_LEVELS[li].second;
             const RevisitPatches P = revisit_form_patches(placed, rule, voxel);
-            const RevisitPairs pr = revisit_level_pairs(P, travel, gate, rule, revisit_serial());
+            const RevisitPairs pr = revisit_level_pairs(P, travel, gate, rule, parallel);
             const RevisitHeld held = revisit_held_directions(P, pr, knots, rule);
             const std::string seconds = seconds_text(t0);
             std::size_t ok = 0;
@@ -309,7 +309,7 @@ std::string passage_clock_refusal(const Imu &imu, double first_node_t, double la
 }
 
 PassageFitSummary run_passage_stage(std::vector<Window> &windows, const OdometryConfig &config, PointStore &points, const Imu &imu,
-                                    Logger &logger, ProgressReporter &progress, PassageReport *report,
+                                    ParallelExecutor &parallel, Logger &logger, ProgressReporter &progress, PassageReport *report,
                                     const PassageStageOptions &options)
 {
     progress.checkpoint();
@@ -335,6 +335,8 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
         return failed("the stations cannot run: no IMU samples (the standing reading is taken from them)");
     if (const std::string why = passage_clock_refusal(imu, track.t.front(), track.t.back()); !why.empty())
         return failed("the clocks: " + why);
+    const RevisitParallelFor revisit_parallel = [&parallel](std::size_t n, const std::function<void(std::size_t)> &body)
+    { parallel.for_each_index(n, body); };
     PassageStandingReader standing(imu);
     const PassageWindowPoints load = [&points](std::size_t w, std::vector<Point3Di> &out) { return points.load(PointSet::WindowIntermediate, w, out); };
     const auto start = std::chrono::steady_clock::now();
@@ -403,7 +405,7 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
     if (options.parts == "fit")
         for (const PassagePortion &p : portions)
             if (p.to_fit)
-                report_start_pairs(track, stations.positions, p, load, report, logger);
+                report_start_pairs(track, stations.positions, p, load, revisit_parallel, report, logger);
     summary.status = "not built";
     log_warning(logger) << "passage fit: not built in this version beyond the stations and the portions (change passage-fit-stage); the loop closure's "
                            "trajectory stands";
