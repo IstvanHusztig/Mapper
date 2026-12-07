@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 441 cases (7 should_fail, 31 skip), 2716 assertions, 643 python tests
-# assertions by macro: CHECK 2087, CHECK_FALSE 159, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 447, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 71 of them in asserting helpers; 182 calls of helpers, 1767 values, 773 loop lines, 2037 number lines; 60 built files; 2100 python assertions
+# totals: 442 cases (7 should_fail, 31 skip), 2728 assertions, 643 python tests
+# assertions by macro: CHECK 2094, CHECK_FALSE 162, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 449, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 71 of them in asserting helpers; 182 calls of helpers, 1767 values, 774 loop lines, 2041 number lines; 60 built files; 2100 python assertions
 # python lines by kind: assert 2122, call 115, conditional 2, default 96, guarded 95, loop 139, number 1869, value 64
 
 [file] tests/CMakeLists.txt
@@ -3613,6 +3613,20 @@
   assert: CHECK(error.find(p.string()) != std::string::npos)
   assert: CHECK_FALSE(read_passage_state((p.string() + ".missing"), r, error))
   assert: CHECK(error.find("cannot be opened") != std::string::npos)
+
+[case] tests/passage_state_file_test.cpp :: passage state file: an array larger than the file, or bytes after the last array, is refused without allocating
+  markers: -
+  number: a.shape = {3}
+  number: a.f = {1.0, 2.0, 3.0}
+  assert: REQUIRE(write_passage_state(file.string(), good, error))
+  assert: REQUIRE(bytes.size() > 32)
+  loop: for (const std::uint64_t huge : {std::uint64_t(1) << 61, std::uint64_t(1) << 32})
+  number: std::memcpy(damaged.data() + damaged.size() - 32, &huge, 8)
+  assert: CHECK_FALSE(read_passage_state(file.string(), read, error))
+  assert: CHECK(error.find("larger than the file") != std::string::npos)
+  assert: CHECK_FALSE(read_passage_state(file.string(), read, error))
+  assert: CHECK(error.find("bytes after the last array") != std::string::npos)
+  assert: CHECK(read_passage_state(file.string(), read, error))
 
 [file] tests/passage_stations_test.cpp
   value: const Eigen::Vector3d D(1.0, 0.0, 0.0)
@@ -14312,6 +14326,12 @@
   assert: REQUIRE(write_window_capture(file, sink.kept, written, why, 2))
   assert: REQUIRE(read_window_capture(file, read, hash, why))
   assert: CHECK_FALSE(read.gyro_bias_from_rests)
+  assert: CHECK(capture_took_gyro_bias_from_rests(read, hash, written, known) == rests)
+  assert: CHECK(known)
+  assert: CHECK(capture_took_gyro_bias_from_rests(read, hash, switched, known) == rests)
+  assert: CHECK(known)
+  number: other.nr_iter += 1
+  assert: CHECK_FALSE(known)
   assert: REQUIRE(write_window_capture(file, sink.kept, written, why))
   number: fs::resize_file(file, fs::file_size(file) - 1)
   assert: CHECK_FALSE(read_window_capture(file, read, hash, why))
