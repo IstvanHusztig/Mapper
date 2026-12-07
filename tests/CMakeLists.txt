@@ -57,7 +57,8 @@ add_executable(lidar_odometry_tests
   passage_portions_test.cpp
   passage_stage_test.cpp
   revisit_pairs_test.cpp
-  revisit_terms_test.cpp)
+  revisit_terms_test.cpp
+  revisit_solve_test.cpp)
 
 # the code under test comes from the layer libraries (lo_gui_view_model brings lo_infrastructure, lo_application and
 # lo_domain)
