@@ -408,12 +408,121 @@ namespace
     }
 
     // ---- the state exchange (design D8): an update from a state the Python fit exported, and what the update gives
-    const RevisitStateArray *need(const RevisitStateFile &st, const char *name, std::string &why)
+
+    // a state's arrays checked before any is read (code review R47): present, float64 or an integer type, and of the
+    // size the path reads; the first failure is the reason the state is refused
+    class StateCheck
     {
-        const RevisitStateArray *a = st.find(name);
-        if (!a && why.empty())
-            why = std::string("the state has no ") + name;
-        return a;
+    public:
+        static constexpr std::size_t ANY = static_cast<std::size_t>(-1);
+        explicit StateCheck(const RevisitStateFile &st) : st_(st) {}
+        // `size` values, or with ANY a number of values that is a multiple of `multiple`
+        bool has(const char *name, bool floating, std::size_t size, std::size_t multiple = 1)
+        {
+            if (!why.empty())
+                return false;
+            const RevisitStateArray *a = st_.find(name);
+            if (!a)
+            {
+                why = std::string("the state has no ") + name;
+                return false;
+            }
+            if ((a->type == 'd') != floating)
+            {
+                why = std::string("the state's ") + name + " is stored as " + (a->type == 'd' ? "float64" : "an integer") + ", not as " +
+                      (floating ? "float64" : "an integer");
+                return false;
+            }
+            const std::size_t n = a->size();
+            if (size != ANY ? n != size : n % multiple != 0)
+            {
+                why = std::string("the state's ") + name + " has " + std::to_string(n) + " values, not " +
+                      (size != ANY ? std::to_string(size) : "a multiple of " + std::to_string(multiple));
+                return false;
+            }
+            return true;
+        }
+        std::size_t size(const char *name) const { return st_.find(name)->size(); }
+        std::string why;
+
+    private:
+        const RevisitStateFile &st_;
+    };
+
+    // the ranges a checked state names (pairs of times, at least one)
+    std::string state_ranges(StateCheck &c, const RevisitStateFile &st, std::vector<std::pair<double, double>> &ranges)
+    {
+        if (!c.has("ranges", true, StateCheck::ANY, 2))
+            return c.why;
+        const std::vector<double> &rf = st.find("ranges")->f;
+        for (std::size_t i = 0; i + 1 < rf.size(); i += 2)
+            ranges.emplace_back(rf[i], rf[i + 1]);
+        return ranges.empty() ? "the state names no range" : std::string();
+    }
+
+    // a state for --update carry (the carry and the witness): -> empty, or why it is refused
+    std::string carry_state_refusal(const RevisitStateFile &st, std::size_t n_nodes)
+    {
+        StateCheck c(st);
+        c.has("t", true, n_nodes);
+        c.has("base_pose", true, 16 * n_nodes);
+        c.has("knot_ids", false, StateCheck::ANY);
+        c.has("end_handle_s", true, 1);
+        std::vector<std::pair<double, double>> ranges;
+        if (const std::string why = state_ranges(c, st, ranges); !why.empty())
+            return why;
+        const std::size_t K = static_cast<std::size_t>(revisit_knots(ranges, RevisitRule{}.knot_s).K());
+        c.has("theta", true, 3 * K);
+        c.has("u", true, 3 * K);
+        return c.why;
+    }
+
+    // a state for one update (--update L.I), with the Python's inputs when it carries any of them
+    std::string update_state_refusal(const RevisitStateFile &st, std::size_t n_nodes)
+    {
+        StateCheck c(st);
+        c.has("level", false, 1);
+        c.has("iteration", false, 1);
+        c.has("t", true, n_nodes);
+        c.has("base_pose", true, 16 * n_nodes);
+        c.has("knot_ids", false, StateCheck::ANY);
+        c.has("bias", true, StateCheck::ANY, 3);
+        c.has("offset", true, 3);
+        c.has("gauge", false, 1);
+        c.has("factor_before", true, 1);
+        c.has("last_dir", true, StateCheck::ANY);
+        c.has("local_cap_s", true, 1);
+        c.has("reversal_damping", false, 1);
+        std::vector<std::pair<double, double>> ranges;
+        if (const std::string why = state_ranges(c, st, ranges); !why.empty())
+            return why;
+        const std::size_t K = static_cast<std::size_t>(revisit_knots(ranges, RevisitRule{}.knot_s).K());
+        c.has("theta", true, 3 * K);
+        c.has("u", true, 3 * K);
+        if (!c.why.empty())
+            return c.why;
+        if (c.size("last_dir") != 0 && c.size("last_dir") != 6 * K)
+            return "the state's last_dir has " + std::to_string(c.size("last_dir")) + " values, not 0 or " + std::to_string(6 * K);
+        if (st.find("gyro") || st.find("along_t"))
+        {
+            c.has("gyro", true, 3 * n_nodes);
+            c.has("acc", true, 3 * n_nodes);
+            c.has("bias0", true, 3);
+            c.has("force", false, 1);
+            c.has("still", true, StateCheck::ANY, 2);
+            c.has("rests", true, StateCheck::ANY, 5);
+            c.has("unit", true, 1);
+            c.has("along_direction", true, 3);
+            c.has("stretches", true, StateCheck::ANY, 6);
+            if (c.has("along_t", true, StateCheck::ANY))
+            {
+                c.has("along_sigma", true, c.size("along_t"));
+                c.has("along_view_direction", true, 3 * c.size("along_t"));
+            }
+            if (c.has("along_all_t", true, StateCheck::ANY))
+                c.has("along_all_sigma", true, c.size("along_all_t"));
+        }
+        return c.why;
     }
 
     std::vector<Eigen::Vector3d> rows3(const RevisitStateArray &a)
@@ -629,12 +738,8 @@ namespace
     std::string carry_and_witness(const PassageTrack &track, const std::vector<PassagePortion> &portions, std::pair<double, double> walk,
                                   const PassageWindowPoints &load, const RevisitParallelFor &parallel, const PassageStageOptions &options, Logger &logger)
     {
-        const RevisitStateFile &st = *options.state;
+        const RevisitStateFile &st = *options.state; // checked by carry_state_refusal
         std::string why;
-        for (const char *name : {"t", "base_pose", "knot_ids", "theta", "u", "ranges", "end_handle_s"})
-            need(st, name, why);
-        if (!why.empty())
-            return why;
         const std::vector<double> &t = st.find("t")->f;
         if (t != track.t)
             return "the state's node times are not this walk's";
@@ -740,13 +845,7 @@ namespace
                            const std::vector<PassagePortion> &portions, const Imu &imu, const Eigen::Vector3d &gyro_scale, const PassageWindowPoints &load,
                            const RevisitParallelFor &parallel, const PassageStageOptions &options, Logger &logger)
     {
-        const RevisitStateFile &st = *options.state;
-        std::string why;
-        for (const char *name : {"level", "iteration", "t", "base_pose", "knot_ids", "ranges", "theta", "u", "bias", "offset", "gauge", "factor_before",
-                                 "last_dir", "local_cap_s", "reversal_damping"})
-            need(st, name, why);
-        if (!why.empty())
-            return why;
+        const RevisitStateFile &st = *options.state; // checked by update_state_refusal
         const int level = static_cast<int>(st.find("level")->q[0]), iteration = static_cast<int>(st.find("iteration")->q[0]);
         if (options.update != std::to_string(level) + "." + std::to_string(iteration))
             return "the state is of update " + std::to_string(level) + "." + std::to_string(iteration) + ", not " + options.update;
@@ -886,6 +985,14 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
 
     // the stations (design D1) on the windows as the loop closure left them; they move no window
     const PassageTrack track = track_of(windows);
+    if (options.state)
+    {
+        // a state from a file is checked whole before the stations run (code review R47): a bad one is refused, not read
+        const std::string why = options.update == "carry" ? carry_state_refusal(*options.state, track.t.size())
+                                                          : update_state_refusal(*options.state, track.t.size());
+        if (!why.empty())
+            return failed("the state " + options.state_file + " is refused: " + why);
+    }
     bool any_readings = false;
     for (const PassageWindowReading &r : track.readings)
         any_readings = any_readings || r.present;
