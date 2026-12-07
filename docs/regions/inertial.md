@@ -163,6 +163,12 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 
 ## Experiments
 
+- **2026-12-07, the gyro bias from the rests (`passage-fit-stage` 3.1, 3.2; merged).** The chain's rest rule ported to
+  `src/domain/passage_rests.{h,cpp}` and called in `OdometryPipeline::load` after `load_data` when
+  `gyro_bias_from_rests` is on; the rests are found on the gyro before `gyro_scale`. Recording 9: rests 0-12 s and
+  223-232 s, equal to the chain's; means within 4.2e-12 rad/s; corrected samples within one float step (2.4e-7 rad/s;
+  30011 of 115912 not bit-equal, from correcting the float as read instead of the text's double). On a failure the
+  points are already read. Evidence: `experiments/regions/inertial/2026-12-07-passage-rests/`.
 - **2026-12-06, the standing hold removed (`passage-fit-stage` 1.7, the user's decision; merged a53a015).** The
   settings `use_standing_hold`, `standing_velocity_sigma_mps`, `standing_reach_sigma_m`, `add_standing_hold`, its
   noise-model entries, the window loop's standing state and its test case. Guards, replays and the term table

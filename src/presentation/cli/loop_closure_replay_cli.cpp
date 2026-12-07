@@ -7,10 +7,12 @@
 #include "folder_result_sink.h"
 #include "loop_closure_capture_file.h"
 #include "loop_closure_replay.h"
+#include "passage_rests.h"
 #include "passage_stage.h"
 #include "settings_refusals.h"
 #include "toml_config_repository.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -259,6 +261,11 @@ int run_passage_replay(const char *capture_file, const char *recording_folder, c
             log_error(logger) << "passage replay: no IMU samples in " << recording_folder;
             return false;
         }
+        // as the load does: the samples in time order, and with gyro_bias_from_rests (the capture's own setting: another
+        // value is refused above) the gyro without the bias of the rests, so that the stage sees the gyro of the run
+        std::sort(imu.begin(), imu.end(), [](const ImuSample &a, const ImuSample &b) { return a.timestamps.first < b.timestamps.first; });
+        if (config.gyro_bias_from_rests && !remove_gyro_bias_from_rests(imu, calibration.gyro_scale, logger))
+            return false;
         log_info(logger) << "passage replay: " << windows.size() << " windows, their points from " << points.location() << ", " << imu.size()
                          << " IMU samples" << (options.parts.empty() ? std::string() : "; parts up to: " + options.parts)
                          << (options.state_file.empty() ? std::string() : "; one update " + options.update + " from " + options.state_file);

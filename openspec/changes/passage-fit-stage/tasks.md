@@ -110,11 +110,18 @@ task 8.5, asked first).
 
 ## 3. The rests (inertial agent; region-b)
 
-- [ ] 3.1 `src/domain/passage_rests.{h,cpp}`: the rests and the corrected gyro (design D3), and their use in the load.
+- [x] 3.1 `src/domain/passage_rests.{h,cpp}`: the rests and the corrected gyro (design D3), and their use in the load.
       Verify: `tests/passage_rests_test.cpp`: two rests with a drifting bias, one rest, none, a rest that is too
       short, overlapping rests; with the setting off the step checks IDENTICAL.
-- [ ] 3.2 Recording 9's IMU: dMapper's rests against the chain's `rests.csv`.
+- [x] 3.2 Recording 9's IMU: dMapper's rests against the chain's `rests.csv`.
       Verify: times equal, means within 1e-9 rad/s.
+      **3.1 and 3.2 done 2026-12-07** (branch commit 6d1a737, merged): the chain's rule in `passage_rests`, called in
+      `OdometryPipeline::load` after `load_data`; the rests are found on the gyro before `gyro_scale`, as the chain does.
+      8 test cases. Recording 9: rests 0-12 s and 223-232 s, equal to the chain's; means within 4.2e-12 rad/s; the
+      corrected samples within one float step of the chain's copy (2.4e-7 rad/s; 30011 of 115912 not bit-equal:
+      dMapper corrects the float it read, the chain the text's double). The passage replay applies the same
+      correction when the capture was made with the setting. Open: the "not built" branch of `settings_refusals`
+      and the tests' `NOT_BUILT` can no longer fire and are to be removed (changed assertions: the user).
 - [ ] 3.3 The odometry of recording 9 from the raw files with the three settings, against the chain's odometry
       (`trajectory_seams.py`; one run, about 15 min, on the user's go). A number for the record, no limit.
       Verify: the largest position difference and where, in the inertial region's notes.
