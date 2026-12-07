@@ -3,19 +3,23 @@
 // The passage stage (change passage-fit-stage): after the loop closure it places the blind stretches of the walk along
 // their passages (the stations) and fits the portions that pass a place twice, as tools/passage_chain.py does.
 //
-// Built so far: the stations and the portions (group 4); the fit's parts in the domain (revisit_*, group 5) are not yet
-// run as a fit, so the stage reports "not built" after the portions and leaves the windows as they are.
+// The stations and the portions (group 4), then each portion to be fitted in the order of the walk: the fit's three
+// stages (coarse, settle, fit), the carry and the witness, and the decision of design D5 (group 6).
 
 #include "imu_sample.h"
 #include "input_ports.h"
 #include "odometry_config.h"
 #include "output_ports.h"
 #include "passage_fit_summary.h"
+#include "passage_portions.h"
 #include "revisit_fit.h"
+#include "revisit_witness.h"
 #include "run_reporting.h"
 #include "service_ports.h"
 #include "window.h"
 
+#include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,10 +27,10 @@
 // What the replay asks of the stage beyond a run's (design D8); a run uses the defaults.
 struct PassageStageOptions
 {
-    // stop after this part: "stations", "portions", "fit" (the fit without the carry and the witness), or empty: all.
-    // Until the fit is built (tasks 5.4, 5.5), "fit" reports the start's patches, pairs and held directions per level of
-    // each portion to fit (tables passage_levels_p<n>, passage_patches_p<n>_l<L>_<part>, passage_pairs_p<n>_l<L>_<part>,
-    // passage_held_p<n>_l<L>) for tools/passage_port_check.py pairs
+    // stop after this part: "stations", "portions", "fit", or empty: the whole stage. "fit" reports the start's
+    // patches, pairs and held directions per level of each portion to fit (tables passage_levels_p<n>,
+    // passage_patches_p<n>_l<L>_<part>, passage_pairs_p<n>_l<L>_<part>, passage_held_p<n>_l<L>) for
+    // tools/passage_port_check.py pairs, and fits nothing
     std::string parts;
     // start the fit at a state exported from the Python fit and run the one update `update` ("level.iteration"): the
     // file's name (for the log) and its arrays, read by the caller (the stage does no file I/O)
@@ -35,9 +39,54 @@ struct PassageStageOptions
     const RevisitStateFile *state = nullptr;
     // what the stage hands back for the caller to write (named; the one update: passage_update_<L>.<I> with the stage's
     // own inputs, _python_inputs with the state's, and _after: the state after it in the form of revisit_fit.py's
-    // save_state, which its fit --resume continues from)
+    // save_state, which its fit --resume continues from; the whole stage: passage_fit_state_p<n>, each fitted portion's
+    // final state in that form, for the Python's cost per term at the stage's result)
     std::vector<std::pair<std::string, RevisitStateFile>> *states_out = nullptr;
+    // the process's peak memory so far [GB], read after each fitted portion for passage_result's peak_gb and the log, and
+    // for nothing else (design D6: no result depends on it); empty, or no value: NOT MEASURED (an empty peak_gb)
+    std::function<std::optional<double>()> peak_memory_gb;
 };
+
+// The portions' loop (design D5, D6, D7), given beside the windows: the portions in the order of the walk, per portion
+// its stations along (its stretches' directions and placements), the walk between the rests (the witness's bound) and
+// the start: every node of the walk as the stations placed it.
+struct PassageFitPlan
+{
+    std::vector<PassagePortion> portions;
+    std::vector<RevisitAlong> along;
+    std::pair<double, double> walk{0.0, 0.0};
+    RevisitTrack start;
+};
+
+struct PassageFitLoop
+{
+    std::vector<PassagePortionOutcome> portions; // every portion's outcome, in the order of the walk
+    int held_along = 0;                          // the knots held by the prior along, over the portions that were fitted
+    std::string error;                           // the stage fails: the windows are as they were before the loop
+};
+
+// Each portion to be fitted is fitted from the trajectory the one before left, with the schedule of the settings
+// (passage_fit_updates_whole per level, _capped at the finest level with the cap per knot, _damped there with reversal
+// damping), then the walk beyond it is carried and the witness read on its start and on its result. A portion above
+// passage_fit_max_unknowns is refused before any fit; a fit that stops by its own rule, or an allocation that fails,
+// stops it. Only a published portion writes the windows' poses (passage_settle). Progress and a checkpoint per update.
+// Tables: passage_result, passage_witness, passage_witness_judged; per fitted portion passage_fit_p<n> (the knots),
+// passage_updates_p<n>, passage_pieces_p<n>.
+PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageFitPlan &plan, const OdometryConfig &config, PointStore &points,
+                                    const Imu &imu, ParallelExecutor &parallel, Logger &logger, ProgressReporter &progress, PassageReport *report,
+                                    const PassageStageOptions &options);
+
+// Design D5's decision on one fitted portion (tools/passage_chain.py fit_portion): the witness read on the portion's
+// start and on its written walk (none: a side is missing) judged as judge_witness does. Contradicted: nothing changes.
+// Otherwise published (the reason: supported, or not judged along, never called supported): the windows' poses and
+// motion-model poses take , and  becomes it.
+struct PassageDecision
+{
+    std::string status, reason;
+    RevisitWitness witness;
+};
+PassageDecision passage_settle(std::vector<Window> &windows, RevisitTrack &current, const RevisitTrack &written,
+                               const std::optional<RevisitBetween> &on_start, const std::optional<RevisitBetween> &on_result);
 
 // tools/passage_chain.py's clock guard (R18, CLOCK_LIMIT_S): the stage counts the rests, the standing reading and the
 // walk's bound in seconds from the first IMU sample and uses them on the windows' clock (the node times). That holds only
