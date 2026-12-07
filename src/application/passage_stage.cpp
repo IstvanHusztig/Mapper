@@ -327,15 +327,14 @@ namespace
         return along;
     }
 
-    // the IMU on the stage's clock as gait.load_imu reads it: times from the first sample's whole nanoseconds, unix
-    // seconds, gyro and accelerometer (the floats dMapper read, widened)
-    RevisitImu revisit_imu_of(const Imu &imu)
+    // the IMU on the nodes' clock as gyro_rests reads it (the first node's time plus the unix stamps' difference to the
+    // first node's), unix seconds, gyro and accelerometer (the floats dMapper read, widened)
+    RevisitImu revisit_imu_of(const Imu &imu, double node_t0, double node_unix0)
     {
         RevisitImu out;
-        const long long ns0 = std::llround(imu.front().timestamps.first * 1e9);
         for (const ImuSample &s : imu)
         {
-            out.t.push_back(static_cast<double>(std::llround(s.timestamps.first * 1e9) - ns0) * 1e-9);
+            out.t.push_back(node_t0 + (s.timestamps.second - node_unix0));
             out.unix_s.push_back(s.timestamps.second);
             out.gyro.push_back(s.gyro.cast<double>());
             out.acc.push_back(s.acc.cast<double>());
@@ -655,7 +654,7 @@ namespace
         if (!fit_points(track, load, ranges, fp))
             return "the points of the state's range could not be read";
         const RevisitAlong own_along = along_of(track, stations, portion->stretches, rule);
-        const RevisitImu rimu = revisit_imu_of(imu);
+        const RevisitImu rimu = revisit_imu_of(imu, track.t.front(), node_unix_s.front());
         std::string inertial_why;
         const RevisitInertial own_inertial = inertial_of(start, node_unix_s, rimu, imu, ranges, rule, logger, inertial_why);
         if (!inertial_why.empty())

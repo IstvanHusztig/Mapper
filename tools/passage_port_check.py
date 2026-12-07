@@ -541,7 +541,8 @@ def check_update(py, cpp, listed=10):
         if a.shape != b.shape:
             worst.append(f"{k} {a.shape} against {b.shape}")
             continue
-        d = float(np.nanmax(np.abs(a - b))) if a.size else 0.0
+        gap = np.where(np.isnan(a) & np.isnan(b), 0.0, np.abs(a - b))   # nan on both sides: the same
+        d = float(np.max(gap)) if a.size else 0.0
         worst.append(f"{k} {d:.3g}" + (f" {unit}" if unit else ""))
     rep.lines.append(f"{f'{level}.{iteration} inputs':<28} (read)   the C++'s own against the Python's, largest difference: " + ", ".join(worst))
     # the pairs
