@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 423 cases (7 should_fail, 29 skip), 2596 assertions, 636 python tests
-# assertions by macro: CHECK 1989, CHECK_FALSE 151, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 433, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 71 of them in asserting helpers; 182 calls of helpers, 1713 values, 741 loop lines, 1942 number lines; 58 built files; 2081 python assertions
-# python lines by kind: assert 2103, call 115, conditional 2, default 95, guarded 94, loop 134, number 1844, value 63
+# totals: 441 cases (7 should_fail, 31 skip), 2716 assertions, 643 python tests
+# assertions by macro: CHECK 2087, CHECK_FALSE 159, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 447, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 71 of them in asserting helpers; 182 calls of helpers, 1767 values, 773 loop lines, 2037 number lines; 60 built files; 2100 python assertions
+# python lines by kind: assert 2122, call 115, conditional 2, default 96, guarded 95, loop 139, number 1869, value 64
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -64,9 +64,11 @@
   built: passage_stations_test.cpp
   built: passage_portions_test.cpp
   built: passage_stage_test.cpp
+  built: passage_state_file_test.cpp
   built: revisit_pairs_test.cpp
   built: revisit_terms_test.cpp
   built: revisit_solve_test.cpp
+  built: revisit_fit_test.cpp
 
 [file] tests/accelerometer_noise_test.cpp
   value: walking() :: Motion m(Eigen::Vector3d(0.0, 0.0, 1.5), 0.0)
@@ -3566,7 +3568,7 @@
 [case] tests/passage_stage_test.cpp :: passage stage: IMU stamps 100 s off the node times stop the stage before the stations, the windows untouched
   markers: -
   value: std::vector<Window> windows = walk_until(20.0)
-  value: const PassageFitSummary s = run_passage_stage(windows, config, points, imu_from(100.0, 30.0), logger, progress, nullptr)
+  value: const PassageFitSummary s = run_passage_stage(windows, config, points, imu_from(100.0, 30.0), serial, logger, progress, nullptr)
   assert: CHECK(s.ran)
   assert: CHECK(s.status == "failed")
   assert: CHECK(s.error.find("the clocks: the IMU starts 100.0000 s") != std::string::npos)
@@ -3574,6 +3576,43 @@
   loop: for (std::size_t w = 0; w < windows.size(); w++)
   loop: for (std::size_t k = 0; k < windows[w].poses.size(); k++)
   assert: CHECK(windows[w].poses[k].matrix() == before[w].poses[k].matrix())
+
+[file] tests/passage_state_file_test.cpp
+  loop: bytes_of() :: for (std::size_t i = 0; hex[i] && hex[i + 1]; i += 2)
+  number: bytes_of() :: out.push_back(static_cast<char>(std::stoi(std::string(hex + i, 2), nullptr, 16)))
+  number: same_bits() :: return std::memcmp(&a, &b, sizeof(double)) == 0
+  number: the_arrays() :: s.put("theta", {2, 3}, {3.141592653589793, 1.0 / 3.0, -0.0, 5e-324, 1e308, -2.5})
+  number: the_arrays() :: s.put_int("ids", {2}, {-1, 1LL << 40})
+  number: the_arrays() :: s.put_int("cells", {2, 1}, {-7, 3}, 'i')
+  number: the_arrays() :: s.put_int("flags", {2}, {0, 255}, 'B')
+  number: the_arrays() :: s.put("empty", {0, 3}, {})
+
+[case] tests/passage_state_file_test.cpp :: passage state file: the arrays written are the bytes the Python writes, and read back bit for bit
+  markers: -
+  assert: REQUIRE(write_passage_state(p.string(), the_arrays(), error))
+  assert: CHECK(read_bytes(p) == bytes_of(PYTHON_BYTES))
+  assert: REQUIRE(read_passage_state(p.string(), r, error))
+  assert: REQUIRE(r.arrays.size() == w.arrays.size())
+  loop: for (std::size_t k = 0; k < w.arrays.size(); k++)
+  assert: CHECK(r.arrays[k].first == w.arrays[k].first)
+  assert: CHECK(a.type == b.type)
+  assert: CHECK(a.shape == b.shape)
+  assert: CHECK(a.q == b.q)
+  assert: REQUIRE(a.f.size() == b.f.size())
+  loop: for (std::size_t i = 0; i < a.f.size(); i++)
+  assert: CHECK(same_bits(a.f[i], b.f[i]))
+  assert: REQUIRE(r.find("theta") != nullptr)
+  assert: CHECK(r.find("nothing") == nullptr)
+
+[case] tests/passage_state_file_test.cpp :: passage state file: a file of another kind, or cut short, is refused with its name
+  markers: -
+  assert: CHECK_FALSE(read_passage_state(p.string(), r, error))
+  assert: CHECK(error.find("not a state file") != std::string::npos)
+  number: f.write(b.data(), static_cast<std::streamsize>(b.size() - 20))
+  assert: CHECK_FALSE(read_passage_state(p.string(), r, error))
+  assert: CHECK(error.find(p.string()) != std::string::npos)
+  assert: CHECK_FALSE(read_passage_state((p.string() + ".missing"), r, error))
+  assert: CHECK(error.find("cannot be opened") != std::string::npos)
 
 [file] tests/passage_stations_test.cpp
   value: const Eigen::Vector3d D(1.0, 0.0, 0.0)
@@ -4204,6 +4243,331 @@
   assert: CHECK(l.reflectivity_saturation_value == 255)
   assert: CHECK(l.reflectivity_range_k == -0.5)
   assert: CHECK(l.reflectivity_range_ref_m == 5.0)
+
+[file] tests/revisit_fit_test.cpp
+  value: constexpr double PI = 3.141592653589793
+  value: const Eigen::Vector3d OFF_GRID(0.037, 0.053, 0.071)
+  number: test_rule() :: r.voxel_m = 0.2
+  number: test_rule() :: r.max_iterations = 3
+  value: const std::vector<Visit> OUT_AND_BACK{{0.0, 5.0, 0.0, 5.0}, {20.0, 25.0, 5.0, 0.0}}
+  value: SceneOptions :: double width = 1.2, height = 2.0, step_h = 0.3, bumps = 0.0, rate = 100.0, reach = 2.0, noise = 0.004, spacing = 2.5
+  value: SceneOptions :: double step_x = 0.0
+  value: SceneOptions :: int per_node = 400
+  value: passage() :: std::uniform_real_distribution<double> unit(0.0, 1.0)
+  value: passage() :: std::normal_distribution<double> gauss(0.0, o.noise)
+  loop: passage() :: for (std::size_t k = 0; k < visits.size(); k++)
+  loop: passage() :: for (double t = v.t0; t < v.t1 - 1e-12; t += 1.0 / o.rate)
+  loop: passage() :: for (std::size_t k = 0; k < N; k++)
+  number: passage() :: s.truth.p.emplace_back(px[k], 0.0, 1.2)
+  value: passage() :: const double z = o.step && x >= o.step_x ? o.step_h : 0.0
+  number: passage() :: [ground] return z + o.bumps * (std::sin(2 * PI * x / 1.1 + 0.3) + 0.5 * std::sin(2 * PI * y / 0.9 + 1.0) + std::sin(2 * PI * (x + y) / 1.7)) / 2.5
+  value: passage() :: const std::vector<double> area{2 * o.reach * o.width, 2 * o.reach * o.width, 2 * o.reach * o.height, 2 * o.reach * o.height, o.step ? o.width * o.step_h : 0.0, o.pilasters ? 4 * 0.25 * o.height * (2 * o.reach / o.spacing) : 0.0}
+  loop: passage() :: for (std::size_t k = 0; k < N; k++)
+  loop: passage() :: for (int i = 0; i < o.per_node; i++)
+  value: passage() :: const double x = sx + (2 * unit(rng) - 1) * o.reach, y = (unit(rng) - 0.5) * o.width, z = unit(rng) * o.height
+  number: passage() :: if (w == 0)
+  number: passage() :: keep = 1.2 - 1.2 * (sx - o.step_x) / std::max(sx - x, 1e-9) >= o.step_h
+  number: passage() :: if (w == 1)
+  number: passage() :: W = Eigen::Vector3d(x, y, o.height + (o.step ? o.step_h : 0.0))
+  number: passage() :: if (w == 2 || w == 3)
+  value: passage() :: const double yy = w == 2 ? o.width / 2 : -o.width / 2
+  number: passage() :: if (w == 4)
+  value: passage() :: const bool backface = unit(rng) < 0.5
+  value: passage() :: const double fx = base + (backface ? 0.15 : 0.0)
+  value: passage() :: const double side = unit(rng) < 0.5 ? 1.0 : -1.0
+  number: passage() :: W = Eigen::Vector3d(fx, side * (o.width / 2 - unit(rng) * 0.25), z)
+  loop: moved() :: for (std::size_t k = 0; k < out.t.size(); k++)
+  number: inertial_of() :: std::vector<Eigen::Vector3d> v(n - 1), jump(n, Eigen::Vector3d::Zero()), acc(n, Eigen::Vector3d::Zero())
+  value: inertial_of() :: std::vector<double> dt(n - 1)
+  loop: inertial_of() :: for (std::size_t k = 0; k + 1 < n; k++)
+  number: inertial_of() :: dt[k] = track.t[k + 1] - track.t[k]
+  number: inertial_of() :: v[k] = (track.p[k + 1] - track.p[k]) / dt[k]
+  loop: inertial_of() :: for (std::size_t k = 1; k + 1 < n; k++)
+  number: inertial_of() :: if (dt[k - 1] <= 0.05 && dt[k] <= 0.05)
+  number: inertial_of() :: jump[k] = v[k] - v[k - 1]
+  loop: inertial_of() :: for (std::size_t k = 0; k + 1 < n; k++)
+  number: inertial_of() :: acc[k] = 0.5 * (jump[k] + jump[k + 1]) / dt[k]
+  loop: inertial_of() :: for (std::size_t k = 0; k + 1 < n; k++)
+  number: inertial_of() :: if (dt[k] <= 0.05)
+  number: inertial_of() :: in.gyro[k + 1] += revisit_rot_log(track.R[k].transpose() * track.R[k + 1]) / dt[k]
+  loop: inertial_of() :: for (std::size_t k = 0; k < n; k++)
+  number: inertial_of() :: in.acc[k] = track.R[k].transpose() * (acc[k] + Eigen::Vector3d(0.0, 0.0, REVISIT_GRAVITY)) / REVISIT_GRAVITY
+  default: run_fit() :: defaults of (const Scene &s, const RevisitTrack &start, const RevisitRule &rule, const RevisitInertial *inertial, const std::vector<Visit> &visits, const RevisitParallelFor &parallel, RevisitFitOptions options = {})
+  value: threads() :: const std::size_t T = 4
+  loop: threads() :: for (std::size_t k = 0; k < T; k++)
+  loop: threads() :: for (std::size_t i = n; i-- > 0;)
+  loop: errors() :: for (std::size_t k = 0; k < truth.t.size(); k++)
+  value: errors() :: double pos = 0.0, rot = 0.0
+  number: errors() :: rot = std::max(rot, revisit_rot_log(res.pose.R[k] * truth.R[k].transpose()).norm() * 180.0 / PI)
+  default: facing_pairs() :: defaults of (std::uint64_t seed, int voxels, std::vector<Eigen::Vector3d> &normals, std::vector<double> &d, std::vector<std::array<std::int64_t, 3>> &cluster, int n = 400, double error_m = 0.03, double move_m = 0.02)
+  value: facing_pairs() :: std::normal_distribution<double> g(0.0, 1.0)
+  value: facing_pairs() :: const int per = (n + voxels - 1) / voxels
+  loop: facing_pairs() :: for (int i = 0; i < n; i++)
+  value: facing_pairs() :: Eigen::Vector3d nm = Eigen::Vector3d(1.0, 0.0, 0.0) + 0.05 * Eigen::Vector3d(g(rng), g(rng), g(rng))
+  number: facing_pairs() :: d.push_back(move_m * nm.x() + ve[static_cast<std::size_t>(v)] + 0.005 * g(rng))
+  number: facing_pairs() :: cluster.push_back({v, 0, 0})
+  default: reading() :: defaults of (double along, double side, double up, long long n = 200, double sigma = 0.01)
+
+[case] tests/revisit_fit_test.cpp :: revisit fit: without the local cap one divisor for all (LocalCap.test_without_the_setting_one_divisor_for_all)
+  markers: -
+  value: const RevisitKnots knots = revisit_knots({{10.0, 20.0}}, 0.2)
+  number: std::vector<Eigen::Vector3d> du(static_cast<std::size_t>(knots.K()), Eigen::Vector3d::Constant(0.01)), dth(du.size(), Eigen::Vector3d::Zero())
+  value: std::size_t q = 0
+  loop: for (std::size_t k = 0; k < knots.time.size(); k++)
+  number: du[at(12.0)] = Eigen::Vector3d(0.4, 0.0, 0.0)
+  number: du[at(18.0)] = Eigen::Vector3d(0.0, 0.08, 0.0)
+  value: const Eigen::VectorXd d = revisit_cap_scales(knots, du, dth, 0.1, RevisitRule{})
+  loop: for (int q = 0; q < d.size(); q++)
+  assert: CHECK(d[q] == doctest::Approx(4.0).epsilon(1e-12))
+  number: rule.local_cap_s = 1.0
+  value: [per knot: no knot beyond the cap, far knots untouched (LocalCap.test_per_knot_no_knot_beyond_the_cap_and_far_knots_untouched)] const Eigen::VectorXd e = revisit_cap_scales(knots, du, dth, 0.1, rule)
+  assert: [per knot: no knot beyond the cap, far knots untouched (LocalCap.test_per_knot_no_knot_beyond_the_cap_and_far_knots_untouched)] CHECK(e[static_cast<int>(at(12.0))] == doctest::Approx(4.0))
+  assert: [per knot: no knot beyond the cap, far knots untouched (LocalCap.test_per_knot_no_knot_beyond_the_cap_and_far_knots_untouched)] CHECK(e[static_cast<int>(at(18.0))] == doctest::Approx(1.0))
+  loop: [per knot: no knot beyond the cap, far knots untouched (LocalCap.test_per_knot_no_knot_beyond_the_cap_and_far_knots_untouched)] for (int q = 0; q < e.size(); q++)
+  assert: [per knot: no knot beyond the cap, far knots untouched (LocalCap.test_per_knot_no_knot_beyond_the_cap_and_far_knots_untouched)] CHECK(du[static_cast<std::size_t>(q)].cwiseAbs().maxCoeff() / e[q] <= 0.1 + 1e-12)
+  number: if (std::abs(t - 12.0) >= 1.0 - 1e-9)
+  assert: [per knot: no knot beyond the cap, far knots untouched (LocalCap.test_per_knot_no_knot_beyond_the_cap_and_far_knots_untouched)] CHECK(e[q] == doctest::Approx(1.0))
+  assert: [per knot: no knot beyond the cap, far knots untouched (LocalCap.test_per_knot_no_knot_beyond_the_cap_and_far_knots_untouched)] CHECK(e[q] == doctest::Approx(1.0 + 3.0 * (1.0 - std::abs(t - 12.0))).epsilon(1e-9))
+
+[case] tests/revisit_fit_test.cpp :: revisit fit: a rotation beyond 3 deg counts and chains do not mix (LocalCap.test_a_rotation_beyond_3_deg_counts_and_chains_do_not_mix)
+  markers: -
+  value: const RevisitKnots knots = revisit_knots({{10.0, 11.0}, {12.0, 13.0}}, 0.2)
+  value: int last = 0
+  loop: for (int q = 0; q < knots.K(); q++)
+  number: if (knots.chain[static_cast<std::size_t>(q)] == 0)
+  number: dth[static_cast<std::size_t>(last)].z() = 6.0 * PI / 180.0
+  number: rule.local_cap_s = 5.0
+  value: const Eigen::VectorXd d = revisit_cap_scales(knots, du, dth, 0.1, rule)
+  assert: CHECK(d[last] == doctest::Approx(2.0))
+  loop: for (int q = 0; q < knots.K(); q++)
+  number: if (knots.chain[static_cast<std::size_t>(q)] == 1)
+  assert: CHECK(d[q] == 1.0)
+
+[case] tests/revisit_fit_test.cpp :: revisit fit: a reversing update is shortened (Fit.test_a_reversing_update_is_shortened)
+  markers: -
+  number: const std::vector<double> a{1.0, 0.0}, minus{-1.0, 0.0}, twice{2.0, 0.0}, across{0.0, 1.0}
+  assert: CHECK(revisit_step_factor(1.0, {}, a) == 1.0)
+  assert: CHECK(revisit_step_factor(1.0, a, minus) == 0.5)
+  assert: CHECK(revisit_step_factor(0.5, minus, a) == 0.25)
+  assert: CHECK(revisit_step_factor(0.25, a, twice) == 0.5)
+  assert: CHECK(revisit_step_factor(0.5, a, across) == 1.0)
+  assert: CHECK(revisit_step_factor(1.0, a, a) == 1.0)
+
+[case] tests/revisit_fit_test.cpp :: revisit fit: the moves are read per stretch by hand (Fit.test_the_moves_are_read_per_stretch_by_hand, its verdicts)
+  markers: -
+  value: const RevisitKnots knots = revisit_knots({{0.0, 5.9}}, 0.2)
+  value: std::vector<std::vector<std::array<float, 6>>> applied(2, std::vector<std::array<float, 6>>(K, std::array<float, 6>{}))
+  number: applied[0][3][0] = 0.01f
+  number: applied[1][3][0] = -0.01f
+  number: applied[0][13][0] = 0.01f
+  number: applied[1][13][0] = 0.01f
+  assert: REQUIRE(st.size() == 4)
+  assert: CHECK(st[0].verdict == "back and forth")
+  assert: CHECK(st[0].path_m == doctest::Approx(0.02).epsilon(1e-6))
+  assert: CHECK(st[0].net_m == doctest::Approx(0.0).epsilon(1e-9))
+  assert: CHECK(st[1].verdict == "still moving")
+  assert: CHECK(st[1].along_m == doctest::Approx(0.02).epsilon(1e-6))
+  assert: CHECK(st[2].verdict == "at rest")
+  assert: CHECK(st[0].updates == 2)
+
+[case] tests/revisit_fit_test.cpp :: revisit fit: one thread and many give an update's normal matrix, step and poses bit for bit (design D4; the spec's "One thread and many")
+  markers: -
+  number: o.step_x = 3.6
+  number: o.bumps = 0.02
+  number: o.per_node = 300
+  value: const Scene s = passage(31, OUT_AND_BACK, o)
+  value: const RevisitTrack start = moved(s.truth, Eigen::Vector3d(0.05, 0.02, 0.04), 20.0, 25.0)
+  assert: REQUIRE(a.stopped.empty())
+  assert: REQUIRE(a.one.has_value())
+  assert: REQUIRE(b.one.has_value())
+  assert: CHECK(a.one->pair_d == b.one->pair_d)
+  loop: for (std::size_t p = 0; p < a.one->parts.size(); p++)
+  assert: CHECK(a.one->parts[p].dense() == b.one->parts[p].dense())
+  assert: CHECK(a.one->gradients[p] == b.one->gradients[p])
+  assert: CHECK(a.one->delta == b.one->delta)
+  assert: CHECK(a.one->step == b.one->step)
+  number: one_level.max_iterations = 1
+  number: first.last_level = 1
+  assert: REQUIRE(c.stopped.empty())
+  assert: CHECK(c.theta == d.theta)
+  assert: CHECK(c.u == d.u)
+  assert: CHECK(c.pose.p == d.pose.p)
+
+[case] tests/revisit_fit_test.cpp :: revisit fit: a start beyond the gate stops the fit (Fit.test_a_start_beyond_the_gate_stops_the_fit)
+  markers: -
+  number: o.step_x = 3.6
+  number: o.bumps = 0.02
+  number: o.per_node = 300
+  value: const Scene s = passage(12, OUT_AND_BACK, o)
+  value: const RevisitFitResult res = run_fit(s, moved(s.truth, Eigen::Vector3d(0.0, 0.0, 2.5), 20.0, 25.0), test_rule(), nullptr, OUT_AND_BACK, revisit_serial())
+  assert: CHECK(res.stopped.find("too far off") != std::string::npos)
+
+[case] tests/revisit_fit_test.cpp :: revisit fit: a featureless tube keeps along at the prior and says so (Fit.test_a_featureless_tube_keeps_along_at_the_prior_and_says_so)
+  markers: skip
+  number: o.per_node = 300
+  value: const Scene s = passage(17, OUT_AND_BACK, o)
+  value: const RevisitFitResult res = run_fit(s, moved(s.truth, Eigen::Vector3d(0.3, 0.0, 0.3), 20.0, 25.0), test_rule(), nullptr, OUT_AND_BACK, revisit_serial())
+  assert: REQUIRE(res.stopped.empty())
+  value: double along = 0.0, height = 0.0, sigma_along = 1e300, sigma_up = 0.0
+  loop: for (std::size_t q = 0; q < res.knots.time.size(); q++)
+  number: if (res.knots.time[q] >= 20.0)
+  number: height = std::max(height, std::abs(res.u[q].z() + 0.3))
+  number: sigma_along = std::min(sigma_along, res.sigma[q][1])
+  number: sigma_up = std::max(sigma_up, res.sigma[q][0])
+  number: weak_along = weak_along && res.weak[q][1]
+  number: weak_up = weak_up || res.weak[q][0]
+  assert: CHECK(along < 0.03)
+  assert: CHECK(height < 0.03)
+  assert: CHECK(sigma_along > 10.0 * sigma_up)
+  assert: CHECK(weak_along)
+  assert: CHECK_FALSE(weak_up)
+
+[case] tests/revisit_fit_test.cpp :: revisit fit: errors planted on both visits are recovered (Fit.test_errors_planted_on_both_visits_are_recovered)
+  markers: skip
+  number: o.step_x = 3.6
+  number: o.bumps = 0.02
+  number: o.per_node = 300
+  value: const Scene s = passage(11, OUT_AND_BACK, o)
+  loop: for (std::size_t k = 0; k < start.t.size(); k++)
+  number: if (t < 20.0)
+  number: start.p[k].z() += 0.02 * t
+  number: start.p[k] += Eigen::Vector3d(0.30, 0.15, 0.3 + 0.04 * (t - 20.0))
+  number: start.R[k] = revisit_rot_exp(Eigen::Vector3d(0.0, PI / 180.0, 0.0)) * start.R[k]
+  assert: REQUIRE(res.stopped.empty())
+  assert: CHECK(pos < 0.03)
+  assert: CHECK(rot < 0.3)
+
+[case] tests/revisit_fit_test.cpp :: revisit carry: the walk beyond keeps its shape and the pose across each end is the start's (WalkBeyond.test_the_walk_beyond_keeps_its_shape_and_the_pose_across_each_end_is_the_starts, on a made-up correction)
+  markers: -
+  loop: for (double t = 0.0; t < 48.0; t += 0.01)
+  number: start.R.push_back(revisit_rot_exp(Eigen::Vector3d(0.0, 0.0, 0.02 * t)))
+  number: start.p.emplace_back(0.5 * t, 0.1 * std::sin(t), 1.2)
+  value: const std::vector<std::pair<double, double>> ranges{{10.0, 35.0}}
+  value: const RevisitKnots knots = revisit_knots(ranges, 0.2)
+  number: theta.emplace_back(0.001 * (tq - 10.0), 0.0005, 0.002 * (tq - 20.0))
+  number: u.emplace_back(0.01 * (tq - 10.0), -0.02, 0.003 * tq)
+  number: rule.end_handle_s = 10.0
+  assert: REQUIRE(why.empty())
+  assert: REQUIRE(pieces.size() == 2)
+  assert: CHECK(pieces[0].side == "before")
+  assert: CHECK(pieces[1].side == "after")
+  number: [M] m.block<3, 3>(0, 0) = X.R[k]
+  number: [M] m.block<3, 1>(0, 3) = X.p[k]
+  value: const std::size_t b0 = 0, b1 = idx.front() - 1, a0 = idx.back() + 1, a1 = start.t.size() - 1
+  loop: for (const auto &[from, to] : {std::pair<std::size_t, std::size_t>{b0, b1}, {a0, a1}})
+  number: for (std::size_t k = from; k <= to; k += 50)
+  assert: CHECK(((M(P, from).inverse() * M(P, k)) - (M(start, from).inverse() * M(start, k))).cwiseAbs().maxCoeff() < 1e-9)
+  loop: for (const auto &[a, b] : {std::pair<std::size_t, std::size_t>{b1, idx.front()}, {idx.back(), a0}})
+  assert: CHECK(((M(P, a).inverse() * M(P, b)) - (M(start, a).inverse() * M(start, b))).cwiseAbs().maxCoeff() < 1e-9)
+  assert: CHECK(std::abs(v) < 1e-6)
+  assert: CHECK((P.p[a1] - start.p[a1]).norm() > 0.2)
+
+[case] tests/revisit_fit_test.cpp :: revisit witness: pairs from one or two voxels read not measured (WitnessSigma.test_pairs_from_one_or_two_voxels_read_not_measured)
+  markers: -
+  loop: for (const int voxels : {1, 2, rule.min_voxels - 1})
+  number: std::vector<std::array<std::int64_t, 3>> cluster
+  number: facing_pairs(60 + static_cast<std::uint64_t>(voxels), voxels, normals, d, cluster)
+  assert: CHECK(std::isnan(comp[0]))
+  assert: CHECK(std::isnan(sigma[0]))
+  number: std::vector<std::array<std::int64_t, 3>> cluster
+  number: facing_pairs(70, rule.min_voxels, normals, d, cluster)
+  assert: CHECK(std::isfinite(comp[0]))
+  assert: CHECK(sigma[0] > 0.0)
+
+[case] tests/revisit_fit_test.cpp :: revisit witness: the small-sample factor on a known case (WitnessSigma.test_the_small_sample_factor_on_a_known_case)
+  markers: -
+  value: std::vector<Eigen::Vector3d> normals(10, Eigen::Vector3d::UnitX())
+  number: std::vector<std::array<std::int64_t, 3>> cluster
+  value: const double mean[5] = {-0.002, -0.001, 0.0, 0.001, 0.002}
+  loop: for (int v = 0; v < 5; v++)
+  loop: for (const double e : {-0.0005, 0.0005})
+  number: d.push_back(0.003 + mean[v] + e)
+  number: cluster.push_back({v, 0, 0})
+  assert: CHECK(comp[0] == doctest::Approx(0.003).epsilon(1e-12))
+  assert: CHECK(sigma[0] == doctest::Approx(std::sqrt(5.0 / 4.0 * 40.0e-6) / 10.0).epsilon(1e-12))
+  assert: CHECK((std::isnan(comp[1]) && std::isnan(comp[2]) && std::isnan(sigma[1]) && std::isnan(sigma[2])))
+
+[case] tests/revisit_fit_test.cpp :: revisit witness: the later side planted off along reads its displacement (BetweenRanges.test_the_later_side_planted_off_along_reads_its_displacement)
+  markers: -
+  number: o.step_x = 2.6
+  value: const Scene s = passage(51, OUT_AND_BACK, o)
+  value: const RevisitBetween b = between_of(s, moved(s.truth, Eigen::Vector3d(0.10, 0.0, 0.0), 20.0, 25.0), ranges_of(OUT_AND_BACK))
+  assert: CHECK(std::min({b.count[0], b.count[1], b.count[2]}) >= rule.min_pairs)
+  assert: CHECK(std::abs(b.comp[1] - 0.10) <= 2.0 * b.sigma[1])
+  assert: CHECK(std::abs(b.comp[0]) <= std::max(2.0 * b.sigma[0], 0.001))
+  assert: CHECK(std::abs(b.comp[2]) <= std::max(2.0 * b.sigma[2], 0.001))
+  assert: CHECK(b.voxels[1] >= rule.min_voxels)
+
+[case] tests/revisit_fit_test.cpp :: revisit witness: no surface facing along is not measured and the others are given (BetweenRanges.test_no_surface_facing_along_is_not_measured_and_the_others_are_given)
+  markers: -
+  value: const Scene s = passage(53, OUT_AND_BACK, SceneOptions{})
+  value: const RevisitBetween b = between_of(s, moved(s.truth, Eigen::Vector3d(0.10, 0.0, 0.05), 20.0, 25.0), ranges_of(OUT_AND_BACK))
+  assert: CHECK((std::isnan(b.comp[1]) && std::isnan(b.sigma[1])))
+  assert: CHECK(std::abs(b.comp[0] - 0.05) <= std::max(3.0 * b.sigma[0], 0.005))
+  assert: CHECK((std::isfinite(b.comp[2]) && std::isfinite(b.sigma[2])))
+
+[case] tests/revisit_fit_test.cpp :: revisit witness: worse needs more than 3 cm and more than three sigmas (WitnessReading.test_worse_needs_more_than_3_cm_and_more_than_three_sigmas, test_the_size_counts_not_the_sign..., test_the_larger_of_the_two_sigmas..., test_a_direction_with_too_few_pairs...)
+  markers: -
+  assert: CHECK(r.witness_s == 20.0)
+  assert: CHECK(r.witness_worse_m == 0.03)
+  assert: CHECK(r.witness_sigmas == 3.0)
+  value: RevisitWitness w = revisit_judge_witness(reading(0, 0, 0, 200, 0.005), reading(0.031, 0, 0, 200, 0.005), 20, r)
+  assert: CHECK(w.outcome == "contradicted")
+  assert: CHECK(w.worse == std::vector<std::string>{"along"})
+  assert: CHECK(revisit_judge_witness(reading(0, 0, 0, 200, 0.005), reading(0.029, 0, 0, 200, 0.005), 20, r).outcome == "supported")
+  assert: CHECK(revisit_judge_witness(reading(0, 0, 0, 200, 0.017), reading(0, 0, 0.05, 200, 0.017), 20, r).outcome == "supported")
+  number: w = revisit_judge_witness(reading(0, 0, 0, 200, 0.016), reading(0, 0, 0.05, 200, 0.016), 20, r)
+  assert: CHECK(w.worse == std::vector<std::string>{"vertical"})
+  assert: CHECK(revisit_judge_witness(reading(0.10, 0, 0), reading(-0.20, 0, 0), 20, r).worse == std::vector<std::string>{"along"})
+  assert: CHECK(revisit_judge_witness(reading(0.10, 0.10, 0.10), reading(-0.01, 0.0, 0.01), 20, r).outcome == "supported")
+  value: auto a = reading(0, 0, 0, 200, 0.005), b = a
+  number: b[0] = {200, 0.05, 0.020}
+  assert: CHECK(revisit_judge_witness(a, b, 20, r).outcome == "supported")
+  number: c[0] = {200, 0.12, 0.005}
+  assert: CHECK(revisit_judge_witness(b, c, 20, r).outcome == "contradicted")
+  number: c[0] = {200, 0.10, 0.005}
+  assert: CHECK(revisit_judge_witness(b, c, 20, r).outcome == "supported")
+  value: const std::array<RevisitWitnessReading, 3> s0{RevisitWitnessReading{200, 0.0, 0.01}, {19, 0.0, 0.01}, {200, nan, nan}}
+  value: const std::array<RevisitWitnessReading, 3> s1{RevisitWitnessReading{200, 0.0, 0.01}, {19, 0.5, 0.01}, {200, 0.5, 0.01}}
+  number: w = revisit_judge_witness(s0, s1, 20, r)
+  assert: CHECK(w.directions[0].judged)
+  assert: CHECK_FALSE(w.directions[1].judged)
+  assert: CHECK_FALSE(w.directions[2].judged)
+  assert: CHECK(w.directions[1].why.find("fewer than 20 pairs") != std::string::npos)
+  assert: CHECK(w.directions[2].why.find("NOT MEASURED") != std::string::npos)
+  assert: CHECK(w.outcome == "supported")
+  value: auto full = reading(0, 0, 0)
+  number: shortly[0] = {5, 0.9, 0.01}
+  assert: CHECK(revisit_judge_witness(full, shortly, 20, r).outcome == "not judged along")
+
+[case] tests/revisit_fit_test.cpp :: revisit witness: the witness ranges of a portion between neighbours (WitnessReading.test_the_witness_ranges_of_a_portion_between_neighbours)
+  markers: -
+  value: const std::vector<std::pair<int, std::pair<double, double>>> ports{{1, {20.0, 100.0}}, {2, {110.0, 270.0}}, {3, {270.0, 300.0}}}
+  value: RevisitWitnessRanges w = revisit_witness_ranges(ports, 0, {12.0, 320.0}, r)
+  assert: CHECK(w.before == std::make_optional(std::make_pair(12.0, 20.0)))
+  assert: CHECK(w.after == std::make_optional(std::make_pair(100.0, 110.0)))
+  assert: CHECK(std::find(w.notes.begin(), w.notes.end(), "before: cut at the rest (12.0 s)") != w.notes.end())
+  assert: CHECK(std::find(w.notes.begin(), w.notes.end(), "after: cut at portion 2 (110.0 s)") != w.notes.end())
+  number: w = revisit_witness_ranges(ports, 1, {12.0, 320.0}, r)
+  assert: CHECK(w.before == std::make_optional(std::make_pair(100.0, 110.0)))
+  assert: CHECK_FALSE(w.after.has_value())
+  number: w = revisit_witness_ranges(ports, 2, {12.0, 320.0}, r)
+  assert: CHECK_FALSE(w.before.has_value())
+  assert: CHECK(w.after == std::make_optional(std::make_pair(300.0, 320.0)))
+
+[case] tests/revisit_fit_test.cpp :: revisit witness: the reading is the between row as the chain reads it, rounded to its 4 decimals (WitnessReading.test_the_reading_is_taken_from_the_between_rows_the_tool_writes)
+  markers: -
+  number: b.count = {100, 200, 0}
+  number: b.comp = Eigen::Vector3d(0.01004, -0.02, std::numeric_limits<double>::quiet_NaN())
+  number: b.sigma = Eigen::Vector3d(0.004, 0.00504, std::numeric_limits<double>::quiet_NaN())
+  number: const std::array<RevisitWitnessReading, 3> r = revisit_witness_reading(b)
+  assert: CHECK(r[0].n == 200)
+  assert: CHECK(r[0].comp == -0.02)
+  assert: CHECK(r[0].sigma == 0.005)
+  assert: CHECK(r[2].n == 100)
+  assert: CHECK(r[2].comp == 0.01)
+  assert: CHECK(r[1].n == 0)
+  assert: CHECK((std::isnan(r[1].comp) && std::isnan(r[1].sigma)))
 
 [file] tests/revisit_pairs_test.cpp
   number: test_rule() :: r.voxel_m = 0.2
@@ -9760,6 +10124,16 @@
   number: pair_tables() :: write(folder / 'passage_levels_p1.csv', LEVEL_HEAD, [[1, '0.6', '1.5', 3, 3, n, n, 0, n, 0, n, 0, 0, 0, seconds]])
   number: pair_tables() :: write(folder / 'passage_held_p1_l1.csv', ['knot', 't'] + [f'{k}{i}{j}' for k in 'rt' for i in range(3) for j in range(3)], [[0, '0.0'] + ['1.0' if i == j else '0.0' for i in range(3) for j in range(3)] + ['0.0'] * 8 + ['1.0']])
   default: Portions.rows() :: defaults of rows(self, t0='16.26817176', reason='to be fitted')
+  default: update_file() :: defaults of update_file(path, step_scale=1.0, gyro_matrix=1.0, extra_pair=False)
+  number: update_file() :: K, n = (2, 12)
+  number: update_file() :: a = {'level': np.array([5], np.int64), 'iteration': np.array([1], np.int64), 'seconds': np.array([1.0]), 'knot_ids': np.array([10, 11], np.int64), 'theta': np.zeros((K, 3)), 'u': np.full((K, 3), 0.1), 'bias': np.zeros((0, 3)), 'offset': np.full(3, np.nan), 'gauge': np.array([0], np.int64), 'factor_before': np.array([1.0]), 'last_dir': np.zeros(0), 'n_unknown': np.array([n], np.int64), 'gyro': np.zeros((3, 3)), 'acc': np.ones((3, 3))}
+  number: update_file() :: pairs = [[1, 2, 3, 4], [5, 6, 7, 8]] + ([[9, 9, 9, 9]] if extra_pair else [])
+  number: update_file() :: a.update(pair_a=np.array(pairs, np.int32), pair_b=np.array(pairs, np.int32) + 1, pair_d=np.full(len(pairs), 0.02), pair_weight=np.full(len(pairs), 100.0), outside=np.zeros((0, 2), np.int64))
+  loop: update_file() :: for i in range(6)
+  number: update_file() :: M = sp.csr_matrix(np.eye(n) * (gyro_matrix if i == 1 else 1.0) * (i + 1))
+  number: update_file() :: a.update({f'source{i}_indptr': M.indptr.astype(np.int64), f'source{i}_indices': M.indices.astype(np.int64), f'source{i}_data': M.data, f'source{i}_gradient': np.full(n, 0.5), f'source{i}_cost': np.array([3.0])})
+  number: update_file() :: step = np.full(n, 0.01) * step_scale
+  number: update_file() :: a.update(delta=step * 2, div=np.full(K, 2.0), factor=np.array([1.0]), step=step)
 
 [case] tests/test_passage_port_check.py :: Stations.test_equal_within_the_printing_holds
   markers: -
@@ -9824,6 +10198,23 @@
   markers: -
   number: py = [dict(n=1, range=[16.26817176, 215.38824073], stretches=[0], to_fit=True, reason='to be fitted')]
   assert: self.assertEqual(rep.failed, ['portions'])
+
+[case] tests/test_passage_port_check.py :: Update.test_equal_files_hold_and_a_step_off_by_2e_6_differs
+  markers: -
+  assert: self.assertEqual(rep.failed, [], rep.lines)
+  number: update_file(cpp, step_scale=1.0002)
+  assert: self.assertEqual(pp.check_update(py, cpp).failed, ['5.1 applied step'])
+
+[case] tests/test_passage_port_check.py :: Update.test_a_source_off_by_more_than_1e_9_differs
+  markers: -
+  number: update_file(cpp, gyro_matrix=1.0 + 2e-09)
+  assert: self.assertEqual(pp.check_update(py, cpp).failed, ['5.1 gyro'])
+
+[case] tests/test_passage_port_check.py :: Update.test_a_pair_only_one_side_has_is_listed_with_its_distance_to_the_gate
+  markers: -
+  assert: self.assertIn('5.1 pairs', rep.failed)
+  assert: self.assertEqual(len(listed), 1, rep.lines)
+  assert: self.assertIn('+0.08 m inside the gate of 0.1 m', listed[0])
 
 [file] tests/test_passage_stations.py
   value: ROOT = Path(__file__).resolve().parents[1]
@@ -10567,6 +10958,7 @@
   number: Probes.setUpClass() :: cls.rule = replace(RULE, free_space_round=False, tie_reach_m=0.0)
   number: Probes.setUpClass() :: cls.point = rf.ProbePoint(rf.ProbeSettings(names=names, t_range=(2.0, 2.2)), 'walk', 'fit', 'made-up', rf.rule_hash(cls.rule), commit='test', probes_dir=probes, log=QUIET)
   number: Probes._rebuilt_with_gyro() :: settings = rf.ProbeSettings(names=('share', 'pairs'), t_range=(2.0, 2.2))
+  value: StateFile :: ARRAYS = dict(theta=np.array([[np.pi, 1 / 3, -0.0], [5e-324, 1e+308, -2.5]]), ids=np.array([-1, 2 ** 40], np.int64), cells=np.array([[-7], [3]], np.int32), flags=np.array([0, 255], np.uint8), empty=np.zeros((0, 3)))
 
 [case] tests/test_revisit_fit.py :: Patches.test_a_plane_gives_one_patch_per_voxel_with_its_normal_toward_the_sensor
   markers: -
@@ -11953,6 +12345,51 @@
   assert: self.assertTrue(any(('holds none per update' in line for line in logs)))
   assert: self.assertTrue(any((r['probe'] == 'run_info' and "the stage's final" in r['item'] for r in rows_old)))
   assert: self.assertEqual(self._probe_values(rows_old, updates), self._probe_values(rows_final, updates))
+
+[case] tests/test_revisit_fit.py :: StateFile.test_the_bytes_are_the_ones_dmapper_reads
+  markers: -
+  assert: self.assertEqual(path.read_bytes().hex(), STATE_BYTES)
+  assert: self.assertEqual(list(back), list(self.ARRAYS))
+  assert: self.assertEqual(back[k].dtype, v.dtype, k)
+  assert: self.assertEqual(back[k].shape, v.shape, k)
+  assert: self.assertEqual(back[k].tobytes(), v.tobytes(), k)
+
+[case] tests/test_revisit_fit.py :: StateFile.test_a_state_in_the_stage_form_is_resumed_as_the_saved_one
+  markers: -
+  number: truth, start, node, xyz, t = Fit().planted_far_visit(22)
+  number: rule = replace(RULE, max_iterations=1, tie_reach_m=0.0, free_space_round=False)
+  assert: self.assertEqual(str(binary['start_key']), str(npz['start_key']))
+  number: b = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(rule, max_iterations=2), inertial, log=QUIET, resume=npz, first_level=5)
+  number: c = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), replace(rule, max_iterations=2), inertial, log=QUIET, resume=binary, first_level=5)
+  loop: for k in ('theta', 'u', 'bias', 'pose')
+
+[case] tests/test_revisit_fit.py :: StateFile.test_another_file_is_refused
+  markers: -
+  assert: self.assertRaises(SystemExit)
+  guarded: rf.read_state_file(path)
+
+[case] tests/test_revisit_fit.py :: StateFile.test_an_exported_update_holds_the_state_it_started_from_and_changes_no_result
+  markers: -
+  number: truth, start, node, xyz, t = Fit().planted_far_visit(22)
+  number: rule = replace(RULE, max_iterations=2, tie_reach_m=0.0, free_space_round=False)
+  number: export = rf.UpdateExport(d, [(1, 1), (1, 2), (5, 1)], log=QUIET)
+  loop: for k in ('theta', 'u', 'bias', 'pose')
+  loop: for k in ('wanted', 'applied', 'bias_before')
+  assert: self.assertEqual(sorted(files), ['state_1.1.bin', 'state_1.2.bin', 'state_5.1.bin'])
+  number: np.testing.assert_array_equal(first['theta'], np.zeros((K, 3)))
+  number: applied = np.asarray(a['moves']['applied'][0], float)
+  number: np.testing.assert_allclose(second['u'], applied[:, :3], atol=1e-07)
+  assert: self.assertEqual(float(second['factor_before'][0]), 1.0)
+  assert: self.assertEqual(len(second['last_dir']), 6 * K)
+  assert: self.assertEqual(len(first['last_dir']), 0)
+  loop: for (f, j) in ((first, 0), (second, 1))
+  number: step = f['step'][:6 * K].reshape(K, 6)
+  number: np.testing.assert_array_equal(np.hstack([step[:, 3:], step[:, :3]]).astype(np.float32), a['moves']['applied'][j])
+  number: n = int(f['n_unknown'][0])
+  number: N = 0.001 * np.eye(n)
+  number: np.testing.assert_allclose(N @ f['delta'], g, rtol=1e-09, atol=1e-09 * np.abs(g).max())
+  assert: self.assertEqual(len(f['pair_d']), len(f['pair_a']))
+  assert: self.assertEqual(f['pair_a'].shape[1], 4)
 
 [file] tests/test_term_probes.py
   value: ROOT = Path(__file__).resolve().parents[1]
