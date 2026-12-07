@@ -119,7 +119,8 @@ orchestrator's):
   `passage-fit-stage` 5.6, 2026-12-07). The Python fit reads the raw IMU file: `gyro_scale_z` = 1.004, which the load
   applies and the odometry uses, never reaches its gyro terms. It reads the stations' placement from files printed
   with 2 to 3 decimals (a time 31.23 for 31.22804; a sigma 0.001 that the fit raises to 0.01; 322 station views
-  where full digits give 319). One update's step differs by 1.3 to 4.7 mm between the two readings. The user,
+  where full digits give 319). One update's step differs by 1.3 to 4.7 mm between the two readings. The witness's
+  judgement likewise reads values rounded to 4 decimals. The user,
   2026-12-07: the C++ stage follows the Python in both for now; fixed in the Python and the C++ together, with the
   gyro bias derivative (a change of the method: the reference runs are made again then).
 - **The revisit fit's gyro bias derivative is an approximation that is wrong in a turn** (Codex's finding; measured
@@ -177,6 +178,15 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-07, the fit's update, the carry and the witness in C++ (`passage-fit-stage` 5.4-5.7; merged).** The
+  state exchange DMPSTATE (the Python exports a state while it runs; the stage reads it and writes its own, from
+  which the Python resumes bit for bit). One update at 1.1, 2.1, 3.1, 4.1, 5.1, settle 5.1, fit 5.1 and 5.2: from the
+  Python's inputs every source within 2.6e-13 relative and the step within 1.3e-11 m; from the stage's own inputs
+  the same but the gyro (matrix 1.8e-9, gradient up to 8.6e-7, from the single-precision IMU), the step within
+  4e-9 m. The stage follows the Python in three recorded flaws: the fit's gyro without `gyro_scale`, the stations
+  rounded as printed, the witness's judgement on 4-decimal values. The carry and the witness on
+  `floor_same/fit_p1` within 1e-12. C++ 17-28 s per update against the Python's 11-207 s; 6.0 GB at the finest
+  level. Evidence: `experiments/regions/back-end/2026-12-07-fit-parts-2/`.
 - **2026-12-07, the fit's parts in C++ (`passage-fit-stage` 5.1-5.3; merged).** `revisit_patches`, `revisit_pairs`,
   `revisit_terms`, `revisit_solve` in the domain. On recording 9's gate capture every level's patch, pair and class
   sets equal the Python's (level 1: 230444 pairs; levels 3-5: about 6.5 million); from the same start the values agree

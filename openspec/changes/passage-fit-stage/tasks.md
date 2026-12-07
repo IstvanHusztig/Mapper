@@ -190,7 +190,7 @@ task 8.5, asked first).
       Open for 5.5: the stage has no `ParallelExecutor` yet (a signature change in the pipeline and the replay);
       the IMU reaches the stage as floats (gyro sums about 1e-8 relative at "one update"); a Debug build before the
       fit runs (thread-local scratch, the parallel loop over pair chunks, large allocations).
-- [ ] 5.4 The state exchange (verification agent, with 5.5): `revisit_fit.py` exports a saved state before an update
+- [x] 5.4 The state exchange (verification agent, with 5.5): `revisit_fit.py` exports a saved state before an update
       in a plain binary form; the replay's `--passage-state`; the stage's probe snapshot in `per-term-probes`'s form.
       Needs `per-term-probes` 2.3 as decided in 1.1 and its snapshot file (its group 4), or the writer built here
       under that design.
@@ -199,7 +199,7 @@ task 8.5, asked first).
       runs, in double precision, with the update's pair list (a state rebuilt from saved moves reaches about 1e-7 m
       only); and the exchange the other way: a C++ state assembled by the Python fit, for the cost per term at the
       C++ result.
-- [ ] 5.5 `revisit_fit`: one update (the solve, the cap per knot, reversal damping, the applied step), the levels, the
+- [x] 5.5 `revisit_fit`: one update (the solve, the cap per knot, reversal damping, the applied step), the levels, the
       three stages of the schedule, the fit's own stops.
       Verify: one update from a Python state at level 1 and at level 5 (design D8's row; `passage_port_check.py
       update`, the probes' `compare` per source); the guard scenes of `tests/test_revisit_fit.py` as doctest cases
@@ -218,11 +218,25 @@ task 8.5, asked first).
       the stage follows the Python in both for now (the fit's gyro without the scale; the stations rounded as the
       files), each recorded as a flaw to fix in the Python and the C++ together, with the gyro bias derivative.
       C++ 15 to 27 s per update against the Python's 11 to 207 s; peak 6.0 GB at the finest level against 6 to 7 GB.
-- [ ] 5.7 `revisit_carry` and `revisit_witness`: the handle, the pieces; the displacement between two sides with its
+- [x] 5.7 `revisit_carry` and `revisit_witness`: the handle, the pieces; the displacement between two sides with its
       sigma over voxels, the judgement.
       Verify: doctest cases from `BetweenRanges`, `WitnessSigma` and `WitnessReading`; on the same fitted poses
       against the Python (design D8's row).
-- [ ] 5.8 Merge as 4.4.
+- [x] 5.8 Merge as 4.4.
+      **5.4, 5.5, 5.7 done 2026-12-07** (branch commits ca09d68, cc81f2b, bd2e43e, 7298410; merged). 5.4: the Python
+      fit exports a state while it runs (`fit --export-update L.I --export-dir F`, the form DMPSTATE; with it off
+      15 result files byte for byte as before), `src/infrastructure/passage_state_file` reads and writes the same
+      bytes, and the stage writes its state so that the Python resumes from it bit for bit (the cost check of 6.3).
+      5.5: with the two decisions of 5.6 in, one update with the stage's OWN inputs at the eight updates: the same
+      pairs, every source within 2e-13 relative but the gyro (matrix 1.8e-9, gradient up to 8.6e-7: the IMU reaches
+      the stage in single precision, 5.9e-8 relative, above the 1e-9 of D8 for that source only), the applied step
+      within 4.0e-9 m and 2.1e-9 rad (limit 1e-6 m). 5.7: on `floor_same\fit_p1` the carried poses within 4.4e-16 m,
+      the pieces within 3.1e-13, the witness rows within 6.7e-16 m, the same counts and the outcome supported.
+      The witness's judgement reads the values rounded to 4 decimals, as the chain does (the same kind of flaw as
+      the stations' digits; recorded). C++ 17 to 28 s per update against the Python's 11 to 207 s. Not ported: the
+      returns sample (numpy's random generator), `place_sigmas`, `end_steps`. `published` and the whole fit are not
+      wired (group 6). A Debug build is due before the whole fit runs (task 8.5: parallel pair loops, large
+      allocations).
 
 ## 6. The whole stage (back-end agent, then the orchestrator)
 
