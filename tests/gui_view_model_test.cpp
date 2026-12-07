@@ -1,7 +1,6 @@
 #include <doctest/doctest.h>
 
 #include "gui_view_model.h"
-#include "settings_refusals.h"
 
 #include <chrono>
 #include <filesystem>
@@ -115,24 +114,6 @@ TEST_CASE("gui view-model: a run the loaded settings refuse doesn't start, and t
     CHECK(notifier.saved == 0);
     CHECK(model.run_parameters().empty()); // no run started
     CHECK_FALSE(fs::exists(folder.path / "cache"));
-}
-
-TEST_CASE("gui view-model: the rests switch alone is refused while it is not built, not reported as a folder that cannot be loaded")
-{
-    if (GYRO_BIAS_FROM_RESTS_BUILT)
-        return;
-    TemporaryFolder folder;
-    RecordingNotifier notifier;
-    GuiViewModel model(notifier);
-    const fs::path file = fs::temp_directory_path() / "lo_gui_view_model_test_rests.toml";
-    std::ofstream(file, std::ios::binary) << "[gyro_bias_estimation]\ngyro_bias_from_rests = true\n";
-    REQUIRE(model.load_parameters(file.string()));
-    fs::remove(file);
-    CHECK_FALSE(model.start_run(folder.path.string()));
-    model.wait_for_run();
-    REQUIRE(notifier.refusals.size() == 1);
-    CHECK(notifier.refusals[0].find("not built yet") != std::string::npos);
-    CHECK(notifier.load_failures.empty());
 }
 
 TEST_CASE("gui view-model: a run on an empty folder fails to load")

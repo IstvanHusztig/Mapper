@@ -120,26 +120,37 @@ task 8.5, asked first).
       8 test cases. Recording 9: rests 0-12 s and 223-232 s, equal to the chain's; means within 4.2e-12 rad/s; the
       corrected samples within one float step of the chain's copy (2.4e-7 rad/s; 30011 of 115912 not bit-equal:
       dMapper corrects the float it read, the chain the text's double). The passage replay applies the same
-      correction when the capture was made with the setting. Open: the "not built" branch of `settings_refusals`
-      and the tests' `NOT_BUILT` can no longer fire and are to be removed (changed assertions: the user).
+      correction when the capture was made with the setting. The "not built" branch of `settings_refusals` and the
+      tests' `NOT_BUILT` removed with the user's approval (2026-12-07).
 - [ ] 3.3 The odometry of recording 9 from the raw files with the three settings, against the chain's odometry
       (`trajectory_seams.py`; one run, about 15 min, on the user's go). A number for the record, no limit.
       Verify: the largest position difference and where, in the inertial region's notes.
 
 ## 4. The stations (back-end agent; region-a)
 
-- [ ] 4.1 `passage_faces` and `passage_stations` in the domain: the stretches from the readings, the faces, the
+- [x] 4.1 `passage_faces` and `passage_stations` in the domain: the stretches from the readings, the faces, the
       epochs and groups, the joins with the line-of-sight rule, the placement along, the list of stretches.
       Verify: doctest cases carried over from `tests/test_passage_stations.py` (the stretches, the faces, the joins,
       the placement on made-up readings), each naming its Python case.
-- [ ] 4.2 The stations in the stage and the replay (`--passage-parts stations`); their report file.
+- [x] 4.2 The stations in the stage and the replay (`--passage-parts stations`); their report file.
       Verify: on the reference capture and start against `passage_stations.py`: the comparison of design D8's row,
       written by a tool of the verification kit (`tools/passage_port_check.py stations`).
-- [ ] 4.3 `passage_portions` and its report; `--passage-parts portions`.
+- [x] 4.3 `passage_portions` and its report; `--passage-parts portions`.
       Verify: doctest cases from `Portions` of `tests/test_passage_chain.py` (out and back, a slow walker, a stretch
       walked once, two stretches 80 s apart, A B A B, a walker beside another passage, no stretch); the list on the
       reference capture equal to the Python's.
-- [ ] 4.4 Merge after the ownership check and the step checks (stage off: IDENTICAL; the register: additions only).
+- [x] 4.4 Merge after the ownership check and the step checks (stage off: IDENTICAL; the register: additions only).
+      **Group 4 done 2026-12-07** (branch commit 34f567b, merged 21d738f). On the gate's capture against `gate_m20`:
+      1 stretch, times identical; directions within 2.8e-17; 473 faces within 7e-15; 89 ties and the placement equal;
+      node positions within 2.75e-9 m; 1 portion, range difference 0 s. The 20 joins are the same with the same final
+      maps, but joins 19 and 20 come in the other order: two single-wall candidates tie at an rms of exactly 0 in
+      Python, and a last-bit difference decides in C++; only one logged line differs. **Accepted by the user,
+      2026-12-07** (the port check reports it as "the same joins in another order"). 41 s and 0.7 GB against the
+      Python's 2 min. 58 C++ cases and 7 Python tests. Changed with the user's approval: six assertions of
+      `tests/passage_frame_test.cpp` (the stage now runs the stations: on a walk without readings it fails safe)
+      and the removal of the "rests not built" refusal with its two test parts.
+      **Open for the next back-end job:** the stage's stand-in `rests_of` in `passage_stage.cpp` is to be replaced
+      by the inertial region's `passage_rests`.
 
 ## 5. The fit's parts (back-end agent; region-a)
 

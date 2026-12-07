@@ -3,10 +3,6 @@
 std::vector<std::string> settings_refusals(const OdometryConfig &config, SettingsUse use)
 {
     std::vector<std::string> out;
-    // passage-fit-stage group 3 builds the gyro bias from the rests; until then a run with it on is refused here (the
-    // load would fail too, but with the message of a recording that cannot be read)
-    if (use == SettingsUse::Run && config.gyro_bias_from_rests && !GYRO_BIAS_FROM_RESTS_BUILT)
-        out.push_back("gyro_bias_from_rests = true: the gyro bias from the rests is not built yet in this version");
     if (!config.use_passage_fit)
         return out;
 

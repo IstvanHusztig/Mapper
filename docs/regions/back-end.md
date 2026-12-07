@@ -164,6 +164,16 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-07, the stations and the portions in C++ (`passage-fit-stage` 4.1-4.3; merged 21d738f).** `passage_faces`,
+  `passage_stations`, `passage_portions` in the domain, run by `run_passage_stage` and `--replay-passages
+  --passage-parts stations|portions`; tables `passage_stretches`, `passage_faces_<n>`, `passage_ties_<n>`,
+  `passage_placement_<n>`, `passage_joins_<n>`, `passage_stations_nodes`, `passage_portions` with the Python files'
+  columns; `tools/passage_port_check.py stations|portions` compares. On recording 9's gate capture against
+  `gate_m20`: directions within 2.8e-17, faces within 7e-15, node positions within 2.75e-9 m, ties, placement and the
+  portion equal; two single-wall joins swap their order (an rms tie at exactly 0 in Python; accepted by the user).
+  41 s and 0.68 GB against the Python's 2 min. The local planes are a domain copy of the fine-time step's patches;
+  the stage's rests are a stand-in until it calls `passage_rests`. Evidence:
+  `experiments/regions/back-end/2026-12-07-passage-stations/`.
 - **2026-12-06, the per-update bias and offset saved (`per-term-probes` 2.3; merged 8840f9f).** `revisit_moves.npz`
   gained float64 `bias_before` (updates, B, 3) and `offset_before` (updates, 3): the values each update started
   from, copied into the rebuild's state without arithmetic. On the test walk, saved against live with the gyro on
