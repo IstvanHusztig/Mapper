@@ -109,6 +109,13 @@ Not planned in days yet. What it needs, in the order that avoids rework:
 | M5 | The UI for it: the session list, colour and visibility per session, the placement by hand | U2, U4 |
 | M6 | A recording check with clear messages as part of the product (today the skill `verify-recording`) | D2 (the procedure it checks) |
 
+**Ideas to discuss (the user, 2026-12-08; not planned):** outside sources for the heading and the position.
+(a) A phone's GPS over Bluetooth: metres, so for georeferencing and for placing sessions roughly (M3), not for the
+map's precision; only at the entrance. (b) A compass as a weak heading prior in the loop closure's pose graph, for
+long passages walked once: a phone compass (5-15°, disturbed by iron and by the scanner itself) or, better, a cave
+surveyor's DistoX-type device fixed to the scanner. First a test before any code: the device fixed rigidly, one long
+one-way walk, its heading against dMapper's. The recorder's side is dLidar's.
+
 Also for 2027, each its own change: stopping a run from the UI, measuring, sections and 2-D contours, the map
 quality report, georeferencing as a module, level of detail for very long recordings, the tools' shared code as a
 library, the learned tuner, a fly-through render.
