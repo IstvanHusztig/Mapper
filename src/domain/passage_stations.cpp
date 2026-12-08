@@ -229,7 +229,8 @@ PassageWindowReading passage_window_reading(const Window &window)
 
 std::vector<PassageStretch> passage_blind_stretches(const std::vector<Window> &windows, const PassageRule &rule)
 {
-    // the nodes' times of all windows in order and each window's first node among them, as passage_track reads them
+    // the nodes' times of all windows in order and each window's first node among them; passage_track gives each window's
+    // start and end from them, as it does for the stage (the poses are not needed for the stretches)
     std::vector<double> t;
     std::vector<std::size_t> first{0};
     std::vector<PassageWindowReading> readings;
@@ -240,15 +241,8 @@ std::vector<PassageStretch> passage_blind_stretches(const std::vector<Window> &w
         first.push_back(t.size());
         readings.push_back(passage_window_reading(w));
     }
-    const std::size_t W = windows.size();
-    std::vector<double> start(W), end(W);
-    for (std::size_t w = 0; w < W; w++)
-        start[w] = t[first[w]];
-    for (std::size_t w = 0; w + 1 < W; w++)
-        end[w] = start[w + 1];
-    if (W > 0)
-        end[W - 1] = t.back();
-    return passage_blind_stretches(readings, start, end, rule);
+    const PassageTrack track = passage_track(std::move(t), {}, {}, std::move(first), std::move(readings));
+    return passage_blind_stretches(track.readings, track.start, track.end, rule);
 }
 
 // ---- D4 -------------------------------------------------------------------------------------------------------------------
