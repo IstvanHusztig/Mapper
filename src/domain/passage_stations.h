@@ -12,6 +12,7 @@
 #include "passage_faces.h"
 #include "run_reporting.h"
 #include "structures.h"
+#include "window.h"
 
 #include <Eigen/Dense>
 
@@ -46,6 +47,14 @@ struct PassageStretch
 // that are not weak for at most join_gap_s; at least min_stretch_s of weak windows and min_weak_share of the windows
 std::vector<PassageStretch> passage_blind_stretches(const std::vector<PassageWindowReading> &readings, const std::vector<double> &start,
                                                     const std::vector<double> &end, const PassageRule &rule);
+
+// a window's readings as the stations read them (the passage stage's track_of): present when the window has readings
+PassageWindowReading passage_window_reading(const Window &window);
+// passage_blind_stretches on windows, with the readings, start and end the passage stage's track gives them (track_of and
+// passage_track): start = the window's first node's time in the nodes of all windows in order, end = the next window's
+// start, the last window's the last node's time. Shared by the loop closure (loop_closure_skip_blind_edges), so that it
+// finds the stretches the stage places.
+std::vector<PassageStretch> passage_blind_stretches(const std::vector<Window> &windows, const PassageRule &rule);
 
 // horizontal: the horizontal part, unit
 Eigen::Vector3d passage_horizontal(const Eigen::Vector3d &v);

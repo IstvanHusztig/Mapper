@@ -6,6 +6,7 @@
 #include "loop_closure_capture.h"
 #include "loop_closure_capture_file.h"
 #include "loop_closure_replay.h"
+#include "passage_stations.h"
 #include "memory_point_store.h"
 #include "synthetic_recording.h"
 #include "chi_square.h"
@@ -19,7 +20,9 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <set>
 #include <string>
+#include <tuple>
 #include <limits>
 
 // run_loop_closure on the loop recording (two laps around a block, see synthetic_recording.h) against its true
@@ -2177,4 +2180,344 @@ TEST_CASE("loop closure time support: every kept edge with a source window in a 
     CHECK(text.find("\"time_support_residual_m\": null") != std::string::npos); // the edge without per-window information
     CHECK(text.find("\"shares\"") != std::string::npos);
     CHECK(text.find("\"first_pose_residual_m\"") != std::string::npos);
+}
+
+// ---- edges that touch a blind stretch (loop_closure_skip_blind_edges, change loop-edges-blind-stretch) ----
+
+namespace
+{
+    // EveryPairRegistered that keeps the pairs asked for, in order
+    class AskedPairs : public EveryPairRegistered
+    {
+    public:
+        using EveryPairRegistered::EveryPairRegistered;
+        const LoopClosureTry *registration(int i, int j, bool cross_floor) override
+        {
+            asked.emplace_back(i, j, cross_floor);
+            return EveryPairRegistered::registration(i, j, cross_floor);
+        }
+        std::vector<std::tuple<int, int, bool>> asked;
+    };
+
+    // keeps every message
+    struct AllLogger : Logger
+    {
+        std::vector<std::string> lines;
+        void write(LogLevel, std::string_view message) override { lines.emplace_back(message); }
+        bool says(const std::string &text) const
+        {
+            return std::any_of(lines.begin(), lines.end(), [&](const std::string &l) { return l.find(text) != std::string::npos; });
+        }
+    };
+
+    // the loop recording's windows with readings: weak along x in windows first..last (none when first > last)
+    std::vector<Window> windows_with_weak_run(const Recording &r, int first, int last)
+    {
+        std::vector<Window> windows = r.windows;
+        for (int w = 0; w < static_cast<int>(windows.size()); w++)
+            windows[w].readings =
+                WindowReadings{w >= first && w <= last ? 0.01 : 0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(0.4, 0.0, 0.0), 0.4};
+        return windows;
+    }
+
+    std::set<std::tuple<int, int, bool>> edge_set(const std::vector<LoopClosureEdge> &edges)
+    {
+        std::set<std::tuple<int, int, bool>> s;
+        for (const LoopClosureEdge &e : edges)
+            s.emplace(e.i, e.j, e.cross_floor);
+        return s;
+    }
+}
+
+TEST_CASE("loop closure blind edges: a loop through open places is the same with the setting on, bit for bit")
+{
+    OdometryConfig config = loop_closure_config();
+    config.loop_closure_odometry_from_readings = true;
+    const Recording r = loop_recording(2);
+    const std::vector<LoopClosureSegment> segments = loop_closure_segments(r.windows, config);
+    const std::vector<Window> start = windows_with_weak_run(r, 1, 0); // every window holds its travel
+    NullLogger logger;
+
+    std::vector<Window> off = start;
+    AskedPairs off_registrations(segments);
+    LoopClosureReport off_report;
+    const int off_loops = close_loops(off, segments, off_registrations, config, logger, &off_report);
+    REQUIRE(off_report.outcome == "applied");
+    REQUIRE(off_loops > 0);
+    CHECK(off_report.odometry_runs.empty());
+
+    config.loop_closure_skip_blind_edges = true;
+    std::vector<Window> on = start;
+    AskedPairs on_registrations(segments);
+    LoopClosureReport on_report;
+    CHECK(close_loops(on, segments, on_registrations, config, logger, &on_report) == off_loops);
+    CHECK(on_report.outcome == "applied");
+    CHECK(on_report.not_used_blind.empty());
+    CHECK(on_registrations.asked == off_registrations.asked);
+    CHECK(edge_set(on_report.kept) == edge_set(off_report.kept));
+    CHECK(same_bits(all_poses(on), all_poses(off)));
+}
+
+TEST_CASE("loop closure blind edges: an edge with a segment in a weak run is no loop edge; logged, counted, listed, the same tries asked")
+{
+    OdometryConfig config = loop_closure_config();
+    config.loop_closure_odometry_from_readings = true;
+    const Recording r = loop_recording(2);
+    const std::vector<LoopClosureSegment> segments = loop_closure_segments(r.windows, config);
+    // windows 28-35 (second lap) weak along x, the others well determined
+    const std::vector<Window> start = windows_with_weak_run(r, 28, 35);
+    NullLogger null_logger;
+
+    std::vector<Window> off = start;
+    AskedPairs off_registrations(segments);
+    LoopClosureReport off_report;
+    close_loops(off, segments, off_registrations, config, null_logger, &off_report);
+    REQUIRE(off_report.outcome == "applied");
+    REQUIRE(!off_report.odometry_runs.empty());
+    CHECK(off_report.not_used_blind.empty()); // the setting off: none left out
+
+    config.loop_closure_skip_blind_edges = true;
+    std::vector<Window> on = start;
+    AskedPairs on_registrations(segments);
+    LoopClosureReport on_report;
+    AllLogger logger;
+    const int loops = close_loops(on, segments, on_registrations, config, logger, &on_report);
+    MESSAGE(on_report.odometry_runs.size(), " run(s); setting off: ", off_report.first_solve.size(), " edges solved; on: ",
+            on_report.first_solve.size(), " solved, ", on_report.not_used_blind.size(), " not used, outcome ", on_report.outcome, ", ", loops, " loop(s)");
+    REQUIRE(!on_report.not_used_blind.empty());
+    // the same registrations asked for: an edge left out is not a rejected registration
+    CHECK(on_registrations.asked == off_registrations.asked);
+    // every edge left out touches a run, no edge of the graph does, and together they are the edges of the setting off
+    const auto touches = [&](const LoopClosureEdge &e)
+    { return loop_blind_touch(e, segments, on_report.odometry_runs, on_report.blind_stretches).has_value(); };
+    for (const LoopBlindEdge &b : on_report.not_used_blind)
+    {
+        CHECK(touches(b.edge));
+        REQUIRE(b.touch.kind == LoopBlindKind::WeakRun); // the run is also a blind stretch: the weak run is named first
+        const LoopOdometryRun &run = on_report.odometry_runs[b.touch.index];
+        const LoopClosureSegment &s = segments[b.touch.segment];
+        CHECK((b.touch.segment == b.edge.i || b.touch.segment == b.edge.j));
+        CHECK(b.touch.first_window == std::max(s.first_window, run.first_window));
+        CHECK(b.touch.last_window == std::min(s.last_window, run.last_window));
+        CHECK(logger.says("loop edge " + std::to_string(b.edge.i) + " -> " + std::to_string(b.edge.j) + " not used: blind stretch (segment " +
+                          std::to_string(b.touch.segment) + ", windows " + std::to_string(b.touch.first_window) + "-" +
+                          std::to_string(b.touch.last_window) + " of the weak run " + std::to_string(run.first_window) + "-" +
+                          std::to_string(run.last_window)));
+    }
+    for (const LoopClosureEdge &e : on_report.first_solve)
+        CHECK_FALSE(touches(e));
+    std::set<std::tuple<int, int, bool>> together = edge_set(on_report.first_solve);
+    for (const LoopBlindEdge &b : on_report.not_used_blind)
+        CHECK(together.emplace(b.edge.i, b.edge.j, b.edge.cross_floor).second);
+    CHECK(together == edge_set(off_report.first_solve));
+    // the summary counts them
+    const std::string count = std::to_string(on_report.not_used_blind.size()) + " accepted edge(s) not used: blind stretch";
+    CHECK(logger.says(count));
+
+    // the replay's JSON lists them
+    LoopClosureReplayResult replayed;
+    replayed.report = on_report;
+    replayed.loops = loops;
+    const auto file = std::filesystem::temp_directory_path() / "lidar_odometry_tests_loop_closure_blind_edges.json";
+    std::string why;
+    REQUIRE(write_loop_closure_replay_json(file, replayed, LoopClosureSettingsDifference{}, config, why));
+    std::string text;
+    {
+        std::ifstream in(file);
+        text.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    std::filesystem::remove(file);
+    CHECK(text.find("\"edges_not_used_blind\"") != std::string::npos);
+    CHECK(text.find("\"segment_windows_inside\"") != std::string::npos);
+    CHECK(text.find("\"kind\": \"weak run\"") != std::string::npos);
+    CHECK(text.find("\"run_duration_s\"") != std::string::npos);
+}
+
+TEST_CASE("loop closure blind edges: a run touches an edge through either segment, at any length, first segment i")
+{
+    std::vector<LoopClosureSegment> segments(4);
+    for (int k = 0; k < 4; k++)
+    {
+        segments[k].first_window = 3 * k;
+        segments[k].last_window = 3 * k + 2;
+    }
+    LoopOdometryRun one_window; // a run of one window, the shortest there is
+    one_window.first_window = one_window.last_window = 8;
+    LoopOdometryRun long_run;
+    long_run.first_window = 1;
+    long_run.last_window = 4;
+    long_run.duration_s = 30.0;
+    LoopClosureEdge e;
+    e.i = 0;
+    e.j = 2;
+    const auto t = loop_blind_touch(e, segments, {one_window, long_run}, {});
+    REQUIRE(t);
+    CHECK(t->segment == 0); // segment i first, though run 0 touches segment j
+    CHECK(t->kind == LoopBlindKind::WeakRun);
+    CHECK(t->index == 1);
+    CHECK(t->first_window == 1);
+    CHECK(t->last_window == 2);
+    const auto only_j = loop_blind_touch(e, segments, {one_window}, {});
+    REQUIRE(only_j);
+    CHECK(only_j->segment == 2);
+    CHECK(only_j->first_window == 8);
+    CHECK(only_j->last_window == 8);
+    e.j = 3;
+    CHECK_FALSE(loop_blind_touch(e, segments, {one_window}, {}));
+    CHECK_FALSE(loop_blind_touch(e, segments, {}, {}));
+}
+
+TEST_CASE("loop closure blind edges: the setting without the readings' steps is refused, nothing is registered or applied")
+{
+    OdometryConfig config = loop_closure_config();
+    LoopClosureCapture capture = capture_without_tries(config);
+    for (Window &w : capture.windows)
+        w.readings = WindowReadings{0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(0.4, 0.0, 0.0), 0.4};
+    config.loop_closure_skip_blind_edges = true;
+    AllLogger logger;
+    const LoopClosureReplayResult r = replay_loop_closure(capture, config, logger);
+    CHECK(r.report.outcome == "skip_blind_edges_without_readings");
+    CHECK(r.loops == 0);
+    CHECK(r.missing.empty()); // nothing was asked for
+    CHECK(r.identical_nodes == r.nodes);
+    CHECK(logger.says("loop_closure_skip_blind_edges needs loop_closure_odometry_from_readings"));
+    REQUIRE(loop_skip_blind_edges_refusal(config));
+    CHECK(loop_skip_blind_edges_refusal(config)->first == "skip_blind_edges_without_readings");
+    config.loop_closure_odometry_from_readings = true;
+    CHECK_FALSE(loop_skip_blind_edges_refusal(config));
+    CHECK(replay_loop_closure(capture, config, logger).report.outcome == "no_loops");
+    config.loop_closure_skip_blind_edges = false;
+    config.loop_closure_odometry_from_readings = false;
+    CHECK_FALSE(loop_skip_blind_edges_refusal(config));
+}
+
+namespace
+{
+    // the loop recording's windows with readings: weak along x in windows 18-23 and 28-33, a not-weak island 24-27 between
+    // them (4 s, within the stations' join gap of 10 s, more than the readings rule bridges)
+    std::vector<Window> windows_with_island(const Recording &r)
+    {
+        std::vector<Window> windows = r.windows;
+        for (int w = 0; w < static_cast<int>(windows.size()); w++)
+        {
+            const bool weak = (w >= 18 && w <= 23) || (w >= 28 && w <= 33);
+            windows[w].readings = WindowReadings{weak ? 0.01 : 0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(0.4, 0.0, 0.0), 0.4};
+        }
+        return windows;
+    }
+}
+
+TEST_CASE("loop closure blind edges: the passage stage's blind stretch, its not-weak island included; a segment next to it is not touched")
+{
+    const OdometryConfig config = loop_closure_config();
+    const Recording r = loop_recording(2);
+    const std::vector<Window> windows = windows_with_island(r);
+    // the stations' stretch spans the island, the readings rule's runs don't
+    const std::vector<PassageStretch> stretches = passage_blind_stretches(windows, PassageRule{});
+    REQUIRE(stretches.size() == 1);
+    CHECK(stretches[0].first == 18);
+    CHECK(stretches[0].last == 33);
+    const std::vector<std::pair<int, int>> ranges{{stretches[0].first, stretches[0].last}};
+    std::vector<LoopClosureSegment> segments(11);
+    for (int k = 0; k < 11; k++)
+    {
+        segments[k].first_window = 4 * k;
+        segments[k].last_window = 4 * k + 3;
+    }
+    LoopOdometryRun before, after; // the readings rule's two runs
+    before.first_window = 18;
+    before.last_window = 23;
+    after.first_window = 28;
+    after.last_window = 33;
+    LoopClosureEdge island;
+    island.i = 1;
+    island.j = 6; // windows 24-27: the island
+    const auto t = loop_blind_touch(island, segments, {before, after}, ranges);
+    REQUIRE(t);
+    CHECK(t->kind == LoopBlindKind::BlindStretch);
+    CHECK(t->segment == 6);
+    CHECK(t->index == 0);
+    CHECK(t->first_window == 24);
+    CHECK(t->last_window == 27);
+    CHECK(std::string(loop_blind_kind_name(t->kind)) == "blind stretch");
+    LoopClosureEdge next_to; // windows 12-15 and 36-39: outside the stretch, next to it
+    next_to.i = 3;
+    next_to.j = 9;
+    CHECK_FALSE(loop_blind_touch(next_to, segments, {before, after}, ranges));
+    next_to.j = 8; // windows 32-35: in the run after the island
+    REQUIRE(loop_blind_touch(next_to, segments, {before, after}, ranges));
+    CHECK(loop_blind_touch(next_to, segments, {before, after}, ranges)->kind == LoopBlindKind::WeakRun);
+}
+
+TEST_CASE("loop closure blind edges: an edge on a not-weak island inside a blind stretch is not used and named as a blind stretch")
+{
+    OdometryConfig config = loop_closure_config();
+    config.loop_closure_odometry_from_readings = true;
+    config.loop_closure_skip_blind_edges = true;
+    const Recording r = loop_recording(2);
+    const std::vector<LoopClosureSegment> segments = loop_closure_segments(r.windows, config);
+    std::vector<Window> windows = windows_with_island(r);
+    AskedPairs registrations(segments);
+    LoopClosureReport report;
+    AllLogger logger;
+    close_loops(windows, segments, registrations, config, logger, &report);
+    REQUIRE(report.blind_stretches == std::vector<std::pair<int, int>>{{18, 33}});
+    CHECK(logger.says("loop closure: blind stretches of the passage stage (windows): 18-33"));
+    int on_island = 0;
+    for (const LoopBlindEdge &b : report.not_used_blind)
+    {
+        const LoopClosureSegment &s = segments[b.touch.segment];
+        const bool island = s.first_window >= 24 && s.last_window <= 27;
+        CHECK(island == (b.touch.kind == LoopBlindKind::BlindStretch)); // only the island's segment is read against the stretch
+        if (!island)
+            continue;
+        on_island++;
+        CHECK(logger.says("loop edge " + std::to_string(b.edge.i) + " -> " + std::to_string(b.edge.j) + " not used: blind stretch (segment " +
+                          std::to_string(b.touch.segment) + ", windows 24-27 of the blind stretch 18-33)"));
+    }
+    MESSAGE(report.not_used_blind.size(), " edge(s) not used, ", on_island, " on the island; ", report.first_solve.size(), " solved");
+    CHECK(on_island > 0);
+    // no edge of the graph touches the stretch
+    for (const LoopClosureEdge &e : report.first_solve)
+        CHECK_FALSE(loop_blind_touch(e, segments, report.odometry_runs, report.blind_stretches));
+
+    // the replay's JSON names the kind and the stretch's windows
+    LoopClosureReplayResult replayed;
+    replayed.report = report;
+    const auto file = std::filesystem::temp_directory_path() / "lidar_odometry_tests_loop_closure_blind_stretch.json";
+    std::string why;
+    REQUIRE(write_loop_closure_replay_json(file, replayed, LoopClosureSettingsDifference{}, config, why));
+    std::string text;
+    {
+        std::ifstream in(file);
+        text.assign(std::istreambuf_iterator<char>(in), {});
+    }
+    std::filesystem::remove(file);
+    CHECK(text.find("\"kind\": \"blind stretch\"") != std::string::npos);
+    CHECK(text.find("\"blind_stretches\"") != std::string::npos);
+}
+
+TEST_CASE("loop closure blind edges: with the setting off, the island's edges are used and the graph is the one without the rule, bit for bit")
+{
+    OdometryConfig config = loop_closure_config();
+    config.loop_closure_odometry_from_readings = true;
+    const Recording r = loop_recording(2);
+    const std::vector<LoopClosureSegment> segments = loop_closure_segments(r.windows, config);
+    const std::vector<Window> start = windows_with_island(r);
+    NullLogger logger;
+    std::vector<Window> a = start, b = start;
+    AskedPairs ra(segments), rb(segments);
+    LoopClosureReport pa, pb;
+    const int la = close_loops(a, segments, ra, config, logger, &pa);
+    const int lb = close_loops(b, segments, rb, config, logger, &pb);
+    CHECK(la == lb);
+    CHECK(pa.not_used_blind.empty());
+    CHECK(pa.blind_stretches.empty());
+    CHECK(same_bits(all_poses(a), all_poses(b)));
+    // the island's segment has edges in the graph
+    bool island_edge = false;
+    for (const LoopClosureEdge &e : pa.first_solve)
+        for (const int s : {e.i, e.j})
+            island_edge |= segments[s].first_window >= 24 && segments[s].last_window <= 27;
+    CHECK(island_edge);
 }

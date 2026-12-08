@@ -24,6 +24,7 @@ namespace
         OdometryConfig c;
         c.use_passage_fit = true;
         c.use_loop_closure = true;
+        c.loop_closure_skip_blind_edges = true;
         c.loop_closure_fine_time_placement = false;
         c.use_consistency = false;
         c.use_gyro_bias_estimation = false;
@@ -68,6 +69,17 @@ TEST_CASE("settings refusals: the passage stage refuses each setting it has neve
         const auto r = settings_refusals(c, SettingsUse::PassageReplay);
         REQUIRE(r.size() == 1);
         CHECK(r[0] == "use_passage_fit needs use_loop_closure = true: the passage stage runs after the loop closure, on its trajectory");
+    }
+    {
+        OdometryConfig c = accepted_settings();
+        c.loop_closure_skip_blind_edges = false;
+        for (const SettingsUse use : {SettingsUse::Run, SettingsUse::PassageReplay})
+        {
+            const auto r = settings_refusals(c, use);
+            REQUIRE(r.size() == 1);
+            CHECK(names(r, "use_passage_fit needs loop_closure_skip_blind_edges = true"));
+            CHECK(names(r, "loop edges in a blind stretch"));
+        }
     }
     {
         OdometryConfig c = accepted_settings();
@@ -121,8 +133,8 @@ TEST_CASE("settings refusals: the passage stage refuses each setting it has neve
         c.use_passage_fit = true;
         c.use_consistency = true;
         c.loop_closure_fine_time_placement = true;
-        CHECK(settings_refusals(c).size() == 5);
-        CHECK(settings_refusals(c, SettingsUse::PassageReplay).size() == 4);
+        CHECK(settings_refusals(c).size() == 6);
+        CHECK(settings_refusals(c, SettingsUse::PassageReplay).size() == 5);
     }
 }
 
@@ -201,8 +213,9 @@ TEST_CASE("settings refusals: an odometry snapshot serves any [passage_fit] valu
 }
 
 // settings/livox-vertical-passages.toml is the sensor's file with exactly the settings the accepted passage chain changes
-// (design D3; tools/passage_chain.py's CHANGES for its capture run, and the stage itself), and the stage accepts it
-TEST_CASE("settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly five settings and is not refused")
+// (design D3; tools/passage_chain.py's CHANGES for its capture run, and the stage itself) and the loop edge rule the stage
+// needs (change loop-edges-blind-stretch), and the stage accepts it
+TEST_CASE("settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly six settings and is not refused")
 {
     const std::filesystem::path settings = std::filesystem::path(LO_REPO_DIR) / "settings";
     TomlConfigRepository repo;
@@ -217,14 +230,16 @@ TEST_CASE("settings refusals: livox-vertical-passages.toml differs from livox-ve
         if (!std::visit([&](auto pointer) { return sensor.*pointer == passages.*pointer; }, member))
             different.insert(name);
     CHECK(different == std::set<std::string>{"gyro_bias_from_rests", "imu_acceleration_offset_rw_mps2_sqrt_s", "loop_closure_fine_time_placement",
-                                             "use_gyro_bias_estimation", "use_passage_fit"});
+                                             "loop_closure_skip_blind_edges", "use_gyro_bias_estimation", "use_passage_fit"});
     CHECK(passages.use_passage_fit);
     CHECK(passages.gyro_bias_from_rests);
     CHECK_FALSE(passages.use_gyro_bias_estimation);
     CHECK_FALSE(passages.loop_closure_fine_time_placement);
+    CHECK(passages.loop_closure_skip_blind_edges);
+    CHECK(passages.loop_closure_odometry_from_readings); // the rule the setting needs
     CHECK(passages.imu_acceleration_offset_rw_mps2_sqrt_s == 0.0001);
     // the settings outside the table (the NDT grids, the motion model correction) are odometry settings: with the three
-    // odometry settings of the five copied over, the sensor file's odometry settings hash is the passages file's
+    // odometry settings of the six copied over, the sensor file's odometry settings hash is the passages file's
     OdometryConfig copied = sensor;
     copied.use_gyro_bias_estimation = passages.use_gyro_bias_estimation;
     copied.gyro_bias_from_rests = passages.gyro_bias_from_rests;

@@ -9,6 +9,9 @@ std::vector<std::string> settings_refusals(const OdometryConfig &config, Setting
     // the passage stage (use_passage_fit): the settings the accepted result of tools/passage_chain.py was made with
     if (!config.use_loop_closure)
         out.push_back("use_passage_fit needs use_loop_closure = true: the passage stage runs after the loop closure, on its trajectory");
+    if (!config.loop_closure_skip_blind_edges)
+        out.push_back("use_passage_fit needs loop_closure_skip_blind_edges = true: the stage starts from the loop closure's trajectory, "
+                      "which loop edges in a blind stretch must not have pulled along it (change loop-edges-blind-stretch)");
     if (config.loop_closure_fine_time_placement)
         out.push_back("use_passage_fit refuses loop_closure_fine_time_placement = true: the passage stage's stations place the blind "
                       "stretches, and the two have never run together");

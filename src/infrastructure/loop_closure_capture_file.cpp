@@ -587,6 +587,38 @@ bool write_loop_closure_replay_json(const std::filesystem::path &file, const Loo
             dropped.back()["match_check"] = match_json(*result.report.dropped_match_tests[k]);
     }
     j["edges_dropped"] = dropped;
+    // the accepted registrations not used as loop edges (loop_closure_skip_blind_edges): no residual, they were never solved
+    nlohmann::json not_used = nlohmann::json::array();
+    for (const LoopBlindEdge &b : result.report.not_used_blind)
+    {
+        nlohmann::json e;
+        e["i"] = b.edge.i;
+        e["j"] = b.edge.j;
+        e["cross_floor"] = b.edge.cross_floor;
+        e["fitness"] = b.edge.fitness;
+        e["shift_m"] = b.edge.shift_m;
+        e["angle_deg"] = b.edge.angle_deg;
+        e["kind"] = loop_blind_kind_name(b.touch.kind); // "weak run" or "blind stretch"
+        e["segment"] = b.touch.segment;
+        e["segment_windows_inside"] = {b.touch.first_window, b.touch.last_window};
+        if (b.touch.kind == LoopBlindKind::WeakRun)
+        {
+            const LoopOdometryRun &run = result.report.odometry_runs[b.touch.index];
+            e["windows"] = {run.first_window, run.last_window};
+            e["run_duration_s"] = run.duration_s;
+        }
+        else
+            e["windows"] = {result.report.blind_stretches[b.touch.index].first, result.report.blind_stretches[b.touch.index].second};
+        not_used.push_back(e);
+    }
+    j["edges_not_used_blind"] = not_used;
+    if (!result.report.blind_stretches.empty()) // the passage stage's blind stretches the edges were read against
+    {
+        nlohmann::json stretches = nlohmann::json::array();
+        for (const auto &[first, last] : result.report.blind_stretches)
+            stretches.push_back({first, last});
+        j["blind_stretches"] = stretches;
+    }
     // the kept edges read at the times of their information along each weak run's axis (loop_closure_odometry_from_readings)
     nlohmann::json time_support = nlohmann::json::array();
     for (const LoopEdgeTimeSupportReading &t : result.report.edge_time_support)
