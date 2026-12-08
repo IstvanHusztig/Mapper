@@ -289,7 +289,8 @@ namespace
     // than visit_gap_s 12 s apart up to x = 3.7 m): nodes every 10 ms from 0.6 s,
     // windows of 0.4 s, the IMU every 5 ms on the same clock (gyro 0, the specific force of the walk in g); the points
     // seen from each node (`per_node`, within 1.5 m along) in its frame, the scene off the voxel grid; the windows' poses are the truth with the walk from
-    // `shift_from` s on moved by `shift` along x (the points go with them); windows wholly inside `empty` keep no points
+    // `shift_from` s on moved by `shift` along x and turned by `yaw_deg` about the vertical (the points go with them);
+    // windows wholly inside `empty` keep no points
     struct Corridor
     {
         std::vector<Window> windows;
@@ -297,7 +298,8 @@ namespace
         Imu imu;
     };
 
-    std::unique_ptr<Corridor> corridor(int laps, double shift, double shift_from, std::pair<double, double> empty = {0.0, 0.0}, int per_node = 300)
+    std::unique_ptr<Corridor> corridor(int laps, double shift, double shift_from, std::pair<double, double> empty = {0.0, 0.0}, int per_node = 300,
+                                       double yaw_deg = 0.0)
     {
         auto c = std::make_unique<Corridor>();
         const double A = 6.0, T = 28.0, t_end = 0.6 + T * laps;
@@ -324,6 +326,8 @@ namespace
                 const Eigen::Vector3d truth = Eigen::Vector3d(x_of(t), 0.0, 1.2) + off_grid;
                 Eigen::Affine3d pose = Eigen::Affine3d::Identity();
                 pose.translation() = truth + (t >= shift_from ? Eigen::Vector3d(shift, 0.0, 0.0) : Eigen::Vector3d::Zero());
+                if (t >= shift_from)
+                    pose.linear() = Eigen::AngleAxisd(yaw_deg * PI_ / 180.0, Eigen::Vector3d::UnitZ()).toRotationMatrix();
                 w.poses.push_back(pose);
                 w.timestamps.push_back({t, 1.7e9 + t});
                 for (int i = 0; i < per_node; i++)
@@ -374,16 +378,19 @@ namespace
         return p;
     }
 
-    // the plan of `portions` on the corridor: its windows as the start, one stretch along x per portion, no station views
-    PassageFitPlan plan_of(const std::vector<Window> &windows, std::vector<PassagePortion> portions, double walk_end)
+    // the plan of `portions` on the corridor: its windows as the start (the stations' trajectory), the nodes of `moved`
+    // [s] moved by `move` as the stations would place a stretch, one stretch along x per portion, no station views
+    PassageFitPlan plan_of(const std::vector<Window> &windows, std::vector<PassagePortion> portions, double walk_end,
+                           std::pair<double, double> moved = {0.0, 0.0}, const Eigen::Vector3d &move = Eigen::Vector3d::Zero())
     {
         PassageFitPlan plan;
         for (const Window &w : windows)
             for (std::size_t k = 0; k < w.poses.size(); k++)
             {
-                plan.start.t.push_back(w.timestamps[k].first);
+                const double t = w.timestamps[k].first;
+                plan.start.t.push_back(t);
                 plan.start.R.push_back(w.poses[k].linear());
-                plan.start.p.push_back(w.poses[k].translation());
+                plan.start.p.push_back(w.poses[k].translation() + (t >= moved.first && t <= moved.second ? move : Eigen::Vector3d::Zero()));
             }
         for (const PassagePortion &p : portions)
         {
@@ -401,6 +408,22 @@ namespace
         plan.walk = {0.6, walk_end};
         return plan;
     }
+
+    // every node's pose (and motion-model pose) of the windows is the track's, bit for bit
+    bool same_track(const std::vector<Window> &windows, const RevisitTrack &track)
+    {
+        std::size_t k = 0;
+        for (const Window &w : windows)
+            for (std::size_t j = 0; j < w.poses.size(); j++, k++)
+                if (k >= track.t.size() || w.poses[j].linear() != track.R[k] || w.poses[j].translation() != track.p[k] ||
+                    w.motion_model_poses[j].matrix() != w.poses[j].matrix())
+                    return false;
+        return k == track.t.size();
+    }
+
+    // the stations move 5-8 s by 20 cm sideways (the existing cases' "stations' trajectory", code review R49)
+    constexpr std::pair<double, double> MOVED{5.0, 8.0};
+    const Eigen::Vector3d MOVE(0.0, 0.2, 0.0);
 
     // the schedule shortened for the tests: one update per level taken whole, one capped, one damped
     OdometryConfig short_schedule()
@@ -426,6 +449,18 @@ namespace
                 if (t.name == name)
                     return &t;
             return nullptr;
+        }
+    };
+
+    // the report code after the fit fails as an allocation would: std::bad_alloc when the table `fail_on` is kept
+    struct FailingTables : Tables
+    {
+        std::string fail_on;
+        bool table(const PassageReportTable &t) override
+        {
+            if (t.name == fail_on)
+                throw std::bad_alloc();
+            return Tables::table(t);
         }
     };
 
@@ -483,10 +518,11 @@ namespace
     };
 
     std::unique_ptr<Ran> run_loop(Corridor &c, const PassageFitPlan &plan, const OdometryConfig &config, ParallelExecutor &executor,
-                                  ProgressReporter *progress = nullptr)
+                                  ProgressReporter *progress = nullptr, PassageReport *report = nullptr)
     {
         auto r = std::make_unique<Ran>();
-        r->loop = passage_fit_portions(c.windows, plan, config, c.points, c.imu, executor, r->logger, progress ? *progress : r->progress, &r->tables, {});
+        r->loop = passage_fit_portions(c.windows, plan, config, c.points, c.imu, executor, r->logger, progress ? *progress : r->progress,
+                                       report ? report : &r->tables, {});
         return r;
     }
 
@@ -514,18 +550,20 @@ TEST_CASE("passage stage: no blind stretch: nothing is fitted and the windows st
     CHECK(same_poses(c->windows, before));
 }
 
-TEST_CASE("passage stage: a portion that passes its place once is not fitted, the windows bit for bit")
+TEST_CASE("passage stage: a portion that passes its place once is not fitted, the windows the stations' bit for bit")
 {
     auto c = corridor(1, 0.15, 14.6);
     const std::vector<Window> before = c->windows;
     SerialExecutor serial;
-    const auto r = run_loop(*c, plan_of(c->windows, {portion(1, 3.0, 26.2, false)}, 28.6), short_schedule(), serial);
+    const PassageFitPlan plan = plan_of(c->windows, {portion(1, 3.0, 26.2, false)}, 28.6, MOVED, MOVE);
+    const auto r = run_loop(*c, plan, short_schedule(), serial);
     REQUIRE(r->loop.error.empty());
     REQUIRE(r->loop.portions.size() == 1);
     CHECK(r->loop.portions[0].status == "not fitted");
     CHECK(r->loop.portions[0].reason == "one pass");
     CHECK_FALSE(logged(r->logger, "the coarse stage"));
-    CHECK(same_poses(c->windows, before));
+    CHECK(same_track(c->windows, plan.start));
+    CHECK_FALSE(same_poses(c->windows, before));
     const PassageReportTable *result = r->tables.find("passage_result");
     REQUIRE(result);
     REQUIRE(result->rows.size() == 1);
@@ -540,28 +578,171 @@ TEST_CASE("passage stage: a portion above passage_fit_max_unknowns is refused be
     OdometryConfig config = short_schedule();
     config.passage_fit_max_unknowns = 100;
     SerialExecutor serial;
-    const auto r = run_loop(*c, plan_of(c->windows, {portion(1, 3.0, 26.2)}, 28.6), config, serial);
+    const PassageFitPlan plan = plan_of(c->windows, {portion(1, 3.0, 26.2)}, 28.6, MOVED, MOVE);
+    const auto r = run_loop(*c, plan, config, serial);
     REQUIRE(r->loop.portions.size() == 1);
     CHECK(r->loop.portions[0].status == "refused");
     // 116 knots of 0.2 s over 23.2 s: 6 x 117 = 702 unknowns at least, before the gyro bias's and the offset's
     CHECK(r->loop.portions[0].reason.find(" unknowns, above passage_fit_max_unknowns 100") != std::string::npos);
     CHECK_FALSE(logged(r->logger, "the coarse stage"));
     CHECK(r->tables.find("passage_fit_p1") == nullptr);
-    CHECK(same_poses(c->windows, before));
+    CHECK(same_track(c->windows, plan.start));
+    CHECK_FALSE(same_poses(c->windows, before));
 }
 
-TEST_CASE("passage stage: an allocation that fails stops the portion (out of memory), the windows bit for bit")
+TEST_CASE("passage stage: an allocation that fails stops the portion (out of memory), the windows the stations' bit for bit")
 {
     auto c = corridor(1, 0.15, 14.6);
     const std::vector<Window> before = c->windows;
     FailingExecutor failing;
-    const auto r = run_loop(*c, plan_of(c->windows, {portion(1, 3.0, 26.2)}, 28.6), short_schedule(), failing);
+    const PassageFitPlan plan = plan_of(c->windows, {portion(1, 3.0, 26.2)}, 28.6, MOVED, MOVE);
+    const auto r = run_loop(*c, plan, short_schedule(), failing);
     REQUIRE(r->loop.error.empty());
     REQUIRE(r->loop.portions.size() == 1);
     CHECK(r->loop.portions[0].status == "stopped");
     CHECK(r->loop.portions[0].reason == "out of memory (an allocation failed)");
     CHECK(failing.calls >= 1);
+    CHECK(same_track(c->windows, plan.start));
+    CHECK_FALSE(same_poses(c->windows, before));
+}
+
+TEST_CASE("passage stage: a stretch the stations moved, its portion not fitted, keeps the stations' poses whether the other portion stops or "
+          "is published (code review R49)")
+{
+    // the stations move 1.0-2.0 s by 20 cm sideways; that stretch's portion passes its place once
+    SUBCASE("the other portion stops by the fit's rule")
+    {
+        // no points in the windows of 3.0-5.0 s: the other portion has no pairs
+        auto c = corridor(1, 0.15, 14.6, {3.0, 5.0});
+        const std::vector<Window> before = c->windows;
+        SerialExecutor serial;
+        const PassageFitPlan plan = plan_of(c->windows, {portion(1, 1.0, 2.0, false), portion(2, 3.2, 4.8)}, 28.6, {1.0, 2.0}, MOVE);
+        const auto r = run_loop(*c, plan, short_schedule(), serial);
+        REQUIRE(r->loop.error.empty());
+        REQUIRE(r->loop.portions.size() == 2);
+        CHECK(r->loop.portions[0].status == "not fitted");
+        CAPTURE(r->loop.portions[1].reason);
+        CHECK(r->loop.portions[1].status == "stopped");
+        CHECK(same_track(c->windows, plan.start));
+        CHECK_FALSE(same_poses(c->windows, before));
+    }
+    SUBCASE("the other portion is published")
+    {
+        auto c = corridor(1, 0.15, 7.6);
+        SerialExecutor serial;
+        const PassageFitPlan plan = plan_of(c->windows, {portion(1, 1.0, 2.0, false), portion(2, 4.0, 11.0)}, 14.6, {1.0, 2.0}, MOVE);
+        const auto r = run_loop(*c, plan, short_schedule(), serial);
+        REQUIRE(r->loop.error.empty());
+        REQUIRE(r->loop.portions.size() == 2);
+        CHECK(r->loop.portions[0].status == "not fitted");
+        CAPTURE(r->loop.portions[1].reason);
+        CHECK(r->loop.portions[1].status == "published");
+        // the walk before the fitted range is carried rigidly: the stretch keeps the stations' 20 cm step against the
+        // node before it (0.6 s), as the stations placed it
+        std::vector<Eigen::Vector3d> at;
+        for (const Window &w : c->windows)
+            for (const Eigen::Affine3d &pose : w.poses)
+                at.push_back(pose.translation());
+        REQUIRE(at.size() == plan.start.p.size());
+        const std::size_t outside = 0, inside = 60; // 0.6 s and 1.2 s
+        REQUIRE(plan.start.t[inside] >= 1.0);
+        REQUIRE(plan.start.t[inside] <= 2.0);
+        const double stations_step = (plan.start.p[inside] - plan.start.p[outside]).norm(), written_step = (at[inside] - at[outside]).norm();
+        CHECK(written_step == doctest::Approx(stations_step).epsilon(1e-9));
+        CHECK(std::abs((plan.start.p[inside] - plan.start.p[outside]).y()) == doctest::Approx(0.2).epsilon(1e-9));
+    }
+}
+
+TEST_CASE("passage stage: an allocation that fails in the report after a portion is published stops that portion; its write is undone "
+          "(code review R51)")
+{
+    auto c = corridor(1, 0.15, 7.6);
+    const std::vector<Window> before = c->windows;
+    SerialExecutor serial;
+    FailingTables failing;
+    failing.fail_on = "passage_pieces_p1"; // kept after passage_settle wrote the windows
+    const PassageFitPlan plan = plan_of(c->windows, {portion(1, 4.0, 11.0)}, 14.6);
+    const auto r = run_loop(*c, plan, short_schedule(), serial, nullptr, &failing);
+    REQUIRE(r->loop.error.empty());
+    REQUIRE(r->loop.portions.size() == 1);
+    CHECK(r->loop.portions[0].status == "stopped");
+    CHECK(r->loop.portions[0].reason == "out of memory (an allocation failed)");
+    CHECK(same_track(c->windows, plan.start));
     CHECK(same_poses(c->windows, before));
+    const PassageReportTable *result = failing.find("passage_result");
+    REQUIRE(result);
+    REQUIRE(result->rows.size() == 1);
+    CHECK(result->rows[0][4] == "stopped");
+    CHECK(result->rows[0][5] == "");
+    const PassageReportTable *witness = failing.find("passage_witness");
+    REQUIRE(witness);
+    CHECK(witness->rows.empty());
+}
+
+TEST_CASE("passage stage: an allocation that fails at the second portion's first call stops it only; the first stays published (code "
+          "review R51)" * doctest::skip())
+{
+    SerialExecutor serial;
+    // the first alone (the second not fitted), counting the executor's calls
+    auto alone = corridor(1, 0.15, 14.6);
+    FailingExecutor counting;
+    counting.fail_at = static_cast<std::size_t>(-1);
+    const auto first = run_loop(*alone, plan_of(alone->windows, {portion(1, 3.0, 26.2), portion(2, 26.6, 28.4, false)}, 28.6), short_schedule(), counting);
+    REQUIRE(first->loop.portions.size() == 2);
+    REQUIRE(first->loop.portions[0].status == "published");
+    REQUIRE(counting.calls >= 1);
+    // both, the executor failing on its first call after the first portion's
+    auto c = corridor(1, 0.15, 14.6);
+    FailingExecutor failing;
+    failing.fail_at = counting.calls + 1;
+    const auto both = run_loop(*c, plan_of(c->windows, {portion(1, 3.0, 26.2), portion(2, 26.6, 28.4)}, 28.6), short_schedule(), failing);
+    REQUIRE(both->loop.error.empty());
+    REQUIRE(both->loop.portions.size() == 2);
+    CHECK(both->loop.portions[0].status == "published");
+    CHECK(both->loop.portions[1].status == "stopped");
+    CHECK(both->loop.portions[1].reason == "out of memory (an allocation failed)");
+    CHECK(failing.calls == counting.calls + 1);
+    CHECK(same_poses(c->windows, alone->windows));
+}
+
+TEST_CASE("passage stage: a stretch's direction turned with the start (stretch_along; code review R50)")
+{
+    // nodes every 10 ms over 0-2 s; the stations' rotations the identity, the start's turned 0.3 deg about the vertical
+    // from 1.0 s on
+    RevisitTrack stations, start;
+    const double turn = 0.3 * PI_ / 180.0;
+    for (int k = 0; k <= 200; k++)
+    {
+        const double t = 0.01 * k;
+        stations.t.push_back(t);
+        stations.R.push_back(Eigen::Matrix3d::Identity());
+        stations.p.push_back(Eigen::Vector3d(t, 0.0, 0.0));
+        start.t.push_back(t);
+        start.R.push_back(t >= 1.0 - 1e-12 ? Eigen::AngleAxisd(turn, Eigen::Vector3d::UnitZ()).toRotationMatrix() : Eigen::Matrix3d::Identity());
+        start.p.push_back(stations.p.back());
+    }
+    CHECK(passage_turn_at(stations, start, 0.5) == 0.0);
+    CHECK(passage_turn_at(stations, start, 0.995) == doctest::Approx(turn).epsilon(1e-12)); // the first node at or after
+    CHECK(passage_turn_at(stations, start, 5.0) == doctest::Approx(turn).epsilon(1e-12));   // beyond the last node: the last
+    RevisitAlong along;
+    const Eigen::Vector3d d1(0.6, 0.8, 0.0), d2(1.0, 0.0, 0.0);
+    along.stretches.push_back({1, 0.2, 0.8, d1, 0.0, 2});
+    along.stretches.push_back({2, 1.2, 1.8, d2, 0.0, 1});
+    along.t = {0.3, 0.4, 1.5};
+    along.sigma = {0.02, 0.02, 0.02};
+    along.view_direction = {d1, d1, d2};
+    along.direction = d1;
+    const RevisitAlong turned = passage_turned_along(along, stations, start);
+    CHECK(turned.stretches[0].direction == d1); // not turned: bit for bit
+    CHECK(turned.stretches[0].turn_deg == 0.0);
+    CHECK(turned.view_direction[0] == d1);
+    CHECK(turned.view_direction[1] == d1);
+    CHECK(turned.stretches[1].direction.x() == doctest::Approx(std::cos(turn)).epsilon(1e-12));
+    CHECK(turned.stretches[1].direction.y() == doctest::Approx(std::sin(turn)).epsilon(1e-12));
+    CHECK(turned.stretches[1].turn_deg == doctest::Approx(0.3).epsilon(1e-12));
+    CHECK(turned.view_direction[2] == turned.stretches[1].direction);
+    CHECK(turned.direction == d1);
+    CHECK(turned.t == along.t);
 }
 
 TEST_CASE("passage stage: a contradicted witness keeps the start; a supported one publishes the written walk (design D5's decision)")
@@ -698,11 +879,15 @@ TEST_CASE("passage stage: two portions in the order of the walk, the second from
     const auto both = run_loop(*c, plan_of(c->windows, {portion(1, 3.0, 26.2), portion(2, 31.0, 54.2)}, 56.6), short_schedule(), serial);
     REQUIRE(both->loop.portions.size() == 2);
     REQUIRE(both->loop.portions[0].status == "published");
-    // the first alone, then the second from the windows it left
+    // the first alone, then the second from the windows it left, its stretch's direction turned as the loop turns it
+    // against the stations' trajectory (code review R50; here the stations' trajectory is the second run's start)
     auto step = corridor(2, 0.15, 14.6);
-    const auto first = run_loop(*step, plan_of(step->windows, {portion(1, 3.0, 26.2), portion(2, 31.0, 54.2, false)}, 56.6), short_schedule(), serial);
+    const PassageFitPlan stations = plan_of(step->windows, {portion(1, 3.0, 26.2), portion(2, 31.0, 54.2, false)}, 56.6);
+    const auto first = run_loop(*step, stations, short_schedule(), serial);
     REQUIRE(first->loop.portions[0].status == "published");
-    const auto second = run_loop(*step, plan_of(step->windows, {portion(1, 3.0, 26.2, false), portion(2, 31.0, 54.2)}, 56.6), short_schedule(), serial);
+    PassageFitPlan from_first = plan_of(step->windows, {portion(1, 3.0, 26.2, false), portion(2, 31.0, 54.2)}, 56.6);
+    from_first.along[1] = passage_turned_along(stations.along[1], stations.start, from_first.start);
+    const auto second = run_loop(*step, from_first, short_schedule(), serial);
     CHECK(same_table(both->tables, second->tables, "passage_fit_p2"));
     CHECK(same_table(both->tables, second->tables, "passage_updates_p2"));
     CHECK(both->loop.portions[1].status == second->loop.portions[1].status);
@@ -718,6 +903,39 @@ TEST_CASE("passage stage: two portions in the order of the walk, the second from
     }
     CHECK(at1 > 0);
     CHECK(at2 > at1);
+}
+
+TEST_CASE("passage stage: a later portion's stretch turned by the yaw the first published portion's carry gave its start (code review R50)" *
+          doctest::skip())
+{
+    // a yaw step of 0.3 deg with the shift at 14.6 s: the first portion's fit takes it out, its carry turns the walk after it
+    SerialExecutor serial;
+    auto step = corridor(2, 0.15, 14.6, {0.0, 0.0}, 300, 0.3);
+    const PassageFitPlan plan = plan_of(step->windows, {portion(1, 3.0, 26.2), portion(2, 31.0, 54.2)}, 56.6);
+    const auto first = run_loop(*step, plan_of(step->windows, {portion(1, 3.0, 26.2), portion(2, 31.0, 54.2, false)}, 56.6), short_schedule(), serial);
+    REQUIRE(first->loop.portions[0].status == "published");
+    RevisitTrack after_first = plan.start;
+    std::size_t k = 0;
+    for (const Window &w : step->windows)
+        for (const Eigen::Affine3d &pose : w.poses)
+        {
+            after_first.R[k] = pose.linear();
+            after_first.p[k++] = pose.translation();
+        }
+    const RevisitAlong expected = passage_turned_along(plan.along[1], plan.start, after_first);
+    CAPTURE(expected.stretches[0].turn_deg);
+    CHECK(std::abs(expected.stretches[0].turn_deg) > 0.05);
+    auto c = corridor(2, 0.15, 14.6, {0.0, 0.0}, 300, 0.3);
+    const auto both = run_loop(*c, plan, short_schedule(), serial);
+    REQUIRE(both->loop.portions.size() == 2);
+    REQUIRE(both->loop.portions[0].status == "published");
+    const RevisitAlongStretch &s = expected.stretches[0];
+    const std::string line = "stretch 1 31.0-54.2 s " + revisit_py_format(s.direction.x(), "+.6f") + " " + revisit_py_format(s.direction.y(), "+.6f") +
+                             " (turned " + revisit_py_format(s.turn_deg, "+.3f") + " deg with the start)";
+    CAPTURE(line);
+    CHECK(logged(both->logger, line));
+    // the first portion's own stretch is not turned (its start is the stations')
+    CHECK(logged(both->logger, "stretch 0 3.0-26.2 s +1.000000 +0.000000 (turned +0.000 deg with the start)"));
 }
 
 TEST_CASE("passage stage: one thread and many give the portions' loop bit for bit" * doctest::skip())

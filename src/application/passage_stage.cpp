@@ -9,6 +9,7 @@
 #include "revisit_witness.h"
 #include "revisit_patches.h"
 
+#include <algorithm>
 #include <charconv>
 #include <chrono>
 #include <cmath>
@@ -62,6 +63,28 @@ namespace
             readings.push_back(r);
         }
         return passage_track(std::move(t), std::move(R), std::move(pos), std::move(first), std::move(readings));
+    }
+
+    // the one place the stage writes the windows (design D5): every node's pose from `track`, the motion-model poses with
+    // them. It allocates nothing (the vectors keep their sizes), so a portion can be undone with it after a failed allocation
+    void write_track(std::vector<Window> &windows, const RevisitTrack &track)
+    {
+        std::size_t n = 0;
+        for (const Window &w : windows)
+            n += w.poses.size();
+        if (track.t.size() != n || track.R.size() != n || track.p.size() != n)
+            throw std::logic_error("passage fit: the written trajectory has " + std::to_string(track.t.size()) + " nodes, the windows " + std::to_string(n));
+        std::size_t k = 0;
+        for (Window &w : windows)
+        {
+            for (Eigen::Affine3d &pose : w.poses)
+            {
+                pose.linear() = track.R[k];
+                pose.translation() = track.p[k];
+                k++;
+            }
+            w.motion_model_poses = w.poses;
+        }
     }
 
     void keep(PassageReport *report, const PassageReportTable &table, Logger &logger)
@@ -300,7 +323,8 @@ namespace
         return RevisitTrack{track.t, track.R, positions};
     }
 
-    // stretch_along of the Python for the portion's stretches (the start is the stations' own trajectory: turned 0)
+    // stretch_along of the Python for the portion's stretches, each along the stations' direction (not turned: a
+    // portion turns them with the trajectory it starts from, passage_turned_along)
     RevisitAlong along_of(const PassageTrack &track, const PassageStationsResult &st, const std::vector<int> &numbers, const RevisitRule &rule)
     {
         RevisitAlong along;
@@ -312,7 +336,7 @@ namespace
             s.t0 = track.start[static_cast<std::size_t>(r.stretch.first)];
             s.t1 = track.end[static_cast<std::size_t>(r.stretch.last)];
             s.direction = Eigen::Vector3d(r.stretch.direction.x(), r.stretch.direction.y(), 0.0);
-            along.stretches.push_back(s);
+            const std::size_t views_before = along.t.size();
             // RECORDED FLAW (the user's decision at passage-fit-stage 5.6, 2026-12-07): the Python fit reads the
             // stations from their placement files, which print the time with 2 decimals and the sigma with 3; the
             // stage hands the fit the same rounded values (and what follows from them: which views are stations, the
@@ -332,6 +356,8 @@ namespace
                     along.view_direction.push_back(s.direction);
                 }
             }
+            s.views = along.t.size() - views_before;
+            along.stretches.push_back(s);
         }
         if (!along.stretches.empty())
             along.direction = along.stretches.front().direction;
@@ -1178,26 +1204,48 @@ PassageDecision passage_settle(std::vector<Window> &windows, RevisitTrack &curre
                             revisit_py_format(std::max(x.sigma_start, x.sigma_result) * 100, ".1f") + " cm)";
         return d;
     }
-    std::size_t n = 0;
-    for (const Window &w : windows)
-        n += w.poses.size();
-    if (written.t.size() != n || written.R.size() != n || written.p.size() != n)
-        throw std::logic_error("passage fit: the written trajectory has " + std::to_string(written.t.size()) + " nodes, the windows " + std::to_string(n));
+    write_track(windows, written);
     d.status = "published";
     d.reason = d.witness.outcome;
-    std::size_t k = 0;
-    for (Window &w : windows)
-    {
-        for (Eigen::Affine3d &pose : w.poses)
-        {
-            pose.linear() = written.R[k];
-            pose.translation() = written.p[k];
-            k++;
-        }
-        w.motion_model_poses = w.poses;
-    }
     current = written;
     return d;
+}
+
+double passage_turn_at(const RevisitTrack &stations, const RevisitTrack &start, double t0)
+{
+    if (start.t.empty() || stations.R.size() != start.R.size())
+        throw std::logic_error("passage fit: the stations' trajectory and the start differ in their nodes");
+    // np.clip(np.searchsorted(track_start.t, t0), 0, n - 1): the first node at or after t0
+    const std::size_t i = std::min(static_cast<std::size_t>(std::lower_bound(start.t.begin(), start.t.end(), t0) - start.t.begin()), start.t.size() - 1);
+    const Eigen::Matrix3d &Ra = stations.R[i], &Rb = start.R[i];
+    if (Ra == Rb)
+        return 0.0;
+    const Eigen::Matrix3d M = Rb * Ra.transpose();
+    return std::atan2(M(1, 0) - M(0, 1), M(0, 0) + M(1, 1));
+}
+
+RevisitAlong passage_turned_along(const RevisitAlong &along, const RevisitTrack &stations, const RevisitTrack &start)
+{
+    RevisitAlong out = along;
+    std::size_t view = 0;
+    for (RevisitAlongStretch &s : out.stretches)
+    {
+        const double turn = passage_turn_at(stations, start, s.t0);
+        if (turn != 0.0)
+        {
+            const Eigen::Vector3d d = s.direction;
+            s.direction = Eigen::Vector3d(std::cos(turn) * d.x() - std::sin(turn) * d.y(), std::sin(turn) * d.x() + std::cos(turn) * d.y(), 0.0);
+        }
+        s.turn_deg = turn * (180.0 / 3.141592653589793);
+        if (view + s.views > out.view_direction.size())
+            throw std::logic_error("passage fit: stretch " + std::to_string(s.number) + "'s station views lie beyond the list");
+        for (std::size_t v = view; v < view + s.views; v++)
+            out.view_direction[v] = s.direction;
+        view += s.views;
+    }
+    if (!out.stretches.empty())
+        out.direction = out.stretches.front().direction;
+    return out;
 }
 
 PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageFitPlan &plan, const OdometryConfig &config, PointStore &points,
@@ -1233,8 +1281,15 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
     for (const PassagePortion &p : plan.portions)
         ports.push_back({p.n, {p.range[0], p.range[1]}});
 
+    // the stage's base (design D5, the user's decision on code review R49): the stations' trajectory is written to the
+    // windows whatever the portions' outcomes; a published portion refines it
+    if (plan.start.R.size() != track.t.size() || plan.start.p.size() != track.t.size())
+        return fail("the plan's start has another number of poses than the windows' nodes");
+    write_track(windows, plan.start);
     RevisitTrack current = plan.start;
     std::vector<PortionDone> results;
+    results.reserve(plan.portions.size());
+    loop.portions.reserve(plan.portions.size());
     PassageReportTable witness_rows{"passage_witness", {"portion", "side", "axis", "n", "signed_m", "sigma_m", "voxels"}, {}};
     PassageReportTable judged_rows{"passage_witness_judged",
                                    {"portion", "axis", "judged", "worse", "n_start", "n_result", "before_m", "after_m", "sigma_start_m", "sigma_result_m", "why"},
@@ -1260,191 +1315,226 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
             continue;
         }
         const auto started = std::chrono::steady_clock::now();
-        const std::vector<std::pair<double, double>> ranges{{millisecond(p.range[0]), millisecond(p.range[1])}};
-        RevisitRule rule;
-        rule.dense_max_unknowns = config.passage_fit_dense_max_unknowns;
-        // the fit's inputs from the trajectory the portion before left (tools/passage_chain.py: --trajectory <current>)
-        std::string why;
-        const RevisitInertial inertial = inertial_of(current, node_unix_s, rimu, imu, ranges, rule, logger, why);
-        if (!why.empty())
-            return fail("portion " + std::to_string(p.n) + ": " + why);
-        // design D6: the size known before any fit (the knots, the gyro bias knots over the rests, the offset)
-        const RevisitKnots knots = revisit_knots(ranges, rule.knot_s);
-        double b0 = knots.time.front(), b1 = knots.time.back();
-        for (const RevisitRest &r : inertial.rests)
-        {
-            b0 = std::min(b0, r.t);
-            b1 = std::max(b1, r.t);
-        }
-        const RevisitLayout layout{knots.K(), revisit_bias_knots(b0, b1, rule.bias_knot_s).B(), inertial.force && rule.force_window_s > 0};
-        log_info(logger) << "passage fit: portion " << p.n << " (" << revisit_py_format(ranges[0].first, ".3f") << "-" << revisit_py_format(ranges[0].second, ".3f")
-                         << " s, stretches " << stretches_text(p.stretches) << "): " << layout.n() << " unknowns (" << layout.K << " knots, " << layout.B
-                         << " gyro bias knots" << (layout.with_force ? ", the offset" : "") << "), limit " << config.passage_fit_max_unknowns;
-        if (layout.n() > config.passage_fit_max_unknowns)
-        {
-            d.outcome.status = "refused";
-            d.outcome.reason = std::to_string(layout.n()) + " unknowns, above passage_fit_max_unknowns " + std::to_string(config.passage_fit_max_unknowns);
-            done += budget;
-            progress.progress(done, total);
-            finish();
-            continue;
-        }
-        // the three stages of the schedule, each resuming the one before (the chain's fit_p<n>_coarse, _settle, fit_p<n>)
-        struct Stage
-        {
-            const char *name;
-            int first_level, iterations;
-            double local_cap_s;
-            bool damping;
-        };
-        const Stage stages[3] = {{"coarse", 1, whole, 0.0, false}, {"settle", static_cast<int>(REVISIT_LEVELS.size()), capped, 1.0, false},
-                                 {"fit", static_cast<int>(REVISIT_LEVELS.size()), damped, 1.0, true}};
-        const std::string tag = "_p" + std::to_string(p.n);
-        PassageReportTable updates{"passage_updates" + tag, {}, {}};
-        std::optional<RevisitFitResult> last;
-        RevisitRule last_rule = rule;
-        RevisitTrack written;
-        std::vector<RevisitPiece> pieces;
-        std::optional<RevisitBetween> on_start, on_result;
         const std::size_t portion_done = done;
+        // design D6 (code review R51): an allocation that fails anywhere in the portion stops that portion only; what it
+        // wrote is undone (the trajectory before it, its rows of the witness tables, its state for the caller)
+        const std::size_t states_before = options.states_out ? options.states_out->size() : 0;
+        const std::size_t witness_before = witness_rows.rows.size(), judged_before = judged_rows.rows.size();
+        std::optional<RevisitTrack> before_portion;
+        bool refused = false;
         try
         {
-            FitPoints fp;
-            if (!fit_points(track, load, ranges, fp))
-                return fail("the points of portion " + std::to_string(p.n) + " could not be read");
-            log_info(logger) << "passage fit: portion " << p.n << ": " << fp.t.size() << " points read";
-            std::size_t stage_done = done;
-            for (const Stage &s : stages)
+            const std::vector<std::pair<double, double>> ranges{{millisecond(p.range[0]), millisecond(p.range[1])}};
+            RevisitRule rule;
+            rule.dense_max_unknowns = config.passage_fit_dense_max_unknowns;
+            // the fit's inputs from the trajectory the portion before left (tools/passage_chain.py: --trajectory <current>)
+            std::string why;
+            const RevisitInertial inertial = inertial_of(current, node_unix_s, rimu, imu, ranges, rule, logger, why);
+            if (!why.empty())
+                return fail("portion " + std::to_string(p.n) + ": " + why);
+            // the stretches' directions turned with this start (tools/revisit_fit.py stretch_along; code review R50)
+            const RevisitAlong along = passage_turned_along(plan.along[k], plan.start, current);
+            // design D6: the size known before any fit (the knots, the gyro bias knots over the rests, the offset)
+            const RevisitKnots knots = revisit_knots(ranges, rule.knot_s);
+            double b0 = knots.time.front(), b1 = knots.time.back();
+            for (const RevisitRest &r : inertial.rests)
             {
-                RevisitRule r = rule;
-                r.max_iterations = s.iterations;
-                r.local_cap_s = s.local_cap_s;
-                r.reversal_damping = s.damping;
-                RevisitFitInputs in;
-                in.start = current;
-                in.node = &fp.node;
-                in.xyz = &fp.xyz;
-                in.t = &fp.t;
-                in.ranges = ranges;
-                in.along = &plan.along[k];
-                in.inertial = &inertial;
-                RevisitResume resume;
-                RevisitFitOptions opt;
-                opt.first_level = s.first_level;
-                opt.progress = &progress;
-                opt.progress_done = stage_done;
-                opt.progress_total = total;
-                if (last)
-                {
-                    resume.theta = last->theta;
-                    resume.u = last->u;
-                    resume.bias = last->bias;
-                    resume.offset = last->offset;
-                    opt.resume = &resume;
-                }
-                log_info(logger) << "passage fit: portion " << p.n << ", the " << s.name << " stage: levels " << s.first_level << "-" << REVISIT_LEVELS.size()
-                                 << ", " << s.iterations << " updates per level at most" << (s.local_cap_s > 0 ? ", the cap per knot" : "")
-                                 << (s.damping ? ", reversal damping" : "");
-                RevisitFitResult res = revisit_fit(in, r, opt, revisit_parallel, logger);
-                stage_done += static_cast<std::size_t>(s.iterations) * static_cast<std::size_t>(REVISIT_LEVELS.size() - static_cast<std::size_t>(s.first_level) + 1);
-                add_update_rows(updates, s.name, res);
-                if (!res.stopped.empty())
-                {
-                    d.outcome.status = "stopped";
-                    d.outcome.reason = std::string("the ") + s.name + " stage stopped: " + res.stopped;
-                    break;
-                }
-                last = std::move(res);
-                last_rule = r;
+                b0 = std::min(b0, r.t);
+                b1 = std::max(b1, r.t);
             }
-            if (d.outcome.status.empty() && options.states_out)
-                // the fit's final state in the form of revisit_fit.py's save_state: the Python fit resumed from it gives its
-                // cost per term at the stage's result (design D8, task 6.3)
-                options.states_out->emplace_back("passage_fit_state" + tag, fit_state_file(*last, current, ranges, p.stretches, last_rule));
-            if (d.outcome.status.empty())
+            const RevisitLayout layout{knots.K(), revisit_bias_knots(b0, b1, rule.bias_knot_s).B(), inertial.force && rule.force_window_s > 0};
+            log_info(logger) << "passage fit: portion " << p.n << " (" << revisit_py_format(ranges[0].first, ".3f") << "-" << revisit_py_format(ranges[0].second, ".3f")
+                             << " s, stretches " << stretches_text(p.stretches) << "): " << layout.n() << " unknowns (" << layout.K << " knots, " << layout.B
+                             << " gyro bias knots" << (layout.with_force ? ", the offset" : "") << "), limit " << config.passage_fit_max_unknowns;
+            if (layout.n() > config.passage_fit_max_unknowns)
             {
-                // the carry (the walk beyond the range with the handle) and the witness on the start and on the result
-                written = revisit_written_pose(current, last->pose, last->knots, ranges, last_rule, pieces, logger, why);
-                if (!why.empty())
+                d.outcome.status = "refused";
+                d.outcome.reason = std::to_string(layout.n()) + " unknowns, above passage_fit_max_unknowns " + std::to_string(config.passage_fit_max_unknowns);
+                done += budget;
+                progress.progress(done, total);
+                refused = true;
+            }
+            else
+            {
+                // the three stages of the schedule, each resuming the one before (the chain's fit_p<n>_coarse, _settle, fit_p<n>)
+                struct Stage
                 {
-                    d.outcome.status = "stopped";
-                    d.outcome.reason = "the carry: " + why;
-                }
-                else
+                    const char *name;
+                    int first_level, iterations;
+                    double local_cap_s;
+                    bool damping;
+                };
+                const Stage stages[3] = {{"coarse", 1, whole, 0.0, false}, {"settle", static_cast<int>(REVISIT_LEVELS.size()), capped, 1.0, false},
+                                         {"fit", static_cast<int>(REVISIT_LEVELS.size()), damped, 1.0, true}};
+                const std::string tag = "_p" + std::to_string(p.n);
+                PassageReportTable updates{"passage_updates" + tag, {}, {}};
+                std::optional<RevisitFitResult> last;
+                RevisitRule last_rule = rule;
+                RevisitTrack written;
+                std::vector<RevisitPiece> pieces;
+                std::optional<RevisitBetween> on_start, on_result;
+                try
                 {
-                    const RevisitWitnessRanges wr = revisit_witness_ranges(ports, k, plan.walk, RevisitWitnessRule{});
-                    for (const std::string &note : wr.notes)
-                        log_info(logger) << "passage fit:   witness: " << note;
-                    if (wr.before && wr.after)
+                    FitPoints fp;
+                    if (!fit_points(track, load, ranges, fp))
+                        return fail("the points of portion " + std::to_string(p.n) + " could not be read");
+                    log_info(logger) << "passage fit: portion " << p.n << ": " << fp.t.size() << " points read";
+                    std::size_t stage_done = done;
+                    for (const Stage &s : stages)
                     {
-                        const std::vector<std::pair<double, double>> wranges{{millisecond(wr.before->first), millisecond(wr.before->second)},
-                                                                             {millisecond(wr.after->first), millisecond(wr.after->second)}};
-                        FitPoints wp;
-                        if (!fit_points(track, load, wranges, wp))
-                            return fail("the points of portion " + std::to_string(p.n) + "'s witness could not be read");
-                        on_start = witness_of(current, wp, wranges, revisit_parallel);
-                        on_result = witness_of(written, wp, wranges, revisit_parallel);
+                        RevisitRule r = rule;
+                        r.max_iterations = s.iterations;
+                        r.local_cap_s = s.local_cap_s;
+                        r.reversal_damping = s.damping;
+                        RevisitFitInputs in;
+                        in.start = current;
+                        in.node = &fp.node;
+                        in.xyz = &fp.xyz;
+                        in.t = &fp.t;
+                        in.ranges = ranges;
+                        in.along = &along;
+                        in.inertial = &inertial;
+                        RevisitResume resume;
+                        RevisitFitOptions opt;
+                        opt.first_level = s.first_level;
+                        opt.progress = &progress;
+                        opt.progress_done = stage_done;
+                        opt.progress_total = total;
+                        if (last)
+                        {
+                            resume.theta = last->theta;
+                            resume.u = last->u;
+                            resume.bias = last->bias;
+                            resume.offset = last->offset;
+                            opt.resume = &resume;
+                        }
+                        log_info(logger) << "passage fit: portion " << p.n << ", the " << s.name << " stage: levels " << s.first_level << "-" << REVISIT_LEVELS.size()
+                                         << ", " << s.iterations << " updates per level at most" << (s.local_cap_s > 0 ? ", the cap per knot" : "")
+                                         << (s.damping ? ", reversal damping" : "");
+                        RevisitFitResult res = revisit_fit(in, r, opt, revisit_parallel, logger);
+                        stage_done += static_cast<std::size_t>(s.iterations) * static_cast<std::size_t>(REVISIT_LEVELS.size() - static_cast<std::size_t>(s.first_level) + 1);
+                        add_update_rows(updates, s.name, res);
+                        if (!res.stopped.empty())
+                        {
+                            d.outcome.status = "stopped";
+                            d.outcome.reason = std::string("the ") + s.name + " stage stopped: " + res.stopped;
+                            break;
+                        }
+                        last = std::move(res);
+                        last_rule = r;
+                    }
+                    if (d.outcome.status.empty() && options.states_out)
+                        // the fit's final state in the form of revisit_fit.py's save_state: the Python fit resumed from it gives its
+                        // cost per term at the stage's result (design D8, task 6.3)
+                        options.states_out->emplace_back("passage_fit_state" + tag, fit_state_file(*last, current, ranges, p.stretches, last_rule));
+                    if (d.outcome.status.empty())
+                    {
+                        // the carry (the walk beyond the range with the handle) and the witness on the start and on the result
+                        written = revisit_written_pose(current, last->pose, last->knots, ranges, last_rule, pieces, logger, why);
+                        if (!why.empty())
+                        {
+                            d.outcome.status = "stopped";
+                            d.outcome.reason = "the carry: " + why;
+                        }
+                        else
+                        {
+                            const RevisitWitnessRanges wr = revisit_witness_ranges(ports, k, plan.walk, RevisitWitnessRule{});
+                            for (const std::string &note : wr.notes)
+                                log_info(logger) << "passage fit:   witness: " << note;
+                            if (wr.before && wr.after)
+                            {
+                                const std::vector<std::pair<double, double>> wranges{{millisecond(wr.before->first), millisecond(wr.before->second)},
+                                                                                     {millisecond(wr.after->first), millisecond(wr.after->second)}};
+                                FitPoints wp;
+                                if (!fit_points(track, load, wranges, wp))
+                                    return fail("the points of portion " + std::to_string(p.n) + "'s witness could not be read");
+                                on_start = witness_of(current, wp, wranges, revisit_parallel);
+                                on_result = witness_of(written, wp, wranges, revisit_parallel);
+                            }
+                        }
                     }
                 }
+                catch (const std::bad_alloc &)
+                {
+                    // design D6: memory that could not be allocated in the fit stops the portion; its start stands (the
+                    // updates and knots so far are reported)
+                    d.outcome.status = "stopped";
+                    d.outcome.reason = "out of memory (an allocation failed)";
+                }
+                if (last)
+                {
+                    keep(report, knot_table("passage_fit" + tag, *last, current), logger);
+                    // the knots the prior holds along (the pairs give it less than the rest), per stretch of the portion
+                    int held = 0;
+                    std::string per;
+                    for (const RevisitAlongStretch &s : along.stretches)
+                    {
+                        int n = 0, of = 0;
+                        for (int q = 0; q < last->knots.K(); q++)
+                        {
+                            const double tq = last->knots.time[static_cast<std::size_t>(q)];
+                            if (tq < s.t0 || tq > s.t1)
+                                continue;
+                            of++;
+                            n += !last->weak.empty() && last->weak[static_cast<std::size_t>(q)][1] ? 1 : 0;
+                        }
+                        per += (per.empty() ? "" : ", ") + std::string("stretch ") + std::to_string(s.number) + " " + std::to_string(n) + " of " + std::to_string(of);
+                    }
+                    for (const auto &w : last->weak)
+                        held += w[1] ? 1 : 0;
+                    loop.held_along += held;
+                    log_info(logger) << "passage fit: portion " << p.n << ": " << held << " of " << last->knots.K() << " knots held by the prior along"
+                                     << (per.empty() ? "" : " (" + per + ")");
+                }
+                done = portion_done + budget;
+                progress.progress(done, total);
+                progress.checkpoint();
+                if (d.outcome.status.empty())
+                {
+                    before_portion = current;
+                    const PassageDecision dec = passage_settle(windows, current, written, on_start, on_result);
+                    d.outcome.status = dec.status;
+                    d.outcome.reason = dec.reason;
+                    d.witness = dec.witness.outcome;
+                    for (const std::string &text : pieces_text(pieces))
+                        log_info(logger) << "passage fit:   " << text;
+                    for (const std::string &text : witness_text(dec.witness, RevisitWitnessRule{}))
+                        log_info(logger) << "passage fit:   " << text;
+                    for (const auto &[side, b] : {std::pair<const char *, const std::optional<RevisitBetween> *>{"start", &on_start}, {"result", &on_result}})
+                        if (*b)
+                            for (std::size_t a = 0; a < REVISIT_AXES.size(); a++)
+                                witness_rows.rows.push_back({std::to_string(p.n), side, REVISIT_AXES[a], std::to_string((*b)->count[a]), num((*b)->comp[static_cast<int>(a)]),
+                                                             num((*b)->sigma[static_cast<int>(a)]), std::to_string((*b)->voxels[a])});
+                    for (const RevisitWitnessDirection &x : dec.witness.directions)
+                        judged_rows.rows.push_back({std::to_string(p.n), x.axis, x.judged ? "1" : "0", x.worse ? "1" : "0", std::to_string(x.n_start), std::to_string(x.n_result),
+                                                    num(x.before), num(x.after), num(x.sigma_start), num(x.sigma_result), x.why});
+                    keep(report, piece_table("passage_pieces" + tag, pieces), logger);
+                }
+                keep(report, updates, logger);
             }
         }
         catch (const std::bad_alloc &)
         {
-            // design D6: memory that could not be allocated stops the portion; its start stands
+            // the inertial part, the knots, the layout, the decision or its report: the portion stops, the trajectory is the
+            // one it started from (write_track allocates nothing), the portions before it stay
+            if (before_portion)
+            {
+                write_track(windows, *before_portion);
+                current = std::move(*before_portion);
+            }
+            if (options.states_out)
+                options.states_out->erase(options.states_out->begin() + static_cast<std::ptrdiff_t>(states_before), options.states_out->end());
+            witness_rows.rows.erase(witness_rows.rows.begin() + static_cast<std::ptrdiff_t>(witness_before), witness_rows.rows.end());
+            judged_rows.rows.erase(judged_rows.rows.begin() + static_cast<std::ptrdiff_t>(judged_before), judged_rows.rows.end());
             d.outcome.status = "stopped";
             d.outcome.reason = "out of memory (an allocation failed)";
+            d.witness.clear();
+            done = portion_done + budget;
+            progress.progress(done, total);
         }
-        if (last)
-        {
-            keep(report, knot_table("passage_fit" + tag, *last, current), logger);
-            // the knots the prior holds along (the pairs give it less than the rest), per stretch of the portion
-            int held = 0;
-            std::string per;
-            for (const RevisitAlongStretch &s : plan.along[k].stretches)
-            {
-                int n = 0, of = 0;
-                for (int q = 0; q < last->knots.K(); q++)
-                {
-                    const double tq = last->knots.time[static_cast<std::size_t>(q)];
-                    if (tq < s.t0 || tq > s.t1)
-                        continue;
-                    of++;
-                    n += !last->weak.empty() && last->weak[static_cast<std::size_t>(q)][1] ? 1 : 0;
-                }
-                per += (per.empty() ? "" : ", ") + std::string("stretch ") + std::to_string(s.number) + " " + std::to_string(n) + " of " + std::to_string(of);
-            }
-            for (const auto &w : last->weak)
-                held += w[1] ? 1 : 0;
-            loop.held_along += held;
-            log_info(logger) << "passage fit: portion " << p.n << ": " << held << " of " << last->knots.K() << " knots held by the prior along"
-                             << (per.empty() ? "" : " (" + per + ")");
-        }
-        done = portion_done + budget;
-        progress.progress(done, total);
-        progress.checkpoint();
-        if (d.outcome.status.empty())
-        {
-            const PassageDecision dec = passage_settle(windows, current, written, on_start, on_result);
-            d.outcome.status = dec.status;
-            d.outcome.reason = dec.reason;
-            d.witness = dec.witness.outcome;
-            for (const std::string &text : pieces_text(pieces))
-                log_info(logger) << "passage fit:   " << text;
-            for (const std::string &text : witness_text(dec.witness, RevisitWitnessRule{}))
-                log_info(logger) << "passage fit:   " << text;
-            for (const auto &[side, b] : {std::pair<const char *, const std::optional<RevisitBetween> *>{"start", &on_start}, {"result", &on_result}})
-                if (*b)
-                    for (std::size_t a = 0; a < REVISIT_AXES.size(); a++)
-                        witness_rows.rows.push_back({std::to_string(p.n), side, REVISIT_AXES[a], std::to_string((*b)->count[a]), num((*b)->comp[static_cast<int>(a)]),
-                                                     num((*b)->sigma[static_cast<int>(a)]), std::to_string((*b)->voxels[a])});
-            for (const RevisitWitnessDirection &x : dec.witness.directions)
-                judged_rows.rows.push_back({std::to_string(p.n), x.axis, x.judged ? "1" : "0", x.worse ? "1" : "0", std::to_string(x.n_start), std::to_string(x.n_result),
-                                            num(x.before), num(x.after), num(x.sigma_start), num(x.sigma_result), x.why});
-            keep(report, piece_table("passage_pieces" + tag, pieces), logger);
-        }
-        keep(report, updates, logger);
-        d.wall_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
-        if (options.peak_memory_gb)
+        if (!refused)
+            d.wall_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
+        if (!refused && options.peak_memory_gb)
             d.peak_gb = options.peak_memory_gb();
         finish();
     }
@@ -1595,7 +1685,8 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
     }
 
     // the fit of every portion in the order of the walk, each from the trajectory the one before left (design D5); the
-    // start is the stations' trajectory, the stations along are each portion's stretches' placements
+    // start is the stations' trajectory (written to the windows as the stage's base), the stations along are each
+    // portion's stretches' placements along the stations' directions (each portion turns them with its own start)
     PassageFitPlan plan;
     plan.portions = portions;
     plan.walk = walk;
