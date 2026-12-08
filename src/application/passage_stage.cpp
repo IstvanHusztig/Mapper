@@ -52,15 +52,7 @@ namespace
                 pos.push_back(w.poses[k].translation());
             }
             first.push_back(t.size());
-            PassageWindowReading r;
-            if (w.readings)
-            {
-                r.present = true;
-                r.rest = w.readings->at_rest;
-                r.ratio = w.readings->information_ratio;
-                r.weak = w.readings->weak_axis;
-            }
-            readings.push_back(r);
+            readings.push_back(passage_window_reading(w));
         }
         return passage_track(std::move(t), std::move(R), std::move(pos), std::move(first), std::move(readings));
     }
