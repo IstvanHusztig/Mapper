@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 467 cases (7 should_fail, 38 skip), 2986 assertions, 648 python tests
-# assertions by macro: CHECK 2277, CHECK_FALSE 177, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 2, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 507, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 187 calls of helpers, 1859 values, 800 loop lines, 2149 number lines; 60 built files; 2112 python assertions
+# totals: 470 cases (7 should_fail, 38 skip), 3034 assertions, 648 python tests
+# assertions by macro: CHECK 2307, CHECK_FALSE 181, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 2, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 520, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 187 calls of helpers, 1868 values, 802 loop lines, 2153 number lines; 60 built files; 2112 python assertions
 # python lines by kind: assert 2134, call 115, conditional 2, default 96, guarded 97, loop 139, number 1869, value 64
 
 [file] tests/CMakeLists.txt
@@ -3782,6 +3782,9 @@
   value: FailingExecutor :: std::size_t calls = 0, fail_at = 1
   loop: for_each_index() :: for (std::size_t i = 0; i < n; i++)
   default: run_loop() :: defaults of (Corridor &c, const PassageFitPlan &plan, const OdometryConfig &config, ParallelExecutor &executor, ProgressReporter *progress = nullptr, PassageReport *report = nullptr)
+  value: RefusingStore :: std::size_t refusals = 0
+  number: load() :: if (watch && refusals == 0)
+  number: has_table_of() :: if (x.name.size() >= suffix.size() && x.name.compare(x.name.size() - suffix.size(), suffix.size(), suffix) == 0)
   value: PausingProgress :: std::size_t checkpoints = 0, pause_at = 3
   value: checkpoint() :: std::thread resume([this] {...})
   value: GuiPausedOnce :: std::size_t checkpoints = 0
@@ -3934,6 +3937,71 @@
   assert: CHECK(result->rows[0][5] == "")
   assert: REQUIRE(witness)
   assert: CHECK(witness->rows.empty())
+  assert: CHECK(failing.find("passage_fit_p1") == nullptr)
+  assert: CHECK(failing.find("passage_pieces_p1") == nullptr)
+  assert: CHECK(failing.find("passage_updates_p1") == nullptr)
+  assert: REQUIRE(judged)
+  assert: CHECK(judged->rows.empty())
+
+[case] tests/passage_stage_test.cpp :: passage stage: points of a later portion that cannot be read stop that portion only; the published one before it stays (code review R54)
+  markers: -
+  value: auto c = corridor(1, 0.15, 7.6)
+  value: RefusingStore store(c->points, 50)
+  value: const PassageFitPlan plan = plan_of(c->windows, {portion(1, 4.0, 11.0), portion(2, 16.0, 24.0)}, 28.6)
+  assert: REQUIRE(loop.error.empty())
+  assert: REQUIRE(loop.portions.size() == 2)
+  number: CAPTURE(loop.portions[0].reason)
+  assert: REQUIRE(loop.portions[0].status == "published")
+  assert: CHECK(loop.portions[1].status == "stopped")
+  assert: CHECK(loop.portions[1].reason == "the points of its range could not be read")
+  assert: CHECK(store.refusals == 1)
+  assert: REQUIRE_FALSE(store.at_refusal.empty())
+  assert: CHECK(same_poses(c->windows, store.at_refusal))
+  assert: CHECK_FALSE(same_track(c->windows, plan.start))
+  loop: for (std::size_t k = 0; k < w.poses.size(); k++)
+  assert: CHECK(w.motion_model_poses[k].matrix() == w.poses[k].matrix())
+  assert: CHECK(tables.find("passage_fit_p1") != nullptr)
+  assert: CHECK(tables.find("passage_pieces_p1") != nullptr)
+  assert: CHECK(tables.find("passage_updates_p1") != nullptr)
+  assert: CHECK_FALSE(has_table_of(tables, "_p2"))
+  assert: REQUIRE(result)
+  assert: REQUIRE(result->rows.size() == 2)
+  assert: CHECK(result->rows[0][4] == "published")
+  assert: CHECK(result->rows[1][4] == "stopped")
+  assert: CHECK(result->rows[1][5] == "")
+  assert: CHECK(result->rows[1][6] == "the points of its range could not be read")
+  assert: REQUIRE(witness)
+  assert: CHECK(row[0] == "1")
+  assert: CHECK(logged(logger, "portion 2"))
+
+[case] tests/passage_stage_test.cpp :: passage stage: a portion whose witness's points cannot be read is stopped; the windows keep the stations' base (code review R54)
+  markers: -
+  value: auto c = corridor(1, 0.15, 7.6)
+  value: RefusingStore store(c->points, 30)
+  value: const PassageFitPlan plan = plan_of(c->windows, {portion(1, 4.0, 11.0)}, 14.6, MOVED, MOVE)
+  assert: REQUIRE(loop.error.empty())
+  assert: REQUIRE(loop.portions.size() == 1)
+  assert: CHECK(loop.portions[0].status == "stopped")
+  assert: CHECK(loop.portions[0].reason == "the points of its witness could not be read")
+  assert: CHECK(store.refusals == 1)
+  assert: CHECK(same_track(c->windows, plan.start))
+  assert: CHECK_FALSE(same_poses(c->windows, before))
+  assert: CHECK_FALSE(has_table_of(tables, "_p1"))
+  assert: REQUIRE(result)
+  assert: REQUIRE(result->rows.size() == 1)
+  assert: CHECK(result->rows[0][4] == "stopped")
+  assert: CHECK(result->rows[0][6] == "the points of its witness could not be read")
+  assert: REQUIRE(witness)
+  assert: CHECK(witness->rows.empty())
+  assert: CHECK(progress.last_done == progress.last_total)
+
+[case] tests/passage_stage_test.cpp :: passage stage: node stamps that are not IMU samples fail the whole stage with an exception (code review R54)
+  markers: -
+  value: auto c = corridor(1, 0.15, 7.6)
+  number: if (std::llround(s.timestamps.first * 200.0) % 2 == 1)
+  value: const PassageFitPlan plan = plan_of(c->windows, {portion(1, 1.0, 2.0, false), portion(2, 4.0, 11.0)}, 14.6, MOVED, MOVE)
+  assert: CHECK(what == "passage fit: portion 2: the nodes' stamps are not IMU samples of this recording (more than 2.5 ms apart)")
+  assert: CHECK(tables.kept.empty())
 
 [case] tests/passage_stage_test.cpp :: passage stage: an allocation that fails at the second portion's first call stops it only; the first stays published (code review R51)
   markers: skip
@@ -6213,6 +6281,10 @@
   assert: REQUIRE(r.size() == 1)
   assert: CHECK(names(r, "use_passage_fit needs loop_closure_skip_blind_edges = true"))
   assert: CHECK(names(r, "loop edges in a blind stretch"))
+  loop: for (const SettingsUse use : {SettingsUse::Run, SettingsUse::PassageReplay})
+  assert: REQUIRE(r.size() == 1)
+  assert: CHECK(names(r, "use_passage_fit needs loop_closure_odometry_from_readings = true"))
+  assert: CHECK(names(r, "the loop closure refuses"))
   assert: REQUIRE(r.size() == 1)
   assert: CHECK(names(r, "use_passage_fit refuses loop_closure_fine_time_placement = true"))
   assert: CHECK(names(r, "stations place the blind stretches"))
@@ -6234,8 +6306,8 @@
   assert: CHECK(names(r, "passage_fit_updates_damped = 0"))
   number: c.passage_fit_updates_whole = c.passage_fit_updates_capped = c.passage_fit_updates_damped = 1
   assert: CHECK(settings_refusals(c, SettingsUse::PassageReplay).empty())
-  assert: CHECK(settings_refusals(c).size() == 6)
-  assert: CHECK(settings_refusals(c, SettingsUse::PassageReplay).size() == 5)
+  assert: CHECK(settings_refusals(c).size() == 7)
+  assert: CHECK(settings_refusals(c, SettingsUse::PassageReplay).size() == 6)
 
 [case] tests/settings_refusals_test.cpp :: settings refusals: the [passage_fit] table and gyro_bias_from_rests are loaded and saved
   markers: -
