@@ -27,9 +27,9 @@ with the setting off.
 - **WHEN** a walk closes a loop between two places where every window holds its travel, with the setting on
 - **THEN** the loop edge is used and the result equals the one with the setting off
 
-#### Scenario: An edge into a passage walked out and back
+#### Scenario: An edge into a blind passage
 - **WHEN** a registration is accepted between a segment in the open and a segment with a window in a weak run that lies
-  in a portion passing its place twice
+  in a portion passing its place twice (a passage walked out and back)
 - **THEN** it is not a loop edge of the graph, the log names it, the run and the portion's range, and the replay's JSON
   lists it
 
