@@ -142,6 +142,7 @@ struct RevisitAlongStretch
     double t0 = 0.0, t1 = 0.0;
     Eigen::Vector3d direction = Eigen::Vector3d::UnitX();
     double turn_deg = 0.0; // the start's turn against the stations' trajectory at the stretch's first node (logged)
+    std::size_t views = 0; // its station views: the next `views` entries of RevisitAlong's t, sigma and view_direction
 };
 struct RevisitAlong
 {

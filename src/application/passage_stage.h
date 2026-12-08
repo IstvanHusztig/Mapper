@@ -48,7 +48,8 @@ struct PassageStageOptions
 };
 
 // The portions' loop (design D5, D6, D7), given beside the windows: the portions in the order of the walk, per portion
-// its stations along (its stretches' directions and placements), the walk between the rests (the witness's bound) and
+// its stations along (its stretches' directions as the stations found them, and their placements; each portion turns
+// them with the trajectory it starts from, passage_turned_along), the walk between the rests (the witness's bound) and
 // the start: every node of the walk as the stations placed it.
 struct PassageFitPlan
 {
@@ -68,8 +69,10 @@ struct PassageFitLoop
 // Each portion to be fitted is fitted from the trajectory the one before left, with the schedule of the settings
 // (passage_fit_updates_whole per level, _capped at the finest level with the cap per knot, _damped there with reversal
 // damping), then the walk beyond it is carried and the witness read on its start and on its result. A portion above
-// passage_fit_max_unknowns is refused before any fit; a fit that stops by its own rule, or an allocation that fails,
-// stops it. Only a published portion writes the windows' poses (passage_settle). Progress and a checkpoint per update.
+// passage_fit_max_unknowns is refused before any fit; a fit that stops by its own rule, or an allocation that fails
+// anywhere in the portion, stops it (what it wrote undone; the portions before it stay). The start (the stations'
+// trajectory) is written to the windows first, whatever the portions' outcomes (the stage's base, code review R49); a
+// published portion then writes its result over it (passage_settle). Progress and a checkpoint per update.
 // Tables: passage_result, passage_witness, passage_witness_judged; per fitted portion passage_fit_p<n> (the knots),
 // passage_updates_p<n>, passage_pieces_p<n>.
 PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageFitPlan &plan, const OdometryConfig &config, PointStore &points,
@@ -88,6 +91,13 @@ struct PassageDecision
 PassageDecision passage_settle(std::vector<Window> &windows, RevisitTrack &current, const RevisitTrack &written,
                                const std::optional<RevisitBetween> &on_start, const std::optional<RevisitBetween> &on_result);
 
+// tools/revisit_fit.py stretch_along's turn (design D2; code review R50): the yaw [rad] between the stations' rotation and
+// the start's at the first node at or after t0 (the last node if none); exactly 0 where the two rotations are equal
+double passage_turn_at(const RevisitTrack &stations, const RevisitTrack &start, double t0);
+// `along` (the stations' directions) with each stretch's direction and its station views' turned by passage_turn_at at
+// the stretch's t0, turn_deg set (the fit logs it)
+RevisitAlong passage_turned_along(const RevisitAlong &along, const RevisitTrack &stations, const RevisitTrack &start);
+
 // tools/passage_chain.py's clock guard (R18, CLOCK_LIMIT_S): the stage counts the rests, the standing reading and the
 // walk's bound in seconds from the first IMU sample and uses them on the windows' clock (the node times). That holds only
 // when the IMU starts within the limit of that clock's zero. The chain also compares the first IMU stamp with the first
@@ -96,8 +106,8 @@ PassageDecision passage_settle(std::vector<Window> &windows, RevisitTrack &curre
 // the limit). -> empty, or why the clocks are refused
 std::string passage_clock_refusal(const Imu &imu, double first_node_t, double last_node_t, double limit_s = 0.1);
 
-// Reads the windows' points only through `points`, writes no file, and changes the windows' poses only for a portion
-// it publishes (design D5). The tables go to `report` (may be null: nothing is kept). Progress and a checkpoint per
+// Reads the windows' points only through `points`, writes no file, and changes the windows' poses only when the whole
+// stage runs: the stations' trajectory as its base, and each portion it publishes over it (design D5). The tables go to `report` (may be null: nothing is kept). Progress and a checkpoint per
 // update of the fit, so that Pause works.
 // The fit's parallel loops run through `parallel`; every sum is reduced in a fixed order, so the result does not depend on
 // the executor.
