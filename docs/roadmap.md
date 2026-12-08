@@ -49,7 +49,7 @@ the days.
    per-window time limit its result.
 6. **Settings audit after the last change of a number**, so its table is made once.
 7. **One Debug build**, at V2, for everything that needs one (the passage stage's memory and threads, the UI's
-   threads), if the user agrees then.
+   threads): decided by the user, 2026-12-08.
 8. **One review per push**, not per commit; the check register recorded at merges only.
 9. **The UI changes no number.** Its only run check is a GUI run of the short recording against its manifest.
 
@@ -63,7 +63,7 @@ the days.
 | P4a | The start velocity over a gap | `start-velocity-over-gap` | P1 | 1.5-2 days | todo |
 | P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P4a | 1.5-2 days | todo |
 | P5 | Settings audit: the table against today's settings, the user's decisions, dead settings removed | `settings-audit` | V1 | 1-2 days | todo |
-| P6 | The solve probes that are left (groups 3 to 6). Moved behind the precision steps on 2026-12-08: a tool, pulled forward only if P3 or P4 needs a probe | `per-term-probes` | | 2-3 days | todo (12 of 27 tasks done) |
+| P6 | The solve probes that are left (groups 3 to 6). Moved behind the precision steps (the user, 2026-12-08): a tool, pulled forward only if P3 or P4 needs a probe | `per-term-probes` | | 2-3 days | todo (12 of 27 tasks done) |
 
 ## Track U: the new UI (lane U)
 
@@ -86,7 +86,7 @@ path.
 | ID | Step | Needs | Est. | Status |
 |---|---|---|---|---|
 | V1 | New baselines after P4 (manifests and baseline folders, the old ones kept with a date); map quality on the L2 recording's three inputs; the user's look at the clouds | P4b | 1 day | todo |
-| V2 | The year's freeze: every recording through the frozen code (the end runs, the passage recordings with the passage settings), the run and map checks, one Debug build if the user agrees, the master review; the version raised (proposed: 0.2.0, since results changed) | P2, P3, P5, U6 | 2-3 days | todo |
+| V2 | The year's freeze: every recording through the frozen code (the end runs, the passage recordings with the passage settings), the run and map checks, the one Debug build, the master review; the version raised to 0.2.0, since results changed (the user, 2026-12-08) | P2, P3, P5, U6 | 2-3 days | todo |
 
 ## Track D: documentation (last)
 

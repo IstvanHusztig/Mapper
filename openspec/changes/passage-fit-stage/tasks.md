@@ -365,6 +365,8 @@ task 8.5, asked first).
       **Done 2026-12-08:** design, "Recorded weaknesses after the gates".
 - [ ] 8.3 The check register recorded from a clean tree; the step checks and the end runs (stage off: IDENTICAL).
 - [ ] 8.4 The master reviewer on the push; its findings fixed or recorded.
-- [ ] 8.5 One Debug build and the stage's tests in it, asked of the user first (new memory handling and threading).
+- [x] 8.5 One Debug build and the stage's tests in it, asked of the user first (new memory handling and threading).
+      **Moved (the user, 2026-12-08):** not run here; the one Debug build of the year's freeze (roadmap V2) covers
+      the stage's memory handling and threads together with the UI's.
 - [ ] 8.6 Roadmap A.6: `revisit-joint-fit` and `passage-stations-and-standing-hold` archived with their notes;
       `blind-stretch-zigzag` as decided in 7.4. Archive this change.
