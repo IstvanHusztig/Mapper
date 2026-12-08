@@ -22,8 +22,9 @@ to the user. Release builds only.
       edge into a made-up weak run left out and listed; the refusal; with the setting off the graph bit for bit.
 - [x] 2.3 `settings/livox-vertical-passages.toml` sets it; `settings_refusals` refuses the stage without it (design D3).
       Verify: the settings files' comparison test (six settings differ); the refusal's test.
-- [ ] 2.4 Merge after the ownership check and the step checks (setting off: IDENTICAL; the register: additions, and
+- [x] 2.4 Merge after the ownership check and the step checks (setting off: IDENTICAL; the register: additions, and
       the settings tests' changed counts listed for the user).
+      **Done 2026-12-08:** merged 1871f84c, register 8d5ab08b (changes approved by the user), pushed d1a85f1.
 
 ## 3. Measured on captures
 
@@ -42,11 +43,18 @@ to the user. Release builds only.
       height; design D1b.) Evidence: `experiments/regions/back-end/2026-12-08-loop-edges/`. Changed checks,
       approved by the user: the refusals' counts 5 -> 6 and 4 -> 5, the settings files' comparison case renamed
       to six settings. The replay exits 1 on the setting's refusal.
-- [ ] 3.2 The passage stage from that trajectory (the passage replay with the setting on): stations and portions
+- [x] 3.2 The passage stage from that trajectory (the passage replay with the setting on): stations and portions
       against the Python's, the whole fit against the tolerance of `passage-fit-stage` D8 (one run, on the user's go).
-- [ ] 3.3 Livox 3 and Livox 4 captures by replay, the setting on against off: edges not used, trajectories,
+      **Covered 2026-12-08** by the full run of recording 9 (`passage-fit-stage` 7.2; the user agreed to drop the
+      separate replay): every gate limit holds.
+- [x] 3.3 Livox 3 and Livox 4 captures by replay, the setting on against off: edges not used, trajectories,
       wall pairs on the frozen sets (on the user's go: the captures' places asked of the user).
-- [ ] 3.4 **Stop: numbers to the user.** The setting stays in the passage settings file, or the design goes back.
+      **Done 2026-12-08** on the captures of `passage-fit-stage` 7.3 (`experiments\passages\stage_runs\map_check`):
+      Livox 3 77 -> 52 loops, wall pairs median 8 -> 16 mm (largest 0.25 -> 0.23 m), trajectory against the
+      baseline 0.644 -> 0.693 m at 213.8 s; Livox 4 90 -> 58 loops, median 14 mm both, largest 0.404 -> 0.364 m.
+- [x] 3.4 **Stop: numbers to the user.** The setting stays in the passage settings file, or the design goes back.
+      **The user, 2026-12-08:** the setting stays; the Livox 3 stairs (fewer edges and the stations' placement in a
+      one-pass portion) recorded as a weakness, fixed later.
 
 ## 4. Close
 

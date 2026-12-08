@@ -144,6 +144,14 @@ orchestrator's):
   To be fixed in its own change before `passage-fit-stage` group 7 (its task 7.0; the user, 2026-12-06).
   **Narrowed 2026-12-08:** with `loop_closure_skip_blind_edges` such edges are not used (change
   `loop-edges-blind-stretch`); the setting is off by default, and the edges' information scaling is unchanged.
+- **A one-pass portion keeps the stations' placement, which can be worse than the loop closure's** (found
+  2026-12-08, Livox 3, `passage-fit-stage` 7.3; `experiments\passages\stage_runs\map_check\README.md`). The portion
+  190.7-238.2 s is not fitted (one pass), but the stage writes the stations' trajectory as its base (R49) and moves the
+  loop-closed trajectory up to 0.94 m at 213.7 s. With `loop_closure_skip_blind_edges` the loop closure already has 25
+  of 77 loops fewer there. Wall pairs (median / largest): normal settings 8 mm / 0.22 m, all loop edges 8 mm / 0.25 m,
+  the rule 16 mm / 0.23 m, final 20 mm / 0.42 m; the worst is one wall piece seen from the stairs at 216-218 s. The
+  user, 2026-12-08: recorded, fixed later in its own change: a portion that is not fitted keeps the loop closure's
+  result and its loop edges. Not measured: another one-pass recording.
 - Revisit fit prototype: a moment that starts more than a metre off along a passage is not repaired by the coarse
   levels and is placed, or not, by a slow creep at the finest level; the outcome turns on a few decimetres of the
   start (recording 9, 147-149 s; design D34, D35). Codex's open findings: the pair rows' projection, the pair search

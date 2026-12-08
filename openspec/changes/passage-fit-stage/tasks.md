@@ -308,21 +308,44 @@ task 8.5, asked first).
 
 ## 7. The gates on recordings
 
-- [ ] 7.0 (change `loop-edges-blind-stretch`, proposed 2026-12-07) Before any run of this group: the loop closure's edges in a blind stretch (design D2, "Measured"; the
+- [x] 7.0 (change `loop-edges-blind-stretch`, proposed 2026-12-07) Before any run of this group: the loop closure's edges in a blind stretch (design D2, "Measured"; the
       back-end's known flaw) fixed in their own OpenSpec change (the back-end region), or the user's decision to
       run the gates without it. From then on the stage starts from what the loop closure really leaves; whether
       recording 9's loop closure then changes the trajectory, and what the stage gives from it, is measured there.
       Verify: that change archived, or the decision written here with its date.
-- [ ] 7.1 The limits of gate 3 and what counts as a failure at gate 4, proposed from stage D's table and the floor.
+      **Done 2026-12-08:** the rule built and merged (1871f84c, `loop_closure_skip_blind_edges`, on in the passage
+      settings; the stage refuses without it); measured in that change's 3.1-3.4; its archive follows with its docs.
+- [x] 7.1 The limits of gate 3 and what counts as a failure at gate 4, proposed from stage D's table and the floor.
       **Stop: fixed by the user before any run.**
-- [ ] 7.2 Recording 9 through dMapper alone (one run with `livox-vertical-passages.toml`, on the user's go): the run
+      **Fixed 2026-12-08 (the user):** recording 9 against stage D's gate limits unchanged; Livox 3 and 4: no new
+      failure in the run check, the user's look decides.
+- [x] 7.2 Recording 9 through dMapper alone (one run with `livox-vertical-passages.toml`, on the user's go): the run
       check (verify-run), `passage_check_rec9.py`, the trajectory against `gate_m20`, the stage's reports, time and
       memory.
       Verify: the table against the fixed limits; the pictures for the user's look.
-- [ ] 7.3 Livox 3 and Livox 4 with the same file (two runs, one after the other, on the user's go): the run check, the
+      **Done 2026-12-08** (d1a85f1; `experiments\passages\stage_runs\rec9`, `rec9_check\`): 44 min (odometry 607 s,
+      loop closure 118 s, stage 1829 s); 1 portion (16.3-215.7 s) published, witness supported. Every gate limit
+      holds: recess out 28.84-29.58 / back 28.77-29.49 m (accepted 28.84-29.58 / 28.76-29.49, limit 0.15 m); stairs
+      0.003/0.005/0.005 m; walls between passes 0.3-0.8 cm; report card 17 measured, 0 fail; yardstick 164 agree,
+      5 off (limits >= 150, <= 6); against the accepted trajectory outside 50-76 s 0.131 m (limit 0.35), after the
+      stretch 0.023 m (limit 0.10); speed 1.15 m/s (limit 1.75). Wall pairs at z = 0: median 6 mm, p90 35 mm. Run
+      health clear (bend 0.3 deg max).
+- [x] 7.3 Livox 3 and Livox 4 with the same file (two runs, one after the other, on the user's go): the run check, the
       stage's outcomes, the clouds for the user's look; what the stage does at Livox 4's stall.
-- [ ] 7.4 **Stop: the user's look and decision** on recording 9, Livox 3 and Livox 4; `blind-stretch-zigzag` kept or
+      **Done 2026-12-08** (`stage_runs\rec3`, `rec4`, `map_check\README.md`): run health clear on both. Livox 3
+      (22 min): the portion 190.7-238.2 s one pass, not fitted; the stations' placement written. Wall pairs (frozen on
+      the normal-settings baseline, median / largest): baseline 8 mm / 0.22 m, passage settings with all loop edges
+      8 mm / 0.25 m, with the blind-edge rule 16 mm / 0.23 m, final 20 mm / 0.42 m (4 pairs >= 30 cm, one wall piece
+      seen from the stairs at 216-218 s). Livox 4 (40 min): no stations ("no two views tied"); the portion
+      153.5-202.9 s contradicted in height (-2.0 -> -5.6 cm, sigma 0.4 cm), not published; the stage changed
+      nothing; wall pairs 14 mm median with and without the blind-edge rule.
+- [x] 7.4 **Stop: the user's look and decision** on recording 9, Livox 3 and Livox 4; `blind-stretch-zigzag` kept or
       dropped.
+      **The user, 2026-12-08:** the maps look good, maybe slightly better than before the merge; the stage is usable
+      as it is. The Livox 3 stairs recorded as a weakness (`docs/regions/back-end.md`, Known flaws), fixed later: a
+      portion that is not fitted keeps the loop closure's result and its loop edges (changes the decision of
+      2026-12-07 that the stations' trajectory is always written; for its own change). `blind-stretch-zigzag`: not
+      yet decided.
 
 ## 8. Close
 
