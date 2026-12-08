@@ -12,6 +12,7 @@
 #include <Eigen/Dense>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct CapturedLoopTry
@@ -32,6 +33,10 @@ struct LoopClosureCapture
     // the eligible runs they belong to; none when the step did not ask for curves (setting off, no eligible run, or an older
     // format)
     std::optional<LoopFineTimeCapture> fine_time;
+    // loop_closure_skip_blind_edges (format 5 on, change blind-edges-in-fitted-portions D5): the ranges the run protected
+    // (LoopClosureReport::protected_ranges, each range's first and last window); none when the run did not read the rule
+    // (the setting off, a refusal, too few windows) or in an older format
+    std::optional<std::vector<std::pair<int, int>>> protected_windows;
 };
 
 class LoopClosureCaptureSink

@@ -57,7 +57,7 @@ namespace
     }
     // what runs between the loop closure's replay and the writing of its trajectory (the passage stage's replay): it
     // may move the windows; false ends the replay with exit 1 and nothing written
-    using AfterLoopClosure = std::function<bool(std::vector<Window> &, const OdometryConfig &, Logger &)>;
+    using AfterLoopClosure = std::function<bool(std::vector<Window> &, const OdometryConfig &, Logger &, const LoopClosureReport &)>;
     // asked before anything is read: false ends the replay with exit 1
     using SettingsCheck = std::function<bool(const OdometryConfig &, Logger &)>;
 
@@ -158,7 +158,7 @@ int loop_closure_replay(const char *capture_file, const char *params_file, const
 
     // the passage stage's replay: on the loop closure's windows, before the trajectory is written
     std::vector<Window> windows = r.windows;
-    if (after && !after(windows, config, logger))
+    if (after && !after(windows, config, logger, r.report))
         return 1;
 
     // the result's trajectory files, so that the tools reading a result folder read a replay
@@ -187,6 +187,16 @@ int loop_closure_replay(const char *capture_file, const char *params_file, const
     }
     if (!logger.ok())
         log_warning(reporter) << "loop closure replay: the loop log could not be written to " << output_folder;
+    if (own_settings && reject.empty() && !r.identity_not_claimed.empty())
+    {
+        log_info(logger) << "loop closure replay: identity with the capturing run not checked: " << r.identity_not_claimed;
+        return 0;
+    }
+    if (own_settings && reject.empty() && r.protected_ranges_differ)
+    {
+        log_error(logger) << "loop closure replay: the capture's own settings did not reproduce the run's protected ranges";
+        return 1;
+    }
     if (own_settings && reject.empty() && r.identical_nodes != r.nodes)
     {
         log_error(logger) << "loop closure replay: the capture's own settings did not reproduce the run";
@@ -240,8 +250,10 @@ int run_passage_replay(const char *capture_file, const char *recording_folder, c
             log_error(logger) << "Settings refused: " << refusal;
         return refusals.empty();
     };
-    const AfterLoopClosure stage = [&](std::vector<Window> &windows, const OdometryConfig &config, Logger &logger)
+    const AfterLoopClosure stage = [&](std::vector<Window> &windows, const OdometryConfig &config, Logger &logger, const LoopClosureReport &loop_closure)
     {
+        // the ranges the loop closure protected (change blind-edges-in-fitted-portions D3): the stage follows them
+        options.protected_ranges = loop_closure.protected_ranges;
         // the windows' points: the cache the run that made the capture left in the recording folder
         DiskPointStore points(fs::path(recording_folder) / "cache");
         for (std::size_t w = 0; w < windows.size(); w++)

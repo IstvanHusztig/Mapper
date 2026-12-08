@@ -45,7 +45,21 @@ struct PassageStageOptions
     // the process's peak memory so far [GB], read after each fitted portion for passage_result's peak_gb and the log, and
     // for nothing else (design D6: no result depends on it); empty, or no value: NOT MEASURED (an empty peak_gb)
     std::function<std::optional<double>()> peak_memory_gb;
+    // the ranges the loop closure protected (LoopClosureReport::protected_ranges; change blind-edges-in-fitted-portions,
+    // design D3): a portion the stage's list would fit whose blind stretches do not all lie in one of them had its loop
+    // edges used, and is not fitted; a range that holds no stretch of a portion the stage fits is warned about. None: the
+    // check is off (the stage run alone, its tests)
+    std::optional<std::vector<PassageProtectedRange>> protected_ranges;
 };
+
+// design D3's reason for a portion whose loop edges were used
+inline constexpr const char *PASSAGE_EDGES_USED_REASON = "its loop edges were used (one pass on the trajectory before the loop closure)";
+// design D3 on the stage's list: each portion to be fitted whose stretches (`stretch_windows`: each stretch's first and
+// last window, by the stretch's number) do not all lie in a protected range becomes not fitted with
+// PASSAGE_EDGES_USED_REASON, with a warning; a protected range that holds no stretch of a portion left to fit is warned
+// about. The list as it is without ranges.
+std::vector<PassagePortion> passage_follow_loop_closure(const std::vector<PassagePortion> &portions, const std::vector<std::pair<int, int>> &stretch_windows,
+                                                        const std::optional<std::vector<PassageProtectedRange>> &protected_ranges, Logger &logger);
 
 // The portions' loop (design D5, D6, D7), given beside the windows: the portions in the order of the walk, per portion
 // its stations along (its stretches' directions as the stations found them, and their placements; each portion turns
@@ -73,11 +87,14 @@ struct PassageFitLoop
 // anywhere in the portion, or points of its range or of its witness that cannot be read stop it (what it wrote undone,
 // its tables and witness rows dropped; the portions before it stay, code review R51, R54, R55). Node stamps that are not
 // IMU samples fail the whole stage: an exception, as any other error, after which the caller restores the windows
-// (code review R54, R52). The start (the stations'
-// trajectory) is written to the windows first, whatever the portions' outcomes (the stage's base, code review R49); a
-// published portion then writes its result over it (passage_settle). Progress and a checkpoint per update.
+// (code review R54, R52). When a portion is to be fitted, the start (the stations' trajectory with the placements of the
+// to-be-fitted portions' stretches, design D4 of blind-edges-in-fitted-portions) is written to the windows first, whatever
+// the portions' outcomes (the stage's base, code review R49); with none to be fitted nothing is written. A published
+// portion then writes its result over it (passage_settle). Progress and a checkpoint per update.
 // Tables: passage_result, passage_witness, passage_witness_judged; per fitted portion passage_fit_p<n> (the knots),
-// passage_updates_p<n>, passage_pieces_p<n>.
+// passage_updates_p<n>, and for a published one passage_pieces_p<n>, handed to the report in that order (the pieces last,
+// code review R57: the report cannot take a table back, so a report that fails on an earlier one leaves no pieces table
+// for a write that is undone). A stopped portion's held knots are not counted (code review R59).
 PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageFitPlan &plan, const OdometryConfig &config, PointStore &points,
                                     const Imu &imu, ParallelExecutor &parallel, Logger &logger, ProgressReporter &progress, PassageReport *report,
                                     const PassageStageOptions &options);
@@ -110,7 +127,9 @@ RevisitAlong passage_turned_along(const RevisitAlong &along, const RevisitTrack 
 std::string passage_clock_refusal(const Imu &imu, double first_node_t, double last_node_t, double limit_s = 0.1);
 
 // Reads the windows' points only through `points`, writes no file, and changes the windows' poses only when the whole
-// stage runs: the stations' trajectory as its base, and each portion it publishes over it (design D5). The tables go to `report` (may be null: nothing is kept). Progress and a checkpoint per
+// stage runs and a portion is to be fitted: the stations' placements of the to-be-fitted portions' stretches as its base
+// (design D4 of blind-edges-in-fitted-portions), and each portion it publishes over it (design D5). With
+// options.protected_ranges the stage follows the loop closure (passage_follow_loop_closure). The tables go to `report` (may be null: nothing is kept). Progress and a checkpoint per
 // update of the fit, so that Pause works.
 // The fit's parallel loops run through `parallel`; every sum is reduced in a fixed order, so the result does not depend on
 // the executor.

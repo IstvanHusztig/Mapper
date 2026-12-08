@@ -116,6 +116,21 @@ LoopClosureReplayResult replay_loop_closure(const LoopClosureCapture &capture, c
     CapturedFineTimeScores fine_time(capture.fine_time ? &*capture.fine_time : nullptr);
     result.loops = close_loops(result.windows, segments, registrations, params, logger, &result.report, &fine_time);
     result.missing = registrations.missing;
+    // the protected ranges against the capture's (change blind-edges-in-fitted-portions D5)
+    if (result.report.protected_ranges)
+    {
+        std::vector<std::pair<int, int>> found;
+        for (const PassageProtectedRange &p : *result.report.protected_ranges)
+            found.emplace_back(p.first_window, p.last_window);
+        if (!capture.protected_windows)
+            result.identity_not_claimed = "the capture was made with loop_closure_skip_blind_edges before the protected ranges were stored "
+                                          "(format 4 or older): its edges were left out by the earlier rule (every weak run), so the nodes "
+                                          "are compared but not required to be identical";
+        else
+            result.protected_ranges_differ = *capture.protected_windows != found;
+    }
+    else if (capture.protected_windows)
+        result.protected_ranges_differ = true;
     for (const auto &t : std::set<std::pair<int, int>>(reject.begin(), reject.end()))
         (registrations.asked.count(t) ? result.rejected : result.rejected_not_asked).push_back(loop_try_name(t));
 

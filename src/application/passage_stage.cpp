@@ -1246,6 +1246,42 @@ RevisitAlong passage_turned_along(const RevisitAlong &along, const RevisitTrack 
     return out;
 }
 
+std::vector<PassagePortion> passage_follow_loop_closure(const std::vector<PassagePortion> &portions, const std::vector<std::pair<int, int>> &stretch_windows,
+                                                        const std::optional<std::vector<PassageProtectedRange>> &protected_ranges, Logger &logger)
+{
+    if (!protected_ranges)
+        return portions;
+    std::vector<PassagePortion> out = portions;
+    const auto windows_of = [&](const PassagePortion &p)
+    {
+        std::vector<std::pair<int, int>> w;
+        for (const int n : p.stretches)
+            w.push_back(stretch_windows.at(static_cast<std::size_t>(n)));
+        return w;
+    };
+    for (PassagePortion &p : out)
+    {
+        if (!p.to_fit || passage_stretches_protected(windows_of(p), *protected_ranges))
+            continue;
+        p.to_fit = false;
+        p.reason = PASSAGE_EDGES_USED_REASON;
+        log_warning(logger) << "passage fit: portion " << p.n << " passes its place more than once, but its blind stretches do not all lie in a range the "
+                            << "loop closure protected: " << PASSAGE_EDGES_USED_REASON << "; not fitted";
+    }
+    for (const PassageProtectedRange &r : *protected_ranges)
+    {
+        bool holds = false;
+        for (const PassagePortion &p : out)
+            if (p.to_fit)
+                for (const auto &[first, last] : windows_of(p))
+                    holds = holds || (r.first_window <= first && last <= r.last_window);
+        if (!holds)
+            log_warning(logger) << "passage fit: the loop closure protected windows " << r.first_window << "-" << r.last_window << " (its portion " << r.portion
+                                << "), but no portion the stage fits has a stretch there: those loop edges were left out and nothing replaces them";
+    }
+    return out;
+}
+
 PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageFitPlan &plan, const OdometryConfig &config, PointStore &points,
                                     const Imu &imu, ParallelExecutor &parallel, Logger &logger, ProgressReporter &progress, PassageReport *report,
                                     const PassageStageOptions &options)
@@ -1282,7 +1318,9 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
     // windows whatever the portions' outcomes; a published portion refines it
     if (plan.start.R.size() != track.t.size() || plan.start.p.size() != track.t.size())
         return fail("the plan's start has another number of poses than the windows' nodes");
-    write_track(windows, plan.start);
+    // design D4 of blind-edges-in-fitted-portions: with no portion to be fitted the stage writes nothing
+    if (total > 0)
+        write_track(windows, plan.start);
     RevisitTrack current = plan.start;
     std::vector<PortionDone> results;
     results.reserve(plan.portions.size());
@@ -1319,6 +1357,7 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
         const std::size_t witness_before = witness_rows.rows.size(), judged_before = judged_rows.rows.size();
         std::optional<RevisitTrack> before_portion;
         bool refused = false;
+        int held_portion = 0; // the portion's knots held by the prior along, counted in loop.held_along (code review R59)
         // the portion's own tables (passage_pieces_p<n>, passage_fit_p<n>, passage_updates_p<n>): handed to the report only
         // when the portion's outcome is final, so that a portion stopped on the way leaves none of them (code review R55)
         std::vector<PassageReportTable> tables;
@@ -1336,6 +1375,8 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
             witness_rows.rows.erase(witness_rows.rows.begin() + static_cast<std::ptrdiff_t>(witness_before), witness_rows.rows.end());
             judged_rows.rows.erase(judged_rows.rows.begin() + static_cast<std::ptrdiff_t>(judged_before), judged_rows.rows.end());
             tables.clear();
+            loop.held_along -= held_portion;
+            held_portion = 0;
             d.outcome.status = "stopped";
             d.outcome.reason = reason;
             d.witness.clear();
@@ -1394,6 +1435,7 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
                 RevisitRule last_rule = rule;
                 RevisitTrack written;
                 std::vector<RevisitPiece> pieces;
+                std::optional<PassageReportTable> pieces_table; // a published portion's, handed to the report last (code review R57)
                 std::optional<RevisitBetween> on_start, on_result;
                 try
                 {
@@ -1505,6 +1547,7 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
                     for (const auto &w : last->weak)
                         held += w[1] ? 1 : 0;
                     loop.held_along += held;
+                    held_portion = held;
                     log_info(logger) << "passage fit: portion " << p.n << ": " << held << " of " << last->knots.K() << " knots held by the prior along"
                                      << (per.empty() ? "" : " (" + per + ")");
                 }
@@ -1530,13 +1573,16 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
                     for (const RevisitWitnessDirection &x : dec.witness.directions)
                         judged_rows.rows.push_back({std::to_string(p.n), x.axis, x.judged ? "1" : "0", x.worse ? "1" : "0", std::to_string(x.n_start), std::to_string(x.n_result),
                                                     num(x.before), num(x.after), num(x.sigma_start), num(x.sigma_result), x.why});
-                    tables.insert(tables.begin(), piece_table("passage_pieces" + tag, pieces));
+                    pieces_table = piece_table("passage_pieces" + tag, pieces);
                 }
                 tables.push_back(std::move(updates));
+                if (pieces_table)
+                    tables.push_back(std::move(*pieces_table));
             }
-            // the portion's outcome is final: its tables go to the report. The pieces first: a report that fails on a
-            // table can take none back, and the pieces (the walk this portion wrote) must not stand for a write that is
-            // undone; the knots and the updates are what a fit stopped on the way reports anyway (design D6)
+            // the portion's outcome is final: its tables go to the report. The pieces last (code review R57): a report that
+            // fails on a table can take none back, so the table handed first is the one that stays; the pieces (the walk
+            // this portion wrote) must not stand for a write that is undone, while the knots and the updates are what a fit
+            // stopped on the way reports anyway (design D6)
             for (const PassageReportTable &table : tables)
                 keep(report, table, logger);
         }
@@ -1644,15 +1690,21 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
         stretches.push_back({static_cast<int>(i), track.start[static_cast<std::size_t>(stations.placed[i].stretch.first)],
                              track.end[static_cast<std::size_t>(stations.placed[i].stretch.last)]});
     const PortionLine line(line_t, stations.positions);
-    const std::vector<PassagePortion> portions = passage_list_portions(stretches, line, walk);
+    const std::vector<PassagePortion> listed = passage_list_portions(stretches, line, walk);
     std::ostringstream walk_text;
     walk_text << std::fixed << std::setprecision(1) << walk.first << "-" << walk.second;
     log_info(logger) << "passage fit: the walk between the rests " << walk_text.str() << " s (rests "
                      << (rests.start ? std::to_string(rests.start->t0) + "-" + std::to_string(rests.start->t1) : std::string("none")) << " / "
                      << (rests.end ? std::to_string(rests.end->t0) + "-" + std::to_string(rests.end->t1) : std::string("none")) << " s)";
-    for (const std::string &text : portion_text(portions))
+    for (const std::string &text : portion_text(listed))
         log_info(logger) << text;
-    keep(report, PassageReportTable{"passage_portions", portion_columns(), portion_rows(portions)}, logger);
+    keep(report, PassageReportTable{"passage_portions", portion_columns(), portion_rows(listed)}, logger);
+    // design D3 of blind-edges-in-fitted-portions: the stage follows the loop closure's protected ranges (the listing's
+    // table above stays the stage's own rule)
+    std::vector<std::pair<int, int>> stretch_windows;
+    for (const PassageStretchResult &r : stations.placed)
+        stretch_windows.emplace_back(r.stretch.first, r.stretch.last);
+    const std::vector<PassagePortion> portions = passage_follow_loop_closure(listed, stretch_windows, options.protected_ranges, logger);
     int to_fit = 0;
     for (const PassagePortion &p : portions)
         to_fit += p.to_fit ? 1 : 0;
@@ -1703,12 +1755,19 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
     }
 
     // the fit of every portion in the order of the walk, each from the trajectory the one before left (design D5); the
-    // start is the stations' trajectory (written to the windows as the stage's base), the stations along are each
-    // portion's stretches' placements along the stations' directions (each portion turns them with its own start)
+    // start is the stations' trajectory with the placements of the to-be-fitted portions' stretches only (design D4 of
+    // blind-edges-in-fitted-portions: every portion to be fitted, the stations' trajectory bit for bit; none, the windows'
+    // own, and nothing is written), written to the windows as the stage's base; the stations along are each portion's
+    // stretches' placements along the stations' directions (each portion turns them with its own start)
+    std::vector<bool> placed(stations.placed.size(), false);
+    for (const PassagePortion &p : portions)
+        if (p.to_fit)
+            for (const int n : p.stretches)
+                placed[static_cast<std::size_t>(n)] = true;
     PassageFitPlan plan;
     plan.portions = portions;
     plan.walk = walk;
-    plan.start = start_of(track, stations.positions);
+    plan.start = start_of(track, passage_placed_positions(track, stations.placed, placed));
     for (const PassagePortion &p : portions)
         plan.along.push_back(along_of(track, stations, p.stretches, RevisitRule{}));
     const PassageFitLoop loop = passage_fit_portions(windows, plan, config, points, imu, parallel, logger, progress, report, options);

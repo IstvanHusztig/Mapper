@@ -22,9 +22,10 @@ namespace
     using binary_io::Writer;
 
     constexpr char MAGIC[8] = {'D', 'M', 'L', 'C', 'C', 'A', 'P', '1'};
-    constexpr std::uint32_t FORMAT_VERSION = 4;          // 2: the windows' readings after the loop count; 3: then each try's
+    constexpr std::uint32_t FORMAT_VERSION = 5;          // 2: the windows' readings after the loop count; 3: then each try's
                                                          // information per source window (LoopClosureTry::window_information);
-                                                         // 4: then the fine-time step's curves (LoopClosureCapture::fine_time)
+                                                         // 4: then the fine-time step's curves (LoopClosureCapture::fine_time);
+                                                         // 5: then the protected ranges (LoopClosureCapture::protected_windows)
     constexpr std::uint32_t FIRST_READABLE_VERSION = 1; // 1: without readings
 
     // the odometry settings hash (odometry_snapshot_file.h) as one more setting: it also covers what the TOML keys don't
@@ -456,6 +457,13 @@ bool write_loop_closure_capture(const std::filesystem::path &file, const LoopClo
         w.list(t.registration.window_information, [&](const Eigen::Matrix3d &m) { w.matrix(m); });
     });
     write_fine_time(w, capture.fine_time);
+    // format 5: a flag, then each protected range's first and last window
+    w.value(static_cast<std::uint8_t>(capture.protected_windows ? 1 : 0));
+    if (capture.protected_windows)
+        w.list(*capture.protected_windows, [&](const std::pair<int, int> &r) {
+            w.value(r.first);
+            w.value(r.second);
+        });
     out.flush();
     if (!out)
     {
@@ -537,6 +545,26 @@ bool read_loop_closure_capture(const std::filesystem::path &file, LoopClosureCap
     }
     if (version >= 4 && !read_fine_time(r, c.fine_time, c.segments.size(), c.windows.size()))
         return damaged("fine-time curves");
+    if (version >= 5)
+    {
+        std::uint8_t has = 0;
+        r.value(has);
+        if (!r.ok() || has > 1)
+            return damaged("protected ranges");
+        if (has)
+        {
+            std::vector<std::pair<int, int>> ranges;
+            if (!r.list(ranges, [&](std::pair<int, int> &x) {
+                    r.value(x.first);
+                    r.value(x.second);
+                }, c.windows.size()) || !r.ok())
+                return damaged("protected ranges");
+            for (const auto &[a, b] : ranges)
+                if (a < 0 || b < a || b >= static_cast<int>(c.windows.size()))
+                    return damaged("protected ranges");
+            c.protected_windows = std::move(ranges);
+        }
+    }
     capture = std::move(c);
     settings = std::move(s);
     return true;
@@ -609,9 +637,24 @@ bool write_loop_closure_replay_json(const std::filesystem::path &file, const Loo
         }
         else
             e["windows"] = {result.report.blind_stretches[b.touch.index].first, result.report.blind_stretches[b.touch.index].second};
+        if (result.report.protected_ranges && b.touch.protected_range < static_cast<int>(result.report.protected_ranges->size()))
+        {
+            const PassageProtectedRange &p = (*result.report.protected_ranges)[b.touch.protected_range];
+            e["protected_range"] = {p.first_window, p.last_window};
+            e["portion"] = p.portion;
+        }
         not_used.push_back(e);
     }
     j["edges_not_used_blind"] = not_used;
+    if (result.report.protected_ranges) // loop_closure_skip_blind_edges: the portions to be fitted (change blind-edges-in-fitted-portions)
+    {
+        nlohmann::json ranges = nlohmann::json::array();
+        for (const PassageProtectedRange &p : *result.report.protected_ranges)
+            ranges.push_back({{"portion", p.portion}, {"t0", p.t0}, {"t1", p.t1}, {"windows", {p.first_window, p.last_window}}});
+        j["protected_ranges"] = ranges;
+    }
+    if (!result.identity_not_claimed.empty())
+        j["identity_not_claimed"] = result.identity_not_claimed;
     if (!result.report.blind_stretches.empty()) // the passage stage's blind stretches the edges were read against
     {
         nlohmann::json stretches = nlohmann::json::array();

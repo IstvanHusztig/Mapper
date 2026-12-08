@@ -2220,6 +2220,19 @@ namespace
         return windows;
     }
 
+    // the windows of the report's protected ranges (none when it has none)
+    std::vector<std::pair<int, int>> protected_windows_of(const LoopClosureReport &report)
+    {
+        std::vector<std::pair<int, int>> out;
+        if (report.protected_ranges)
+            for (const PassageProtectedRange &p : *report.protected_ranges)
+                out.emplace_back(p.first_window, p.last_window);
+        return out;
+    }
+
+    // a protected range over every window (the cases that read loop_blind_touch's weak runs and stretches alone)
+    const std::vector<std::pair<int, int>> EVERY_WINDOW{{0, 1 << 20}};
+
     std::set<std::tuple<int, int, bool>> edge_set(const std::vector<LoopClosureEdge> &edges)
     {
         std::set<std::tuple<int, int, bool>> s;
@@ -2289,7 +2302,7 @@ TEST_CASE("loop closure blind edges: an edge with a segment in a weak run is no 
     CHECK(on_registrations.asked == off_registrations.asked);
     // every edge left out touches a run, no edge of the graph does, and together they are the edges of the setting off
     const auto touches = [&](const LoopClosureEdge &e)
-    { return loop_blind_touch(e, segments, on_report.odometry_runs, on_report.blind_stretches).has_value(); };
+    { return loop_blind_touch(e, segments, on_report.odometry_runs, on_report.blind_stretches, protected_windows_of(on_report)).has_value(); };
     for (const LoopBlindEdge &b : on_report.not_used_blind)
     {
         CHECK(touches(b.edge));
@@ -2350,21 +2363,21 @@ TEST_CASE("loop closure blind edges: a run touches an edge through either segmen
     LoopClosureEdge e;
     e.i = 0;
     e.j = 2;
-    const auto t = loop_blind_touch(e, segments, {one_window, long_run}, {});
+    const auto t = loop_blind_touch(e, segments, {one_window, long_run}, {}, EVERY_WINDOW);
     REQUIRE(t);
     CHECK(t->segment == 0); // segment i first, though run 0 touches segment j
     CHECK(t->kind == LoopBlindKind::WeakRun);
     CHECK(t->index == 1);
     CHECK(t->first_window == 1);
     CHECK(t->last_window == 2);
-    const auto only_j = loop_blind_touch(e, segments, {one_window}, {});
+    const auto only_j = loop_blind_touch(e, segments, {one_window}, {}, EVERY_WINDOW);
     REQUIRE(only_j);
     CHECK(only_j->segment == 2);
     CHECK(only_j->first_window == 8);
     CHECK(only_j->last_window == 8);
     e.j = 3;
-    CHECK_FALSE(loop_blind_touch(e, segments, {one_window}, {}));
-    CHECK_FALSE(loop_blind_touch(e, segments, {}, {}));
+    CHECK_FALSE(loop_blind_touch(e, segments, {one_window}, {}, EVERY_WINDOW));
+    CHECK_FALSE(loop_blind_touch(e, segments, {}, {}, EVERY_WINDOW));
 }
 
 TEST_CASE("loop closure blind edges: the setting without the readings' steps is refused, nothing is registered or applied")
@@ -2432,7 +2445,7 @@ TEST_CASE("loop closure blind edges: the passage stage's blind stretch, its not-
     LoopClosureEdge island;
     island.i = 1;
     island.j = 6; // windows 24-27: the island
-    const auto t = loop_blind_touch(island, segments, {before, after}, ranges);
+    const auto t = loop_blind_touch(island, segments, {before, after}, ranges, EVERY_WINDOW);
     REQUIRE(t);
     CHECK(t->kind == LoopBlindKind::BlindStretch);
     CHECK(t->segment == 6);
@@ -2443,10 +2456,10 @@ TEST_CASE("loop closure blind edges: the passage stage's blind stretch, its not-
     LoopClosureEdge next_to; // windows 12-15 and 36-39: outside the stretch, next to it
     next_to.i = 3;
     next_to.j = 9;
-    CHECK_FALSE(loop_blind_touch(next_to, segments, {before, after}, ranges));
+    CHECK_FALSE(loop_blind_touch(next_to, segments, {before, after}, ranges, EVERY_WINDOW));
     next_to.j = 8; // windows 32-35: in the run after the island
-    REQUIRE(loop_blind_touch(next_to, segments, {before, after}, ranges));
-    CHECK(loop_blind_touch(next_to, segments, {before, after}, ranges)->kind == LoopBlindKind::WeakRun);
+    REQUIRE(loop_blind_touch(next_to, segments, {before, after}, ranges, EVERY_WINDOW));
+    CHECK(loop_blind_touch(next_to, segments, {before, after}, ranges, EVERY_WINDOW)->kind == LoopBlindKind::WeakRun);
 }
 
 TEST_CASE("loop closure blind edges: an edge on a not-weak island inside a blind stretch is not used and named as a blind stretch")
@@ -2479,7 +2492,7 @@ TEST_CASE("loop closure blind edges: an edge on a not-weak island inside a blind
     CHECK(on_island > 0);
     // no edge of the graph touches the stretch
     for (const LoopClosureEdge &e : report.first_solve)
-        CHECK_FALSE(loop_blind_touch(e, segments, report.odometry_runs, report.blind_stretches));
+        CHECK_FALSE(loop_blind_touch(e, segments, report.odometry_runs, report.blind_stretches, protected_windows_of(report)));
 
     // the replay's JSON names the kind and the stretch's windows
     LoopClosureReplayResult replayed;
@@ -2520,4 +2533,226 @@ TEST_CASE("loop closure blind edges: with the setting off, the island's edges ar
         for (const int s : {e.i, e.j})
             island_edge |= segments[s].first_window >= 24 && segments[s].last_window <= 27;
     CHECK(island_edge);
+}
+
+// ---- the edges are left out only inside a portion to be fitted (change blind-edges-in-fitted-portions, design D2) ----
+
+TEST_CASE("loop closure blind edges: a touch counts only where the touched windows overlap a protected range")
+{
+    std::vector<LoopClosureSegment> segments(4);
+    for (int k = 0; k < 4; k++)
+    {
+        segments[k].first_window = 3 * k;
+        segments[k].last_window = 3 * k + 2;
+    }
+    LoopOdometryRun early, late; // windows 1-4 (segments 0 and 1), 8 (segment 2)
+    early.first_window = 1;
+    early.last_window = 4;
+    late.first_window = late.last_window = 8;
+    LoopClosureEdge e;
+    e.i = 0;
+    e.j = 2;
+    CHECK_FALSE(loop_blind_touch(e, segments, {early, late}, {}, {})); // no protected range: no touch
+    // only the late run's window is protected: segment i's touch (windows 1-2) does not count, segment j's does
+    const auto t = loop_blind_touch(e, segments, {early, late}, {}, {{7, 20}});
+    REQUIRE(t);
+    CHECK(t->segment == 2);
+    CHECK(t->index == 1);
+    CHECK(t->first_window == 8);
+    CHECK(t->last_window == 8);
+    CHECK(t->protected_range == 0);
+    // the touched windows, not the run, must overlap: windows 3-4 of the early run lie in segment 1, not in segment 0
+    CHECK_FALSE(loop_blind_touch(e, segments, {early}, {}, {{3, 4}}));
+    // the range named is the first that overlaps
+    const auto second = loop_blind_touch(e, segments, {early}, {}, {{30, 40}, {2, 2}});
+    REQUIRE(second);
+    CHECK(second->segment == 0);
+    CHECK(second->protected_range == 1);
+    // a blind stretch likewise
+    const auto stretch = loop_blind_touch(e, segments, {}, {{6, 7}}, {{0, 6}});
+    REQUIRE(stretch);
+    CHECK(stretch->kind == LoopBlindKind::BlindStretch);
+    CHECK(stretch->first_window == 6);
+    CHECK(stretch->last_window == 7);
+}
+
+TEST_CASE("loop closure blind edges: the weak run on the second lap lies in a portion to be fitted, its range protected and logged")
+{
+    OdometryConfig config = loop_closure_config();
+    config.loop_closure_odometry_from_readings = true;
+    config.loop_closure_skip_blind_edges = true;
+    const Recording r = loop_recording(2);
+    const std::vector<LoopClosureSegment> segments = loop_closure_segments(r.windows, config);
+    std::vector<Window> windows = windows_with_weak_run(r, 28, 35);
+    // the domain's listing: one portion, to be fitted, over the run and its margins
+    const std::vector<PassageProtectedRange> ranges = passage_protected_ranges(windows);
+    REQUIRE(ranges.size() == 1);
+    CHECK(ranges[0].first_window <= 28);
+    CHECK(ranges[0].last_window >= 35);
+    AskedPairs registrations(segments);
+    LoopClosureReport report;
+    AllLogger logger;
+    close_loops(windows, segments, registrations, config, logger, &report);
+    REQUIRE(report.protected_ranges);
+    REQUIRE(report.protected_ranges->size() == 1);
+    CHECK((*report.protected_ranges)[0].first_window == ranges[0].first_window);
+    CHECK((*report.protected_ranges)[0].last_window == ranges[0].last_window);
+    CHECK(logger.says("loop closure: protected ranges (portions to be fitted, windows): " + std::to_string(ranges[0].first_window) + "-" +
+                      std::to_string(ranges[0].last_window) + " (portion 1, "));
+    REQUIRE(!report.not_used_blind.empty());
+    for (const LoopBlindEdge &b : report.not_used_blind)
+        CHECK(logger.says("loop edge " + std::to_string(b.edge.i) + " -> " + std::to_string(b.edge.j) + " not used: blind stretch (segment " +
+                          std::to_string(b.touch.segment) + ", windows " + std::to_string(b.touch.first_window) + "-" + std::to_string(b.touch.last_window)));
+    CHECK(logger.says(" in the protected range " + std::to_string(ranges[0].first_window) + "-" + std::to_string(ranges[0].last_window) + " (portion 1)"));
+}
+
+namespace
+{
+    // the loop recording's windows with the clock running at half speed (every node's time doubled): the laps take 44.4 s,
+    // so a place is passed again only beyond a portion's margins of 20 s; the poses, the segments and the paths unchanged
+    std::vector<Window> slow_clock(std::vector<Window> windows)
+    {
+        for (Window &w : windows)
+        {
+            for (auto &ts : w.timestamps)
+                ts.first *= 2.0;
+            if (w.readings)
+                w.readings->duration_s *= 2.0;
+        }
+        return windows;
+    }
+}
+
+TEST_CASE("loop closure blind edges: a stretch walked once protects no range, keeps its edges, and the result equals the setting off, bit for bit")
+{
+    OdometryConfig config = loop_closure_config();
+    config.loop_closure_odometry_from_readings = true;
+    const Recording r = loop_recording(2);
+    const std::vector<LoopClosureSegment> segments = loop_closure_segments(r.windows, config);
+    const std::vector<Window> start = slow_clock(windows_with_weak_run(r, 28, 35));
+    REQUIRE(passage_blind_stretches(start, PassageRule{}).size() == 1); // a blind stretch ...
+    CHECK(passage_protected_ranges(start).empty());                     // ... passed once within its portion
+    NullLogger logger;
+
+    std::vector<Window> off = start;
+    AskedPairs off_registrations(segments);
+    LoopClosureReport off_report;
+    const int off_loops = close_loops(off, segments, off_registrations, config, logger, &off_report);
+    REQUIRE(off_report.outcome == "applied");
+    CHECK_FALSE(off_report.protected_ranges); // the setting off: the rule is not read
+    // edges into the run exist
+    bool into_run = false;
+    for (const LoopClosureEdge &e : off_report.first_solve)
+        into_run = into_run || loop_blind_touch(e, segments, off_report.odometry_runs, {}, EVERY_WINDOW).has_value();
+    REQUIRE(into_run);
+
+    config.loop_closure_skip_blind_edges = true;
+    std::vector<Window> on = start;
+    AskedPairs on_registrations(segments);
+    LoopClosureReport on_report;
+    AllLogger on_logger;
+    CHECK(close_loops(on, segments, on_registrations, config, on_logger, &on_report) == off_loops);
+    REQUIRE(on_report.protected_ranges);
+    CHECK(on_report.protected_ranges->empty());
+    CHECK(on_logger.says("loop closure: protected ranges (portions to be fitted, windows): none: every accepted edge is used"));
+    CHECK(on_report.not_used_blind.empty());
+    CHECK(on_registrations.asked == off_registrations.asked);
+    CHECK(edge_set(on_report.first_solve) == edge_set(off_report.first_solve));
+    CHECK(edge_set(on_report.kept) == edge_set(off_report.kept));
+    CHECK(same_bits(all_poses(on), all_poses(off)));
+}
+
+TEST_CASE("loop closure blind edges: a short weak run outside every portion keeps its edge while the portion's edge is not used")
+{
+    OdometryConfig config = loop_closure_config();
+    config.loop_closure_odometry_from_readings = true;
+    config.loop_closure_skip_blind_edges = true;
+    const Recording r = loop_recording(2);
+    const std::vector<LoopClosureSegment> segments = loop_closure_segments(r.windows, config);
+    // the portion's run in windows 28-35 (second lap) and a run of two windows, 2-3, too short for a blind stretch and
+    // outside the portion's range
+    std::vector<Window> windows = windows_with_weak_run(r, 28, 35);
+    for (const int w : {2, 3})
+        windows[w].readings->information_ratio = 0.01;
+    const std::vector<PassageProtectedRange> ranges = passage_protected_ranges(windows);
+    REQUIRE(ranges.size() == 1);
+    REQUIRE(ranges[0].first_window > 3);
+    AskedPairs registrations(segments);
+    LoopClosureReport report;
+    NullLogger logger;
+    close_loops(windows, segments, registrations, config, logger, &report);
+    const auto short_run = std::find_if(report.odometry_runs.begin(), report.odometry_runs.end(),
+                                        [](const LoopOdometryRun &run) { return run.first_window <= 3 && run.last_window >= 2; });
+    REQUIRE(short_run != report.odometry_runs.end());
+    CHECK(short_run->last_window < ranges[0].first_window);
+    // the portion's edges are not used ...
+    REQUIRE(!report.not_used_blind.empty());
+    for (const LoopBlindEdge &b : report.not_used_blind)
+        CHECK(b.touch.last_window >= ranges[0].first_window);
+    // ... the short run's edge is in the graph
+    int short_run_edges = 0;
+    for (const LoopClosureEdge &e : report.first_solve)
+        for (const int seg : {e.i, e.j})
+            short_run_edges += segments[seg].first_window <= 3 && segments[seg].last_window >= 2 ? 1 : 0;
+    MESSAGE(report.not_used_blind.size(), " edge(s) not used, ", short_run_edges, " edge end(s) on the short run in the graph");
+    CHECK(short_run_edges > 0);
+}
+
+TEST_CASE("loop closure replay: a capture made with the setting on before the protected ranges were stored is replayed without the identity claim")
+{
+    OdometryConfig config = loop_closure_config();
+    config.loop_closure_odometry_from_readings = true;
+    config.loop_closure_skip_blind_edges = true;
+    LoopClosureCapture capture = capture_without_tries(config);
+    for (Window &w : capture.windows)
+        w.readings = WindowReadings{0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(0.4, 0.0, 0.0), 0.4};
+    for (int w = 28; w <= 35; w++)
+        capture.windows[w].readings->information_ratio = 0.01;
+    NullLogger logger;
+    // an older capture (no ranges stored): the identity is not claimed, and why
+    const LoopClosureReplayResult old = replay_loop_closure(capture, config, logger);
+    REQUIRE(old.report.protected_ranges);
+    CHECK(old.identity_not_claimed.find("before the protected ranges were stored") != std::string::npos);
+    CHECK_FALSE(old.protected_ranges_differ);
+    // format 5: the ranges stored, the same found
+    capture.protected_windows = protected_windows_of(old.report);
+    const LoopClosureReplayResult same = replay_loop_closure(capture, config, logger);
+    CHECK(same.identity_not_claimed.empty());
+    CHECK_FALSE(same.protected_ranges_differ);
+    // other ranges stored: they differ
+    capture.protected_windows = std::vector<std::pair<int, int>>{{0, 5}};
+    CHECK(replay_loop_closure(capture, config, logger).protected_ranges_differ);
+    // the setting off and nothing stored: identity claimed as before
+    config.loop_closure_skip_blind_edges = false;
+    capture.protected_windows.reset();
+    const LoopClosureReplayResult off = replay_loop_closure(capture, config, logger);
+    CHECK_FALSE(off.report.protected_ranges);
+    CHECK(off.identity_not_claimed.empty());
+    CHECK_FALSE(off.protected_ranges_differ);
+}
+
+TEST_CASE("loop closure capture file: the protected ranges are written and read back (format 5); none stays none")
+{
+    const OdometryConfig config = loop_closure_config();
+    LoopClosureCapture c = capture_without_tries(config);
+    const auto file = std::filesystem::temp_directory_path() / "lidar_odometry_tests_loop_closure_capture_ranges.bin";
+    std::string why;
+    std::map<std::string, std::string> settings;
+    for (const std::optional<std::vector<std::pair<int, int>>> &ranges :
+         {std::optional<std::vector<std::pair<int, int>>>{}, std::optional<std::vector<std::pair<int, int>>>{std::vector<std::pair<int, int>>{}},
+          std::optional<std::vector<std::pair<int, int>>>{std::vector<std::pair<int, int>>{{3, 17}, {25, 43}}}})
+    {
+        c.protected_windows = ranges;
+        REQUIRE(write_loop_closure_capture(file, c, config, why));
+        LoopClosureCapture back;
+        REQUIRE(read_loop_closure_capture(file, back, settings, why));
+        CHECK(back.protected_windows == ranges);
+    }
+    // a range beyond the windows is a damaged file
+    c.protected_windows = std::vector<std::pair<int, int>>{{3, 44}};
+    REQUIRE(write_loop_closure_capture(file, c, config, why));
+    LoopClosureCapture back;
+    CHECK_FALSE(read_loop_closure_capture(file, back, settings, why));
+    CHECK(why.find("protected ranges") != std::string::npos);
+    std::filesystem::remove(file);
 }

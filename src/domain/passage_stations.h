@@ -406,3 +406,10 @@ struct PassageStationsResult
 };
 PassageStationsResult passage_stations(const PassageTrack &track, const PassageRule &rule, const std::function<bool(double)> &standing_at,
                                        const PassageWindowPoints &points, Logger &logger);
+
+// every node's position with the placements of the stretches marked in `use` only (change blind-edges-in-fitted-portions,
+// design D4): starting from the track's positions, each such stretch in order moves every node along its direction by its
+// placement at the node's time (0 before the stretch, its last move after it: the walk beyond is carried). Each stretch's
+// placement is made on the track alone, so a subset composes exactly as the whole does: passage_stations' positions are
+// this with every stretch, bit for bit.
+std::vector<Eigen::Vector3d> passage_placed_positions(const PassageTrack &track, const std::vector<PassageStretchResult> &placed, const std::vector<bool> &use);

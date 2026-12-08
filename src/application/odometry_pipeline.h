@@ -3,6 +3,7 @@
 #include "lidar_odometry.h"
 #include "odometry_snapshot.h"
 #include "output_ports.h"
+#include "passage_portions.h"
 #include "run_reporting.h"
 #include "window_capture.h"
 #include "window_term_sink.h"
@@ -84,6 +85,8 @@ private:
     // reads it). The line names the passage stage, after the loop closure, only when use_passage_fit is on.
     double stage_seconds_[6] = {-1.0, -1.0, -1.0, -1.0, -1.0, -1.0};
     std::vector<PassageReportTable> passage_tables_; // the passage stage's tables, until save()
+    // the ranges this run's loop closure protected (loop_closure_skip_blind_edges), handed to the passage stage
+    std::optional<std::vector<PassageProtectedRange>> loop_closure_protected_ranges_;
     std::string load_refusal_;
     RunInputs inputs_;
     RunServices services_;

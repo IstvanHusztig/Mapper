@@ -36,6 +36,12 @@ struct LoopClosureReplayResult
     std::size_t identical_nodes = 0;
     double largest_position_difference_m = 0.0;
     double largest_rotation_difference_deg = 0.0;
+    // change blind-edges-in-fitted-portions D5: empty when a replay with the capture's own settings is to give every node
+    // bit for bit; otherwise why it is not (a capture made with loop_closure_skip_blind_edges before the protected ranges
+    // were stored: its edges were left out by the earlier rule), and the comparison above is only how far the nodes move
+    std::string identity_not_claimed;
+    // the capture stores protected ranges and the replay found others (with the capture's own settings: not reproduced)
+    bool protected_ranges_differ = false;
 };
 
 // reject: captured tries that count as rejected registrations, as if their acceptance had failed (either kind, same-floor

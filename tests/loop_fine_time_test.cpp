@@ -1060,6 +1060,7 @@ TEST_CASE("loop fine time capture file: format 4 keeps the curves bit for bit; f
         short_bytes.assign(std::istreambuf_iterator<char>(in), {});
     }
     REQUIRE(short_bytes.size() + 1 < bytes.size());
+    short_bytes.pop_back(); // the flag byte "no protected ranges" (format 5)
     short_bytes.pop_back(); // the flag byte "no curves"
     const std::uint32_t three = 3;
     std::memcpy(&short_bytes[8], &three, sizeof(three));

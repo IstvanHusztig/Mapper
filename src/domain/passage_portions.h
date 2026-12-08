@@ -6,6 +6,8 @@
 // stretches widened by the margin, cut at the walk between the rests and between neighbours), and a range is fitted only
 // when it passes a place twice. The Python is the reference; a difference from it is a fault of this port.
 
+#include "window.h"
+
 #include <Eigen/Dense>
 
 #include <optional>
@@ -98,3 +100,30 @@ std::vector<std::string> portion_text(const std::vector<PassagePortion> &portion
 // fit_range of the chain: the walk between the rests, FIT_AFTER_REST_S (2 s) after the start rest and FIT_BEFORE_REST_S
 // (1.5 s) before the end rest; without a rest from the walk's start or to its end (length)
 std::pair<double, double> portion_walk(std::optional<std::pair<double, double>> start_rest, std::optional<std::pair<double, double>> end_rest, double length);
+
+// ---- the protected ranges (change blind-edges-in-fitted-portions, design D1) ------------------------------------------
+
+// A range of the walk whose loop edges the loop closure leaves out (loop_closure_skip_blind_edges): the range of a
+// portion to be fitted, as window numbers
+struct PassageProtectedRange
+{
+    int portion = 0;                        // the portion's number in the listing
+    double t0 = 0.0, t1 = 0.0;              // its range [s]
+    int first_window = 0, last_window = 0;  // the first window that ends after t0 to the last that starts before t1
+};
+
+// the windows of a time range: the first window whose end lies after t0 to the last whose start lies before t1 (start,
+// end: each window's first node's time and the next window's start, as passage_track gives them)
+std::pair<int, int> passage_range_windows(const std::vector<double> &start, const std::vector<double> &end, double t0, double t1);
+
+// The portions of the walk the windows give, by the stage's rule (the stations' PassageRule and PortionRule at their
+// values), and the range of every portion to be fitted: the blind stretches from the readings (passage_blind_stretches),
+// the walked line through every node's position (its time to whole
+// nanoseconds, as the stage reads it), the whole walk (the first to the last node's time) as the bound, and
+// passage_list_portions. Shared by the loop closure (the ranges it protects) and the stage's check (design D3). None
+// without a blind stretch (also when no window has readings).
+// (passage_faces.h is not included here: it would meet <windows.h>'s near/far through the pipeline's header)
+std::vector<PassageProtectedRange> passage_protected_ranges(const std::vector<Window> &windows);
+
+// design D3: every stretch (its first and last window) lies wholly inside one of the ranges
+bool passage_stretches_protected(const std::vector<std::pair<int, int>> &stretches, const std::vector<PassageProtectedRange> &ranges);

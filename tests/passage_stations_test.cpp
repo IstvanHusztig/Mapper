@@ -664,3 +664,90 @@ TEST_CASE("passage stations: standing is held and no station means a large sigma
     CHECK(std::abs(p.x[70] - p.x[20]) < 1e-6);
     CHECK(p.sigma.back() > 1.0);
 }
+
+// ---- the placements of the to-be-fitted portions' stretches only (change blind-edges-in-fitted-portions, design D4) ----
+
+namespace
+{
+    // a track of 60 s, a node every 0.1 s, walking along x at 1 m/s; two placed stretches: 10-20 s moved along x by up to
+    // 1 m (a ramp), 40-50 s moved along y by up to 0.5 m
+    PassageTrack placed_track()
+    {
+        std::vector<double> t;
+        std::vector<Eigen::Matrix3d> R;
+        std::vector<Eigen::Vector3d> pos;
+        for (int k = 0; k <= 600; k++)
+        {
+            t.push_back(0.1 * k);
+            R.push_back(Eigen::Matrix3d::Identity());
+            pos.emplace_back(0.1 * k + 0.0123, 0.37, 1.2);
+        }
+        return passage_track(t, R, pos, {0, t.size()}, {PassageWindowReading{}});
+    }
+
+    PassageStretchResult placed_stretch(double t0, double t1, const Eigen::Vector3d &d, double largest)
+    {
+        PassageStretchResult r;
+        r.stretch.direction = d;
+        for (double t = t0; t <= t1 + 1e-9; t += 0.1)
+        {
+            r.grid.push_back(t);
+            r.along.push_back(t);
+            r.x.push_back(t + largest * (t - t0) / (t1 - t0));
+        }
+        return r;
+    }
+} // namespace
+
+TEST_CASE("passage stations: every stretch placed gives the stations' composition, bit for bit")
+{
+    const PassageTrack track = placed_track();
+    const std::vector<PassageStretchResult> placed{placed_stretch(10, 20, D, 1.0), placed_stretch(40, 50, Eigen::Vector3d::UnitY(), 0.5)};
+    const std::vector<Eigen::Vector3d> all = passage_placed_positions(track, placed, {true, true});
+    // the composition as passage_stations made it before it was a function of its own
+    std::vector<Eigen::Vector3d> expected = track.pos;
+    for (const PassageStretchResult &r : placed)
+    {
+        std::vector<double> moved;
+        for (std::size_t k = 0; k < r.grid.size(); k++)
+            moved.push_back(r.x[k] - r.along[k]);
+        for (std::size_t n = 0; n < track.t.size(); n++)
+        {
+            const double shift = passage_np::interp(track.t[n], r.grid, moved, 0.0, moved.back());
+            Eigen::Vector3d &p = expected[n];
+            p = Eigen::Vector3d(p.x() + shift * r.stretch.direction.x(), p.y() + shift * r.stretch.direction.y(), p.z() + shift * r.stretch.direction.z());
+        }
+    }
+    REQUIRE(all.size() == expected.size());
+    for (std::size_t n = 0; n < all.size(); n++)
+        CHECK(all[n] == expected[n]);
+    // none placed: the track's own positions
+    CHECK(passage_placed_positions(track, placed, {false, false}) == track.pos);
+    CHECK_THROWS_AS(passage_placed_positions(track, placed, {true}), std::logic_error);
+}
+
+TEST_CASE("passage stations: a walk with two stretches, only the first placed: the second's range differs from the track by the first's carry only")
+{
+    const PassageTrack track = placed_track();
+    const std::vector<PassageStretchResult> placed{placed_stretch(10, 20, D, 1.0), placed_stretch(40, 50, Eigen::Vector3d::UnitY(), 0.5)};
+    const std::vector<Eigen::Vector3d> first = passage_placed_positions(track, placed, {true, false});
+    const std::vector<Eigen::Vector3d> all = passage_placed_positions(track, placed, {true, true});
+    for (std::size_t n = 0; n < track.t.size(); n++)
+    {
+        const double t = track.t[n];
+        if (t < 10.0 - 1e-9)
+            CHECK(first[n] == track.pos[n]); // before the first stretch: untouched
+        if (t >= 20.0 - 1e-9)
+        {
+            // after it, the second stretch's range included: carried rigidly by the first's last move (1 m along x)
+            CHECK((first[n] - track.pos[n] - Eigen::Vector3d(1.0, 0.0, 0.0)).norm() <= 1e-12);
+            if (t < 40.0 - 1e-9)
+                CHECK(first[n] == all[n]); // up to the second stretch the two compositions agree, bit for bit
+        }
+    }
+    // only the second placed: the first's range is the track's, bit for bit
+    const std::vector<Eigen::Vector3d> second = passage_placed_positions(track, placed, {false, true});
+    for (std::size_t n = 0; n < track.t.size(); n++)
+        if (track.t[n] < 40.0 - 1e-9)
+            CHECK(second[n] == track.pos[n]);
+}
