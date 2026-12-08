@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include "gui_progress.h"
 #include "memory_point_store.h"
 #include "passage_stage.h"
 #include "serial_executor.h"
@@ -1003,6 +1004,63 @@ TEST_CASE("passage stage: a fit paused at a checkpoint and resumed gives the res
     REQUIRE(ra->loop.portions.size() == 1);
     CHECK(ra->loop.portions[0].status == "published");
     CHECK(pausing.checkpoints >= 7);
+    CHECK(ra->loop.portions[0].status == rb->loop.portions[0].status);
+    CHECK(same_poses(a->windows, b->windows));
+    CHECK(same_table(ra->tables, rb->tables, "passage_updates_p1"));
+}
+
+namespace
+{
+    // the GUI's own progress (presentation layer): Pause pressed at the fit's third checkpoint, Resume 200 ms later from
+    // another thread, as the view does
+    struct GuiPausedOnce : GuiProgress
+    {
+        using GuiProgress::GuiProgress;
+        std::size_t checkpoints = 0;
+        bool was_paused = false;
+        std::thread resume;
+        void checkpoint() override
+        {
+            if (++checkpoints == 3)
+            {
+                set_paused(true);
+                was_paused = paused();
+                resume = std::thread([this]
+                                     {
+                                         std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                                         set_paused(false);
+                                     });
+            }
+            GuiProgress::checkpoint();
+        }
+        ~GuiPausedOnce()
+        {
+            if (resume.joinable())
+                resume.join();
+        }
+    };
+} // namespace
+
+// task 6.2's view-model case, at the level the pause lives on: the GUI's GuiProgress is the stage's ProgressReporter
+TEST_CASE("passage stage: the GUI's Pause during the fit and Resume give the result of a run not paused (task 6.2)" * doctest::skip())
+{
+    auto a = corridor(1, 0.15, 7.6);
+    auto b = corridor(1, 0.15, 7.6);
+    SerialExecutor serial;
+    const auto ra = run_loop(*a, plan_of(a->windows, {portion(1, 4.0, 11.0)}, 14.6), short_schedule(), serial);
+    QuietProgress console;
+    GuiPausedOnce gui(console);
+    gui.reset();
+    gui.stage_started(RunStage::PassageFit);
+    const auto t0 = std::chrono::steady_clock::now();
+    const auto rb = run_loop(*b, plan_of(b->windows, {portion(1, 4.0, 11.0)}, 14.6), short_schedule(), serial, &gui);
+    CHECK(gui.was_paused);
+    CHECK_FALSE(gui.paused());
+    CHECK(gui.stage() == RunStage::PassageFit);
+    CHECK(gui.checkpoints >= 7);
+    CHECK(std::chrono::steady_clock::now() - t0 >= std::chrono::milliseconds(200)); // it waited for the Resume
+    REQUIRE(ra->loop.portions.size() == 1);
+    CHECK(ra->loop.portions[0].status == "published");
     CHECK(ra->loop.portions[0].status == rb->loop.portions[0].status);
     CHECK(same_poses(a->windows, b->windows));
     CHECK(same_table(ra->tables, rb->tables, "passage_updates_p1"));
