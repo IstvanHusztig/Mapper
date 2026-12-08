@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 470 cases (7 should_fail, 38 skip), 3034 assertions, 648 python tests
-# assertions by macro: CHECK 2307, CHECK_FALSE 181, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 2, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 520, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 187 calls of helpers, 1868 values, 802 loop lines, 2153 number lines; 60 built files; 2112 python assertions
+# totals: 487 cases (7 should_fail, 38 skip), 3155 assertions, 648 python tests
+# assertions by macro: CHECK 2383, CHECK_FALSE 196, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 549, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 187 calls of helpers, 1898 values, 817 loop lines, 2184 number lines; 60 built files; 2112 python assertions
 # python lines by kind: assert 2134, call 115, conditional 2, default 96, guarded 97, loop 139, number 1869, value 64
 
 [file] tests/CMakeLists.txt
@@ -1022,9 +1022,12 @@
   number: registration() :: m(0, 0) = w - segments_[j].first_window + 1.0
   loop: windows_with_weak_run() :: for (int w = 0; w < static_cast<int>(windows.size()); w++)
   number: windows_with_weak_run() :: windows[w].readings = WindowReadings{w >= first && w <= last ? 0.01 : 0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(0.4, 0.0, 0.0), 0.4}
+  value: const std::vector<std::pair<int, int>> EVERY_WINDOW{{0, 1 << 20}}
   loop: windows_with_island() :: for (int w = 0; w < static_cast<int>(windows.size()); w++)
   value: windows_with_island() :: const bool weak = (w >= 18 && w <= 23) || (w >= 28 && w <= 33)
   number: windows_with_island() :: windows[w].readings = WindowReadings{weak ? 0.01 : 0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(0.4, 0.0, 0.0), 0.4}
+  number: slow_clock() :: ts.first *= 2.0
+  number: slow_clock() :: w.readings->duration_s *= 2.0
 
 [case] tests/loop_closure_test.cpp :: loop closure: drift on the second lap is reduced
   markers: skip
@@ -1929,8 +1932,8 @@
   assert: CHECK(only_j->first_window == 8)
   assert: CHECK(only_j->last_window == 8)
   number: e.j = 3
-  assert: CHECK_FALSE(loop_blind_touch(e, segments, {one_window}, {}))
-  assert: CHECK_FALSE(loop_blind_touch(e, segments, {}, {}))
+  assert: CHECK_FALSE(loop_blind_touch(e, segments, {one_window}, {}, EVERY_WINDOW))
+  assert: CHECK_FALSE(loop_blind_touch(e, segments, {}, {}, EVERY_WINDOW))
 
 [case] tests/loop_closure_test.cpp :: loop closure blind edges: the setting without the readings' steps is refused, nothing is registered or applied
   markers: -
@@ -1972,10 +1975,10 @@
   assert: CHECK(std::string(loop_blind_kind_name(t->kind)) == "blind stretch")
   number: next_to.i = 3
   number: next_to.j = 9
-  assert: CHECK_FALSE(loop_blind_touch(next_to, segments, {before, after}, ranges))
+  assert: CHECK_FALSE(loop_blind_touch(next_to, segments, {before, after}, ranges, EVERY_WINDOW))
   number: next_to.j = 8
-  assert: REQUIRE(loop_blind_touch(next_to, segments, {before, after}, ranges))
-  assert: CHECK(loop_blind_touch(next_to, segments, {before, after}, ranges)->kind == LoopBlindKind::WeakRun)
+  assert: REQUIRE(loop_blind_touch(next_to, segments, {before, after}, ranges, EVERY_WINDOW))
+  assert: CHECK(loop_blind_touch(next_to, segments, {before, after}, ranges, EVERY_WINDOW)->kind == LoopBlindKind::WeakRun)
 
 [case] tests/loop_closure_test.cpp :: loop closure blind edges: an edge on a not-weak island inside a blind stretch is not used and named as a blind stretch
   markers: -
@@ -1987,7 +1990,7 @@
   assert: CHECK(island == (b.touch.kind == LoopBlindKind::BlindStretch))
   assert: CHECK(logger.says("loop edge " + std::to_string(b.edge.i) + " -> " + std::to_string(b.edge.j) + " not used: blind stretch (segment " + std::to_string(b.touch.segment) + ", windows 24-27 of the blind stretch 18-33)"))
   assert: CHECK(on_island > 0)
-  assert: CHECK_FALSE(loop_blind_touch(e, segments, report.odometry_runs, report.blind_stretches))
+  assert: CHECK_FALSE(loop_blind_touch(e, segments, report.odometry_runs, report.blind_stretches, protected_windows_of(report)))
   assert: REQUIRE(write_loop_closure_replay_json(file, replayed, LoopClosureSettingsDifference{}, config, why))
   assert: CHECK(text.find("\"kind\": \"blind stretch\"") != std::string::npos)
   assert: CHECK(text.find("\"blind_stretches\"") != std::string::npos)
@@ -2002,6 +2005,116 @@
   loop: for (const int s : {e.i, e.j})
   number: island_edge |= segments[s].first_window >= 24 && segments[s].last_window <= 27
   assert: CHECK(island_edge)
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: a touch counts only where the touched windows overlap a protected range
+  markers: -
+  value: std::vector<LoopClosureSegment> segments(4)
+  loop: for (int k = 0; k < 4; k++)
+  number: segments[k].first_window = 3 * k
+  number: segments[k].last_window = 3 * k + 2
+  number: early.first_window = 1
+  number: early.last_window = 4
+  number: late.first_window = late.last_window = 8
+  number: e.i = 0
+  number: e.j = 2
+  assert: CHECK_FALSE(loop_blind_touch(e, segments, {early, late}, {}, {}))
+  value: const auto t = loop_blind_touch(e, segments, {early, late}, {}, {{7, 20}})
+  assert: REQUIRE(t)
+  assert: CHECK(t->segment == 2)
+  assert: CHECK(t->index == 1)
+  assert: CHECK(t->first_window == 8)
+  assert: CHECK(t->last_window == 8)
+  assert: CHECK(t->protected_range == 0)
+  assert: CHECK_FALSE(loop_blind_touch(e, segments, {early}, {}, {{3, 4}}))
+  value: const auto second = loop_blind_touch(e, segments, {early}, {}, {{30, 40}, {2, 2}})
+  assert: REQUIRE(second)
+  assert: CHECK(second->segment == 0)
+  assert: CHECK(second->protected_range == 1)
+  value: const auto stretch = loop_blind_touch(e, segments, {}, {{6, 7}}, {{0, 6}})
+  assert: REQUIRE(stretch)
+  assert: CHECK(stretch->kind == LoopBlindKind::BlindStretch)
+  assert: CHECK(stretch->first_window == 6)
+  assert: CHECK(stretch->last_window == 7)
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: the weak run on the second lap lies in a portion to be fitted, its range protected and logged
+  markers: -
+  value: const Recording r = loop_recording(2)
+  value: std::vector<Window> windows = windows_with_weak_run(r, 28, 35)
+  assert: REQUIRE(ranges.size() == 1)
+  assert: CHECK(ranges[0].first_window <= 28)
+  assert: CHECK(ranges[0].last_window >= 35)
+  assert: REQUIRE(report.protected_ranges)
+  assert: REQUIRE(report.protected_ranges->size() == 1)
+  assert: CHECK((*report.protected_ranges)[0].first_window == ranges[0].first_window)
+  assert: CHECK((*report.protected_ranges)[0].last_window == ranges[0].last_window)
+  assert: CHECK(logger.says("loop closure: protected ranges (portions to be fitted, windows): " + std::to_string(ranges[0].first_window) + "-" + std::to_string(ranges[0].last_window) + " (portion 1, "))
+  assert: REQUIRE(!report.not_used_blind.empty())
+  assert: CHECK(logger.says("loop edge " + std::to_string(b.edge.i) + " -> " + std::to_string(b.edge.j) + " not used: blind stretch (segment " + std::to_string(b.touch.segment) + ", windows " + std::to_string(b.touch.first_window) + "-" + std::to_string(b.touch.last_window)))
+  assert: CHECK(logger.says(" in the protected range " + std::to_string(ranges[0].first_window) + "-" + std::to_string(ranges[0].last_window) + " (portion 1)"))
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: a stretch walked once protects no range, keeps its edges, and the result equals the setting off, bit for bit
+  markers: -
+  value: const Recording r = loop_recording(2)
+  value: const std::vector<Window> start = slow_clock(windows_with_weak_run(r, 28, 35))
+  assert: REQUIRE(passage_blind_stretches(start, PassageRule{}).size() == 1)
+  assert: CHECK(passage_protected_ranges(start).empty())
+  assert: REQUIRE(off_report.outcome == "applied")
+  assert: CHECK_FALSE(off_report.protected_ranges)
+  assert: REQUIRE(into_run)
+  assert: CHECK(close_loops(on, segments, on_registrations, config, on_logger, &on_report) == off_loops)
+  assert: REQUIRE(on_report.protected_ranges)
+  assert: CHECK(on_report.protected_ranges->empty())
+  assert: CHECK(on_logger.says("loop closure: protected ranges (portions to be fitted, windows): none: every accepted edge is used"))
+  assert: CHECK(on_report.not_used_blind.empty())
+  assert: CHECK(on_registrations.asked == off_registrations.asked)
+  assert: CHECK(edge_set(on_report.first_solve) == edge_set(off_report.first_solve))
+  assert: CHECK(edge_set(on_report.kept) == edge_set(off_report.kept))
+  assert: CHECK(same_bits(all_poses(on), all_poses(off)))
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: a short weak run outside every portion keeps its edge while the portion's edge is not used
+  markers: -
+  value: const Recording r = loop_recording(2)
+  value: std::vector<Window> windows = windows_with_weak_run(r, 28, 35)
+  loop: for (const int w : {2, 3})
+  number: windows[w].readings->information_ratio = 0.01
+  assert: REQUIRE(ranges.size() == 1)
+  assert: REQUIRE(ranges[0].first_window > 3)
+  value: const auto short_run = std::find_if(report.odometry_runs.begin(), report.odometry_runs.end(), [](const LoopOdometryRun &run) {...})
+  assert: REQUIRE(short_run != report.odometry_runs.end())
+  assert: CHECK(short_run->last_window < ranges[0].first_window)
+  assert: REQUIRE(!report.not_used_blind.empty())
+  assert: CHECK(b.touch.last_window >= ranges[0].first_window)
+  value: int short_run_edges = 0
+  loop: for (const int seg : {e.i, e.j})
+  number: short_run_edges += segments[seg].first_window <= 3 && segments[seg].last_window >= 2 ? 1 : 0
+  assert: CHECK(short_run_edges > 0)
+
+[case] tests/loop_closure_test.cpp :: loop closure replay: a capture made with the setting on before the protected ranges were stored is replayed without the identity claim
+  markers: -
+  number: w.readings = WindowReadings{0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(0.4, 0.0, 0.0), 0.4}
+  loop: for (int w = 28; w <= 35; w++)
+  number: capture.windows[w].readings->information_ratio = 0.01
+  assert: REQUIRE(old.report.protected_ranges)
+  assert: CHECK(old.identity_not_claimed.find("before the protected ranges were stored") != std::string::npos)
+  assert: CHECK_FALSE(old.protected_ranges_differ)
+  assert: CHECK(same.identity_not_claimed.empty())
+  assert: CHECK_FALSE(same.protected_ranges_differ)
+  number: capture.protected_windows = std::vector<std::pair<int, int>>{{0, 5}}
+  assert: CHECK(replay_loop_closure(capture, config, logger).protected_ranges_differ)
+  assert: CHECK_FALSE(off.report.protected_ranges)
+  assert: CHECK(off.identity_not_claimed.empty())
+  assert: CHECK_FALSE(off.protected_ranges_differ)
+
+[case] tests/loop_closure_test.cpp :: loop closure capture file: the protected ranges are written and read back (format 5); none stays none
+  markers: -
+  loop: for (const std::optional<std::vector<std::pair<int, int>>> &ranges : {std::optional<std::vector<std::pair<int, int>>>{}, std::optional<std::vector<std::pair<int, int>>>{std::vector<std::pair<int, int>>{}}, std::optional<std::vector<std::pair<int, int>>>{std::vector<std::pair<int, int>>{{3, 17}, {25, 43}}}})
+  assert: REQUIRE(write_loop_closure_capture(file, c, config, why))
+  assert: REQUIRE(read_loop_closure_capture(file, back, settings, why))
+  assert: CHECK(back.protected_windows == ranges)
+  number: c.protected_windows = std::vector<std::pair<int, int>>{{3, 44}}
+  assert: REQUIRE(write_loop_closure_capture(file, c, config, why))
+  assert: CHECK_FALSE(read_loop_closure_capture(file, back, settings, why))
+  assert: CHECK(why.find("protected ranges") != std::string::npos)
 
 [file] tests/loop_fine_time_test.cpp
   number: numpy_arange() :: if (n > 0)
@@ -3270,6 +3383,17 @@
   number: ranges() :: out.push_back({p.range[0], p.range[1]})
   number: margins() :: std::vector<std::array<double, 2>> out
   number: margins() :: out.push_back({p.margins[0], p.margins[1]})
+  default: windows_along() :: defaults of (const std::vector<Waypoint> &w, const std::vector<std::pair<double, double>> &weak, bool with_readings = true)
+  number: windows_along() :: wt.push_back(p[0])
+  number: windows_along() :: wx.push_back(p[1])
+  number: windows_along() :: wy.push_back(p[2])
+  number: windows_along() :: wz.push_back(p[3])
+  loop: windows_along() :: for (int k = 0; k + 1 <= static_cast<int>(w.back()[0]); k++)
+  loop: windows_along() :: for (int j = 0; j < 10; j++)
+  value: windows_along() :: const double t = k + 0.1 * j
+  number: windows_along() :: win.timestamps.push_back({t, 1.7e9 + t})
+  number: windows_along() :: r.information_ratio = is_weak ? 0.01 : 0.5
+  number: windows_along() :: r.duration_s = 0.9
 
 [case] tests/passage_portions_test.cpp :: passage portions: the constants are the design's (Portions.test_the_constants_are_the_designs)
   markers: -
@@ -3503,6 +3627,45 @@
   assert: CHECK(none_at_end.second == 231.8 - 1.5)
   value: const auto none_at_start = portion_walk(std::nullopt, std::make_pair(223.0, 232.0), 231.8)
   assert: CHECK(none_at_start.first == 2.0)
+
+[case] tests/passage_portions_test.cpp :: passage portions: a passage walked out and back gives one protected range over its weak windows and the margins
+  markers: -
+  value: const std::vector<Window> windows = windows_along(out_and_back(0, 40, 0), {{25, 55}})
+  assert: REQUIRE(r.size() == 1)
+  assert: CHECK(r[0].portion == 1)
+  assert: CHECK(r[0].t0 == doctest::Approx(5.0))
+  assert: CHECK(r[0].t1 == doctest::Approx(75.0))
+  assert: CHECK(r[0].first_window == 5)
+  assert: CHECK(r[0].last_window == 74)
+  assert: CHECK(passage_stretches_protected({{25, 54}}, r))
+  assert: CHECK_FALSE(passage_stretches_protected({{25, 54}, {80, 90}}, r))
+
+[case] tests/passage_portions_test.cpp :: passage portions: the same passage walked once protects nothing
+  markers: -
+  value: const std::vector<Window> windows = windows_along({{0, 0, 0, 0}, {80, 80, 0, 0}}, {{25, 55}})
+  assert: REQUIRE(passage_blind_stretches(windows, PassageRule{}).size() == 1)
+  assert: CHECK(passage_protected_ranges(windows).empty())
+
+[case] tests/passage_portions_test.cpp :: passage portions: a walk with a passage walked out and back and one walked once protects the first's range only
+  markers: -
+  value: const std::vector<Window> windows = windows_along({{0, 0, 0, 0}, {40, 40, 0, 0}, {80, 0, 0, 0}, {100, 0, 100, 0}, {160, 60, 100, 0}}, {{25, 55}, {120, 150}})
+  assert: REQUIRE(passage_blind_stretches(windows, PassageRule{}).size() == 2)
+  assert: REQUIRE(r.size() == 1)
+  assert: CHECK(r[0].portion == 1)
+  assert: CHECK(r[0].first_window == 5)
+  assert: CHECK(r[0].last_window == 74)
+
+[case] tests/passage_portions_test.cpp :: passage portions: windows without readings protect nothing
+  markers: -
+  assert: CHECK(passage_protected_ranges(windows_along(out_and_back(0, 40, 0), {{25, 55}}, false)).empty())
+  assert: CHECK(passage_protected_ranges({}).empty())
+
+[case] tests/passage_portions_test.cpp :: passage portions: the windows of a time range
+  markers: -
+  number: const std::vector<double> start{0, 1, 2, 3}, end{1, 2, 3, 3.9}
+  assert: CHECK(passage_range_windows(start, end, 0.5, 2.5) == std::pair<int, int>{0, 2})
+  assert: CHECK(passage_range_windows(start, end, 1.0, 2.0) == std::pair<int, int>{1, 1})
+  assert: CHECK(passage_range_windows(start, end, -5, 50) == std::pair<int, int>{0, 3})
 
 [file] tests/passage_rests_test.cpp
   value: constexpr double PI = 3.14159265358979323846
@@ -3790,6 +3953,7 @@
   value: GuiPausedOnce :: std::size_t checkpoints = 0
   number: checkpoint() :: if (++checkpoints == 3)
   number: checkpoint() :: std::this_thread::sleep_for(std::chrono::milliseconds(200))
+  number: protected_range() :: r.portion = 1
 
 [case] tests/passage_stage_test.cpp :: passage stage: a state checked before it is read (code review R47), each fault refused with its reason, the windows bit for bit
   markers: -
@@ -3855,7 +4019,7 @@
   assert: CHECK(logged(logger, "passage fit summary: no blind stretch"))
   assert: CHECK(same_poses(c->windows, before))
 
-[case] tests/passage_stage_test.cpp :: passage stage: a portion that passes its place once is not fitted, the windows the stations' bit for bit
+[case] tests/passage_stage_test.cpp :: passage stage: a portion that passes its place once is not fitted and nothing is written, the windows bit for bit the input's (design D4 of blind-edges-in-fitted-portions)
   markers: -
   value: auto c = corridor(1, 0.15, 14.6)
   value: const PassageFitPlan plan = plan_of(c->windows, {portion(1, 3.0, 26.2, false)}, 28.6, MOVED, MOVE)
@@ -3864,8 +4028,9 @@
   assert: CHECK(r->loop.portions[0].status == "not fitted")
   assert: CHECK(r->loop.portions[0].reason == "one pass")
   assert: CHECK_FALSE(logged(r->logger, "the coarse stage"))
-  assert: CHECK(same_track(c->windows, plan.start))
-  assert: CHECK_FALSE(same_poses(c->windows, before))
+  assert: CHECK(same_poses(c->windows, before))
+  loop: for (std::size_t k = 0; k < w.poses.size(); k++)
+  assert: CHECK(w.motion_model_poses[k].matrix() == w.poses[k].matrix())
   assert: REQUIRE(result)
   assert: REQUIRE(result->rows.size() == 1)
   assert: CHECK(result->rows[0][4] == "not fitted")
@@ -4202,6 +4367,59 @@
   assert: CHECK(same_poses(a->windows, b->windows))
   assert: CHECK(same_table(ra->tables, rb->tables, "passage_updates_p1"))
 
+[case] tests/passage_stage_test.cpp :: passage stage: a portion to be fitted outside the loop closure's protected ranges is not fitted, with the reason; without ranges the list is as it is (design D3)
+  markers: -
+  value: const std::vector<PassagePortion> listed{portion(1, 3.0, 9.0), portion(2, 15.0, 21.0)}
+  value: const std::vector<std::pair<int, int>> stretches{{10, 20}, {40, 50}}
+  assert: REQUIRE(off.size() == 2)
+  assert: CHECK(off[0].to_fit)
+  assert: CHECK(off[1].to_fit)
+  assert: CHECK(logger.lines.empty())
+  value: const std::vector<PassagePortion> on = passage_follow_loop_closure(listed, stretches, std::vector<PassageProtectedRange>{protected_range(5, 25)}, logger)
+  assert: CHECK(on[0].to_fit)
+  assert: CHECK_FALSE(on[1].to_fit)
+  assert: CHECK(on[1].reason == "its loop edges were used (one pass on the trajectory before the loop closure)")
+  assert: CHECK(logged(logger, "passage fit: portion 2 passes its place more than once, but its blind stretches do not all lie in a range"))
+  assert: CHECK_FALSE(logged(logger, "no portion the stage fits has a stretch there"))
+  assert: CHECK_FALSE(passage_follow_loop_closure(listed, stretches, std::vector<PassageProtectedRange>{protected_range(12, 60)}, logger)[0].to_fit)
+  assert: CHECK_FALSE(none[0].to_fit)
+  assert: CHECK_FALSE(none[1].to_fit)
+
+[case] tests/passage_stage_test.cpp :: passage stage: a range the loop closure protected where the stage fits nothing is warned about (design D3)
+  markers: -
+  value: const std::vector<PassagePortion> listed{portion(1, 3.0, 9.0, false)}
+  value: const std::vector<PassagePortion> out = passage_follow_loop_closure(listed, {{10, 20}}, std::vector<PassageProtectedRange>{protected_range(5, 25)}, logger)
+  assert: CHECK_FALSE(out[0].to_fit)
+  assert: CHECK(out[0].reason == "one pass")
+  assert: CHECK(logged(logger, "the loop closure protected windows 5-25 (its portion 1), but no portion the stage fits has a stretch there"))
+
+[case] tests/passage_stage_test.cpp :: passage stage: a portion the loop closure did not protect is not fitted and nothing is written for it (design D3, D4)
+  markers: -
+  value: auto c = corridor(1, 0.15, 14.6)
+  value: const std::vector<PassagePortion> followed = passage_follow_loop_closure({portion(1, 3.0, 26.2)}, {{5, 60}}, std::vector<PassageProtectedRange>{}, logger)
+  value: const PassageFitPlan plan = plan_of(c->windows, followed, 28.6, MOVED, MOVE)
+  assert: REQUIRE(r->loop.error.empty())
+  assert: REQUIRE(r->loop.portions.size() == 1)
+  assert: CHECK(r->loop.portions[0].status == "not fitted")
+  assert: CHECK(r->loop.portions[0].reason == "its loop edges were used (one pass on the trajectory before the loop closure)")
+  assert: CHECK_FALSE(logged(r->logger, "the coarse stage"))
+  assert: CHECK(same_poses(c->windows, before))
+
+[case] tests/passage_stage_test.cpp :: passage stage: the report fails on the last of a published portion's tables (the pieces): the portion is stopped, its write undone, no pieces table, and its held knots leave the count (code review R57, R59)
+  markers: -
+  value: auto c = corridor(1, 0.15, 7.6)
+  value: const PassageFitPlan plan = plan_of(c->windows, {portion(1, 4.0, 11.0)}, 14.6)
+  assert: REQUIRE(r->loop.error.empty())
+  assert: REQUIRE(r->loop.portions.size() == 1)
+  assert: CHECK(r->loop.portions[0].status == "stopped")
+  assert: CHECK(r->loop.portions[0].reason == "out of memory (an allocation failed)")
+  assert: CHECK(same_track(c->windows, plan.start))
+  assert: CHECK(same_poses(c->windows, before))
+  assert: CHECK(failing.find("passage_pieces_p1") == nullptr)
+  assert: CHECK(failing.find("passage_fit_p1") != nullptr)
+  assert: CHECK(failing.find("passage_updates_p1") != nullptr)
+  assert: CHECK(r->loop.held_along == 0)
+
 [file] tests/passage_state_file_test.cpp
   loop: bytes_of() :: for (std::size_t i = 0; hex[i] && hex[i + 1]; i += 2)
   number: bytes_of() :: out.push_back(static_cast<char>(std::stoi(std::string(hex + i, 2), nullptr, 16)))
@@ -4288,6 +4506,11 @@
   number: doorway() :: if (!(std::abs(v.x()) < 0.4f && v.y() < 0.7f))
   value: doorway() :: const MapFace w = outlined(20.0, kept, grid2({-0.35, 0.35}, {-1.25, 0.65}), 0.0, true)
   number: doorway() :: return {{w}, {outlined(-15.0, seen_face_hit)}}
+  loop: placed_track() :: for (int k = 0; k <= 600; k++)
+  number: placed_track() :: t.push_back(0.1 * k)
+  number: placed_track() :: pos.emplace_back(0.1 * k + 0.0123, 0.37, 1.2)
+  number: placed_track() :: return passage_track(t, R, pos, {0, t.size()}, {PassageWindowReading{}})
+  loop: placed_stretch() :: for (double t = t0; t <= t1 + 1e-9; t += 0.1)
 
 [case] tests/passage_stations_test.cpp :: passage stations: a straight blind run (Stretches.test_a_straight_blind_run)
   markers: -
@@ -4603,6 +4826,32 @@
   value: const PassagePlacement p = passage_place(grid, kind, std::vector<double>(grid.size() - 1, 0.0), {}, 0.0, RULE)
   assert: CHECK(std::abs(p.x[70] - p.x[20]) < 1e-6)
   assert: CHECK(p.sigma.back() > 1.0)
+
+[case] tests/passage_stations_test.cpp :: passage stations: every stretch placed gives the stations' composition, bit for bit
+  markers: -
+  value: const std::vector<PassageStretchResult> placed{placed_stretch(10, 20, D, 1.0), placed_stretch(40, 50, Eigen::Vector3d::UnitY(), 0.5)}
+  loop: for (std::size_t k = 0; k < r.grid.size(); k++)
+  loop: for (std::size_t n = 0; n < track.t.size(); n++)
+  value: const double shift = passage_np::interp(track.t[n], r.grid, moved, 0.0, moved.back())
+  assert: REQUIRE(all.size() == expected.size())
+  loop: for (std::size_t n = 0; n < all.size(); n++)
+  assert: CHECK(all[n] == expected[n])
+  assert: CHECK(passage_placed_positions(track, placed, {false, false}) == track.pos)
+  assert: CHECK_THROWS_AS(passage_placed_positions(track, placed, {true}), std::logic_error)
+
+[case] tests/passage_stations_test.cpp :: passage stations: a walk with two stretches, only the first placed: the second's range differs from the track by the first's carry only
+  markers: -
+  value: const std::vector<PassageStretchResult> placed{placed_stretch(10, 20, D, 1.0), placed_stretch(40, 50, Eigen::Vector3d::UnitY(), 0.5)}
+  loop: for (std::size_t n = 0; n < track.t.size(); n++)
+  number: if (t < 10.0 - 1e-9)
+  assert: CHECK(first[n] == track.pos[n])
+  number: if (t >= 20.0 - 1e-9)
+  assert: CHECK((first[n] - track.pos[n] - Eigen::Vector3d(1.0, 0.0, 0.0)).norm() <= 1e-12)
+  number: if (t < 40.0 - 1e-9)
+  assert: CHECK(first[n] == all[n])
+  loop: for (std::size_t n = 0; n < track.t.size(); n++)
+  number: if (track.t[n] < 40.0 - 1e-9)
+  assert: CHECK(second[n] == track.pos[n])
 
 [file] tests/phase_timing_test.cpp
 
