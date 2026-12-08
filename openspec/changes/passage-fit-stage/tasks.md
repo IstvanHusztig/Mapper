@@ -259,13 +259,26 @@ task 8.5, asked first).
       gate's capture the single updates 1.1 and fit 5.2 and the carry are bit for bit the earlier job's. Open (the
       orchestrator): the peak memory reader (the stage says NOT MEASURED), the view-model's own pause case, a `fit`
       test of the port check, `run_replay.py` for `--replay-passages`.
-- [ ] 6.2b The review's findings on the loop (code-review R49-R52, 2026-12-07; back-end agent, R52 the orchestrator):
+- [x] 6.2b The review's findings on the loop (code-review R49-R52, 2026-12-07; back-end agent, R52 the orchestrator):
       the stations' trajectory written as the stage's base whatever the portions' outcomes (R49, the user's
       decision); a later portion's stretch direction turned with its start (R50); an allocation failing before the
       portion's `try` stops that portion only (R51); the tables of rolled-back portions not saved (R52). Also owed
       from 6.1 and 6.2: the peak memory in the result row, and the Pause case through the GUI's view-model.
       Verify: a test per finding (two portions, the first published or contradicted: the other stretch's poses the
       same); the step checks IDENTICAL with the stage off.
+      **Done 2026-12-08** (the back-end's d687789, merged; the orchestrator's 16e4d40 and the commit after the
+      merge). R49: the stations' trajectory is written before the first portion (one writer for `poses` and
+      `motion_model_poses`). R50: each portion's along is built from the trajectory it starts from, its stretches and
+      station views turned as `stretch_along` does. R51: the whole portion inside one guard; a failed allocation
+      stops it, a write already made is undone, earlier portions stay. R52: after a stage error the tables of
+      rolled-back portions are dropped and a failed `passage_result` row is written. The peak memory: Windows' peak
+      working set through the run services (`process_memory`), for the report only. The Pause case: the GUI's own
+      `GuiProgress` as the stage's reporter, paused at the third checkpoint and resumed from another thread, the
+      result bit for bit a run's not paused (skipped by default; passes with `--no-skip`). Changed checks, approved
+      by the user: three cases now assert the stations' poses where they asserted the unchanged windows (two
+      renamed), one long case's setup. On the gate's capture the stations and portions are byte for byte as
+      before; recording 9's whole fit is unchanged by the code's reading (one portion, turn 0, published) and was
+      not rerun.
 - [x] 6.3 The whole fit on the reference capture by the replay (one run, on the user's go): the trajectory and the
       moves per update against the Python reference, per stretch; time and peak memory beside the chain's.
       Verify: `passage_port_check.py fit` against the tolerance of 1.6 (positions per direction and per stretch, and

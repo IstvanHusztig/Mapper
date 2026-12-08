@@ -142,6 +142,8 @@ orchestrator's):
   give 9.30 m in the Python solve, under that limit. The 15 edges between the open start and end areas are right
   within 1 cm. Not measured: a shorter passage, another recording, whether the scans can fix the position along.
   To be fixed in its own change before `passage-fit-stage` group 7 (its task 7.0; the user, 2026-12-06).
+  **Narrowed 2026-12-08:** with `loop_closure_skip_blind_edges` such edges are not used (change
+  `loop-edges-blind-stretch`); the setting is off by default, and the edges' information scaling is unchanged.
 - Revisit fit prototype: a moment that starts more than a metre off along a passage is not repaired by the coarse
   levels and is placed, or not, by a slow creep at the finest level; the outcome turns on a few decimetres of the
   start (recording 9, 147-149 s; design D34, D35). Codex's open findings: the pair rows' projection, the pair search
@@ -178,6 +180,19 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-08, loop edges in a blind stretch not used (`loop-edges-blind-stretch` 2.1-2.3, 3.1; merged).**
+  `loop_closure_skip_blind_edges` (off by default; on in `livox-vertical-passages.toml`, and the passage stage refuses
+  to run without it): an accepted registration with a segment in a weak run of the readings rule, or in a blind
+  stretch as the passage stage finds it, is no loop edge; filtered before the pruning. Recording 9's gate capture by
+  replay: 13 of 89 accepted edges kept (those between the open start and end areas), largest segment correction
+  1.445 m, height 0.028 m from the odometry, the walk's end 1.40 m; the setting off bit for bit. One edge (6 -> 79, an
+  island of not-weak windows inside the stretch, a false match by the accepted fit) passes the weak-run test alone and
+  brought 5.86 m and 0.43 m in height: the reason for the stretch test. Evidence:
+  `experiments/regions/back-end/2026-12-08-loop-edges/`.
+- **2026-12-08, the stage's loop after the review (`passage-fit-stage` 6.2b; R49-R51; merged).** The stations'
+  trajectory is written as the stage's base; a later portion's stretches are turned with its start; a failed
+  allocation stops only its portion with its write undone. On recording 9's gate capture the stations and portions are
+  byte for byte unchanged. Evidence: `experiments/regions/back-end/2026-12-08-stage-review/`.
 - **2026-12-07, the whole stage wired (`passage-fit-stage` 6.1, 6.2, R47; merged).** The loop over the portions, the
   outcomes of D5, the size limit of D6, the reports of D7, progress and a checkpoint per update. On made-up
   corridors: published, refused, stopped (by its rule and by memory), not fitted; one thread and many bit for bit; a

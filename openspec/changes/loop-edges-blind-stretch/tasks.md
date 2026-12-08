@@ -12,24 +12,36 @@ to the user. Release builds only.
 
 ## 2. The rule (back-end agent; the settings: orchestrator)
 
-- [ ] 2.1 The setting `loop_closure_skip_blind_edges` in `OdometryConfig` and `TomlIO` (`[loop_closure]`, a loop
+- [x] 2.1 The setting `loop_closure_skip_blind_edges` in `OdometryConfig` and `TomlIO` (`[loop_closure]`, a loop
       closure setting a replay may change); the golden TOML files regenerated in their own commit; the manifests'
       reference for the parameters file renewed (the user's approval).
       Verify: the settings tests; a snapshot and a loop closure capture made without it still load.
-- [ ] 2.2 The rule in `close_loops` (design D1, D1b, D2): edges that touch a weak run left out, logged, counted, listed in
+- [x] 2.2 The rule in `close_loops` (design D1, D1b, D2): edges that touch a weak run left out, logged, counted, listed in
       the replay's JSON (`edges_not_used_blind`); refused without the readings rule.
       Verify: `tests/loop_closure_test.cpp` (additions): a loop through open places unchanged with the setting on; an
       edge into a made-up weak run left out and listed; the refusal; with the setting off the graph bit for bit.
-- [ ] 2.3 `settings/livox-vertical-passages.toml` sets it; `settings_refusals` refuses the stage without it (design D3).
+- [x] 2.3 `settings/livox-vertical-passages.toml` sets it; `settings_refusals` refuses the stage without it (design D3).
       Verify: the settings files' comparison test (six settings differ); the refusal's test.
 - [ ] 2.4 Merge after the ownership check and the step checks (setting off: IDENTICAL; the register: additions, and
       the settings tests' changed counts listed for the user).
 
 ## 3. Measured on captures
 
-- [ ] 3.1 Recording 9's gate capture by `--replay-loop-closure` with the setting on: the edges not used, the largest
+- [x] 3.1 Recording 9's gate capture by `--replay-loop-closure` with the setting on: the edges not used, the largest
       segment correction, the trajectory against the prototype's and the odometry's (`trajectory_seams.py`).
       Verify: the numbers in `experiments\passages\chain\portions\loop_edges.md`.
+      **2.1-2.3 and 3.1 done 2026-12-08** (branch commits 994f7e9, ade0f0e, e2f661e, dd7b1ec, 9f69dec; merged). The
+      rule as built: an accepted registration is not a loop edge when a window of either segment lies in a weak run
+      of the readings rule or in a blind stretch of the passage stage (`passage_blind_stretches` with the stations'
+      rule; a shared helper in `passage_stations`); the filter acts before the pruning; the log and the replay's
+      JSON (`edges_not_used_blind` with `kind`, `blind_stretches`) name which applied. Recording 9's capture by
+      replay: the setting off bit for bit (115560 of 115560 nodes); on: the stretch windows 99-540, 13 edges kept,
+      76 not used (75 by a weak run, 1 by the stretch: 6 -> 79), none dropped, largest segment correction 1.445 m
+      (limit 7.41 m), from the odometry 1.445 m at 114.5 s and 0.028 m in height, 1.402 m at the walk's end; equal
+      to the prototype within 1.1e-7 m. (The first build, weak runs only, kept 6 -> 79 too: 5.86 m and 0.43 m in
+      height; design D1b.) Evidence: `experiments/regions/back-end/2026-12-08-loop-edges/`. Changed checks,
+      approved by the user: the refusals' counts 5 -> 6 and 4 -> 5, the settings files' comparison case renamed
+      to six settings. The replay exits 1 on the setting's refusal.
 - [ ] 3.2 The passage stage from that trajectory (the passage replay with the setting on): stations and portions
       against the Python's, the whole fit against the tolerance of `passage-fit-stage` D8 (one run, on the user's go).
 - [ ] 3.3 Livox 3 and Livox 4 captures by replay, the setting on against off: edges not used, trajectories,
