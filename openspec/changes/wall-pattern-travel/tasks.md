@@ -7,8 +7,9 @@ change; documentation last (`tools/README.md` and `checks/instruments.toml` at t
 
 ## 1. The criteria
 
-- [ ] 1.1 **Stop: the user fixes** the bars of design D6 before any run.
+- [x] 1.1 **Stop: the user fixes** the bars of design D6 before any run.
       Verify: the bars written into the design with the date.
+      **Fixed 2026-12-09:** as proposed.
 
 ## 2. The yardstick's modes and controls (verification agent)
 

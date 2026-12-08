@@ -87,6 +87,8 @@ the density control reproduces is the scanner's pattern.
 
 ### D6. The decision's criteria, proposed here and fixed by the user before any run
 
+**Fixed by the user, 2026-12-09:** the bars below as proposed.
+
 | Question | Measure | Proposed bar |
 |---|---|---|
 | Is the reading the wall's? | density and shuffle controls on the gate's default | at most 5 % of the moments the real reading judges are judged by a control with the same reading |
