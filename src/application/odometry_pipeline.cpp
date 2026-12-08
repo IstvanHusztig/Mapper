@@ -178,7 +178,10 @@ void OdometryPipeline::post_process()
         progress_->checkpoint();
         StepTiming timing(params, *logger_, "loop_closure");
         StageClock clock(stage_seconds_[2]);
-        run_loop_closure(windows, params, *inputs_.points, *logger_, params.capture_loop_closure ? loop_closure_capture_ : nullptr);
+        LoopClosureReport report;
+        run_loop_closure(windows, params, *inputs_.points, *logger_, params.capture_loop_closure ? loop_closure_capture_ : nullptr, &report);
+        // the ranges the loop closure protected, for the passage stage (change blind-edges-in-fitted-portions D3)
+        loop_closure_protected_ranges_ = report.protected_ranges;
     }
 
     if (params.use_passage_fit)
@@ -199,6 +202,7 @@ void OdometryPipeline::post_process()
             ParallelExecutor &parallel = services_.parallel ? *services_.parallel : static_cast<ParallelExecutor &>(serial);
             PassageStageOptions options;
             options.peak_memory_gb = services_.peak_memory_gb;
+            options.protected_ranges = loop_closure_protected_ranges_;
             state.passage_fit = run_passage_stage(windows, params, *inputs_.points, imu, parallel, *logger_, *progress_, &report, options);
         }
         catch (const std::exception &e)
