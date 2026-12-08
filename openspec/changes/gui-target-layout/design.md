@@ -84,14 +84,19 @@ src/presentation/gui/
   the axes overlay; what dMapper does not use (the ellipse drawing, the dock space) goes.
 - GLFW's callbacks take a user pointer, so the one file-scope `view_model` pointer goes too.
 
-### D3. The scene is apart from a run
+### D3. The scene is apart from a run, and holds a list of sessions
 
-`Scene` holds cloud chunks (positions and per-point attributes), the trajectory (node positions, the window each node
-belongs to, each window's readings) and the pick. Today's `PreviewCloud` and `TrajectoryCopy` become the code that
-fills a scene from a run: during the odometry from the finished windows under `read_finished_windows`, after the run
+`Scene` holds a list of sessions and the pick. A session is one recording's part of the picture: its cloud chunks
+(positions and per-point attributes), its trajectory (node positions, the window each node belongs to, each window's
+readings), a name, a colour, whether it is shown, and a rigid placement in the scene (the identity today). This change
+only ever fills one session, the current run's; the list is there from the start because 2027's merge of several
+sessions (the roadmap's M1 to M5) needs it in the scene, the renderer, the picking and the status bar, and adding it
+later would touch all of them again (the user, 2026-12-08). Today's `PreviewCloud` and `TrajectoryCopy` become the
+code that fills a session from a run: during the odometry from the finished windows under `read_finished_windows`, after the run
 once from the final trajectory, exactly as today's rules (the specs "Live point cloud preview" and "Trajectory shown
-during a run" are unchanged in that). The renderer draws a scene and knows no run. *Why:* a finished result opened
-from disk later is another filler of the same scene; a section view is another camera on it.
+during a run" are unchanged in that). The renderer draws a scene, session by session with its placement, and knows no run; a picked
+node is a session and a node. *Why:* a finished result opened from disk later is another filler of a session; a second
+session is another entry of the list; a section view is another camera on the scene.
 
 ### D4. The cloud on the GPU, the colour in the shader
 

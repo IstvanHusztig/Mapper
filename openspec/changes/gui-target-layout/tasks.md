@@ -5,7 +5,9 @@ Rules: the work stays on the branch `feature/gui-target-layout` in the standing 
 group. Release builds only; one heavy job (a build or a run) at a time on this PC. A run starts on the user's go. A
 changed or removed test case goes to the user; additions need no decision. Every group ends with the GUI usable, the
 check of design D11 (a GUI run of `44_short` against its manifest and at most 1.3 times the CLI's time) and the user's
-look. Nothing is merged to master without the user's decision.
+look. Nothing is merged to master without the user's decision. **Documentation is last** (the user, 2026-12-08): the
+guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's step D1; a group only keeps
+`CLAUDE.md` true in the few lines other sessions work from.
 
 ## 1. The base: GLFW and OpenGL 3.3, the GUI as it is today
 
@@ -32,9 +34,8 @@ look. Nothing is merged to master without the user's decision.
 - [ ] 1.6 **Stop: the Debug question to the user** (the wake-ups between the threads and the build system changed):
       one Debug build of dMapper and the tests, and the GUI started in it, or the user's decision to skip it.
       Verify: the answer and, if run, the result written here.
-- [ ] 1.7 Docs for the base: `CLAUDE.md` (what the GUI is built on, the vendored libraries), `docs/ARCHITECTURE.md`
-      (the presentation layer's parts so far).
-      Verify: `python tools/build_docs_index.py --check` holds.
+- [ ] 1.7 `CLAUDE.md`: what the GUI is built on and the vendored libraries (the lines that would otherwise be wrong).
+      Verify: every library and file `CLAUDE.md` names for the GUI exists in the tree.
 
 ## 2. The layout: theme, fonts, panels, the run's states
 
@@ -55,8 +56,9 @@ look. Nothing is merged to master without the user's decision.
       `viewer.{h,cpp}` is removed.
       Verify: every scenario of the delta spec `gui-workflow` for the run panel, the states, the result card, the
       summary, the toolbar and the theme walked through by hand and ticked here; a refused run opens no box.
-- [ ] 2.4 Docs for the layout: `CLAUDE.md` (Run → GUI rewritten), the guide's GUI sections.
-      Verify: `build_docs_index.py --check` holds; the user's look at the running GUI against the canvas.
+- [ ] 2.4 `CLAUDE.md`: Run → GUI as it now is (the panel, the toolbar, no menu bar), in short.
+      Verify: the user's look at the running GUI against the canvas; no line of `CLAUDE.md`'s GUI section describes
+      a menu or window that is gone.
 
 ## 3. The log panel
 
@@ -67,15 +69,19 @@ look. Nothing is merged to master without the user's decision.
 - [ ] 3.2 The log panel: time, level and text, the level filter, staying at the newest message unless scrolled up,
       the dropped count, Copy to the clipboard, a draggable height.
       Verify: the scenarios of "GUI log panel" by hand during a run of `44_short`; D11's run check.
-- [ ] 3.3 Docs: the guide and `CLAUDE.md` (Reporting: the GUI's log panel; still no file).
-      Verify: `build_docs_index.py --check` holds.
+- [ ] 3.3 `CLAUDE.md`, Reporting: the GUI's log panel beside the console; still no file.
+      Verify: the Reporting section names `LogBuffer` and no longer says the console is the only place.
 
 ## 4. The view: attributes, colour modes, edge shading
 
-- [ ] 4.1 `scene.{h,cpp}` (design D3): the cloud chunks with position, reflectivity and time, the trajectory with its
-      windows; `PreviewCloud` and `TrajectoryCopy` become its fillers, under the same reading rules as today.
+- [ ] 4.1 `scene.{h,cpp}` (design D3): a list of sessions, each with its cloud chunks (position, reflectivity, time),
+      its trajectory with its windows, a name, a colour, shown or hidden and a rigid placement; `PreviewCloud` and
+      `TrajectoryCopy` become the fillers of the run's session, under the same reading rules as today. The renderer
+      draws session by session.
       Verify: the preview and the trajectory behave as the unchanged scenarios of "Live point cloud preview" and
-      "Trajectory shown during a run" say (by hand); D11's run check.
+      "Trajectory shown during a run" say (by hand); `tests/gui_scene_test.cpp`: a scene with two made-up sessions,
+      the second placed 1 m aside, gives the second's points and nodes 1 m aside and none when it is hidden; D11's
+      run check.
 - [ ] 4.2 `colour.{h,cpp}` and the colour in the shader (design D4): height, reflectivity, time; the legend with its
       ends; the mode in the toolbar.
       Verify: `tests/gui_colour_test.cpp`: the ramp's ends and middle, values outside the range clamped; switching the
@@ -100,8 +106,8 @@ look. Nothing is merged to master without the user's decision.
       "Trajectory shown during a run".
       Verify: on a finished run with a flagged window (a recording the user names), the flagged stretch has the
       flag's colour and `tools/run_health.py` on the same run's log names the same windows.
-- [ ] 5.4 Docs: the guide (the view: colour modes, edge shading, picking, the verdict colours), `CLAUDE.md`.
-      Verify: `build_docs_index.py --check` holds.
+- [ ] 5.4 `CLAUDE.md`: the view's parts (scene and sessions, renderer, colour modes, edge shading, picking).
+      Verify: every file the section names exists.
 
 ## 6. Close
 
@@ -112,5 +118,8 @@ look. Nothing is merged to master without the user's decision.
       axes, the colour mode), on the user's go.
       Verify: the user's look at the canvas beside the running GUI.
 - [ ] 6.3 **Stop: the user's decision to merge**; then the merge by the orchestrator, the step checks on master, the
-      master reviewer on the push (on the user's go), the delta specs synced, this change archived.
-      Verify: `openspec validate` holds before the archive; master's step checks pass.
+      master reviewer on the push (on the user's go). The archive follows 6.4.
+      Verify: `openspec validate` holds; master's step checks pass.
+- [ ] 6.4 The guide's GUI sections, `docs/ARCHITECTURE.md` (the presentation layer) and the third-party licences
+      page, written with the roadmap's documentation step D1, after the merge.
+      Verify: `python tools/build_docs_index.py --check` holds; the delta specs synced and this change archived then.
