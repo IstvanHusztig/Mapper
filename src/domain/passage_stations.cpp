@@ -214,6 +214,43 @@ std::vector<PassageStretch> passage_blind_stretches(const std::vector<PassageWin
     return out;
 }
 
+PassageWindowReading passage_window_reading(const Window &window)
+{
+    PassageWindowReading r;
+    if (window.readings)
+    {
+        r.present = true;
+        r.rest = window.readings->at_rest;
+        r.ratio = window.readings->information_ratio;
+        r.weak = window.readings->weak_axis;
+    }
+    return r;
+}
+
+std::vector<PassageStretch> passage_blind_stretches(const std::vector<Window> &windows, const PassageRule &rule)
+{
+    // the nodes' times of all windows in order and each window's first node among them, as passage_track reads them
+    std::vector<double> t;
+    std::vector<std::size_t> first{0};
+    std::vector<PassageWindowReading> readings;
+    for (const Window &w : windows)
+    {
+        for (std::size_t k = 0; k < w.poses.size(); k++)
+            t.push_back(w.timestamps[k].first);
+        first.push_back(t.size());
+        readings.push_back(passage_window_reading(w));
+    }
+    const std::size_t W = windows.size();
+    std::vector<double> start(W), end(W);
+    for (std::size_t w = 0; w < W; w++)
+        start[w] = t[first[w]];
+    for (std::size_t w = 0; w + 1 < W; w++)
+        end[w] = start[w + 1];
+    if (W > 0)
+        end[W - 1] = t.back();
+    return passage_blind_stretches(readings, start, end, rule);
+}
+
 // ---- D4 -------------------------------------------------------------------------------------------------------------------
 
 std::vector<PassageEpoch> passage_epochs(const std::vector<SliceFace> &faces, const PassageRule &rule)

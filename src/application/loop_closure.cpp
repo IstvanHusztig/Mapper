@@ -1,4 +1,5 @@
 #include "loop_closure.h"
+#include "passage_stations.h"
 #include "loop_closure_capture.h"
 #include "holdout.h"
 #include "ndt_map.h"
@@ -1054,17 +1055,27 @@ std::optional<std::pair<std::string, std::string>> loop_match_check_refusal(cons
 }
 
 std::optional<LoopBlindTouch> loop_blind_touch(const LoopClosureEdge &e, const std::vector<LoopClosureSegment> &segments,
-                                               const std::vector<LoopOdometryRun> &runs)
+                                               const std::vector<LoopOdometryRun> &runs, const std::vector<std::pair<int, int>> &stretches)
 {
-    for (const int s : {e.i, e.j})
-        for (size_t r = 0; r < runs.size(); r++)
-        {
-            const int first = std::max(segments[s].first_window, runs[r].first_window);
-            const int last = std::min(segments[s].last_window, runs[r].last_window);
-            if (first <= last)
-                return LoopBlindTouch{s, static_cast<int>(r), first, last};
-        }
+    std::vector<std::pair<int, int>> run_windows;
+    for (const LoopOdometryRun &r : runs)
+        run_windows.emplace_back(r.first_window, r.last_window);
+    using Ranges = std::pair<LoopBlindKind, const std::vector<std::pair<int, int>> *>;
+    for (const auto &[kind, ranges] : {Ranges{LoopBlindKind::WeakRun, &run_windows}, Ranges{LoopBlindKind::BlindStretch, &stretches}})
+        for (const int s : {e.i, e.j})
+            for (size_t r = 0; r < ranges->size(); r++)
+            {
+                const int first = std::max(segments[s].first_window, (*ranges)[r].first);
+                const int last = std::min(segments[s].last_window, (*ranges)[r].second);
+                if (first <= last)
+                    return LoopBlindTouch{kind, s, static_cast<int>(r), first, last};
+            }
     return std::nullopt;
+}
+
+const char *loop_blind_kind_name(LoopBlindKind kind)
+{
+    return kind == LoopBlindKind::WeakRun ? "weak run" : "blind stretch";
 }
 
 std::optional<std::pair<std::string, std::string>> loop_skip_blind_edges_refusal(const OdometryConfig &params)
@@ -1569,19 +1580,37 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
     std::vector<RevisitSegment> revisit_segments;
     for (const auto &s : segments)
         revisit_segments.push_back({s.center, s.path_begin, s.path_end});
-    // loop_closure_skip_blind_edges: an accepted edge whose segments touch a weak run is no loop edge (logged and listed)
+    // loop_closure_skip_blind_edges: an accepted edge whose segments touch a weak run or one of the passage stage's blind
+    // stretches is no loop edge (logged and listed)
+    if (params.loop_closure_skip_blind_edges)
+    {
+        auto line = log_info(logger);
+        line << "loop closure: blind stretches of the passage stage (windows):";
+        for (const PassageStretch &s : passage_blind_stretches(windows, PassageRule{}))
+        {
+            rep.blind_stretches.emplace_back(s.first, s.last);
+            line << " " << s.first << "-" << s.last;
+        }
+        if (rep.blind_stretches.empty())
+            line << " none";
+    }
     const auto use_edge = [&](const LoopClosureEdge &e)
     {
         if (!params.loop_closure_skip_blind_edges)
             return true;
-        const std::optional<LoopBlindTouch> touch = loop_blind_touch(e, segments, rep.odometry_runs);
+        const std::optional<LoopBlindTouch> touch = loop_blind_touch(e, segments, rep.odometry_runs, rep.blind_stretches);
         if (!touch)
             return true;
-        const LoopOdometryRun &run = rep.odometry_runs[touch->run];
-        log_info(logger) << "  " << (e.cross_floor ? "cross-floor " : "") << "loop edge " << e.i << " -> " << e.j
-                         << " not used: blind stretch (segment " << touch->segment << ", windows " << touch->first_window << "-"
-                         << touch->last_window << " of the weak run " << run.first_window << "-" << run.last_window << ", " << std::fixed
-                         << std::setprecision(1) << run.duration_s << " s)";
+        auto line = log_info(logger);
+        line << "  " << (e.cross_floor ? "cross-floor " : "") << "loop edge " << e.i << " -> " << e.j << " not used: blind stretch (segment "
+             << touch->segment << ", windows " << touch->first_window << "-" << touch->last_window << " of the " << loop_blind_kind_name(touch->kind) << " ";
+        if (touch->kind == LoopBlindKind::WeakRun)
+        {
+            const LoopOdometryRun &run = rep.odometry_runs[touch->index];
+            line << run.first_window << "-" << run.last_window << ", " << std::fixed << std::setprecision(1) << run.duration_s << " s)";
+        }
+        else
+            line << rep.blind_stretches[touch->index].first << "-" << rep.blind_stretches[touch->index].second << ")";
         rep.not_used_blind.push_back({e, *touch});
         return false;
     };
