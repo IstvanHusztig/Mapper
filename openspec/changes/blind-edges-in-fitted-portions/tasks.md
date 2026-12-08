@@ -7,10 +7,11 @@ changed or removed check goes to the user; Release builds only; one heavy job at
 
 ## 1. The decisions
 
-- [ ] 1.1 **Stop: the user confirms** design D2 (edges unused only inside a portion to be fitted; changes the answer
+- [x] 1.1 **Stop: the user confirms** design D2 (edges unused only inside a portion to be fitted; changes the answer
       of 2026-12-07 "any weak run") and D4 (the stations' placement only for the stretches of portions to be fitted;
       narrows the decision of 2026-12-07 on R49).
       Verify: both answers written into the design with their date.
+      **Confirmed by the user, 2026-12-08:** yes to both.
 
 ## 2. The rule in the loop closure (back-end agent)
 

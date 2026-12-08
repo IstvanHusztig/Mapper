@@ -75,8 +75,8 @@ range no edge is left out, and the graph is the setting-off graph. The log and t
 summary's count stays.
 
 *Changes the user's answer of 2026-12-07* ("an edge that touches any weak run is not used"). That answer was given on
-recording 9 alone, where every weak run lies in the fitted portion; Context 1 and 2 show what it costs elsewhere. To
-be confirmed at task 1.1.
+recording 9 alone, where every weak run lies in the fitted portion; Context 1 and 2 show what it costs elsewhere.
+**Confirmed by the user, 2026-12-08.**
 
 ### D3. The stage follows the loop closure's decision
 
@@ -100,7 +100,7 @@ check is off.
 
 *Narrows the user's decision of 2026-12-07 on R49* ("the stations' trajectory is the stage's base whether or not a
 portion is published"): it stays so for portions that are to be fitted, whatever their outcome, which was R49's point
-(one portion's witness must not switch the placement of other stretches). To be confirmed at task 1.1.
+(one portion's witness must not switch the placement of other stretches). **Confirmed by the user, 2026-12-08.**
 
 ### D5. The capture's format 5
 
