@@ -217,6 +217,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/tbb_executor.cpp
   src/infrastructure/folder_result_sink.cpp
   src/infrastructure/folder_passage_report.cpp
+  src/infrastructure/process_memory.cpp
   src/infrastructure/passage_state_file.cpp
   src/infrastructure/toml_io.cpp
   src/infrastructure/toml_config_repository.cpp

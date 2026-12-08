@@ -197,11 +197,17 @@ void OdometryPipeline::post_process()
             // stage's sums are reduced in a fixed order, so the result is the same
             SerialPassageExecutor serial;
             ParallelExecutor &parallel = services_.parallel ? *services_.parallel : static_cast<ParallelExecutor &>(serial);
-            state.passage_fit = run_passage_stage(windows, params, *inputs_.points, imu, parallel, *logger_, *progress_, &report);
+            PassageStageOptions options;
+            options.peak_memory_gb = services_.peak_memory_gb;
+            state.passage_fit = run_passage_stage(windows, params, *inputs_.points, imu, parallel, *logger_, *progress_, &report, options);
         }
         catch (const std::exception &e)
         {
             windows = before;
+            // code-review R52: the tables made before the error describe portions whose poses are rolled back: dropped,
+            // and one result row says that the stage failed
+            passage_tables_.clear();
+            passage_tables_.push_back(PassageReportTable{"passage_result", {"portion", "status", "reason"}, {{"", "failed", e.what()}}});
             state.passage_fit = PassageFitSummary{};
             state.passage_fit.ran = true;
             state.passage_fit.status = "failed";

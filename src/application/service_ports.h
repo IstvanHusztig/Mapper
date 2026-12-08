@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 
 // the world axes the orientation is expressed in (north-west-up, east-north-up, north-east-down)
 enum class AxesConvention
@@ -44,6 +45,8 @@ struct RunServices
 {
     std::unique_ptr<OrientationEstimator> orientation;
     std::unique_ptr<ParallelExecutor> parallel;
+    // the process's peak memory so far [GB], for reports only (nothing decides on it); empty: not measured
+    std::function<std::optional<double>()> peak_memory_gb;
 
     bool complete() const { return orientation && parallel; }
 };

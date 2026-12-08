@@ -293,6 +293,7 @@ int run_passage_replay(const char *capture_file, const char *recording_folder, c
         PassageFitSummary summary;
         try
         {
+            options.peak_memory_gb = services.peak_memory_gb;
             summary = run_passage_stage(windows, config, points, imu, *services.parallel, logger, progress, &report, options);
         }
         catch (const std::exception &e)
