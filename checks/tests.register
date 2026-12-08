@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 454 cases (7 should_fail, 35 skip), 2834 assertions, 648 python tests
-# assertions by macro: CHECK 2174, CHECK_FALSE 165, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 2, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 470, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 187 calls of helpers, 1818 values, 792 loop lines, 2109 number lines; 60 built files; 2112 python assertions
+# totals: 467 cases (7 should_fail, 38 skip), 2986 assertions, 648 python tests
+# assertions by macro: CHECK 2277, CHECK_FALSE 177, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 2, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 507, REQUIRE_FALSE 5, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 187 calls of helpers, 1859 values, 800 loop lines, 2149 number lines; 60 built files; 2112 python assertions
 # python lines by kind: assert 2134, call 115, conditional 2, default 96, guarded 97, loop 139, number 1869, value 64
 
 [file] tests/CMakeLists.txt
@@ -1020,6 +1020,11 @@
   number: registration() :: if (j % 2 == 0)
   value: registration() :: Eigen::Matrix3d m = Eigen::Matrix3d::Identity() * 40.0
   number: registration() :: m(0, 0) = w - segments_[j].first_window + 1.0
+  loop: windows_with_weak_run() :: for (int w = 0; w < static_cast<int>(windows.size()); w++)
+  number: windows_with_weak_run() :: windows[w].readings = WindowReadings{w >= first && w <= last ? 0.01 : 0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(0.4, 0.0, 0.0), 0.4}
+  loop: windows_with_island() :: for (int w = 0; w < static_cast<int>(windows.size()); w++)
+  value: windows_with_island() :: const bool weak = (w >= 18 && w <= 23) || (w >= 28 && w <= 33)
+  number: windows_with_island() :: windows[w].readings = WindowReadings{weak ? 0.01 : 0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(0.4, 0.0, 0.0), 0.4}
 
 [case] tests/loop_closure_test.cpp :: loop closure: drift on the second lap is reduced
   markers: skip
@@ -1861,6 +1866,142 @@
   assert: CHECK(text.find("\"time_support_residual_m\": null") != std::string::npos)
   assert: CHECK(text.find("\"shares\"") != std::string::npos)
   assert: CHECK(text.find("\"first_pose_residual_m\"") != std::string::npos)
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: a loop through open places is the same with the setting on, bit for bit
+  markers: -
+  value: const Recording r = loop_recording(2)
+  value: const std::vector<Window> start = windows_with_weak_run(r, 1, 0)
+  assert: REQUIRE(off_report.outcome == "applied")
+  assert: REQUIRE(off_loops > 0)
+  assert: CHECK(off_report.odometry_runs.empty())
+  assert: CHECK(close_loops(on, segments, on_registrations, config, logger, &on_report) == off_loops)
+  assert: CHECK(on_report.outcome == "applied")
+  assert: CHECK(on_report.not_used_blind.empty())
+  assert: CHECK(on_registrations.asked == off_registrations.asked)
+  assert: CHECK(edge_set(on_report.kept) == edge_set(off_report.kept))
+  assert: CHECK(same_bits(all_poses(on), all_poses(off)))
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: an edge with a segment in a weak run is no loop edge; logged, counted, listed, the same tries asked
+  markers: -
+  value: const Recording r = loop_recording(2)
+  value: const std::vector<Window> start = windows_with_weak_run(r, 28, 35)
+  assert: REQUIRE(off_report.outcome == "applied")
+  assert: REQUIRE(!off_report.odometry_runs.empty())
+  assert: CHECK(off_report.not_used_blind.empty())
+  assert: REQUIRE(!on_report.not_used_blind.empty())
+  assert: CHECK(on_registrations.asked == off_registrations.asked)
+  assert: CHECK(touches(b.edge))
+  assert: REQUIRE(b.touch.kind == LoopBlindKind::WeakRun)
+  assert: CHECK((b.touch.segment == b.edge.i || b.touch.segment == b.edge.j))
+  assert: CHECK(b.touch.first_window == std::max(s.first_window, run.first_window))
+  assert: CHECK(b.touch.last_window == std::min(s.last_window, run.last_window))
+  assert: CHECK(logger.says("loop edge " + std::to_string(b.edge.i) + " -> " + std::to_string(b.edge.j) + " not used: blind stretch (segment " + std::to_string(b.touch.segment) + ", windows " + std::to_string(b.touch.first_window) + "-" + std::to_string(b.touch.last_window) + " of the weak run " + std::to_string(run.first_window) + "-" + std::to_string(run.last_window)))
+  assert: CHECK_FALSE(touches(e))
+  assert: CHECK(together.emplace(b.edge.i, b.edge.j, b.edge.cross_floor).second)
+  assert: CHECK(together == edge_set(off_report.first_solve))
+  assert: CHECK(logger.says(count))
+  assert: REQUIRE(write_loop_closure_replay_json(file, replayed, LoopClosureSettingsDifference{}, config, why))
+  assert: CHECK(text.find("\"edges_not_used_blind\"") != std::string::npos)
+  assert: CHECK(text.find("\"segment_windows_inside\"") != std::string::npos)
+  assert: CHECK(text.find("\"kind\": \"weak run\"") != std::string::npos)
+  assert: CHECK(text.find("\"run_duration_s\"") != std::string::npos)
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: a run touches an edge through either segment, at any length, first segment i
+  markers: -
+  value: std::vector<LoopClosureSegment> segments(4)
+  loop: for (int k = 0; k < 4; k++)
+  number: segments[k].first_window = 3 * k
+  number: segments[k].last_window = 3 * k + 2
+  number: one_window.first_window = one_window.last_window = 8
+  number: long_run.first_window = 1
+  number: long_run.last_window = 4
+  number: long_run.duration_s = 30.0
+  number: e.i = 0
+  number: e.j = 2
+  assert: REQUIRE(t)
+  assert: CHECK(t->segment == 0)
+  assert: CHECK(t->kind == LoopBlindKind::WeakRun)
+  assert: CHECK(t->index == 1)
+  assert: CHECK(t->first_window == 1)
+  assert: CHECK(t->last_window == 2)
+  assert: REQUIRE(only_j)
+  assert: CHECK(only_j->segment == 2)
+  assert: CHECK(only_j->first_window == 8)
+  assert: CHECK(only_j->last_window == 8)
+  number: e.j = 3
+  assert: CHECK_FALSE(loop_blind_touch(e, segments, {one_window}, {}))
+  assert: CHECK_FALSE(loop_blind_touch(e, segments, {}, {}))
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: the setting without the readings' steps is refused, nothing is registered or applied
+  markers: -
+  number: w.readings = WindowReadings{0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(0.4, 0.0, 0.0), 0.4}
+  assert: CHECK(r.report.outcome == "skip_blind_edges_without_readings")
+  assert: CHECK(r.loops == 0)
+  assert: CHECK(r.missing.empty())
+  assert: CHECK(r.identical_nodes == r.nodes)
+  assert: CHECK(logger.says("loop_closure_skip_blind_edges needs loop_closure_odometry_from_readings"))
+  assert: REQUIRE(loop_skip_blind_edges_refusal(config))
+  assert: CHECK(loop_skip_blind_edges_refusal(config)->first == "skip_blind_edges_without_readings")
+  assert: CHECK_FALSE(loop_skip_blind_edges_refusal(config))
+  assert: CHECK(replay_loop_closure(capture, config, logger).report.outcome == "no_loops")
+  assert: CHECK_FALSE(loop_skip_blind_edges_refusal(config))
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: the passage stage's blind stretch, its not-weak island included; a segment next to it is not touched
+  markers: -
+  value: const Recording r = loop_recording(2)
+  assert: REQUIRE(stretches.size() == 1)
+  assert: CHECK(stretches[0].first == 18)
+  assert: CHECK(stretches[0].last == 33)
+  value: const std::vector<std::pair<int, int>> ranges{{stretches[0].first, stretches[0].last}}
+  value: std::vector<LoopClosureSegment> segments(11)
+  loop: for (int k = 0; k < 11; k++)
+  number: segments[k].first_window = 4 * k
+  number: segments[k].last_window = 4 * k + 3
+  number: before.first_window = 18
+  number: before.last_window = 23
+  number: after.first_window = 28
+  number: after.last_window = 33
+  number: island.i = 1
+  number: island.j = 6
+  assert: REQUIRE(t)
+  assert: CHECK(t->kind == LoopBlindKind::BlindStretch)
+  assert: CHECK(t->segment == 6)
+  assert: CHECK(t->index == 0)
+  assert: CHECK(t->first_window == 24)
+  assert: CHECK(t->last_window == 27)
+  assert: CHECK(std::string(loop_blind_kind_name(t->kind)) == "blind stretch")
+  number: next_to.i = 3
+  number: next_to.j = 9
+  assert: CHECK_FALSE(loop_blind_touch(next_to, segments, {before, after}, ranges))
+  number: next_to.j = 8
+  assert: REQUIRE(loop_blind_touch(next_to, segments, {before, after}, ranges))
+  assert: CHECK(loop_blind_touch(next_to, segments, {before, after}, ranges)->kind == LoopBlindKind::WeakRun)
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: an edge on a not-weak island inside a blind stretch is not used and named as a blind stretch
+  markers: -
+  value: const Recording r = loop_recording(2)
+  assert: REQUIRE(report.blind_stretches == std::vector<std::pair<int, int>>{{18, 33}})
+  assert: CHECK(logger.says("loop closure: blind stretches of the passage stage (windows): 18-33"))
+  value: int on_island = 0
+  value: const bool island = s.first_window >= 24 && s.last_window <= 27
+  assert: CHECK(island == (b.touch.kind == LoopBlindKind::BlindStretch))
+  assert: CHECK(logger.says("loop edge " + std::to_string(b.edge.i) + " -> " + std::to_string(b.edge.j) + " not used: blind stretch (segment " + std::to_string(b.touch.segment) + ", windows 24-27 of the blind stretch 18-33)"))
+  assert: CHECK(on_island > 0)
+  assert: CHECK_FALSE(loop_blind_touch(e, segments, report.odometry_runs, report.blind_stretches))
+  assert: REQUIRE(write_loop_closure_replay_json(file, replayed, LoopClosureSettingsDifference{}, config, why))
+  assert: CHECK(text.find("\"kind\": \"blind stretch\"") != std::string::npos)
+  assert: CHECK(text.find("\"blind_stretches\"") != std::string::npos)
+
+[case] tests/loop_closure_test.cpp :: loop closure blind edges: with the setting off, the island's edges are used and the graph is the one without the rule, bit for bit
+  markers: -
+  value: const Recording r = loop_recording(2)
+  assert: CHECK(la == lb)
+  assert: CHECK(pa.not_used_blind.empty())
+  assert: CHECK(pa.blind_stretches.empty())
+  assert: CHECK(same_bits(all_poses(a), all_poses(b)))
+  loop: for (const int s : {e.i, e.j})
+  number: island_edge |= segments[s].first_window >= 24 && segments[s].last_window <= 27
+  assert: CHECK(island_edge)
 
 [file] tests/loop_fine_time_test.cpp
   number: numpy_arange() :: if (n > 0)
@@ -3586,7 +3727,7 @@
   assert: with_state() :: CHECK(s.portions.empty())
   value: constexpr double PI_ = 3.141592653589793
   value: constexpr double G_ = 9.80665
-  default: corridor() :: defaults of (int laps, double shift, double shift_from, std::pair<double, double> empty = {0.0, 0.0}, int per_node = 300)
+  default: corridor() :: defaults of (int laps, double shift, double shift_from, std::pair<double, double> empty = {0.0, 0.0}, int per_node = 300, double yaw_deg = 0.0)
   value: corridor() :: const double A = 6.0, T = 28.0, t_end = 0.6 + T * laps
   number: corridor() :: [x_of] return 0.5 * A * (1.0 - std::cos(2.0 * PI_ * (t - 0.6) / T))
   number: corridor() :: [a_of] return 0.5 * A * std::pow(2.0 * PI_ / T, 2) * std::cos(2.0 * PI_ * (t - 0.6) / T)
@@ -3604,6 +3745,7 @@
   value: corridor() :: const double t = 0.6 + 0.01 * (w0 + j)
   value: corridor() :: const Eigen::Vector3d truth = Eigen::Vector3d(x_of(t), 0.0, 1.2) + off_grid
   number: corridor() :: pose.translation() = truth + (t >= shift_from ? Eigen::Vector3d(shift, 0.0, 0.0) : Eigen::Vector3d::Zero())
+  number: corridor() :: pose.linear() = Eigen::AngleAxisd(yaw_deg * PI_ / 180.0, Eigen::Vector3d::UnitZ()).toRotationMatrix()
   number: corridor() :: w.timestamps.push_back({t, 1.7e9 + t})
   loop: corridor() :: for (int i = 0; i < per_node; i++)
   value: corridor() :: const double x = x_of(t) + (2.0 * unit(rng) - 1.0) * 1.5, y = (unit(rng) - 0.5) * 1.2, z = unit(rng) * 2.0
@@ -3621,10 +3763,15 @@
   number: portion() :: p.stretches = {n - 1}
   number: portion() :: p.range[0] = t0
   number: portion() :: p.range[1] = t1
+  default: plan_of() :: defaults of (const std::vector<Window> &windows, std::vector<PassagePortion> portions, double walk_end, std::pair<double, double> moved = {0.0, 0.0}, const Eigen::Vector3d &move = Eigen::Vector3d::Zero())
   loop: plan_of() :: for (std::size_t k = 0; k < w.poses.size(); k++)
   number: plan_of() :: s.t0 = p.range[0]
   number: plan_of() :: s.t1 = p.range[1]
   number: plan_of() :: plan.walk = {0.6, walk_end}
+  value: same_track() :: std::size_t k = 0
+  loop: same_track() :: for (std::size_t j = 0; j < w.poses.size(); j++, k++)
+  value: constexpr std::pair<double, double> MOVED{5.0, 8.0}
+  value: const Eigen::Vector3d MOVE(0.0, 0.2, 0.0)
   number: short_schedule() :: c.passage_fit_updates_whole = 1
   number: short_schedule() :: c.passage_fit_updates_capped = 1
   number: short_schedule() :: c.passage_fit_updates_damped = 1
@@ -3634,9 +3781,12 @@
   number: for_each_index() :: if (i % 4 == k)
   value: FailingExecutor :: std::size_t calls = 0, fail_at = 1
   loop: for_each_index() :: for (std::size_t i = 0; i < n; i++)
-  default: run_loop() :: defaults of (Corridor &c, const PassageFitPlan &plan, const OdometryConfig &config, ParallelExecutor &executor, ProgressReporter *progress = nullptr)
+  default: run_loop() :: defaults of (Corridor &c, const PassageFitPlan &plan, const OdometryConfig &config, ParallelExecutor &executor, ProgressReporter *progress = nullptr, PassageReport *report = nullptr)
   value: PausingProgress :: std::size_t checkpoints = 0, pause_at = 3
   value: checkpoint() :: std::thread resume([this] {...})
+  value: GuiPausedOnce :: std::size_t checkpoints = 0
+  number: checkpoint() :: if (++checkpoints == 3)
+  number: checkpoint() :: std::this_thread::sleep_for(std::chrono::milliseconds(200))
 
 [case] tests/passage_stage_test.cpp :: passage stage: a state checked before it is read (code review R47), each fault refused with its reason, the windows bit for bit
   markers: -
@@ -3702,16 +3852,17 @@
   assert: CHECK(logged(logger, "passage fit summary: no blind stretch"))
   assert: CHECK(same_poses(c->windows, before))
 
-[case] tests/passage_stage_test.cpp :: passage stage: a portion that passes its place once is not fitted, the windows bit for bit
+[case] tests/passage_stage_test.cpp :: passage stage: a portion that passes its place once is not fitted, the windows the stations' bit for bit
   markers: -
   value: auto c = corridor(1, 0.15, 14.6)
-  value: const auto r = run_loop(*c, plan_of(c->windows, {portion(1, 3.0, 26.2, false)}, 28.6), short_schedule(), serial)
+  value: const PassageFitPlan plan = plan_of(c->windows, {portion(1, 3.0, 26.2, false)}, 28.6, MOVED, MOVE)
   assert: REQUIRE(r->loop.error.empty())
   assert: REQUIRE(r->loop.portions.size() == 1)
   assert: CHECK(r->loop.portions[0].status == "not fitted")
   assert: CHECK(r->loop.portions[0].reason == "one pass")
   assert: CHECK_FALSE(logged(r->logger, "the coarse stage"))
-  assert: CHECK(same_poses(c->windows, before))
+  assert: CHECK(same_track(c->windows, plan.start))
+  assert: CHECK_FALSE(same_poses(c->windows, before))
   assert: REQUIRE(result)
   assert: REQUIRE(result->rows.size() == 1)
   assert: CHECK(result->rows[0][4] == "not fitted")
@@ -3721,24 +3872,113 @@
   markers: -
   value: auto c = corridor(1, 0.15, 14.6)
   number: config.passage_fit_max_unknowns = 100
-  value: const auto r = run_loop(*c, plan_of(c->windows, {portion(1, 3.0, 26.2)}, 28.6), config, serial)
+  value: const PassageFitPlan plan = plan_of(c->windows, {portion(1, 3.0, 26.2)}, 28.6, MOVED, MOVE)
   assert: REQUIRE(r->loop.portions.size() == 1)
   assert: CHECK(r->loop.portions[0].status == "refused")
   assert: CHECK(r->loop.portions[0].reason.find(" unknowns, above passage_fit_max_unknowns 100") != std::string::npos)
   assert: CHECK_FALSE(logged(r->logger, "the coarse stage"))
   assert: CHECK(r->tables.find("passage_fit_p1") == nullptr)
-  assert: CHECK(same_poses(c->windows, before))
+  assert: CHECK(same_track(c->windows, plan.start))
+  assert: CHECK_FALSE(same_poses(c->windows, before))
 
-[case] tests/passage_stage_test.cpp :: passage stage: an allocation that fails stops the portion (out of memory), the windows bit for bit
+[case] tests/passage_stage_test.cpp :: passage stage: an allocation that fails stops the portion (out of memory), the windows the stations' bit for bit
   markers: -
   value: auto c = corridor(1, 0.15, 14.6)
-  value: const auto r = run_loop(*c, plan_of(c->windows, {portion(1, 3.0, 26.2)}, 28.6), short_schedule(), failing)
+  value: const PassageFitPlan plan = plan_of(c->windows, {portion(1, 3.0, 26.2)}, 28.6, MOVED, MOVE)
   assert: REQUIRE(r->loop.error.empty())
   assert: REQUIRE(r->loop.portions.size() == 1)
   assert: CHECK(r->loop.portions[0].status == "stopped")
   assert: CHECK(r->loop.portions[0].reason == "out of memory (an allocation failed)")
   assert: CHECK(failing.calls >= 1)
+  assert: CHECK(same_track(c->windows, plan.start))
+  assert: CHECK_FALSE(same_poses(c->windows, before))
+
+[case] tests/passage_stage_test.cpp :: passage stage: a stretch the stations moved, its portion not fitted, keeps the stations' poses whether the other portion stops or is published (code review R49)
+  markers: -
+  value: [the other portion stops by the fit's rule] auto c = corridor(1, 0.15, 14.6, {3.0, 5.0})
+  value: [the other portion stops by the fit's rule] const PassageFitPlan plan = plan_of(c->windows, {portion(1, 1.0, 2.0, false), portion(2, 3.2, 4.8)}, 28.6, {1.0, 2.0}, MOVE)
+  assert: [the other portion stops by the fit's rule] REQUIRE(r->loop.error.empty())
+  assert: [the other portion stops by the fit's rule] REQUIRE(r->loop.portions.size() == 2)
+  assert: [the other portion stops by the fit's rule] CHECK(r->loop.portions[0].status == "not fitted")
+  number: CAPTURE(r->loop.portions[1].reason)
+  assert: [the other portion stops by the fit's rule] CHECK(r->loop.portions[1].status == "stopped")
+  assert: [the other portion stops by the fit's rule] CHECK(same_track(c->windows, plan.start))
+  assert: [the other portion stops by the fit's rule] CHECK_FALSE(same_poses(c->windows, before))
+  value: [the other portion is published] auto c = corridor(1, 0.15, 7.6)
+  value: [the other portion is published] const PassageFitPlan plan = plan_of(c->windows, {portion(1, 1.0, 2.0, false), portion(2, 4.0, 11.0)}, 14.6, {1.0, 2.0}, MOVE)
+  assert: [the other portion is published] REQUIRE(r->loop.error.empty())
+  assert: [the other portion is published] REQUIRE(r->loop.portions.size() == 2)
+  assert: [the other portion is published] CHECK(r->loop.portions[0].status == "not fitted")
+  number: CAPTURE(r->loop.portions[1].reason)
+  assert: [the other portion is published] CHECK(r->loop.portions[1].status == "published")
+  assert: [the other portion is published] REQUIRE(at.size() == plan.start.p.size())
+  value: [the other portion is published] const std::size_t outside = 0, inside = 60
+  assert: [the other portion is published] REQUIRE(plan.start.t[inside] >= 1.0)
+  assert: [the other portion is published] REQUIRE(plan.start.t[inside] <= 2.0)
+  assert: [the other portion is published] CHECK(written_step == doctest::Approx(stations_step).epsilon(1e-9))
+  assert: [the other portion is published] CHECK(std::abs((plan.start.p[inside] - plan.start.p[outside]).y()) == doctest::Approx(0.2).epsilon(1e-9))
+
+[case] tests/passage_stage_test.cpp :: passage stage: an allocation that fails in the report after a portion is published stops that portion; its write is undone (code review R51)
+  markers: -
+  value: auto c = corridor(1, 0.15, 7.6)
+  value: const PassageFitPlan plan = plan_of(c->windows, {portion(1, 4.0, 11.0)}, 14.6)
+  assert: REQUIRE(r->loop.error.empty())
+  assert: REQUIRE(r->loop.portions.size() == 1)
+  assert: CHECK(r->loop.portions[0].status == "stopped")
+  assert: CHECK(r->loop.portions[0].reason == "out of memory (an allocation failed)")
+  assert: CHECK(same_track(c->windows, plan.start))
   assert: CHECK(same_poses(c->windows, before))
+  assert: REQUIRE(result)
+  assert: REQUIRE(result->rows.size() == 1)
+  assert: CHECK(result->rows[0][4] == "stopped")
+  assert: CHECK(result->rows[0][5] == "")
+  assert: REQUIRE(witness)
+  assert: CHECK(witness->rows.empty())
+
+[case] tests/passage_stage_test.cpp :: passage stage: an allocation that fails at the second portion's first call stops it only; the first stays published (code review R51)
+  markers: skip
+  value: auto alone = corridor(1, 0.15, 14.6)
+  number: counting.fail_at = static_cast<std::size_t>(-1)
+  value: const auto first = run_loop(*alone, plan_of(alone->windows, {portion(1, 3.0, 26.2), portion(2, 26.6, 28.4, false)}, 28.6), short_schedule(), counting)
+  assert: REQUIRE(first->loop.portions.size() == 2)
+  assert: REQUIRE(first->loop.portions[0].status == "published")
+  assert: REQUIRE(counting.calls >= 1)
+  value: auto c = corridor(1, 0.15, 14.6)
+  number: failing.fail_at = counting.calls + 1
+  value: const auto both = run_loop(*c, plan_of(c->windows, {portion(1, 3.0, 26.2), portion(2, 26.6, 28.4)}, 28.6), short_schedule(), failing)
+  assert: REQUIRE(both->loop.error.empty())
+  assert: REQUIRE(both->loop.portions.size() == 2)
+  assert: CHECK(both->loop.portions[0].status == "published")
+  assert: CHECK(both->loop.portions[1].status == "stopped")
+  assert: CHECK(both->loop.portions[1].reason == "out of memory (an allocation failed)")
+  assert: CHECK(failing.calls == counting.calls + 1)
+  assert: CHECK(same_poses(c->windows, alone->windows))
+
+[case] tests/passage_stage_test.cpp :: passage stage: a stretch's direction turned with the start (stretch_along; code review R50)
+  markers: -
+  value: const double turn = 0.3 * PI_ / 180.0
+  loop: for (int k = 0; k <= 200; k++)
+  value: const double t = 0.01 * k
+  number: stations.p.push_back(Eigen::Vector3d(t, 0.0, 0.0))
+  number: start.R.push_back(t >= 1.0 - 1e-12 ? Eigen::AngleAxisd(turn, Eigen::Vector3d::UnitZ()).toRotationMatrix() : Eigen::Matrix3d::Identity())
+  assert: CHECK(passage_turn_at(stations, start, 0.5) == 0.0)
+  assert: CHECK(passage_turn_at(stations, start, 0.995) == doctest::Approx(turn).epsilon(1e-12))
+  assert: CHECK(passage_turn_at(stations, start, 5.0) == doctest::Approx(turn).epsilon(1e-12))
+  number: const Eigen::Vector3d d1(0.6, 0.8, 0.0), d2(1.0, 0.0, 0.0)
+  number: along.stretches.push_back({1, 0.2, 0.8, d1, 0.0, 2})
+  number: along.stretches.push_back({2, 1.2, 1.8, d2, 0.0, 1})
+  number: along.t = {0.3, 0.4, 1.5}
+  number: along.sigma = {0.02, 0.02, 0.02}
+  assert: CHECK(turned.stretches[0].direction == d1)
+  assert: CHECK(turned.stretches[0].turn_deg == 0.0)
+  assert: CHECK(turned.view_direction[0] == d1)
+  assert: CHECK(turned.view_direction[1] == d1)
+  assert: CHECK(turned.stretches[1].direction.x() == doctest::Approx(std::cos(turn)).epsilon(1e-12))
+  assert: CHECK(turned.stretches[1].direction.y() == doctest::Approx(std::sin(turn)).epsilon(1e-12))
+  assert: CHECK(turned.stretches[1].turn_deg == doctest::Approx(0.3).epsilon(1e-12))
+  assert: CHECK(turned.view_direction[2] == turned.stretches[1].direction)
+  assert: CHECK(turned.direction == d1)
+  assert: CHECK(turned.t == along.t)
 
 [case] tests/passage_stage_test.cpp :: passage stage: a contradicted witness keeps the start; a supported one publishes the written walk (design D5's decision)
   markers: -
@@ -3818,9 +4058,10 @@
   assert: REQUIRE(both->loop.portions.size() == 2)
   assert: REQUIRE(both->loop.portions[0].status == "published")
   value: auto step = corridor(2, 0.15, 14.6)
-  value: const auto first = run_loop(*step, plan_of(step->windows, {portion(1, 3.0, 26.2), portion(2, 31.0, 54.2, false)}, 56.6), short_schedule(), serial)
+  value: const PassageFitPlan stations = plan_of(step->windows, {portion(1, 3.0, 26.2), portion(2, 31.0, 54.2, false)}, 56.6)
   assert: REQUIRE(first->loop.portions[0].status == "published")
-  value: const auto second = run_loop(*step, plan_of(step->windows, {portion(1, 3.0, 26.2, false), portion(2, 31.0, 54.2)}, 56.6), short_schedule(), serial)
+  value: PassageFitPlan from_first = plan_of(step->windows, {portion(1, 3.0, 26.2, false), portion(2, 31.0, 54.2)}, 56.6)
+  number: from_first.along[1] = passage_turned_along(stations.along[1], stations.start, from_first.start)
   assert: CHECK(same_table(both->tables, second->tables, "passage_fit_p2"))
   assert: CHECK(same_table(both->tables, second->tables, "passage_updates_p2"))
   assert: CHECK(both->loop.portions[1].status == second->loop.portions[1].status)
@@ -3831,6 +4072,23 @@
   number: at2 = i + 1
   assert: CHECK(at1 > 0)
   assert: CHECK(at2 > at1)
+
+[case] tests/passage_stage_test.cpp :: passage stage: a later portion's stretch turned by the yaw the first published portion's carry gave its start (code review R50)
+  markers: skip
+  value: auto step = corridor(2, 0.15, 14.6, {0.0, 0.0}, 300, 0.3)
+  value: const PassageFitPlan plan = plan_of(step->windows, {portion(1, 3.0, 26.2), portion(2, 31.0, 54.2)}, 56.6)
+  value: const auto first = run_loop(*step, plan_of(step->windows, {portion(1, 3.0, 26.2), portion(2, 31.0, 54.2, false)}, 56.6), short_schedule(), serial)
+  assert: REQUIRE(first->loop.portions[0].status == "published")
+  value: std::size_t k = 0
+  value: const RevisitAlong expected = passage_turned_along(plan.along[1], plan.start, after_first)
+  number: CAPTURE(expected.stretches[0].turn_deg)
+  assert: CHECK(std::abs(expected.stretches[0].turn_deg) > 0.05)
+  value: auto c = corridor(2, 0.15, 14.6, {0.0, 0.0}, 300, 0.3)
+  assert: REQUIRE(both->loop.portions.size() == 2)
+  assert: REQUIRE(both->loop.portions[0].status == "published")
+  value: const RevisitAlongStretch &s = expected.stretches[0]
+  assert: CHECK(logged(both->logger, line))
+  assert: CHECK(logged(both->logger, "stretch 0 3.0-26.2 s +1.000000 +0.000000 (turned +0.000 deg with the start)"))
 
 [case] tests/passage_stage_test.cpp :: passage stage: one thread and many give the portions' loop bit for bit
   markers: skip
@@ -3855,6 +4113,23 @@
   assert: REQUIRE(ra->loop.portions.size() == 1)
   assert: CHECK(ra->loop.portions[0].status == "published")
   assert: CHECK(pausing.checkpoints >= 7)
+  assert: CHECK(ra->loop.portions[0].status == rb->loop.portions[0].status)
+  assert: CHECK(same_poses(a->windows, b->windows))
+  assert: CHECK(same_table(ra->tables, rb->tables, "passage_updates_p1"))
+
+[case] tests/passage_stage_test.cpp :: passage stage: the GUI's Pause during the fit and Resume give the result of a run not paused (task 6.2)
+  markers: skip
+  value: auto a = corridor(1, 0.15, 7.6)
+  value: auto b = corridor(1, 0.15, 7.6)
+  value: const auto ra = run_loop(*a, plan_of(a->windows, {portion(1, 4.0, 11.0)}, 14.6), short_schedule(), serial)
+  value: const auto rb = run_loop(*b, plan_of(b->windows, {portion(1, 4.0, 11.0)}, 14.6), short_schedule(), serial, &gui)
+  assert: CHECK(gui.was_paused)
+  assert: CHECK_FALSE(gui.paused())
+  assert: CHECK(gui.stage() == RunStage::PassageFit)
+  assert: CHECK(gui.checkpoints >= 7)
+  assert: CHECK(std::chrono::steady_clock::now() - t0 >= std::chrono::milliseconds(200))
+  assert: REQUIRE(ra->loop.portions.size() == 1)
+  assert: CHECK(ra->loop.portions[0].status == "published")
   assert: CHECK(ra->loop.portions[0].status == rb->loop.portions[0].status)
   assert: CHECK(same_poses(a->windows, b->windows))
   assert: CHECK(same_table(ra->tables, rb->tables, "passage_updates_p1"))
@@ -5934,6 +6209,10 @@
   markers: -
   assert: REQUIRE(r.size() == 1)
   assert: CHECK(r[0] == "use_passage_fit needs use_loop_closure = true: the passage stage runs after the loop closure, on its trajectory")
+  loop: for (const SettingsUse use : {SettingsUse::Run, SettingsUse::PassageReplay})
+  assert: REQUIRE(r.size() == 1)
+  assert: CHECK(names(r, "use_passage_fit needs loop_closure_skip_blind_edges = true"))
+  assert: CHECK(names(r, "loop edges in a blind stretch"))
   assert: REQUIRE(r.size() == 1)
   assert: CHECK(names(r, "use_passage_fit refuses loop_closure_fine_time_placement = true"))
   assert: CHECK(names(r, "stations place the blind stretches"))
@@ -5955,8 +6234,8 @@
   assert: CHECK(names(r, "passage_fit_updates_damped = 0"))
   number: c.passage_fit_updates_whole = c.passage_fit_updates_capped = c.passage_fit_updates_damped = 1
   assert: CHECK(settings_refusals(c, SettingsUse::PassageReplay).empty())
-  assert: CHECK(settings_refusals(c).size() == 5)
-  assert: CHECK(settings_refusals(c, SettingsUse::PassageReplay).size() == 4)
+  assert: CHECK(settings_refusals(c).size() == 6)
+  assert: CHECK(settings_refusals(c, SettingsUse::PassageReplay).size() == 5)
 
 [case] tests/settings_refusals_test.cpp :: settings refusals: the [passage_fit] table and gyro_bias_from_rests are loaded and saved
   markers: -
@@ -6006,15 +6285,17 @@
   assert: CHECK(read_odometry_snapshot(file.path, rests, read, why))
   assert: CHECK_FALSE(read_odometry_snapshot(file.path, config, read, why))
 
-[case] tests/settings_refusals_test.cpp :: settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly five settings and is not refused
+[case] tests/settings_refusals_test.cpp :: settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly six settings and is not refused
   markers: -
   assert: REQUIRE(repo.load((settings / "livox-vertical.toml").string(), sensor, sensor_paths, gui))
   assert: REQUIRE(repo.load((settings / "livox-vertical-passages.toml").string(), passages, passages_paths, gui))
-  assert: CHECK(different == std::set<std::string>{"gyro_bias_from_rests", "imu_acceleration_offset_rw_mps2_sqrt_s", "loop_closure_fine_time_placement", "use_gyro_bias_estimation", "use_passage_fit"})
+  assert: CHECK(different == std::set<std::string>{"gyro_bias_from_rests", "imu_acceleration_offset_rw_mps2_sqrt_s", "loop_closure_fine_time_placement", "loop_closure_skip_blind_edges", "use_gyro_bias_estimation", "use_passage_fit"})
   assert: CHECK(passages.use_passage_fit)
   assert: CHECK(passages.gyro_bias_from_rests)
   assert: CHECK_FALSE(passages.use_gyro_bias_estimation)
   assert: CHECK_FALSE(passages.loop_closure_fine_time_placement)
+  assert: CHECK(passages.loop_closure_skip_blind_edges)
+  assert: CHECK(passages.loop_closure_odometry_from_readings)
   assert: CHECK(passages.imu_acceleration_offset_rw_mps2_sqrt_s == 0.0001)
   assert: CHECK(odometry_settings_hash(copied) == odometry_settings_hash(passages))
   assert: CHECK(odometry_settings_hash(sensor) != odometry_settings_hash(passages))
