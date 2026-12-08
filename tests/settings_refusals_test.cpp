@@ -25,6 +25,7 @@ namespace
         c.use_passage_fit = true;
         c.use_loop_closure = true;
         c.loop_closure_skip_blind_edges = true;
+        c.loop_closure_odometry_from_readings = true;
         c.loop_closure_fine_time_placement = false;
         c.use_consistency = false;
         c.use_gyro_bias_estimation = false;
@@ -82,6 +83,18 @@ TEST_CASE("settings refusals: the passage stage refuses each setting it has neve
         }
     }
     {
+        // R53: with the readings rule off the loop closure refuses the blind-edge setting and does not run at all
+        OdometryConfig c = accepted_settings();
+        c.loop_closure_odometry_from_readings = false;
+        for (const SettingsUse use : {SettingsUse::Run, SettingsUse::PassageReplay})
+        {
+            const auto r = settings_refusals(c, use);
+            REQUIRE(r.size() == 1);
+            CHECK(names(r, "use_passage_fit needs loop_closure_odometry_from_readings = true"));
+            CHECK(names(r, "the loop closure refuses"));
+        }
+    }
+    {
         OdometryConfig c = accepted_settings();
         c.loop_closure_fine_time_placement = true;
         const auto r = settings_refusals(c, SettingsUse::PassageReplay);
@@ -133,8 +146,8 @@ TEST_CASE("settings refusals: the passage stage refuses each setting it has neve
         c.use_passage_fit = true;
         c.use_consistency = true;
         c.loop_closure_fine_time_placement = true;
-        CHECK(settings_refusals(c).size() == 6);
-        CHECK(settings_refusals(c, SettingsUse::PassageReplay).size() == 5);
+        CHECK(settings_refusals(c).size() == 7);
+        CHECK(settings_refusals(c, SettingsUse::PassageReplay).size() == 6);
     }
 }
 

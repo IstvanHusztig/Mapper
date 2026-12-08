@@ -12,6 +12,9 @@ std::vector<std::string> settings_refusals(const OdometryConfig &config, Setting
     if (!config.loop_closure_skip_blind_edges)
         out.push_back("use_passage_fit needs loop_closure_skip_blind_edges = true: the stage starts from the loop closure's trajectory, "
                       "which loop edges in a blind stretch must not have pulled along it (change loop-edges-blind-stretch)");
+    if (!config.loop_closure_odometry_from_readings)
+        out.push_back("use_passage_fit needs loop_closure_odometry_from_readings = true: without it the loop closure refuses "
+                      "loop_closure_skip_blind_edges and does not run, and the stage would start from the bare odometry (R53)");
     if (config.loop_closure_fine_time_placement)
         out.push_back("use_passage_fit refuses loop_closure_fine_time_placement = true: the passage stage's stations place the blind "
                       "stretches, and the two have never run together");
