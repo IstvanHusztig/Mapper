@@ -13,9 +13,9 @@ stands. The status column is updated when a step starts or finishes; the days ar
 
 ## Where we stand
 
-As of 2026-12-08: 1 of 21 steps of this plan done (P1). The passage fit runs inside dMapper, has passed its gates on
+As of 2026-12-08: 2 of 22 steps of this plan done (P1, P2). The passage fit runs inside dMapper, has passed its gates on
 three recordings, and is archived with the master review's findings R53-R56 fixed. The UI's proposal is written and
-pushed on its branch. Next: P2 and U0.
+pushed on its branch. Next: P2b and U0.
 
 ## The calendar
 
@@ -58,7 +58,8 @@ the days.
 | ID | Step | Change | Needs | Est. | Status |
 |---|---|---|---|---|---|
 | P1 | Close the passage stage: step checks, end runs, push, master review, archive (also `loop-edges-blind-stretch`, `revisit-joint-fit`, `passage-stations-and-standing-hold`) | `passage-fit-stage` group 8 | | 1 day | **done** 2026-12-08: step checks and end runs hold, the review's R53-R56 fixed, the four changes archived, pushed |
-| P2 | A portion walked once keeps the loop closure's result and its loop edges (the stairs of the Livox 3 recording: wall pairs 8 mm to 20 mm today) | new change | P1 | 1-2 days | todo |
+| P2 | A portion walked once keeps the loop closure's result and its loop edges (the stairs of the Livox 3 recording: wall pairs 8 mm to 20 mm today) | new change | P1 | 1-2 days | **done** 2026-12-08 (`blind-edges-in-fitted-portions`, merged 8169828): the edges are left out only inside a portion to be fitted, a one-pass portion keeps the loop closure's result; Livox 3 back at 8 mm, recording 9 bit for bit. Left: the stairs' wall 0.23 m off (P2b) |
+| P2b | The fine-time placement for a blind stretch the passage stage does not fit (the stairs of the Livox 3 recording: 0.23 m with the stage on, 0.01-0.04 m with the normal settings); settles `blind-stretch-zigzag` | new change | P2 | 1-2 days | todo (the user's yes 2026-12-08; design next) |
 | P3 | The fit's three flaws, in the Python and the C++ together: the gyro bias derivative in a turn, the gyro without the measured scale, the stations and the witness on rounded values. Then the reference fits again, with more C++ draws (the stations' cost question) | new change | P2 | 2-3 days | todo |
 | P4a | The start velocity over a gap | `start-velocity-over-gap` | P1 | 1.5-2 days | todo |
 | P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P4a | 1.5-2 days | todo |
@@ -108,6 +109,18 @@ Not planned in days yet. What it needs, in the order that avoids rework:
 | M4 | A joint solve that keeps each session's own shape and adds the links between sessions, with honest uncertainties | P2 to P4 (the precision and the readings each session brings) |
 | M5 | The UI for it: the session list, colour and visibility per session, the placement by hand | U2, U4 |
 | M6 | A recording check with clear messages as part of the product (today the skill `verify-recording`) | D2 (the procedure it checks) |
+
+**An idea to test: wall patterns the shape does not show (the user, 2026-12-08).** In a blind passage the travel could
+be fixed by fine patterns on the walls: cracks, veins, stains, bands. The LiDAR sees them in two ways: as a change of
+its reflectivity (it is its own light, so it needs no lamp), and, for an open crack, as fine relief that the map's
+0.15 m cells smooth away. State: Codex's first look at a painted corridor wall found no usable match with brightness
+averaged over 10 cm cells (best match 0.7-0.9 m off; the point density alone makes a repeating pattern); a published
+system on the same sensor family (COIN-BIEVR, a brightness map with gradients inside the odometry) reports gains
+(`experiments\passages\codex_reflectivity_prompt.md`, `codex_reflectivity_answer.md`). Open: whether the sensor
+resolves such features at all (a thin crack fills a few percent of a 10 cm cell; the test needs bins of 2-5 cm and
+matching of lines and their crossings, not of mean brightness). First step, no change to dMapper: one short test
+recording of a cracked or veined wall (standing still at 1.5 m and at 3 m, then two walks past it), read as fine
+brightness and relief pictures. Decided on that, and on the first cave recording.
 
 Also for 2027, each its own change: stopping a run from the UI, measuring, sections and 2-D contours, the map
 quality report, georeferencing as a module, level of detail for very long recordings, the tools' shared code as a

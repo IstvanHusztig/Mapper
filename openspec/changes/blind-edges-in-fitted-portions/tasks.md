@@ -15,59 +15,75 @@ changed or removed check goes to the user; Release builds only; one heavy job at
 
 ## 2. The rule in the loop closure (back-end agent)
 
-- [ ] 2.1 The protected ranges (design D1): one domain function beside the portions' rule (the blind stretches, the
+- [x] 2.1 The protected ranges (design D1): one domain function beside the portions' rule (the blind stretches, the
       walked line from the windows' nodes, `passage_list_portions` with the whole walk, the to-fit portions' ranges
       as window ranges).
       Verify: `tests/passage_portions_test.cpp` (additions): a made-up walk out and back through a blind passage gives
       one range that covers its weak windows; the same passage walked once gives none; a walk with one of each gives
       the first's range only; windows without readings give none.
-- [ ] 2.2 `loop_blind_touch` and `close_loops` (design D2): an edge is unused only where a range is protected; the
+- [x] 2.2 `loop_blind_touch` and `close_loops` (design D2): an edge is unused only where a range is protected; the
       log, the report (`LoopClosureReport`: the ranges) and the replay's JSON name the range.
       Verify: `tests/loop_closure_test.cpp`: the existing cases of the setting adapted (each listed for the user as a
       changed check) and new ones: a stretch walked once keeps its edges and the result equals the setting off; a
       short weak run outside the portion keeps its edge while the portion's edge is unused; with the setting off the
       graph bit for bit.
-- [ ] 2.3 The capture's format 5 (design D5): the ranges stored and compared; an older capture made with the setting
+- [x] 2.3 The capture's format 5 (design D5): the ranges stored and compared; an older capture made with the setting
       on replayed without identity, with the line saying why; older captures made with the setting off bit for bit.
       Verify: `tests/loop_closure_replay_test.cpp` or the capture file's tests (additions): a format 5 round trip; a
       format 4 file with the setting on replays, exits 0 and says why; the loop guard of the step checks IDENTICAL.
 
 ## 3. The stage (back-end agent; the hand-over: orchestrator)
 
-- [ ] 3.1 The stage follows the loop closure (design D3): the ranges in `PassageStageOptions`; a portion the stage
+- [x] 3.1 The stage follows the loop closure (design D3): the ranges in `PassageStageOptions`; a portion the stage
       would fit outside them is `not fitted` with the reason; the opposite case warns. The pipeline and the passage
       replay hand the ranges on (the orchestrator's files: reported by the agent, edited by the orchestrator on the
       agent's branch before the merge).
       Verify: `tests/passage_stage_test.cpp` (additions): a portion to be fitted with no range handed in is fitted as
       today; with ranges that do not cover it, it is `not fitted` with the reason and nothing is written.
-- [ ] 3.2 The base (design D4): nothing written when no portion is to be fitted; in a walk with both kinds only the
+- [x] 3.2 The base (design D4): nothing written when no portion is to be fitted; in a walk with both kinds only the
       to-fit portions' stretches are placed.
       Verify: `tests/passage_stage_test.cpp`: the one-pass case's windows bit for bit the input's (the existing R49
       case for a one-pass portion changed: listed for the user); a made-up walk with two stretches, one passed twice
       and one once: the once-passed range differs from the input only by a rigid motion; a walk whose every portion
       is to be fitted gives the base of today bit for bit.
-- [ ] 3.3 The review's R57 (the pieces table last; a test that fails the report on the knots table) and R59 (a stopped
+- [x] 3.3 The review's R57 (the pieces table last; a test that fails the report on the knots table) and R59 (a stopped
       portion's held knots out of the summary's count).
       Verify: the new test fails on the code before the fix; the R51/R55 case still passes.
 
 ## 4. Measured (design D7)
 
-- [ ] 4.1 The step checks in the worktree (the setting off: IDENTICAL), the ownership check, the register's
+- [x] 4.1 The step checks in the worktree (the setting off: IDENTICAL), the ownership check, the register's
       difference listed (additions, and the changed cases of 2.2 and 3.2).
       Verify: ALL HOLD but the register line, which names only those cases.
-- [ ] 4.2 Recording 9: the loop closure replay bit for bit with the capturing run; the passage replay's stations and
+- [x] 4.2 Recording 9: the loop closure replay bit for bit with the capturing run; the passage replay's stations and
       portions parts and one whole fit byte for byte `stage_runs\rec9`'s tables and trajectory. If the first does not
       hold, stop and hand back (design, Risks).
       Verify: the comparison's output in the evidence folder.
-- [ ] 4.3 Livox 3 and Livox 4 by replay: the protected ranges, the edges not used, the stage's outcome, the
+- [x] 4.3 Livox 3 and Livox 4 by replay: the protected ranges, the edges not used, the stage's outcome, the
       trajectory against `map_check\lc_noskip_rec3` (Livox 3: equal), wall pairs on the frozen sets
       (`map_check\rec3_pairs.npz`, `rec4_pairs.npz`).
       Verify: design D7's limits for Livox 3; Livox 4's numbers given.
-- [ ] 4.4 Livox 3 from its snapshot once (`--from-snapshot`, the passage settings): the cloud, and the picture of the
+- [x] 4.4 Livox 3 from its snapshot once (`--from-snapshot`, the passage settings): the cloud, and the picture of the
       stairs beside the baseline (`map_check\render_stretch.py`).
       Verify: the picture and the two clouds' paths for the user.
-- [ ] 4.5 **Stop: numbers to the user**, then the user's look at the Livox 3 stairs; the change is merged, or the
+      **Groups 2-4 done 2026-12-08** (branch `region/back-end/2026-12-08-blind-edges-fitted-portions`, merged
+      81698285; evidence `experiments\regions\back-end\2026-12-08-blind-edges-fitted-portions\`). D4's mixed case:
+      the subset is composed exactly (`passage_placed_positions`; the stations add each stretch's shift in turn).
+      Step checks ALL HOLD but the register (6 assertions changed, the R49 one-pass case replaced, 18 cases
+      added). Recording 9: every node identical, the same 65 edges unused, one range (windows 43-597); the whole
+      fit 25 of 26 files byte for byte, `passage_result.csv` differing only in `wall_s` and `peak_gb`. Livox 3:
+      no range, no edge unused, equal to the setting-off replay; the portion not fitted, nothing written; wall
+      pairs 0.008 / 0.051 / 103 / 0 / 0.248 (limits met); from the snapshot (`stage_runs\rec3_p2`, 477 s) the
+      same. The wall piece seen from the stairs (216-218 s) still lies 0.23 m from its other visits (before
+      0.35-0.42, the normal settings 0.01-0.04): the fine-time placement the normal settings have is refused
+      with the stage on. Livox 4: one range (windows 425-562), 10 of 34 edges unused (not 11: the summary
+      script's window times were approximate), the portion contradicted in height (-2.3 -> -6.6 cm), wall pairs
+      0.014 / 0.059 / 97 / 0 / 0.231 (the old rule 0.364 largest, every edge 0.404). Not exercised on data: the
+      stage overruling a portion (D3) and a walk with both kinds (D4).
+- [x] 4.5 **Stop: numbers to the user**, then the user's look at the Livox 3 stairs; the change is merged, or the
       design goes back.
+      **The user, 2026-12-08:** merged (yes to the numbers and to the changed checks). The remaining 0.23 m at
+      the Livox 3 stairs: the fine-time placement for a stretch the stage does not fit, as the next change.
 
 ## 5. Close
 

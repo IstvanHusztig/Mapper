@@ -144,14 +144,16 @@ orchestrator's):
   To be fixed in its own change before `passage-fit-stage` group 7 (its task 7.0; the user, 2026-12-06).
   **Narrowed 2026-12-08:** with `loop_closure_skip_blind_edges` such edges are not used (change
   `loop-edges-blind-stretch`); the setting is off by default, and the edges' information scaling is unchanged.
-- **A one-pass portion keeps the stations' placement, which can be worse than the loop closure's** (found
-  2026-12-08, Livox 3, `passage-fit-stage` 7.3; `experiments\passages\stage_runs\map_check\README.md`). The portion
-  190.7-238.2 s is not fitted (one pass), but the stage writes the stations' trajectory as its base (R49) and moves the
-  loop-closed trajectory up to 0.94 m at 213.7 s. With `loop_closure_skip_blind_edges` the loop closure already has 25
-  of 77 loops fewer there. Wall pairs (median / largest): normal settings 8 mm / 0.22 m, all loop edges 8 mm / 0.25 m,
-  the rule 16 mm / 0.23 m, final 20 mm / 0.42 m; the worst is one wall piece seen from the stairs at 216-218 s. The
-  user, 2026-12-08: recorded, fixed later in its own change: a portion that is not fitted keeps the loop closure's
-  result and its loop edges. Not measured: another one-pass recording.
+- **A blind stretch the passage stage does not fit gets no placement along its passage** (Livox 3's stairs;
+  narrowed 2026-12-08 by `blind-edges-in-fitted-portions`). Before that change the passage settings also dropped
+  loop edges at every weak run and wrote the stations' placement of a one-pass portion (wall pairs 20 mm in the
+  median, one wall piece 0.35-0.42 m off). Now the edges are left out only inside a portion to be fitted and a
+  one-pass portion keeps the loop closure's trajectory: the map is back at the normal settings' level (8 mm, no
+  pair at 0.30 m), but the wall piece seen from the stairs at 216-218 s still lies 0.23 m from its other visits
+  (the normal settings: 0.01-0.04 m). The normal settings place such a stretch with the fine-time step, which is
+  refused with the stage on. Next change: the fine-time placement for a stretch the stage does not fit (the
+  user, 2026-12-08). Not exercised on data: a walk with a fitted and a one-pass portion; the stage overruling a
+  portion whose loop edges were used.
 - Revisit fit prototype: a moment that starts more than a metre off along a passage is not repaired by the coarse
   levels and is placed, or not, by a slow creep at the finest level; the outcome turns on a few decimetres of the
   start (recording 9, 147-149 s; design D34, D35). Codex's open findings: the pair rows' projection, the pair search
@@ -188,6 +190,14 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-08, loop edges left out only inside a portion to be fitted** (`blind-edges-in-fitted-portions`).
+  `passage_protected_ranges` (the portions from the loop closure's start, the whole walk as bound);
+  `loop_blind_touch` counts a touch only inside a protected range; the stage follows the ranges and places only
+  the to-fit portions' stretches (exact subset composition, `passage_placed_positions`); pieces table last (R57),
+  stopped portions' held knots out of the count (R59); capture format 5. Recording 9 bit for bit (65 unused, the
+  whole fit byte-equal but its timing columns). Livox 3: no range, equal to the setting off, wall pairs 0.008 /
+  0.248 m. Livox 4: range 425-562, 10 of 34 unused, contradicted, wall pairs 0.014 / 0.231 m. Evidence:
+  `experiments/regions/back-end/2026-12-08-blind-edges-fitted-portions/`.
 - **2026-12-08, the review's R54-R56 (passage stage).** Unreadable points of a portion or of its witness stop that portion (`stopped`, with the reason; the stations' base and earlier portions stay); node stamps off the IMU fail the stage by an exception, handled by the R52 path; a portion's tables reach the report only when its outcome is final, pieces first. R56: one reading conversion and one start/end rule. On recording 9's gate capture the stations and portions replays are byte for byte master's (timing text aside); the whole fit published and supported in 2005 s. Open: a drop method on `PassageReport` for a port that fails mid-portion. Evidence: `experiments/regions/back-end/2026-12-08-review-r54-r56/`.
 - **2026-12-08, loop edges in a blind stretch not used (`loop-edges-blind-stretch` 2.1-2.3, 3.1; merged).**
   `loop_closure_skip_blind_edges` (off by default; on in `livox-vertical-passages.toml`, and the passage stage refuses
