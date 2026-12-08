@@ -13,7 +13,7 @@ stands. The status column is updated when a step starts or finishes; the days ar
 
 ## Where we stand
 
-As of 2026-12-08: 2 of 22 steps of this plan done (P1, P2). The passage fit runs inside dMapper, has passed its gates on
+As of 2026-12-09: 2 of 23 steps of this plan done (P1, P2). The passage fit runs inside dMapper, has passed its gates on
 three recordings, and is archived with the master review's findings R53-R56 fixed. The UI's proposal is written and
 pushed on its branch. Next: P2b and U0.
 
@@ -65,6 +65,7 @@ the days.
 | P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P4a | 1.5-2 days | todo |
 | P5 | Settings audit: the table against today's settings, the user's decisions, dead settings removed | `settings-audit` | V1 | 1-2 days | todo |
 | P6 | The solve probes that are left (groups 3 to 6). Moved behind the precision steps (the user, 2026-12-08): a tool, pulled forward only if P3 or P4 needs a probe | `per-term-probes` | | 2-3 days | todo (12 of 27 tasks done) |
+| P7 | The wall pattern as a measure of travel: the along yardstick (which already places 164 of 231 moments of the corridor recording within 4 cm, as a check only) read against earlier returns only, with finer patterns, the reflectivity, and the controls; then the decision on a route into dMapper | `wall-pattern-travel` | | 1-2 days | todo (proposed 2026-12-09) |
 
 ## Track U: the new UI (lane U)
 
@@ -110,17 +111,13 @@ Not planned in days yet. What it needs, in the order that avoids rework:
 | M5 | The UI for it: the session list, colour and visibility per session, the placement by hand | U2, U4 |
 | M6 | A recording check with clear messages as part of the product (today the skill `verify-recording`) | D2 (the procedure it checks) |
 
-**An idea to test: wall patterns the shape does not show (the user, 2026-12-08).** In a blind passage the travel could
-be fixed by fine patterns on the walls: cracks, veins, stains, bands. The LiDAR sees them in two ways: as a change of
-its reflectivity (it is its own light, so it needs no lamp), and, for an open crack, as fine relief that the map's
-0.15 m cells smooth away. State: Codex's first look at a painted corridor wall found no usable match with brightness
-averaged over 10 cm cells (best match 0.7-0.9 m off; the point density alone makes a repeating pattern); a published
-system on the same sensor family (COIN-BIEVR, a brightness map with gradients inside the odometry) reports gains
-(`experiments\passages\codex_reflectivity_prompt.md`, `codex_reflectivity_answer.md`). Open: whether the sensor
-resolves such features at all (a thin crack fills a few percent of a 10 cm cell; the test needs bins of 2-5 cm and
-matching of lines and their crossings, not of mean brightness). First step, no change to dMapper: one short test
-recording of a cracked or veined wall (standing still at 1.5 m and at 3 m, then two walks past it), read as fine
-brightness and relief pictures. Decided on that, and on the first cave recording.
+**The wall pattern in dMapper's solution** (the user's idea of 2026-12-08: cracks, joints and edges displace the
+measured points, and that fine pattern fixes the position along a passage; brightness as a second source). Its
+measurement is step P7 above. If its numbers hold, the route follows as its own change: the pattern in the odometry
+(the only route that helps a stretch walked once) or ties in the passage fit. The question for rock needs one short
+test recording by the user (a cracked or veined wall: standing still at 1.5 m and at 3 m, then two walks past it)
+and the first cave recording. Codex's review of the brightness idea:
+`experiments\passages\codex_reflectivity_answer.md`.
 
 Also for 2027, each its own change: stopping a run from the UI, measuring, sections and 2-D contours, the map
 quality report, georeferencing as a module, level of detail for very long recordings, the tools' shared code as a
