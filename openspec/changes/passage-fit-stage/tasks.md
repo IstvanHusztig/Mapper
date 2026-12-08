@@ -266,12 +266,32 @@ task 8.5, asked first).
       from 6.1 and 6.2: the peak memory in the result row, and the Pause case through the GUI's view-model.
       Verify: a test per finding (two portions, the first published or contradicted: the other stretch's poses the
       same); the step checks IDENTICAL with the stage off.
-- [ ] 6.3 The whole fit on the reference capture by the replay (one run, on the user's go): the trajectory and the
+- [x] 6.3 The whole fit on the reference capture by the replay (one run, on the user's go): the trajectory and the
       moves per update against the Python reference, per stretch; time and peak memory beside the chain's.
       Verify: `passage_port_check.py fit` against the tolerance of 1.6 (positions per direction and per stretch, and
       the Python cost per term at the C++ result); the replay run twice gives identical files.
-- [ ] 6.4 **Stop: numbers to the user** (gate 2 of design D9): every part's comparison, the whole fit, the cost.
-- [ ] 6.5 Merge as 4.4; the conclusion reviewer on the comparison's summary before it is stated.
+- [x] 6.4 **Stop: numbers to the user** (gate 2 of design D9): every part's comparison, the whole fit, the cost.
+      **6.3 and 6.4, 2026-12-07/08** (`experiments\passages\chain\portions\stage_fit.md`; the comparison read by the conclusion reviewer, the three stages
+      cross-read by Codex, `reports/codex_stage_fit_review.md`). The stage on the gate's capture: portion 1 published,
+      witness supported, as the Python; 33 min and 4.8 GB against 107 min and 7.3 GB; run twice, every result file
+      byte for byte the same but the time column and the loop log's timing. Against the Python reference: sideways
+      7.2 mm, height 3.3 mm, turn 0.058 deg, along outside the blind stretch 9.5 mm, 0 of 80 stretches above their
+      limit. The Python's cost at the C++ result: the total (47820, the lowest of five) and five terms hold; the
+      stations term does not (85.5 against the limit 82.2; the Python runs 60.7 to 71.5). A second C++ draw (one
+      gyro sample changed by 1e-6 rad/s): every cost row holds (stations 81.5), 2 of 80 stretches above their limit
+      (by 1.3 and 0.4 cm); the two C++ draws end 0.346 m apart. The C++ follows the Python through 9 updates in
+      every printed digit and parts at level 3 by one pair of 7.47 million (the stations' start differs by
+      2.75e-9 m); the hand-over between the stages, the cap, the damping and the stations are the same on both
+      sides (Codex; the orchestrator's reading). The stations term's excess sits before 60 s: every fit shifts the
+      eight tightest knots (31.2 to 31.6 s, sigma 1.0 to 2.6 cm) 3 to 4 cm along, the C++ runs 0.5 to 0.8 cm further
+      than the Python runs, which is 9.4 of the 14 by which the first run exceeds the reference; three of the four
+      Python runs are one path, so the limit rests on two independent Python results.
+      **The user, 2026-12-08: accepted, recorded as open** (whether the C++ leans to a higher stations term cannot be
+      told from three independent paths; to be closed by more C++ draws that part early, a night's run). The
+      per-knot reading is the orchestrator's and has not been read by the conclusion reviewer.
+- [x] 6.5 Merge as 4.4; the conclusion reviewer on the comparison's summary before it is stated.
+      **Done:** merged and pushed (cd3ef43); the reviewer read the comparison on 2026-12-07 (not "within the
+      tolerance": the positions hold, the cost holds on 6 of 7 rows).
 
 ## 7. The gates on recordings
 

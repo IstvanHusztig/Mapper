@@ -127,12 +127,19 @@ The whole guide reworked once the work above has settled (the user, 2026-12-03).
 
 1. Stage A, A.1: the design is written (2026-12-06, change `passage-fit-stage`); the user's answers of 2026-12-06: the
    standing hold is removed; the per-update bias and offset are saved in the Python fit's moves.
-2. `passage-fit-stage` group 1 is done (2026-12-06): the standing hold removed (1.7), the chain's start option (1.2),
-   the loop-closed start measured (1.3, 1.4), the Python fit's floor (1.5: four runs; three end within 3.6 cm of each
-   other, one 0.42 m off along the passage in the blind stretch; sideways, height and outside the blind stretch within
-   8 mm) and the whole fit's tolerance fixed by the user (1.6, design D8). Next: the port, groups 2 to 6, starting with
-   the frame (group 2: settings, the empty stage, the replay).
-3. Before the gates on recordings (group 7): the loop closure's edges in a blind stretch, in their own change.
+2. `passage-fit-stage` groups 1 to 6 are done (2026-12-06 to 2026-12-08): the frame, the rests, the stations and
+   portions, the fit's parts, the whole stage wired. Each part matches the Python (one update within 2.6e-13
+   from the Python's inputs); the whole fit on recording 9's gate capture is published with the witness supported,
+   in 33 min against the Python's 107, holds every position limit and six of seven cost rows (the stations term
+   accepted as open by the user).
+3. Open before the gates on recordings (group 7): the review's findings on the stage's loop (task 6.2b: R49 to
+   R52, the peak memory in the report, the Pause case through the view-model), and the loop edges in a blind
+   stretch (change `loop-edges-blind-stretch`, proposed and decided 2026-12-07: an edge that touches any weak run
+   is not used).
+4. Then group 7: the limits fixed by the user (7.1), recording 9 through dMapper alone (7.2: the first map to
+   look at), Livox 3 and Livox 4.
+5. Carried for later, in the Python and the C++ together: the gyro bias derivative, the fit's gyro without the
+   measured scale, the stations rounded as printed (`docs/regions/back-end.md`, Known flaws).
 
 ## See also
 

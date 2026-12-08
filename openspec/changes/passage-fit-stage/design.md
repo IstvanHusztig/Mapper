@@ -307,6 +307,14 @@ have little power along the passage in the blind stretch, which is the stage's o
 that: it asks whether the C++ result is as good a solution of the same problem as a Python result. It needs the
 state exchange of task 5.4 read the other way (a C++ state assembled by the Python fit, its matches made anew there).
 
+**Measured at gate 2 (tasks 6.3, 6.4; 2026-12-08):** the whole stage on the gate's capture holds every position limit
+and six of the seven cost rows; the stations term is above its limit in one of two C++ draws (85.5 and 81.5 against
+82.2), from shifts of under 1 cm at the eight tightest stations and a few centimetres at the start of the blind
+stretch, which the position limits allow. The limit rested on two independent Python results (three of the four runs
+are one path). Accepted by the user with the question left open whether the C++ leans to a higher stations term
+(`experiments\passages\chain\portions\stage_fit.md`). The two C++ draws end 0.346 m apart: the C++ fit scatters as the Python does, and repeats bit for
+bit only from identical input.
+
 What this moves onto "one update", which is exact and therefore carries the proof that the port is right:
 - **More states:** the first update of every level and three updates at the finest level, not one coarse and one
   finest.
