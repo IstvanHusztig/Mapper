@@ -31,9 +31,10 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       per second during a run.
       Verify: the number of frames drawn, logged at exit, does not grow over a minute with no run and no input; D11's
       run check.
-- [ ] 1.6 **Stop: the Debug question to the user** (the wake-ups between the threads and the build system changed):
-      one Debug build of dMapper and the tests, and the GUI started in it, or the user's decision to skip it.
-      Verify: the answer and, if run, the result written here.
+- [ ] 1.6 The Debug build (the wake-ups between the threads and the build system changed): decided by the user on
+      2026-12-08, once for everything at the year's freeze (roadmap V2: dMapper and the tests in Debug, the GUI
+      started in it), not here.
+      Verify: the freeze's Debug result written here before this change is archived.
 - [ ] 1.7 `CLAUDE.md`: what the GUI is built on and the vendored libraries (the lines that would otherwise be wrong).
       Verify: every library and file `CLAUDE.md` names for the GUI exists in the tree.
 
