@@ -16,7 +16,7 @@ to the user. Release builds only.
       closure setting a replay may change); the golden TOML files regenerated in their own commit; the manifests'
       reference for the parameters file renewed (the user's approval).
       Verify: the settings tests; a snapshot and a loop closure capture made without it still load.
-- [ ] 2.2 The rule in `close_loops` (design D1, D2): edges that touch a weak run left out, logged, counted, listed in
+- [ ] 2.2 The rule in `close_loops` (design D1, D1b, D2): edges that touch a weak run left out, logged, counted, listed in
       the replay's JSON (`edges_not_used_blind`); refused without the readings rule.
       Verify: `tests/loop_closure_test.cpp` (additions): a loop through open places unchanged with the setting on; an
       edge into a made-up weak run left out and listed; the refusal; with the setting off the graph bit for bit.

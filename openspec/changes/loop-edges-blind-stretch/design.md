@@ -65,6 +65,26 @@ The prototype on recording 9 (Python solve of the replay's kept edges; `edge_rul
   together with "not used"; alone it leaves the wrong edges pulling 9.3 m (measured). And it would take away the rule
   the Livox 4 map rests on.
 
+### D1b. And an edge inside a blind stretch (the user, 2026-12-08, after the rule was built)
+
+Built as D1 and replayed on recording 9's capture, the rule kept 14 edges, not the prototype's 13, and the pose graph
+moved a segment 5.86 m (0.43 m in height from the odometry): the fourteenth is edge 6 -> 79, a false match between the
+start area and a spot about 14 m into the passage (by the accepted fit). Its segment (windows 474-479, at 171 s) is an
+island of windows that are not weak between two weak runs, inside the passage: it touches no weak run, and its place
+along the passage is as unknown as its neighbours', the odometry having stalled before it. The prototype had not met
+it because it filtered the edges left after the full graph's pruning, where the wrong edges had voted it out.
+
+The rule is therefore extended, and the filter stays before the pruning: an accepted registration is not used when a
+window of either segment lies in a weak run (D1) **or in a blind stretch as the passage stage defines it**
+(`passage_blind_stretches`: weak windows with agreeing axes joined over windows that are not weak for at most 10 s, at
+least 5 s of weak windows). The loop closure and the stage then mean the same by "blind": inside a stretch the stage
+places the walk and no edge is trusted. On recording 9 (one stretch, windows 99-540) this leaves the 13 edges between
+the open start and end areas, whatever the order of the pruning.
+
+- *Alternative, prune in the full graph first and filter after (the prototype's order):* rejected. It lets edges that
+  are not trusted vote on the others; that the vote removed a false edge here is no rule.
+- *What it costs:* an open spot between two weak runs less than 10 s apart closes no loop.
+
 ### D2. Where in the code, and what is reported
 
 In `close_loops`, where accepted registrations become loop edges: the weak runs are known there
