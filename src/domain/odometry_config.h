@@ -174,6 +174,11 @@ struct OdometryConfig
     // again. Needs loop_closure_odometry_from_readings (refused without it)
     bool loop_closure_match_check = false;
     double loop_closure_match_check_quantile = 0.999;
+    // an accepted registration between two segments is not used as a loop edge when a window of either segment lies in a
+    // weak run of the readings rule (any run, whatever its length; loop_blind_edge in loop_closure.h): a registration in a
+    // tube can't know the position along it. Not a rejected registration: the same registrations are tried on or off.
+    // Needs loop_closure_odometry_from_readings (refused without it)
+    bool loop_closure_skip_blind_edges = false;
     // after the node correction, each weak run of the readings rule whose sigma is at least
     // loop_closure_fine_time_min_sigma_m is placed along its axis from the scans (loop_fine_time_step in loop_closure.h:
     // a profile of offsets per window against the surfaces across the axis other visits saw, applied only when the held-out
