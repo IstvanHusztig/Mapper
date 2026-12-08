@@ -3,147 +3,137 @@
 <!-- docs-nav -->
 > [dMapper docs](README.md) › Plans and research · [All documents](README.md) · [User guide](index.html)
 
-Terms used here: [trajectory](index.html#t-trajectory), [window](index.html#t-window).
+Terms used here: [trajectory](index.html#t-trajectory), [window](index.html#t-window),
+[portion](index.html#t-portion), [blind stretch](index.html#t-blind-stretch).
 
-The order of the work, agreed with the user on 2026-12-03. Every step waits for the user's go. Each step's details are
-in its OpenSpec change (`openspec/changes/<name>/`); this page only gives the order and where each stands. Update it
-when a step finishes or the order changes.
+The plan the user set on 2026-12-08. **By the end of 2026:** dMapper robust and precise, and the new UI. **In 2027:**
+merging scans of several sessions, also from other teams. Every step waits for the user's go. Each step's details are
+in its OpenSpec change (`openspec/changes/<name>/`); this page gives the order, what each step needs, and where it
+stands. The status column is updated when a step starts or finishes; the days are estimates, not promises.
 
 ## Where we stand
 
-As of 2026-12-08: stage A (`passage-fit-stage`) has passed its gates on recordings (see Next); its close (group 8)
-is under way.
+As of 2026-12-08: 1 of 21 steps of this plan done (P1 in its last part: the checks are running). The passage fit
+runs inside dMapper and has passed its gates on three recordings. The UI's proposal is written and pushed on its
+branch.
 
-As of 2026-12-06:
-- Stage D (`passage-fit-portions`) is closed and archived (2026-12-06): on recording 9 the portion fit (margin 20 s) gives
-  the accepted map within its limits but two narrow misses (the trajectory 0.353 m against 0.35 m, the yardstick
-  8 moments off against 6), accepted by the user with the stairs near 3 m a bit noisier; the passage chain fits
-  portions by default, `--whole-walk` gives the whole-walk fit. The master review's R31, R32 and R34 fixed, R33 and
-  R35 recorded.
-- Stage C (`passage-chain-tool`) is closed and archived: the chain from the repo reproduces recording 9's accepted
-  result (the user's look: "excellent"); the master review's R21 and R22 fixed, R23 and R24 recorded.
-- The narrow-passage work (`passage-bridge-placed-first`) is accepted and archived.
-- `check-register` is archived.
-- The Livox 3 baseline is renewed for the 100 m range.
-- Group 1 of `per-term-probes` and of `reflectivity-normalization` is merged (Python only).
-- Housekeeping is done: the old branches, worktrees and experiment data are removed, and so are the Hungarian pages.
+## The calendar
 
-## 0. Finishing (done 2026-12-03)
+23 days are left (9 to 31 December; the user works every day). Two lanes run side by side: **M** (this plan's main
+session: main tree and the worktree `region-a`) and **U** (the UI, a second session in the worktree `region-b`, branch
+`feature/gui-target-layout`). One PC: one heavy job at a time, so long runs go into the nights and the UI builds into
+the days.
 
-Step checks on master: all hold; `per-term-probes` 1.8 and `reflectivity-normalization` 1.3 ticked; pushed; the
-master review's findings R6-R12 are in the [code-review tracker](code-review-tracker.md) (R6, a query range that
-reads the neighbouring stretches, is to be fixed before `per-term-probes` group 3); `livox-range-100m` archived.
+| Days | Lane M: precision and robustness | Lane U: the UI | Nights (long runs) |
+|---|---|---|---|
+| 9 | P1 close the passage stage | U0 the three confirmations, U1 starts | |
+| 10-11 | P2 a portion walked once | U1 the base | P2's recordings |
+| 12-14 | P3 the fit's three flaws | U2 layout, U3 log panel | P3's reference fits, once |
+| 15-18 | P4 the two inertial biases | U4 view, U5 picking | P4's full runs |
+| 19 | V1 new baselines, the user's look | U6 merge | the end runs |
+| 20-21 | P5 settings audit | (rounds after the user's looks) | |
+| 22-24 | P6 the probes that are left; reserve | reserve | |
+| 25-27 | V2 the year's freeze | | the full verification |
+| 28-31 | D documentation | D documentation | |
 
-## 1. The passage work into dMapper (main track)
+## Rules that keep it efficient
 
-Today the stations, the revisit joint fit with reversal damping and the bridge placed first run only through the Python
-chain after dMapper (`experiments\passages\chain\scan_chain.py`). A normal dMapper run does not place the recess and the
-stairs of recording 9 correctly. This track is the largest gain for caves.
+1. **Nothing twice.** A step whose result a later step gives anyway is dropped. Before a run: does a later run cover it?
+2. **Baselines once.** Every step that changes the odometry's numbers (P4) is measured on its own by replay and one
+   run; the new baselines are set once, at V1.
+3. **Reference fits once.** P2 and P3 both change the passage stage; the Python reference and the C++ draws are made
+   again once, after P3, and answer the open question on the stations' cost at the same time.
+4. **Documentation last** (the user, 2026-12-08): one pass at D. Only `CLAUDE.md` gets the few lines a merge needs,
+   because every session works from it.
+5. **Long runs at night, one heavy job at a time.** A run beside another job changes its timing, and through the
+   per-window time limit its result.
+6. **Settings audit after the last change of a number**, so its table is made once.
+7. **One Debug build**, at V2, for everything that needs one (the passage stage's memory and threads, the UI's
+   threads), if the user agrees then.
+8. **One review per push**, not per commit; the check register recorded at merges only.
+9. **The UI changes no number.** Its only run check is a GUI run of the short recording against its manifest.
 
-Decided 2026-12-03 (`revisit-joint-fit` 3.1 written and reviewed, 3.2 decided by the user): the order **C, then D, then
-A** of `experiments\passages\rec9\results_fit.md` section 4. Each stage is its own OpenSpec change.
+## Track P: precision and robustness (lane M)
 
-### Stage C: the chain as a supported tool (done, archived 2026-12-04)
+| ID | Step | Change | Needs | Est. | Status |
+|---|---|---|---|---|---|
+| P1 | Close the passage stage: step checks, end runs, push, master review, archive (also `loop-edges-blind-stretch`, `revisit-joint-fit`, `passage-stations-and-standing-hold`) | `passage-fit-stage` group 8 | | 1 day | doing (checks running 2026-12-08; docs and weakness table done) |
+| P2 | A portion walked once keeps the loop closure's result and its loop edges (the stairs of the Livox 3 recording: wall pairs 8 mm to 20 mm today) | new change | P1 | 1-2 days | todo |
+| P3 | The fit's three flaws, in the Python and the C++ together: the gyro bias derivative in a turn, the gyro without the measured scale, the stations and the witness on rounded values. Then the reference fits again, with more C++ draws (the stations' cost question) | new change | P2 | 2-3 days | todo |
+| P4a | The start velocity over a gap | `start-velocity-over-gap` | P1 | 1.5-2 days | todo |
+| P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P4a | 1.5-2 days | todo |
+| P5 | Settings audit: the table against today's settings, the user's decisions, dead settings removed | `settings-audit` | V1 | 1-2 days | todo |
+| P6 | The solve probes that are left (groups 3 to 6). Moved behind the precision steps on 2026-12-08: a tool, pulled forward only if P3 or P4 needs a probe | `per-term-probes` | | 2-3 days | todo (12 of 27 tasks done) |
 
-| Step | What | Kind |
+## Track U: the new UI (lane U)
+
+Change `gui-target-layout` on the branch `feature/gui-target-layout` (proposal, spec deltas, design, tasks; the canvas
+"dMapper target layout" is the reference). Dear ImGui stays; GLFW and OpenGL 3.3 replace freeglut and the old drawing
+path.
+
+| ID | Step | Tasks | Needs | Est. | Status |
+|---|---|---|---|---|---|
+| U0 | The user confirms the base, the scope and `clear_color` | 1.1 | | minutes | todo |
+| U1 | The base: GLFW, OpenGL 3.3, the camera as an object; the GUI as it is today | group 1 | U0 | 1.5-2 days | todo |
+| U2 | The layout: theme, fonts, run panel, stage list, toolbar, status bar, the run's states, the result card | group 2 | U1 | 1.5-2 days | todo |
+| U3 | The log panel | group 3 | U2 | 0.5 day | todo |
+| U4 | The view: sessions in the scene, colour modes, edge shading, axes and scale bar | group 4 | U2 | 1-1.5 days | todo |
+| U5 | Picking a node; the trajectory coloured by window verdict | group 5 | U4 | 1 day | todo |
+| U6 | Close: checks, the canvas brought in line, the user's decision, merge | group 6 | U3, U5 | 0.5 day | todo |
+
+## Track V: baselines and the year's freeze
+
+| ID | Step | Needs | Est. | Status |
+|---|---|---|---|---|
+| V1 | New baselines after P4 (manifests and baseline folders, the old ones kept with a date); map quality on the L2 recording's three inputs; the user's look at the clouds | P4b | 1 day | todo |
+| V2 | The year's freeze: every recording through the frozen code (the end runs, the passage recordings with the passage settings), the run and map checks, one Debug build if the user agrees, the master review; the version raised (proposed: 0.2.0, since results changed) | P2, P3, P5, U6 | 2-3 days | todo |
+
+## Track D: documentation (last)
+
+| ID | Step | Needs | Est. | Status |
+|---|---|---|---|---|
+| D1 | The guide reworked in one pass: the pipeline with the passage fit, the settings from the audit's table, the UI's sections, `ARCHITECTURE.md`, `tools/README.md` | V2 | 2-3 days | todo |
+| D2 | The recording procedure for every user and team (best practices: rests at the start and the end, pace, passages walked out and back, what a refused recording means) | D1 | 0.5-1 day | todo |
+| D3 | The open changes' specs synced and the changes archived; this page closed for 2026 | D1 | 0.5 day | todo |
+
+## 2027: merging sessions, also from other teams
+
+Not planned in days yet. What it needs, in the order that avoids rework:
+
+| ID | Step | Prepared by |
 |---|---|---|
-| C.1 | `scan_chain.py`, `extend_and_cloud9.py` and what they use moved into the repo (`tools/`); paths as arguments, not written into the code | Python, agent |
-| C.2 | What is tied to recording 9 (the straight-axis yardstick, the recess and stair measures) split off into a recording-9 check, apart from the general chain | Python, agent |
-| C.3 | The chain's tests in the suite; `passage_stations.py`, `along_check.py` and the chain reviewed line by line (R5); R3 and R4 fixed | Python, agent and reviewer |
-| C.4 | Gate: the chain from the repo reproduces today's recording 9 result (one run, about 2 h) | run, the user's look |
+| M1 | Open a finished result in the UI, without processing | U4 (the scene is apart from a run and holds a list of sessions) |
+| M2 | A result format another team's dMapper can read next year: version, sensor and units inside | V2 (the version), the results JSON |
+| M3 | Aligning two sessions: a rough placement by hand or by common points, then the loop closure's registration between sessions | the loop closure's capture and replay |
+| M4 | A joint solve that keeps each session's own shape and adds the links between sessions, with honest uncertainties | P2 to P4 (the precision and the readings each session brings) |
+| M5 | The UI for it: the session list, colour and visibility per session, the placement by hand | U2, U4 |
+| M6 | A recording check with clear messages as part of the product (today the skill `verify-recording`) | D2 (the procedure it checks) |
 
-### Stage D: the fit on portions, in Python (about a week)
+Also for 2027, each its own change: stopping a run from the UI, measuring, sections and 2-D contours, the map
+quality report, georeferencing as a module, level of detail for very long recordings, the tools' shared code as a
+library, the learned tuner, a fly-through render.
 
-| Step | What | Kind |
-|---|---|---|
-| D.1 | Design: which stretches become portions (the blind stretches the loop closure flags), their size and margin, the joins (criterion R25 of `revisit-joint-fit`) with a limit on the step at a join; recording 9's limits fixed before any run. **Written 2026-12-04:** change `passage-fit-portions`, revised after the conclusion reviewer's reading and after a second review by Codex (a portion is one range: the blind stretches of one place, what lies between them and 20 s on either side, fitted as the whole-walk fit; the walk beyond moved rigidly with the last 10 s of the fitted walk; a held-out check decides whether a result is published; revised a third time after the conclusion reviewer read that version; what is put off to stage A is in the design's table of recorded weaknesses); the gate limits wait for the user's answer | judgment (Fable high) |
-| D.2 | Built with tests on made-up scenes (a portion with relief, one without, a join with a planted offset) | Python, back-end agent |
-| D.3 | A sparse solve tried; the time per update measured (where the time goes) | Python |
-| D.4 | Gate: recording 9 with portions only holds its limits; the user's look | runs, the user's look |
+## Waiting and parked
 
-**Done 2026-12-05.** D.2 and D.3 built and merged (the sparse solve above 12,000 unknowns, with the memory guard
-counting its reservation). D.4: margin 20 s accepted with the two narrow misses recorded, margin 5 s not taken
-(`experiments\passages\chain\portions\gate.md`); portions with 20 s are the chain's default. Stage A takes over
-the design's table of recorded weaknesses (`passage-fit-portions` design, "Recorded weaknesses"). Archived
-2026-12-06: `openspec/changes/archive/2026-12-06-passage-fit-portions`; main spec `openspec/specs/passage-portions`.
+- **The passage fit on by default** (A.5): waits for a second passage recording (a cave, or a passage that is not
+  straight). Each new scan adds evidence; nothing in this plan waits for it.
+- **`blind-stretch-zigzag`**: parked (the user, 2026-12-08). The fine-time step it repairs is off with the passage
+  stage on, but a stretch walked once is not fitted by the stage; decided again after P2.
+- **The final retune of the settings**: waits for a cave recording.
 
-### Stage A: the C++ stage in dMapper (weeks)
+## Done before this plan
 
-Change `passage-fit-stage` (written 2026-12-06, not yet reviewed by the user). Its design found that the Python
-chain starts from the odometry's trajectory, not from the loop closure's: the start after the loop closure is
-measured in Python first (its task 1.3). `per-term-probes` group 2 is merged (its 2.3 partly open).
+- 2026-12-08: the passage fit as a stage of dMapper (`passage-fit-stage` groups 1 to 7): each part matches the Python
+  chain; the straight-passage recording through dMapper alone meets every limit of the Python gate; two other
+  recordings without a new failure; the user's look: the maps look good. Loop edges in a blind stretch are not used
+  (`loop-edges-blind-stretch`).
+- 2026-12-06: the fit on portions in Python (`passage-fit-portions`, archived).
+- 2026-12-04: the passage chain as a supported tool (`passage-chain-tool`, archived); normalized reflectivity, level A
+  (`reflectivity-normalization`, archived, new baselines).
+- 2026-12-03: the order C, D, A decided; `livox-range-100m` and `check-register` archived; the first group of
+  `per-term-probes` merged.
 
-Measured 2026-12-06 (its tasks 1.3, 1.4): on recording 9 the loop closure leaves the odometry's trajectory (its pose
-graph's result, 15.45 m, is discarded by the size limit), so `gate_m20` is the port's reference. The discarded result
-was wrong along the passage (up to 27.9 m from the accepted fit): loop edges in a blind stretch claim a position
-along that they do not have (`docs/regions/back-end.md`, Known flaws). The user: fixed at the right time and place,
-that is in the loop closure, as its own change, after the port is checked against the Python (gate 2) and before the
-gates on recordings (`passage-fit-stage` task 7.0).
-
-| Step | What | Kind |
-|---|---|---|
-| A.1 | Design: after the loop closure, settings off by default, inputs, failing safe; the standing hold (R1, R2) fixed or dropped | judgment |
-| A.2 | Built in parts: the stations; the patches and pairs; the fit with reversal damping and the per-knot cap; the joins | C++, region agents |
-| A.3 | Each part checked against the Python version with the solve probes (`per-term-probes` groups 2-5) | Python and C++ |
-| A.4 | Recording 9 through dMapper alone matches stage D's numbers; Livox 3 and 4 without a new failure; off means bit for bit unchanged | runs, the user's look |
-| A.5 | On by default only after a second recording (a cave, or at least a passage that is not straight) | runs, the user's look |
-| A.6 | Close: `revisit-joint-fit`, `passage-stations-and-standing-hold` and `blind-stretch-zigzag` (decided after D) archived | docs |
-
-## 2. Solve probes (`per-term-probes`)
-
-The debugging tool over every solving stage. It also checks the port of stage A probe by probe against the Python fit; group 2 is needed before A.3.
-
-| Step | What | Kind |
-|---|---|---|
-| 2.1 | Group 2: the revisit fit's probe point, live and from saved runs (back-end agent) | Python |
-| 2.2 | Group 3: the questions of 148 s on the saved fits; the user's decision on the warnings' limits | Python, no new fit |
-| 2.3 | Groups 4-5: the probe points in the odometry, the loop closure and the consistency stage | C++, off by default |
-| 2.4 | Group 6: the stations; close | Python |
-
-## 3. Normalized reflectivity (`reflectivity-normalization`)
-
-| Step | What | Kind |
-|---|---|---|
-| 3.1 | Task 2.1: the reference tool on Livox 3, readings and pictures for the user's look | Python, minutes |
-| 3.2 | Group 3: the setting in dMapper, on by default; new baselines after the user's look | C++, runs |
-
-Done 2026-12-04, level A only (levels B and C later, the user): merged, new baselines (old `*_2026-12-04`), pushed,
-archived `openspec/changes/archive/2026-12-04-reflectivity-normalization`; main spec
-`openspec/specs/reflectivity-normalization`. Known weakness R25 (the normal grid's memory on long caves; remedy chosen:
-region by region) in `docs/code-review-tracker.md`.
-
-## 4. The two inertial biases
-
-`start-velocity-over-gap`, then `tail-repropagation-acceleration`. Both are C++ and change numbers: region agent work,
-full runs, and the user's look.
-
-## 5. Settings audit (`settings-audit`)
-
-Its table redone against today's settings, then the user's decisions. It comes before step 6, because its tables feed
-the docs.
-
-## 6. Documentation rework
-
-The whole guide reworked once the work above has settled (the user, 2026-12-03).
-
-## Next
-
-1. Stage A, A.1: the design is written (2026-12-06, change `passage-fit-stage`); the user's answers of 2026-12-06: the
-   standing hold is removed; the per-update bias and offset are saved in the Python fit's moves.
-2. `passage-fit-stage` groups 1 to 6 are done (2026-12-06 to 2026-12-08): the frame, the rests, the stations and
-   portions, the fit's parts, the whole stage wired. Each part matches the Python (one update within 2.6e-13
-   from the Python's inputs); the whole fit on recording 9's gate capture is published with the witness supported,
-   in 33 min against the Python's 107, holds every position limit and six of seven cost rows (the stations term
-   accepted as open by the user).
-3. Group 7 done (2026-12-08): `loop-edges-blind-stretch` merged and measured; recording 9 through dMapper alone
-   meets every limit of stage D's gate; Livox 3 (one pass, not fitted) and Livox 4 (contradicted, not published)
-   without a new failure; the user's look: the maps look good. Recorded: a one-pass portion keeps the stations'
-   placement, worse than the loop closure's at Livox 3's stairs (fixed later in its own change);
-   `blind-stretch-zigzag` stays parked (the user, 2026-12-08).
-4. Now group 8: the docs, the weakness table, the register, the step checks and end runs, the master review, archive
-   (A.6). A.5 (on by default) waits for a second passage recording.
-5. Carried for later, in the Python and the C++ together: the gyro bias derivative, the fit's gyro without the
-   measured scale, the stations rounded as printed (`docs/regions/back-end.md`, Known flaws).
+Earlier history: [Narrow passages: roadmap](narrow-passages-roadmap.md) and `openspec/changes/archive/`.
 
 ## See also
 
