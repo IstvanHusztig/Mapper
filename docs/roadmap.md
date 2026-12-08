@@ -11,6 +11,9 @@ when a step finishes or the order changes.
 
 ## Where we stand
 
+As of 2026-12-08: stage A (`passage-fit-stage`) has passed its gates on recordings (see Next); its close (group 8)
+is under way.
+
 As of 2026-12-06:
 - Stage D (`passage-fit-portions`) is closed and archived (2026-12-06): on recording 9 the portion fit (margin 20 s) gives
   the accepted map within its limits but two narrow misses (the trajectory 0.353 m against 0.35 m, the yardstick
@@ -132,12 +135,13 @@ The whole guide reworked once the work above has settled (the user, 2026-12-03).
    from the Python's inputs); the whole fit on recording 9's gate capture is published with the witness supported,
    in 33 min against the Python's 107, holds every position limit and six of seven cost rows (the stations term
    accepted as open by the user).
-3. Open before the gates on recordings (group 7): the review's findings on the stage's loop (task 6.2b: R49 to
-   R52, the peak memory in the report, the Pause case through the view-model), and the loop edges in a blind
-   stretch (change `loop-edges-blind-stretch`, proposed and decided 2026-12-07: an edge that touches any weak run
-   is not used).
-4. Then group 7: the limits fixed by the user (7.1), recording 9 through dMapper alone (7.2: the first map to
-   look at), Livox 3 and Livox 4.
+3. Group 7 done (2026-12-08): `loop-edges-blind-stretch` merged and measured; recording 9 through dMapper alone
+   meets every limit of stage D's gate; Livox 3 (one pass, not fitted) and Livox 4 (contradicted, not published)
+   without a new failure; the user's look: the maps look good. Recorded: a one-pass portion keeps the stations'
+   placement, worse than the loop closure's at Livox 3's stairs (fixed later in its own change);
+   `blind-stretch-zigzag` stays parked (the user, 2026-12-08).
+4. Now group 8: the docs, the weakness table, the register, the step checks and end runs, the master review, archive
+   (A.6). A.5 (on by default) waits for a second passage recording.
 5. Carried for later, in the Python and the C++ together: the gyro bias derivative, the fit's gyro without the
    measured scale, the stations rounded as printed (`docs/regions/back-end.md`, Known flaws).
 

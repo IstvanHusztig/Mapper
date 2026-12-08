@@ -344,19 +344,25 @@ task 8.5, asked first).
       **The user, 2026-12-08:** the maps look good, maybe slightly better than before the merge; the stage is usable
       as it is. The Livox 3 stairs recorded as a weakness (`docs/regions/back-end.md`, Known flaws), fixed later: a
       portion that is not fitted keeps the loop closure's result and its loop edges (changes the decision of
-      2026-12-07 that the stations' trajectory is always written; for its own change). `blind-stretch-zigzag`: not
-      yet decided.
+      2026-12-07 that the stations' trajectory is always written; for its own change). `blind-stretch-zigzag`: stays
+      parked (the user, 2026-12-08; design D10's note).
 
 ## 8. Close
 
-- [ ] 8.1 Docs: `CLAUDE.md` (the stage, the replay, the rests setting), the guide (`docs/index.html`: the stage in the
+- [x] 8.1 Docs: `CLAUDE.md` (the stage, the replay, the rests setting), the guide (`docs/index.html`: the stage in the
       pipeline, its settings, its reports; the terms Station and Blind stretch if not yet there), `docs/PIPELINE.md`,
       `docs/regions/back-end.md` and `inertial.md` from the hand-backs, `tools/README.md`
       (`passage_port_check.py`, the chain's start option), `checks/instruments.toml` (the port check as an instrument),
       the roadmap; `python tools/build_docs_index.py`.
       Verify: `build_docs_index.py --check` holds.
-- [ ] 8.2 The table of recorded weaknesses carried into this change's design as it stands after the gates (what stage
+      **Done 2026-12-08:** CLAUDE.md (the passage fit, the replay, the blind-edge setting, `gyro_bias_from_rests`,
+      the pipeline's stage list), the guide (terms Blind stretch and Station, the pipeline note `#passage-fit-stage`,
+      `[passage_fit]`, the two settings' rows, the passage replay among the instruments), PIPELINE, tools README
+      (`passage_port_check.py`; the chain's `--start` was there), instruments.toml (`passage_port_check`), the
+      roadmap; back-end.md and inertial.md were written from the hand-backs as they came. `--check` holds.
+- [x] 8.2 The table of recorded weaknesses carried into this change's design as it stands after the gates (what stage
       A did not take, and what the gates added).
+      **Done 2026-12-08:** design, "Recorded weaknesses after the gates".
 - [ ] 8.3 The check register recorded from a clean tree; the step checks and the end runs (stage off: IDENTICAL).
 - [ ] 8.4 The master reviewer on the push; its findings fixed or recorded.
 - [ ] 8.5 One Debug build and the stage's tests in it, asked of the user first (new memory handling and threading).

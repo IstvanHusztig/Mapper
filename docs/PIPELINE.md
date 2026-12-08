@@ -45,7 +45,8 @@ recording ──► ImuTrajectory (AHRS orientation per IMU sample)
                 │   - re-propagate the last nodes (hand-off), add its points to the map
                 ▼
   loop closure     groups windows into segments, finds revisits, corrects poses
-  consistency      smooths the poses across windows (optional)
+  passage fit      places blind stretches, fits passages walked more than once (optional)
+  consistency      smooths the poses across windows (optional; never with the passage fit)
                 ▼
   save_result      joins 51 windows into one output chunk:
                      points placed with the poses -> scan_lio_N.laz
@@ -66,6 +67,10 @@ In more detail:
 - **Loop closure** (`src/application/loop_closure.cpp`, with `use_loop_closure`):
   - It groups `loop_closure_segment_windows` windows into segments and looks for places visited twice.
   - Accepted loops correct the `poses` of all windows through a small pose graph.
+- **Passage fit** (`run_passage_stage`, `src/application/passage_stage.cpp`, with `use_passage_fit`):
+  - It finds the blind stretches from the windows' readings and places them along the passage by the stations; that placement is written to the windows' `poses`.
+  - It cuts the walk into portions and fits each one passed more than once; a portion whose witness agrees is published and its windows' `poses` move.
+  - It reads the points through the `PointStore` and writes no file itself (its tables go to the `PassageReport` port).
 - **Consistency** (`run_consistency`, with `use_consistency`) adjusts the `poses` of all windows together for point-cloud consistency and trajectory smoothness.
 - **`save_result`**:
   - It concatenates the windows into output chunks of 51 windows each, so the output has far fewer files than windows.

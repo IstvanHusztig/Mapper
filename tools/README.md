@@ -547,6 +547,40 @@ summary, the witness outcomes and ranges; the fit and the check are stand-ins th
 trajectory by the fit's contract, `revisit_check.csv` by `revisit_fit.write_rows`) and `WitnessReading` (the judgement on the
 numbers, the reading of the rows, the ranges, the speed reading).
 
+## passage_port_check.py
+
+```
+python tools/passage_port_check.py stations <python stations folder> <replay output folder> [--python-log F] [--replay-log F]
+python tools/passage_port_check.py portions <python chain folder> <replay output folder>
+python tools/passage_port_check.py pairs <python tables folder> <replay output folder> [--portion N] [--list N]
+python tools/passage_port_check.py update <python state_L.I.bin> <replay passage_update_L.I.bin> [--list N]
+python tools/passage_port_check.py fit <python trajectory folder> <replay output folder> --limits floor_limits.csv
+        [--stretches F] [--cost-cpp F --cost-python F...] [--list N]
+```
+
+The passage stage in dMapper (`use_passage_fit`, change `passage-fit-stage`) against the Python chain it was ported
+from, part by part (design D8). The C++ side comes from `dMapper --replay-passages <loop closure capture> <recording>
+<params> <out> [--passage-parts stations|portions|fit] [--passage-state F --update L.I]`; the Python side from
+`passage_stations.py`, `passage_chain.py` and `revisit_fit.py` (`--export-update L.I --export-dir F` writes the
+DMPSTATE file the replay resumes from).
+
+- **stations**: the stretches, faces, ties, placement and joins equal; directions within 1e-9, the placement within
+  1e-6 m (values the Python prints rounded: within half a unit of the last place plus the tolerance).
+- **portions**: the list made again at full precision from the chain's files against `passage_portions.csv`: ranges
+  within 1e-9 s, `to_fit`, reasons and stretches equal.
+- **pairs**: the fit's patches, pairs and held directions at the start per level within 1e-9; a patch or pair only
+  one side has is listed with its distance to the gate that decided it.
+- **update**: one update from the same exported state: the inputs, the pairs, each source's normal matrix and
+  gradient within relative 1e-9, the applied step within 1e-6 m.
+- **fit**: the whole fit against the tolerance of D8: sideways and height 2 cm, turn 0.2 deg, along outside the blind
+  stretch 2 cm, along inside per 2 s within `floor_limits.csv` (the Python fit's own scatter from starts 1e-9 m apart
+  reaches 0.4 m there); the Python cost per term at the C++ result at most the Python runs' largest plus their spread
+  (without the cost files NOT CHECKED).
+
+One line per item (largest difference and its limit, or what differs first); exit 1 when an item does not hold or is
+NOT CHECKED (unless `--allow-not-checked`). Numbers, no verdict. Stamps printed by dMapper as a float a hair off the
+whole nanosecond are read to the nearest nanosecond.
+
 ## passage_check_rec9.py
 
 Recording 9's own check of a chain result: the measures that assume one straight passage and recording 9's places,

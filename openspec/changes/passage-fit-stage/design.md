@@ -397,3 +397,27 @@ For the user, before the tasks start:
 
 Decided later, at their stops: the tolerance of the whole fit (from the floor); the limits of gates 3 and 4; what
 happens if the loop-closed start fails; `blind-stretch-zigzag`.
+
+`blind-stretch-zigzag`: stays parked (the user, 2026-12-08, at 7.4): the fine-time step it repairs is off with the
+stage on, but a one-pass stretch (Livox 3, Livox 4) is not fitted by the stage, and the fine-time step may be what such
+a stretch needs.
+
+## Recorded weaknesses after the gates
+
+As stage D's table ("Recorded weaknesses, and what stage A has to add", archived `passage-fit-portions`), carried as it
+stands after the gates of 2026-12-08. Stage A ported the Python method and added nothing to it; the rows stage D left
+for stage A are open unless a row below changes them.
+
+| Weakness | What happens meanwhile | Where it is recorded / what would fix it |
+|---|---|---|
+| Stage D's rows: no common solve over portions, grouping by walked lines, a room or stretch too long for one fit, the far end of a long carried piece, shared biases, a weak window outside a stretch, a vertical passage, the recess on frozen returns, the handle in a short margin (R35) | As in stage D | Stage D's table; unchanged by the port |
+| Whether a portion is fitted depends on the free memory (R33, stage D) | **Closed by D6:** a portion is refused by its size, known before the fit; a failed allocation stops only that portion | D6, R51 |
+| A stretch walked once (stage D: "measured on a recording, then decided") | **Measured on Livox 3:** not fitted; the stations' placement is written (R49) and is worse there than the loop closure's: wall pairs median 8 mm (loop closure with every edge) to 20 mm, one wall piece 0.42 m apart against 0.22 m | `docs/regions/back-end.md` Known flaws; to fix in its own change: a portion that is not fitted keeps the loop closure's result and its loop edges (the user, 2026-12-08) |
+| Loop edges in a blind stretch are not used (`loop_closure_skip_blind_edges`) | Fewer edges hold a one-pass stretch (Livox 3: 77 -> 52 loops, wall pairs median 8 -> 16 mm) | Same change as the row above |
+| No stations where no two views tie a stretch (Livox 4) | The stretch stays as the loop closure left it; the portion is fitted from there and was contradicted in height (-2.0 -> -5.6 cm), not published | Stage D's row "a stretch walked once"; the next passage recording |
+| The revisit fit's gyro bias derivative is an approximation, about 2x off on z in a turn | Followed as the Python has it | back-end Known flaws; fixed in the Python and the C++ together, reference runs again |
+| The fit reads the gyro without `gyro_scale_*`, the stations rounded as the Python prints them, the witness on 4-decimal values | Followed as the Python has it (step differences 1.3-4.7 mm per update) | back-end Known flaws; same fix as the row above |
+| The C++ fit's stations cost above the Python runs' (85.5 / 81.5 against 60.7-71.5 on recording 9) | Positions within the tolerance; accepted as open by the user (2026-12-07) | More C++ draws (a night's run) |
+| The fit's own floor: starts 1e-9 m apart end up to 0.43 m apart along inside a blind stretch | The port is judged within that floor (D8), not bit for bit | D8; a method change |
+| A recording with one rest | The gyro bias is held constant from that rest (Livox 3: start only; Livox 4: end only) | D3; the field procedure asks for both |
+| Not on by default | A user turns it on with `livox-vertical-passages.toml` | Roadmap A.5: a second passage recording |
