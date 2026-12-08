@@ -363,7 +363,13 @@ task 8.5, asked first).
 - [x] 8.2 The table of recorded weaknesses carried into this change's design as it stands after the gates (what stage
       A did not take, and what the gates added).
       **Done 2026-12-08:** design, "Recorded weaknesses after the gates".
-- [ ] 8.3 The check register recorded from a clean tree; the step checks and the end runs (stage off: IDENTICAL).
+- [x] 8.3 The check register recorded from a clean tree; the step checks and the end runs (stage off: IDENTICAL).
+      **Done 2026-12-08** (commit 9102e8f): the register compares IDENTICAL (recorded at 8d5ab08b, no case added
+      since); the step checks ALL HOLD; the end runs: 44 IDENTICAL (35 files), 44_short IDENTICAL (11), Livox 3 34 of
+      35 identical, the output params TOML different only by this change's settings (added at their off defaults:
+      `gyro_bias_from_rests`, `loop_closure_skip_blind_edges`, `[passage_fit]`; removed: the three standing-hold
+      keys). That file's reference renewed with the user's approval (`tools/baseline/livox3.manifest.json`, the
+      baseline folder's file; the old one kept beside the folder); both folders then IDENTICAL (35 files).
 - [ ] 8.4 The master reviewer on the push; its findings fixed or recorded.
 - [x] 8.5 One Debug build and the stage's tests in it, asked of the user first (new memory handling and threading).
       **Moved (the user, 2026-12-08):** not run here; the one Debug build of the year's freeze (roadmap V2) covers
