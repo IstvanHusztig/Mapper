@@ -277,3 +277,8 @@ esults_fit.md`, section "Task 3.1": what it recovers, what it cannot, ten requir
 esults_fit.md` section 4: first the chain as a supported
       tool in the repo (C), then the fit on portions in Python (D's scope, D21/D23), then the C++ stage in dMapper (A) built
       from the portion version. The standing hold and `blind-stretch-zigzag` are decided later (at A and after D).
+
+
+## Archived 2026-12-08 without its spec delta
+
+Replaced by `passage-fit-stage` (archived the same day): the revisit fit and the stations now run inside dMapper and are specified in the main spec `passage-fit-stage`; the standing hold was removed (code review R37). The open tasks above were not done here and are not owed.

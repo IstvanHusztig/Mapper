@@ -1,13 +1,12 @@
-# Spec Delta
+# passage-fit-stage Specification
 
 ## Purpose
-
 dMapper's own passage stage: after the loop closure it places the blind stretches of a walk along their passages (the
 stations) and fits the portions of the walk that pass a place twice, as the accepted Python chain does. This spec says
 where the stage runs, what it refuses, when a result is published, how it fails safe, what it reports, and how it is
 checked against the Python chain.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: The stage is off by default, and off means unchanged
 
@@ -32,8 +31,9 @@ odometry settings hash, so an odometry snapshot serves any of their values; `gyr
 ### Requirement: Settings the stage has never run with are refused before the run
 
 With `use_passage_fit` on, dMapper SHALL refuse, before any data is processed, a settings file in which
-`use_loop_closure` is off, `loop_closure_fine_time_placement` is on, `use_consistency` is on,
-`use_gyro_bias_estimation` is on, `gyro_bias_from_rests` is off, or a value of the stage's schedule is below 1. The
+`use_loop_closure` is off, `loop_closure_skip_blind_edges` is off, `loop_closure_odometry_from_readings` is off,
+`loop_closure_fine_time_placement` is on, `use_consistency` is on, `use_gyro_bias_estimation` is on,
+`gyro_bias_from_rests` is off, or a value of the stage's schedule is below 1. The
 message SHALL name the setting and the reason. The CLI SHALL exit 1; the GUI SHALL show the message and not start.
 
 #### Scenario: The fine-time step on
@@ -43,7 +43,12 @@ message SHALL name the setting and the reason. The CLI SHALL exit 1; the GUI SHA
 #### Scenario: The passage settings file
 - **WHEN** `settings/livox-vertical-passages.toml` is compared with `settings/livox-vertical.toml`
 - **THEN** they differ in exactly the settings the design lists (the stage on, the fine-time step off, the running
-  bias estimate off, the gyro bias from the rests on, the acceleration offset held), and the file is not refused
+  bias estimate off, the gyro bias from the rests on, the acceleration offset held, loop edges in a blind stretch not
+  used), and the file is not refused
+
+#### Scenario: The readings rule off
+- **WHEN** a run has the stage and `loop_closure_skip_blind_edges` on and `loop_closure_odometry_from_readings` off
+- **THEN** it is refused before loading: the loop closure would refuse the blind-edge setting and not run
 
 ### Requirement: The gyro bias is taken from the rests when the recording is loaded
 
@@ -129,7 +134,8 @@ the design states for it; the tolerance of a whole fit SHALL be the one fixed fr
 ### Requirement: A portion's result is published or the trajectory does not change
 
 For each portion the stage SHALL end with one of `published`, `not fitted` (one pass), `refused` (more unknowns than
-`passage_fit_max_unknowns`), `stopped` (the fit's own stop, or memory that could not be allocated) or `contradicted`
+`passage_fit_max_unknowns`), `stopped` (the fit's own stop, memory that could not be allocated, or points of the
+portion or of its witness that could not be read; a stopped portion leaves none of its tables) or `contradicted`
 (a judged direction of the witness worse by the Python rule). The stations' trajectory SHALL be written to the
 windows once the stations have placed the stretches, whatever the portions' outcomes; beyond that only `published`
 SHALL change the windows' poses: the fitted range and the walk carried beyond it. A later portion SHALL start from the trajectory the one before left. A
@@ -153,6 +159,11 @@ with the error in the log and in the results file; with `passage_fit_strict` on 
 #### Scenario: The first portion stops
 - **WHEN** the first of two portions stops by the fit's rule
 - **THEN** the second is fitted from the unchanged trajectory, and the report names the first with its reason
+
+#### Scenario: A later portion's points cannot be read
+- **WHEN** the first of two portions is published and the second's points cannot be read
+- **THEN** the second is `stopped` with the reason, the saved trajectory keeps the first portion's fit, and only the
+  first portion's tables are in the report
 
 #### Scenario: Too large
 - **WHEN** a portion has more unknowns than `passage_fit_max_unknowns`

@@ -370,9 +370,16 @@ task 8.5, asked first).
       `gyro_bias_from_rests`, `loop_closure_skip_blind_edges`, `[passage_fit]`; removed: the three standing-hold
       keys). That file's reference renewed with the user's approval (`tools/baseline/livox3.manifest.json`, the
       baseline folder's file; the old one kept beside the folder); both folders then IDENTICAL (35 files).
-- [ ] 8.4 The master reviewer on the push; its findings fixed or recorded.
+- [x] 8.4 The master reviewer on the push; its findings fixed or recorded.
+      **Done 2026-12-08:** the review of cd3ef43..b5c3f93 found R53-R56 and one docs point; R53 fixed by the
+      orchestrator (6b7622e), R54-R56 by the back-end agent (merged f68e761); step checks ALL HOLD on b2dda57a;
+      pushed 0ca858b. The docs point (a blind stretch has its own rule, not only weak runs joined) goes to the
+      documentation step D1; the spec's refusal list and the portion stop brought in line with R53 and R54.
 - [x] 8.5 One Debug build and the stage's tests in it, asked of the user first (new memory handling and threading).
       **Moved (the user, 2026-12-08):** not run here; the one Debug build of the year's freeze (roadmap V2) covers
       the stage's memory handling and threads together with the UI's.
-- [ ] 8.6 Roadmap A.6: `revisit-joint-fit` and `passage-stations-and-standing-hold` archived with their notes;
+- [x] 8.6 Roadmap A.6: `revisit-joint-fit` and `passage-stations-and-standing-hold` archived with their notes;
       `blind-stretch-zigzag` as decided in 7.4. Archive this change.
+      **Done 2026-12-08:** both archived without syncing their spec deltas (replaced: the revisit fit and the
+      stations are this change's spec `passage-fit-stage`; the standing hold was removed, R37);
+      `blind-stretch-zigzag` stays parked; this change archived with its spec synced as a new main spec.

@@ -177,3 +177,8 @@ user judges the maps.
       pipeline page, `CLAUDE.md`, `docs/regions/back-end.md`, `tools/README.md`, `docs/provenance.html`,
       `checks/instruments.toml`; the docs index rebuilt.
 - [ ] 6.2 The step checks and the end runs; the register recorded; the master reviewer; archive.
+
+
+## Archived 2026-12-08 without its spec delta
+
+Replaced by `passage-fit-stage` (archived the same day): the revisit fit and the stations now run inside dMapper and are specified in the main spec `passage-fit-stage`; the standing hold was removed (code review R37). The open tasks above were not done here and are not owed.

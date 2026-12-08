@@ -97,7 +97,7 @@ changes are archived.
 
 ## See also
 
-- `openspec/changes/passage-stations-and-standing-hold/` and `openspec/changes/revisit-joint-fit/` (proposal, design,
+- `openspec/changes/archive/2026-12-08-passage-stations-and-standing-hold/` and `openspec/changes/archive/2026-12-08-revisit-joint-fit/` (proposal, design,
   tasks)
 - The tools: `tools/passage_stations.py`, `tools/revisit_fit.py`, `tools/along_check.py`
 - [Code split and region agents](code-split-and-region-agents-plan.md): how a region agent builds a change

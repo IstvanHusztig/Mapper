@@ -61,4 +61,6 @@ to the user. Release builds only.
 - [x] 4.1 Docs: `CLAUDE.md` (the loop closure's settings), `docs/regions/back-end.md` (the known flaw closed or
       narrowed), the guide's loop closure section; `python tools/build_docs_index.py`.
       **Done 2026-12-08** with `passage-fit-stage` 8.1 (the guide's `[loop_closure]` table has the setting's row).
-- [ ] 4.2 The master reviewer on the push; `passage-fit-stage` task 7.0 ticked; archive this change.
+- [x] 4.2 The master reviewer on the push; `passage-fit-stage` task 7.0 ticked; archive this change.
+      **Done 2026-12-08:** reviewed with `passage-fit-stage` 8.4 (R53 was this rule's refusal gap, fixed);
+      archived with its requirement synced into `loop-closure`.

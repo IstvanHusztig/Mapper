@@ -13,9 +13,9 @@ stands. The status column is updated when a step starts or finishes; the days ar
 
 ## Where we stand
 
-As of 2026-12-08: 1 of 21 steps of this plan done (P1 in its last part: the checks are running). The passage fit
-runs inside dMapper and has passed its gates on three recordings. The UI's proposal is written and pushed on its
-branch.
+As of 2026-12-08: 1 of 21 steps of this plan done (P1). The passage fit runs inside dMapper, has passed its gates on
+three recordings, and is archived with the master review's findings R53-R56 fixed. The UI's proposal is written and
+pushed on its branch. Next: P2 and U0.
 
 ## The calendar
 
@@ -57,7 +57,7 @@ the days.
 
 | ID | Step | Change | Needs | Est. | Status |
 |---|---|---|---|---|---|
-| P1 | Close the passage stage: step checks, end runs, push, master review, archive (also `loop-edges-blind-stretch`, `revisit-joint-fit`, `passage-stations-and-standing-hold`) | `passage-fit-stage` group 8 | | 1 day | doing (checks running 2026-12-08; docs and weakness table done) |
+| P1 | Close the passage stage: step checks, end runs, push, master review, archive (also `loop-edges-blind-stretch`, `revisit-joint-fit`, `passage-stations-and-standing-hold`) | `passage-fit-stage` group 8 | | 1 day | **done** 2026-12-08: step checks and end runs hold, the review's R53-R56 fixed, the four changes archived, pushed |
 | P2 | A portion walked once keeps the loop closure's result and its loop edges (the stairs of the Livox 3 recording: wall pairs 8 mm to 20 mm today) | new change | P1 | 1-2 days | todo |
 | P3 | The fit's three flaws, in the Python and the C++ together: the gyro bias derivative in a turn, the gyro without the measured scale, the stations and the witness on rounded values. Then the reference fits again, with more C++ draws (the stations' cost question) | new change | P2 | 2-3 days | todo |
 | P4a | The start velocity over a gap | `start-velocity-over-gap` | P1 | 1.5-2 days | todo |
