@@ -188,6 +188,7 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-08, the review's R54-R56 (passage stage).** Unreadable points of a portion or of its witness stop that portion (`stopped`, with the reason; the stations' base and earlier portions stay); node stamps off the IMU fail the stage by an exception, handled by the R52 path; a portion's tables reach the report only when its outcome is final, pieces first. R56: one reading conversion and one start/end rule. On recording 9's gate capture the stations and portions replays are byte for byte master's (timing text aside); the whole fit published and supported in 2005 s. Open: a drop method on `PassageReport` for a port that fails mid-portion. Evidence: `experiments/regions/back-end/2026-12-08-review-r54-r56/`.
 - **2026-12-08, loop edges in a blind stretch not used (`loop-edges-blind-stretch` 2.1-2.3, 3.1; merged).**
   `loop_closure_skip_blind_edges` (off by default; on in `livox-vertical-passages.toml`, and the passage stage refuses
   to run without it): an accepted registration with a segment in a weak run of the readings rule, or in a blind
