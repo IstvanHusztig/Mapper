@@ -15,6 +15,7 @@
 #include <new>
 #include <optional>
 #include <random>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -678,6 +679,152 @@ TEST_CASE("passage stage: an allocation that fails in the report after a portion
     const PassageReportTable *witness = failing.find("passage_witness");
     REQUIRE(witness);
     CHECK(witness->rows.empty());
+    // code review R55: none of the portion's own tables stays (the knots and the updates were built before the failure)
+    CHECK(failing.find("passage_fit_p1") == nullptr);
+    CHECK(failing.find("passage_pieces_p1") == nullptr);
+    CHECK(failing.find("passage_updates_p1") == nullptr);
+    const PassageReportTable *judged = failing.find("passage_witness_judged");
+    REQUIRE(judged);
+    CHECK(judged->rows.empty());
+}
+
+namespace
+{
+    // a point store that cannot read the points of one window (code review R54); when it refuses them it keeps the
+    // windows' poses of that moment (`watch`), the trajectory the portions before had left
+    struct RefusingStore : PointStore
+    {
+        PointStore &inner;
+        std::size_t refused;
+        const std::vector<Window> *watch = nullptr;
+        std::vector<Window> at_refusal;
+        std::size_t refusals = 0;
+        RefusingStore(PointStore &inner_, std::size_t refused_) : inner(inner_), refused(refused_) {}
+        bool save(PointSet set, std::size_t index, const std::vector<Point3Di> &points) override { return inner.save(set, index, points); }
+        bool load(PointSet set, std::size_t index, std::vector<Point3Di> &points) override
+        {
+            if (index != refused)
+                return inner.load(set, index, points);
+            if (watch && refusals == 0)
+                at_refusal = *watch;
+            refusals++;
+            return false;
+        }
+        void clear() override { inner.clear(); }
+        std::string location() const override { return inner.location(); }
+    };
+
+    bool has_table_of(const Tables &t, const std::string &suffix)
+    {
+        for (const PassageReportTable &x : t.kept)
+            if (x.name.size() >= suffix.size() && x.name.compare(x.name.size() - suffix.size(), suffix.size(), suffix) == 0)
+                return true;
+        return false;
+    }
+} // namespace
+
+TEST_CASE("passage stage: points of a later portion that cannot be read stop that portion only; the published one before it stays "
+          "(code review R54)")
+{
+    auto c = corridor(1, 0.15, 7.6);
+    SerialExecutor serial;
+    // window 50 (20.6-21.0 s) lies inside portion 2 and outside portion 1 and its witness (cut at 16.0 s)
+    RefusingStore store(c->points, 50);
+    store.watch = &c->windows;
+    const PassageFitPlan plan = plan_of(c->windows, {portion(1, 4.0, 11.0), portion(2, 16.0, 24.0)}, 28.6);
+    QuietLogger logger;
+    CountingProgress progress;
+    Tables tables;
+    const PassageFitLoop loop = passage_fit_portions(c->windows, plan, short_schedule(), store, c->imu, serial, logger, progress, &tables, {});
+    REQUIRE(loop.error.empty());
+    REQUIRE(loop.portions.size() == 2);
+    CAPTURE(loop.portions[0].reason);
+    REQUIRE(loop.portions[0].status == "published");
+    CHECK(loop.portions[1].status == "stopped");
+    CHECK(loop.portions[1].reason == "the points of its range could not be read");
+    CHECK(store.refusals == 1);
+    // the trajectory the first portion published, not the stations' base and not the loop closure's
+    REQUIRE_FALSE(store.at_refusal.empty());
+    CHECK(same_poses(c->windows, store.at_refusal));
+    CHECK_FALSE(same_track(c->windows, plan.start));
+    for (const Window &w : c->windows)
+        for (std::size_t k = 0; k < w.poses.size(); k++)
+            CHECK(w.motion_model_poses[k].matrix() == w.poses[k].matrix());
+    // the first portion's tables, none of the second's; the result names both
+    CHECK(tables.find("passage_fit_p1") != nullptr);
+    CHECK(tables.find("passage_pieces_p1") != nullptr);
+    CHECK(tables.find("passage_updates_p1") != nullptr);
+    CHECK_FALSE(has_table_of(tables, "_p2"));
+    const PassageReportTable *result = tables.find("passage_result");
+    REQUIRE(result);
+    REQUIRE(result->rows.size() == 2);
+    CHECK(result->rows[0][4] == "published");
+    CHECK(result->rows[1][4] == "stopped");
+    CHECK(result->rows[1][5] == "");
+    CHECK(result->rows[1][6] == "the points of its range could not be read");
+    const PassageReportTable *witness = tables.find("passage_witness");
+    REQUIRE(witness);
+    for (const auto &row : witness->rows)
+        CHECK(row[0] == "1");
+    CHECK(logged(logger, "portion 2"));
+}
+
+TEST_CASE("passage stage: a portion whose witness's points cannot be read is stopped; the windows keep the stations' base (code review R54)")
+{
+    auto c = corridor(1, 0.15, 7.6);
+    const std::vector<Window> before = c->windows;
+    SerialExecutor serial;
+    // window 30 (12.6-13.0 s): in the witness after the range (11.0-14.6 s), not in the range
+    RefusingStore store(c->points, 30);
+    const PassageFitPlan plan = plan_of(c->windows, {portion(1, 4.0, 11.0)}, 14.6, MOVED, MOVE);
+    QuietLogger logger;
+    CountingProgress progress;
+    Tables tables;
+    const PassageFitLoop loop = passage_fit_portions(c->windows, plan, short_schedule(), store, c->imu, serial, logger, progress, &tables, {});
+    REQUIRE(loop.error.empty());
+    REQUIRE(loop.portions.size() == 1);
+    CHECK(loop.portions[0].status == "stopped");
+    CHECK(loop.portions[0].reason == "the points of its witness could not be read");
+    CHECK(store.refusals == 1);
+    CHECK(same_track(c->windows, plan.start));
+    CHECK_FALSE(same_poses(c->windows, before));
+    CHECK_FALSE(has_table_of(tables, "_p1"));
+    const PassageReportTable *result = tables.find("passage_result");
+    REQUIRE(result);
+    REQUIRE(result->rows.size() == 1);
+    CHECK(result->rows[0][4] == "stopped");
+    CHECK(result->rows[0][6] == "the points of its witness could not be read");
+    const PassageReportTable *witness = tables.find("passage_witness");
+    REQUIRE(witness);
+    CHECK(witness->rows.empty());
+    CHECK(progress.last_done == progress.last_total);
+}
+
+TEST_CASE("passage stage: node stamps that are not IMU samples fail the whole stage with an exception (code review R54)")
+{
+    auto c = corridor(1, 0.15, 7.6);
+    // the IMU every 10 ms, halfway between the nodes: every node 5 ms from its nearest sample (the limit is 2.5 ms)
+    Imu half;
+    for (const ImuSample &s : c->imu)
+        if (std::llround(s.timestamps.first * 200.0) % 2 == 1)
+            half.push_back(s);
+    SerialExecutor serial;
+    const PassageFitPlan plan = plan_of(c->windows, {portion(1, 1.0, 2.0, false), portion(2, 4.0, 11.0)}, 14.6, MOVED, MOVE);
+    QuietLogger logger;
+    CountingProgress progress;
+    Tables tables;
+    std::string what;
+    try
+    {
+        passage_fit_portions(c->windows, plan, short_schedule(), c->points, half, serial, logger, progress, &tables, {});
+    }
+    catch (const std::runtime_error &e)
+    {
+        what = e.what();
+    }
+    CHECK(what == "passage fit: portion 2: the nodes' stamps are not IMU samples of this recording (more than 2.5 ms apart)");
+    // nothing of the loop reaches the report: the caller writes the failed result (code review R52)
+    CHECK(tables.kept.empty());
 }
 
 TEST_CASE("passage stage: an allocation that fails at the second portion's first call stops it only; the first stays published (code "

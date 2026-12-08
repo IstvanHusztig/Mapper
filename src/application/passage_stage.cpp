@@ -79,6 +79,12 @@ namespace
         }
     }
 
+    // what stops one portion (not the stage) other than memory: thrown inside the portion, caught at its end
+    struct PortionStop
+    {
+        std::string reason;
+    };
+
     void keep(PassageReport *report, const PassageReportTable &table, Logger &logger)
     {
         if (report && !report->table(table))
@@ -1245,10 +1251,9 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
                                     const PassageStageOptions &options)
 {
     PassageFitLoop loop;
-    const std::vector<Window> before = windows;
+    // the plan checked before anything is written: the windows stay as they came
     const auto fail = [&](const std::string &why)
     {
-        windows = before;
         loop.error = why;
         return loop;
     };
@@ -1314,6 +1319,29 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
         const std::size_t witness_before = witness_rows.rows.size(), judged_before = judged_rows.rows.size();
         std::optional<RevisitTrack> before_portion;
         bool refused = false;
+        // the portion's own tables (passage_pieces_p<n>, passage_fit_p<n>, passage_updates_p<n>): handed to the report only
+        // when the portion's outcome is final, so that a portion stopped on the way leaves none of them (code review R55)
+        std::vector<PassageReportTable> tables;
+        // the portion stops (code review R54, R55): the trajectory is the one it started from (write_track allocates
+        // nothing), its rows of the witness tables, its state and its tables are dropped, the portions before it stay
+        const auto stop = [&](const std::string &reason)
+        {
+            if (before_portion)
+            {
+                write_track(windows, *before_portion);
+                current = std::move(*before_portion);
+            }
+            if (options.states_out)
+                options.states_out->erase(options.states_out->begin() + static_cast<std::ptrdiff_t>(states_before), options.states_out->end());
+            witness_rows.rows.erase(witness_rows.rows.begin() + static_cast<std::ptrdiff_t>(witness_before), witness_rows.rows.end());
+            judged_rows.rows.erase(judged_rows.rows.begin() + static_cast<std::ptrdiff_t>(judged_before), judged_rows.rows.end());
+            tables.clear();
+            d.outcome.status = "stopped";
+            d.outcome.reason = reason;
+            d.witness.clear();
+            done = portion_done + budget;
+            progress.progress(done, total);
+        };
         try
         {
             const std::vector<std::pair<double, double>> ranges{{millisecond(p.range[0]), millisecond(p.range[1])}};
@@ -1323,7 +1351,9 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
             std::string why;
             const RevisitInertial inertial = inertial_of(current, node_unix_s, rimu, imu, ranges, rule, logger, why);
             if (!why.empty())
-                return fail("portion " + std::to_string(p.n) + ": " + why);
+                // every node's stamp against the IMU, whichever portion asks: the whole stage fails, as on any other error
+                // (code review R54; the caller restores the loop closure's trajectory and drops the tables, R52)
+                throw std::runtime_error("passage fit: portion " + std::to_string(p.n) + ": " + why);
             // the stretches' directions turned with this start (tools/revisit_fit.py stretch_along; code review R50)
             const RevisitAlong along = passage_turned_along(plan.along[k], plan.start, current);
             // design D6: the size known before any fit (the knots, the gyro bias knots over the rests, the offset)
@@ -1369,7 +1399,7 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
                 {
                     FitPoints fp;
                     if (!fit_points(track, load, ranges, fp))
-                        return fail("the points of portion " + std::to_string(p.n) + " could not be read");
+                        throw PortionStop{"the points of its range could not be read"};
                     log_info(logger) << "passage fit: portion " << p.n << ": " << fp.t.size() << " points read";
                     std::size_t stage_done = done;
                     for (const Stage &s : stages)
@@ -1439,7 +1469,7 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
                                                                                      {millisecond(wr.after->first), millisecond(wr.after->second)}};
                                 FitPoints wp;
                                 if (!fit_points(track, load, wranges, wp))
-                                    return fail("the points of portion " + std::to_string(p.n) + "'s witness could not be read");
+                                    throw PortionStop{"the points of its witness could not be read"};
                                 on_start = witness_of(current, wp, wranges, revisit_parallel);
                                 on_result = witness_of(written, wp, wranges, revisit_parallel);
                             }
@@ -1455,7 +1485,7 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
                 }
                 if (last)
                 {
-                    keep(report, knot_table("passage_fit" + tag, *last, current), logger);
+                    tables.push_back(knot_table("passage_fit" + tag, *last, current));
                     // the knots the prior holds along (the pairs give it less than the rest), per stretch of the portion
                     int held = 0;
                     std::string per;
@@ -1500,29 +1530,25 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
                     for (const RevisitWitnessDirection &x : dec.witness.directions)
                         judged_rows.rows.push_back({std::to_string(p.n), x.axis, x.judged ? "1" : "0", x.worse ? "1" : "0", std::to_string(x.n_start), std::to_string(x.n_result),
                                                     num(x.before), num(x.after), num(x.sigma_start), num(x.sigma_result), x.why});
-                    keep(report, piece_table("passage_pieces" + tag, pieces), logger);
+                    tables.insert(tables.begin(), piece_table("passage_pieces" + tag, pieces));
                 }
-                keep(report, updates, logger);
+                tables.push_back(std::move(updates));
             }
+            // the portion's outcome is final: its tables go to the report. The pieces first: a report that fails on a
+            // table can take none back, and the pieces (the walk this portion wrote) must not stand for a write that is
+            // undone; the knots and the updates are what a fit stopped on the way reports anyway (design D6)
+            for (const PassageReportTable &table : tables)
+                keep(report, table, logger);
+        }
+        catch (const PortionStop &s)
+        {
+            // a portion's or its witness's points that cannot be read stop that portion (code review R54)
+            stop(s.reason);
         }
         catch (const std::bad_alloc &)
         {
-            // the inertial part, the knots, the layout, the decision or its report: the portion stops, the trajectory is the
-            // one it started from (write_track allocates nothing), the portions before it stay
-            if (before_portion)
-            {
-                write_track(windows, *before_portion);
-                current = std::move(*before_portion);
-            }
-            if (options.states_out)
-                options.states_out->erase(options.states_out->begin() + static_cast<std::ptrdiff_t>(states_before), options.states_out->end());
-            witness_rows.rows.erase(witness_rows.rows.begin() + static_cast<std::ptrdiff_t>(witness_before), witness_rows.rows.end());
-            judged_rows.rows.erase(judged_rows.rows.begin() + static_cast<std::ptrdiff_t>(judged_before), judged_rows.rows.end());
-            d.outcome.status = "stopped";
-            d.outcome.reason = "out of memory (an allocation failed)";
-            d.witness.clear();
-            done = portion_done + budget;
-            progress.progress(done, total);
+            // the inertial part, the knots, the layout, the decision or its report: the portion stops
+            stop("out of memory (an allocation failed)");
         }
         if (!refused)
             d.wall_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();

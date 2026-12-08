@@ -63,14 +63,17 @@ struct PassageFitLoop
 {
     std::vector<PassagePortionOutcome> portions; // every portion's outcome, in the order of the walk
     int held_along = 0;                          // the knots held by the prior along, over the portions that were fitted
-    std::string error;                           // the stage fails: the windows are as they were before the loop
+    std::string error;                           // the plan does not fit the windows: nothing was written, the windows as they came
 };
 
 // Each portion to be fitted is fitted from the trajectory the one before left, with the schedule of the settings
 // (passage_fit_updates_whole per level, _capped at the finest level with the cap per knot, _damped there with reversal
 // damping), then the walk beyond it is carried and the witness read on its start and on its result. A portion above
-// passage_fit_max_unknowns is refused before any fit; a fit that stops by its own rule, or an allocation that fails
-// anywhere in the portion, stops it (what it wrote undone; the portions before it stay). The start (the stations'
+// passage_fit_max_unknowns is refused before any fit; a fit that stops by its own rule, an allocation that fails
+// anywhere in the portion, or points of its range or of its witness that cannot be read stop it (what it wrote undone,
+// its tables and witness rows dropped; the portions before it stay, code review R51, R54, R55). Node stamps that are not
+// IMU samples fail the whole stage: an exception, as any other error, after which the caller restores the windows
+// (code review R54, R52). The start (the stations'
 // trajectory) is written to the windows first, whatever the portions' outcomes (the stage's base, code review R49); a
 // published portion then writes its result over it (passage_settle). Progress and a checkpoint per update.
 // Tables: passage_result, passage_witness, passage_witness_judged; per fitted portion passage_fit_p<n> (the knots),
