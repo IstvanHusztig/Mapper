@@ -1053,6 +1053,29 @@ std::optional<std::pair<std::string, std::string>> loop_match_check_refusal(cons
     return std::nullopt;
 }
 
+std::optional<LoopBlindTouch> loop_blind_touch(const LoopClosureEdge &e, const std::vector<LoopClosureSegment> &segments,
+                                               const std::vector<LoopOdometryRun> &runs)
+{
+    for (const int s : {e.i, e.j})
+        for (size_t r = 0; r < runs.size(); r++)
+        {
+            const int first = std::max(segments[s].first_window, runs[r].first_window);
+            const int last = std::min(segments[s].last_window, runs[r].last_window);
+            if (first <= last)
+                return LoopBlindTouch{s, static_cast<int>(r), first, last};
+        }
+    return std::nullopt;
+}
+
+std::optional<std::pair<std::string, std::string>> loop_skip_blind_edges_refusal(const OdometryConfig &params)
+{
+    if (params.loop_closure_skip_blind_edges && !params.loop_closure_odometry_from_readings)
+        return std::make_pair(std::string("skip_blind_edges_without_readings"),
+                              std::string("loop_closure_skip_blind_edges needs loop_closure_odometry_from_readings (the weak runs it "
+                                          "leaves out the edges of come from it)"));
+    return std::nullopt;
+}
+
 bool solve_and_prune_loop_pose_graph(const std::vector<Eigen::Affine3d> &initial, std::vector<LoopClosureEdge> &loops, const OdometryConfig &params,
                                      const LoopOdometryEdgeInformation *odometry_information, Logger &logger, LoopClosureReport &rep,
                                      std::vector<Eigen::Affine3d> &optimized, std::vector<LoopEdgeResidual> &residuals)
@@ -1485,7 +1508,7 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
         return 0;
     log_info(logger) << "loop closure START";
 
-    for (const auto &refused : {loop_match_check_refusal(params), loop_fine_time_refusal(params)})
+    for (const auto &refused : {loop_match_check_refusal(params), loop_fine_time_refusal(params), loop_skip_blind_edges_refusal(params)})
         if (refused)
         {
             rep.outcome = refused->first;
@@ -1546,6 +1569,22 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
     std::vector<RevisitSegment> revisit_segments;
     for (const auto &s : segments)
         revisit_segments.push_back({s.center, s.path_begin, s.path_end});
+    // loop_closure_skip_blind_edges: an accepted edge whose segments touch a weak run is no loop edge (logged and listed)
+    const auto use_edge = [&](const LoopClosureEdge &e)
+    {
+        if (!params.loop_closure_skip_blind_edges)
+            return true;
+        const std::optional<LoopBlindTouch> touch = loop_blind_touch(e, segments, rep.odometry_runs);
+        if (!touch)
+            return true;
+        const LoopOdometryRun &run = rep.odometry_runs[touch->run];
+        log_info(logger) << "  " << (e.cross_floor ? "cross-floor " : "") << "loop edge " << e.i << " -> " << e.j
+                         << " not used: blind stretch (segment " << touch->segment << ", windows " << touch->first_window << "-"
+                         << touch->last_window << " of the weak run " << run.first_window << "-" << run.last_window << ", " << std::fixed
+                         << std::setprecision(1) << run.duration_s << " s)";
+        rep.not_used_blind.push_back({e, *touch});
+        return false;
+    };
     for (int j = 0; j < static_cast<int>(segments.size()); j++)
     {
         // the earlier segments that qualify. Pass 0: the same floor, every try of revisit_tries registered and the edges
@@ -1652,9 +1691,10 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
                     }
                     if (cross_floor)
                     {
-                        loops.push_back(e);
+                        if (use_edge(e))
+                            loops.push_back(e);
                         cross_floor_accepted++;
-                        break;
+                        break; // accepted, used or not: the search stops as with the setting off
                     }
                     // G2b: all tries are registered, the slots are chosen afterwards
                     same_floor_accepted.push_back({e, same_floor_tries[c].near, same_floor_tries[c].far});
@@ -1662,19 +1702,23 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
             }
             if (!cross_floor)
                 for (const auto &e : revisit_slots(same_floor_accepted, params.loop_closure_edges_per_segment))
-                {
-                    log_info(logger) << "  loop edge " << e.i << " -> " << j << " kept (overlap " << std::fixed << std::setprecision(2) << e.fitness << ")";
-                    loops.push_back(e);
-                }
+                    if (use_edge(e))
+                    {
+                        log_info(logger) << "  loop edge " << e.i << " -> " << j << " kept (overlap " << std::fixed << std::setprecision(2) << e.fitness << ")";
+                        loops.push_back(e);
+                    }
         }
     }
     if (use_cross_floor)
         log_info(logger) << "loop closure: " << cross_floor_accepted << " of " << cross_floor_tries << " cross-floor registrations accepted";
+    std::string not_used_note; // the summary's count (loop_closure_skip_blind_edges)
+    if (params.loop_closure_skip_blind_edges)
+        not_used_note = ", " + std::to_string(rep.not_used_blind.size()) + " accepted edge(s) not used: blind stretch";
 
     if (loops.empty())
     {
         rep.outcome = "no_loops";
-        log_info(logger) << "loop closure: no loops accepted, trajectory unchanged";
+        log_info(logger) << "loop closure: no loops accepted" << not_used_note << ", trajectory unchanged";
         return 0;
     }
 
@@ -1756,7 +1800,7 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
     }
     rep.outcome = "applied";
     log_info(logger) << "loop closure: " << loops.size() << " loop(s) accepted, largest segment correction " << std::fixed << std::setprecision(2)
-                     << max_shift << " m";
+                     << max_shift << " m" << not_used_note;
     return static_cast<int>(loops.size());
 }
 

@@ -89,7 +89,11 @@ struct LoopClosureReport;
 // them (a run the odometry stopped early) a warning names them and the rule treats them as unreadable. loop_closure_match_check without
 // loop_closure_odometry_from_readings is refused the same way (outcome match_check_without_readings): on uniform steps the
 // match check rates true edges across a blind stretch as false. loop_closure_fine_time_placement without
-// loop_closure_odometry_from_readings is refused likewise (outcome fine_time_without_readings). With
+// loop_closure_odometry_from_readings is refused likewise (outcome fine_time_without_readings), and so is
+// loop_closure_skip_blind_edges (outcome skip_blind_edges_without_readings). With loop_closure_skip_blind_edges an accepted
+// registration whose segments touch a weak run (loop_blind_touch) is no loop edge: logged, counted, listed in
+// LoopClosureReport::not_used_blind; it counts as accepted, not rejected, so the further tries are those with the setting
+// off (a cross-floor search stops at it as at any accepted edge, and the same-floor slots are chosen before it). With
 // loop_closure_fine_time_placement, after the node correction the eligible runs are placed by loop_fine_time_step with the
 // curves of fine_time_scores; when that source can't give them (null, or a capture without the curves of this pose graph
 // result and these eligible runs) an error names the cause and nothing is applied (outcome fine_time_curves_unavailable).
@@ -295,6 +299,31 @@ std::vector<LoopMatchTest> loop_match_tests(const std::vector<Eigen::Affine3d> &
 // match_check_without_readings (loop_closure_odometry_from_readings off), checked in that order. close_loops then registers and applies nothing.
 std::optional<std::pair<std::string, std::string>> loop_match_check_refusal(const OdometryConfig &params);
 
+// Edges that touch a blind stretch (loop_closure_skip_blind_edges, change loop-edges-blind-stretch, design D1): where a
+// window of segment i or of segment j lies in a weak run of the readings rule (its windows first to last, bridged ones
+// included, whatever its length). The first such touch, segment i before j, runs in order: the segment, the run (index
+// into the runs) and the segment's windows inside the run. Nothing when neither segment touches a run.
+struct LoopBlindTouch
+{
+    int segment = 0;
+    int run = 0;
+    int first_window = 0; // the segment's windows inside the run (inclusive)
+    int last_window = 0;
+};
+std::optional<LoopBlindTouch> loop_blind_touch(const LoopClosureEdge &e, const std::vector<LoopClosureSegment> &segments,
+                                               const std::vector<LoopOdometryRun> &runs);
+// An accepted registration that close_loops did not use as a loop edge, with its touch
+struct LoopBlindEdge
+{
+    LoopClosureEdge edge;
+    LoopBlindTouch touch;
+};
+
+// (outcome skip_blind_edges_without_readings, message) when loop_closure_skip_blind_edges is on without
+// loop_closure_odometry_from_readings (the weak runs come from it); nothing otherwise. close_loops then registers and
+// applies nothing.
+std::optional<std::pair<std::string, std::string>> loop_skip_blind_edges_refusal(const OdometryConfig &params);
+
 struct LoopClosureReport;
 // Step 4 of close_loops on the segment poses `initial`: the pose graph solved, the loop edge loop_edge_to_drop names dropped
 // and the graph solved again until none is beyond the limits; then, with loop_closure_match_check, while the largest
@@ -352,8 +381,11 @@ struct LoopClosureReport
 {
     // too_few_windows, readings_missing (loop_closure_odometry_from_readings with a window without readings: nothing
     // registered or applied), match_check_without_readings, match_check_bad_quantile
-    // (loop_match_check_refusal: nothing registered or applied), no_loops, all_dropped, implausible, applied
+    // (loop_match_check_refusal: nothing registered or applied), skip_blind_edges_without_readings
+    // (loop_skip_blind_edges_refusal: likewise), no_loops, all_dropped, implausible, applied
     std::string outcome = "too_few_windows";
+    // loop_closure_skip_blind_edges: the accepted registrations not used as loop edges (loop_blind_touch), in the order met
+    std::vector<LoopBlindEdge> not_used_blind;
     std::vector<LoopOdometryRun> odometry_runs; // loop_closure_odometry_from_readings: the runs found
     int windows_without_readings = 0;           // loop_closure_odometry_from_readings: windows the rule could not read
     std::vector<LoopClosureEdge> kept;
