@@ -2,6 +2,7 @@
 
 #include "passage_faces.h"
 #include "passage_portions.h"
+#include "passage_stations.h"
 
 #include <algorithm>
 #include <array>
@@ -364,4 +365,97 @@ TEST_CASE("passage portions: the walk between the rests (passage_chain fit_range
     CHECK(none_at_end.second == 231.8 - 1.5);
     const auto none_at_start = portion_walk(std::nullopt, std::make_pair(223.0, 232.0), 231.8);
     CHECK(none_at_start.first == 2.0);
+}
+
+// ---- the protected ranges (change blind-edges-in-fitted-portions, design D1) ----
+
+namespace
+{
+    // windows of 1 s along the waypoints (t, x, y, z), a node every 0.1 s, turned nowhere; readings weak along x in the
+    // windows that start inside one of `weak` [s) (none at all without readings)
+    std::vector<Window> windows_along(const std::vector<Waypoint> &w, const std::vector<std::pair<double, double>> &weak, bool with_readings = true)
+    {
+        std::vector<double> wt, wx, wy, wz;
+        for (const Waypoint &p : w)
+        {
+            wt.push_back(p[0]);
+            wx.push_back(p[1]);
+            wy.push_back(p[2]);
+            wz.push_back(p[3]);
+        }
+        std::vector<Window> out;
+        for (int k = 0; k + 1 <= static_cast<int>(w.back()[0]); k++)
+        {
+            Window win;
+            for (int j = 0; j < 10; j++)
+            {
+                const double t = k + 0.1 * j;
+                Eigen::Affine3d pose = Eigen::Affine3d::Identity();
+                pose.translation() = Eigen::Vector3d(passage_np::interp(t, wt, wx), passage_np::interp(t, wt, wy), passage_np::interp(t, wt, wz));
+                win.poses.push_back(pose);
+                win.timestamps.push_back({t, 1.7e9 + t});
+            }
+            win.motion_model_poses = win.poses;
+            if (with_readings)
+            {
+                bool is_weak = false;
+                for (const auto &[a, b] : weak)
+                    is_weak = is_weak || (k >= a && k < b);
+                WindowReadings r;
+                r.information_ratio = is_weak ? 0.01 : 0.5;
+                r.weak_axis = Eigen::Vector3d::UnitX();
+                r.duration_s = 0.9;
+                win.readings = r;
+            }
+            out.push_back(std::move(win));
+        }
+        return out;
+    }
+} // namespace
+
+TEST_CASE("passage portions: a passage walked out and back gives one protected range over its weak windows and the margins")
+{
+    const std::vector<Window> windows = windows_along(out_and_back(0, 40, 0), {{25, 55}});
+    const std::vector<PassageProtectedRange> r = passage_protected_ranges(windows);
+    REQUIRE(r.size() == 1);
+    CHECK(r[0].portion == 1);
+    CHECK(r[0].t0 == doctest::Approx(5.0));
+    CHECK(r[0].t1 == doctest::Approx(75.0));
+    CHECK(r[0].first_window == 5); // the first window that ends after 5 s
+    CHECK(r[0].last_window == 74); // the last that starts before 75 s
+    CHECK(passage_stretches_protected({{25, 54}}, r));
+    CHECK_FALSE(passage_stretches_protected({{25, 54}, {80, 90}}, r));
+}
+
+TEST_CASE("passage portions: the same passage walked once protects nothing")
+{
+    const std::vector<Window> windows = windows_along({{0, 0, 0, 0}, {80, 80, 0, 0}}, {{25, 55}});
+    REQUIRE(passage_blind_stretches(windows, PassageRule{}).size() == 1);
+    CHECK(passage_protected_ranges(windows).empty());
+}
+
+TEST_CASE("passage portions: a walk with a passage walked out and back and one walked once protects the first's range only")
+{
+    const std::vector<Window> windows =
+        windows_along({{0, 0, 0, 0}, {40, 40, 0, 0}, {80, 0, 0, 0}, {100, 0, 100, 0}, {160, 60, 100, 0}}, {{25, 55}, {120, 150}});
+    REQUIRE(passage_blind_stretches(windows, PassageRule{}).size() == 2);
+    const std::vector<PassageProtectedRange> r = passage_protected_ranges(windows);
+    REQUIRE(r.size() == 1);
+    CHECK(r[0].portion == 1);
+    CHECK(r[0].first_window == 5);
+    CHECK(r[0].last_window == 74);
+}
+
+TEST_CASE("passage portions: windows without readings protect nothing")
+{
+    CHECK(passage_protected_ranges(windows_along(out_and_back(0, 40, 0), {{25, 55}}, false)).empty());
+    CHECK(passage_protected_ranges({}).empty());
+}
+
+TEST_CASE("passage portions: the windows of a time range")
+{
+    const std::vector<double> start{0, 1, 2, 3}, end{1, 2, 3, 3.9};
+    CHECK(passage_range_windows(start, end, 0.5, 2.5) == std::pair<int, int>{0, 2});
+    CHECK(passage_range_windows(start, end, 1.0, 2.0) == std::pair<int, int>{1, 1}); // ends after 1.0, starts before 2.0
+    CHECK(passage_range_windows(start, end, -5, 50) == std::pair<int, int>{0, 3});
 }

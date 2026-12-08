@@ -552,7 +552,8 @@ TEST_CASE("passage stage: no blind stretch: nothing is fitted and the windows st
     CHECK(same_poses(c->windows, before));
 }
 
-TEST_CASE("passage stage: a portion that passes its place once is not fitted, the windows the stations' bit for bit")
+TEST_CASE("passage stage: a portion that passes its place once is not fitted and nothing is written, the windows bit for bit the input's "
+          "(design D4 of blind-edges-in-fitted-portions)")
 {
     auto c = corridor(1, 0.15, 14.6);
     const std::vector<Window> before = c->windows;
@@ -564,8 +565,10 @@ TEST_CASE("passage stage: a portion that passes its place once is not fitted, th
     CHECK(r->loop.portions[0].status == "not fitted");
     CHECK(r->loop.portions[0].reason == "one pass");
     CHECK_FALSE(logged(r->logger, "the coarse stage"));
-    CHECK(same_track(c->windows, plan.start));
-    CHECK_FALSE(same_poses(c->windows, before));
+    CHECK(same_poses(c->windows, before));
+    for (const Window &w : c->windows)
+        for (std::size_t k = 0; k < w.poses.size(); k++)
+            CHECK(w.motion_model_poses[k].matrix() == w.poses[k].matrix());
     const PassageReportTable *result = r->tables.find("passage_result");
     REQUIRE(result);
     REQUIRE(result->rows.size() == 1);
@@ -662,7 +665,7 @@ TEST_CASE("passage stage: an allocation that fails in the report after a portion
     const std::vector<Window> before = c->windows;
     SerialExecutor serial;
     FailingTables failing;
-    failing.fail_on = "passage_pieces_p1"; // kept after passage_settle wrote the windows
+    failing.fail_on = "passage_fit_p1"; // the first of the portion's tables, kept after passage_settle wrote the windows (R57: the pieces last)
     const PassageFitPlan plan = plan_of(c->windows, {portion(1, 4.0, 11.0)}, 14.6);
     const auto r = run_loop(*c, plan, short_schedule(), serial, nullptr, &failing);
     REQUIRE(r->loop.error.empty());
@@ -1211,4 +1214,103 @@ TEST_CASE("passage stage: the GUI's Pause during the fit and Resume give the res
     CHECK(ra->loop.portions[0].status == rb->loop.portions[0].status);
     CHECK(same_poses(a->windows, b->windows));
     CHECK(same_table(ra->tables, rb->tables, "passage_updates_p1"));
+}
+
+// ---- change blind-edges-in-fitted-portions: the stage follows the loop closure (D3); the review's R57 and R59 ----
+
+namespace
+{
+    PassageProtectedRange protected_range(int first, int last)
+    {
+        PassageProtectedRange r;
+        r.portion = 1;
+        r.first_window = first;
+        r.last_window = last;
+        return r;
+    }
+} // namespace
+
+TEST_CASE("passage stage: a portion to be fitted outside the loop closure's protected ranges is not fitted, with the reason; without ranges the "
+          "list is as it is (design D3)")
+{
+    // portion 1 (stretch 0, windows 10-20) to be fitted, portion 2 (stretch 1, windows 40-50) to be fitted
+    const std::vector<PassagePortion> listed{portion(1, 3.0, 9.0), portion(2, 15.0, 21.0)};
+    const std::vector<std::pair<int, int>> stretches{{10, 20}, {40, 50}};
+    QuietLogger logger;
+    // no ranges handed in: the check is off
+    const std::vector<PassagePortion> off = passage_follow_loop_closure(listed, stretches, std::nullopt, logger);
+    REQUIRE(off.size() == 2);
+    CHECK(off[0].to_fit);
+    CHECK(off[1].to_fit);
+    CHECK(logger.lines.empty());
+    // portion 1's stretch protected, portion 2's not: portion 2 is not fitted with the reason, and warned about
+    const std::vector<PassagePortion> on = passage_follow_loop_closure(listed, stretches, std::vector<PassageProtectedRange>{protected_range(5, 25)}, logger);
+    CHECK(on[0].to_fit);
+    CHECK_FALSE(on[1].to_fit);
+    CHECK(on[1].reason == "its loop edges were used (one pass on the trajectory before the loop closure)");
+    CHECK(logged(logger, "passage fit: portion 2 passes its place more than once, but its blind stretches do not all lie in a range"));
+    CHECK_FALSE(logged(logger, "no portion the stage fits has a stretch there"));
+    // a range that only partly holds a stretch does not cover it
+    CHECK_FALSE(passage_follow_loop_closure(listed, stretches, std::vector<PassageProtectedRange>{protected_range(12, 60)}, logger)[0].to_fit);
+    // no range protected: neither is fitted
+    const std::vector<PassagePortion> none = passage_follow_loop_closure(listed, stretches, std::vector<PassageProtectedRange>{}, logger);
+    CHECK_FALSE(none[0].to_fit);
+    CHECK_FALSE(none[1].to_fit);
+}
+
+TEST_CASE("passage stage: a range the loop closure protected where the stage fits nothing is warned about (design D3)")
+{
+    const std::vector<PassagePortion> listed{portion(1, 3.0, 9.0, false)};
+    QuietLogger logger;
+    const std::vector<PassagePortion> out = passage_follow_loop_closure(listed, {{10, 20}}, std::vector<PassageProtectedRange>{protected_range(5, 25)}, logger);
+    CHECK_FALSE(out[0].to_fit);
+    CHECK(out[0].reason == "one pass");
+    CHECK(logged(logger, "the loop closure protected windows 5-25 (its portion 1), but no portion the stage fits has a stretch there"));
+}
+
+TEST_CASE("passage stage: a portion the loop closure did not protect is not fitted and nothing is written for it (design D3, D4)")
+{
+    auto c = corridor(1, 0.15, 14.6);
+    const std::vector<Window> before = c->windows;
+    SerialExecutor serial;
+    QuietLogger logger;
+    const std::vector<PassagePortion> followed =
+        passage_follow_loop_closure({portion(1, 3.0, 26.2)}, {{5, 60}}, std::vector<PassageProtectedRange>{}, logger);
+    const PassageFitPlan plan = plan_of(c->windows, followed, 28.6, MOVED, MOVE);
+    const auto r = run_loop(*c, plan, short_schedule(), serial);
+    REQUIRE(r->loop.error.empty());
+    REQUIRE(r->loop.portions.size() == 1);
+    CHECK(r->loop.portions[0].status == "not fitted");
+    CHECK(r->loop.portions[0].reason == "its loop edges were used (one pass on the trajectory before the loop closure)");
+    CHECK_FALSE(logged(r->logger, "the coarse stage"));
+    CHECK(same_poses(c->windows, before));
+}
+
+TEST_CASE("passage stage: the report fails on the last of a published portion's tables (the pieces): the portion is stopped, its write undone, "
+          "no pieces table, and its held knots leave the count (code review R57, R59)")
+{
+    auto c = corridor(1, 0.15, 7.6);
+    const std::vector<Window> before = c->windows;
+    SerialExecutor serial;
+    FailingTables failing;
+    failing.fail_on = "passage_pieces_p1";
+    const PassageFitPlan plan = plan_of(c->windows, {portion(1, 4.0, 11.0)}, 14.6);
+    const auto r = run_loop(*c, plan, short_schedule(), serial, nullptr, &failing);
+    REQUIRE(r->loop.error.empty());
+    REQUIRE(r->loop.portions.size() == 1);
+    CHECK(r->loop.portions[0].status == "stopped");
+    CHECK(r->loop.portions[0].reason == "out of memory (an allocation failed)");
+    CHECK(same_track(c->windows, plan.start));
+    CHECK(same_poses(c->windows, before));
+    CHECK(failing.find("passage_pieces_p1") == nullptr);
+    // the knots and the updates were handed before the pieces, as a fit stopped on the way hands them (design D6)
+    CHECK(failing.find("passage_fit_p1") != nullptr);
+    CHECK(failing.find("passage_updates_p1") != nullptr);
+    // R59: the held knots the portion logged are not in the loop's count
+    bool held_logged = false;
+    for (const std::string &line : r->logger.lines)
+        held_logged = held_logged || (line.find("passage fit: portion 1: ") != std::string::npos && line.find(" knots held by the prior along") != std::string::npos &&
+                                      line.find("passage fit: portion 1: 0 of ") == std::string::npos);
+    MESSAGE("the portion logged held knots: ", held_logged);
+    CHECK(r->loop.held_along == 0);
 }

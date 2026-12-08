@@ -1055,7 +1055,8 @@ std::optional<std::pair<std::string, std::string>> loop_match_check_refusal(cons
 }
 
 std::optional<LoopBlindTouch> loop_blind_touch(const LoopClosureEdge &e, const std::vector<LoopClosureSegment> &segments,
-                                               const std::vector<LoopOdometryRun> &runs, const std::vector<std::pair<int, int>> &stretches)
+                                               const std::vector<LoopOdometryRun> &runs, const std::vector<std::pair<int, int>> &stretches,
+                                               const std::vector<std::pair<int, int>> &protected_windows)
 {
     std::vector<std::pair<int, int>> run_windows;
     for (const LoopOdometryRun &r : runs)
@@ -1067,8 +1068,11 @@ std::optional<LoopBlindTouch> loop_blind_touch(const LoopClosureEdge &e, const s
             {
                 const int first = std::max(segments[s].first_window, (*ranges)[r].first);
                 const int last = std::min(segments[s].last_window, (*ranges)[r].second);
-                if (first <= last)
-                    return LoopBlindTouch{kind, s, static_cast<int>(r), first, last};
+                if (first > last)
+                    continue;
+                for (size_t p = 0; p < protected_windows.size(); p++)
+                    if (std::max(first, protected_windows[p].first) <= std::min(last, protected_windows[p].second))
+                        return LoopBlindTouch{kind, s, static_cast<int>(r), first, last, static_cast<int>(p)};
             }
     return std::nullopt;
 }
@@ -1581,24 +1585,39 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
     for (const auto &s : segments)
         revisit_segments.push_back({s.center, s.path_begin, s.path_end});
     // loop_closure_skip_blind_edges: an accepted edge whose segments touch a weak run or one of the passage stage's blind
-    // stretches is no loop edge (logged and listed)
+    // stretches inside a protected range (a portion to be fitted, listed from the windows as they come) is no loop edge
+    // (logged and listed)
+    std::vector<std::pair<int, int>> protected_windows;
     if (params.loop_closure_skip_blind_edges)
     {
-        auto line = log_info(logger);
-        line << "loop closure: blind stretches of the passage stage (windows):";
-        for (const PassageStretch &s : passage_blind_stretches(windows, PassageRule{}))
         {
-            rep.blind_stretches.emplace_back(s.first, s.last);
-            line << " " << s.first << "-" << s.last;
+            auto line = log_info(logger);
+            line << "loop closure: blind stretches of the passage stage (windows):";
+            for (const PassageStretch &s : passage_blind_stretches(windows, PassageRule{}))
+            {
+                rep.blind_stretches.emplace_back(s.first, s.last);
+                line << " " << s.first << "-" << s.last;
+            }
+            if (rep.blind_stretches.empty())
+                line << " none";
         }
-        if (rep.blind_stretches.empty())
-            line << " none";
+        rep.protected_ranges = passage_protected_ranges(windows);
+        auto line = log_info(logger);
+        line << "loop closure: protected ranges (portions to be fitted, windows):";
+        for (const PassageProtectedRange &p : *rep.protected_ranges)
+        {
+            protected_windows.emplace_back(p.first_window, p.last_window);
+            line << " " << p.first_window << "-" << p.last_window << " (portion " << p.portion << ", " << std::fixed << std::setprecision(1) << p.t0 << "-"
+                 << p.t1 << " s)";
+        }
+        if (rep.protected_ranges->empty())
+            line << " none: every accepted edge is used";
     }
     const auto use_edge = [&](const LoopClosureEdge &e)
     {
         if (!params.loop_closure_skip_blind_edges)
             return true;
-        const std::optional<LoopBlindTouch> touch = loop_blind_touch(e, segments, rep.odometry_runs, rep.blind_stretches);
+        const std::optional<LoopBlindTouch> touch = loop_blind_touch(e, segments, rep.odometry_runs, rep.blind_stretches, protected_windows);
         if (!touch)
             return true;
         auto line = log_info(logger);
@@ -1611,6 +1630,8 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
         }
         else
             line << rep.blind_stretches[touch->index].first << "-" << rep.blind_stretches[touch->index].second << ")";
+        const PassageProtectedRange &range = (*rep.protected_ranges)[touch->protected_range];
+        line << " in the protected range " << range.first_window << "-" << range.last_window << " (portion " << range.portion << ")";
         rep.not_used_blind.push_back({e, *touch});
         return false;
     };
@@ -2005,7 +2026,7 @@ namespace
 } // namespace
 
 int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger,
-                     LoopClosureCaptureSink *capture)
+                     LoopClosureCaptureSink *capture, LoopClosureReport *report)
 {
     const std::vector<LoopClosureSegment> segments = loop_closure_segments(windows, params);
     // 1. the segments' world points (the only step besides the registrations that reads points)
@@ -2022,7 +2043,9 @@ int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params,
     LoopClosureCapture captured;
     if (capture)
         captured.windows = windows;
-    const int loops = close_loops(windows, segments, registrations, params, logger, nullptr, &fine_time);
+    LoopClosureReport local;
+    LoopClosureReport &rep = report ? *report : local;
+    const int loops = close_loops(windows, segments, registrations, params, logger, &rep, &fine_time);
     if (!capture)
         return loops;
 
@@ -2038,6 +2061,12 @@ int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params,
         captured.result_poses.push_back(w.poses);
     captured.loops = loops;
     captured.fine_time = fine_time.captured();
+    if (rep.protected_ranges)
+    {
+        captured.protected_windows.emplace();
+        for (const PassageProtectedRange &p : *rep.protected_ranges)
+            captured.protected_windows->emplace_back(p.first_window, p.last_window);
+    }
     std::string why;
     if (capture->write(captured, why))
         log_info(logger) << "loop closure capture: " << captured.segments.size() << " segments, " << captured.tries.size() << " registrations ("

@@ -1,6 +1,7 @@
 #include "passage_portions.h"
 
 #include "passage_faces.h"
+#include "passage_stations.h"
 
 #include <algorithm>
 #include <charconv>
@@ -406,4 +407,66 @@ std::pair<double, double> portion_walk(std::optional<std::pair<double, double>> 
 {
     const double after_rest = 2.0, before_rest = 1.5; // FIT_AFTER_REST_S, FIT_BEFORE_REST_S
     return {start_rest ? start_rest->second + after_rest : after_rest, end_rest ? end_rest->first - before_rest : length - before_rest};
+}
+
+std::pair<int, int> passage_range_windows(const std::vector<double> &start, const std::vector<double> &end, double t0, double t1)
+{
+    const int W = static_cast<int>(start.size());
+    int first = 0, last = W - 1;
+    while (first < W && !(end[static_cast<std::size_t>(first)] > t0))
+        first++;
+    while (last >= 0 && !(start[static_cast<std::size_t>(last)] < t1))
+        last--;
+    return {first, last};
+}
+
+std::vector<PassageProtectedRange> passage_protected_ranges(const std::vector<Window> &windows)
+{
+    const PassageRule rule{};
+    const PortionRule portion_rule{};
+    std::vector<double> t;
+    std::vector<Eigen::Vector3d> pos;
+    std::vector<std::size_t> first{0};
+    std::vector<PassageWindowReading> readings;
+    for (const Window &w : windows)
+    {
+        for (std::size_t k = 0; k < w.poses.size(); k++)
+        {
+            t.push_back(w.timestamps[k].first);
+            pos.push_back(w.poses[k].translation());
+        }
+        first.push_back(t.size());
+        readings.push_back(passage_window_reading(w));
+    }
+    if (t.empty())
+        return {};
+    const PassageTrack track = passage_track(std::move(t), {}, std::move(pos), std::move(first), std::move(readings));
+    const std::vector<PassageStretch> found = passage_blind_stretches(track.readings, track.start, track.end, rule);
+    if (found.empty())
+        return {};
+    // the walked line as the stage reads it (its node times to whole nanoseconds), the stretches by their windows' times
+    std::vector<double> line_t(track.t.size());
+    for (std::size_t k = 0; k < track.t.size(); k++)
+        line_t[k] = static_cast<double>(std::llrint(track.t[k] * 1e9)) * 1e-9;
+    std::vector<PortionStretch> stretches;
+    for (std::size_t i = 0; i < found.size(); i++)
+        stretches.push_back({static_cast<int>(i), track.start[static_cast<std::size_t>(found[i].first)], track.end[static_cast<std::size_t>(found[i].last)]});
+    const PortionLine line(line_t, track.pos);
+    std::vector<PassageProtectedRange> out;
+    for (const PassagePortion &p : passage_list_portions(stretches, line, {track.t.front(), track.t.back()}, portion_rule))
+    {
+        if (!p.to_fit)
+            continue;
+        const auto [a, b] = passage_range_windows(track.start, track.end, p.range[0], p.range[1]);
+        out.push_back({p.n, p.range[0], p.range[1], a, b});
+    }
+    return out;
+}
+
+bool passage_stretches_protected(const std::vector<std::pair<int, int>> &stretches, const std::vector<PassageProtectedRange> &ranges)
+{
+    for (const auto &[first, last] : stretches)
+        if (std::none_of(ranges.begin(), ranges.end(), [&](const PassageProtectedRange &r) { return r.first_window <= first && last <= r.last_window; }))
+            return false;
+    return true;
 }

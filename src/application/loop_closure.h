@@ -9,6 +9,7 @@
 #include "input_ports.h"
 #include "loop_fine_time.h"
 #include "odometry_config.h"
+#include "passage_portions.h"
 #include "run_reporting.h"
 #include "window.h"
 
@@ -23,9 +24,12 @@
 // The registrations (step 3, the only step that reads points) are made by a LoopClosureRegistrations source; everything
 // else is close_loops, which the run and the loop closure replay (loop_closure_replay.h) share. With a capture sink the
 // run hands it what close_loops worked from (loop_closure_capture.h); the results are the same with and without it.
+// With `report` the run's LoopClosureReport is handed back (the pipeline hands its protected ranges to the passage stage,
+// change blind-edges-in-fitted-portions D3).
 class LoopClosureCaptureSink;
+struct LoopClosureReport;
 int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger,
-                     LoopClosureCaptureSink *capture = nullptr);
+                     LoopClosureCaptureSink *capture = nullptr, LoopClosureReport *report = nullptr);
 
 // Step 1 without the points: the windows grouped into segments of loop_closure_segment_windows windows (the last one may be
 // shorter), with the path walked (path_at_windows) and times
@@ -90,9 +94,11 @@ struct LoopClosureReport;
 // loop_closure_odometry_from_readings is refused the same way (outcome match_check_without_readings): on uniform steps the
 // match check rates true edges across a blind stretch as false. loop_closure_fine_time_placement without
 // loop_closure_odometry_from_readings is refused likewise (outcome fine_time_without_readings), and so is
-// loop_closure_skip_blind_edges (outcome skip_blind_edges_without_readings). With loop_closure_skip_blind_edges an accepted
-// registration whose segments touch a weak run or a blind stretch (loop_blind_touch) is no loop edge: logged, counted, listed in
-// LoopClosureReport::not_used_blind; it counts as accepted, not rejected, so the further tries are those with the setting
+// loop_closure_skip_blind_edges (outcome skip_blind_edges_without_readings). With loop_closure_skip_blind_edges the walk's
+// portions are listed from the windows as they come (passage_protected_ranges: the passage stage's rule, the whole walk as
+// the bound), the range of every portion to be fitted is protected, and an accepted registration whose segments touch a weak
+// run or a blind stretch inside a protected range (loop_blind_touch) is no loop edge: logged, counted, listed in
+// LoopClosureReport::not_used_blind; with no protected range every edge is used, as with the setting off; it counts as accepted, not rejected, so the further tries are those with the setting
 // off (a cross-floor search stops at it as at any accepted edge, and the same-floor slots are chosen before it). With
 // loop_closure_fine_time_placement, after the node correction the eligible runs are placed by loop_fine_time_step with the
 // curves of fine_time_scores; when that source can't give them (null, or a capture without the curves of this pose graph
@@ -299,13 +305,16 @@ std::vector<LoopMatchTest> loop_match_tests(const std::vector<Eigen::Affine3d> &
 // match_check_without_readings (loop_closure_odometry_from_readings off), checked in that order. close_loops then registers and applies nothing.
 std::optional<std::pair<std::string, std::string>> loop_match_check_refusal(const OdometryConfig &params);
 
-// Edges that touch a blind stretch (loop_closure_skip_blind_edges, change loop-edges-blind-stretch, design D1 and the
-// user's decision of 2026-12-08): where a window of segment i or of segment j lies (a) in a weak run of the readings rule
-// (its windows first to last, bridged ones included, whatever its length) or (b) in a blind stretch of the passage stage
+// Edges that touch a blind stretch inside a portion to be fitted (loop_closure_skip_blind_edges; change
+// loop-edges-blind-stretch, design D1, narrowed by change blind-edges-in-fitted-portions, design D2, the user's decision of
+// 2026-12-08): where a window of segment i or of segment j lies (a) in a weak run of the readings rule (its windows first
+// to last, bridged ones included, whatever its length) or (b) in a blind stretch of the passage stage
 // (passage_blind_stretches on the windows, passage_stations.h: its windows first to last, the not-weak windows it joins
-// included). The first such touch: the weak runs first (segment i before j, runs in order), then the blind stretches
-// (likewise); its kind, the segment, the run's or the stretch's index and the segment's windows inside it. Nothing when
-// neither segment touches either. stretches: each blind stretch's first and last window.
+// included), and those windows of the segment overlap a protected range (protected_windows: each range's first and last
+// window, passage_protected_ranges). The first such touch: the weak runs first (segment i before j, runs in order), then
+// the blind stretches (likewise), the protected ranges in order; its kind, the segment, the run's or the stretch's index,
+// the segment's windows inside it and the protected range's index. Nothing when neither segment touches either inside a
+// protected range (always nothing without one). stretches: each blind stretch's first and last window.
 enum class LoopBlindKind
 {
     WeakRun,
@@ -318,9 +327,11 @@ struct LoopBlindTouch
     int index = 0;        // into the runs (WeakRun) or the stretches (BlindStretch)
     int first_window = 0; // the segment's windows inside it (inclusive)
     int last_window = 0;
+    int protected_range = 0; // into protected_windows
 };
 std::optional<LoopBlindTouch> loop_blind_touch(const LoopClosureEdge &e, const std::vector<LoopClosureSegment> &segments,
-                                               const std::vector<LoopOdometryRun> &runs, const std::vector<std::pair<int, int>> &stretches);
+                                               const std::vector<LoopOdometryRun> &runs, const std::vector<std::pair<int, int>> &stretches,
+                                               const std::vector<std::pair<int, int>> &protected_windows);
 // "weak run" or "blind stretch"
 const char *loop_blind_kind_name(LoopBlindKind kind);
 // An accepted registration that close_loops did not use as a loop edge, with its touch
@@ -396,9 +407,11 @@ struct LoopClosureReport
     // (loop_skip_blind_edges_refusal: likewise), no_loops, all_dropped, implausible, applied
     std::string outcome = "too_few_windows";
     // loop_closure_skip_blind_edges: the accepted registrations not used as loop edges (loop_blind_touch), in the order met,
-    // and the passage stage's blind stretches they were read against (first and last window)
+    // the passage stage's blind stretches they were read against (first and last window), and the protected ranges (the
+    // portions to be fitted, passage_protected_ranges; none before the rule is read: a refusal or too few windows)
     std::vector<LoopBlindEdge> not_used_blind;
     std::vector<std::pair<int, int>> blind_stretches;
+    std::optional<std::vector<PassageProtectedRange>> protected_ranges;
     std::vector<LoopOdometryRun> odometry_runs; // loop_closure_odometry_from_readings: the runs found
     int windows_without_readings = 0;           // loop_closure_odometry_from_readings: windows the rule could not read
     std::vector<LoopClosureEdge> kept;

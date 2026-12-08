@@ -1900,7 +1900,6 @@ PassageStationsResult passage_stations(const PassageTrack &track, const PassageR
     PassageStationsResult out;
     out.stretches = passage_blind_stretches(track.readings, track.start, track.end, rule);
     log_info(logger) << fmt("passage stations: %zu windows; %zu blind stretch(es)", track.start.size(), out.stretches.size());
-    out.positions = track.pos;
     for (std::size_t i = 0; i < out.stretches.size(); i++)
     {
         const PassageStretch &s = out.stretches[i];
@@ -1921,14 +1920,32 @@ PassageStationsResult passage_stations(const PassageTrack &track, const PassageR
         log_info(logger) << fmt("  placement: travel along the direction from %.2f to %.2f m (the odometry: %.2f to %.2f); largest move %.2f m; ties used %zu, "
                                 "largest residual %.3f m",
                                 r.x.front(), r.x.back(), r.along.front(), r.along.back(), largest, r.used.size(), largest_residual);
+        out.placed.push_back(std::move(r));
+    }
+    out.positions = passage_placed_positions(track, out.placed, std::vector<bool>(out.placed.size(), true));
+    return out;
+}
+
+std::vector<Eigen::Vector3d> passage_placed_positions(const PassageTrack &track, const std::vector<PassageStretchResult> &placed, const std::vector<bool> &use)
+{
+    if (use.size() != placed.size())
+        throw std::logic_error("passage stations: one flag per placed stretch");
+    std::vector<Eigen::Vector3d> positions = track.pos;
+    for (std::size_t i = 0; i < placed.size(); i++)
+    {
+        if (!use[i])
+            continue;
+        const PassageStretchResult &r = placed[i];
+        std::vector<double> moved(r.grid.size());
+        for (std::size_t k = 0; k < r.grid.size(); k++)
+            moved[k] = r.x[k] - r.along[k];
         const Eigen::Vector3d d = r.stretch.direction;
         for (std::size_t n = 0; n < track.t.size(); n++)
         {
             const double shift = passage_np::interp(track.t[n], r.grid, moved, 0.0, moved.back());
-            Eigen::Vector3d &p = out.positions[n];
+            Eigen::Vector3d &p = positions[n];
             p = Eigen::Vector3d(p.x() + shift * d.x(), p.y() + shift * d.y(), p.z() + shift * d.z());
         }
-        out.placed.push_back(std::move(r));
     }
-    return out;
+    return positions;
 }
