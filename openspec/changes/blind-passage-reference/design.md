@@ -124,7 +124,8 @@ walk of 4 to 6 minutes in these buildings; caves not measured. The along count b
 
 ### D6. The hand-over
 
-`experiments\passages\blind_passage\reference\`: `definition.md` (every parameter, the formulas, the event rule, the
+`tools/baseline/blind_passage/` in the repository (the user, 2026-12-09: dLidar's agent cannot read the PC's folders
+and fetches it from the repository; made in `experiments\passages\blind_passage\reference\`): `definition.md` (every parameter, the formulas, the event rule, the
 time and frame conventions, the tool's commit), per recording `windows_<rec>.csv` and `events_<rec>.csv`, and the
 recordings' identity (file names, sizes, SHA256 of the LAZ files). The tool's `--check <reference folder>` reruns and
 compares row for row (spec: a port's check). Also per recording the count of points and pieces per window, to let

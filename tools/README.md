@@ -1162,7 +1162,8 @@ python tools/blind_passage.py check <reference folder> <recording folder> <name>
 - `compare`: against dMapper's blind stretches and its windows' readings: coverage, delays, blind time outside the
   stretches, the angle between the weak axes. Refused (exit 1) when the capture's times do not match the recording's.
 - `check`: reruns a frozen reference folder (`definition.json`, `windows_<name>.csv`, `events_<name>.csv`) row for row.
-- Frozen 2026-12-09 as an advisory (`experiments\passages\blind_passage\reference\definition.md`): along count on
+- Frozen 2026-12-09 as an advisory (`tools/baseline/blind_passage/definition.md`, with the tables a port must
+  reproduce): along count on
   50 / off 100, 5 s, limit 30 s. On three recordings it starts 0.3-0.7 s after each of dMapper's long blind stretches
   and covers 93-95 %; it also warns 1 to 3 times per walk where dMapper has no stretch (mostly stairs; the bar of 1
   per 10 minutes is not met, accepted by the user). What it cannot see: a place that is weak for dMapper with many
