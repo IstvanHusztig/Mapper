@@ -11,9 +11,10 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
 
 ## 1. The base: GLFW and OpenGL 3.3, the GUI as it is today
 
-- [ ] 1.1 **Stop: the user confirms** design D1 (Dear ImGui stays; GLFW, glad and two fonts vendored; freeglut
+- [x] 1.1 **Stop: the user confirms** design D1 (Dear ImGui stays; GLFW, glad and two fonts vendored; freeglut
       removed), the scope (the proposal's "not in this change") and D8's `clear_color`.
       Verify: the three answers written into the design with their date.
+      Done 2026-12-09: the user confirmed all three; written into the design's Open Questions.
 - [ ] 1.2 Vendor GLFW (`3rdparty/glfw`, its licence file) and the generated OpenGL 3.3 core loader (`3rdparty/glad`);
       `CMakeLists.txt` and `cmake/imgui.cmake` build `imgui_impl_glfw` and `imgui_impl_opengl3`; nothing uses them yet.
       Verify: `cmake --build --preset x64-Release --target dMapper` succeeds without a network; the unit tests pass.

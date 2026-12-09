@@ -195,6 +195,13 @@ group. Rollback is a revert of the group's merge: no setting, file format or res
 
 ## Open Questions
 
-None that changes the specs or the tasks. To confirm at task 1.1, before any code: D1 (the base and its three vendored
-additions), the scope (the proposal's "not in this change"), and D8's `clear_color`. They are the review's
-recommendations of 2026-12-08; the user asked for the proposal before answering them.
+None that changes the specs or the tasks. The three points of task 1.1 were the review's recommendations of
+2026-12-08; the user confirmed all three on 2026-12-09 ("confirm U0"):
+
+- **The base (D1), confirmed 2026-12-09:** Dear ImGui stays; GLFW, the generated OpenGL 3.3 core loader (glad) and
+  the two fonts (Inter, JetBrains Mono) are vendored; freeglut, the GLUT and OpenGL 2 backends and GLU leave the build.
+- **The scope, confirmed 2026-12-09:** as the proposal's "not in this change": no opening of a finished result, no
+  measuring, no 2-D contours or sections, no map quality report, no georeferencing, no level of detail for very long
+  recordings, no stopping of a run, no rearrangeable panels.
+- **`clear_color` (D8), confirmed 2026-12-09:** the theme decides every colour; `[misc] clear_color` stays loadable
+  and is ignored by the view.
