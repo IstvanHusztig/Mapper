@@ -1046,7 +1046,8 @@ class Chain:
         t0, t1 = self.fit_range()
         common = [sys.executable, "-u", "-B", TOOLS / "revisit_fit.py", "fit", self.capture / "loop_closure_capture.bin", self.corrected,
                   "--range", f"{t0:.1f}", f"{t1:.1f}", "--stations", self.stations, "--set", "free_space_round=0", "--set", "tie_reach_m=0",
-                  "--set", "stay_from_stations=1"]   # the start along believed only as well as the stations state it (passage-bridge-placed-first D3)
+                  "--set", "stay_from_stations=1",   # the start along believed only as well as the stations state it (passage-bridge-placed-first D3)
+                  "--settings", self.settings]       # the gyro scale of the odometry's settings (passage-fit-three-flaws D3)
         for x in self.args.fit_set:   # more constants of the fit's rule, for every stage
             common += ["--set", x]
         if self.args.force_memory:   # the fit's own guard (memory_guard in revisit_fit) is overridden like the chain's (R26a)
@@ -1416,7 +1417,7 @@ class Chain:
         common = [sys.executable, "-u", "-B", TOOLS / "revisit_fit.py", "fit", self.capture / "loop_closure_capture.bin", self.corrected,
                   "--range", f"{t0:.3f}", f"{t1:.3f}", "--stations", self.stations, "--stretch", *[str(n) for n in p["stretches"]],
                   "--trajectory", start, "--set", "free_space_round=0", "--set", "tie_reach_m=0", "--set", "stay_from_stations=1",
-                  "--set", f"end_handle_s={self.rule_p.end_handle_s:g}"]
+                  "--set", f"end_handle_s={self.rule_p.end_handle_s:g}", "--settings", self.settings]   # its gyro scale (passage-fit-three-flaws D3)
         for x in self.args.fit_set:
             common += ["--set", x]
         if self.args.force_memory:

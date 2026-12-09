@@ -208,6 +208,145 @@ class Gyro(unittest.TestCase):
         self.assertLess(np.abs(rf.rot_log(rf.rot_exp(v)) - v).max(), 1e-9)
 
 
+class GyroScale(unittest.TestCase):
+    """The fit's gyro as dMapper's load reads it: multiplied by the settings' gyro scale (change passage-fit-three-flaws,
+    design D3)."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+        self.gyro = np.array([[0.01, -0.02, 0.3], [0.011, -0.021, 0.31], [0.012, -0.022, 0.29]])
+        with open(self.tmp / "imu0001.csv", "w", newline="\n") as f:
+            f.write("gyroX gyroY gyroZ accX accY accZ imuId timestamp timestampUnix\n")
+            for k, g in enumerate(self.gyro):
+                f.write(f"{g[0]:.17g} {g[1]:.17g} {g[2]:.17g} 0 0 1 0 {k * 5000000} {1795859942058961530 + k * 5000000}\n")
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp)
+
+    def test_the_gyro_is_multiplied_by_the_settings_scale_and_the_log_names_it(self):
+        settings = self.tmp / "settings.toml"
+        settings.write_text("[sensor_calibration]\ngyro_scale_x = 1.0\ngyro_scale_y = 1.0\ngyro_scale_z = 1.004\n", encoding="utf-8")
+        lines = []
+        imu = rf.load_imu(self.tmp, settings, log=lines.append)
+        np.testing.assert_array_equal(imu["gyro"][:, :2], self.gyro[:, :2])
+        np.testing.assert_array_equal(imu["gyro"][:, 2], self.gyro[:, 2] * 1.004)
+        np.testing.assert_array_equal(imu["gyro_scale"], [1.0, 1.0, 1.004])
+        self.assertEqual(len(lines), 1)
+        self.assertIn("gyro scale x/y/z 1 1 1.004", lines[0])
+        self.assertIn(str(settings), lines[0])
+
+    def test_without_settings_or_without_the_keys_the_gyro_is_as_read(self):
+        bare = self.tmp / "bare.toml"
+        bare.write_text("[sensor_calibration]\n", encoding="utf-8")
+        for settings in (None, bare):
+            lines = []
+            imu = rf.load_imu(self.tmp, settings, log=lines.append)
+            np.testing.assert_array_equal(imu["gyro"], self.gyro)
+            self.assertIn("gyro scale x/y/z 1 1 1", lines[0])
+
+    def test_the_nodes_inertial_carries_the_scale(self):
+        settings = self.tmp / "settings.toml"
+        settings.write_text("[sensor_calibration]\ngyro_scale_z = 1.004\n", encoding="utf-8")
+        imu = rf.load_imu(self.tmp, settings, log=lambda *a: None)
+        t = np.array([0.0, 0.005, 0.01])
+        pose = np.tile(np.eye(4), (3, 1, 1))
+        track = rf.Track(t=t, pose=pose, unix=imu["unix_ns"].copy(), first=np.array([0, 3]))
+        from unittest import mock
+        with mock.patch.object(rf.gait, "detect", return_value=[]):   # three samples: too short for the gait reading
+            inertial = rf.nodes_inertial(track, imu)
+        np.testing.assert_array_equal(inertial.gyro_scale, [1.0, 1.0, 1.004])
+        np.testing.assert_array_equal(inertial.gyro[:, 2], self.gyro[:, 2] * 1.004)
+
+
+class GyroColumns(unittest.TestCase):
+    """The gyro rows' columns against central finite differences of their own residuals and of their cost (change
+    passage-fit-three-flaws, design D1, D2, D5), on walks turning at a constant rate with bias knots that differ. The
+    rule's gyro_scale is 0 here: the rows hold the weight fixed, and with the scale the weight follows the angle turned."""
+    RULE = replace(RULE, gyro_scale=0.0)
+
+    def scene(self, rate, pitch=True, theta_sigma=2e-3, bias_sigma=1e-3):
+        track, imu = hand_walk(lambda t: np.column_stack([0.5 * t, np.zeros_like(t), np.full(len(t), 1.2)]), yaw=lambda t: rate * t,
+                               pitch=(lambda t: 0.05 * np.sin(0.31 * t)) if pitch else None, duration=32.0, rate=200.0)
+        knots = rf.Knots([(2.0, 30.0)], 0.2)
+        bk = rf.BiasKnots(1.0, knots.time[-1], 10.0)
+        rng = np.random.default_rng(11)
+        return dict(track=track, inertial=rf.Inertial(gyro=imu["gyro"], acc=imu["acc"], still=[]), knots=knots, bk=bk,
+                    theta=theta_sigma * rng.normal(size=(knots.K, 3)), bias=bias_sigma * rng.normal(size=(bk.B, 3)))
+
+    def rows(self, s, theta, bias):
+        col_b = 6 * s["knots"].K
+        r = rf.Rows(col_b + 3 * s["bk"].B)
+        rf.gyro_rows(r, s["track"], s["knots"], theta, s["bk"], bias, s["inertial"], self.RULE, col_b)
+        return r
+
+    def moved(self, s, col, h):
+        """The state with column col moved by h as the fit moves it: a knot's rotation from the left, the bias added."""
+        theta, bias = s["theta"].copy(), s["bias"].copy()
+        if col < 6 * s["knots"].K:
+            q, c = divmod(col, 6)
+            theta[q] = rf.rot_log(rf.rot_exp(h * np.eye(3)[c]) @ rf.rot_exp(theta[q]))[0]
+        else:
+            m, c = divmod(col - 6 * s["knots"].K, 3)
+            bias[m, c] += h
+        return theta, bias
+
+    def differences(self, s, cols, h=1e-6):
+        """-> per column (finite difference of the residuals (m,), of the cost), and the rows' (J (m, n), r, gradient)"""
+        at = self.rows(s, s["theta"], s["bias"])
+        J, r, _ = at.matrix()
+        J, r = J.toarray(), r.copy()
+        out = []
+        for col in cols:
+            plus, minus = self.rows(s, *self.moved(s, col, h)), self.rows(s, *self.moved(s, col, -h))
+            dr = (plus.matrix()[1] - minus.matrix()[1]) / (2.0 * h)
+            out.append((col, dr, (plus.cost() - minus.cost()) / (2.0 * h)))
+        return out, J, r, at.gradient(), at.cost()
+
+    def test_the_bias_columns_are_the_derivative_on_turning_walks(self):
+        for rate in (0.06, 0.3):
+            s = self.scene(rate)
+            K, B = s["knots"].K, s["bk"].B
+            diffs, J, r, g, cost = self.differences(s, range(6 * K, 6 * K + 3 * B))
+            for col, dr, dcost in diffs:
+                with self.subTest(rate=rate, column=col):
+                    self.assertLessEqual(np.abs(dr - J[:, col]).max(), max(1e-4 * np.abs(dr).max(), 1e-6))
+                    self.assertLessEqual(abs(dcost + 2.0 * g[col]), max(1e-4 * abs(dcost), 1e-6 * max(1.0, cost)))
+
+    def test_the_theta_columns_on_turning_walks(self):
+        # design D2: the knots' rotations take the residual's inverse right Jacobian as one. The cost's gradient is exact
+        # all the same (e^T J_r^-1(e) = e^T); a column differs from the residuals' derivative by up to the residual's size.
+        for rate in (0.06, 0.3):
+            s = self.scene(rate)
+            diffs, J, r, g, cost = self.differences(s, [6 * q + c for q in range(0, s["knots"].K, 7) for c in range(3)])
+            for col, dr, dcost in diffs:
+                with self.subTest(rate=rate, column=col):
+                    self.assertLessEqual(abs(dcost + 2.0 * g[col]), max(1e-6 * abs(dcost), 1e-9 * max(1.0, cost)))
+                    self.assertLessEqual(np.abs(dr - J[:, col]).max(), np.abs(r).max() * np.abs(dr).max() + 1e-9)
+
+    def test_on_a_straight_walk_a_bias_column_is_the_length_times_the_weight(self):
+        # no turn, the bias and the knots' rotations at zero: each step's gyro is the identity, and the bias column of
+        # an interval is the sum of its steps' lengths times the bias knot's weight at each step's sample
+        s = self.scene(0.0, pitch=False, theta_sigma=0.0, bias_sigma=0.0)
+        track, knots, bk = s["track"], s["knots"], s["bk"]
+        col_b = 6 * knots.K
+        J, r, _ = self.rows(s, s["theta"], s["bias"]).matrix()
+        J = J.toarray()
+        nq = np.clip(np.searchsorted(track.t, knots.time), 0, len(track.t) - 1)
+        expected = np.zeros((len(r), 3 * bk.B))
+        q_rows = np.flatnonzero(knots.next)
+        for i, q in enumerate(q_rows):
+            s0, s1 = nq[q], nq[q + 1]
+            m0, m1, f = bk.weights(track.t[s0 + 1:s1 + 1])
+            dt = np.diff(track.t)[s0:s1]
+            for c in range(3):   # the rows come axis by axis, each over every interval
+                np.add.at(expected[c * len(q_rows) + i], 3 * m0 + c, (1.0 - f) * dt)
+                np.add.at(expected[c * len(q_rows) + i], 3 * m1 + c, f * dt)
+        self.assertEqual(len(r), 3 * len(q_rows))
+        self.assertLess(np.abs(J[:, col_b:] - expected).max(), 1e-9)
+
+
 def planted(track, error):
     """The track with a planted error: error(t) -> (shift (n, 3), rotation vectors (n, 3) about the sensor)."""
     shift, rotv = error(track.t)

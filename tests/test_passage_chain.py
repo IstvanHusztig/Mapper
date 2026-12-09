@@ -271,6 +271,7 @@ class Folders(unittest.TestCase):
         coarse = ran[0][1]
         self.assertIn(str(ROOT / "tools" / "revisit_fit.py"), coarse)
         self.assertIn("stay_from_stations=1", coarse)
+        self.assertEqual(Path(coarse[coarse.index("--settings") + 1]), work / "odometry.toml")   # its gyro scale (passage-fit-three-flaws D3)
         self.assertIn("max_iterations=4", coarse)
         self.assertIn("reversal_damping=0", coarse)
         self.assertNotIn("local_cap_s=1", coarse)
@@ -1520,6 +1521,7 @@ class PortionsFit(unittest.TestCase):
             self.assertEqual(o["--stations"], [str(self.work / "stations")])
             for setting in ("stay_from_stations=1", "tie_reach_m=0", "free_space_round=0", "end_handle_s=10"):
                 self.assertIn(setting, o["--set"])
+            self.assertEqual(o["--settings"], [str(self.work / "odometry.toml")])   # its gyro scale (passage-fit-three-flaws D3)
         self.assertIn("max_iterations=4", opts(c)["--set"])
         self.assertIn("reversal_damping=0", opts(c)["--set"])
         self.assertNotIn("--resume", opts(c))
