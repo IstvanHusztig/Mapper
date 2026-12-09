@@ -18,7 +18,7 @@ numbers before any verdict; the bars and the thresholds are the user's. Starts a
 
 ## 2. Calibration
 
-- [ ] 2.1 **Stop: the user fixes the bars** of design D5 before any sweep number is shown. Verify: the bars written
+- [x] 2.1 **Stop: the user fixes the bars** of design D5 before any sweep number is shown. Verify: the bars written
       into the design with the date.
 - [ ] 2.2 The sweep of D5 on recording 9, Livox 3 and Livox 4 (one background script, one job at a time), tables per
       setting in `experiments\passages\blind_passage\sweep\`. Verify: every setting has a row for all three

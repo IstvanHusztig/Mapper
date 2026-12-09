@@ -73,9 +73,20 @@ the reading (`ratio` or `l_min`) with its `on` / `off` thresholds over a grid, `
 Livox 3 and Livox 4. Measures per
 setting and recording: coverage of dMapper's blind stretch time; blind time outside it (false alarm, also per minute
 of walking); start and end delay; the angle between the weak axes (median, p90); the windows without a reading. The
-user fixes the bars before the sweep's numbers are shown (as in `wall-pattern-travel` D6); proposed: every dMapper
-blind stretch warned within `persist` + 2 s of its start, at least 80 % of its time covered, false alarm at most
-1 per 10 minutes of walking, axis angle median at most 15 degrees.
+user fixes the bars before the sweep's numbers are shown (as in `wall-pattern-travel` D6).
+
+**Fixed by the user, 2026-12-09** (on all three recordings, per setting):
+
+| Question | Bar |
+|---|---|
+| Every dMapper blind stretch warned in time | start delay at most `persist` + 2 s (5 s with 3 s) |
+| Coverage | at least 80 % of each stretch's time |
+| False alarms | at most 1 per 10 minutes of walking outside dMapper's stretches |
+| Axis | median angle to dMapper's weak axis at most 15 degrees |
+| Which reading | the one meeting all four; if both, the one with fewer false alarms |
+
+A stretch missed because dMapper is blind for a reason the detector cannot see (a fast turn, few points) is reported
+as a limit of the method, not tuned away.
 
 ### D6. The hand-over
 
