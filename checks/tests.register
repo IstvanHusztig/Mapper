@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 487 cases (7 should_fail, 38 skip), 3155 assertions, 648 python tests
-# assertions by macro: CHECK 2383, CHECK_FALSE 196, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 549, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 187 calls of helpers, 1898 values, 817 loop lines, 2184 number lines; 60 built files; 2112 python assertions
-# python lines by kind: assert 2134, call 115, conditional 2, default 96, guarded 97, loop 139, number 1869, value 64
+# totals: 487 cases (7 should_fail, 38 skip), 3155 assertions, 664 python tests
+# assertions by macro: CHECK 2383, CHECK_FALSE 196, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 549, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 187 calls of helpers, 1898 values, 817 loop lines, 2184 number lines; 60 built files; 2153 python assertions
+# python lines by kind: assert 2175, call 115, conditional 2, default 99, guarded 101, loop 145, number 1898, value 69
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -8170,6 +8170,135 @@
   number: tr = self.track([0.9, float('nan')], [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
   assert: self.assertIsNone(ac.block_axis(tr, 0.0, 2.0, np.array([1.0, 0.0, 0.0])))
 
+[file] tests/test_blind_passage.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  value: RNG = np.random.default_rng(7)
+  default: tube() :: defaults of tube(n=40000, radius=1.5, half_length=15.0, axis=np.array([1.0, 0.0, 0.0]))
+  number: tube() :: phi = RNG.uniform(0, 2 * np.pi, n)
+  number: tube() :: u = np.cross(a, [0.0, 0.0, 1.0]) if abs(a[2]) < 0.9 else np.cross(a, [0.0, 1.0, 0.0])
+  number: tube() :: return p + RNG.normal(0, 0.005, p.shape)
+  default: wall_across() :: defaults of wall_across(n=15000, x=6.0, radius=1.5)
+  number: wall_across() :: r = radius * np.sqrt(RNG.uniform(0, 1, n))
+  number: wall_across() :: phi = RNG.uniform(0, 2 * np.pi, n)
+  number: wall_across() :: return np.column_stack([np.full(n, x), r * np.cos(phi), r * np.sin(phi)]) + RNG.normal(0, 0.005, (n, 3))
+  default: series() :: defaults of series(ratios, dt=1.0)
+  number: series() :: return [{'t_begin': i * dt, 't_end': (i + 1) * dt, 'ratio': '' if r is None else r, 'weak_x': 1.0, 'weak_y': 0.0, 'weak_z': 0.0} for i, r in enumerate(ratios)]
+  value: Events :: rule = bp.EventRule(ratio_on=0.05, ratio_off=0.1, persist=3.0)
+  value: Compare.capture() :: n = 50
+  number: Compare.capture() :: return SimpleNamespace(node_t=np.linspace(t0, t1, n), node_pose=np.tile(np.eye(4), (n, 1, 1)), readings=None)
+
+[case] tests/test_blind_passage.py :: Windows.test_straight_tube_is_blind_along_its_axis
+  markers: -
+  loop: for axis in (np.array([1.0, 0.0, 0.0]), np.array([1.0, 1.0, 0.2]))
+  assert: self.assertIsNotNone(r)
+  assert: self.assertLess(ratio, bp.EventRule().ratio_on)
+  assert: self.assertLess(angle, 5.0)
+
+[case] tests/test_blind_passage.py :: Windows.test_wall_across_clears
+  markers: -
+  loop: for (half_length, n) in ((5.0, 13000), (15.0, 40000))
+  number: ratio, w, _ = reading(np.vstack([tube(n=n, half_length=half_length), wall_across(x=4.5)]))
+  assert: self.assertGreater(ratio, 100 * bare_ratio)
+  assert: self.assertGreater(ratio, bp.EventRule().ratio_on)
+  number: mins.append(w[0])
+  assert: self.assertGreater(min(mins), 100 * bare_w[0])
+  assert: self.assertLess(abs(mins[0] - mins[1]) / max(mins), 0.1)
+
+[case] tests/test_blind_passage.py :: Windows.test_room_is_not_blind
+  markers: -
+  value: n = 8000
+  loop: for k in range(3)
+  loop: for side in (-3.0, 3.0)
+  number: q = RNG.uniform(-3, 3, (n, 3))
+  assert: self.assertGreater(ratio, 0.3)
+
+[case] tests/test_blind_passage.py :: Windows.test_too_few_points_has_no_reading
+  markers: -
+  number: rows = bp.windows_rows([(np.array([0.1, 0.2, 0.3]), np.array([[1.0, 0, 0], [0, 1.0, 0], [0, 0, 1.0]]))], D)
+  assert: self.assertEqual(len(rows), 1)
+  assert: self.assertEqual(rows[0]['ratio'], '')
+  assert: self.assertEqual(rows[0]['no_reading'], 'too few points')
+  assert: self.assertEqual(bp.events_from_windows(rows, bp.EventRule()), [])
+
+[case] tests/test_blind_passage.py :: Windows.test_windows_follow_time_and_gaps
+  markers: -
+  number: p = tube(20000)
+  number: t = np.r_[RNG.uniform(0, 1, 10000), RNG.uniform(3, 4, 10000)]
+  assert: self.assertEqual([r['window'] for r in rows], [0, 1, 2, 3])
+  assert: self.assertEqual(rows[1]['no_reading'], 'too few points')
+
+[case] tests/test_blind_passage.py :: Windows.test_range_limits
+  markers: -
+  number: far = tube() * 20.0
+  assert: self.assertEqual(len(normals), 0)
+  assert: self.assertEqual(voxels, 0)
+
+[case] tests/test_blind_passage.py :: Events.test_short_dip_gives_no_event
+  markers: -
+  assert: self.assertEqual(bp.events_from_windows(series([0.3, 0.01, 0.01, 0.3, 0.3]), self.rule), [])
+
+[case] tests/test_blind_passage.py :: Events.test_stretch_start_end_and_times
+  markers: -
+  number: ev = bp.events_from_windows(series([0.3, 0.01, 0.01, 0.01, 0.01, 0.3, 0.3, 0.3, 0.3]), self.rule)
+  assert: self.assertEqual([e['event'] for e in ev], ['blind_start', 'blind_end'])
+  assert: self.assertEqual(ev[0]['t'], 1.0)
+  assert: self.assertEqual(ev[0]['t_decision'], 4.0)
+  assert: self.assertEqual(ev[1]['t'], 5.0)
+  assert: self.assertEqual(ev[1]['t_decision'], 8.0)
+  assert: self.assertEqual(ev[1]['duration'], 4.0)
+
+[case] tests/test_blind_passage.py :: Events.test_flicker_inside_a_stretch_continues
+  markers: -
+  number: ev = bp.events_from_windows(series([0.01] * 4 + [0.07, 0.01, 0.07, 0.12, 0.01] + [0.3] * 3), self.rule)
+  assert: self.assertEqual([e['event'] for e in ev], ['blind_start', 'blind_end'])
+  assert: self.assertEqual(ev[1]['t'], 9.0)
+
+[case] tests/test_blind_passage.py :: Events.test_unread_windows_neither_start_nor_interrupt
+  markers: -
+  number: ev = bp.events_from_windows(series([0.01, None, 0.01, None, 0.01, 0.3]), self.rule)
+  assert: self.assertEqual(ev[0]['event'], 'blind_start')
+  assert: self.assertEqual(ev[0]['t'], 0.0)
+  assert: self.assertEqual(ev[0]['t_decision'], 5.0)
+  assert: self.assertEqual(bp.events_from_windows(series([None] * 6), self.rule), [])
+
+[case] tests/test_blind_passage.py :: Events.test_open_stretch_closed_at_recording_end
+  markers: -
+  number: ev = bp.events_from_windows(series([0.01] * 5), self.rule)
+  assert: self.assertEqual(ev[-1]['note'], 'recording end')
+
+[case] tests/test_blind_passage.py :: Events.test_events_on_the_along_count
+  markers: -
+  number: rows = series([None] * 6)
+  loop: for (r, v) in zip(rows, [500.0, 3.0, 2.0, 4.0, 500.0, 600.0])
+  number: r['ratio'], r['l_min'] = (0.5, v)
+  number: rule = bp.EventRule(ratio_on=50.0, ratio_off=200.0, persist=2.0, reading='l_min')
+  assert: self.assertEqual([e['event'] for e in ev], ['blind_start', 'blind_end'])
+  assert: self.assertEqual((ev[0]['t'], ev[1]['t']), (1.0, 4.0))
+  assert: self.assertRaises(ValueError)
+  guarded: bp.events_from_windows(rows, bp.EventRule(reading='pieces'))
+
+[case] tests/test_blind_passage.py :: Events.test_thresholds_must_be_ordered
+  markers: -
+  assert: self.assertRaises(ValueError)
+  guarded: bp.events_from_windows(series([0.01]), bp.EventRule(ratio_on=0.1, ratio_off=0.1))
+
+[case] tests/test_blind_passage.py :: Compare.test_mismatched_times_are_refused
+  markers: -
+  number: rows = series([0.3] * 100)
+  assert: self.assertRaises(ValueError)
+  guarded: bp.compare(rows, [], self.capture(0.4, 250.0), [(10.0, 20.0)])
+
+[case] tests/test_blind_passage.py :: Compare.test_coverage_and_false_alarm
+  markers: -
+  number: rows = series([0.3] * 100)
+  number: events = [{'event': 'blind_start', 't': 12.0}, {'event': 'blind_end', 't': 22.0}, {'event': 'blind_start', 't': 50.0}, {'event': 'blind_end', 't': 53.0}]
+  number: res = bp.compare(rows, events, self.capture(0.4, 99.5), [(10.0, 20.0)])
+  assert: self.assertAlmostEqual(res['dmapper'][0]['covered'], 0.8)
+  assert: self.assertAlmostEqual(res['dmapper'][0]['start_delay'], 2.0)
+  assert: self.assertAlmostEqual(res['false_blind_s'], 5.0)
+  assert: self.assertEqual(res['false_stretches'], 1)
+
 [file] tests/test_check_register.py
   value: ROOT = Path(__file__).resolve().parents[1]
   default: TreeCase.edit() :: defaults of edit(self, old, new, file=A)
@@ -13833,6 +13962,15 @@
   number: result = seams.compare(ref, res, [0.05])
   assert: self.assertAlmostEqual(result['max_diff_m'], 0.2)
   assert: self.assertAlmostEqual(result['seconds_above_005'], 1e-09)
+
+[case] tests/test_verification_tools.py :: VerificationTests.test_seams_stamp_written_one_double_step_off_is_the_same_node
+  markers: -
+  number: ref = [(t, 0.0, 0.0, 0.0), (t + 2000000, 1.0, 0.0, 0.0)]
+  number: res = [(Decimal('1001548909.9999998808'), 0.2, 0.0, 0.0), ref[1]]
+  assert: self.assertAlmostEqual(seams.compare(ref, res, [0.05])['max_diff_m'], 0.2)
+  loop: for off in (Decimal('0.5'), Decimal('-0.5'), Decimal('1'))
+  assert: self.assertRaises(ValueError)
+  guarded: seams.compare(ref, [(t + off, 0.0, 0.0, 0.0), ref[1]], [0.05])
 
 [case] tests/test_verification_tools.py :: VerificationTests.test_final_chunk_transform_and_exact_time
   markers: -
