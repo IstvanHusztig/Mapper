@@ -35,10 +35,13 @@ numbers before any verdict; the bars and the thresholds are the user's. Starts a
 
 ## 3. The hand-over
 
-- [ ] 3.1 The reference folder of D6 (definition, windows and events per recording, identity, the counts for the
+- [x] 3.1 The reference folder of D6 (definition, windows and events per recording, identity, the counts for the
       cost); `--check` reproduces it. Verify: `--check` exits 0 on all three; a changed parameter makes it fail.
-      Folder written 2026-12-09 (`freeze_reference.py`, tool commit a0cc9b8f); the `check` rerun is still to be run
-      (it waits for the P3 agent's timing-sensitive checks).
+      Folder written 2026-12-09 (`freeze_reference.py`, tool commit a0cc9b8f), in the repository as
+      `tools/baseline/blind_passage/` (af54017c). `check` on that folder: recording 9 232 windows and 4 events,
+      Livox 3 254 and 6, Livox 4 367 and 10, none differs (exit 0 each); with `radius` 0.31 in a copy every window
+      of recording 9 differs (exit 1) (`check_reference.out`). dLidar's C++ port reproduces all 853 windows too
+      (counts equal, readings within 1e-6; its message of 2026-12-09); its limit and the events' means still to port.
 - [x] 3.2 The definition and the folder's path sent to dLidar's agent (on the user's go). Verify: the message sent.
       Sent 2026-12-09 to the session "dLidar-pityu format version and docs" (the definition in the message itself,
       the limit of 30 s, the asks: thresholds as settings, the per-window table every second); not confirmed read.
