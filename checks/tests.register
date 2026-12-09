@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 487 cases (7 should_fail, 38 skip), 3155 assertions, 666 python tests
-# assertions by macro: CHECK 2383, CHECK_FALSE 196, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 549, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 187 calls of helpers, 1898 values, 817 loop lines, 2184 number lines; 60 built files; 2162 python assertions
-# python lines by kind: assert 2184, call 115, conditional 2, default 99, guarded 102, loop 145, number 1904, value 69
+# totals: 489 cases (7 should_fail, 38 skip), 3164 assertions, 674 python tests
+# assertions by macro: CHECK 2391, CHECK_FALSE 196, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 550, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 191 calls of helpers, 1913 values, 830 loop lines, 2196 number lines; 60 built files; 2175 python assertions
+# python lines by kind: assert 2197, call 115, conditional 2, default 101, guarded 102, loop 149, number 1951, value 70
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -3870,6 +3870,7 @@
   number: update_state() :: st.put("last_dir", {0}, {})
   number: update_state() :: st.put("local_cap_s", {1}, {0.0})
   number: update_state() :: st.put_int("reversal_damping", {1}, {0})
+  number: update_state() :: st.put("gyro_scale", {3}, {1.0, 1.0, 1.0})
   number: update_state() :: st.put("gyro", U{N, 3}, std::vector<double>(3 * N, 0.0))
   number: update_state() :: st.put("acc", U{N, 3}, std::vector<double>(3 * N, 0.0))
   number: update_state() :: st.put("unit", {1}, {1.0})
@@ -3981,6 +3982,13 @@
   call: [theta of another knot count] with_state(st, "1.1")
   assert: [theta of another knot count] CHECK(s.status == "failed")
   assert: [theta of another knot count] CHECK(s.error.find("the state's theta has ") != std::string::npos)
+  call: [a state from before the gyro was scaled (no gyro_scale; change passage-fit-three-flaws D3)] with_state(st, "1.1")
+  assert: [a state from before the gyro was scaled (no gyro_scale; change passage-fit-three-flaws D3)] CHECK(s.status == "failed")
+  assert: [a state from before the gyro was scaled (no gyro_scale; change passage-fit-three-flaws D3)] CHECK(s.error == "the state state.bin is refused: the state has no gyro_scale")
+  number: replace(st, "gyro_scale", RevisitStateArray{'d', {3}, {1.0, 1.0, 1.004}, {}})
+  call: [a state scaled otherwise than the run's settings] with_state(st, "1.1")
+  assert: [a state scaled otherwise than the run's settings] CHECK(s.status == "failed")
+  assert: [a state scaled otherwise than the run's settings] CHECK(s.error.find("the state's gyro is scaled by 1 1 1.004, this run's settings scale it by 1 1 1") != std::string::npos)
 
 [case] tests/passage_stage_test.cpp :: passage stage: the clocks agree when the IMU starts at the clock's zero and spans the nodes
   markers: -
@@ -5448,7 +5456,7 @@
   assert: CHECK_FALSE(w.before.has_value())
   assert: CHECK(w.after == std::make_optional(std::make_pair(300.0, 320.0)))
 
-[case] tests/revisit_fit_test.cpp :: revisit witness: the reading is the between row as the chain reads it, rounded to its 4 decimals (WitnessReading.test_the_reading_is_taken_from_the_between_rows_the_tool_writes)
+[case] tests/revisit_fit_test.cpp :: revisit witness: the reading is the between row as the chain reads it, every digit (WitnessReading.test_the_reading_is_taken_from_the_between_rows_the_tool_writes; change passage-fit-three-flaws D4)
   markers: -
   number: b.count = {100, 200, 0}
   number: b.comp = Eigen::Vector3d(0.01004, -0.02, std::numeric_limits<double>::quiet_NaN())
@@ -5456,9 +5464,9 @@
   number: const std::array<RevisitWitnessReading, 3> r = revisit_witness_reading(b)
   assert: CHECK(r[0].n == 200)
   assert: CHECK(r[0].comp == -0.02)
-  assert: CHECK(r[0].sigma == 0.005)
+  assert: CHECK(r[0].sigma == 0.00504)
   assert: CHECK(r[2].n == 100)
-  assert: CHECK(r[2].comp == 0.01)
+  assert: CHECK(r[2].comp == 0.01004)
   assert: CHECK(r[1].n == 0)
   assert: CHECK((std::isnan(r[1].comp) && std::isnan(r[1].sigma)))
 
@@ -5743,6 +5751,18 @@
   number: inertial_scene() :: s.x.bias.emplace_back(1e-4 * nd(rng), 1e-4 * nd(rng), 1e-4 * nd(rng))
   number: inertial_scene() :: s.x.offset = Eigen::Vector3d(0.01, -0.02, 0.005)
   loop: some_columns() :: for (int c = 0; c < L.n(); c += stride)
+  default: turning_scene() :: defaults of (double rate, bool pitch = true, double theta_sigma = 2e-3, double bias_sigma = 1e-3)
+  number: turning_scene() :: s.walk = hand_walk([](double t) {...}, [rate](double t) {...}, pitch ? Fn1([](double t) {...}) : zero, zero, 32.0, 200.0)
+  number: turning_scene() :: return Eigen::Vector3d(0.5 * t, 0.0, 1.2)
+  number: turning_scene() :: return 0.05 * std::sin(0.31 * t)
+  number: turning_scene() :: s.knots = revisit_knots(s.ranges, 0.2)
+  number: turning_scene() :: s.bk = revisit_bias_knots(1.0, s.knots.time.back(), 10.0)
+  value: turning_scene() :: std::mt19937_64 rng(11)
+  value: turning_scene() :: std::normal_distribution<double> nd(0.0, 1.0)
+  loop: turning_scene() :: for (int q = 0; q < s.L.K; q++)
+  number: turning_scene() :: s.x.u.emplace_back(0.0, 0.0, 0.0)
+  loop: turning_scene() :: for (int m = 0; m < s.L.B; m++)
+  number: fixed_weight_rule() :: r.gyro_scale = 0.0
   value: PairScene :: std::vector<std::pair<double, double>> ranges{{0.0, 26.0}}
   value: pair_scene() :: std::mt19937_64 rng(21)
   value: pair_scene() :: std::uniform_real_distribution<double> u01(0.0, 1.0)
@@ -5849,6 +5869,46 @@
   call: check_gradient(rows_for(s), s.x, s.L, knot_cols, 1e-6, 2e-2)
   number: straight.walk = hand_walk(out_and_back_at, zero, zero, zero, 32.0, 200.0, 0.02, 7)
   call: check_gradient(rows_for(straight), straight.x, straight.L, bias_cols, 1e-6, 2e-2)
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: on turning walks the gyro rows' cost gradient is the finite difference's, bias and knots (from GyroColumns.test_the_bias_columns_are_the_derivative_on_turning_walks and test_the_theta_columns_on_turning_walks)
+  markers: -
+  loop: for (const double rate : {0.06, 0.3})
+  loop: for (int q = 0; q < s.L.K; q += 7)
+  loop: for (int c = 0; c < 3; c++)
+  number: knot_cols.push_back(6 * q + c)
+  call: check_gradient(rows_at, s.x, s.L, bias_cols, 1e-6, 1e-4)
+  call: check_gradient(rows_at, s.x, s.L, knot_cols, 1e-6, 1e-6)
+
+[case] tests/revisit_terms_test.cpp :: revisit terms: each gyro interval's columns against the finite difference of its residual on turning walks, and the straight walk's length times the weight (from GyroColumns of tests/test_revisit_fit.py)
+  markers: -
+  value: const double h = 1e-6
+  loop: for (const double rate : {0.06, 0.3})
+  value: int intervals = 0
+  loop: for (int q = 0; q + 1 < s.L.K; q++)
+  loop: for (int m = 0; m < s.L.B; m++)
+  loop: for (int d = 0; d < 3; d++)
+  value: const int col = s.L.col_b() + 3 * m + d
+  value: const Eigen::Vector3d fd = (e_at(s.x.moved(col, h, s.L)) - e_at(s.x.moved(col, -h, s.L))) / (2.0 * h)
+  value: const Eigen::Vector3d column = k >= 0 && k < static_cast<int>(g->bias.size()) ? Eigen::Vector3d(g->bias[static_cast<std::size_t>(k)].col(d)) : Eigen::Vector3d::Zero()
+  assert: CHECK((fd - column).cwiseAbs().maxCoeff() <= std::max(1e-4 * fd.cwiseAbs().maxCoeff(), 1e-6))
+  loop: for (const int knot : {q, q + 1})
+  loop: for (int d = 0; d < 3; d++)
+  value: const int col = 6 * knot + d
+  value: const Eigen::Vector3d fd = (e_at(s.x.moved(col, h, s.L)) - e_at(s.x.moved(col, -h, s.L))) / (2.0 * h)
+  value: const Eigen::Vector3d column = (knot == q + 1 ? 1.0 : -1.0) * Eigen::Vector3d(g->knot.col(d))
+  assert: CHECK((fd - column).cwiseAbs().maxCoeff() <= std::max(1e-4 * fd.cwiseAbs().maxCoeff(), 1e-6))
+  assert: CHECK(intervals > 100)
+  value: const InertialScene st = turning_scene(0.0, false, 0.0, 0.0)
+  loop: for (int q = 0; q + 1 < st.L.K; q++)
+  assert: REQUIRE(g)
+  value: std::vector<double> expected(static_cast<std::size_t>(st.L.B), 0.0)
+  value: const std::size_t n1 = static_cast<std::size_t>(std::lower_bound(t.begin(), t.end(), st.knots.time[static_cast<std::size_t>(q + 1)]) - t.begin())
+  value: const RevisitBiasKnots::At w = st.bk.weights(t[k + 1])
+  number: expected[static_cast<std::size_t>(w.m0)] += (1.0 - w.g) * (t[k + 1] - t[k])
+  number: expected[static_cast<std::size_t>(w.m1)] += w.g * (t[k + 1] - t[k])
+  loop: for (int m = 0; m < st.L.B; m++)
+  value: const Eigen::Matrix3d got = k >= 0 && k < static_cast<int>(g->bias.size()) ? g->bias[static_cast<std::size_t>(k)] : Eigen::Matrix3d::Zero()
+  assert: CHECK((got - expected[static_cast<std::size_t>(m)] * Eigen::Matrix3d::Identity()).cwiseAbs().maxCoeff() < 1e-9)
 
 [case] tests/revisit_terms_test.cpp :: revisit terms: the bias rows are those of their residuals (no Python case; bias_rows against a finite difference)
   markers: -
@@ -9979,6 +10039,7 @@
   number: coarse = ran[0][1]
   assert: self.assertIn(str(ROOT / 'tools' / 'revisit_fit.py'), coarse)
   assert: self.assertIn('stay_from_stations=1', coarse)
+  assert: self.assertEqual(Path(coarse[coarse.index('--settings') + 1]), work / 'odometry.toml')
   assert: self.assertIn('max_iterations=4', coarse)
   assert: self.assertIn('reversal_damping=0', coarse)
   assert: self.assertNotIn('local_cap_s=1', coarse)
@@ -10656,11 +10717,12 @@
   markers: -
   number: c, s_, f_ = (tools.cmds(x)[0] for x in ('fit_p1_coarse.log', 'fit_p1_settle.log', 'fit_p1.log'))
   loop: for cmd in (c, s_, f_)
-  assert: self.assertEqual(o['--range'], ['20.000', '100.000'])
+  assert: self.assertEqual(o['--range'], ['20', '100'])
   assert: self.assertEqual(o['--stretch'], ['0'])
   assert: self.assertEqual(o['--stations'], [str(self.work / 'stations')])
   loop: for setting in ('stay_from_stations=1', 'tie_reach_m=0', 'free_space_round=0', 'end_handle_s=10')
   assert: self.assertIn(setting, o['--set'])
+  assert: self.assertEqual(o['--settings'], [str(self.work / 'odometry.toml')])
   assert: self.assertIn('max_iterations=4', opts(c)['--set'])
   assert: self.assertIn('reversal_damping=0', opts(c)['--set'])
   assert: self.assertNotIn('--resume', opts(c))
@@ -10672,7 +10734,7 @@
   assert: self.assertEqual((opts(s_)['--first-level'], opts(f_)['--first-level']), (['5'], ['5']))
   assert: self.assertEqual(sorted(stamp['inputs']), ['capture', 'previous', 'recording', 'resume', 'start', 'stations', 'stretches'])
   assert: self.assertEqual(stamp['inputs']['previous'], 'first')
-  assert: self.assertIn('20.000', stamp['args'])
+  assert: self.assertIn('20', stamp['args'])
   assert: self.assertEqual(stamp['cost']['peak_gb'], 2.5)
   assert: self.assertRaises(SystemExit)
   guarded: self.chain(PortionTools([PortionsStep.ROW], self.one), args=['--fit-set', 'end_handle_s=5'])
@@ -10751,15 +10813,15 @@
 [case] tests/test_passage_chain.py :: PortionsFit.test_the_witness_ranges_are_cut_at_the_rest_and_at_the_next_portion
   markers: -
   number: starts = tools.cmds('witness_p1_start.log')[0]
-  assert: self.assertEqual(opts(starts)['--range'], ['12.000', '20.000', '100.000', '108.500'])
+  assert: self.assertEqual(opts(starts)['--range'], ['12', '20', '100', '108.5'])
   assert: self.assertIn('--between', starts)
   assert: self.assertEqual(opts(starts)['--trajectory'], [str(self.work / 'stations' / 'trajectory')])
   assert: self.assertEqual(opts(tools.cmds('witness_p1_result.log')[0])['--trajectory'], [str(self.work / 'fit_p1' / 'trajectory')])
   assert: self.assertIn('before: cut at the rest (12.0 s)', out)
   assert: self.assertIn('after: cut at the rest (108.5 s)', out)
   number: self.chain(tools, walk=(12.0, 320.0), line=self.two)
-  assert: self.assertEqual(opts(tools.cmds('witness_p1_start.log')[0])['--range'], ['12.000', '20.000', '100.000', '110.000'])
-  assert: self.assertEqual(opts(tools.cmds('witness_p2_start.log')[0])['--range'], ['100.000', '110.000', '270.000', '290.000'])
+  assert: self.assertEqual(opts(tools.cmds('witness_p1_start.log')[0])['--range'], ['12', '20', '100', '110'])
+  assert: self.assertEqual(opts(tools.cmds('witness_p2_start.log')[0])['--range'], ['100', '110', '270', '290'])
 
 [case] tests/test_passage_chain.py :: PortionsFit.test_a_witness_with_a_side_missing_is_not_run_and_is_not_judged_along
   markers: -
@@ -11793,6 +11855,24 @@
   default: moved() :: defaults of moved(track, shift, t0=None, t1=None)
   number: moved() :: pose[m, :3, 3] += np.asarray(shift, float)
   default: row() :: defaults of row(rows, sep, axis, place='all')
+  number: GyroScale.setUp() :: self.gyro = np.array([[0.01, -0.02, 0.3], [0.011, -0.021, 0.31], [0.012, -0.022, 0.29]])
+  number: GyroScale.setUp() :: f.write(f'{g[0]:.17g} {g[1]:.17g} {g[2]:.17g} 0 0 1 0 {k * 5000000} {1795859942058961530 + k * 5000000}\n')
+  value: GyroColumns :: RULE = replace(RULE, gyro_scale=0.0)
+  default: GyroColumns.scene() :: defaults of scene(self, rate, pitch=True, theta_sigma=0.002, bias_sigma=0.001)
+  number: GyroColumns.scene() :: track, imu = hand_walk(lambda t: np.column_stack([0.5 * t, np.zeros_like(t), np.full(len(t), 1.2)]), yaw=lambda t: rate * t, pitch=(lambda t: 0.05 * np.sin(0.31 * t)) if pitch else None, duration=32.0, rate=200.0)
+  number: GyroColumns.scene() :: knots = rf.Knots([(2.0, 30.0)], 0.2)
+  number: GyroColumns.scene() :: bk = rf.BiasKnots(1.0, knots.time[-1], 10.0)
+  number: GyroColumns.scene() :: rng = np.random.default_rng(11)
+  number: GyroColumns.scene() :: return dict(track=track, inertial=rf.Inertial(gyro=imu['gyro'], acc=imu['acc'], still=[]), knots=knots, bk=bk, theta=theta_sigma * rng.normal(size=(knots.K, 3)), bias=bias_sigma * rng.normal(size=(bk.B, 3)))
+  number: GyroColumns.rows() :: col_b = 6 * s['knots'].K
+  number: GyroColumns.rows() :: r = rf.Rows(col_b + 3 * s['bk'].B)
+  number: GyroColumns.moved() :: if col < 6 * s['knots'].K
+  number: GyroColumns.moved() :: q, c = divmod(col, 6)
+  number: GyroColumns.moved() :: theta[q] = rf.rot_log(rf.rot_exp(h * np.eye(3)[c]) @ rf.rot_exp(theta[q]))[0]
+  number: GyroColumns.moved() :: m, c = divmod(col - 6 * s['knots'].K, 3)
+  default: GyroColumns.differences() :: defaults of differences(self, s, cols, h=1e-06)
+  number: GyroColumns.differences() :: dr = (plus.matrix()[1] - minus.matrix()[1]) / (2.0 * h)
+  number: GyroColumns.differences() :: out.append((col, dr, (plus.cost() - minus.cost()) / (2.0 * h)))
   number: planted() :: pose[:, :3, :3] = rf.rot_exp(rotv) @ pose[:, :3, :3]
   number: planted() :: pose[:, :3, 3] += shift
   default: inertial_of() :: defaults of inertial_of(track, still=(), bias=(0.0, 0.0, 0.0), rests=())
@@ -12106,6 +12186,77 @@
   number: v = np.random.default_rng(9).normal(0.0, 0.8, (50, 3))
   assert: self.assertLess(np.abs(rf.rot_log(rf.rot_exp(v)) - v).max(), 1e-09)
 
+[case] tests/test_revisit_fit.py :: GyroScale.test_the_gyro_is_multiplied_by_the_settings_scale_and_the_log_names_it
+  markers: -
+  number: np.testing.assert_array_equal(imu['gyro'][:, :2], self.gyro[:, :2])
+  number: np.testing.assert_array_equal(imu['gyro'][:, 2], self.gyro[:, 2] * 1.004)
+  number: np.testing.assert_array_equal(imu['gyro_scale'], [1.0, 1.0, 1.004])
+  assert: self.assertEqual(len(lines), 1)
+  assert: self.assertIn('gyro scale x/y/z 1 1 1.004', lines[0])
+  assert: self.assertIn(str(settings), lines[0])
+
+[case] tests/test_revisit_fit.py :: GyroScale.test_without_settings_or_without_the_keys_the_gyro_is_as_read
+  markers: -
+  loop: for settings in (None, bare)
+  assert: self.assertIn('gyro scale x/y/z 1 1 1', lines[0])
+
+[case] tests/test_revisit_fit.py :: GyroScale.test_the_nodes_inertial_carries_the_scale
+  markers: -
+  number: t = np.array([0.0, 0.005, 0.01])
+  number: pose = np.tile(np.eye(4), (3, 1, 1))
+  number: track = rf.Track(t=t, pose=pose, unix=imu['unix_ns'].copy(), first=np.array([0, 3]))
+  number: np.testing.assert_array_equal(inertial.gyro_scale, [1.0, 1.0, 1.004])
+  number: np.testing.assert_array_equal(inertial.gyro[:, 2], self.gyro[:, 2] * 1.004)
+
+[case] tests/test_revisit_fit.py :: FullDigits.test_a_station_time_between_printed_digits_reaches_the_fit
+  markers: -
+  number: t = np.array([31.22804, 31.32804, 31.42804])
+  number: sigma = np.array([0.0006, 0.123456789, np.nan])
+  number: ps.write_placement(self.tmp / 'placement_0.csv', t, np.array([1.0, 1.1, 1.2]) / 3.0, sigma, np.zeros(3), ['station'])
+  number: ps.write_stretches(self.tmp, [[0, repr(30.0), repr(40.0), repr(1.0), repr(0.0), 3, 'placement_0.csv']])
+  number: nodes = np.arange(29.0, 41.0, 0.5)
+  number: track = rf.Track(t=nodes, pose=np.tile(np.eye(4), (len(nodes), 1, 1)), unix=nodes * 1000000000.0, first=np.array([0, len(nodes)]))
+  number: along = rf.stretch_along(self.tmp, [0], track, track, RULE, log=lambda *a: None)
+  number: np.testing.assert_array_equal(along.all_t, t[:2])
+  number: np.testing.assert_array_equal(along.all_sigma, sigma[:2])
+  number: np.testing.assert_array_equal(along.t, t[:2])
+  number: np.testing.assert_array_equal(along.sigma, [0.01, 0.123456789])
+
+[case] tests/test_revisit_fit.py :: FullDigits.test_the_witness_reads_the_displacement_and_sigma_the_check_computed
+  markers: -
+  number: sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+  number: comp, sigma = (np.array([0.0123456789012, -1e-07 / 3.0, 0.3]), np.array([0.00456789, 2.0 / 3.0, 1e-05]))
+  number: bt = dict(n=10, comp=comp, sigma=sigma, count=np.array([12, 13, 14]), voxels=np.array([5, 6, 7]))
+  assert: self.assertEqual(got[rf.AXES[ax]], (int(bt['count'][ax]), comp[ax], sigma[ax]))
+
+[case] tests/test_revisit_fit.py :: GyroColumns.test_the_bias_columns_are_the_derivative_on_turning_walks
+  markers: -
+  loop: for rate in (0.06, 0.3)
+  number: diffs, J, r, g, cost = self.differences(s, range(6 * K, 6 * K + 3 * B))
+  assert: self.assertLessEqual(np.abs(dr - J[:, col]).max(), max(0.0001 * np.abs(dr).max(), 1e-06))
+  assert: self.assertLessEqual(abs(dcost + 2.0 * g[col]), max(0.0001 * abs(dcost), 1e-06 * max(1.0, cost)))
+
+[case] tests/test_revisit_fit.py :: GyroColumns.test_the_theta_columns_are_the_derivative_on_turning_walks
+  markers: -
+  loop: for rate in (0.06, 0.3)
+  number: diffs, J, r, g, cost = self.differences(s, [6 * q + c for q in range(0, s['knots'].K, 7) for c in range(3)])
+  assert: self.assertLessEqual(abs(dcost + 2.0 * g[col]), max(1e-06 * abs(dcost), 1e-09 * max(1.0, cost)))
+  assert: self.assertLessEqual(np.abs(dr - J[:, col]).max(), max(0.0001 * np.abs(dr).max(), 1e-06))
+
+[case] tests/test_revisit_fit.py :: GyroColumns.test_on_a_straight_walk_a_bias_column_is_the_length_times_the_weight
+  markers: -
+  number: s = self.scene(0.0, pitch=False, theta_sigma=0.0, bias_sigma=0.0)
+  number: col_b = 6 * knots.K
+  number: nq = np.clip(np.searchsorted(track.t, knots.time), 0, len(track.t) - 1)
+  number: expected = np.zeros((len(r), 3 * bk.B))
+  number: s0, s1 = (nq[q], nq[q + 1])
+  number: m0, m1, f = bk.weights(track.t[s0 + 1:s1 + 1])
+  loop: for c in range(3)
+  number: np.add.at(expected[c * len(q_rows) + i], 3 * m0 + c, (1.0 - f) * dt)
+  number: np.add.at(expected[c * len(q_rows) + i], 3 * m1 + c, f * dt)
+  assert: self.assertEqual(len(r), 3 * len(q_rows))
+  assert: self.assertLess(np.abs(J[:, col_b:] - expected).max(), 1e-09)
+
 [case] tests/test_revisit_fit.py :: Fit.test_errors_planted_on_both_visits_are_recovered
   markers: -
   number: truth, node, xyz, t = self.scene(11, turn=True)
@@ -12270,7 +12421,7 @@
 [case] tests/test_revisit_fit.py :: Fit.test_the_fitted_positions_are_those_before_the_reporting_fixes
   markers: -
   number: truth, start, node, xyz, t = self.planted_far_visit(22)
-  assert: self.assertEqual(digest, {'theta': '729868e3b9a604cc069dd099143e20de52a773597800349cccff17b4a0cb02a4', 'u': '0fce3cb2fef16e52ec217102f14d49129c60199884c7969c8cdf213d3904d4d8', 'pose': '0d6268297490bf6cc7c3316805ffee50d62b037ef7bd8fb696e9019fc58aa1b3'})
+  assert: self.assertEqual(digest, {'theta': '20cd1913f7d25ef9747e7373fd06ac72323d9627d5330f9297244369f7ead375', 'u': 'f3b732090c66ae5bbc85006edddbb74f26116f23cb52b7de138783496d0229e6', 'pose': 'fa6e26a93c4d6b249947de8bd5dd62f7a3bb34a7663f0b82050b88adae8d43ea'})
 
 [case] tests/test_revisit_fit.py :: Fit.test_the_motion_reading_per_level_changes_no_result
   markers: -
@@ -13223,7 +13374,7 @@
   number: bt = dict(count=np.array([300, 400, 0]), comp=np.array([0.01, np.nan, np.nan]), sigma=np.array([0.002, np.nan, np.nan]), voxels=np.array([12, 1, 0]))
   number: got = {r[3]: (r[4], r[5], r[8], r[9]) for r in rows[1:]}
   assert: self.assertEqual(got['along'], ('400', 'nan', 'nan', '1'))
-  assert: self.assertEqual(got['vertical'], ('300', '0.0100', '0.0020', '12'))
+  assert: self.assertEqual(got['vertical'], ('300', '0.01', '0.002', '12'))
 
 [case] tests/test_revisit_fit.py :: FitArguments.test_the_last_level_before_the_first_is_refused
   markers: -
