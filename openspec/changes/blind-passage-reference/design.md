@@ -131,6 +131,15 @@ recordings' identity (file names, sizes, SHA256 of the LAZ files). The tool's `-
 compares row for row (spec: a port's check). Also per recording the count of points and pieces per window, to let
 dLidar's agent size the cost on the Pi.
 
+**The port (dLidar's agent, 2026-12-09, its commit 4394784).** Its C++ detector reproduces the reference on the
+three recordings: 853 windows (counts equal, readings and axis within 1e-6) and 20 events, with on 50 / off 100 /
+persist 5 s / limit 30 s. It needed the LAZ coordinates as exact grid values (float32 moved points on a cube's
+boundary into the neighbour cube). Cost on the Pi 5, unoptimised build: 25-64 ms per window in the median, 212 ms at
+most. Two differences kept on its side, which a reader of its files must know: the notes are `recording_end` and
+`detector_stopped` (the phone protocol ships them; the reference writes `recording end`), and a stretch open at the
+recording's end is closed at the end of the last window, not of the last read window. The scanner's shipped
+defaults (no thresholds, persist 3 s) change only on the user's decision.
+
 ## Risks / Trade-offs
 
 - [dMapper's blindness is about the whole window problem (NDT, IMU), the tool's only about surfaces seen] → the
