@@ -65,7 +65,7 @@ the days.
 | P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P4a | 1.5-2 days | todo |
 | P5 | Settings audit: the table against today's settings, the user's decisions, dead settings removed | `settings-audit` | V1 | 1-2 days | todo |
 | P6 | The solve probes that are left (groups 3 to 6). Moved behind the precision steps (the user, 2026-12-08): a tool, pulled forward only if P3 or P4 needs a probe | `per-term-probes` | | 2-3 days | todo (12 of 27 tasks done) |
-| P7 | The wall pattern as a measure of travel: the along yardstick (which already places 164 of 231 moments of the corridor recording within 4 cm, as a check only) read against earlier returns only, with finer patterns, the reflectivity, and the controls; then the decision on a route into dMapper | `wall-pattern-travel` | | 1-2 days | todo (proposed 2026-12-09) |
+| P7 | The wall pattern as a measure of travel: the along yardstick (which already places 164 of 231 moments of the corridor recording within 4 cm, as a check only) read against earlier returns only, with finer patterns, the reflectivity, and the controls; then the decision on a route into dMapper | `wall-pattern-travel` | | 1-2 days | **rejected** 2026-12-09 (the user): measured on the corridor recording, the bars not met (planted slides right 76-78 % against 95 %; earlier returns only: wrong 14-18 % against 2 %, the last 8 s 26 %; density control 11-14 % against 5 %; reflectivity no agreeing moment). No route into dMapper; the tool options not merged (branch `region/verification/2026-12-09-wall-pattern-yardstick`); result `experiments\passages\wall_pattern\result.md`; change archived |
 
 ## Track U: the new UI (lane U)
 
@@ -112,12 +112,12 @@ Not planned in days yet. What it needs, in the order that avoids rework:
 | M6 | A recording check with clear messages as part of the product (today the skill `verify-recording`) | D2 (the procedure it checks) |
 
 **The wall pattern in dMapper's solution** (the user's idea of 2026-12-08: cracks, joints and edges displace the
-measured points, and that fine pattern fixes the position along a passage; brightness as a second source). Its
-measurement is step P7 above. If its numbers hold, the route follows as its own change: the pattern in the odometry
-(the only route that helps a stretch walked once) or ties in the passage fit. The question for rock needs one short
-test recording by the user (a cracked or veined wall: standing still at 1.5 m and at 3 m, then two walks past it)
-and the first cave recording. Codex's review of the brightness idea:
-`experiments\passages\codex_reflectivity_answer.md`.
+measured points, and that fine pattern fixes the position along a passage; brightness as a second source).
+Measured as step P7 above and rejected by the user on 2026-12-09: the pattern is the wall's (the shuffle control
+reproduces 0.6 %) and reads a slide of 0.2 m right in 93-96 %, but it reads wrong too often to steer the map (from
+earlier returns only 14-18 %, from the last 8 s 26 %), and the reflectivity gave no agreeing moment. No test
+recording is asked for; a cave may not need it (the user). The along yardstick stays the gate's check, unchanged.
+Codex's review of the brightness idea: `experiments\passages\codex_reflectivity_answer.md`.
 
 Also for 2027, each its own change: stopping a run from the UI, measuring, sections and 2-D contours, the map
 quality report, georeferencing as a module, level of detail for very long recordings, the tools' shared code as a

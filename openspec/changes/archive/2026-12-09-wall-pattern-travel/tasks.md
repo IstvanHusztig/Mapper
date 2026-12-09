@@ -1,5 +1,12 @@
 # Tasks
 
+**Outcome (2026-12-09): rejected by the user after the measurement.** Tasks 2.1-3.5 were done on the branch
+`region/verification/2026-12-09-wall-pattern-yardstick` (ae7e7edb; the tool at f3d667db) and are ticked there, not
+here; the branch was not merged, so the spec delta `wall-pattern-yardstick` was not synced and groups 4 and 5 were
+not done (no conclusion review, no merge). The bars of design D6 were not met: planted slides right 76-78 %
+(bar 95 %), earlier returns only wrong 14-18 % (bar 2 %), density control 11-14 % (bar 5 %). Every table:
+`experiments\passages\wall_pattern\result.md`; the summary: `docs/regions/verification.md` (Ideas rejected).
+
 Rules as in the roadmap (`docs/roadmap.md`): the verification agent works in a standing worktree on its own branch
 and edits only its region's files (`tools/passage_check_rec9.py`, its tests); a run or an agent starts on the user's
 go; numbers before any verdict; a changed or removed check goes to the user; no C++ and no dMapper build in this

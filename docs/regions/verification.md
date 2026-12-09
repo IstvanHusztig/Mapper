@@ -367,6 +367,17 @@ Not applicable to the Python tools. The region's C++ (`tools/cut_recording/cut_r
 - `plan_fit.py`'s point images or the perimeter outline shown as "the overlay": not what the user means
   (memory note `feedback-overlay-tool.md`).
 - A second size tool `function_lengths.py`: removed 2026-11-18, its reader moved into `function_sizes.py`.
+- The along yardstick's wall pattern as a source of travel for dMapper (change `wall-pattern-travel`, archived
+  2026-12-09, rejected by the user): on the corridor recording the bars fixed before the runs were not met. Planted
+  slides read right within 4 cm in 76-78 % (bar 95 %; 0.2 m: 93-96 %, 0.05 m: 50-64 %, 0.4 m: 76-80 % with 11 % wrong);
+  planted steps read from earlier returns only: right 58-60 %, wrong 14-18 % (bar 2 %), from the last 8 s wrong 26 %;
+  the density control reproduces 11-14 % of the readings (bar 5 %; 25-34 % with earlier returns only), the shuffle
+  control 0.6 %; finer cells, softer relief, the mean picture and the voting add no moment that holds under planted
+  slides; the reflectivity channel judges 8-13 of 231 moments, none agreeing. Consequence for the yardstick as a
+  check: a single moment it calls off (4-5 of 161-169) is within its own wrong readings (about 7 % under planted
+  slides), so it is not by itself a misplacement. The options and controls were not merged (branch
+  `region/verification/2026-12-09-wall-pattern-yardstick`, f3d667db); every table:
+  `experiments\passages\wall_pattern\result.md`. One painted corridor; nothing measured on rock.
 
 ## Open questions
 
