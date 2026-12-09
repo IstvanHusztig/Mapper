@@ -729,15 +729,18 @@ class Fit(unittest.TestCase):
         # R3 and R4 are reporting only: the fit on the test walk gives the corrections and the trajectory of master
         # b137b92 bit for bit (sha256 of the float64 arrays, taken there with this workstation's numpy). A numpy or BLAS
         # update can change the last bits without any change of the code: then renew the digests on master's code and
-        # say so in the commit (kept exact by the user's decision, passage-chain-tool, 2026-12-03)
+        # say so in the commit (kept exact by the user's decision, passage-chain-tool, 2026-12-03). Renewed by change
+        # passage-fit-three-flaws (design D1, the exact gyro bias columns): against b137b92's digests the positions moved
+        # by at most 7.5e-9 m, the rotations 1.6e-7 deg, the bias knots 3.3e-7 deg/s (fit_old_new.py in the change's
+        # evidence folder)
         import hashlib
         truth, start, node, xyz, t = self.planted_far_visit(22)
         res = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), RULE, inertial_of(truth), log=QUIET)
         digest = {k: hashlib.sha256(np.ascontiguousarray(np.asarray(res[k], np.float64)).tobytes()).hexdigest()
                   for k in ("theta", "u", "pose")}
-        self.assertEqual(digest, {"theta": "729868e3b9a604cc069dd099143e20de52a773597800349cccff17b4a0cb02a4",
-                                  "u": "0fce3cb2fef16e52ec217102f14d49129c60199884c7969c8cdf213d3904d4d8",
-                                  "pose": "0d6268297490bf6cc7c3316805ffee50d62b037ef7bd8fb696e9019fc58aa1b3"})
+        self.assertEqual(digest, {"theta": "a8812abb8284409618d00a3dacef86770c6b46967380c94dd5bed1af85fc88d7",
+                                  "u": "65fc77e9d3a5581cece426c4b95e890cb69a40f11610095e63a203b42a2a074a",
+                                  "pose": "18d8fb921a6eb0fa886dcb2028b7b5644ff30cf4582e7851dc39786607eb2e82"})
 
     def test_the_motion_reading_per_level_changes_no_result(self):
         # change passage-bridge-placed-first, design D6: the reading on the start and after each level, in the log and
@@ -2572,7 +2575,7 @@ class WitnessSigma(unittest.TestCase):
             rows = [r.split(",") for r in (Path(d) / "revisit_check.csv").read_text().splitlines()]
         got = {r[3]: (r[4], r[5], r[8], r[9]) for r in rows[1:]}
         self.assertEqual(got["along"], ("400", "nan", "nan", "1"))
-        self.assertEqual(got["vertical"], ("300", "0.0100", "0.0020", "12"))
+        self.assertEqual(got["vertical"], ("300", "0.01", "0.002", "12"))   # every digit (passage-fit-three-flaws D4)
 
 
 class FitArguments(unittest.TestCase):
