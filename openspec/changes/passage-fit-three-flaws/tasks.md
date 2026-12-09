@@ -24,14 +24,16 @@ to the user; numbers before any verdict.
       columns before the fix (fd/python_theta_test_before.txt).
 - [x] 2.2 Python: `gyro_rows` with the columns of D1. Verify: 2.1 passes; the other Python fit tests pass.
       Done 2026-12-09: bias cost gradient <= 1.4e-9, Jacobian <= 1.6e-10 relative, with J_l^-1(e) (D1's J_r^-1(e)
-      leaves 6.3e-3). The theta columns J_l^-1(e) G^T R_q^T (= J_r^-1(e) R_{q+1}^T): Jacobian 4.0e-3 -> 6.2e-11.
+      leaves 6.3e-3 to 6.7e-3). The theta columns J_l^-1(e) G^T R_q^T (= J_r^-1(e) R_{q+1}^T): Jacobian 4.0e-3 -> 6.2e-11.
       test_revisit_fit.py 138 pass at a6aabb15 after two values changed (the bit-for-bit digests, moved by
-      7.4e-9 m; the witness row's digits); gyro_rows 0.192 -> 0.255 s on 1001 knots (bias columns only).
+      7.4e-9 m; the witness row's digits); gyro_rows 0.192 -> 0.255 s on 1001 knots (bias columns only), 0.143 -> 0.231 s with the theta columns
+      (time_gyro_rows_theta.txt).
 - [x] 2.3 C++: the same test in `tests/revisit_terms_test.cpp` (fails today), then `revisit_terms` with D1.
       Verify: it passes; the other passage and revisit tests pass.
       Done 2026-12-09: built at cadabd8f (bias test first) 24 assertions fail (bias cost gradient, e.g. -390.32 by
       the finite difference against -479.41 by the rows); at a1c6a10c (theta test first, bias fixed) 1676 fail
-      (knot columns 2.1e-3 off, limit 9.9e-5); at the head `-tc="revisit*,passage*"` 152 of 152 cases pass.
+      (knot columns 2.1e-3 off, limit 9.9e-5); at b4ccd6f9 `-tc="revisit*,passage*"` 152 of 152 cases pass
+      (cpp/tests_fix2.txt; one commit earlier 151, a refused state's message, put right in b4ccd6f9).
 
 ## 3. The gyro scale (design D3)
 
@@ -55,9 +57,17 @@ to the user; numbers before any verdict.
 
 - [ ] 5.1 The port check (`tools/passage_port_check.py`) one update exact on the new method, from a state made by the
       new Python. Verify: its output in the hand-back.
-- [ ] 5.2 `tools/step_checks.py` in the worktree (after the main tree's batch is done): 44_short and the replays
+- [x] 5.2 `tools/step_checks.py` in the worktree (after the main tree's batch is done): 44_short and the replays
       bit-identical, the tests and the register; changed assertions listed for the user. Verify: its summary.
-- [ ] 5.3 Hand-back: branch, the rounding list, the tests' before/after, the port check, the step checks.
+      Done 2026-12-09 at b4ccd6f9 (step_checks_b4ccd6f9.log): build ok, 452 of 452 C++ cases, 671 tool tests,
+      characterization and loop guard identical, both replays and the term table identical, 44_short identical
+      (11 files, 0 time-limit windows); the register: 7 assertions changed, 1 case removed (renamed), confirmed
+      by the user on 2026-12-09.
+- [x] 5.3 Hand-back: branch, the rounding list, the tests' before/after, the port check, the step checks.
+      Done 2026-12-09, without 5.1: the captures of 2026-12-07 are refused by today's settings refusals, so the
+      port check runs from a capture of tonight's first run (the orchestrator, with group 6). Read by the
+      conclusion reviewer: nothing blocking; "exact" means the residual's Jacobian with the weight held fixed
+      (design D2).
 
 ## 6. The reference runs (design D6; the orchestrator)
 

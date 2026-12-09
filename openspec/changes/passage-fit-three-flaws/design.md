@@ -55,7 +55,18 @@ so a second error, if there is one, shows up and goes to the user before it is f
 
 **Outcome (2026-12-09):** the test found one: the theta columns take the residual's inverse Jacobian as the identity
 (their cost gradient holds to 1.9e-8, their Jacobian is 4.0e-3 off). The user decided to fix it in this change, in
-both, with J_l^{-1}(e) as for the bias columns. The changed test assertions listed in the hand-back were accepted.
+both, with J_l^{-1}(e) as for the bias columns. The changed test assertions listed in the hand-back were accepted
+(the user, 2026-12-09: five range arguments of the chain's tests and one witness row now with every digit, the
+fit's digest moved by 7.4e-9 m, the C++ witness case renamed with 0.00504 and 0.01004 where the rounded 0.005 and
+0.01 stood).
+
+The form as built, in both: the columns of knot q+1 are J_l^{-1}(e) G^T R_q^T (equal to J_r^{-1}(e) R_{q+1}^T),
+those of knot q the negative; Jacobian 4.0e-3 -> 6.2e-11 relative.
+
+**What "exact" covers** (the conclusion reviewer, 2026-12-09): the Jacobian of the gyro residual with its weight
+held fixed. The tests set `gyro_scale = 0` in the rule (a constant sigma); with the production value 0.005 the sigma
+depends on the turned angle, and the cost's gradient leaves that dependence out, as before (a Gauss-Newton step).
+Not covered by a test and not changed here.
 
 ### D3. The gyro scale in the Python
 
