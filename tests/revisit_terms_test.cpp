@@ -377,6 +377,68 @@ TEST_CASE("revisit terms: the gyro rows' derivative is that of their residuals (
     check_gradient(rows_for(straight), straight.x, straight.L, bias_cols, 1e-6, 2e-2);
 }
 
+namespace
+{
+    // GyroColumns.scene of tests/test_revisit_fit.py: a walk turning at a constant rate (with a little pitch), the knots'
+    // rotations and the bias knots drawn so that they differ
+    InertialScene turning_scene(double rate, bool pitch = true, double theta_sigma = 2e-3, double bias_sigma = 1e-3)
+    {
+        InertialScene s;
+        s.walk = hand_walk([](double t) { return Eigen::Vector3d(0.5 * t, 0.0, 1.2); }, [rate](double t) { return rate * t; },
+                           pitch ? Fn1([](double t) { return 0.05 * std::sin(0.31 * t); }) : zero, zero, 32.0, 200.0);
+        s.in = inertial_of(s.walk);
+        s.knots = revisit_knots(s.ranges, 0.2);
+        s.bk = revisit_bias_knots(1.0, s.knots.time.back(), 10.0);
+        s.L.K = s.knots.K();
+        s.L.B = s.bk.B();
+        s.L.with_force = false;
+        std::mt19937_64 rng(11);
+        std::normal_distribution<double> nd(0.0, 1.0);
+        for (int q = 0; q < s.L.K; q++)
+        {
+            s.x.theta.emplace_back(theta_sigma * nd(rng), theta_sigma * nd(rng), theta_sigma * nd(rng));
+            s.x.u.emplace_back(0.0, 0.0, 0.0);
+        }
+        for (int m = 0; m < s.L.B; m++)
+            s.x.bias.emplace_back(bias_sigma * nd(rng), bias_sigma * nd(rng), bias_sigma * nd(rng));
+        return s;
+    }
+
+    // the rule of GyroColumns: gyro_scale 0, so the weight does not follow the angle turned (the rows hold it fixed)
+    RevisitRule fixed_weight_rule()
+    {
+        RevisitRule r = test_rule();
+        r.gyro_scale = 0.0;
+        return r;
+    }
+} // namespace
+
+TEST_CASE("revisit terms: on turning walks the gyro rows' cost gradient is the finite difference's, bias and knots (from "
+          "GyroColumns.test_the_bias_columns_are_the_derivative_on_turning_walks and test_the_theta_columns_on_turning_walks)")
+{
+    const RevisitRule rule = fixed_weight_rule();
+    for (const double rate : {0.06, 0.3})
+    {
+        CAPTURE(rate);
+        const InertialScene s = turning_scene(rate);
+        const auto rows_at = [&](const State &x)
+        {
+            RevisitNormal r(s.L.n());
+            revisit_gyro_rows(r, s.walk.track, s.knots, x.theta, s.bk, x.bias, s.in, rule, s.L.col_b());
+            return r;
+        };
+        std::vector<int> bias_cols, knot_cols;
+        for (int c = s.L.col_b(); c < s.L.col_o(); c++)
+            bias_cols.push_back(c);
+        for (int q = 0; q < s.L.K; q += 7)
+            for (int c = 0; c < 3; c++)
+                knot_cols.push_back(6 * q + c);
+        check_gradient(rows_at, s.x, s.L, bias_cols, 1e-6, 1e-4);
+        // the knots' rotations take the residual's inverse right Jacobian as one (design D2), which leaves the gradient exact
+        check_gradient(rows_at, s.x, s.L, knot_cols, 1e-6, 1e-6);
+    }
+}
+
 TEST_CASE("revisit terms: the bias rows are those of their residuals (no Python case; bias_rows against a finite difference)")
 {
     const InertialScene s = inertial_scene();
