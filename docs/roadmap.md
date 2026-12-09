@@ -13,9 +13,10 @@ stands. The status column is updated when a step starts or finishes; the days ar
 
 ## Where we stand
 
-As of 2026-12-09: 3 of 24 steps of this plan done (P1, P2, P2b). The passage fit runs inside dMapper, has passed its gates on
+As of 2026-12-09: 4 of 24 steps of this plan done (P1, P2, P2b, U0). The passage fit runs inside dMapper, has passed its gates on
 three recordings, and is archived with the master review's findings R53-R56 fixed. The UI's proposal is written and
-pushed on its branch. Next: P3 (under way) and U0.
+pushed on its branch; the user confirmed its base, scope and colours (U0). Next: P3 (merged, its reference runs under
+way), U1 and P2c's screening.
 
 ## The calendar
 
@@ -60,8 +61,8 @@ the days.
 | P1 | Close the passage stage: step checks, end runs, push, master review, archive (also `loop-edges-blind-stretch`, `revisit-joint-fit`, `passage-stations-and-standing-hold`) | `passage-fit-stage` group 8 | | 1 day | **done** 2026-12-08: step checks and end runs hold, the review's R53-R56 fixed, the four changes archived, pushed |
 | P2 | A portion walked once keeps the loop closure's result and its loop edges (the stairs of the Livox 3 recording: wall pairs 8 mm to 20 mm today) | new change | P1 | 1-2 days | **done** 2026-12-08 (`blind-edges-in-fitted-portions`, merged 8169828): the edges are left out only inside a portion to be fitted, a one-pass portion keeps the loop closure's result; Livox 3 back at 8 mm, recording 9 bit for bit. Left: the stairs' wall 0.23 m off (P2b) |
 | P2b | The stairs of the Livox 3 recording with the passage settings (0.23 m; 0.01-0.04 m with the normal settings). Measured 2026-12-09: the fine-time step is not the remedy (it is not applied there with either settings file); the passage settings' odometry needs a loop correction of 1.81 m where the normal settings need 0.30 m. Next: which of the two odometry settings costs it (the gyro bias from the rests with the running estimate off, or the acceleration offset held), then whether the passage fit can run without it | new change | P2 | 2-3 days | **closed** 2026-12-09, recorded as a weakness (back-end knowledge file), no settings change. Runs A and B: neither setting alone (stairs 0.08-0.13 m with the offset back, 0.07-0.10 m with the running bias; largest correction 0.32 / 0.67 m). The noise floor with the normal settings: the odometry moves by at most 0.04 m, the final result by 0.69 and 0.74 m at the stairs with the thinning changed by 1 mm (limit 0.50 m), because the registration of one loop edge (54 -> 100) is then rejected and a cross-floor edge (91 => 100) places the visit 0.44-0.51 m off; so this wall cannot rank the settings. Recording 9 with the offset at 0.01: report card 17 of 17, but 10 windows up to 5.2 m/s in the blind stretch and 0.66 m from the accepted chain (0.17 m with 0.0001): 0.0001 stays. Follow-up candidate: P2c |
-| P2c | Candidate, not started: a loop edge at the end of a blind stretch that the fine-time reading puts beyond its limit is not used (the Livox 3 stairs: edge 91 => 100 read at -0.50 m against a limit of 0.35 m, kept today). Screened by loop closure replay from the snapshots of the seven noise-floor runs, then one reprocessing | new change | P2b | 1-2 days | todo (the user decides whether it starts) |
-| P3 | The fit's three flaws, in the Python and the C++ together: the gyro bias derivative in a turn, the gyro without the measured scale, the stations and the witness on rounded values. Then the reference fits again, with more C++ draws (the stations' cost question) | `passage-fit-three-flaws` | P2 | 2-3 days | doing: the three fixes done on the branch `region/back-end/2026-12-09-three-flaws` (2026-12-09; the gyro columns exact to 1e-10 in both languages, the knots' columns too; step checks hold on the branch). Left: the port check of one update on a capture made under today's refusals, the merge, the reference fits |
+| P2c | A loop edge at the end of a blind stretch that the fine-time reading puts beyond its limit is not used (the Livox 3 stairs: edge 91 => 100 read at -0.50 m against a limit of 0.35 m, kept today). Screened by loop closure replay from the snapshots of the seven noise-floor runs, then one reprocessing | `loop-edge-time-support-limit` | P2b | 1-2 days | proposed 2026-12-09 (the user's go to start); next: the screening's seven captures from the snapshots |
+| P3 | The fit's three flaws, in the Python and the C++ together: the gyro bias derivative in a turn, the gyro without the measured scale, the stations and the witness on rounded values. Then the reference fits again, with more C++ draws (the stations' cost question) | `passage-fit-three-flaws` | P2 | 2-3 days | doing: the three fixes merged into master on 2026-12-09 (the gyro columns exact to 1e-10 in both languages, the knots' columns too; step checks hold on the branch; read by the conclusion reviewer, the step checks on master). Left: the port check of one update on a capture of the first reference run, the reference runs, the numbers to the user |
 | P4a | The start velocity over a gap | `start-velocity-over-gap` | P1 | 1.5-2 days | todo |
 | P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P4a | 1.5-2 days | todo |
 | P5 | Settings audit: the table against today's settings, the user's decisions, dead settings removed | `settings-audit` | V1 | 1-2 days | todo |
@@ -76,7 +77,7 @@ path.
 
 | ID | Step | Tasks | Needs | Est. | Status |
 |---|---|---|---|---|---|
-| U0 | The user confirms the base, the scope and `clear_color` | 1.1 | | minutes | todo |
+| U0 | The user confirms the base, the scope and `clear_color` | 1.1 | | minutes | **done** 2026-12-09 (all three as proposed) |
 | U1 | The base: GLFW, OpenGL 3.3, the camera as an object; the GUI as it is today | group 1 | U0 | 1.5-2 days | todo |
 | U2 | The layout: theme, fonts, run panel, stage list, toolbar, status bar, the run's states, the result card | group 2 | U1 | 1.5-2 days | todo |
 | U3 | The log panel | group 3 | U2 | 0.5 day | todo |
