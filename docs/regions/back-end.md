@@ -156,7 +156,12 @@ orchestrator's):
   contradicted; with the normal settings it is not applied there either, edge 55 -> 98 contradicted, end run of
   2026-12-08). The difference is in the odometry: the loop closure's largest segment correction is 0.30 m with the
   normal settings and 1.81 m with the passage settings (the gyro bias from the one rest with the running estimate
-  off; the acceleration offset held). Which of the two costs the stairs is not measured. Not exercised on data: a walk with a fitted and a one-pass portion; the stage overruling a
+  off; the acceleration offset held). **Neither alone** (measured 2026-12-09, full runs `stage_runs\rec3_runA`,
+  `rec3_runB`, `rec3_ab.out`): the offset's walk back at 0.01 gives a largest correction of 0.32 m and the stairs
+  0.08-0.13 m off to the other side (wall pairs 10 mm median, 115 at or above 80 mm against 101); the running gyro
+  bias estimate with the rests off (stage off) gives 0.67 m and the stairs 0.07-0.10 m; both trajectories differ
+  most from the baseline at 214-216 s (0.21 m). Recorded as a weakness (the user, 2026-12-09); the noise floor of
+  the stairs with the normal settings is being measured (`stage_runs\rec3_noise`). Not exercised on data: a walk with a fitted and a one-pass portion; the stage overruling a
   portion whose loop edges were used.
 - Revisit fit prototype: a moment that starts more than a metre off along a passage is not repaired by the coarse
   levels and is placed, or not, by a slow creep at the finest level; the outcome turns on a few decimetres of the
