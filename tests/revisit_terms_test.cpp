@@ -4,8 +4,10 @@
 #include "revisit_patches.h"
 #include "revisit_terms.h"
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
+#include <optional>
 #include <random>
 #include <thread>
 #include <vector>
@@ -363,10 +365,8 @@ TEST_CASE("revisit terms: the gyro rows' derivative is that of their residuals (
     for (int c = 0; c < s.L.col_b(); c += 7)
         knot_cols.push_back(c);
     check_gradient(rows_for(s), s.x, s.L, knot_cols, 1e-6, 2e-2);
-    // the bias knots: the rows take the bias's effect over a knot interval as T, without the turn during the interval;
-    // on a walk that does not turn that holds. (In a turn it does not, in the Python's rows as here: on a walk turning
-    // 0.06 rad/s about z the derivative along z is off by up to 2x, tools/revisit_fit.py as much as this port; Codex's
-    // open finding "the gyro bias's Jacobian in turns".)
+    // the bias knots on a walk that does not turn (the rule's gyro_scale makes the weight follow the angle turned, which
+    // the rows hold fixed: hence 2e-2); on turning walks, with the weight fixed, the cases below
     InertialScene straight = inertial_scene();
     straight.walk = hand_walk(out_and_back_at, zero, zero, zero, 32.0, 200.0, 0.02, 7);
     straight.in = inertial_of(straight.walk);
@@ -436,6 +436,73 @@ TEST_CASE("revisit terms: on turning walks the gyro rows' cost gradient is the f
         check_gradient(rows_at, s.x, s.L, bias_cols, 1e-6, 1e-4);
         // the knots' rotations take the residual's inverse right Jacobian as one (design D2), which leaves the gradient exact
         check_gradient(rows_at, s.x, s.L, knot_cols, 1e-6, 1e-6);
+    }
+}
+
+TEST_CASE("revisit terms: each gyro interval's columns against the finite difference of its residual on turning walks, and the "
+          "straight walk's length times the weight (from GyroColumns of tests/test_revisit_fit.py)")
+{
+    const double h = 1e-6;
+    for (const double rate : {0.06, 0.3})
+    {
+        CAPTURE(rate);
+        const InertialScene s = turning_scene(rate);
+        int intervals = 0;
+        for (int q = 0; q + 1 < s.L.K; q++)
+        {
+            const std::optional<RevisitGyroInterval> g = revisit_gyro_interval(s.walk.track, s.knots, q, s.x.theta, s.bk, s.x.bias, s.in);
+            if (!g)
+                continue;
+            intervals++;
+            CAPTURE(q);
+            const auto e_at = [&](const State &x) { return revisit_gyro_interval(s.walk.track, s.knots, q, x.theta, s.bk, x.bias, s.in)->e; };
+            // every bias knot: the interval's own columns, zero for a knot its steps do not weigh
+            for (int m = 0; m < s.L.B; m++)
+                for (int d = 0; d < 3; d++)
+                {
+                    const int col = s.L.col_b() + 3 * m + d;
+                    const Eigen::Vector3d fd = (e_at(s.x.moved(col, h, s.L)) - e_at(s.x.moved(col, -h, s.L))) / (2.0 * h);
+                    const int k = m - g->first_bias;
+                    const Eigen::Vector3d column = k >= 0 && k < static_cast<int>(g->bias.size()) ? Eigen::Vector3d(g->bias[static_cast<std::size_t>(k)].col(d))
+                                                                                                    : Eigen::Vector3d::Zero();
+                    INFO("bias knot " << m << " axis " << d << ": finite difference " << fd.transpose() << ", column " << column.transpose());
+                    CHECK((fd - column).cwiseAbs().maxCoeff() <= std::max(1e-4 * fd.cwiseAbs().maxCoeff(), 1e-6));
+                }
+            // the knots' rotations (design D2): within the residual's size of the derivative
+            for (const int knot : {q, q + 1})
+                for (int d = 0; d < 3; d++)
+                {
+                    const int col = 6 * knot + d;
+                    const Eigen::Vector3d fd = (e_at(s.x.moved(col, h, s.L)) - e_at(s.x.moved(col, -h, s.L))) / (2.0 * h);
+                    const Eigen::Vector3d column = (knot == q + 1 ? 1.0 : -1.0) * Eigen::Vector3d(g->Rt.col(d));
+                    CHECK((fd - column).cwiseAbs().maxCoeff() <= g->e.cwiseAbs().maxCoeff() * fd.cwiseAbs().maxCoeff() + 1e-9);
+                }
+        }
+        CHECK(intervals > 100);
+    }
+    // no turn, the bias and the knots' rotations at zero: an interval's bias column is the sum of its steps' lengths times
+    // the bias knot's weight at each step's sample, on the diagonal
+    const InertialScene st = turning_scene(0.0, false, 0.0, 0.0);
+    const std::vector<double> &t = st.walk.track.t;
+    for (int q = 0; q + 1 < st.L.K; q++)
+    {
+        const std::optional<RevisitGyroInterval> g = revisit_gyro_interval(st.walk.track, st.knots, q, st.x.theta, st.bk, st.x.bias, st.in);
+        REQUIRE(g);
+        std::vector<double> expected(static_cast<std::size_t>(st.L.B), 0.0);
+        const std::size_t n0 = static_cast<std::size_t>(std::lower_bound(t.begin(), t.end(), st.knots.time[static_cast<std::size_t>(q)]) - t.begin());
+        const std::size_t n1 = static_cast<std::size_t>(std::lower_bound(t.begin(), t.end(), st.knots.time[static_cast<std::size_t>(q + 1)]) - t.begin());
+        for (std::size_t k = n0; k < n1; k++)
+        {
+            const RevisitBiasKnots::At w = st.bk.weights(t[k + 1]);
+            expected[static_cast<std::size_t>(w.m0)] += (1.0 - w.g) * (t[k + 1] - t[k]);
+            expected[static_cast<std::size_t>(w.m1)] += w.g * (t[k + 1] - t[k]);
+        }
+        for (int m = 0; m < st.L.B; m++)
+        {
+            const int k = m - g->first_bias;
+            const Eigen::Matrix3d got = k >= 0 && k < static_cast<int>(g->bias.size()) ? g->bias[static_cast<std::size_t>(k)] : Eigen::Matrix3d::Zero();
+            CHECK((got - expected[static_cast<std::size_t>(m)] * Eigen::Matrix3d::Identity()).cwiseAbs().maxCoeff() < 1e-9);
+        }
     }
 }
 
