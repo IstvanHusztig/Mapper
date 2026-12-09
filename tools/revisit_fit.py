@@ -1775,9 +1775,10 @@ def gyro_rows(rows, track, knots, theta, bk, bias, inertial, rule, col_b):
     q = np.flatnonzero(knots.next & (T > 0))
     e = rot_log(np.transpose(G[q], (0, 2, 1)) @ (np.transpose(Rk[q], (0, 2, 1)) @ Rk[q + 1]))
     sig = np.sqrt(np.radians(rule.gyro_arw_deg_sqrt_s) ** 2 * T[q] + (rule.gyro_scale * angle[q]) ** 2 + np.radians(rule.gyro_floor_deg) ** 2)
-    # the knots' rotations: from the left, Exp(d) R, so the columns R_{q+1}^T and -R_{q+1}^T; the residual's inverse
-    # Jacobian taken as one (design D2: the cost's gradient is exact all the same, e^T J^-1(e) = e^T)
-    Rt = np.transpose(Rk[q + 1], (0, 2, 1))
+    # the knots' rotations: from the left, Exp(d) R, so Exp(e) = G^T R_q^T Exp(d) R_{q+1} = Exp(e) Exp(R_{q+1}^T d) and
+    # de = J_r^-1(e) R_{q+1}^T d = J_l^-1(e) G^T R_q^T d for theta_{q+1}, the negative for theta_q (change
+    # passage-fit-three-flaws, the user's decision of 2026-12-09 on design D2)
+    Rt = left_jacobian(e, inverse=True) @ np.transpose(G[q], (0, 2, 1)) @ np.transpose(Rk[q], (0, 2, 1))
     first, bias_vals = gyro_bias_columns(track, nq, q, a, step, bk, e)
     W = bias_vals.shape[2] // 3
     # a bias knot beyond the last (an interval at the end touches fewer than W) takes the last's column with value 0

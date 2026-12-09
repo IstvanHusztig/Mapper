@@ -351,16 +351,16 @@ class GyroColumns(unittest.TestCase):
                     self.assertLessEqual(np.abs(dr - J[:, col]).max(), max(1e-4 * np.abs(dr).max(), 1e-6))
                     self.assertLessEqual(abs(dcost + 2.0 * g[col]), max(1e-4 * abs(dcost), 1e-6 * max(1.0, cost)))
 
-    def test_the_theta_columns_on_turning_walks(self):
-        # design D2: the knots' rotations take the residual's inverse right Jacobian as one. The cost's gradient is exact
-        # all the same (e^T J_r^-1(e) = e^T); a column differs from the residuals' derivative by up to the residual's size.
+    def test_the_theta_columns_are_the_derivative_on_turning_walks(self):
+        # the knots' rotations with the residual's inverse Jacobian (the user's decision of 2026-12-09 on design D2):
+        # the columns to the tolerance of the bias columns, the cost's gradient as before
         for rate in (0.06, 0.3):
             s = self.scene(rate)
             diffs, J, r, g, cost = self.differences(s, [6 * q + c for q in range(0, s["knots"].K, 7) for c in range(3)])
             for col, dr, dcost in diffs:
                 with self.subTest(rate=rate, column=col):
                     self.assertLessEqual(abs(dcost + 2.0 * g[col]), max(1e-6 * abs(dcost), 1e-9 * max(1.0, cost)))
-                    self.assertLessEqual(np.abs(dr - J[:, col]).max(), np.abs(r).max() * np.abs(dr).max() + 1e-9)
+                    self.assertLessEqual(np.abs(dr - J[:, col]).max(), max(1e-4 * np.abs(dr).max(), 1e-6))
 
     def test_on_a_straight_walk_a_bias_column_is_the_length_times_the_weight(self):
         # no turn, the bias and the knots' rotations at zero: each step's gyro is the identity, and the bias column of
@@ -730,17 +730,17 @@ class Fit(unittest.TestCase):
         # b137b92 bit for bit (sha256 of the float64 arrays, taken there with this workstation's numpy). A numpy or BLAS
         # update can change the last bits without any change of the code: then renew the digests on master's code and
         # say so in the commit (kept exact by the user's decision, passage-chain-tool, 2026-12-03). Renewed by change
-        # passage-fit-three-flaws (design D1, the exact gyro bias columns): against b137b92's digests the positions moved
-        # by at most 7.5e-9 m, the rotations 1.6e-7 deg, the bias knots 3.3e-7 deg/s (fit_old_new.py in the change's
-        # evidence folder)
+        # passage-fit-three-flaws (the exact gyro columns of the bias knots and of the knots' rotations, design D1, D2):
+        # against b137b92's digests the positions moved by at most 7.4e-9 m, the rotations 1.6e-7 deg, the bias knots
+        # 3.3e-7 deg/s (fit_old_new.py in the change's evidence folder)
         import hashlib
         truth, start, node, xyz, t = self.planted_far_visit(22)
         res = rf.fit(start, node, xyz, t, ranges_of(OUT_AND_BACK), RULE, inertial_of(truth), log=QUIET)
         digest = {k: hashlib.sha256(np.ascontiguousarray(np.asarray(res[k], np.float64)).tobytes()).hexdigest()
                   for k in ("theta", "u", "pose")}
-        self.assertEqual(digest, {"theta": "a8812abb8284409618d00a3dacef86770c6b46967380c94dd5bed1af85fc88d7",
-                                  "u": "65fc77e9d3a5581cece426c4b95e890cb69a40f11610095e63a203b42a2a074a",
-                                  "pose": "18d8fb921a6eb0fa886dcb2028b7b5644ff30cf4582e7851dc39786607eb2e82"})
+        self.assertEqual(digest, {"theta": "20cd1913f7d25ef9747e7373fd06ac72323d9627d5330f9297244369f7ead375",
+                                  "u": "f3b732090c66ae5bbc85006edddbb74f26116f23cb52b7de138783496d0229e6",
+                                  "pose": "fa6e26a93c4d6b249947de8bd5dd62f7a3bb34a7663f0b82050b88adae8d43ea"})
 
     def test_the_motion_reading_per_level_changes_no_result(self):
         # change passage-bridge-placed-first, design D6: the reading on the start and after each level, in the log and

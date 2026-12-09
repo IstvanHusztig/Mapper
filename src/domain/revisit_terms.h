@@ -181,13 +181,13 @@ RevisitNormal revisit_pair_rows(const RevisitPatches &P, const RevisitPairs &pr,
 // e = Log(G^T R_q^T R_{q+1}) and its columns. The bias columns are the exact derivative (change passage-fit-three-flaws,
 // design D1): with G = E_1 ... E_n, E_k = Exp((w_k - b_k) dt_k), b_k = sum_m c_km beta_m,
 //     de / d beta_m = J_l^-1(e) sum_k c_km (E_{k+1} ... E_n)^T J_r((w_k - b_k) dt_k) dt_k,
-// in one backward pass over the interval's steps. The knots' columns: R_{q+1}^T for knot q + 1 and -R_{q+1}^T for knot q
-// (the residual's inverse Jacobian taken as one, design D2; the cost's gradient is exact all the same).
+// in one backward pass over the interval's steps. The knots' columns (rotations moved from the left, Exp(d) R), exact
+// too: de / d theta_{q+1} = J_r^-1(e) R_{q+1}^T = J_l^-1(e) G^T R_q^T, and its negative for knot q.
 struct RevisitGyroInterval
 {
     Eigen::Vector3d e = Eigen::Vector3d::Zero();
-    double T = 0.0, angle = 0.0;                      // the interval's length [s] and G's angle [rad]
-    Eigen::Matrix3d Rt = Eigen::Matrix3d::Identity(); // R_{q+1}^T
+    double T = 0.0, angle = 0.0;                        // the interval's length [s] and G's angle [rad]
+    Eigen::Matrix3d knot = Eigen::Matrix3d::Identity(); // de / d theta_{q+1} (knot q: its negative)
     int first_bias = 0;                               // the bias knot of bias[0]
     std::vector<Eigen::Matrix3d> bias;                // de / d beta_m, m = first_bias, first_bias + 1, ...
 };

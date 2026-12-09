@@ -474,7 +474,7 @@ TEST_CASE("revisit terms: each gyro interval's columns against the finite differ
                 {
                     const int col = 6 * knot + d;
                     const Eigen::Vector3d fd = (e_at(s.x.moved(col, h, s.L)) - e_at(s.x.moved(col, -h, s.L))) / (2.0 * h);
-                    const Eigen::Vector3d column = (knot == q + 1 ? 1.0 : -1.0) * Eigen::Vector3d(g->Rt.col(d));
+                    const Eigen::Vector3d column = (knot == q + 1 ? 1.0 : -1.0) * Eigen::Vector3d(g->knot.col(d));
                     INFO("knot " << knot << " axis " << d << ": finite difference " << fd.transpose() << ", column " << column.transpose());
                     CHECK((fd - column).cwiseAbs().maxCoeff() <= std::max(1e-4 * fd.cwiseAbs().maxCoeff(), 1e-6));
                 }

@@ -661,7 +661,10 @@ std::optional<RevisitGyroInterval> revisit_gyro_interval(const RevisitTrack &sta
     const Eigen::Matrix3d R0 = mul(revisit_rot_exp(theta[static_cast<std::size_t>(q)]), start.R[n0]);
     const Eigen::Matrix3d R1 = mul(revisit_rot_exp(theta[static_cast<std::size_t>(q + 1)]), start.R[n1]);
     g.e = revisit_rot_log(mul(G.transpose(), mul(R0.transpose(), R1)));
-    g.Rt = R1.transpose();
+    // the knots' columns: Exp(e) = G^T R_q^T Exp(d) R_{q+1} = Exp(e) Exp(R_{q+1}^T d), so de = J_r^-1(e) R_{q+1}^T d =
+    // J_l^-1(e) G^T R_q^T d (the user's decision of 2026-12-09 on design D2)
+    const Eigen::Matrix3d A = revisit_left_jacobian(g.e, true);
+    g.knot = mul(mul(A, G.transpose()), R0.transpose());
     // the bias columns: backward over the steps with S = E_{k+1} ... E_n, each step's bias weights at its sample
     g.first_bias = bk.weights(start.t[n0 + 1]).m0;
     std::vector<Eigen::Matrix3d> D(static_cast<std::size_t>(bk.weights(start.t[n1]).m1 - g.first_bias + 1), Eigen::Matrix3d::Zero());
@@ -683,7 +686,6 @@ std::optional<RevisitGyroInterval> revisit_gyro_interval(const RevisitTrack &sta
             }
         S = mul(E[s - n0], S);
     }
-    const Eigen::Matrix3d A = revisit_left_jacobian(g.e, true);
     for (const Eigen::Matrix3d &d : D)
         g.bias.push_back(mul(A, d));
     return g;
@@ -711,12 +713,12 @@ double revisit_gyro_rows(RevisitNormal &rows, const RevisitTrack &start, const R
             for (int j = 0; j < 3; j++)
             {
                 cols.push_back(6 * (q + 1) + j);
-                vals.push_back(g->Rt(c, j));
+                vals.push_back(g->knot(c, j));
             }
             for (int j = 0; j < 3; j++)
             {
                 cols.push_back(6 * q + j);
-                vals.push_back(-g->Rt(c, j));
+                vals.push_back(-g->knot(c, j));
             }
             for (std::size_t m = 0; m < g->bias.size(); m++)
                 for (int j = 0; j < 3; j++)
