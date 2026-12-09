@@ -71,8 +71,12 @@ to the user; numbers before any verdict.
 
 ## 6. The reference runs (design D6; the orchestrator)
 
-- [ ] 6.1 Merge after the ownership check, the conclusion reviewer on the hand-back and the step checks on the main
+- [x] 6.1 Merge after the ownership check, the conclusion reviewer on the hand-back and the step checks on the main
       tree (no number changes outside the passage stage). Verify: `step_checks.py` on master.
+      Done 2026-12-09: merge ec3f8a19; step checks on master at 71cb67aa ALL HOLD (452 of 452 C++ cases, 674 tool
+      tests, register identical, characterization, loop guard, both replays and the term table identical, 44_short
+      identical with 0 time-limit windows; `experiments/passages/p3_refs/step_checks_master.log`). Pushed with the
+      user's yes (20729eba).
 - [ ] 6.2 The runs of D6 at night, one after the other, in one background script. Verify: every run's exit and
       health in its log.
 - [ ] 6.3 **Stop: the numbers to the user** (the gate on recording 9, the stations term per draw against the Python's
