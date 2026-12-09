@@ -37,6 +37,13 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       Verify: the freeze's Debug result written here before this change is archived.
 - [ ] 1.7 `CLAUDE.md`: what the GUI is built on and the vendored libraries (the lines that would otherwise be wrong).
       Verify: every library and file `CLAUDE.md` names for the GUI exists in the tree.
+- [ ] 1.8 The program's icon from the user's logo (`resources/dMapper.png` on master since b7a00e78, 1254 x 1254;
+      added 2026-12-09): a `resources/dMapper.ico` with the sizes 16, 24, 32, 48, 64 and 256 made from it once and
+      committed, a Windows resource file that gives it to the executable (Explorer, the taskbar), and the window's
+      icon set at start-up (`glfwSetWindowIcon`) from the same images. The logo's dark background is kept or made
+      transparent as the user decides when the small sizes are shown.
+      Verify: `dMapper.exe` shows the icon in Explorer and in the taskbar, and the window's title bar shows it;
+      **stop: the user looks at the 16 and 32 pixel sizes** (the dots may need a simpler drawing at that size).
 
 ## 2. The layout: theme, fonts, panels, the run's states
 
