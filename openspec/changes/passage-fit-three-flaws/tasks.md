@@ -19,11 +19,14 @@ to the user; numbers before any verdict.
       straight walk; it fails today on the bias columns. Verify: the test's failure today, recorded.
       Done 2026-12-09 (`GyroColumns`): on c288a1c2 the bias columns' cost gradient is 1.2e-2 / 6.9e-2 / 2.25e-1
       relative off (0 / 0.06 / 0.3 rad/s), the Jacobian 4.6e-3 / 8.7e-3 / 3.3e-2; the theta columns' cost gradient
-      holds (<= 1.9e-8), their Jacobian is 4.0e-3 off (design D2, kept, to the user).
+      holds (<= 1.9e-8), their Jacobian is 4.0e-3 off (design D2). The user decided (2026-12-09) to fix the theta
+      columns too: the test then checks their Jacobian to the bias columns' tolerance and fails on 126 of 126
+      columns before the fix (fd/python_theta_test_before.txt).
 - [x] 2.2 Python: `gyro_rows` with the columns of D1. Verify: 2.1 passes; the other Python fit tests pass.
       Done 2026-12-09: bias cost gradient <= 1.4e-9, Jacobian <= 1.6e-10 relative, with J_l^-1(e) (D1's J_r^-1(e)
-      leaves 6.3e-3). test_revisit_fit.py 138 pass after two values changed (the bit-for-bit digests, moved by
-      7.5e-9 m; the witness row's digits); gyro_rows 0.192 -> 0.255 s on 1001 knots.
+      leaves 6.3e-3). The theta columns J_l^-1(e) G^T R_q^T (= J_r^-1(e) R_{q+1}^T): Jacobian 4.0e-3 -> 6.2e-11.
+      test_revisit_fit.py 138 pass at a6aabb15 after two values changed (the bit-for-bit digests, moved by
+      7.4e-9 m; the witness row's digits); gyro_rows 0.192 -> 0.255 s on 1001 knots (bias columns only).
 - [ ] 2.3 C++: the same test in `tests/revisit_terms_test.cpp` (fails today), then `revisit_terms` with D1.
       Verify: it passes; the other passage and revisit tests pass.
 
