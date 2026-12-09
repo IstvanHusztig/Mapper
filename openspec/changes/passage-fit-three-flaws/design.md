@@ -37,10 +37,12 @@ itself; the odometry (P4); a new gate. The bias knots' spacing and the gyro's no
 For an interval with steps k = 1..n, G = E_1 E_2 ... E_n with E_k = exp((w_k - b_k) dt_k), b_k = sum_m c_km beta_m
 (c_km the linear weights of bias knot m at step k). With e = log(G^T X), X = R_q^T R_{q+1} fixed:
 
-  de / d beta_m = J_r^{-1}(e) * sum_k c_km * (E_{k+1} ... E_n)^T J_r((w_k - b_k) dt_k) dt_k
+  de / d beta_m = J_l^{-1}(e) * sum_k c_km * (E_{k+1} ... E_n)^T J_r((w_k - b_k) dt_k) dt_k
 
-(the sign: G^T X with G depending on -b; the derivation and the sign checked by finite differences, D4). J_r is the
-right Jacobian of SO(3). Computed in one backward pass per interval (the running product of the later steps), so
+(the sign: G^T X with G depending on -b; the derivation and the sign checked by finite differences, D4). J_r and
+J_l are the right and left Jacobians of SO(3). **Corrected 2026-12-09** from the agent's finite differences: the
+residual's factor is J_l^{-1}(e), not J_r^{-1}(e) as first written (with J_r^{-1} the Jacobian stayed 6.3e-3 off,
+with J_l^{-1} 1.6e-10). Computed in one backward pass per interval (the running product of the later steps), so
 the cost stays O(steps). The Python and the C++ use the same formula; the existing rotation helpers (`rot_exp`,
 `rot_log`, `skew`; manif or Eigen in the C++) give J_r and its inverse. *Alternatives:* keep T times the identity
 and weight by the per-node c_km only (fixes the weights, not the turn: rejected, the 2x is the turn); numerical
@@ -50,6 +52,10 @@ differences in the solver (slower and noisier: rejected).
 
 The knot rotations' columns (R_{q+1}^T rows) are not named as a flaw; the same finite-difference test covers them,
 so a second error, if there is one, shows up and goes to the user before it is fixed.
+
+**Outcome (2026-12-09):** the test found one: the theta columns take the residual's inverse Jacobian as the identity
+(their cost gradient holds to 1.9e-8, their Jacobian is 4.0e-3 off). The user decided to fix it in this change, in
+both, with J_l^{-1}(e) as for the bias columns. The changed test assertions listed in the hand-back were accepted.
 
 ### D3. The gyro scale in the Python
 
