@@ -16,7 +16,8 @@ arbitrary) and why a window has no reading (too few points, too few pieces).
 
 #### Scenario: A wall across the tube
 - **WHEN** the same tube has a wall across it within the range limit
-- **THEN** the windows that see that wall have a ratio above the clear threshold
+- **THEN** the windows that see that wall have a reading far above the bare tube's, and the smallest eigenvalue
+  (the surface facing along) does not shrink as more of the tube comes into range
 
 #### Scenario: Too few points
 - **WHEN** a window holds fewer pieces than the least number the definition names
@@ -24,7 +25,7 @@ arbitrary) and why a window has no reading (too few points, too few pieces).
 
 ### Requirement: Events by hysteresis and persistence
 
-The tool SHALL turn the windows into `blind_start` and `blind_end` events: a stretch starts when the ratio has stayed
+The tool SHALL turn the windows into `blind_start` and `blind_end` events: a stretch starts when the chosen reading (the ratio, or the smallest eigenvalue) has stayed
 below the start threshold for the persistence time and ends when it has stayed above the end threshold (higher than
 the start threshold) for the persistence time. Each event SHALL carry its time (the first window of the persisting
 run), the weak axis and ratio averaged over the run, and for `blind_end` the stretch's duration. A window without a

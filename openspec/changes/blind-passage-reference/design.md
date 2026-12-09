@@ -52,6 +52,13 @@ The eigenvalues of S sum to the number of pieces; ratio = l_min / l_max in [0, 1
 Weak axis = eigenvector of l_min. In a tube the normals lie in the cross-section and l_min is along the axis, so no
 walking direction is needed. A window is read only with at least `min_pieces` 50 pieces.
 
+**Found while building (2026-12-09):** the ratio is relative to the largest eigenvalue, which grows with the tube's
+wall area in range. A wall across a 1.5 m tube, 4.5 m away, gives a ratio of 0.29 with 10 m of tube in range, 0.14
+with 20 m and 0.094 with 30 m, while the smallest eigenvalue (about the pieces facing along) stays near 1070 in all
+three. So the event rule acts on either reading (`--reading ratio | l_min`, the thresholds in its unit), and the
+calibration compares both. `l_min` depends on the thinning (pieces per square metre), so its thresholds belong to
+one `voxel`.
+
 ### D4. Events: two thresholds and a persistence time
 
 Start below `ratio_on`, end above `ratio_off` > `ratio_on`, each after `persist` seconds of consecutive windows
@@ -62,7 +69,8 @@ both times are written). Values to be chosen by the user from the calibration (D
 ### D5. Calibration against dMapper, with measures fixed before the sweep
 
 Sweep `voxel` (0.05, 0.10, 0.20), `radius` (0.2, 0.3, 0.5), `flatness_max` (0.02, 0.05, 0.10), `max_range` (10, 20 m),
-`ratio_on` / `ratio_off` over a grid, `persist` (2, 3, 5 s), on recording 9, Livox 3 and Livox 4. Measures per
+the reading (`ratio` or `l_min`) with its `on` / `off` thresholds over a grid, `persist` (2, 3, 5 s), on recording 9,
+Livox 3 and Livox 4. Measures per
 setting and recording: coverage of dMapper's blind stretch time; blind time outside it (false alarm, also per minute
 of walking); start and end delay; the angle between the weak axes (median, p90); the windows without a reading. The
 user fixes the bars before the sweep's numbers are shown (as in `wall-pattern-travel` D6); proposed: every dMapper

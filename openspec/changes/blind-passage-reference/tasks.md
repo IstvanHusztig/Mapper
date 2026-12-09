@@ -8,12 +8,12 @@ numbers before any verdict; the bars and the thresholds are the user's. Starts a
 - [ ] 1.1 `tools/blind_passage.py windows <recording> <out.csv>`: read the LAZ files, cut 1 s windows on the
       recording's times, thin, normals, scatter, ratio and weak axis per window (design D1-D3), with the parameters
       as options and their defaults printed. Verify: runs on Livox 3 and writes one row per second.
-- [ ] 1.2 `events <windows.csv> <events.csv>`: hysteresis and persistence (D4), decision time and event time both
+- [x] 1.2 `events <windows.csv> <events.csv>`: hysteresis and persistence (D4), decision time and event time both
       written. Verify: the unit tests of 1.4.
 - [ ] 1.3 `compare <windows.csv> <events.csv> <dMapper result folder> <loop closure capture>`: the agreement of
       D5 (coverage, false alarm, delays, axis angle in the world frame via dMapper's trajectory); refuses mismatched
       times. Verify: on recording 9 it prints the measures; with Livox 3's capture on recording 9's windows it refuses.
-- [ ] 1.4 Tests on synthetic clouds and series (spec scenarios: tube, wall across, too few points, short dip,
+- [x] 1.4 Tests on synthetic clouds and series (spec scenarios: tube, wall across, too few points, short dip,
       flicker, refused times), beside the other tool tests. Verify: they pass with the other Python tool tests.
 
 ## 2. Calibration
