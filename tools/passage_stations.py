@@ -349,6 +349,7 @@ def tie(a, b, rule=Rule(), min_faces=None, reach=None):
     db = np.array([f["d"] for f in b["faces"]])
     reach = rule.walker_mps * abs(b["t"] - a["t"]) + 0.5 if reach is None else reach
     scored = []
+    # the candidate shifts on a 1 cm grid (the method, not a printed value: each is scored on the faces' full values)
     for s0 in sorted({round(float(x - y), 2) for x in da for y in db if abs(x - y) <= reach}):
         m = match(da, db, s0, rule.match_m)
         if not m:
@@ -590,7 +591,7 @@ def shift_tries(A, B, rule=Rule()):
     -> [(shift, centre)]: centre True when the shift is to be centred on its matches"""
     pa = [f["p"] for f in A]
     pb = [f["p"] for f in B]
-    tries = [(s0, True) for s0 in sorted({round(x - y, 2) for x in pa for y in pb})]
+    tries = [(s0, True) for s0 in sorted({round(x - y, 2) for x in pa for y in pb})]   # a 1 cm grid of shifts: the method
     return tries + [(s, None) for s in agreeing_spans(pa, pb, rule.match_m, rule.min_faces)]
 
 
@@ -1181,6 +1182,16 @@ def stretch_row(i, run, s, d):
             int(s["weak"]), f"placement_{i}.csv"]
 
 
+def write_placement(path, t, x, sigma, along, kind):
+    """placement_<n>.csv: per grid time the place along, its sigma, the odometry's place and the kind. The numbers with
+    every digit (%.17g: read back as the same floats; change passage-fit-three-flaws, design D4): the fit reads the times
+    and sigmas, and printed with 2 and 3 decimals they moved station views across the sigma limit."""
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["t", "x", "sigma", "odometry", "kind"])
+        w.writerows([[f"{t[k]:.17g}", f"{x[k]:.17g}", f"{sigma[k]:.17g}", f"{along[k]:.17g}", kind[min(k, len(kind) - 1)]] for k in range(len(t))])
+
+
 def write_stretches(out, rows):
     """stretches.csv in the folder `out`: the header and one row per stretch (header only: no stretch). Written under a
     temporary name and renamed, so a crash leaves no half file."""
@@ -1251,11 +1262,7 @@ def main(argv=None):
                 w = csv.writer(f)
                 w.writerow(["ta", "tb", "shift", "sigma"])
                 w.writerows([[f"{q[0]:.2f}", f"{q[1]:.2f}", f"{q[2]:.3f}", f"{q[3]:.3f}"] for q in r["used"]])
-            with open(out / f"placement_{i}.csv", "w", newline="") as f:
-                w = csv.writer(f)
-                w.writerow(["t", "x", "sigma", "odometry", "kind"])
-                w.writerows([[f"{g[k]:.2f}", f"{x[k]:.3f}", f"{r['sigma'][k]:.3f}", f"{r['along'][k]:.3f}", r["kind"][min(k, len(r["kind"]) - 1)]]
-                             for k in range(len(g))])
+            write_placement(out / f"placement_{i}.csv", g, x, r["sigma"], r["along"], r["kind"])
     if a.out:
         write_stretches(a.out, rows)   # with --stretch N: the rows of the stretch placed only
     if a.out and a.trajectory:

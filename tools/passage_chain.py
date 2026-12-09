@@ -1414,8 +1414,9 @@ class Chain:
             if x.partition("=")[0] == "end_handle_s":
                 raise SystemExit(f"--fit-set {x}: with --portions the handle is --portion-set end_handle_s (the listing's cut and the "
                                  "fit's handle are one value)")
+        # the range with every digit (passage-fit-three-flaws D4: dMapper's stage fits the portion's range as computed)
         common = [sys.executable, "-u", "-B", TOOLS / "revisit_fit.py", "fit", self.capture / "loop_closure_capture.bin", self.corrected,
-                  "--range", f"{t0:.3f}", f"{t1:.3f}", "--stations", self.stations, "--stretch", *[str(n) for n in p["stretches"]],
+                  "--range", f"{t0:.17g}", f"{t1:.17g}", "--stations", self.stations, "--stretch", *[str(n) for n in p["stretches"]],
                   "--trajectory", start, "--set", "free_space_round=0", "--set", "tie_reach_m=0", "--set", "stay_from_stations=1",
                   "--set", f"end_handle_s={self.rule_p.end_handle_s:g}", "--settings", self.settings]   # its gyro scale (passage-fit-three-flaws D3)
         for x in self.args.fit_set:
@@ -1502,7 +1503,7 @@ class Chain:
         for which, traj in (("start", start), ("result", self.portion_folder(n, "final") / "trajectory")):
             folder = self.portion_folder(n, None, which)
             cmd = [sys.executable, "-u", "-B", TOOLS / "revisit_fit.py", "check", self.capture / "loop_closure_capture.bin", self.corrected,
-                   "--range", f"{before[0]:.3f}", f"{before[1]:.3f}", "--range", f"{after[0]:.3f}", f"{after[1]:.3f}", "--between", "--no-gyro",
+                   "--range", f"{before[0]:.17g}", f"{before[1]:.17g}", "--range", f"{after[0]:.17g}", f"{after[1]:.17g}", "--between", "--no-gyro",
                    "--trajectory", traj, "--out", partial_of(folder)]
             stamp = self.portion_stamp(cmd, traj, previous)
 

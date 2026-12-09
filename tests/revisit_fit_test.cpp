@@ -690,8 +690,8 @@ TEST_CASE("revisit witness: the witness ranges of a portion between neighbours (
     CHECK(w.after == std::make_optional(std::make_pair(300.0, 320.0)));
 }
 
-TEST_CASE("revisit witness: the reading is the between row as the chain reads it, rounded to its 4 decimals (WitnessReading.test_the_reading_is_taken_"
-          "from_the_between_rows_the_tool_writes)")
+TEST_CASE("revisit witness: the reading is the between row as the chain reads it, every digit (WitnessReading.test_the_reading_is_taken_"
+          "from_the_between_rows_the_tool_writes; change passage-fit-three-flaws D4)")
 {
     RevisitBetween b;
     b.count = {100, 200, 0};
@@ -700,9 +700,9 @@ TEST_CASE("revisit witness: the reading is the between row as the chain reads it
     const std::array<RevisitWitnessReading, 3> r = revisit_witness_reading(b);
     CHECK(r[0].n == 200);
     CHECK(r[0].comp == -0.02);
-    CHECK(r[0].sigma == 0.005);
+    CHECK(r[0].sigma == 0.00504);
     CHECK(r[2].n == 100);
-    CHECK(r[2].comp == 0.01);
+    CHECK(r[2].comp == 0.01004);
     CHECK(r[1].n == 0);
     CHECK((std::isnan(r[1].comp) && std::isnan(r[1].sigma)));
 }

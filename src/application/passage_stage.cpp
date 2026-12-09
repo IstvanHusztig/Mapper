@@ -143,10 +143,12 @@ namespace
         s << std::fixed << std::setprecision(1) << std::chrono::duration<double>(std::chrono::steady_clock::now() - since).count();
         return s.str();
     }
-    // the portion's range as the chain hands it to the fit (passage_chain.py: --range f"{t0:.3f}" f"{t1:.3f}")
-    double millisecond(double t)
+    // whether a state's ranges are this portion's range: the chain hands the fit the range with every digit (change
+    // passage-fit-three-flaws, design D4), computed as the stage computes it but by another program, so the two are
+    // matched within a microsecond, not bit for bit
+    bool state_names_range(const PassagePortion &p, const std::vector<std::pair<double, double>> &ranges)
     {
-        return std::nearbyint(t * 1000.0) / 1000.0;
+        return ranges.size() == 1 && std::abs(p.range[0] - ranges[0].first) <= 1e-6 && std::abs(p.range[1] - ranges[0].second) <= 1e-6;
     }
 
     // load_points of tools/revisit_fit.py: the points of the windows that reach into the ranges, with a node of their
@@ -213,7 +215,7 @@ namespace
                             const PassageWindowPoints &load, const RevisitParallelFor &parallel, PassageReport *report, Logger &logger)
     {
         const RevisitRule rule;
-        const std::vector<std::pair<double, double>> ranges{{millisecond(portion.range[0]), millisecond(portion.range[1])}};
+        const std::vector<std::pair<double, double>> ranges{{portion.range[0], portion.range[1]}};
         const std::string tag = "_p" + std::to_string(portion.n);
         const auto start = std::chrono::steady_clock::now();
         FitPoints fp;
@@ -335,16 +337,13 @@ namespace
             s.t1 = track.end[static_cast<std::size_t>(r.stretch.last)];
             s.direction = Eigen::Vector3d(r.stretch.direction.x(), r.stretch.direction.y(), 0.0);
             const std::size_t views_before = along.t.size();
-            // RECORDED FLAW (the user's decision at passage-fit-stage 5.6, 2026-12-07): the Python fit reads the
-            // stations from their placement files, which print the time with 2 decimals and the sigma with 3; the
-            // stage hands the fit the same rounded values (and what follows from them: which views are stations, the
-            // 0.01 m floor), here only. The stations' own tables and the portions keep every digit. Both go to full
-            // precision together later.
+            // the placement's times and sigmas as computed (change passage-fit-three-flaws, design D4: the Python's
+            // placement files carry every digit); the 0.01 m floor of a station's sigma is the fit's rule
             for (std::size_t k = 0; k < r.grid.size(); k++)
             {
                 if (std::isnan(r.sigma[k]))
                     continue;
-                const double t = std::stod(revisit_py_format(r.grid[k], ".2f")), sigma = std::stod(revisit_py_format(r.sigma[k], ".3f"));
+                const double t = r.grid[k], sigma = r.sigma[k];
                 along.all_t.push_back(t);
                 along.all_sigma.push_back(sigma);
                 if (sigma <= rule.station_sigma_max_m)
@@ -363,22 +362,17 @@ namespace
     }
 
     // the IMU the fit reads: on the nodes' clock as gyro_rests reads it (the first node's time plus the unix stamps'
-    // difference to the first node's), unix seconds, gyro and accelerometer (the floats dMapper read, widened).
-    // RECORDED FLAW (the user's decision at passage-fit-stage 5.6, 2026-12-07): the Python fit reads the recording's raw
-    // IMU file and never applies the measured gyro scale (`gyro_scale_*`); the stage follows it, so the scale the load
-    // applied is divided out here, the one place the fit's IMU is made (its gyro and bias rows, the rests' means, the
-    // bias's start value). To be fixed in the Python and the C++ together, with the gyro bias derivative. The
-    // accelerometer carries no scale; the stations' standing reading and the stage's own rests (find_gyro_rests) read
-    // the IMU before any of this and are unchanged.
-    RevisitImu revisit_imu_of(const Imu &imu, double node_t0, double node_unix0, const Eigen::Vector3d &gyro_scale)
+    // difference to the first node's), unix seconds, gyro and accelerometer (the floats dMapper read, widened): the gyro
+    // as the load scaled it (`gyro_scale_*`), as the Python fit reads it with --settings (change passage-fit-three-flaws,
+    // design D3)
+    RevisitImu revisit_imu_of(const Imu &imu, double node_t0, double node_unix0)
     {
         RevisitImu out;
         for (const ImuSample &s : imu)
         {
             out.t.push_back(node_t0 + (s.timestamps.second - node_unix0));
             out.unix_s.push_back(s.timestamps.second);
-            const Eigen::Vector3d g = s.gyro.cast<double>();
-            out.gyro.emplace_back(g.x() / gyro_scale.x(), g.y() / gyro_scale.y(), g.z() / gyro_scale.z());
+            out.gyro.push_back(s.gyro.cast<double>());
             out.acc.push_back(s.acc.cast<double>());
         }
         return out;
@@ -532,6 +526,7 @@ namespace
             return "the state's last_dir has " + std::to_string(c.size("last_dir")) + " values, not 0 or " + std::to_string(6 * K);
         if (st.find("gyro") || st.find("along_t"))
         {
+            c.has("gyro_scale", true, 3); // a state without it is from before the gyro was scaled (passage-fit-three-flaws D3)
             c.has("gyro", true, 3 * n_nodes);
             c.has("acc", true, 3 * n_nodes);
             c.has("bias0", true, 3);
@@ -615,7 +610,7 @@ namespace
 
     // what one update gives, in the names of revisit_fit.py's UpdateExport (tools/passage_port_check.py update compares)
     RevisitStateFile update_file(const RevisitFitResult &res, const RevisitResume &resume, const RevisitInertial &inertial, const RevisitAlong &along,
-                                 const RevisitRule &rule, int n_unknown, bool with_force)
+                                 const RevisitRule &rule, int n_unknown, bool with_force, const Eigen::Vector3d &gyro_scale)
     {
         using U = std::vector<std::uint64_t>;
         const RevisitUpdateParts &one = *res.one;
@@ -637,6 +632,7 @@ namespace
         f.put_int("reversal_damping", {1}, {rule.reversal_damping ? 1 : 0});
         f.put_int("n_unknown", {1}, {n_unknown});
         f.put_int("with_force", {1}, {with_force ? 1 : 0});
+        f.put("gyro_scale", {3}, {gyro_scale.x(), gyro_scale.y(), gyro_scale.z()});
         f.put("gyro", U{inertial.gyro.size(), 3}, flat3(inertial.gyro));
         f.put("acc", U{inertial.acc.size(), 3}, flat3(inertial.acc));
         f.put("unit", {1}, {inertial.unit});
@@ -741,7 +737,7 @@ namespace
     }
 
     // the witness's reading of one trajectory (check --between of the Python, as the chain runs it: the default rule, the
-    // two witness ranges to the millisecond)
+    // two witness ranges)
     RevisitBetween witness_of(const RevisitTrack &pose, const FitPoints &fp, const std::vector<std::pair<double, double>> &ranges,
                               const RevisitParallelFor &parallel)
     {
@@ -803,7 +799,7 @@ namespace
         for (std::size_t i = 0; i < portions.size(); i++)
         {
             ports.push_back({portions[i].n, {portions[i].range[0], portions[i].range[1]}});
-            if (ranges.size() == 1 && millisecond(portions[i].range[0]) == ranges[0].first && millisecond(portions[i].range[1]) == ranges[0].second)
+            if (state_names_range(portions[i], ranges))
                 k = i;
         }
         if (k == portions.size())
@@ -841,8 +837,7 @@ namespace
         out.put("pieces", U{pieces.size(), 25}, pv);
         if (wr.before && wr.after)
         {
-            const std::vector<std::pair<double, double>> wranges{{millisecond(wr.before->first), millisecond(wr.before->second)},
-                                                                 {millisecond(wr.after->first), millisecond(wr.after->second)}};
+            const std::vector<std::pair<double, double>> wranges{*wr.before, *wr.after};
             FitPoints fp;
             if (!fit_points(track, load, wranges, fp))
                 return "the points of the witness ranges could not be read";
@@ -885,7 +880,7 @@ namespace
             ranges.emplace_back(rf[i], rf[i + 1]);
         const PassagePortion *portion = nullptr;
         for (const PassagePortion &p : portions)
-            if (ranges.size() == 1 && millisecond(p.range[0]) == ranges[0].first && millisecond(p.range[1]) == ranges[0].second)
+            if (state_names_range(p, ranges))
                 portion = &p;
         if (!portion)
             return "no portion of this walk has the state's range";
@@ -925,12 +920,22 @@ namespace
         if (!fit_points(track, load, ranges, fp))
             return "the points of the state's range could not be read";
         const RevisitAlong own_along = along_of(track, stations, portion->stretches, rule);
-        const RevisitImu rimu = revisit_imu_of(imu, track.t.front(), node_unix_s.front(), gyro_scale);
+        const RevisitImu rimu = revisit_imu_of(imu, track.t.front(), node_unix_s.front());
         std::string inertial_why;
         const RevisitInertial own_inertial = inertial_of(start, node_unix_s, rimu, imu, ranges, rule, logger, inertial_why);
         if (!inertial_why.empty())
             return inertial_why;
         const bool python_inputs = st.find("gyro") && st.find("along_t");
+        if (python_inputs)
+        {
+            // the state's gyro is scaled as the Python's --settings said (design D3); compared with the stage's own only
+            // when the scales agree
+            const std::vector<double> &s = st.find("gyro_scale")->f;
+            if (Eigen::Vector3d(s[0], s[1], s[2]) != gyro_scale)
+                return "the state's gyro is scaled by " + revisit_py_format(s[0], "g") + " " + revisit_py_format(s[1], "g") + " " + revisit_py_format(s[2], "g") +
+                       ", this run's settings scale it by " + revisit_py_format(gyro_scale.x(), "g") + " " + revisit_py_format(gyro_scale.y(), "g") + " " +
+                       revisit_py_format(gyro_scale.z(), "g") + " (export the state with revisit_fit.py --settings and these settings)";
+        }
         for (int round = 0; round < (python_inputs ? 2 : 1); round++)
         {
             const RevisitInertial in_python = round == 1 ? inertial_from_state(st) : RevisitInertial{};
@@ -961,7 +966,7 @@ namespace
             const std::string name = "passage_update_" + options.update + (round == 0 ? "" : "_python_inputs");
             if (options.states_out)
             {
-                options.states_out->emplace_back(name, update_file(res, resume, inertial, along, rule, n_unknown, with_force));
+                options.states_out->emplace_back(name, update_file(res, resume, inertial, along, rule, n_unknown, with_force, gyro_scale));
                 if (round == 0)
                     options.states_out->emplace_back(name + "_after", fit_state_file(res, start, ranges, portion->stretches, rule));
             }
@@ -1302,7 +1307,7 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
     for (const Window &w : windows)
         for (const auto &ts : w.timestamps)
             node_unix_s.push_back(ts.second);
-    const RevisitImu rimu = revisit_imu_of(imu, track.t.front(), node_unix_s.front(), Eigen::Vector3d(config.gyro_scale_x, config.gyro_scale_y, config.gyro_scale_z));
+    const RevisitImu rimu = revisit_imu_of(imu, track.t.front(), node_unix_s.front());
 
     // the schedule (the chain's three stages: coarse, settle, fit) and the progress it gives: one unit per update at most
     const int whole = config.passage_fit_updates_whole, capped = config.passage_fit_updates_capped, damped = config.passage_fit_updates_damped;
@@ -1385,7 +1390,7 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
         };
         try
         {
-            const std::vector<std::pair<double, double>> ranges{{millisecond(p.range[0]), millisecond(p.range[1])}};
+            const std::vector<std::pair<double, double>> ranges{{p.range[0], p.range[1]}};
             RevisitRule rule;
             rule.dense_max_unknowns = config.passage_fit_dense_max_unknowns;
             // the fit's inputs from the trajectory the portion before left (tools/passage_chain.py: --trajectory <current>)
@@ -1507,8 +1512,7 @@ PassageFitLoop passage_fit_portions(std::vector<Window> &windows, const PassageF
                                 log_info(logger) << "passage fit:   witness: " << note;
                             if (wr.before && wr.after)
                             {
-                                const std::vector<std::pair<double, double>> wranges{{millisecond(wr.before->first), millisecond(wr.before->second)},
-                                                                                     {millisecond(wr.after->first), millisecond(wr.after->second)}};
+                                const std::vector<std::pair<double, double>> wranges{*wr.before, *wr.after};
                                 FitPoints wp;
                                 if (!fit_points(track, load, wranges, wp))
                                     throw PortionStop{"the points of its witness could not be read"};

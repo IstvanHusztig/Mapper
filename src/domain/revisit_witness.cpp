@@ -261,13 +261,11 @@ RevisitWitness revisit_judge_witness(const std::array<RevisitWitnessReading, 3> 
 
 std::array<RevisitWitnessReading, 3> revisit_witness_reading(const RevisitBetween &b)
 {
-    // RECORDED FLAW (as the stations' digits, the user's decision at passage-fit-stage 5.6, 2026-12-07): the chain judges
-    // the witness from revisit_check.csv, which prints the displacement and the sigma with 4 decimals; the stage judges
-    // the same rounded values. Both go to full precision together later.
-    const auto printed = [](double v) { return std::isfinite(v) ? std::stod(revisit_py_format(v, ".4f")) : NaN; };
+    // the displacement and the sigma as computed (change passage-fit-three-flaws, design D4: revisit_check.csv carries
+    // every digit, the chain judges those)
     const int axis[3] = {1, 2, 0}; // along, sideways, vertical in AXES order
     std::array<RevisitWitnessReading, 3> out;
     for (int i = 0; i < 3; i++)
-        out[static_cast<std::size_t>(i)] = {b.count[static_cast<std::size_t>(axis[i])], printed(b.comp[axis[i]]), printed(b.sigma[axis[i]])};
+        out[static_cast<std::size_t>(i)] = {b.count[static_cast<std::size_t>(axis[i])], b.comp[axis[i]], b.sigma[axis[i]]};
     return out;
 }

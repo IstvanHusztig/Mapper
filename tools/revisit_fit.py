@@ -929,10 +929,12 @@ def write_rows(path, out):
                 w.writerow([subject, r["place"], SEPARATIONS[r["sep"]], AXES[r["axis"]], r["n"]] + [f"{r[k]:.4f}" for k in ("signed", "size", "p90")]
                            + (["", "nan"] if bt is not None else []))
         if bt is not None:
+            # the witness's displacement and sigma with every digit (%.17g: read back as the same floats): the chain judges
+            # them (change passage-fit-three-flaws, design D4); the other rows are a report, 4 decimals
             voxels = bt.get("voxels")
             for ax in BETWEEN_AXES:
-                w.writerow(["between", "all", "between ranges", AXES[ax], int(bt["count"][ax]), f"{bt['comp'][ax]:.4f}", "", "",
-                            f"{bt['sigma'][ax]:.4f}", int(voxels[ax]) if voxels is not None else "nan"])
+                w.writerow(["between", "all", "between ranges", AXES[ax], int(bt["count"][ax]), f"{bt['comp'][ax]:.17g}", "", "",
+                            f"{bt['sigma'][ax]:.17g}", int(voxels[ax]) if voxels is not None else "nan"])
 
 
 # ---- the coarse tie along the travel (design D10) ----------------------------------------------------------------------

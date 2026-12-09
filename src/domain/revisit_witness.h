@@ -80,6 +80,6 @@ inline constexpr std::array<const char *, 3> REVISIT_WITNESS_AXES{"along", "side
 // readings in REVISIT_WITNESS_AXES order
 RevisitWitness revisit_judge_witness(const std::array<RevisitWitnessReading, 3> &start, const std::array<RevisitWitnessReading, 3> &result,
                                      long long min_pairs, const RevisitWitnessRule &rule);
-// a between reading as the chain reads it: in REVISIT_WITNESS_AXES order, the displacement and the sigma rounded as
-// revisit_check.csv prints them (4 decimals; NaN stays NaN)
+// a between reading as the chain reads it: in REVISIT_WITNESS_AXES order, the displacement and the sigma (every digit,
+// as revisit_check.csv carries them; NaN stays NaN)
 std::array<RevisitWitnessReading, 3> revisit_witness_reading(const RevisitBetween &b);

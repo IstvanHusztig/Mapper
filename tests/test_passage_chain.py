@@ -1516,7 +1516,7 @@ class PortionsFit(unittest.TestCase):
         c, s_, f_ = (tools.cmds(x)[0] for x in ("fit_p1_coarse.log", "fit_p1_settle.log", "fit_p1.log"))
         for cmd in (c, s_, f_):
             o = opts(cmd)
-            self.assertEqual(o["--range"], ["20.000", "100.000"])
+            self.assertEqual(o["--range"], ["20", "100"])
             self.assertEqual(o["--stretch"], ["0"])
             self.assertEqual(o["--stations"], [str(self.work / "stations")])
             for setting in ("stay_from_stations=1", "tie_reach_m=0", "free_space_round=0", "end_handle_s=10"):
@@ -1534,7 +1534,7 @@ class PortionsFit(unittest.TestCase):
         stamp = json.loads((self.work / "stamps" / "fit_p1.json").read_text())
         self.assertEqual(sorted(stamp["inputs"]), ["capture", "previous", "recording", "resume", "start", "stations", "stretches"])
         self.assertEqual(stamp["inputs"]["previous"], "first")
-        self.assertIn("20.000", stamp["args"])
+        self.assertIn("20", stamp["args"])
         self.assertEqual(stamp["cost"]["peak_gb"], 2.5)
         with self.assertRaises(SystemExit) as cm:
             self.chain(PortionTools([PortionsStep.ROW], self.one), args=["--fit-set", "end_handle_s=5"])
@@ -1642,7 +1642,7 @@ class PortionsFit(unittest.TestCase):
         tools = PortionTools([PortionsStep.ROW], self.one)
         out = self.chain(tools)   # the walk is 12-108.5 s, the range 20-100 s
         starts = tools.cmds("witness_p1_start.log")[0]
-        self.assertEqual(opts(starts)["--range"], ["12.000", "20.000", "100.000", "108.500"])
+        self.assertEqual(opts(starts)["--range"], ["12", "20", "100", "108.5"])
         self.assertIn("--between", starts)
         self.assertEqual(opts(starts)["--trajectory"], [str(self.work / "stations" / "trajectory")])
         self.assertEqual(opts(tools.cmds("witness_p1_result.log")[0])["--trajectory"], [str(self.work / "fit_p1" / "trajectory")])
@@ -1652,8 +1652,8 @@ class PortionsFit(unittest.TestCase):
         tools = PortionTools(self.two_rows, self.two)
         self.chain(tools, walk=(12.0, 320.0), line=self.two)
         # P is 20-100 s and Q 110-270 s (it ends standing: the margin grows to 60 s): ten seconds of sound walk lie between them, and each witness stops at the other portion
-        self.assertEqual(opts(tools.cmds("witness_p1_start.log")[0])["--range"], ["12.000", "20.000", "100.000", "110.000"])
-        self.assertEqual(opts(tools.cmds("witness_p2_start.log")[0])["--range"], ["100.000", "110.000", "270.000", "290.000"])
+        self.assertEqual(opts(tools.cmds("witness_p1_start.log")[0])["--range"], ["12", "20", "100", "110"])
+        self.assertEqual(opts(tools.cmds("witness_p2_start.log")[0])["--range"], ["100", "110", "270", "290"])
 
     def test_a_witness_with_a_side_missing_is_not_run_and_is_not_judged_along(self):
         tools = PortionTools([PortionsStep.ROW], self.one)

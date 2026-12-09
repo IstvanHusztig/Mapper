@@ -260,6 +260,43 @@ class GyroScale(unittest.TestCase):
         np.testing.assert_array_equal(inertial.gyro[:, 2], self.gyro[:, 2] * 1.004)
 
 
+class FullDigits(unittest.TestCase):
+    """The stations' placement and the witness's displacement and sigma are written with every digit and read back the
+    same (change passage-fit-three-flaws, design D4)."""
+
+    def setUp(self):
+        import tempfile
+        self.tmp = Path(tempfile.mkdtemp())
+
+    def tearDown(self):
+        import shutil
+        shutil.rmtree(self.tmp)
+
+    def test_a_station_time_between_printed_digits_reaches_the_fit(self):
+        import passage_stations as ps
+        t = np.array([31.22804, 31.32804, 31.42804])
+        sigma = np.array([0.0006, 0.123456789, np.nan])
+        ps.write_placement(self.tmp / "placement_0.csv", t, np.array([1.0, 1.1, 1.2]) / 3.0, sigma, np.zeros(3), ["station"])
+        ps.write_stretches(self.tmp, [[0, repr(30.0), repr(40.0), repr(1.0), repr(0.0), 3, "placement_0.csv"]])
+        nodes = np.arange(29.0, 41.0, 0.5)
+        track = rf.Track(t=nodes, pose=np.tile(np.eye(4), (len(nodes), 1, 1)), unix=nodes * 1e9, first=np.array([0, len(nodes)]))
+        along = rf.stretch_along(self.tmp, [0], track, track, RULE, log=lambda *a: None)
+        np.testing.assert_array_equal(along.all_t, t[:2])           # the nan sigma is no view
+        np.testing.assert_array_equal(along.all_sigma, sigma[:2])
+        np.testing.assert_array_equal(along.t, t[:2])               # both within station_sigma_max_m
+        np.testing.assert_array_equal(along.sigma, [0.01, 0.123456789])   # the method's floor of 0.01 m, else as written
+
+    def test_the_witness_reads_the_displacement_and_sigma_the_check_computed(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+        import passage_chain as pc
+        comp, sigma = np.array([0.0123456789012, -1e-7 / 3.0, 0.3]), np.array([0.00456789, 2.0 / 3.0, 1e-5])
+        bt = dict(n=10, comp=comp, sigma=sigma, count=np.array([12, 13, 14]), voxels=np.array([5, 6, 7]))
+        rf.write_rows(self.tmp / "revisit_check.csv", dict(rows=[], between=bt))
+        got = pc.read_witness(self.tmp)
+        for ax in rf.BETWEEN_AXES:
+            self.assertEqual(got[rf.AXES[ax]], (int(bt["count"][ax]), comp[ax], sigma[ax]))
+
+
 class GyroColumns(unittest.TestCase):
     """The gyro rows' columns against central finite differences of their own residuals and of their cost (change
     passage-fit-three-flaws, design D1, D2, D5), on walks turning at a constant rate with bias knots that differ. The
