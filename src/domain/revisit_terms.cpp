@@ -630,50 +630,104 @@ RevisitNormal revisit_pair_rows(const RevisitPatches &P, const RevisitPairs &pr,
 
 // ---- the gyro -------------------------------------------------------------------------------------------------------
 
+std::optional<RevisitGyroInterval> revisit_gyro_interval(const RevisitTrack &start, const RevisitKnots &knots, int q,
+                                                         const std::vector<Eigen::Vector3d> &theta, const RevisitBiasKnots &bk,
+                                                         const std::vector<Eigen::Vector3d> &bias, const RevisitInertial &inertial)
+{
+    if (q + 1 >= knots.K() || !knots.next[static_cast<std::size_t>(q)])
+        return std::nullopt;
+    // gyro_products of the Python: the interval's nodes, its length (the knot after the end of a range finds its node in
+    // the next range: that interval spans the gap and is no measurement) and the gyro's rotation over it
+    const std::size_t N = start.t.size();
+    const std::size_t n0 = std::min(searchsorted_left(start.t, knots.time[static_cast<std::size_t>(q)]), N - 1);
+    const std::size_t n1 = std::min(searchsorted_left(start.t, knots.time[static_cast<std::size_t>(q + 1)]), N - 1);
+    RevisitGyroInterval g;
+    g.T = start.t[n1] - start.t[n0];
+    if (g.T > 2.0 * knots.ks || !(g.T > 0))
+        return std::nullopt;
+    std::vector<Eigen::Vector3d> a(n1 - n0); // per step s (node s -> s + 1): the rotation vector (w - b) dt, its sample at s + 1
+    std::vector<Eigen::Matrix3d> E(n1 - n0);
+    Eigen::Matrix3d G = Eigen::Matrix3d::Identity();
+    for (std::size_t s = n0; s < n1; s++)
+    {
+        const double dt = start.t[s + 1] - start.t[s];
+        const Eigen::Vector3d b = bk.at(bias, start.t[s + 1]);
+        const Eigen::Vector3d w = inertial.gyro[s + 1] - b;
+        a[s - n0] = Eigen::Vector3d(w.x() * dt, w.y() * dt, w.z() * dt);
+        E[s - n0] = revisit_rot_exp(a[s - n0]);
+        G = mul(G, E[s - n0]);
+    }
+    g.angle = norm3(revisit_rot_log(G));
+    const Eigen::Matrix3d R0 = mul(revisit_rot_exp(theta[static_cast<std::size_t>(q)]), start.R[n0]);
+    const Eigen::Matrix3d R1 = mul(revisit_rot_exp(theta[static_cast<std::size_t>(q + 1)]), start.R[n1]);
+    g.e = revisit_rot_log(mul(G.transpose(), mul(R0.transpose(), R1)));
+    // the knots' columns: Exp(e) = G^T R_q^T Exp(d) R_{q+1} = Exp(e) Exp(R_{q+1}^T d), so de = J_r^-1(e) R_{q+1}^T d =
+    // J_l^-1(e) G^T R_q^T d (the user's decision of 2026-12-09 on design D2)
+    const Eigen::Matrix3d A = revisit_left_jacobian(g.e, true);
+    g.knot = mul(mul(A, G.transpose()), R0.transpose());
+    // the bias columns: backward over the steps with S = E_{k+1} ... E_n, each step's bias weights at its sample
+    g.first_bias = bk.weights(start.t[n0 + 1]).m0;
+    std::vector<Eigen::Matrix3d> D(static_cast<std::size_t>(bk.weights(start.t[n1]).m1 - g.first_bias + 1), Eigen::Matrix3d::Zero());
+    Eigen::Matrix3d S = Eigen::Matrix3d::Identity();
+    for (std::size_t s = n1; s-- > n0;)
+    {
+        const double dt = start.t[s + 1] - start.t[s];
+        Eigen::Matrix3d M = mul(S.transpose(), revisit_left_jacobian(-a[s - n0], false)); // J_r(a) = J_l(-a)
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+                M(i, j) = M(i, j) * dt;
+        const RevisitBiasKnots::At w = bk.weights(start.t[s + 1]);
+        Eigen::Matrix3d &D0 = D[static_cast<std::size_t>(w.m0 - g.first_bias)], &D1 = D[static_cast<std::size_t>(w.m1 - g.first_bias)];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+            {
+                D0(i, j) = D0(i, j) + (1.0 - w.g) * M(i, j);
+                D1(i, j) = D1(i, j) + w.g * M(i, j);
+            }
+        S = mul(E[s - n0], S);
+    }
+    for (const Eigen::Matrix3d &d : D)
+        g.bias.push_back(mul(A, d));
+    return g;
+}
+
 double revisit_gyro_rows(RevisitNormal &rows, const RevisitTrack &start, const RevisitKnots &knots, const std::vector<Eigen::Vector3d> &theta,
                          const RevisitBiasKnots &bk, const std::vector<Eigen::Vector3d> &bias, const RevisitInertial &inertial, const RevisitRule &rule,
                          int col_b)
 {
-    const std::size_t N = start.t.size();
-    const int K = knots.K();
-    // gyro_products: per knot interval of a chain the gyro's rotation over it (bias removed), its length and angle
-    std::vector<std::size_t> nq(static_cast<std::size_t>(K));
-    for (int q = 0; q < K; q++)
-        nq[static_cast<std::size_t>(q)] = std::min(searchsorted_left(start.t, knots.time[static_cast<std::size_t>(q)]), N - 1);
+    const double arw = passage_np::radians(rule.gyro_arw_deg_sqrt_s), fl = passage_np::radians(rule.gyro_floor_deg);
     double largest = 0.0;
     bool any = false;
-    for (int q = 0; q + 1 < K; q++)
+    std::vector<int> cols;
+    std::vector<double> vals;
+    for (int q = 0; q + 1 < knots.K(); q++)
     {
-        if (!knots.next[static_cast<std::size_t>(q)])
+        const std::optional<RevisitGyroInterval> g = revisit_gyro_interval(start, knots, q, theta, bk, bias, inertial);
+        if (!g)
             continue;
-        const std::size_t n0 = nq[static_cast<std::size_t>(q)], n1 = nq[static_cast<std::size_t>(q + 1)];
-        double T = start.t[n1] - start.t[n0];
-        if (T > 2.0 * knots.ks)
-            T = 0.0;
-        if (!(T > 0))
-            continue;
-        Eigen::Matrix3d G = Eigen::Matrix3d::Identity();
-        for (std::size_t s = n0; s < n1; s++)
-        {
-            const double dt = start.t[s + 1] - start.t[s];
-            const Eigen::Vector3d b = bk.at(bias, start.t[s + 1]);
-            const Eigen::Vector3d w = inertial.gyro[s + 1] - b;
-            G = mul(G, revisit_rot_exp(Eigen::Vector3d(w.x() * dt, w.y() * dt, w.z() * dt)));
-        }
-        const double angle = norm3(revisit_rot_log(G));
-        const Eigen::Matrix3d R0 = mul(revisit_rot_exp(theta[static_cast<std::size_t>(q)]), start.R[n0]);
-        const Eigen::Matrix3d R1 = mul(revisit_rot_exp(theta[static_cast<std::size_t>(q + 1)]), start.R[n1]);
-        const Eigen::Vector3d e = revisit_rot_log(mul(G.transpose(), mul(R0.transpose(), R1)));
-        const double arw = passage_np::radians(rule.gyro_arw_deg_sqrt_s), fl = passage_np::radians(rule.gyro_floor_deg);
-        const double sig = std::sqrt((arw * arw * T + (rule.gyro_scale * angle) * (rule.gyro_scale * angle)) + fl * fl);
-        const Eigen::Matrix3d Rt = R1.transpose();
-        const RevisitBiasKnots::At m = bk.weights(0.5 * (knots.time[static_cast<std::size_t>(q)] + knots.time[static_cast<std::size_t>(q + 1)]));
+        const double sig = std::sqrt((arw * arw * g->T + (rule.gyro_scale * g->angle) * (rule.gyro_scale * g->angle)) + fl * fl);
         for (int c = 0; c < 3; c++)
         {
-            const int cols[8] = {6 * (q + 1), 6 * (q + 1) + 1, 6 * (q + 1) + 2, 6 * q, 6 * q + 1, 6 * q + 2, col_b + 3 * m.m0 + c, col_b + 3 * m.m1 + c};
-            const double vals[8] = {Rt(c, 0), Rt(c, 1), Rt(c, 2), -Rt(c, 0), -Rt(c, 1), -Rt(c, 2), (1.0 - m.g) * T, m.g * T};
-            rows.add(cols, vals, 8, e[c], 1.0 / (sig * sig));
-            largest = std::max(largest, std::abs(e[c]));
+            cols.clear();
+            vals.clear();
+            for (int j = 0; j < 3; j++)
+            {
+                cols.push_back(6 * (q + 1) + j);
+                vals.push_back(g->knot(c, j));
+            }
+            for (int j = 0; j < 3; j++)
+            {
+                cols.push_back(6 * q + j);
+                vals.push_back(-g->knot(c, j));
+            }
+            for (std::size_t m = 0; m < g->bias.size(); m++)
+                for (int j = 0; j < 3; j++)
+                {
+                    cols.push_back(col_b + 3 * (g->first_bias + static_cast<int>(m)) + j);
+                    vals.push_back(g->bias[m](c, j));
+                }
+            rows.add(cols, vals, g->e[c], 1.0 / (sig * sig));
+            largest = std::max(largest, std::abs(g->e[c]));
         }
         any = true;
     }

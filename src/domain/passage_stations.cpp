@@ -67,7 +67,9 @@ namespace
         return std::sqrt(passage_np::mean(r));
     }
 
-    // the sorted set of round(x - y, 2) of every pair (with a reach: those with |x - y| <= reach)
+    // the sorted set of round(x - y, 2) of every pair (with a reach: those with |x - y| <= reach). The rounding is the
+    // method (change passage-fit-three-flaws, design D4): the candidate shifts are tried on a 1 cm grid, each then scored
+    // on the faces' full values; it imitates no printed file
     std::vector<double> rounded_differences(const std::vector<double> &a, const std::vector<double> &b, const double *reach = nullptr)
     {
         std::set<double> s;

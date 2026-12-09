@@ -7,27 +7,49 @@ to the user; numbers before any verdict.
 
 ## 1. The list
 
-- [ ] 1.1 Every rounding site in the stage and the Python (design D4), classed "imitates a printed file" or "the
+- [x] 1.1 Every rounding site in the stage and the Python (design D4), classed "imitates a printed file" or "the
       method", with file and line. Verify: the list in the hand-back; no code changed yet.
+      Done 2026-12-09: the list in the hand-back (imitating: the stage's along_of .2f/.3f, the witness reading's .4f,
+      millisecond() for the ranges, the gyro scale divided out; the Python's placement .2f/.3f, between rows .4f, the
+      chain's --range .3f. Method: the 1 cm grid of candidate shifts, the 0.1 s travel grid, the knot counts, the voxels).
 
 ## 2. The exact gyro bias derivative (design D1, D2, D5)
 
-- [ ] 2.1 Python: the finite-difference test on walks turning 0.06 and 0.3 rad/s (theta and bias columns) and the
+- [x] 2.1 Python: the finite-difference test on walks turning 0.06 and 0.3 rad/s (theta and bias columns) and the
       straight walk; it fails today on the bias columns. Verify: the test's failure today, recorded.
-- [ ] 2.2 Python: `gyro_rows` with the columns of D1. Verify: 2.1 passes; the other Python fit tests pass.
-- [ ] 2.3 C++: the same test in `tests/revisit_terms_test.cpp` (fails today), then `revisit_terms` with D1.
+      Done 2026-12-09 (`GyroColumns`): on c288a1c2 the bias columns' cost gradient is 1.2e-2 / 6.9e-2 / 2.25e-1
+      relative off (0 / 0.06 / 0.3 rad/s), the Jacobian 4.6e-3 / 8.7e-3 / 3.3e-2; the theta columns' cost gradient
+      holds (<= 1.9e-8), their Jacobian is 4.0e-3 off (design D2). The user decided (2026-12-09) to fix the theta
+      columns too: the test then checks their Jacobian to the bias columns' tolerance and fails on 126 of 126
+      columns before the fix (fd/python_theta_test_before.txt).
+- [x] 2.2 Python: `gyro_rows` with the columns of D1. Verify: 2.1 passes; the other Python fit tests pass.
+      Done 2026-12-09: bias cost gradient <= 1.4e-9, Jacobian <= 1.6e-10 relative, with J_l^-1(e) (D1's J_r^-1(e)
+      leaves 6.3e-3). The theta columns J_l^-1(e) G^T R_q^T (= J_r^-1(e) R_{q+1}^T): Jacobian 4.0e-3 -> 6.2e-11.
+      test_revisit_fit.py 138 pass at a6aabb15 after two values changed (the bit-for-bit digests, moved by
+      7.4e-9 m; the witness row's digits); gyro_rows 0.192 -> 0.255 s on 1001 knots (bias columns only).
+- [x] 2.3 C++: the same test in `tests/revisit_terms_test.cpp` (fails today), then `revisit_terms` with D1.
       Verify: it passes; the other passage and revisit tests pass.
+      Done 2026-12-09: built at cadabd8f (bias test first) 24 assertions fail (bias cost gradient, e.g. -390.32 by
+      the finite difference against -479.41 by the rows); at a1c6a10c (theta test first, bias fixed) 1676 fail
+      (knot columns 2.1e-3 off, limit 9.9e-5); at the head `-tc="revisit*,passage*"` 152 of 152 cases pass.
 
 ## 3. The gyro scale (design D3)
 
-- [ ] 3.1 Python: the fit scales the raw gyro by the settings' `gyro_scale_x/y/z`, one log line; the chain hands the
+- [x] 3.1 Python: the fit scales the raw gyro by the settings' `gyro_scale_x/y/z`, one log line; the chain hands the
       settings on; the state exchange notes scaled samples. Verify: the test with 1.004; the chain's tests pass.
+      Done 2026-12-09: `--settings` (log line "gyro scale x/y/z ... applied"), the chain passes it to fit and check, the
+      state carries `gyro_scale`; the stage no longer divides the scale out and refuses a Python state without the
+      array or with another scale. `GyroScale` passes; test_passage_chain.py 113 pass.
 
 ## 4. Full precision (design D4)
 
-- [ ] 4.1 Python: the stations and witness files with full digits, read back exact. Verify: the round-trip test.
-- [ ] 4.2 C++: the rounds of class "imitates" removed, the "method" ones commented. Verify: the station time and
+- [x] 4.1 Python: the stations and witness files with full digits, read back exact. Verify: the round-trip test.
+      Done 2026-12-09: placement, between rows and the chain's ranges with %.17g; `FullDigits` passes.
+- [x] 4.2 C++: the rounds of class "imitates" removed, the "method" ones commented. Verify: the station time and
       witness tests; the other passage tests pass.
+      Done 2026-12-09: along_of, the witness reading and the ranges as computed (millisecond() removed); the witness
+      case with every digit; passage_stage_test's state cases gain "no gyro_scale" and "scaled otherwise"; 152 of 152
+      passage and revisit cases pass.
 
 ## 5. The checks on the branch
 

@@ -929,10 +929,12 @@ def write_rows(path, out):
                 w.writerow([subject, r["place"], SEPARATIONS[r["sep"]], AXES[r["axis"]], r["n"]] + [f"{r[k]:.4f}" for k in ("signed", "size", "p90")]
                            + (["", "nan"] if bt is not None else []))
         if bt is not None:
+            # the witness's displacement and sigma with every digit (%.17g: read back as the same floats): the chain judges
+            # them (change passage-fit-three-flaws, design D4); the other rows are a report, 4 decimals
             voxels = bt.get("voxels")
             for ax in BETWEEN_AXES:
-                w.writerow(["between", "all", "between ranges", AXES[ax], int(bt["count"][ax]), f"{bt['comp'][ax]:.4f}", "", "",
-                            f"{bt['sigma'][ax]:.4f}", int(voxels[ax]) if voxels is not None else "nan"])
+                w.writerow(["between", "all", "between ranges", AXES[ax], int(bt["count"][ax]), f"{bt['comp'][ax]:.17g}", "", "",
+                            f"{bt['sigma'][ax]:.17g}", int(voxels[ax]) if voxels is not None else "nan"])
 
 
 # ---- the coarse tie along the travel (design D10) ----------------------------------------------------------------------
@@ -1190,6 +1192,7 @@ class Inertial:
     rests: list = field(default_factory=list)  # [(t [s], the mean gyro there [rad/s] (3,), length [s])] where the sensor rests
     force: bool = True          # the accelerometer term (False: the time stamps failed the guard)
     unit: float = None          # m/s2 per unit of acc (None: g over its size at rest)
+    gyro_scale: np.ndarray = None  # (3,) the scale the gyro was multiplied by as read (load_imu; None: not scaled)
 
 
 class BiasKnots:
@@ -1719,11 +1722,12 @@ def skew(v):
 
 def gyro_products(track, knots, inertial, bias):
     """Per knot interval q -> q + 1 of a chain: the gyro's rotation over it (bias removed: (3,) or one per node), its
-    length and its angle."""
+    length and its angle; and per IMU step s (node s -> s + 1) its rotation vector and rotation."""
     nq = np.clip(np.searchsorted(track.t, knots.time), 0, len(track.t) - 1)
     dt = np.diff(track.t)
     b = np.broadcast_to(np.asarray(bias, float), inertial.gyro.shape)
-    step = rot_exp((inertial.gyro[1:] - b[1:]) * dt[:, None])  # node k - 1 -> k
+    a = (inertial.gyro[1:] - b[1:]) * dt[:, None]
+    step = rot_exp(a)  # node k - 1 -> k
     G = np.tile(np.eye(3), (knots.K, 1, 1))
     for q in np.flatnonzero(knots.next):
         g = np.eye(3)
@@ -1734,21 +1738,54 @@ def gyro_products(track, knots, inertial, bias):
     # the knot after the end of a range finds its node in the next range: that interval spans the gap and is no
     # measurement (it once tied the bias to the gyro integrated over the 15 s between two visits)
     T = np.where(T > 2.0 * knots.ks, 0.0, T)
-    return nq, G, T, np.linalg.norm(rot_log(G), axis=1)
+    return nq, G, T, np.linalg.norm(rot_log(G), axis=1), a, step
+
+
+def gyro_bias_columns(track, nq, q, a, step, bk, e):
+    """The bias knots' columns of the gyro residuals e = Log(G^T X) of the intervals q (design D1 of change
+    passage-fit-three-flaws). With G = E_1 ... E_n, E_k = Exp((w_k - b_k) dt_k) and b_k = sum_m c_km beta_m:
+        de / d beta_m = J_l^-1(e) sum_k c_km (E_{k+1} ... E_n)^T J_r((w_k - b_k) dt_k) dt_k,
+    in one backward pass over each interval's steps (the running product of the later steps), all intervals at once.
+    -> (first bias knot (len(q),), values (len(q), 3, 3 W)): the columns of W bias knots from the first, 3 each"""
+    dt = np.diff(track.t)
+    s0, s1 = nq[q], nq[q + 1]
+    m0, m1, f = bk.weights(track.t)
+    first = m0[s0 + 1]
+    W = int((m1[s1] - first).max()) + 1 if len(q) else 1
+    D = np.zeros((len(q), W, 3, 3))
+    S = np.tile(np.eye(3), (len(q), 1, 1))   # E_{k+1} ... E_n
+    rows_ = np.arange(len(q))
+    for j in range(int((s1 - s0).max()) if len(q) else 0):
+        on = np.flatnonzero(s1 - s0 > j)
+        s_ = s1[on] - 1 - j          # step s_: node s_ -> s_ + 1, its gyro sample and bias at node s_ + 1
+        M = np.transpose(S[on], (0, 2, 1)) @ left_jacobian(-a[s_]) * dt[s_][:, None, None]   # J_r(a) = J_l(-a)
+        k = s_ + 1
+        D[rows_[on], m0[k] - first[on]] += (1.0 - f[k])[:, None, None] * M
+        D[rows_[on], m1[k] - first[on]] += f[k][:, None, None] * M
+        S[on] = step[s_] @ S[on]
+    A = left_jacobian(e, inverse=True)
+    vals = np.einsum("nij,nwjk->niwk", A, D).reshape(len(q), 3, 3 * W)
+    return first, vals
 
 
 def gyro_rows(rows, track, knots, theta, bk, bias, inertial, rule, col_b):
     """The gyro between knots, its bias drifting on the bias knots (linear between). -> the largest residual [deg]"""
-    nq, G, T, angle = gyro_products(track, knots, inertial, bk.at(bias, track.t))
+    nq, G, T, angle, a, step = gyro_products(track, knots, inertial, bk.at(bias, track.t))
     Rk = rot_exp(theta) @ track.pose[nq, :3, :3]
     q = np.flatnonzero(knots.next & (T > 0))
     e = rot_log(np.transpose(G[q], (0, 2, 1)) @ (np.transpose(Rk[q], (0, 2, 1)) @ Rk[q + 1]))
     sig = np.sqrt(np.radians(rule.gyro_arw_deg_sqrt_s) ** 2 * T[q] + (rule.gyro_scale * angle[q]) ** 2 + np.radians(rule.gyro_floor_deg) ** 2)
-    Rt = np.transpose(Rk[q + 1], (0, 2, 1))
-    m0, m1, g = bk.weights(0.5 * (knots.time[q] + knots.time[q + 1]))
+    # the knots' rotations: from the left, Exp(d) R, so Exp(e) = G^T R_q^T Exp(d) R_{q+1} = Exp(e) Exp(R_{q+1}^T d) and
+    # de = J_r^-1(e) R_{q+1}^T d = J_l^-1(e) G^T R_q^T d for theta_{q+1}, the negative for theta_q (change
+    # passage-fit-three-flaws, the user's decision of 2026-12-09 on design D2)
+    Rt = left_jacobian(e, inverse=True) @ np.transpose(G[q], (0, 2, 1)) @ np.transpose(Rk[q], (0, 2, 1))
+    first, bias_vals = gyro_bias_columns(track, nq, q, a, step, bk, e)
+    W = bias_vals.shape[2] // 3
+    # a bias knot beyond the last (an interval at the end touches fewer than W) takes the last's column with value 0
+    bias_cols = col_b + 3 * np.minimum(first[:, None] + np.arange(W), bk.B - 1)
     for c in range(3):
-        cols = np.column_stack([6 * (q + 1)[:, None] + np.arange(3), 6 * q[:, None] + np.arange(3), col_b + 3 * m0 + c, col_b + 3 * m1 + c])
-        rows.add(cols, np.column_stack([Rt[:, c, :], -Rt[:, c, :], (1.0 - g) * T[q], g * T[q]]), e[:, c], 1.0 / sig ** 2)
+        cols = np.column_stack([6 * (q + 1)[:, None] + np.arange(3), 6 * q[:, None] + np.arange(3), (bias_cols[:, :, None] + np.arange(3)).reshape(len(q), -1)])
+        rows.add(cols, np.column_stack([Rt[:, c, :], -Rt[:, c, :], bias_vals[:, c, :]]), e[:, c], 1.0 / sig ** 2)
     return float(np.degrees(np.abs(e).max())) if len(e) else 0.0
 
 
@@ -3044,8 +3081,8 @@ def _csr_arrays(prefix, M, n):
 class UpdateExport:
     """--export-update L.I (repeatable) --export-dir FOLDER: while the fit runs, each named update is written to
     state_<L>.<I>.bin in the folder: the state it starts from (the start, the knots' corrections, the gyro bias, the offset,
-    the level's reversal factor and last direction, the gauge), the inputs it is assembled from (the IMU at the nodes, the
-    rests, the stations), its pairs (both patches' knot interval and voxel, the distance, the weight) and what it gives
+    the level's reversal factor and last direction, the gauge), the inputs it is assembled from (the IMU at the nodes with
+    the gyro as --settings scales it and `gyro_scale` that scale, the rests, the stations), its pairs (both patches' knot interval and voxel, the distance, the weight) and what it gives
     (each source's normal matrix, gradient and cost, the solved step, the cap's divisors, the factor, the applied step).
     Read-only: the fit's numbers and its files are the same with it or without it."""
 
@@ -3072,6 +3109,9 @@ class UpdateExport:
                    local_cap_s=np.array([a["rule"].local_cap_s]), reversal_damping=np.array([int(a["rule"].reversal_damping)], np.int64),
                    n_unknown=np.array([n], np.int64), with_force=np.array([int(a["with_force"])], np.int64))
         if inertial is not None:
+            # gyro_scale: the scale the gyro samples (and the rests' means, the bias's start) carry, as dMapper's load
+            # applies it (change passage-fit-three-flaws, design D3); a state without it holds unscaled samples
+            out.update(gyro_scale=np.ones(3) if inertial.gyro_scale is None else np.asarray(inertial.gyro_scale, float))
             out.update(gyro=inertial.gyro, acc=inertial.acc, unit=np.array([np.nan if inertial.unit is None else inertial.unit]),
                        bias0=np.asarray(a["bias0"], float), force=np.array([int(inertial.force)], np.int64),
                        still=np.array(inertial.still, float).reshape(-1, 2),
@@ -3854,7 +3894,30 @@ def nodes_inertial(track, imu, rule=Rule()):
         if a is not None and (not st[i] or i == len(tt) - 1):
             still.append((float(a), float(tt[i])))
             a = None
-    return Inertial(gyro=imu["gyro"][k], acc=imu["acc"][k], still=still)
+    return Inertial(gyro=imu["gyro"][k], acc=imu["acc"][k], still=still, gyro_scale=imu.get("gyro_scale"))
+
+
+def gyro_scale_of(settings):
+    """The gyro scale of a dMapper settings file ([sensor_calibration] gyro_scale_x/y/z, 1 where absent), as dMapper's
+    load applies it; 1 on every axis without a file. -> (3,)"""
+    if not settings:
+        return np.ones(3)
+    import tomllib
+    section = tomllib.loads(Path(settings).read_text(encoding="utf-8")).get("sensor_calibration", {})
+    return np.array([float(section.get(f"gyro_scale_{axis}", 1.0)) for axis in "xyz"])
+
+
+def load_imu(recording, settings=None, log=print):
+    """The recording's IMU (gait.load_imu) with the gyro multiplied by the settings' gyro scale once, as it is read (change
+    passage-fit-three-flaws, design D3: dMapper's load does the same, so the fit's gyro terms, rests and bias start read the
+    gyro the odometry read; dMapper narrows the product to float, this keeps it in double). One log line names the scale."""
+    scale = gyro_scale_of(settings)
+    imu = gait.load_imu(recording)
+    imu["gyro"] = imu["gyro"] * scale
+    imu["gyro_scale"] = scale
+    log(f"gyro scale x/y/z {scale[0]:.9g} {scale[1]:.9g} {scale[2]:.9g} applied to the gyro as read ("
+        + (f"from {settings}" if settings else "no --settings: none") + ")")
+    return imu
 
 
 def stations_of(folder, track_run, track_start, rule=Rule()):
@@ -3997,7 +4060,7 @@ def probes_main(a):
     node, xyz, t = load_points(track, a.recording, ranges)
     inertial = None
     if len(state["bias_t"]):   # the fit had the gyro (its bias knots are saved)
-        imu = gait.load_imu(a.recording)
+        imu = load_imu(a.recording, a.settings)
         inertial = nodes_inertial(track, imu, rule)
         set_fit_inertial(inertial, rotation_against_gyro(track, imu, ranges, rule), track, imu, ranges, rule)
     with_force = inertial is not None and inertial.force and rule.force_window_s > 0
@@ -4046,6 +4109,8 @@ def main(argv=None):
     ap.add_argument("--export-update", action="append", default=[], metavar="L.I", help="fit: write the state before update "
                     "level.iteration and what the update gives to --export-dir (dMapper's passage replay starts from it)")
     ap.add_argument("--export-dir", help="fit: the folder of --export-update's files (state_<L>.<I>.bin)")
+    ap.add_argument("--settings", help="the dMapper settings file of the run: its gyro scale (gyro_scale_x/y/z) is applied to the gyro "
+                                       "as read, as dMapper's load applies it (without it: 1)")
     a = ap.parse_args(argv)
     if a.command == "probes":
         return probes_main(a)
@@ -4066,7 +4131,7 @@ def main(argv=None):
     if a.command == "motion":
         track = load_track(a.capture, a.trajectory)
         print(f"{a.capture}; trajectory: {a.trajectory or 'the capture (the run)'}; ranges " + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges))
-        out = print_motion(track, gait.load_imu(a.recording), ranges, rule)
+        out = print_motion(track, load_imu(a.recording, a.settings), ranges, rule)
         if a.out:
             Path(a.out).mkdir(parents=True, exist_ok=True)
             write_motion(Path(a.out) / "revisit_motion.csv", out)
@@ -4075,7 +4140,7 @@ def main(argv=None):
         track = load_track(a.capture, a.trajectory)
         node, xyz, t = load_points(track, a.recording, ranges)
         print(f"{a.capture}; trajectory: {a.trajectory or 'the capture (the run)'}; ranges " + ", ".join(f"{x:g}-{y:g} s" for x, y in ranges))
-        out = check(track, node, xyz, t, rule, holds, None if a.no_gyro else gait.load_imu(a.recording), ranges, between=a.between)
+        out = check(track, node, xyz, t, rule, holds, None if a.no_gyro else load_imu(a.recording, a.settings), ranges, between=a.between)
         if a.out:
             Path(a.out).mkdir(parents=True, exist_ok=True)
             write_rows(Path(a.out) / "revisit_check.csv", out)
@@ -4110,7 +4175,7 @@ def main(argv=None):
     else:
         along = stations_of(a.stations, load_track(a.capture), track, rule) if a.stations else None
     node, xyz, t = load_points(track, a.recording, ranges)
-    imu = gait.load_imu(a.recording)
+    imu = load_imu(a.recording, a.settings)
     inertial = None if a.no_gyro else nodes_inertial(track, imu, rule)
     g = rotation_against_gyro(track, imu, ranges, rule)
     if inertial is not None:
