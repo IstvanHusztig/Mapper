@@ -32,6 +32,20 @@ run), the weak axis and ratio averaged over the run, and for `blind_end` the str
 reading SHALL neither start nor end a stretch. The events SHALL depend only on windows up to the event's decision
 time, so a live recorder can produce the same events.
 
+The rule SHALL take a limit: a stretch whose warning has been shown for the limit (counted from the start's decision
+time) ends there with a `blind_end` marked as ended by the limit, and no new stretch SHALL start until the reading
+has stayed above the end threshold for the persistence time. With the limit at zero no stretch is ended by it.
+
+#### Scenario: A warning the place cannot clear
+- **WHEN** the reading stays below the start threshold for longer than the limit after the warning was shown
+- **THEN** the stretch ends at the limit, marked as ended by it, and no further event is written while the reading
+  stays low
+
+#### Scenario: Armed again after the limit
+- **WHEN** after a stretch ended by the limit the reading stays above the end threshold for the persistence time and
+  later falls below the start threshold for the persistence time
+- **THEN** a new stretch starts
+
 #### Scenario: A short dip
 - **WHEN** the ratio falls below the start threshold for less than the persistence time
 - **THEN** no event is written

@@ -66,6 +66,13 @@ Start below `ratio_on`, end above `ratio_off` > `ratio_on`, each after `persist`
 both times are written). Values to be chosen by the user from the calibration (D5); placeholders until then:
 `ratio_on` 0.05, `ratio_off` 0.10.
 
+**The limit (the user, 2026-12-09).** The warning is feedback for the surveyor: stopping, or passing a place again
+to gather more data, is welcome, but a warning the place cannot clear must go away by itself. So a warning is shown
+for at most `limit` seconds from its decision time; it then ends (`blind_end`, note `limit`) and nothing starts
+until the reading has stayed at or above the end threshold for `persist` seconds. Frozen at 30 s, a setting of the
+recorder. The windows table still holds every second's reading, so dMapper's recording check does not lose the rest
+of a long stretch. On the three recordings only recording 9's corridor is longer (139 s: shown from 42 s to 72 s).
+
 ### D5. Calibration against dMapper, with measures fixed before the sweep
 
 Sweep `voxel` (0.05, 0.10, 0.20), `radius` (0.2, 0.3, 0.5), `flatness_max` (0.02, 0.05, 0.10), `max_range` (10, 20 m),
@@ -87,6 +94,33 @@ user fixes the bars before the sweep's numbers are shown (as in `wall-pattern-tr
 
 A stretch missed because dMapper is blind for a reason the detector cannot see (a fast turn, few points) is reported
 as a limit of the method, not tuned away.
+
+**Outcome (2026-12-09; `experiments\passages\blind_passage\sweep\`, 240 settings on the three recordings).**
+
+- *The sweep's judge had a hole* (`sweep.py`, mine): a tool stretch counted as a false alarm only when it overlapped
+  no dMapper stretch, so a warning that stays on for most of the walk scored none and full coverage. Its "29
+  settings meet every bar" is void (on Livox 3 those warn 182-211 s before the stretch). Read again with the blind
+  time outside dMapper's stretches (`rejudge.py`, `sweep\rejudge_010.csv`).
+- *Start, coverage, axis: met.* The leading settings warn each of dMapper's three stretches 0.3-0.7 s after its
+  start (event time; the decision `persist` later), cover 92-95 %, axis median 2-9 degrees.
+- *False alarms: not met.* Of the 23 settings that warn every stretch in time and cover at least 80 %, none has at
+  most 1 false event per 10 minutes on all three recordings, also when a warning counts as false only where
+  dMapper's own windows read at or above 0.10 there. (One event on Livox 3 is already 2.7 per 10 minutes.) The 14
+  settings without any blind time outside the stretches miss the stretches.
+- *What the extra warnings are* (draft windows, along count on 50 / off 100, 5 s; `extra_warnings.py`; dMapper's
+  median information ratio in brackets): Livox 3 192-197 s (0.042) and Livox 4 125-138 s (0.046) read weak for
+  dMapper too; Livox 4 201-211 s (0.087) and 225-236 s (0.109) and Livox 3 149-161 s (0.168) are walks down by
+  1.6-2.7 m (stairs, from the height alone); recording 9 186-222 s (0.178 over the whole warning, its first 10 s
+  inside dMapper's stretch); Livox 4 65-80 s (0.368), a turn in a small space, the one dMapper reads clearly.
+- *Second by second* (`agreement.py`) the reading follows dMapper's ratio loosely: rank correlation 0.09-0.60, area
+  under the ROC curve 0.69-0.89 for dMapper weak (< 0.05) against clear (>= 0.10); at the value that catches 90 %
+  of the weak seconds, 36-82 % of the clear ones lie below it. The detector keeps flat pieces of about 0.3 m of one
+  second; dMapper matches every point against its map. Three stretches are too few to tune further.
+
+**The user's decision (2026-12-09):** false alarms are acceptable; the warning is an advisory ("few features along
+the passage here"), with the limit of D4. Frozen: the draft windows (D2 as written), the along count (`l_min`) on
+50 / off 100, `persist` 5 s, `limit` 30 s. The false-alarm bar is recorded as not met: 1 to 3 extra warnings per
+walk of 4 to 6 minutes in these buildings; caves not measured. The along count belongs to `voxel` 0.10 m (D3).
 
 ### D6. The hand-over
 

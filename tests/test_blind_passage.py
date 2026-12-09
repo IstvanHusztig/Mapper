@@ -140,6 +140,30 @@ class Events(unittest.TestCase):
         with self.assertRaises(ValueError):
             bp.events_from_windows(rows, bp.EventRule(reading="pieces"))
 
+    def test_limit_ends_the_warning_and_mutes_until_the_reading_is_back(self):
+        rule = bp.EventRule(ratio_on=0.05, ratio_off=0.10, persist=3.0, limit=5.0)
+        # blind from 0 s, shown at 3 s, so the limit ends it at 8 s; still blind until 12 s: nothing new starts
+        ev = bp.events_from_windows(series([0.01] * 12 + [0.3] * 4 + [0.01] * 4 + [0.3] * 3), rule)
+        self.assertEqual([(e["event"], e["note"]) for e in ev],
+                         [("blind_start", ""), ("blind_end", "limit"), ("blind_start", ""), ("blind_end", "")])
+        self.assertEqual((ev[0]["t"], ev[0]["t_decision"]), (0.0, 3.0))
+        self.assertEqual((ev[1]["t"], ev[1]["t_decision"], ev[1]["duration"]), (8.0, 8.0, 8.0))
+        # the reading is back from 12 s for 3 s: armed again at 15 s; blind again from 16 s
+        self.assertEqual((ev[2]["t"], ev[2]["t_decision"]), (16.0, 19.0))
+        self.assertEqual(ev[3]["t"], 20.0)
+
+    def test_limit_muted_to_the_recording_end_and_untouched_short_stretches(self):
+        rule = bp.EventRule(ratio_on=0.05, ratio_off=0.10, persist=3.0, limit=5.0)
+        ev = bp.events_from_windows(series([0.01] * 30), rule)
+        self.assertEqual([(e["event"], e["note"]) for e in ev], [("blind_start", ""), ("blind_end", "limit")])
+        # a recovery shorter than the persistence does not arm the rule again
+        ev = bp.events_from_windows(series([0.01] * 10 + [0.3] * 2 + [0.01] * 10), rule)
+        self.assertEqual(len(ev), 2)
+        short = series([0.3, 0.01, 0.01, 0.01, 0.01, 0.3, 0.3, 0.3, 0.3])
+        self.assertEqual(bp.events_from_windows(short, rule), bp.events_from_windows(short, self.rule))
+        with self.assertRaises(ValueError):
+            bp.events_from_windows(short, bp.EventRule(limit=-1.0))
+
     def test_thresholds_must_be_ordered(self):
         with self.assertRaises(ValueError):
             bp.events_from_windows(series([0.01]), bp.EventRule(ratio_on=0.1, ratio_off=0.1))

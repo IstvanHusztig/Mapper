@@ -16,10 +16,13 @@ axis, which does not shrink as more of a tube comes into range, as the ratio doe
 reading stays below --ratio-on for --persist seconds of read windows, and ends
 when it stays at or above --ratio-off (> ratio-on) for --persist seconds. Unread windows neither start, end nor
 interrupt a run. The event time is the first window of the persisting run; the decision time is when a live recorder
-knows it (the end of the window that completes the persistence).
+knows it (the end of the window that completes the persistence). With --limit S a warning is shown for at most S
+seconds from its decision time: it then ends with the note "limit", and no new stretch starts until the reading has
+stayed at or above --ratio-off for --persist seconds (the warning is feedback for the surveyor; one that the place
+cannot clear goes away by itself).
 
   blind_passage.py windows <recording folder> <windows.csv> [parameters]
-  blind_passage.py events <windows.csv> <events.csv> [--ratio-on R] [--ratio-off R] [--persist S]
+  blind_passage.py events <windows.csv> <events.csv> [--ratio-on R] [--ratio-off R] [--persist S] [--limit S]
   blind_passage.py compare <windows.csv> <events.csv> <loop closure capture> <passage_stretches.csv>
   blind_passage.py check <reference folder> <recording folder> <name>
 
@@ -59,6 +62,7 @@ class EventRule:
     ratio_off: float = 0.10
     persist: float = 3.0
     reading: str = "ratio"  # the reading the thresholds act on: "ratio" or "l_min" (pieces facing the weak axis)
+    limit: float = 0.0      # seconds a warning stays shown at most (0: no limit); then silent until the reading is back
 
 
 WINDOW_COLUMNS = ["window", "t_begin", "t_end", "points", "voxels", "pieces", "ratio", "l_min", "l_mid", "l_max",
@@ -222,11 +226,14 @@ def events_from_windows(rows, rule: EventRule):
         raise ValueError("ratio_off must be above ratio_on")
     if rule.reading not in ("ratio", "l_min"):
         raise ValueError("reading must be ratio or l_min")
+    if rule.limit < 0:
+        raise ValueError("limit must be zero (none) or positive")
     out = []
-    blind = False
+    blind = False   # a stretch is open: the warning is shown
+    muted = False   # the limit ended the stretch and the reading has not come back yet: no new stretch
     run = []        # read windows of the current candidate run (start or end)
     stretch = []    # read windows of the open stretch
-    start_t = None
+    start_t = shown_t = None
     for r in rows:
         if r["ratio"] in ("", None):
             continue
@@ -235,31 +242,41 @@ def events_from_windows(rows, rule: EventRule):
         win = (float(r["t_begin"]), float(r["t_end"]), ratio, axis)
         if blind:
             stretch.append(win)
-        qualifies = ratio < rule.ratio_on if not blind else ratio >= rule.ratio_off
-        if not qualifies:
+        qualifies = ratio >= rule.ratio_off if (blind or muted) else ratio < rule.ratio_on
+        if qualifies:
+            run.append(win)
+        else:
+            run = []
+        if run and sum(x[1] - x[0] for x in run) + 1e-9 >= rule.persist:
+            if muted:
+                muted = False   # the reading is back: the rule is armed again, without an event
+            elif not blind:
+                a = axis_mean([x[3] for x in run])
+                start_t, shown_t = run[0][0], run[-1][1]
+                out.append({"event": "blind_start", "t": start_t, "t_decision": shown_t,
+                            "ratio": float(np.mean([x[2] for x in run])), "weak_x": a[0], "weak_y": a[1],
+                            "weak_z": a[2], "duration": "", "note": ""})
+                stretch = list(run)
+                blind = True
+            else:
+                inside = [x for x in stretch if x[0] < run[0][0]]
+                a = axis_mean([x[3] for x in inside]) if inside else np.full(3, np.nan)
+                out.append({"event": "blind_end", "t": run[0][0], "t_decision": run[-1][1],
+                            "ratio": float(np.mean([x[2] for x in inside])) if inside else float("nan"),
+                            "weak_x": a[0], "weak_y": a[1], "weak_z": a[2], "duration": run[0][0] - start_t,
+                            "note": ""})
+                blind = False
+                stretch = []
             run = []
             continue
-        run.append(win)
-        span = sum(x[1] - x[0] for x in run)
-        if span + 1e-9 < rule.persist:
-            continue
-        if not blind:
-            a = axis_mean([x[3] for x in run])
-            start_t = run[0][0]
-            out.append({"event": "blind_start", "t": start_t, "t_decision": run[-1][1],
-                        "ratio": float(np.mean([x[2] for x in run])), "weak_x": a[0], "weak_y": a[1], "weak_z": a[2],
-                        "duration": "", "note": ""})
-            stretch = list(run)
-            blind = True
-        else:
-            inside = [x for x in stretch if x[0] < run[0][0]]
-            a = axis_mean([x[3] for x in inside]) if inside else np.full(3, np.nan)
-            out.append({"event": "blind_end", "t": run[0][0], "t_decision": run[-1][1],
-                        "ratio": float(np.mean([x[2] for x in inside])) if inside else float("nan"),
-                        "weak_x": a[0], "weak_y": a[1], "weak_z": a[2], "duration": run[0][0] - start_t, "note": ""})
-            blind = False
+        if blind and rule.limit > 0 and win[1] - shown_t + 1e-9 >= rule.limit:
+            # the warning has been shown for the limit: it ends here, and nothing starts until the reading is back
+            a = axis_mean([x[3] for x in stretch])
+            out.append({"event": "blind_end", "t": win[1], "t_decision": win[1],
+                        "ratio": float(np.mean([x[2] for x in stretch])), "weak_x": a[0], "weak_y": a[1],
+                        "weak_z": a[2], "duration": win[1] - start_t, "note": "limit"})
+            blind, muted = False, True
             stretch = []
-        run = []
     if blind and stretch:
         a = axis_mean([x[3] for x in stretch])
         end = stretch[-1][1]
