@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 487 cases (7 should_fail, 38 skip), 3155 assertions, 664 python tests
-# assertions by macro: CHECK 2383, CHECK_FALSE 196, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 549, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 187 calls of helpers, 1898 values, 817 loop lines, 2184 number lines; 60 built files; 2153 python assertions
-# python lines by kind: assert 2175, call 115, conditional 2, default 99, guarded 101, loop 145, number 1898, value 69
+# totals: 487 cases (7 should_fail, 38 skip), 3155 assertions, 666 python tests
+# assertions by macro: CHECK 2383, CHECK_FALSE 196, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 549, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 187 calls of helpers, 1898 values, 817 loop lines, 2184 number lines; 60 built files; 2162 python assertions
+# python lines by kind: assert 2184, call 115, conditional 2, default 99, guarded 102, loop 145, number 1904, value 69
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -8277,6 +8277,28 @@
   assert: self.assertEqual((ev[0]['t'], ev[1]['t']), (1.0, 4.0))
   assert: self.assertRaises(ValueError)
   guarded: bp.events_from_windows(rows, bp.EventRule(reading='pieces'))
+
+[case] tests/test_blind_passage.py :: Events.test_limit_ends_the_warning_and_mutes_until_the_reading_is_back
+  markers: -
+  number: rule = bp.EventRule(ratio_on=0.05, ratio_off=0.1, persist=3.0, limit=5.0)
+  number: ev = bp.events_from_windows(series([0.01] * 12 + [0.3] * 4 + [0.01] * 4 + [0.3] * 3), rule)
+  assert: self.assertEqual([(e['event'], e['note']) for e in ev], [('blind_start', ''), ('blind_end', 'limit'), ('blind_start', ''), ('blind_end', '')])
+  assert: self.assertEqual((ev[0]['t'], ev[0]['t_decision']), (0.0, 3.0))
+  assert: self.assertEqual((ev[1]['t'], ev[1]['t_decision'], ev[1]['duration']), (8.0, 8.0, 8.0))
+  assert: self.assertEqual((ev[2]['t'], ev[2]['t_decision']), (16.0, 19.0))
+  assert: self.assertEqual(ev[3]['t'], 20.0)
+
+[case] tests/test_blind_passage.py :: Events.test_limit_muted_to_the_recording_end_and_untouched_short_stretches
+  markers: -
+  number: rule = bp.EventRule(ratio_on=0.05, ratio_off=0.1, persist=3.0, limit=5.0)
+  number: ev = bp.events_from_windows(series([0.01] * 30), rule)
+  assert: self.assertEqual([(e['event'], e['note']) for e in ev], [('blind_start', ''), ('blind_end', 'limit')])
+  number: ev = bp.events_from_windows(series([0.01] * 10 + [0.3] * 2 + [0.01] * 10), rule)
+  assert: self.assertEqual(len(ev), 2)
+  number: short = series([0.3, 0.01, 0.01, 0.01, 0.01, 0.3, 0.3, 0.3, 0.3])
+  assert: self.assertEqual(bp.events_from_windows(short, rule), bp.events_from_windows(short, self.rule))
+  assert: self.assertRaises(ValueError)
+  guarded: bp.events_from_windows(short, bp.EventRule(limit=-1.0))
 
 [case] tests/test_blind_passage.py :: Events.test_thresholds_must_be_ordered
   markers: -
