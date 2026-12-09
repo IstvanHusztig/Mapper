@@ -160,8 +160,25 @@ orchestrator's):
   `rec3_runB`, `rec3_ab.out`): the offset's walk back at 0.01 gives a largest correction of 0.32 m and the stairs
   0.08-0.13 m off to the other side (wall pairs 10 mm median, 115 at or above 80 mm against 101); the running gyro
   bias estimate with the rests off (stage off) gives 0.67 m and the stairs 0.07-0.10 m; both trajectories differ
-  most from the baseline at 214-216 s (0.21 m). Recorded as a weakness (the user, 2026-12-09); the noise floor of
-  the stairs with the normal settings is being measured (`stage_runs\rec3_noise`). Not exercised on data: a walk with a fitted and a one-pass portion; the stage overruling a
+  most from the baseline at 214-216 s (0.21 m). Recorded as a weakness (the user, 2026-12-09). **This wall cannot
+  rank the settings: one loop registration decides it** (the noise floor of the normal settings, 2026-12-09,
+  `stage_runs\rec3_noise`, `p2b_next.out`; base and six perturbations, no window at the time limit). The odometry
+  moves by at most 0.042 m, the final result by 0.689 m (thinning -1 mm) and 0.745 m (+1 mm) at 216.0 s, against a
+  limit of 0.50 m, and by 0.324 m with the averaging span +5 %. The visit at 216 s is the end of a weak run
+  (windows 585-601, 210.6-216.7 s, sigma 2.12 m; 587-601 and 1.67 m with thinning -1 mm). The same-floor
+  registration 54 -> 100 is accepted in base, span -5 % and edge sigma +-10 % (correction 0.01 m) and rejected with
+  the thinning changed (overlap 0.52 -> 0.50 and 0.52 -> 0.45; the log does not name the threshold). The
+  cross-floor registration 91 => 100 is accepted in every member: with 54 -> 100 present it is dropped (residual
+  0.63 m), without it it stays and the stairs' wall lies 0.44-0.51 m from its other visits (4 pairs at or above
+  0.30 m; with 54 -> 100: 0.01-0.06 m, none); span +5 % keeps both (83 edges) and lies between (0.14-0.24 m). The
+  match check passes 91 => 100 (T 2.6-3.3, limit 20.5); the fine-time reading puts it at -0.50 m against a limit
+  of 0.35-0.37 m (it stops the run's profile) and drops no edge, by design. Four members with the edge against
+  two without; the passage settings' own noise floor is not measured. Recording 9 with the offset's walk at 0.01
+  (`stage_runs\rec9_offset`, one run): report card 17 of 17 as with 0.0001, but 10 windows above 2.5 m/s (up to
+  5.17 m/s, at 63-66 s and 74 s, in the blind stretch; none with 0.0001), a largest loop correction of 1.62 m
+  against 1.48 m, and 0.66 m from the accepted chain at 169.6 s against 0.17 m: the passage settings keep 0.0001.
+  Candidate, not started (roadmap P2c): an edge the fine-time reading puts beyond its limit is not used at the
+  end of a blind stretch. Not exercised on data: a walk with a fitted and a one-pass portion; the stage overruling a
   portion whose loop edges were used.
 - Revisit fit prototype: a moment that starts more than a metre off along a passage is not repaired by the coarse
   levels and is placed, or not, by a slow creep at the finest level; the outcome turns on a few decimetres of the

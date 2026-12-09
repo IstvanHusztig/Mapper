@@ -65,7 +65,7 @@ known_answer = { cases = ["VerificationTests.test_strict_seams", "VerificationTe
 smallest_effect = { says = "positions are compared as written (millimetres); what a difference means is set by the run-to-run noise, measured with the robustness sweep; the report counts time above 5, 20 and 50 cm", cases = [] }
 planted_fault = { cases = ["VerificationTests.test_strict_seams"], says = "a shifted stretch is reported with its size and duration", not_seen = "a rotation without a position difference; differences between two results of different recordings are refused, not measured" }
 valid_for = { says = "two results of the same recording and node times", outside = "refused, exit 2 (trajectory_seams.py:20-23, 83)" }
-guards = { cases = ["VerificationTests.test_strict_seams"], says = "malformed rows, unequal timestamps, NaN and a missing chunk are refused" }
+guards = { cases = ["VerificationTests.test_strict_seams", "VerificationTests.test_seams_stamp_written_one_double_step_off_is_the_same_node"], says = "malformed rows, unequal timestamps (half a nanosecond or more apart), NaN and a missing chunk are refused" }
 
 [wall_pairs]
 what = "tools/wall_pairs.py: the gap between two visits of a wall, from a frozen set of returns and any trajectory"

@@ -25,14 +25,19 @@ clock, NOT seconds from the first pose) every result also gets the largest 3-D p
 the reference position; a part with no node is NOT MEASURED. Without the option the output is the one above, unchanged.
 
 Strict: timestamps are read exactly, as Decimal nanoseconds from the CSV text, and a result is compared only when it
-has the reference's number of poses with the very same timestamps, strictly increasing, and every value finite.
+has the reference's number of poses with the same timestamps, strictly increasing, and every value finite.
 Anything else is refused (ValueError; the CLI prints "refused" and exits 2) instead of compared approximately.
+The same timestamp: less than half a nanosecond apart (STAMP_TOLERANCE_NS). The recorder's clock counts whole
+nanoseconds, so a smaller difference is how a writer printed the number (1001548909.9999998808 for 1001548910, one
+step of a double at that size), not another node; one whole nanosecond is still refused.
 """
 import argparse
 import math
 import os
 import sys
 from decimal import Decimal, InvalidOperation
+
+STAMP_TOLERANCE_NS = Decimal("0.5")
 
 
 def chunk_poses(folder):
@@ -158,7 +163,7 @@ def window_report(ref, diff, windows):
 
 def compare(ref, res, thresholds, windows=None):
     """Pose-by-pose world position difference of res against ref. Both are validated, and they must have the same
-    number of poses with identical timestamps; otherwise ValueError. Thresholds in metres, finite, positive.
+    number of poses with the same timestamps (less than STAMP_TOLERANCE_NS apart); otherwise ValueError. Thresholds in metres, finite, positive.
     Besides the fields printed by the CLI: seconds_above_<cm> per threshold, the summed duration of the stretches
     above it (from the first to the last pose of each run of consecutive poses above)."""
     validate(ref)
@@ -168,7 +173,7 @@ def compare(ref, res, thresholds, windows=None):
     if len(ref) != len(res):
         raise ValueError(f"{len(res)} poses, the reference has {len(ref)}")
     for i, (a, b) in enumerate(zip(ref, res)):
-        if a[0] != b[0]:
+        if abs(a[0] - b[0]) >= STAMP_TOLERANCE_NS:
             raise ValueError(f"pose {i}: timestamp {b[0]}, the reference's is {a[0]}")
     n = len(ref)
     diff = [math.dist(ref[i][1:], res[i][1:]) for i in range(n)]

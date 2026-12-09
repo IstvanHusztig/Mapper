@@ -69,6 +69,15 @@ class VerificationTests(unittest.TestCase):
         self.assertAlmostEqual(result['max_diff_m'],.2)
         self.assertAlmostEqual(result['seconds_above_005'],1e-9)
 
+    def test_seams_stamp_written_one_double_step_off_is_the_same_node(self):
+        t = Decimal('1001548910')
+        ref = [(t,0.,0.,0.), (t+2000000,1.,0.,0.)]
+        res = [(Decimal('1001548909.9999998808'),.2,0.,0.), ref[1]]
+        self.assertAlmostEqual(seams.compare(ref,res,[.05])['max_diff_m'],.2)
+        for off in (Decimal('0.5'), Decimal('-0.5'), Decimal('1')):
+            with self.assertRaises(ValueError):
+                seams.compare(ref,[(t+off,0.,0.,0.), ref[1]],[.05])
+
     def test_final_chunk_transform_and_exact_time(self):
         (self.root/'session_poses.mrp').write_text('1\nscan_lio_0.laz\n0 -1 0 10\n1 0 0 20\n0 0 1 30\n0 0 0 1\n')
         (self.root/'trajectory_lio_0.csv').write_text(' '.join(['h']*13)+'\n1794269921340994561 1 0 0 2 0 1 0 3 0 0 1 4\n')
