@@ -468,14 +468,15 @@ TEST_CASE("revisit terms: each gyro interval's columns against the finite differ
                     INFO("bias knot " << m << " axis " << d << ": finite difference " << fd.transpose() << ", column " << column.transpose());
                     CHECK((fd - column).cwiseAbs().maxCoeff() <= std::max(1e-4 * fd.cwiseAbs().maxCoeff(), 1e-6));
                 }
-            // the knots' rotations (design D2): within the residual's size of the derivative
+            // the knots' rotations, to the tolerance of the bias columns (the user's decision of 2026-12-09 on design D2)
             for (const int knot : {q, q + 1})
                 for (int d = 0; d < 3; d++)
                 {
                     const int col = 6 * knot + d;
                     const Eigen::Vector3d fd = (e_at(s.x.moved(col, h, s.L)) - e_at(s.x.moved(col, -h, s.L))) / (2.0 * h);
                     const Eigen::Vector3d column = (knot == q + 1 ? 1.0 : -1.0) * Eigen::Vector3d(g->Rt.col(d));
-                    CHECK((fd - column).cwiseAbs().maxCoeff() <= g->e.cwiseAbs().maxCoeff() * fd.cwiseAbs().maxCoeff() + 1e-9);
+                    INFO("knot " << knot << " axis " << d << ": finite difference " << fd.transpose() << ", column " << column.transpose());
+                    CHECK((fd - column).cwiseAbs().maxCoeff() <= std::max(1e-4 * fd.cwiseAbs().maxCoeff(), 1e-6));
                 }
         }
         CHECK(intervals > 100);
