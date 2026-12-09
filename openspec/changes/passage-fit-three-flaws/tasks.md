@@ -1,0 +1,49 @@
+# Tasks
+
+Rules: the back-end region agent works in the standing worktree `region-a` on its own branch and hands it back; the
+gyro derivative (group 2) at high effort; no full runs by the agent (group 6 is the orchestrator's, at night, one
+heavy job at a time); no C++ build while a batch of runs is going on the main tree; a changed or removed check goes
+to the user; numbers before any verdict.
+
+## 1. The list
+
+- [ ] 1.1 Every rounding site in the stage and the Python (design D4), classed "imitates a printed file" or "the
+      method", with file and line. Verify: the list in the hand-back; no code changed yet.
+
+## 2. The exact gyro bias derivative (design D1, D2, D5)
+
+- [ ] 2.1 Python: the finite-difference test on walks turning 0.06 and 0.3 rad/s (theta and bias columns) and the
+      straight walk; it fails today on the bias columns. Verify: the test's failure today, recorded.
+- [ ] 2.2 Python: `gyro_rows` with the columns of D1. Verify: 2.1 passes; the other Python fit tests pass.
+- [ ] 2.3 C++: the same test in `tests/revisit_terms_test.cpp` (fails today), then `revisit_terms` with D1.
+      Verify: it passes; the other passage and revisit tests pass.
+
+## 3. The gyro scale (design D3)
+
+- [ ] 3.1 Python: the fit scales the raw gyro by the settings' `gyro_scale_x/y/z`, one log line; the chain hands the
+      settings on; the state exchange notes scaled samples. Verify: the test with 1.004; the chain's tests pass.
+
+## 4. Full precision (design D4)
+
+- [ ] 4.1 Python: the stations and witness files with full digits, read back exact. Verify: the round-trip test.
+- [ ] 4.2 C++: the rounds of class "imitates" removed, the "method" ones commented. Verify: the station time and
+      witness tests; the other passage tests pass.
+
+## 5. The checks on the branch
+
+- [ ] 5.1 The port check (`tools/passage_port_check.py`) one update exact on the new method, from a state made by the
+      new Python. Verify: its output in the hand-back.
+- [ ] 5.2 `tools/step_checks.py` in the worktree (after the main tree's batch is done): 44_short and the replays
+      bit-identical, the tests and the register; changed assertions listed for the user. Verify: its summary.
+- [ ] 5.3 Hand-back: branch, the rounding list, the tests' before/after, the port check, the step checks.
+
+## 6. The reference runs (design D6; the orchestrator)
+
+- [ ] 6.1 Merge after the ownership check, the conclusion reviewer on the hand-back and the step checks on the main
+      tree (no number changes outside the passage stage). Verify: `step_checks.py` on master.
+- [ ] 6.2 The runs of D6 at night, one after the other, in one background script. Verify: every run's exit and
+      health in its log.
+- [ ] 6.3 **Stop: the numbers to the user** (the gate on recording 9, the stations term per draw against the Python's
+      spread, Livox 3 and 4's walls, the bias and placement moves). The user decides on new references.
+- [ ] 6.4 New references as decided; knowledge file (Known flaws closed), roadmap P3, `CLAUDE.md` only if a merge
+      needs a line; archive.
