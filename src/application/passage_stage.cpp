@@ -499,7 +499,7 @@ namespace
     }
 
     // a state for one update (--update L.I), with the Python's inputs when it carries any of them
-    std::string update_state_refusal(const RevisitStateFile &st, std::size_t n_nodes)
+    std::string update_state_refusal(const RevisitStateFile &st, std::size_t n_nodes, const Eigen::Vector3d &gyro_scale)
     {
         StateCheck c(st);
         c.has("level", false, 1);
@@ -543,6 +543,14 @@ namespace
             }
             if (c.has("along_all_t", true, StateCheck::ANY))
                 c.has("along_all_sigma", true, c.size("along_all_t"));
+            // the state's gyro is scaled as the Python's --settings said (design D3): compared with the stage's own only
+            // when the scales agree
+            const RevisitStateArray *s = st.find("gyro_scale");
+            if (c.why.empty() && Eigen::Vector3d(s->f[0], s->f[1], s->f[2]) != gyro_scale)
+                return "the state's gyro is scaled by " + revisit_py_format(s->f[0], "g") + " " + revisit_py_format(s->f[1], "g") + " " +
+                       revisit_py_format(s->f[2], "g") + ", this run's settings scale it by " + revisit_py_format(gyro_scale.x(), "g") + " " +
+                       revisit_py_format(gyro_scale.y(), "g") + " " + revisit_py_format(gyro_scale.z(), "g") +
+                       " (export the state with revisit_fit.py --settings and these settings)";
         }
         return c.why;
     }
@@ -926,16 +934,6 @@ namespace
         if (!inertial_why.empty())
             return inertial_why;
         const bool python_inputs = st.find("gyro") && st.find("along_t");
-        if (python_inputs)
-        {
-            // the state's gyro is scaled as the Python's --settings said (design D3); compared with the stage's own only
-            // when the scales agree
-            const std::vector<double> &s = st.find("gyro_scale")->f;
-            if (Eigen::Vector3d(s[0], s[1], s[2]) != gyro_scale)
-                return "the state's gyro is scaled by " + revisit_py_format(s[0], "g") + " " + revisit_py_format(s[1], "g") + " " + revisit_py_format(s[2], "g") +
-                       ", this run's settings scale it by " + revisit_py_format(gyro_scale.x(), "g") + " " + revisit_py_format(gyro_scale.y(), "g") + " " +
-                       revisit_py_format(gyro_scale.z(), "g") + " (export the state with revisit_fit.py --settings and these settings)";
-        }
         for (int round = 0; round < (python_inputs ? 2 : 1); round++)
         {
             const RevisitInertial in_python = round == 1 ? inertial_from_state(st) : RevisitInertial{};
@@ -1639,7 +1637,8 @@ PassageFitSummary run_passage_stage(std::vector<Window> &windows, const Odometry
     {
         // a state from a file is checked whole before the stations run (code review R47): a bad one is refused, not read
         const std::string why = options.update == "carry" ? carry_state_refusal(*options.state, track.t.size())
-                                                          : update_state_refusal(*options.state, track.t.size());
+                                                          : update_state_refusal(*options.state, track.t.size(),
+                                                                                 Eigen::Vector3d(config.gyro_scale_x, config.gyro_scale_y, config.gyro_scale_z));
         if (!why.empty())
             return failed("the state " + options.state_file + " is refused: " + why);
     }

@@ -119,6 +119,7 @@ namespace
         st.put("last_dir", {0}, {});
         st.put("local_cap_s", {1}, {0.0});
         st.put_int("reversal_damping", {1}, {0});
+        st.put("gyro_scale", {3}, {1.0, 1.0, 1.0});
         st.put("gyro", U{N, 3}, std::vector<double>(3 * N, 0.0));
         st.put("acc", U{N, 3}, std::vector<double>(3 * N, 0.0));
         st.put("unit", {1}, {1.0});
@@ -233,6 +234,22 @@ TEST_CASE("passage stage: a state checked before it is read (code review R47), e
         const PassageFitSummary s = with_state(st, "1.1");
         CHECK(s.status == "failed");
         CHECK(s.error.find("the state's theta has ") != std::string::npos);
+    }
+    SUBCASE("a state from before the gyro was scaled (no gyro_scale; change passage-fit-three-flaws D3)")
+    {
+        RevisitStateFile st = good;
+        drop(st, "gyro_scale");
+        const PassageFitSummary s = with_state(st, "1.1");
+        CHECK(s.status == "failed");
+        CHECK(s.error == "the state state.bin is refused: the state has no gyro_scale");
+    }
+    SUBCASE("a state scaled otherwise than the run's settings")
+    {
+        RevisitStateFile st = good;
+        replace(st, "gyro_scale", RevisitStateArray{'d', {3}, {1.0, 1.0, 1.004}, {}});
+        const PassageFitSummary s = with_state(st, "1.1");
+        CHECK(s.status == "failed");
+        CHECK(s.error.find("the state's gyro is scaled by 1 1 1.004, this run's settings scale it by 1 1 1") != std::string::npos);
     }
 }
 

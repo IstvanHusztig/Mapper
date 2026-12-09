@@ -27,12 +27,15 @@ to the user; numbers before any verdict.
       leaves 6.3e-3). The theta columns J_l^-1(e) G^T R_q^T (= J_r^-1(e) R_{q+1}^T): Jacobian 4.0e-3 -> 6.2e-11.
       test_revisit_fit.py 138 pass at a6aabb15 after two values changed (the bit-for-bit digests, moved by
       7.4e-9 m; the witness row's digits); gyro_rows 0.192 -> 0.255 s on 1001 knots (bias columns only).
-- [ ] 2.3 C++: the same test in `tests/revisit_terms_test.cpp` (fails today), then `revisit_terms` with D1.
+- [x] 2.3 C++: the same test in `tests/revisit_terms_test.cpp` (fails today), then `revisit_terms` with D1.
       Verify: it passes; the other passage and revisit tests pass.
+      Done 2026-12-09: built at cadabd8f (bias test first) 24 assertions fail (bias cost gradient, e.g. -390.32 by
+      the finite difference against -479.41 by the rows); at a1c6a10c (theta test first, bias fixed) 1676 fail
+      (knot columns 2.1e-3 off, limit 9.9e-5); at the head `-tc="revisit*,passage*"` 152 of 152 cases pass.
 
 ## 3. The gyro scale (design D3)
 
-- [ ] 3.1 Python: the fit scales the raw gyro by the settings' `gyro_scale_x/y/z`, one log line; the chain hands the
+- [x] 3.1 Python: the fit scales the raw gyro by the settings' `gyro_scale_x/y/z`, one log line; the chain hands the
       settings on; the state exchange notes scaled samples. Verify: the test with 1.004; the chain's tests pass.
       Done 2026-12-09: `--settings` (log line "gyro scale x/y/z ... applied"), the chain passes it to fit and check, the
       state carries `gyro_scale`; the stage no longer divides the scale out and refuses a Python state without the
@@ -42,8 +45,11 @@ to the user; numbers before any verdict.
 
 - [x] 4.1 Python: the stations and witness files with full digits, read back exact. Verify: the round-trip test.
       Done 2026-12-09: placement, between rows and the chain's ranges with %.17g; `FullDigits` passes.
-- [ ] 4.2 C++: the rounds of class "imitates" removed, the "method" ones commented. Verify: the station time and
+- [x] 4.2 C++: the rounds of class "imitates" removed, the "method" ones commented. Verify: the station time and
       witness tests; the other passage tests pass.
+      Done 2026-12-09: along_of, the witness reading and the ranges as computed (millisecond() removed); the witness
+      case with every digit; passage_stage_test's state cases gain "no gyro_scale" and "scaled otherwise"; 152 of 152
+      passage and revisit cases pass.
 
 ## 5. The checks on the branch
 
