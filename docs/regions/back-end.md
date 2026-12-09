@@ -150,9 +150,13 @@ orchestrator's):
   median, one wall piece 0.35-0.42 m off). Now the edges are left out only inside a portion to be fitted and a
   one-pass portion keeps the loop closure's trajectory: the map is back at the normal settings' level (8 mm, no
   pair at 0.30 m), but the wall piece seen from the stairs at 216-218 s still lies 0.23 m from its other visits
-  (the normal settings: 0.01-0.04 m). The normal settings place such a stretch with the fine-time step, which is
-  refused with the stage on. Next change: the fine-time placement for a stretch the stage does not fit (the
-  user, 2026-12-08). Not exercised on data: a walk with a fitted and a one-pass portion; the stage overruling a
+  (the normal settings: 0.01-0.04 m). **The cause is not the fine-time step** (measured 2026-12-09,
+  `stage_runs\rec3_finetime`: the passage settings' odometry with the stage off and the fine-time step on leaves the
+  same 0.23 m; the step finds the stairs' run eligible, sigma 4.49 m, and does not apply it, edge 55 -> 99
+  contradicted; with the normal settings it is not applied there either, edge 55 -> 98 contradicted, end run of
+  2026-12-08). The difference is in the odometry: the loop closure's largest segment correction is 0.30 m with the
+  normal settings and 1.81 m with the passage settings (the gyro bias from the one rest with the running estimate
+  off; the acceleration offset held). Which of the two costs the stairs is not measured. Not exercised on data: a walk with a fitted and a one-pass portion; the stage overruling a
   portion whose loop edges were used.
 - Revisit fit prototype: a moment that starts more than a metre off along a passage is not repaired by the coarse
   levels and is placed, or not, by a slow creep at the finest level; the outcome turns on a few decimetres of the

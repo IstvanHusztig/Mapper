@@ -75,15 +75,16 @@ changed or removed check goes to the user; Release builds only; one heavy job at
       no range, no edge unused, equal to the setting-off replay; the portion not fitted, nothing written; wall
       pairs 0.008 / 0.051 / 103 / 0 / 0.248 (limits met); from the snapshot (`stage_runs\rec3_p2`, 477 s) the
       same. The wall piece seen from the stairs (216-218 s) still lies 0.23 m from its other visits (before
-      0.35-0.42, the normal settings 0.01-0.04): the fine-time placement the normal settings have is refused
-      with the stage on. Livox 4: one range (windows 425-562), 10 of 34 edges unused (not 11: the summary
+      0.35-0.42, the normal settings 0.01-0.04). (Stated here on 2026-12-08 as caused by the refused fine-time
+      placement; measured on 2026-12-09 that it is not: see `docs/regions/back-end.md`, Known flaws.) Livox 4: one range (windows 425-562), 10 of 34 edges unused (not 11: the summary
       script's window times were approximate), the portion contradicted in height (-2.3 -> -6.6 cm), wall pairs
       0.014 / 0.059 / 97 / 0 / 0.231 (the old rule 0.364 largest, every edge 0.404). Not exercised on data: the
       stage overruling a portion (D3) and a walk with both kinds (D4).
 - [x] 4.5 **Stop: numbers to the user**, then the user's look at the Livox 3 stairs; the change is merged, or the
       design goes back.
       **The user, 2026-12-08:** merged (yes to the numbers and to the changed checks). The remaining 0.23 m at
-      the Livox 3 stairs: the fine-time placement for a stretch the stage does not fit, as the next change.
+      the Livox 3 stairs: taken on as the next step (roadmap P2b; its first measurement of 2026-12-09 showed the
+      fine-time placement is not the remedy).
 
 ## 5. Close
 
