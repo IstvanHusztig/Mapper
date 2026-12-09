@@ -1135,3 +1135,35 @@ Builds the documentation's search index (`docs/search-index.js`, read by the sea
     python tools/build_docs_index.py --check    exit 1 if a file is stale, an anchor is missing or a page is not in docs/README.md
 
 Run it after adding or changing a page. It also prints local links of the HTML pages whose file or anchor is missing.
+
+## blind_passage.py
+
+A map-free detector of blind passages (no surface faces along the passage), from the points of one second alone: no
+map, no pose, no IMU. It is the reference for the recorder's live advisory (change `blind-passage-reference`) and
+readable by a recording check. Needs numpy, scipy and laspy with lazrs.
+
+```
+python tools/blind_passage.py windows <recording folder> <windows.csv> [--voxel 0.10 --radius 0.30 ...]
+python tools/blind_passage.py events <windows.csv> <events.csv> --reading l_min --ratio-on 50 --ratio-off 100 --persist 5 --limit 30
+python tools/blind_passage.py compare <windows.csv> <events.csv> <loop closure capture> <passage_stretches.csv>
+python tools/blind_passage.py check <reference folder> <recording folder> <name>
+```
+
+- `windows`: per second of the recording's own time the points between 0.5 and 20 m are thinned to one centroid per
+  0.10 m cube; a centroid with at least 8 centroids within 0.30 m whose smallest eigenvalue is at most 5 % of the sum
+  is a surface piece with a normal. The scatter of the normals gives the ratio (smallest / largest eigenvalue), the
+  along count (`l_min`, about the pieces facing along the weak direction) and the weak axis in the sensor frame. Fewer
+  than 50 pieces: no reading. About 0.3 s per window.
+- `events`: a stretch starts when the chosen reading stays below `--ratio-on` for `--persist` seconds of read windows
+  and ends when it stays at or above `--ratio-off`. `--reading l_min` acts on the along count, which does not shrink as
+  more of a tube comes into range (the ratio does; its thresholds belong to one `--voxel`). `--limit S`: a warning
+  shown for S seconds ends (note `limit`) and nothing starts until the reading is back. Each event has its time and
+  the time a live recorder knows it.
+- `compare`: against dMapper's blind stretches and its windows' readings: coverage, delays, blind time outside the
+  stretches, the angle between the weak axes. Refused (exit 1) when the capture's times do not match the recording's.
+- `check`: reruns a frozen reference folder (`definition.json`, `windows_<name>.csv`, `events_<name>.csv`) row for row.
+- Frozen 2026-12-09 as an advisory (`experiments\passages\blind_passage\reference\definition.md`): along count on
+  50 / off 100, 5 s, limit 30 s. On three recordings it starts 0.3-0.7 s after each of dMapper's long blind stretches
+  and covers 93-95 %; it also warns 1 to 3 times per walk where dMapper has no stretch (mostly stairs; the bar of 1
+  per 10 minutes is not met, accepted by the user). What it cannot see: a place that is weak for dMapper with many
+  surfaces in view (fast motion, few points), and structure smaller than its 0.3 m pieces (steps, frames).
