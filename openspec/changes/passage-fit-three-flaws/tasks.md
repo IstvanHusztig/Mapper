@@ -55,8 +55,20 @@ to the user; numbers before any verdict.
 
 ## 5. The checks on the branch
 
-- [ ] 5.1 The port check (`tools/passage_port_check.py`) one update exact on the new method, from a state made by the
+- [x] 5.1 The port check (`tools/passage_port_check.py`) one update exact on the new method, from a state made by the
       new Python. Verify: its output in the hand-back.
+      Done 2026-12-10 by the back-end agent on the capture of the first reference run (`p3_refs/rec9_d1`, master's
+      exe; outputs and scripts in `experiments/regions/back-end/2026-12-10-port-check/`, no code change). Stations
+      8 of 8 hold, portions 2 of 2 (the same range, 16.268171760000001 - 215.74830413999999 s). With the Python's
+      inputs: update 1.1 holds in 13 of 13 items (gyro matrix 6.81e-16, gradient 4.15e-14; applied step within
+      5.16e-13 m), update 1.2 in 12 of 12 (applied step within 2.34e-12 m). With the C++'s own inputs: 1.1 holds in
+      12 of 13 (gyro: matrix 2.01e-9, gradient 7.82e-7 against the limit 1e-9; applied step within 5.37e-9 m), 1.2
+      in 10 of 12 (gyro gradient 1.29e-6; the start's prior gradient 1.13e-9; applied step within 9.41e-9 m). The
+      inputs differ by 2.19e-7 rad/s in the gyro (1.18e-7 on 2026-12-07, when the gyro item also differed, gradient
+      3.23e-7); the agent's simulation gives 2.187e-7 for two float roundings of the debiased, scaled sample
+      (`remove_gyro_bias_from_rests` unscales, debiases and stores a float again), not measured in the C++. Levels
+      2-5 and later updates not checked. Found on the way: `tools/loop_graph.py read_capture` reads capture
+      formats 1-4, dMapper writes format 5; the Python tools were given a format-4 copy (the appended block cut).
 - [x] 5.2 `tools/step_checks.py` in the worktree (after the main tree's batch is done): 44_short and the replays
       bit-identical, the tests and the register; changed assertions listed for the user. Verify: its summary.
       Done 2026-12-09 at b4ccd6f9 (step_checks_b4ccd6f9.log): build ok, 452 of 452 C++ cases, 671 tool tests,
