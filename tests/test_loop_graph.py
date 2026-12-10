@@ -43,7 +43,7 @@ def try_of(correction, H=None):
                 angle=0.0, information_ratio=0.0, accepted=True, asked=True, registered=True)
 
 
-def capture_bytes(version, readings=None, blocks=None, fine_time=False):
+def capture_bytes(version, readings=None, blocks=None, fine_time=False, protected=None):
     """A capture file as dMapper writes it (loop_closure_capture_file.cpp): one setting, two windows of two nodes, one
     segment, the result poses, the loop count and, from format 2 on, the windows' readings (None: absent). blocks: None for
     no tries, else one try per entry (segment 0 -> k, k from 1), registered when its entry (a list of 3x3 per source window,
@@ -86,6 +86,10 @@ def capture_bytes(version, readings=None, blocks=None, fine_time=False):
             out += q(1) + struct.pack("<ii", 0, 1) + d(2.25) + q(3) + d(-0.1, 0.0, 0.1) + struct.pack("<i", 42)
             out += q(1) + struct.pack("<ii", 9, 3) + q(3) + d(0.25, 0.01, 0.25) + q(3) + struct.pack("<3i", 0, 9, 1)
             out += q(0) + q(0)                                                                  # no held-out score
+    if version >= 5:  # protected ranges: None writes flag 0, else a list of (first, last) windows
+        out += struct.pack("<B", int(protected is not None))
+        if protected is not None:
+            out += q(len(protected)) + b"".join(struct.pack("<ii", a, b) for a, b in protected)
     return bytes(out)
 
 
@@ -236,7 +240,7 @@ class LoopGraphTest(unittest.TestCase):
             self.assertEqual(list(r["move"][1]), [0.1, 0.2, 0.3])
             self.assertEqual(r["dur"][1], 0.4)
             self.assertEqual(list(r["t"]), [0.0, 1.0])
-            p.write_bytes(capture_bytes(5, [None, None]))  # a format not known
+            p.write_bytes(capture_bytes(6, [None, None]))  # a format not known
             with self.assertRaises(ValueError):
                 lg.read_capture(p)
 
@@ -295,6 +299,33 @@ class LoopGraphTest(unittest.TestCase):
             self.assertIsNone(lg.read_capture(p).fine_time)
             p.write_bytes(capture_bytes(3, readings, blocks=[[np.eye(3), np.eye(3)]]))
             self.assertIsNone(lg.read_capture(p).fine_time)
+
+    def test_capture_format_5_protected_ranges(self):
+        readings = [None, (0.01, (0.0, 1.0, 0.0), 0, (0.1, 0.2, 0.3), 0.4)]
+        blocks = [[np.eye(3), np.eye(3)]]
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "c.bin"
+            p.write_bytes(capture_bytes(5, readings, blocks=blocks, fine_time=True, protected=[(0, 1), (1, 1)]))
+            c = lg.read_capture(p)
+            self.assertEqual(c.protected_windows, [(0, 1), (1, 1)])
+            self.assertIsNotNone(c.fine_time)
+            self.assertEqual(sorted(c.tries), [(0, 1, False)])
+            p.write_bytes(capture_bytes(5, readings, blocks=blocks))  # flag 0
+            c = lg.read_capture(p)
+            self.assertIsNone(c.protected_windows)
+            self.assertIsNone(c.fine_time)
+            p.write_bytes(capture_bytes(5, readings, blocks=blocks, protected=[]))  # flag 1, no range
+            self.assertEqual(lg.read_capture(p).protected_windows, [])
+            good = capture_bytes(5, readings, blocks=blocks, protected=[(0, 1), (1, 1)])
+            p.write_bytes(good[:-4])  # a truncated block
+            with self.assertRaises(Exception):
+                lg.read_capture(p)
+            p.write_bytes(good + b"\0")  # a trailing byte
+            with self.assertRaises(ValueError):
+                lg.read_capture(p)
+            for v in (1, 2, 3, 4):  # older formats: no ranges, as before
+                p.write_bytes(capture_bytes(v, readings, blocks=blocks))
+                self.assertIsNone(lg.read_capture(p).protected_windows)
 
 
 if __name__ == "__main__":
