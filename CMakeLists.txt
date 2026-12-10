@@ -271,7 +271,8 @@ target_include_directories(lo_infrastructure PRIVATE ${CMAKE_BINARY_DIR}/generat
 # presentation: the GUI's view-model (its state and actions). Only the infrastructure's include directories, no ImGui,
 # GLUT, GL or file dialogs, so it builds and is tested without a display
 add_library(lo_gui_view_model STATIC
-  src/presentation/gui/gui_view_model.cpp)
+  src/presentation/gui/gui_view_model.cpp
+  src/presentation/gui/camera.cpp)
 target_include_directories(lo_gui_view_model PUBLIC src/presentation/gui)
 target_link_libraries(lo_gui_view_model PUBLIC lo_infrastructure)
 
