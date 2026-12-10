@@ -5,7 +5,7 @@
 The revisit fit's gyro term SHALL give, for every bias knot, the derivative of each knot interval's rotation residual
 with respect to that knot's bias as the gyro's rotation over the interval actually depends on it: per IMU step, the
 bias's weight on that knot at that step, carried through the rotation of the remaining steps of the interval, and the
-residual's right Jacobian. It SHALL use the gyro samples as the load scaled them.
+inverse left Jacobian of the residual. It SHALL use the gyro samples as the load scaled them.
 
 #### Scenario: A turning walk
 - **WHEN** the gyro term is built on a synthetic walk turning at 0.06 rad/s and more, with bias knots that differ
@@ -13,7 +13,7 @@ residual's right Jacobian. It SHALL use the gyro samples as the load scaled them
   absolute 1e-6 where the column is near zero)
 
 #### Scenario: A straight walk
-- **WHEN** the walk does not turn
+- **WHEN** the walk does not turn and the bias and the knots' rotations are zero
 - **THEN** the bias columns equal the interval's length times the bias's weight, as before, to 1e-9
 
 ### Requirement: The stage reads its own values at full precision
@@ -28,5 +28,5 @@ the code where it is made.
 - **THEN** the fit receives 31.22804 s, not 31.23 s
 
 #### Scenario: The port check
-- **WHEN** one update is run in the C++ and in the Python from the same state
+- **WHEN** one update is run in the C++ and in the Python from the same state and the same inputs
 - **THEN** the two steps agree within the port check's existing tolerance

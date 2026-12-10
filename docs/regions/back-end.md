@@ -115,20 +115,19 @@ orchestrator's):
 
 ## Known flaws
 
-- **The revisit fit reads the gyro without the measured scale, and the stations at 2 to 3 decimals** (found at
-  `passage-fit-stage` 5.6, 2026-12-07). The Python fit reads the raw IMU file: `gyro_scale_z` = 1.004, which the load
-  applies and the odometry uses, never reaches its gyro terms. It reads the stations' placement from files printed
-  with 2 to 3 decimals (a time 31.23 for 31.22804; a sigma 0.001 that the fit raises to 0.01; 322 station views
-  where full digits give 319). One update's step differs by 1.3 to 4.7 mm between the two readings. The witness's
-  judgement likewise reads values rounded to 4 decimals. The user,
-  2026-12-07: the C++ stage follows the Python in both for now; fixed in the Python and the C++ together, with the
-  gyro bias derivative (a change of the method: the reference runs are made again then).
-- **The revisit fit's gyro bias derivative is an approximation that is wrong in a turn** (Codex's finding; measured
-  2026-12-07 with `experiments/regions/back-end/2026-12-07-fit-parts-1/fd/gyro_fd.py`): on a walk turning 0.06 rad/s
-  the finite difference against the Python fit's own rows differs by about 2x on z (-684 against +1324). The C++
-  port (`revisit_terms`) carries the same approximation, and its test checks the bias columns on a walk without
-  turns. The user, 2026-12-07: carried for now, then fixed in the Python and the C++ together (a change of the
-  method: the reference runs are made again then).
+- **The revisit fit's placement along a blind stretch scatters by about 0.36 m between runs of the same walk** (recorded
+  as a weakness, the user, 2026-12-10; not investigated). Recording 9, three runs of the stage whose odometry snapshot,
+  loop closure capture and stations are byte-identical and whose input differs in one gyro sample by 1e-6 rad/s: run 2
+  ends 0.362 m from runs 1 and 3 at 173.6 s, runs 1 and 3 0.113 m apart; above 5 cm only between 56 and 177 s. Two runs
+  of 2026-12-07, before P3, ended 0.346 m apart, so it is not new. The gate's limit there (0.35 m from the accepted
+  result, outside 50-76 s) is no larger than this scatter: one run that misses it is neither a regression nor proof of
+  none. Between about 165 and 185 s almost no moment of the along yardstick is judged, so nothing says which run is
+  right. `experiments\passages\p3_refs\gate_rows.out`, `moments.out`; read by the conclusion reviewer.
+- **The stage's gyro input is rounded to single precision** (found by the port check of `passage-fit-three-flaws` 5.1,
+  2026-12-10). With the C++'s own inputs the gyro item of one update misses its limit of 1e-9 relative (gradient 7.82e-7
+  at update 1.1, 1.29e-6 at 1.2; the applied step within 1e-8 m); with the Python's inputs it holds. The inputs differ
+  by 2.19e-7 rad/s. Two float roundings in `remove_gyro_bias_from_rests` (`passage_rests.cpp`) give 2.187e-7 in a
+  simulation; not measured in the C++.
 - **Loop edges in a blind stretch claim a position along the passage that they do not have** (found 2026-12-06,
   recording 9, `passage-fit-stage` task 1.3; `experiments\passages\chain\portions\loop_closed_start.md`; read by the conclusion reviewer). Against the accepted
   passage fit, the kept edges with a segment in a weak run of 5 s or more (52 of 72) are wrong along the passage by
@@ -183,7 +182,7 @@ orchestrator's):
 - Revisit fit prototype: a moment that starts more than a metre off along a passage is not repaired by the coarse
   levels and is placed, or not, by a slow creep at the finest level; the outcome turns on a few decimetres of the
   start (recording 9, 147-149 s; design D34, D35). Codex's open findings: the pair rows' projection, the pair search
-  against the gate, the gyro bias's Jacobian in turns, a same-level resume, the accelerometer's even-second rows.
+  against the gate, a same-level resume, the accelerometer's even-second rows.
 - **C1** (verified): consistency adds pose jitter. One 6-DOF unknown per node, smoothness weights constant and not scaled
   by dt (`consistency.cpp:124`: x 1e6, y and z 1e8, rotation 1/(0.1°)²), no prior to the input poses, only node 0 held
   (`:179`), 10 passes (`num_constistency_iter`). Measured on 44: rotation per IMU sample p50 0.041° (odometry) → 0.167°
@@ -216,6 +215,27 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-10, the fit's three flaws closed (`passage-fit-three-flaws`, merged ec3f8a19).** The gyro term's columns for
+  the bias and for the knots' rotations are the residual's exact Jacobian with the weight held fixed (relative 1e-10 in
+  the Python, finite differences at 0, 0.06 and 0.3 rad/s in both; the production sigma's dependence on the turned angle
+  is left out, as before); the Python fit applies the settings' gyro scale; the stations and the witness are handed on
+  with full digits. Port check on the new method: updates 1.1 and 1.2 hold in every item with the Python's inputs
+  (levels 2-5 and later updates not checked), `experiments/regions/back-end/2026-12-10-port-check/`.
+  - **References** (the user, 2026-12-10), all in `experiments\passages\p3_refs\`, not to be deleted: the Python
+    `py_chain` (states of the old method are refused), with 17 moments of the along yardstick off against the gate's 6;
+    the C++ `rec9_d1` (the unchanged recording; the port check ran on its capture), with `rec9_d2` and `rec9_d3` as its
+    spread. The gate still compares with the accepted `chain\gate_rec9`.
+  - **The gate on recording 9:** the recess, the stairs, the walls between the passes (median 0.3 cm, p90 0.7-0.9 cm), the
+    walk after the stretch (0.016-0.024 m) and the witness hold on all four results. Outside 50-76 s the C++ runs are
+    0.456, 0.302 and 0.441 m from the accepted result (limit 0.35 m), the Python 0.155 m. Moments off: C++ 2, 1, 3,
+    Python 17 (8 on 2026-12-05; one run, so not known whether this is the change or its scatter). Report card: 0, 1 (wall
+    angle spread 1.05 deg, within the gate's 1.5) and 0 of 17 fail; the Python's not measured. "Where the fit ends" not
+    measured. P3's effect on the placement at 160-190 s cannot be separated from the fit's scatter (Known flaws).
+  - **The stations' cost:** C++ 53.4, 57.8, 55.8 (58.0 on 2026-12-08), Python 66.0: the lean to a higher cost in the C++
+    (85.5 and 81.5 on the replays of 2026-12-07) is not seen on four full runs. Not measured: the Python's spread after
+    P3; the Python chain started from another loop closure capture than the C++ runs.
+  - **Livox 3 and Livox 4:** not changed by P3 (one pass, not fitted; contradicted, -2.3 to -6.8 cm in height, not
+    published).
 - **2026-12-08, loop edges left out only inside a portion to be fitted** (`blind-edges-in-fitted-portions`).
   `passage_protected_ranges` (the portions from the loop closure's start, the whole walk as bound);
   `loop_blind_touch` counts a touch only inside a protected range; the stage follows the ranges and places only

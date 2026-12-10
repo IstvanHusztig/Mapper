@@ -97,7 +97,14 @@ to the user; numbers before any verdict.
       stops for low memory; its kept odometry and capture runs taken with the build unchecked, as the chain allows,
       since the step checks had relinked the unchanged exe). Run health: no bent or fast window; the velocity-jump
       chi2 trigger on every run (recording 9 26/159, Livox 3 36/169, Livox 4 65/298).
-- [ ] 6.3 **Stop: the numbers to the user** (the gate on recording 9, the stations term per draw against the Python's
+- [x] 6.3 **Stop: the numbers to the user** (the gate on recording 9, the stations term per draw against the Python's
       spread, Livox 3 and 4's walls, the bias and placement moves). The user decides on new references.
-- [ ] 6.4 New references as decided; knowledge file (Known flaws closed), roadmap P3, `CLAUDE.md` only if a merge
+      Done 2026-12-10: numbers shown, interpreted on Fable high after the conclusion reviewer (four corrections
+      taken), the user's yes to the references of 6.4. Not measured: the Python's spread (one run), the C++'s bias
+      (no table), Livox 4's wall pairs (the same trajectory as P2's replay, whose pairs stand).
+- [x] 6.4 New references as decided; knowledge file (Known flaws closed), roadmap P3, `CLAUDE.md` only if a merge
       needs a line; archive.
+      Done 2026-12-10: Python `p3_refs/py_chain`, C++ `p3_refs/rec9_d1` with d2 and d3 as its spread, the gate's
+      comparison still `chain/gate_rec9`; `docs/regions/back-end.md` (the flaws closed, the fit's scatter along and the
+      single-precision gyro input recorded), the roadmap. The spec delta's wording brought in line with what was
+      built: the inverse left Jacobian (design D1), the straight walk's conditions, the port check's same inputs.
