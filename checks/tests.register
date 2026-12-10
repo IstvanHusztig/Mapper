@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 489 cases (7 should_fail, 38 skip), 3164 assertions, 675 python tests
-# assertions by macro: CHECK 2391, CHECK_FALSE 196, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 550, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 191 calls of helpers, 1913 values, 830 loop lines, 2196 number lines; 60 built files; 2184 python assertions
-# python lines by kind: assert 2206, call 115, conditional 2, default 101, guarded 104, loop 150, number 1959, value 70
+# totals: 494 cases (7 should_fail, 38 skip), 3231 assertions, 681 python tests
+# assertions by macro: CHECK 2439, CHECK_FALSE 200, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 565, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 74 of them in asserting helpers; 193 calls of helpers, 1925 values, 834 loop lines, 2218 number lines; 60 built files; 2201 python assertions
+# python lines by kind: assert 2223, call 115, conditional 2, default 102, guarded 105, loop 152, number 1980, value 75
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -1028,6 +1028,30 @@
   number: windows_with_island() :: windows[w].readings = WindowReadings{weak ? 0.01 : 0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(0.4, 0.0, 0.0), 0.4}
   number: slow_clock() :: ts.first *= 2.0
   number: slow_clock() :: w.readings->duration_s *= 2.0
+  value: straight_walk() :: std::vector<Window> windows(36)
+  value: straight_walk() :: double x = 0.0
+  loop: straight_walk() :: for (int w = 0; w < 36; w++)
+  value: straight_walk() :: const bool weak = w == 26 || w == 27
+  value: straight_walk() :: const double speed = weak && stall ? 0.0 : 1.0
+  loop: straight_walk() :: for (int n = 0; n < 3; n++)
+  number: straight_walk() :: pose.translation().x() = x + speed * 0.4 * n / 3.0
+  number: straight_walk() :: windows[w].timestamps.emplace_back(0.4 * w + 0.4 * n / 3.0, 0.0)
+  number: straight_walk() :: windows[w].readings = WindowReadings{weak ? 0.01 : 0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(speed * 0.4, 0.0, 0.0), 0.4}
+  number: straight_walk() :: x += speed * 0.4
+  number: time_support_config() :: c.loop_closure_min_path_m = 0.0
+  number: time_support_config() :: c.loop_closure_radius_per_path = 100.0
+  number: time_support_config() :: c.loop_closure_search_radius_m = 100.0
+  number: time_support_config() :: c.loop_closure_candidates = 4
+  number: time_support_config() :: c.loop_closure_edges_per_segment = 2
+  number: time_support_config() :: c.loop_closure_max_residual_m = 0.15
+  number: shifted_try() :: t.overlap_before = 0.6
+  number: shifted_try() :: t.overlap_after = 0.9
+  number: shifted_try() :: t.information = Eigen::Matrix<double, 6, 6>::Identity()
+  number: shifted_try() :: t.window_information.assign(4, Eigen::Matrix3d::Zero())
+  number: curves() :: c.windows.resize(r.support_last - r.support_first + 1)
+  value: Closed :: int loops = 0
+  default: close_straight_walk() :: defaults of (bool stall, const std::vector<LoopClosureTry> &tries, const OdometryConfig &config, LoopFineTimeScores *scores = nullptr)
+  assert: replay_json() :: REQUIRE(write_loop_closure_replay_json(file, replayed, LoopClosureSettingsDifference{}, config, why))
 
 [case] tests/loop_closure_test.cpp :: loop closure: drift on the second lap is reduced
   markers: skip
@@ -2115,6 +2139,105 @@
   assert: REQUIRE(write_loop_closure_capture(file, c, config, why))
   assert: CHECK_FALSE(read_loop_closure_capture(file, back, settings, why))
   assert: CHECK(why.find("protected ranges") != std::string::npos)
+
+[case] tests/loop_closure_test.cpp :: loop closure time-support limit: an edge right at its first node and wrong where its information lies is not used
+  markers: -
+  value: const std::vector<LoopClosureTry> right{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0)}
+  number: tries.push_back(shifted_try(0, 6, 0.0, 3))
+  assert: REQUIRE(on.report.outcome == "applied")
+  assert: CHECK(on.loops == 2)
+  assert: CHECK(edge_set(on.report.kept) == Pairs{{0, 3, false}, {0, 8, false}})
+  assert: CHECK(on.report.kept_residuals.size() == 2)
+  assert: CHECK(on.report.kept_match_tests.size() == 2)
+  assert: CHECK(on.report.dropped.empty())
+  assert: REQUIRE(on.report.not_used_time_support.size() == 1)
+  value: const LoopTimeSupportRemoval &out = on.report.not_used_time_support[0]
+  assert: CHECK(out.edge.i == 0)
+  assert: CHECK(out.edge.j == 6)
+  assert: CHECK(out.reading.support.residual_m > 0.5)
+  assert: CHECK(std::abs(out.reading.support.first_pose_residual_m) < 0.1)
+  assert: CHECK(out.limit_m == doctest::Approx(0.15).epsilon(1e-6))
+  assert: CHECK(on.report.edge_time_support.empty())
+  assert: CHECK(on.logger.says("loop closure time-support limit: loop edge 0->6 not used: residual 0."))
+  assert: CHECK(on.logger.says("along the weak run 26-27 (limit 0.150 m;"))
+  assert: REQUIRE(rest.report.outcome == "applied")
+  assert: CHECK(same_bits(all_poses(on.windows), all_poses(rest.windows)))
+  assert: CHECK(same_bits(all_poses(on.windows), [&] { std::vector<Eigen::Affine3d> p; for (const Window &w : on.windows) p.insert(p.end(), w.motion_model_poses.begin(), w.motion_model_poses.end()); return p; }()))
+  assert: CHECK(off.loops == 3)
+  assert: CHECK(off.report.not_used_time_support.empty())
+  assert: REQUIRE(off.report.edge_time_support.size() == 1)
+  assert: CHECK(off.report.edge_time_support[0].support.residual_m == out.reading.support.residual_m)
+  assert: CHECK_FALSE(off.logger.says("time-support limit"))
+  call: replay_json(on.report, config)
+  assert: CHECK(text.find("\"edges_not_used_time_support\"") != std::string::npos)
+  assert: CHECK(text.find("\"limit_m\": 0.15") != std::string::npos)
+  assert: CHECK(text.find("\"edge_time_support\": []") != std::string::npos)
+  assert: CHECK(replay_json(off.report, off_config).find("edges_not_used_time_support") == std::string::npos)
+  call: replay_json(off.report, off_config)
+
+[case] tests/loop_closure_test.cpp :: loop closure time-support limit: no edge beyond its limit, the result of the setting off, bit for bit
+  markers: -
+  value: std::vector<LoopClosureTry> in_run{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0), shifted_try(4, 6, 0.0, 0)}
+  number: no_information[2] = shifted_try(4, 6, 0.0, 3)
+  number: no_information[2].window_information[3] = Eigen::Vector3d(0.0, 1.0, 1.0).asDiagonal()
+  value: const std::vector<LoopClosureTry> outside{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0)}
+  loop: for (const std::vector<LoopClosureTry> &tries : {in_run, no_information, outside})
+  assert: REQUIRE(on.report.outcome == "applied")
+  assert: CHECK(on.loops == static_cast<int>(tries.size()))
+  assert: CHECK(on.report.not_used_time_support.empty())
+  assert: CHECK(on.logger.says("time-support limit: 0 edge(s) not used"))
+  assert: CHECK(on.report.edge_time_support.size() == tries.size() - 2)
+  assert: CHECK(same_bits(all_poses(on.windows), all_poses(off.windows)))
+
+[case] tests/loop_closure_test.cpp :: loop closure time-support limit: of two edges beyond their limits only the larger is taken out when that brings the other within
+  markers: -
+  number: config.loop_closure_odometry_accelerometer_error_mps2 = 5.0
+  value: const std::vector<LoopClosureTry> tries{shifted_try(0, 8, 0.0, 0), shifted_try(0, 6, -0.6, 3), shifted_try(4, 6, 0.0, 3)}
+  assert: REQUIRE(off.loops == 3)
+  assert: REQUIRE(off.report.edge_time_support.size() == 2)
+  assert: CHECK(std::abs(r.support.residual_m) > 0.2)
+  assert: REQUIRE(on.report.outcome == "applied")
+  assert: REQUIRE(on.report.not_used_time_support.size() == 1)
+  assert: CHECK(on.report.not_used_time_support[0].edge.i == 0)
+  assert: CHECK(on.report.not_used_time_support[0].edge.j == 6)
+  assert: CHECK(edge_set(on.report.kept) == Pairs{{0, 8, false}, {4, 6, false}})
+  assert: REQUIRE(on.report.edge_time_support.size() == 1)
+  assert: CHECK(std::abs(on.report.edge_time_support[0].support.residual_m) < 1e-6)
+
+[case] tests/loop_closure_test.cpp :: loop closure time-support limit: the fine-time step reads only the edges left
+  markers: -
+  number: config.loop_closure_fine_time_min_sigma_m = 0.5
+  value: const std::vector<LoopClosureTry> tries{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0), shifted_try(0, 6, 0.0, 3)}
+  number: [in_table] return r.i == 0 && r.j == 6
+  assert: REQUIRE(on.report.outcome == "applied")
+  assert: REQUIRE(on.report.not_used_time_support.size() == 1)
+  assert: CHECK(on.report.fine_time.ran)
+  assert: CHECK_FALSE(in_table(on))
+  assert: REQUIRE(off.report.outcome == "applied")
+  assert: CHECK(in_table(off))
+  number: if (r.i == 0 && r.j == 6)
+  assert: CHECK(r.limit_m == on.report.not_used_time_support[0].limit_m)
+
+[case] tests/loop_closure_test.cpp :: loop closure time-support limit: refused without the readings rule and without the per-window information
+  markers: -
+  value: std::vector<LoopClosureTry> tries{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0), shifted_try(0, 6, 0.0, 3)}
+  assert: REQUIRE(loop_time_support_refusal(config))
+  assert: CHECK(no_readings.report.outcome == "time_support_without_readings")
+  assert: CHECK(no_readings.loops == 0)
+  assert: CHECK(no_readings.logger.says("loop_closure_time_support_limit needs loop_closure_odometry_from_readings"))
+  assert: CHECK(same_bits(all_poses(no_readings.windows), start))
+  assert: CHECK_FALSE(loop_time_support_refusal(config))
+  assert: CHECK_FALSE(loop_time_support_refusal(config))
+  assert: CHECK(unread.report.outcome == "time_support_information_missing")
+  assert: CHECK(unread.loops == 0)
+  assert: CHECK(same_bits(all_poses(unread.windows), start))
+  loop: for (int k = 0; k < 2; k++)
+  assert: CHECK(refused.segments_match)
+  assert: CHECK(refused.report.outcome == "time_support_information_missing")
+  assert: CHECK(refused.loops == 0)
+  assert: CHECK(same_bits(all_poses(refused.windows), start))
+  assert: CHECK(logger.says("per-window information"))
+  assert: CHECK(replay_loop_closure(capture, config, logger).report.outcome == "applied")
 
 [file] tests/loop_fine_time_test.cpp
   number: numpy_arange() :: if (n > 0)
@@ -9815,6 +9938,73 @@
   guarded: lg.read_capture(p)
   loop: for v in (1, 2, 3, 4)
   assert: self.assertIsNone(lg.read_capture(p).protected_windows)
+
+[file] tests/test_loop_time_support.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  value: (WINDOWS, NODES, STEP) = (4, 3, 0.4)
+  value: SEGMENTS = 6
+  value: STALL = (14, 15)
+  value: RIGHT = {(0, 2): (0.0, 0), (0, 5): (0.8, 0)}
+  number: shift() :: m = np.eye(4)
+  number: shift() :: m[0, 3] = x
+  default: stall_capture() :: defaults of stall_capture(tries, without_blocks=False)
+  number: stall_capture() :: pose, t, first, x = ([], [], [0], 0.0)
+  number: stall_capture() :: move = np.zeros((n_win, 3))
+  number: stall_capture() :: v = 0.0 if w in STALL else 1.0
+  number: stall_capture() :: move[w, 0] = v * STEP
+  number: stall_capture() :: segs = [dict(first=s * WINDOWS, last=(s + 1) * WINDOWS - 1, pose=pose[first[s * WINDOWS]], center=np.zeros(3), path_begin=0.0, path_end=0.0, t_begin=t[first[s * WINDOWS]], t_end=(s + 1) * WINDOWS * STEP) for s in range(SEGMENTS)]
+  number: stall_capture() :: rd = dict(W=n_win, t=np.arange(n_win) * STEP, dur=np.full(n_win, STEP), ratio=np.where(weak, 0.01, 0.5), rest=np.zeros(n_win, bool), weak=np.tile([1.0, 0.0, 0.0], (n_win, 1)), move=move, present=np.ones(n_win, bool))
+  number: stall_capture() :: Hw = np.zeros((WINDOWS, 3, 3))
+  number: stall_capture() :: Hw[window] = np.eye(3)
+  number: stall_capture() :: held[i, j, False] = dict(C=shift(dx), H=np.eye(6))
+  number: stall_capture() :: return lg.Capture(cfg, segs, np.array(first), pose, t, 1700000000.0 + t, held, rd)
+
+[case] tests/test_loop_time_support.py :: LoopTimeSupportTest.test_the_stall_is_one_weak_run_and_loosens_its_step_along_x
+  markers: -
+  assert: self.assertEqual([(r['first'], r['last']) for r in runs], [STALL])
+  assert: self.assertAlmostEqual(runs[0]['s2'], 0.8, places=9)
+  assert: self.assertAlmostEqual(omega[3, 0, 0], 1.0 / (0.1 ** 2 + runs[0]['sigma'] ** 2), places=9)
+  assert: self.assertAlmostEqual(omega[3, 1, 1], 100.0, places=9)
+  loop: for k in (0, 1, 2, 4)
+  assert: self.assertAlmostEqual(omega[k, 0, 0], 100.0, places=9)
+
+[case] tests/test_loop_time_support.py :: LoopTimeSupportTest.test_an_edge_wrong_inside_its_source_segment_is_taken_out_and_the_others_kept
+  markers: -
+  number: tries[1, 3] = (0.0, 3)
+  assert: self.assertEqual([o['edge'] for o in out], ['1-3'])
+  assert: self.assertEqual(kept, [(0, 2, False), (0, 5, False)])
+  assert: self.assertGreater(out[0]['rho_m'], 0.5)
+  assert: self.assertAlmostEqual(out[0]['limit_m'], 0.15, places=6)
+  assert: self.assertLess(abs(out[0]['first_pose_m']), 0.1)
+  assert: self.assertEqual(after, [])
+  number: np.testing.assert_allclose(sol.poses, rest.poses, atol=1e-09)
+
+[case] tests/test_loop_time_support.py :: LoopTimeSupportTest.test_an_edge_right_where_its_information_lies_is_kept
+  markers: -
+  loop: for (dx, window) in ((0.0, 0), (0.7, 3))
+  number: tries[0, 1] = (0.0, 0)
+  number: tries[1, 3] = (dx, window)
+  assert: self.assertEqual(out, [])
+  assert: self.assertEqual(len(kept), 4)
+  assert: self.assertEqual([r['edge'] for r in before], ['1-3'])
+
+[case] tests/test_loop_time_support.py :: LoopTimeSupportTest.test_an_edge_right_where_its_information_lies_is_taken_out_when_its_target_gives_way
+  markers: -
+  number: tries[1, 3] = (0.7, 3)
+  assert: self.assertEqual([o['edge'] for o in out], ['1-3'])
+
+[case] tests/test_loop_time_support.py :: LoopTimeSupportTest.test_an_edge_without_information_along_the_axis_is_kept
+  markers: -
+  number: tries[1, 3] = (0.0, 3)
+  number: c.tries[1, 3, False]['Hw'][3] = np.diag([0.0, 1.0, 1.0])
+  assert: self.assertEqual((len(kept), out, before), (3, [], []))
+
+[case] tests/test_loop_time_support.py :: LoopTimeSupportTest.test_a_capture_without_per_window_information_is_refused
+  markers: -
+  number: tries[1, 3] = (0.0, 3)
+  assert: self.assertRaises(ValueError)
+  guarded: lts.apply_rule(graph)
 
 [file] tests/test_passage_chain.py
   value: ROOT = Path(__file__).resolve().parents[1]
