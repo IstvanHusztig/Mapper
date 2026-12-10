@@ -95,6 +95,12 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       transparent as the user decides when the small sizes are shown.
       Verify: `dMapper.exe` shows the icon in Explorer and in the taskbar, and the window's title bar shows it;
       **stop: the user looks at the 16 and 32 pixel sizes** (the dots may need a simpler drawing at that size).
+      Built 2026-12-10: `resources/dMapper.ico` (16, 24, 32, 48, 64, 256 px; the logo cropped to its drawing with a
+      narrow margin, the dark background kept), given to the executable in `resource.rc` under the name `GLFW_ICON`, which
+      GLFW sets as the icon of every window it opens (so no `glfwSetWindowIcon` is needed on Windows); the old `icon.ico`
+      is gone. Checked: Windows extracts the new icon from `dMapper.exe` (as Explorer does); the open window has a big and a
+      small class icon (which of the images, not seen). Open: the user's look at Explorer, the taskbar and the title bar,
+      and the user's choice between the dark background kept and a transparent one at 16 and 32 px.
 
 ## 2. The layout: theme, fonts, panels, the run's states
 
