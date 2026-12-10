@@ -2973,6 +2973,32 @@ TEST_CASE("loop closure time-support limit: no edge beyond its limit, the result
     }
 }
 
+TEST_CASE("loop closure time-support limit: a walk without a weak run, the fine-time step off, gives the result of the setting off, bit for bit")
+{
+    OdometryConfig config = time_support_config();
+    config.loop_closure_fine_time_placement = false;
+    const std::vector<LoopClosureTry> tries{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0)};
+    const auto close = [&](bool limit)
+    {
+        config.loop_closure_time_support_limit = limit;
+        Closed c;
+        c.windows = straight_walk(false);
+        for (Window &w : c.windows)
+            w.readings->information_ratio = 0.5;
+        const std::vector<LoopClosureSegment> segments = loop_closure_segments(c.windows, config);
+        GivenRegistrations registrations(tries);
+        c.loops = close_loops(c.windows, segments, registrations, config, c.logger, &c.report, nullptr);
+        return c;
+    };
+    const Closed on = close(true), off = close(false);
+    REQUIRE(on.report.outcome == "applied");
+    CHECK(on.report.odometry_runs.empty());
+    CHECK(on.loops == 2);
+    CHECK(on.report.not_used_time_support.empty());
+    CHECK(on.logger.says("time-support limit: 0 edge(s) not used"));
+    CHECK(same_bits(all_poses(on.windows), all_poses(off.windows)));
+}
+
 TEST_CASE("loop closure time-support limit: of two edges beyond their limits only the larger is taken out when that brings the other within")
 {
     // no stall, the weak run's step loose: 0 -> 6 pulls segment 6 and those before it 0.6 m back, 4 -> 6 is right

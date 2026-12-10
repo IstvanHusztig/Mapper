@@ -1494,7 +1494,7 @@ namespace
 
     // the kept edges read at the times of their information along each weak run's axis (RULE.md section 7, the source side;
     // before / after = every window's poses before and after the node correction; of windows only the times are read);
-    // edge_tries: each kept edge's registration
+    // edge_tries: each kept edge's registration; without a run nothing is read (before and after may then be empty)
     std::vector<LoopEdgeTimeSupportReading> edge_time_support_readings(const std::vector<std::vector<Eigen::Affine3d>> &before,
                                                                        const std::vector<std::vector<Eigen::Affine3d>> &after,
                                                                        const std::vector<Window> &windows, const std::vector<LoopClosureSegment> &segments,
@@ -1503,6 +1503,8 @@ namespace
                                                                        const std::vector<LoopOdometryRun> &runs)
     {
         std::vector<LoopEdgeTimeSupportReading> out;
+        if (runs.empty())
+            return out;
         const int n_windows = static_cast<int>(windows.size());
         for (const Window &w : windows)
             if (w.poses.empty() || w.timestamps.size() != w.poses.size())
@@ -1583,6 +1585,10 @@ namespace
                                             const LoopOdometryEdgeInformation *odometry_information, Logger &logger, LoopClosureReport &rep,
                                             std::vector<Eigen::Affine3d> &optimized, std::vector<LoopEdgeResidual> &residuals)
     {
+        // edge_time_support_readings reads nothing then
+        if (!rep.odometry_runs.empty() &&
+            std::any_of(windows.begin(), windows.end(), [](const Window &w) { return w.poses.empty() || w.timestamps.size() != w.poses.size(); }))
+            log_warning(logger) << "loop closure time-support limit: no loop edge can be read, a window has no poses or not one time per pose";
         for (;;)
         {
             const std::vector<LoopEdgeTimeSupportReading> readings = edge_time_support_readings(

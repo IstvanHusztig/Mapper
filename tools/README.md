@@ -302,7 +302,7 @@ python tools/loop_time_support.py <capture> <replay folder or edge list> [--out 
   every kept edge) for `wall_pairs.py measure` and `trajectory_seams.py`; `--json` the readings and the edges taken out.
 - No registration, pruning, match check, fine-time step or consistency: dMapper's solution for the edges left, not a statement about
   the map. An edge read by its target segment only is not read. A capture without per-window information (format 1 or 2) is refused.
-- On the seven noise-floor runs of one recording the C++ rule gave the prototype's trajectory (0.000 m).
+- The C++ rule gave the prototype's trajectory (0.000 m) on the four of one recording's seven noise-floor runs that were compared.
 
 Tests: `tests/test_loop_time_support.py` (a stall as one weak run; an edge wrong inside its source segment is taken out and the others
 kept; one right where its information lies is kept; one without information along the axis is kept; the refusal).
