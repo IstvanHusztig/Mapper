@@ -131,6 +131,20 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(freeglut PRIVATE -Wno-unused-const-variable)
 endif()
 
+# GLFW (the GUI's window and input), a static library. Its documentation, examples, tests and Wayland protocol files are
+# not vendored
+set(GLFW_LIBRARY_TYPE STATIC CACHE STRING "" FORCE)
+set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(GLFW_BUILD_WAYLAND OFF CACHE BOOL "" FORCE)
+set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+add_subdirectory(${EXTERNAL_LIBRARIES_DIRECTORY}/glfw)
+
+# glad: the OpenGL 3.3 core functions, generated once (the command is in gl.h)
+add_library(glad STATIC ${EXTERNAL_LIBRARIES_DIRECTORY}/glad/src/gl.c)
+target_include_directories(glad PUBLIC ${EXTERNAL_LIBRARIES_DIRECTORY}/glad/include)
+
 add_subdirectory(${EXTERNAL_LIBRARIES_DIRECTORY}/LASzip)
 set(LASZIP_INCLUDE_DIR ${EXTERNAL_LIBRARIES_DIRECTORY})
 set(LASZIP_LIBRARY laszip)
@@ -320,7 +334,9 @@ target_link_libraries(
           OpenGL::GLU
           ${PLATFORM_LASZIP_LIB}
           ${PLATFORM_MISCELLANEOUS_LIBS}
-          imgui)
+          imgui
+          glfw
+          glad)
 
 if(WIN32)
   add_custom_command(
