@@ -6,7 +6,7 @@ It mirrors `optimize_loop_pose_graph`, `loop_edge_information` and the correctio
 reader/writer src/infrastructure/loop_closure_capture_file.{h,cpp}), and takes the loop edges to keep as a list.
 
 What it gives:
-  * `read_capture`: the capture's settings, segments (pose, times, windows), the nodes (pose and time of every window
+  * `read_capture` (formats 1-5; format 4 adds the fine-time curves, format 5 the protected ranges): the capture's settings, segments (pose, times, windows), the nodes (pose and time of every window
     node, odometry frame, before loop closure) and every try (transform, information, overlap, flags).
   * `LoopGraph`: the graph of the segment poses for a list of kept edges with dMapper's weights (loop edges from the
     registration's information, `loop_closure_edge_sigma_m` normalisation, cross-floor edges without the height; the
@@ -113,6 +113,9 @@ class Capture:
     # support_first, support_last, bound, grid, reference_patches, windows: training_patches, held_out_patches, training,
     # training_matched, held_out, held_out_matched; an empty score: no score)
     fine_time: dict = None
+    # format 5: the protected ranges of loop_closure_skip_blind_edges as a list of (first, last) windows numbered as the capture
+    # numbers them; None when the capture has none (flag 0, or a format below 5), [] for flag 1 with no range
+    protected_windows: list = None
 
     def setting(self, name, default=None):
         return float(self.settings[name]) if name in self.settings else default
@@ -123,9 +126,10 @@ class Capture:
 
 
 def read_capture(path):
-    """Read a DMLCCAP1 capture, format 1 to 4 (little-endian doubles; matrices stored column-major). Format 3 adds each try's
+    """Read a DMLCCAP1 capture, format 1 to 5 (little-endian doubles; matrices stored column-major). Format 3 adds each try's
     information per source window: `Hw` (windows of segment j, 3, 3), the translation block of `H` summed per window (empty for a try
-    that was not registered); a try of format 1 or 2 has no `Hw`. Format 4 adds the fine-time step's score curves (Capture.fine_time)."""
+    that was not registered); a try of format 1 or 2 has no `Hw`. Format 4 adds the fine-time step's score curves (Capture.fine_time). Format 5
+    adds a flag and, if 1, the protected ranges (Capture.protected_windows: a list of (first, last) windows)."""
     with open(path, "rb") as f:
         def val(fmt):
             return struct.unpack("<" + fmt, f.read(struct.calcsize("<" + fmt)))
@@ -140,7 +144,7 @@ def read_capture(path):
             return arr(n * n).reshape(n, n).T
 
         magic, version = val("8sI")
-        if magic != b"DMLCCAP1" or version not in (1, 2, 3, 4):
+        if magic != b"DMLCCAP1" or version not in (1, 2, 3, 4, 5):
             raise ValueError(f"{path}: not a loop closure capture (magic {magic!r}, version {version})")
         cfg = {}
         for _ in range(count()):
@@ -229,12 +233,23 @@ def read_capture(path):
                                      held_out=held_out, held_out_matched=held_out_matched))
                 curves.append(dict(support_first=s0, support_last=s1, bound=bound, grid=grid, reference_patches=ref, windows=wins))
             fine_time = dict(segment_poses=seg_poses, eligible=eligible, curves=curves)
+        protected = None
+        if version >= 5:
+            has = val("B")[0]
+            if has > 1:
+                raise ValueError(f"{path}: damaged protected ranges (flag {has})")
+            if has:
+                n = count()
+                raw = f.read(8 * n)
+                if len(raw) != 8 * n:
+                    raise ValueError(f"{path}: damaged protected ranges (truncated)")
+                protected = [tuple(int(x) for x in r) for r in np.frombuffer(raw, "<i4").reshape(n, 2)]
         if f.read():
             raise ValueError(f"{path}: trailing bytes, the format has changed")
     st = np.concatenate(stamps)
     if readings is not None:
         readings["t"] = st[np.array(offsets[:-1]), 0] - st[0, 0]
-    return Capture(cfg, segs, np.array(offsets), np.concatenate(poses), st[:, 0], st[:, 1], tries, readings, fine_time)
+    return Capture(cfg, segs, np.array(offsets), np.concatenate(poses), st[:, 0], st[:, 1], tries, readings, fine_time, protected)
 
 
 # ---- edges -------------------------------------------------------------------------------------------------------------
