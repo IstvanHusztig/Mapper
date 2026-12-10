@@ -689,6 +689,27 @@ bool write_loop_closure_replay_json(const std::filesystem::path &file, const Loo
         time_support.push_back(e);
     }
     j["edge_time_support"] = time_support;
+    // loop_closure_time_support_limit: the edges it did not use, in the order taken out
+    if (config.loop_closure_time_support_limit)
+    {
+        nlohmann::json taken_out = nlohmann::json::array();
+        for (const LoopTimeSupportRemoval &t : result.report.not_used_time_support)
+        {
+            nlohmann::json e;
+            e["i"] = t.reading.i;
+            e["j"] = t.reading.j;
+            e["cross_floor"] = t.reading.cross_floor;
+            const LoopOdometryRun &run = result.report.odometry_runs[t.reading.run];
+            e["run_windows"] = {run.first_window, run.last_window};
+            e["run_sigma_m"] = run.sigma_m;
+            e["source_windows"] = {t.reading.first_window, t.reading.last_window};
+            e["first_pose_residual_m"] = t.reading.support.first_pose_residual_m;
+            e["time_support_residual_m"] = t.reading.support.residual_m;
+            e["limit_m"] = t.limit_m;
+            taken_out.push_back(e);
+        }
+        j["edges_not_used_time_support"] = taken_out;
+    }
     if (result.report.fine_time.ran)
         j["fine_time"] = fine_time_json(result.report);
     nlohmann::json against;
