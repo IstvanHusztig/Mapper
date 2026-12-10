@@ -176,8 +176,8 @@ orchestrator's):
   (`stage_runs\rec9_offset`, one run): report card 17 of 17 as with 0.0001, but 10 windows above 2.5 m/s (up to
   5.17 m/s, at 63-66 s and 74 s, in the blind stretch; none with 0.0001), a largest loop correction of 1.62 m
   against 1.48 m, and 0.66 m from the accepted chain at 169.6 s against 0.17 m: the passage settings keep 0.0001.
-  Candidate, not started (roadmap P2c): an edge the fine-time reading puts beyond its limit is not used at the
-  end of a blind stretch. Not exercised on data: a walk with a fitted and a one-pass portion; the stage overruling a
+  Remedy for the normal settings: the time-support limit (2026-12-10, Experiments; on in
+  `settings/livox-vertical.toml`), which takes 91 => 100 out; the passage settings run without it. Not exercised on data: a walk with a fitted and a one-pass portion; the stage overruling a
   portion whose loop edges were used.
 - Revisit fit prototype: a moment that starts more than a metre off along a passage is not repaired by the coarse
   levels and is placed, or not, by a slow creep at the finest level; the outcome turns on a few decimetres of the
@@ -215,6 +215,35 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-10, time-support limit of a loop edge, built, on in `settings/livox-vertical.toml`**
+  (`loop_closure_time_support_limit`, off by default, needs the readings rule; change `loop-edge-time-support-limit`,
+  merged 80f011b1; prototype `tools/loop_time_support.py`). After the pruning and the match check every kept edge with
+  a source window in a weak run is read along the run's axis at the times of its information; the edge furthest beyond
+  its limit (`sigma_a * loop_closure_max_residual_m / loop_closure_edge_sigma_m`) is taken out and the graph solved
+  again, until none is beyond. Evidence: the seven noise-floor members of Livox 3 reprocessed from their snapshots with
+  the rule on (`experiments\passages\p2c\confirm`; fine-time step on, as shipped). One edge taken out, the same
+  cross-floor edge 91 => 100, in three members (residual -0.495 / -0.502 / -0.625 m against limits 0.368 / 0.351 /
+  0.361 m), none in the other four, whose trajectories and merged cloud are byte-identical with the rule off. Largest
+  position difference from base, rule off -> on: thinning -1 mm 0.689 -> 0.083 m, thinning +1 mm 0.745 -> 0.101 m,
+  span +5 % 0.324 -> 0.310 m (limit 0.50 m). The stairs' wall (piece 51, the visit at 216 s against its other
+  visits): 0.44-0.48 -> 0.08-0.11 m, 0.48-0.51 -> 0.09-0.12 m, 0.14-0.24 -> 0.00-0.04 m; base 0.01-0.04 m. Pairs at or
+  above 0.30 m: 4 -> 0, 4 -> 0, 0 -> 0; at or above 0.08 m (of 1947): 111 -> 104, 113 -> 105, 122 -> 105, base 101.
+  The C++ equals the prototype (0.000 m on the four members compared). The rule-on base run equals the Livox 3
+  manifest in every file but the params TOML, so the baseline's positions stand; no new end run (the user,
+  2026-12-10). Counter-readings, prototype only: Livox 4 17 readings, none taken out, largest |rho| / limit 0.27;
+  recording 9 with the passage settings no reading. **Limits:** one recording, one edge, one stretch; the seven
+  members are a noise floor, not independent recordings; the passage settings keep the rule off
+  (`settings/livox-vertical-passages.toml`, `tools/passage_chain.py`), not run with it; the measured loop-chain sets
+  that load the shipped Livox settings were not run again. **What it leaves:** (1) the two thinning members keep
+  0.08-0.12 m at the stairs' wall, since the stretch is held less tightly without the edge. (2) Span +5 % keeps
+  0.310 m at 194.4 s (182-196 s above 5 cm; 0.283 m there with the rule off): the cross-floor registration 54 => 90
+  is accepted at overlap 0.30, the minimum, in that member only (0.29 and rejected in base and thinning +1 mm);
+  without it the member lies within 0.039 m of base (`p2c\wi_sp_no5490`, one what-if). Recorded as a weakness: a
+  registration at the acceptance threshold decides 0.3 m. (3) The fine-time step on the stairs' run wants a profile
+  of 2.5-2.7 m in every member, rule on or off, and moved no node in any of the seven runs: in six the edge 55 -> 98
+  stops it (the held-out check passes there), in thinning +1 mm with the rule on only the held-out check does, by
+  4 mm (0.2405 -> 0.2445 m). The rule takes away one of the two edges that stopped it in the three affected members.
+  Recorded as a weakness of the fine-time step on this stretch, not investigated.
 - **2026-12-10, the fit's three flaws closed (`passage-fit-three-flaws`, merged ec3f8a19).** The gyro term's columns for
   the bias and for the knots' rotations are the residual's exact Jacobian with the weight held fixed (relative 1e-10 in
   the Python, finite differences at 0, 0.06 and 0.3 rad/s in both; the production sigma's dependence on the turned angle
@@ -492,6 +521,10 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
   `--kernel-scale` (default: the capture's key, 0 when absent).
 
 ## Open questions
+
+- Time-support limit: the pruning and the match check are not run again after the rule takes an edge out
+  (`close_loops`); an edge they dropped because of the edge now gone stays dropped, and one the new solution would
+  fail is not tested again. Not met on the seven Livox 3 members (one edge each, the plausibility check after it).
 
 - Revisit fit, the whitened accelerometer rows' `drop` (change `passage-bridge-placed-first`): 1e-9 -> 1e-6 changes
   the normal matrix by 3.9e-8 relative and keeps about 30 % fewer entries (reach 24 windows instead of 37); a speed

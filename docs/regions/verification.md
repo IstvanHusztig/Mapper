@@ -55,7 +55,7 @@ captures and the replays' table files (`*_window_terms.csv`, `*_window_features.
 
 All of `tools/**`, the verify skills and the test helpers (`docs/regions/owners.toml`), grouped by purpose:
 - **The kit:** `step_checks.py` (build, unit tests, the Python tool tests, the check register, characterization guard,
-  loop guard, the two capture replays, the 44_short replay's term table, 44_short against its manifest; about 8 min), `end_runs.py` (about 50 min; `--debug`
+  loop guard, the two capture replays, the 44_short replay's term table, 44_short against its manifest; about 45 min, of which the Python tool tests take 35-39), `end_runs.py` (about 50 min; `--debug`
   adds the Debug build and `ctest`), `run_replay.py` (the gate), `kit_lib.py` (paths, build through `vcvars64.bat`, the
   gate, `run_dmapper` with wall/CPU time and peak memory; Windows only), `local_paths.toml` (the one file to change on
   another machine), `region_owners.py` (the ownership list's check and `--diff`), `function_sizes.py`,

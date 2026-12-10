@@ -12,9 +12,9 @@
 # closure rules. The values still marked TODO keep the L2's until they are measured on a Mid-360S.
 # Stand still >= 1-2 s at the start (IMU gyro bias removal + initial map).
 #
-# THE PASSAGE STAGE ON (change passage-fit-stage): this file is livox-vertical.toml with exactly six settings changed,
-# the ones the accepted passage chain (tools/passage_chain.py) runs with and the loop edge rule the stage needs; each is
-# marked "passage stage:" below.
+# THE PASSAGE STAGE ON (change passage-fit-stage): this file is livox-vertical.toml with exactly seven settings changed:
+# the ones the accepted passage chain (tools/passage_chain.py) runs with, the loop edge rule the stage needs, and the
+# time-support limit left off (the stage was measured without it); each is marked "passage stage:" below.
 # A test compares the two files setting by setting (tests/settings_refusals_test.cpp).
 # The walk must rest at least 4 s at the start and at the end: the gyro bias is taken from those two rests.
 
@@ -76,6 +76,9 @@ loop_closure_match_check = true
 # passage stage: an accepted registration with a window of either segment in a weak run of the blind-stretch rule is not
 # used as a loop edge (change loop-edges-blind-stretch; needs the blind-stretch rule)
 loop_closure_skip_blind_edges = true
+# passage stage: the time-support limit (on in livox-vertical.toml since 2026-12-10) stays off: the stage and the chain
+# were measured without it, and it has not been run with these settings
+loop_closure_time_support_limit = false
 # fine-time placement: a weak run with sigma >= 1 m is placed in time from the surfaces other visits saw across its axis;
 # a contradicted loop edge stops it
 # passage stage: off, the stage's stations place the blind stretches

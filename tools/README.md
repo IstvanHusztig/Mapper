@@ -285,6 +285,28 @@ Tests: `tests/test_loop_fine_time.py` (the pieces on constructed numbers; a synt
 blind stretch is taken out to one grid step, a right trajectory stays, a corridor without anything across it is not timed, equal door
 jambs at equal spacing move nothing).
 
+## loop_time_support.py
+
+The prototype of the loop closure's time-support limit (`loop_closure_time_support_limit`, OpenSpec change
+`loop-edge-time-support-limit`). A kept loop edge whose source segment lies in a weak run of the readings rule is read along the run's
+axis at the times of its registration's information (the time-support residual, as dMapper's `loop_edge_time_support`); among the edges
+beyond their limit (the edge's sigma along the axis × `loop_closure_max_residual_m` / `loop_closure_edge_sigma_m`) the one furthest
+beyond it is taken out, the pose graph is solved again and the rest read again, until none is beyond.
+
+```
+python tools/loop_time_support.py <capture> <replay folder or edge list> [--out folder] [--json file] [--rule-off]
+```
+
+- The edges are the kept ones (after dMapper's pruning and match check), as `loop_graph.py` takes them. It prints every reading with the
+  rule off, what each round takes out and the readings left; `--out` writes the trajectory folder after the rule (`--rule-off`: with
+  every kept edge) for `wall_pairs.py measure` and `trajectory_seams.py`; `--json` the readings and the edges taken out.
+- No registration, pruning, match check, fine-time step or consistency: dMapper's solution for the edges left, not a statement about
+  the map. An edge read by its target segment only is not read. A capture without per-window information (format 1 or 2) is refused.
+- On the seven noise-floor runs of one recording the C++ rule gave the prototype's trajectory (0.000 m).
+
+Tests: `tests/test_loop_time_support.py` (a stall as one weak run; an edge wrong inside its source segment is taken out and the others
+kept; one right where its information lies is kept; one without information along the axis is kept; the refusal).
+
 ## passage_stations.py
 
 Places each blind stretch of a walk along its passage from the faces across it (OpenSpec change

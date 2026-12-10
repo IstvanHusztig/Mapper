@@ -543,6 +543,11 @@ class Settings(unittest.TestCase):
             got = {k: v for k, v in flat(tomllib.loads(pc.derive_settings(ROOT / "settings" / "livox-vertical.toml",
                                                                           role))).items() if k[0] != "output"}
             want = {k: v for k, v in flat(fixture[role]["settings"]).items() if k[0] != "output"}
+            # loop_closure_time_support_limit came after recording 9's files (loop-edge-time-support-limit) and is on
+            # in the sensor file; the chain switches it off, which is what a file without it means (the default); the
+            # user's decision 2026-12-10
+            self.assertNotIn(("loop_closure", "loop_closure_time_support_limit"), want)
+            want[("loop_closure", "loop_closure_time_support_limit")] = False
             diff = sorted(str(k) for k in set(got) | set(want) if got.get(k, "<missing>") != want.get(k, "<missing>"))
             self.assertEqual(diff, [], f"{role} ({fixture[role]['file']})")
             for k in want:   # the types too (0.0001 a float, true a bool)

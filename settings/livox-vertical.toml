@@ -65,6 +65,10 @@ loop_closure_odometry_from_readings = true
 # match check: after the pruning, an edge the rest of the graph contradicts (tested with the edges that reuse its scans held
 # out) is dropped; needs the blind-stretch rule (on since 2026-11-24)
 loop_closure_match_check = true
+# time-support limit: after the pruning and the match check, a loop edge read beyond its limit along a blind stretch, at the
+# times its information comes from, is not used and the pose graph is solved again; needs the blind-stretch rule (on since
+# 2026-12-10, the user's decision on the Livox 3 noise-floor runs; validated on that one recording)
+loop_closure_time_support_limit = true
 # fine-time placement: a weak run with sigma >= 1 m is placed in time from the surfaces other visits saw across its axis;
 # a contradicted loop edge stops it (on since 2026-11-25, the user's decision on the Livox 4 maps)
 loop_closure_fine_time_placement = true

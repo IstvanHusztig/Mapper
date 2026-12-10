@@ -159,6 +159,7 @@ CHANGES = (
     ("imu_translation", "imu_acceleration_offset_rw_mps2_sqrt_s", 0.0001, BOTH, "the acceleration offset held"),
     ("loop_closure", "use_loop_closure", False, ("odometry",), "the odometry run only writes the snapshot"),
     ("loop_closure", "loop_closure_fine_time_placement", False, ("capture",), "the stations place the blind stretches"),
+    ("loop_closure", "loop_closure_time_support_limit", False, BOTH, "the chain was accepted without the time-support limit"),
     ("lidar_odometry_debug_info", "save_odometry_snapshot", True, BOTH, "the capture run starts from the snapshot"),
     ("lidar_odometry_debug_info", "capture_loop_closure", True, BOTH, "the stations and the fit read the capture"),
     ("lidar_odometry_debug_info", "log_window_diagnostics", True, BOTH, "the run health reads them"),
