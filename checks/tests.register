@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 489 cases (7 should_fail, 38 skip), 3164 assertions, 674 python tests
-# assertions by macro: CHECK 2391, CHECK_FALSE 196, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 550, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 191 calls of helpers, 1913 values, 830 loop lines, 2196 number lines; 60 built files; 2175 python assertions
-# python lines by kind: assert 2197, call 115, conditional 2, default 101, guarded 102, loop 149, number 1951, value 70
+# totals: 489 cases (7 should_fail, 38 skip), 3164 assertions, 675 python tests
+# assertions by macro: CHECK 2391, CHECK_FALSE 196, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 550, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 73 of them in asserting helpers; 191 calls of helpers, 1913 values, 830 loop lines, 2196 number lines; 60 built files; 2184 python assertions
+# python lines by kind: assert 2206, call 115, conditional 2, default 101, guarded 104, loop 150, number 1959, value 70
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -9601,7 +9601,7 @@
   number: chain_capture() :: return lg.Capture(cfg, segs, np.array(offsets), np.array(poses), t, 1700000000.0 + t, tries or {})
   default: try_of() :: defaults of try_of(correction, H=None)
   number: try_of() :: return dict(C=correction, H=np.eye(6) if H is None else H, center=np.zeros(3), overlap_before=0.5, overlap_after=0.8, shift=0.1, angle=0.0, information_ratio=0.0, accepted=True, asked=True, registered=True)
-  default: capture_bytes() :: defaults of capture_bytes(version, readings=None, blocks=None, fine_time=False)
+  default: capture_bytes() :: defaults of capture_bytes(version, readings=None, blocks=None, fine_time=False, protected=None)
   number: capture_bytes() :: out += q(1) + q(4) + b'name' + q(1) + b'1'
   number: capture_bytes() :: out += q(2)
   loop: capture_bytes() :: for w in range(2)
@@ -9627,6 +9627,7 @@
   number: capture_bytes() :: out += q(1) + struct.pack('<ii', 0, 1) + d(2.25) + q(3) + d(-0.1, 0.0, 0.1) + struct.pack('<i', 42)
   number: capture_bytes() :: out += q(1) + struct.pack('<ii', 9, 3) + q(3) + d(0.25, 0.01, 0.25) + q(3) + struct.pack('<3i', 0, 9, 1)
   number: capture_bytes() :: out += q(0) + q(0)
+  number: capture_bytes() :: if version >= 5
 
 [case] tests/test_loop_graph.py :: LoopGraphTest.test_chain_with_one_loop_edge_matches_hand_computed
   markers: -
@@ -9743,7 +9744,7 @@
   assert: self.assertEqual(list(r['move'][1]), [0.1, 0.2, 0.3])
   assert: self.assertEqual(r['dur'][1], 0.4)
   assert: self.assertEqual(list(r['t']), [0.0, 1.0])
-  number: p.write_bytes(capture_bytes(5, [None, None]))
+  number: p.write_bytes(capture_bytes(6, [None, None]))
   assert: self.assertRaises(ValueError)
   guarded: lg.read_capture(p)
 
@@ -9792,6 +9793,28 @@
   assert: self.assertIsNone(lg.read_capture(p).fine_time)
   number: p.write_bytes(capture_bytes(3, readings, blocks=[[np.eye(3), np.eye(3)]]))
   assert: self.assertIsNone(lg.read_capture(p).fine_time)
+
+[case] tests/test_loop_graph.py :: LoopGraphTest.test_capture_format_5_protected_ranges
+  markers: -
+  number: readings = [None, (0.01, (0.0, 1.0, 0.0), 0, (0.1, 0.2, 0.3), 0.4)]
+  number: blocks = [[np.eye(3), np.eye(3)]]
+  number: p.write_bytes(capture_bytes(5, readings, blocks=blocks, fine_time=True, protected=[(0, 1), (1, 1)]))
+  assert: self.assertEqual(c.protected_windows, [(0, 1), (1, 1)])
+  assert: self.assertIsNotNone(c.fine_time)
+  assert: self.assertEqual(sorted(c.tries), [(0, 1, False)])
+  number: p.write_bytes(capture_bytes(5, readings, blocks=blocks))
+  assert: self.assertIsNone(c.protected_windows)
+  assert: self.assertIsNone(c.fine_time)
+  number: p.write_bytes(capture_bytes(5, readings, blocks=blocks, protected=[]))
+  assert: self.assertEqual(lg.read_capture(p).protected_windows, [])
+  number: good = capture_bytes(5, readings, blocks=blocks, protected=[(0, 1), (1, 1)])
+  number: p.write_bytes(good[:-4])
+  assert: self.assertRaises(Exception)
+  guarded: lg.read_capture(p)
+  assert: self.assertRaises(ValueError)
+  guarded: lg.read_capture(p)
+  loop: for v in (1, 2, 3, 4)
+  assert: self.assertIsNone(lg.read_capture(p).protected_windows)
 
 [file] tests/test_passage_chain.py
   value: ROOT = Path(__file__).resolve().parents[1]
