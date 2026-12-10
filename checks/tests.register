@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 494 cases (7 should_fail, 38 skip), 3231 assertions, 681 python tests
-# assertions by macro: CHECK 2439, CHECK_FALSE 200, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 565, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 74 of them in asserting helpers; 193 calls of helpers, 1925 values, 834 loop lines, 2218 number lines; 60 built files; 2201 python assertions
-# python lines by kind: assert 2223, call 115, conditional 2, default 102, guarded 105, loop 152, number 1980, value 75
+# totals: 494 cases (7 should_fail, 38 skip), 3233 assertions, 681 python tests
+# assertions by macro: CHECK 2440, CHECK_FALSE 201, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 565, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 74 of them in asserting helpers; 193 calls of helpers, 1925 values, 834 loop lines, 2218 number lines; 60 built files; 2202 python assertions
+# python lines by kind: assert 2224, call 115, conditional 2, default 102, guarded 105, loop 152, number 1980, value 75
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -6789,11 +6789,13 @@
   assert: CHECK(read_odometry_snapshot(file.path, rests, read, why))
   assert: CHECK_FALSE(read_odometry_snapshot(file.path, config, read, why))
 
-[case] tests/settings_refusals_test.cpp :: settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly six settings and is not refused
+[case] tests/settings_refusals_test.cpp :: settings refusals: livox-vertical-passages.toml differs from livox-vertical.toml in exactly seven settings and is not refused
   markers: -
   assert: REQUIRE(repo.load((settings / "livox-vertical.toml").string(), sensor, sensor_paths, gui))
   assert: REQUIRE(repo.load((settings / "livox-vertical-passages.toml").string(), passages, passages_paths, gui))
-  assert: CHECK(different == std::set<std::string>{"gyro_bias_from_rests", "imu_acceleration_offset_rw_mps2_sqrt_s", "loop_closure_fine_time_placement", "loop_closure_skip_blind_edges", "use_gyro_bias_estimation", "use_passage_fit"})
+  assert: CHECK(different == std::set<std::string>{"gyro_bias_from_rests", "imu_acceleration_offset_rw_mps2_sqrt_s", "loop_closure_fine_time_placement", "loop_closure_skip_blind_edges", "loop_closure_time_support_limit", "use_gyro_bias_estimation", "use_passage_fit"})
+  assert: CHECK(sensor.loop_closure_time_support_limit)
+  assert: CHECK_FALSE(passages.loop_closure_time_support_limit)
   assert: CHECK(passages.use_passage_fit)
   assert: CHECK(passages.gyro_bias_from_rests)
   assert: CHECK_FALSE(passages.use_gyro_bias_estimation)
@@ -10391,6 +10393,7 @@
   loop: for role in ('odometry', 'capture')
   number: got = {k: v for k, v in flat(tomllib.loads(pc.derive_settings(ROOT / 'settings' / 'livox-vertical.toml', role))).items() if k[0] != 'output'}
   number: want = {k: v for k, v in flat(fixture[role]['settings']).items() if k[0] != 'output'}
+  assert: self.assertNotIn(('loop_closure', 'loop_closure_time_support_limit'), want)
   assert: self.assertEqual(diff, [], f"{role} ({fixture[role]['file']})")
   assert: self.assertIs(type(got[k]), type(want[k]), f'{role} {k}')
 
