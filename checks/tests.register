@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 494 cases (7 should_fail, 38 skip), 3233 assertions, 681 python tests
-# assertions by macro: CHECK 2440, CHECK_FALSE 201, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 565, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 74 of them in asserting helpers; 193 calls of helpers, 1925 values, 834 loop lines, 2218 number lines; 60 built files; 2202 python assertions
+# totals: 495 cases (7 should_fail, 38 skip), 3239 assertions, 681 python tests
+# assertions by macro: CHECK 2445, CHECK_FALSE 201, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 566, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 74 of them in asserting helpers; 193 calls of helpers, 1926 values, 834 loop lines, 2219 number lines; 60 built files; 2202 python assertions
 # python lines by kind: assert 2224, call 115, conditional 2, default 102, guarded 105, loop 152, number 1980, value 75
 
 [file] tests/CMakeLists.txt
@@ -2187,6 +2187,17 @@
   assert: CHECK(on.report.not_used_time_support.empty())
   assert: CHECK(on.logger.says("time-support limit: 0 edge(s) not used"))
   assert: CHECK(on.report.edge_time_support.size() == tries.size() - 2)
+  assert: CHECK(same_bits(all_poses(on.windows), all_poses(off.windows)))
+
+[case] tests/loop_closure_test.cpp :: loop closure time-support limit: a walk without a weak run, the fine-time step off, gives the result of the setting off, bit for bit
+  markers: -
+  value: const std::vector<LoopClosureTry> tries{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0)}
+  number: [close] w.readings->information_ratio = 0.5
+  assert: REQUIRE(on.report.outcome == "applied")
+  assert: CHECK(on.report.odometry_runs.empty())
+  assert: CHECK(on.loops == 2)
+  assert: CHECK(on.report.not_used_time_support.empty())
+  assert: CHECK(on.logger.says("time-support limit: 0 edge(s) not used"))
   assert: CHECK(same_bits(all_poses(on.windows), all_poses(off.windows)))
 
 [case] tests/loop_closure_test.cpp :: loop closure time-support limit: of two edges beyond their limits only the larger is taken out when that brings the other within
