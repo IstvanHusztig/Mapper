@@ -1,108 +1,52 @@
 #pragma once
 
-// The GUI viewer (presentation layer), from HDMapping core's utils.hpp (retire-core).
+// The view of the map (presentation layer): the camera and what is shown, the mouse and the keys that move it, its menus
+// and overlays. Taken over from HDMapping core's utils (retire-core). Every function is called within an ImGui frame.
 
-#include <Eigen/Geometry>
-#include <imgui.h>
-#include <structures.h>
+#include "camera.h"
+#include "renderer.h"
 
-///////////////////////////////////////////////////////////////////////////////////
+#include <vector>
 
-const float DEG_TO_RAD = M_PI / 180.0f;
-const float RAD_TO_DEG = 180.0f / M_PI;
+class Viewer
+{
+public:
+    // the mouse, the wheel and the keys, and the camera's own moves
+    void handle_input();
 
-const ImVec4 orangeBorder(1.0f, 0.5f, 0.0f, 1.0f);
+    void view_menu();
+    void camera_menu();
+    // Shift+R: the dialog for a new rotation centre, while it is open
+    void rotation_center_dialog();
+    // the map's axes and a length, in the window's lower left corner
+    void draw_compass() const;
 
-const std::string out_fn = "Output file name";
+    // the axes drawn in the map, as lines; empty if they are switched off
+    std::vector<Vertex> axes() const;
 
-constexpr float ImGuiNumberWidth = 120.0f;
-constexpr const char* omText = "Roll (left/right)";
-constexpr const char* fiText = "Pitch (up/down)";
-constexpr const char* kaText = "Yaw (turning left/right)";
-constexpr const char* xText = "Longitudinal (forward/backward)";
-constexpr const char* yText = "Lateral (left/right)";
-constexpr const char* zText = "Vertical (up/down)";
+    Camera camera;
+    Eigen::Vector3f background = Eigen::Vector3f::Zero();
+    bool show_point_cloud = true;
+    bool show_trajectory = true;
+    bool show_compass = true;
 
-const unsigned int window_width = 800;
-const unsigned int window_height = 600;
+    bool scroll_hint_shown() const { return scroll_hint_shown_; }
 
-const float camera_transition_speed = 1.0f; // higher = faster
+private:
+    void handle_mouse();
+    void handle_wheel(float steps);
+    void handle_keys();
+    void scroll_hint();
 
-enum CameraPreset {
-    CAMERA_FRONT,
-    CAMERA_BACK,
-    CAMERA_LEFT,
-    CAMERA_RIGHT,
-    CAMERA_TOP,
-    CAMERA_BOTTOM,
-    CAMERA_ISO,
-    CAMERA_RESET
+    bool show_axes_ = true;
+    bool open_rotation_center_dialog_ = false;
+    Eigen::Vector3f new_rotation_center_ = Eigen::Vector3f::Zero(); // in the dialog
+    bool dragging_[2] = {false, false};                             // left, right: pressed in the view
+
+    // "hold Shift to scroll faster", shown to who scrolls a lot
+    bool scroll_hint_enabled_ = true;
+    bool scroll_hint_shown_ = false;
+    int scroll_hint_count_ = 0;
+    float scrolled_ = 0.0f;
+    double last_scroll_time_ = 0.0;
 };
-
-///////////////////////////////////////////////////////////////////////////////////
-
-extern int viewer_decimate_point_cloud;
-
-extern int mouse_old_x, mouse_old_y;
-extern int mouse_buttons;
-extern float mouse_sensitivity;
-
-extern bool is_ortho;
-extern bool lock_z;
-void draw_ellipse(const Eigen::Matrix3d& covar, const Eigen::Vector3d& mean, Eigen::Vector3f color, float nstd);
-extern bool show_axes;
-extern ImVec4 bg_color;
-extern int point_size;
-
-extern bool compass_ruler;
-
-extern Eigen::Affine3f viewLocal;
-
-extern Eigen::Vector3f rotation_center;
-extern float rotate_x, rotate_y;
-extern float translate_x, translate_y, translate_z;
-
-extern double camera_ortho_xy_view_zoom;
-extern double camera_ortho_xy_view_shift_x;
-extern double camera_ortho_xy_view_shift_y;
-extern double camera_ortho_xy_view_rotation_angle_deg;
-extern double camera_mode_ortho_z_center_h;
-
-// Target camera state for smooth transitions
-extern Eigen::Vector3f new_rotation_center;
-extern float new_rotate_x;
-extern float new_rotate_y;
-extern float new_translate_x;
-extern float new_translate_y;
-extern float new_translate_z;
-
-// Transition timing
-extern bool camera_transition_active;
-
-
-#define IDI_ICON1                        101 //application icon (double defined in resource.h)
-
-///////////////////////////////////////////////////////////////////////////////////
-
-std::string truncPath(const std::string& fullPath);
-
-void wheel(int button, int dir, int x, int y);
-void reshape(int w, int h);
-void ShowMainDockSpace();
-bool initGL(int* argc, char** argv, const std::string& winTitle, void (*display)(), void (*mouse)(int, int, int, int));
-
-void showAxes();
-void updateCameraTransition();
-void breakCameraTransition();
-void setCameraPreset(CameraPreset preset);
-void camMenu();
-void view_kbd_shortcuts();
-void cor_window();
-
-
-void drawMiniCompassWithRuler();
-
-Eigen::Vector3d rayIntersection(const LaserBeam& laser_beam, const Plane& plane);
-LaserBeam GetLaserBeam(int x, int y);
-
-void setNewRotationCenter(int x, int y);

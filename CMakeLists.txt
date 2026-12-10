@@ -123,14 +123,6 @@ add_subdirectory(${EXTERNAL_LIBRARIES_DIRECTORY}/eigen)
 set(EIGEN3_INCLUDE_DIR ${EXTERNAL_LIBRARIES_DIRECTORY}/eigen)
 message(STATUS "Using bundled Eigen3 : ${EIGEN3_INCLUDE_DIR}")
 
-set(FREEGLUT_BUILD_DEMOS OFF CACHE BOOL "" FORCE)
-add_subdirectory(${EXTERNAL_LIBRARIES_DIRECTORY}/freeglut)
-set(FREEGLUT_INCLUDE_DIR ${EXTERNAL_LIBRARIES_DIRECTORY}/freeglut/include)
-set(FREEGLUT_LIBRARY freeglut)
-if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-    target_compile_options(freeglut PRIVATE -Wno-unused-const-variable)
-endif()
-
 # GLFW (the GUI's window and input), a static library. Its documentation, examples, tests and Wayland protocol files are
 # not vendored
 set(GLFW_LIBRARY_TYPE STATIC CACHE STRING "" FORCE)
@@ -218,7 +210,7 @@ target_include_directories(lo_application PUBLIC src/application)
 target_link_libraries(lo_application PUBLIC lo_domain)
 
 # infrastructure: the adapters (folders, LAZ, CSV, TOML, JSON, console, the Fusion AHRS, the TBB executor), with the
-# include directories of those libraries only: no ImGui, GLUT or GL
+# include directories of those libraries only: no ImGui, GLFW or GL
 add_library(lo_infrastructure STATIC
   src/infrastructure/recording_folder_source.cpp
   src/infrastructure/recording_files.cpp
@@ -268,8 +260,8 @@ add_custom_target(build_info ALL
 add_dependencies(lo_infrastructure build_info)
 target_include_directories(lo_infrastructure PRIVATE ${CMAKE_BINARY_DIR}/generated)
 
-# presentation: the GUI's view-model (its state and actions). Only the infrastructure's include directories, no ImGui,
-# GLUT, GL or file dialogs, so it builds and is tested without a display
+# presentation: the GUI's view-model (its state and actions) and camera. Only the infrastructure's include directories, no
+# ImGui, GLFW, GL or file dialogs, so it builds and is tested without a display
 add_library(lo_gui_view_model STATIC
   src/presentation/gui/gui_view_model.cpp
   src/presentation/gui/camera.cpp)
@@ -289,6 +281,12 @@ endif()
 
 # presentation (CLI, GUI) and the composition root
 set(SOURCES
+  src/presentation/gui/app.cpp
+  src/presentation/gui/app.h
+  src/presentation/gui/renderer.cpp
+  src/presentation/gui/renderer.h
+  src/presentation/gui/run_view.cpp
+  src/presentation/gui/run_view.h
   src/presentation/gui/viewer.cpp
   src/presentation/gui/viewer.h
   src/presentation/gui/file_dialogs.cpp
@@ -298,7 +296,6 @@ set(SOURCES
   src/presentation/cli/cli.cpp
   src/presentation/cli/cli.h
   src/presentation/cli/loop_closure_replay_cli.cpp
-  src/presentation/gui/lidar_odometry_gui.cpp
 )
 
 if(WIN32)
@@ -317,7 +314,6 @@ target_include_directories(
           ${EIGEN3_INCLUDE_DIR}
           ${EXTERNAL_LIBRARIES_DIRECTORY}/imgui
           ${EXTERNAL_LIBRARIES_DIRECTORY}/imgui/backends
-          ${FREEGLUT_INCLUDE_DIR}
           ${EXTERNAL_LIBRARIES_DIRECTORY}/json/include
           ${EXTERNAL_LIBRARIES_DIRECTORY}/portable-file-dialogs
           ${LASZIP_INCLUDE_DIR}/LASzip/include
@@ -330,9 +326,7 @@ target_link_libraries(
           PRIVATE lo_gui_view_model
           lo_infrastructure
           Fusion
-          ${FREEGLUT_LIBRARY}
           ${OPENGL_gl_LIBRARY}
-          OpenGL::GLU
           ${PLATFORM_LASZIP_LIB}
           ${PLATFORM_MISCELLANEOUS_LIBS}
           imgui

@@ -9,11 +9,12 @@
 
 #include <exception>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
 
-GuiViewModel::GuiViewModel(RunNotifier &notifier) : notifier_(&notifier) {}
+GuiViewModel::GuiViewModel(RunNotifier &notifier, std::function<void()> run_changed) : notifier_(&notifier), run_changed_(std::move(run_changed)) {}
 
 GuiViewModel::~GuiViewModel()
 {
@@ -101,6 +102,12 @@ bool GuiViewModel::start_run(const std::string &folder)
     return true;
 }
 
+void GuiViewModel::end_run()
+{
+    running_ = false;
+    run_changed_();
+}
+
 void GuiViewModel::process(const std::string &folder)
 {
     if (!pipeline_.load())
@@ -108,12 +115,12 @@ void GuiViewModel::process(const std::string &folder)
         if (!pipeline_.load_refusal().empty())
         {
             // the recording was read, but the settings cannot be applied to it: say why and stay open (code-review R43)
-            running_ = false;
+            end_run();
             notifier_->run_refused(pipeline_.load_refusal());
             return;
         }
         notifier_->load_failed(folder);
-        running_ = false;
+        end_run();
         return;
     }
 
@@ -129,7 +136,7 @@ void GuiViewModel::process(const std::string &folder)
     catch (const std::exception &e)
     {
         log_error(console_) << "run failed: " << e.what();
-        running_ = false;
+        end_run();
         notifier_->run_failed(e.what());
         return;
     }
@@ -146,7 +153,7 @@ void GuiViewModel::process(const std::string &folder)
         pipeline_.save(sink, preferences_, elapsed_seconds.count(), &passage_report);
     }
 
-    running_ = false;
+    end_run();
 
     notifier_->run_saved(working_directory_, pipeline_.state.total_length_of_calculated_trajectory, elapsed_seconds.count());
 }

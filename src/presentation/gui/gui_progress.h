@@ -8,14 +8,17 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <functional>
 #include <mutex>
+#include <utility>
 
 // Progress of the current run for the progress window (stage, fraction done, stage start) and Pause/Resume:
 // while paused, the run blocks at its next checkpoint. Stages and progress are also forwarded to the console.
 class GuiProgress : public ProgressReporter
 {
 public:
-    explicit GuiProgress(ProgressReporter &console) : console_(&console) {}
+    // changed is called, on the run's thread, whenever there is something new to show
+    explicit GuiProgress(ProgressReporter &console, std::function<void()> changed = [] {}) : console_(&console), changed_(std::move(changed)) {}
 
     // a new run starts with Loading, not paused
     void reset()
@@ -33,6 +36,7 @@ public:
             start_stage(stage);
         }
         console_->stage_started(stage);
+        changed_();
     }
     void progress(std::size_t done, std::size_t total) override
     {
@@ -40,6 +44,7 @@ public:
         if (stage_.load() == RunStage::Odometry)
             windows_done_.store(done);
         console_->progress(done, total);
+        changed_();
     }
     void checkpoint() override
     {
@@ -90,6 +95,7 @@ private:
     }
 
     ProgressReporter *console_;
+    std::function<void()> changed_;
     std::atomic<RunStage> stage_{RunStage::Loading};
     std::atomic<float> fraction_{0.0f};
     std::atomic<std::size_t> windows_done_{0};

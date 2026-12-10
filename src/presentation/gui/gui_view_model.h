@@ -1,8 +1,8 @@
 #pragma once
 
-// The GUI's state and actions (presentation layer), without ImGui, GLUT, OpenGL or file dialogs: the settings and
+// The GUI's state and actions (presentation layer), without ImGui, GLFW, OpenGL or file dialogs: the settings and
 // where they came from, the current run (pipeline, recording folder, progress) and its worker thread. The view
-// (lidar_odometry_gui.cpp) shows it, asks the user for paths and draws the run's data.
+// (app.cpp) shows it, asks the user for paths and draws the run's data.
 
 #include "console_reporting.h"
 #include "gui_progress.h"
@@ -12,6 +12,7 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <thread>
 
@@ -32,7 +33,8 @@ struct RunNotifier
 class GuiViewModel
 {
 public:
-    explicit GuiViewModel(RunNotifier &notifier);
+    // run_changed is called, on the run's worker thread, whenever the run has something new to show
+    explicit GuiViewModel(RunNotifier &notifier, std::function<void()> run_changed = [] {});
     ~GuiViewModel();
     GuiViewModel(const GuiViewModel &) = delete;
     GuiViewModel &operator=(const GuiViewModel &) = delete;
@@ -73,11 +75,14 @@ public:
 
 private:
     void process(const std::string &folder);
+    // on the worker thread: the run is over
+    void end_run();
 
     RunNotifier *notifier_;
+    std::function<void()> run_changed_;
     // declared in this order: the progress and the pipeline report to the console, the pipeline reads the config
     ConsoleReporter console_;
-    GuiProgress progress_{console_};
+    GuiProgress progress_{console_, run_changed_};
     OdometryConfig config_;
     GuiPreferences preferences_;
     OdometryPipeline pipeline_{config_, console_, progress_};

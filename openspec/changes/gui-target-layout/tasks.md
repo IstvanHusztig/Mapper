@@ -33,6 +33,41 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       `viewer.{h,cpp}` is reduced to what the menus still need.
       Verify: a list of today's GUI features (each menu item, each key, the preview growing, the trajectory, the
       final rebuild, Pause, the message boxes) checked one by one on the new base and written into this task.
+      Built 2026-12-10 (Release; `ctest` passes): `app.cpp` (window, frame loop, Start menu, progress window, message
+      boxes), `renderer` (one shader program serves points and lines: both are placed vertices with a colour each),
+      `run_view` (`PreviewCloud`, `TrajectoryCopy`, unchanged rules), `viewer` (keys, mouse, View and Camera menus, axes,
+      compass; no globals). freeglut (all of `3rdparty/freeglut`, nothing else used it; `FREEGLUT_LIB_PRAGMAS` was only
+      in its own header), the GLUT and OpenGL 2 backends, GLU and `lidar_odometry_gui.cpp` are gone. Without OpenGL 3.3 the
+      start fails with a box and a console line that say so and name the command line: seen once, with a build that asked
+      for OpenGL 9 (exit 1). Open until the feature list below is checked by hand on the running GUI (the user, or D11's
+      run): "seen" below means only what the agent saw, which is the window opening with its title and closing cleanly.
+      Today's features on the new base, how each was checked (code = compared with the old code; seen; not checked):
+      - Window title "dMapper v 0.1": seen (the window's title read from the process).
+      - Close the window: seen (closes, removes the cache, exit 0; `window closed after N frames` logged).
+      - Start -> 1. Load parameters... (TOML dialog, the background from `[misc] clear_color`): code; not checked by hand.
+      - Start -> 2. Load data and process... and Ctrl+O (folder dialog, then the run): code; not checked by hand. Now
+        ignored while a run is going (before, Ctrl+O worked during a run and replaced the running pipeline).
+      - Start -> Parameters: <file> with its tooltip: code; not checked by hand.
+      - View -> Show point cloud, Show trajectory, Show compass/ruler (key C), Lock Z (Shift+Z, off in orthographic):
+        code; not checked by hand.
+      - Camera -> Front F, Back B, Left L, Right R, Top T, Bottom U, Isometric I, Reset Z, with smooth transitions and
+        the metrics tooltip: code and `tests/gui_camera_test.cpp`; not checked by hand. The tooltip's Z row showed the
+        rotation centre's y; it shows z now.
+      - Keys O (orthographic), X (axes), Shift+R (rotation centre dialog), Shift+arrows (shift), Ctrl+arrows (turn),
+        Ctrl+right or middle click (rotation centre on the ground): code and the camera tests; not checked by hand.
+      - Mouse: left drag turns, right drag shifts, wheel zooms (Shift: 5 times), the "hold Shift" scroll hint: code; not
+        checked by hand. In orthographic projection dragging does nothing, as before (the old code moved values nothing
+        read).
+      - Keys 1-9 are gone: they set a point size nothing read (the preview always drew 2 px, the trajectory 3 px).
+      - Compass/ruler in the lower left corner, now drawn with ImGui (lines and text): code; not checked by hand.
+      - Axes (origin 100 m, rotation centre 1 m, also while Ctrl is held): code; not checked by hand.
+      - Progress window (working directory, parameters with tooltip, stage, odometry percentage, elapsed, remaining,
+        estimated finish), Pause / Resume with its tooltip: code; not checked by hand.
+      - Preview growing during the odometry (finished windows only, 4 per frame, uploaded at most once per second),
+        nothing drawn while loading, the final rebuild after the run: code; not checked by hand.
+      - Trajectory (cyan nodes) and the red cross at the last finished pose, rebuilt after the run: code; not checked by hand.
+      - Message boxes: refused, load failed (closes the program), failed, saved: code (unchanged); not checked by hand.
+      - Gone with the base: the dock space (nothing docked into it) and gamepad navigation (GLUT never delivered it).
 - [ ] 1.5 Redraw on demand (design D9): waiting for events, wake-ups from the worker thread, at most about 10 frames
       per second during a run.
       Verify: the number of frames drawn, logged at exit, does not grow over a minute with no run and no input; D11's
