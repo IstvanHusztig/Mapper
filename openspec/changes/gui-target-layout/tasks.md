@@ -81,8 +81,13 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       2026-12-08, once for everything at the year's freeze (roadmap V2: dMapper and the tests in Debug, the GUI
       started in it), not here.
       Verify: the freeze's Debug result written here before this change is archived.
-- [ ] 1.7 `CLAUDE.md`: what the GUI is built on and the vendored libraries (the lines that would otherwise be wrong).
+- [x] 1.7 `CLAUDE.md`: what the GUI is built on and the vendored libraries (the lines that would otherwise be wrong).
       Verify: every library and file `CLAUDE.md` names for the GUI exists in the tree.
+      Done 2026-12-10: the vendored libraries (GLFW and glad in, freeglut out; OpenGL 3.3 from the system), Run -> GUI
+      (the base, the start without OpenGL 3.3, `run_view.cpp`, the redraw on demand) and Architecture (the GUI's parts, no
+      globals, `Camera` in `lo_gui_view_model`). Every GUI file and library it names exists (`app.cpp`, `camera`,
+      `frame_schedule.h`, `renderer`, `run_view.cpp`, `viewer`, `file_dialogs`, `gui_view_model`, `gui_progress.h`;
+      `3rdparty/glfw`, `3rdparty/glad`, `3rdparty/imgui`).
 - [ ] 1.8 The program's icon from the user's logo (`resources/dMapper.png` on master since b7a00e78, 1254 x 1254;
       added 2026-12-09): a `resources/dMapper.ico` with the sizes 16, 24, 32, 48, 64 and 256 made from it once and
       committed, a Windows resource file that gives it to the executable (Explorer, the taskbar), and the window's
