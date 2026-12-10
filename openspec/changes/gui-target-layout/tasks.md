@@ -72,6 +72,11 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       per second during a run.
       Verify: the number of frames drawn, logged at exit, does not grow over a minute with no run and no input; D11's
       run check.
+      Built 2026-12-10: `FrameSchedule` (`frame_schedule.h`, tested in `tests/gui_frame_schedule_test.cpp`): a frame after
+      an input (three, for ImGui), a report of the run (`GuiViewModel`'s `run_changed`, which wakes the loop with
+      `glfwPostEmptyEvent`), more preview to add, a camera transition; during a run at most one per 0.1 s unless a mouse
+      button is held, and one per second for the elapsed time. Idle, nothing: started with no run and no input, the GUI
+      logged `window closed after 2 frames` after 8 s and after 70 s alike. Open: D11's run check (GUI run of 44_short).
 - [ ] 1.6 The Debug build (the wake-ups between the threads and the build system changed): decided by the user on
       2026-12-08, once for everything at the year's freeze (roadmap V2: dMapper and the tests in Debug, the GUI
       started in it), not here.

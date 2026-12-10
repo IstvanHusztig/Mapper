@@ -48,6 +48,7 @@ add_executable(lidar_odometry_tests
   fusion_orientation_test.cpp
   gui_view_model_test.cpp
   gui_camera_test.cpp
+
   reflectivity_test.cpp
   settings_refusals_test.cpp
   passage_frame_test.cpp
