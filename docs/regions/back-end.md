@@ -116,13 +116,21 @@ orchestrator's):
 ## Known flaws
 
 - **The revisit fit's placement along a blind stretch scatters by about 0.36 m between runs of the same walk** (recorded
-  as a weakness, the user, 2026-12-10; not investigated). Recording 9, three runs of the stage whose odometry snapshot,
+  as a weakness, the user, 2026-12-10; looked into by roadmap P3b, closed 2026-12-11 without a fix). Recording 9, three runs of the stage whose odometry snapshot,
   loop closure capture and stations are byte-identical and whose input differs in one gyro sample by 1e-6 rad/s: run 2
   ends 0.362 m from runs 1 and 3 at 173.6 s, runs 1 and 3 0.113 m apart; above 5 cm only between 56 and 177 s. Two runs
   of 2026-12-07, before P3, ended 0.346 m apart, so it is not new. The gate's limit there (0.35 m from the accepted
   result, outside 50-76 s) is no larger than this scatter: one run that misses it is neither a regression nor proof of
   none. Between about 165 and 185 s almost no moment of the along yardstick is judged, so nothing says which run is
   right. `experiments\passages\p3_refs\gate_rows.out`, `moments.out`; read by the conclusion reviewer.
+  P3b (`experiments\passages\p3b`, the fit states of runs 1 and 2 replayed with the Python's probes): the two differ
+  only at 167-177 s, by at most 36.1 cm, and their total costs at the probe by 0.1 % (48,214 and 48,254), while after
+  about update 10 a run's cost wanders over 48,050-48,480 without a trend. Run 1 ended unsettled at the limit of 30
+  updates (at about 172 s it still wanted 12-14 cm in updates 24, 26 and 27), run 2 settled by the damping after 21
+  still wanting 1.3 cm. At the end states no source pushes by more than 1.5 cm per 2 s on average. Reading: nothing
+  reliable holds the position along there. Not shown: that no term pulls wrongly; whether more updates settle it
+  (not tried); why 150-158 s and 184-188 s, which look alike, agree between the runs. **The sigma along that the fit
+  publishes there (1.0-1.4 cm) is not to be trusted:** the scatter is 25 times larger.
 - **The stage's gyro input is rounded to single precision** (found by the port check of `passage-fit-three-flaws` 5.1,
   2026-12-10). With the C++'s own inputs the gyro item of one update misses its limit of 1e-9 relative (gradient 7.82e-7
   at update 1.1, 1.29e-6 at 1.2; the applied step within 1e-8 m); with the Python's inputs it holds. The inputs differ
