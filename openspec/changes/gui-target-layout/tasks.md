@@ -88,7 +88,7 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       globals, `Camera` in `lo_gui_view_model`). Every GUI file and library it names exists (`app.cpp`, `camera`,
       `frame_schedule.h`, `renderer`, `run_view.cpp`, `viewer`, `file_dialogs`, `gui_view_model`, `gui_progress.h`;
       `3rdparty/glfw`, `3rdparty/glad`, `3rdparty/imgui`).
-- [ ] 1.8 The program's icon from the user's logo (`resources/dMapper.png` on master since b7a00e78, 1254 x 1254;
+- [x] 1.8 The program's icon from the user's logo (`resources/dMapper.png` on master since b7a00e78, 1254 x 1254;
       added 2026-12-09): a `resources/dMapper.ico` with the sizes 16, 24, 32, 48, 64 and 256 made from it once and
       committed, a Windows resource file that gives it to the executable (Explorer, the taskbar), and the window's
       icon set at start-up (`glfwSetWindowIcon`) from the same images. The logo's dark background is kept or made
@@ -99,8 +99,8 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       narrow margin, the dark background kept), given to the executable in `resource.rc` under the name `GLFW_ICON`, which
       GLFW sets as the icon of every window it opens (so no `glfwSetWindowIcon` is needed on Windows); the old `icon.ico`
       is gone. Checked: Windows extracts the new icon from `dMapper.exe` (as Explorer does); the open window has a big and a
-      small class icon (which of the images, not seen). Open: the user's look at Explorer, the taskbar and the title bar,
-      and the user's choice between the dark background kept and a transparent one at 16 and 32 px.
+      small class icon (which of the images, not seen). The user, 2026-12-10, after starting the program: the new UI
+      looks good; the logo is dark and that is fine (the dark background stays).
 
 ## 2. The layout: theme, fonts, panels, the run's states
 
