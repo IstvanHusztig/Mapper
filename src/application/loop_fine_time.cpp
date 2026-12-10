@@ -1012,16 +1012,8 @@ bool loop_fine_time_step(std::vector<Window> &windows, const std::vector<std::ve
             row.rho_before_m = b.residual_m;
             row.rho_after_m = s.residual_m;
             row.shares = b.shares;
-            // the sigma along the axis with the edge's other components held: (u' W u)^(-1/2), u = R_i' a0
-            const Eigen::Matrix3d Wt =
-                e.information ? Eigen::Matrix3d(e.omega.topLeftCorner<3, 3>())
-                              : Eigen::Matrix3d(Eigen::Matrix3d::Identity() / (params.loop_closure_edge_sigma_m * params.loop_closure_edge_sigma_m));
-            const Eigen::Vector3d u = segments[e.i].pose.linear().transpose() * a0;
-            double h = 0.0;
-            for (int c = 0; c < 3; c++)
-                h += ((u(0) * Wt(0, c) + u(1) * Wt(1, c)) + u(2) * Wt(2, c)) * u(c);
-            row.sigma_a_m = h > 0.0 ? std::pow(h, -0.5) : std::numeric_limits<double>::infinity();
-            row.limit_m = row.sigma_a_m * params.loop_closure_max_residual_m / params.loop_closure_edge_sigma_m;
+            row.sigma_a_m = loop_edge_sigma_along(e, segments[e.i].pose, a0, params);
+            row.limit_m = loop_edge_time_support_limit(row.sigma_a_m, params);
             if (t.eligible >= 0 && report.runs[t.eligible].scored)
             {
                 if (!b.along_axis)

@@ -2756,3 +2756,314 @@ TEST_CASE("loop closure capture file: the protected ranges are written and read 
     CHECK(why.find("protected ranges") != std::string::npos);
     std::filesystem::remove(file);
 }
+
+// ---- a loop edge beyond its time-support limit (loop_closure_time_support_limit, change loop-edge-time-support-limit) ----
+namespace
+{
+    // a walk along x at 1 m/s in 9 segments of 4 windows (0.4 s, 3 nodes each), as the odometry has it. Windows 26 and 27,
+    // the last two of segment 6, are weak along x; with `stall` the odometry stands there while the walk goes on 0.8 m.
+    std::vector<Window> straight_walk(bool stall)
+    {
+        std::vector<Window> windows(36);
+        double x = 0.0;
+        for (int w = 0; w < 36; w++)
+        {
+            const bool weak = w == 26 || w == 27;
+            const double speed = weak && stall ? 0.0 : 1.0;
+            for (int n = 0; n < 3; n++)
+            {
+                Eigen::Affine3d pose = Eigen::Affine3d::Identity();
+                pose.translation().x() = x + speed * 0.4 * n / 3.0;
+                windows[w].poses.push_back(pose);
+                windows[w].timestamps.emplace_back(0.4 * w + 0.4 * n / 3.0, 0.0);
+            }
+            windows[w].motion_model_poses = windows[w].poses;
+            windows[w].readings = WindowReadings{weak ? 0.01 : 0.5, Eigen::Vector3d::UnitX(), false, Eigen::Vector3d(speed * 0.4, 0.0, 0.0), 0.4};
+            x += speed * 0.4;
+        }
+        return windows;
+    }
+
+    OdometryConfig time_support_config()
+    {
+        OdometryConfig c = loop_closure_config();
+        c.loop_closure_min_path_m = 0.0;
+        c.loop_closure_radius_per_path = 100.0;
+        c.loop_closure_search_radius_m = 100.0;
+        c.loop_closure_candidates = 4;
+        c.loop_closure_edges_per_segment = 2;
+        c.loop_closure_max_residual_m = 0.15;
+        c.loop_closure_odometry_from_readings = true;
+        c.loop_closure_time_support_limit = true;
+        return c;
+    }
+
+    // a registration of segment j against i: a shift along x; its information lies in window `at` of the source segment
+    LoopClosureTry shifted_try(int i, int j, double shift, int at)
+    {
+        LoopClosureTry t;
+        t.i = i;
+        t.j = j;
+        t.registered = true;
+        t.overlap_before = 0.6;
+        t.overlap_after = 0.9;
+        t.correction.translation().x() = shift;
+        t.information = Eigen::Matrix<double, 6, 6>::Identity();
+        t.window_information.assign(4, Eigen::Matrix3d::Zero());
+        t.window_information[at] = Eigen::Matrix3d::Identity();
+        return t;
+    }
+
+    class GivenRegistrations : public LoopClosureRegistrations
+    {
+    public:
+        explicit GivenRegistrations(const std::vector<LoopClosureTry> &tries) : tries_(tries) {}
+        const LoopClosureTry *registration(int i, int j, bool cross_floor) override
+        {
+            for (const LoopClosureTry &t : tries_)
+                if (t.i == i && t.j == j && t.cross_floor == cross_floor)
+                    return &t;
+            return nullptr;
+        }
+
+    private:
+        const std::vector<LoopClosureTry> &tries_;
+    };
+
+    // score curves without any scored window: the fine-time step places nothing and still reads the kept edges
+    class NoScores : public LoopFineTimeScores
+    {
+    public:
+        explicit NoScores(const LoopFineTimeRule &rule) : rule_(rule) {}
+        bool curves(const LoopFineTimeQuery &query, std::vector<LoopFineTimeCurves> &out, std::string &) override
+        {
+            out.clear();
+            for (const LoopFineTimeRun &r : query.eligible)
+            {
+                LoopFineTimeCurves c;
+                c.support_first = r.support_first;
+                c.support_last = r.support_last;
+                c.grid = fine_time_offset_grid(r.sigma_m, rule_, c.bound_m);
+                c.windows.resize(r.support_last - r.support_first + 1);
+                out.push_back(c);
+            }
+            return true;
+        }
+
+    private:
+        LoopFineTimeRule rule_;
+    };
+
+    struct Closed
+    {
+        std::vector<Window> windows;
+        LoopClosureReport report;
+        AllLogger logger;
+        int loops = 0;
+    };
+
+    Closed close_straight_walk(bool stall, const std::vector<LoopClosureTry> &tries, const OdometryConfig &config, LoopFineTimeScores *scores = nullptr)
+    {
+        Closed c;
+        c.windows = straight_walk(stall);
+        const std::vector<LoopClosureSegment> segments = loop_closure_segments(c.windows, config);
+        GivenRegistrations registrations(tries);
+        c.loops = close_loops(c.windows, segments, registrations, config, c.logger, &c.report, scores);
+        return c;
+    }
+
+    using Pairs = std::set<std::tuple<int, int, bool>>;
+
+    std::string replay_json(const LoopClosureReport &report, const OdometryConfig &config)
+    {
+        LoopClosureReplayResult replayed;
+        replayed.segments_match = true;
+        replayed.report = report;
+        const auto file = std::filesystem::temp_directory_path() / "lidar_odometry_tests_loop_closure_time_support_limit.json";
+        std::string why;
+        REQUIRE(write_loop_closure_replay_json(file, replayed, LoopClosureSettingsDifference{}, config, why));
+        std::string text;
+        {
+            std::ifstream in(file);
+            text.assign(std::istreambuf_iterator<char>(in), {});
+        }
+        std::filesystem::remove(file);
+        return text;
+    }
+}
+
+TEST_CASE("loop closure time-support limit: an edge right at its first node and wrong where its information lies is not used")
+{
+    // the first segments where the odometry has them, the last one 0.8 m further on; 0 -> 6 registers segment 6 where the
+    // odometry has it, read in its last window, after the stall: 0.7 m wrong there
+    const std::vector<LoopClosureTry> right{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0)};
+    std::vector<LoopClosureTry> tries = right;
+    tries.push_back(shifted_try(0, 6, 0.0, 3));
+    OdometryConfig config = time_support_config();
+    config.loop_closure_match_check = true;
+
+    const Closed on = close_straight_walk(true, tries, config);
+    REQUIRE(on.report.outcome == "applied");
+    CHECK(on.loops == 2);
+    CHECK(edge_set(on.report.kept) == Pairs{{0, 3, false}, {0, 8, false}});
+    CHECK(on.report.kept_residuals.size() == 2);
+    CHECK(on.report.kept_match_tests.size() == 2);
+    CHECK(on.report.dropped.empty()); // neither the pruning nor the match check sees it
+    REQUIRE(on.report.not_used_time_support.size() == 1);
+    const LoopTimeSupportRemoval &out = on.report.not_used_time_support[0];
+    CHECK(out.edge.i == 0);
+    CHECK(out.edge.j == 6);
+    CHECK(out.reading.support.residual_m > 0.5);
+    CHECK(std::abs(out.reading.support.first_pose_residual_m) < 0.1);
+    CHECK(out.limit_m == doctest::Approx(0.15).epsilon(1e-6));
+    CHECK(on.report.edge_time_support.empty()); // the edges left touch no weak run
+    CHECK(on.logger.says("loop closure time-support limit: loop edge 0->6 not used: residual 0."));
+    CHECK(on.logger.says("along the weak run 26-27 (limit 0.150 m;"));
+
+    // the pose graph is the one of the edges left
+    const Closed rest = close_straight_walk(true, right, config);
+    REQUIRE(rest.report.outcome == "applied");
+    CHECK(same_bits(all_poses(on.windows), all_poses(rest.windows)));
+    CHECK(same_bits(all_poses(on.windows), [&] {
+        std::vector<Eigen::Affine3d> p;
+        for (const Window &w : on.windows)
+            p.insert(p.end(), w.motion_model_poses.begin(), w.motion_model_poses.end());
+        return p;
+    }()));
+
+    // the setting off: the edge is used, and read as before
+    OdometryConfig off_config = config;
+    off_config.loop_closure_time_support_limit = false;
+    const Closed off = close_straight_walk(true, tries, off_config);
+    CHECK(off.loops == 3);
+    CHECK(off.report.not_used_time_support.empty());
+    REQUIRE(off.report.edge_time_support.size() == 1);
+    CHECK(off.report.edge_time_support[0].support.residual_m == out.reading.support.residual_m);
+    CHECK_FALSE(off.logger.says("time-support limit"));
+
+    // the replay's JSON
+    const std::string text = replay_json(on.report, config);
+    CHECK(text.find("\"edges_not_used_time_support\"") != std::string::npos);
+    CHECK(text.find("\"limit_m\": 0.15") != std::string::npos);
+    CHECK(text.find("\"edge_time_support\": []") != std::string::npos);
+    CHECK(replay_json(off.report, off_config).find("edges_not_used_time_support") == std::string::npos);
+}
+
+TEST_CASE("loop closure time-support limit: no edge beyond its limit, the result of the setting off, bit for bit")
+{
+    OdometryConfig config = time_support_config();
+    std::vector<LoopClosureTry> in_run{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0), shifted_try(4, 6, 0.0, 0)};
+    std::vector<LoopClosureTry> no_information = in_run; // 0.7 m wrong in its last window, but nothing along the axis there
+    no_information[2] = shifted_try(4, 6, 0.0, 3);
+    no_information[2].window_information[3] = Eigen::Vector3d(0.0, 1.0, 1.0).asDiagonal();
+    const std::vector<LoopClosureTry> outside{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0)};
+    for (const std::vector<LoopClosureTry> &tries : {in_run, no_information, outside})
+    {
+        CAPTURE(tries.size());
+        config.loop_closure_time_support_limit = true;
+        const Closed on = close_straight_walk(true, tries, config);
+        config.loop_closure_time_support_limit = false;
+        const Closed off = close_straight_walk(true, tries, config);
+        REQUIRE(on.report.outcome == "applied");
+        CHECK(on.loops == static_cast<int>(tries.size()));
+        CHECK(on.report.not_used_time_support.empty());
+        CHECK(on.logger.says("time-support limit: 0 edge(s) not used"));
+        CHECK(on.report.edge_time_support.size() == tries.size() - 2);
+        CHECK(same_bits(all_poses(on.windows), all_poses(off.windows)));
+    }
+}
+
+TEST_CASE("loop closure time-support limit: of two edges beyond their limits only the larger is taken out when that brings the other within")
+{
+    // no stall, the weak run's step loose: 0 -> 6 pulls segment 6 and those before it 0.6 m back, 4 -> 6 is right
+    OdometryConfig config = time_support_config();
+    config.loop_closure_odometry_accelerometer_error_mps2 = 5.0;
+    const std::vector<LoopClosureTry> tries{shifted_try(0, 8, 0.0, 0), shifted_try(0, 6, -0.6, 3), shifted_try(4, 6, 0.0, 3)};
+    OdometryConfig off_config = config;
+    off_config.loop_closure_time_support_limit = false;
+    const Closed off = close_straight_walk(false, tries, off_config);
+    REQUIRE(off.loops == 3);
+    REQUIRE(off.report.edge_time_support.size() == 2);
+    for (const LoopEdgeTimeSupportReading &r : off.report.edge_time_support)
+        CHECK(std::abs(r.support.residual_m) > 0.2); // both beyond 0.15 m
+
+    const Closed on = close_straight_walk(false, tries, config);
+    REQUIRE(on.report.outcome == "applied");
+    REQUIRE(on.report.not_used_time_support.size() == 1);
+    CHECK(on.report.not_used_time_support[0].edge.i == 0);
+    CHECK(on.report.not_used_time_support[0].edge.j == 6);
+    CHECK(edge_set(on.report.kept) == Pairs{{0, 8, false}, {4, 6, false}});
+    REQUIRE(on.report.edge_time_support.size() == 1);
+    CHECK(std::abs(on.report.edge_time_support[0].support.residual_m) < 1e-6);
+}
+
+TEST_CASE("loop closure time-support limit: the fine-time step reads only the edges left")
+{
+    OdometryConfig config = time_support_config();
+    config.loop_closure_fine_time_placement = true;
+    config.loop_closure_fine_time_min_sigma_m = 0.5; // the stall's run (0.8 m) is eligible
+    const std::vector<LoopClosureTry> tries{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0), shifted_try(0, 6, 0.0, 3)};
+    NoScores scores(loop_fine_time_rule(config));
+    const auto in_table = [](const Closed &c)
+    {
+        return std::any_of(c.report.fine_time.edges.begin(), c.report.fine_time.edges.end(),
+                           [](const LoopFineTimeEdgeRow &r) { return r.i == 0 && r.j == 6; });
+    };
+    const Closed on = close_straight_walk(true, tries, config, &scores);
+    REQUIRE(on.report.outcome == "applied");
+    REQUIRE(on.report.not_used_time_support.size() == 1);
+    CHECK(on.report.fine_time.ran);
+    CHECK_FALSE(in_table(on));
+    config.loop_closure_time_support_limit = false;
+    const Closed off = close_straight_walk(true, tries, config, &scores);
+    REQUIRE(off.report.outcome == "applied");
+    CHECK(in_table(off));
+    // the limit is the one of the step's table
+    for (const LoopFineTimeEdgeRow &r : off.report.fine_time.edges)
+        if (r.i == 0 && r.j == 6)
+            CHECK(r.limit_m == on.report.not_used_time_support[0].limit_m);
+}
+
+TEST_CASE("loop closure time-support limit: refused without the readings rule and without the per-window information")
+{
+    OdometryConfig config = time_support_config();
+    std::vector<LoopClosureTry> tries{shifted_try(0, 3, 0.0, 0), shifted_try(0, 8, 0.8, 0), shifted_try(0, 6, 0.0, 3)};
+    const std::vector<Eigen::Affine3d> start = all_poses(straight_walk(true));
+
+    config.loop_closure_odometry_from_readings = false;
+    REQUIRE(loop_time_support_refusal(config));
+    const Closed no_readings = close_straight_walk(true, tries, config);
+    CHECK(no_readings.report.outcome == "time_support_without_readings");
+    CHECK(no_readings.loops == 0);
+    CHECK(no_readings.logger.says("loop_closure_time_support_limit needs loop_closure_odometry_from_readings"));
+    CHECK(same_bits(all_poses(no_readings.windows), start));
+    config.loop_closure_time_support_limit = false;
+    CHECK_FALSE(loop_time_support_refusal(config));
+    config.loop_closure_time_support_limit = true;
+    config.loop_closure_odometry_from_readings = true;
+    CHECK_FALSE(loop_time_support_refusal(config));
+
+    // an edge that can't be read: not skipped
+    for (LoopClosureTry &t : tries)
+        t.window_information.clear();
+    const Closed unread = close_straight_walk(true, tries, config);
+    CHECK(unread.report.outcome == "time_support_information_missing");
+    CHECK(unread.loops == 0);
+    CHECK(same_bits(all_poses(unread.windows), start));
+
+    // a capture without it (format 1 or 2) is refused whether or not an edge touches a weak run
+    LoopClosureCapture capture;
+    capture.windows = straight_walk(true);
+    capture.segments = loop_closure_segments(capture.windows, config);
+    for (int k = 0; k < 2; k++) // 0 -> 3 and 0 -> 8, outside the run
+        capture.tries.push_back({tries[k], true, true});
+    AllLogger logger;
+    const LoopClosureReplayResult refused = replay_loop_closure(capture, config, logger);
+    CHECK(refused.segments_match);
+    CHECK(refused.report.outcome == "time_support_information_missing");
+    CHECK(refused.loops == 0);
+    CHECK(same_bits(all_poses(refused.windows), start));
+    CHECK(logger.says("per-window information"));
+    config.loop_closure_time_support_limit = false;
+    CHECK(replay_loop_closure(capture, config, logger).report.outcome == "applied");
+}

@@ -112,6 +112,17 @@ LoopClosureReplayResult replay_loop_closure(const LoopClosureCapture &capture, c
     if (!result.rejected_not_in_capture.empty())
         return result;
 
+    // the time-support rule reads every edge by its registration's per-window information
+    if (params.loop_closure_time_support_limit &&
+        std::any_of(capture.tries.begin(), capture.tries.end(),
+                    [](const CapturedLoopTry &c) { return c.registration.registered && c.registration.window_information.empty(); }))
+    {
+        result.report.outcome = "time_support_information_missing";
+        log_error(logger) << "loop closure: loop_closure_time_support_limit needs the registrations' per-window information, which the "
+                             "capture does not hold (format 1 or 2); loop closure not run, trajectory unchanged";
+        return result;
+    }
+
     CapturedRegistrations registrations(capture, reject);
     CapturedFineTimeScores fine_time(capture.fine_time ? &*capture.fine_time : nullptr);
     result.loops = close_loops(result.windows, segments, registrations, params, logger, &result.report, &fine_time);

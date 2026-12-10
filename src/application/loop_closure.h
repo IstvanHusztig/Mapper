@@ -94,12 +94,19 @@ struct LoopClosureReport;
 // loop_closure_odometry_from_readings is refused the same way (outcome match_check_without_readings): on uniform steps the
 // match check rates true edges across a blind stretch as false. loop_closure_fine_time_placement without
 // loop_closure_odometry_from_readings is refused likewise (outcome fine_time_without_readings), and so is
-// loop_closure_skip_blind_edges (outcome skip_blind_edges_without_readings). With loop_closure_skip_blind_edges the walk's
+// loop_closure_skip_blind_edges (outcome skip_blind_edges_without_readings) and loop_closure_time_support_limit (outcome
+// time_support_without_readings). With loop_closure_skip_blind_edges the walk's
 // portions are listed from the windows as they come (passage_protected_ranges: the passage stage's rule, the whole walk as
 // the bound), the range of every portion to be fitted is protected, and an accepted registration whose segments touch a weak
 // run or a blind stretch inside a protected range (loop_blind_touch) is no loop edge: logged, counted, listed in
 // LoopClosureReport::not_used_blind; with no protected range every edge is used, as with the setting off; it counts as accepted, not rejected, so the further tries are those with the setting
 // off (a cross-floor search stops at it as at any accepted edge, and the same-floor slots are chosen before it). With
+// loop_closure_time_support_limit, after solve_and_prune_loop_pose_graph the kept edge whose time-support residual
+// (LoopEdgeTimeSupportReading) is the most beyond its limit (loop_edge_time_support_limit) is taken out and the graph solved
+// again (no new pruning or match check) until none is beyond its limit (logged, listed in
+// LoopClosureReport::not_used_time_support; no edge left: outcome all_dropped); a kept edge with a source window in a weak run
+// whose registration has no per-window information is an error and nothing is applied (outcome
+// time_support_information_missing). With
 // loop_closure_fine_time_placement, after the node correction the eligible runs are placed by loop_fine_time_step with the
 // curves of fine_time_scores; when that source can't give them (null, or a capture without the curves of this pose graph
 // result and these eligible runs) an error names the cause and nothing is applied (outcome fine_time_curves_unavailable).
@@ -399,12 +406,35 @@ struct LoopEdgeTimeSupportReading
     LoopEdgeTimeSupport support;
 };
 
+// The sigma of an edge's translation along an axis with its other components held: (u' W u)^(-1/2), W the translation block
+// of its information as the pose graph uses it (1 / loop_closure_edge_sigma_m^2 for the fixed sigmas), u the axis (odometry
+// frame) in segment i's frame (pose_i: its odometry pose); infinite when it holds nothing along the axis.
+double loop_edge_sigma_along(const LoopClosureEdge &edge, const Eigen::Affine3d &pose_i, const Eigen::Vector3d &axis_odometry,
+                             const OdometryConfig &params);
+// The limit of a time-support residual: sigma_along * loop_closure_max_residual_m / loop_closure_edge_sigma_m
+double loop_edge_time_support_limit(double sigma_along_m, const OdometryConfig &params);
+
+// (outcome time_support_without_readings, message) when loop_closure_time_support_limit is on without
+// loop_closure_odometry_from_readings (the weak runs come from it); nothing otherwise. close_loops then registers and
+// applies nothing.
+std::optional<std::pair<std::string, std::string>> loop_time_support_refusal(const OdometryConfig &params);
+
+// A kept loop edge not used because its time-support residual lies beyond its limit (loop_closure_time_support_limit,
+// change loop-edge-time-support-limit), with the reading that took it out
+struct LoopTimeSupportRemoval
+{
+    LoopClosureEdge edge;
+    LoopEdgeTimeSupportReading reading;
+    double limit_m = 0.0;
+};
+
 struct LoopClosureReport
 {
     // too_few_windows, readings_missing (loop_closure_odometry_from_readings with a window without readings: nothing
     // registered or applied), match_check_without_readings, match_check_bad_quantile
     // (loop_match_check_refusal: nothing registered or applied), skip_blind_edges_without_readings
-    // (loop_skip_blind_edges_refusal: likewise), no_loops, all_dropped, implausible, applied
+    // (loop_skip_blind_edges_refusal: likewise), time_support_without_readings (loop_time_support_refusal: likewise),
+    // time_support_information_missing (nothing applied), no_loops, all_dropped, implausible, applied
     std::string outcome = "too_few_windows";
     // loop_closure_skip_blind_edges: the accepted registrations not used as loop edges (loop_blind_touch), in the order met,
     // the passage stage's blind stretches they were read against (first and last window), and the protected ranges (the
@@ -423,6 +453,7 @@ struct LoopClosureReport
     std::vector<LoopClosureEdge> first_solve; // every edge of the first solve, before any was dropped, with its residual there
     std::vector<LoopEdgeResidual> first_solve_residuals;
     double largest_segment_correction_m = 0.0; // of the last solve (also when implausible)
+    std::vector<LoopTimeSupportRemoval> not_used_time_support; // loop_closure_time_support_limit: in the order taken out
     // outcome applied with loop_closure_odometry_from_readings: every kept edge with a source window in a weak run, per such
     // run (edges in kept order, runs in order)
     std::vector<LoopEdgeTimeSupportReading> edge_time_support;

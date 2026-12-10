@@ -179,6 +179,11 @@ struct OdometryConfig
     // tube can't know the position along it. Not a rejected registration: the same registrations are tried on or off.
     // Needs loop_closure_odometry_from_readings (refused without it)
     bool loop_closure_skip_blind_edges = false;
+    // after the pruning and the match check, a kept loop edge with a source window in a weak run of the readings rule is not
+    // used when its residual along the run's axis, read at the times of its information, is beyond the limit
+    // sigma_a * loop_closure_max_residual_m / loop_closure_edge_sigma_m (LoopTimeSupportRemoval in loop_closure.h): one edge
+    // at a time, the pose graph solved and the edges read again. Needs loop_closure_odometry_from_readings (refused without it)
+    bool loop_closure_time_support_limit = false;
     // after the node correction, each weak run of the readings rule whose sigma is at least
     // loop_closure_fine_time_min_sigma_m is placed along its axis from the scans (loop_fine_time_step in loop_closure.h:
     // a profile of offsets per window against the surfaces across the axis other visits saw, applied only when the held-out
