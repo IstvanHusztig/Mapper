@@ -89,8 +89,14 @@ to the user; numbers before any verdict.
       tests, register identical, characterization, loop guard, both replays and the term table identical, 44_short
       identical with 0 time-limit windows; `experiments/passages/p3_refs/step_checks_master.log`). Pushed with the
       user's yes (20729eba).
-- [ ] 6.2 The runs of D6 at night, one after the other, in one background script. Verify: every run's exit and
+- [x] 6.2 The runs of D6 at night, one after the other, in one background script. Verify: every run's exit and
       health in its log.
+      Done 2026-12-10 (`experiments/passages/p3_refs/`, master's exe; the table `collect.py`): recording 9 draws 1-3
+      (draws 2 and 3 with one gyro sample changed by +-1e-6 rad/s, since recording 9 stops no window at the time
+      limit), Livox 3, Livox 4, all exit 0, 0 time-limit windows; the Python chain (its fit restarted twice after
+      stops for low memory; its kept odometry and capture runs taken with the build unchecked, as the chain allows,
+      since the step checks had relinked the unchanged exe). Run health: no bent or fast window; the velocity-jump
+      chi2 trigger on every run (recording 9 26/159, Livox 3 36/169, Livox 4 65/298).
 - [ ] 6.3 **Stop: the numbers to the user** (the gate on recording 9, the stations term per draw against the Python's
       spread, Livox 3 and 4's walls, the bias and placement moves). The user decides on new references.
 - [ ] 6.4 New references as decided; knowledge file (Known flaws closed), roadmap P3, `CLAUDE.md` only if a merge
