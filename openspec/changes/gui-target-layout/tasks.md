@@ -158,6 +158,11 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
 - [ ] 4.4 The axes overlay, and the scale bar in orthographic projection only.
       Verify: the two scenarios of "Axes, scale bar and status bar" by hand; the bar's length against a known distance
       in the preview of `44_short`.
+      Noted by the user, 2026-12-10: the axes in the lower left corner point toward the margins of the window. Not
+      looked into yet: check whether the arrows and their labels run out of the corner or show a wrong direction.
+- [ ] 4.5 (the user's wish, 2026-12-10, not urgent) A view cube like FreeCAD's in place of the corner axes: it turns
+      with the view, and a click on a face sets that view. Before it is built: proposal, spec and design extended
+      (the spec asks for the axes only), or taken out into a change of its own after the merge.
 
 ## 5. Picking and the windows' verdicts
 
