@@ -757,6 +757,31 @@ class TermProbeSolveSnapshotFile(unittest.TestCase):
         np.testing.assert_array_equal(s.motions["curve_sideways"], rec["motions"][7])
         np.testing.assert_array_equal(s.travel[1], [0.0, 1.0, 0.0])
 
+    def test_reads_the_file_the_cpp_writer_wrote(self):
+        # tests/data/term_probes/solve_snapshots_fixture.bin is written by tests/solve_snapshot_file_test.cpp's record
+        failures = []
+        path = ROOT / "tests" / "data" / "term_probes" / "solve_snapshots_fixture.bin"
+        snaps = list(self.ssf.read_snapshots(path, failures))
+        self.assertEqual(failures, [(8, "guess", "a node within 3 deg of fi = +-90 deg")])
+        self.assertEqual(len(snaps), 1)
+        s = snaps[0]
+        self.assertEqual((s.producer, s.run, s.stage), ("odometry", "lo_solve_snapshot_fixture/fixture", "odometry"))
+        self.assertEqual(len(s.settings_hash), 16)
+        self.assertEqual({k: s.solve[k] for k in ("window", "state", "time_s", "lm_factor")},
+                         {"window": 7, "state": "result", "time_s": 12.5, "lm_factor": 2.0})
+        self.assertEqual([(c.kind, c.node) for c in s.columns], [("x", 0), ("v_start_x", None)])
+        np.testing.assert_array_equal(s.times, [12.5])
+        np.testing.assert_array_equal(s.travel, [[0.0, 1.0, 0.0]])
+        self.assertEqual([src.name for src in s.sources], ["edge_position"])
+        np.testing.assert_array_equal(s.sources[0].normal_matrix(), [[2.0, 0.5], [0.5, 3.0]])
+        np.testing.assert_array_equal(s.sources[0].gradient_vector(), [0.1, -0.2])
+        np.testing.assert_array_equal(s.solved, [0.3, -0.4])
+        np.testing.assert_array_equal(s.applied, [0.15, -0.4])
+        self.assertEqual(s.limits[0][0], "damping")
+        np.testing.assert_array_equal(s.limits[0][1], [0.5, 1.0])
+        self.assertEqual(list(s.motions)[0], "shift_along")
+        np.testing.assert_allclose(s.motions["turn_vertical"], [1.2, -0.12], rtol=1e-15)
+
     def test_not_a_snapshot_file_is_refused(self):
         path = self.tmp / "x.bin"
         path.write_bytes(b"NOTSOLVE" + bytes(8))

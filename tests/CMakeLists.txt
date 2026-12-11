@@ -3,6 +3,7 @@ add_executable(lidar_odometry_tests
   main.cpp
   smoke_test.cpp
   toml_golden_test.cpp
+  solve_snapshot_file_test.cpp
   run_reporting_test.cpp
   recording_files_test.cpp
   disk_point_store_test.cpp

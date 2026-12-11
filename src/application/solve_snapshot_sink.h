@@ -5,6 +5,7 @@
 
 #include "window_solve_snapshot.h"
 
+#include <cctype>
 #include <cstddef>
 #include <string>
 
@@ -24,7 +25,7 @@ public:
     virtual void write(const WindowSolveSnapshotRecord &record) = 0;
 };
 
-// whether the settings ask for snapshots of `stage`: probe_snapshot_stages holds it (comma-separated, spaces ignored) and
+// whether the settings ask for snapshots of `stage`: probe_snapshot_stages holds it (comma-separated, white space ignored; names are case-sensitive) and
 // the range is valid (from_s >= 0, to_s >= from_s)
 inline bool probe_snapshots_wanted(const std::string &stages, double from_s, double to_s, const std::string &stage)
 {
@@ -39,7 +40,7 @@ inline bool probe_snapshots_wanted(const std::string &stages, double from_s, dou
                 return true;
             name.clear();
         }
-        else if (stages[i] != ' ')
+        else if (!std::isspace(static_cast<unsigned char>(stages[i])))
             name += stages[i];
     }
     return false;

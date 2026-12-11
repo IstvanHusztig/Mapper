@@ -29,7 +29,7 @@ public:
     std::filesystem::path file() const { return folder_ / (prefix_ + "solve_snapshots.bin"); }
     // false when the file could not be written (the caller reports it; the run itself goes on)
     bool ok() const { return !failed_; }
-    int records() const { return records_; }
+    int records() const { return records_; } // records written (a failed write is not counted)
 
 private:
     std::filesystem::path folder_;

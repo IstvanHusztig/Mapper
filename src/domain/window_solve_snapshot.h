@@ -41,8 +41,14 @@ struct WindowSolveSnapshot
     std::vector<SolveColumn> columns;
     std::vector<SolveSource> sources;   // the solve's terms, in the table's order; their sum is the solve's matrix
     Eigen::VectorXd solved;             // the undamped step, sum(normal)^-1 sum(gradient)
-    Eigen::VectorXd applied;            // the damped step the solver takes at this state (lm_factor on the pose unknowns)
-    Eigen::VectorXd damping_factor;     // applied / solved per column (1 where solved is 0): the LM damping as a limit
+    // the damped step at this state (lm_factor on the pose unknowns), as the solver solves it; the solver may still refuse
+    // nodes of it (the big-jump guard) or reject it (the step check), which the snapshot does not show
+    Eigen::VectorXd applied;
+    // applied / solved per column (1 where solved is 0), so that applied = solved * factor holds exactly. Only that: the
+    // damping acts on the poses, and an extra unknown (bias, offset, velocity) follows through its coupling, so its factor
+    // can be negative or above 1; at a converged result solved is near 0 and the factor is a ratio of small numbers.
+    // Read what the damping took as solved - applied, not as 1 - factor.
+    Eigen::VectorXd damping_factor;
     double lm_factor = 0.0;
     bool turn_defined = true;           // false: the turn motions are zero (a node within 3 deg of fi = +-90 deg)
     std::vector<Eigen::VectorXd> motions; // the table's 12 motion vectors (window_motion_vectors), in the snapshot's unknowns
