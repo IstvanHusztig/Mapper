@@ -3,25 +3,31 @@
 // The GUI's ProgressReporter (presentation layer).
 
 #include "run_reporting.h"
+#include "stage_model.h"
 
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
+#include <functional>
 #include <mutex>
+#include <utility>
+#include <vector>
 
-// Progress of the current run for the progress window (stage, fraction done, stage start) and Pause/Resume:
+// Progress of the current run for the run panel (its stages, the fraction done) and Pause/Resume:
 // while paused, the run blocks at its next checkpoint. Stages and progress are also forwarded to the console.
 class GuiProgress : public ProgressReporter
 {
 public:
-    explicit GuiProgress(ProgressReporter &console) : console_(&console) {}
+    // changed is called, on the run's thread, whenever there is something new to show
+    explicit GuiProgress(ProgressReporter &console, std::function<void()> changed = [] {}) : console_(&console), changed_(std::move(changed)) {}
 
-    // a new run starts with Loading, not paused
-    void reset()
+    // a new run of these stages starts with Loading, not paused
+    void reset(const std::vector<RunStage> &planned = {})
     {
         set_paused(false);
         windows_done_.store(0);
+        model_.plan(planned);
         start_stage(RunStage::Loading);
     }
 
@@ -33,13 +39,16 @@ public:
             start_stage(stage);
         }
         console_->stage_started(stage);
+        changed_();
     }
     void progress(std::size_t done, std::size_t total) override
     {
         fraction_.store(total > 0 ? static_cast<float>(done) / static_cast<float>(total) : 0.0f);
         if (stage_.load() == RunStage::Odometry)
             windows_done_.store(done);
+        model_.progress(done, total);
         console_->progress(done, total);
+        changed_();
     }
     void checkpoint() override
     {
@@ -61,6 +70,11 @@ public:
         return paused_;
     }
 
+    // the run is over: its last stage done, or stopped by an error
+    void finish(bool ok) { model_.finish(ok, seconds_now()); }
+    // the run's stages with their times, for the stage list
+    std::vector<StageEntry> stages() const { return model_.stages(seconds_now()); }
+
     RunStage stage() const { return stage_.load(); }
     float fraction() const { return fraction_.load(); }
     // windows the odometry has finished in the current run (their trajectory is final until post-processing)
@@ -74,26 +88,23 @@ public:
         if (stage_.load() == RunStage::Odometry)
             read(windows_done_.load());
     }
-    // seconds since the current stage started
-    double stage_seconds() const
-    {
-        const auto start = std::chrono::steady_clock::time_point(std::chrono::steady_clock::duration(stage_start_.load()));
-        return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    }
 
 private:
     void start_stage(RunStage stage)
     {
-        stage_start_.store(std::chrono::steady_clock::now().time_since_epoch().count());
+        model_.start(stage, seconds_now());
         fraction_.store(0.0f);
         stage_.store(stage);
     }
 
+    static double seconds_now() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
     ProgressReporter *console_;
+    std::function<void()> changed_;
     std::atomic<RunStage> stage_{RunStage::Loading};
     std::atomic<float> fraction_{0.0f};
     std::atomic<std::size_t> windows_done_{0};
-    std::atomic<std::chrono::steady_clock::rep> stage_start_{std::chrono::steady_clock::now().time_since_epoch().count()};
+    StageModel model_;
     std::mutex mutex_;
     std::mutex windows_mutex_; // read_finished_windows against stage changes
     std::condition_variable resumed_;

@@ -876,6 +876,7 @@ namespace
         if (params.log_iteration_convergence && !carry.convergence.empty())
             log_convergence_summary(carry.convergence, logger);
         log_run_verdict(summarize_run(carry.verdicts, true), VerdictLimits{}, logger);
+        state.window_verdicts = carry.verdicts;
         if (params.log_stage_timing)
         {
             log_odometry_timing(carry.timing, std::chrono::duration<double>(std::chrono::steady_clock::now() - carry.timing.start).count(), windows.size(), logger);
@@ -1385,6 +1386,7 @@ bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params
         const auto cancelled = [&]()
         {
             log_run_verdict(summarize_run(loop.carry.verdicts, false), VerdictLimits{}, logger);
+            state.window_verdicts = loop.carry.verdicts;
             return false;
         };
         if (!capturing)

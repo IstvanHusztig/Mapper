@@ -516,8 +516,22 @@ namespace
         return n % 2 == 1 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
     }
 
-    // the weak runs of loop_odometry_step_information (its steps 1 to 3), without the steps' shares
-    // (a window without readings is not readable: never weak, never bridged, never a pace reference; only readable windows
+    // a window without readings is not readable: never weak, never bridged, never a pace reference
+    bool readable_window(const std::optional<WindowReadings> &x)
+    {
+        return x && std::isfinite(x->information_ratio) && std::isfinite(x->duration_s) && x->duration_s > 0.0 &&
+               x->placed_move.allFinite() && x->weak_axis.allFinite() && !x->at_rest;
+    }
+}
+
+bool loop_window_weak(const std::optional<WindowReadings> &readings, const LoopOdometryRule &rule)
+{
+    return readable_window(readings) && readings->information_ratio < rule.weak_ratio;
+}
+
+namespace
+{
+    // the weak runs of loop_odometry_step_information (its steps 1 to 3), without the steps' shares (only readable windows
     // are read below)
     std::vector<LoopOdometryRun> weak_runs(const std::vector<std::optional<WindowReadings>> &readings, const LoopOdometryRule &rule)
     {
@@ -525,10 +539,8 @@ namespace
         std::vector<char> readable(W), weak(W);
         for (int k = 0; k < W; k++)
         {
-            const std::optional<WindowReadings> &x = readings[k];
-            readable[k] = x && std::isfinite(x->information_ratio) && std::isfinite(x->duration_s) && x->duration_s > 0.0 &&
-                          x->placed_move.allFinite() && x->weak_axis.allFinite() && !x->at_rest;
-            weak[k] = readable[k] && x->information_ratio < rule.weak_ratio;
+            readable[k] = readable_window(readings[k]);
+            weak[k] = loop_window_weak(readings[k], rule);
         }
         const auto rd = [&](int k) -> const WindowReadings & { return *readings[k]; };
         const double axis_cos = std::cos(rule.axis_tolerance_deg * DEG);

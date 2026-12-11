@@ -1,0 +1,84 @@
+#pragma once
+
+// The view's camera (presentation layer), without ImGui, GLFW or OpenGL: it turns around a rotation centre, has fixed
+// views it moves to smoothly, and gives the view and projection matrices.
+
+#include <Eigen/Core>
+
+// the fixed views
+enum class CameraView
+{
+    Front,
+    Back,
+    Left,
+    Right,
+    Top,
+    Bottom,
+    Isometric,
+    Reset
+};
+
+class Camera
+{
+public:
+    // where the camera is: the map is turned by rotate_x and rotate_y around the rotation centre, then shifted in the
+    // camera's axes (x right, y up, z towards the viewer)
+    struct Pose
+    {
+        Eigen::Vector3f rotation_center = Eigen::Vector3f::Zero();
+        float rotate_x_deg = -35.264f;
+        float rotate_y_deg = 135.0f;
+        Eigen::Vector3f translation = Eigen::Vector3f(0.0f, 0.0f, -50.0f);
+    };
+
+    // ---- matrices (OpenGL conventions: the camera looks along -z, clip space -1..1) ----
+    Eigen::Matrix4f view() const;
+    // the view's rotation alone (the compass)
+    Eigen::Matrix3f rotation() const;
+    Eigen::Matrix4f projection(float width, float height) const;
+
+    // ---- the user's moves; each ends a transition ----
+    // pixels the mouse was dragged; in orthographic projection dragging does nothing
+    void drag_rotate(float dx, float dy);
+    void drag_shift(float dx, float dy);
+    // steps of the arrow keys, right and up positive
+    void key_shift(float right, float up);
+    void key_rotate(float right, float up);
+    // wheel steps, positive towards the map; fast is five times as far
+    void zoom(float steps, bool fast);
+
+    // ---- moves the camera makes smoothly (update) ----
+    void look(CameraView view);
+    // as look, seen from this direction (in the map's axes), upright
+    void look_from(const Eigen::Vector3f &direction);
+    void set_rotation_center(const Eigen::Vector3f &center);
+    // moves on by the seconds since the last frame
+    void update(float seconds);
+    bool in_transition() const { return in_transition_; }
+
+    // the point of the map's z = 0 plane under a pixel (the pixel's own place on the near plane if the line of sight
+    // runs along the plane)
+    Eigen::Vector3f ground_point(float x, float y, float width, float height) const;
+
+    void toggle_orthographic() { orthographic_ = !orthographic_; }
+    bool orthographic() const { return orthographic_; }
+    // in orthographic projection, in a view of this width
+    float metres_per_pixel(float width) const { return 2.0f * ortho_half_width_m_ / width; }
+    // keeps the map's z axis vertical on the screen
+    void set_lock_z(bool lock) { lock_z_ = lock; }
+    bool lock_z() const { return lock_z_; }
+
+    const Pose &pose() const { return pose_; }
+    float mouse_sensitivity() const { return mouse_sensitivity_; }
+
+private:
+    void end_transition();
+
+    Pose pose_;
+    Pose target_; // of the transition
+    bool in_transition_ = false;
+    bool orthographic_ = false;
+    bool lock_z_ = false;
+    float ortho_half_width_m_ = 10.0f;
+    float mouse_sensitivity_ = 1.0f;
+};

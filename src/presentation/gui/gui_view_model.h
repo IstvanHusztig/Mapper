@@ -1,38 +1,60 @@
 #pragma once
 
-// The GUI's state and actions (presentation layer), without ImGui, GLUT, OpenGL or file dialogs: the settings and
-// where they came from, the current run (pipeline, recording folder, progress) and its worker thread. The view
-// (lidar_odometry_gui.cpp) shows it, asks the user for paths and draws the run's data.
+// The GUI's state and actions (presentation layer), without ImGui, GLFW, OpenGL or file dialogs: the settings and
+// where they came from, the recording, the current run (pipeline, progress, how it ended) and its worker thread. The
+// view (app.cpp) shows it, asks the user for paths and draws the run's data.
 
 #include "console_reporting.h"
 #include "gui_progress.h"
+#include "log_buffer.h"
 #include "odometry_config.h"
 #include "odometry_pipeline.h"
 
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <functional>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <vector>
 
-// what a run tells the view; called on the run's worker thread
-struct RunNotifier
+enum class RunState
 {
-    virtual ~RunNotifier() = default;
-    // the settings refuse the run (settings_refusals.h); nothing was started
-    virtual void run_refused(const std::string &reason) = 0;
-    // the recording could not be loaded; the run ends here
-    virtual void load_failed(const std::string &folder) = 0;
-    // the run threw (e.g. a non-finite NDT distance): nothing is saved
-    virtual void run_failed(const std::string &reason) = 0;
-    // the result is saved next to the recording, in its next lio_result_<n>
-    virtual void run_saved(const std::string &working_directory, double trajectory_length_m, double elapsed_seconds) = 0;
+    NothingLoaded, // no recording picked
+    Ready,         // a recording is picked
+    Running,
+    Finished, // saved: RunStatus::summary
+    Failed,   // the recording couldn't be loaded or the run stopped with an error: RunStatus::reason; nothing was saved
+    Refused   // the settings refuse the run: RunStatus::reason
+};
+
+// a saved run, for the result card: what the run logged and saved
+struct RunSummary
+{
+    std::string folder; // the lio_result_<n>
+    double trajectory_length_m = 0.0;
+    double elapsed_seconds = 0.0;       // as in the results file
+    std::optional<int> loops_closed;    // empty: the loop closure was off
+    PassageFitSummary passage_fit;      // ran = false: it was off
+    std::optional<int> windows_flagged; // windows with a verdict flag; empty: no window was judged
+    int windows_judged = 0;
+};
+
+struct RunStatus
+{
+    RunState state = RunState::NothingLoaded;
+    std::string reason;
+    std::optional<RunSummary> summary;
 };
 
 class GuiViewModel
 {
 public:
-    explicit GuiViewModel(RunNotifier &notifier);
+    // run_changed is called, on the run's worker thread or the caller's, whenever there is something new to show
+    explicit GuiViewModel(std::function<void()> run_changed = [] {});
     ~GuiViewModel();
     GuiViewModel(const GuiViewModel &) = delete;
     GuiViewModel &operator=(const GuiViewModel &) = delete;
@@ -40,7 +62,8 @@ public:
     // ---- settings ----
     // the GUI's defaults: a missing file leaves the built-in defaults
     void load_default_parameters(const std::filesystem::path &file);
-    // Start -> Load parameters: a TOML file overlaid on the current settings; true if it was loaded
+    // the run panel's Load: the built-in defaults overlaid by a TOML file; true if it was loaded. Not while a run is
+    // going (it reads the settings).
     bool load_parameters(const std::string &file);
     const OdometryConfig &config() const { return config_; }
     const GuiPreferences &preferences() const { return preferences_; }
@@ -48,43 +71,80 @@ public:
     const std::string &active_parameters() const { return active_parameters_; }
     // active_parameters() when the current run started
     const std::string &run_parameters() const { return run_parameters_; }
+    // what is wrong with the settings: the last file that couldn't be loaded, or a version that doesn't fit; or empty
+    const std::string &parameters_warning() const { return parameters_warning_; }
 
     // ---- a run ----
-    // Start -> Load data and process: lists the folder's files, starts a fresh run on them (nothing from a previous
-    // folder carries over; the [paths] loaded with the settings do) and loads, processes and saves it on a worker
-    // thread. False if the folder doesn't exist or the settings refuse the run (nothing starts; a refusal goes to the
-    // notifier's run_refused).
-    bool start_run(const std::string &folder);
+    // the recording to process; nothing starts. False if the folder doesn't exist or a run is going.
+    bool pick_recording(const std::string &folder);
+    // the picked recording's folder (empty before one)
+    const std::string &recording() const { return recording_; }
+    bool can_start() const { return !recording_.empty() && !running(); }
+    // Starts a fresh run on the picked recording (nothing from a previous one carries over; the [paths] loaded with the
+    // settings do): loads, processes and saves it on a worker thread. False if none is picked, a run is going or the
+    // settings refuse it (status() then says why).
+    bool start_run();
     // waits until the worker thread has finished (tests)
     void wait_for_run();
-    // a run is going (the progress window is shown)
+    // a run is going
     bool running() const { return running_.load(); }
+    // how the run stands, or how the last one ended
+    RunStatus status() const;
     // seconds since the current run started
     double elapsed_seconds() const;
     GuiProgress &progress() { return progress_; }
-    // the recording folder of the current run (empty before one)
+    // the folder of the current run's files (empty before one)
     const std::string &working_directory() const { return working_directory_; }
     // the current run's data, for drawing
     const OdometryPipeline &run() const { return pipeline_; }
     // removes the run's stored points (at exit)
     void clear_point_store();
-    // the console the run's messages go to
-    Logger &console() { return console_; }
+    // where every message goes: the console and the log panel
+    Logger &log() { return log_; }
+    // the messages since the last run's start, for the log panel
+    const LogBuffer &log_buffer() const { return log_buffer_; }
 
 private:
-    void process(const std::string &folder);
+    // the messages: to the console and the log panel, and the last error kept, to say why a recording couldn't be loaded
+    class RunLog : public Logger
+    {
+    public:
+        RunLog(Logger &console, LogBuffer &buffer, const std::function<void()> &changed) : console_(&console), buffer_(&buffer), changed_(&changed) {}
+        void write(LogLevel level, std::string_view message) override;
+        void clear();
+        std::string last_error() const;
 
-    RunNotifier *notifier_;
-    // declared in this order: the progress and the pipeline report to the console, the pipeline reads the config
+    private:
+        Logger *console_;
+        LogBuffer *buffer_;
+        const std::function<void()> *changed_;
+        mutable std::mutex mutex_;
+        std::string last_error_;
+    };
+
+    void process();
+    RunSummary summary(const std::filesystem::path &folder, double elapsed_seconds) const;
+    void set_status(RunStatus status);
+    // on the worker thread: the run is over
+    void end_run(RunStatus status);
+
+    std::function<void()> run_changed_;
+    // declared in this order: the log, the progress and the pipeline report to the console, the pipeline reads the config
     ConsoleReporter console_;
-    GuiProgress progress_{console_};
+    LogBuffer log_buffer_;
+    RunLog log_{console_, log_buffer_, run_changed_};
+    GuiProgress progress_{console_, run_changed_};
     OdometryConfig config_;
     GuiPreferences preferences_;
-    OdometryPipeline pipeline_{config_, console_, progress_};
+    OdometryPipeline pipeline_{config_, log_, progress_};
     std::string active_parameters_ = "built-in defaults";
+    std::string parameters_warning_;
     std::string run_parameters_;
+    std::string recording_;
     std::string working_directory_;
     std::atomic<bool> running_{false};
+    mutable std::mutex status_mutex_;
+    RunStatus status_;
     std::chrono::time_point<std::chrono::system_clock> start_time_;
     std::thread worker_;
 };

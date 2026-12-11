@@ -7,6 +7,9 @@
 #include "ndt_map.h"
 #include "odometry_config.h"
 #include "passage_fit_summary.h"
+#include "window_verdict.h"
+
+#include <optional>
 
 // what a run produces and consumes (the settings are in OdometryConfig)
 struct OdometryState
@@ -20,6 +23,9 @@ struct OdometryState
     NDTBucketMapType buckets_indoor;
     NDTBucketMapType buckets_outdoor;
     RunPaths paths;
+    std::vector<WindowVerdict> window_verdicts; // the odometry's, which its verdict summary in the log counts (in the windows'
+                                                // order; empty before the odometry's end or from a snapshot)
+    std::optional<int> loops_closed;            // the loop edges the loop closure applied (empty: it did not run)
     PassageFitSummary passage_fit; // what the passage stage did (ran = false: not asked for)
 };
 

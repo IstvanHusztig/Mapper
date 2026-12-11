@@ -2,6 +2,7 @@
 // window capture, --replay-loop-closure <capture> <params> <output> [--reject-tries i-j,...] a loop closure capture,
 // --replay-passages <capture> <recording folder> <params> <output> [...] the passage stage on a loop closure capture, anything else opens the GUI
 
+#include "app.h"
 #include "cli.h"
 
 #include "file_dialogs.h"
@@ -10,8 +11,6 @@
 #include <new>
 #include <stdexcept>
 #include <string>
-
-int run_gui(int argc, char *argv[]); // lidar_odometry_gui.cpp
 
 int main(int argc, char *argv[])
 {

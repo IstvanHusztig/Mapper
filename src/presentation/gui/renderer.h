@@ -1,0 +1,99 @@
+#pragma once
+
+// Draws points and lines with OpenGL 3.3 (presentation layer). Everything here needs a current OpenGL context.
+
+#include "colour.h"
+#include "scene.h"
+
+#include <Eigen/Core>
+#include <Eigen/Geometry>
+
+#include <optional>
+#include <vector>
+
+struct Vertex
+{
+    Eigen::Vector3f position;
+    Eigen::Vector3f colour;
+};
+
+// vertices in the graphics card's memory
+class VertexBuffer
+{
+public:
+    VertexBuffer();
+    ~VertexBuffer();
+    VertexBuffer(const VertexBuffer &) = delete;
+    VertexBuffer &operator=(const VertexBuffer &) = delete;
+
+    // replaces what is there
+    void set(const std::vector<Vertex> &vertices);
+
+private:
+    friend class Renderer;
+    unsigned int array_ = 0;
+    unsigned int buffer_ = 0;
+    int size_ = 0;
+};
+
+// a cloud's points in the graphics card's memory, with what they can be coloured by
+class CloudBuffer
+{
+public:
+    CloudBuffer();
+    ~CloudBuffer();
+    CloudBuffer(const CloudBuffer &) = delete;
+    CloudBuffer &operator=(const CloudBuffer &) = delete;
+
+    void set(const std::vector<CloudPoint> &points);
+
+private:
+    friend class Renderer;
+    unsigned int array_ = 0;
+    unsigned int buffer_ = 0;
+    int size_ = 0;
+};
+
+class Renderer
+{
+public:
+    // throws std::runtime_error if the driver doesn't accept the shaders
+    Renderer();
+    ~Renderer();
+    Renderer(const Renderer &) = delete;
+    Renderer &operator=(const Renderer &) = delete;
+
+    // clears the window and draws from here on into the part of it from (x, y), its lower left corner, of this many
+    // pixels; placed by view and projection
+    void begin(int x, int y, int width, int height, const Eigen::Vector3f &background, const Eigen::Matrix4f &view, const Eigen::Matrix4f &projection);
+
+    // The point cloud: draw_cloud between these two. edge_shading, 0 (none) to 1: darkens the pixels that lie behind their
+    // neighbours (eye-dome lighting), so it comes before everything else that is drawn.
+    void begin_cloud(ColourMode mode, const ValueRange &range, float edge_shading);
+    void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px);
+    void end_cloud();
+
+    void draw_points(const VertexBuffer &vertices, float size_px, const Eigen::Affine3f &placement = Eigen::Affine3f::Identity());
+    // every two vertices are a line
+    void draw_lines(const VertexBuffer &vertices);
+
+private:
+    // the off-screen picture, of the view's size
+    void prepare_target();
+
+    unsigned int program_ = 0;       // placed vertices with a colour each
+    unsigned int cloud_program_ = 0; // placed points, coloured through the ramp
+    unsigned int edge_program_ = 0;  // the off-screen picture, its edges darkened
+    unsigned int no_vertices_ = 0;   // the array for edge_program_, which needs none
+
+    unsigned int ramp_ = 0; // a texture
+    std::optional<ColourMode> ramp_mode_;
+
+    unsigned int target_ = 0, target_colour_ = 0, target_depth_ = 0;
+    int target_width_ = 0, target_height_ = 0;
+
+    int x_ = 0, y_ = 0, width_ = 0, height_ = 0;
+    Eigen::Vector3f background_ = Eigen::Vector3f::Zero();
+    Eigen::Matrix4f projection_ = Eigen::Matrix4f::Identity(), map_to_clip_ = Eigen::Matrix4f::Identity();
+    float edge_shading_ = 0.0f;
+};

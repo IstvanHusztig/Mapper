@@ -1,0 +1,512 @@
+// dMapper: LiDAR + IMU mapping. Computes the trajectory and point cloud of a recording folder
+// (lidar*.laz + imu*.csv) and saves them as a result folder (session.mjs, trajectories, LAZ point clouds).
+// This file: the GUI's window, its frame loop and its layout; the panels are in panels/.
+
+#include "app.h"
+
+// before glad, which would define APIENTRY on its own; without the min and max macros
+#ifdef _WIN32
+#define NOMINMAX
+#include <windows.h>
+#include <shellapi.h>
+#endif
+
+#include "file_dialogs.h"
+#include "frame_schedule.h"
+#include "gui_view_model.h"
+#include "panels/log_panel.h"
+#include "panels/panels.h"
+#include "picking.h"
+#include "renderer.h"
+#include "run_view.h"
+#include "view_input.h"
+#include "widgets.h"
+#include "window_frame.h"
+
+#include <dmapper_version.h>
+#include <glad/gl.h>
+#include <GLFW/glfw3.h>
+#include <imgui.h>
+#include <imgui_impl_glfw.h>
+#include <imgui_impl_opengl3.h>
+#include <portable-file-dialogs.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cstdlib>
+#include <cmath>
+#include <cstdint>
+#include <filesystem>
+#include <iostream>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace
+{
+    const std::string window_title = "dMapper v " + dmapper_version_short();
+
+    // folder of the running executable (the build copies default_settings.toml next to it)
+    fs::path exe_folder()
+    {
+#ifdef _WIN32
+        wchar_t buffer[MAX_PATH];
+        const DWORD n = GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+        if (n > 0 && n < MAX_PATH)
+            return fs::path(std::wstring(buffer, n)).parent_path();
+#endif
+        return fs::current_path();
+    }
+
+    // The window's content and its frame loop. The window must be open, with its OpenGL context current.
+    class App
+    {
+    public:
+        // run_changed is set by the run's worker thread when there is something new to show
+        App(GuiViewModel &view_model, GLFWwindow *window, std::atomic<bool> &run_changed);
+        ~App();
+
+        // until the user closes the window
+        void run();
+        int frames_drawn() const { return frames_drawn_; }
+
+    private:
+        void draw_frame();
+        // in the view's area
+        void draw_map(const ViewArea &area, int window_height);
+        // the shown sessions' point clouds
+        void draw_clouds(const Scene &scene);
+        std::vector<Vertex> map_axes() const;
+        // the file dialogs: they handle the window's messages while they are open, so never within a frame
+        void open_dialog();
+        void load_parameters_file();
+        void pick_recording();
+        void start_run();
+        void open_result() const;
+
+        GuiViewModel &view_model_;
+        GLFWwindow *window_;
+        std::atomic<bool> &run_changed_;
+
+        Camera camera_;
+        ViewOptions options_;
+        ViewInput view_input_;
+        Fonts fonts_;
+        float scale_ = 1.0f;          // the screen's content scale
+        bool style_outdated_ = true;  // the theme or the scale has changed
+        bool run_panel_open_ = true;
+        bool log_open_ = true;
+        LogPanel log_panel_;
+        bool own_window_buttons_ = false; // the system's title bar is gone
+        ViewArea drag_areas_[2];          // where the mouse moves the window: above the run panel's fields, in the toolbar
+        RunView run_view_;
+        Renderer renderer_;
+        // the scene's clouds and trajectories as they are on the graphics card
+        struct DrawnChunk
+        {
+            CloudBuffer buffer;
+            std::uint64_t revision = 0;
+        };
+        std::vector<std::vector<std::unique_ptr<DrawnChunk>>> cloud_; // by session and chunk
+        VertexBuffer trajectory_buffer_;
+        VertexBuffer bad_buffer_;
+        VertexBuffer lines_buffer_;
+
+        FrameSchedule schedule_;
+        int frames_drawn_ = 0;
+        bool busy_ = false; // a frame is being drawn or a file dialog is open
+        enum class Dialog { None, Parameters, Recording } dialog_ = Dialog::None;
+    };
+
+    App::App(GuiViewModel &view_model, GLFWwindow *window, std::atomic<bool> &run_changed)
+        : view_model_(view_model), window_(window), run_changed_(run_changed)
+    {
+        // every input asks for a frame; ImGui's own callbacks, installed after these, call them too
+        glfwSetWindowUserPointer(window, this);
+        glfwSetCursorPosCallback(window, [](GLFWwindow *w, double, double) { static_cast<App *>(glfwGetWindowUserPointer(w))->schedule_.input(); });
+        glfwSetMouseButtonCallback(window, [](GLFWwindow *w, int, int, int) { static_cast<App *>(glfwGetWindowUserPointer(w))->schedule_.input(); });
+        glfwSetScrollCallback(window, [](GLFWwindow *w, double, double) { static_cast<App *>(glfwGetWindowUserPointer(w))->schedule_.input(); });
+        glfwSetKeyCallback(window, [](GLFWwindow *w, int, int, int, int) { static_cast<App *>(glfwGetWindowUserPointer(w))->schedule_.input(); });
+        glfwSetCharCallback(window, [](GLFWwindow *w, unsigned int) { static_cast<App *>(glfwGetWindowUserPointer(w))->schedule_.input(); });
+        glfwSetCursorEnterCallback(window, [](GLFWwindow *w, int) { static_cast<App *>(glfwGetWindowUserPointer(w))->schedule_.input(); });
+        glfwSetWindowFocusCallback(window, [](GLFWwindow *w, int) { static_cast<App *>(glfwGetWindowUserPointer(w))->schedule_.input(); });
+        // While the user resizes the window, Windows doesn't return to the frame loop: draw at once.
+        glfwSetWindowRefreshCallback(window, [](GLFWwindow *w) {
+            App &app = *static_cast<App *>(glfwGetWindowUserPointer(w));
+            app.schedule_.request_frame();
+            if (!app.busy_)
+                app.draw_frame();
+        });
+
+        ImGui::CreateContext();
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        ImGui::GetIO().IniFilename = nullptr; // the layout is fixed: no file in the working directory
+        fonts_ = load_fonts();
+        glfwGetWindowContentScale(window, &scale_, nullptr);
+        // also when the window moves to another screen
+        glfwSetWindowContentScaleCallback(window, [](GLFWwindow *w, float scale, float) {
+            App &app = *static_cast<App *>(glfwGetWindowUserPointer(w));
+            app.scale_ = scale;
+            app.style_outdated_ = true;
+            app.schedule_.input();
+        });
+        ImGui_ImplGlfw_InitForOpenGL(window, true);
+        ImGui_ImplOpenGL3_Init("#version 330 core");
+        own_window_buttons_ = hide_title_bar(window, [this](float x, float y) {
+            return std::any_of(std::begin(drag_areas_), std::end(drag_areas_),
+                               [&](const ViewArea &a) { return x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height; });
+        });
+    }
+
+    App::~App()
+    {
+        ImGui_ImplOpenGL3_Shutdown();
+        ImGui_ImplGlfw_Shutdown();
+        ImGui::DestroyContext();
+    }
+
+    void App::run()
+    {
+        while (!glfwWindowShouldClose(window_))
+        {
+            if (run_changed_.exchange(false))
+                schedule_.request_frame();
+
+            bool held = false;
+            for (const int button : {GLFW_MOUSE_BUTTON_LEFT, GLFW_MOUSE_BUTTON_RIGHT, GLFW_MOUSE_BUTTON_MIDDLE})
+                held |= glfwGetMouseButton(window_, button) == GLFW_PRESS;
+            const double due = glfwGetWindowAttrib(window_, GLFW_ICONIFIED) ? FrameSchedule::never
+                                                                           : schedule_.next_frame(view_model_.running(), held);
+            const double wait = due - glfwGetTime();
+            if (due == FrameSchedule::never)
+                glfwWaitEvents();
+            else if (wait > 0.0)
+                glfwWaitEventsTimeout(wait);
+            else
+            {
+                draw_frame();
+                if (dialog_ != Dialog::None)
+                    open_dialog();
+                glfwPollEvents();
+            }
+        }
+    }
+
+    void App::draw_frame()
+    {
+        const double now = glfwGetTime();
+        schedule_.frame_started(now);
+        int width = 0, height = 0;
+        glfwGetFramebufferSize(window_, &width, &height);
+        if (width == 0 || height == 0)
+            return;
+        busy_ = true;
+        frames_drawn_++;
+
+        const Theme &colours = theme(options_.dark);
+        if (style_outdated_)
+        {
+            apply_style(colours, scale_);
+            style_outdated_ = false;
+        }
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplGlfw_NewFrame();
+        ImGui::NewFrame();
+
+        // the layout: the run panel on the left, the toolbar above the view, the log panel and the status bar below
+        const float w = static_cast<float>(width), h = static_cast<float>(height);
+        const float panel = run_panel_open_ ? std::min(px(320.0f), w * 0.6f) : 0.0f, tools = px(54.0f), status = px(28.0f);
+        const float log = log_open_ ? std::min(px(log_panel_.height()), (h - tools - status) * 0.6f) : 0.0f;
+        const ViewArea view{panel, tools, std::max(w - panel, 1.0f), std::max(h - tools - status - log, 1.0f)};
+
+        view_input_.handle(camera_, options_, view);
+
+        Request request;
+        const bool dark = options_.dark;
+        const Look look{colours, fonts_};
+        if (run_panel_open_)
+            run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, request);
+        const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
+        drag_areas_[0] = {0.0f, 0.0f, panel, px(36.0f)};
+        drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, run_panel_open_, log_open_, request);
+        if (own_window_buttons_)
+            window_buttons(look, {w - buttons, 0.0f, buttons, tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
+        if (log_open_ && log_panel_.draw(look, {panel, h - status - log, std::max(w - panel, 1.0f), log}, view_model_.log_buffer()))
+            schedule_.request_frame();
+        const Scene &scene = run_view_.scene();
+        const Eigen::Matrix4f map_to_clip = camera_.projection(view.width, view.height) * camera_.view();
+        if (const auto click = view_input_.take_click())
+            run_view_.pick(options_.trajectory ? pick_node(scene, map_to_clip, view.width, view.height, *click, px(10.0f)) : std::nullopt);
+        std::optional<NodeFacts> picked;
+        if (const Session *session = options_.trajectory ? scene.picked_session() : nullptr)
+        {
+            const TrajectoryNode &node = scene.picked_node();
+            picked = node_facts(*session, node);
+            if (const auto at = pixel_of(session->placement * node.position, map_to_clip, view.width, view.height))
+                node_marker(look, view, *at);
+            node_card(look, view, *picked);
+        }
+        status_bar(look, {0.0f, h - status, w, status}, view_model_, scene.points(), picked ? &*picked : nullptr);
+        float legends = view.y + view.height - px(16.0f); // the next one's lower end
+        if (options_.point_cloud && scene.points() > 0)
+            legends = colour_legend(look, view, legends, options_.colour_mode, scene.range(options_.colour_mode)) - px(8.0f);
+        if (options_.trajectory && options_.trajectory_by_window && !scene.sessions.front().nodes().empty())
+            window_legend(look, view, legends, scene.sessions.front());
+        if (options_.view_cube)
+        {
+            view_cube(look, view, camera_);
+            if (camera_.orthographic())
+                scale_bar(look, view, camera_);
+        }
+        if (camera_.in_transition()) // started by a button, or by the cube
+            schedule_.request_frame();
+        rotation_center_dialog(camera_, view_input_.take_rotation_center_request() || request.rotation_center);
+        if (view_input_.scroll_hint_shown())
+        {
+            scroll_hint();
+            schedule_.request_frame_at(now + 1.0);
+        }
+
+        if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false))
+            request.load_recording = true;
+        if (request.load_parameters && !view_model_.running())
+            dialog_ = Dialog::Parameters;
+        if (request.load_recording && !view_model_.running())
+            dialog_ = Dialog::Recording;
+        if (request.start)
+            start_run();
+        if (request.open_result)
+            open_result();
+        if (request.toggle_run_panel)
+            run_panel_open_ = !run_panel_open_;
+        if (request.toggle_log)
+            log_open_ = !log_open_;
+        if (options_.dark != dark)
+        {
+            style_outdated_ = true;
+            schedule_.request_frame();
+        }
+
+        ImGui::Render();
+        draw_map(view, height);
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        glfwSwapBuffers(window_);
+        busy_ = false;
+
+        if (request.minimize)
+            glfwIconifyWindow(window_);
+        if (request.maximize)
+        {
+            if (glfwGetWindowAttrib(window_, GLFW_MAXIMIZED))
+                glfwRestoreWindow(window_);
+            else
+                glfwMaximizeWindow(window_);
+        }
+        if (request.close)
+            glfwSetWindowShouldClose(window_, GLFW_TRUE);
+    }
+
+    // the axes, and the current run's point cloud preview and trajectory, with a cross at its last pose
+    void App::draw_map(const ViewArea &area, int window_height)
+    {
+        const Theme &colours = theme(options_.dark);
+        const auto rgb = [](const Colour &c) { return Eigen::Vector3f(c.r, c.g, c.b); };
+        renderer_.begin(static_cast<int>(area.x), static_cast<int>(static_cast<float>(window_height) - area.y - area.height), static_cast<int>(area.width),
+                        static_cast<int>(area.height), rgb(colours.view), camera_.view(), camera_.projection(area.width, area.height));
+        std::vector<Vertex> lines = map_axes();
+
+        // the run's data is not drawn while it is loaded: the worker thread is still growing its vectors
+        if (!(view_model_.running() && view_model_.progress().stage() == RunStage::Loading))
+        {
+            if (run_view_.update(view_model_))
+                schedule_.request_frame();
+
+            const Scene &scene = run_view_.scene();
+            if (options_.point_cloud && scene.points() > 0)
+                draw_clouds(scene);
+
+            for (const Session &session : scene.sessions)
+            {
+                if (!options_.trajectory || !session.shown || session.nodes().empty())
+                    continue;
+                std::vector<Vertex> trajectory, bad;
+                trajectory.reserve(session.nodes().size());
+                for (const TrajectoryNode &node : session.nodes())
+                {
+                    const WindowState state = window_state(session.window(node.window));
+                    trajectory.push_back({node.position, rgb(options_.trajectory_by_window ? window_colour(colours, state) : colours.trajectory)});
+                    if (options_.trajectory_by_window && state == WindowState::Bad)
+                        bad.push_back(trajectory.back());
+                }
+                trajectory_buffer_.set(trajectory);
+                renderer_.draw_points(trajectory_buffer_, 3.0f, session.placement);
+                // larger: a single window is short
+                bad_buffer_.set(bad);
+                renderer_.draw_points(bad_buffer_, 7.0f, session.placement);
+                const Eigen::Vector3f last = session.placement * session.nodes().back().position;
+                for (int axis = 0; axis < 3; axis++)
+                    for (const float end : {-1.0f, 1.0f})
+                        lines.push_back({last + end * Eigen::Vector3f::Unit(axis), rgb(colours.error)});
+            }
+        }
+
+        lines_buffer_.set(lines);
+        renderer_.draw_lines(lines_buffer_);
+    }
+
+    void App::draw_clouds(const Scene &scene)
+    {
+        renderer_.begin_cloud(options_.colour_mode, scene.range(options_.colour_mode), options_.edge_shading);
+        cloud_.resize(scene.sessions.size());
+        for (std::size_t n = 0; n < scene.sessions.size(); n++)
+        {
+            const Session &session = scene.sessions[n];
+            cloud_[n].resize(session.cloud().size());
+            for (std::size_t k = 0; session.shown && k < session.cloud().size(); k++)
+            {
+                const CloudChunk &chunk = session.cloud()[k];
+                std::unique_ptr<DrawnChunk> &drawn = cloud_[n][k];
+                if (!drawn)
+                    drawn = std::make_unique<DrawnChunk>();
+                if (drawn->revision != chunk.revision)
+                {
+                    drawn->buffer.set(chunk.points);
+                    drawn->revision = chunk.revision;
+                }
+                renderer_.draw_cloud(drawn->buffer, session.placement, 2.0f);
+            }
+        }
+        renderer_.end_cloud();
+    }
+
+    // the map's axes from its origin, and a cross at the rotation centre
+    std::vector<Vertex> App::map_axes() const
+    {
+        if (!options_.map_axes && !ImGui::GetIO().KeyCtrl)
+            return {};
+        const Theme &colours = theme(options_.dark);
+        const auto rgb = [](const Colour &c) { return Eigen::Vector3f(c.r, c.g, c.b); };
+        std::vector<Vertex> lines;
+        const Eigen::Vector3f &center = camera_.pose().rotation_center;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            const Eigen::Vector3f direction = Eigen::Vector3f::Unit(axis);
+            lines.push_back({center - direction, rgb(colours.overlay_text)});
+            lines.push_back({center + direction, rgb(colours.overlay_text)});
+            lines.push_back({Eigen::Vector3f::Zero(), rgb(colours.axis[axis])});
+            lines.push_back({direction * 100.0f, rgb(colours.axis[axis])});
+        }
+        return lines;
+    }
+
+    void App::open_dialog()
+    {
+        busy_ = true;
+        if (dialog_ == Dialog::Parameters)
+            load_parameters_file();
+        else
+            pick_recording();
+        dialog_ = Dialog::None;
+        busy_ = false;
+        // what the user did to the window meanwhile doesn't count
+        ImGui::GetIO().ClearEventsQueue();
+        schedule_.input();
+    }
+
+    // the run panel's Load: the built-in defaults overlaid by a TOML file
+    void App::load_parameters_file()
+    {
+        const auto files = mandeye::fd::OpenFileDialog("Load parameters file", mandeye::fd::Toml_filter, false);
+        if (!files.empty())
+            view_model_.load_parameters(files[0]);
+    }
+
+    // the recording to process; starting it is an action of its own
+    void App::pick_recording()
+    {
+        const std::string folder = mandeye::fd::SelectFolder("Select recording folder (lidar*.laz + imu*.csv)");
+        if (!folder.empty())
+            view_model_.pick_recording(folder);
+    }
+
+    void App::start_run()
+    {
+        if (view_model_.start_run())
+            run_view_.clear(view_model_.recording());
+        schedule_.request_frame();
+    }
+
+    // the last result's folder, in Windows Explorer
+    void App::open_result() const
+    {
+        const RunStatus status = view_model_.status();
+        if (!status.summary)
+            return;
+#ifdef _WIN32
+        ShellExecuteW(nullptr, L"open", fs::path(status.summary->folder).wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#endif
+    }
+
+    // the window, with its OpenGL context current; nullptr if there is no OpenGL 3.3
+    GLFWwindow *open_window()
+    {
+        if (!glfwInit())
+            return nullptr;
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE); // of the screen's own pixel size, as its text
+        GLFWwindow *window = glfwCreateWindow(1280, 800, window_title.c_str(), nullptr, nullptr);
+        if (!window)
+            return nullptr;
+        float scale = 1.0f;
+        glfwGetWindowContentScale(window, &scale, nullptr);
+        glfwSetWindowSizeLimits(window, static_cast<int>(960 * scale), static_cast<int>(540 * scale), GLFW_DONT_CARE, GLFW_DONT_CARE);
+        glfwMakeContextCurrent(window);
+        if (!gladLoadGL(glfwGetProcAddress))
+            return nullptr;
+        glfwSwapInterval(1);
+        return window;
+    }
+}
+
+int run_gui(int, char *argv[])
+{
+    std::cout << argv[0] << " input_folder parameters(*.toml) output_folder" << std::endl;
+
+    GLFWwindow *window = open_window();
+    if (!window)
+    {
+        const char *reason = nullptr;
+        glfwGetError(&reason);
+        const std::string message_info = std::string("dMapper's window needs OpenGL 3.3, which this computer doesn't offer") +
+                                         (reason ? std::string(" (") + reason + ")" : "") +
+                                         ".\nThe command line works without it:\ndMapper <input_folder> <params.toml> <output_folder>";
+        std::cerr << message_info << std::endl;
+        pfd::message("dMapper", message_info, pfd::choice::ok, pfd::icon::error).result();
+        return 1;
+    }
+
+    std::atomic<bool> run_changed{false};
+    GuiViewModel view_model([&run_changed] {
+        run_changed = true;
+        glfwPostEmptyEvent(); // wakes the frame loop
+    });
+    // GUI defaults: default_settings.toml next to the exe, independent of the working directory
+    view_model.load_default_parameters(exe_folder() / "default_settings.toml");
+
+    {
+        App app(view_model, window, run_changed);
+        app.run();
+        log_info(view_model.log()) << "window closed after " << app.frames_drawn() << " frames";
+    }
+    glfwDestroyWindow(window);
+    view_model.clear_point_store();
+    // Closing the window doesn't wait for a run: its thread may still be working on the view-model, so the program ends
+    // here instead of taking the view-model down under it.
+    std::exit(0);
+}

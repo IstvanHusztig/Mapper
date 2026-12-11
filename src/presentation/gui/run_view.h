@@ -1,0 +1,82 @@
+#pragma once
+
+// Fills the scene's session of the current run (presentation layer), without ImGui, GLFW or OpenGL: its point cloud
+// preview and its trajectory, copied from the run's data on the main thread.
+
+#include "scene.h"
+
+#include <odometry_pipeline.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <unordered_set>
+#include <vector>
+
+class GuiViewModel;
+struct LoopOdometryRule;
+
+// Live point cloud preview. Each finished window's stored (decimated) points are placed with that window's optimized
+// trajectory and thinned to a display voxel across all windows. During the odometry only windows reported done are read
+// (nothing writes them until post-processing); after the run the preview is rebuilt from the final, post-processed
+// trajectory.
+class PreviewCloud
+{
+public:
+    static constexpr double voxel_m = 0.10;
+    static constexpr std::size_t max_points = 3000000;
+    static constexpr std::size_t windows_per_frame = 4;
+
+    void clear(Session &session);
+    std::size_t next_window() const { return next_window_; }
+    // adds windows next_window() .. limit-1, at most windows_per_frame of them
+    void add_windows(Session &session, const OdometryPipeline &run, std::size_t limit, Logger &logger);
+
+private:
+    void add_window(Session &session, const OdometryPipeline &run, std::size_t window, Logger &logger);
+
+    std::unordered_set<std::uint64_t> voxels_;
+    std::size_t next_window_ = 0;
+    bool capped_ = false;
+};
+
+// The trajectory as drawn: the node positions of the windows the odometry has finished during a run (it may still
+// change the others), and of all windows once the run has ended.
+class TrajectoryCopy
+{
+public:
+    void clear(Session &session);
+    // copies windows next_window .. limit-1
+    void add_windows(Session &session, const OdometryPipeline &run, std::size_t limit);
+
+private:
+    std::size_t next_window_ = 0;
+};
+
+// What a run found about its windows: their verdicts (numbered from 1, as the odometry judged them) and, by the loop
+// closure's rule for weak windows, whether the LiDAR held their travel.
+std::vector<SessionWindow> found_windows(const std::vector<Window> &windows, const std::vector<WindowVerdict> &verdicts, const LoopOdometryRule &rule);
+
+class RunView
+{
+public:
+    RunView() { scene_.sessions.emplace_back(); }
+
+    // a fresh run on this recording: the preview and the trajectory start empty
+    void clear(const std::string &recording);
+    // Adds what is ready: finished windows during the odometry, all windows after the run. True if there is more to add
+    // than one frame takes.
+    bool update(GuiViewModel &view_model);
+
+    const Scene &scene() const { return scene_; }
+    void pick(const std::optional<NodePick> &node) { scene_.pick = node; }
+
+private:
+    Session &session() { return scene_.sessions.front(); }
+
+    Scene scene_;
+    PreviewCloud cloud_;
+    TrajectoryCopy trajectory_;
+    bool was_running_ = false; // a run was going in the previous frame: its end triggers the final rebuild
+    bool final_pending_ = false;
+};

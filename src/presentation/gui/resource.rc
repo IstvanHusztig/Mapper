@@ -9,9 +9,9 @@
 // Icon
 //
 
-// Icon with lowest ID value placed first to ensure application icon
-// remains consistent on all systems.
-IDI_ICON1               ICON                    "icon.ico"
+// dMapper's icon (resources/dMapper.ico, made from resources/dMapper.png) for Explorer and the taskbar. GLFW gives an
+// icon of this name to every window it opens, the title bar's included.
+GLFW_ICON               ICON                    "../../../resources/dMapper.ico"
 
 
 /////////////////////////////////////////////////////////////////////////////
