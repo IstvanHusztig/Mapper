@@ -32,9 +32,12 @@ Colour ramp_colour(ColourMode mode, float position)
     static const unsigned int time[5] = {0x4636c4, 0x8e1fb0, 0xcc4778, 0xf89540, 0xf0f921};
     switch (mode)
     {
-    case ColourMode::Reflectivity: return through(reflectivity, t);
+    case ColourMode::Reflectivity:
+    case ColourMode::Distance: return through(reflectivity, t);
     case ColourMode::Time: return through(time, t);
-    case ColourMode::Height: break;
+    case ColourMode::Height:
+    case ColourMode::X:
+    case ColourMode::Y: break;
     }
     // blue -> cyan -> green -> yellow -> red
     return {std::clamp(1.5f - std::fabs(4.0f * t - 3.0f), 0.0f, 1.0f), std::clamp(1.5f - std::fabs(4.0f * t - 2.0f), 0.0f, 1.0f),

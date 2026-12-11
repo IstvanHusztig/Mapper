@@ -29,11 +29,12 @@ public:
 
     void clear(Session &session);
     std::size_t next_window() const { return next_window_; }
-    // adds windows next_window() .. limit-1, at most windows_per_frame of them
-    void add_windows(Session &session, const OdometryPipeline &run, std::size_t limit, Logger &logger);
+    // Adds windows next_window() .. limit-1, at most windows_per_frame of them. sensor: where the LiDAR is in the IMU's
+    // frame, as the points are.
+    void add_windows(Session &session, const OdometryPipeline &run, std::size_t limit, const Eigen::Vector3d &sensor, Logger &logger);
 
 private:
-    void add_window(Session &session, const OdometryPipeline &run, std::size_t window, Logger &logger);
+    void add_window(Session &session, const OdometryPipeline &run, std::size_t window, const Eigen::Vector3d &sensor, Logger &logger);
 
     std::unordered_set<std::uint64_t> voxels_;
     std::size_t next_window_ = 0;

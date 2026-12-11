@@ -1,6 +1,8 @@
 #include <doctest/doctest.h>
 
 #include "gui_view_model.h"
+#include "setting_file.h"
+#include "setting_list.h"
 #include "laz_export.h"
 #include "memory_point_store.h"
 #include "planned_stages.h"
@@ -91,6 +93,66 @@ TEST_CASE("gui view-model: Load parameters")
     CHECK_FALSE(model.load_parameters((repo_dir / "tests" / "data" / "no_such_settings.toml").string()));
     CHECK(model.active_parameters() == file);
     CHECK(model.config().use_consistency);
+}
+
+TEST_CASE("gui view-model: the settings as a list, and edited")
+{
+    GuiViewModel model;
+    const TemporaryFolder folder;
+    const std::string file = (folder.path / "settings.toml").string();
+    fs::copy_file(repo_dir / "tests" / "data" / "l2_vertical.golden.toml", file);
+    REQUIRE(model.load_parameters(file));
+    OdometryConfig config = model.config();
+
+    // unchanged: nothing is edited
+    CHECK(model.edit_settings(config));
+    CHECK(model.active_parameters() == file);
+
+    const auto setting = [&](const std::string &name) {
+        for (const SettingGroup &group : setting_list(config))
+            for (const Setting &s : group.settings)
+                if (s.name == name)
+                    return s;
+        FAIL("no such setting: " << name);
+        return Setting();
+    };
+    const bool loop_closure = model.config().use_loop_closure;
+    *std::get<bool *>(setting("use_loop_closure").value) = !loop_closure;
+    *std::get<int *>(setting("nr_iter").value) = 77;
+    *std::get<double *>(setting("max_distance_lidar").value) = 12.5;
+    CHECK(changed_settings(model.config(), config) == std::vector<std::string>{"nr_iter", "max_distance_lidar", "use_loop_closure"});
+    REQUIRE(model.edit_settings(config));
+    CHECK(model.config().use_loop_closure != loop_closure);
+    CHECK(model.config().nr_iter == 77);
+    CHECK(model.config().max_distance_lidar == 12.5);
+    CHECK(model.active_parameters() == file);
+
+    // they are saved in the file
+    GuiViewModel other;
+    REQUIRE(other.load_parameters(file));
+    CHECK(changed_settings(other.config(), model.config()).empty());
+
+    // a file that is gone: they hold, and the window says that they aren't saved
+    fs::remove(file);
+    config.nr_iter = 78;
+    REQUIRE(model.edit_settings(config));
+    CHECK(model.config().nr_iter == 78);
+    CHECK(model.active_parameters() == file + " (edited)");
+    CHECK(model.parameters_warning().find("not saved") != std::string::npos);
+}
+
+TEST_CASE("gui view-model: an edited setting changes only its own value in the file")
+{
+    const std::string text = "# a # comment\r\n[lidar_odometry_control]\r\nnr_iter = 100   # rounds\r\n# nr_iter = 5\r\n\r\n[loop_closure]\r\n"
+                             "loop_closure_cross_floor_only_near = \"a # b\" # where\r\n";
+    OdometryConfig before, after;
+    after.nr_iter = 77;
+    after.loop_closure_cross_floor_only_near = "1 2 3";
+    after.use_loop_closure = !before.use_loop_closure;
+    after.in_out_params_outdoor.resolution_X = 2.0;
+    CHECK(with_changed_settings(text, before, after) ==
+          "# a # comment\r\n[lidar_odometry_control]\r\nnr_iter = 77   # rounds\r\n# nr_iter = 5\r\n\r\n[loop_closure]\r\nuse_loop_closure = true\r\n"
+          "loop_closure_cross_floor_only_near = \"1 2 3\" # where\r\n\r\n[in_out_params_outdoor]\r\nresolution_X = 2.0\r\n");
 }
 
 TEST_CASE("gui view-model: Load parameters keeps nothing of the file loaded before")
@@ -260,6 +322,21 @@ TEST_CASE("gui view-model: a saved run's summary says what was saved")
     CHECK(model.run().windows.size() > 10);
     CHECK(status.summary->windows_judged == static_cast<int>(model.run().windows.size()));
     CHECK(status.summary->windows_flagged.has_value());
+    CHECK_FALSE(fs::exists(folder.path / "lio_result_0" / "window_terms.csv"));
+
+    // again with the per-term table: the same trajectory, and the table's files
+    const double length_m = status.summary->trajectory_length_m;
+    AnalysisOptions analysis;
+    analysis.window_terms = true;
+    model.set_analysis(analysis);
+    REQUIRE(model.start_run());
+    model.wait_for_run();
+    REQUIRE(model.status().state == RunState::Finished);
+    CHECK(model.run_config().log_window_terms);
+    CHECK_FALSE(model.config().log_window_terms);
+    CHECK(model.status().summary->trajectory_length_m == length_m);
+    CHECK(fs::exists(folder.path / "lio_result_1" / "window_terms.csv"));
+    CHECK(fs::exists(folder.path / "lio_result_1" / "window_features.csv"));
 
     // every stage the run reported was planned, and the other way round
     std::vector<RunStage> reported;

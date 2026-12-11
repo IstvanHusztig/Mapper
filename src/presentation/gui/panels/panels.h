@@ -22,6 +22,7 @@ struct Look
 struct Request
 {
     bool load_parameters = false;
+    bool edit_settings = false;
     bool load_recording = false;
     bool start = false;
     bool open_result = false; // in Windows Explorer
@@ -35,7 +36,8 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
 // within the run panel: the stages with their times, the progress and the estimate
 void stage_list(const Look &look, GuiViewModel &view_model);
 // returns its empty part, by which the window is moved
-ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, bool run_panel_open, bool log_open, Request &request);
+ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, bool running, bool run_panel_open,
+                 bool log_open, Request &request);
 // minimize, maximize or restore, and close, in place of the system's title bar
 void window_buttons(const Look &look, const ViewArea &area, bool maximized, Request &request);
 // picked: the picked node, or nullptr

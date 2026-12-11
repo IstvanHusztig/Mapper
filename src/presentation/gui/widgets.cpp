@@ -136,6 +136,13 @@ void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour)
         d->AddPolyline(corner, 3, colour, 0, thick);
         break;
     }
+    case Icon::Pencil:
+    {
+        const ImVec2 outline[] = {p(4, 20), p(5, 15.5f), p(15.5f, 5), p(19, 8.5f), p(8.5f, 19)};
+        d->AddPolyline(outline, 5, colour, ImDrawFlags_Closed, thick);
+        d->AddLine(p(12.5f, 8), p(16, 11.5f), colour, thick);
+        break;
+    }
     case Icon::Sun:
         d->AddCircle(p(12, 12), 4.0f * u, colour, 0, thick);
         for (int k = 0; k < 8; k++)
@@ -222,7 +229,35 @@ bool toggle_button(const Theme &t, const char *label, bool on)
     return pressed;
 }
 
-bool path_field(const Theme &t, const Fonts &fonts, const char *id, Icon icon, const std::string &path, const char *none, const char *load_tooltip)
+bool dropdown_button(const Theme &t, const char *label)
+{
+    const float arrow = px(9.0f), gap = px(8.0f), pad = ImGui::GetStyle().FramePadding.x;
+    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f)); // the arrow is at the right end
+    const bool pressed = ImGui::Button(label, ImVec2(ImGui::CalcTextSize(label, nullptr, true).x + gap + arrow + 2.0f * pad, 0.0f));
+    ImGui::PopStyleVar();
+    const ImVec2 low = ImGui::GetItemRectMin(), high = ImGui::GetItemRectMax();
+    const float x = high.x - pad - arrow, y = (low.y + high.y) * 0.5f - arrow * 0.25f;
+    ImGui::GetWindowDrawList()->AddTriangleFilled(ImVec2(x, y), ImVec2(x + arrow, y), ImVec2(x + arrow * 0.5f, y + arrow * 0.6f), u32(t.text));
+    return pressed;
+}
+
+bool switch_button(const Theme &t, const char *id, bool &on)
+{
+    const float height = ImGui::GetFrameHeight(), track = height * 0.66f, width = track * 1.8f, r = track * 0.5f;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const bool turned = ImGui::InvisibleButton(id, ImVec2(width, height));
+    if (turned)
+        on = !on;
+    const float top = at.y + (height - track) * 0.5f;
+    ImDrawList *const d = ImGui::GetWindowDrawList();
+    d->AddRectFilled(ImVec2(at.x, top), ImVec2(at.x + width, top + track), ImGui::GetColorU32(vec4(on ? t.button : t.border)), r);
+    if (ImGui::IsItemHovered() || ImGui::IsItemFocused())
+        d->AddRect(ImVec2(at.x, top), ImVec2(at.x + width, top + track), ImGui::GetColorU32(vec4(t.accent)), r);
+    d->AddCircleFilled(ImVec2(on ? at.x + width - r : at.x + r, top + r), r - px(2.5f), ImGui::GetColorU32(vec4(on ? t.on_button : t.muted)));
+    return turned;
+}
+
+bool path_field(const Theme &t, const Fonts &fonts, const char *id, Icon icon, const std::string &path, const char *none, const char *load_tooltip, bool *edit)
 {
     ImGui::PushID(id);
     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -240,15 +275,25 @@ bool path_field(const Theme &t, const Fonts &fonts, const char *id, Icon icon, c
     ImGui::PopFont();
 
     const std::string shown = path.empty() ? none : utf8(short_name(path));
-    const float left = at.x + pad + icon_size + px(8.0f), right = at.x + width - load_width;
+    const float edit_width = edit ? icon_size + pad : 0.0f;
+    const float left = at.x + pad + icon_size + px(8.0f), right = at.x + width - load_width - edit_width;
     const float text_y = at.y + (height - ImGui::GetFontSize()) * 0.5f;
     ImGui::PushStyleColor(ImGuiCol_Text, vec4(path.empty() ? t.muted : t.text));
     ImGui::RenderTextEllipsis(d, ImVec2(left, text_y), ImVec2(right, at.y + height), right, shown.c_str(), nullptr, nullptr);
     ImGui::PopStyleColor();
     ImGui::SetCursorScreenPos(at);
-    ImGui::Dummy(ImVec2(width - load_width, height));
+    ImGui::Dummy(ImVec2(width - load_width - edit_width, height));
     if (!path.empty())
         tooltip(utf8(path).c_str());
+
+    if (edit)
+    {
+        ImGui::SetCursorScreenPos(ImVec2(right, at.y));
+        *edit = ImGui::InvisibleButton("edit", ImVec2(edit_width, height));
+        const bool hovered = ImGui::IsItemHovered() || ImGui::IsItemFocused();
+        tooltip("Edit the settings");
+        draw_icon(Icon::Pencil, ImVec2(right + pad * 0.5f, at.y + (height - icon_size) * 0.5f), icon_size, ImGui::GetColorU32(vec4(hovered ? t.text : t.accent)));
+    }
 
     ImGui::SetCursorScreenPos(ImVec2(at.x + width - load_width, at.y));
     ImGui::PushFont(fonts.text, small_text_size);

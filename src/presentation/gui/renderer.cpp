@@ -31,10 +31,10 @@ void main()
 }
 )";
 
-    // the quantity is the height where the point is placed, or one of the point's own two
+    // the quantity, in ColourMode's order: the height, x or y where the point is placed, or one of the point's own three
     const char *const cloud_vertex_shader = R"(#version 330 core
 layout(location = 0) in vec3 position;
-layout(location = 1) in vec2 reflectivity_time;
+layout(location = 1) in vec3 reflectivity_time_distance;
 uniform mat4 map_to_clip;
 uniform mat4 placement;
 uniform int mode;
@@ -45,7 +45,8 @@ void main()
 {
     vec4 placed = placement * vec4(position, 1.0);
     gl_Position = map_to_clip * placed;
-    float value = mode == 0 ? placed.z : mode == 1 ? reflectivity_time.x : reflectivity_time.y;
+    float value = mode == 0 ? placed.z : mode == 1 ? placed.x : mode == 2 ? placed.y :
+                  mode == 3 ? reflectivity_time_distance.x : mode == 4 ? reflectivity_time_distance.y : reflectivity_time_distance.z;
     float at = clamp((value - range.x) / (range.y - range.x), 0.0, 1.0);
     vertex_colour = textureLod(ramp, vec2((at * 255.0 + 0.5) / 256.0, 0.5), 0.0).rgb;
 }
@@ -173,9 +174,10 @@ CloudBuffer::CloudBuffer()
     glEnableVertexAttribArray(0);
     glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(CloudPoint), reinterpret_cast<const void *>(offsetof(CloudPoint, position)));
     glEnableVertexAttribArray(1);
-    // and the time behind it
+    // and the time and the distance behind it
     static_assert(offsetof(CloudPoint, time_s) == offsetof(CloudPoint, reflectivity) + sizeof(float));
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(CloudPoint), reinterpret_cast<const void *>(offsetof(CloudPoint, reflectivity)));
+    static_assert(offsetof(CloudPoint, distance_m) == offsetof(CloudPoint, time_s) + sizeof(float));
+    glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(CloudPoint), reinterpret_cast<const void *>(offsetof(CloudPoint, reflectivity)));
     glBindVertexArray(0);
 }
 
@@ -279,7 +281,7 @@ void Renderer::begin_cloud(ColourMode mode, const ValueRange &range, float edge_
     }
     glUseProgram(cloud_program_);
     set_uniform(cloud_program_, "map_to_clip", map_to_clip_);
-    set_uniform(cloud_program_, "mode", mode == ColourMode::Height ? 0 : mode == ColourMode::Reflectivity ? 1 : 2);
+    set_uniform(cloud_program_, "mode", static_cast<int>(mode));
     set_uniform(cloud_program_, "range", range.low, range.high);
     set_uniform(cloud_program_, "ramp", 0);
 }

@@ -19,7 +19,10 @@ struct ViewOptions
     ColourMode colour_mode = ColourMode::Height; // the point cloud's
     bool trajectory_by_window = true;            // the trajectory coloured by its windows' verdicts
     float edge_shading = 0.4f;                   // 0 (none) to 1
+    float point_size_px = 2.0f;                  // the point cloud's
     bool dark = true;        // the theme
+
+    bool operator==(const ViewOptions &) const = default;
 };
 
 // the view's place in the window, in pixels from its upper left corner

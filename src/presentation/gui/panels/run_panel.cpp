@@ -105,7 +105,7 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
     small_text(look.fonts, t.muted, "Parameters");
     // during a run the file it started with, which can't change meanwhile
     if (path_field(t, look.fonts, "parameters", Icon::File, running ? view_model.run_parameters() : view_model.active_parameters(), "",
-                   "Load processing settings from a TOML file (the only way to change them)"))
+                   "Load processing settings from a TOML file", &request.edit_settings))
         request.load_parameters = true;
     small_text(look.fonts, t.muted, "Recording");
     if (path_field(t, look.fonts, "recording", Icon::Folder, view_model.recording(), "none picked",

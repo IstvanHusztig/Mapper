@@ -13,11 +13,11 @@ stands. The status column is updated when a step starts or finishes; the days ar
 
 ## Where we stand
 
-As of 2026-12-11: 7 of 25 steps of this plan done (P1, P2, P2b, P2c, P3, P3b, U0). The passage fit runs inside dMapper, has passed its gates on
-three recordings, and is archived with the master review's findings R53-R56 fixed. The UI's proposal is written and
-pushed on its branch; the user confirmed its base, scope and colours (U0). The time-support limit of a loop edge
-(P2c) is built and on in the Livox settings. P3b (the fit's scatter) is recorded as a weakness. Next: U1 (the
-UI's base): built on its branch, its checks open.
+As of 2026-12-11: 7 of 26 steps of this plan done (P1, P2, P2b, P2c, P3, P3b, U0). The passage fit runs inside dMapper, has passed its gates on
+three recordings, and is archived with the master review's findings R53-R56 fixed. The new UI (U1 to U5) is built
+and on master; its checks and the user's test are open (U6). The time-support limit of a loop edge
+(P2c) is built and on in the Livox settings. P3b (the fit's scatter) is recorded as a weakness. Next: U6,
+then P6a (two probe tasks, moved forward), then P4a.
 
 ## The calendar
 
@@ -31,10 +31,10 @@ the days.
 | 9 | P1 close the passage stage | U0 the three confirmations, U1 starts | |
 | 10-11 | P2 a portion walked once | U1 the base | P2's recordings |
 | 12-14 | P3 the fit's three flaws | U2 layout, U3 log panel | P3's reference fits, once |
-| 15-18 | P4 the two inertial biases | U4 view, U5 picking | P4's full runs |
+| 15-18 | P6a the odometry's probes, P4 the two inertial biases | U4 view, U5 picking | P4's full runs |
 | 19 | V1 new baselines, the user's look | U6 merge | the end runs |
 | 20-21 | P5 settings audit | (rounds after the user's looks) | |
-| 22-24 | P6 the probes that are left; reserve | reserve | |
+| 22-24 | P6 the other probes that are left; reserve | reserve | |
 | 25-27 | V2 the year's freeze | | the full verification |
 | 28-31 | D documentation | D documentation | |
 
@@ -65,10 +65,11 @@ the days.
 | P2c | A loop edge at the end of a blind stretch that the fine-time reading puts beyond its limit is not used (the Livox 3 stairs: edge 91 => 100 read at -0.50 m against a limit of 0.35 m, kept today). Screened by loop closure replay from the snapshots of the seven noise-floor runs, then one reprocessing | `loop-edge-time-support-limit` | P2b | 1-2 days | **done** 2026-12-10 (`loop-edge-time-support-limit`, merged 80f011b1): `loop_closure_time_support_limit`, off by default, on in `settings/livox-vertical.toml` (the user's decision), not in the passage settings. The seven noise-floor runs with the rule on: 91 => 100 taken out in three, nothing in the other four (byte-identical); largest difference from base 0.689 -> 0.083 m, 0.745 -> 0.101 m, 0.324 -> 0.310 m (limit 0.50 m); the stairs' wall 0.44-0.51 -> 0.08-0.12 m in the two thinning runs (base 0.01-0.04 m). The Livox 3 baseline's positions stand (only the params TOML's hash). Validated on one recording. Left, recorded as weaknesses (back-end knowledge file): a registration accepted at the overlap threshold (54 => 90) decides 0.31 m in one run; the fine-time step wants 2.5-2.7 m on the stairs' run and is stopped by one edge or by 4 mm of its held-out check |
 | P3 | The fit's three flaws, in the Python and the C++ together: the gyro bias derivative in a turn, the gyro without the measured scale, the stations and the witness on rounded values. Then the reference fits again, with more C++ draws (the stations' cost question) | `passage-fit-three-flaws` | P2 | 2-3 days | **done** 2026-12-10: the three fixes in both languages, merged ec3f8a19, new references recorded. On recording 9 the items the gate measures are unchanged, except that two of three C++ runs lie 0.44-0.46 m from the accepted result along the passage (limit 0.35 m) and the Python run has 17 moments off (limit 6); the fit's own scatter there is 0.36 m, before and after, recorded as a weakness. The stations' cost: the lean of the C++ not seen on four full runs |
 | P3b | The passage fit's scatter along the passage on the corridor recording (0.36 m at 165-180 s between runs that differ in one gyro sample), looked into with the probes (the user, 2026-12-10). (1) From the three saved runs, no new run: the update where they part and the term that changes first. (2) Only if that leaves it open: runs 1 and 2 replayed with their fit states saved, the Python's probes on both (not tried yet on a dMapper state). Then a stop with the numbers: one term pulls wrongly (a fix), or nothing holds the position there (recorded, no tuning) | none yet (a fix gets its own) | P3; (2) after P2c's captures and the UI's builds | (1) minutes, (2) 1.5 hours | **closed** 2026-12-11, recorded as a weakness (back-end knowledge file), no fix: nothing reliable holds the position along at 167-177 s, two runs end 0.36 m apart at nearly the same cost; the sigma along the fit publishes there (1.0-1.4 cm) is not to be trusted. Not tried: more than 30 updates |
-| P4a | The start velocity over a gap | `start-velocity-over-gap` | P1 | 1.5-2 days | todo |
+| P6a | The probes on chosen odometry windows (tasks 4.2 and 4.3: the snapshot file for a range, the Python probes on it). Moved ahead of P4a (the user, 2026-12-11), to show what P4a and P4b change in a window | `per-term-probes` | U6 | 1 day | todo |
+| P4a | The start velocity over a gap | `start-velocity-over-gap` | P1, P6a | 1.5-2 days | todo |
 | P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P4a | 1.5-2 days | todo |
 | P5 | Settings audit: the table against today's settings, the user's decisions, dead settings removed | `settings-audit` | V1 | 1-2 days | todo |
-| P6 | The solve probes that are left (groups 3 to 6). Moved behind the precision steps (the user, 2026-12-08): a tool, pulled forward only if P3 or P4 needs a probe | `per-term-probes` | | 2-3 days | todo (12 of 27 tasks done) |
+| P6 | The other solve probes that are left (groups 3 to 6, without P6a's tasks 4.2 and 4.3). Moved behind the precision steps (the user, 2026-12-08) | `per-term-probes` | | 2-3 days | todo (12 of 27 tasks done) |
 | P7 | The wall pattern as a measure of travel: the along yardstick (which already places 164 of 231 moments of the corridor recording within 4 cm, as a check only) read against earlier returns only, with finer patterns, the reflectivity, and the controls; then the decision on a route into dMapper | `wall-pattern-travel` | | 1-2 days | **rejected** 2026-12-09 (the user): measured on the corridor recording, the bars not met (planted slides right 76-78 % against 95 %; earlier returns only: wrong 14-18 % against 2 %, the last 8 s 26 %; density control 11-14 % against 5 %; reflectivity no agreeing moment). No route into dMapper; the tool options not merged (branch `region/verification/2026-12-09-wall-pattern-yardstick`); result `experiments\passages\wall_pattern\result.md`; change archived |
 
 ## Track U: the new UI (lane U)
@@ -80,12 +81,12 @@ path.
 | ID | Step | Tasks | Needs | Est. | Status |
 |---|---|---|---|---|---|
 | U0 | The user confirms the base, the scope and `clear_color` | 1.1 | | minutes | **done** 2026-12-09 (all three as proposed) |
-| U1 | The base: GLFW, OpenGL 3.3, the camera as an object; the GUI as it is today | group 1 | U0 | 1.5-2 days | doing: built on `feature/gui-target-layout`; open: the step checks, the GUI run of 44_short, the hand check of the features |
-| U2 | The layout: theme, fonts, run panel, stage list, toolbar, status bar, the run's states, the result card | group 2 | U1 | 1.5-2 days | todo |
-| U3 | The log panel | group 3 | U2 | 0.5 day | todo |
-| U4 | The view: sessions in the scene, colour modes, edge shading, axes and scale bar | group 4 | U2 | 1-1.5 days | todo |
-| U5 | Picking a node; the trajectory coloured by window verdict | group 5 | U4 | 1 day | todo |
-| U6 | Close: checks, the canvas brought in line, the user's decision, merge | group 6 | U3, U5 | 0.5 day | todo |
+| U1 | The base: GLFW, OpenGL 3.3, the camera as an object; the GUI as it is today | group 1 | U0 | 1.5-2 days | built 2026-12-11, merged to master 337e9dc2; open: the step checks, the hand check |
+| U2 | The layout: theme, fonts, run panel, stage list, toolbar, status bar, the run's states, the result card | group 2 | U1 | 1.5-2 days | built 2026-12-11, merged to master 337e9dc2; open: the user's test |
+| U3 | The log panel | group 3 | U2 | 0.5 day | built 2026-12-11, merged to master 337e9dc2; open: the user's test |
+| U4 | The view: sessions in the scene, colour modes, edge shading, axes and scale bar | group 4 | U2 | 1-1.5 days | built 2026-12-11, merged to master 337e9dc2; open: the user's test |
+| U5 | Picking a node; the trajectory coloured by window verdict | group 5 | U4 | 1 day | built 2026-12-11, merged to master 337e9dc2; open: the user's test |
+| U6 | Close: checks, the canvas brought in line, the user's decision, merge | group 6 | U3, U5 | 0.5 day | doing: the user's test of the settings editor, the View and Analysis menus (`separate-app-settings`), not committed yet |
 
 ## Track V: baselines and the year's freeze
 

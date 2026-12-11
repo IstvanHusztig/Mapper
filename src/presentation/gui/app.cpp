@@ -3,6 +3,7 @@
 // This file: the GUI's window, its frame loop and its layout; the panels are in panels/.
 
 #include "app.h"
+#include "app_settings.h"
 
 // before glad, which would define APIENTRY on its own; without the min and max macros
 #ifdef _WIN32
@@ -16,6 +17,7 @@
 #include "gui_view_model.h"
 #include "panels/log_panel.h"
 #include "panels/panels.h"
+#include "panels/settings_editor.h"
 #include "picking.h"
 #include "renderer.h"
 #include "run_view.h"
@@ -67,7 +69,7 @@ namespace
     {
     public:
         // run_changed is set by the run's worker thread when there is something new to show
-        App(GuiViewModel &view_model, GLFWwindow *window, std::atomic<bool> &run_changed);
+        App(GuiViewModel &view_model, GLFWwindow *window, std::atomic<bool> &run_changed, const fs::path &settings_file);
         ~App();
 
         // until the user closes the window
@@ -76,6 +78,8 @@ namespace
 
     private:
         void draw_frame();
+        // what differs from the file; now: also within a second of the last time
+        void save_settings(bool now);
         // in the view's area
         void draw_map(const ViewArea &area, int window_height);
         // the shown sessions' point clouds
@@ -93,14 +97,18 @@ namespace
         std::atomic<bool> &run_changed_;
 
         Camera camera_;
-        ViewOptions options_;
+        fs::path settings_file_;
+        AppSettings settings_, saved_settings_; // saved: as they are in the file
+        double next_save_ = 0.0;
+        ViewOptions &options_ = settings_.view;
         ViewInput view_input_;
         Fonts fonts_;
         float scale_ = 1.0f;          // the screen's content scale
         bool style_outdated_ = true;  // the theme or the scale has changed
-        bool run_panel_open_ = true;
-        bool log_open_ = true;
+        bool &run_panel_open_ = settings_.run_panel_open;
+        bool &log_open_ = settings_.log_open;
         LogPanel log_panel_;
+        SettingsEditor settings_editor_;
         bool own_window_buttons_ = false; // the system's title bar is gone
         ViewArea drag_areas_[2];          // where the mouse moves the window: above the run panel's fields, in the toolbar
         RunView run_view_;
@@ -122,9 +130,13 @@ namespace
         enum class Dialog { None, Parameters, Recording } dialog_ = Dialog::None;
     };
 
-    App::App(GuiViewModel &view_model, GLFWwindow *window, std::atomic<bool> &run_changed)
-        : view_model_(view_model), window_(window), run_changed_(run_changed)
+    App::App(GuiViewModel &view_model, GLFWwindow *window, std::atomic<bool> &run_changed, const fs::path &settings_file)
+        : view_model_(view_model), window_(window), run_changed_(run_changed), settings_file_(settings_file),
+          settings_(load_app_settings(settings_file, view_model.log())), saved_settings_(settings_)
     {
+        log_panel_.set_height(settings_.log_height);
+        view_model_.set_analysis(settings_.analysis);
+
         // every input asks for a frame; ImGui's own callbacks, installed after these, call them too
         glfwSetWindowUserPointer(window, this);
         glfwSetCursorPosCallback(window, [](GLFWwindow *w, double, double) { static_cast<App *>(glfwGetWindowUserPointer(w))->schedule_.input(); });
@@ -162,8 +174,25 @@ namespace
         });
     }
 
+    void App::save_settings(bool now)
+    {
+        settings_.log_height = log_panel_.height();
+        if (settings_ == saved_settings_)
+            return;
+        if (!now && glfwGetTime() < next_save_)
+        {
+            schedule_.request_frame_at(next_save_);
+            return;
+        }
+        // one that can't be written isn't tried again until the next change
+        save_app_settings(settings_file_, settings_, view_model_.log());
+        saved_settings_ = settings_;
+        next_save_ = glfwGetTime() + 1.0;
+    }
+
     App::~App()
     {
+        save_settings(true);
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
@@ -232,7 +261,9 @@ namespace
             run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, request);
         const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
         drag_areas_[0] = {0.0f, 0.0f, panel, px(36.0f)};
-        drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, run_panel_open_, log_open_, request);
+        drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, settings_.analysis, view_model_.running(),
+                                 run_panel_open_, log_open_, request);
+        view_model_.set_analysis(settings_.analysis);
         if (own_window_buttons_)
             window_buttons(look, {w - buttons, 0.0f, buttons, tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
         if (log_open_ && log_panel_.draw(look, {panel, h - status - log, std::max(w - panel, 1.0f), log}, view_model_.log_buffer()))
@@ -265,6 +296,7 @@ namespace
         if (camera_.in_transition()) // started by a button, or by the cube
             schedule_.request_frame();
         rotation_center_dialog(camera_, view_input_.take_rotation_center_request() || request.rotation_center);
+        settings_editor_.draw(look, view_model_, request.edit_settings);
         if (view_input_.scroll_hint_shown())
         {
             scroll_hint();
@@ -290,6 +322,8 @@ namespace
             style_outdated_ = true;
             schedule_.request_frame();
         }
+
+        save_settings(false);
 
         ImGui::Render();
         draw_map(view, height);
@@ -377,7 +411,7 @@ namespace
                     drawn->buffer.set(chunk.points);
                     drawn->revision = chunk.revision;
                 }
-                renderer_.draw_cloud(drawn->buffer, session.placement, 2.0f);
+                renderer_.draw_cloud(drawn->buffer, session.placement, options_.point_size_px);
             }
         }
         renderer_.end_cloud();
@@ -500,7 +534,7 @@ int run_gui(int, char *argv[])
     view_model.load_default_parameters(exe_folder() / "default_settings.toml");
 
     {
-        App app(view_model, window, run_changed);
+        App app(view_model, window, run_changed, app_settings_file());
         app.run();
         log_info(view_model.log()) << "window closed after " << app.frames_drawn() << " frames";
     }
