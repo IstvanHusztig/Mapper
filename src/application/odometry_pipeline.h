@@ -6,6 +6,7 @@
 #include "passage_portions.h"
 #include "run_reporting.h"
 #include "window_capture.h"
+#include "solve_snapshot_sink.h"
 #include "window_term_sink.h"
 
 #include <string>
@@ -44,6 +45,8 @@ public:
     // where run_odometry writes each window's per-term table (log_window_terms); none if not set (the log line is written
     // without it too)
     void set_window_terms(WindowTermSink *sink) { terms_ = sink; }
+    // where run_odometry writes the solve snapshots of the probe range (probe_snapshot_*); none if not set
+    void set_solve_snapshots(SolveSnapshotSink *sink) { snapshots_ = sink; }
     // what the later stages read from the odometry (the windows and three values of the run state)
     OdometrySnapshot snapshot() const;
     // in place of run_odometry, after load: takes the windows and run state from a snapshot of an earlier run with the same
@@ -80,6 +83,7 @@ private:
     WindowCaptureSink *capture_ = nullptr;
     LoopClosureCaptureSink *loop_closure_capture_ = nullptr;
     WindowTermSink *terms_ = nullptr;
+    SolveSnapshotSink *snapshots_ = nullptr;
     // seconds per stage (loading, odometry, loop closure, consistency, saving, and last the passage stage) of this run,
     // < 0 for a stage that did not run; logged as one "stage durations" line at the end of save() (tools/run_health.py
     // reads it). The line names the passage stage, after the loop closure, only when use_passage_fit is on.

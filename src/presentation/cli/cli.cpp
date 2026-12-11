@@ -15,6 +15,7 @@
 #include "window_capture_file.h"
 #include "window_term_csv.h"
 #include "window_replay.h"
+#include "solve_snapshot_file.h"
 
 #include <chrono>
 #include <ctime>
@@ -68,6 +69,8 @@ int run_cli(int argc, char *argv[])
     FolderWindowTermSink terms(argv[3]); // log_window_terms: window_terms.csv and window_features.csv in the output folder
     if (config.log_window_terms)
         pipeline.set_window_terms(&terms);
+    FolderSolveSnapshotSink snapshots(argv[3], config); // probe_snapshot_*: solve_snapshots.bin in the output folder
+    pipeline.set_solve_snapshots(&snapshots);
     if (!pipeline.load())
     {
         // (before 2026-12-06 the run went on without data and crashed in a later stage)
@@ -95,6 +98,9 @@ int run_cli(int argc, char *argv[])
         pipeline.run_odometry();
         if (config.log_window_terms && !terms.ok())
             log_warning(reporter) << "log_window_terms: " << terms.terms_file().string() << " could not be written";
+        if (snapshots.records() > 0)
+            log_info(reporter) << "probe snapshots: " << snapshots.records() << " records in " << snapshots.file().string()
+                               << (snapshots.ok() ? "" : " (could not be written)");
         if (config.save_odometry_snapshot)
         {
             const fs::path file = fs::path(argv[3]) / "odometry_snapshot.bin";
@@ -169,7 +175,12 @@ int run_replay(const char *capture_file, const char *params_file)
     const auto start = std::chrono::steady_clock::now();
     // log_window_terms: <params name>_window_terms.csv and _window_features.csv next to the capture
     FolderWindowTermSink terms(fs::path(capture_file).parent_path(), fs::path(params_file).stem().string() + "_");
-    const WindowReplayResult r = replay_window_capture(capture, config, same_settings, reporter, config.log_window_terms ? &terms : nullptr);
+    // probe_snapshot_*: <params name>_solve_snapshots.bin next to the capture
+    FolderSolveSnapshotSink snapshots(fs::path(capture_file).parent_path(), config, fs::path(params_file).stem().string() + "_");
+    const WindowReplayResult r = replay_window_capture(capture, config, same_settings, reporter, config.log_window_terms ? &terms : nullptr, &snapshots);
+    if (snapshots.records() > 0)
+        log_info(reporter) << "probe snapshots: " << snapshots.records() << " records in " << snapshots.file().string()
+                           << (snapshots.ok() ? "" : " (could not be written)");
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     if (config.log_window_terms && !terms.ok())
         log_warning(reporter) << "log_window_terms: " << terms.terms_file().string() << " could not be written";

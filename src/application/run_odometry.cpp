@@ -910,6 +910,13 @@ namespace
         ProgressReporter &progress;
         const WindowRange &range;
         Eigen::Vector3d last_along = Eigen::Vector3d::UnitX(); // log_window_terms: the travel direction of the window before
+        Eigen::Vector3d snapshot_along = Eigen::Vector3d::UnitX(); // probe_snapshot_*: the same, kept apart (as the table's)
+        // probe_snapshot_*: whether this range writes odometry solve snapshots
+        bool snapshots() const
+        {
+            return range.snapshots &&
+                   probe_snapshots_wanted(params.probe_snapshot_stages, params.probe_snapshot_from_s, params.probe_snapshot_to_s, "odometry");
+        }
 
         // log_stage_timing: the timers get a target only when the setting is on
         PhaseTime *timed(PhaseTime &t) const { return params.log_stage_timing ? &t : nullptr; }
@@ -1058,7 +1065,7 @@ namespace
         w.poses_before_optimization = window.poses;
 
         window.motion_model_poses = window.poses;
-        if (params.log_window_terms)
+        if (params.log_window_terms || c.snapshots())
             w.guess = window;
         w.noise = build_window_noise_model(window, setup.scan_to_map, setup.motion_model, w.rotation_options, w.acc_term.options, w.velocity_prior);
         if (params.log_window_terms)
@@ -1155,6 +1162,8 @@ namespace
     }
 
     // step 3: what the window did, in the log (and the per-term table); reads the window before its tail is re-propagated
+    void record_solve_snapshots(LoopContext &c, const WindowWork &w);
+
     void report_window(LoopContext &c, WindowWork &w)
     {
         const OdometryConfig &params = c.params;
@@ -1176,6 +1185,8 @@ namespace
                                                   w.acc_offset, w.optimization, w.at_rest},
                                 params, c.last_along, c.logger);
 
+        record_solve_snapshots(c, w);
+
         if (params.log_window_noise)
             log_window_noise(i + 1, window_noise_sigmas(w.noise), c.logger);
         c.windows[i].readings = window_readings(c.windows[i], w.lidar_translation_information, w.at_rest); // for the loop closure
@@ -1191,6 +1202,44 @@ namespace
             record->rotation_rate_rad_s = w.rotation_rate_rad_s;
             record->start_acceleration_mps2 = w.start_acceleration_mps2;
             w.record = std::move(record); // completed and written at the end of finish_window
+        }
+    }
+
+    // probe_snapshot_*: the solve snapshots of a window in the probe range, at the guess and at the result, from the same
+    // inputs as the per-term table (record_window_terms). Only reads: nothing here changes the window, the maps or the loop.
+    void record_solve_snapshots(LoopContext &c, const WindowWork &w)
+    {
+        if (!c.snapshots())
+            return;
+        const int i = w.i;
+        const Window &window = c.windows[i];
+        const OdometryConfig &params = c.params;
+        // the travel direction as the table finds it: this window's, else the one before
+        c.snapshot_along = window_travel_direction(window.poses, c.snapshot_along);
+        if (window.timestamps.empty() || c.windows[0].timestamps.empty())
+            return;
+        const double origin = c.windows[0].timestamps.front().first;
+        const double time_s = window.timestamps.front().first - origin;
+        if (time_s < params.probe_snapshot_from_s || time_s > params.probe_snapshot_to_s)
+            return;
+        const OdometryRunSetup &setup = c.loop.setup;
+        const Eigen::Vector3d no_offset = Eigen::Vector3d::Zero(); // as the table: the offset starts at zero in every window
+        const WindowTermInputs at_guess{w.intermediate_points, w.guess, c.state.buckets_indoor, c.state.buckets_outdoor, setup.scan_to_map,
+                                        setup.motion_model, w.rotation_options, w.acc_term.options, w.noise, no_offset,
+                                        params.lm_factor_initial, c.snapshot_along};
+        const WindowTermInputs at_result{w.intermediate_points, window, c.state.buckets_indoor, c.state.buckets_outdoor, setup.scan_to_map,
+                                         setup.motion_model, w.rotation_options, w.acc_term.options, w.noise, w.acc_offset,
+                                         w.optimization.lm_factor, c.snapshot_along};
+        for (const auto &[state, inputs] : {std::pair<const char *, const WindowTermInputs *>{"guess", &at_guess}, {"result", &at_result}})
+        {
+            WindowSolveSnapshotRecord r;
+            r.window = i + 1;
+            r.state = state;
+            r.time_s = time_s;
+            r.snapshot = window_solve_snapshot(*inputs, origin);
+            if (!r.snapshot.failure.empty())
+                log_warning(c.logger) << "solve snapshot " << i + 1 << " (" << state << "): " << r.snapshot.failure;
+            c.range.snapshots->write(r);
         }
     }
 
@@ -1359,7 +1408,7 @@ namespace
 }
 
 bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params, OdometryState &state, double &ts_failure, bool debugMsg, PointStore &point_store, PreviewSink &preview, Logger &logger, ProgressReporter &progress,
-                      WindowCaptureSink *capture, WindowTermSink *terms)
+                      WindowCaptureSink *capture, WindowTermSink *terms, SolveSnapshotSink *snapshots)
 {
     if (windows.size() != 0)
     {
@@ -1382,6 +1431,7 @@ bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params
                                 << params.capture_windows_to_s << " s";
         WindowRange plain; // every window outside a capture
         plain.terms = terms;
+        plain.snapshots = snapshots;
         // a cancelled run logs the verdict summary of the windows it finished
         const auto cancelled = [&]()
         {

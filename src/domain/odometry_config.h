@@ -94,6 +94,16 @@ struct OdometryConfig
     // seconds. Off while capture_windows_to_s < capture_windows_from_s or capture_windows_from_s < 0.
     double capture_windows_from_s = -1.0;
     double capture_windows_to_s = -1.0;
+    // solve snapshots for the probes (OpenSpec change per-term-probes, design D4; tools/term_probes.py run): for every window
+    // that starts at or after probe_snapshot_from_s and at or before probe_snapshot_to_s (seconds from the first window's
+    // start, as capture_windows_*), the linear problem of its step at the guess and at the result, split by term
+    // (window_solve_snapshot.h), written to solve_snapshots.bin in the output folder (a --replay: <params name>_solve_snapshots.bin
+    // next to the capture). probe_snapshot_stages: the stages that write them, comma-separated; today only "odometry".
+    // Off while probe_snapshot_stages is empty, probe_snapshot_from_s < 0 or probe_snapshot_to_s < probe_snapshot_from_s.
+    // Results unchanged.
+    double probe_snapshot_from_s = -1.0;
+    double probe_snapshot_to_s = -1.0;
+    std::string probe_snapshot_stages;
     // loop closure capture (CLI, also with --from-snapshot): the windows as the odometry left them, the segments, every
     // registration the loop closure made with its result, and the poses it produced, written to loop_closure_capture.bin in
     // the output folder (loop_closure_capture.h). dMapper --replay-loop-closure <file> <params.toml> <output_folder> runs

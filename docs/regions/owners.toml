@@ -174,10 +174,16 @@ files = [
     "src/application/window_term_sink.h",
     "src/infrastructure/window_term_csv.h",
     "src/infrastructure/window_term_csv.cpp",
+    "src/domain/window_solve_snapshot.h",
+    "src/domain/window_solve_snapshot.cpp",
+    "src/application/solve_snapshot_sink.h",
+    "src/infrastructure/solve_snapshot_file.h",
+    "src/infrastructure/solve_snapshot_file.cpp",
     "tests/window_noise_model_test.cpp",
 ]
 functions = [
     "src/application/run_odometry.cpp::record_window_terms",
+    "src/application/run_odometry.cpp::record_solve_snapshots",
     "src/application/run_odometry.cpp::log_weak_axis_diagnostics",
     "src/application/run_odometry.cpp::log_heading_diagnostics",
 ]

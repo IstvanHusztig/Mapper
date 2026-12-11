@@ -37,13 +37,16 @@ TRANSLATION = ("along", "side", "up")
 ROTATION = ("roll", "pitch", "yaw")
 BIAS = ("bias_x", "bias_y", "bias_z")
 OFFSET = ("offset_x", "offset_y", "offset_z")
-UNKNOWNS = TRANSLATION + ROTATION + BIAS + OFFSET
+# the odometry window's start and end velocity (world frame; per-term-probes task 4.2, P5)
+VELOCITY = ("v_start_x", "v_start_y", "v_start_z", "v_end_x", "v_end_y", "v_end_z")
+UNKNOWNS = TRANSLATION + ROTATION + BIAS + OFFSET + VELOCITY
 NODE_UNKNOWNS = TRANSLATION + ROTATION          # read per node (knot) and grouped into stretches
-SOLVE_UNKNOWNS = BIAS + OFFSET                  # one value per column, over the column's own time span
+SOLVE_UNKNOWNS = BIAS + OFFSET + VELOCITY       # one value per column, over the column's own time span
 
-# the kinds of a snapshot's columns: world translation [m], world rotation vector [rad], gyro bias, accelerometer offset
+# the kinds of a snapshot's columns: world translation [m], world rotation vector [rad], gyro bias, accelerometer offset,
+# velocity
 NODE_KINDS = ("x", "y", "z", "rx", "ry", "rz")
-SOLVE_KINDS = BIAS + OFFSET
+SOLVE_KINDS = BIAS + OFFSET + VELOCITY
 KINDS = NODE_KINDS + SOLVE_KINDS
 
 # the step limits by name (D8): the cap, the per-knot cap, the reversal damping (revisit-joint-fit D29), the LM damping
@@ -340,13 +343,15 @@ class Snapshot:
       node whose travel has no horizontal part (at rest: zero, or vertical) has no along, side, roll or pitch: those
       read NOT MEASURED (no rows), never 0. Up and yaw are always read.
     - columns: list of Column, one per unknown (n): which node and which world component each column is. Rotations are
-      rotation vectors [rad]; `units` names the bias and offset units.
+      rotation vectors [rad]; `units` names the bias, offset and velocity units.
     - sources: list of Source in the order they were added; the solve's N = sum of their normal matrices, its gradient
       the sum of theirs.
     - solved (n,): the solved step (N^-1 g); applied (n,): what was applied.
     - limits: list of (name, factors (n,)) in the order they were applied; applied = solved * product of the factors
       (names: LIMITS). Each limit is kept apart (the cap and the reversal damping are two entries, never one product).
     - normal, gradient: the solve's own N and g, for the completeness check (D7b); optional.
+    - motions: optional, a producer's named directions over the unknowns, {name: (n,)}; the odometry's are the per-term
+      table's twelve, "<motion>_<direction>" (shift, stretch, curve, turn; along, sideways, vertical), for window_pull.
     """
     producer: str
     run: str
@@ -364,7 +369,8 @@ class Snapshot:
     recording: str = ""
     normal: object = None
     gradient: object = None
-    units: dict = field(default_factory=lambda: {"bias": "rad/s", "offset": "m/s2"})
+    units: dict = field(default_factory=lambda: {"bias": "rad/s", "offset": "m/s2", "velocity": "m/s"})
+    motions: dict = None
 
     def __post_init__(self):
         self.times = _frozen(self.times)
@@ -374,6 +380,8 @@ class Snapshot:
         self.normal = _frozen(self.normal)
         self.gradient = _frozen(self.gradient)
         self.limits = [(name, _frozen(f)) for name, f in self.limits]
+        if self.motions is not None:
+            self.motions = {k: _frozen(v) for k, v in self.motions.items()}
         n = len(self.columns)
         T = len(self.times)
         if len(self.travel) != T:
@@ -433,7 +441,9 @@ class Snapshot:
         return f"{c.kind}@node{c.node}" if c.kind in NODE_KINDS else c.kind
 
     def solve_unit(self, kind):
-        return self.units["bias"] if kind in BIAS else self.units["offset"]
+        if kind in BIAS:
+            return self.units["bias"]
+        return self.units.get("velocity", "m/s") if kind in VELOCITY else self.units["offset"]
 
     def solve_span(self, j):
         c = self.columns[j]

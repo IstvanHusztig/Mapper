@@ -706,5 +706,94 @@ class TermProbeReviewFindings(unittest.TestCase):
         self.assertEqual(coarse, {0.0: fine[0.0] + fine[1.0], 2.0: fine[2.0]})
 
 
+class TermProbeSolveSnapshotFile(unittest.TestCase):
+    """The C++ stages' solve snapshot file (tools/solve_snapshot_file.py) and the probe window_pull (per-term-probes
+    tasks 4.2, 4.3): the file reads back what was written, window_pull gives the table's weight and pull, and
+    `term_probes.py run` runs probes on a file and lists the records the stage could not compute."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        import solve_snapshot_file as ssf
+        self.ssf = ssf
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def record(self, window=3, state="result"):
+        # two nodes, one velocity column: 13 unknowns; two sources whose sum is positive definite
+        columns = [(k, n) for n in range(2) for k in pl.NODE_KINDS] + [("v_start_x", -1)]
+        rng = np.random.default_rng(window)
+        A = rng.normal(size=(13, 13))
+        B = rng.normal(size=(13, 13))
+        N1, N2 = A @ A.T + 13 * np.eye(13), B @ B.T
+        g1, g2 = rng.normal(size=13), rng.normal(size=13)
+        solved = np.linalg.solve(N1 + N2, g1 + g2)
+        damping = np.full(13, 0.5)
+        motions = [rng.normal(size=13) for _ in range(12)]
+        motions[11] = np.zeros(13)  # turn_vertical not defined
+        return dict(window=window, state=state, time_s=21.5, times=[21.5, 21.6], along=[0.0, 1.0, 0.0], columns=columns,
+                    lm_factor=5.0, sources=[("ndt_indoor", N1, g1), ("edge_position", N2, g2)], solved=solved,
+                    applied=solved * damping, damping=damping, motions=motions)
+
+    def test_round_trip_reads_every_part(self):
+        rec = self.record()
+        path = self.tmp / "solve_snapshots.bin"
+        self.ssf.write_snapshots(path, [rec, dict(window=4, state="guess", time_s=22.0, failure="near fi = 90 deg")],
+                                 run="r1", settings_hash="ab" * 8)
+        failures = []
+        snaps = list(self.ssf.read_snapshots(path, failures))
+        self.assertEqual(failures, [(4, "guess", "near fi = 90 deg")])
+        self.assertEqual(len(snaps), 1)
+        s = snaps[0]
+        self.assertEqual((s.producer, s.run, s.settings_hash, s.stage), ("odometry", "r1", "ab" * 8, "odometry"))
+        self.assertEqual(s.solve["window"], 3)
+        self.assertEqual(s.columns[12].kind, "v_start_x")
+        self.assertIsNone(s.columns[12].node)
+        self.assertEqual(s.solve_unit("v_start_x"), "m/s")
+        np.testing.assert_array_equal(s.sources[0].normal_matrix(), rec["sources"][0][1])
+        np.testing.assert_array_equal(s.sources[1].gradient_vector(), rec["sources"][1][2])
+        np.testing.assert_array_equal(s.applied, rec["applied"])
+        np.testing.assert_array_equal(s.limits[0][1], rec["damping"])
+        np.testing.assert_array_equal(s.motions["curve_sideways"], rec["motions"][7])
+        np.testing.assert_array_equal(s.travel[1], [0.0, 1.0, 0.0])
+
+    def test_not_a_snapshot_file_is_refused(self):
+        path = self.tmp / "x.bin"
+        path.write_bytes(b"NOTSOLVE" + bytes(8))
+        with self.assertRaises(self.ssf.SnapshotFileError):
+            list(self.ssf.read_snapshots(path))
+
+    def test_window_pull_gives_the_tables_weight_and_pull(self):
+        rec = self.record()
+        path = self.tmp / "solve_snapshots.bin"
+        self.ssf.write_snapshots(path, [rec])
+        rows = tp.run_probes(list(self.ssf.read_snapshots(path)), ["window_pull"])
+        N, g = rec["sources"][0][1], rec["sources"][0][2]
+        m = rec["motions"][4]  # stretch_sideways
+        w = one(rows, probe="window_pull", source="ndt_indoor", quantity="weight_stretch", unknown="side")
+        p = one(rows, probe="window_pull", source="ndt_indoor", quantity="pull_stretch", unknown="side")
+        self.assertAlmostEqual(w["value"], m @ N @ m, delta=1e-12 * abs(m @ N @ m))
+        self.assertAlmostEqual(p["value"], (m @ g) / (m @ N @ m), delta=1e-12)
+        self.assertEqual(w["unit"], "1/m2")
+        # an undefined turn gives no rows; every defined motion a weight and a pull for each source
+        self.assertEqual(rows_where(rows, probe="window_pull", quantity="weight_turn", unknown="yaw"), [])
+        self.assertEqual(len(rows_where(rows, probe="window_pull", quantity="weight_turn")), 4)
+        self.assertEqual(len(rows_where(rows, probe="window_pull")), 2 * 2 * 11)
+
+    def test_run_command_writes_rows_and_lists_failures(self):
+        path = self.tmp / "solve_snapshots.bin"
+        self.ssf.write_snapshots(path, [self.record(3, "guess"), self.record(3, "result"),
+                                        dict(window=5, state="result", time_s=30.0, failure="no node")])
+        out = self.tmp / "rows.csv"
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            self.assertEqual(tp.main(["run", str(path), "--probes", "window_pull,share", "--out", str(out)]), 0)
+        self.assertIn("window 5 (result) not computed: no node", err.getvalue())
+        rows = pl.read_rows(out)
+        self.assertEqual(len(rows_where(rows, probe="run_info")), 1)
+        self.assertEqual({r["state"] for r in rows_where(rows, probe="window_pull")}, {"guess", "result"})
+        self.assertTrue(rows_where(rows, probe="share", unknown="v_start_x"))
+
+
 if __name__ == "__main__":
     unittest.main()

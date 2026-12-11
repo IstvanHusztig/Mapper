@@ -23,6 +23,7 @@
 
 #include <Eigen/Dense>
 #include <array>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -84,8 +85,15 @@ std::vector<Eigen::VectorXd> window_motion_vectors(const Window &window, const W
 // the horizontal unit direction from the first to the last node; `fallback` when they are less than 1 cm apart horizontally
 Eigen::Vector3d window_travel_direction(const std::vector<Eigen::Affine3d> &poses, const Eigen::Vector3d &fallback);
 
-// the table; a std::exception from a term (a non-finite NDT distance with Huber on) is caught and reported in `failure`
-WindowTermTable window_term_table(const WindowTermInputs &inputs);
+struct WindowEquations;
+
+// handed each term of the solve (the rows with in_total) with its own equations, in the order the table computes them
+using TermSourceVisitor = std::function<void(const std::string &name, const WindowEquations &equations)>;
+
+// the table; a std::exception from a term (a non-finite NDT distance with Huber on) is caught and reported in `failure`.
+// visit: when set, also handed each term of the solve with its equations (the solve snapshot, window_solve_snapshot.h);
+// the table is the same with and without it
+WindowTermTable window_term_table(const WindowTermInputs &inputs, const TermSourceVisitor *visit = nullptr);
 
 // the change of a window from one state to another (same node count) in the twelve motion numbers: shift = the first
 // node's displacement; stretch and curve = the least-squares a, c of (displacement_k - displacement_0) = a tau_k + c tau_k^2
