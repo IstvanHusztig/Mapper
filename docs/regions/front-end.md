@@ -22,8 +22,8 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
   (`[sensor_calibration]`, 1 = untouched), `fusionConvention*`,
   `ahrs_gain`, `use_remove_imu_bias_from_first_stationary_scan`, `startup_gyro_bias_nr_samples`,
   `startup_gyro_bias_max_variance_deg2_s2`, `threshold_initial_points` (60 000 in both sensor settings; built-in
-  default 10 000), `threshold_nr_poses` (360 in `l2-vertical.toml`, 180 in `livox-vertical.toml`, 300 in
-  `default_settings.toml`), `decimation` (0.03 m in both sensor settings, 0.01 built in).
+  default 10 000), `threshold_nr_poses` (360 in `l2-vertical.toml`, 180 in `livox-vertical.toml`, of which
+  `default_settings.toml` is a copy), `decimation` (0.03 m in both sensor settings, 0.01 built in).
 
 **Gives** (stages 1–3 of `OdometryPipeline::load`, in this order)
 1. `load_data` (`lidar_odometry.cpp`):
@@ -127,7 +127,7 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
   the feedback is not its cause there. Not a fix: a measurement (`experiments/consistency/summary.md`, `inertial.md`).
 - **The L2's lever arm probably has the wrong sign** (known weakness, the user, 2026-12-11; not fixed). The setting is
   added to every point, so it is the negative of the IMU's position in the point frame; the L2's values
-  (`settings/l2-vertical.toml`, `settings/default_settings.toml`, the built-in default) are that position itself, 36 mm
+  (`settings/l2-vertical.toml`, the built-in default) are that position itself, 36 mm
   off if the specification and the recorder's axis turn are right. Not confirmed by a run: on 44 with the sign turned,
   two visits of a wall differ by 34-43 mm instead of 25-30 (median, cuts at 0, 0.5 and 1 m; one run); 44_short from
   +1 to -1 times the old values shows no preference. Turning it changes the odometry settings hash and the 44 and
