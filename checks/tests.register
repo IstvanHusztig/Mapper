@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 495 cases (7 should_fail, 38 skip), 3239 assertions, 681 python tests
-# assertions by macro: CHECK 2445, CHECK_FALSE 201, CHECK_MESSAGE 12, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL_CHECK 1, REQUIRE 566, REQUIRE_FALSE 6, REQUIRE_MESSAGE 2, WARN_MESSAGE 1; 74 of them in asserting helpers; 193 calls of helpers, 1926 values, 834 loop lines, 2219 number lines; 60 built files; 2202 python assertions
+# totals: 544 cases (7 should_fail, 38 skip), 3607 assertions, 681 python tests
+# assertions by macro: CHECK 2705, CHECK_FALSE 226, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL 1, FAIL_CHECK 1, REQUIRE 639, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 77 of them in asserting helpers; 217 calls of helpers, 1977 values, 861 loop lines, 2311 number lines; 70 built files; 2202 python assertions
 # python lines by kind: assert 2224, call 115, conditional 2, default 102, guarded 105, loop 152, number 1980, value 75
 
 [file] tests/CMakeLists.txt
@@ -56,6 +56,16 @@
   built: orientation_test.cpp
   built: fusion_orientation_test.cpp
   built: gui_view_model_test.cpp
+  built: gui_app_settings_test.cpp
+  built: gui_camera_test.cpp
+  built: gui_frame_schedule_test.cpp
+  built: gui_log_buffer_test.cpp
+  built: gui_theme_test.cpp
+  built: gui_colour_test.cpp
+  built: gui_scene_test.cpp
+  built: gui_picking_test.cpp
+  built: gui_node_facts_test.cpp
+  built: gui_view_cube_test.cpp
   built: reflectivity_test.cpp
   built: settings_refusals_test.cpp
   built: passage_frame_test.cpp
@@ -250,8 +260,521 @@
   number: filter.reset(convention,.05f)
   assert: CHECK(angle(filter.orientation(),Eigen::Quaternionf::Identity())<1e-6)
 
+[file] tests/gui_app_settings_test.cpp
+
+[case] tests/gui_app_settings_test.cpp :: gui app settings: every one is saved and read again
+  markers: -
+  number: s.view.point_size_px = 4.5f
+  number: s.view.edge_shading = 0.75f
+  number: s.log_height = 250.0f
+  assert: REQUIRE(save_app_settings(file.path, s, log))
+  assert: CHECK(load_app_settings(file.path, log) == s)
+  assert: REQUIRE(save_app_settings(file.path, AppSettings(), log))
+  assert: CHECK(load_app_settings(file.path, log) == AppSettings())
+  assert: CHECK(log.texts.empty())
+
+[case] tests/gui_app_settings_test.cpp :: gui app settings: a missing, damaged or partly wrong file
+  markers: -
+  assert: CHECK(load_app_settings(file.path, log) == AppSettings())
+  assert: CHECK(log.texts.empty())
+  assert: CHECK(load_app_settings(file.path, log) == AppSettings())
+  assert: CHECK(log.name("can't be read"))
+  number: expected.view.point_size_px = 10.0f
+  assert: CHECK(load_app_settings(file.path, log) == expected)
+  loop: for (const char *name : {"loose", "dark_theme", "colour_mode", "no_such"})
+  assert: CHECK_MESSAGE(log.name(std::string("'") + name + "'"), name)
+
+[case] tests/gui_app_settings_test.cpp :: gui app settings: a GUI run's diagnostics come from the analysis options alone
+  markers: -
+  number: file.capture_loop_closure_max_tries = 5
+  number: file.nr_iter = 77
+  assert: CHECK_FALSE(run.log_window_terms)
+  assert: CHECK(run.log_stage_timing)
+  assert: CHECK(run.log_window_noise)
+  assert: CHECK_FALSE(run.save_odometry_snapshot)
+  assert: CHECK(run.capture_loop_closure_max_tries == 0)
+  assert: CHECK(run.nr_iter == 77)
+  assert: CHECK(ignored == std::vector<std::string>{"log_window_terms", "save_odometry_snapshot", "capture_loop_closure_max_tries"})
+
+[case] tests/gui_app_settings_test.cpp :: gui app settings: the settings editor lists the run settings' sections and no other
+  markers: -
+  assert: CHECK_MESSAGE(!setting_description(setting.name).empty(), setting.name)
+  assert: CHECK(listed == run)
+  assert: CHECK_MESSAGE(all.contains(section), section)
+
+[file] tests/gui_camera_test.cpp
+  loop: finish() :: for (int frame = 0; frame < 1000 && camera.in_transition(); frame++)
+  number: finish() :: camera.update(0.016f)
+  assert: finish() :: REQUIRE_FALSE(camera.in_transition())
+  call: looking() :: finish(camera)
+  value: pixel() :: const Eigen::Vector4f clip = camera.projection(800.0f, 600.0f) * camera.view() * point.homogeneous()
+  number: pixel() :: return {400.0f + 400.0f * clip.x() / clip.w(), 300.0f - 300.0f * clip.y() / clip.w()}
+
+[case] tests/gui_camera_test.cpp :: gui camera: each fixed view looks along its axis
+  markers: -
+  value: const float s = std::sqrt(0.5f), t = 35.264f * 3.14159265f / 180.0f
+  value: const Expected expected[] = { {CameraView::Front, {1, 0, 0}, {0, 0, 1}}, {CameraView::Back, {-1, 0, 0}, {0, 0, 1}}, {CameraView::Left, {0, -1, 0}, {0, 0, 1}}, {CameraView::Right, {0, 1, 0}, {0, 0, 1}}, {CameraView::Top, {0, 0, -1}, {1, 0, 0}}, {CameraView::Bottom, {0, 0, 1}, {1, 0, 0}}, {CameraView::Reset, {0, 0, -1}, {0, 1, 0}}, {CameraView::Isometric, {std::sin(t) * s, -std::sin(t) * s, -std::cos(t)}, {std::cos(t) * s, -std::cos(t) * s, std::sin(t)}}, }
+  call: looking(e.view)
+  assert: CHECK((to_map * -Eigen::Vector3f::UnitZ() - e.forward).norm() < 1e-5f)
+  assert: CHECK((to_map * Eigen::Vector3f::UnitY() - e.up).norm() < 1e-5f)
+
+[case] tests/gui_camera_test.cpp :: gui camera: the projections map a known point to the known pixel
+  markers: -
+  call: looking(CameraView::Reset)
+  value: const Eigen::Vector3f point(10.0f, 5.0f, 0.0f)
+  assert: [perspective] CHECK(p.x() == doctest::Approx(400.0 + 10.0 * 300.0 / 28.8675).epsilon(1e-5))
+  assert: [perspective] CHECK(p.y() == doctest::Approx(300.0 - 5.0 * 300.0 / 28.8675).epsilon(1e-5))
+  assert: [perspective] CHECK(pixel(camera, point + Eigen::Vector3f(0, 0, 25)).x() == doctest::Approx(400.0 + 10.0 * 600.0 / 28.8675).epsilon(1e-5))
+  loop: [orthographic] for (const float z : {0.0f, 25.0f})
+  value: [orthographic] const Eigen::Vector2f p = pixel(camera, point + Eigen::Vector3f(0, 0, z))
+  assert: [orthographic] CHECK(p.x() == doctest::Approx(800.0).epsilon(1e-5))
+  assert: [orthographic] CHECK(p.y() == doctest::Approx(100.0).epsilon(1e-5))
+  number: camera.zoom(1.0f, false)
+  assert: [orthographic] CHECK(pixel(camera, point).x() == doctest::Approx(400.0 + 400.0 / 0.9).epsilon(1e-5))
+
+[case] tests/gui_camera_test.cpp :: gui camera: a transition ends exactly at its target, and the user's move ends it at once
+  markers: -
+  number: camera.set_rotation_center({3.0f, -4.0f, 1.0f})
+  assert: REQUIRE(camera.in_transition())
+  number: camera.update(0.016f)
+  assert: CHECK(camera.in_transition())
+  assert: CHECK(camera.pose().rotation_center.x() > 0.0f)
+  assert: CHECK(camera.pose().rotation_center.x() < 3.0f)
+  call: [left alone] finish(camera)
+  assert: [left alone] CHECK(camera.pose().rotation_center == Eigen::Vector3f(3.0f, -4.0f, 1.0f))
+  assert: [left alone] CHECK(camera.pose().translation == Eigen::Vector3f(-3.0f, 4.0f, -50.0f))
+  call: [left alone] finish(camera)
+  assert: [left alone] CHECK(camera.pose().rotate_x_deg == 0.0f)
+  assert: [left alone] CHECK(camera.pose().rotate_y_deg == 90.0f)
+  assert: [left alone] CHECK(camera.pose().rotation_center == Eigen::Vector3f(3.0f, -4.0f, 1.0f))
+  call: [left alone] finish(camera)
+  assert: [left alone] CHECK(camera.pose().rotation_center == Eigen::Vector3f(0.0f, 0.0f, 0.0f))
+  assert: [left alone] CHECK(camera.pose().translation == Eigen::Vector3f(0.0f, 0.0f, -50.0f))
+  number: camera.drag_rotate(10.0f, 0.0f)
+  assert: [the user turns the view] CHECK_FALSE(camera.in_transition())
+  assert: [the user turns the view] CHECK(camera.pose().rotation_center == Eigen::Vector3f(3.0f, -4.0f, 1.0f))
+  assert: [the user turns the view] CHECK(camera.pose().rotate_y_deg == doctest::Approx(137.0f))
+
+[case] tests/gui_camera_test.cpp :: gui camera: Lock Z keeps the map's z axis vertical on the screen
+  markers: -
+  assert: CHECK((camera.rotation() * Eigen::Vector3f::UnitZ() - Eigen::Vector3f::UnitY()).norm() < 1e-5f)
+  number: camera.drag_rotate(35.0f, 80.0f)
+  assert: CHECK((camera.rotation() * Eigen::Vector3f::UnitZ() - Eigen::Vector3f::UnitY()).norm() < 1e-5f)
+
+[case] tests/gui_camera_test.cpp :: gui camera: the point on the ground under a pixel
+  markers: -
+  loop: for (const bool orthographic : {false, true})
+  value: const Eigen::Vector3f point(2.0f, 1.0f, 0.0f)
+  assert: CHECK((camera.ground_point(p.x(), p.y(), 800.0f, 600.0f) - point).norm() < (orthographic ? 0.05f : 0.01f))
+  call: looking(CameraView::Front)
+  assert: CHECK(level.ground_point(400.0f, 300.0f, 800.0f, 600.0f).allFinite())
+
+[file] tests/gui_colour_test.cpp
+
+[case] tests/gui_colour_test.cpp :: gui colour: a value's place in the range, clamped outside it
+  markers: -
+  value: const ValueRange range{-2.0f, 6.0f}
+  assert: CHECK(ramp_position(-2.0f, range) == doctest::Approx(0.0f))
+  assert: CHECK(ramp_position(2.0f, range) == doctest::Approx(0.5f))
+  assert: CHECK(ramp_position(6.0f, range) == doctest::Approx(1.0f))
+  assert: CHECK(ramp_position(-50.0f, range) == 0.0f)
+  assert: CHECK(ramp_position(50.0f, range) == 1.0f)
+  assert: CHECK(ramp_position(3.0f, ValueRange{1.0f, 1.0f}) == 0.0f)
+
+[case] tests/gui_colour_test.cpp :: gui colour: the ramps' ends and middles, clamped outside
+  markers: -
+  assert: [is] CHECK(c.r == doctest::Approx(r).epsilon(0.01))
+  assert: [is] CHECK(c.g == doctest::Approx(g).epsilon(0.01))
+  assert: [is] CHECK(c.b == doctest::Approx(b).epsilon(0.01))
+  call: is(ramp_colour(ColourMode::Height, 0.0f), 0.0f, 0.0f, 0.5f)
+  call: is(ramp_colour(ColourMode::Height, 0.5f), 0.5f, 1.0f, 0.5f)
+  call: is(ramp_colour(ColourMode::Height, 1.0f), 0.5f, 0.0f, 0.0f)
+  call: is(ramp_colour(ColourMode::Reflectivity, 0.5f), 0x21 / 255.0f, 0x91 / 255.0f, 0x8c / 255.0f)
+  call: is(ramp_colour(ColourMode::Time, 0.5f), 0xcc / 255.0f, 0x47 / 255.0f, 0x78 / 255.0f)
+  loop: for (const ColourMode mode : {ColourMode::Height, ColourMode::X, ColourMode::Y, ColourMode::Reflectivity, ColourMode::Time, ColourMode::Distance})
+  value: const Colour low = ramp_colour(mode, 0.0f), high = ramp_colour(mode, 1.0f)
+  call: is(ramp_colour(mode, -3.0f), low.r, low.g, low.b)
+  call: is(ramp_colour(mode, 3.0f), high.r, high.g, high.b)
+  assert: CHECK(contrast(low, high) > 1.05)
+
+[file] tests/gui_frame_schedule_test.cpp
+  default: frames_until() :: defaults of (FrameSchedule &schedule, double end, bool running, bool dragging = false)
+  value: frames_until() :: int frames = 0
+
+[case] tests/gui_frame_schedule_test.cpp :: gui frame schedule: without a run and without an input nothing is drawn
+  markers: -
+  assert: CHECK(frames_until(schedule, 1.0, false) == 1)
+  assert: CHECK(schedule.next_frame(false, false) == FrameSchedule::never)
+  assert: CHECK(frames_until(schedule, 60.0, false) == 3)
+  number: schedule.request_frame_at(61.0)
+  assert: CHECK(schedule.next_frame(false, false) == doctest::Approx(61.0))
+  assert: CHECK(frames_until(schedule, 120.0, false) == 1)
+  assert: CHECK(schedule.next_frame(false, false) == FrameSchedule::never)
+
+[case] tests/gui_frame_schedule_test.cpp :: gui frame schedule: during a run at most about 10 frames per second, except while the user drags
+  markers: -
+  number: schedule.frame_started(100.0)
+  assert: CHECK(frames_until(schedule, 109.95, true) == 9)
+  value: int frames = 0
+  number: [frames_in_a_second] if (due > from + 1.0)
+  value: const int capped = frames_in_a_second(200.0, false)
+  assert: CHECK(capped >= 9)
+  assert: CHECK(capped <= 10)
+  assert: CHECK(frames_in_a_second(300.0, true) > 50)
+
+[file] tests/gui_log_buffer_test.cpp
+
+[case] tests/gui_log_buffer_test.cpp :: gui log: order, levels and text are kept; a reader gets only what is new
+  markers: -
+  value: const LogBuffer::News first = log.read(0)
+  assert: REQUIRE(first.entries.size() == 2)
+  assert: CHECK(first.entries[0].text == "one")
+  assert: CHECK(first.entries[0].level == LogLevel::Info)
+  assert: CHECK(first.entries[1].text == "two")
+  assert: CHECK(first.entries[1].level == LogLevel::Warning)
+  assert: CHECK(log.read(first.next).entries.empty())
+  assert: REQUIRE(second.entries.size() == 1)
+  assert: CHECK(second.entries[0].text == "three")
+  assert: REQUIRE(third.entries.size() == 1)
+  assert: CHECK(third.entries[0].text == "four")
+  assert: CHECK(third.first == third.entries[0].sequence)
+  assert: CHECK(third.dropped == 0)
+
+[case] tests/gui_log_buffer_test.cpp :: gui log: the 10,001st message drops the first, which is counted
+  markers: -
+  loop: for (int k = 0; k < 10000; k++)
+  assert: CHECK(log.read(0).entries.size() == 10000)
+  assert: CHECK(log.read(0).dropped == 0)
+  value: const LogBuffer::News news = log.read(0)
+  assert: REQUIRE(news.entries.size() == 10000)
+  assert: CHECK(news.dropped == 1)
+  assert: CHECK(news.first == 1)
+  assert: CHECK(news.entries.front().text == "1")
+  assert: CHECK(news.entries.back().text == "10000")
+  assert: CHECK(log.read(0).dropped == 0)
+
+[case] tests/gui_log_buffer_test.cpp :: gui log: messages from several threads stay whole, each thread's in its order
+  markers: -
+  loop: for (int t = 0; t < 4; t++)
+  loop: for (int k = 0; k < 500; k++)
+  value: const LogBuffer::News news = log.read(0)
+  assert: REQUIRE(news.entries.size() == 2000)
+  value: int next[4] = {0, 0, 0, 0}
+  value: int t = -1, k = -1
+  assert: REQUIRE(t >= 0)
+  assert: REQUIRE(t < 4)
+  assert: REQUIRE(k == next[t]++)
+
+[case] tests/gui_log_buffer_test.cpp :: gui log: the filters, and a message as one line
+  markers: -
+  assert: CHECK(passed(LogFilter::All).size() == 4)
+  assert: CHECK(passed(LogFilter::Information) == std::vector<LogLevel>{LogLevel::Debug, LogLevel::Info})
+  assert: CHECK(passed(LogFilter::Warnings) == std::vector<LogLevel>{LogLevel::Warning})
+  assert: CHECK(passed(LogFilter::Errors) == std::vector<LogLevel>{LogLevel::Error})
+  assert: CHECK(one_line(entry) == time_of_day(entry.time) + " WARNING first second")
+  assert: CHECK(one_line(entry) == time_of_day(entry.time) + " first second")
+
+[case] tests/gui_log_buffer_test.cpp :: gui log: the view-model's messages go to the console and to the log, which a new run starts afresh
+  markers: -
+  value: std::atomic<int> changes{0}
+  assert: REQUIRE(model.load_parameters((folder / "refused.toml").string()))
+  assert: REQUIRE(model.pick_recording(folder.string()))
+  assert: REQUIRE_FALSE(model.start_run())
+  assert: CHECK(changes.load() > 0)
+  value: const LogBuffer::News news = model.log_buffer().read(0)
+  assert: CHECK(errors > 0)
+  assert: CHECK(entry.text.find("Parameters loaded") == std::string::npos)
+  assert: CHECK(console.str().find(entry.text) != std::string::npos)
+  assert: CHECK(console.str().find("Parameters loaded") != std::string::npos)
+
+[file] tests/gui_node_facts_test.cpp
+  number: verdict() :: v.evidence.speed_mps = 1.25
+  default: window_of() :: defaults of (double information_ratio, bool at_rest = false)
+  number: window_of() :: w.readings->duration_s = 0.4
+
+[case] tests/gui_node_facts_test.cpp :: gui windows: what a run found, and the colour it gives
+  markers: -
+  number: rule.weak_ratio = 0.05
+  value: const std::vector<Window> windows = {window_of(0.06), window_of(0.04), window_of(0.04, true), window_of(0.04), Window(), window_of(0.5)}
+  value: const auto found = found_windows(windows, {verdict(1, false), verdict(2, false), verdict(3, false), verdict(4, true), verdict(5, false), verdict(99, true)}, rule)
+  assert: REQUIRE(found.size() == 6)
+  assert: CHECK(found[0].lidar == LidarHold::Held)
+  assert: CHECK(found[1].lidar == LidarHold::NotHeld)
+  assert: CHECK(found[2].lidar == LidarHold::AtRest)
+  assert: CHECK(found[4].lidar == LidarHold::NotMeasured)
+  assert: CHECK(window_state(found[0]) == WindowState::Good)
+  assert: CHECK(window_state(found[1]) == WindowState::Warning)
+  assert: CHECK(window_state(found[2]) == WindowState::Good)
+  assert: CHECK(window_state(found[3]) == WindowState::Warning)
+  assert: CHECK(window_state(found[4]) == WindowState::Good)
+  assert: CHECK(window_state(found[5]) == WindowState::NotJudged)
+  value: SessionWindow severe = found[3]
+  assert: CHECK(window_state(severe) == WindowState::Bad)
+
+[case] tests/gui_node_facts_test.cpp :: gui windows: the picked node's facts
+  markers: -
+  number: session.windows.resize(2)
+  number: session.windows[1].verdict = verdict(2, true)
+  number: session.windows[1].verdict->bent_severely = Check::trigger
+  number: session.windows[1].verdict->bias_high = Check::trigger
+  number: session.windows[1].lidar = LidarHold::NotHeld
+  value: const NodeFacts facts = node_facts(session, {Eigen::Vector3f::Zero(), 1, 63.44f})
+  assert: CHECK(facts.window == "Window 2")
+  assert: CHECK(facts.time == "1:03.4")
+  assert: CHECK(reading(facts, "Flags") == "bent severely, gyro bias high")
+  assert: CHECK(reading(facts, "LiDAR held the travel") == "no")
+  assert: CHECK(reading(facts, "Speed") == "1.25 m/s")
+  assert: CHECK(reading(facts, "Velocity chi2") == "not measured")
+  assert: CHECK(node_facts(session, {Eigen::Vector3f::Zero(), 1, 59.97f}).time == "1:00.0")
+
+[case] tests/gui_node_facts_test.cpp :: gui windows: a picked node whose window has no readings
+  markers: -
+  value: const NodeFacts facts = node_facts(Session(), {Eigen::Vector3f::Zero(), 7, 2.0f})
+  assert: CHECK(facts.window == "Window 8")
+  assert: CHECK(facts.time == "0:02.0")
+  assert: REQUIRE(!facts.readings.empty())
+  assert: CHECK(value == "not measured")
+
+[file] tests/gui_picking_test.cpp
+  value: constexpr float width = 800.0f, height = 600.0f
+  loop: from_above() :: for (int k = 0; k < 2000 && camera.in_transition(); k++)
+  number: from_above() :: camera.update(0.1f)
+  assert: from_above() :: REQUIRE(!camera.in_transition())
+  number: scene_of() :: scene.sessions.resize(1)
+  number: scene_of() :: scene.sessions[0].add_node({p, 0})
+
+[case] tests/gui_picking_test.cpp :: gui picking: the nearer of two near nodes, and none beyond the radius
+  markers: -
+  call: from_above()
+  value: const Scene scene = scene_of({{0.0f, 0.0f, 0.0f}, {0.8f, 0.0f, 0.0f}})
+  value: const auto a = pixel_of({0.0f, 0.0f, 0.0f}, m, width, height), b = pixel_of({0.8f, 0.0f, 0.0f}, m, width, height)
+  assert: REQUIRE(a)
+  assert: REQUIRE(b)
+  assert: CHECK((*a - Eigen::Vector2f(width / 2, height / 2)).norm() < 0.1f)
+  assert: REQUIRE(gap > 5.0f)
+  assert: REQUIRE(gap < 10.0f)
+  number: [at] return pick_node(scene, m, width, height, *a + share * (*b - *a), 10.0f)
+  assert: REQUIRE(at(0.2f))
+  assert: CHECK(at(0.2f)->node == 0)
+  assert: REQUIRE(at(0.8f))
+  assert: CHECK(at(0.8f)->node == 1)
+  assert: CHECK(pick_node(scene, m, width, height, *a + 9.5f * away, 10.0f))
+  assert: CHECK(!pick_node(scene, m, width, height, *a + 10.5f * away, 10.0f))
+
+[case] tests/gui_picking_test.cpp :: gui picking: a node behind the camera is never picked; of two at one pixel the nearer to the camera is
+  markers: -
+  call: from_above()
+  value: const Eigen::Vector2f middle(width / 2, height / 2)
+  assert: CHECK(!pixel_of({0.0f, 0.0f, 60.0f}, m, width, height))
+  assert: CHECK(!pick_node(scene_of({{0.0f, 0.0f, 60.0f}}), m, width, height, middle, 10.0f))
+  value: const auto pick = pick_node(scene_of({{0.0f, 0.0f, 60.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 20.0f}}), m, width, height, middle, 10.0f)
+  assert: REQUIRE(pick)
+  assert: CHECK(pick->node == 2)
+
+[case] tests/gui_picking_test.cpp :: gui picking: where a session is placed, and not in a hidden one
+  markers: -
+  call: from_above()
+  value: Scene scene = scene_of({{0.0f, 0.0f, 0.0f}})
+  number: scene.sessions.push_back(scene.sessions[0])
+  number: scene.sessions[1].placement.translate(Eigen::Vector3f(5.0f, 0.0f, 0.0f))
+  value: const auto aside = pixel_of({5.0f, 0.0f, 0.0f}, m, width, height)
+  assert: REQUIRE(aside)
+  number: scene.pick = pick_node(scene, m, width, height, *aside, 10.0f)
+  assert: REQUIRE(scene.pick)
+  assert: CHECK(scene.pick->session == 1)
+  assert: CHECK(scene.picked_session() == &scene.sessions[1])
+  number: scene.sessions[1].shown = false
+  assert: CHECK(!pick_node(scene, m, width, height, *aside, 10.0f))
+  assert: CHECK(scene.picked_session() == nullptr)
+
+[file] tests/gui_scene_test.cpp
+  number: session_of() :: session.add_point({{1.0f, 2.0f, z}, 10.0f, 0.0f})
+  number: session_of() :: session.add_point({{3.0f, 4.0f, z + 2.0f}, 20.0f, 5.0f})
+  number: session_of() :: session.add_node({{0.0f, 0.0f, z}, 0})
+
+[case] tests/gui_scene_test.cpp :: gui scene: a session placed aside is drawn aside, a hidden one not at all
+  markers: -
+  number: scene.sessions = {session_of(0.0f), session_of(0.0f)}
+  number: scene.sessions[1].placement.translate(Eigen::Vector3f(1.0f, 0.0f, 0.0f))
+  assert: CHECK(scene.points() == 4)
+  assert: REQUIRE(scene.shown_points().size() == 4)
+  assert: CHECK((scene.shown_points()[0] - Eigen::Vector3f(1.0f, 2.0f, 0.0f)).norm() < 1e-6f)
+  assert: CHECK((scene.shown_points()[2] - Eigen::Vector3f(2.0f, 2.0f, 0.0f)).norm() < 1e-6f)
+  assert: REQUIRE(scene.shown_nodes().size() == 2)
+  assert: CHECK((scene.shown_nodes()[1] - Eigen::Vector3f(1.0f, 0.0f, 0.0f)).norm() < 1e-6f)
+  number: scene.sessions[1].shown = false
+  assert: CHECK(scene.points() == 2)
+  assert: CHECK(scene.shown_points().size() == 2)
+  assert: CHECK(scene.shown_nodes().size() == 1)
+
+[case] tests/gui_scene_test.cpp :: gui scene: a point without a place is left out
+  markers: -
+  value: Session session = session_of(0.0f)
+  number: session.add_point({{nan, 0.0f, 0.0f}, 10.0f, 0.0f})
+  number: session.add_point({{0.0f, 0.0f, 0.0f}, 10.0f, 0.0f, nan})
+  number: session.add_point({{0.0f, std::numeric_limits<float>::infinity(), 0.0f}, 10.0f, 0.0f})
+  assert: CHECK(session.points() == 2)
+
+[case] tests/gui_scene_test.cpp :: gui scene: the ends of the colour ramps, over the shown sessions
+  markers: -
+  assert: CHECK(scene.range(ColourMode::Height).high > scene.range(ColourMode::Height).low)
+  number: scene.sessions = {session_of(0.0f), session_of(10.0f)}
+  number: scene.sessions[1].placement.translate(Eigen::Vector3f(0.0f, 0.0f, 100.0f))
+  assert: CHECK(scene.range(ColourMode::Height).low == doctest::Approx(0.0f))
+  assert: CHECK(scene.range(ColourMode::Height).high == doctest::Approx(112.0f))
+  assert: CHECK(scene.range(ColourMode::Reflectivity).low == doctest::Approx(10.0f))
+  assert: CHECK(scene.range(ColourMode::Reflectivity).high == doctest::Approx(20.0f))
+  assert: CHECK(scene.range(ColourMode::Time).high == doctest::Approx(5.0f))
+  number: scene.sessions[1].shown = false
+  assert: CHECK(scene.range(ColourMode::Height).high == doctest::Approx(2.0f))
+  number: scene.sessions[1].shown = true
+  number: scene.sessions[1].placement.translate(Eigen::Vector3f(5.0f, 0.0f, 0.0f))
+  assert: CHECK(scene.range(ColourMode::X).low == doctest::Approx(1.0f))
+  assert: CHECK(scene.range(ColourMode::X).high == doctest::Approx(8.0f))
+  assert: CHECK(scene.range(ColourMode::Y).high == doctest::Approx(4.0f))
+  number: near_and_far.add_point({Eigen::Vector3f::Zero(), 0.0f, 0.0f, 1.5f})
+  number: near_and_far.add_point({Eigen::Vector3f::Zero(), 0.0f, 0.0f, 20.0f})
+  assert: CHECK(near_and_far.range(ColourMode::Distance).low == doctest::Approx(1.5f))
+  assert: CHECK(near_and_far.range(ColourMode::Distance).high == doctest::Approx(20.0f))
+  loop: for (int k = 0; k < 100; k++)
+  number: with_stray.add_point({Eigen::Vector3f(0.0f, 0.0f, k == 0 ? -50.0f : 1.0f + 0.02f * static_cast<float>(k)), 0.0f, 0.0f})
+  assert: CHECK(with_stray.range(ColourMode::Height).low >= 1.0f)
+  assert: CHECK(with_stray.range(ColourMode::Height).high == doctest::Approx(2.9f).epsilon(0.1))
+  loop: for (int k = 0; k < 99; k++)
+  number: session.add_point({Eigen::Vector3f::Zero(), static_cast<float>(50 + k % 10), 0.0f})
+  number: session.add_point({Eigen::Vector3f::Zero(), 255.0f, 0.0f})
+  assert: CHECK(session.range(ColourMode::Reflectivity).low == doctest::Approx(50.0f))
+  assert: CHECK(session.range(ColourMode::Reflectivity).high == doctest::Approx(59.0f))
+  assert: CHECK(session.range(ColourMode::Height).high > session.range(ColourMode::Height).low)
+
+[case] tests/gui_scene_test.cpp :: gui scene: a full chunk is never touched again; a cleared cloud's chunks are new ones
+  markers: -
+  loop: for (std::size_t k = 0; k < Session::chunk_points; k++)
+  number: session.add_point({Eigen::Vector3f::Zero(), 1.0f, 0.0f})
+  assert: REQUIRE(session.cloud().size() == 1)
+  value: const std::uint64_t full = session.cloud()[0].revision
+  number: session.add_point({Eigen::Vector3f::Zero(), 1.0f, 0.0f})
+  assert: REQUIRE(session.cloud().size() == 2)
+  assert: CHECK(session.cloud()[0].revision == full)
+  assert: CHECK(session.cloud()[1].revision != full)
+  assert: CHECK(session.points() == Session::chunk_points + 1)
+  assert: CHECK(session.points() == 0)
+  number: session.add_point({Eigen::Vector3f::Zero(), 1.0f, 0.0f})
+  assert: REQUIRE(session.cloud().size() == 1)
+  assert: CHECK(session.cloud()[0].revision > full)
+
+[file] tests/gui_theme_test.cpp
+
+[case] tests/gui_theme_test.cpp :: gui theme: the contrast ratio
+  markers: -
+  number: const Colour black{0.0f, 0.0f, 0.0f}, white{1.0f, 1.0f, 1.0f}
+  assert: CHECK(contrast(black, white) == doctest::Approx(21.0))
+  assert: CHECK(contrast(white, black) == doctest::Approx(21.0))
+  assert: CHECK(contrast(white, white) == doctest::Approx(1.0))
+  value: const Colour grey{118.0f / 255.0f, 118.0f / 255.0f, 118.0f / 255.0f}
+  assert: CHECK(contrast(grey, white) == doctest::Approx(4.54).epsilon(0.002))
+
+[case] tests/gui_theme_test.cpp :: gui theme: the trajectory's window colours stand out from the view and differ in lightness
+  markers: -
+  loop: for (const bool dark : {true, false})
+  loop: for (const Colour &c : {t.window_good, t.window_warning, t.window_bad})
+  assert: CHECK(contrast(c, t.view) >= 3.0)
+  assert: CHECK(contrast(t.window_good, t.window_warning) >= 1.5)
+  assert: CHECK(contrast(t.window_good, t.window_bad) >= 1.5)
+  assert: CHECK(contrast(t.window_warning, t.window_bad) >= 1.5)
+
+[case] tests/gui_theme_test.cpp :: gui theme: text has a contrast of at least 4.5:1
+  markers: -
+  loop: for (const bool dark : {true, false})
+  value: const Pair pairs[] = { {"text on the panel", t.text, t.panel}, {"text on a field", t.text, t.field}, {"text on a hovered button", t.text, t.border}, {"muted on the panel", t.muted, t.panel}, {"muted on a field", t.muted, t.field}, {"muted on the status bar", t.muted, t.chrome}, {"accent on the panel", t.accent, t.panel}, {"accent on a field", t.accent, t.field}, {"text on a pressed toggle", t.text, t.accent_soft}, {"on the main button", t.on_button, t.button}, {"on the hovered main button", t.on_button, t.button_hovered}, {"on the pressed main button", t.on_button, t.button_pressed}, {"ok on the panel", t.ok, t.panel}, {"warning on the panel", t.warning, t.panel}, {"error on the panel", t.error, t.panel}, {"overlay on the view", t.overlay_text, t.view}, {"x axis on the view", t.axis[0], t.view}, {"y axis on the view", t.axis[1], t.view}, {"z axis on the view", t.axis[2], t.view}, }
+  assert: CHECK(contrast(p.text, p.surface) >= 4.5)
+
+[file] tests/gui_view_cube_test.cpp
+  loop: rotation_of() :: for (int frame = 0; frame < 1000 && camera.in_transition(); frame++)
+  number: rotation_of() :: camera.update(0.016f)
+  assert: rotation_of() :: REQUIRE_FALSE(camera.in_transition())
+
+[case] tests/gui_view_cube_test.cpp :: gui view cube: a face's view shows that face alone, upright
+  markers: -
+  call: rotation_of(face.view)
+  assert: CHECK((rotation * face.normal - Eigen::Vector3f::UnitZ()).norm() < 1e-4f)
+  assert: CHECK((rotation * face.up - Eigen::Vector3f::UnitY()).norm() < 1e-4f)
+  assert: CHECK((rotation * face.right() - Eigen::Vector3f::UnitX()).norm() < 1e-4f)
+  value: int visible = 0
+  assert: CHECK(visible == 1)
+  loop: for (const Eigen::Vector2f &at : {Eigen::Vector2f(0.0f, 0.0f), Eigen::Vector2f(0.95f, -0.5f)})
+  assert: REQUIRE(part.has_value())
+  assert: CHECK(part->view == face.view)
+  assert: CHECK_FALSE(part_at({1.1f, 0.0f}, rotation).has_value())
+  value: const std::optional<CubePart> corner = part_at({0.85f, -0.85f}, rotation)
+  assert: REQUIRE(corner.has_value())
+  assert: CHECK_FALSE(corner->view.has_value())
+  assert: CHECK((corner->direction - (face.normal + face.right() - face.up)).norm() < 1e-4f)
+
+[case] tests/gui_view_cube_test.cpp :: gui view cube: from a corner three faces, each found at its middle; nothing reaches beyond the radius
+  markers: -
+  loop: for (int turn = 0; turn < 72; turn++)
+  loop: for (int tilt = -170; tilt <= 170; tilt += 20)
+  value: const float deg = 3.14159265f / 180.0f
+  value: const Eigen::Matrix3f rotation = (Eigen::AngleAxisf(tilt * deg, Eigen::Vector3f::UnitX()) * Eigen::AngleAxisf((turn * 5 + 2) * deg, Eigen::Vector3f::UnitZ())).toRotationMatrix()
+  assert: REQUIRE(end.norm() <= cube_radius * 1.0001f)
+  assert: REQUIRE(part.has_value())
+  assert: REQUIRE(part->view == face.view)
+  number: const std::array<Eigen::Vector2f, 3> p = corner_outline(corner, rotation)
+  value: const Eigen::Vector2f a = p[1] - p[0], b = p[2] - p[0]
+  assert: REQUIRE(a.x() * b.y() - a.y() * b.x() < 0.0f)
+  value: const std::optional<CubePart> part = part_at((p[0] + p[1] + p[2]) / 3.0f, rotation)
+  assert: REQUIRE(part.has_value())
+  assert: REQUIRE((part->direction - corner).norm() < 1e-4f)
+  call: rotation_of(CameraView::Isometric)
+  value: int visible = 0
+  assert: CHECK(visible == 3)
+
+[case] tests/gui_view_cube_test.cpp :: gui view cube: a corner's view is from that corner, upright, with its three faces turned alike
+  markers: -
+  loop: for (const CameraView start : {CameraView::Reset, CameraView::Left, CameraView::Bottom, CameraView::Isometric})
+  loop: for (const bool turned : {false, true})
+  loop: for (int frame = 0; frame < 1000 && camera.in_transition(); frame++)
+  number: camera.update(0.016f)
+  assert: REQUIRE_FALSE(camera.in_transition())
+  assert: CHECK((rotation * corner.normalized() - Eigen::Vector3f::UnitZ()).norm() < 1e-3f)
+  assert: CHECK(std::abs(up.x()) < 1e-3f)
+  assert: CHECK(up.y() > 0.5f)
+  value: int visible = 0
+  assert: CHECK((rotation * face.normal).z() == doctest::Approx(1.0 / std::sqrt(3.0)).epsilon(0.001))
+  assert: CHECK(visible == 3)
+  value: const std::optional<CubePart> middle = part_at({0.0f, 0.0f}, rotation)
+  assert: REQUIRE(middle.has_value())
+  assert: CHECK((middle->direction - corner).norm() < 1e-4f)
+
+[case] tests/gui_view_cube_test.cpp :: gui scale bar: 1, 2 or 5 times a power of ten
+  markers: -
+  assert: CHECK(nice_length(0.7f) == doctest::Approx(0.5f))
+  assert: CHECK(nice_length(1.0f) == doctest::Approx(1.0f))
+  assert: CHECK(nice_length(1.99f) == doctest::Approx(1.0f))
+  assert: CHECK(nice_length(2.0f) == doctest::Approx(2.0f))
+  assert: CHECK(nice_length(49.0f) == doctest::Approx(20.0f))
+  assert: CHECK(nice_length(50.0f) == doctest::Approx(50.0f))
+  assert: CHECK(nice_length(730.0f) == doctest::Approx(500.0f))
+
+[case] tests/gui_view_cube_test.cpp :: gui camera: metres per pixel in orthographic projection
+  markers: -
+  value: const float metres = camera.metres_per_pixel(800.0f)
+  value: const Eigen::Matrix4f to_clip = camera.projection(800.0f, 600.0f)
+  assert: CHECK(to_clip(0, 0) * metres * 400.0f == doctest::Approx(1.0f))
+  number: camera.zoom(1.0f, false)
+  assert: CHECK(camera.metres_per_pixel(800.0f) < metres)
+
 [file] tests/gui_view_model_test.cpp
-  value: RecordingNotifier :: int saved = 0
+  default: write_still_recording() :: defaults of (const fs::path &folder, double time_shift_s = 0.0)
+  loop: write_still_recording() :: for (long long i = 0; i < 800; i++)
+  number: write_still_recording() :: imu << 1000000000000ll + i * 5000000ll << " 0 0 0 0 0 1 0 " << 1000000000000ll + i * 5000000ll << "\n"
+  loop: write_still_recording() :: for (int i = 0; i < 80000; i++)
+  value: write_still_recording() :: const double a = std::fmod(i * 0.754877, 1.0), b = std::fmod(i * 0.569840, 1.0)
+  value: write_still_recording() :: const double u = 8.0 * a - 4.0, v = 3.0 * b - 1.0
+  number: write_still_recording() :: points.push_back(i % 3 == 0 ? Eigen::Vector3d(4.0, u, v) : i % 3 == 1 ? Eigen::Vector3d(u, 4.0, v) : Eigen::Vector3d(u, 8.0 * b - 4.0, -1.0))
+  number: write_still_recording() :: intensity.push_back(100)
+  number: write_still_recording() :: times.push_back((1000.0 + i * 4.0 / 80000) * 1e-9 + time_shift_s * 1e-9)
 
 [case] tests/gui_view_model_test.cpp :: gui view-model: default settings, and their source
   markers: -
@@ -271,37 +794,194 @@
   assert: CHECK(model.active_parameters() == file)
   assert: CHECK(model.config().use_consistency)
 
-[case] tests/gui_view_model_test.cpp :: gui view-model: a run on a folder that doesn't exist doesn't start
-  markers: -
-  assert: CHECK_FALSE(model.start_run((fs::temp_directory_path() / "lo_gui_view_model_test_no_such_folder").string()))
-  assert: CHECK_FALSE(model.running())
-  assert: CHECK(notifier.load_failures.empty())
-  assert: CHECK(model.run_parameters().empty())
-
-[case] tests/gui_view_model_test.cpp :: gui view-model: a run the loaded settings refuse doesn't start, and the reason goes to the notifier
-  markers: -
-  assert: REQUIRE(model.load_parameters(file.string()))
-  assert: CHECK_FALSE(model.start_run(folder.path.string()))
-  assert: CHECK_FALSE(model.running())
-  assert: REQUIRE(notifier.refusals.size() == 1)
-  assert: CHECK(notifier.refusals[0].find("use_passage_fit needs use_loop_closure = true") != std::string::npos)
-  assert: CHECK(notifier.refusals[0].find("gyro_bias_from_rests") != std::string::npos)
-  assert: CHECK(notifier.load_failures.empty())
-  assert: CHECK(notifier.saved == 0)
-  assert: CHECK(model.run_parameters().empty())
-  assert: CHECK_FALSE(fs::exists(folder.path / "cache"))
-
-[case] tests/gui_view_model_test.cpp :: gui view-model: a run on an empty folder fails to load
+[case] tests/gui_view_model_test.cpp :: gui view-model: the settings as a list, and edited
   markers: -
   assert: REQUIRE(model.load_parameters(file))
-  assert: REQUIRE(model.start_run(folder.path.string()))
+  assert: CHECK(model.edit_settings(config))
+  assert: CHECK(model.active_parameters() == file)
+  assert: [setting] FAIL("no such setting: " << name)
+  call: setting("use_loop_closure")
+  number: *std::get<int *>(setting("nr_iter").value) = 77
+  call: setting("nr_iter")
+  number: *std::get<double *>(setting("max_distance_lidar").value) = 12.5
+  call: setting("max_distance_lidar")
+  assert: CHECK(changed_settings(model.config(), config) == std::vector<std::string>{"nr_iter", "max_distance_lidar", "use_loop_closure"})
+  assert: REQUIRE(model.edit_settings(config))
+  assert: CHECK(model.config().use_loop_closure != loop_closure)
+  assert: CHECK(model.config().nr_iter == 77)
+  assert: CHECK(model.config().max_distance_lidar == 12.5)
+  assert: CHECK(model.active_parameters() == file)
+  assert: REQUIRE(other.load_parameters(file))
+  assert: CHECK(changed_settings(other.config(), model.config()).empty())
+  number: config.nr_iter = 78
+  assert: REQUIRE(model.edit_settings(config))
+  assert: CHECK(model.config().nr_iter == 78)
+  assert: CHECK(model.active_parameters() == file + " (edited)")
+  assert: CHECK(model.parameters_warning().find("not saved") != std::string::npos)
+  assert: CHECK(model.settings_unsaved())
+  assert: REQUIRE(old.load_parameters(file))
+  assert: REQUIRE(old.edit_settings(other.config()))
+  assert: REQUIRE(model.edit_settings(config))
+  assert: CHECK_FALSE(model.settings_unsaved())
+  assert: CHECK(model.active_parameters() == file)
+  assert: REQUIRE(other.load_parameters(file))
+  assert: CHECK(changed_settings(other.config(), config).empty())
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: edited settings that can't be saved leave the file as it is
+  markers: -
+  number: after.nr_iter = 77
+  assert: [a file that would not load] CHECK_FALSE(save_changed_settings(file, before, after, why))
+  assert: [a file that would not load] CHECK(why.find("would not load") != std::string::npos)
+  assert: [a file that would not load] CHECK(text_of(file) == text)
+  assert: [a file that someone else changed meanwhile] CHECK_FALSE(save_changed_settings(file, before, after, why))
+  assert: [a file that someone else changed meanwhile] CHECK(why.find("max_distance_lidar") != std::string::npos)
+  assert: [a file that someone else changed meanwhile] CHECK(text_of(file) == text)
+  assert: [a write-protected file] CHECK_FALSE(saved)
+  assert: [a write-protected file] CHECK(text_of(file) == text)
+  assert: CHECK_FALSE(fs::exists(folder.path / "settings.toml.tmp"))
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: each setting of the shipped files, edited and saved, changes no other
+  markers: -
+  value: std::size_t from = 0
+  number: [lines_of] for (std::size_t end; (end = text.find('\n', from)) != std::string::npos; from = end + 1)
+  value: int files = 0, saved = 0, added = 0
+  assert: REQUIRE(shipped.load_parameters(entry.path().string()))
+  loop: for (std::size_t g = 0; g < groups.size(); g++)
+  loop: for (std::size_t k = 0; k < groups[g].settings.size(); k++)
+  assert: CHECK_FALSE(setting_description(setting.name).empty())
+  number: **whole += 1
+  number: **number = -**number / 3.0 + 0.1
+  assert: REQUIRE(changed_settings(before, after).size() == 1)
+  assert: REQUIRE_MESSAGE(save_changed_settings(file, before, after, why), why)
+  assert: REQUIRE(model.load_parameters(file.string()))
+  assert: CHECK(changed_settings(model.config(), after).empty())
+  value: std::size_t head = 0, tail = 0
+  number: while (tail < a.size() - head && tail < b.size() - head && a[a.size() - 1 - tail] == b[b.size() - 1 - tail])
+  assert: CHECK(gone <= 1)
+  assert: CHECK((gone == 1 ? come == 1 : come <= 3))
+  number: added += gone == 0 ? 1 : 0
+  assert: CHECK(files == 4)
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: an edited setting changes only its own value in the file
+  markers: -
+  number: after.nr_iter = 77
+  number: after.in_out_params_outdoor.resolution_X = 2.0
+  assert: CHECK(with_changed_settings(text, before, after) == "# a # comment\r\n[lidar_odometry_control]\r\nnr_iter = 77 # rounds\r\n# nr_iter = 5\r\n\r\n[loop_closure]\r\nuse_loop_closure = true\r\n" "loop_closure_cross_floor_only_near = \"1 2 3\" # where\r\n\r\n[in_out_params_outdoor]\r\nresolution_X = 2.0\r\n")
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: Load parameters keeps nothing of the file loaded before
+  markers: -
+  value: const float colour_after_first = model.preferences().clear_color[0]
+  assert: REQUIRE(first_loaded)
+  assert: REQUIRE(passage_fit_after_first)
+  assert: REQUIRE(colour_after_first == doctest::Approx(0.1))
+  assert: REQUIRE(second_loaded)
+  assert: CHECK(model.config().use_loop_closure)
+  assert: CHECK_FALSE(model.config().use_passage_fit)
+  assert: CHECK(model.preferences().clear_color[0] == built_in.clear_color[0])
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: a recording folder that doesn't exist isn't picked, and no run starts
+  markers: -
+  assert: CHECK(model.status().state == RunState::NothingLoaded)
+  assert: CHECK_FALSE(model.pick_recording((fs::temp_directory_path() / "lo_gui_view_model_test_no_such_folder").string()))
+  assert: CHECK(model.recording().empty())
+  assert: CHECK_FALSE(model.can_start())
+  assert: CHECK_FALSE(model.start_run())
   assert: CHECK_FALSE(model.running())
-  assert: REQUIRE(notifier.load_failures.size() == 1)
-  assert: CHECK(notifier.load_failures[0] == folder.path.string())
-  assert: CHECK(notifier.saved == 0)
+  assert: CHECK(model.status().state == RunState::NothingLoaded)
+  assert: CHECK(model.run_parameters().empty())
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: picking a recording starts nothing
+  markers: -
+  assert: REQUIRE(model.pick_recording(folder.path.string()))
+  assert: CHECK(model.recording() == folder.path.string())
+  assert: CHECK(model.status().state == RunState::Ready)
+  assert: CHECK(model.can_start())
+  assert: CHECK_FALSE(model.running())
+  assert: CHECK(model.run_parameters().empty())
+  assert: CHECK(fs::is_empty(folder.path))
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: a run the loaded settings refuse doesn't start, and the status says why
+  markers: -
+  assert: REQUIRE(model.load_parameters(file.string()))
+  assert: REQUIRE(model.pick_recording(folder.path.string()))
+  assert: CHECK_FALSE(model.start_run())
+  assert: CHECK_FALSE(model.running())
+  assert: CHECK(status.state == RunState::Refused)
+  assert: CHECK(status.reason.find("use_passage_fit needs use_loop_closure = true") != std::string::npos)
+  assert: CHECK(status.reason.find("gyro_bias_from_rests") != std::string::npos)
+  assert: CHECK_FALSE(status.summary.has_value())
+  assert: CHECK(model.run_parameters().empty())
+  assert: CHECK_FALSE(fs::exists(folder.path / "cache"))
+  assert: REQUIRE(model.load_parameters((repo_dir / "tests" / "data" / "l2_vertical.golden.toml").string()))
+  assert: CHECK(model.status().state == RunState::Ready)
+  assert: CHECK(model.status().reason.empty())
+  assert: CHECK(model.can_start())
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: a run on an empty folder fails to load, and another may start
+  markers: -
+  assert: REQUIRE(model.load_parameters(file))
+  assert: REQUIRE(model.pick_recording(folder.path.string()))
+  assert: REQUIRE(model.start_run())
+  assert: CHECK_FALSE(model.running())
+  assert: CHECK(status.state == RunState::Failed)
+  assert: CHECK(status.reason.find(folder.path.string()) != std::string::npos)
+  assert: CHECK_FALSE(status.summary.has_value())
   assert: CHECK(model.run_parameters() == file)
   assert: CHECK(model.working_directory().empty())
   assert: CHECK_FALSE(fs::exists(folder.path / "cache"))
+  assert: REQUIRE_FALSE(stages.empty())
+  assert: CHECK(stages[0].stage == RunStage::Loading)
+  assert: CHECK(stages[0].state == StageEntry::State::Stopped)
+  assert: CHECK(model.can_start())
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: a parameter file that can't be loaded or is of another version leaves a warning
+  markers: -
+  assert: CHECK(model.parameters_warning().empty())
+  assert: CHECK_FALSE(model.load_parameters((repo_dir / "tests" / "data" / "no_such_settings.toml").string()))
+  assert: CHECK(model.parameters_warning().find("no_such_settings.toml") != std::string::npos)
+  assert: REQUIRE(loaded)
+  assert: CHECK(model.parameters_warning().find("99.0.0") != std::string::npos)
+  assert: REQUIRE(model.load_parameters((repo_dir / "settings" / "l2-vertical.toml").string()))
+  assert: CHECK(model.parameters_warning().empty())
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: a recording that gives no window fails to load, and nothing is saved
+  markers: -
+  assert: REQUIRE(write_still_recording(folder.path, 3600.0))
+  assert: REQUIRE(model.pick_recording(folder.path.string()))
+  assert: REQUIRE(model.start_run())
+  assert: CHECK(model.status().state == RunState::Failed)
+  assert: CHECK_FALSE(model.status().reason.empty())
+  assert: CHECK_FALSE(fs::exists(folder.path / "lio_result_0"))
+
+[case] tests/gui_view_model_test.cpp :: gui view-model: a saved run's summary says what was saved
+  markers: -
+  assert: REQUIRE(write_still_recording(folder.path))
+  assert: REQUIRE(loaded)
+  assert: REQUIRE(model.pick_recording(folder.path.string()))
+  assert: REQUIRE(model.start_run())
+  assert: CHECK_FALSE(model.can_start())
+  assert: CHECK_FALSE(model.pick_recording(folder.path.string()))
+  assert: REQUIRE(status.state == RunState::Finished)
+  assert: REQUIRE(status.summary.has_value())
+  assert: CHECK(fs::path(status.summary->folder) == folder.path / "lio_result_0")
+  assert: CHECK(fs::exists(fs::path(status.summary->folder) / "session.mjs"))
+  assert: CHECK(status.summary->elapsed_seconds > 0.0)
+  assert: CHECK(status.summary->trajectory_length_m == model.run().state.total_length_of_calculated_trajectory)
+  assert: CHECK(status.summary->loops_closed == 0)
+  assert: CHECK_FALSE(status.summary->passage_fit.ran)
+  assert: CHECK(model.run().windows.size() > 10)
+  assert: CHECK(status.summary->windows_judged == static_cast<int>(model.run().windows.size()))
+  assert: CHECK(status.summary->windows_flagged.has_value())
+  assert: CHECK_FALSE(fs::exists(folder.path / "lio_result_0" / "window_terms.csv"))
+  assert: REQUIRE(model.start_run())
+  assert: REQUIRE(model.status().state == RunState::Finished)
+  assert: CHECK(model.run_config().log_window_terms)
+  assert: CHECK_FALSE(model.config().log_window_terms)
+  assert: CHECK(model.status().summary->trajectory_length_m == length_m)
+  assert: CHECK(fs::exists(folder.path / "lio_result_1" / "window_terms.csv"))
+  assert: CHECK(fs::exists(folder.path / "lio_result_1" / "window_features.csv"))
+  assert: CHECK(s.state == StageEntry::State::Done)
+  assert: CHECK(reported == planned_stages(model.config()))
 
 [case] tests/gui_view_model_test.cpp :: gui progress: finished windows are read only during the odometry, and a stage change waits for a read
   markers: -
@@ -330,6 +1010,61 @@
   assert: CHECK(progress.windows_done() == 0)
   assert: CHECK(progress.stage() == RunStage::Loading)
   assert: CHECK(progress.fraction() == 0.0f)
+
+[case] tests/gui_view_model_test.cpp :: planned stages: the stages switched on in the settings, in the run's order
+  markers: -
+  assert: CHECK(planned_stages(config) == std::vector<RunStage>{RunStage::Loading, RunStage::Odometry, RunStage::Saving})
+  number: config.num_constistency_iter = 1
+  assert: CHECK(planned_stages(config) == std::vector<RunStage>{RunStage::Loading, RunStage::Odometry, RunStage::LoopClosure, RunStage::PassageFit, RunStage::Consistency, RunStage::Saving})
+  number: config.num_constistency_iter = 0
+  assert: CHECK(planned_stages(config) == std::vector<RunStage>{RunStage::Loading, RunStage::Odometry, RunStage::LoopClosure, RunStage::PassageFit, RunStage::Saving})
+
+[case] tests/gui_view_model_test.cpp :: planned stages: the post-processing a run reports, with the loop closure and the passage fit on or off
+  markers: -
+  loop: for (int bits = 0; bits < 4; bits++)
+  number: config.use_loop_closure = bits & 1
+  number: config.use_passage_fit = bits & 2
+  number: planned.erase(planned.begin(), planned.begin() + 2)
+  assert: CHECK(stages.reported == planned)
+
+[case] tests/gui_view_model_test.cpp :: gui stage model: one stage after the other, with their times
+  markers: -
+  number: model.start(RunStage::Loading, 10.0)
+  number: model.start(RunStage::Loading, 11.0)
+  value: std::vector<StageEntry> s = model.stages(14.0)
+  assert: REQUIRE(s.size() == 3)
+  assert: CHECK(s[0].state == State::Running)
+  assert: CHECK(s[0].seconds == doctest::Approx(4.0))
+  assert: CHECK(s[1].state == State::ToCome)
+  number: model.start(RunStage::Odometry, 15.0)
+  number: model.progress(412, 663)
+  number: s = model.stages(20.0)
+  assert: CHECK(s[0].state == State::Done)
+  assert: CHECK(s[0].seconds == doctest::Approx(5.0))
+  assert: CHECK(s[0].total == 0)
+  assert: CHECK(s[1].state == State::Running)
+  assert: CHECK(s[1].done == 412)
+  assert: CHECK(s[1].total == 663)
+  number: model.start(RunStage::PassageFit, 30.0)
+  number: s = model.stages(31.0)
+  assert: [a stage the plan doesn't name goes after those started] REQUIRE(s.size() == 4)
+  assert: [a stage the plan doesn't name goes after those started] CHECK(s[2].stage == RunStage::PassageFit)
+  assert: [a stage the plan doesn't name goes after those started] CHECK(s[2].state == State::Running)
+  assert: [a stage the plan doesn't name goes after those started] CHECK(s[3].stage == RunStage::Saving)
+  assert: [a stage the plan doesn't name goes after those started] CHECK(s[3].state == State::ToCome)
+  number: model.start(RunStage::Saving, 30.0)
+  number: model.finish(true, 33.0)
+  number: s = model.stages(99.0)
+  assert: [the run's end ends its last stage] CHECK(s[2].state == State::Done)
+  assert: [the run's end ends its last stage] CHECK(s[2].seconds == doctest::Approx(3.0))
+  number: model.finish(false, 25.0)
+  number: s = model.stages(99.0)
+  assert: [an error stops the stage it came in; a new plan starts afresh] CHECK(s[1].state == State::Stopped)
+  assert: [an error stops the stage it came in; a new plan starts afresh] CHECK(s[1].seconds == doctest::Approx(10.0))
+  assert: [an error stops the stage it came in; a new plan starts afresh] CHECK(s[2].state == State::ToCome)
+  number: s = model.stages(99.0)
+  assert: [an error stops the stage it came in; a new plan starts afresh] REQUIRE(s.size() == 1)
+  assert: [an error stops the stage it came in; a new plan starts afresh] CHECK(s[0].state == State::ToCome)
 
 [file] tests/holdout_test.cpp
 
@@ -15115,6 +15850,13 @@
   markers: -
   assert: REQUIRE(toml_io.LoadParametersFromTomlFile((repo_dir / "settings" / "livox-vertical.toml").string(), params, paths, gui))
   call: check_golden(params, paths, gui, "livox_vertical.golden.toml")
+
+[case] tests/toml_golden_test.cpp :: the settings the GUI starts with are the Livox Mid-360S's
+  markers: -
+  assert: [text] REQUIRE(in.good())
+  assert: CHECK(text(repo_dir / "settings" / "default_settings.toml") == text(repo_dir / "settings" / "livox-vertical.toml"))
+  call: text(repo_dir / "settings" / "default_settings.toml")
+  call: text(repo_dir / "settings" / "livox-vertical.toml")
 
 [case] tests/toml_golden_test.cpp :: every shipped settings file and golden TOML loads without a refused key
   markers: -
