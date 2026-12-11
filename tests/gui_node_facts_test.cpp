@@ -49,12 +49,15 @@ TEST_CASE("gui windows: what a run found, and the colour it gives")
     CHECK(found[1].lidar == LidarHold::NotHeld);
     CHECK(found[2].lidar == LidarHold::AtRest);
     CHECK(found[4].lidar == LidarHold::NotMeasured);
-    CHECK(window_state(found[0]) == WindowState::NoFlag);
-    CHECK(window_state(found[1]) == WindowState::NotHeld);
-    CHECK(window_state(found[2]) == WindowState::NoFlag);
-    CHECK(window_state(found[3]) == WindowState::Flagged);
-    CHECK(window_state(found[4]) == WindowState::NoFlag);
+    CHECK(window_state(found[0]) == WindowState::Good);
+    CHECK(window_state(found[1]) == WindowState::Warning);
+    CHECK(window_state(found[2]) == WindowState::Good);
+    CHECK(window_state(found[3]) == WindowState::Warning);
+    CHECK(window_state(found[4]) == WindowState::Good);
     CHECK(window_state(found[5]) == WindowState::NotJudged);
+    SessionWindow severe = found[3];
+    severe.verdict->bent_severely = Check::trigger;
+    CHECK(window_state(severe) == WindowState::Bad);
 }
 
 TEST_CASE("gui windows: the picked node's facts")

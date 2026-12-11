@@ -113,7 +113,7 @@ namespace
         };
         std::vector<std::vector<std::unique_ptr<DrawnChunk>>> cloud_; // by session and chunk
         VertexBuffer trajectory_buffer_;
-        VertexBuffer flagged_buffer_;
+        VertexBuffer bad_buffer_;
         VertexBuffer lines_buffer_;
 
         FrameSchedule schedule_;
@@ -333,20 +333,20 @@ namespace
             {
                 if (!options_.trajectory || !session.shown || session.nodes().empty())
                     continue;
-                std::vector<Vertex> trajectory, flagged;
+                std::vector<Vertex> trajectory, bad;
                 trajectory.reserve(session.nodes().size());
                 for (const TrajectoryNode &node : session.nodes())
                 {
                     const WindowState state = window_state(session.window(node.window));
                     trajectory.push_back({node.position, rgb(options_.trajectory_by_window ? window_colour(colours, state) : colours.trajectory)});
-                    if (options_.trajectory_by_window && state == WindowState::Flagged)
-                        flagged.push_back(trajectory.back());
+                    if (options_.trajectory_by_window && state == WindowState::Bad)
+                        bad.push_back(trajectory.back());
                 }
                 trajectory_buffer_.set(trajectory);
                 renderer_.draw_points(trajectory_buffer_, 3.0f, session.placement);
                 // larger: a single window is short
-                flagged_buffer_.set(flagged);
-                renderer_.draw_points(flagged_buffer_, 7.0f, session.placement);
+                bad_buffer_.set(bad);
+                renderer_.draw_points(bad_buffer_, 7.0f, session.placement);
                 const Eigen::Vector3f last = session.placement * session.nodes().back().position;
                 for (int axis = 0; axis < 3; axis++)
                     for (const float end : {-1.0f, 1.0f})

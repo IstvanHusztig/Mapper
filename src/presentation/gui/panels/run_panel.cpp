@@ -114,12 +114,10 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
     ImGui::EndDisabled();
 
     ImGui::Dummy(ImVec2(0.0f, px(2.0f)));
-    ImGui::BeginDisabled(!view_model.can_start());
     ImGui::PushFont(look.fonts.strong, text_size);
-    if (icon_button(t, "Start processing", Icon::Play, ImGui::GetContentRegionAvail().x, true))
+    if (icon_button(t, "Start processing", Icon::Play, ImGui::GetContentRegionAvail().x, true, view_model.can_start()))
         request.start = true;
     ImGui::PopFont();
-    ImGui::EndDisabled();
     tooltip(running ? "A run is going" : view_model.can_start() ? "Load the recording, process it and save the result (lio_result_<n>) in its folder" : "Pick a recording first");
 
     separator();

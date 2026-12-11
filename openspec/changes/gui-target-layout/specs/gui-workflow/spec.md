@@ -137,14 +137,15 @@ bar SHALL show the picked node.
 - **THEN** the number and the time are shown and the readings are marked as not measured
 
 ### Requirement: Trajectory coloured by window verdict
-The GUI SHALL be able to colour the trajectory by each window's verdict: one colour for windows without a flag, and
-distinct ones for flagged windows and for windows in which the LiDAR did not hold the travel. The colours SHALL differ
+The GUI SHALL be able to colour the trajectory by each window's verdict, and SHALL do so from its start (the user,
+2026-12-11): green for windows without a flag, orange for flagged windows and for windows in which the LiDAR did not hold
+the travel, red for windows bent severely. The colours SHALL differ
 in lightness as well as hue, and a legend SHALL name them. It SHALL use the readings the run produced and SHALL NOT
 compute a verdict of its own.
 
 #### Scenario: A run with a flagged window
 - **WHEN** a finished run has a window flagged as bent
-- **THEN** that window's part of the trajectory is drawn in the flag's colour, and the legend names it
+- **THEN** that window's part of the trajectory is drawn in orange, in red if it is bent severely, and the legend names it
 
 ### Requirement: View cube, scale bar and status bar
 The view SHALL show a cube in its upper right corner that turns with the map: its faces named after the fixed views, the

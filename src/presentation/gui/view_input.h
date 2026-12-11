@@ -17,7 +17,7 @@ struct ViewOptions
     bool view_cube = true;   // and, in orthographic projection, the scale bar
     bool map_axes = true;    // the axes drawn in the map
     ColourMode colour_mode = ColourMode::Height; // the point cloud's
-    bool trajectory_by_window = false;           // the trajectory coloured by its windows' verdicts
+    bool trajectory_by_window = true;            // the trajectory coloured by its windows' verdicts
     float edge_shading = 0.4f;                   // 0 (none) to 1
     bool dark = true;        // the theme
 };

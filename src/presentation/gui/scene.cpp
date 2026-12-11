@@ -76,11 +76,11 @@ void Session::clear_nodes()
 
 WindowState window_state(const SessionWindow &window)
 {
-    if (window.verdict && window.verdict->any())
-        return WindowState::Flagged;
-    if (window.lidar == LidarHold::NotHeld)
-        return WindowState::NotHeld;
-    return window.verdict ? WindowState::NoFlag : WindowState::NotJudged;
+    if (window.verdict && window.verdict->bent_severely == Check::trigger)
+        return WindowState::Bad;
+    if ((window.verdict && window.verdict->any()) || window.lidar == LidarHold::NotHeld)
+        return WindowState::Warning;
+    return window.verdict ? WindowState::Good : WindowState::NotJudged;
 }
 
 const Session *Scene::picked_session() const

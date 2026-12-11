@@ -82,8 +82,9 @@ void view_cube(const Look &look, const ViewArea &area, Camera &camera)
         const ImVec2 at = place(on_screen(corner + 2.8f * along, rotation));
         const float text = px(12.0f);
         const ImVec2 extent = look.fonts.strong->CalcTextSizeA(text, FLT_MAX, 0.0f, names[axis]);
-        d->AddCircleFilled(at, px(8.0f), colour);
-        d->AddText(look.fonts.strong, text, ImVec2(at.x - extent.x * 0.5f, at.y - extent.y * 0.5f), with_alpha(t.on_accent, faint ? 0.6f : 1.0f), names[axis]);
+        // darker than the line, for the white letter
+        d->AddCircleFilled(at, px(8.0f), with_alpha(mix(t.axis[axis], {0.0f, 0.0f, 0.0f}, 0.45f), faint ? 0.4f : 1.0f));
+        d->AddText(look.fonts.strong, text, ImVec2(at.x - extent.x * 0.5f, at.y - extent.y * 0.5f), with_alpha(t.on_button, faint ? 0.6f : 1.0f), names[axis]);
     };
     const auto axis_in_front = [&](int axis) {
         for (int other = 0; other < 3; other++)
@@ -151,7 +152,7 @@ namespace
     void overlay_box(const Look &look, ImVec2 at, float width, float height)
     {
         const float pad = px(overlay_pad);
-        ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(at.x - pad, at.y - pad), ImVec2(at.x + width + pad, at.y + height + pad), with_alpha(look.theme.chrome, 0.75f), px(8.0f));
+        ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(at.x - pad, at.y - pad), ImVec2(at.x + width + pad, at.y + height + pad), with_alpha(look.theme.chrome, 0.9f), px(8.0f));
     }
     // where a legend's content begins
     ImVec2 legend_corner(const ViewArea &area, float bottom, float height)
@@ -208,9 +209,9 @@ Colour window_colour(const Theme &t, WindowState state)
 {
     switch (state)
     {
-    case WindowState::NoFlag: return t.window_no_flag;
-    case WindowState::NotHeld: return t.window_not_held;
-    case WindowState::Flagged: return t.window_flagged;
+    case WindowState::Good: return t.window_good;
+    case WindowState::Warning: return t.window_warning;
+    case WindowState::Bad: return t.window_bad;
     case WindowState::NotJudged: break;
     }
     return t.muted;
@@ -224,7 +225,7 @@ float window_legend(const Look &look, const ViewArea &area, float bottom, const 
         const char *name;
         int windows = 0;
     };
-    std::vector<Row> rows = {{WindowState::NoFlag, "No flag"}, {WindowState::NotHeld, "Travel not held by the LiDAR"}, {WindowState::Flagged, "Flagged"}, {WindowState::NotJudged, "Not judged"}};
+    std::vector<Row> rows = {{WindowState::Good, "No flag"}, {WindowState::Warning, "Flag, or LiDAR lost the travel"}, {WindowState::Bad, "Bent severely"}, {WindowState::NotJudged, "Not judged"}};
     for (const SessionWindow &window : session.windows)
         for (Row &row : rows)
             if (row.state == window_state(window))

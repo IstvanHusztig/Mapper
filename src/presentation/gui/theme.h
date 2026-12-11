@@ -13,11 +13,13 @@ struct Theme
     // surfaces
     Colour background, chrome, panel, field, border, accent_soft, view;
     // text on them
-    Colour text, muted, accent, on_accent, ok, warning, error;
+    Colour text, muted, accent, ok, warning, error;
     // in the view
     Colour trajectory, axis[3], overlay_text, overlay_line;
     // the trajectory's windows: apart in lightness too
-    Colour window_no_flag, window_not_held, window_flagged;
+    Colour window_good, window_warning, window_bad;
+    // the main button (Start processing), and the text on it
+    Colour button, button_hovered, button_pressed, on_button;
 };
 
 const Theme &theme(bool dark);

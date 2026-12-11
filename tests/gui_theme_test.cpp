@@ -22,11 +22,11 @@ TEST_CASE("gui theme: the trajectory's window colours stand out from the view an
     {
         CAPTURE(dark);
         const Theme &t = theme(dark);
-        for (const Colour &c : {t.window_no_flag, t.window_not_held, t.window_flagged})
+        for (const Colour &c : {t.window_good, t.window_warning, t.window_bad})
             CHECK(contrast(c, t.view) >= 3.0);
-        CHECK(contrast(t.window_no_flag, t.window_not_held) >= 1.5);
-        CHECK(contrast(t.window_no_flag, t.window_flagged) >= 1.5);
-        CHECK(contrast(t.window_not_held, t.window_flagged) >= 1.5);
+        CHECK(contrast(t.window_good, t.window_warning) >= 1.5);
+        CHECK(contrast(t.window_good, t.window_bad) >= 1.5);
+        CHECK(contrast(t.window_warning, t.window_bad) >= 1.5);
     }
 }
 
@@ -50,8 +50,10 @@ TEST_CASE("gui theme: text has a contrast of at least 4.5:1")
             {"muted on the status bar", t.muted, t.chrome},
             {"accent on the panel", t.accent, t.panel},
             {"accent on a field", t.accent, t.field},
-            {"accent on a pressed toggle", t.accent, t.accent_soft},
-            {"on the accent", t.on_accent, t.accent},
+            {"text on a pressed toggle", t.text, t.accent_soft},
+            {"on the main button", t.on_button, t.button},
+            {"on the hovered main button", t.on_button, t.button_hovered},
+            {"on the pressed main button", t.on_button, t.button_pressed},
             {"ok on the panel", t.ok, t.panel},
             {"warning on the panel", t.warning, t.panel},
             {"error on the panel", t.error, t.panel},

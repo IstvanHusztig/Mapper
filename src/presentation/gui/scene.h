@@ -57,9 +57,9 @@ struct SessionWindow
 enum class WindowState
 {
     NotJudged,
-    NoFlag,
-    NotHeld, // no flag, but the LiDAR did not hold the travel
-    Flagged
+    Good,    // no flag
+    Warning, // a flag, or the LiDAR did not hold the travel
+    Bad      // bent severely
 };
 WindowState window_state(const SessionWindow &window);
 

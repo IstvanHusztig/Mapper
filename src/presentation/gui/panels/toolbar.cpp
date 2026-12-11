@@ -61,7 +61,7 @@ namespace
             options.trajectory_by_window = false;
         if (ImGui::RadioButton("By window verdict", options.trajectory_by_window))
             options.trajectory_by_window = true;
-        tooltip("After a run: the windows it flagged, and those whose travel the LiDAR didn't hold");
+        tooltip("After a run: green without a flag, orange with one or where the LiDAR didn't hold the travel, red bent severely");
         ImGui::Separator();
         heading(look.theme, look.fonts, "EDGE SHADING");
         ImGui::SetNextItemWidth(px(220.0f));

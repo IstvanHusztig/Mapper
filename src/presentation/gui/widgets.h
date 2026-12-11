@@ -53,8 +53,8 @@ void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour);
 void heading(const Theme &theme, const Fonts &fonts, const char *text);
 // small text in one colour; wrapped at the window's edge
 void small_text(const Fonts &fonts, const Colour &colour, const std::string &text);
-// a button with an icon before its label; primary: filled with the accent colour
-bool icon_button(const Theme &theme, const char *label, Icon icon, float width, bool primary = false);
+// a button with an icon before its label; primary: larger, and filled unless it is disabled
+bool icon_button(const Theme &theme, const char *label, Icon icon, float width, bool primary = false, bool enabled = true);
 // a button that shows whether something is on
 bool toggle_button(const Theme &theme, const char *label, bool on);
 // a file or folder with a Load action at its right end; true when Load is pressed

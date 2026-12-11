@@ -171,8 +171,11 @@ void small_text(const Fonts &fonts, const Colour &colour, const std::string &tex
     ImGui::PopFont();
 }
 
-bool icon_button(const Theme &t, const char *label, Icon icon, float width, bool primary)
+bool icon_button(const Theme &t, const char *label, Icon icon, float width, bool primary, bool enabled)
 {
+    const bool filled = primary && enabled;
+    if (!enabled)
+        ImGui::BeginDisabled();
     const float icon_size = icon == Icon::None ? 0.0f : ImGui::GetFontSize();
     const float gap = icon == Icon::None ? 0.0f : px(8.0f);
     const ImVec2 text = ImGui::CalcTextSize(label, nullptr, true);
@@ -181,23 +184,25 @@ bool icon_button(const Theme &t, const char *label, Icon icon, float width, bool
         width = text.x + icon_size + gap + 2.0f * ImGui::GetStyle().FramePadding.x;
 
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    if (primary)
+    if (filled)
     {
-        ImGui::PushStyleColor(ImGuiCol_Button, vec4(t.accent));
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec4(t.accent));
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, vec4(t.accent));
-        ImGui::PushStyleColor(ImGuiCol_Border, vec4(t.accent));
+        ImGui::PushStyleColor(ImGuiCol_Button, vec4(t.button));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec4(t.button_hovered));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, vec4(t.button_pressed));
+        ImGui::PushStyleColor(ImGuiCol_Border, vec4(t.button));
     }
     ImGui::PushID(label);
     const bool pressed = ImGui::Button("##button", ImVec2(width, height));
     ImGui::PopID();
-    if (primary)
+    if (filled)
         ImGui::PopStyleColor(4);
 
-    const ImU32 colour = ImGui::GetColorU32(vec4(primary ? t.on_accent : t.text)); // paler when disabled
+    const ImU32 colour = ImGui::GetColorU32(vec4(filled ? t.on_button : t.text)); // paler when disabled
     const float x = at.x + (ImGui::GetItemRectSize().x - text.x - icon_size - gap) * 0.5f;
     draw_icon(icon, ImVec2(x, at.y + (height - icon_size) * 0.5f), icon_size, colour);
     ImGui::GetWindowDrawList()->AddText(ImVec2(x + icon_size + gap, at.y + (height - text.y) * 0.5f), colour, label);
+    if (!enabled)
+        ImGui::EndDisabled();
     return pressed;
 }
 
@@ -209,7 +214,7 @@ bool toggle_button(const Theme &t, const char *label, bool on)
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec4(t.accent_soft));
         ImGui::PushStyleColor(ImGuiCol_ButtonActive, vec4(t.accent_soft));
         ImGui::PushStyleColor(ImGuiCol_Border, vec4(t.accent));
-        ImGui::PushStyleColor(ImGuiCol_Text, vec4(t.accent));
+        ImGui::PushStyleColor(ImGuiCol_Text, vec4(t.text));
     }
     const bool pressed = ImGui::Button(label);
     if (on)
