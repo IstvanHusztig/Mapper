@@ -7,6 +7,7 @@
 #include "window_solver.h"
 #include "window_problem.h"
 #include "window_term_table.h"
+#include "window_solve_snapshot.h"
 #include "accelerometer_term.h"
 #include "motion_model_terms.h"
 #include "window_steps.h"
@@ -1675,4 +1676,170 @@ TEST_CASE("scan-to-map: a step taken back restores the covariances of end veloci
     problem.restore_accepted();
     CHECK(f.w.velocity.end_covariance == accepted_v_end); // bit for bit
     CHECK(f.acc_offset_cov == accepted_offset);
+}
+
+// The solve snapshot (window_solve_snapshot.h; OpenSpec change per-term-probes, task 4.2): the sources are the table's terms
+// and add up to the window's complete equations; the steps are the solver's, in the probes' unknowns.
+namespace
+{
+    struct SnapshotCase
+    {
+        Options o;
+        Scene s;
+        Maps maps;
+        std::vector<Eigen::Affine3d> truth;
+        std::vector<Point3Di> points;
+        Window w;
+        AccData acc;
+        MotionModelRotationOptions rotation;
+
+        explicit SnapshotCase(const OdometryConfig &c) : o(options_from(c)), s(room()), maps(build_maps(s, o.scan_to_map)), truth(true_poses()),
+                                                         points(observe(s, truth))
+        {
+            w = make_window(truth);
+            w.velocity.start = w.velocity.end = Eigen::Vector3d(1.0, 0.0, 0.0);
+            make_acc_data(acc, truth, Eigen::Vector3d::Zero());
+            rotation = o.rotation;
+            rotation.estimate_bias = true;
+        }
+    };
+
+    Eigen::MatrixXd dense_sum_of_sources(const WindowSolveSnapshot &snap)
+    {
+        const Eigen::Index n = static_cast<Eigen::Index>(snap.columns.size());
+        Eigen::MatrixXd N = Eigen::MatrixXd::Zero(n, n);
+        for (const SolveSource &src : snap.sources)
+            N += Eigen::MatrixXd(src.normal);
+        return N;
+    }
+}
+
+TEST_CASE("solve snapshot: the sources are the table's terms and add up to the window's equations; the steps are the solver's")
+{
+    OdometryConfig c = test_config();
+    c.use_gyro_bias_estimation = true;
+    SnapshotCase f(c);
+    for (int k = 0; k < n_nodes; k++)
+        f.w.poses[k].translation() += Eigen::Vector3d(0.01, -0.02, 0.005) * (k / double(n_nodes - 1));
+    f.w.motion_model_poses = f.truth;
+    f.w.gyro_bias.mean = Eigen::Vector3d(0.001, 0.0, -0.002);
+    const Eigen::Vector3d offset = Eigen::Vector3d::Zero();
+    const WindowNoiseModel noise = build_window_noise_model(f.w, f.o.scan_to_map, f.o.motion_model, f.rotation, f.acc.imu, f.o.velocity_prior);
+    const WindowUnknowns &u = noise.unknowns;
+    const double lm_factor = 5.0;
+    const WindowTermInputs in{f.points, f.w, f.maps.indoor, f.maps.outdoor, f.o.scan_to_map, f.o.motion_model, f.rotation, f.acc.imu, noise, offset,
+                              lm_factor, Eigen::Vector3d::UnitX()};
+    const WindowSolveSnapshot snap = window_solve_snapshot(in, -10.0);
+    REQUIRE(snap.failure.empty());
+    REQUIRE(static_cast<int>(snap.columns.size()) == u.n_params);
+    CHECK(snap.columns[6 * 3 + 4].kind == "ry");
+    CHECK(snap.columns[6 * 3 + 4].node == 3);
+    CHECK(snap.columns[u.ib].kind == "bias_x");
+    CHECK(snap.columns[u.ie + 2].kind == "v_end_z");
+    CHECK(snap.times.front() == doctest::Approx(10.0));
+
+    // the sources are the table's rows that count in its total, in its order (the table is the same with the visitor)
+    const WindowTermTable t = window_term_table(in);
+    std::vector<std::string> in_total;
+    for (const WindowTermRow &r : t.rows)
+        if (r.in_total)
+            in_total.push_back(r.name);
+    std::vector<std::string> names;
+    for (const SolveSource &src : snap.sources)
+        names.push_back(src.name);
+    CHECK(names == in_total);
+
+    // the complete equations, as optimize_lidar_odometry builds them (as the table's test)
+    WindowEquations all(u);
+    const NdtSums ndt = sum_ndt_point_terms(all, f.w, f.points, f.maps.indoor, f.maps.outdoor, f.o.scan_to_map, noise.ndt, false, false, nullptr);
+    add_projected_ndt_blocks(all, ndt, noise.ndt);
+    add_motion_edge_terms(all, noise, f.w, f.o.motion_model, f.rotation, f.acc.imu, offset);
+    add_gyro_bias_prior(all, noise, f.w);
+    add_velocity_continuity(all, noise, f.w);
+    const bool end_tied = add_acceleration_terms(all, noise, f.w, f.acc.imu, offset);
+    add_velocity_priors(all, noise, f.w, end_tied);
+    add_acceleration_offset_prior(all, noise, offset);
+    fix_origin(all, noise);
+    const Eigen::MatrixXd H = Eigen::MatrixXd(all.matrix.to_sparse());
+    const Eigen::VectorXd b = all.rhs.col(0);
+
+    // in the probes' unknowns: x = T^-1 delta, so m_w^T N_w m_w = m^T H m for every motion, and the same for the gradient
+    const Eigen::MatrixXd N = dense_sum_of_sources(snap);
+    CHECK((N - N.transpose()).norm() <= 1e-12 * N.norm());
+    Eigen::VectorXd g = Eigen::VectorXd::Zero(u.n_params);
+    for (const SolveSource &src : snap.sources)
+        g += src.gradient;
+    bool turn_defined = false;
+    const std::vector<Eigen::VectorXd> m = window_motion_vectors(f.w, u, t.directions, turn_defined);
+    REQUIRE(turn_defined);
+    REQUIRE(snap.motions.size() == m.size());
+    for (size_t i = 0; i < m.size(); i++)
+    {
+        CAPTURE(i);
+        const double w_solver = m[i].dot(H * m[i]);
+        CHECK(std::abs(snap.motions[i].dot(N * snap.motions[i]) - w_solver) <= 1e-9 * w_solver);
+        const double c_solver = m[i].dot(b);
+        CHECK(std::abs(snap.motions[i].dot(g) - c_solver) <= 1e-9 * std::max(std::abs(c_solver), 1e-9 * w_solver));
+    }
+
+    // the undamped and the damped step, against the solver's equations solved here, turned into world rotations
+    const auto world = [&](const Eigen::VectorXd &delta)
+    {
+        Eigen::VectorXd x = delta;
+        for (int k = 0; k < n_nodes; k++)
+            x.segment<3>(6 * k + 3) = tait_bryan_rotation_jacobian(f.w.poses[k]) * delta.segment<3>(6 * k + 3);
+        return x;
+    };
+    const Eigen::VectorXd solved = world(H.ldlt().solve(b));
+    Eigen::MatrixXd H_damped = H;
+    for (int k = 0; k < u.n_pose_params; k++)
+        H_damped(k, k) += lm_factor;
+    const Eigen::VectorXd applied = world(H_damped.ldlt().solve(b));
+    CHECK((snap.solved - solved).norm() <= 1e-8 * solved.norm());
+    CHECK((snap.applied - applied).norm() <= 1e-8 * applied.norm());
+    CHECK((snap.solved.cwiseProduct(snap.damping_factor) - snap.applied).norm() <= 1e-12 * applied.norm());
+    // and the shares of the sources add up to the solved step
+    Eigen::VectorXd shares = Eigen::VectorXd::Zero(u.n_params);
+    const Eigen::LDLT<Eigen::MatrixXd> solve(N);
+    for (const SolveSource &src : snap.sources)
+        shares += solve.solve(src.gradient);
+    CHECK((shares - snap.solved).norm() <= 1e-8 * snap.solved.norm());
+}
+
+TEST_CASE("solve snapshot: a planted gyro bias is read back in the bias rows, mostly from the rotation edges")
+{
+    OdometryConfig c = test_config();
+    c.use_gyro_bias_estimation = true;
+    SnapshotCase f(c);
+    // the poses and the motion model are the truth (a gyro without bias), and the state carries a bias update: the solve
+    // must take it back
+    const Eigen::Vector3d planted(0.004, -0.003, 0.005); // [rad/s]
+    f.w.gyro_bias.mean = planted;
+    f.rotation.bias_prior_mean = Eigen::Vector3d::Zero(); // the carried bias, already out of the motion model
+    f.rotation.bias_prior_cov = Eigen::Matrix3d::Identity(); // (1 rad/s)^2: the prior holds nothing
+    const Eigen::Vector3d offset = Eigen::Vector3d::Zero();
+    const WindowNoiseModel noise = build_window_noise_model(f.w, f.o.scan_to_map, f.o.motion_model, f.rotation, f.acc.imu, f.o.velocity_prior);
+    const WindowUnknowns &u = noise.unknowns;
+    const WindowTermInputs in{f.points, f.w, f.maps.indoor, f.maps.outdoor, f.o.scan_to_map, f.o.motion_model, f.rotation, f.acc.imu, noise, offset,
+                              5.0, Eigen::Vector3d::UnitX()};
+    const WindowSolveSnapshot snap = window_solve_snapshot(in, 0.0);
+    REQUIRE(snap.failure.empty());
+    const Eigen::Vector3d bias_step = snap.solved.segment<3>(u.ib);
+    CAPTURE(bias_step.transpose());
+    CHECK((bias_step + planted).norm() <= 0.25 * planted.norm());
+
+    const Eigen::MatrixXd N = dense_sum_of_sources(snap);
+    const Eigen::LDLT<Eigen::MatrixXd> solve(N);
+    std::string largest;
+    double largest_norm = 0.0;
+    for (const SolveSource &src : snap.sources)
+    {
+        const Eigen::Vector3d share = solve.solve(src.gradient).segment<3>(u.ib);
+        if (share.norm() > largest_norm)
+        {
+            largest_norm = share.norm();
+            largest = src.name;
+        }
+    }
+    CHECK(largest == "edge_rotation");
 }

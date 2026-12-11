@@ -119,14 +119,28 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       passes on the branch; with the hold off, `window_terms.csv` and the step checks' reference are unchanged.
       **2026-12-06: without subject for the standing hold**, which was removed (a53a015, `passage-fit-stage` 1.7).
       The completeness test with the other terms stays open.
-- [ ] 4.2 The snapshot file for a range (design D4; P3, P8): `probe_snapshot_from_s` / `_to_s` / `_stages` outside the
+- [x] 4.2 The snapshot file for a range (design D4; P3, P8): `probe_snapshot_from_s` / `_to_s` / `_stages` outside the
       settings hash; a window capture replay writes `solve_snapshots.bin`; the gyro bias and velocity columns in the
       unknowns' layout (P5).
       Verify: a doctest on a synthetic window: the snapshot's per-source normal matrices sum to the window's; a planted
       bias step is read back by `share` in the bias rows; every result is identical with the setting on and off.
-- [ ] 4.3 The Python probes run on the odometry's snapshot file (`term_probes.py run`).
-      Verify: `share` on a 44_short capture replay's snapshot gives, per window, the same pulls as the C++ table's
-      along / sideways / vertical columns within 1e-9.
+      Done 2026-12-11 (region-a): `window_solve_snapshot` (`src/domain/window_solve_snapshot.{h,cpp}`, sources through a
+      visitor of `window_term_table`), the writer `src/infrastructure/solve_snapshot_file.{h,cpp}`, the reader
+      `tools/solve_snapshot_file.py`. Doctests `solve snapshot*` in `tests/scan_to_map_test.cpp`: the sources are the
+      table's in-total rows and give the solver's weight and gradient along all twelve motions within 1e-9, the steps
+      the solver's within 1e-8, the shares sum to the solved step; a planted bias update of (4, -3, 5) mrad/s is read
+      back within 25 % in the bias rows, the largest share from `edge_rotation`. 44short-20-40 replay with the setting
+      on: 21 of 21 windows identical with the capture, `window_terms.csv` and `window_features.csv` byte-identical
+      to the setting off and to the step checks' reference; 42 records, 61 MB, replay 27.9 -> 31.9 s.
+- [x] 4.3 The Python probes run on the odometry's snapshot file (`term_probes.py run`).
+      Verify (changed with the user's approval, 2026-12-11: `share` is N^-1 g_s, not the table's pull m^T g_s / m^T N m,
+      so the two cannot agree): (1) a new probe `window_pull` gives, from the snapshot, the C++ table's weight and pull
+      per source and motion within the CSV's 9 significant digits; (2) on the same file the sources' shares sum to the
+      solved step, and the damping factors give the applied step.
+      Done 2026-12-11 on the 44short-20-40 replay's file: (1) 6,552 rows, none missing on either side; pulls within
+      4.8e-9 relative, weights within 3.7e-9 of the source's largest weight; (2) within 2.1e-11 and 1.5e-16 over 42
+      solves. Python tests `TermProbeSolveSnapshotFile` (round trip, refusal, `window_pull` against hand values,
+      `run` with a failed record).
 - [ ] 4.4 Docs: `CLAUDE.md` (the per-term table bullet), the noise-budget region file, `tools/README.md`.
       Verify: `build_docs_index.py --check` holds.
 - [ ] 4.5 Merge as in 1.8 (noise-budget's files only), then `tools/end_runs.py --only 44` (about 25 min, on the

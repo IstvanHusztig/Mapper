@@ -181,6 +181,7 @@ add_library(lo_domain STATIC
   src/domain/accelerometer_term.cpp
   src/domain/ndt_term.cpp
   src/domain/window_term_table.cpp
+  src/domain/window_solve_snapshot.cpp
   src/domain/lm_solver.cpp
   src/domain/window_problem.cpp
   src/domain/window_verdict.cpp
@@ -235,6 +236,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/window_capture_file.cpp
   src/infrastructure/loop_closure_capture_file.cpp
   src/infrastructure/window_term_csv.cpp
+  src/infrastructure/solve_snapshot_file.cpp
   src/infrastructure/console_reporting.cpp)
 target_include_directories(lo_infrastructure
   PUBLIC src/infrastructure

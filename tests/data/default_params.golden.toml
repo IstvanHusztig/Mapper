@@ -119,6 +119,9 @@ log_window_diagnostics = false
 log_window_noise = false
 log_window_terms = false
 log_window_verdict = false
+probe_snapshot_from_s = -1.0
+probe_snapshot_stages = ''
+probe_snapshot_to_s = -1.0
 save_calibration_validation = false
 save_odometry_snapshot = false
 

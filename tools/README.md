@@ -1050,6 +1050,7 @@ Plug-in probes on the linear problem of a solve, and one reader whose questions 
 python tools/term_probes.py probes                    # the probes found, with what each reads
 python tools/term_probes.py queries                   # the queries found
 python tools/term_probes.py convert <old table> --out probe_rows.csv [--run R] [--stage S] [--recording NAME]
+python tools/term_probes.py run <solve_snapshots.bin> --probes NAME[,NAME...] --out probe_rows.csv [--range T0,T1]
 python tools/term_probes.py <query> [query arguments] <input>... [--range T0,T1] [--unknown U]
 ```
 
@@ -1059,7 +1060,7 @@ python tools/term_probes.py <query> [query arguments] <input>... [--range T0,T1]
 - **The row form** (D6), one value per row: `producer, run, settings_hash, commit, stage, level, update, window,
   state, iteration, t0, t1, probe, source, item, unknown, quantity, value, unit`. A probe adds rows, never columns.
   - Unknowns: `along, side, up` [m], `roll, pitch, yaw` [deg] (about the travel, the side and up; signed),
-    `bias_x..z`, `offset_x..z` (the solve's units). Empty for a value of no unknown (a weight, a count). Along is the
+    `bias_x..z`, `offset_x..z`, `v_start_x..z`, `v_end_x..z` (the solve's units: rad/s, m/s2, m/s). Empty for a value of no unknown (a weight, a count). Along is the
     travel's horizontal part, normalised (a slope or stairs don't mix the vertical in); a node whose travel has no
     horizontal part (at rest, or vertical) has no along, side, roll or pitch rows: NOT MEASURED, not 0.
   - A value a solve does not have is no row; the reader says NOT MEASURED. The writer refuses nan and rows without the
@@ -1074,8 +1075,17 @@ python tools/term_probes.py <query> [query arguments] <input>... [--range T0,T1]
   and in the order applied (`cap`, `knot_cap`, `reversal_damping`, `damping`), the columns' layout (node and world
   component; rotations as rotation vectors), the node times and the travel per node, the row identities. Its arrays
   are read-only: a probe that writes raises. `probe_lib.completeness(snapshot)` checks that the sources add up to the
-  solve's own N and g (D7b) and names the gap. The producers' probe points are later groups of the change; until then
-  probes run on snapshots built in Python (`run_probes`).
+  solve's own N and g (D7b) and names the gap. Snapshots are built in Python (`run_probes`) or read from a C++ stage's
+  file (below).
+- **The odometry's snapshot file** (D4, tasks 4.2-4.3): with `probe_snapshot_from_s` / `probe_snapshot_to_s` (seconds
+  as `time_s`) and `probe_snapshot_stages = 'odometry'` (`[lidar_odometry_debug_info]`, outside the settings hash) a CLI
+  run writes `solve_snapshots.bin` to its output folder, a `--replay` `<params name>_solve_snapshots.bin` next to the
+  capture: per window in the range two solves, `guess` and `result`, each with the per-term table's sources (the rows
+  that count in its total), the undamped step (`solved`), the damped one (`applied`, limit `damping`) and the table's
+  twelve motions. Columns: per node x y z and the world rotation vector (Tait-Bryan steps turned by the rotation
+  Jacobian; a node within 3 deg of fi = +-90 deg makes the record a failure, listed by `run`), then bias, offset and
+  the start and end velocity. Results are unchanged. Reader `solve_snapshot_file.py` (format in
+  `src/infrastructure/solve_snapshot_file.h`); about 1.5 MB per solve on 44_short (61 MB for 21 windows).
 - **Ranges and stretches** (D5): `run_probes(snapshots, names, t_range=(t0, t1), stretch_s=2.0)`. Only solves whose
   span overlaps the range are probed, and only their nodes in the range count. Stretches are `[i s, (i + 1) s)` of the
   recording's time; a node within 1e-9 s below a boundary falls after it, at every stretch length. **A query's
@@ -1087,7 +1097,9 @@ python tools/term_probes.py <query> [query arguments] <input>... [--range T0,T1]
   max(|net|, 1 mm or 0.01 deg per node); only stretches where both exceed that floor), `step_taken` (wanted, applied,
   taken, and per limit its factor and what it took from the move the limits before it left; an unexplained remainder
   is its own source), `partner_switch` (pairs whose counterpart changed since the last update of the same level),
-  `pairs` (each pair's pull at its node, weight, support check).
+  `pairs` (each pair's pull at its node, weight, support check), `window_pull` (the odometry's per-term table from its
+  snapshot: per source and motion the weight m^T N m and the pull m^T g / weight, in the rows of a converted
+  `window_terms.csv`; on a 44_short replay all 6,552 rows agree with the C++ table within its 9 printed digits).
 - **Queries:** `who` (per unknown, each source's move of a range summed over the solves: moves or holds), `fights`
   (largest fight first; computed from share rows where an input has no fight rows), `dominates --source S [--min
   0.5]`, `taken` (where and by which limit, with a sum per limit), `compare A B` (share differences and pairs dropped,

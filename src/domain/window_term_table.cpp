@@ -76,10 +76,13 @@ namespace
     struct Reducer
     {
         const std::vector<Eigen::VectorXd> &m;
+        const TermSourceVisitor *visit = nullptr; // handed each term of the solve (in_total) with its equations
 
         // weight and pull of one term's normal equations along every motion
         WindowTermRow row(const std::string &name, const WindowEquations &e, double cost, int residuals, bool in_total = true) const
         {
+            if (visit && in_total)
+                (*visit)(name, e);
             WindowTermRow r;
             r.name = name;
             r.in_total = in_total;
@@ -264,10 +267,10 @@ namespace
     }
 
     std::vector<WindowTermRow> term_rows(const WindowTermInputs &in, const WindowNoiseModel &noise, const std::vector<Eigen::VectorXd> &m,
-                                         WindowTermTable &table)
+                                         WindowTermTable &table, const TermSourceVisitor *visit)
     {
         const WindowUnknowns &u = noise.unknowns;
-        const Reducer reduce{m};
+        const Reducer reduce{m, visit};
         std::vector<WindowTermRow> rows;
         add_ndt_rows(in, noise, reduce, rows, table);
         add_edge_rows(in, noise, reduce, rows);
@@ -311,7 +314,7 @@ Eigen::Vector3d window_travel_direction(const std::vector<Eigen::Affine3d> &pose
     return d.norm() < 0.01 ? fallback : Eigen::Vector3d(d.normalized());
 }
 
-WindowTermTable window_term_table(const WindowTermInputs &in)
+WindowTermTable window_term_table(const WindowTermInputs &in, const TermSourceVisitor *visit)
 {
     WindowTermTable table;
     const Eigen::Vector3d up = Eigen::Vector3d::UnitZ();
@@ -321,7 +324,7 @@ WindowTermTable window_term_table(const WindowTermInputs &in)
         const WindowNoiseModel &noise = in.noise;
         const WindowUnknowns &u = noise.unknowns;
         const std::vector<Eigen::VectorXd> m = window_motion_vectors(in.window, u, table.directions, table.turn_defined);
-        table.rows = term_rows(in, noise, m, table);
+        table.rows = term_rows(in, noise, m, table, visit);
         table.rows.push_back(total_row(table.rows));
         table.rows.push_back(damping_row(m, u.n_pose_params, in.lm_factor));
         if (!table.turn_defined)

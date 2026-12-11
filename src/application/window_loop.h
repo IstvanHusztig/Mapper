@@ -13,6 +13,7 @@
 #include "scan_to_map.h"
 #include "window.h"
 #include "window_steps.h"
+#include "solve_snapshot_sink.h"
 #include "window_term_sink.h"
 #include "window_verdict.h"
 #include <structures.h>
@@ -107,6 +108,8 @@ struct WindowRange
     std::vector<WindowOutcome> *outcomes = nullptr;
     // log_window_terms: each window's per-term table at the guess and the result (the log line is written without it too)
     WindowTermSink *terms = nullptr;
+    // probe_snapshot_*: the solve snapshots of the windows in the probe range, at the guess and the result
+    SolveSnapshotSink *snapshots = nullptr;
 };
 
 // sets the loop's settings and its state before the first window; first: the run's first window, already placed

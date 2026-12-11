@@ -10,6 +10,11 @@ Usage:
                                              [--settings-hash H] [--commit C]
       an old window_terms.csv or revisit_terms.csv in the row form (design D6). Old fit tables have no signed turn:
       their roll, pitch and yaw read NOT MEASURED.
+  term_probes.py run <solve_snapshots.bin> --probes NAME[,NAME...] --out <probe_rows.csv> [--range T0,T1]
+                     [--stretch S] [--recording NAME]
+      the probes on a C++ stage's solve snapshot file (probe_snapshot_*; tools/solve_snapshot_file.py), one record at a
+      time; the records the stage could not compute are listed and skipped. window_pull reproduces the odometry's
+      per-term table from it.
   term_probes.py <query> [query arguments] <input>... [--range T0,T1] [--unknown U]
       a query over rows. An input is a probe_rows.csv, an old table (converted on the fly), or a folder holding one
       (probe_rows.csv first, then revisit_terms.csv, then *window_terms.csv). `term_probes.py <query> -h` lists the
@@ -355,6 +360,33 @@ def run_query(name, argv, queries_dir=None):
     return module.query(inputs, options)
 
 
+def run_snapshot_file(argv):
+    """`term_probes.py run`: the probes on a solve snapshot file, written to one probe_rows.csv."""
+    import solve_snapshot_file as ssf
+    p = argparse.ArgumentParser(prog="term_probes.py run")
+    p.add_argument("file")
+    p.add_argument("--probes", required=True)
+    p.add_argument("--out", required=True)
+    p.add_argument("--range", default=None)
+    p.add_argument("--stretch", type=float, default=pl.DEFAULT_STRETCH_S)
+    p.add_argument("--recording", default="")
+    a = p.parse_args(argv)
+    names = [n for n in a.probes.split(",") if n]
+    probes = find_probes()
+    check_names(names, probes, "probe")
+    t_range = parse_range(a.range) if a.range else None
+    failures, rows, solves = [], [], 0
+    for snap in ssf.read_snapshots(a.file, failures, a.recording):
+        part = run_probes([snap], names, t_range=t_range, stretch_s=a.stretch, probes=probes)
+        rows += part if not rows else [r for r in part if r["probe"] != "run_info"]
+        solves += 1
+    for window, state, text in failures:
+        print(f"term_probes: window {window} ({state}) not computed: {text}", file=sys.stderr)
+    pl.write_rows(a.out, rows)
+    print(f"{solves} solves, {len(rows)} rows -> {a.out}")
+    return 0
+
+
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or argv[0] in ("-h", "--help"):
@@ -386,6 +418,8 @@ def main(argv=None):
             pl.write_rows(a.out, rows)
             print(f"{len(rows)} rows -> {a.out}")
             return 0
+        if cmd == "run":
+            return run_snapshot_file(rest)
         print(format_table(run_query(cmd, rest)))
         return 0
     except (UnknownName, QueryRefused, pl.RowFormError, FileNotFoundError) as e:
