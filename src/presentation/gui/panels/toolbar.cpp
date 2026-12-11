@@ -29,7 +29,7 @@ namespace
             const char *name, *key;
             CameraView view;
         };
-        for (const Named &v : {Named{"Back view", "B", CameraView::Back}, {"Left view", "L", CameraView::Left}, {"Right view", "R", CameraView::Right}, {"Bottom view", "U", CameraView::Bottom}})
+        for (const Named &v : {Named{"Isometric view", "I", CameraView::Isometric}, {"Top view", "T", CameraView::Top}, {"Front view", "F", CameraView::Front}, {"Back view", "B", CameraView::Back}, {"Left view", "L", CameraView::Left}, {"Right view", "R", CameraView::Right}, {"Bottom view", "U", CameraView::Bottom}})
             if (ImGui::MenuItem(v.name, v.key))
                 camera.look(v.view);
         if (ImGui::MenuItem("Rotation centre...", "Shift+R"))
@@ -52,18 +52,11 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     tooltip("Show or hide the run panel");
     divider(t);
 
-    struct View
-    {
-        const char *label, *hint;
-        CameraView view;
-    };
-    for (const View &v : {View{"Top", "Top view (T)", CameraView::Top}, {"Front", "Front view (F)", CameraView::Front}, {"Iso", "Isometric view (I)", CameraView::Isometric}, {"Reset", "Reset the view (Z)", CameraView::Reset}})
-    {
-        if (ImGui::Button(v.label))
-            camera.look(v.view);
-        tooltip(v.hint);
-        ImGui::SameLine();
-    }
+    // the fixed views are the view cube's
+    if (ImGui::Button("Reset"))
+        camera.look(CameraView::Reset);
+    tooltip("Reset the view (Z)");
+    ImGui::SameLine();
     ImGui::NewLine();
     ImGui::SameLine();
     divider(t);
@@ -81,7 +74,7 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     ImGui::SameLine();
     toggle("Trajectory", "Show the trajectory", options.trajectory);
     ImGui::SameLine();
-    toggle("Axes", "Show the axes and the length in the corner (C)", options.corner_axes);
+    toggle("Cube", "Show the view cube and, with Ortho, the scale bar (C)", options.view_cube);
 
     // at the right end, if there is room
     const char *const theme_label = options.dark ? "Light" : "Dark";

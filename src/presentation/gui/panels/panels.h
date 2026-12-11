@@ -35,8 +35,10 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
 // minimize, maximize or restore, and close, in place of the system's title bar
 void window_buttons(const Look &look, const ViewArea &area, bool maximized, Request &request);
 void status_bar(const Look &look, const ViewArea &area, const GuiViewModel &view_model, std::size_t points);
-// over the view: the map's axes with a length in its lower left corner
-void corner_axes(const Look &look, const ViewArea &area, const Camera &camera);
+// over the view: the cube in its upper right corner; a click on a face sets its view
+void view_cube(const Look &look, const ViewArea &area, Camera &camera);
+// in orthographic projection: a length in the view's lower left corner
+void scale_bar(const Look &look, const ViewArea &area, const Camera &camera);
 void scroll_hint();
 // the dialog for a new rotation centre; open: opens it
 void rotation_center_dialog(Camera &camera, bool open);

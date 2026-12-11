@@ -134,7 +134,8 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       `viewer.{h,cpp}` is removed.
       Verify: every scenario of the delta spec `gui-workflow` for the run panel, the states, the result card, the
       summary, the toolbar and the theme walked through by hand and ticked here; a refused run opens no box.
-      Built 2026-12-11; the window seen at its start in the dark theme. Open: the walk through and D11's run check.
+      Built 2026-12-11. The user's look, 2026-12-11: U2 looks good, only the cube is missing (4.5). Open: D11's run check;
+      the scenarios were not reported one by one.
 - [ ] 2.5 (added 2026-12-11, the user) No system title bar: its buttons in the toolbar, the window moved by the toolbar's
       empty part (`window_frame.{h,cpp}`; "No system title bar" in the delta spec).
       Verify: by hand: move, resize at all edges and corners, snap, maximize and restore, minimize, close; maximized,
@@ -174,14 +175,14 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       drawn after it.
       Verify: by hand: strength zero equals edge shading off pixel for pixel on a screenshot pair; walls outline at
       full strength; the window resized keeps the picture sharp; D11's run check with edge shading on.
-- [ ] 4.4 The axes overlay, and the scale bar in orthographic projection only.
-      Verify: the two scenarios of "Axes, scale bar and status bar" by hand; the bar's length against a known distance
+- [ ] 4.4 The scale bar in orthographic projection only.
+      Verify: the two scenarios of "View cube, scale bar and status bar" by hand; the bar's length against a known distance
       in the preview of `44_short`.
-      The corner axes are replaced by the view cube (4.5); what stays here is the scale bar and the axes in the map.
+      Built 2026-12-11 with 4.5, whose cube took the place of the corner axes and their length.
 - [ ] 4.5 The view cube in place of the corner axes (the user, 2026-12-11: the axes point to the window's margin, it
       should be a cube like FreeCAD's): it turns with the view, its faces are named, a click on a face sets that view.
-      Before it is built: the proposal, the spec ("Axes, scale bar and status bar" asks for the axes only) and the
-      design extended.
+      Brought forward by the user on 2026-12-11 ("U2 looks good, I only miss the cube"); the spec and the design (D12)
+      extended.
       Verify: each face's click gives the fixed view of its name; nothing of the cube leaves its corner in any view;
       the user's look.
 

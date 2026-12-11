@@ -171,6 +171,16 @@ With no run and no input the loop sleeps. *Why:* less work beside a run than tod
 - **Debug:** group 1 changes the threading between the worker and the window (the wake-ups) and the build system; a
   Debug build of the GUI and the tests is asked of the user there, once.
 
+### D12. The view cube
+
+(The user, 2026-12-11: the axes in the corner point to the window's margin; a cube as in FreeCAD.) The cube is drawn with
+ImGui's draw list over the view, from the camera's rotation alone, so it needs no shader and no depth buffer: a cube is
+convex, its faces towards the viewer never cover one another. `view_cube.{h,cpp}` holds the geometry (which face is which
+fixed view, where a face is on the screen, which face is under the mouse) without ImGui, and is tested; each face's
+orientation is checked against the camera's fixed view of the same name. The names lie in the faces: ImGui lays the text
+out flat, and its vertices are then moved by the face's two edges. Only a face takes the mouse, the space around the cube
+still turns the map.
+
 ## Risks / Trade-offs
 
 - [The base swap breaks something the old viewer did silently] → Group 1 changes the base only and keeps today's menus

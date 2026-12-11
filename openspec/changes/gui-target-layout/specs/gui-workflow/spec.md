@@ -71,8 +71,8 @@ SHALL NOT let the user change a value.
 - **THEN** the summary names the file and shows loop closure on and consistency off, and none of it can be edited
 
 ### Requirement: Toolbar and view options
-The GUI SHALL offer, in a toolbar above the view: the fixed views (top, front, isometric and reset; the other fixed
-views by their keys), orthographic projection, Show point cloud, Show trajectory, Show axes and scale bar, edge shading
+The GUI SHALL offer, in a toolbar above the view: Reset (the fixed views are set by the view cube, by their keys and
+in the "more" menu), orthographic projection, Show point cloud, Show trajectory, Show view cube and scale bar, edge shading
 with its strength, the colour mode, and the theme. Lock Z and the program's version SHALL be reachable from the
 toolbar. Every toolbar action with a key SHALL name the key in its tooltip. There SHALL be no menu bar, no Info window
 and no separate progress window.
@@ -146,10 +146,16 @@ compute a verdict of its own.
 - **WHEN** a finished run has a window flagged as bent
 - **THEN** that window's part of the trajectory is drawn in the flag's colour, and the legend names it
 
-### Requirement: Axes, scale bar and status bar
-The view SHALL show the map's axes (dMapper has no north, so no compass letter), and a scale bar with its length in
+### Requirement: View cube, scale bar and status bar
+The view SHALL show a cube in its upper right corner that turns with the map: its faces named after the fixed views, the
+map's x, y and z axes along its edges (dMapper has no north, so no compass letter). A click on a face SHALL set that
+face's view. The cube SHALL stay within its corner in every view. The view SHALL show a scale bar with its length in
 metres in orthographic projection only. The status bar SHALL show the number of points drawn, the picked node, the
 active parameter file and the program's version.
+
+#### Scenario: A click on the cube
+- **WHEN** the user clicks on the cube's face "Top"
+- **THEN** the view changes to the top view, as the Top button does, and the cube then shows that face
 
 #### Scenario: Perspective view
 - **WHEN** orthographic projection is off

@@ -9,7 +9,7 @@ struct ViewOptions
 {
     bool point_cloud = true;
     bool trajectory = true;
-    bool corner_axes = true; // the axes and a length in the view's corner
+    bool view_cube = true;   // and, in orthographic projection, the scale bar
     bool map_axes = true;    // the axes drawn in the map
     bool dark = true;        // the theme
 };

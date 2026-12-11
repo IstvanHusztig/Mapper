@@ -210,8 +210,6 @@ namespace
         const ViewArea view{panel, tools, std::max(w - panel, 1.0f), std::max(h - tools - status, 1.0f)};
 
         view_input_.handle(camera_, options_, view);
-        if (camera_.in_transition())
-            schedule_.request_frame();
 
         Request request;
         const bool dark = options_.dark;
@@ -224,8 +222,14 @@ namespace
         if (own_window_buttons_)
             window_buttons(look, {w - buttons, 0.0f, buttons, tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
         status_bar(look, {0.0f, h - status, w, status}, view_model_, run_view_.cloud().vertices().size());
-        if (options_.corner_axes)
-            corner_axes(look, view, camera_);
+        if (options_.view_cube)
+        {
+            view_cube(look, view, camera_);
+            if (camera_.orthographic())
+                scale_bar(look, view, camera_);
+        }
+        if (camera_.in_transition()) // started by a button, or by the cube
+            schedule_.request_frame();
         rotation_center_dialog(camera_, view_input_.take_rotation_center_request() || request.rotation_center);
         if (view_input_.scroll_hint_shown())
         {

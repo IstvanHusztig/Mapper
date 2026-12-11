@@ -266,7 +266,8 @@ target_include_directories(lo_infrastructure PRIVATE ${CMAKE_BINARY_DIR}/generat
 add_library(lo_gui_view_model STATIC
   src/presentation/gui/gui_view_model.cpp
   src/presentation/gui/camera.cpp
-  src/presentation/gui/theme.cpp)
+  src/presentation/gui/theme.cpp
+  src/presentation/gui/view_cube.cpp)
 target_include_directories(lo_gui_view_model PUBLIC src/presentation/gui)
 target_link_libraries(lo_gui_view_model PUBLIC lo_infrastructure)
 

@@ -50,6 +50,7 @@ add_executable(lidar_odometry_tests
   gui_camera_test.cpp
   gui_frame_schedule_test.cpp
   gui_theme_test.cpp
+  gui_view_cube_test.cpp
   reflectivity_test.cpp
   settings_refusals_test.cpp
   passage_frame_test.cpp

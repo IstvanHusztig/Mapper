@@ -127,7 +127,7 @@ void ViewInput::handle_keys(Camera &camera, ViewOptions &options)
         camera.look(CameraView::Reset);
 
     if (ImGui::IsKeyPressed(ImGuiKey_C, false))
-        options.corner_axes = !options.corner_axes;
+        options.view_cube = !options.view_cube;
     if (ImGui::IsKeyPressed(ImGuiKey_O, false))
         camera.toggle_orthographic();
     if (ImGui::IsKeyPressed(ImGuiKey_X, false))

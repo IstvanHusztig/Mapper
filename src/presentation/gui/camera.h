@@ -60,6 +60,8 @@ public:
 
     void toggle_orthographic() { orthographic_ = !orthographic_; }
     bool orthographic() const { return orthographic_; }
+    // in orthographic projection, in a view of this width
+    float metres_per_pixel(float width) const { return 2.0f * ortho_half_width_m_ / width; }
     // keeps the map's z axis vertical on the screen
     void set_lock_z(bool lock) { lock_z_ = lock; }
     bool lock_z() const { return lock_z_; }
