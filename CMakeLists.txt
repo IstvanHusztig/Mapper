@@ -367,13 +367,19 @@ if(WIN32)
       $<TARGET_FILE_DIR:${APP_NAME}>
     COMMAND_EXPAND_LISTS)
 
-    add_custom_command(
-    TARGET ${APP_NAME}
-    POST_BUILD
+  # the settings the GUI starts with, beside the exe: copied only when the shipped file changes, not at every build, as the
+  # GUI's settings editor saves into them
+  set(DEFAULT_SETTINGS_STAMP "${CMAKE_CURRENT_BINARY_DIR}/default_settings.stamp")
+  add_custom_command(
+    OUTPUT "${DEFAULT_SETTINGS_STAMP}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:${APP_NAME}>
     COMMAND ${CMAKE_COMMAND} -E copy
             "${CMAKE_CURRENT_SOURCE_DIR}/settings/default_settings.toml"
             $<TARGET_FILE_DIR:${APP_NAME}>
-)
+    COMMAND ${CMAKE_COMMAND} -E touch "${DEFAULT_SETTINGS_STAMP}"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/settings/default_settings.toml")
+  add_custom_target(default_settings DEPENDS "${DEFAULT_SETTINGS_STAMP}")
+  add_dependencies(${APP_NAME} default_settings)
 endif()
 
 if (MSVC)
