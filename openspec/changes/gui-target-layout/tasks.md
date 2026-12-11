@@ -189,16 +189,22 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
 
 ## 5. Picking and the windows' verdicts
 
-- [ ] 5.1 `picking.{h,cpp}`: the nearest node to a cursor position within a pixel radius.
+- [x] 5.1 `picking.{h,cpp}`: the nearest node to a cursor position within a pixel radius.
       Verify: `tests/gui_picking_test.cpp`: the right node of two near ones, none beyond the radius, a node behind
       the camera never picked.
+      Done 2026-12-11: the cases pass, also for a session placed aside or hidden.
 - [ ] 5.2 The pick in the view: marker, the window's number, time and readings (not measured where missing), the
       status bar; a click elsewhere clears it.
       Verify: the two scenarios of "Picked node shows its window" by hand on a finished run.
+      Built 2026-12-11; the ring, the card and the status bar seen on 44_short (the node picked by a temporary hook). Open: a
+      click by hand.
 - [ ] 5.3 The trajectory coloured by window verdict, with its legend; the readings read only under the rules of
       "Trajectory shown during a run".
       Verify: on a finished run with a flagged window (a recording the user names), the flagged stretch has the
       flag's colour and `tools/run_health.py` on the same run's log names the same windows.
+      Built 2026-12-11: a window counts as not held by the loop closure's rule for weak windows (`loop_window_weak`,
+      taken out of `weak_runs`). A GUI run of 44_short identical (11 files) in 97 s; its legend counts 68 flagged windows,
+      as the run's log. Open: a Livox recording, and `run_health.py` on it.
 - [ ] 5.4 `CLAUDE.md`: the view's parts (scene and sessions, renderer, colour modes, edge shading, picking).
       Verify: every file the section names exists.
 
@@ -212,6 +218,8 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       Verify: the user's look at the canvas beside the running GUI.
 - [ ] 6.3 **Stop: the user's decision to merge**; then the merge by the orchestrator, the step checks on master, the
       master reviewer on the push (on the user's go). The archive follows 6.4.
+      After the merge (the user, 2026-12-11): freeglut's leftovers out of the main tree too: `3rdparty/freeglut` gone with the
+      merge, and its generated files in `out/build` (`bin/freeglut.dll`, `3rdparty/freeglut`, the cache entries).
       Verify: `openspec validate` holds; master's step checks pass.
 - [ ] 6.4 The guide's GUI sections, `docs/ARCHITECTURE.md` (the presentation layer) and the third-party licences
       page, written with the roadmap's documentation step D1, after the merge.

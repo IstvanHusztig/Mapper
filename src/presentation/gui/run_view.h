@@ -9,9 +9,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <unordered_set>
+#include <vector>
 
 class GuiViewModel;
+struct LoopOdometryRule;
 
 // Live point cloud preview. Each finished window's stored (decimated) points are placed with that window's optimized
 // trajectory and thinned to a display voxel across all windows. During the odometry only windows reported done are read
@@ -50,6 +53,10 @@ private:
     std::size_t next_window_ = 0;
 };
 
+// What a run found about its windows: their verdicts (numbered from 1, as the odometry judged them) and, by the loop
+// closure's rule for weak windows, whether the LiDAR held their travel.
+std::vector<SessionWindow> found_windows(const std::vector<Window> &windows, const std::vector<WindowVerdict> &verdicts, const LoopOdometryRule &rule);
+
 class RunView
 {
 public:
@@ -62,6 +69,7 @@ public:
     bool update(GuiViewModel &view_model);
 
     const Scene &scene() const { return scene_; }
+    void pick(const std::optional<NodePick> &node) { scene_.pick = node; }
 
 private:
     Session &session() { return scene_.sessions.front(); }

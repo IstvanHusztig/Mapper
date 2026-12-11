@@ -20,6 +20,13 @@ void ViewInput::handle(Camera &camera, ViewOptions &options, const ViewArea &are
         scroll_hint_shown_ = false;
 }
 
+std::optional<Eigen::Vector2f> ViewInput::take_click()
+{
+    const std::optional<Eigen::Vector2f> click = click_;
+    click_.reset();
+    return click;
+}
+
 bool ViewInput::take_rotation_center_request()
 {
     const bool requested = rotation_center_requested_;
@@ -38,6 +45,11 @@ void ViewInput::handle_mouse(Camera &camera, const ViewArea &area)
             std::cout << "Setting new rotation center to:\n" << center << std::endl;
             camera.set_rotation_center(center);
         }
+
+    // no drag: the mouse stayed within ImGui's drag threshold
+    const ImVec2 dragged = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
+    if (dragging_[ImGuiMouseButton_Left] && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !io.KeyCtrl && dragged.x == 0.0f && dragged.y == 0.0f)
+        click_ = Eigen::Vector2f(io.MousePos.x - area.x, io.MousePos.y - area.y);
 
     for (const ImGuiMouseButton button : {ImGuiMouseButton_Left, ImGuiMouseButton_Right})
     {

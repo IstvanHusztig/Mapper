@@ -216,6 +216,8 @@ struct LoopOdometryRule
     double sigma_deg = 0.5; // every step's rotation sigma
 };
 LoopOdometryRule loop_odometry_rule(const OdometryConfig &params);
+// its step 1: the LiDAR did not hold the window's travel
+bool loop_window_weak(const std::optional<WindowReadings> &readings, const LoopOdometryRule &rule);
 
 struct LoopOdometryRun
 {

@@ -5,11 +5,14 @@
 
 #include "colour.h"
 
+#include <window_verdict.h>
+
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -30,8 +33,35 @@ struct CloudChunk
 struct TrajectoryNode
 {
     Eigen::Vector3f position;
-    std::size_t window;
+    std::size_t window;  // from 0
+    float time_s = 0.0f; // since the recording's start
 };
+
+// whether the LiDAR held a window's travel
+enum class LidarHold
+{
+    NotMeasured,
+    Held,
+    NotHeld,
+    AtRest
+};
+
+// what the run found about one of its windows
+struct SessionWindow
+{
+    std::optional<WindowVerdict> verdict; // empty: not judged
+    LidarHold lidar = LidarHold::NotMeasured;
+};
+
+// what its part of the trajectory is coloured by
+enum class WindowState
+{
+    NotJudged,
+    NoFlag,
+    NotHeld, // no flag, but the LiDAR did not hold the travel
+    Flagged
+};
+WindowState window_state(const SessionWindow &window);
 
 class Session
 {
@@ -42,6 +72,7 @@ public:
     Colour colour; // among other sessions
     bool shown = true;
     Eigen::Affine3f placement = Eigen::Affine3f::Identity(); // of everything in it, in the scene
+    std::vector<SessionWindow> windows;                      // by TrajectoryNode::window; empty until a run has ended
 
     void add_point(const CloudPoint &point);
     void clear_cloud();
@@ -50,6 +81,9 @@ public:
     // the ends of a mode's ramp: height (in the scene) and time from the lowest to the highest, reflectivity without the
     // lowest and the highest 2 % of the points
     ValueRange range(ColourMode mode) const;
+
+    // one that was not judged where there is none
+    SessionWindow window(std::size_t number) const { return number < windows.size() ? windows[number] : SessionWindow(); }
 
     void add_node(const TrajectoryNode &node);
     void clear_nodes();
@@ -67,9 +101,20 @@ private:
     std::uint64_t nodes_revision_ = 0;
 };
 
+struct NodePick
+{
+    std::size_t session, node;
+};
+
 struct Scene
 {
     std::vector<Session> sessions;
+    std::optional<NodePick> pick; // the node the user clicked on
+
+    // the picked node's session; nullptr: none is picked, or it is gone or hidden
+    const Session *picked_session() const;
+    // of it; only if there is one
+    const TrajectoryNode &picked_node() const { return sessions[pick->session].nodes()[pick->node]; }
 
     // of the shown sessions
     std::size_t points() const;

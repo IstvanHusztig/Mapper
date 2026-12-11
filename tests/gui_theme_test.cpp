@@ -16,6 +16,20 @@ TEST_CASE("gui theme: the contrast ratio")
     CHECK(contrast(grey, white) == doctest::Approx(4.54).epsilon(0.002));
 }
 
+TEST_CASE("gui theme: the trajectory's window colours stand out from the view and differ in lightness")
+{
+    for (const bool dark : {true, false})
+    {
+        CAPTURE(dark);
+        const Theme &t = theme(dark);
+        for (const Colour &c : {t.window_no_flag, t.window_not_held, t.window_flagged})
+            CHECK(contrast(c, t.view) >= 3.0);
+        CHECK(contrast(t.window_no_flag, t.window_not_held) >= 1.5);
+        CHECK(contrast(t.window_no_flag, t.window_flagged) >= 1.5);
+        CHECK(contrast(t.window_not_held, t.window_flagged) >= 1.5);
+    }
+}
+
 TEST_CASE("gui theme: text has a contrast of at least 4.5:1")
 {
     for (const bool dark : {true, false})

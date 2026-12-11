@@ -5,6 +5,10 @@
 #include "camera.h"
 #include "colour.h"
 
+#include <Eigen/Core>
+
+#include <optional>
+
 // what the view shows
 struct ViewOptions
 {
@@ -13,6 +17,7 @@ struct ViewOptions
     bool view_cube = true;   // and, in orthographic projection, the scale bar
     bool map_axes = true;    // the axes drawn in the map
     ColourMode colour_mode = ColourMode::Height; // the point cloud's
+    bool trajectory_by_window = false;           // the trajectory coloured by its windows' verdicts
     float edge_shading = 0.4f;                   // 0 (none) to 1
     bool dark = true;        // the theme
 };
@@ -31,6 +36,9 @@ public:
 
     // "hold Shift to scroll faster", shown to who scrolls a lot
     bool scroll_hint_shown() const { return scroll_hint_shown_; }
+    // where the view was clicked on (pressed and released without a move) since the last call, in pixels from its upper
+    // left corner
+    std::optional<Eigen::Vector2f> take_click();
     // Shift+R was pressed since the last call
     bool take_rotation_center_request();
 
@@ -40,6 +48,7 @@ private:
     void handle_keys(Camera &camera, ViewOptions &options);
 
     bool rotation_center_requested_ = false;
+    std::optional<Eigen::Vector2f> click_;
     bool dragging_[2] = {false, false}; // left, right: pressed in the view
 
     bool scroll_hint_enabled_ = true;

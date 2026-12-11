@@ -2,6 +2,8 @@
 
 #include "gui_view_model.h"
 
+#include <loop_closure.h>
+
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -64,9 +66,28 @@ void TrajectoryCopy::clear(Session &session)
 void TrajectoryCopy::add_windows(Session &session, const OdometryPipeline &run, std::size_t limit)
 {
     limit = std::min(limit, run.windows.size());
+    const auto time = [&](std::size_t window, std::size_t node) {
+        const auto &timestamps = run.windows[window].timestamps;
+        return node < timestamps.size() ? timestamps[node].first : 0.0;
+    };
     for (; next_window_ < limit; next_window_++)
-        for (const auto &pose : run.windows[next_window_].poses)
-            session.add_node({pose.translation().cast<float>(), next_window_});
+    {
+        const std::vector<Eigen::Affine3d> &poses = run.windows[next_window_].poses;
+        for (std::size_t n = 0; n < poses.size(); n++)
+            session.add_node({poses[n].translation().cast<float>(), next_window_, static_cast<float>(time(next_window_, n) - time(0, 0))});
+    }
+}
+
+std::vector<SessionWindow> found_windows(const std::vector<Window> &windows, const std::vector<WindowVerdict> &verdicts, const LoopOdometryRule &rule)
+{
+    std::vector<SessionWindow> found(windows.size());
+    for (std::size_t k = 0; k < windows.size(); k++)
+        if (const auto &readings = windows[k].readings)
+            found[k].lidar = readings->at_rest ? LidarHold::AtRest : loop_window_weak(readings, rule) ? LidarHold::NotHeld : LidarHold::Held;
+    for (const WindowVerdict &verdict : verdicts)
+        if (verdict.evidence.window >= 1 && static_cast<std::size_t>(verdict.evidence.window) <= found.size())
+            found[static_cast<std::size_t>(verdict.evidence.window) - 1].verdict = verdict;
+    return found;
 }
 
 void RunView::clear(const std::string &recording)
@@ -74,6 +95,8 @@ void RunView::clear(const std::string &recording)
     session().name = recording;
     cloud_.clear(session());
     trajectory_.clear(session());
+    session().windows.clear();
+    scene_.pick.reset();
     final_pending_ = false;
 }
 
@@ -89,6 +112,9 @@ bool RunView::update(GuiViewModel &view_model)
         final_pending_ = true;
         trajectory_.clear(session());
         trajectory_.add_windows(session(), run, run.windows.size());
+        // only now: the run writes the verdicts at the odometry's end. The settings are still the run's, none can be
+        // loaded while it goes.
+        session().windows = found_windows(run.windows, run.state.window_verdicts, loop_odometry_rule(view_model.config()));
     }
     was_running_ = running;
 

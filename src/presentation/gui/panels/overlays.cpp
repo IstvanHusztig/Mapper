@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace
 {
@@ -141,7 +143,24 @@ void scale_bar(const Look &look, const ViewArea &area, const Camera &camera)
     d->AddText(ImVec2(left, bottom - tick - ImGui::GetFontSize() - px(4.0f)), u32(look.theme.overlay_text), text);
 }
 
-void colour_legend(const Look &look, const ViewArea &area, ColourMode mode, const ValueRange &range)
+namespace
+{
+    constexpr float overlay_text_size = 13.0f, overlay_pad = 10.0f, overlay_margin = 16.0f, legend_width = 240.0f;
+
+    // behind a text over the map
+    void overlay_box(const Look &look, ImVec2 at, float width, float height)
+    {
+        const float pad = px(overlay_pad);
+        ImGui::GetBackgroundDrawList()->AddRectFilled(ImVec2(at.x - pad, at.y - pad), ImVec2(at.x + width + pad, at.y + height + pad), with_alpha(look.theme.chrome, 0.75f), px(8.0f));
+    }
+    // where a legend's content begins
+    ImVec2 legend_corner(const ViewArea &area, float bottom, float height)
+    {
+        return ImVec2(area.x + area.width - px(legend_width + overlay_pad + overlay_margin), bottom - height - px(overlay_pad));
+    }
+}
+
+float colour_legend(const Look &look, const ViewArea &area, float bottom, ColourMode mode, const ValueRange &range)
 {
     char low[32], high[32];
     const char *title = "Height [m]";
@@ -166,11 +185,10 @@ void colour_legend(const Look &look, const ViewArea &area, ColourMode mode, cons
     }
 
     ImDrawList *const d = ImGui::GetBackgroundDrawList();
-    const float size = px(13.0f), pad = px(10.0f), width = px(200.0f), bar = px(8.0f), height = 2.0f * size + bar + px(10.0f);
+    const float size = px(overlay_text_size), width = px(legend_width), bar = px(8.0f), height = 2.0f * size + bar + px(10.0f);
     ImFont *const font = look.fonts.text;
-    const ImVec2 at(area.x + area.width - width - pad - px(16.0f), area.y + area.height - height - pad - px(16.0f));
-    const Colour &back = look.theme.chrome;
-    d->AddRectFilled(ImVec2(at.x - pad, at.y - pad), ImVec2(at.x + width + pad, at.y + height + pad), with_alpha(back, 0.75f), px(8.0f));
+    const ImVec2 at = legend_corner(area, bottom, height);
+    overlay_box(look, at, width, height);
     const ImU32 text = u32(look.theme.overlay_text);
     d->AddText(font, size, at, text, title);
     const float top = at.y + size + px(5.0f);
@@ -183,6 +201,88 @@ void colour_legend(const Look &look, const ViewArea &area, ColourMode mode, cons
     const float below = top + bar + px(3.0f);
     d->AddText(font, size, ImVec2(at.x, below), text, low);
     d->AddText(font, size, ImVec2(at.x + width - font->CalcTextSizeA(size, FLT_MAX, 0.0f, high).x, below), text, high);
+    return at.y - px(overlay_pad);
+}
+
+Colour window_colour(const Theme &t, WindowState state)
+{
+    switch (state)
+    {
+    case WindowState::NoFlag: return t.window_no_flag;
+    case WindowState::NotHeld: return t.window_not_held;
+    case WindowState::Flagged: return t.window_flagged;
+    case WindowState::NotJudged: break;
+    }
+    return t.muted;
+}
+
+float window_legend(const Look &look, const ViewArea &area, float bottom, const Session &session)
+{
+    struct Row
+    {
+        WindowState state;
+        const char *name;
+        int windows = 0;
+    };
+    std::vector<Row> rows = {{WindowState::NoFlag, "No flag"}, {WindowState::NotHeld, "Travel not held by the LiDAR"}, {WindowState::Flagged, "Flagged"}, {WindowState::NotJudged, "Not judged"}};
+    for (const SessionWindow &window : session.windows)
+        for (Row &row : rows)
+            if (row.state == window_state(window))
+                row.windows++;
+    const bool judged = !session.windows.empty(); // once the run has ended
+    if (!judged)
+        rows = {{WindowState::NotJudged, "Not judged before the run's end"}};
+    else if (rows.back().windows == 0)
+        rows.pop_back();
+
+    ImDrawList *const d = ImGui::GetBackgroundDrawList();
+    ImFont *const font = look.fonts.text;
+    const float size = px(overlay_text_size), line = size + px(6.0f), width = px(legend_width), height = line * static_cast<float>(rows.size()) + size;
+    const ImVec2 at = legend_corner(area, bottom, height);
+    overlay_box(look, at, width, height);
+    const ImU32 text = u32(look.theme.overlay_text);
+    d->AddText(font, size, at, text, judged ? "Trajectory, windows" : "Trajectory, by window");
+    float y = at.y;
+    for (const Row &row : rows)
+    {
+        y += line;
+        d->AddCircleFilled(ImVec2(at.x + px(5.0f), y + size * 0.5f), px(5.0f), u32(window_colour(look.theme, row.state)));
+        d->AddText(font, size, ImVec2(at.x + px(18.0f), y), text, row.name);
+        if (judged)
+        {
+            const std::string count = std::to_string(row.windows);
+            d->AddText(font, size, ImVec2(at.x + width - font->CalcTextSizeA(size, FLT_MAX, 0.0f, count.c_str()).x, y), text, count.c_str());
+        }
+    }
+    return at.y - px(overlay_pad);
+}
+
+void node_marker(const Look &look, const ViewArea &area, const Eigen::Vector2f &at)
+{
+    ImDrawList *const d = ImGui::GetBackgroundDrawList();
+    const ImVec2 centre(area.x + at.x(), area.y + at.y());
+    d->PushClipRect(ImVec2(area.x, area.y), ImVec2(area.x + area.width, area.y + area.height));
+    d->AddCircle(centre, px(9.0f), u32(look.theme.view), 0, px(5.0f));
+    d->AddCircle(centre, px(9.0f), u32(look.theme.overlay_text), 0, px(2.0f));
+    d->PopClipRect();
+}
+
+void node_card(const Look &look, const ViewArea &area, const NodeFacts &facts)
+{
+    ImDrawList *const d = ImGui::GetBackgroundDrawList();
+    const float size = px(overlay_text_size), line = size + px(6.0f), width = px(legend_width);
+    const ImVec2 at(area.x + px(overlay_pad + overlay_margin), area.y + px(overlay_pad + overlay_margin));
+    overlay_box(look, at, width, line * static_cast<float>(facts.readings.size()) + size);
+    float y = at.y;
+    const auto row = [&](ImFont *font, const std::string &name, const std::string &value) {
+        const ImU32 text = u32(look.theme.overlay_text);
+        d->AddText(font, size, ImVec2(at.x, y), text, name.c_str());
+        d->AddText(font, size, ImVec2(at.x + width - font->CalcTextSizeA(size, FLT_MAX, 0.0f, value.c_str()).x, y), text, value.c_str());
+        y += line;
+    };
+    row(look.fonts.strong, facts.window, facts.time);
+    for (const auto &[name, value] : facts.readings)
+        row(look.fonts.text, name, value);
 }
 
 void scroll_hint()

@@ -46,7 +46,7 @@ namespace
     {
         if (!ImGui::BeginPopup("colour"))
             return;
-        heading(look.theme, look.fonts, "COLOUR BY");
+        heading(look.theme, look.fonts, "POINT CLOUD BY");
         const struct
         {
             const char *name;
@@ -55,6 +55,13 @@ namespace
         for (const auto &m : modes)
             if (ImGui::RadioButton(m.name, options.colour_mode == m.mode))
                 options.colour_mode = m.mode;
+        ImGui::Separator();
+        heading(look.theme, look.fonts, "TRAJECTORY");
+        if (ImGui::RadioButton("One colour", !options.trajectory_by_window))
+            options.trajectory_by_window = false;
+        if (ImGui::RadioButton("By window verdict", options.trajectory_by_window))
+            options.trajectory_by_window = true;
+        tooltip("After a run: the windows it flagged, and those whose travel the LiDAR didn't hold");
         ImGui::Separator();
         heading(look.theme, look.fonts, "EDGE SHADING");
         ImGui::SetNextItemWidth(px(220.0f));
@@ -108,7 +115,7 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     ImGui::SameLine();
     if (ImGui::Button("Colour"))
         ImGui::OpenPopup("colour");
-    tooltip("What colours the point cloud, and the edge shading");
+    tooltip("What colours the point cloud and the trajectory, and the edge shading");
     colour_menu(look, options);
 
     // at the right end, if there is room

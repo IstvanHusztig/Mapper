@@ -271,6 +271,8 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/view_cube.cpp
   src/presentation/gui/colour.cpp
   src/presentation/gui/scene.cpp
+  src/presentation/gui/picking.cpp
+  src/presentation/gui/node_facts.cpp
   src/presentation/gui/run_view.cpp)
 target_include_directories(lo_gui_view_model PUBLIC src/presentation/gui)
 target_link_libraries(lo_gui_view_model PUBLIC lo_infrastructure)

@@ -4,8 +4,11 @@
 // view's options, and returns what the user asked for. The places come from layout.h.
 
 #include "gui_view_model.h"
+#include "node_facts.h"
 #include "view_input.h"
 #include "widgets.h"
+
+#include <Eigen/Core>
 
 #include <cstddef>
 
@@ -35,13 +38,21 @@ void stage_list(const Look &look, GuiViewModel &view_model);
 ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, bool run_panel_open, bool log_open, Request &request);
 // minimize, maximize or restore, and close, in place of the system's title bar
 void window_buttons(const Look &look, const ViewArea &area, bool maximized, Request &request);
-void status_bar(const Look &look, const ViewArea &area, const GuiViewModel &view_model, std::size_t points);
+// picked: the picked node, or nullptr
+void status_bar(const Look &look, const ViewArea &area, const GuiViewModel &view_model, std::size_t points, const NodeFacts *picked);
 // over the view: the cube in its upper right corner; a click on a face sets its view
 void view_cube(const Look &look, const ViewArea &area, Camera &camera);
 // in orthographic projection: a length in the view's lower left corner
 void scale_bar(const Look &look, const ViewArea &area, const Camera &camera);
-// in the view's lower right corner: the point cloud's colours and the values at their ends
-void colour_legend(const Look &look, const ViewArea &area, ColourMode mode, const ValueRange &range);
+// The legends, in the view's lower right corner with their lower end at bottom; they return their upper end.
+// The point cloud's colours and the values at their ends:
+float colour_legend(const Look &look, const ViewArea &area, float bottom, ColourMode mode, const ValueRange &range);
+// the trajectory's colours by window:
+float window_legend(const Look &look, const ViewArea &area, float bottom, const Session &session);
+Colour window_colour(const Theme &theme, WindowState state);
+// the picked node: a ring around it, at its place in the view, and what is known of it in the view's upper left corner
+void node_marker(const Look &look, const ViewArea &area, const Eigen::Vector2f &at);
+void node_card(const Look &look, const ViewArea &area, const NodeFacts &facts);
 void scroll_hint();
 // the dialog for a new rotation centre; open: opens it
 void rotation_center_dialog(Camera &camera, bool open);

@@ -74,6 +74,23 @@ void Session::clear_nodes()
     nodes_revision_++;
 }
 
+WindowState window_state(const SessionWindow &window)
+{
+    if (window.verdict && window.verdict->any())
+        return WindowState::Flagged;
+    if (window.lidar == LidarHold::NotHeld)
+        return WindowState::NotHeld;
+    return window.verdict ? WindowState::NoFlag : WindowState::NotJudged;
+}
+
+const Session *Scene::picked_session() const
+{
+    if (!pick || pick->session >= sessions.size())
+        return nullptr;
+    const Session &session = sessions[pick->session];
+    return session.shown && pick->node < session.nodes().size() ? &session : nullptr;
+}
+
 std::size_t Scene::points() const
 {
     std::size_t n = 0;

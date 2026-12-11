@@ -16,6 +16,8 @@ struct Theme
     Colour text, muted, accent, on_accent, ok, warning, error;
     // in the view
     Colour trajectory, axis[3], overlay_text, overlay_line;
+    // the trajectory's windows: apart in lightness too
+    Colour window_no_flag, window_not_held, window_flagged;
 };
 
 const Theme &theme(bool dark);

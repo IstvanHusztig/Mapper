@@ -4,7 +4,7 @@
 
 #include <cstdio>
 
-void status_bar(const Look &look, const ViewArea &area, const GuiViewModel &view_model, std::size_t points)
+void status_bar(const Look &look, const ViewArea &area, const GuiViewModel &view_model, std::size_t points, const NodeFacts *picked)
 {
     ImGui::PushFont(look.fonts.text, small_text_size);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(12.0f), (area.height - ImGui::GetTextLineHeight()) * 0.5f));
@@ -20,6 +20,11 @@ void status_bar(const Look &look, const ViewArea &area, const GuiViewModel &view
     else
         snprintf(text, sizeof(text), "%zu points", points);
     ImGui::TextColored(vec4(look.theme.muted), "%s", text);
+    if (picked)
+    {
+        ImGui::SameLine(0.0f, px(24.0f));
+        ImGui::TextColored(vec4(look.theme.text), "%s at %s", picked->window.c_str(), picked->time.c_str());
+    }
 
     const std::string &parameters = view_model.running() ? view_model.run_parameters() : view_model.active_parameters();
     const std::string right = utf8(short_name(parameters)) + "     dMapper " + dmapper_version();

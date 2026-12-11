@@ -16,6 +16,7 @@
 #include "gui_view_model.h"
 #include "panels/log_panel.h"
 #include "panels/panels.h"
+#include "picking.h"
 #include "renderer.h"
 #include "run_view.h"
 #include "view_input.h"
@@ -39,6 +40,7 @@
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -111,6 +113,7 @@ namespace
         };
         std::vector<std::vector<std::unique_ptr<DrawnChunk>>> cloud_; // by session and chunk
         VertexBuffer trajectory_buffer_;
+        VertexBuffer flagged_buffer_;
         VertexBuffer lines_buffer_;
 
         FrameSchedule schedule_;
@@ -234,9 +237,25 @@ namespace
             window_buttons(look, {w - buttons, 0.0f, buttons, tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
         if (log_open_ && log_panel_.draw(look, {panel, h - status - log, std::max(w - panel, 1.0f), log}, view_model_.log_buffer()))
             schedule_.request_frame();
-        status_bar(look, {0.0f, h - status, w, status}, view_model_, run_view_.scene().points());
-        if (options_.point_cloud && run_view_.scene().points() > 0)
-            colour_legend(look, view, options_.colour_mode, run_view_.scene().range(options_.colour_mode));
+        const Scene &scene = run_view_.scene();
+        const Eigen::Matrix4f map_to_clip = camera_.projection(view.width, view.height) * camera_.view();
+        if (const auto click = view_input_.take_click())
+            run_view_.pick(options_.trajectory ? pick_node(scene, map_to_clip, view.width, view.height, *click, px(10.0f)) : std::nullopt);
+        std::optional<NodeFacts> picked;
+        if (const Session *session = options_.trajectory ? scene.picked_session() : nullptr)
+        {
+            const TrajectoryNode &node = scene.picked_node();
+            picked = node_facts(*session, node);
+            if (const auto at = pixel_of(session->placement * node.position, map_to_clip, view.width, view.height))
+                node_marker(look, view, *at);
+            node_card(look, view, *picked);
+        }
+        status_bar(look, {0.0f, h - status, w, status}, view_model_, scene.points(), picked ? &*picked : nullptr);
+        float legends = view.y + view.height - px(16.0f); // the next one's lower end
+        if (options_.point_cloud && scene.points() > 0)
+            legends = colour_legend(look, view, legends, options_.colour_mode, scene.range(options_.colour_mode)) - px(8.0f);
+        if (options_.trajectory && options_.trajectory_by_window && !scene.sessions.front().nodes().empty())
+            window_legend(look, view, legends, scene.sessions.front());
         if (options_.view_cube)
         {
             view_cube(look, view, camera_);
@@ -314,12 +333,20 @@ namespace
             {
                 if (!options_.trajectory || !session.shown || session.nodes().empty())
                     continue;
-                std::vector<Vertex> trajectory;
+                std::vector<Vertex> trajectory, flagged;
                 trajectory.reserve(session.nodes().size());
                 for (const TrajectoryNode &node : session.nodes())
-                    trajectory.push_back({node.position, rgb(colours.trajectory)});
+                {
+                    const WindowState state = window_state(session.window(node.window));
+                    trajectory.push_back({node.position, rgb(options_.trajectory_by_window ? window_colour(colours, state) : colours.trajectory)});
+                    if (options_.trajectory_by_window && state == WindowState::Flagged)
+                        flagged.push_back(trajectory.back());
+                }
                 trajectory_buffer_.set(trajectory);
                 renderer_.draw_points(trajectory_buffer_, 3.0f, session.placement);
+                // larger: a single window is short
+                flagged_buffer_.set(flagged);
+                renderer_.draw_points(flagged_buffer_, 7.0f, session.placement);
                 const Eigen::Vector3f last = session.placement * session.nodes().back().position;
                 for (int axis = 0; axis < 3; axis++)
                     for (const float end : {-1.0f, 1.0f})
