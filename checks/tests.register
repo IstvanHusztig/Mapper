@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 544 cases (7 should_fail, 38 skip), 3607 assertions, 681 python tests
-# assertions by macro: CHECK 2705, CHECK_FALSE 226, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL 1, FAIL_CHECK 1, REQUIRE 639, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 77 of them in asserting helpers; 217 calls of helpers, 1977 values, 861 loop lines, 2311 number lines; 70 built files; 2202 python assertions
-# python lines by kind: assert 2224, call 115, conditional 2, default 102, guarded 105, loop 152, number 1980, value 75
+# totals: 546 cases (7 should_fail, 38 skip), 3627 assertions, 685 python tests
+# assertions by macro: CHECK 2720, CHECK_FALSE 226, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL 1, FAIL_CHECK 1, REQUIRE 644, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 77 of them in asserting helpers; 217 calls of helpers, 1986 values, 865 loop lines, 2315 number lines; 70 built files; 2221 python assertions
+# python lines by kind: assert 2243, call 115, conditional 2, default 103, guarded 106, loop 152, number 2000, value 75
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -6992,6 +6992,7 @@
   number: honesty_after_iterations() :: options.last_iteration = iterations - 1
   number: honesty_after_iterations() :: options.initial_factor = 5.0
   number: honesty_after_iterations() :: options.convergence_delta_threshold = -1.0
+  number: SnapshotCase() :: w.velocity.start = w.velocity.end = Eigen::Vector3d(1.0, 0.0, 0.0)
 
 [case] tests/scan_to_map_test.cpp :: scan-to-map fixtures: scene points on the faces, maps filled, points per node in range
   markers: -
@@ -7437,6 +7438,48 @@
   assert: REQUIRE(f.w.velocity.end_covariance != accepted_v_end)
   assert: CHECK(f.w.velocity.end_covariance == accepted_v_end)
   assert: CHECK(f.acc_offset_cov == accepted_offset)
+
+[case] tests/scan_to_map_test.cpp :: solve snapshot: the sources are the table's terms and add up to the window's equations; the steps are the solver's
+  markers: -
+  loop: for (int k = 0; k < n_nodes; k++)
+  number: f.w.poses[k].translation() += Eigen::Vector3d(0.01, -0.02, 0.005) * (k / double(n_nodes - 1))
+  number: f.w.gyro_bias.mean = Eigen::Vector3d(0.001, 0.0, -0.002)
+  value: const double lm_factor = 5.0
+  value: const WindowSolveSnapshot snap = window_solve_snapshot(in, -10.0)
+  assert: REQUIRE(snap.failure.empty())
+  assert: REQUIRE(static_cast<int>(snap.columns.size()) == u.n_params)
+  assert: CHECK(snap.columns[6 * 3 + 4].kind == "ry")
+  assert: CHECK(snap.columns[6 * 3 + 4].node == 3)
+  assert: CHECK(snap.columns[u.ib].kind == "bias_x")
+  assert: CHECK(snap.columns[u.ie + 2].kind == "v_end_z")
+  assert: CHECK(snap.times.front() == doctest::Approx(10.0))
+  assert: CHECK(names == in_total)
+  value: const Eigen::VectorXd b = all.rhs.col(0)
+  assert: CHECK((N - N.transpose()).norm() <= 1e-12 * N.norm())
+  assert: REQUIRE(turn_defined)
+  assert: REQUIRE(snap.motions.size() == m.size())
+  loop: for (size_t i = 0; i < m.size(); i++)
+  assert: CHECK(std::abs(snap.motions[i].dot(N * snap.motions[i]) - w_solver) <= 1e-9 * w_solver)
+  assert: CHECK(std::abs(snap.motions[i].dot(g) - c_solver) <= 1e-9 * std::max(std::abs(c_solver), 1e-9 * w_solver))
+  loop: for (int k = 0; k < n_nodes; k++)
+  number: [world] x.segment<3>(6 * k + 3) = tait_bryan_rotation_jacobian(f.w.poses[k]) * delta.segment<3>(6 * k + 3)
+  loop: for (int k = 0; k < u.n_pose_params; k++)
+  assert: CHECK((snap.solved - solved).norm() <= 1e-8 * solved.norm())
+  assert: CHECK((snap.applied - applied).norm() <= 1e-8 * applied.norm())
+  assert: CHECK((snap.solved.cwiseProduct(snap.damping_factor) - snap.applied).norm() <= 1e-12 * applied.norm())
+  assert: CHECK((shares - snap.solved).norm() <= 1e-8 * snap.solved.norm())
+
+[case] tests/scan_to_map_test.cpp :: solve snapshot: a planted gyro bias is read back in the bias rows, mostly from the rotation edges
+  markers: -
+  value: const Eigen::Vector3d planted(0.004, -0.003, 0.005)
+  value: const WindowTermInputs in{f.points, f.w, f.maps.indoor, f.maps.outdoor, f.o.scan_to_map, f.o.motion_model, f.rotation, f.acc.imu, noise, offset, 5.0, Eigen::Vector3d::UnitX()}
+  value: const WindowSolveSnapshot snap = window_solve_snapshot(in, 0.0)
+  assert: REQUIRE(snap.failure.empty())
+  value: const Eigen::Vector3d bias_step = snap.solved.segment<3>(u.ib)
+  assert: CHECK((bias_step + planted).norm() <= 0.25 * planted.norm())
+  value: double largest_norm = 0.0
+  value: const Eigen::Vector3d share = solve.solve(src.gradient).segment<3>(u.ib)
+  assert: CHECK(largest == "edge_rotation")
 
 [file] tests/serial_executor.h
   loop: for_each_index() :: for (std::size_t i = 0; i < n; i++)
@@ -14586,6 +14629,16 @@
   number: TermProbeQueries._compare_runs() :: items = [pl.Item(f'p{i}', gradient=np.zeros(6), node=i % 2, partner=f's{i}', weight=1.0) for i in range(4) if not (drop and u == 2 and (i == 2))]
   number: TermProbeQueries._compare_runs() :: snaps.append(planted({'A': along([0.2, a_148 if u == 2 else 0.1]), 'B': along([-0.1, 0.05])}, [146.5, 148.5], items={'A': items}, run=name, update=u, level=2, recording=recording))
   number: TermProbeQueries._compare_runs() :: return tp.run_probes(snaps, ['share', 'pairs'], t_range=(146.0, 150.0))
+  default: TermProbeSolveSnapshotFile.record() :: defaults of record(self, window=3, state='result')
+  number: TermProbeSolveSnapshotFile.record() :: columns = [(k, n) for n in range(2) for k in pl.NODE_KINDS] + [('v_start_x', -1)]
+  number: TermProbeSolveSnapshotFile.record() :: A = rng.normal(size=(13, 13))
+  number: TermProbeSolveSnapshotFile.record() :: B = rng.normal(size=(13, 13))
+  number: TermProbeSolveSnapshotFile.record() :: N1, N2 = (A @ A.T + 13 * np.eye(13), B @ B.T)
+  number: TermProbeSolveSnapshotFile.record() :: g1, g2 = (rng.normal(size=13), rng.normal(size=13))
+  number: TermProbeSolveSnapshotFile.record() :: damping = np.full(13, 0.5)
+  number: TermProbeSolveSnapshotFile.record() :: motions = [rng.normal(size=13) for _ in range(12)]
+  number: TermProbeSolveSnapshotFile.record() :: motions[11] = np.zeros(13)
+  number: TermProbeSolveSnapshotFile.record() :: return dict(window=window, state=state, time_s=21.5, times=[21.5, 21.6], along=[0.0, 1.0, 0.0], columns=columns, lm_factor=5.0, sources=[('ndt_indoor', N1, g1), ('edge_position', N2, g2)], solved=solved, applied=solved * damping, damping=damping, motions=motions)
 
 [case] tests/test_term_probes.py :: TermProbeRowForm.test_round_trip_writes_and_reads_every_column
   markers: -
@@ -14971,6 +15024,49 @@
   number: coarse = {r['t0']: r['value'] for r in rows_where(tp.run_probes([snap], ['share'], stretch_s=2.0), probe='share', quantity='share', unknown='along')}
   assert: self.assertEqual(fine, {0.0: 1 / 8, 1.0: 1 / 4, 2.0: 1 / 2})
   assert: self.assertEqual(coarse, {0.0: fine[0.0] + fine[1.0], 2.0: fine[2.0]})
+
+[case] tests/test_term_probes.py :: TermProbeSolveSnapshotFile.test_round_trip_reads_every_part
+  markers: -
+  number: self.ssf.write_snapshots(path, [rec, dict(window=4, state='guess', time_s=22.0, failure='near fi = 90 deg')], run='r1', settings_hash='ab' * 8)
+  assert: self.assertEqual(failures, [(4, 'guess', 'near fi = 90 deg')])
+  assert: self.assertEqual(len(snaps), 1)
+  number: s = snaps[0]
+  assert: self.assertEqual((s.producer, s.run, s.settings_hash, s.stage), ('odometry', 'r1', 'ab' * 8, 'odometry'))
+  assert: self.assertEqual(s.solve['window'], 3)
+  assert: self.assertEqual(s.columns[12].kind, 'v_start_x')
+  assert: self.assertIsNone(s.columns[12].node)
+  assert: self.assertEqual(s.solve_unit('v_start_x'), 'm/s')
+  number: np.testing.assert_array_equal(s.sources[0].normal_matrix(), rec['sources'][0][1])
+  number: np.testing.assert_array_equal(s.sources[1].gradient_vector(), rec['sources'][1][2])
+  number: np.testing.assert_array_equal(s.limits[0][1], rec['damping'])
+  number: np.testing.assert_array_equal(s.motions['curve_sideways'], rec['motions'][7])
+  number: np.testing.assert_array_equal(s.travel[1], [0.0, 1.0, 0.0])
+
+[case] tests/test_term_probes.py :: TermProbeSolveSnapshotFile.test_not_a_snapshot_file_is_refused
+  markers: -
+  number: path.write_bytes(b'NOTSOLVE' + bytes(8))
+  assert: self.assertRaises(self.ssf.SnapshotFileError)
+  guarded: list(self.ssf.read_snapshots(path))
+
+[case] tests/test_term_probes.py :: TermProbeSolveSnapshotFile.test_window_pull_gives_the_tables_weight_and_pull
+  markers: -
+  number: N, g = (rec['sources'][0][1], rec['sources'][0][2])
+  number: m = rec['motions'][4]
+  assert: self.assertAlmostEqual(w['value'], m @ N @ m, delta=1e-12 * abs(m @ N @ m))
+  assert: self.assertAlmostEqual(p['value'], m @ g / (m @ N @ m), delta=1e-12)
+  assert: self.assertEqual(w['unit'], '1/m2')
+  assert: self.assertEqual(rows_where(rows, probe='window_pull', quantity='weight_turn', unknown='yaw'), [])
+  assert: self.assertEqual(len(rows_where(rows, probe='window_pull', quantity='weight_turn')), 4)
+  assert: self.assertEqual(len(rows_where(rows, probe='window_pull')), 2 * 2 * 11)
+
+[case] tests/test_term_probes.py :: TermProbeSolveSnapshotFile.test_run_command_writes_rows_and_lists_failures
+  markers: -
+  number: self.ssf.write_snapshots(path, [self.record(3, 'guess'), self.record(3, 'result'), dict(window=5, state='result', time_s=30.0, failure='no node')])
+  assert: self.assertEqual(tp.main(['run', str(path), '--probes', 'window_pull,share', '--out', str(out)]), 0)
+  assert: self.assertIn('window 5 (result) not computed: no node', err.getvalue())
+  assert: self.assertEqual(len(rows_where(rows, probe='run_info')), 1)
+  assert: self.assertEqual({r['state'] for r in rows_where(rows, probe='window_pull')}, {'guess', 'result'})
+  assert: self.assertTrue(rows_where(rows, probe='share', unknown='v_start_x'))
 
 [file] tests/test_verification_tools.py
   value: ROOT = Path(__file__).resolve().parents[1]
