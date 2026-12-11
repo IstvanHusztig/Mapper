@@ -105,7 +105,7 @@ bool RunView::update(GuiViewModel &view_model)
 {
     const bool running = view_model.running();
     const OdometryPipeline &run = view_model.run();
-    Logger &console = view_model.console();
+    Logger &console = view_model.log();
     if (was_running_ && !running)
     {
         // the run has saved: rebuild from the final (post-processed) trajectory

@@ -10,7 +10,6 @@
 
 #include <algorithm>
 #include <exception>
-#include <iostream>
 #include <utility>
 #include <vector>
 
@@ -29,7 +28,7 @@ void GuiViewModel::load_default_parameters(const fs::path &file)
 {
     if (!fs::is_regular_file(file))
     {
-        std::cout << "Default settings not found: '" << file.string() << "' (using built-in defaults)" << std::endl;
+        log_info(log_) << "Default settings not found: '" << file.string() << "' (using built-in defaults)";
         return;
     }
     TomlConfigRepository config_repository;
@@ -37,7 +36,7 @@ void GuiViewModel::load_default_parameters(const fs::path &file)
     {
         active_parameters_ = file.string();
         parameters_warning_ = config_repository.version_warning(file.string());
-        std::cout << "Default settings loaded from: '" << file.string() << "'" << std::endl;
+        log_info(log_) << "Default settings loaded from: '" << file.string() << "'";
     }
 }
 
@@ -63,16 +62,16 @@ bool GuiViewModel::load_parameters(const std::string &file)
             active_parameters_ = file;
             parameters_warning_ = config_repository.version_warning(file);
             loaded = true;
-            std::cout << "Parameters loaded from: " << file << std::endl;
+            log_info(log_) << "Parameters loaded from: " << file;
         }
     }
     catch (const std::exception &e)
     {
-        std::cerr << "Error loading TOML file: " << e.what() << std::endl;
+        log_error(log_) << "Error loading TOML file: " << e.what();
     }
     if (!loaded)
     {
-        parameters_warning_ = fs::path(file).filename().string() + " could not be loaded (the console says why); the settings are as before.";
+        parameters_warning_ = fs::path(file).filename().string() + " could not be loaded (the log says why); the settings are as before.";
         return false;
     }
     // the settings a run was refused for, or failed with, are gone
@@ -96,7 +95,8 @@ bool GuiViewModel::start_run()
 {
     if (!can_start())
         return false;
-    std::cout << "Selected folder: '" << recording_ << "'" << std::endl;
+    log_.clear();
+    log_info(log_) << "Selected folder: '" << recording_ << "'";
 
     // settings a stage has never run with: refused before anything is loaded, as the CLI does
     const std::vector<std::string> refusals = settings_refusals(config_);
@@ -105,7 +105,7 @@ bool GuiViewModel::start_run()
         std::string reason;
         for (const std::string &refusal : refusals)
         {
-            log_error(console_) << "Settings refused: " << refusal;
+            log_error(log_) << "Settings refused: " << refusal;
             reason += (reason.empty() ? "" : "\n") + refusal;
         }
         set_status({RunState::Refused, reason});
@@ -122,9 +122,8 @@ bool GuiViewModel::start_run()
 
     // the last run's thread has nothing left to do
     wait_for_run();
-    log_.clear();
     progress_.reset(planned_stages(config_));
-    pipeline_ = OdometryPipeline(config_, log_, progress_, make_folder_inputs(input_file_names, console_), make_run_services(),
+    pipeline_ = OdometryPipeline(config_, log_, progress_, make_folder_inputs(input_file_names, log_), make_run_services(),
                                  pipeline_.state.paths);
 
     // loading runs on the worker thread too, so the window stays alive
@@ -187,7 +186,7 @@ void GuiViewModel::process()
         // writes the run to the next free lio_result_<n> in the recording's folder
         const fs::path folder = get_next_result_path(working_directory_);
         TomlConfigRepository config_repository;
-        FolderResultSink sink(folder, config_repository, console_);
+        FolderResultSink sink(folder, config_repository, log_);
         FolderPassageReport passage_report(folder); // use_passage_fit: the stage's tables, passage_*.csv
         pipeline_.save(sink, preferences_, elapsed_seconds.count(), &passage_report);
 
@@ -223,12 +222,15 @@ void GuiViewModel::RunLog::write(LogLevel level, std::string_view message)
         last_error_ = message;
     }
     console_->write(level, message);
+    buffer_->write(level, message);
+    (*changed_)();
 }
 
 void GuiViewModel::RunLog::clear()
 {
     const std::lock_guard<std::mutex> lock(mutex_);
     last_error_.clear();
+    buffer_->clear();
 }
 
 std::string GuiViewModel::RunLog::last_error() const
@@ -251,7 +253,7 @@ double GuiViewModel::elapsed_seconds() const
 void GuiViewModel::clear_point_store()
 {
     // remove cache
-    std::cout << "remove cache: '" << pipeline_.state.paths.working_directory_cache << "' START" << std::endl;
+    log_info(log_) << "remove cache: '" << pipeline_.state.paths.working_directory_cache << "' START";
     pipeline_.clear_point_store();
-    std::cout << "remove cache: '" << pipeline_.state.paths.working_directory_cache << "' FINISHED" << std::endl;
+    log_info(log_) << "remove cache: '" << pipeline_.state.paths.working_directory_cache << "' FINISHED";
 }

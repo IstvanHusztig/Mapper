@@ -14,6 +14,7 @@
 #include "file_dialogs.h"
 #include "frame_schedule.h"
 #include "gui_view_model.h"
+#include "panels/log_panel.h"
 #include "panels/panels.h"
 #include "renderer.h"
 #include "run_view.h"
@@ -93,6 +94,8 @@ namespace
         float scale_ = 1.0f;          // the screen's content scale
         bool style_outdated_ = true;  // the theme or the scale has changed
         bool run_panel_open_ = true;
+        bool log_open_ = true;
+        LogPanel log_panel_;
         bool own_window_buttons_ = false; // the system's title bar is gone
         ViewArea drag_areas_[2];          // where the mouse moves the window: above the run panel's fields, in the toolbar
         RunView run_view_;
@@ -204,10 +207,11 @@ namespace
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
 
-        // the layout: the run panel on the left, the toolbar above the view, the status bar below
+        // the layout: the run panel on the left, the toolbar above the view, the log panel and the status bar below
         const float w = static_cast<float>(width), h = static_cast<float>(height);
         const float panel = run_panel_open_ ? std::min(px(320.0f), w * 0.6f) : 0.0f, tools = px(54.0f), status = px(28.0f);
-        const ViewArea view{panel, tools, std::max(w - panel, 1.0f), std::max(h - tools - status, 1.0f)};
+        const float log = log_open_ ? std::min(px(log_panel_.height()), (h - tools - status) * 0.6f) : 0.0f;
+        const ViewArea view{panel, tools, std::max(w - panel, 1.0f), std::max(h - tools - status - log, 1.0f)};
 
         view_input_.handle(camera_, options_, view);
 
@@ -218,9 +222,11 @@ namespace
             run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, request);
         const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
         drag_areas_[0] = {0.0f, 0.0f, panel, px(36.0f)};
-        drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, run_panel_open_, request);
+        drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, run_panel_open_, log_open_, request);
         if (own_window_buttons_)
             window_buttons(look, {w - buttons, 0.0f, buttons, tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
+        if (log_open_ && log_panel_.draw(look, {panel, h - status - log, std::max(w - panel, 1.0f), log}, view_model_.log_buffer()))
+            schedule_.request_frame();
         status_bar(look, {0.0f, h - status, w, status}, view_model_, run_view_.cloud().vertices().size());
         if (options_.view_cube)
         {
@@ -249,6 +255,8 @@ namespace
             open_result();
         if (request.toggle_run_panel)
             run_panel_open_ = !run_panel_open_;
+        if (request.toggle_log)
+            log_open_ = !log_open_;
         if (options_.dark != dark)
         {
             style_outdated_ = true;
@@ -443,7 +451,7 @@ int run_gui(int, char *argv[])
     {
         App app(view_model, window, run_changed);
         app.run();
-        log_info(view_model.console()) << "window closed after " << app.frames_drawn() << " frames";
+        log_info(view_model.log()) << "window closed after " << app.frames_drawn() << " frames";
     }
     glfwDestroyWindow(window);
     view_model.clear_point_store();

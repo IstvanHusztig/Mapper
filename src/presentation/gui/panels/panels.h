@@ -23,6 +23,7 @@ struct Request
     bool start = false;
     bool open_result = false; // in Windows Explorer
     bool toggle_run_panel = false;
+    bool toggle_log = false;
     bool rotation_center = false;
     bool minimize = false, maximize = false, close = false; // the window
 };
@@ -31,7 +32,7 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
 // within the run panel: the stages with their times, the progress and the estimate
 void stage_list(const Look &look, GuiViewModel &view_model);
 // returns its empty part, by which the window is moved
-ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, bool run_panel_open, Request &request);
+ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, bool run_panel_open, bool log_open, Request &request);
 // minimize, maximize or restore, and close, in place of the system's title bar
 void window_buttons(const Look &look, const ViewArea &area, bool maximized, Request &request);
 void status_bar(const Look &look, const ViewArea &area, const GuiViewModel &view_model, std::size_t points);

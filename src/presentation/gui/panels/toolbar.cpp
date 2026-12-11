@@ -40,7 +40,7 @@ namespace
     }
 }
 
-ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, bool run_panel_open, Request &request)
+ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, bool run_panel_open, bool log_open, Request &request)
 {
     const Theme &t = look.theme;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(12.0f), (area.height - ImGui::GetFrameHeight()) * 0.5f));
@@ -50,6 +50,10 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     if (toggle_button(t, "Run panel", run_panel_open))
         request.toggle_run_panel = true;
     tooltip("Show or hide the run panel");
+    ImGui::SameLine();
+    if (toggle_button(t, "Log", log_open))
+        request.toggle_log = true;
+    tooltip("Show or hide the run's messages");
     divider(t);
 
     // the fixed views are the view cube's

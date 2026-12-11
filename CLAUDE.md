@@ -155,7 +155,7 @@ Their adapters:
 - `ConsoleReporter` (`src/infrastructure/console_reporting.{h,cpp}`) writes whole, thread-safe lines: info/debug to stdout, warning/error to stderr, a `[stage]` line per stage, and the loading counter. The CLI and the GUI both use it for messages.
 - `GuiProgress` (`src/presentation/gui/gui_progress.h`) feeds the run panel's stage list (`StageModel`) and implements Pause/Resume.
 
-Logging is console only; nothing is written to the output folder.
+The GUI's view-model hands the run a logger that writes to the console and to a `LogBuffer` (`src/presentation/gui/log_buffer.{h,cpp}`: the last 10,000 messages since the run's start), which the log panel shows. No log file: nothing is written to the output folder.
 
 **Settings and state** (`src/domain/odometry_config.h`: `OdometryConfig`, `RunPaths`, `GuiPreferences`; `src/domain/odometry_state.h`: `OdometryState`). Every file includes what it uses; there is no catch-all header:
 - `OdometryConfig` holds every setting and is passed `const&` to the pipeline. Only TOML loading (`ConfigRepository`) writes to it; the GUI has no settings widgets.

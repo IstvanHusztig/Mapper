@@ -6,6 +6,7 @@
 
 #include "console_reporting.h"
 #include "gui_progress.h"
+#include "log_buffer.h"
 #include "odometry_config.h"
 #include "odometry_pipeline.h"
 
@@ -52,7 +53,7 @@ struct RunStatus
 class GuiViewModel
 {
 public:
-    // run_changed is called, on the run's worker thread, whenever the run has something new to show
+    // run_changed is called, on the run's worker thread or the caller's, whenever there is something new to show
     explicit GuiViewModel(std::function<void()> run_changed = [] {});
     ~GuiViewModel();
     GuiViewModel(const GuiViewModel &) = delete;
@@ -98,21 +99,25 @@ public:
     const OdometryPipeline &run() const { return pipeline_; }
     // removes the run's stored points (at exit)
     void clear_point_store();
-    // the console the run's messages go to
-    Logger &console() { return console_; }
+    // where every message goes: the console and the log panel
+    Logger &log() { return log_; }
+    // the messages since the last run's start, for the log panel
+    const LogBuffer &log_buffer() const { return log_buffer_; }
 
 private:
-    // the run's messages: to the console, and the last error kept, to say why a recording couldn't be loaded
+    // the messages: to the console and the log panel, and the last error kept, to say why a recording couldn't be loaded
     class RunLog : public Logger
     {
     public:
-        explicit RunLog(Logger &console) : console_(&console) {}
+        RunLog(Logger &console, LogBuffer &buffer, const std::function<void()> &changed) : console_(&console), buffer_(&buffer), changed_(&changed) {}
         void write(LogLevel level, std::string_view message) override;
         void clear();
         std::string last_error() const;
 
     private:
         Logger *console_;
+        LogBuffer *buffer_;
+        const std::function<void()> *changed_;
         mutable std::mutex mutex_;
         std::string last_error_;
     };
@@ -126,7 +131,8 @@ private:
     std::function<void()> run_changed_;
     // declared in this order: the log, the progress and the pipeline report to the console, the pipeline reads the config
     ConsoleReporter console_;
-    RunLog log_{console_};
+    LogBuffer log_buffer_;
+    RunLog log_{console_, log_buffer_, run_changed_};
     GuiProgress progress_{console_, run_changed_};
     OdometryConfig config_;
     GuiPreferences preferences_;
