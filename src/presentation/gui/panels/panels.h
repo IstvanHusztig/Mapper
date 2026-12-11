@@ -1,0 +1,45 @@
+#pragma once
+
+// The window's parts (presentation layer): each function draws one, within an ImGui frame, from the view-model and the
+// view's options, and returns what the user asked for. The places come from layout.h.
+
+#include "gui_view_model.h"
+#include "view_input.h"
+#include "widgets.h"
+
+#include <cstddef>
+
+struct Look
+{
+    const Theme &theme;
+    const Fonts &fonts;
+};
+
+// what the user asked for in a frame
+struct Request
+{
+    bool load_parameters = false;
+    bool load_recording = false;
+    bool start = false;
+    bool open_result = false; // in Windows Explorer
+    bool toggle_run_panel = false;
+    bool rotation_center = false;
+    bool minimize = false, maximize = false, close = false; // the window
+};
+
+void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, Request &request);
+// within the run panel: the stages with their times, the progress and the estimate
+void stage_list(const Look &look, GuiViewModel &view_model);
+// returns its empty part, by which the window is moved
+ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, bool run_panel_open, Request &request);
+// minimize, maximize or restore, and close, in place of the system's title bar
+void window_buttons(const Look &look, const ViewArea &area, bool maximized, Request &request);
+void status_bar(const Look &look, const ViewArea &area, const GuiViewModel &view_model, std::size_t points);
+// over the view: the map's axes with a length in its lower left corner
+void corner_axes(const Look &look, const ViewArea &area, const Camera &camera);
+void scroll_hint();
+// the dialog for a new rotation centre; open: opens it
+void rotation_center_dialog(Camera &camera, bool open);
+
+// starts a window that fills an area and can't be moved; ImGui::End() ends it
+void begin_panel(const char *name, const ViewArea &area, const Colour &background);

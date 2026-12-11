@@ -55,10 +55,10 @@ public:
     void clear();
     // copies windows next_window .. limit-1
     void add_windows(const OdometryPipeline &run, std::size_t limit);
-    const std::vector<Vertex> &vertices() const { return vertices_; }
+    const std::vector<Eigen::Vector3f> &nodes() const { return nodes_; }
 
 private:
-    std::vector<Vertex> vertices_;
+    std::vector<Eigen::Vector3f> nodes_;
     std::size_t next_window_ = 0;
 };
 

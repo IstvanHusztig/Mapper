@@ -122,7 +122,14 @@ bool OdometryPipeline::load()
                              params.startup_gyro_bias_nr_samples, params.startup_gyro_bias_max_variance_deg2_s2, *services_.orientation, *logger_);
     }
     StepTiming timing(params, *logger_, "compute_step_1");
-    compute_step_1(points_per_file, params, state, imu_trajectory, windows, *inputs_.points, *logger_, *progress_, &imu);
+    if (!compute_step_1(points_per_file, params, state, imu_trajectory, windows, *inputs_.points, *logger_, *progress_, &imu))
+        return false;
+    // (before 2026-12-11 a run went on without windows: it saved an empty result, or crashed in the consistency pass)
+    if (windows.empty())
+    {
+        log_error(*logger_) << "the recording gives no window: too short, or its points' and its IMU's times don't overlap";
+        return false;
+    }
     return true;
 }
 
@@ -179,7 +186,7 @@ void OdometryPipeline::post_process()
         StepTiming timing(params, *logger_, "loop_closure");
         StageClock clock(stage_seconds_[2]);
         LoopClosureReport report;
-        run_loop_closure(windows, params, *inputs_.points, *logger_, params.capture_loop_closure ? loop_closure_capture_ : nullptr, &report);
+        state.loops_closed = run_loop_closure(windows, params, *inputs_.points, *logger_, params.capture_loop_closure ? loop_closure_capture_ : nullptr, &report);
         // the ranges the loop closure protected, for the passage stage (change blind-edges-in-fitted-portions D3)
         loop_closure_protected_ranges_ = report.protected_ranges;
     }

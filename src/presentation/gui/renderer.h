@@ -40,8 +40,9 @@ public:
     Renderer(const Renderer &) = delete;
     Renderer &operator=(const Renderer &) = delete;
 
-    // clears a window of this many pixels; map_to_clip places what is drawn from here on
-    void begin(int width, int height, const Eigen::Vector3f &background, const Eigen::Matrix4f &map_to_clip);
+    // clears the window and draws from here on into the part of it from (x, y), its lower left corner, of this many
+    // pixels; map_to_clip places what is drawn
+    void begin(int x, int y, int width, int height, const Eigen::Vector3f &background, const Eigen::Matrix4f &map_to_clip);
     void draw_points(const VertexBuffer &vertices, float size_px);
     // every two vertices are a line
     void draw_lines(const VertexBuffer &vertices);

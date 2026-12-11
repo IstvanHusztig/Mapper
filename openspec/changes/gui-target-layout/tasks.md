@@ -117,12 +117,16 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       read by the renderer; Inter and JetBrains Mono embedded; the scale from GLFW's content-scale callback.
       Verify: `tests/gui_theme_test.cpp`: every text colour against its background has a contrast of at least 4.5:1
       in both themes; on a screen at another scale the text is sharp (the user's look).
-- [ ] 2.2 The view-model's `RunState`, `StageModel` and `RunSummary` (design D6, D8); `planned_stages(config)` in the
+      Built 2026-12-11; the contrast test passes. Open: the look on a screen at another scale.
+- [x] 2.2 The view-model's `RunState`, `StageModel` and `RunSummary` (design D6, D8); `planned_stages(config)` in the
       application layer; `GuiProgress` records each stage's start, end and progress; a value the result card needs
       and the run only logs is kept in `OdometryState` by the code that logs it.
       Verify: `tests/gui_view_model_test.cpp` (additions): the states through a refused run, a failed load and a
       saved run; the stage list for settings with and without loop closure, passage fit and consistency;
       `planned_stages` equals the stages a run on the synthetic recording reports.
+      Done 2026-12-11. `RunNotifier` is gone, so the cases of `gui_view_model_test.cpp` that read it read `status()`
+      instead (changed checks, for the user). The saved-run case found that a recording that gives no window saved an
+      empty result, or crashed in the consistency pass: `OdometryPipeline::load` fails on it now.
 - [ ] 2.3 The panels: the run panel (parameter file, recording folder, Start as its own action, the settings summary,
       the four states, the result card with its open-folder action), the stage list with times, the progress bar, the
       estimate and Pause, the toolbar (fixed views, Ortho, Cloud, Trajectory, axes, theme, the "more" menu with Lock Z
@@ -130,6 +134,12 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       `viewer.{h,cpp}` is removed.
       Verify: every scenario of the delta spec `gui-workflow` for the run panel, the states, the result card, the
       summary, the toolbar and the theme walked through by hand and ticked here; a refused run opens no box.
+      Built 2026-12-11; the window seen at its start in the dark theme. Open: the walk through and D11's run check.
+- [ ] 2.5 (added 2026-12-11, the user) No system title bar: its buttons in the toolbar, the window moved by the toolbar's
+      empty part (`window_frame.{h,cpp}`; "No system title bar" in the delta spec).
+      Verify: by hand: move, resize at all edges and corners, snap, maximize and restore, minimize, close; maximized,
+      nothing is cut off at the top.
+      Built 2026-12-11; seen at the normal size. Open: the rest by hand.
 - [ ] 2.4 `CLAUDE.md`: Run → GUI as it now is (the panel, the toolbar, no menu bar), in short.
       Verify: the user's look at the running GUI against the canvas; no line of `CLAUDE.md`'s GUI section describes
       a menu or window that is gone.

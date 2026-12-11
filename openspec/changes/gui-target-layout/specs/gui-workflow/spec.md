@@ -85,6 +85,16 @@ and no separate progress window.
 - **WHEN** the user presses T with the pointer over the view
 - **THEN** the view changes to the top view, as the Top button does
 
+### Requirement: No system title bar
+On Windows the window SHALL have no title bar of the system. The toolbar SHALL have minimize, maximize or restore, and
+close at its right end, and the window SHALL be moved by the toolbar's empty part. Resizing at the edges, snapping to the
+screen's edges and double click to maximize SHALL work as with a title bar. The window's title SHALL still be the one the
+taskbar shows.
+
+#### Scenario: Moving and closing
+- **WHEN** the user drags the empty part of the toolbar, then presses the close button at its right end
+- **THEN** the window moves with the mouse, and then closes as with the system's close button
+
 ### Requirement: Dark and light theme
 The GUI SHALL offer a dark and a light theme, switched in the toolbar; the theme SHALL set every colour of the window,
 the view's background included. `[misc] clear_color` of a parameter file SHALL still load and SHALL NOT change the

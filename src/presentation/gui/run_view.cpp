@@ -82,17 +82,16 @@ void PreviewCloud::recolor()
 
 void TrajectoryCopy::clear()
 {
-    vertices_.clear();
+    nodes_.clear();
     next_window_ = 0;
 }
 
 void TrajectoryCopy::add_windows(const OdometryPipeline &run, std::size_t limit)
 {
-    const Eigen::Vector3f cyan(0.0f, 1.0f, 1.0f);
     limit = std::min(limit, run.windows.size());
     for (; next_window_ < limit; next_window_++)
         for (const auto &pose : run.windows[next_window_].poses)
-            vertices_.push_back({pose.translation().cast<float>(), cyan});
+            nodes_.push_back(pose.translation().cast<float>());
 }
 
 void RunView::clear()

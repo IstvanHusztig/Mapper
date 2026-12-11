@@ -98,9 +98,9 @@ Renderer::~Renderer()
     glDeleteProgram(program_);
 }
 
-void Renderer::begin(int width, int height, const Eigen::Vector3f &background, const Eigen::Matrix4f &map_to_clip)
+void Renderer::begin(int x, int y, int width, int height, const Eigen::Vector3f &background, const Eigen::Matrix4f &map_to_clip)
 {
-    glViewport(0, 0, width, height);
+    glViewport(x, y, width, height);
     glClearColor(background.x(), background.y(), background.z(), 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);

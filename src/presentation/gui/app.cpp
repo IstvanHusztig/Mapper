@@ -1,6 +1,6 @@
 // dMapper: LiDAR + IMU mapping. Computes the trajectory and point cloud of a recording folder
 // (lidar*.laz + imu*.csv) and saves them as a result folder (session.mjs, trajectories, LAZ point clouds).
-// This file: the GUI's window, its frame loop, the Start menu and the progress window.
+// This file: the GUI's window, its frame loop and its layout; the panels are in panels/.
 
 #include "app.h"
 
@@ -8,15 +8,18 @@
 #ifdef _WIN32
 #define NOMINMAX
 #include <windows.h>
+#include <shellapi.h>
 #endif
 
 #include "file_dialogs.h"
-#include "format_time.h"
 #include "frame_schedule.h"
 #include "gui_view_model.h"
+#include "panels/panels.h"
 #include "renderer.h"
 #include "run_view.h"
-#include "viewer.h"
+#include "view_input.h"
+#include "widgets.h"
+#include "window_frame.h"
 
 #include <dmapper_version.h>
 #include <glad/gl.h>
@@ -26,15 +29,14 @@
 #include <imgui_impl_opengl3.h>
 #include <portable-file-dialogs.h>
 
+#include <algorithm>
 #include <atomic>
-#include <chrono>
-#include <cstdio>
 #include <cstdlib>
-#include <ctime>
+#include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <iterator>
 #include <optional>
-#include <sstream>
 #include <string>
 #include <vector>
 
@@ -43,65 +45,6 @@ namespace fs = std::filesystem;
 namespace
 {
     const std::string window_title = "dMapper v " + dmapper_version_short();
-
-    // what a run reports, shown as message boxes (on the run's worker thread)
-    class MessageBoxNotifier : public RunNotifier
-    {
-    public:
-        // tells the user and closes the program
-        void load_failed(const std::string &folder) override
-        {
-            std::string message_info = "Problem with loading data from folder '" + folder + "' (Pease check if folder exists). Program will close once You click OK!!!";
-            std::cout << message_info << std::endl;
-            [[maybe_unused]]
-            pfd::message message(
-                "Information",
-                message_info.c_str(),
-                pfd::choice::ok, pfd::icon::info);
-            message.result();
-
-            exit(1);
-        }
-
-        // tells the user; the program stays open (nothing was saved)
-        void run_refused(const std::string &reason) override
-        {
-            const std::string message_info = "The run was not started, the loaded parameters refuse it:\n" + reason;
-            std::cout << message_info << std::endl;
-            [[maybe_unused]]
-            pfd::message message(
-                "Parameters refused",
-                message_info.c_str(),
-                pfd::choice::ok, pfd::icon::error);
-        }
-        void run_failed(const std::string &reason) override
-        {
-            const std::string message_info = "The run stopped with an error and nothing was saved:\n" + reason;
-            std::cout << message_info << std::endl;
-            [[maybe_unused]]
-            pfd::message message(
-                "Error",
-                message_info.c_str(),
-                pfd::choice::ok, pfd::icon::error);
-            message.result();
-        }
-
-        void run_saved(const std::string &working_directory, double trajectory_length_m, double elapsed_seconds) override
-        {
-            std::ostringstream oss;
-            oss << "Data saved to folder:\n'" << working_directory << "\\lio_result_*'\n"
-                << "Calculated trajectory length: "
-                << std::fixed << std::setprecision(1) << trajectory_length_m << "[m]\n"
-                << "Elapsed time: " << formatTime(elapsed_seconds).c_str();
-
-            [[maybe_unused]]
-            pfd::message message(
-                "Information",
-                oss.str(),
-                pfd::choice::ok, pfd::icon::info);
-            message.result();
-        }
-    };
 
     // folder of the running executable (the build copies default_settings.toml next to it)
     fs::path exe_folder()
@@ -113,31 +56,6 @@ namespace
             return fs::path(std::wstring(buffer, n)).parent_path();
 #endif
         return fs::current_path();
-    }
-
-    // file name of a parameter source for display ("built-in defaults" stays as it is)
-    std::string parameters_label(const std::string &source)
-    {
-        const fs::path p(source);
-        return p.has_filename() && p.has_parent_path() ? p.filename().string() : source;
-    }
-
-    // the time of day in so many seconds
-    std::string format_completion_time(double remaining_seconds)
-    {
-        const auto completion = std::chrono::system_clock::now() + std::chrono::seconds(static_cast<long long>(remaining_seconds));
-        const std::time_t time = std::chrono::system_clock::to_time_t(completion);
-
-        std::tm local;
-#ifdef _WIN32
-        localtime_s(&local, &time);
-#else
-        localtime_r(&time, &local);
-#endif
-
-        char text[32];
-        strftime(text, sizeof(text), "%H:%M", &local);
-        return text;
     }
 
     // The window's content and its frame loop. The window must be open, with its OpenGL context current.
@@ -154,20 +72,29 @@ namespace
 
     private:
         void draw_frame();
-        void start_menu();
-        void progress_window();
-        void draw_map(int width, int height);
+        // in the view's area
+        void draw_map(const ViewArea &area, int window_height);
+        std::vector<Vertex> map_axes() const;
         // the file dialogs: they handle the window's messages while they are open, so never within a frame
         void open_dialog();
         void load_parameters_file();
-        void load_recording();
-        void apply_background();
+        void pick_recording();
+        void start_run();
+        void open_result() const;
 
         GuiViewModel &view_model_;
         GLFWwindow *window_;
         std::atomic<bool> &run_changed_;
 
-        Viewer viewer_;
+        Camera camera_;
+        ViewOptions options_;
+        ViewInput view_input_;
+        Fonts fonts_;
+        float scale_ = 1.0f;          // the screen's content scale
+        bool style_outdated_ = true;  // the theme or the scale has changed
+        bool run_panel_open_ = true;
+        bool own_window_buttons_ = false; // the system's title bar is gone
+        ViewArea drag_areas_[2];          // where the mouse moves the window: above the run panel's fields, in the toolbar
         RunView run_view_;
         Renderer renderer_;
         VertexBuffer cloud_buffer_;
@@ -204,15 +131,22 @@ namespace
 
         ImGui::CreateContext();
         ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-        ImGui::StyleColorsDark();
-        float scale = 1.0f;
-        glfwGetWindowContentScale(window, &scale, nullptr);
-        ImGui::GetStyle().ScaleAllSizes(scale);
-        ImGui::GetStyle().FontScaleDpi = scale;
+        ImGui::GetIO().IniFilename = nullptr; // the layout is fixed: no file in the working directory
+        fonts_ = load_fonts();
+        glfwGetWindowContentScale(window, &scale_, nullptr);
+        // also when the window moves to another screen
+        glfwSetWindowContentScaleCallback(window, [](GLFWwindow *w, float scale, float) {
+            App &app = *static_cast<App *>(glfwGetWindowUserPointer(w));
+            app.scale_ = scale;
+            app.style_outdated_ = true;
+            app.schedule_.input();
+        });
         ImGui_ImplGlfw_InitForOpenGL(window, true);
         ImGui_ImplOpenGL3_Init("#version 330 core");
-
-        apply_background();
+        own_window_buttons_ = hide_title_bar(window, [this](float x, float y) {
+            return std::any_of(std::begin(drag_areas_), std::end(drag_areas_),
+                               [&](const ViewArea &a) { return x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height; });
+        });
     }
 
     App::~App()
@@ -260,50 +194,91 @@ namespace
         busy_ = true;
         frames_drawn_++;
 
+        const Theme &colours = theme(options_.dark);
+        if (style_outdated_)
+        {
+            apply_style(colours, scale_);
+            style_outdated_ = false;
+        }
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
 
-        const bool running = view_model_.running();
-        viewer_.handle_input();
-        if (viewer_.camera.in_transition())
+        // the layout: the run panel on the left, the toolbar above the view, the status bar below
+        const float w = static_cast<float>(width), h = static_cast<float>(height);
+        const float panel = run_panel_open_ ? std::min(px(320.0f), w * 0.6f) : 0.0f, tools = px(54.0f), status = px(28.0f);
+        const ViewArea view{panel, tools, std::max(w - panel, 1.0f), std::max(h - tools - status, 1.0f)};
+
+        view_input_.handle(camera_, options_, view);
+        if (camera_.in_transition())
             schedule_.request_frame();
 
-        if (!running)
+        Request request;
+        const bool dark = options_.dark;
+        const Look look{colours, fonts_};
+        if (run_panel_open_)
+            run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, request);
+        const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
+        drag_areas_[0] = {0.0f, 0.0f, panel, px(36.0f)};
+        drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, run_panel_open_, request);
+        if (own_window_buttons_)
+            window_buttons(look, {w - buttons, 0.0f, buttons, tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
+        status_bar(look, {0.0f, h - status, w, status}, view_model_, run_view_.cloud().vertices().size());
+        if (options_.corner_axes)
+            corner_axes(look, view, camera_);
+        rotation_center_dialog(camera_, view_input_.take_rotation_center_request() || request.rotation_center);
+        if (view_input_.scroll_hint_shown())
         {
-            if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false))
-                dialog_ = Dialog::Recording;
-            if (ImGui::BeginMainMenuBar())
-            {
-                start_menu();
-                viewer_.view_menu();
-                viewer_.camera_menu();
-                ImGui::EndMainMenuBar();
-            }
-        }
-        else
-            progress_window();
-
-        viewer_.rotation_center_dialog();
-        if (viewer_.show_compass)
-            viewer_.draw_compass();
-        if (viewer_.scroll_hint_shown())
+            scroll_hint();
             schedule_.request_frame_at(now + 1.0);
+        }
+
+        if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false))
+            request.load_recording = true;
+        if (request.load_parameters && !view_model_.running())
+            dialog_ = Dialog::Parameters;
+        if (request.load_recording && !view_model_.running())
+            dialog_ = Dialog::Recording;
+        if (request.start)
+            start_run();
+        if (request.open_result)
+            open_result();
+        if (request.toggle_run_panel)
+            run_panel_open_ = !run_panel_open_;
+        if (options_.dark != dark)
+        {
+            style_outdated_ = true;
+            schedule_.request_frame();
+        }
 
         ImGui::Render();
-        draw_map(width, height);
+        draw_map(view, height);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         glfwSwapBuffers(window_);
         busy_ = false;
+
+        if (request.minimize)
+            glfwIconifyWindow(window_);
+        if (request.maximize)
+        {
+            if (glfwGetWindowAttrib(window_, GLFW_MAXIMIZED))
+                glfwRestoreWindow(window_);
+            else
+                glfwMaximizeWindow(window_);
+        }
+        if (request.close)
+            glfwSetWindowShouldClose(window_, GLFW_TRUE);
     }
 
     // the axes, and the current run's point cloud preview and trajectory, with a cross at its last pose
-    void App::draw_map(int width, int height)
+    void App::draw_map(const ViewArea &area, int window_height)
     {
         const double now = glfwGetTime();
-        const float w = static_cast<float>(width), h = static_cast<float>(height);
-        renderer_.begin(width, height, viewer_.background, viewer_.camera.projection(w, h) * viewer_.camera.view());
-        std::vector<Vertex> lines = viewer_.axes();
+        const Theme &colours = theme(options_.dark);
+        const auto rgb = [](const Colour &c) { return Eigen::Vector3f(c.r, c.g, c.b); };
+        renderer_.begin(static_cast<int>(area.x), static_cast<int>(static_cast<float>(window_height) - area.y - area.height), static_cast<int>(area.width),
+                        static_cast<int>(area.height), rgb(colours.view), camera_.projection(area.width, area.height) * camera_.view());
+        std::vector<Vertex> lines = map_axes();
 
         // the run's data is not drawn while it is loaded: the worker thread is still growing its vectors
         if (!(view_model_.running() && view_model_.progress().stage() == RunStage::Loading))
@@ -323,17 +298,21 @@ namespace
                 else
                     schedule_.request_frame_at(*cloud_drawn_time_ + 1.0);
             }
-            if (viewer_.show_point_cloud)
+            if (options_.point_cloud)
                 renderer_.draw_points(cloud_buffer_, 2.0f);
 
-            const std::vector<Vertex> &trajectory = run_view_.trajectory().vertices();
-            if (viewer_.show_trajectory && !trajectory.empty())
+            const std::vector<Eigen::Vector3f> &nodes = run_view_.trajectory().nodes();
+            if (options_.trajectory && !nodes.empty())
             {
+                std::vector<Vertex> trajectory;
+                trajectory.reserve(nodes.size());
+                for (const Eigen::Vector3f &node : nodes)
+                    trajectory.push_back({node, rgb(colours.trajectory)});
                 trajectory_buffer_.set(trajectory);
                 renderer_.draw_points(trajectory_buffer_, 3.0f);
                 for (int axis = 0; axis < 3; axis++)
                     for (const float end : {-1.0f, 1.0f})
-                        lines.push_back({trajectory.back().position + end * Eigen::Vector3f::Unit(axis), Eigen::Vector3f(1.0f, 0.0f, 0.0f)});
+                        lines.push_back({nodes.back() + end * Eigen::Vector3f::Unit(axis), rgb(colours.error)});
             }
         }
 
@@ -341,99 +320,24 @@ namespace
         renderer_.draw_lines(lines_buffer_);
     }
 
-    void App::start_menu()
+    // the map's axes from its origin, and a cross at the rotation centre
+    std::vector<Vertex> App::map_axes() const
     {
-        if (!ImGui::BeginMenu("Start"))
-            return;
-        if (ImGui::MenuItem("1. Load parameters..."))
-            dialog_ = Dialog::Parameters;
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Load processing settings from a TOML file (the only way to change them)");
-
-        if (ImGui::MenuItem("2. Load data and process...", "Ctrl+O"))
-            dialog_ = Dialog::Recording;
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Select the folder with the IMU *.csv and LiDAR *.laz files; it is loaded, processed and saved to lio_result_*");
-
-        ImGui::Separator();
-        ImGui::BeginDisabled();
-        ImGui::MenuItem(("Parameters: " + parameters_label(view_model_.active_parameters())).c_str());
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip("%s", view_model_.active_parameters().c_str());
-
-        ImGui::EndMenu();
-    }
-
-    void App::progress_window()
-    {
-        ImGui::Begin("Progress", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
-
-        GuiProgress &gui_progress = view_model_.progress();
-        ImGui::Text("Working directory:\n'%s'", view_model_.working_directory().c_str());
-        ImGui::Text("Parameters: %s", parameters_label(view_model_.run_parameters()).c_str());
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", view_model_.run_parameters().c_str());
-
-        const double elapsed_seconds = view_model_.elapsed_seconds();
-        const RunStage stage = gui_progress.stage();
-
-        char time_info[512];
-        if (stage == RunStage::Odometry)
+        if (!options_.map_axes && !ImGui::GetIO().KeyCtrl)
+            return {};
+        const Theme &colours = theme(options_.dark);
+        const auto rgb = [](const Colour &c) { return Eigen::Vector3f(c.r, c.g, c.b); };
+        std::vector<Vertex> lines;
+        const Eigen::Vector3f &center = camera_.pose().rotation_center;
+        for (int axis = 0; axis < 3; axis++)
         {
-            // percentage and estimate for the odometry only: the remaining time is extrapolated from this stage
-            const float progress = gui_progress.fraction();
-            char progress_text[256];
-            snprintf(progress_text, sizeof(progress_text), "%s: %.1f%%", run_stage_name(stage), progress * 100.0f);
-            if (progress > 0.01f && progress < 1.0f)
-            {
-                const double stage_seconds = gui_progress.stage_seconds();
-                const double remaining_seconds = stage_seconds / progress - stage_seconds;
-                snprintf(time_info, sizeof(time_info),
-                         "Elapsed: %s | Remaining: %s | Estimated finish: ~%s",
-                         formatTime(elapsed_seconds).c_str(),
-                         formatTime(remaining_seconds).c_str(),
-                         format_completion_time(remaining_seconds).c_str());
-            }
-            else
-            {
-                snprintf(time_info, sizeof(time_info),
-                         "Elapsed: %s | Calculating completion time...",
-                         formatTime(elapsed_seconds).c_str());
-            }
-            ImGui::ProgressBar(progress, ImVec2(-1.0f, 0.0f), progress_text);
+            const Eigen::Vector3f direction = Eigen::Vector3f::Unit(axis);
+            lines.push_back({center - direction, rgb(colours.overlay_text)});
+            lines.push_back({center + direction, rgb(colours.overlay_text)});
+            lines.push_back({Eigen::Vector3f::Zero(), rgb(colours.axis[axis])});
+            lines.push_back({direction * 100.0f, rgb(colours.axis[axis])});
         }
-        else
-        {
-            ImGui::Text("%s...", run_stage_name(stage));
-            snprintf(time_info, sizeof(time_info), "Elapsed: %s", formatTime(elapsed_seconds).c_str());
-        }
-        ImGui::Text("%s", time_info);
-
-        ImGui::NewLine();
-
-        if (!gui_progress.paused())
-        {
-            if (ImGui::Button("Pause"))
-                gui_progress.set_paused(true);
-
-            if (ImGui::IsItemHovered())
-            {
-                ImGui::BeginTooltip();
-                ImGui::Text("Pausing calculation will not save intermediate state!");
-                ImGui::Text("You can't resume if you close the program!");
-                ImGui::EndTooltip();
-            }
-        }
-        else
-        {
-            if (ImGui::Button("Resume"))
-                gui_progress.set_paused(false);
-        }
-        ImGui::SameLine();
-        ImGui::Text("Also check console for progress..");
-
-        ImGui::End();
+        return lines;
     }
 
     void App::open_dialog()
@@ -442,7 +346,7 @@ namespace
         if (dialog_ == Dialog::Parameters)
             load_parameters_file();
         else
-            load_recording();
+            pick_recording();
         dialog_ = Dialog::None;
         busy_ = false;
         // what the user did to the window meanwhile doesn't count
@@ -450,27 +354,38 @@ namespace
         schedule_.input();
     }
 
-    // Start -> Load parameters: the built-in defaults overlaid by a TOML file
+    // the run panel's Load: the built-in defaults overlaid by a TOML file
     void App::load_parameters_file()
     {
         const auto files = mandeye::fd::OpenFileDialog("Load parameters file", mandeye::fd::Toml_filter, false);
-        if (!files.empty() && view_model_.load_parameters(files[0]))
-            apply_background();
+        if (!files.empty())
+            view_model_.load_parameters(files[0]);
     }
 
-    // Start -> Load data and process: asks for the recording folder and starts the run
-    void App::load_recording()
+    // the recording to process; starting it is an action of its own
+    void App::pick_recording()
     {
         const std::string folder = mandeye::fd::SelectFolder("Select recording folder (lidar*.laz + imu*.csv)");
-        if (view_model_.start_run(folder))
-            run_view_.clear();
+        if (!folder.empty())
+            view_model_.pick_recording(folder);
     }
 
-    // the view background comes from the loaded settings ([misc] clear_color)
-    void App::apply_background()
+    void App::start_run()
     {
-        const auto &colour = view_model_.preferences().clear_color;
-        viewer_.background = Eigen::Vector3f(colour[0], colour[1], colour[2]) * colour[3];
+        if (view_model_.start_run())
+            run_view_.clear();
+        schedule_.request_frame();
+    }
+
+    // the last result's folder, in Windows Explorer
+    void App::open_result() const
+    {
+        const RunStatus status = view_model_.status();
+        if (!status.summary)
+            return;
+#ifdef _WIN32
+        ShellExecuteW(nullptr, L"open", fs::path(status.summary->folder).wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#endif
     }
 
     // the window, with its OpenGL context current; nullptr if there is no OpenGL 3.3
@@ -481,10 +396,13 @@ namespace
         glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
         glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
         glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-        glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE); // 800 x 600 of the screen's own pixel size, as its text
-        GLFWwindow *window = glfwCreateWindow(800, 600, window_title.c_str(), nullptr, nullptr);
+        glfwWindowHint(GLFW_SCALE_TO_MONITOR, GLFW_TRUE); // of the screen's own pixel size, as its text
+        GLFWwindow *window = glfwCreateWindow(1280, 800, window_title.c_str(), nullptr, nullptr);
         if (!window)
             return nullptr;
+        float scale = 1.0f;
+        glfwGetWindowContentScale(window, &scale, nullptr);
+        glfwSetWindowSizeLimits(window, static_cast<int>(960 * scale), static_cast<int>(540 * scale), GLFW_DONT_CARE, GLFW_DONT_CARE);
         glfwMakeContextCurrent(window);
         if (!gladLoadGL(glfwGetProcAddress))
             return nullptr;
@@ -510,9 +428,8 @@ int run_gui(int, char *argv[])
         return 1;
     }
 
-    MessageBoxNotifier notifier;
     std::atomic<bool> run_changed{false};
-    GuiViewModel view_model(notifier, [&run_changed] {
+    GuiViewModel view_model([&run_changed] {
         run_changed = true;
         glfwPostEmptyEvent(); // wakes the frame loop
     });

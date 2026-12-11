@@ -1,0 +1,266 @@
+#include "widgets.h"
+
+#include <imgui_internal.h> // ImGui::RenderTextEllipsis
+
+// the fonts as compressed arrays (3rdparty/fonts, made with ImGui's binary_to_compressed_c)
+#include <fonts/inter_regular.inl>
+#include <fonts/inter_semibold.inl>
+#include <fonts/jetbrains_mono_regular.inl>
+
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+
+namespace fs = std::filesystem;
+
+Fonts load_fonts()
+{
+    const auto add = [](const unsigned char *data, unsigned int size) { return ImGui::GetIO().Fonts->AddFontFromMemoryCompressedTTF(data, static_cast<int>(size)); };
+    Fonts fonts;
+    fonts.text = add(inter_regular_compressed_data, inter_regular_compressed_size); // the first one is ImGui's default
+    fonts.strong = add(inter_semibold_compressed_data, inter_semibold_compressed_size);
+    fonts.mono = add(jetbrains_mono_regular_compressed_data, jetbrains_mono_regular_compressed_size);
+    return fonts;
+}
+
+void apply_style(const Theme &t, float scale)
+{
+    ImGuiStyle style;
+    style.WindowPadding = ImVec2(16.0f, 14.0f);
+    style.WindowRounding = 0.0f;
+    style.WindowBorderSize = 0.0f;
+    style.FramePadding = ImVec2(12.0f, 6.0f);
+    style.FrameRounding = 6.0f;
+    style.FrameBorderSize = 1.0f;
+    style.PopupRounding = 8.0f;
+    style.PopupBorderSize = 1.0f;
+    style.ItemSpacing = ImVec2(6.0f, 8.0f);
+    style.ScrollbarSize = 10.0f;
+    style.GrabRounding = 6.0f;
+    style.ScaleAllSizes(scale);
+    style.FontSizeBase = text_size;
+    style.FontScaleDpi = scale;
+
+    ImVec4 *const c = style.Colors;
+    const ImVec4 none(0.0f, 0.0f, 0.0f, 0.0f);
+    c[ImGuiCol_Text] = vec4(t.text);
+    c[ImGuiCol_TextDisabled] = vec4(t.muted);
+    c[ImGuiCol_WindowBg] = vec4(t.panel);
+    c[ImGuiCol_ChildBg] = none;
+    c[ImGuiCol_PopupBg] = vec4(t.panel);
+    c[ImGuiCol_Border] = vec4(t.border);
+    c[ImGuiCol_BorderShadow] = none;
+    c[ImGuiCol_FrameBg] = vec4(t.field);
+    c[ImGuiCol_FrameBgHovered] = vec4(t.border);
+    c[ImGuiCol_FrameBgActive] = vec4(t.border);
+    c[ImGuiCol_TitleBg] = c[ImGuiCol_TitleBgActive] = c[ImGuiCol_TitleBgCollapsed] = vec4(t.chrome);
+    c[ImGuiCol_ScrollbarBg] = none;
+    c[ImGuiCol_ScrollbarGrab] = vec4(t.border);
+    c[ImGuiCol_ScrollbarGrabHovered] = c[ImGuiCol_ScrollbarGrabActive] = vec4(t.muted);
+    c[ImGuiCol_CheckMark] = vec4(t.accent);
+    c[ImGuiCol_SliderGrab] = c[ImGuiCol_SliderGrabActive] = vec4(t.accent);
+    c[ImGuiCol_Button] = vec4(t.field);
+    c[ImGuiCol_ButtonHovered] = vec4(t.border);
+    c[ImGuiCol_ButtonActive] = vec4(t.border);
+    c[ImGuiCol_Header] = c[ImGuiCol_HeaderHovered] = c[ImGuiCol_HeaderActive] = vec4(t.border);
+    c[ImGuiCol_Separator] = c[ImGuiCol_SeparatorHovered] = c[ImGuiCol_SeparatorActive] = vec4(t.border);
+    c[ImGuiCol_TableHeaderBg] = vec4(t.field);
+    c[ImGuiCol_PlotHistogram] = vec4(t.accent);
+    c[ImGuiCol_TextLink] = vec4(t.accent);
+    c[ImGuiCol_TextSelectedBg] = vec4(t.accent_soft);
+    c[ImGuiCol_NavCursor] = vec4(t.accent);
+    ImGui::GetStyle() = style;
+}
+
+ImVec4 vec4(const Colour &c) { return ImVec4(c.r, c.g, c.b, c.a); }
+ImU32 u32(const Colour &c) { return ImGui::ColorConvertFloat4ToU32(vec4(c)); }
+float px(float design_pixels) { return design_pixels * ImGui::GetStyle().FontScaleDpi; }
+
+std::string utf8(const std::string &text)
+{
+    try
+    {
+        const std::u8string s = fs::path(text).u8string();
+        return std::string(s.begin(), s.end());
+    }
+    catch (const std::exception &)
+    {
+        return text;
+    }
+}
+
+std::string short_name(const std::string &path)
+{
+    const fs::path p(path);
+    return p.has_filename() && p.has_parent_path() ? p.filename().string() : path;
+}
+
+std::string clock_text(double seconds)
+{
+    const long long s = seconds > 0.0 ? static_cast<long long>(seconds) : 0;
+    char text[32];
+    if (s >= 3600)
+        snprintf(text, sizeof(text), "%lld:%02lld:%02lld", s / 3600, s / 60 % 60, s % 60);
+    else
+        snprintf(text, sizeof(text), "%lld:%02lld", s / 60, s % 60);
+    return text;
+}
+
+void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour)
+{
+    ImDrawList *const d = ImGui::GetWindowDrawList();
+    const float u = size / 24.0f, thick = std::max(1.0f, 2.0f * u);
+    const auto p = [&](float x, float y) { return ImVec2(at.x + x * u, at.y + y * u); };
+    switch (icon)
+    {
+    case Icon::None:
+        break;
+    case Icon::Play:
+        d->AddTriangleFilled(p(7, 4.5f), p(19, 12), p(7, 19.5f), colour);
+        break;
+    case Icon::Pause:
+        d->AddRectFilled(p(7, 5), p(10.5f, 19), colour);
+        d->AddRectFilled(p(13.5f, 5), p(17, 19), colour);
+        break;
+    case Icon::Folder:
+    {
+        const ImVec2 outline[] = {p(3, 5), p(9, 5), p(11, 7), p(21, 7), p(21, 19), p(3, 19)};
+        d->AddPolyline(outline, 6, colour, ImDrawFlags_Closed, thick);
+        break;
+    }
+    case Icon::File:
+    {
+        const ImVec2 outline[] = {p(5, 3), p(14, 3), p(19, 8), p(19, 21), p(5, 21)};
+        d->AddPolyline(outline, 5, colour, ImDrawFlags_Closed, thick);
+        const ImVec2 corner[] = {p(14, 3), p(14, 8), p(19, 8)};
+        d->AddPolyline(corner, 3, colour, 0, thick);
+        break;
+    }
+    case Icon::Sun:
+        d->AddCircle(p(12, 12), 4.0f * u, colour, 0, thick);
+        for (int k = 0; k < 8; k++)
+        {
+            const float x = std::cos(k * 0.785398f), y = std::sin(k * 0.785398f);
+            d->AddLine(p(12 + 7.5f * x, 12 + 7.5f * y), p(12 + 10.5f * x, 12 + 10.5f * y), colour, thick);
+        }
+        break;
+    case Icon::Moon:
+        // a large arc and, back along it, a smaller one
+        d->PathArcTo(p(12, 12), 9.0f * u, 0.1f, 4.6f);
+        d->PathArcTo(p(16, 8), 7.2f * u, 3.6f, 1.1f);
+        d->PathStroke(colour, ImDrawFlags_Closed, thick);
+        break;
+    }
+}
+
+void heading(const Theme &t, const Fonts &fonts, const char *text)
+{
+    ImGui::PushFont(fonts.strong, small_text_size - 1.0f);
+    ImGui::TextColored(vec4(t.muted), "%s", text);
+    ImGui::PopFont();
+}
+
+void small_text(const Fonts &fonts, const Colour &colour, const std::string &text)
+{
+    ImGui::PushFont(fonts.text, small_text_size);
+    ImGui::PushStyleColor(ImGuiCol_Text, vec4(colour));
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+    ImGui::PopFont();
+}
+
+bool icon_button(const Theme &t, const char *label, Icon icon, float width, bool primary)
+{
+    const float icon_size = icon == Icon::None ? 0.0f : ImGui::GetFontSize();
+    const float gap = icon == Icon::None ? 0.0f : px(8.0f);
+    const ImVec2 text = ImGui::CalcTextSize(label, nullptr, true);
+    const float height = primary ? px(40.0f) : px(34.0f);
+    if (width == 0.0f)
+        width = text.x + icon_size + gap + 2.0f * ImGui::GetStyle().FramePadding.x;
+
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    if (primary)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Button, vec4(t.accent));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec4(t.accent));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, vec4(t.accent));
+        ImGui::PushStyleColor(ImGuiCol_Border, vec4(t.accent));
+    }
+    ImGui::PushID(label);
+    const bool pressed = ImGui::Button("##button", ImVec2(width, height));
+    ImGui::PopID();
+    if (primary)
+        ImGui::PopStyleColor(4);
+
+    const ImU32 colour = ImGui::GetColorU32(vec4(primary ? t.on_accent : t.text)); // paler when disabled
+    const float x = at.x + (ImGui::GetItemRectSize().x - text.x - icon_size - gap) * 0.5f;
+    draw_icon(icon, ImVec2(x, at.y + (height - icon_size) * 0.5f), icon_size, colour);
+    ImGui::GetWindowDrawList()->AddText(ImVec2(x + icon_size + gap, at.y + (height - text.y) * 0.5f), colour, label);
+    return pressed;
+}
+
+bool toggle_button(const Theme &t, const char *label, bool on)
+{
+    if (on)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Button, vec4(t.accent_soft));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec4(t.accent_soft));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, vec4(t.accent_soft));
+        ImGui::PushStyleColor(ImGuiCol_Border, vec4(t.accent));
+        ImGui::PushStyleColor(ImGuiCol_Text, vec4(t.accent));
+    }
+    const bool pressed = ImGui::Button(label);
+    if (on)
+        ImGui::PopStyleColor(5);
+    return pressed;
+}
+
+bool path_field(const Theme &t, const Fonts &fonts, const char *id, Icon icon, const std::string &path, const char *none, const char *load_tooltip)
+{
+    ImGui::PushID(id);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float width = ImGui::GetContentRegionAvail().x, height = px(36.0f), pad = px(10.0f);
+    ImDrawList *const d = ImGui::GetWindowDrawList();
+    d->AddRectFilled(at, ImVec2(at.x + width, at.y + height), u32(t.field), px(8.0f));
+    d->AddRect(at, ImVec2(at.x + width, at.y + height), u32(t.border), px(8.0f));
+
+    const float icon_size = ImGui::GetFontSize();
+    draw_icon(icon, ImVec2(at.x + pad, at.y + (height - icon_size) * 0.5f), icon_size, u32(t.muted));
+
+    ImGui::PushFont(fonts.text, small_text_size);
+    const char *const load = "Load\xE2\x80\xA6";
+    const float load_width = ImGui::CalcTextSize(load).x + 2.0f * pad;
+    ImGui::PopFont();
+
+    const std::string shown = path.empty() ? none : utf8(short_name(path));
+    const float left = at.x + pad + icon_size + px(8.0f), right = at.x + width - load_width;
+    const float text_y = at.y + (height - ImGui::GetFontSize()) * 0.5f;
+    ImGui::PushStyleColor(ImGuiCol_Text, vec4(path.empty() ? t.muted : t.text));
+    ImGui::RenderTextEllipsis(d, ImVec2(left, text_y), ImVec2(right, at.y + height), right, shown.c_str(), nullptr, nullptr);
+    ImGui::PopStyleColor();
+    ImGui::SetCursorScreenPos(at);
+    ImGui::Dummy(ImVec2(width - load_width, height));
+    if (!path.empty())
+        tooltip(utf8(path).c_str());
+
+    ImGui::SetCursorScreenPos(ImVec2(at.x + width - load_width, at.y));
+    ImGui::PushFont(fonts.text, small_text_size);
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, vec4(t.border));
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Text, vec4(t.accent));
+    const bool pressed = ImGui::Button(load, ImVec2(load_width, height));
+    ImGui::PopStyleColor(4);
+    ImGui::PopFont();
+    tooltip(load_tooltip);
+    ImGui::PopID();
+    return pressed;
+}
+
+void tooltip(const char *text)
+{
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", text);
+}

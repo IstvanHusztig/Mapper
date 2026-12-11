@@ -29,7 +29,7 @@ public:
 
     // When the next frame is due, or never. During a run at most about 10 frames per second, so the redraw doesn't take
     // time from the processing, unless the user holds a mouse button (drags in the view); and one per second at least,
-    // for the elapsed time in the progress window.
+    // for the elapsed time in the run panel.
     double next_frame(bool running, bool dragging) const
     {
         const double earliest = last_ + (running && !dragging ? 0.1 : 0.01);

@@ -198,6 +198,7 @@ target_include_directories(lo_domain PUBLIC
 # the AHRS (Fusion) and the parallel loops (TBB) are reached through OrientationEstimator and ParallelExecutor
 add_library(lo_application STATIC
   src/application/odometry_pipeline.cpp
+  src/application/planned_stages.cpp
   src/application/lidar_odometry.cpp
   src/application/run_odometry.cpp
   src/application/loop_closure.cpp
@@ -264,7 +265,8 @@ target_include_directories(lo_infrastructure PRIVATE ${CMAKE_BINARY_DIR}/generat
 # ImGui, GLFW, GL or file dialogs, so it builds and is tested without a display
 add_library(lo_gui_view_model STATIC
   src/presentation/gui/gui_view_model.cpp
-  src/presentation/gui/camera.cpp)
+  src/presentation/gui/camera.cpp
+  src/presentation/gui/theme.cpp)
 target_include_directories(lo_gui_view_model PUBLIC src/presentation/gui)
 target_link_libraries(lo_gui_view_model PUBLIC lo_infrastructure)
 
@@ -287,8 +289,18 @@ set(SOURCES
   src/presentation/gui/renderer.h
   src/presentation/gui/run_view.cpp
   src/presentation/gui/run_view.h
-  src/presentation/gui/viewer.cpp
-  src/presentation/gui/viewer.h
+  src/presentation/gui/view_input.cpp
+  src/presentation/gui/view_input.h
+  src/presentation/gui/window_frame.cpp
+  src/presentation/gui/window_frame.h
+  src/presentation/gui/widgets.cpp
+  src/presentation/gui/widgets.h
+  src/presentation/gui/panels/panels.h
+  src/presentation/gui/panels/run_panel.cpp
+  src/presentation/gui/panels/stage_list.cpp
+  src/presentation/gui/panels/toolbar.cpp
+  src/presentation/gui/panels/status_bar.cpp
+  src/presentation/gui/panels/overlays.cpp
   src/presentation/gui/file_dialogs.cpp
   src/presentation/gui/file_dialogs.h
   src/main.cpp

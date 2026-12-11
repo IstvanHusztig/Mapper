@@ -1,0 +1,47 @@
+#pragma once
+
+// The mouse and the keys in the map's view (presentation layer): they move the camera and switch what is shown.
+
+#include "camera.h"
+
+// what the view shows
+struct ViewOptions
+{
+    bool point_cloud = true;
+    bool trajectory = true;
+    bool corner_axes = true; // the axes and a length in the view's corner
+    bool map_axes = true;    // the axes drawn in the map
+    bool dark = true;        // the theme
+};
+
+// the view's place in the window, in pixels from its upper left corner
+struct ViewArea
+{
+    float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+};
+
+class ViewInput
+{
+public:
+    // call once within every ImGui frame
+    void handle(Camera &camera, ViewOptions &options, const ViewArea &area);
+
+    // "hold Shift to scroll faster", shown to who scrolls a lot
+    bool scroll_hint_shown() const { return scroll_hint_shown_; }
+    // Shift+R was pressed since the last call
+    bool take_rotation_center_request();
+
+private:
+    void handle_mouse(Camera &camera, const ViewArea &area);
+    void handle_wheel(Camera &camera, float steps);
+    void handle_keys(Camera &camera, ViewOptions &options);
+
+    bool rotation_center_requested_ = false;
+    bool dragging_[2] = {false, false}; // left, right: pressed in the view
+
+    bool scroll_hint_enabled_ = true;
+    bool scroll_hint_shown_ = false;
+    int scroll_hint_count_ = 0;
+    float scrolled_ = 0.0f;
+    double last_scroll_time_ = 0.0;
+};

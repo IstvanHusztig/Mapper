@@ -1,0 +1,63 @@
+#pragma once
+
+// What the panels are built of (presentation layer): the fonts and the theme applied to Dear ImGui, the icons and the
+// buttons. Except load_fonts and apply_style every function is called within an ImGui frame.
+
+#include "theme.h"
+
+#include <imgui.h>
+
+#include <string>
+
+struct Fonts
+{
+    ImFont *text = nullptr;   // Inter
+    ImFont *strong = nullptr; // Inter, semi-bold
+    ImFont *mono = nullptr;   // JetBrains Mono: times and numbers
+};
+
+// text sizes in pixels at a scale of 1
+constexpr float text_size = 16.0f;
+constexpr float small_text_size = 14.5f;
+
+// embedded in the program, so no file has to be found
+Fonts load_fonts();
+// the theme's colours and the sizes for the screen's scale, as ImGui's style; not within a frame
+void apply_style(const Theme &theme, float scale);
+
+ImVec4 vec4(const Colour &c);
+ImU32 u32(const Colour &c);
+// so many pixels of the design on this screen
+float px(float design_pixels);
+// a path or message as ImGui shows it (UTF-8); Windows gives them in its own code page
+std::string utf8(const std::string &text);
+// the folder's or file's last name ("built-in defaults" stays as it is)
+std::string short_name(const std::string &path);
+// 3:07, 1:02:15
+std::string clock_text(double seconds);
+
+enum class Icon
+{
+    None,
+    Play,
+    Pause,
+    Folder,
+    File,
+    Sun,
+    Moon
+};
+// in a square of this size from its upper left corner
+void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour);
+
+// a small heading in capitals
+void heading(const Theme &theme, const Fonts &fonts, const char *text);
+// small text in one colour; wrapped at the window's edge
+void small_text(const Fonts &fonts, const Colour &colour, const std::string &text);
+// a button with an icon before its label; primary: filled with the accent colour
+bool icon_button(const Theme &theme, const char *label, Icon icon, float width, bool primary = false);
+// a button that shows whether something is on
+bool toggle_button(const Theme &theme, const char *label, bool on);
+// a file or folder with a Load action at its right end; true when Load is pressed
+bool path_field(const Theme &theme, const Fonts &fonts, const char *id, Icon icon, const std::string &path, const char *none, const char *load_tooltip);
+// the tooltip of the last item, also when it is disabled
+void tooltip(const char *text);

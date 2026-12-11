@@ -1,0 +1,157 @@
+#include "panels.h"
+
+#include <dmapper_version.h>
+
+#include <algorithm>
+#include <cmath>
+
+namespace
+{
+    void divider(const Theme &t)
+    {
+        ImGui::SameLine(0.0f, px(12.0f));
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImGui::GetWindowDrawList()->AddLine(ImVec2(at.x, at.y + px(5.0f)), ImVec2(at.x, at.y + ImGui::GetFrameHeight() - px(5.0f)), u32(t.border));
+        ImGui::Dummy(ImVec2(1.0f, ImGui::GetFrameHeight()));
+        ImGui::SameLine(0.0f, px(12.0f));
+    }
+
+    void more_menu(Camera &camera, ViewOptions &options, Request &request)
+    {
+        if (!ImGui::BeginPopup("more"))
+            return;
+        if (ImGui::MenuItem("Lock Z", "Shift+Z", camera.lock_z(), !camera.orthographic()))
+            camera.set_lock_z(!camera.lock_z());
+        ImGui::MenuItem("Axes in the map", "X", &options.map_axes);
+        ImGui::Separator();
+        struct Named
+        {
+            const char *name, *key;
+            CameraView view;
+        };
+        for (const Named &v : {Named{"Back view", "B", CameraView::Back}, {"Left view", "L", CameraView::Left}, {"Right view", "R", CameraView::Right}, {"Bottom view", "U", CameraView::Bottom}})
+            if (ImGui::MenuItem(v.name, v.key))
+                camera.look(v.view);
+        if (ImGui::MenuItem("Rotation centre...", "Shift+R"))
+            request.rotation_center = true;
+        ImGui::Separator();
+        ImGui::TextDisabled("dMapper %s", dmapper_version().c_str());
+        ImGui::EndPopup();
+    }
+}
+
+ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, bool run_panel_open, Request &request)
+{
+    const Theme &t = look.theme;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(12.0f), (area.height - ImGui::GetFrameHeight()) * 0.5f));
+    begin_panel("Toolbar", area, t.panel);
+    ImGui::PopStyleVar();
+
+    if (toggle_button(t, "Run panel", run_panel_open))
+        request.toggle_run_panel = true;
+    tooltip("Show or hide the run panel");
+    divider(t);
+
+    struct View
+    {
+        const char *label, *hint;
+        CameraView view;
+    };
+    for (const View &v : {View{"Top", "Top view (T)", CameraView::Top}, {"Front", "Front view (F)", CameraView::Front}, {"Iso", "Isometric view (I)", CameraView::Isometric}, {"Reset", "Reset the view (Z)", CameraView::Reset}})
+    {
+        if (ImGui::Button(v.label))
+            camera.look(v.view);
+        tooltip(v.hint);
+        ImGui::SameLine();
+    }
+    ImGui::NewLine();
+    ImGui::SameLine();
+    divider(t);
+
+    if (toggle_button(t, "Ortho", camera.orthographic()))
+        camera.toggle_orthographic();
+    tooltip("Orthographic projection (O)");
+    ImGui::SameLine();
+    const auto toggle = [&](const char *label, const char *hint, bool &on) {
+        if (toggle_button(t, label, on))
+            on = !on;
+        tooltip(hint);
+    };
+    toggle("Cloud", "Show the point cloud", options.point_cloud);
+    ImGui::SameLine();
+    toggle("Trajectory", "Show the trajectory", options.trajectory);
+    ImGui::SameLine();
+    toggle("Axes", "Show the axes and the length in the corner (C)", options.corner_axes);
+
+    // at the right end, if there is room
+    const char *const theme_label = options.dark ? "Light" : "Dark";
+    const float right = ImGui::CalcTextSize(theme_label).x + ImGui::CalcTextSize("...").x + ImGui::GetFontSize() + px(8.0f) +
+                        4.0f * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
+    ImGui::SameLine();
+    const float empty_from = ImGui::GetCursorScreenPos().x;
+    const float space = ImGui::GetContentRegionAvail().x - right;
+    if (space > 0.0f)
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + space);
+    const float empty_to = ImGui::GetCursorScreenPos().x;
+    const float y = ImGui::GetCursorPosY();
+    ImGui::SetCursorPosY(y + (ImGui::GetFrameHeight() - px(34.0f)) * 0.5f);
+    if (icon_button(t, theme_label, options.dark ? Icon::Sun : Icon::Moon, 0.0f))
+        options.dark = !options.dark;
+    tooltip("Switch between the dark and the light theme");
+    ImGui::SameLine();
+    ImGui::SetCursorPosY(y);
+    if (ImGui::Button("..."))
+        ImGui::OpenPopup("more");
+    tooltip("More: Lock Z, the other views, the version");
+    more_menu(camera, options, request);
+
+    ImGui::GetWindowDrawList()->AddLine(ImVec2(area.x, area.y + area.height - 1.0f), ImVec2(area.x + area.width, area.y + area.height - 1.0f), u32(t.border));
+    ImGui::End();
+    return {empty_from, area.y, empty_to - empty_from, area.height};
+}
+
+void window_buttons(const Look &look, const ViewArea &area, bool maximized, Request &request)
+{
+    const Theme &t = look.theme;
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1.0f, 1.0f));
+    begin_panel("Window", area, t.panel);
+    ImGui::PopStyleVar(2);
+    ImDrawList *const d = ImGui::GetWindowDrawList();
+    const float width = area.width / 3.0f, r = px(5.0f), thick = std::max(1.0f, px(1.2f));
+    const char *const names[3] = {"Minimize", maximized ? "Restore" : "Maximize", "Close"};
+    bool *const asked[3] = {&request.minimize, &request.maximize, &request.close};
+    for (int k = 0; k < 3; k++)
+    {
+        const ImVec2 at(area.x + width * static_cast<float>(k), area.y);
+        const ImVec2 end(at.x + width, at.y + area.height - 1.0f);
+        ImGui::SetCursorScreenPos(at);
+        if (ImGui::InvisibleButton(names[k], ImVec2(width, area.height - 1.0f)))
+            *asked[k] = true;
+        const bool hovered = ImGui::IsItemHovered(), closing = k == 2 && hovered;
+        tooltip(names[k]);
+        if (hovered)
+            d->AddRectFilled(at, end, closing ? IM_COL32(196, 43, 28, 255) : u32(t.border));
+        const ImU32 colour = closing ? IM_COL32_WHITE : u32(t.text);
+        const ImVec2 c(std::floor((at.x + end.x) * 0.5f), std::floor((at.y + end.y) * 0.5f));
+        if (k == 0)
+            d->AddLine(ImVec2(c.x - r, c.y), ImVec2(c.x + r, c.y), colour, thick);
+        else if (k == 2)
+        {
+            d->AddLine(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), colour, thick);
+            d->AddLine(ImVec2(c.x - r, c.y + r), ImVec2(c.x + r, c.y - r), colour, thick);
+        }
+        else if (!maximized)
+            d->AddRect(ImVec2(c.x - r, c.y - r), ImVec2(c.x + r, c.y + r), colour, 0.0f, 0, thick);
+        else
+        {
+            // one square in front of another
+            const float s = px(2.0f);
+            d->AddRect(ImVec2(c.x - r, c.y - r + s), ImVec2(c.x + r - s, c.y + r), colour, 0.0f, 0, thick);
+            const ImVec2 behind[] = {ImVec2(c.x - r + s, c.y - r + s), ImVec2(c.x - r + s, c.y - r), ImVec2(c.x + r, c.y - r), ImVec2(c.x + r, c.y + r - s), ImVec2(c.x + r - s, c.y + r - s)};
+            d->AddPolyline(behind, 5, colour, 0, thick);
+        }
+    }
+    d->AddLine(ImVec2(area.x, area.y + area.height - 1.0f), ImVec2(area.x + area.width, area.y + area.height - 1.0f), u32(t.border));
+    ImGui::End();
+}
