@@ -159,6 +159,17 @@ are sharp on a high-resolution screen, also after the window moves to another sc
 
 ## MODIFIED Requirements
 
+### Requirement: Settings only from TOML files
+The GUI SHALL NOT offer widgets, menus or presets that change processing settings. At start-up the settings SHALL be the built-in defaults, overlaid by `default_settings.toml` from the exe folder. Each TOML file the user loads SHALL replace them by the built-in defaults overlaid by that file alone, as in the CLI; a file that can't be loaded SHALL change nothing.
+
+#### Scenario: Convention flags are kept
+- **WHEN** a loaded TOML sets `fusionConventionEnu = true`
+- **THEN** that value is used for processing, and no window resets it
+
+#### Scenario: A second file
+- **WHEN** the user loads a TOML that switches a stage on, then another one that doesn't name that stage
+- **THEN** the stage is at its built-in default, as in a CLI run with the second file
+
 ### Requirement: Active parameter file is shown
 The GUI SHALL show which parameter file the current settings came from, in the run panel and in the status bar, also
 while a run is going. It SHALL show the start-up `default_settings.toml` if no other file was loaded, the last loaded

@@ -450,7 +450,7 @@ namespace
         schedule_.input();
     }
 
-    // Start -> Load parameters: a TOML file overlaid on the current settings
+    // Start -> Load parameters: the built-in defaults overlaid by a TOML file
     void App::load_parameters_file()
     {
         const auto files = mandeye::fd::OpenFileDialog("Load parameters file", mandeye::fd::Toml_filter, false);

@@ -42,7 +42,7 @@ public:
     // ---- settings ----
     // the GUI's defaults: a missing file leaves the built-in defaults
     void load_default_parameters(const std::filesystem::path &file);
-    // Start -> Load parameters: a TOML file overlaid on the current settings; true if it was loaded
+    // Start -> Load parameters: the built-in defaults overlaid by a TOML file; true if it was loaded
     bool load_parameters(const std::string &file);
     const OdometryConfig &config() const { return config_; }
     const GuiPreferences &preferences() const { return preferences_; }

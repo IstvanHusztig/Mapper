@@ -27,7 +27,7 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       projection map a known point to the known pixel, a transition ends at its target.
       Done 2026-12-10: five cases in `tests/gui_camera_test.cpp` (the eight fixed views, both projections, the transition,
       Lock Z, the point on the ground under a pixel); `ctest` passes.
-- [ ] 1.4 `app.{h,cpp}` and `renderer.{h,cpp}`: the GLFW window and frame loop, the ImGui backends, a shader for points
+- [x] 1.4 `app.{h,cpp}` and `renderer.{h,cpp}`: the GLFW window and frame loop, the ImGui backends, a shader for points
       and one for lines, the cloud and the trajectory from vertex buffers; today's menus, progress window, compass and
       keys kept as they are on the new base. freeglut, the GLUT and OpenGL 2 backends and GLU leave the build;
       `viewer.{h,cpp}` is reduced to what the menus still need.
@@ -67,8 +67,11 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
         nothing drawn while loading, the final rebuild after the run: code; not checked by hand.
       - Trajectory (cyan nodes) and the red cross at the last finished pose, rebuilt after the run: code; not checked by hand.
       - Message boxes: refused, load failed (closes the program), failed, saved: code (unchanged); not checked by hand.
+      The user's look, 2026-12-11: the running GUI is fine as a whole, only the corner axes are to change (4.5); Load
+      parameters, Load data and process and the saved result were used by hand in D11's run. The list's items were not
+      reported one by one.
       - Gone with the base: the dock space (nothing docked into it) and gamepad navigation (GLUT never delivered it).
-- [ ] 1.5 Redraw on demand (design D9): waiting for events, wake-ups from the worker thread, at most about 10 frames
+- [x] 1.5 Redraw on demand (design D9): waiting for events, wake-ups from the worker thread, at most about 10 frames
       per second during a run.
       Verify: the number of frames drawn, logged at exit, does not grow over a minute with no run and no input; D11's
       run check.
@@ -76,7 +79,13 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       an input (three, for ImGui), a report of the run (`GuiViewModel`'s `run_changed`, which wakes the loop with
       `glfwPostEmptyEvent`), more preview to add, a camera transition; during a run at most one per 0.1 s unless a mouse
       button is held, and one per second for the elapsed time. Idle, nothing: started with no run and no input, the GUI
-      logged `window closed after 2 frames` after 8 s and after 70 s alike. Open: D11's run check (GUI run of 44_short).
+      logged `window closed after 2 frames` after 8 s and after 70 s alike. D11's run check, 2026-12-11 (the user's
+      run, `settings/l2-vertical.toml`): identical to the manifest (11 files), 95 s (limit 131 s).
+- [x] 1.9 (added 2026-12-11, the user) Load parameters starts from the built-in defaults, as the CLI does: until then a
+      setting the file didn't name kept the value of the file loaded before (seen: the passage fit, left on by
+      `livox-vertical-passages.toml`, had a run with `l2-vertical.toml` refused).
+      Verify: `tests/gui_view_model_test.cpp`, "Load parameters keeps nothing of the file loaded before".
+      Done 2026-12-11: the new case fails on the old code and passes on the new; all tests pass (Release).
 - [ ] 1.6 The Debug build (the wake-ups between the threads and the build system changed): decided by the user on
       2026-12-08, once for everything at the year's freeze (roadmap V2: dMapper and the tests in Debug, the GUI
       started in it), not here.
@@ -158,11 +167,13 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
 - [ ] 4.4 The axes overlay, and the scale bar in orthographic projection only.
       Verify: the two scenarios of "Axes, scale bar and status bar" by hand; the bar's length against a known distance
       in the preview of `44_short`.
-      Noted by the user, 2026-12-10: the axes in the lower left corner point toward the margins of the window. Not
-      looked into yet: check whether the arrows and their labels run out of the corner or show a wrong direction.
-- [ ] 4.5 (the user's wish, 2026-12-10, not urgent) A view cube like FreeCAD's in place of the corner axes: it turns
-      with the view, and a click on a face sets that view. Before it is built: proposal, spec and design extended
-      (the spec asks for the axes only), or taken out into a change of its own after the merge.
+      The corner axes are replaced by the view cube (4.5); what stays here is the scale bar and the axes in the map.
+- [ ] 4.5 The view cube in place of the corner axes (the user, 2026-12-11: the axes point to the window's margin, it
+      should be a cube like FreeCAD's): it turns with the view, its faces are named, a click on a face sets that view.
+      Before it is built: the proposal, the spec ("Axes, scale bar and status bar" asks for the axes only) and the
+      design extended.
+      Verify: each face's click gives the fixed view of its name; nothing of the cube leaves its corner in any view;
+      the user's look.
 
 ## 5. Picking and the windows' verdicts
 

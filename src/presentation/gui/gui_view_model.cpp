@@ -43,13 +43,22 @@ bool GuiViewModel::load_parameters(const std::string &file)
     bool loaded = false;
     try
     {
+        // from the built-in defaults, as the CLI does: a setting the file doesn't name must not keep the value an earlier
+        // file gave it. Only the last run's point store location isn't a setting.
+        OdometryConfig config;
+        GuiPreferences preferences;
+        RunPaths paths;
+        paths.working_directory_cache = pipeline_.state.paths.working_directory_cache;
         TomlConfigRepository config_repository;
-        if (config_repository.load(file, config_, pipeline_.state.paths, preferences_))
+        if (config_repository.load(file, config, paths, preferences))
         {
+            config_ = config;
+            preferences_ = preferences;
+            pipeline_.state.paths = paths;
             active_parameters_ = file;
             loaded = true;
+            std::cout << "Parameters loaded from: " << file << std::endl;
         }
-        std::cout << "Parameters loaded from: " << file << std::endl;
     }
     catch (const std::exception &e)
     {

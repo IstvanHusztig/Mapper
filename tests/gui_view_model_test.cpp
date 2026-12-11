@@ -81,6 +81,32 @@ TEST_CASE("gui view-model: Load parameters")
     CHECK(model.config().use_consistency);
 }
 
+TEST_CASE("gui view-model: Load parameters keeps nothing of the file loaded before")
+{
+    RecordingNotifier notifier;
+    GuiViewModel model(notifier);
+    const fs::path first = fs::temp_directory_path() / "lo_gui_view_model_test_first.toml";
+    const fs::path second = fs::temp_directory_path() / "lo_gui_view_model_test_second.toml";
+    std::ofstream(first, std::ios::binary) << "[passage_fit]\nuse_passage_fit = true\n[misc]\nclear_color = [0.1, 0.2, 0.3, 1.0]\n";
+    std::ofstream(second, std::ios::binary) << "[loop_closure]\nuse_loop_closure = true\n";
+    const GuiPreferences built_in;
+
+    const bool first_loaded = model.load_parameters(first.string());
+    const bool passage_fit_after_first = model.config().use_passage_fit;
+    const float colour_after_first = model.preferences().clear_color[0];
+    const bool second_loaded = model.load_parameters(second.string());
+    fs::remove(first);
+    fs::remove(second);
+
+    REQUIRE(first_loaded);
+    REQUIRE(passage_fit_after_first);
+    REQUIRE(colour_after_first == doctest::Approx(0.1));
+    REQUIRE(second_loaded);
+    CHECK(model.config().use_loop_closure);
+    CHECK_FALSE(model.config().use_passage_fit);
+    CHECK(model.preferences().clear_color[0] == built_in.clear_color[0]);
+}
+
 TEST_CASE("gui view-model: a run on a folder that doesn't exist doesn't start")
 {
     RecordingNotifier notifier;
