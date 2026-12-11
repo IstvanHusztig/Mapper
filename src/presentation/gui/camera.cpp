@@ -154,6 +154,19 @@ void Camera::look(CameraView view)
     in_transition_ = true;
 }
 
+void Camera::look_from(const Eigen::Vector3f &direction)
+{
+    constexpr float degrees = 180.0f / 3.14159265358979f;
+    // the turn closest to the present one that shows the same
+    const auto nearest = [](float angle, float present) { return angle + 360.0f * std::round((present - angle) / 360.0f); };
+    const Eigen::Vector3f from = direction.normalized();
+    target_ = pose_;
+    target_.rotate_x_deg = nearest(-std::acos(std::clamp(from.z(), -1.0f, 1.0f)) * degrees, pose_.rotate_x_deg);
+    if (from.head<2>().norm() > 1e-4f) // straight from above or below: turned as it is
+        target_.rotate_y_deg = nearest(std::atan2(-from.x(), -from.y()) * degrees, pose_.rotate_y_deg);
+    in_transition_ = true;
+}
+
 void Camera::set_rotation_center(const Eigen::Vector3f &center)
 {
     target_ = pose_;

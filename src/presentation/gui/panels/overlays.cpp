@@ -1,6 +1,7 @@
 #include "panels.h"
 #include "view_cube.h"
 
+#include <algorithm>
 #include <array>
 #include <cfloat>
 #include <cstdio>
@@ -24,18 +25,28 @@ namespace
     }
 }
 
+namespace
+{
+    // a, with so much of b in it
+    Colour mix(const Colour &a, const Colour &b, float share)
+    {
+        return {a.r + (b.r - a.r) * share, a.g + (b.g - a.g) * share, a.b + (b.b - a.b) * share, 1.0f};
+    }
+    ImU32 with_alpha(const Colour &c, float alpha) { return u32({c.r, c.g, c.b, alpha}); }
+}
+
 void view_cube(const Look &look, const ViewArea &area, Camera &camera)
 {
     const Theme &t = look.theme;
-    const float half = px(30.0f), size = px(140.0f); // half an edge; the corner it stays in
+    const float half = px(30.0f), size = px(156.0f); // half an edge; the corner it stays in
     const ViewArea corner{area.x + area.width - size - px(8.0f), area.y + px(8.0f), size, size};
     const ImVec2 centre(corner.x + size * 0.5f, corner.y + size * 0.5f);
     const Eigen::Matrix3f rotation = camera.rotation();
     const auto place = [&](const Eigen::Vector2f &p) { return ImVec2(centre.x + half * p.x(), centre.y - half * p.y()); };
 
-    // only a face takes the mouse: beside the cube it still turns the map
+    // only a face or a corner takes the mouse: beside the cube it still turns the map
     const ImVec2 mouse = ImGui::GetMousePos();
-    const std::optional<CameraView> under = ImGui::IsMousePosValid(&mouse) ? face_at({(mouse.x - centre.x) / half, (centre.y - mouse.y) / half}, rotation) : std::nullopt;
+    const std::optional<CubePart> under = ImGui::IsMousePosValid(&mouse) ? part_at({(mouse.x - centre.x) / half, (centre.y - mouse.y) / half}, rotation) : std::nullopt;
 
     ImGui::SetNextWindowPos(ImVec2(corner.x, corner.y));
     ImGui::SetNextWindowSize(ImVec2(size, size));
@@ -47,25 +58,29 @@ void view_cube(const Look &look, const ViewArea &area, Camera &camera)
     const bool hovered = ImGui::IsItemHovered();
     if (pressed && under)
     {
-        // a locked z axis would hold these two views back
-        if (*under == CameraView::Top || *under == CameraView::Bottom)
+        // a locked z axis would hold every view but the four from the side back
+        if (under->direction.z() != 0.0f)
             camera.set_lock_z(false);
-        camera.look(*under);
+        if (under->view)
+            camera.look(*under->view);
+        else
+            camera.look_from(under->direction);
     }
 
-    // the map's axes along the cube's edges, from its corner at -x, -y, -z; faint, as through the cube, where both faces
+    // the map's axes along the cube's edges, from its cut corner at -x, -y, -z; faint, as through the cube, where both faces
     // at the edge are turned away
     ImDrawList *const d = ImGui::GetWindowDrawList();
     const auto axis_line = [&](int axis, bool faint) {
-        const Eigen::Vector3f from = -Eigen::Vector3f::Ones();
+        const Eigen::Vector3f corner = -Eigen::Vector3f::Ones();
         const Eigen::Vector3f along = Eigen::Vector3f::Unit(axis);
-        const ImU32 colour = faint ? (u32(t.axis[axis]) & ~IM_COL32_A_MASK) | (110u << IM_COL32_A_SHIFT) : u32(t.axis[axis]);
-        d->AddLine(place(on_screen(from, rotation)), place(on_screen(from + 2.5f * along, rotation)), colour, px(2.0f));
+        const ImU32 colour = with_alpha(t.axis[axis], faint ? 0.4f : 1.0f);
+        d->AddLine(place(on_screen(corner + corner_cut * along, rotation)), place(on_screen(corner + 2.5f * along, rotation)), colour, px(2.0f));
         static const char *const names[3] = {"X", "Y", "Z"};
-        const ImVec2 at = place(on_screen(from + 2.8f * along, rotation));
-        const float text = px(14.0f);
+        const ImVec2 at = place(on_screen(corner + 2.8f * along, rotation));
+        const float text = px(12.0f);
         const ImVec2 extent = look.fonts.strong->CalcTextSizeA(text, FLT_MAX, 0.0f, names[axis]);
-        d->AddText(look.fonts.strong, text, ImVec2(at.x - extent.x * 0.5f, at.y - extent.y * 0.5f), colour, names[axis]);
+        d->AddCircleFilled(at, px(8.0f), colour);
+        d->AddText(look.fonts.strong, text, ImVec2(at.x - extent.x * 0.5f, at.y - extent.y * 0.5f), with_alpha(t.on_accent, faint ? 0.6f : 1.0f), names[axis]);
     };
     const auto axis_in_front = [&](int axis) {
         for (int other = 0; other < 3; other++)
@@ -73,20 +88,33 @@ void view_cube(const Look &look, const ViewArea &area, Camera &camera)
                 return true;
         return false;
     };
+    // a soft disc behind it, so that it stands out from the map's points
+    d->AddCircleFilled(centre, half * (cube_radius + 0.35f), with_alpha(t.chrome, hovered ? 0.75f : 0.5f), 48);
+    // a tile, lit from the upper left; the gaps between the tiles are its outline
+    const auto draw_part = [&](const auto &outline, const Eigen::Vector3f &direction, bool active) {
+        ImVec2 p[8];
+        const int n = static_cast<int>(outline.size());
+        for (int k = 0; k < n; k++)
+            p[k] = place(outline[k]);
+        const float light = std::max((rotation * direction.normalized()).dot(Eigen::Vector3f(-0.35f, 0.8f, 0.5f).normalized()), 0.0f);
+        const Colour lit = mix(t.field, t.muted, 0.08f + 0.42f * light);
+        d->AddConvexPolyFilled(p, n, u32(active ? mix(lit, t.accent, 0.55f) : lit));
+        d->AddPolyline(p, n, u32(t.chrome), ImDrawFlags_Closed, px(2.0f));
+    };
     for (const CubeFace &face : cube_faces())
     {
         if (!face_visible(face, rotation))
             continue;
-        const std::array<Eigen::Vector2f, 4> c = face_corners(face, rotation);
-        const ImVec2 p[4] = {place(c[0]), place(c[1]), place(c[2]), place(c[3])};
-        const bool active = hovered && under == face.view;
-        d->AddQuadFilled(p[0], p[1], p[2], p[3], u32(active ? t.accent_soft : t.field));
-        d->AddQuad(p[0], p[1], p[2], p[3], u32(t.muted), px(1.2f));
+        const bool active = hovered && under && under->direction == face.normal;
+        draw_part(face_outline(face, rotation), face.normal, active);
 
-        const Eigen::Vector2f right = (c[1] - c[0]) * 0.5f, up = (c[3] - c[0]) * 0.5f; // of one half edge
+        const Eigen::Vector2f right = on_screen(face.right(), rotation), up = on_screen(face.up, rotation); // of one half edge
         const ImVec2 middle = place(on_screen(face.normal, rotation));
-        turned_text(d, look.fonts.strong, px(13.0f), middle, {right.x(), -right.y()}, {-up.x(), up.y()}, u32(active ? t.accent : t.text), face.name);
+        turned_text(d, look.fonts.strong, px(13.0f), middle, {right.x(), -right.y()}, {-up.x(), up.y()}, u32(t.text), face.name);
     }
+    for (const Eigen::Vector3f &corner : cube_corners())
+        if (corner_visible(corner, rotation))
+            draw_part(corner_outline(corner, rotation), corner, hovered && under && under->direction == corner);
     for (int axis = 0; axis < 3; axis++)
         axis_line(axis, !axis_in_front(axis));
     ImGui::End();

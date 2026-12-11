@@ -149,13 +149,17 @@ compute a verdict of its own.
 ### Requirement: View cube, scale bar and status bar
 The view SHALL show a cube in its upper right corner that turns with the map: its faces named after the fixed views, the
 map's x, y and z axes along its edges (dMapper has no north, so no compass letter). A click on a face SHALL set that
-face's view. The cube SHALL stay within its corner in every view. The view SHALL show a scale bar with its length in
+face's view, and a click on one of its cut corners the isometric view from that corner. The cube SHALL stay within its corner in every view. The view SHALL show a scale bar with its length in
 metres in orthographic projection only. The status bar SHALL show the number of points drawn, the picked node, the
 active parameter file and the program's version.
 
 #### Scenario: A click on the cube
 - **WHEN** the user clicks on the cube's face "Top"
 - **THEN** the view changes to the top view, as the Top button does, and the cube then shows that face
+
+#### Scenario: A click on a corner of the cube
+- **WHEN** the user clicks on the cut corner between the faces "Top", "Front" and "Left"
+- **THEN** the map is seen from that corner, upright, with the three faces turned alike
 
 #### Scenario: Perspective view
 - **WHEN** orthographic projection is off

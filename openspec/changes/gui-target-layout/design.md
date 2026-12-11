@@ -178,8 +178,9 @@ ImGui's draw list over the view, from the camera's rotation alone, so it needs n
 convex, its faces towards the viewer never cover one another. `view_cube.{h,cpp}` holds the geometry (which face is which
 fixed view, where a face is on the screen, which face is under the mouse) without ImGui, and is tested; each face's
 orientation is checked against the camera's fixed view of the same name. The names lie in the faces: ImGui lays the text
-out flat, and its vertices are then moved by the face's two edges. Only a face takes the mouse, the space around the cube
-still turns the map.
+out flat, and its vertices are then moved by the face's two edges. The cube's corners are cut (the user, 2026-12-11): a
+click on one gives the isometric view from there (`Camera::look_from`). Only a face or a corner takes the mouse, the
+space around the cube still turns the map.
 
 ## Risks / Trade-offs
 

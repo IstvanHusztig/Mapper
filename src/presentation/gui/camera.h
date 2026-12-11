@@ -49,6 +49,8 @@ public:
 
     // ---- moves the camera makes smoothly (update) ----
     void look(CameraView view);
+    // as look, seen from this direction (in the map's axes), upright
+    void look_from(const Eigen::Vector3f &direction);
     void set_rotation_center(const Eigen::Vector3f &center);
     // moves on by the seconds since the last frame
     void update(float seconds);
