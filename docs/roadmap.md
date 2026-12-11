@@ -13,11 +13,7 @@ stands. The status column is updated when a step starts or finishes; the days ar
 
 ## Where we stand
 
-As of 2026-12-11: 7 of 26 steps of this plan done (P1, P2, P2b, P2c, P3, P3b, U0). The passage fit runs inside dMapper, has passed its gates on
-three recordings, and is archived with the master review's findings R53-R56 fixed. The new UI (U1 to U5) is built
-and on master; its checks and the user's test are open (U6). The time-support limit of a loop edge
-(P2c) is built and on in the Livox settings. P3b (the fit's scatter) is recorded as a weakness. Next: U6,
-then P6a (two probe tasks, moved forward), then P4a.
+As of 2026-12-11 (evening): 13 of 26 steps of this plan done (P1, P2, P2b, P2c, P3, P3b, U0 to U6). The passage fit runs inside dMapper, has passed its gates on three recordings, and is archived with the master review's findings R53-R56 fixed. The new UI is on master and pushed (62d87e63): the user's test, the master review's findings fixed, the step checks and a GUI run of the short recording identical; the GUI starts with the Livox Mid-360S's settings. P3b (the fit's scatter) and the L2's lever arm sign are recorded as weaknesses. Next: P6a, then P4a.
 
 ## The calendar
 
@@ -81,12 +77,12 @@ path.
 | ID | Step | Tasks | Needs | Est. | Status |
 |---|---|---|---|---|---|
 | U0 | The user confirms the base, the scope and `clear_color` | 1.1 | | minutes | **done** 2026-12-09 (all three as proposed) |
-| U1 | The base: GLFW, OpenGL 3.3, the camera as an object; the GUI as it is today | group 1 | U0 | 1.5-2 days | built 2026-12-11, merged to master 337e9dc2; open: the step checks, the hand check |
-| U2 | The layout: theme, fonts, run panel, stage list, toolbar, status bar, the run's states, the result card | group 2 | U1 | 1.5-2 days | built 2026-12-11, merged to master 337e9dc2; open: the user's test |
-| U3 | The log panel | group 3 | U2 | 0.5 day | built 2026-12-11, merged to master 337e9dc2; open: the user's test |
-| U4 | The view: sessions in the scene, colour modes, edge shading, axes and scale bar | group 4 | U2 | 1-1.5 days | built 2026-12-11, merged to master 337e9dc2; open: the user's test |
-| U5 | Picking a node; the trajectory coloured by window verdict | group 5 | U4 | 1 day | built 2026-12-11, merged to master 337e9dc2; open: the user's test |
-| U6 | Close: checks, the canvas brought in line, the user's decision, merge | group 6 | U3, U5 | 0.5 day | doing: the user's test of the settings editor, the View and Analysis menus (`separate-app-settings`), not committed yet |
+| U1 | The base: GLFW, OpenGL 3.3, the camera as an object; the GUI as it is today | group 1 | U0 | 1.5-2 days | **done** 2026-12-11 (merged 337e9dc2, tested by the user) |
+| U2 | The layout: theme, fonts, run panel, stage list, toolbar, status bar, the run's states, the result card | group 2 | U1 | 1.5-2 days | **done** 2026-12-11 (merged 337e9dc2, tested by the user) |
+| U3 | The log panel | group 3 | U2 | 0.5 day | **done** 2026-12-11 (merged 337e9dc2, tested by the user) |
+| U4 | The view: sessions in the scene, colour modes, edge shading, axes and scale bar | group 4 | U2 | 1-1.5 days | **done** 2026-12-11 (merged 337e9dc2, tested by the user) |
+| U5 | Picking a node; the trajectory coloured by window verdict | group 5 | U4 | 1 day | **done** 2026-12-11 (merged 337e9dc2, tested by the user) |
+| U6 | Close: checks, the canvas brought in line, the user's decision, merge | group 6 | U3, U5 | 0.5 day | **done** 2026-12-11: merged and pushed (62d87e63), step checks, check register recorded, a GUI run of the short recording identical with the per-term table off and on (+4.5 % time). Left: the canvas's look, the by-hand ticks the user's test did not take one by one, the archive of `gui-target-layout` and `separate-app-settings` at D3 (after V2's Debug build and D1's guide) |
 
 ## Track V: baselines and the year's freeze
 

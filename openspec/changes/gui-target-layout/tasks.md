@@ -141,7 +141,8 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       Verify: by hand: move, resize at all edges and corners, snap, maximize and restore, minimize, close; maximized,
       nothing is cut off at the top.
       Built 2026-12-11; seen at the normal size. Open: the rest by hand.
-- [ ] 2.4 `CLAUDE.md`: Run → GUI as it now is (the panel, the toolbar, no menu bar), in short.
+- [x] 2.4 `CLAUDE.md`: Run → GUI as it now is (the panel, the toolbar, no menu bar), in short.
+      Done 2026-12-11 (Run → GUI: run panel, toolbar, view, no menu bar or message boxes).
       Verify: the user's look at the running GUI against the canvas; no line of `CLAUDE.md`'s GUI section describes
       a menu or window that is gone.
 
@@ -158,7 +159,8 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
 - [ ] 3.2 The log panel: time, level and text, the level filter, staying at the newest message unless scrolled up,
       the dropped count, Copy to the clipboard, a draggable height.
       Verify: the scenarios of "GUI log panel" by hand during a run of `44_short`; D11's run check.
-- [ ] 3.3 `CLAUDE.md`, Reporting: the GUI's log panel beside the console; still no file.
+- [x] 3.3 `CLAUDE.md`, Reporting: the GUI's log panel beside the console; still no file.
+      Done 2026-12-11 (Reporting names `LogBuffer`).
       Verify: the Reporting section names `LogBuffer` and no longer says the console is the only place.
 
 ## 4. The view: attributes, colour modes, edge shading
@@ -209,22 +211,30 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       Built 2026-12-11: a window counts as not held by the loop closure's rule for weak windows (`loop_window_weak`,
       taken out of `weak_runs`). A GUI run of 44_short identical (11 files) in 97 s; its legend counts 68 flagged windows,
       as the run's log. Open: a Livox recording, and `run_health.py` on it.
-- [ ] 5.4 `CLAUDE.md`: the view's parts (scene and sessions, renderer, colour modes, edge shading, picking).
+- [x] 5.4 `CLAUDE.md`: the view's parts (scene and sessions, renderer, colour modes, edge shading, picking).
+      Done 2026-12-11.
       Verify: every file the section names exists.
 
 ## 6. Close
 
-- [ ] 6.1 The check register recorded from a clean tree (additions; any changed case listed for the user); the step
+- [x] 6.1 The check register recorded from a clean tree (additions; any changed case listed for the user); the step
       checks on the branch; D11's run check once more on the final commit.
       Verify: the register's difference is additions only or approved; the step checks pass.
+      Done 2026-12-11 on master: step checks (7fd1c160) all passed but the register, whose three replaced GUI cases the user
+      approved (recorded 9dd16300); D11's run check on 62d87e63: a GUI run of 44_short IDENTICAL (11 files).
 - [ ] 6.2 The canvas "dMapper target layout" brought in line with what was built (the sixth stage, the states, the
       axes, the colour mode), on the user's go.
       Verify: the user's look at the canvas beside the running GUI.
-- [ ] 6.3 **Stop: the user's decision to merge**; then the merge by the orchestrator, the step checks on master, the
+      2026-12-11: the canvas changed (six stages with the passage fit, the settings editor's pencil, the View and Analysis
+      menus, the view cube for the compass, the fixed views in "...", the window's buttons in the toolbar, the Mid-360S
+      settings); the user's look open.
+- [x] 6.3 **Stop: the user's decision to merge**; then the merge by the orchestrator, the step checks on master, the
       master reviewer on the push (on the user's go). The archive follows 6.4.
       After the merge (the user, 2026-12-11): freeglut's leftovers out of the main tree too: `3rdparty/freeglut` gone with the
       merge, and its generated files in `out/build` (`bin/freeglut.dll`, `3rdparty/freeglut`, the cache entries).
       Verify: `openspec validate` holds; master's step checks pass.
+      Done 2026-12-11: merged after the user's test (0015c74d), the master reviewer's findings fixed (7fd1c160), the step
+      checks on master as in 6.1; pushed 62d87e63. The archive of this change follows 1.6 (V2) and 6.4 (D1).
 - [ ] 6.4 The guide's GUI sections, `docs/ARCHITECTURE.md` (the presentation layer) and the third-party licences
       page, written with the roadmap's documentation step D1, after the merge.
       Verify: `python tools/build_docs_index.py --check` holds; the delta specs synced and this change archived then.
