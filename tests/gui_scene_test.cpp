@@ -2,6 +2,8 @@
 
 #include "scene.h"
 
+#include <limits>
+
 // What the view draws: sessions with their placement, shown or hidden, and the ends of the colour ramps.
 
 namespace
@@ -32,6 +34,16 @@ TEST_CASE("gui scene: a session placed aside is drawn aside, a hidden one not at
     CHECK(scene.points() == 2);
     CHECK(scene.shown_points().size() == 2);
     CHECK(scene.shown_nodes().size() == 1);
+}
+
+TEST_CASE("gui scene: a point without a place is left out")
+{
+    Session session = session_of(0.0f);
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    session.add_point({{nan, 0.0f, 0.0f}, 10.0f, 0.0f});
+    session.add_point({{0.0f, 0.0f, 0.0f}, 10.0f, 0.0f, nan});
+    session.add_point({{0.0f, std::numeric_limits<float>::infinity(), 0.0f}, 10.0f, 0.0f});
+    CHECK(session.points() == 2);
 }
 
 TEST_CASE("gui scene: the ends of the colour ramps, over the shown sessions")

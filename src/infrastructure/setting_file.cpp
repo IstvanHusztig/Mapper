@@ -163,6 +163,9 @@ bool save_changed_settings(const fs::path &file, const OdometryConfig &before, c
         if (!in)
             return failed("it can't be read");
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        // read whole: a read that breaks off must not cut the file off
+        if (!in.good() || text.size() != fs::file_size(file))
+            return failed("it can't be read");
         in.close();
         {
             std::ofstream out(temporary, std::ios::binary);
@@ -176,11 +179,12 @@ bool save_changed_settings(const fs::path &file, const OdometryConfig &before, c
         GuiPreferences gui;
         if (!TomlConfigRepository().load(temporary.string(), loaded, paths, gui))
             return failed("the changed file would not load");
-        // of what was changed, all has its new value
+        // all settings as in the GUI: what was changed has its new value, and the file still gives the others theirs
         const std::vector<Change> wanted = changes(before, after), wrong = changes(after, loaded);
-        for (const Change &w : wanted)
-            if (std::any_of(wrong.begin(), wrong.end(), [&](const Change &x) { return x.section == w.section && x.name == w.name; }))
-                return failed("the changed file would not give " + w.name + " its value");
+        for (const Change &x : wrong)
+            return failed(std::any_of(wanted.begin(), wanted.end(), [&](const Change &w) { return x.section == w.section && x.name == w.name; })
+                              ? "the changed file would not give " + x.name + " its value"
+                              : "the file itself was changed since it was loaded (" + x.name + "); load it again");
         fs::rename(temporary, file, error);
         if (error)
             return failed("it can't be replaced (" + error.message() + ")");

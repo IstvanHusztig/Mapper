@@ -1,6 +1,7 @@
 #include "scene.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace
 {
@@ -33,6 +34,9 @@ namespace
 
 void Session::add_point(const CloudPoint &point)
 {
+    // a run that failed may place points nowhere
+    if (!point.position.allFinite() || !std::isfinite(point.distance_m))
+        return;
     if (chunks_.empty() || chunks_.back().points.size() >= chunk_points)
         chunks_.emplace_back();
     chunks_.back().points.push_back(point);

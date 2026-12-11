@@ -103,10 +103,11 @@ bool GuiViewModel::edit_settings(const OdometryConfig &settings)
     std::string names;
     for (const std::string &name : changed_settings(config_, settings))
         names += (names.empty() ? "" : ", ") + name;
-    if (names.empty())
+    if (names.empty() && !settings_unsaved())
         return true;
     config_ = settings;
-    log_info(log_) << "Settings edited: " << names;
+    if (!names.empty())
+        log_info(log_) << "Settings edited: " << names;
     std::string why = "no file is loaded";
     if (!parameters_file_.empty() && save_changed_settings(parameters_file_, file_config_, settings, why))
     {
@@ -125,6 +126,11 @@ bool GuiViewModel::edit_settings(const OdometryConfig &settings)
     if (state == RunState::Refused || state == RunState::Failed)
         set_status({recording_.empty() ? RunState::NothingLoaded : RunState::Ready});
     return true;
+}
+
+bool GuiViewModel::settings_unsaved() const
+{
+    return !parameters_file_.empty() && !changed_settings(file_config_, config_).empty();
 }
 
 void GuiViewModel::set_analysis(const AnalysisOptions &analysis)
@@ -264,6 +270,7 @@ void GuiViewModel::process()
     }
     catch (const std::exception &e)
     {
+        pipeline_.set_window_terms(nullptr); // its records are gone
         log_error(log_) << "run failed: " << e.what();
         end_run({RunState::Failed, std::string("The run stopped with an error: ") + e.what()});
     }

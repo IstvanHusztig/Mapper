@@ -125,7 +125,7 @@ void SettingsEditor::draw(const Look &look, GuiViewModel &view_model, bool open)
     ImGui::EndChild();
 
     // not while a run reads the settings
-    if (icon_button(t, "Apply", Icon::None, px(120.0f), false, changed > 0 && !view_model.running()))
+    if (icon_button(t, "Apply", Icon::None, px(120.0f), false, (changed > 0 || view_model.settings_unsaved()) && !view_model.running()))
     {
         view_model.edit_settings(edited_);
         ImGui::CloseCurrentPopup();

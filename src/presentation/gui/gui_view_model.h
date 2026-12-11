@@ -69,6 +69,8 @@ public:
     // the settings editor's Apply: these settings from now on, and saved in the loaded file. If that fails, or
     // none is loaded, active_parameters() ends in " (edited)". False while a run is going (it reads the settings).
     bool edit_settings(const OdometryConfig &settings);
+    // edited settings that the loaded file does not have yet, as saving them failed: Apply tries again
+    bool settings_unsaved() const;
     const OdometryConfig &config() const { return config_; }
     // what the next run also computes; as it was if a run is going
     void set_analysis(const AnalysisOptions &analysis);

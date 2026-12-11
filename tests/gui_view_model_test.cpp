@@ -139,6 +139,133 @@ TEST_CASE("gui view-model: the settings as a list, and edited")
     CHECK(model.config().nr_iter == 78);
     CHECK(model.active_parameters() == file + " (edited)");
     CHECK(model.parameters_warning().find("not saved") != std::string::npos);
+
+    // the file is back: the same settings are saved after all, the ones edited before too
+    CHECK(model.settings_unsaved());
+    fs::copy_file(repo_dir / "tests" / "data" / "l2_vertical.golden.toml", file);
+    GuiViewModel old;
+    REQUIRE(old.load_parameters(file));
+    REQUIRE(old.edit_settings(other.config())); // as it was when it went
+    REQUIRE(model.edit_settings(config));
+    CHECK_FALSE(model.settings_unsaved());
+    CHECK(model.active_parameters() == file);
+    REQUIRE(other.load_parameters(file));
+    CHECK(changed_settings(other.config(), config).empty());
+}
+
+TEST_CASE("gui view-model: edited settings that can't be saved leave the file as it is")
+{
+    const TemporaryFolder folder;
+    const fs::path file = folder.path / "settings.toml";
+    const auto text_of = [](const fs::path &f) {
+        std::ifstream in(f, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    const auto write = [&](const std::string &text) { std::ofstream(file, std::ios::binary) << text; };
+    OdometryConfig before, after;
+    after.nr_iter = 77;
+    std::string why;
+
+    SUBCASE("a file that would not load")
+    {
+        write("[lidar_odometry_control]\nnr_iter = 100\nthis is no TOML\n");
+        const std::string text = text_of(file);
+        CHECK_FALSE(save_changed_settings(file, before, after, why));
+        CHECK(why.find("would not load") != std::string::npos);
+        CHECK(text_of(file) == text);
+    }
+    SUBCASE("a file that someone else changed meanwhile")
+    {
+        write("[lidar_odometry_control]\nnr_iter = 100\nmax_distance_lidar = 12.5\n");
+        const std::string text = text_of(file);
+        CHECK_FALSE(save_changed_settings(file, before, after, why));
+        CHECK(why.find("max_distance_lidar") != std::string::npos);
+        CHECK(text_of(file) == text);
+    }
+    SUBCASE("a write-protected file")
+    {
+        write("[lidar_odometry_control]\nnr_iter = 100\n");
+        const std::string text = text_of(file);
+        fs::permissions(file, fs::perms::owner_write | fs::perms::group_write | fs::perms::others_write, fs::perm_options::remove);
+        const bool saved = save_changed_settings(file, before, after, why);
+        fs::permissions(file, fs::perms::owner_write, fs::perm_options::add);
+        CHECK_FALSE(saved);
+        CHECK(text_of(file) == text);
+    }
+    CHECK_FALSE(fs::exists(folder.path / "settings.toml.tmp"));
+}
+
+// Every setting of every settings file, changed and saved on its own: the file then differs in that setting's line alone,
+// and gives every other setting the value it had.
+TEST_CASE("gui view-model: each setting of the shipped files, edited and saved, changes no other")
+{
+    const auto lines_of = [](const std::string &text) {
+        std::vector<std::string> lines;
+        std::size_t from = 0;
+        for (std::size_t end; (end = text.find('\n', from)) != std::string::npos; from = end + 1)
+            lines.push_back(text.substr(from, end - from));
+        lines.push_back(text.substr(from));
+        return lines;
+    };
+    const TemporaryFolder folder;
+    const fs::path file = folder.path / "settings.toml";
+    int files = 0, saved = 0, added = 0;
+    for (const fs::directory_entry &entry : fs::directory_iterator(repo_dir / "settings"))
+    {
+        if (entry.path().extension() != ".toml")
+            continue;
+        files++;
+        std::ifstream in(entry.path(), std::ios::binary);
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        GuiViewModel shipped;
+        REQUIRE(shipped.load_parameters(entry.path().string()));
+        const OdometryConfig before = shipped.config();
+        OdometryConfig counted = before;
+        const std::vector<SettingGroup> groups = setting_list(counted);
+        for (std::size_t g = 0; g < groups.size(); g++)
+            for (std::size_t k = 0; k < groups[g].settings.size(); k++)
+            {
+                OdometryConfig after = before;
+                const Setting setting = setting_list(after)[g].settings[k];
+                CAPTURE(entry.path().filename().string());
+                CAPTURE(groups[g].name);
+                CAPTURE(setting.name);
+                CHECK_FALSE(setting_description(setting.name).empty());
+                if (bool *const *on = std::get_if<bool *>(&setting.value))
+                    **on = !**on;
+                else if (int *const *whole = std::get_if<int *>(&setting.value))
+                    **whole += 1;
+                else if (double *const *number = std::get_if<double *>(&setting.value))
+                    **number = -**number / 3.0 + 0.1;
+                else
+                    **std::get_if<std::string *>(&setting.value) += "1-2";
+                REQUIRE(changed_settings(before, after).size() == 1);
+
+                fs::copy_file(entry.path(), file, fs::copy_options::overwrite_existing);
+                std::string why;
+                REQUIRE_MESSAGE(save_changed_settings(file, before, after, why), why);
+                GuiViewModel model;
+                REQUIRE(model.load_parameters(file.string()));
+                CHECK(changed_settings(model.config(), after).empty());
+                saved++;
+
+                // the lines before and after the changed one are the file's own
+                std::ifstream out(file, std::ios::binary);
+                const std::vector<std::string> a = lines_of(text),
+                                               b = lines_of(std::string((std::istreambuf_iterator<char>(out)), std::istreambuf_iterator<char>()));
+                std::size_t head = 0, tail = 0;
+                while (head < a.size() && head < b.size() && a[head] == b[head])
+                    head++;
+                while (tail < a.size() - head && tail < b.size() - head && a[a.size() - 1 - tail] == b[b.size() - 1 - tail])
+                    tail++;
+                const std::size_t gone = a.size() - head - tail, come = b.size() - head - tail;
+                CHECK(gone <= 1);
+                CHECK((gone == 1 ? come == 1 : come <= 3));
+                added += gone == 0 ? 1 : 0;
+            }
+    }
+    CHECK(files == 4);
+    MESSAGE(saved << " settings saved in " << files << " files, " << added << " of them not in the file before");
 }
 
 TEST_CASE("gui view-model: an edited setting changes only its own value in the file")
