@@ -4,14 +4,15 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 546 cases (7 should_fail, 38 skip), 3627 assertions, 685 python tests
-# assertions by macro: CHECK 2720, CHECK_FALSE 226, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL 1, FAIL_CHECK 1, REQUIRE 644, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 77 of them in asserting helpers; 217 calls of helpers, 1986 values, 865 loop lines, 2315 number lines; 70 built files; 2221 python assertions
-# python lines by kind: assert 2243, call 115, conditional 2, default 103, guarded 106, loop 152, number 2000, value 75
+# totals: 547 cases (7 should_fail, 38 skip), 3633 assertions, 686 python tests
+# assertions by macro: CHECK 2722, CHECK_FALSE 226, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL 1, FAIL_CHECK 1, REQUIRE 648, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 77 of them in asserting helpers; 217 calls of helpers, 1987 values, 866 loop lines, 2333 number lines; 71 built files; 2230 python assertions
+# python lines by kind: assert 2252, call 115, conditional 2, default 103, guarded 106, loop 152, number 2009, value 75
 
 [file] tests/CMakeLists.txt
   built: main.cpp
   built: smoke_test.cpp
   built: toml_golden_test.cpp
+  built: solve_snapshot_file_test.cpp
   built: run_reporting_test.cpp
   built: recording_files_test.cpp
   built: disk_point_store_test.cpp
@@ -7609,6 +7610,37 @@
   assert: REQUIRE(toml_io.LoadParametersFromTomlFile(file.string(), loaded, paths, gui))
   assert: CHECK(loaded.*ptr == defaults.*ptr)
 
+[file] tests/solve_snapshot_file_test.cpp
+  number: fixture_record() :: r.window = 7
+  number: fixture_record() :: r.time_s = 12.5
+  number: fixture_record() :: s.times = {12.5}
+  number: fixture_record() :: s.along = Eigen::Vector3d(0.0, 1.0, 0.0)
+  number: fixture_record() :: s.columns = {{"x", 0}, {"v_start_x", -1}}
+  number: fixture_record() :: s.lm_factor = 2.0
+  number: fixture_record() :: src.normal.resize(2, 2)
+  number: fixture_record() :: src.normal.insert(0, 0) = 2.0
+  number: fixture_record() :: src.normal.insert(0, 1) = 0.5
+  number: fixture_record() :: src.normal.insert(1, 0) = 0.5
+  number: fixture_record() :: src.normal.insert(1, 1) = 3.0
+  number: fixture_record() :: src.gradient = Eigen::Vector2d(0.1, -0.2)
+  number: fixture_record() :: s.solved = Eigen::Vector2d(0.3, -0.4)
+  number: fixture_record() :: s.applied = Eigen::Vector2d(0.15, -0.4)
+  number: fixture_record() :: s.damping_factor = Eigen::Vector2d(0.5, 1.0)
+  loop: fixture_record() :: for (int i = 0; i < 12; i++)
+  number: fixture_record() :: s.motions.push_back(Eigen::Vector2d(0.1 * (i + 1), -0.01 * (i + 1)))
+  value: after_header() :: const std::size_t header = 8 + 4 + 4 + 8 + 4 + run.size() + 4 + 16
+
+[case] tests/solve_snapshot_file_test.cpp :: solve snapshot file: the writer gives the fixture the Python reader is tested on
+  markers: -
+  number: failed.window = 8
+  number: failed.time_s = 13.0
+  assert: REQUIRE(sink.ok())
+  assert: CHECK(sink.records() == 2)
+  assert: REQUIRE(written.substr(0, 8) == "DMSOLVE1")
+  assert: REQUIRE(written.find(run) != std::string::npos)
+  assert: REQUIRE(fs::exists(fixture))
+  assert: CHECK(after_header(written, run) == after_header(read_bytes(fixture), run))
+
 [file] tests/synthetic_inertial.cpp
   value: constexpr double pi = 3.14159265358979323846
   value: constexpr std::array<double, 4> gl_x = {0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363}
@@ -15041,6 +15073,27 @@
   number: np.testing.assert_array_equal(s.limits[0][1], rec['damping'])
   number: np.testing.assert_array_equal(s.motions['curve_sideways'], rec['motions'][7])
   number: np.testing.assert_array_equal(s.travel[1], [0.0, 1.0, 0.0])
+
+[case] tests/test_term_probes.py :: TermProbeSolveSnapshotFile.test_reads_the_file_the_cpp_writer_wrote
+  markers: -
+  assert: self.assertEqual(failures, [(8, 'guess', 'a node within 3 deg of fi = +-90 deg')])
+  assert: self.assertEqual(len(snaps), 1)
+  number: s = snaps[0]
+  assert: self.assertEqual((s.producer, s.run, s.stage), ('odometry', 'lo_solve_snapshot_fixture/fixture', 'odometry'))
+  assert: self.assertEqual(len(s.settings_hash), 16)
+  assert: self.assertEqual({k: s.solve[k] for k in ('window', 'state', 'time_s', 'lm_factor')}, {'window': 7, 'state': 'result', 'time_s': 12.5, 'lm_factor': 2.0})
+  assert: self.assertEqual([(c.kind, c.node) for c in s.columns], [('x', 0), ('v_start_x', None)])
+  number: np.testing.assert_array_equal(s.times, [12.5])
+  number: np.testing.assert_array_equal(s.travel, [[0.0, 1.0, 0.0]])
+  assert: self.assertEqual([src.name for src in s.sources], ['edge_position'])
+  number: np.testing.assert_array_equal(s.sources[0].normal_matrix(), [[2.0, 0.5], [0.5, 3.0]])
+  number: np.testing.assert_array_equal(s.sources[0].gradient_vector(), [0.1, -0.2])
+  number: np.testing.assert_array_equal(s.solved, [0.3, -0.4])
+  number: np.testing.assert_array_equal(s.applied, [0.15, -0.4])
+  assert: self.assertEqual(s.limits[0][0], 'damping')
+  number: np.testing.assert_array_equal(s.limits[0][1], [0.5, 1.0])
+  assert: self.assertEqual(list(s.motions)[0], 'shift_along')
+  number: np.testing.assert_allclose(s.motions['turn_vertical'], [1.2, -0.12], rtol=1e-15)
 
 [case] tests/test_term_probes.py :: TermProbeSolveSnapshotFile.test_not_a_snapshot_file_is_refused
   markers: -
