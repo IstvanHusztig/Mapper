@@ -5,8 +5,11 @@
 #include "folder_result_sink.h"
 #include "planned_stages.h"
 #include "run_services.h"
+#include "setting_file.h"
+#include "setting_list.h"
 #include "settings_refusals.h"
 #include "toml_config_repository.h"
+#include "window_term_csv.h"
 
 #include <algorithm>
 #include <exception>
@@ -14,6 +17,16 @@
 #include <vector>
 
 namespace fs = std::filesystem;
+
+namespace
+{
+    // the per-term tables of a run, until its result folder is made
+    struct KeptTerms : WindowTermSink
+    {
+        std::vector<WindowTermRecord> records;
+        void write(const WindowTermRecord &record) override { records.push_back(record); }
+    };
+}
 
 GuiViewModel::GuiViewModel(std::function<void()> run_changed) : run_changed_(std::move(run_changed)) {}
 
@@ -34,7 +47,8 @@ void GuiViewModel::load_default_parameters(const fs::path &file)
     TomlConfigRepository config_repository;
     if (config_repository.load(file.string(), config_, pipeline_.state.paths, preferences_))
     {
-        active_parameters_ = file.string();
+        active_parameters_ = parameters_file_ = file.string();
+        file_config_ = config_;
         parameters_warning_ = config_repository.version_warning(file.string());
         log_info(log_) << "Default settings loaded from: '" << file.string() << "'";
     }
@@ -59,7 +73,8 @@ bool GuiViewModel::load_parameters(const std::string &file)
             config_ = config;
             preferences_ = preferences;
             pipeline_.state.paths = paths;
-            active_parameters_ = file;
+            active_parameters_ = parameters_file_ = file;
+            file_config_ = config;
             parameters_warning_ = config_repository.version_warning(file);
             loaded = true;
             log_info(log_) << "Parameters loaded from: " << file;
@@ -79,6 +94,43 @@ bool GuiViewModel::load_parameters(const std::string &file)
     if (state == RunState::Refused || state == RunState::Failed)
         set_status({recording_.empty() ? RunState::NothingLoaded : RunState::Ready});
     return true;
+}
+
+bool GuiViewModel::edit_settings(const OdometryConfig &settings)
+{
+    if (running())
+        return false;
+    std::string names;
+    for (const std::string &name : changed_settings(config_, settings))
+        names += (names.empty() ? "" : ", ") + name;
+    if (names.empty())
+        return true;
+    config_ = settings;
+    log_info(log_) << "Settings edited: " << names;
+    std::string why = "no file is loaded";
+    if (!parameters_file_.empty() && save_changed_settings(parameters_file_, file_config_, settings, why))
+    {
+        file_config_ = settings;
+        active_parameters_ = parameters_file_;
+        parameters_warning_ = TomlConfigRepository().version_warning(parameters_file_);
+        log_info(log_) << "Saved in " << parameters_file_;
+    }
+    else
+    {
+        active_parameters_ = (parameters_file_.empty() ? "built-in defaults" : parameters_file_) + " (edited)";
+        parameters_warning_ = "The edited settings are not saved: " + why + ".";
+        log_warning(log_) << parameters_warning_;
+    }
+    const RunState state = status().state;
+    if (state == RunState::Refused || state == RunState::Failed)
+        set_status({recording_.empty() ? RunState::NothingLoaded : RunState::Ready});
+    return true;
+}
+
+void GuiViewModel::set_analysis(const AnalysisOptions &analysis)
+{
+    if (!running())
+        analysis_ = analysis;
 }
 
 bool GuiViewModel::pick_recording(const std::string &folder)
@@ -122,8 +174,17 @@ bool GuiViewModel::start_run()
 
     // the last run's thread has nothing left to do
     wait_for_run();
-    progress_.reset(planned_stages(config_));
-    pipeline_ = OdometryPipeline(config_, log_, progress_, make_folder_inputs(input_file_names, log_), make_run_services(),
+    std::vector<std::string> ignored;
+    run_config_ = with_analysis(config_, analysis_, &ignored);
+    if (!ignored.empty())
+    {
+        std::string names;
+        for (const std::string &name : ignored)
+            names += (names.empty() ? "" : ", ") + name;
+        log_info(log_) << "Ignored in the parameter file (the Analysis menu decides here): " << names;
+    }
+    progress_.reset(planned_stages(run_config_));
+    pipeline_ = OdometryPipeline(run_config_, log_, progress_, make_folder_inputs(input_file_names, log_), make_run_services(),
                                  pipeline_.state.paths);
 
     // loading runs on the worker thread too, so the window stays alive
@@ -179,6 +240,8 @@ void GuiViewModel::process()
         }
 
         // odometry + post-processing (loop closure, passage fit, consistency), the same stages as the CLI
+        KeptTerms terms;
+        pipeline_.set_window_terms(run_config_.log_window_terms ? &terms : nullptr);
         const auto start = std::chrono::system_clock::now();
         pipeline_.run_all();
         const std::chrono::duration<double> elapsed_seconds = std::chrono::system_clock::now() - start;
@@ -189,6 +252,13 @@ void GuiViewModel::process()
         FolderResultSink sink(folder, config_repository, log_);
         FolderPassageReport passage_report(folder); // use_passage_fit: the stage's tables, passage_*.csv
         pipeline_.save(sink, preferences_, elapsed_seconds.count(), &passage_report);
+
+        pipeline_.set_window_terms(nullptr);
+        FolderWindowTermSink term_files(folder); // window_terms.csv, window_features.csv
+        for (const WindowTermRecord &record : terms.records)
+            term_files.write(record);
+        if (!term_files.ok())
+            log_warning(log_) << "The per-term table " << term_files.terms_file().string() << " could not be written";
 
         end_run({RunState::Finished, "", summary(folder, elapsed_seconds.count())});
     }

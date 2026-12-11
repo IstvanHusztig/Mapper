@@ -145,6 +145,10 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       Verify: the user's look at the running GUI against the canvas; no line of `CLAUDE.md`'s GUI section describes
       a menu or window that is gone.
 
+- [ ] 2.6 (added 2026-12-11, the user) The settings editor behind a pencil beside Load ("Settings editor" in the delta spec):
+      `setting_list` in the infrastructure, `GuiViewModel::edit_settings`, `panels/settings_editor`.
+      Verify: `tests/gui_view_model_test.cpp`, "the settings as a list, and edited"; the spec's two scenarios by hand.
+
 ## 3. The log panel
 
 - [x] 3.1 `LogBuffer` (design D7) in the view-model, with the logger that writes to the console and to it.

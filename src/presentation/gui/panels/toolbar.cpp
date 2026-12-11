@@ -42,19 +42,23 @@ namespace
 
 namespace
 {
-    void colour_menu(const Look &look, ViewOptions &options)
+    void view_menu(const Look &look, ViewOptions &options)
     {
-        if (!ImGui::BeginPopup("colour"))
+        if (!ImGui::BeginPopup("view"))
             return;
         heading(look.theme, look.fonts, "POINT CLOUD BY");
         const struct
         {
             const char *name;
             ColourMode mode;
-        } modes[] = {{"Height", ColourMode::Height}, {"Reflectivity, as recorded", ColourMode::Reflectivity}, {"Recording time", ColourMode::Time}};
+        } modes[] = {{"Height", ColourMode::Height}, {"X", ColourMode::X}, {"Y", ColourMode::Y}, {"Reflectivity, as recorded", ColourMode::Reflectivity}, {"Recording time", ColourMode::Time}, {"Distance from the sensor", ColourMode::Distance}};
         for (const auto &m : modes)
             if (ImGui::RadioButton(m.name, options.colour_mode == m.mode))
                 options.colour_mode = m.mode;
+        ImGui::Separator();
+        heading(look.theme, look.fonts, "POINT SIZE");
+        ImGui::SetNextItemWidth(px(220.0f));
+        ImGui::SliderFloat("##size", &options.point_size_px, 1.0f, 10.0f, "%.1f px", ImGuiSliderFlags_AlwaysClamp);
         ImGui::Separator();
         heading(look.theme, look.fonts, "TRAJECTORY");
         if (ImGui::RadioButton("One colour", !options.trajectory_by_window))
@@ -73,7 +77,33 @@ namespace
     }
 }
 
-ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, bool run_panel_open, bool log_open, Request &request)
+namespace
+{
+    void analysis_menu(const Look &look, AnalysisOptions &analysis, bool running)
+    {
+        if (!ImGui::BeginPopup("analysis"))
+            return;
+        heading(look.theme, look.fonts, "THE NEXT RUN ALSO COMPUTES");
+        ImGui::BeginDisabled(running);
+        const auto option = [](const char *name, const char *hint, bool &on) {
+            ImGui::Checkbox(name, &on);
+            tooltip(hint);
+        };
+        option("Per-term table", "What each term does in every window, saved as window_terms.csv and window_features.csv; a longer run", analysis.window_terms);
+        ImGui::Separator();
+        heading(look.theme, look.fonts, "MORE MESSAGES IN THE LOG");
+        option("Window verdicts", "A line for each flagged window", analysis.window_verdicts);
+        option("Window noise", "Each window's noise model", analysis.window_noise);
+        option("Window diagnostics", "What each window did", analysis.window_diagnostics);
+        option("Iteration convergence", "After how many iterations each window's poses settled", analysis.iteration_convergence);
+        option("Stage timing", "How long each step took", analysis.stage_timing);
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
+}
+
+ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, bool running, bool run_panel_open,
+                 bool log_open, Request &request)
 {
     const Theme &t = look.theme;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(12.0f), (area.height - ImGui::GetFrameHeight()) * 0.5f));
@@ -113,10 +143,19 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     ImGui::SameLine();
     toggle("Cube", "Show the view cube and, with Ortho, the scale bar (C)", options.view_cube);
     ImGui::SameLine();
-    if (ImGui::Button("Colour"))
-        ImGui::OpenPopup("colour");
-    tooltip("What colours the point cloud and the trajectory, and the edge shading");
-    colour_menu(look, options);
+    if (dropdown_button(t, "View"))
+        ImGui::OpenPopup("view");
+    const ImVec2 below(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + px(4.0f));
+    tooltip("The colours of the point cloud and the trajectory, the point size and the edge shading");
+    ImGui::SetNextWindowPos(below);
+    view_menu(look, options);
+    ImGui::SameLine();
+    if (dropdown_button(t, "Analysis"))
+        ImGui::OpenPopup("analysis");
+    const ImVec2 below_analysis(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + px(4.0f));
+    tooltip("What a run also computes to look into it; the map is the same");
+    ImGui::SetNextWindowPos(below_analysis);
+    analysis_menu(look, analysis, running);
 
     // at the right end, if there is room
     const char *const theme_label = options.dark ? "Light" : "Dark";

@@ -43,6 +43,7 @@ enum class Icon
     Pause,
     Folder,
     File,
+    Pencil,
     Sun,
     Moon
 };
@@ -57,7 +58,12 @@ void small_text(const Fonts &fonts, const Colour &colour, const std::string &tex
 bool icon_button(const Theme &theme, const char *label, Icon icon, float width, bool primary = false, bool enabled = true);
 // a button that shows whether something is on
 bool toggle_button(const Theme &theme, const char *label, bool on);
-// a file or folder with a Load action at its right end; true when Load is pressed
-bool path_field(const Theme &theme, const Fonts &fonts, const char *id, Icon icon, const std::string &path, const char *none, const char *load_tooltip);
+// a switch, on or off; true when it was turned
+bool switch_button(const Theme &theme, const char *id, bool &on);
+// a button with an arrow that says it opens a menu
+bool dropdown_button(const Theme &theme, const char *label);
+// a file or folder with a Load action at its right end, and beside it, with edit, a pencil that sets it; true when Load
+// is pressed
+bool path_field(const Theme &theme, const Fonts &fonts, const char *id, Icon icon, const std::string &path, const char *none, const char *load_tooltip, bool *edit = nullptr);
 // the tooltip of the last item, also when it is disabled
 void tooltip(const char *text);

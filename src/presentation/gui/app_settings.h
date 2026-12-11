@@ -1,0 +1,49 @@
+#pragma once
+
+// The GUI's own settings, kept between two starts (presentation layer). None of them can change a result's map; those
+// that can are the run settings (OdometryConfig) of the parameter file. The command line doesn't read them.
+
+#include "view_input.h"
+
+#include <run_reporting.h>
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+struct OdometryConfig;
+
+// what a GUI run also computes to look into it; the trajectory and the clouds are the same with each on or off
+struct AnalysisOptions
+{
+    bool window_terms = false; // the per-term table, saved with the result
+    bool window_verdicts = false;
+    bool window_noise = false;
+    bool window_diagnostics = false;
+    bool iteration_convergence = false;
+    bool stage_timing = false;
+
+    bool operator==(const AnalysisOptions &) const = default;
+};
+
+// A run's settings with these diagnostics instead of the parameter file's; what only the command line can do (captures,
+// snapshot, calibration preview) is off. ignored: the names of the settings it switched off.
+OdometryConfig with_analysis(const OdometryConfig &config, const AnalysisOptions &analysis, std::vector<std::string> *ignored = nullptr);
+
+struct AppSettings
+{
+    ViewOptions view;
+    AnalysisOptions analysis;
+    bool run_panel_open = true;
+    bool log_open = true;
+    float log_height = 170.0f; // at a screen's scale of 1
+
+    bool operator==(const AppSettings &) const = default;
+};
+
+// app_settings.toml in the user's application-data folder; empty if there is none
+std::filesystem::path app_settings_file();
+// The defaults, with what the file gives. Nothing is wrong with a missing file; anything else it can't use is logged.
+AppSettings load_app_settings(const std::filesystem::path &file, Logger &logger);
+// false, with a log message, if it couldn't be written
+bool save_app_settings(const std::filesystem::path &file, const AppSettings &settings, Logger &logger);

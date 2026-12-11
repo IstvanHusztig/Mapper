@@ -21,6 +21,7 @@ struct CloudPoint
     Eigen::Vector3f position;
     float reflectivity; // as recorded
     float time_s;       // since the recording's start
+    float distance_m = 0.0f; // from the sensor when it was measured
 };
 
 // a part of a cloud that goes to the graphics card as one
@@ -78,8 +79,8 @@ public:
     void clear_cloud();
     const std::vector<CloudChunk> &cloud() const { return chunks_; }
     std::size_t points() const { return points_; }
-    // the ends of a mode's ramp: height (in the scene) and time from the lowest to the highest, reflectivity without the
-    // lowest and the highest 2 % of the points
+    // the ends of a mode's ramp: the time from the lowest to the highest, all others without the lowest and the
+    // highest 2 % of the points (a few stray ones would take most of the colours); a place is the one in the scene
     ValueRange range(ColourMode mode) const;
 
     // one that was not judged where there is none
@@ -94,9 +95,10 @@ private:
     std::vector<CloudChunk> chunks_;
     std::uint64_t revision_ = 0;
     std::size_t points_ = 0;
-    Eigen::AlignedBox3f box_;
     ValueRange times_;
     std::vector<std::uint32_t> reflectivities_; // points by reflectivity
+    std::vector<std::uint32_t> places_[3];      // points by x, y and z (place_step_m in scene.cpp)
+    std::vector<std::uint32_t> distances_;      // points by distance, per 0.1 m
     std::vector<TrajectoryNode> nodes_;
     std::uint64_t nodes_revision_ = 0;
 };

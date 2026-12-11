@@ -2,6 +2,7 @@
 
 #include "gui_view_model.h"
 
+#include <lidar_odometry.h>
 #include <loop_closure.h>
 
 #include <algorithm>
@@ -26,14 +27,14 @@ void PreviewCloud::clear(Session &session)
     capped_ = false;
 }
 
-void PreviewCloud::add_windows(Session &session, const OdometryPipeline &run, std::size_t limit, Logger &logger)
+void PreviewCloud::add_windows(Session &session, const OdometryPipeline &run, std::size_t limit, const Eigen::Vector3d &sensor, Logger &logger)
 {
     limit = std::min(limit, run.windows.size());
     for (std::size_t n = 0; n < windows_per_frame && next_window_ < limit && !capped_; n++)
-        add_window(session, run, next_window_++, logger);
+        add_window(session, run, next_window_++, sensor, logger);
 }
 
-void PreviewCloud::add_window(Session &session, const OdometryPipeline &run, std::size_t window, Logger &logger)
+void PreviewCloud::add_window(Session &session, const OdometryPipeline &run, std::size_t window, const Eigen::Vector3d &sensor, Logger &logger)
 {
     std::vector<Point3Di> points;
     if (!run.load_window_points(window, points))
@@ -53,7 +54,7 @@ void PreviewCloud::add_window(Session &session, const OdometryPipeline &run, std
             log_info(logger) << "point cloud preview: limit of " << max_points << " points reached";
             break;
         }
-        session.add_point({g.cast<float>(), p.intensity, static_cast<float>(p.timestamp - start)});
+        session.add_point({g.cast<float>(), p.intensity, static_cast<float>(p.timestamp - start), static_cast<float>((p.point - sensor).norm())});
     }
 }
 
@@ -105,6 +106,7 @@ bool RunView::update(GuiViewModel &view_model)
     const bool running = view_model.running();
     const OdometryPipeline &run = view_model.run();
     Logger &console = view_model.log();
+    const Eigen::Vector3d sensor = get_lidar_imu_lever_arm(view_model.run_config());
     if (was_running_ && !running)
     {
         // the run has saved: rebuild from the final (post-processed) trajectory
@@ -114,7 +116,7 @@ bool RunView::update(GuiViewModel &view_model)
         trajectory_.add_windows(session(), run, run.windows.size());
         // only now: the run writes the verdicts at the odometry's end. The settings are still the run's, none can be
         // loaded while it goes.
-        session().windows = found_windows(run.windows, run.state.window_verdicts, loop_odometry_rule(view_model.config()));
+        session().windows = found_windows(run.windows, run.state.window_verdicts, loop_odometry_rule(view_model.run_config()));
     }
     was_running_ = running;
 
@@ -125,7 +127,7 @@ bool RunView::update(GuiViewModel &view_model)
         view_model.progress().read_finished_windows([&](std::size_t windows_done) {
             trajectory_.add_windows(session(), run, windows_done);
             const std::size_t before = cloud_.next_window();
-            cloud_.add_windows(session(), run, windows_done, console);
+            cloud_.add_windows(session(), run, windows_done, sensor, console);
             if (before < run.windows.size() && cloud_.next_window() >= run.windows.size())
                 log_info(console) << "point cloud preview: " << session().points() << " points after the odometry";
             more = cloud_.next_window() < std::min(windows_done, run.windows.size()) && cloud_.next_window() > before;
@@ -134,7 +136,7 @@ bool RunView::update(GuiViewModel &view_model)
     else if (final_pending_)
     {
         const std::size_t before = cloud_.next_window();
-        cloud_.add_windows(session(), run, run.windows.size(), console);
+        cloud_.add_windows(session(), run, run.windows.size(), sensor, console);
         if (cloud_.next_window() >= run.windows.size())
         {
             final_pending_ = false;

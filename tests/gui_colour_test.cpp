@@ -30,7 +30,7 @@ TEST_CASE("gui colour: the ramps' ends and middles, clamped outside")
     is(ramp_colour(ColourMode::Height, 1.0f), 0.5f, 0.0f, 0.0f);
     is(ramp_colour(ColourMode::Reflectivity, 0.5f), 0x21 / 255.0f, 0x91 / 255.0f, 0x8c / 255.0f);
     is(ramp_colour(ColourMode::Time, 0.5f), 0xcc / 255.0f, 0x47 / 255.0f, 0x78 / 255.0f);
-    for (const ColourMode mode : {ColourMode::Height, ColourMode::Reflectivity, ColourMode::Time})
+    for (const ColourMode mode : {ColourMode::Height, ColourMode::X, ColourMode::Y, ColourMode::Reflectivity, ColourMode::Time, ColourMode::Distance})
     {
         const Colour low = ramp_colour(mode, 0.0f), high = ramp_colour(mode, 1.0f);
         is(ramp_colour(mode, -3.0f), low.r, low.g, low.b);

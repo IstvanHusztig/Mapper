@@ -17,6 +17,7 @@ public:
     bool draw(const Look &look, const ViewArea &area, const LogBuffer &log);
     // the panel's height at a screen's scale of 1, which the user drags
     float height() const { return height_; }
+    void set_height(float height) { height_ = height; }
 
 private:
     // a message's line on the screen

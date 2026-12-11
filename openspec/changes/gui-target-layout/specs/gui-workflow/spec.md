@@ -70,10 +70,28 @@ SHALL NOT let the user change a value.
 - **WHEN** the user loads a parameter file with loop closure on and consistency off
 - **THEN** the summary names the file and shows loop closure on and consistency off, and none of it can be edited
 
+### Requirement: Settings editor
+Beside the parameter file's Load action the run panel SHALL have a pencil without a text that opens a list of the active
+settings, grouped and named as in a parameter file, with a search, and for each a description of what it is for when the mouse
+rests on it (the user, 2026-12-11). A setting that is on or off
+SHALL have a switch; a number SHALL have a field that takes only a number, a whole one where the setting is whole; a text
+a text field. The changes SHALL take effect on Apply only, which SHALL also save them in the loaded file (the user,
+2026-12-11), leaving the rest of the file, its comments too, as it is. If they can't be saved they SHALL hold until
+another file is loaded, with the file's name marked as edited and the reason shown. The editor SHALL NOT open while a run is going.
+
+#### Scenario: A setting edited
+- **WHEN** the user opens the editor, turns loop closure off and presses Apply
+- **THEN** the summary shows loop closure off, the file holds the new value, the next run goes without loop
+  closure, and the result's parameter file says so
+
+#### Scenario: Cancel
+- **WHEN** the user changes a value and presses Cancel
+- **THEN** the settings are as before
+
 ### Requirement: Toolbar and view options
 The GUI SHALL offer, in a toolbar above the view: Reset (the fixed views are set by the view cube, by their keys and
-in the "more" menu), orthographic projection, Show point cloud, Show trajectory, Show view cube and scale bar, edge shading
-with its strength, the colour mode, and the theme. Lock Z and the program's version SHALL be reachable from the
+in the "more" menu), orthographic projection, Show point cloud, Show trajectory, Show view cube and scale bar, the theme,
+and a menu "View" with the colour modes, the point size (1 to 10 pixels) and the edge shading's strength. Lock Z and the program's version SHALL be reachable from the
 toolbar. Every toolbar action with a key SHALL name the key in its tooltip. There SHALL be no menu bar, no Info window
 and no separate progress window.
 
@@ -109,7 +127,8 @@ view. Text against its background SHALL have a contrast of at least 4.5:1 in bot
 - **THEN** the file loads and the view's background stays the theme's
 
 ### Requirement: Colour modes and edge shading
-The GUI SHALL colour the point cloud by height, by reflectivity or by recording time, chosen in the toolbar, and SHALL
+The GUI SHALL colour the point cloud by height, x, y, reflectivity, recording time or distance from the sensor, chosen in
+a menu of the toolbar whose button is marked as one (the user, 2026-12-11), and SHALL
 show a legend with the colour ramp and the values at its ends. The reflectivity shown SHALL be the recorded value (the
 normalized one exists only in the saved result), and the legend SHALL say so. It SHALL offer edge shading, which darkens the cloud
 where the depth seen from the camera jumps, with a strength from none to full; switching it or the colour mode SHALL
@@ -181,7 +200,7 @@ are sharp on a high-resolution screen, also after the window moves to another sc
 ## MODIFIED Requirements
 
 ### Requirement: Settings only from TOML files
-The GUI SHALL NOT offer widgets, menus or presets that change processing settings. At start-up the settings SHALL be the built-in defaults, overlaid by `default_settings.toml` from the exe folder. Each TOML file the user loads SHALL replace them by the built-in defaults overlaid by that file alone, as in the CLI; a file that can't be loaded SHALL change nothing.
+The GUI SHALL change processing settings only by a loaded file or in the settings editor ("Settings editor"), and SHALL NOT offer presets. At start-up the settings SHALL be the built-in defaults, overlaid by `default_settings.toml` from the exe folder. Each TOML file the user loads SHALL replace them by the built-in defaults overlaid by that file alone, as in the CLI; a file that can't be loaded SHALL change nothing.
 
 #### Scenario: Convention flags are kept
 - **WHEN** a loaded TOML sets `fusionConventionEnu = true`

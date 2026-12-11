@@ -106,6 +106,8 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
 
 ## 4. The odometry's probe point (noise-budget agent; region-a; after group 3)
 
+4.2 and 4.3 are moved ahead of group 3 and of roadmap step P4a (the user, 2026-12-11; roadmap P6a).
+
 - [ ] 4.1 The C++ table as the sink's first built-in probe (design D7), with `window_terms.csv`, `window_features.csv`
       and the step checks' replay reference bit for bit.
       Verify: `tests/window_terms_test.cpp` passes unchanged; `tools/step_checks.py` in the worktree reports the

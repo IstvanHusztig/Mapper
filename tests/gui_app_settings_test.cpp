@@ -1,0 +1,123 @@
+#include <doctest/doctest.h>
+
+#include "app_settings.h"
+#include "odometry_config.h"
+#include "setting_list.h"
+#include "toml_io.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace
+{
+    struct Messages : Logger
+    {
+        std::vector<std::string> texts;
+        void write(LogLevel, std::string_view message) override { texts.emplace_back(message); }
+        bool name(const std::string &text) const
+        {
+            return std::any_of(texts.begin(), texts.end(), [&](const std::string &t) { return t.find(text) != std::string::npos; });
+        }
+    };
+
+    struct File
+    {
+        fs::path path = fs::temp_directory_path() / "dmapper_app_settings_test" / "app_settings.toml";
+        File() { fs::remove_all(path.parent_path()); }
+        ~File() { fs::remove_all(path.parent_path()); }
+        void write(const std::string &text) const
+        {
+            fs::create_directories(path.parent_path());
+            std::ofstream(path, std::ios::binary) << text;
+        }
+    };
+}
+
+TEST_CASE("gui app settings: every one is saved and read again")
+{
+    const File file;
+    Messages log;
+    AppSettings s;
+    // each differs from its default
+    s.view.point_cloud = s.view.trajectory = s.view.view_cube = s.view.map_axes = s.view.trajectory_by_window = s.view.dark = false;
+    s.view.colour_mode = ColourMode::Distance;
+    s.view.point_size_px = 4.5f;
+    s.view.edge_shading = 0.75f;
+    s.run_panel_open = s.log_open = false;
+    s.log_height = 250.0f;
+    s.analysis = {true, true, true, true, true, true};
+    REQUIRE(save_app_settings(file.path, s, log));
+    CHECK(load_app_settings(file.path, log) == s);
+    // over the file that is there
+    REQUIRE(save_app_settings(file.path, AppSettings(), log));
+    CHECK(load_app_settings(file.path, log) == AppSettings());
+    CHECK(log.texts.empty());
+}
+
+TEST_CASE("gui app settings: a missing, damaged or partly wrong file")
+{
+    const File file;
+    Messages log;
+    CHECK(load_app_settings(file.path, log) == AppSettings());
+    CHECK(log.texts.empty());
+
+    file.write("[view\ndark_theme = ");
+    CHECK(load_app_settings(file.path, log) == AppSettings());
+    CHECK(log.name("can't be read"));
+
+    file.write("loose = 1\n[view]\ndark_theme = 3\npoint_size_px = 99\ncolour_mode = \"smell\"\nno_such = 1\nview_cube = false\n");
+    AppSettings expected;
+    expected.view.view_cube = false;
+    expected.view.point_size_px = 10.0f; // the nearest it may have
+    CHECK(load_app_settings(file.path, log) == expected);
+    for (const char *name : {"loose", "dark_theme", "colour_mode", "no_such"})
+        CHECK_MESSAGE(log.name(std::string("'") + name + "'"), name);
+}
+
+TEST_CASE("gui app settings: a GUI run's diagnostics come from the analysis options alone")
+{
+    OdometryConfig file;
+    file.log_window_terms = file.log_stage_timing = file.save_odometry_snapshot = true;
+    file.capture_loop_closure_max_tries = 5;
+    file.nr_iter = 77;
+    AnalysisOptions analysis;
+    analysis.stage_timing = analysis.window_noise = true;
+    std::vector<std::string> ignored;
+    const OdometryConfig run = with_analysis(file, analysis, &ignored);
+    CHECK_FALSE(run.log_window_terms);
+    CHECK(run.log_stage_timing);
+    CHECK(run.log_window_noise);
+    CHECK_FALSE(run.save_odometry_snapshot);
+    CHECK(run.capture_loop_closure_max_tries == 0);
+    CHECK(run.nr_iter == 77);
+    CHECK(ignored == std::vector<std::string>{"log_window_terms", "save_odometry_snapshot", "capture_loop_closure_max_tries"});
+}
+
+// separate-app-settings, design D1: a new section needs a decision
+TEST_CASE("gui app settings: the settings editor lists the run settings' sections and no other")
+{
+    OdometryConfig config;
+    std::set<std::string> listed;
+    for (const SettingGroup &group : setting_list(config))
+    {
+        listed.insert(group.name);
+        for (const Setting &setting : group.settings)
+            CHECK_MESSAGE(!setting_description(setting.name).empty(), setting.name);
+    }
+    const std::set<std::string> run = {"performance", "filter_points", "madgwick_filter", "lidar_odometry_control", "in_out_params_indoor",
+                                       "in_out_params_outdoor", "sensor_calibration", "lidar_imu_extrinsics", "motion_model_uncertainty",
+                                       "motion_model_correction", "motion_model_first_node_prior_uncertainty", "gyro_bias_estimation",
+                                       "imu_translation", "loop_closure", "passage_fit", "consistency", "evaluation", "output"};
+    CHECK(listed == run);
+    std::set<std::string> all = run;
+    all.insert({"version_info", "lidar_odometry_debug_info", "paths", "misc"});
+    for (const auto &[section, names] : TomlIO().CATEGORIES)
+        CHECK_MESSAGE(all.contains(section), section);
+}

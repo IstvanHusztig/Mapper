@@ -7,8 +7,11 @@
 enum class ColourMode
 {
     Height,
+    X,
+    Y,
     Reflectivity, // as recorded
-    Time          // since the recording's start
+    Time,         // since the recording's start
+    Distance      // from the sensor when it was measured
 };
 
 // the values at a ramp's ends

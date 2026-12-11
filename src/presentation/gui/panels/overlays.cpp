@@ -174,6 +174,18 @@ float colour_legend(const Look &look, const ViewArea &area, float bottom, Colour
     case ColourMode::Height:
         number("%.1f");
         break;
+    case ColourMode::X:
+        title = "X [m]";
+        number("%.1f");
+        break;
+    case ColourMode::Y:
+        title = "Y [m]";
+        number("%.1f");
+        break;
+    case ColourMode::Distance:
+        title = "Distance from the sensor [m]";
+        number("%.1f");
+        break;
     case ColourMode::Reflectivity:
         title = "Reflectivity, as recorded";
         number("%.0f");

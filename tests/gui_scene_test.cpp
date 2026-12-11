@@ -48,6 +48,24 @@ TEST_CASE("gui scene: the ends of the colour ramps, over the shown sessions")
     scene.sessions[1].shown = false;
     CHECK(scene.range(ColourMode::Height).high == doctest::Approx(2.0f));
 
+    scene.sessions[1].shown = true;
+    scene.sessions[1].placement.translate(Eigen::Vector3f(5.0f, 0.0f, 0.0f));
+    CHECK(scene.range(ColourMode::X).low == doctest::Approx(1.0f));
+    CHECK(scene.range(ColourMode::X).high == doctest::Approx(8.0f));
+    CHECK(scene.range(ColourMode::Y).high == doctest::Approx(4.0f));
+    Session near_and_far;
+    near_and_far.add_point({Eigen::Vector3f::Zero(), 0.0f, 0.0f, 1.5f});
+    near_and_far.add_point({Eigen::Vector3f::Zero(), 0.0f, 0.0f, 20.0f});
+    CHECK(near_and_far.range(ColourMode::Distance).low == doctest::Approx(1.5f));
+    CHECK(near_and_far.range(ColourMode::Distance).high == doctest::Approx(20.0f));
+
+    // nor does a stray point set the height's
+    Session with_stray;
+    for (int k = 0; k < 100; k++)
+        with_stray.add_point({Eigen::Vector3f(0.0f, 0.0f, k == 0 ? -50.0f : 1.0f + 0.02f * static_cast<float>(k)), 0.0f, 0.0f});
+    CHECK(with_stray.range(ColourMode::Height).low >= 1.0f);
+    CHECK(with_stray.range(ColourMode::Height).high == doctest::Approx(2.9f).epsilon(0.1));
+
     // one outlier in a hundred points doesn't set the reflectivity's end
     Session session;
     for (int k = 0; k < 99; k++)

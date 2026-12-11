@@ -2,6 +2,35 @@
 
 #include <algorithm>
 
+namespace
+{
+    constexpr float distance_step_m = 0.1f;
+    // places are counted from place_start_m on: +-4 km
+    constexpr float place_step_m = 0.125f, place_start_m = -4096.0f;
+
+    // one more point of this value, a whole number from 0
+    void count(std::vector<std::uint32_t> &points_by_value, float value)
+    {
+        const std::size_t k = static_cast<std::size_t>(std::clamp(value, 0.0f, 65535.0f));
+        if (k >= points_by_value.size())
+            points_by_value.resize(k + 1, 0);
+        points_by_value[k]++;
+    }
+
+    // the values without the lowest and the highest 2 % of the points
+    ValueRange middle(const std::vector<std::uint32_t> &points_by_value, std::size_t points)
+    {
+        // the value with so many points below it
+        const auto value_at = [&](std::size_t rank) {
+            std::size_t below = 0, value = 0;
+            for (; value + 1 < points_by_value.size() && below + points_by_value[value] <= rank; value++)
+                below += points_by_value[value];
+            return static_cast<float>(value);
+        };
+        return {value_at(points / 50), value_at(points - 1 - points / 50)};
+    }
+}
+
 void Session::add_point(const CloudPoint &point)
 {
     if (chunks_.empty() || chunks_.back().points.size() >= chunk_points)
@@ -10,11 +39,10 @@ void Session::add_point(const CloudPoint &point)
     chunks_.back().revision = ++revision_;
 
     times_ = points_ == 0 ? ValueRange{point.time_s, point.time_s} : ValueRange{std::min(times_.low, point.time_s), std::max(times_.high, point.time_s)};
-    box_.extend(point.position);
-    const std::size_t value = static_cast<std::size_t>(std::clamp(point.reflectivity, 0.0f, 65535.0f));
-    if (value >= reflectivities_.size())
-        reflectivities_.resize(value + 1, 0);
-    reflectivities_[value]++;
+    for (int axis = 0; axis < 3; axis++)
+        count(places_[axis], (point.position[axis] - place_start_m) / place_step_m);
+    count(reflectivities_, point.reflectivity);
+    count(distances_, point.distance_m / distance_step_m);
     points_++;
 }
 
@@ -22,8 +50,10 @@ void Session::clear_cloud()
 {
     chunks_.clear();
     points_ = 0;
-    box_.setEmpty();
+    for (std::vector<std::uint32_t> &places : places_)
+        places.clear();
     reflectivities_.clear();
+    distances_.clear();
 }
 
 ValueRange Session::range(ColourMode mode) const
@@ -34,25 +64,29 @@ ValueRange Session::range(ColourMode mode) const
     switch (mode)
     {
     case ColourMode::Height:
+    case ColourMode::X:
+    case ColourMode::Y:
     {
-        Eigen::AlignedBox3f placed;
+        Eigen::AlignedBox3f box, placed;
+        for (int k = 0; k < 3; k++)
+        {
+            const ValueRange r = middle(places_[k], points_);
+            box.min()[k] = place_start_m + r.low * place_step_m;
+            box.max()[k] = place_start_m + r.high * place_step_m;
+        }
         for (int k = 0; k < 8; k++)
-            placed.extend(placement * box_.corner(static_cast<Eigen::AlignedBox3f::CornerType>(k)));
-        range = {placed.min().z(), placed.max().z()};
+            placed.extend(placement * box.corner(static_cast<Eigen::AlignedBox3f::CornerType>(k)));
+        const int axis = mode == ColourMode::X ? 0 : mode == ColourMode::Y ? 1 : 2;
+        range = {placed.min()[axis], placed.max()[axis]};
         break;
     }
     case ColourMode::Reflectivity:
-    {
-        // the value with so many points below it
-        const auto value_at = [&](std::size_t rank) {
-            std::size_t below = 0, value = 0;
-            for (; value + 1 < reflectivities_.size() && below + reflectivities_[value] <= rank; value++)
-                below += reflectivities_[value];
-            return static_cast<float>(value);
-        };
-        range = {value_at(points_ / 50), value_at(points_ - 1 - points_ / 50)};
+        range = middle(reflectivities_, points_);
         break;
-    }
+    case ColourMode::Distance:
+        range = middle(distances_, points_);
+        range = {range.low * distance_step_m, range.high * distance_step_m};
+        break;
     case ColourMode::Time:
         range = times_;
         break;

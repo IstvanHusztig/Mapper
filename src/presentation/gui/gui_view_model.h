@@ -4,6 +4,7 @@
 // where they came from, the recording, the current run (pipeline, progress, how it ended) and its worker thread. The
 // view (app.cpp) shows it, asks the user for paths and draws the run's data.
 
+#include "app_settings.h"
 #include "console_reporting.h"
 #include "gui_progress.h"
 #include "log_buffer.h"
@@ -65,7 +66,12 @@ public:
     // the run panel's Load: the built-in defaults overlaid by a TOML file; true if it was loaded. Not while a run is
     // going (it reads the settings).
     bool load_parameters(const std::string &file);
+    // the settings editor's Apply: these settings from now on, and saved in the loaded file. If that fails, or
+    // none is loaded, active_parameters() ends in " (edited)". False while a run is going (it reads the settings).
+    bool edit_settings(const OdometryConfig &settings);
     const OdometryConfig &config() const { return config_; }
+    // what the next run also computes; as it was if a run is going
+    void set_analysis(const AnalysisOptions &analysis);
     const GuiPreferences &preferences() const { return preferences_; }
     // where the current settings came from ("built-in defaults" or a file)
     const std::string &active_parameters() const { return active_parameters_; }
@@ -97,6 +103,8 @@ public:
     const std::string &working_directory() const { return working_directory_; }
     // the current run's data, for drawing
     const OdometryPipeline &run() const { return pipeline_; }
+    // its settings: those loaded when it started, with the analysis options
+    const OdometryConfig &run_config() const { return run_config_; }
     // removes the run's stored points (at exit)
     void clear_point_store();
     // where every message goes: the console and the log panel
@@ -129,15 +137,19 @@ private:
     void end_run(RunStatus status);
 
     std::function<void()> run_changed_;
-    // declared in this order: the log, the progress and the pipeline report to the console, the pipeline reads the config
+    // declared in this order: the log, the progress and the pipeline report to the console, the pipeline reads the run's config
     ConsoleReporter console_;
     LogBuffer log_buffer_;
     RunLog log_{console_, log_buffer_, run_changed_};
     GuiProgress progress_{console_, run_changed_};
     OdometryConfig config_;
+    AnalysisOptions analysis_;
+    OdometryConfig run_config_;
     GuiPreferences preferences_;
-    OdometryPipeline pipeline_{config_, log_, progress_};
+    OdometryPipeline pipeline_{run_config_, log_, progress_};
     std::string active_parameters_ = "built-in defaults";
+    std::string parameters_file_;   // the loaded file, or empty
+    OdometryConfig file_config_;    // the settings as they are in it
     std::string parameters_warning_;
     std::string run_parameters_;
     std::string recording_;

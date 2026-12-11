@@ -47,6 +47,7 @@ add_executable(lidar_odometry_tests
   orientation_test.cpp
   fusion_orientation_test.cpp
   gui_view_model_test.cpp
+  gui_app_settings_test.cpp
   gui_camera_test.cpp
   gui_frame_schedule_test.cpp
   gui_log_buffer_test.cpp
