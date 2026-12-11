@@ -58,7 +58,7 @@ dMapper <input_folder> <sensor_settings.toml> <output_folder>
   (`lidar0001.laz` with `imu0001.csv`), so keep other CSV files out of the folder.
 - The settings are the built-in defaults plus the given file, nothing else. Use the file of your sensor.
 - Any other number of arguments opens the GUI (freeglut + ImGui): Start → 1. Load parameters… picks the settings file
-  (at start-up it loads `default_settings.toml` next to the exe, which is not a sensor file), Start → 2. Load data and
+  (at start-up it loads `default_settings.toml` next to the exe, the Livox Mid-360S's settings), Start → 2. Load data and
   process… the recording. The result is the same as the command line's.
 - Output: `scan_lio_*.laz` (the point cloud in chunks), `scan_lio_merged.laz` (all chunks in one file, world
   coordinates, with `export_merged_laz = true`), `trajectory_lio_*.csv` (one pose per IMU sample: the optimized pose as a

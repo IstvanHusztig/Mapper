@@ -20,9 +20,9 @@ lidar-matching's.
   - `consistency.cpp` (back-end, per chunk, its own cells) and `loop_closure.cpp` (back-end, target points).
 - Held-out points (`holdout_block_s`, `holdout.h`) are removed before both odometry inserts.
 - Settings: `in_out_params_indoor` / `in_out_params_outdoor` (`NdtGridParameters`, only `resolution_*` is read here;
-  0.15 / 0.4 m in `l2-vertical.toml` and `livox-vertical.toml`, 0.1 / 0.3 m in `default_settings.toml`),
-  `use_exact_ndt_bucket_statistics` (false in all three), `decimation` (0.03 m in `l2-vertical.toml` and `livox-vertical.toml`; 0.01 in
-  `default_settings.toml` and built in),
+  0.15 / 0.4 m in the sensor settings),
+  `use_exact_ndt_bucket_statistics` (false in all three), `decimation` (0.03 m in `l2-vertical.toml` and `livox-vertical.toml`; 0.01
+  built in),
   `sliding_window_trajectory_length_threshold` (200 m shipped; the built-in default in `odometry_config.h` is 5 m).
 
 **Gives**

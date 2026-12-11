@@ -70,6 +70,17 @@ TEST_CASE("settings/livox-vertical.toml is saved as the golden TOML")
     check_golden(params, paths, gui, "livox_vertical.golden.toml");
 }
 
+TEST_CASE("the settings the GUI starts with are the Livox Mid-360S's")
+{
+    const auto text = [](const fs::path& file)
+    {
+        std::ifstream in(file);
+        REQUIRE(in.good());
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    CHECK(text(repo_dir / "settings" / "default_settings.toml") == text(repo_dir / "settings" / "livox-vertical.toml"));
+}
+
 TEST_CASE("every shipped settings file and golden TOML loads without a refused key")
 {
     for (const fs::path file : {repo_dir / "settings" / "default_settings.toml", repo_dir / "settings" / "l2-vertical.toml",
