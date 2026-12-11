@@ -35,3 +35,9 @@
 - [x] 4.3 Full unit tests and, with the user's go, `tools/step_checks.py`.
       Done 2026-12-11: master 7fd1c160, every check passed but the check register (three GUI cases replaced, approved by
       the user and recorded, 9dd16300); 44_short IDENTICAL.
+
+
+## Archived with open tasks (the user, 2026-12-11)
+
+The user asked for the archive on 2026-12-11 after U6. Open: 1.2's restart by hand (the user's check) and 4.2's user
+guide (with the roadmap's D1).

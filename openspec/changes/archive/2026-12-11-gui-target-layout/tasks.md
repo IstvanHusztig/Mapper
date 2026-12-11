@@ -238,3 +238,11 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
 - [ ] 6.4 The guide's GUI sections, `docs/ARCHITECTURE.md` (the presentation layer) and the third-party licences
       page, written with the roadmap's documentation step D1, after the merge.
       Verify: `python tools/build_docs_index.py --check` holds; the delta specs synced and this change archived then.
+
+
+## Archived with open tasks (the user, 2026-12-11)
+
+The user asked for the archive on 2026-12-11 after U6. What is open goes on as follows: 1.6 (the Debug build) with the
+roadmap's V2; 6.4 (the guide's GUI sections, `docs/ARCHITECTURE.md`, the licences page) with D1; 6.2's look at the
+canvas and the by-hand walks of 2.1, 2.3, 2.5, 2.6, 3.2, 4.3, 4.4, 4.5, 5.2 and 5.3 (the user tested the GUI as a whole,
+not each scenario) as the user's own checks, a fault found there a new change.

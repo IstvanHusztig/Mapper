@@ -95,7 +95,7 @@ path.
 
 | ID | Step | Needs | Est. | Status |
 |---|---|---|---|---|
-| D1 | The guide reworked in one pass: the pipeline with the passage fit, the settings from the audit's table, the UI's sections, `ARCHITECTURE.md`, `tools/README.md` | V2 | 2-3 days | todo |
+| D1 | The guide reworked in one pass: the pipeline with the passage fit, the settings from the audit's table, the UI's sections (with app settings and the Analysis menu; the open tasks of the archived `gui-target-layout` 6.4 and `separate-app-settings` 4.2), `ARCHITECTURE.md`, `tools/README.md` | V2 | 2-3 days | todo |
 | D2 | The recording procedure for every user and team (best practices: rests at the start and the end, pace, passages walked out and back, what a refused recording means) | D1 | 0.5-1 day | todo |
 | D3 | The open changes' specs synced and the changes archived; this page closed for 2026 | D1 | 0.5 day | todo |
 
