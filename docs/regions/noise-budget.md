@@ -58,9 +58,14 @@ diagnostics show how the weights balance. It owns the weights' formulas, not the
 - `src/domain/window_term_table.{h,cpp}`: the twelve motions (shift, stretch, curve, turn × along, sideways, vertical),
   weight w = mᵀHm and pull mᵀb / w per term row, the `total` and `damping` rows, `window_motion_change`.
 - `src/application/window_term_sink.h`: `WindowTermRecord`, the `WindowTermSink` port.
+- `src/domain/window_solve_snapshot.{h,cpp}`: `window_solve_snapshot` (the solve's sources, steps and motions in the
+  probes' world columns; rotation steps turned by the Tait-Bryan rotation Jacobian, refused within 3 deg of
+  fi = +-90 deg); `src/application/solve_snapshot_sink.h` (`SolveSnapshotSink`, `probe_snapshots_wanted`);
+  `src/infrastructure/solve_snapshot_file.{h,cpp}` (`FolderSolveSnapshotSink`, `solve_snapshots.bin`, format 1).
 - `src/infrastructure/window_term_csv.{h,cpp}`: `FolderWindowTermSink` (`window_terms.csv`, `window_features.csv`).
 - In `src/application/run_odometry.cpp`: `record_window_terms` (the `window terms N:` line and the record),
-  `log_weak_axis_diagnostics`, `log_heading_diagnostics` (behind `log_window_diagnostics`): the diagnostics of the
+  `record_solve_snapshots` (`probe_snapshot_*`), `log_weak_axis_diagnostics`, `log_heading_diagnostics` (behind
+  `log_window_diagnostics`): the diagnostics of the
   balance between terms. A diagnostic of one term's fit is the term's region's (`log_accelerometer_fit`: inertial).
 - Tests: `tests/window_noise_model_test.cpp`; the table cases of `tests/scan_to_map_test.cpp` (shared).
 
@@ -164,6 +169,10 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
     along from the stations' sigma (`stay_from_stations`) was built, not used (off).
   - Planned (the user, after the passage work): one debug tool over both tables, with probes on a read-only snapshot
     of each solve; the pair listing `experiments/passages/chain/bench/pairs_near.py` is its first probe.
+    2026-12-11 (`per-term-probes` 4.2-4.3, merged e7af88f0): the odometry's snapshot file and `term_probes.py run`.
+    On the 44_short 20-40 s replay `window_pull` gives all 6,552 weight and pull rows of the C++ table within its 9
+    digits, the sources' shares add up to the solved step within 2e-11; results and tables unchanged, replay
+    27.9 -> 31.9 s with the snapshots on.
 - **2026-11-21, consistency harness: the claims against the scatter in the loop** (`consistency-harness` 6.1-6.3;
   `experiments/consistency/loop.md`; candidate settings, `ahrs_gain` 0.05, the world drawn from the settings' own noise
   claims, 20 seeds). With both `honest-inertial-carry` switches on, where the body moves the end velocity's claim is still

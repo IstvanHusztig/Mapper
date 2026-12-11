@@ -143,6 +143,8 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       `run` with a failed record).
 - [ ] 4.4 Docs: `CLAUDE.md` (the per-term table bullet), the noise-budget region file, `tools/README.md`.
       Verify: `build_docs_index.py --check` holds.
+      2026-12-11: the part of 4.2-4.3 written (a CLAUDE.md bullet under the per-term table, the region file's Owns and
+      Experiments, `tools/README.md`); the index rebuilt and `--check` holds. Open for 4.1.
 - [ ] 4.5 Merge as in 1.8 (noise-budget's files only), then `tools/end_runs.py --only 44` (about 25 min, on the
       user's go): IDENTICAL.
       Verify: the end run's last line.
