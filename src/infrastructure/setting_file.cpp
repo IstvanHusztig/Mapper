@@ -5,12 +5,14 @@
 
 #include <algorithm>
 #include <charconv>
+#include <chrono>
 #include <cstddef>
 #include <exception>
 #include <fstream>
 #include <iterator>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <type_traits>
 #include <variant>
 #include <vector>
@@ -185,7 +187,15 @@ bool save_changed_settings(const fs::path &file, const OdometryConfig &before, c
             return failed(std::any_of(wanted.begin(), wanted.end(), [&](const Change &w) { return x.section == w.section && x.name == w.name; })
                               ? "the changed file would not give " + x.name + " its value"
                               : "the file itself was changed since it was loaded (" + x.name + "); load it again");
-        fs::rename(temporary, file, error);
+        // Windows refuses the replacement for a moment while another program (a virus scanner, the search indexer)
+        // has the file open: try again for about a second before giving up
+        for (int attempt = 0; attempt < 20; ++attempt)
+        {
+            fs::rename(temporary, file, error);
+            if (!error)
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
         if (error)
             return failed("it can't be replaced (" + error.message() + ")");
         return true;
