@@ -40,6 +40,8 @@ void status_bar(const Look &look, const ViewArea &area, const GuiViewModel &view
 void view_cube(const Look &look, const ViewArea &area, Camera &camera);
 // in orthographic projection: a length in the view's lower left corner
 void scale_bar(const Look &look, const ViewArea &area, const Camera &camera);
+// in the view's lower right corner: the point cloud's colours and the values at their ends
+void colour_legend(const Look &look, const ViewArea &area, ColourMode mode, const ValueRange &range);
 void scroll_hint();
 // the dialog for a new rotation centre; open: opens it
 void rotation_center_dialog(Camera &camera, bool open);

@@ -268,7 +268,10 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/log_buffer.cpp
   src/presentation/gui/camera.cpp
   src/presentation/gui/theme.cpp
-  src/presentation/gui/view_cube.cpp)
+  src/presentation/gui/view_cube.cpp
+  src/presentation/gui/colour.cpp
+  src/presentation/gui/scene.cpp
+  src/presentation/gui/run_view.cpp)
 target_include_directories(lo_gui_view_model PUBLIC src/presentation/gui)
 target_link_libraries(lo_gui_view_model PUBLIC lo_infrastructure)
 
@@ -289,8 +292,6 @@ set(SOURCES
   src/presentation/gui/app.h
   src/presentation/gui/renderer.cpp
   src/presentation/gui/renderer.h
-  src/presentation/gui/run_view.cpp
-  src/presentation/gui/run_view.h
   src/presentation/gui/view_input.cpp
   src/presentation/gui/view_input.h
   src/presentation/gui/window_frame.cpp

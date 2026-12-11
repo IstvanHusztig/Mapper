@@ -40,6 +40,32 @@ namespace
     }
 }
 
+namespace
+{
+    void colour_menu(const Look &look, ViewOptions &options)
+    {
+        if (!ImGui::BeginPopup("colour"))
+            return;
+        heading(look.theme, look.fonts, "COLOUR BY");
+        const struct
+        {
+            const char *name;
+            ColourMode mode;
+        } modes[] = {{"Height", ColourMode::Height}, {"Reflectivity, as recorded", ColourMode::Reflectivity}, {"Recording time", ColourMode::Time}};
+        for (const auto &m : modes)
+            if (ImGui::RadioButton(m.name, options.colour_mode == m.mode))
+                options.colour_mode = m.mode;
+        ImGui::Separator();
+        heading(look.theme, look.fonts, "EDGE SHADING");
+        ImGui::SetNextItemWidth(px(220.0f));
+        float percent = options.edge_shading * 100.0f;
+        if (ImGui::SliderFloat("##edges", &percent, 0.0f, 100.0f, percent < 0.5f ? "off" : "%.0f %%", ImGuiSliderFlags_AlwaysClamp))
+            options.edge_shading = percent < 0.5f ? 0.0f : percent / 100.0f;
+        tooltip("Darkens the cloud where the depth jumps, so walls stand out");
+        ImGui::EndPopup();
+    }
+}
+
 ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, bool run_panel_open, bool log_open, Request &request)
 {
     const Theme &t = look.theme;
@@ -79,6 +105,11 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     toggle("Trajectory", "Show the trajectory", options.trajectory);
     ImGui::SameLine();
     toggle("Cube", "Show the view cube and, with Ortho, the scale bar (C)", options.view_cube);
+    ImGui::SameLine();
+    if (ImGui::Button("Colour"))
+        ImGui::OpenPopup("colour");
+    tooltip("What colours the point cloud, and the edge shading");
+    colour_menu(look, options);
 
     // at the right end, if there is room
     const char *const theme_label = options.dark ? "Light" : "Dark";

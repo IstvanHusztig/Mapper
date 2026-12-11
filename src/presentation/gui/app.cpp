@@ -34,10 +34,11 @@
 #include <atomic>
 #include <cstdlib>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <iostream>
 #include <iterator>
-#include <optional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -75,6 +76,8 @@ namespace
         void draw_frame();
         // in the view's area
         void draw_map(const ViewArea &area, int window_height);
+        // the shown sessions' point clouds
+        void draw_clouds(const Scene &scene);
         std::vector<Vertex> map_axes() const;
         // the file dialogs: they handle the window's messages while they are open, so never within a frame
         void open_dialog();
@@ -100,11 +103,15 @@ namespace
         ViewArea drag_areas_[2];          // where the mouse moves the window: above the run panel's fields, in the toolbar
         RunView run_view_;
         Renderer renderer_;
-        VertexBuffer cloud_buffer_;
+        // the scene's clouds and trajectories as they are on the graphics card
+        struct DrawnChunk
+        {
+            CloudBuffer buffer;
+            std::uint64_t revision = 0;
+        };
+        std::vector<std::vector<std::unique_ptr<DrawnChunk>>> cloud_; // by session and chunk
         VertexBuffer trajectory_buffer_;
         VertexBuffer lines_buffer_;
-        std::size_t cloud_drawn_ = 0; // the revision in cloud_buffer_
-        std::optional<double> cloud_drawn_time_;
 
         FrameSchedule schedule_;
         int frames_drawn_ = 0;
@@ -227,7 +234,9 @@ namespace
             window_buttons(look, {w - buttons, 0.0f, buttons, tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
         if (log_open_ && log_panel_.draw(look, {panel, h - status - log, std::max(w - panel, 1.0f), log}, view_model_.log_buffer()))
             schedule_.request_frame();
-        status_bar(look, {0.0f, h - status, w, status}, view_model_, run_view_.cloud().vertices().size());
+        status_bar(look, {0.0f, h - status, w, status}, view_model_, run_view_.scene().points());
+        if (options_.point_cloud && run_view_.scene().points() > 0)
+            colour_legend(look, view, options_.colour_mode, run_view_.scene().range(options_.colour_mode));
         if (options_.view_cube)
         {
             view_cube(look, view, camera_);
@@ -285,11 +294,10 @@ namespace
     // the axes, and the current run's point cloud preview and trajectory, with a cross at its last pose
     void App::draw_map(const ViewArea &area, int window_height)
     {
-        const double now = glfwGetTime();
         const Theme &colours = theme(options_.dark);
         const auto rgb = [](const Colour &c) { return Eigen::Vector3f(c.r, c.g, c.b); };
         renderer_.begin(static_cast<int>(area.x), static_cast<int>(static_cast<float>(window_height) - area.y - area.height), static_cast<int>(area.width),
-                        static_cast<int>(area.height), rgb(colours.view), camera_.projection(area.width, area.height) * camera_.view());
+                        static_cast<int>(area.height), rgb(colours.view), camera_.view(), camera_.projection(area.width, area.height));
         std::vector<Vertex> lines = map_axes();
 
         // the run's data is not drawn while it is loaded: the worker thread is still growing its vectors
@@ -298,38 +306,54 @@ namespace
             if (run_view_.update(view_model_))
                 schedule_.request_frame();
 
-            // the growing cloud goes to the graphics card at most once per second
-            if (run_view_.cloud().revision() != cloud_drawn_)
-            {
-                if (!cloud_drawn_time_ || now - *cloud_drawn_time_ >= 1.0)
-                {
-                    cloud_buffer_.set(run_view_.cloud().vertices());
-                    cloud_drawn_ = run_view_.cloud().revision();
-                    cloud_drawn_time_ = now;
-                }
-                else
-                    schedule_.request_frame_at(*cloud_drawn_time_ + 1.0);
-            }
-            if (options_.point_cloud)
-                renderer_.draw_points(cloud_buffer_, 2.0f);
+            const Scene &scene = run_view_.scene();
+            if (options_.point_cloud && scene.points() > 0)
+                draw_clouds(scene);
 
-            const std::vector<Eigen::Vector3f> &nodes = run_view_.trajectory().nodes();
-            if (options_.trajectory && !nodes.empty())
+            for (const Session &session : scene.sessions)
             {
+                if (!options_.trajectory || !session.shown || session.nodes().empty())
+                    continue;
                 std::vector<Vertex> trajectory;
-                trajectory.reserve(nodes.size());
-                for (const Eigen::Vector3f &node : nodes)
-                    trajectory.push_back({node, rgb(colours.trajectory)});
+                trajectory.reserve(session.nodes().size());
+                for (const TrajectoryNode &node : session.nodes())
+                    trajectory.push_back({node.position, rgb(colours.trajectory)});
                 trajectory_buffer_.set(trajectory);
-                renderer_.draw_points(trajectory_buffer_, 3.0f);
+                renderer_.draw_points(trajectory_buffer_, 3.0f, session.placement);
+                const Eigen::Vector3f last = session.placement * session.nodes().back().position;
                 for (int axis = 0; axis < 3; axis++)
                     for (const float end : {-1.0f, 1.0f})
-                        lines.push_back({nodes.back() + end * Eigen::Vector3f::Unit(axis), rgb(colours.error)});
+                        lines.push_back({last + end * Eigen::Vector3f::Unit(axis), rgb(colours.error)});
             }
         }
 
         lines_buffer_.set(lines);
         renderer_.draw_lines(lines_buffer_);
+    }
+
+    void App::draw_clouds(const Scene &scene)
+    {
+        renderer_.begin_cloud(options_.colour_mode, scene.range(options_.colour_mode), options_.edge_shading);
+        cloud_.resize(scene.sessions.size());
+        for (std::size_t n = 0; n < scene.sessions.size(); n++)
+        {
+            const Session &session = scene.sessions[n];
+            cloud_[n].resize(session.cloud().size());
+            for (std::size_t k = 0; session.shown && k < session.cloud().size(); k++)
+            {
+                const CloudChunk &chunk = session.cloud()[k];
+                std::unique_ptr<DrawnChunk> &drawn = cloud_[n][k];
+                if (!drawn)
+                    drawn = std::make_unique<DrawnChunk>();
+                if (drawn->revision != chunk.revision)
+                {
+                    drawn->buffer.set(chunk.points);
+                    drawn->revision = chunk.revision;
+                }
+                renderer_.draw_cloud(drawn->buffer, session.placement, 2.0f);
+            }
+        }
+        renderer_.end_cloud();
     }
 
     // the map's axes from its origin, and a cross at the rotation centre
@@ -385,7 +409,7 @@ namespace
     void App::start_run()
     {
         if (view_model_.start_run())
-            run_view_.clear();
+            run_view_.clear(view_model_.recording());
         schedule_.request_frame();
     }
 

@@ -119,7 +119,8 @@ bool LogPanel::draw(const Look &look, const ViewArea &area, const LogBuffer &log
     if (filtered)
         at_end_ = true;
     else if (!resized)
-        at_end_ = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 1.0f;
+        // within a few lines: a scroll bar that appears takes one
+        at_end_ = ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 3.0f * ImGui::GetTextLineHeight();
     ImGui::PushFont(look.fonts.mono, small_text_size - 1.5f);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, px(1.0f)));
     const float left = ImGui::GetCursorPosX(), letter = ImGui::CalcTextSize("0").x;
@@ -146,8 +147,8 @@ bool LogPanel::draw(const Look &look, const ViewArea &area, const LogBuffer &log
         }
     ImGui::PopStyleVar();
     ImGui::PopFont();
-    if (at_end_ && changed)
-        ImGui::SetScrollHereY(1.0f);
+    if (at_end_)
+        ImGui::SetScrollY(1e9f); // as far as it goes, once the next frame knows how far
     ImGui::EndChild();
     ImGui::End();
     return (at_end_ && changed) || held;

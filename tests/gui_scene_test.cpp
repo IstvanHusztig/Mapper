@@ -1,0 +1,80 @@
+#include <doctest/doctest.h>
+
+#include "scene.h"
+
+// What the view draws: sessions with their placement, shown or hidden, and the ends of the colour ramps.
+
+namespace
+{
+    Session session_of(float z)
+    {
+        Session session;
+        session.add_point({{1.0f, 2.0f, z}, 10.0f, 0.0f});
+        session.add_point({{3.0f, 4.0f, z + 2.0f}, 20.0f, 5.0f});
+        session.add_node({{0.0f, 0.0f, z}, 0});
+        return session;
+    }
+}
+
+TEST_CASE("gui scene: a session placed aside is drawn aside, a hidden one not at all")
+{
+    Scene scene;
+    scene.sessions = {session_of(0.0f), session_of(0.0f)};
+    scene.sessions[1].placement.translate(Eigen::Vector3f(1.0f, 0.0f, 0.0f));
+    CHECK(scene.points() == 4);
+    REQUIRE(scene.shown_points().size() == 4);
+    CHECK((scene.shown_points()[0] - Eigen::Vector3f(1.0f, 2.0f, 0.0f)).norm() < 1e-6f);
+    CHECK((scene.shown_points()[2] - Eigen::Vector3f(2.0f, 2.0f, 0.0f)).norm() < 1e-6f);
+    REQUIRE(scene.shown_nodes().size() == 2);
+    CHECK((scene.shown_nodes()[1] - Eigen::Vector3f(1.0f, 0.0f, 0.0f)).norm() < 1e-6f);
+
+    scene.sessions[1].shown = false;
+    CHECK(scene.points() == 2);
+    CHECK(scene.shown_points().size() == 2);
+    CHECK(scene.shown_nodes().size() == 1);
+}
+
+TEST_CASE("gui scene: the ends of the colour ramps, over the shown sessions")
+{
+    Scene scene;
+    CHECK(scene.range(ColourMode::Height).high > scene.range(ColourMode::Height).low); // empty
+    scene.sessions = {session_of(0.0f), session_of(10.0f)};
+    scene.sessions[1].placement.translate(Eigen::Vector3f(0.0f, 0.0f, 100.0f));
+    CHECK(scene.range(ColourMode::Height).low == doctest::Approx(0.0f));
+    CHECK(scene.range(ColourMode::Height).high == doctest::Approx(112.0f));
+    CHECK(scene.range(ColourMode::Reflectivity).low == doctest::Approx(10.0f));
+    CHECK(scene.range(ColourMode::Reflectivity).high == doctest::Approx(20.0f));
+    CHECK(scene.range(ColourMode::Time).high == doctest::Approx(5.0f));
+    scene.sessions[1].shown = false;
+    CHECK(scene.range(ColourMode::Height).high == doctest::Approx(2.0f));
+
+    // one outlier in a hundred points doesn't set the reflectivity's end
+    Session session;
+    for (int k = 0; k < 99; k++)
+        session.add_point({Eigen::Vector3f::Zero(), static_cast<float>(50 + k % 10), 0.0f});
+    session.add_point({Eigen::Vector3f::Zero(), 255.0f, 0.0f});
+    CHECK(session.range(ColourMode::Reflectivity).low == doctest::Approx(50.0f));
+    CHECK(session.range(ColourMode::Reflectivity).high == doctest::Approx(59.0f));
+    // all at one height: still a range
+    CHECK(session.range(ColourMode::Height).high > session.range(ColourMode::Height).low);
+}
+
+TEST_CASE("gui scene: a full chunk is never touched again; a cleared cloud's chunks are new ones")
+{
+    Session session;
+    for (std::size_t k = 0; k < Session::chunk_points; k++)
+        session.add_point({Eigen::Vector3f::Zero(), 1.0f, 0.0f});
+    REQUIRE(session.cloud().size() == 1);
+    const std::uint64_t full = session.cloud()[0].revision;
+    session.add_point({Eigen::Vector3f::Zero(), 1.0f, 0.0f});
+    REQUIRE(session.cloud().size() == 2);
+    CHECK(session.cloud()[0].revision == full);
+    CHECK(session.cloud()[1].revision != full);
+    CHECK(session.points() == Session::chunk_points + 1);
+
+    session.clear_cloud();
+    CHECK(session.points() == 0);
+    session.add_point({Eigen::Vector3f::Zero(), 1.0f, 0.0f});
+    REQUIRE(session.cloud().size() == 1);
+    CHECK(session.cloud()[0].revision > full);
+}

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
+#include <cmath>
 #include <cstdio>
 #include <optional>
 
@@ -138,6 +139,50 @@ void scale_bar(const Look &look, const ViewArea &area, const Camera &camera)
     const ImVec2 bar[] = {ImVec2(left, bottom - tick), ImVec2(left, bottom), ImVec2(left + length_px, bottom), ImVec2(left + length_px, bottom - tick)};
     d->AddPolyline(bar, 4, u32(look.theme.overlay_text), 0, px(1.5f));
     d->AddText(ImVec2(left, bottom - tick - ImGui::GetFontSize() - px(4.0f)), u32(look.theme.overlay_text), text);
+}
+
+void colour_legend(const Look &look, const ViewArea &area, ColourMode mode, const ValueRange &range)
+{
+    char low[32], high[32];
+    const char *title = "Height [m]";
+    const auto number = [&](const char *format) {
+        snprintf(low, sizeof(low), format, range.low);
+        snprintf(high, sizeof(high), format, range.high);
+    };
+    switch (mode)
+    {
+    case ColourMode::Height:
+        number("%.1f");
+        break;
+    case ColourMode::Reflectivity:
+        title = "Reflectivity, as recorded";
+        number("%.0f");
+        break;
+    case ColourMode::Time:
+        title = "Recording time [min:s]";
+        snprintf(low, sizeof(low), "%s", clock_text(range.low).c_str());
+        snprintf(high, sizeof(high), "%s", clock_text(range.high).c_str());
+        break;
+    }
+
+    ImDrawList *const d = ImGui::GetBackgroundDrawList();
+    const float size = px(13.0f), pad = px(10.0f), width = px(200.0f), bar = px(8.0f), height = 2.0f * size + bar + px(10.0f);
+    ImFont *const font = look.fonts.text;
+    const ImVec2 at(area.x + area.width - width - pad - px(16.0f), area.y + area.height - height - pad - px(16.0f));
+    const Colour &back = look.theme.chrome;
+    d->AddRectFilled(ImVec2(at.x - pad, at.y - pad), ImVec2(at.x + width + pad, at.y + height + pad), with_alpha(back, 0.75f), px(8.0f));
+    const ImU32 text = u32(look.theme.overlay_text);
+    d->AddText(font, size, at, text, title);
+    const float top = at.y + size + px(5.0f);
+    constexpr int steps = 64;
+    for (int k = 0; k < steps; k++)
+    {
+        const float from = std::floor(width * static_cast<float>(k) / steps), to = std::floor(width * static_cast<float>(k + 1) / steps);
+        d->AddRectFilled(ImVec2(at.x + from, top), ImVec2(at.x + to, top + bar), u32(ramp_colour(mode, (static_cast<float>(k) + 0.5f) / steps)));
+    }
+    const float below = top + bar + px(3.0f);
+    d->AddText(font, size, ImVec2(at.x, below), text, low);
+    d->AddText(font, size, ImVec2(at.x + width - font->CalcTextSizeA(size, FLT_MAX, 0.0f, high).x, below), text, high);
 }
 
 void scroll_hint()

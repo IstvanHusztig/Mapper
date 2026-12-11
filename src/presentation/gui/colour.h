@@ -1,0 +1,23 @@
+#pragma once
+
+// How the point cloud is coloured (presentation layer), without ImGui, GLFW or OpenGL: the quantity, and its ramp.
+
+#include "theme.h"
+
+enum class ColourMode
+{
+    Height,
+    Reflectivity, // as recorded
+    Time          // since the recording's start
+};
+
+// the values at a ramp's ends
+struct ValueRange
+{
+    float low = 0.0f, high = 1.0f;
+};
+
+// where a value is in a range, 0 to 1; outside it the nearer end
+float ramp_position(float value, const ValueRange &range);
+// a mode's ramp, at 0 to 1
+Colour ramp_colour(ColourMode mode, float position);

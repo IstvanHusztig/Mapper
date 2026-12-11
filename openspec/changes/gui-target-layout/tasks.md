@@ -147,7 +147,7 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
 
 ## 3. The log panel
 
-- [ ] 3.1 `LogBuffer` (design D7) in the view-model, with the logger that writes to the console and to it.
+- [x] 3.1 `LogBuffer` (design D7) in the view-model, with the logger that writes to the console and to it.
       Verify: `tests/gui_log_buffer_test.cpp`: order and levels kept, messages from several threads whole, the 10,001st
       message drops the first and is counted, reading from a sequence number returns only what is new; the console
       still gets every line.
@@ -159,7 +159,7 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
 
 ## 4. The view: attributes, colour modes, edge shading
 
-- [ ] 4.1 `scene.{h,cpp}` (design D3): a list of sessions, each with its cloud chunks (position, reflectivity, time),
+- [x] 4.1 `scene.{h,cpp}` (design D3): a list of sessions, each with its cloud chunks (position, reflectivity, time),
       its trajectory with its windows, a name, a colour, shown or hidden and a rigid placement; `PreviewCloud` and
       `TrajectoryCopy` become the fillers of the run's session, under the same reading rules as today. The renderer
       draws session by session.
@@ -167,7 +167,8 @@ guide, `ARCHITECTURE.md` and the other pages are written once, in the roadmap's 
       "Trajectory shown during a run" say (by hand); `tests/gui_scene_test.cpp`: a scene with two made-up sessions,
       the second placed 1 m aside, gives the second's points and nodes 1 m aside and none when it is hidden; D11's
       run check.
-- [ ] 4.2 `colour.{h,cpp}` and the colour in the shader (design D4): height, reflectivity, time; the legend with its
+      Done 2026-12-11: the cases pass; a GUI run of 44_short identical (11 files) in 98 s, edge shading on.
+- [x] 4.2 `colour.{h,cpp}` and the colour in the shader (design D4): height, reflectivity, time; the legend with its
       ends; the mode in the toolbar.
       Verify: `tests/gui_colour_test.cpp`: the ramp's ends and middle, values outside the range clamped; switching the
       mode reads no points again (a counter in the scene's filler stays).

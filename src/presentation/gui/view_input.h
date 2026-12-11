@@ -3,6 +3,7 @@
 // The mouse and the keys in the map's view (presentation layer): they move the camera and switch what is shown.
 
 #include "camera.h"
+#include "colour.h"
 
 // what the view shows
 struct ViewOptions
@@ -11,6 +12,8 @@ struct ViewOptions
     bool trajectory = true;
     bool view_cube = true;   // and, in orthographic projection, the scale bar
     bool map_axes = true;    // the axes drawn in the map
+    ColourMode colour_mode = ColourMode::Height; // the point cloud's
+    float edge_shading = 0.4f;                   // 0 (none) to 1
     bool dark = true;        // the theme
 };
 
