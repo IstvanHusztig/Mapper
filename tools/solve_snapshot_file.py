@@ -34,14 +34,16 @@ class SnapshotFileError(ValueError):
 
 
 class _Reader:
-    def __init__(self, data):
-        self.data = data
+    """Reads from an open binary file as it goes: a file of many windows is never in memory as a whole."""
+
+    def __init__(self, f):
+        self.f = f
         self.pos = 0
 
     def take(self, n):
-        if self.pos + n > len(self.data):
+        b = self.f.read(n)
+        if len(b) < n:
             raise SnapshotFileError(f"the file ends inside a record (byte {self.pos}, {n} more wanted)")
-        b = self.data[self.pos:self.pos + n]
         self.pos += n
         return b
 
@@ -64,7 +66,7 @@ class _Reader:
         return self.take(self.u32()).decode("utf-8")
 
     def done(self):
-        return self.pos >= len(self.data)
+        return self.f.peek(1)[:1] == b""
 
 
 def _motion_names(count):
@@ -76,8 +78,8 @@ def _motion_names(count):
 
 def read_header(path):
     """(producer, run, settings_hash) of a snapshot file."""
-    r = _Reader(Path(path).read_bytes()[:4096])
-    return _header(r, path)
+    with open(path, "rb") as f:
+        return _header(_Reader(f), path)
 
 
 def _header(r, path):
@@ -93,7 +95,11 @@ def read_snapshots(path, failures=None, recording=""):
     """The records of a snapshot file as pl.Snapshot, in the file's order. A record the stage could not compute (its
     failure text) is not a snapshot: it goes to `failures` (a list, when given) as (window, state, text)."""
     path = Path(path)
-    r = _Reader(path.read_bytes())
+    with open(path, "rb") as f:
+        yield from _records(_Reader(f), path, failures, recording)
+
+
+def _records(r, path, failures, recording):
     producer, run, settings_hash = _header(r, path)
     run = run or path.stem
     while not r.done():

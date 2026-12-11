@@ -111,5 +111,6 @@ void FolderSolveSnapshotSink::write(const WindowSolveSnapshotRecord &r)
     out_.flush();
     if (!out_)
         failed_ = true;
-    records_++;
+    else
+        records_++;
 }

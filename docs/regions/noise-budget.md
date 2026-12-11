@@ -108,6 +108,14 @@ from `raw data/43/static`, also in the Livox file); `rotation_sigma_floor_deg` 0
 
 ## Known flaws
 
+- **Solve snapshots (master review of P6a, 2026-12-11):** the `damping` factor of an odometry snapshot is only
+  applied / solved per column, not a per-column limit: the LM damping does not scale columns one by one, so on the
+  44_short 20-40 s replay 22 % of the pose columns at the guess and 42 % at the result lie outside [0, 1] (the extra
+  unknowns 35 % and 79 %). Read what the damping took as solved - applied. `applied` is the damped solve; the solver's
+  big-jump guard or step check may still refuse it, which the snapshot does not show. A node within 3 deg of
+  fi = +-90 deg makes both records of its window a failure (the table drops only the turn there); none of the 168 table
+  rows of the Livox 3 100-130 s replay is near it.
+
 - **C34** With `imu_always_on` the edges' translation rows tie every node to a guess integrated from the start-velocity
   prior with σ 1e-4 m per edge, holding a window's velocity to ~5 mm/s (derived) whatever the velocity's carried
   covariance: the accelerometer and the velocity prior are counted again. Today: the weight in
