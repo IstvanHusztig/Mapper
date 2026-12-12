@@ -213,10 +213,17 @@ the tools and their tests (verification), the command line (orchestrator).
       Done 2026-12-12: `probe_registry.{h,cpp}`, `src/presentation/cli/probe_cli.cpp`; through the exe a misspelled
       action and a bare `--probe` exit 2, a missing input 1, no run or window started; doctests count that no input is
       opened and that an input holding other probes' rows exits 1 naming them.
-- [ ] 8.3 The completeness test of design D22: every coefficient against `WindowProblem::linearize`, the expected
+- [x] 8.3 The completeness test of design D22: every coefficient against `WindowProblem::linearize`, the expected
       sources listed independently of the table's visitor, over every branch named there.
       Verify: new cases in `tests/window_terms_test.cpp`: one source left out fails and names it; two labels swapped
       fail; the snapshot file's round trip still holds.
+      Done 2026-12-12, in `tests/scan_to_map_test.cpp` instead (its room, corridor and maps are local to that file):
+      "window term table: its sources are the solve's, each under its own label". Five windows: room with both grids
+      and the priors; the corridor with the projection acting (checked); at rest with the zero-velocity term; the weak
+      end velocity tie; accelerometer and gyro bias off (the velocity continuity). Each source against the test's own
+      from the term functions, and their sum against `WindowProblem::linearize`, entry by entry within 1e-10: all
+      hold. The velocity prior left out is named, and so is the sum; gyro bias prior and accelerometer swapped are both
+      named while the sum still matches. The solve snapshot's round trip and the other table cases pass (27 cases).
 - [x] 8.4 The row type in C++ (design D6) and the reader of a saved `window_terms.csv` into rows, with the projected
       contribution and the share of the stiffness as two quantities, the start and end velocity among the unknowns'
       names, the producer from the table and the commit from the results JSON (`build_info.git_commit` and

@@ -1321,6 +1321,268 @@ TEST_CASE("window term table: the rows add up to the window's complete equations
     }
 }
 
+// per-term-probes 8.3 (design D22): the table's sources are complete. Every coefficient of the normal matrix and the
+// right-hand side summed from the sources the table hands its visitor equals the window problem's own linearization
+// (WindowProblem::linearize) at the same state, before damping; and each source equals the one the test writes itself
+// from the term functions, under its own label, so a source left out or two labels swapped fail and are named.
+namespace
+{
+    struct SourceEquations
+    {
+        std::string name;
+        Eigen::MatrixXd H;
+        Eigen::VectorXd b;
+    };
+
+    SourceEquations dense(const std::string &name, const WindowEquations &e)
+    {
+        return {name, Eigen::MatrixXd(e.matrix.to_sparse()), Eigen::VectorXd(e.rhs.col(0))};
+    }
+
+    // The sources of the solve, written here from the term functions, not from the table: which function makes each label,
+    // and when it is present (a term that adds nothing has no source).
+    std::vector<SourceEquations> expected_sources(const std::vector<Point3Di> &points, const Window &w, const Maps &maps, const Options &o,
+                                                  const MotionModelRotationOptions &rotation, const MotionModelTranslationImuOptions &imu,
+                                                  const WindowNoiseModel &noise, const Eigen::Vector3d &offset)
+    {
+        const WindowUnknowns &u = noise.unknowns;
+        std::vector<SourceEquations> out;
+        const NdtSums indoor = sum_ndt_grid_blocks(indoor_ndt_grid(maps.indoor, o.scan_to_map, noise.ndt), w, points, o.scan_to_map, true);
+        NdtProjection projection;
+        projection.M = Eigen::Matrix<double, 6, 6>::Identity();
+        projection.all_kept = true;
+        if (noise.ndt.projection_ratio_full > 0.0)
+            projection = ndt_degeneracy_projection(window_translation_information(indoor), noise.ndt);
+        WindowEquations e_in(u);
+        add_ndt_blocks(e_in, indoor, projection);
+        out.push_back(dense("ndt_indoor", e_in));
+        if (o.scan_to_map.use_hierarchical_rgd)
+        {
+            WindowEquations e_out(u);
+            add_ndt_blocks(e_out, sum_ndt_grid_blocks(outdoor_ndt_grid(maps.outdoor, o.scan_to_map, noise.ndt), w, points, o.scan_to_map, true),
+                           projection);
+            out.push_back(dense("ndt_outdoor", e_out));
+        }
+        // the motion edges: the position part (no rotation weights) and the rotation part (no position weights)
+        MotionEdgeWeights position = noise.edges, turn = noise.edges;
+        for (Eigen::Vector3d &r : position.rotation)
+            r.setZero();
+        turn.x = turn.y = turn.z = 0.0;
+        for (const auto &[name, weights] : {std::pair<const char *, const MotionEdgeWeights *>{"edge_position", &position}, {"edge_rotation", &turn}})
+        {
+            WindowEquations e(u);
+            add_motion_edges(e, u, w, o.motion_model, rotation, imu, offset, *weights);
+            out.push_back(dense(name, e));
+        }
+        const auto add = [&](const char *name, bool present, const std::function<void(WindowEquations &)> &term)
+        {
+            if (!present)
+                return;
+            WindowEquations e(u);
+            term(e);
+            out.push_back(dense(name, e));
+        };
+        add("gyro_bias_prior", u.estimate_bias, [&](WindowEquations &e) { add_gyro_bias_prior(e, noise, w); });
+        add("velocity_continuity", !u.acc_term, [&](WindowEquations &e) { add_velocity_continuity(e, noise, w); });
+        add("accelerometer", u.acc_term, [&](WindowEquations &e) { add_acceleration_terms(e, noise, w, imu, offset); });
+        add("velocity_prior", u.acc_term, [&](WindowEquations &e) { add_start_velocity_prior(e, noise, w); });
+        add("zero_velocity", u.acc_term && noise.at_rest, [&](WindowEquations &e) { add_zero_velocity(e, noise, w); });
+        add("end_velocity_tie", u.acc_term && !noise.end_velocity_tied,
+            [&](WindowEquations &e) { add_weak_end_velocity_tie(e, noise, w, noise.end_velocity_tied); });
+        add("offset_prior", u.acc_term, [&](WindowEquations &e) { add_acceleration_offset_prior(e, noise, offset); });
+        add("origin_fix", true, [&](WindowEquations &e) { fix_origin(e, noise); });
+        return out;
+    }
+
+    bool same(const Eigen::MatrixXd &a, const Eigen::MatrixXd &b)
+    {
+        if (a.rows() != b.rows() || a.cols() != b.cols())
+            return false;
+        // entry by entry, so that a small term (a prior of 100 beside NDT blocks of 1e12) is not lost in the largest entry;
+        // the floor covers the summation order's rounding of entries that cancel
+        const double floor = 1e-14 * std::max(a.cwiseAbs().maxCoeff(), b.cwiseAbs().maxCoeff());
+        return ((a - b).cwiseAbs().array() <= 1e-10 * (a.cwiseAbs() + b.cwiseAbs()).array() + floor).all();
+    }
+
+    // what does not hold, each named: a source missing from the table, one the test does not expect, one whose equations
+    // differ from the term's own, and the sum against the solve's equations
+    std::vector<std::string> completeness_findings(const std::vector<SourceEquations> &expected, const std::vector<SourceEquations> &visited,
+                                                   const LmLinearization &solve)
+    {
+        std::vector<std::string> findings;
+        const auto find = [](const std::vector<SourceEquations> &v, const std::string &name) -> const SourceEquations *
+        {
+            for (const SourceEquations &s : v)
+                if (s.name == name)
+                    return &s;
+            return nullptr;
+        };
+        for (const SourceEquations &e : expected)
+        {
+            const SourceEquations *v = find(visited, e.name);
+            if (!v)
+                findings.push_back("missing from the table: " + e.name);
+            else if (!same(e.H, v->H) || !same(e.b, v->b))
+                findings.push_back("not the term's own equations: " + e.name);
+        }
+        for (const SourceEquations &v : visited)
+            if (!find(expected, v.name))
+                findings.push_back("not a source of the solve: " + v.name);
+        if (!visited.empty())
+        {
+            Eigen::MatrixXd H = Eigen::MatrixXd::Zero(visited[0].H.rows(), visited[0].H.cols());
+            Eigen::VectorXd b = Eigen::VectorXd::Zero(visited[0].b.size());
+            for (const SourceEquations &v : visited)
+            {
+                H += v.H;
+                b += v.b;
+            }
+            if (!same(H, Eigen::MatrixXd(solve.AtPA)))
+                findings.push_back("the sources' matrix is not the solve's");
+            if (!same(b, Eigen::VectorXd(Eigen::MatrixXd(solve.AtPB).col(0))))
+                findings.push_back("the sources' right-hand side is not the solve's");
+        }
+        return findings;
+    }
+
+    struct CompletenessCase
+    {
+        bool corridor = false, projection = false, bias = true, imu = true, at_rest = false, end_tied = true;
+    };
+
+    // the table's sources, the test's own, and the solve's linearization of one window
+    void check_completeness(const CompletenessCase &k, std::vector<SourceEquations> &expected, std::vector<SourceEquations> &visited,
+                            LmLinearization &solve, bool &projection_acted)
+    {
+        OdometryConfig c = test_config();
+        c.use_gyro_bias_estimation = k.bias;
+        Options o = options_from(c);
+        if (k.projection)
+        {
+            o.scan_to_map.degenerate_projection_ratio = 0.1;
+            o.scan_to_map.degenerate_projection_ratio_full = 0.2;
+        }
+        const Scene s = k.corridor ? corridor() : room();
+        Maps maps = build_maps(s, o.scan_to_map);
+        const std::vector<Eigen::Affine3d> truth = true_poses();
+        std::vector<Point3Di> points = observe(s, truth);
+        std::vector<Eigen::Affine3d> guess = truth;
+        for (int n = 0; n < n_nodes; n++)
+            guess[n].translation() += Eigen::Vector3d(0.01, -0.02, 0.005) * (n / double(n_nodes - 1));
+        Window w = make_window(guess);
+        w.motion_model_poses = truth;
+        w.velocity.start = Eigen::Vector3d(1.0, 0.0, 0.0);
+        w.velocity.end = Eigen::Vector3d(0.97, 0.02, 0.0);
+        w.gyro_bias.mean = Eigen::Vector3d(0.001, 0.0, -0.002);
+        AccData acc;
+        make_acc_data(acc, truth, Eigen::Vector3d::Zero());
+        acc.imu.enabled = k.imu;
+        MotionModelRotationOptions rotation = o.rotation;
+        rotation.estimate_bias = k.bias;
+        WindowNoiseModel noise = build_window_noise_model(w, o.scan_to_map, o.motion_model, rotation, acc.imu, o.velocity_prior);
+        noise.at_rest = k.at_rest;
+        if (k.at_rest)
+            noise.zero_velocity_weight = 250.0;
+        noise.end_velocity_tied = k.end_tied;
+        Eigen::Vector3d offset(0.01, -0.02, 0.005);
+        Eigen::Matrix3d offset_cov = Eigen::Matrix3d::Identity() * 1e-2;
+
+        TermSourceVisitor visit = [&](const std::string &name, const WindowEquations &e) { visited.push_back(dense(name, e)); };
+        const WindowTermInputs in{points, w, maps.indoor, maps.outdoor, o.scan_to_map, o.motion_model, rotation, acc.imu, noise, offset,
+                                  5.0, Eigen::Vector3d::UnitX()};
+        const WindowTermTable table = window_term_table(in, &visit);
+        REQUIRE(table.failure.empty());
+        expected = expected_sources(points, w, maps, o, rotation, acc.imu, noise, offset);
+
+        NullLogger logger;
+        ScanToMapWorkspace workspace;
+        WindowProblem problem(points, w, maps.indoor, maps.outdoor, o.scan_to_map, o.motion_model, rotation, acc.imu, noise, offset, offset_cov,
+                              logger, nullptr, nullptr, workspace);
+        solve = problem.linearize(false);
+        const NdtSums indoor = sum_ndt_grid_blocks(indoor_ndt_grid(maps.indoor, o.scan_to_map, noise.ndt), w, points, o.scan_to_map, true);
+        projection_acted = noise.ndt.projection_ratio_full > 0.0 && !ndt_degeneracy_projection(window_translation_information(indoor), noise.ndt).all_kept;
+    }
+
+    std::vector<std::string> names_of(const std::vector<SourceEquations> &v)
+    {
+        std::vector<std::string> n;
+        for (const SourceEquations &s : v)
+            n.push_back(s.name);
+        return n;
+    }
+}
+
+TEST_CASE("window term table: its sources are the solve's, each under its own label (per-term-probes D22)")
+{
+    struct Named
+    {
+        const char *name;
+        CompletenessCase k;
+        std::vector<std::string> sources;
+    };
+    const std::vector<std::string> imu_sources = {"ndt_indoor",      "ndt_outdoor",    "edge_position", "edge_rotation", "gyro_bias_prior",
+                                                  "accelerometer",   "velocity_prior", "offset_prior",  "origin_fix"};
+    std::vector<Named> cases;
+    cases.push_back({"room, both grids, the priors, the end velocity tied", {}, imu_sources});
+    {
+        Named n{"corridor with the degeneracy projection", {}, imu_sources};
+        n.k.corridor = n.k.projection = true;
+        cases.push_back(n);
+    }
+    {
+        Named n{"at rest: the zero-velocity term", {}, imu_sources};
+        n.k.at_rest = true;
+        n.sources.insert(n.sources.begin() + 7, "zero_velocity");
+        cases.push_back(n);
+    }
+    {
+        Named n{"the weak end velocity tie", {}, imu_sources};
+        n.k.end_tied = false;
+        n.sources.insert(n.sources.begin() + 7, "end_velocity_tie");
+        cases.push_back(n);
+    }
+    {
+        Named n{"accelerometer and gyro bias off: the velocity continuity", {}, {"ndt_indoor", "ndt_outdoor", "edge_position", "edge_rotation",
+                                                                               "velocity_continuity", "origin_fix"}};
+        n.k.imu = n.k.bias = false;
+        cases.push_back(n);
+    }
+    for (const Named &n : cases)
+    {
+        CAPTURE(n.name);
+        std::vector<SourceEquations> expected, visited;
+        LmLinearization solve;
+        bool projection_acted = false;
+        check_completeness(n.k, expected, visited, solve, projection_acted);
+        CHECK(projection_acted == n.k.projection); // the branch was really taken
+        CHECK(names_of(expected) == n.sources);
+        const std::vector<std::string> findings = completeness_findings(expected, visited, solve);
+        for (const std::string &f : findings)
+            MESSAGE(f);
+        CHECK(findings.empty());
+        if (n.k.imu && !n.k.at_rest && n.k.end_tied && !n.k.projection)
+        {
+            SUBCASE("one source left out fails and names it")
+            {
+                std::vector<SourceEquations> fewer = visited;
+                fewer.erase(fewer.begin() + 6); // velocity_prior
+                const auto f = completeness_findings(expected, fewer, solve);
+                CHECK(std::find(f.begin(), f.end(), "missing from the table: velocity_prior") != f.end());
+                CHECK(std::find(f.begin(), f.end(), "the sources' matrix is not the solve's") != f.end());
+            }
+            SUBCASE("two labels swapped fail, although the total still matches")
+            {
+                std::vector<SourceEquations> swapped = visited;
+                std::swap(swapped[4].name, swapped[5].name); // gyro_bias_prior <-> accelerometer
+                const auto f = completeness_findings(expected, swapped, solve);
+                CHECK(f.size() == 2);
+                CHECK(std::find(f.begin(), f.end(), "not the term's own equations: gyro_bias_prior") != f.end());
+                CHECK(std::find(f.begin(), f.end(), "not the term's own equations: accelerometer") != f.end());
+            }
+        }
+    }
+}
+
 TEST_CASE("window term table: NDT shows a sideways offset and a stretch of the guess")
 {
     OdometryConfig c = test_config();
