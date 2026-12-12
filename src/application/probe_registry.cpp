@@ -1,4 +1,5 @@
 #include "probe_registry.h"
+#include "report_command.h"
 
 #include <algorithm>
 #include <cmath>
@@ -409,6 +410,9 @@ std::string probe_usage()
          "actions:\n";
     for (const ProbeAction &a : probe_actions())
         s << "  " << std::left << std::setw(10) << a.name << a.summary << "\n";
+    s << "  " << std::left << std::setw(10) << "report"
+      << "the report of one run: places to check, what held and pushed there, what the later stages did\n"
+      << "            " << report_usage();
     return s.str();
 }
 

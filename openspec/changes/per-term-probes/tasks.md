@@ -319,7 +319,7 @@ the tools and their tests (verification), the command line (orchestrator).
       read from the log.
       Verify: doctests with hand values; on the saved Livox 4 run the largest hand-off to final distance is 1.2726 m
       at window 495 and 0.8161 m at window 498; a result without a log names those parts as not available.
-- [ ] 9.5 The report as text and CSV (design D33: the one file of D27 is built with 10.7; until then the parts that
+- [x] 9.5 The report as text and CSV (design D33: the one file of D27 is built with 10.7; until then the parts that
       concern it wait there): `--probe report <result> --params <file> [--log <file>] [--csv]`. Below, the file's
       specification, for 10.7: `--probe report <result> --params <file> [--log <file>]
       [--out <file>]` (by default into the result's `reports/` folder) and `--probe report --read <file>`; allow-listed fields only; stable ids for places.
