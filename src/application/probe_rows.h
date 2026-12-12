@@ -32,6 +32,9 @@ struct ProbeRow
 // the column names in the file's order
 const std::array<const char *, 19> &probe_row_columns();
 
+// the unknowns of the row form, in its order
+const std::array<const char *, 18> &probe_unknowns();
+
 // what an old file did not record (the settings hash or the commit of a table written before the row form)
 inline constexpr const char *kNotRecorded = "not recorded";
 

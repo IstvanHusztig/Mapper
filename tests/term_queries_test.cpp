@@ -516,3 +516,85 @@ TEST_CASE("term queries: the sink writes the row form beside its tables, from th
     }
     std::filesystem::remove_all(dir);
 }
+
+// per-term-probes 8.8: the Python who / fights / dominates were removed; their planted solves' share rows are fixtures
+// here (tests/data/term_probes/share_*.csv, written by the Python share probe from tests/test_term_probes.py's planted
+// solves), with the answers the Python queries gave on them
+TEST_CASE("term queries: the planted share fixtures give the answers of the removed Python queries")
+{
+    const std::filesystem::path data = std::filesystem::path(LO_REPO_DIR) / "tests" / "data" / "term_probes";
+    SUBCASE("who: A moves 0.6 summed over two updates, B -0.2 against it, the net 0.4")
+    {
+        TermFilter f;
+        f.unknown = "along";
+        const auto who = term_who(term_moments(read_probe_rows_csv(data / "share_who.csv"), f), TermQuantity::Contribution);
+        REQUIRE(who.size() == 2);
+        CHECK(who[0].source == "A");
+        CHECK(who[0].contribution == doctest::Approx(0.6));
+        CHECK(who[0].role == "pushes");
+        CHECK(who[1].source == "B");
+        CHECK(who[1].contribution == doctest::Approx(-0.2));
+        CHECK(who[1].role == "against");
+        CHECK(who[0].net == doctest::Approx(0.4));
+    }
+    SUBCASE("fights: the planted stretch [2, 4) first with 99, then [0, 2) with 1")
+    {
+        const auto moments = term_moments(read_probe_rows_csv(data / "share_fights.csv"), {});
+        const auto f = term_fights(moments);
+        REQUIRE(f.size() == 2);
+        CHECK(f[0].moment->t0 == 2.0);
+        CHECK(f[0].pushes == "A");
+        CHECK(f[0].holds == "B");
+        CHECK(f[0].fight == doctest::Approx(99.0).epsilon(1e-6));
+        CHECK(f[1].moment->t0 == 0.0);
+        CHECK(f[1].fight == doctest::Approx(1.0));
+    }
+    SUBCASE("dominates: A only in [0, 2), with a part of 0.9 / 0.95")
+    {
+        const auto moments = term_moments(read_probe_rows_csv(data / "share_dominates.csv"), {});
+        const auto d = term_dominates(moments, "A", TermQuantity::Contribution, 0.5);
+        REQUIRE(d.size() == 1);
+        CHECK(d[0].moment->t0 == 0.0);
+        CHECK(d[0].moment->unknown == "along");
+        CHECK(d[0].part == doctest::Approx(0.9 / 0.95));
+    }
+}
+
+// per-term-probes 8.8: `--probe summary` replaces tools/window_terms.py's range summary; its numbers on the fixture
+// window_terms_50_51.csv (result, stretch along) as the Python tool printed them
+TEST_CASE("dMapper --probe summary gives the former window_terms.py summary")
+{
+    const std::filesystem::path f = std::filesystem::path(LO_REPO_DIR) / "tests" / "data" / "term_probes" / "window_terms_50_51.csv";
+    const ProbeInputLoader load = [](const std::string &input) { return load_probe_input(input); };
+    std::ostringstream out, err;
+    REQUIRE(run_probe_command({"summary", f.string(), "--state", "result", "--motion", "stretch", "--unknown", "along", "--csv"}, load, out, err) == 0);
+    std::istringstream in(out.str());
+    std::vector<std::vector<std::string>> rows;
+    std::string line;
+    while (std::getline(in, line))
+        if (line.rfind("# ", 0) != 0 && line.rfind("state,", 0) != 0)
+        {
+            std::vector<std::string> cells;
+            std::stringstream ss(line);
+            for (std::string c; std::getline(ss, c, ',');)
+                cells.push_back(c);
+            rows.push_back(cells);
+        }
+    // source, holds most, median hold, median pull, |largest pull| (the Python's 4-digit print)
+    const std::vector<std::tuple<std::string, int, double, double, double>> python = {
+        {"ndt_indoor", 2, 2.57e-04, 0.0015, 0.0041}, {"ndt_outdoor", 0, 4.16e-04, -0.0028, 0.0077},
+        {"velocity_prior", 0, 1.48e-03, -0.0063, 0.0221}, {"edge_position", 0, 1.89e-03, -0.0062, 0.0182}};
+    REQUIRE(rows.size() >= python.size() + 1);
+    for (size_t i = 0; i < python.size(); i++)
+    {
+        const auto &[source, strongest, hold, pull, largest] = python[i];
+        CAPTURE(source);
+        CHECK(rows[i][3] == source);
+        CHECK(std::stoi(rows[i][5]) == strongest);
+        CHECK(std::stod(rows[i][6]) == doctest::Approx(hold).epsilon(0.005));
+        CHECK(std::abs(std::stod(rows[i][7]) - pull) <= 0.00005);
+        CHECK(std::abs(std::abs(std::stod(rows[i][8])) - largest) <= 0.00005);
+    }
+    CHECK(rows[4][3] == "accelerometer"); // hold 1.82e+02, no pull
+    CHECK(std::stod(rows[4][6]) == doctest::Approx(182.0).epsilon(0.005));
+}

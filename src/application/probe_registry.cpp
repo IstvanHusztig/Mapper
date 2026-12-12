@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstdio>
 #include <iomanip>
+#include <limits>
+#include <map>
 #include <ostream>
 #include <set>
 #include <sstream>
@@ -158,6 +160,106 @@ namespace
         return t;
     }
 
+    double median(std::vector<double> v)
+    {
+        if (v.empty())
+            return std::numeric_limits<double>::quiet_NaN();
+        std::sort(v.begin(), v.end());
+        const size_t n = v.size();
+        return n % 2 ? v[n / 2] : 0.5 * (v[n / 2 - 1] + v[n / 2]);
+    }
+
+    // The odometry table over a range, per state, motion, unknown and source (the former tools/window_terms.py summary): in
+    // how many windows the source holds the window most (largest weight), its median hold 1 / sqrt(w) (a sigma), its median
+    // and largest pull; and the remaining step, the total's pull (near zero where the terms balance).
+    ProbeTable summary_action(const ProbeSelection &s, const std::vector<ProbeRow> &rows)
+    {
+        const std::vector<TermMoment> moments = term_moments(rows, filter_of(s));
+        const std::string title = "per-term summary" + selection_text(s);
+        if (moments.empty())
+            return empty_table(title);
+        struct Source
+        {
+            int strongest = 0;
+            std::vector<double> holds, pulls;
+        };
+        struct Group
+        {
+            std::string state, motion, unknown, unit;
+            int windows = 0;
+            std::vector<std::string> order;
+            std::map<std::string, Source> sources;
+            std::vector<double> remaining;
+        };
+        std::vector<Group> groups;
+        for (const TermMoment &m : moments)
+        {
+            if (m.motion == "share")
+                continue;
+            auto g = std::find_if(groups.begin(), groups.end(), [&](const Group &x)
+                                  { return x.state == m.state && x.motion == m.motion && x.unknown == m.unknown; });
+            if (g == groups.end())
+            {
+                groups.push_back({m.state, m.motion, m.unknown, m.unit});
+                g = groups.end() - 1;
+            }
+            g->windows++;
+            if (m.table_net)
+                g->remaining.push_back(*m.table_net);
+            const SourceReading *top = nullptr;
+            for (const SourceReading &r : m.sources)
+            {
+                if (!g->sources.count(r.source))
+                    g->order.push_back(r.source);
+                Source &src = g->sources[r.source];
+                if (r.weight && *r.weight > 0.0)
+                    src.holds.push_back(1.0 / std::sqrt(*r.weight));
+                if (r.pull)
+                    src.pulls.push_back(*r.pull);
+                if (r.weight && (!top || *r.weight > *top->weight))
+                    top = &r;
+            }
+            if (top)
+                g->sources[top->source].strongest++;
+        }
+        ProbeTable t;
+        t.title = title;
+        t.columns = {"state", "motion", "unknown", "source", "windows", "holds_most", "median_hold", "median_pull", "largest_pull", "unit"};
+        for (Group &g : groups)
+        {
+            std::stable_sort(g.order.begin(), g.order.end(),
+                             [&](const std::string &a, const std::string &b)
+                             {
+                                 // a source without weight (no hold) goes last; NaN must not enter the comparison
+                                 const double ha = median(g.sources[a].holds), hb = median(g.sources[b].holds);
+                                 if (std::isnan(ha) || std::isnan(hb))
+                                     return !std::isnan(ha) && std::isnan(hb);
+                                 return ha < hb;
+                             });
+            for (const std::string &name : g.order)
+            {
+                const Source &src = g.sources.at(name);
+                double largest = std::numeric_limits<double>::quiet_NaN();
+                for (double p : src.pulls)
+                    if (!(std::abs(p) <= std::abs(largest)))
+                        largest = p;
+                t.rows.push_back({g.state, g.motion, g.unknown, name, std::to_string(g.windows), std::to_string(src.strongest),
+                                  num(median(src.holds)), num(median(src.pulls)), num(largest), g.unit});
+            }
+            if (!g.remaining.empty())
+            {
+                double largest = 0.0;
+                for (double v : g.remaining)
+                    largest = std::max(largest, std::abs(v));
+                t.notes.push_back(g.state + " " + g.motion + " " + g.unknown + ": remaining step (the total's pull) median " + num(median(g.remaining)) +
+                                  ", largest |" + num(largest) + "| " + g.unit);
+            }
+        }
+        t.notes.push_back("hold = 1 / sqrt(weight), a sigma in m (turn deg): the smallest holds the most; sorted by median hold; the pull is one "
+                          "linear step with everything else held");
+        return t;
+    }
+
     ProbeTable who_action(const ProbeSelection &s, const std::vector<ProbeRow> &rows)
     {
         const std::vector<TermMoment> moments = term_moments(rows, filter_of(s));
@@ -169,6 +271,14 @@ namespace
         t.columns = {"producer", "run", "state", "motion", "unknown", "source", "stiffness", "contribution", "of_net", "net", "unit", "role"};
         if (!term_quantity_recorded(moments, s.by))
             t.notes.push_back(kNoStiffness);
+        // the unknowns asked for that no moment holds (a reading that is not there is named, never zero)
+        std::string missing;
+        for (const char *u : probe_unknowns())
+            if ((s.unknown.empty() || s.unknown == u) &&
+                std::none_of(moments.begin(), moments.end(), [&](const TermMoment &m) { return m.unknown == u; }))
+                missing += (missing.empty() ? "" : ", ") + std::string(u);
+        if (!missing.empty())
+            t.notes.push_back("NOT MEASURED (no rows): " + missing);
         for (const WhoLine &l : term_who(moments, s.by))
             t.rows.push_back({l.producer, l.run, l.state, l.motion, l.unknown, l.source, percent(l.stiffness), num(l.contribution),
                               l.net != 0.0 ? num(l.contribution / l.net) : "", num(l.net), l.unit, l.role});
@@ -265,6 +375,8 @@ namespace
 const std::vector<ProbeAction> &probe_actions()
 {
     static const std::vector<ProbeAction> actions = {
+        {"summary", "the per-term table over a range: who holds most, median hold and pull, the remaining step", "window_terms",
+         [](const ProbeRow &r) { return r.probe == "window_terms"; }, false, summary_action},
         {"table", "one window's per-term table: each source's weight, pull, stiffness share and contribution", "window_terms or share", term_row,
          false, table_action},
         {"who", "who holds and who pushes, per state, motion and unknown, over the selection", "window_terms or share", term_row, false,
@@ -289,7 +401,7 @@ std::string probe_usage()
     std::ostringstream s;
     s << "usage: dMapper --probe <action> <input>... [--windows a-b] [--seconds t0-t1] [--state guess|result]\n"
          "       [--motion shift|stretch|curve|turn] [--unknown along|side|up|roll|pitch|yaw] [--by stiffness|contribution]\n"
-         "       [--source <name>] [--producer <name>] [--min <part>] [--top <n>]\n"
+         "       [--source <name>] [--producer <name>] [--min <part>] [--top <n>] [--csv]\n"
          "an input is a result folder (its window_terms.csv or probe_rows.csv), a window_terms.csv or a probe_rows.csv\n"
          "actions:\n";
     for (const ProbeAction &a : probe_actions())
@@ -320,6 +432,11 @@ ProbeCommand parse_probe_command(const std::vector<std::string> &args)
         if (a.rfind("--", 0) != 0)
         {
             s.inputs.push_back(a);
+            continue;
+        }
+        if (a == "--csv")
+        {
+            s.csv = true;
             continue;
         }
         if (i + 1 >= args.size())
@@ -393,8 +510,36 @@ std::optional<std::pair<int, int>> windows_of_seconds(const std::vector<ProbeRow
     return out;
 }
 
-void print_probe_table(const ProbeTable &t, std::ostream &out)
+void print_probe_table(const ProbeTable &t, std::ostream &out, bool csv)
 {
+    if (csv)
+    {
+        const auto field = [](const std::string &s)
+        {
+            if (s.find_first_of(",\"\n") == std::string::npos)
+                return s;
+            std::string q = "\"";
+            for (char c : s)
+                q += c == '"' ? std::string("\"\"") : std::string(1, c);
+            return q + "\"";
+        };
+        const auto line = [&](const std::vector<std::string> &cells)
+        {
+            for (size_t c = 0; c < cells.size(); c++)
+                out << (c ? "," : "") << field(cells[c]);
+            out << "\n";
+        };
+        out << "# " << t.title << "\n";
+        if (!t.columns.empty())
+        {
+            line(t.columns);
+            for (const auto &row : t.rows)
+                line(row);
+        }
+        for (const std::string &n : t.notes)
+            out << "# " << n << "\n";
+        return;
+    }
     out << t.title << "\n";
     if (!t.columns.empty())
     {
@@ -467,6 +612,6 @@ int run_probe_command(const std::vector<std::string> &args, const ProbeInputLoad
     ProbeTable t = c.action->run(s, rows);
     if (!resolved.empty())
         t.notes.insert(t.notes.begin(), resolved);
-    print_probe_table(t, out);
+    print_probe_table(t, out, s.csv);
     return 0;
 }

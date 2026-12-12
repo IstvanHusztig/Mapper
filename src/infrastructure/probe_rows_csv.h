@@ -37,7 +37,8 @@ ProbeRunInfo this_build_run_info(const std::string &run, const OdometryConfig &c
 // when git_uncommitted_changes is true); "not recorded" where the folder has none.
 ProbeRunInfo result_run_info(const std::filesystem::path &folder);
 
-// The rows of one input: a probe_rows.csv, a window_terms.csv (the file names ending in it, as a replay's), or a result
+// The rows of one input: a probe_rows.csv, a per-term table (known by its header: window_terms.csv, a replay's
+// <name>_window_terms.csv, a fixture), or a result
 // folder holding probe_rows.csv or its own window_terms.csv (not a replay's prefixed one). With a window_terms.csv the
 // window_features.csv beside it (same prefix) gives the windows' directions, where it is there. Throws std::runtime_error with
 // what it looked for when there is nothing to read.

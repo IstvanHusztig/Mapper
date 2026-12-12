@@ -253,14 +253,25 @@ the tools and their tests (verification), the command line (orchestrator).
       `window_features.csv` (`along_x/y`, fallback where the result moved less than 1 cm); two runs on one window ranked
       together (the change per source) only within 10 degrees, otherwise flagged. On the saved Livox 4 runs before and
       after P4a: window 508 flagged (30.4 degrees, the design's 30), window 489 0.06 degrees apart and compared.
-- [ ] 8.7 Stop for the user: the list of checks that 8.8 withdraws (from the check register and
+- [x] 8.7 Stop for the user: the list of checks that 8.8 withdraws (from the check register and
       `checks/instruments.toml`), before anything is removed.
-- [ ] 8.8 The removals that 8.3 to 8.6 make possible, each in the commit that moves its fixtures and consumers: the
+      Done 2026-12-12: the list was shown (3 Python tests withdrawn and moved to C++, 2 withdrawn with window_pull, of
+      which the run command's is rewritten on share, 8 changed to the C++ who, the `[term_probes]` instrument's two
+      cases changed, no instrument removed); the user's go.
+- [x] 8.8 The removals that 8.3 to 8.6 make possible, each in the commit that moves its fixtures and consumers: the
       Python `who`, `fights`, `dominates` (the fit's share rows read by the C++ queries first; `fight_rows` and
       `fight_moments` in `tools/probe_lib.py` stay for `warn` and the `fight` probe),
       `tools/probes/window_pull.py`, `tools/window_terms.py`; the test that no name is in both registries.
       Verify: the moved fixtures pass in C++; `python tools/term_probes.py queries` no longer lists the ported names;
       task 3.1's commands (`compare`, `warn`, `course`) still run; the registry test fails when a name is put back.
+      Done 2026-12-12: the planted solves' share rows are fixtures (`tests/data/term_probes/share_*.csv`); C++ gives
+      the Python answers on them (A 0.6 / B -0.2 / net 0.4; fight 99 then 1; A dominates [0, 2) with 0.947). The
+      Python tests that used `who` as a vehicle run `dMapper --probe who --csv` on the Python's rows (helper
+      `cpp_probe`; the C++ who also names the unknowns without rows); `test_r11` did not use window_pull and is
+      unchanged. `tools/window_terms.py`'s range summary is ported as `dMapper --probe summary` (its numbers on
+      `window_terms_50_51.csv` in a C++ case) rather than dropped. `term_probes.py queries` lists compare, course,
+      taken, warn; a ported name points to `dMapper --probe`; `cpp_probe_actions` / `names_in_both` and their test
+      fail with `who.py` put back (checked). 44 Python and 14 C++ cases pass.
 - [ ] 8.9 Docs: `CLAUDE.md`, the noise-budget region file, `tools/README.md`. Merge after the step checks; the full 44
       on the user's go.
       Verify: `build_docs_index.py --check` holds; the step checks' and the end run's last lines.

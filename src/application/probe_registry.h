@@ -27,6 +27,7 @@ struct ProbeSelection
     TermQuantity by = TermQuantity::Stiffness;        // --by stiffness|contribution
     double least = 0.5;                               // --min (dominates)
     int top = 20;                                     // --top (fights, dominates)
+    bool csv = false;                                 // --csv: the table as CSV, the title and notes as '# ' lines
 };
 
 // what an action prints
@@ -72,8 +73,8 @@ using ProbeInputLoader = std::function<std::vector<ProbeRow>(const std::string &
 // or a failure to `err`.
 int run_probe_command(const std::vector<std::string> &args, const ProbeInputLoader &load, std::ostream &out, std::ostream &err);
 
-// the table as aligned text
-void print_probe_table(const ProbeTable &table, std::ostream &out);
+// the table as aligned text, or with csv as CSV (title and notes as lines starting with '# ')
+void print_probe_table(const ProbeTable &table, std::ostream &out, bool csv = false);
 
 // The windows a time range covers: those whose rows' t0 lies in it. nullopt: no row of the rows has a window in it.
 std::optional<std::pair<int, int>> windows_of_seconds(const std::vector<ProbeRow> &rows, std::pair<double, double> seconds);

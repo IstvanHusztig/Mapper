@@ -3,6 +3,10 @@
 Probes are files in tools/probes/, queries files in tools/probes/queries/, both found by name; a new one is a new file
 and needs no change here. The row form, the snapshot and the grouping into stretches are in probe_lib.py.
 
+The per-term tool's questions who, fights, dominates (and the odometry table's table and summary) are C++:
+`dMapper --probe <action> <rows or result>` (src/application/probe_registry.cpp). One question is answered in one
+place: a name is a Python query or a C++ action, never both (cpp_probe_actions, names_in_both).
+
 Usage:
   term_probes.py probes                      the probes found, with what each reads
   term_probes.py queries                     the queries found
@@ -13,8 +17,7 @@ Usage:
   term_probes.py run <solve_snapshots.bin> --probes NAME[,NAME...] --out <probe_rows.csv> [--range T0,T1]
                      [--stretch S] [--recording NAME]
       the probes on a C++ stage's solve snapshot file (probe_snapshot_*; tools/solve_snapshot_file.py), one record at a
-      time; the records the stage could not compute are listed and skipped. window_pull reproduces the odometry's
-      per-term table from it.
+      time; the records the stage could not compute are listed and skipped.
   term_probes.py <query> [query arguments] <input>... [--range T0,T1] [--unknown U]
       a query over rows. An input is a probe_rows.csv, an old table (converted on the fly), or a folder holding one
       (probe_rows.csv first, then revisit_terms.csv, then *window_terms.csv). `term_probes.py <query> -h` lists the
@@ -31,6 +34,7 @@ import argparse
 import csv
 import importlib.util
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -87,6 +91,23 @@ def find_probes(folder=None):
 
 def find_queries(folder=None):
     return find_modules(folder or QUERIES_DIR, "query", "query")
+
+
+CPP_REGISTRY = TOOLS.parent / "src" / "application" / "probe_registry.cpp"
+
+
+def cpp_probe_actions(path=CPP_REGISTRY):
+    """The names of `dMapper --probe`'s actions, read from the registry's source (the table in probe_actions()): the
+    per-term tool's queries in C++ (per-term-probes 8.8). One question is answered in one place: no name may be both a
+    Python query and a C++ action."""
+    text = Path(path).read_text(encoding="utf-8")
+    body = text[text.index("probe_actions()"):]
+    body = body[:body.index("};")]
+    return re.findall(r'\{\s*"(\w+)",\s*"', body)
+
+
+def names_in_both(queries, cpp_actions):
+    return sorted(set(queries) & set(cpp_actions))
 
 
 def check_names(names, known, what):
@@ -249,7 +270,7 @@ def convert_window_terms(path, run=None, recording=NOT_RECORDED, settings_hash=N
     window_terms, one solve per window and state, t0 = t1 = the window's time_s. The motions shift, stretch, curve and
     turn are quantities weight_<motion> and pull_<motion>; their directions along / sideways / vertical map to the
     unknowns along / side / up, for the turn to roll / pitch / yaw. Units: pull m (turn deg), weight 1/m2 (turn
-    1/deg2), as tools/window_terms.py reads them."""
+    1/deg2), as dMapper --probe reads them."""
     path = Path(path)
     run = run or path.stem
     rows = [pl.run_info_row("odometry", run, settings_hash, commit, recording)]
@@ -347,6 +368,9 @@ def parse_range(text):
 
 def run_query(name, argv, queries_dir=None):
     queries = find_queries(queries_dir)
+    if name not in queries and name in cpp_probe_actions():
+        raise UnknownName(f"{name!r} is a query of the per-term tool in C++ now: dMapper --probe {name} <rows or result> "
+                          f"(the Python writes the rows: term_probes.py run ... --out probe_rows.csv)")
     check_names([name], queries, "query")
     module = queries[name]
     parser = argparse.ArgumentParser(prog=f"term_probes.py {name}", description=module.__doc__)

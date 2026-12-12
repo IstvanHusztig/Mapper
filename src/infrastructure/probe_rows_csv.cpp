@@ -334,6 +334,8 @@ namespace
     {
         std::vector<ProbeRow> rows = read_window_terms_csv(terms, run);
         const std::string name = terms.filename().string();
+        if (!ends_with(name, "window_terms.csv"))
+            return rows; // a table under another name: no features file of its prefix
         const fs::path features = terms.parent_path() / (name.substr(0, name.size() - std::string("window_terms.csv").size()) + "window_features.csv");
         std::error_code ec;
         if (fs::is_regular_file(features, ec))
@@ -359,8 +361,13 @@ std::vector<ProbeRow> load_probe_input(const fs::path &input)
     }
     if (!fs::is_regular_file(input, ec))
         throw std::runtime_error(input.string() + ": no such file or folder");
-    const std::string name = input.filename().string();
-    if (ends_with(name, "window_terms.csv"))
+    // a per-term table by its header (whatever its name), else the row form
+    std::string first;
+    {
+        std::ifstream in(input, std::ios::binary);
+        std::getline(in, first);
+    }
+    if (first.rfind("window,time_s,state,term", 0) == 0)
     {
         ProbeRunInfo run = result_run_info(input.parent_path());
         run.run = input.stem().string();

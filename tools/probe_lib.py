@@ -351,7 +351,7 @@ class Snapshot:
       (names: LIMITS). Each limit is kept apart (the cap and the reversal damping are two entries, never one product).
     - normal, gradient: the solve's own N and g, for the completeness check (D7b); optional.
     - motions: optional, a producer's named directions over the unknowns, {name: (n,)}; the odometry's are the per-term
-      table's twelve, "<motion>_<direction>" (shift, stretch, curve, turn; along, sideways, vertical), for window_pull.
+      table's twelve, "<motion>_<direction>" (shift, stretch, curve, turn; along, sideways, vertical).
     """
     producer: str
     run: str

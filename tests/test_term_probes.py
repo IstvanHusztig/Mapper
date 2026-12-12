@@ -6,11 +6,13 @@ known answers; the fixtures under tests/data/term_probes/ are excerpts of two re
 """
 import argparse
 import contextlib
+import csv
 import hashlib
 import io
 import json
 import math
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -96,6 +98,28 @@ def options(**kv):
     return argparse.Namespace(**base)
 
 
+EXE = ROOT / "out" / "build" / "x64-Release" / "bin" / "dMapper.exe"
+
+
+def cpp_probe(rows, *args):
+    """`dMapper --probe <args> --csv` of this worktree's build on rows written by the Python (the per-term tool's
+    queries who / fights / dominates are C++ since per-term-probes 8.8): the exit code, the table's rows as dicts
+    and its title and notes as text."""
+    if not EXE.is_file():
+        raise AssertionError(f"{EXE} is not built: the C++ queries are tested on this worktree's own build")
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        path = tmp / "probe_rows.csv"
+        pl.write_rows(path, rows)
+        argv = [str(EXE), "--probe", args[0], str(path), *args[1:], "--csv"]
+        r = subprocess.run(argv, capture_output=True, text=True)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    notes = "\n".join(l[2:] for l in r.stdout.splitlines() if l.startswith("# "))
+    table = [l for l in r.stdout.splitlines() if not l.startswith("# ")]
+    return r.returncode, list(csv.DictReader(table)), notes + r.stderr
+
+
 def query(name, inputs, **kv):
     return tp.find_queries()[name].query(inputs, options(**kv))
 
@@ -141,7 +165,8 @@ class TermProbeRowForm(unittest.TestCase):
                           unknown="along", value=float("nan"), t0=0.0, t1=1.0)
         with self.assertRaises(pl.RowFormError):
             pl.write_rows(self.tmp / "x.csv", [bad])
-        text = text_of(query("who", [rows]))
+        code, _, text = cpp_probe(rows, "who", "--by", "contribution")
+        self.assertEqual(code, 0)
         self.assertIn("NOT MEASURED (no rows): roll, pitch, yaw, bias_x", text)
         self.assertIn("offset_z", text)
 
@@ -223,10 +248,20 @@ class TermProbeRegistry(unittest.TestCase):
         for name in ("share", "fight", "step_taken", "partner_switch", "pairs"):
             self.assertIn(name, str(e.exception))
 
+    def test_no_name_is_a_python_query_and_a_cpp_action(self):
+        cpp = tp.cpp_probe_actions()
+        self.assertEqual(set(cpp), {"summary", "table", "who", "fights", "dominates"})
+        self.assertEqual(tp.names_in_both(tp.find_queries(), cpp), [])
+        planted = self.tmp / "queries"
+        planted.mkdir()
+        for name in ("who", "course"):
+            (planted / f"{name}.py").write_text("def query(rows, options):\n    return None\n")
+        self.assertEqual(tp.names_in_both(tp.find_queries(planted), cpp), ["who"])
+
     def test_misspelled_query_stops_before_reading_with_the_names(self):
         with self.assertRaises(tp.UnknownName) as e:
             tp.run_query("whoo", [str(self.tmp / "does_not_exist.csv")])
-        for name in ("who", "fights", "dominates", "taken", "compare", "course", "warn"):
+        for name in ("taken", "compare", "course", "warn"):
             self.assertIn(name, str(e.exception))
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
@@ -450,12 +485,14 @@ class TermProbeConverters(unittest.TestCase):
     def test_old_fit_table_gives_the_prototype_shares(self):
         half = self.expected["printed_precision_cm"] / 2 + 1e-9
         for t0 in ("146", "148"):
-            table = query("who", [self.fit], range=(float(t0), float(t0)), unknown="along")
-            got = {r["source"]: r["move"] * 100.0 for r in table.rows}
+            code, table, _ = cpp_probe(self.fit, "who", "--seconds", f"{t0}-{t0}", "--unknown", "along", "--by",
+                                       "contribution")
+            self.assertEqual(code, 0)
+            got = {r["source"]: float(r["contribution"]) * 100.0 for r in table}
             want = self.expected["applied_along_cm_summed_over_updates"][t0]
             for long_name, short_name in self.short.items():
                 self.assertLessEqual(abs(got[long_name] - want[short_name]), half, (t0, long_name))
-            self.assertLessEqual(abs(got["(net)"] - want["total"]), half, t0)
+            self.assertLessEqual(abs(float(table[0]["net"]) * 100.0 - want["total"]), half, t0)
 
     def test_old_fit_table_course_gives_the_prototype_takes(self):
         rows_out, sources, limits = tp.find_queries()["course"].course(self.fit, 148.4, "along")
@@ -470,7 +507,8 @@ class TermProbeConverters(unittest.TestCase):
     def test_old_fit_table_has_no_signed_turn(self):
         self.assertFalse([r for r in self.fit if r["unknown"] in pl.ROTATION])
         self.assertTrue(rows_where(self.fit, quantity="turn_norm_wanted"))
-        text = text_of(query("who", [self.fit], range=(148.0, 148.0)))
+        code, _, text = cpp_probe(self.fit, "who", "--seconds", "148-148", "--by", "contribution")
+        self.assertEqual(code, 0)
         self.assertIn("NOT MEASURED (no rows): roll, pitch, yaw", text)
 
     def test_odometry_and_fit_tables_in_one_form_with_their_producers(self):
@@ -496,26 +534,8 @@ class TermProbeConverters(unittest.TestCase):
 # ---------------------------------------------------------------------------------------------------------------
 
 class TermProbeQueries(unittest.TestCase):
-    def test_who_moves_and_holds(self):
-        snaps = [planted({"A": along([0.3]), "B": along([-0.1])}, [148.5], update=u) for u in (1, 2)]
-        table = query("who", [tp.run_probes(snaps, ["share"])], unknown="along")
-        got = {r["source"]: r for r in table.rows}
-        self.assertAlmostEqual(got["A"]["move"], 0.6)
-        self.assertEqual((got["A"]["role"], got["B"]["role"]), ("moves", "holds"))
-        self.assertAlmostEqual(got["(net)"]["move"], 0.4)
-
-    def test_fights_ranks_the_planted_fight_first(self):
-        snap = planted({"A": along([0.2, 1.0, 0.2]), "B": along([-0.1, -0.99, 0.1])}, [0.5, 2.5, 4.5])
-        table = query("fights", [tp.run_probes([snap], ["share"])])
-        self.assertEqual(len(table.rows), 2)
-        self.assertEqual((table.rows[0]["t0"], table.rows[0]["pushes"], table.rows[0]["holds"]), (2.0, "A", "B"))
-        self.assertAlmostEqual(table.rows[0]["fight"], 99.0, places=6)
-
-    def test_dominates(self):
-        snap = planted({"A": along([0.9, 0.1]), "B": along([0.05, 0.4])}, [0.5, 2.5])
-        table = query("dominates", [tp.run_probes([snap], ["share"])], source="A", min=0.5)
-        self.assertEqual([(r["t0"], r["unknown"]) for r in table.rows], [(0.0, "along")])
-        self.assertAlmostEqual(table.rows[0]["part"], 0.9 / 0.95)
+    # test_who_moves_and_holds, test_fights_ranks_the_planted_fight_first and test_dominates moved to C++ with their
+    # planted solves (per-term-probes 8.8): tests/term_queries_test.cpp reads tests/data/term_probes/share_*.csv
 
     def test_taken_lists_where_and_by_which_limit(self):
         snap = planted({"A": along([0.3, 0.5])}, [0.5, 2.5], limits=[("cap", [1.0, 0.2]),
@@ -607,12 +627,10 @@ class TermProbeQueries(unittest.TestCase):
         self.assertNotRegex(text.lower(), r"\b(pass|fail|passed|failed|ok)\b")
 
     def test_cli_reads_an_old_table(self):
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = tp.main(["who", str(DATA / "revisit_terms_146_150.csv"), "--range", "148,148", "--unknown",
-                            "along"])
+        rows = tp.load_input(DATA / "revisit_terms_146_150.csv")
+        code, table, _ = cpp_probe(rows, "who", "--seconds", "148-148", "--unknown", "along", "--by", "contribution")
         self.assertEqual(code, 0)
-        self.assertIn("pairs of another visit, sideways", out.getvalue())
+        self.assertIn("pairs of another visit, sideways", {r["source"] for r in table})
 
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -623,21 +641,13 @@ class TermProbeReviewFindings(unittest.TestCase):
     def test_r6_a_range_keeps_only_the_stretches_it_reaches_half_open(self):
         snap = planted({"A": along([0.3, 0.05])}, [147.0, 148.5])     # stretches [146,148) and [148,150)
         rows = tp.run_probes([snap], ["share"])
-        for rng in ((148.0, 149.0), (148.0, 148.0)):
-            table = query("who", [rows], range=rng, unknown="along")
-            got = {r["source"]: r["move"] for r in table.rows}
-            self.assertAlmostEqual(got["A"], 0.05, msg=rng)
-        out = io.StringIO()
-        tmp = Path(tempfile.mkdtemp())
-        try:
-            pl.write_rows(tmp / "rows.csv", rows)
-            with contextlib.redirect_stdout(out):
-                self.assertEqual(tp.main(["who", str(tmp / "rows.csv"), "--range", "148,149", "--unknown", "along"]),
-                                 0)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-        self.assertNotIn("0.35", out.getvalue())
-        self.assertEqual(query("who", [rows], range=(147.0, 147.5), unknown="along").rows[0]["move"], 0.3)
+        def who_a(seconds):
+            code, table, _ = cpp_probe(rows, "who", "--seconds", seconds, "--unknown", "along", "--by", "contribution")
+            self.assertEqual(code, 0)
+            return {r["source"]: float(r["contribution"]) for r in table}["A"]
+        for rng in ("148-149", "148-148"):
+            self.assertAlmostEqual(who_a(rng), 0.05, msg=rng)          # not 0.35: the stretch [146,148) is not reached
+        self.assertEqual(who_a("147-147.5"), 0.3)
         self.assertEqual([r["t0"] for r in pl.select(rows, probe="share", quantity="nodes", t_range=(148.0, 148.0))],
                          [148.0])
 
@@ -655,7 +665,9 @@ class TermProbeReviewFindings(unittest.TestCase):
             self.assertFalse(rows_where(rows, probe="share", unknown="along"), travel)
             self.assertFalse(rows_where(rows, probe="share", unknown="side"), travel)
             self.assertEqual(one(rows, probe="share", unknown="up", quantity="share")["value"], 0.5)
-            self.assertIn("NOT MEASURED (no rows): along, side", text_of(query("who", [rows])))
+            code, _, text = cpp_probe(rows, "who", "--by", "contribution")
+            self.assertEqual(code, 0)
+            self.assertIn("NOT MEASURED (no rows): along, side", text)
 
     def test_r8_a_node_without_columns_does_not_pull_a_limit_factor_below_one(self):
         snap = planted({"A": along([0.3, 0.2])}, [0.5, 1.5])
@@ -707,9 +719,10 @@ class TermProbeReviewFindings(unittest.TestCase):
 
 
 class TermProbeSolveSnapshotFile(unittest.TestCase):
-    """The C++ stages' solve snapshot file (tools/solve_snapshot_file.py) and the probe window_pull (per-term-probes
-    tasks 4.2, 4.3): the file reads back what was written, window_pull gives the table's weight and pull, and
-    `term_probes.py run` runs probes on a file and lists the records the stage could not compute."""
+    """The C++ stages' solve snapshot file (tools/solve_snapshot_file.py; per-term-probes tasks 4.2, 4.3): the file
+    reads back what was written, and `term_probes.py run` runs probes on a file and lists the records the stage could
+    not compute. (The probe window_pull, which recomputed the C++ table, was removed in 8.8: the table's check is the
+    C++ completeness test of design D22.)"""
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
@@ -788,23 +801,6 @@ class TermProbeSolveSnapshotFile(unittest.TestCase):
         with self.assertRaises(self.ssf.SnapshotFileError):
             list(self.ssf.read_snapshots(path))
 
-    def test_window_pull_gives_the_tables_weight_and_pull(self):
-        rec = self.record()
-        path = self.tmp / "solve_snapshots.bin"
-        self.ssf.write_snapshots(path, [rec])
-        rows = tp.run_probes(list(self.ssf.read_snapshots(path)), ["window_pull"])
-        N, g = rec["sources"][0][1], rec["sources"][0][2]
-        m = rec["motions"][4]  # stretch_sideways
-        w = one(rows, probe="window_pull", source="ndt_indoor", quantity="weight_stretch", unknown="side")
-        p = one(rows, probe="window_pull", source="ndt_indoor", quantity="pull_stretch", unknown="side")
-        self.assertAlmostEqual(w["value"], m @ N @ m, delta=1e-12 * abs(m @ N @ m))
-        self.assertAlmostEqual(p["value"], (m @ g) / (m @ N @ m), delta=1e-12)
-        self.assertEqual(w["unit"], "1/m2")
-        # an undefined turn gives no rows; every defined motion a weight and a pull for each source
-        self.assertEqual(rows_where(rows, probe="window_pull", quantity="weight_turn", unknown="yaw"), [])
-        self.assertEqual(len(rows_where(rows, probe="window_pull", quantity="weight_turn")), 4)
-        self.assertEqual(len(rows_where(rows, probe="window_pull")), 2 * 2 * 11)
-
     def test_run_command_writes_rows_and_lists_failures(self):
         path = self.tmp / "solve_snapshots.bin"
         self.ssf.write_snapshots(path, [self.record(3, "guess"), self.record(3, "result"),
@@ -812,11 +808,11 @@ class TermProbeSolveSnapshotFile(unittest.TestCase):
         out = self.tmp / "rows.csv"
         err = io.StringIO()
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
-            self.assertEqual(tp.main(["run", str(path), "--probes", "window_pull,share", "--out", str(out)]), 0)
+            self.assertEqual(tp.main(["run", str(path), "--probes", "share", "--out", str(out)]), 0)
         self.assertIn("window 5 (result) not computed: no node", err.getvalue())
         rows = pl.read_rows(out)
         self.assertEqual(len(rows_where(rows, probe="run_info")), 1)
-        self.assertEqual({r["state"] for r in rows_where(rows, probe="window_pull")}, {"guess", "result"})
+        self.assertEqual({r["state"] for r in rows_where(rows, probe="share")}, {"guess", "result"})
         self.assertTrue(rows_where(rows, probe="share", unknown="v_start_x"))
 
 

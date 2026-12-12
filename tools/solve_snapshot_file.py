@@ -5,7 +5,7 @@ The format is the writer's, src/infrastructure/solve_snapshot_file.h (format 1).
 a window at its guess or its result) with its sources in the probes' unknowns: per node the world translation [m] and the
 world rotation vector [rad], then the extra unknowns (gyro bias [rad/s], acceleration offset [m/s2], start and end
 velocity [m/s]). Its limits are the LM damping, one factor per column (applied = solved * factor). The odometry's records
-also carry the per-term table's twelve motions (Snapshot.motions, read by the probe window_pull).
+also carry the per-term table's twelve motions (Snapshot.motions).
 
 `read_snapshots(path)` yields the records one at a time (a window's sources are dense matrices here: a few hundred MB
 for a long window, never more than one record at a time). `write_snapshots` writes the same format, for the tests.

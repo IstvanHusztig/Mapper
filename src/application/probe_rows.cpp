@@ -10,6 +10,14 @@ const std::array<const char *, 19> &probe_row_columns()
     return columns;
 }
 
+const std::array<const char *, 18> &probe_unknowns()
+{
+    static const std::array<const char *, 18> unknowns = {"along",    "side",     "up",       "roll",      "pitch",     "yaw",
+                                                          "bias_x",   "bias_y",   "bias_z",   "offset_x",  "offset_y",  "offset_z",
+                                                          "v_start_x", "v_start_y", "v_start_z", "v_end_x", "v_end_y", "v_end_z"};
+    return unknowns;
+}
+
 const char *term_unknown_name(int motion, int direction)
 {
     static const char *translation[kTermDirections] = {"along", "side", "up"};
