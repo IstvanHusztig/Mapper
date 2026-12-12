@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 547 cases (7 should_fail, 38 skip), 3633 assertions, 686 python tests
-# assertions by macro: CHECK 2722, CHECK_FALSE 226, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL 1, FAIL_CHECK 1, REQUIRE 648, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 77 of them in asserting helpers; 217 calls of helpers, 1987 values, 866 loop lines, 2333 number lines; 71 built files; 2230 python assertions
-# python lines by kind: assert 2252, call 115, conditional 2, default 103, guarded 106, loop 152, number 2009, value 75
+# totals: 562 cases (7 should_fail, 38 skip), 3774 assertions, 691 python tests
+# assertions by macro: CHECK 2834, CHECK_FALSE 232, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 670, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 80 of them in asserting helpers; 233 calls of helpers, 2027 values, 885 loop lines, 2376 number lines; 72 built files; 2233 python assertions
+# python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -22,6 +22,7 @@
   built: holdout_test.cpp
   built: window_capture_test.cpp
   built: window_terms_test.cpp
+  built: term_queries_test.cpp
   built: lm_solver_test.cpp
   built: window_verdict_test.cpp
   built: window_noise_model_test.cpp
@@ -6986,6 +6987,29 @@
   number: make_acc_data() :: d.imu.velocity_prior_cov = Eigen::Matrix3d::Identity() * 1e-2
   number: make_acc_data() :: d.imu.offset_prior_cov = Eigen::Matrix3d::Identity() * 1e-2
   value: table_of() :: const WindowTermInputs in{points, w, maps.indoor, maps.outdoor, o.scan_to_map, o.motion_model, rotation, imu, noise, offset, 5.0, Eigen::Vector3d::UnitX()}
+  number: dense() :: return {name, Eigen::MatrixXd(e.matrix.to_sparse()), Eigen::VectorXd(e.rhs.col(0))}
+  number: expected_sources() :: projection.M = Eigen::Matrix<double, 6, 6>::Identity()
+  number: expected_sources() :: if (noise.ndt.projection_ratio_full > 0.0)
+  number: expected_sources() :: turn.x = turn.y = turn.z = 0.0
+  loop: expected_sources() :: for (const auto &[name, weights] : {std::pair<const char *, const MotionEdgeWeights *>{"edge_position", &position}, {"edge_rotation", &turn}})
+  value: same() :: const double floor = 1e-14 * std::max(a.cwiseAbs().maxCoeff(), b.cwiseAbs().maxCoeff())
+  number: same() :: return ((a - b).cwiseAbs().array() <= 1e-10 * (a.cwiseAbs() + b.cwiseAbs()).array() + floor).all()
+  value: completeness_findings() :: Eigen::MatrixXd H = Eigen::MatrixXd::Zero(visited[0].H.rows(), visited[0].H.cols())
+  value: completeness_findings() :: Eigen::VectorXd b = Eigen::VectorXd::Zero(visited[0].b.size())
+  number: completeness_findings() :: if (!same(b, Eigen::VectorXd(Eigen::MatrixXd(solve.AtPB).col(0))))
+  number: check_completeness() :: o.scan_to_map.degenerate_projection_ratio = 0.1
+  number: check_completeness() :: o.scan_to_map.degenerate_projection_ratio_full = 0.2
+  loop: check_completeness() :: for (int n = 0; n < n_nodes; n++)
+  number: check_completeness() :: guess[n].translation() += Eigen::Vector3d(0.01, -0.02, 0.005) * (n / double(n_nodes - 1))
+  number: check_completeness() :: w.velocity.start = Eigen::Vector3d(1.0, 0.0, 0.0)
+  number: check_completeness() :: w.velocity.end = Eigen::Vector3d(0.97, 0.02, 0.0)
+  number: check_completeness() :: w.gyro_bias.mean = Eigen::Vector3d(0.001, 0.0, -0.002)
+  number: check_completeness() :: noise.zero_velocity_weight = 250.0
+  value: check_completeness() :: Eigen::Vector3d offset(0.01, -0.02, 0.005)
+  value: check_completeness() :: Eigen::Matrix3d offset_cov = Eigen::Matrix3d::Identity() * 1e-2
+  value: check_completeness() :: const WindowTermInputs in{points, w, maps.indoor, maps.outdoor, o.scan_to_map, o.motion_model, rotation, acc.imu, noise, offset, 5.0, Eigen::Vector3d::UnitX()}
+  assert: check_completeness() :: REQUIRE(table.failure.empty())
+  number: check_completeness() :: projection_acted = noise.ndt.projection_ratio_full > 0.0 && !ndt_degeneracy_projection(window_translation_information(indoor), noise.ndt).all_kept
   value: CovarianceFixture :: Eigen::Vector3d acc_offset = Eigen::Vector3d(0.001, -0.002, 0.0005)
   value: CovarianceFixture :: Eigen::Matrix3d acc_offset_cov = Eigen::Matrix3d::Identity() * 1e-4
   loop: CovarianceFixture() :: for (int i = 0; i < n_nodes; i++)
@@ -7292,6 +7316,22 @@
   value: const double pull = m[i].dot(all.rhs.col(0)) / weight
   assert: CHECK(std::abs(total->weight[i / 3][i % 3] - weight) <= 1e-9 * weight)
   assert: CHECK(std::abs(total->pull[i / 3][i % 3] - pull) <= 1e-6 * std::max(std::abs(pull), 1e-6))
+
+[case] tests/scan_to_map_test.cpp :: window term table: its sources are the solve's, each under its own label (per-term-probes D22)
+  markers: -
+  number: n.sources.insert(n.sources.begin() + 7, "zero_velocity")
+  number: n.sources.insert(n.sources.begin() + 7, "end_velocity_tie")
+  call: check_completeness(n.k, expected, visited, solve, projection_acted)
+  assert: CHECK(projection_acted == n.k.projection)
+  assert: CHECK(names_of(expected) == n.sources)
+  assert: CHECK(findings.empty())
+  number: fewer.erase(fewer.begin() + 6)
+  assert: [one source left out fails and names it] CHECK(std::find(f.begin(), f.end(), "missing from the table: velocity_prior") != f.end())
+  assert: [one source left out fails and names it] CHECK(std::find(f.begin(), f.end(), "the sources' matrix is not the solve's") != f.end())
+  number: std::swap(swapped[4].name, swapped[5].name)
+  assert: [two labels swapped fail, although the total still matches] CHECK(f.size() == 2)
+  assert: [two labels swapped fail, although the total still matches] CHECK(std::find(f.begin(), f.end(), "not the term's own equations: gyro_bias_prior") != f.end())
+  assert: [two labels swapped fail, although the total still matches] CHECK(std::find(f.begin(), f.end(), "not the term's own equations: accelerometer") != f.end())
 
 [case] tests/scan_to_map_test.cpp :: window term table: NDT shows a sideways offset and a stretch of the guess
   markers: -
@@ -8818,6 +8858,274 @@
   loop: for (size_t w = 0; w < again.windows.size(); w += 7)
   assert: CHECK(again.windows[w].timestamps == f.cut.windows[w].timestamps)
   assert: CHECK(again.windows[w].poses[0].matrix() == f.cut.windows[w].poses[0].matrix())
+
+[file] tests/term_queries_test.cpp
+  default: table_rows() :: defaults of (int window, const std::string &state, const std::string &motion, const std::string &unknown, const std::vector<Src> &sources, double time_s = 1.0)
+  number: table_rows() :: r.value = s.in_total ? 1.0 : 0.0
+  assert: reading() :: FAIL("no source " << name)
+  value: run_rows() :: auto rows = table_rows(5, "result", "shift", "side", {{"a", true, 1.0, pull_a}, {"b", true, 1.0, -0.004}})
+  value: run_rows() :: const double rad = angle_deg * 3.14159265358979323846 / 180.0
+  value: run_rows() :: const auto d = window_direction_rows(info, 5, 1.0, std::cos(rad), std::sin(rad), move_m)
+  assert: table_text() :: REQUIRE(run_probe_command(args, load, out, err) == 0)
+
+[case] tests/term_queries_test.cpp :: term queries: stiffness and contribution are apart, and the contributions add up to the net
+  markers: -
+  value: const auto rows = table_rows(489, "guess", "stretch", "along", {{"ndt_indoor", true, 2000.0, 0.030}, {"velocity_prior", true, 15939.0, 0.0}, {"accelerometer", true, 435.0, -0.050}, {"ndt_unprojected", false, 9000.0, 0.5}, {"total", false, 18374.0, (2000.0 * 0.030 - 435.0 * 0.050) / 18374.0}})
+  assert: REQUIRE(moments.size() == 1)
+  value: const TermMoment &m = moments[0]
+  assert: CHECK(m.sources.size() == 3)
+  assert: CHECK(reading(m, "velocity_prior").stiffness.value() == doctest::Approx(15939.0 / 18374.0))
+  call: reading(m, "velocity_prior")
+  assert: CHECK(reading(m, "velocity_prior").contribution == 0.0)
+  call: reading(m, "velocity_prior")
+  assert: CHECK(reading(m, "ndt_indoor").contribution == doctest::Approx(2000.0 * 0.030 / 18374.0))
+  call: reading(m, "ndt_indoor")
+  assert: CHECK(m.net == doctest::Approx(m.table_net.value()))
+  assert: [who: the velocity prior leads by stiffness and holds; by contribution the LiDAR leads] REQUIRE(by_stiffness.size() == 3)
+  assert: [who: the velocity prior leads by stiffness and holds; by contribution the LiDAR leads] CHECK(by_stiffness[0].source == "velocity_prior")
+  assert: [who: the velocity prior leads by stiffness and holds; by contribution the LiDAR leads] CHECK(by_stiffness[0].role == "holds")
+  assert: [who: the velocity prior leads by stiffness and holds; by contribution the LiDAR leads] CHECK(by_contribution[0].source == "ndt_indoor")
+  assert: [who: the velocity prior leads by stiffness and holds; by contribution the LiDAR leads] CHECK(by_contribution[0].role == "pushes")
+  assert: [who: the velocity prior leads by stiffness and holds; by contribution the LiDAR leads] CHECK(by_contribution[1].source == "accelerometer")
+  assert: [who: the velocity prior leads by stiffness and holds; by contribution the LiDAR leads] CHECK(by_contribution[1].role == "against")
+  assert: [dominates: the restraint without a pull dominates by stiffness and never by contribution] CHECK(term_dominates(moments, "velocity_prior", TermQuantity::Stiffness, 0.5).size() == 1)
+  assert: [dominates: the restraint without a pull dominates by stiffness and never by contribution] CHECK(term_dominates(moments, "velocity_prior", TermQuantity::Contribution, 0.0).empty())
+  value: [dominates: the restraint without a pull dominates by stiffness and never by contribution] const auto lidar = term_dominates(moments, "ndt_indoor", TermQuantity::Contribution, 0.5)
+  assert: [dominates: the restraint without a pull dominates by stiffness and never by contribution] REQUIRE(lidar.size() == 1)
+  assert: [dominates: the restraint without a pull dominates by stiffness and never by contribution] CHECK(lidar[0].part == doctest::Approx(60.0 / (60.0 + 21.75)))
+
+[case] tests/term_queries_test.cpp :: term queries: ranking by contribution, both possible winners (spec: Ranking by contribution)
+  markers: -
+  loop: for (const auto &[pull, winner] : {std::pair<double, const char *>{0.005, "b"}, {0.020, "a"}})
+  value: const auto rows = table_rows(1, "result", "shift", "side", {{"a", true, 1.0, pull}, {"b", true, 10000.0, 0.000001}})
+  assert: CHECK(who[0].source == std::string(winner))
+
+[case] tests/term_queries_test.cpp :: term queries: fights, cancelling sources and the floor
+  markers: -
+  value: [two sources that cancel: a fight with a net of zero is measured against the floor] const auto rows = table_rows(3, "guess", "shift", "along", {{"a", true, 1.0, 0.05}, {"b", true, 1.0, -0.05}})
+  assert: [two sources that cancel: a fight with a net of zero is measured against the floor] CHECK(moments[0].net == doctest::Approx(0.0))
+  assert: [two sources that cancel: a fight with a net of zero is measured against the floor] REQUIRE(f.size() == 1)
+  assert: [two sources that cancel: a fight with a net of zero is measured against the floor] CHECK(f[0].pushes == "a")
+  assert: [two sources that cancel: a fight with a net of zero is measured against the floor] CHECK(f[0].holds == "b")
+  assert: [two sources that cancel: a fight with a net of zero is measured against the floor] CHECK(f[0].fight == doctest::Approx(0.025 / 1e-3))
+  value: [below the floor on one side: no fight] const auto rows = table_rows(3, "guess", "shift", "along", {{"a", true, 1.0, 0.05}, {"b", true, 1.0, -0.0015}})
+  assert: [below the floor on one side: no fight] CHECK(term_fights(term_moments(rows, {})).empty())
+  value: [the turn's floor is 0.01 deg] const auto rows = table_rows(3, "guess", "turn", "yaw", {{"a", true, 1.0, 0.03}, {"b", true, 1.0, -0.03}})
+  assert: [the turn's floor is 0.01 deg] REQUIRE(f.size() == 1)
+  assert: [the turn's floor is 0.01 deg] CHECK(f[0].fight == doctest::Approx(0.015 / 0.01))
+  value: [a source without a pull adds stiffness and no contribution] const auto rows = table_rows(3, "guess", "curve", "up", {{"a", true, 4.0, 0.01}, {"b", true, 4.0, kNaN}})
+  assert: [a source without a pull adds stiffness and no contribution] CHECK(reading(m[0], "b").stiffness.value() == doctest::Approx(0.5))
+  call: [a source without a pull adds stiffness and no contribution] reading(m[0], "b")
+  assert: [a source without a pull adds stiffness and no contribution] CHECK(reading(m[0], "b").contribution == 0.0)
+  call: [a source without a pull adds stiffness and no contribution] reading(m[0], "b")
+  assert: [a source without a pull adds stiffness and no contribution] CHECK_FALSE(reading(m[0], "b").pull.has_value())
+  call: [a source without a pull adds stiffness and no contribution] reading(m[0], "b")
+
+[case] tests/term_queries_test.cpp :: term queries: the selection by window, state, motion and unknown
+  markers: -
+  loop: for (int w = 1; w <= 5; w++)
+  loop: for (const char *state : {"guess", "result"})
+  value: const auto add = table_rows(w, state, "shift", "along", {{"a", true, 1.0, 0.01 * w}}, 10.0 + w)
+  value: const auto turn = table_rows(w, state, "turn", "yaw", {{"a", true, 1.0, 0.1}}, 10.0 + w)
+  number: f.windows = std::make_pair(2, 3)
+  assert: REQUIRE(m.size() == 2)
+  assert: CHECK(m[0].window == 2)
+  assert: CHECK(m[1].window == 3)
+  assert: CHECK(m[0].state == "result")
+  assert: CHECK(windows_of_seconds(rows, {12.0, 14.0}) == std::make_pair(2, 4))
+  assert: CHECK_FALSE(windows_of_seconds(rows, {30.0, 40.0}).has_value())
+  assert: [who sums the contributions over the windows] REQUIRE(who.size() == 1)
+  assert: [who sums the contributions over the windows] CHECK(who[0].contribution == doctest::Approx(0.02 + 0.03))
+
+[case] tests/term_queries_test.cpp :: term queries: the fit's share rows are read as means per node
+  markers: -
+  number: base.level = 2
+  number: base.update = 3
+  number: base.t0 = 10.0
+  number: base.t1 = 12.0
+  number: nodes.value = 4.0
+  loop: for (const auto &[src, value] : {std::pair<const char *, double>{"pairs", 0.040}, {"gyro", -0.020}})
+  number: bias.value = 0.3
+  assert: REQUIRE(m.size() == 2)
+  assert: CHECK(m[0].unknown == "along")
+  assert: CHECK(m[0].solve == "fit L2 u3")
+  assert: CHECK(reading(m[0], "pairs").contribution == doctest::Approx(0.010))
+  call: reading(m[0], "pairs")
+  assert: CHECK_FALSE(reading(m[0], "pairs").stiffness.has_value())
+  call: reading(m[0], "pairs")
+  assert: CHECK(m[0].net == doctest::Approx(0.005))
+  assert: CHECK(reading(m[1], "gyro").contribution == doctest::Approx(0.3))
+  call: reading(m[1], "gyro")
+  assert: REQUIRE(f.size() == 1)
+  assert: CHECK(f[0].fight == doctest::Approx(0.005 / 0.005))
+
+[case] tests/term_queries_test.cpp :: term queries: a table's rows read back from the CSV equal the native rows (within its 9 digits)
+  markers: -
+  number: a.cost = 12.5
+  number: a.residuals = 30
+  number: x = {1.25e6, 2.5e5, 3.0}
+  number: x = {0.00123456789, kNaN, -0.5}
+  value: const auto native = window_term_table_rows(table, run, 7, "guess", 3.5)
+  assert: CHECK(native.size() == 3 + 12 + 8)
+  assert: CHECK(term_moments(native, {}).size() == 12)
+  assert: CHECK_FALSE(term_who(term_moments(native, {}), TermQuantity::Stiffness).empty())
+  assert: [probe_rows.csv: exact] CHECK(read_probe_rows_csv(dir / "probe_rows.csv") == native)
+  assert: [probe_rows.csv: exact] CHECK(load_probe_input(dir) == native)
+  loop: [window_terms.csv as the table writes it] for (const char *kind : {"weight", "pull"})
+  loop: [window_terms.csv as the table writes it] for (int m = 0; m < kTermMotions; m++)
+  loop: [window_terms.csv as the table writes it] for (const char *d : {"along", "sideways", "vertical"})
+  loop: [window_terms.csv as the table writes it] for (int k = 0; k < 2; k++)
+  loop: [window_terms.csv as the table writes it] for (int m = 0; m < kTermMotions; m++)
+  loop: [window_terms.csv as the table writes it] for (int d = 0; d < 3; d++)
+  value: [window_terms.csv as the table writes it] const double v = k == 0 ? a.weight[m][d] : a.pull[m][d]
+  number: char buf[32]
+  assert: [window_terms.csv as the table writes it] REQUIRE(read.size() == native.size())
+  loop: [window_terms.csv as the table writes it] for (size_t i = 0; i < read.size(); i++)
+  assert: [window_terms.csv as the table writes it] CHECK(read[i].quantity == native[i].quantity)
+  assert: [window_terms.csv as the table writes it] CHECK(read[i].unknown == native[i].unknown)
+  assert: [window_terms.csv as the table writes it] CHECK(read[i].value == doctest::Approx(native[i].value).epsilon(1e-8))
+
+[case] tests/term_queries_test.cpp :: dMapper --probe: an unknown action or option is refused before any input is opened
+  markers: -
+  value: int opened = 0
+  assert: CHECK(run_probe_command({"whoo", "some/result"}, load, out, err) == 2)
+  assert: CHECK(err.str().find("unknown action 'whoo'") != std::string::npos)
+  assert: CHECK(err.str().find("dominates") != std::string::npos)
+  assert: CHECK(run_probe_command({"who", "some/result", "--windwos", "3"}, load, out, err) == 2)
+  assert: CHECK(run_probe_command({"who", "some/result", "--state", "gues"}, load, out, err) == 2)
+  assert: CHECK(run_probe_command({"dominates", "some/result"}, load, out, err) == 2)
+  assert: CHECK(run_probe_command({"who", "some/result", "--windows", "3", "--seconds", "1-2"}, load, out, err) == 2)
+  assert: CHECK(run_probe_command({}, load, out, err) == 2)
+  assert: CHECK(opened == 0)
+
+[case] tests/term_queries_test.cpp :: dMapper --probe: an input without the rows an action reads is refused, naming what it holds
+  markers: -
+  assert: CHECK(run_probe_command({"who", "x"}, load, out, err) == 1)
+  assert: CHECK(err.str().find("holds no rows of window_terms or share") != std::string::npos)
+  assert: CHECK(err.str().find("pairs") != std::string::npos)
+  assert: CHECK(run_probe_command({"who", "x"}, broken, out, err) == 1)
+
+[case] tests/term_queries_test.cpp :: dMapper --probe: a time range is turned into window numbers once and named
+  markers: -
+  loop: for (int w = 1; w <= 4; w++)
+  value: const auto add = table_rows(w, "guess", "shift", "along", {{"a", true, 1.0, 0.01}, {"b", true, 1.0, -0.02}}, 10.0 + w)
+  assert: CHECK(run_probe_command({"fights", "x", "--seconds", "11.5-13"}, load, out, err) == 0)
+  assert: CHECK(out.str().find("11.5-13 s = windows 2-3") != std::string::npos)
+  assert: CHECK(out.str().find("2 fighting moments of 2") != std::string::npos)
+
+[case] tests/term_queries_test.cpp :: term queries: two runs of one window are ranked together only on a common basis
+  markers: -
+  value: auto rows = run_rows("A", 0.0, 1.0, 0.010)
+  value: const auto b = run_rows("B", angle, move_b, 0.030)
+  value: [exactly 10 degrees apart: common] const auto m = moments(two(10.0, 1.0))
+  value: [exactly 10 degrees apart: common] const DirectionCheck c = term_directions_agree(m[0], m[1])
+  assert: [exactly 10 degrees apart: common] CHECK(c.comparable)
+  assert: [exactly 10 degrees apart: common] CHECK(c.angle_deg.value() == doctest::Approx(10.0))
+  value: [exactly 10 degrees apart: common] const std::string text = table_text(two(10.0, 1.0), {"table", "x"})
+  call: [exactly 10 degrees apart: common] table_text(two(10.0, 1.0), {"table", "x"})
+  assert: [exactly 10 degrees apart: common] CHECK(text.find("change of contribution") != std::string::npos)
+  assert: [exactly 10 degrees apart: common] CHECK(text.find("a 0.01") != std::string::npos)
+  assert: [exactly 10 degrees apart: common] CHECK(text.find("FLAG") == std::string::npos)
+  value: [above 10 degrees: flagged, no common ranking] const auto m = moments(two(10.01, 1.0))
+  assert: [above 10 degrees: flagged, no common ranking] CHECK_FALSE(term_directions_agree(m[0], m[1]).comparable)
+  value: [above 10 degrees: flagged, no common ranking] const std::string text = table_text(two(30.0, 1.0), {"table", "x"})
+  call: [above 10 degrees: flagged, no common ranking] table_text(two(30.0, 1.0), {"table", "x"})
+  assert: [above 10 degrees: flagged, no common ranking] CHECK(text.find("FLAG window 5 result shift side, A -> B: directions differ by more than 10 degrees (30 deg)") != std::string::npos)
+  assert: [above 10 degrees: flagged, no common ranking] CHECK(text.find("change of contribution") == std::string::npos)
+  value: [a fallback direction: flagged even when parallel] const auto m = moments(two(0.0, 0.005))
+  value: [a fallback direction: flagged even when parallel] const DirectionCheck c = term_directions_agree(m[0], m[1])
+  assert: [a fallback direction: flagged even when parallel] CHECK_FALSE(c.comparable)
+  assert: [a fallback direction: flagged even when parallel] CHECK(c.why.find("fallback") != std::string::npos)
+  value: [a direction not recorded: flagged] auto rows = table_rows(5, "result", "shift", "side", {{"a", true, 1.0, 0.01}})
+  assert: [a direction not recorded: flagged] REQUIRE(m.size() == 2)
+  assert: [a direction not recorded: flagged] CHECK(term_directions_agree(m[0], m[1]).why == "direction not recorded")
+
+[case] tests/term_queries_test.cpp :: term queries: a near tie keeps the rows' order, mixed producers stay apart, a missing quantity is named
+  markers: -
+  value: [near tie] const auto rows = table_rows(1, "result", "shift", "up", {{"first", true, 1.0, 0.0100000001}, {"second", true, 1.0, 0.0100000002}})
+  assert: [near tie] CHECK(who[0].source == "first")
+  assert: [near tie] CHECK(by_contribution[0].source == "second")
+  value: auto rows = table_rows(1, "result", "shift", "along", {{"ndt_indoor", true, 1.0, 0.01}})
+  number: share.t0 = 0.5
+  number: share.t1 = 2.0
+  number: share.value = 0.02
+  assert: [mixed producers] REQUIRE(who.size() == 2)
+  assert: [mixed producers] CHECK(who[0].producer != who[1].producer)
+  assert: [mixed producers] CHECK(term_moments(rows, only).size() == 1)
+  assert: [mixed producers] CHECK(table_text(rows, {"who", "x", "--producer", "odometry"}).find("pairs") == std::string::npos)
+  call: [mixed producers] table_text(rows, {"who", "x", "--producer", "odometry"})
+  assert: [stiffness asked of the fit's rows] CHECK(table_text(rows, {"who", "x", "--producer", "revisit"}).find("stiffness: NOT MEASURED") != std::string::npos)
+  call: [stiffness asked of the fit's rows] table_text(rows, {"who", "x", "--producer", "revisit"})
+  assert: [stiffness asked of the fit's rows] CHECK(table_text(rows, {"who", "x"}).find("stiffness: NOT MEASURED") == std::string::npos)
+  call: [stiffness asked of the fit's rows] table_text(rows, {"who", "x"})
+  assert: [stiffness asked of the fit's rows] CHECK(table_text(rows, {"dominates", "x", "--source", "nothing"}).find("source 'nothing': no rows (NOT MEASURED)") != std::string::npos)
+  call: [stiffness asked of the fit's rows] table_text(rows, {"dominates", "x", "--source", "nothing"})
+
+[case] tests/term_queries_test.cpp :: term queries: the sink writes the row form beside its tables, from the same values
+  markers: -
+  number: r.window = 12
+  number: r.time_s = 4.123456789012
+  number: r.result_move = Eigen::Vector3d(0.3, 0.4, 0.0)
+  loop: for (WindowTermTable *t : {&r.guess, &r.result})
+  number: t->directions = {Eigen::Vector3d(0.6, 0.8, 0.0), Eigen::Vector3d(-0.8, 0.6, 0.0), Eigen::Vector3d::UnitZ()}
+  number: a.cost = 1.0 / 3.0
+  number: a.residuals = 42
+  loop: for (int m = 0; m < kTermMotions; m++)
+  loop: for (int d = 0; d < kTermDirections; d++)
+  number: a.weight[m][d] = 1234.56789012345 * (m + 1) + d
+  number: a.pull[m][d] = d == 1 ? std::numeric_limits<double>::quiet_NaN() : 0.000123456789012345 * (m - 1.5)
+  assert: REQUIRE(sink.ok())
+  assert: CHECK(sink.run().run == "dmapper_term_sink_test/replay")
+  assert: CHECK(sink.run().settings_hash == kNotRecorded)
+  value: std::vector<ProbeRow> native = window_term_table_rows(r.guess, sink.run(), 12, "guess", r.time_s)
+  value: const auto res = window_term_table_rows(r.result, sink.run(), 12, "result", r.time_s)
+  value: const auto direction = window_direction_rows(sink.run(), 12, r.time_s, 0.6, 0.8, 0.5)
+  assert: CHECK(read_probe_rows_csv(sink.rows_file()) == native)
+  assert: CHECK(load_probe_input(sink.rows_file()) == native)
+  assert: REQUIRE(from_csv.size() + 3 == native.size())
+  loop: for (size_t i = 0; i < from_csv.size(); i++)
+  assert: CHECK(from_csv[i].quantity == native[i].quantity)
+  assert: CHECK(from_csv[i].value == doctest::Approx(native[i].value).epsilon(1e-8))
+  assert: REQUIRE(directions.size() == 3)
+  assert: CHECK(directions[2].value == 0.0)
+
+[case] tests/term_queries_test.cpp :: term queries: the planted share fixtures give the answers of the removed Python queries
+  markers: -
+  assert: [who: A moves 0.6 summed over two updates, B -0.2 against it, the net 0.4] REQUIRE(who.size() == 2)
+  assert: [who: A moves 0.6 summed over two updates, B -0.2 against it, the net 0.4] CHECK(who[0].source == "A")
+  assert: [who: A moves 0.6 summed over two updates, B -0.2 against it, the net 0.4] CHECK(who[0].contribution == doctest::Approx(0.6))
+  assert: [who: A moves 0.6 summed over two updates, B -0.2 against it, the net 0.4] CHECK(who[0].role == "pushes")
+  assert: [who: A moves 0.6 summed over two updates, B -0.2 against it, the net 0.4] CHECK(who[1].source == "B")
+  assert: [who: A moves 0.6 summed over two updates, B -0.2 against it, the net 0.4] CHECK(who[1].contribution == doctest::Approx(-0.2))
+  assert: [who: A moves 0.6 summed over two updates, B -0.2 against it, the net 0.4] CHECK(who[1].role == "against")
+  assert: [who: A moves 0.6 summed over two updates, B -0.2 against it, the net 0.4] CHECK(who[0].net == doctest::Approx(0.4))
+  assert: [fights: the planted stretch [2, 4) first with 99, then [0, 2) with 1] REQUIRE(f.size() == 2)
+  assert: [fights: the planted stretch [2, 4) first with 99, then [0, 2) with 1] CHECK(f[0].moment->t0 == 2.0)
+  assert: [fights: the planted stretch [2, 4) first with 99, then [0, 2) with 1] CHECK(f[0].pushes == "A")
+  assert: [fights: the planted stretch [2, 4) first with 99, then [0, 2) with 1] CHECK(f[0].holds == "B")
+  assert: [fights: the planted stretch [2, 4) first with 99, then [0, 2) with 1] CHECK(f[0].fight == doctest::Approx(99.0).epsilon(1e-6))
+  assert: [fights: the planted stretch [2, 4) first with 99, then [0, 2) with 1] CHECK(f[1].moment->t0 == 0.0)
+  assert: [fights: the planted stretch [2, 4) first with 99, then [0, 2) with 1] CHECK(f[1].fight == doctest::Approx(1.0))
+  value: [dominates: A only in [0, 2), with a part of 0.9 / 0.95] const auto d = term_dominates(moments, "A", TermQuantity::Contribution, 0.5)
+  assert: [dominates: A only in [0, 2), with a part of 0.9 / 0.95] REQUIRE(d.size() == 1)
+  assert: [dominates: A only in [0, 2), with a part of 0.9 / 0.95] CHECK(d[0].moment->t0 == 0.0)
+  assert: [dominates: A only in [0, 2), with a part of 0.9 / 0.95] CHECK(d[0].moment->unknown == "along")
+  assert: [dominates: A only in [0, 2), with a part of 0.9 / 0.95] CHECK(d[0].part == doctest::Approx(0.9 / 0.95))
+
+[case] tests/term_queries_test.cpp :: dMapper --probe summary gives the former window_terms.py summary
+  markers: -
+  assert: REQUIRE(run_probe_command({"summary", f.string(), "--state", "result", "--motion", "stretch", "--unknown", "along", "--csv"}, load, out, err) == 0)
+  number: if (line.rfind("# ", 0) != 0 && line.rfind("state,", 0) != 0)
+  value: const std::vector<std::tuple<std::string, int, double, double, double>> python = { {"ndt_indoor", 2, 2.57e-04, 0.0015, 0.0041}, {"ndt_outdoor", 0, 4.16e-04, -0.0028, 0.0077}, {"velocity_prior", 0, 1.48e-03, -0.0063, 0.0221}, {"edge_position", 0, 1.89e-03, -0.0062, 0.0182}}
+  assert: REQUIRE(rows.size() >= python.size() + 1)
+  loop: for (size_t i = 0; i < python.size(); i++)
+  assert: CHECK(rows[i][3] == source)
+  assert: CHECK(std::stoi(rows[i][5]) == strongest)
+  assert: CHECK(std::stod(rows[i][6]) == doctest::Approx(hold).epsilon(0.005))
+  assert: CHECK(std::abs(std::stod(rows[i][7]) - pull) <= 0.00005)
+  assert: CHECK(std::abs(std::abs(std::stod(rows[i][8])) - largest) <= 0.00005)
+  assert: CHECK(rows[4][3] == "accelerometer")
+  assert: CHECK(std::stod(rows[4][6]) == doctest::Approx(182.0).epsilon(0.005))
 
 [file] tests/terms_at_truth.h
   number: make_options() :: c.rotation_sigma_inflation_k = 1.0
@@ -14647,6 +14955,8 @@
   number: one() :: if len(found) != 1
   number: one() :: return found[0]
   number: options() :: base = dict(range=None, unknown=None, top=20, last=3, all_quantities=False)
+  number: cpp_probe() :: argv = [str(EXE), '--probe', args[0], str(path), *args[1:], '--csv']
+  number: cpp_probe() :: notes = '\n'.join((l[2:] for l in r.stdout.splitlines() if l.startswith('# ')))
   number: TermProbeStretches._check() :: fine = tp.run_probes([snap], ['share'], stretch_s=0.2)
   number: TermProbeStretches._check() :: coarse = tp.run_probes([snap], ['share'], stretch_s=2.0)
   assert: TermProbeStretches._check() :: self.assertEqual(sum((v for t, v in fine_n.items() if t0 <= t < t0 + 2.0 - 1e-09)), n)
@@ -14685,6 +14995,7 @@
   number: bad = pl.make_row(producer='p', run='r', settings_hash='h', commit='c', probe='share', quantity='share', unknown='along', value=float('nan'), t0=0.0, t1=1.0)
   assert: self.assertRaises(pl.RowFormError)
   guarded: pl.write_rows(self.tmp / 'x.csv', [bad])
+  assert: self.assertEqual(code, 0)
   assert: self.assertIn('NOT MEASURED (no rows): roll, pitch, yaw, bias_x', text)
   assert: self.assertIn('offset_z', text)
 
@@ -14731,11 +15042,18 @@
   loop: for name in ('share', 'fight', 'step_taken', 'partner_switch', 'pairs')
   assert: self.assertIn(name, str(e.exception))
 
+[case] tests/test_term_probes.py :: TermProbeRegistry.test_no_name_is_a_python_query_and_a_cpp_action
+  markers: -
+  assert: self.assertEqual(set(cpp), {'summary', 'table', 'who', 'fights', 'dominates'})
+  assert: self.assertEqual(tp.names_in_both(tp.find_queries(), cpp), [])
+  loop: for name in ('who', 'course')
+  assert: self.assertEqual(tp.names_in_both(tp.find_queries(planted), cpp), ['who'])
+
 [case] tests/test_term_probes.py :: TermProbeRegistry.test_misspelled_query_stops_before_reading_with_the_names
   markers: -
   assert: self.assertRaises(tp.UnknownName)
   guarded: tp.run_query('whoo', [str(self.tmp / 'does_not_exist.csv')])
-  loop: for name in ('who', 'fights', 'dominates', 'taken', 'compare', 'course', 'warn')
+  loop: for name in ('taken', 'compare', 'course', 'warn')
   assert: self.assertIn(name, str(e.exception))
   assert: self.assertEqual(tp.main(['whoo', 'x.csv']), 2)
   assert: self.assertIn('the known query names are', err.getvalue())
@@ -14875,9 +15193,10 @@
   markers: -
   number: half = self.expected['printed_precision_cm'] / 2 + 1e-09
   loop: for t0 in ('146', '148')
-  number: got = {r['source']: r['move'] * 100.0 for r in table.rows}
+  assert: self.assertEqual(code, 0)
+  number: got = {r['source']: float(r['contribution']) * 100.0 for r in table}
   assert: self.assertLessEqual(abs(got[long_name] - want[short_name]), half, (t0, long_name))
-  assert: self.assertLessEqual(abs(got['(net)'] - want['total']), half, t0)
+  assert: self.assertLessEqual(abs(float(table[0]['net']) * 100.0 - want['total']), half, t0)
 
 [case] tests/test_term_probes.py :: TermProbeConverters.test_old_fit_table_course_gives_the_prototype_takes
   markers: -
@@ -14892,7 +15211,7 @@
   markers: -
   assert: self.assertFalse([r for r in self.fit if r['unknown'] in pl.ROTATION])
   assert: self.assertTrue(rows_where(self.fit, quantity='turn_norm_wanted'))
-  number: text = text_of(query('who', [self.fit], range=(148.0, 148.0)))
+  assert: self.assertEqual(code, 0)
   assert: self.assertIn('NOT MEASURED (no rows): roll, pitch, yaw', text)
 
 [case] tests/test_term_probes.py :: TermProbeConverters.test_odometry_and_fit_tables_in_one_form_with_their_producers
@@ -14904,27 +15223,6 @@
   assert: self.assertEqual(r['unit'], 'deg')
   assert: self.assertEqual(one(odo, window=50, state='guess', source='ndt_indoor', quantity='pull_shift', unknown='side')['value'], 0.00475045411)
   assert: self.assertEqual(tp.load_input(DATA / 'window_terms_50_51.csv')[0]['producer'], 'odometry')
-
-[case] tests/test_term_probes.py :: TermProbeQueries.test_who_moves_and_holds
-  markers: -
-  number: snaps = [planted({'A': along([0.3]), 'B': along([-0.1])}, [148.5], update=u) for u in (1, 2)]
-  assert: self.assertAlmostEqual(got['A']['move'], 0.6)
-  assert: self.assertEqual((got['A']['role'], got['B']['role']), ('moves', 'holds'))
-  assert: self.assertAlmostEqual(got['(net)']['move'], 0.4)
-
-[case] tests/test_term_probes.py :: TermProbeQueries.test_fights_ranks_the_planted_fight_first
-  markers: -
-  number: snap = planted({'A': along([0.2, 1.0, 0.2]), 'B': along([-0.1, -0.99, 0.1])}, [0.5, 2.5, 4.5])
-  assert: self.assertEqual(len(table.rows), 2)
-  assert: self.assertEqual((table.rows[0]['t0'], table.rows[0]['pushes'], table.rows[0]['holds']), (2.0, 'A', 'B'))
-  assert: self.assertAlmostEqual(table.rows[0]['fight'], 99.0, places=6)
-
-[case] tests/test_term_probes.py :: TermProbeQueries.test_dominates
-  markers: -
-  number: snap = planted({'A': along([0.9, 0.1]), 'B': along([0.05, 0.4])}, [0.5, 2.5])
-  number: table = query('dominates', [tp.run_probes([snap], ['share'])], source='A', min=0.5)
-  assert: self.assertEqual([(r['t0'], r['unknown']) for r in table.rows], [(0.0, 'along')])
-  assert: self.assertAlmostEqual(table.rows[0]['part'], 0.9 / 0.95)
 
 [case] tests/test_term_probes.py :: TermProbeQueries.test_taken_lists_where_and_by_which_limit
   markers: -
@@ -14993,16 +15291,17 @@
 [case] tests/test_term_probes.py :: TermProbeQueries.test_cli_reads_an_old_table
   markers: -
   assert: self.assertEqual(code, 0)
-  assert: self.assertIn('pairs of another visit, sideways', out.getvalue())
+  assert: self.assertIn('pairs of another visit, sideways', {r['source'] for r in table})
 
 [case] tests/test_term_probes.py :: TermProbeReviewFindings.test_r6_a_range_keeps_only_the_stretches_it_reaches_half_open
   markers: -
   number: snap = planted({'A': along([0.3, 0.05])}, [147.0, 148.5])
-  loop: for rng in ((148.0, 149.0), (148.0, 148.0))
-  assert: self.assertAlmostEqual(got['A'], 0.05, msg=rng)
-  assert: self.assertEqual(tp.main(['who', str(tmp / 'rows.csv'), '--range', '148,149', '--unknown', 'along']), 0)
-  assert: self.assertNotIn('0.35', out.getvalue())
-  assert: self.assertEqual(query('who', [rows], range=(147.0, 147.5), unknown='along').rows[0]['move'], 0.3)
+  assert: self.assertEqual(code, 0)
+  loop: for rng in ('148-149', '148-148')
+  assert: self.assertAlmostEqual(who_a(rng), 0.05, msg=rng)
+  call: who_a(rng)
+  assert: self.assertEqual(who_a('147-147.5'), 0.3)
+  call: who_a('147-147.5')
   assert: self.assertEqual([r['t0'] for r in pl.select(rows, probe='share', quantity='nodes', t_range=(148.0, 148.0))], [148.0])
 
 [case] tests/test_term_probes.py :: TermProbeReviewFindings.test_r7_travel_is_flattened_and_a_travel_without_a_horizontal_part_reads_not_measured
@@ -15018,7 +15317,8 @@
   assert: self.assertFalse(rows_where(rows, probe='share', unknown='along'), travel)
   assert: self.assertFalse(rows_where(rows, probe='share', unknown='side'), travel)
   assert: self.assertEqual(one(rows, probe='share', unknown='up', quantity='share')['value'], 0.5)
-  assert: self.assertIn('NOT MEASURED (no rows): along, side', text_of(query('who', [rows])))
+  assert: self.assertEqual(code, 0)
+  assert: self.assertIn('NOT MEASURED (no rows): along, side', text)
 
 [case] tests/test_term_probes.py :: TermProbeReviewFindings.test_r8_a_node_without_columns_does_not_pull_a_limit_factor_below_one
   markers: -
@@ -15101,24 +15401,13 @@
   assert: self.assertRaises(self.ssf.SnapshotFileError)
   guarded: list(self.ssf.read_snapshots(path))
 
-[case] tests/test_term_probes.py :: TermProbeSolveSnapshotFile.test_window_pull_gives_the_tables_weight_and_pull
-  markers: -
-  number: N, g = (rec['sources'][0][1], rec['sources'][0][2])
-  number: m = rec['motions'][4]
-  assert: self.assertAlmostEqual(w['value'], m @ N @ m, delta=1e-12 * abs(m @ N @ m))
-  assert: self.assertAlmostEqual(p['value'], m @ g / (m @ N @ m), delta=1e-12)
-  assert: self.assertEqual(w['unit'], '1/m2')
-  assert: self.assertEqual(rows_where(rows, probe='window_pull', quantity='weight_turn', unknown='yaw'), [])
-  assert: self.assertEqual(len(rows_where(rows, probe='window_pull', quantity='weight_turn')), 4)
-  assert: self.assertEqual(len(rows_where(rows, probe='window_pull')), 2 * 2 * 11)
-
 [case] tests/test_term_probes.py :: TermProbeSolveSnapshotFile.test_run_command_writes_rows_and_lists_failures
   markers: -
   number: self.ssf.write_snapshots(path, [self.record(3, 'guess'), self.record(3, 'result'), dict(window=5, state='result', time_s=30.0, failure='no node')])
-  assert: self.assertEqual(tp.main(['run', str(path), '--probes', 'window_pull,share', '--out', str(out)]), 0)
+  assert: self.assertEqual(tp.main(['run', str(path), '--probes', 'share', '--out', str(out)]), 0)
   assert: self.assertIn('window 5 (result) not computed: no node', err.getvalue())
   assert: self.assertEqual(len(rows_where(rows, probe='run_info')), 1)
-  assert: self.assertEqual({r['state'] for r in rows_where(rows, probe='window_pull')}, {'guess', 'result'})
+  assert: self.assertEqual({r['state'] for r in rows_where(rows, probe='share')}, {'guess', 'result'})
   assert: self.assertTrue(rows_where(rows, probe='share', unknown='v_start_x'))
 
 [file] tests/test_verification_tools.py
@@ -15660,6 +15949,58 @@
   assert: self.assertEqual(lm.main(['freeze', str(result), str(out2), '--time', '0', '1']), 2)
   assert: self.assertIn('plan_fit.json', lm.Landmark(out2).meta['plan_fit'])
   assert: self.assertAlmostEqual(rows[0][1], 0.03, places=5)
+
+[case] tests/test_verification_tools.py :: StepChecksTermTableTest.test_the_files_are_named_after_the_settings_next_to_the_capture
+  markers: -
+  assert: self.assertEqual(self.made['window_terms.csv'], self.capture.parent / 'wt_terms_window_terms.csv')
+
+[case] tests/test_verification_tools.py :: StepChecksTermTableTest.test_stale_tables_are_removed_before_the_replay
+  markers: -
+  number: self.write(path, [1, 2])
+  assert: self.assertFalse(any((Path(p).exists() for p in self.made.values())))
+
+[case] tests/test_verification_tools.py :: StepChecksTermTableTest.test_a_failed_replay_fails_even_with_matching_tables
+  markers: -
+  number: self.write(path, [1, 2])
+  number: self.write(self.refs[k], [1, 2])
+  number: results = self.sc.term_table_results(1, self.made, self.refs, False, 2)
+  assert: self.assertTrue(all((not ok for _, ok, _ in results)))
+  assert: self.assertIn('replay exit 1', results[0][2])
+
+[case] tests/test_verification_tools.py :: StepChecksTermTableTest.test_stale_files_planted_then_cleared_give_not_written
+  markers: -
+  number: self.write(path, [1, 2])
+  number: self.write(self.refs[k], [1, 2])
+  number: results = self.sc.term_table_results(0, self.made, self.refs, False, 2)
+  assert: self.assertEqual([t for _, _, t in results], ['NOT WRITTEN', 'NOT WRITTEN'])
+
+[case] tests/test_verification_tools.py :: StepChecksTermTableTest.test_a_table_short_of_windows_fails
+  markers: -
+  number: self.write(path, [1])
+  number: self.write(self.refs[k], [1])
+  number: results = self.sc.term_table_results(0, self.made, self.refs, False, 2)
+  assert: self.assertTrue(all((not ok and t == 'INCOMPLETE (1 of 2 windows)' for _, ok, t in results)))
+
+[case] tests/test_verification_tools.py :: StepChecksTermTableTest.test_an_unreadable_table_fails
+  markers: -
+  number: results = self.sc.term_table_results(0, self.made, self.refs, False, 2)
+  assert: self.assertTrue(all((not ok and t.startswith('INCOMPLETE (None') for _, ok, t in results)))
+
+[case] tests/test_verification_tools.py :: StepChecksTermTableTest.test_complete_tables_compare_with_their_references
+  markers: -
+  number: self.write(path, [1, 2])
+  number: self.write(self.refs[k], [1, 2])
+  assert: self.assertTrue(all((ok for _, ok, _ in self.sc.term_table_results(0, self.made, self.refs, False, 2))))
+  number: self.write(self.refs['window_terms.csv'], [1, 3])
+  number: results = dict(((k, t) for k, _, t in self.sc.term_table_results(0, self.made, self.refs, False, 2)))
+  assert: self.assertEqual(results, {'window_terms.csv': 'DIFFERENT', 'window_features.csv': 'IDENTICAL'})
+
+[case] tests/test_verification_tools.py :: StepChecksTermTableTest.test_recording_copies_only_complete_tables
+  markers: -
+  number: self.write(path, [1, 2])
+  number: results = self.sc.term_table_results(0, self.made, self.refs, True, 2)
+  assert: self.assertTrue(all((ok and t == 'recorded' for _, ok, t in results)))
+  assert: self.assertTrue(all((Path(r).is_file() for r in self.refs.values())))
 
 [case] tests/test_verification_tools.py :: StepChecksRegisterLineTest.test_identical_holds_everywhere
   markers: -
