@@ -28,7 +28,7 @@ PlaceTerms place_terms(const std::vector<ProbeRow> &rows, const ReportPlace &pla
         TermFilter f;
         f.windows = std::make_pair(place.first_window, place.last_window);
         f.state = "result";
-        f.motion = "shift";
+        f.motion = "stretch"; // what holds the window's travel; a shift of the whole window is held by the origin fix
         f.unknown = unknown;
         const std::vector<TermMoment> moments = term_moments(rows, f);
         PlaceDirectionTerms d;

@@ -327,7 +327,7 @@ the tools and their tests (verification), the command line (orchestrator).
       gives independent expected values (not only the same as written); another schema version is refused; a made-up
       result whose parameters, session file and log hold a personal folder and whose recording files hold a personal
       name leaves no trace of either in the file.
-- [ ] 9.6 The real case, no run: the report of the saved Livox 4 run (`experiments\p4a_gap\livox4_turn\run`), alone.
+- [x] 9.6 The real case, no run: the report of the saved Livox 4 run (`experiments\p4a_gap\livox4_turn\run`), alone.
       Verify: the report and its file in `experiments\probes_p6a\report_livox4\`; the values of design D26's real
       case are in it; where the stretch stands in the fixed order, and the first place that overlaps windows 455 to
       510 with its coverage; the file's size against the budget.

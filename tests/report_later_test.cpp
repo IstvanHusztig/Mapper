@@ -50,8 +50,8 @@ namespace
         rows.push_back(row(window, source, "", "in_total", 1.0));
         for (const char *u : {"along", "side", "up"})
         {
-            rows.push_back(row(window, source, u, "weight_shift", weight));
-            rows.push_back(row(window, source, u, "pull_shift", pull));
+            rows.push_back(row(window, source, u, "weight_stretch", weight));
+            rows.push_back(row(window, source, u, "pull_stretch", pull));
         }
     }
 }

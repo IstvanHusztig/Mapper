@@ -111,7 +111,9 @@ RunReport make_run_report(const RunResult &result, int top)
     for (size_t k = 0; k < rep.places.places.size() && int(k) < top; k++)
         rep.terms.push_back(place_terms(result.term_rows, rep.places.places[k]));
     rep.later = later_stages(result);
-    rep.not_measured = result.not_recorded;
+    for (const std::string &n : result.not_recorded)
+        if (n.rfind("the log (none named)", 0) != 0) // named below, with what it would give
+            rep.not_measured.push_back(n);
     if (!rep.later.moved_not_measured.empty())
         rep.not_measured.push_back("the hand-off to final distance: " + rep.later.moved_not_measured);
     if (!result.log_given)
@@ -171,7 +173,7 @@ void print_run_report(const RunReport &rep, std::ostream &out)
 
     out << "\n3. WHAT WAS MEASURED, IN PLAIN WORDS: not in this version (built with the result view)\n";
 
-    out << "\n4. WHAT HELD AND WHAT PUSHED (the per-term tool's who and fights; result state, shift)\n";
+    out << "\n4. WHAT HELD AND WHAT PUSHED (the per-term tool's who and fights; result state, the stretch of each window)\n";
     if (!r.terms_recorded)
         out << "  not recorded: the run was made without the per-term table\n";
     else

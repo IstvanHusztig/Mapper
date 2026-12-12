@@ -21,7 +21,7 @@ std::string term_source_group(const std::string &source);
 
 struct PlaceDirectionTerms
 {
-    std::string unknown;               // along, side, up (the shift's translation directions)
+    std::string unknown;               // along, side, up (the stretch's translation directions)
     int moments = 0;                   // windows of the place with rows for it
     std::vector<WhoLine> by_stiffness; // term_who's lines, in its order
     std::vector<WhoLine> by_contribution;
@@ -37,7 +37,7 @@ struct PlaceTerms
     std::vector<PlaceDirectionTerms> directions;
 };
 
-// The per-term answers at the place's windows, the result state, the shift along / side / up.
+// The per-term answers at the place's windows, the result state, the stretch along / side / up.
 PlaceTerms place_terms(const std::vector<ProbeRow> &rows, const ReportPlace &place);
 
 // ---- part 5 ----

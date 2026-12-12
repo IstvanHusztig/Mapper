@@ -6,8 +6,9 @@
 
 #include <algorithm>
 #include <fstream>
-#include <set>
+#include <iostream>
 #include <sstream>
+#include <set>
 #include <stdexcept>
 
 namespace fs = std::filesystem;
@@ -95,8 +96,13 @@ namespace
                 inside = line == "[version_info]";
                 continue;
             }
-            if (inside && !line.empty() && line[0] != '#')
-                out += (out.empty() ? "" : "; ") + line;
+            const auto eq = line.find('=');
+            if (inside && eq != std::string::npos && line.compare(0, 16, "software_version") == 0)
+            {
+                out = line.substr(eq + 1);
+                out.erase(0, out.find_first_not_of(" \""));
+                out.erase(out.find_last_not_of(" \"") + 1);
+            }
         }
         return out;
     }
@@ -176,7 +182,14 @@ RunResult read_run_result(const fs::path &folder, const fs::path &params, const 
     TomlConfigRepository repository;
     RunPaths paths;
     GuiPreferences gui;
-    if (!fs::is_regular_file(params, ec) || !repository.load(params.string(), r.settings, paths, gui))
+    // the settings loader writes its version check to stdout; the report's output must hold the report only
+    std::ostringstream loader_text;
+    std::streambuf *const console = std::cout.rdbuf(loader_text.rdbuf());
+    const bool loaded = fs::is_regular_file(params, ec) && repository.load(params.string(), r.settings, paths, gui);
+    std::cout.rdbuf(console);
+    if (loader_text.str().find("WARNING") != std::string::npos)
+        r.not_recorded.push_back("a settings file of another version (the loader: " + loader_text.str().substr(loader_text.str().find("WARNING")) + ")");
+    if (!loaded)
         throw std::runtime_error(params.string() + ": the parameters file cannot be read");
     r.settings_read = true;
     r.settings_version = version_info(params);
