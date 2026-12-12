@@ -323,8 +323,8 @@ Livox 4 pair of that day (`C:\Users\User\Downloads\dLidar\experiments\p4a_gap\li
   after the stage; the manifest's completion is written last, after the final save, in one step, with the first and
   last window and the count of this invocation; a reader refuses a count that does not match the rows. D23 measures
   the cost.
-- **A test control, not a permanent default yet:** the record can be switched off by a debug setting until the user
-  has decided on D23's measurement; only then the control is removed.
+- **A test control, not a permanent default yet:** until the user has decided on D23's measurement the record is off
+  by default and a debug setting switches it on; on a yes it becomes the default and the control is removed.
 - **`tools/run_health.py`** reads the record and the log's lines that are not per window (limits, stages, loops,
   warnings). What the record cannot give (stiffness, profile) it reports NOT MEASURED by name. Its reader of the old
   `window diagnostics` lines stays for old logs. The weak-window rule (which windows count) is carried by the record's

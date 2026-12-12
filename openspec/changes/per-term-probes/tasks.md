@@ -216,8 +216,10 @@ the tools and their tests (verification), the command line (orchestrator).
       fail; the snapshot file's round trip still holds.
 - [ ] 8.4 The row type in C++ (design D6) and the reader of a saved `window_terms.csv` into rows, with the projected
       contribution and the share of the stiffness as two quantities, the start and end velocity among the unknowns'
-      names, the producer from the table and the commit from the results JSON (`build_info.git_commit`; the parameters
-      file holds only the version and the build date).
+      names, the producer from the table and the commit from the results JSON (`build_info.git_commit` and
+      `git_uncommitted_changes`; the parameters file holds only the version and the build date). A replay writes no
+      results JSON: rows a replay makes (8.5) carry the running build's commit; a replay's CSV read later has the commit
+      "not recorded" unless it is given.
       Verify: doctests with hand values; the saved Livox 4 run's window 489 (guess, stretch along travel): the
       velocity prior holds 15,939 of 18,374 of the stiffness with zero contribution.
 - [ ] 8.5 The table writes its rows in the row form from a run and a replay, each value computed once and written in
@@ -268,7 +270,7 @@ the tools and their tests (verification), the command line (orchestrator).
       Verify: doctests with hand values; on the saved Livox 4 run the largest hand-off to final distance is 1.2726 m
       at window 495 and 0.8161 m at window 498; a result without a log names those parts as not available.
 - [ ] 9.5 The report as text and as the one file (design D27): `--probe report <result> --params <file> [--log <file>]
-      [--out <file>]` and `--probe report --read <file>`; allow-listed fields only; stable ids for places.
+      [--out <file>]` (by default into the result's `reports/` folder) and `--probe report --read <file>`; allow-listed fields only; stable ids for places.
       Verify: doctests: all six parts are in the text and in the file; the scope line is there; read back, the file
       gives independent expected values (not only the same as written); another schema version is refused; a made-up
       result whose parameters, session file and log hold a personal folder and whose recording files hold a personal
@@ -315,7 +317,7 @@ the tools and their tests (verification), the command line (orchestrator).
       Verify: tests: the card's values equal the command line's for the same windows; a result without the per-term
       rows shows "not recorded" and the rest; the user's look on the saved Livox 4 run.
 - [ ] 10.7 Save report and open it again: the file of design D27 with the marks, the outgoing text shown first,
-      written in one step beside the result; opened on its own result the places and marks are drawn, on another
+      written in one step into the result's `reports/` folder; opened on its own result the places and marks are drawn, on another
       result they are text only.
       Verify: tests: the result's guarded files have the same hashes after a save; saved, the process started again,
       opened: the same places, marks and notes; another result of the same recording draws no mark; another schema
@@ -447,6 +449,9 @@ the tools and their tests (verification), the command line (orchestrator).
       `checks/instruments.toml`; docs; merge after the step checks.
 
 ## 16. Judging a change (design D15, D18; built when a change needs it)
+
+Needs the capture-only run (13.4) and the member replay and runner (15.1, 15.2): if group 16 comes before groups 13
+or 15, those tasks are done first, as written there.
 
 - [ ] 16.1 `dMapper --probe locate <result> <reference>`: per stage, the first difference, the thresholds' first
       crossings, the largest single increase, the peak, the recovery (or none), the longest stretch above a threshold;

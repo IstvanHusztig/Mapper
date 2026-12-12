@@ -243,8 +243,8 @@ told apart.
 ### Requirement: Every run writes a window record
 
 Every run of the odometry (a command line run, a GUI run, a window replay) SHALL write, once the user has decided on
-the measured cost (until then behind a test control), one record per window and a run manifest, into a diagnostics folder of its own that is reserved before the work starts. The files of
-the result folder and their set SHALL be the same with the record written or not. The manifest SHALL name the
+the measured cost (until then behind a test control), one record per window and a run manifest, into a diagnostics folder of its own that is reserved before the work starts. The result folder's file set, and every file
+in it other than the parameters file (which records the setting), SHALL be the same with the record written or not. The manifest SHALL name the
 recording, the executable, the settings hash, the record's schema version, the first and last window and their number
 for this invocation, and how the run ended; it SHALL be completed last. A reading a window does not have SHALL be empty
 and SHALL NOT be written as zero. A window's row SHALL be complete before the window is announced as done. A reader
@@ -252,7 +252,7 @@ SHALL label a record without a completed manifest, or with a number of rows that
 partial and SHALL NOT judge it as a complete run.
 
 #### Scenario: A run with default settings
-- **WHEN** a recording is processed with a settings file that sets no diagnostic option
+- **WHEN** the record is the default (the user's decision) and a recording is processed with a settings file that sets no diagnostic option
 - **THEN** the output folder holds the window record with one row per window and a manifest that says the run completed
 
 #### Scenario: A cancelled run
@@ -268,7 +268,7 @@ partial and SHALL NOT judge it as a complete run.
 - **THEN** each replay has its own diagnostics folder, and neither reads the other's files as its own
 
 #### Scenario: The health check without a diagnostics switch
-- **WHEN** the run health check is given a run made with default settings
+- **WHEN** the record is the default and the run health check is given a run made with default settings
 - **THEN** it judges the run from the record, and names each reading it could not get as NOT MEASURED
 
 ### Requirement: One run gives a report of where it was weak and what it relied on
