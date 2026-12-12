@@ -2,9 +2,15 @@
 
 ## 1. Decide and implement
 
-- [ ] 1.1 Settle the source of the acceleration over the gap (design decision 1); check the unused last-node sample in `accelerometer_term.cpp` and how the window's acceleration is stored (`imu_acc`, world frame, offset)
-- [ ] 1.2 Advance the prior mean in `prepare_velocity_state` (the start-velocity prior; the joint-covariance path was removed with layer 2 on 2026-11-25), with the gap guard; at rest and without a carried velocity unchanged
-- [ ] 1.3 Remove `doctest::should_fail` from `unit case K3 marker`; add a case for a data gap
+- [x] 1.1 Settle the source of the acceleration over the gap (design decision 1); check the unused last-node sample in `accelerometer_term.cpp` and how the window's acceleration is stored (`imu_acc`, world frame, offset)
+      Settled 2026-12-12 (design decisions 1-3, with the measurements): the previous window's last sample, its solved
+      last-node attitude, the gravity after the fold; guard at 3 node spacings and at rest. `imu_acc` is the specific
+      force in the body frame in the accelerometer's units (g); the world acceleration is `(R f - gravity) * to_mps2`
+      minus the window's offset, which starts at zero in every window and is folded into the gravity vector afterwards.
+- [ ] 1.2 Advance the prior mean in `prepare_velocity_state` (the start-velocity prior; the joint-covariance path was removed with layer 2 on 2026-11-25), with the gap guard; at rest and without a carried velocity unchanged. The last node's world-frame specific force goes into the carry in `update_acc_term_after_window` (window capture format 4; older captures load without it)
+- [ ] 1.3 Remove `doctest::should_fail` from `unit case K3 marker`; add a case for a data gap. The K3 characterisation
+      case (the unmoved mean) becomes the positive case, the carry's sample set in its fixture: a changed check and a
+      removed marker, which go to the user with the check register (design decision 4)
 
 ## 2. Measure
 
