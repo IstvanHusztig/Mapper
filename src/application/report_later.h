@@ -24,7 +24,10 @@ struct PlaceDirectionTerms
     std::string unknown;               // along, side, up (the stretch's translation directions)
     int moments = 0;                   // windows of the place with rows for it
     std::vector<WhoLine> by_stiffness; // term_who's lines, in its order
-    std::vector<WhoLine> by_contribution;
+    std::vector<WhoLine> by_contribution; // contributions summed over the place's windows
+    // per source, in how many of the place's windows it is the largest holder by stiffness (most windows first); the
+    // pooled share above adds the weights up, so a few windows with a strong source outvote the others
+    std::vector<std::pair<std::string, int>> largest_holder;
     int fighting = 0;                  // moments with a fight (term_fights)
     std::optional<FightLine> largest_fight; // its moment pointer is not kept (cleared)
     std::string largest_fight_window;       // "w<number>"
@@ -66,6 +69,27 @@ struct LaterStages
     bool edges_consistent = false;    // applied.size() equals logged_count
     std::string passage_summary;      // the text after "passage fit summary: ", empty without
 };
+
+// How the distance changes across a place: the distance just before it (window first - 1) and just after it (last + 1),
+// the largest change from one window to the next inside it (up to the window after it), and its peak. A distance that
+// is the same before and after was carried in from earlier; the place itself was not moved.
+struct PlaceMoved
+{
+    std::optional<double> before_m, after_m;
+    std::optional<double> largest_step_m;
+    int step_window = 0; // the window the largest step arrives at
+    std::optional<double> peak_m;
+    int peak_window = 0;
+};
+PlaceMoved place_moved(const LaterStages &later, const ReportPlace &place);
+
+struct WindowStep
+{
+    int window = 0;      // the step from window - 1 to window
+    double step_m = 0.0; // |distance(window) - distance(window - 1)|
+};
+// the run's changes from one window to the next, largest first (both windows measured)
+std::vector<WindowStep> moved_steps(const LaterStages &later);
 
 // The distance per window: the feature table's handed_last_{x,y,z}_m (where handoff is done) against the final
 // trajectory's node at the window's last node (match_windows_to_nodes).

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <regex>
 #include <set>
 #include <tuple>
@@ -39,6 +40,18 @@ PlaceTerms place_terms(const std::vector<ProbeRow> &rows, const ReportPlace &pla
             out.recorded = true;
             d.by_stiffness = term_who(moments, TermQuantity::Stiffness);
             d.by_contribution = term_who(moments, TermQuantity::Contribution);
+            std::map<std::string, int> leads;
+            for (const TermMoment &m : moments)
+            {
+                const SourceReading *best = nullptr;
+                for (const SourceReading &s : m.sources)
+                    if (s.stiffness && (!best || *s.stiffness > *best->stiffness))
+                        best = &s;
+                if (best)
+                    leads[best->source]++;
+            }
+            d.largest_holder.assign(leads.begin(), leads.end());
+            std::stable_sort(d.largest_holder.begin(), d.largest_holder.end(), [](const auto &a, const auto &b) { return a.second > b.second; });
             const std::vector<FightLine> fights = term_fights(moments);
             d.fighting = int(fights.size());
             const auto largest =
@@ -90,6 +103,50 @@ std::vector<WindowMoved> hand_off_to_final(const RunResult &result, std::string 
     }
     if (measured == 0)
         not_measured = "no window has a handed-on last node (handed_last_*_m with handoff done)";
+    return out;
+}
+
+PlaceMoved place_moved(const LaterStages &later, const ReportPlace &place)
+{
+    std::map<int, double> d;
+    for (const WindowMoved &m : later.moved)
+        if (m.distance_m)
+            d[m.window] = *m.distance_m;
+    PlaceMoved out;
+    const auto at = [&](int w) -> std::optional<double>
+    {
+        const auto it = d.find(w);
+        return it == d.end() ? std::nullopt : std::optional<double>(it->second);
+    };
+    out.before_m = at(place.first_window - 1);
+    out.after_m = at(place.last_window + 1);
+    for (int w = place.first_window; w <= place.last_window + 1; w++)
+    {
+        const auto a = at(w - 1), b = at(w);
+        if (a && b && (!out.largest_step_m || std::abs(*b - *a) > *out.largest_step_m))
+        {
+            out.largest_step_m = std::abs(*b - *a);
+            out.step_window = w;
+        }
+        if (w <= place.last_window && b && (!out.peak_m || *b > *out.peak_m))
+        {
+            out.peak_m = *b;
+            out.peak_window = w;
+        }
+    }
+    return out;
+}
+
+std::vector<WindowStep> moved_steps(const LaterStages &later)
+{
+    std::vector<WindowStep> out;
+    for (size_t k = 1; k < later.moved.size(); k++)
+    {
+        const WindowMoved &a = later.moved[k - 1], &b = later.moved[k];
+        if (a.distance_m && b.distance_m && b.window == a.window + 1)
+            out.push_back({b.window, std::abs(*b.distance_m - *a.distance_m)});
+    }
+    std::stable_sort(out.begin(), out.end(), [](const WindowStep &a, const WindowStep &b) { return a.step_m > b.step_m; });
     return out;
 }
 

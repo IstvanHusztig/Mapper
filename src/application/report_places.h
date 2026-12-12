@@ -46,8 +46,9 @@ struct ReportObservation
 {
     int window = 0;
     double value = 0.0;
-    std::string place;    // the place it lies in, or follows within five windows; empty: no place
+    std::string place;     // the place it lies in, follows within five windows, or directly precedes; empty: no place
     bool attached = false; // follows the place (a response), not inside it
+    bool before = false;   // the window directly before the place
 };
 
 struct ReportCoverage

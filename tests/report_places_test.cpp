@@ -161,6 +161,22 @@ TEST_CASE("report places: a flag place touching a weak run is merged into it; ob
     CHECK(p.chi2[1].place.empty());
 }
 
+TEST_CASE("report places: the window directly before a place is attached to it")
+{
+    Table t(20);
+    t[10]["verdict_bias_high"] = "TRIGGER"; // a flag place P10-10
+    t[9]["heading_bend_deg"] = "2";          // the window before it
+    t[3]["heading_bend_deg"] = "1.5";        // far from it
+    const ReportPlaces p = find_report_places(t.windows, kRule);
+    REQUIRE(p.bend.size() >= 2);
+    CHECK(p.bend[0].window == 9);
+    CHECK(p.bend[0].place == "P10-10");
+    CHECK(p.bend[0].before);
+    CHECK_FALSE(p.bend[0].attached);
+    CHECK(p.bend[1].window == 3);
+    CHECK(p.bend[1].place.empty());
+}
+
 TEST_CASE("report places: the jump is read along the weak axis; across it the jump scores zero")
 {
     Table t(10);

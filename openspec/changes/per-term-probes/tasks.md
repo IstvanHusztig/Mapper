@@ -331,8 +331,14 @@ the tools and their tests (verification), the command line (orchestrator).
       Verify: the report and its file in `experiments\probes_p6a\report_livox4\`; the values of design D26's real
       case are in it; where the stretch stands in the fixed order, and the first place that overlaps windows 455 to
       510 with its coverage; the file's size against the budget.
-- [ ] 9.7 Stop, the report to the user (judgment): does it point at what matters; what the sentences should say
+- [x] 9.7 Stop, the report to the user (judgment): does it point at what matters; what the sentences should say
       differently; the per-term tool's condition. The rule changes only on the user's decision.
+      Done 2026-12-13 (Fable): the stall ranks first; five presentation faults found (reviewed) and fixed on the
+      user's yes: part 5 shows the change across a place (before, after, largest step, peak) and the run's largest
+      steps, not the largest distance (carried-in distances read as moves); part 4 says in how many windows each
+      source is the largest holder beside the pooled share, and that pushes are summed; places not shown keep their
+      flagged windows in sight, observations name a hidden place's rank; the window directly before a place is
+      attached to it; the bend says when no window is flagged; no group numbers. The order (D34) is unchanged.
 - [ ] 9.8 An entry in `checks/instruments.toml` (the known answers of 9.2 to 9.4); docs: `CLAUDE.md`,
       `tools/README.md`, the guide's instruments chapter. Merge after the step checks.
       Verify: `build_docs_index.py --check` holds; the step checks' last line.

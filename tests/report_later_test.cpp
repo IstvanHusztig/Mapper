@@ -129,6 +129,34 @@ TEST_CASE("report later stages: the applied loop edges from a log")
     }
 }
 
+TEST_CASE("report later stages: the change across a place, and the run's largest steps")
+{
+    LaterStages l;
+    const double d[] = {0.2, 0.2, 0.3, 0.9, 0.7, 0.7, 0.7}; // windows 1..7
+    for (int k = 0; k < 7; k++)
+        l.moved.push_back({k + 1, d[k]});
+    l.moved[5].distance_m.reset(); // window 6 not measured
+    ReportPlace p;
+    p.first_window = 3;
+    p.last_window = 4;
+    const PlaceMoved m = place_moved(l, p);
+    CHECK(m.before_m.value() == doctest::Approx(0.2));
+    CHECK(m.after_m.value() == doctest::Approx(0.7));
+    CHECK(m.largest_step_m.value() == doctest::Approx(0.6));
+    CHECK(m.step_window == 4);
+    CHECK(m.peak_m.value() == doctest::Approx(0.9));
+    CHECK(m.peak_window == 4);
+    const std::vector<WindowStep> s = moved_steps(l);
+    REQUIRE(s.size() == 4); // 2, 3, 4, 5; the steps into and out of window 6 are not measured
+    CHECK(s[0].window == 4);
+    CHECK(s[1].window == 5);
+    // a place whose distance was carried in: the same before and after
+    ReportPlace q;
+    q.first_window = 1;
+    q.last_window = 1;
+    CHECK_FALSE(place_moved(l, q).before_m.has_value());
+}
+
 TEST_CASE("report later stages: a result without a log names the log's parts as not read")
 {
     RunResult r;
@@ -164,6 +192,9 @@ TEST_CASE("report part 4: what held and what pushed at a place, from the per-ter
     CHECK(along.by_stiffness[0].stiffness.value() == doctest::Approx(0.6));
     CHECK(along.fighting == 2); // the LiDAR pushes, the accelerometer pulls back
     CHECK(along.largest_fight_window == "w4");
+    REQUIRE(along.largest_holder.size() == 1);
+    CHECK(along.largest_holder[0].first == "velocity_prior");
+    CHECK(along.largest_holder[0].second == 2);
     CHECK(term_source_group("ndt_in_plane") == "LiDAR");
     CHECK(term_source_group("velocity_continuity") == "carried priors");
 

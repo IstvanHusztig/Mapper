@@ -198,6 +198,8 @@ ReportPlaces find_report_places(const std::vector<ResultWindow> &windows, const 
                 o.attached = false;
                 return;
             }
+        // the nearest place it follows within kAttachWindows, or the place it directly precedes (the nearer of the two;
+        // at equal distance the one it follows)
         int best = kAttachWindows + 1;
         for (const ReportPlace &p : out.places)
             if (o.window > p.last_window && o.window - p.last_window <= kAttachWindows && o.window - p.last_window < best)
@@ -205,7 +207,17 @@ ReportPlaces find_report_places(const std::vector<ResultWindow> &windows, const 
                 best = o.window - p.last_window;
                 o.place = p.id;
                 o.attached = true;
+                o.before = false;
             }
+        if (best > 1)
+            for (const ReportPlace &p : out.places)
+                if (o.window == p.first_window - 1)
+                {
+                    o.place = p.id;
+                    o.attached = false;
+                    o.before = true;
+                    break;
+                }
     };
     for (const ResultWindow &w : windows)
     {

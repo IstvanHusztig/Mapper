@@ -69,7 +69,9 @@ TEST_CASE("report command: the six parts and the scope line are in the text")
     CHECK(out.find("scope: the report says where the run was weak") != std::string::npos);
     CHECK(out.find("1. P4-6  weak run") != std::string::npos);
     CHECK(out.find("2. P9-9  flagged windows") != std::string::npos);
-    CHECK(out.find("[from the table's readings") != std::string::npos);
+    CHECK(out.find("weak runs from the feature table's readings (the loop closure's own may differ)") != std::string::npos);
+    CHECK(out.find("group") == std::string::npos);
+    CHECK(out.find("(no window flagged bent)") != std::string::npos);
     CHECK(out.find("not recorded: the run was made without the per-term table") != std::string::npos);
     CHECK(out.find("not read (no log named)") != std::string::npos);
     CHECK(out.find("not measured: the loop edges applied") != std::string::npos);
@@ -79,7 +81,10 @@ TEST_CASE("report command: the six parts and the scope line are in the text")
     {
         REQUIRE(run({"report", "res", "--params", "p.toml", "--top", "1"}, out, err) == 0);
         CHECK(out.find("1. P4-6") != std::string::npos);
-        CHECK(out.find("2. P9-9") == std::string::npos);
+        CHECK(out.find("  2. P9-9") == std::string::npos);
+        // a place not shown keeps its flagged windows in sight, and its observations name its rank
+        CHECK(out.find("not shown, with flagged windows: 2. P9-9") != std::string::npos);
+        CHECK(out.find("(after P9-9, not shown: rank 2)") != std::string::npos);
         CHECK(out.find("places to check (2;") != std::string::npos);
     }
 }

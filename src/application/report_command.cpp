@@ -35,7 +35,7 @@ namespace
 
     std::string kind_name(PlaceKind k) { return k == PlaceKind::WeakRun ? "weak run" : "flagged windows"; }
 
-    std::string place_line(const RunResult &r, const ReportPlace &p, bool solver_readings)
+    std::string place_line(const RunResult &r, const ReportPlace &p)
     {
         std::ostringstream s;
         const ResultWindow *a = window_of(r, p.first_window);
@@ -43,11 +43,11 @@ namespace
         s << p.id << "  " << kind_name(p.kind) << ", windows " << p.first_window << "-" << p.last_window;
         if (a && b)
             s << ", t " << fixed(a->time_s, 1) << "-" << fixed(b->time_s + b->duration_s, 1) << " s";
-        s << ", group " << p.group;
+        if (p.group == 1)
+            s << ", holds a window bent severely";
         if (p.kind == PlaceKind::WeakRun)
             s << "; " << p.weak_windows << " weak windows, sigma along the axis " << fixed(p.sigma_m, 2) << " m, axis (" << fixed(p.axis.x(), 2)
-              << ", " << fixed(p.axis.y(), 2) << ", " << fixed(p.axis.z(), 2) << ")"
-              << (solver_readings ? "" : " [from the table's readings; the loop closure's own may differ]");
+              << ", " << fixed(p.axis.y(), 2) << ", " << fixed(p.axis.z(), 2) << ")";
         if (p.flagged_windows > 0)
         {
             s << "; flagged windows " << p.flagged_windows << " (";
@@ -61,7 +61,8 @@ namespace
                 }
             s << ")";
         }
-        s << "; largest bend " << fixed(p.largest_bend_deg, 2) << " deg";
+        s << "; largest bend " << fixed(p.largest_bend_deg, 2) << " deg"
+          << (p.bent == 0 && p.bent_severely == 0 ? " (no window flagged bent)" : "");
         return s.str();
     }
 
@@ -147,16 +148,31 @@ void print_run_report(const RunReport &rep, std::ostream &out)
         out << "; the first " << rep.top << " shown";
     out << ")\n";
     out << "  evidence: weak runs " << p.weak_runs << ", flagged windows " << p.flagged_windows << ", windows stopped by the time limit "
-        << p.time_limited_windows << "; weak runs from " << (p.solver_readings ? "the solver's own readings" : "the feature table's readings")
-        << "\n";
+        << p.time_limited_windows << "; weak runs from "
+        << (p.solver_readings ? "the solver's own readings" : "the feature table's readings (the loop closure's own may differ)") << "\n";
     const ReportCoverage &c = p.coverage;
     out << "  coverage: readable windows " << c.readable << " of " << c.windows << "; flags measured: bent " << c.bent_measured << ", bent severely "
         << c.bent_severely_measured << ", fast " << c.fast_measured << ", bias high " << c.bias_high_measured << " of " << c.windows << "\n";
     if (p.places.empty())
         out << "  no place to check: weak runs 0, flagged windows 0, windows stopped by the time limit 0\n";
     for (size_t k = 0; k < p.places.size() && int(k) < rep.top; k++)
-        out << "  " << k + 1 << ". " << place_line(r, p.places[k], p.solver_readings) << "\n";
-    out << "  ranked observations (not places; each names the place it lies in or follows within " << kAttachWindows << " windows):\n";
+        out << "  " << k + 1 << ". " << place_line(r, p.places[k]) << "\n";
+    // what the display count hides: the flagged windows in places that are not shown
+    for (size_t k = rep.top; k < p.places.size(); k++)
+        if (p.places[k].flagged_windows > 0)
+            out << "  not shown, with flagged windows: " << k + 1 << ". " << place_line(r, p.places[k]) << "\n";
+    out << "  ranked observations (not places; each names the place it lies in, follows within " << kAttachWindows
+        << " windows or directly precedes; a place that is not shown above has its rank):\n";
+    const auto place_note = [&](const ReportObservation &o) -> std::string
+    {
+        if (o.place.empty())
+            return "no place";
+        std::string note = (o.attached ? "after " : o.before ? "before " : "in ") + o.place;
+        for (size_t k = rep.top; k < p.places.size(); k++)
+            if (p.places[k].id == o.place)
+                note += ", not shown: rank " + std::to_string(k + 1);
+        return note;
+    };
     const std::vector<Ranking> ranks = rankings(p);
     const int ranked[] = {c.jump_ranked, c.chi2_ranked, c.bend_ranked, c.ratio_ranked};
     for (size_t k = 0; k < ranks.size(); k++)
@@ -166,7 +182,7 @@ void print_run_report(const RunReport &rep, std::ostream &out)
         {
             const ReportObservation &o = (*ranks[k].list)[j];
             out << (j ? "," : "") << " w" << o.window << " " << fixed(o.value, ranks[k].digits) << (*ranks[k].unit ? std::string(" ") + ranks[k].unit : "")
-                << " (" << (o.place.empty() ? "no place" : (o.attached ? "after " : "in ") + o.place) << ")";
+                << " (" << place_note(o) << ")";
         }
         out << "\n";
     }
@@ -188,9 +204,12 @@ void print_run_report(const RunReport &rep, std::ostream &out)
             out << "\n";
             for (const PlaceDirectionTerms &d : t.directions)
             {
-                out << "    " << std::left << std::setw(6) << d.unknown << std::right << " (" << d.moments << " windows) holds: "
-                    << who_text(d.by_stiffness, true, 3) << "\n";
-                out << "           pushes: " << who_text(d.by_contribution, false, 3) << "\n";
+                out << "    " << std::left << std::setw(6) << d.unknown << std::right << " largest holder, per window:";
+                for (size_t k = 0; k < d.largest_holder.size(); k++)
+                    out << (k ? "," : "") << " " << d.largest_holder[k].first << " in " << d.largest_holder[k].second;
+                out << " of " << d.moments << " windows\n";
+                out << "           holds, weights pooled over the " << d.moments << " windows: " << who_text(d.by_stiffness, true, 3) << "\n";
+                out << "           pushes, summed over the " << d.moments << " windows: " << who_text(d.by_contribution, false, 3) << "\n";
                 out << "           fights in " << d.fighting << " of " << d.moments << " windows";
                 if (d.largest_fight)
                     out << "; largest at " << d.largest_fight_window << ": " << d.largest_fight->pushes << " "
@@ -206,24 +225,28 @@ void print_run_report(const RunReport &rep, std::ostream &out)
         out << "  hand-off to final distance: not measured (" << l.moved_not_measured << ")\n";
     else
     {
-        std::vector<WindowMoved> moved;
-        for (const WindowMoved &m : l.moved)
-            if (m.distance_m)
-                moved.push_back(m);
-        std::sort(moved.begin(), moved.end(), [](const WindowMoved &a, const WindowMoved &b)
-                  { return *a.distance_m != *b.distance_m ? *a.distance_m > *b.distance_m : a.window < b.window; });
-        out << "  hand-off to final distance, largest (over " << moved.size() << " windows):";
-        for (size_t k = 0; k < moved.size() && k < 5; k++)
-            out << (k ? "," : "") << " w" << moved[k].window << " " << fixed(*moved[k].distance_m, 4) << " m";
+        out << "  the distance between the odometry's hand-off and the final trajectory, per window. A distance that is the same before\n"
+               "  and after a place was carried in from earlier; where it changes, the later stages moved the map.\n";
+        const std::vector<WindowStep> steps = moved_steps(l);
+        out << "  largest changes from one window to the next (over " << steps.size() << " steps):";
+        for (size_t k = 0; k < steps.size() && k < 8; k++)
+            out << (k ? "," : "") << " w" << steps[k].window << " " << fixed(steps[k].step_m, 2) << " m";
         out << "\n";
         for (size_t k = 0; k < p.places.size() && int(k) < rep.top; k++)
         {
             const ReportPlace &pl = p.places[k];
-            const WindowMoved *best = nullptr;
-            for (const WindowMoved &m : l.moved)
-                if (m.window >= pl.first_window && m.window <= pl.last_window && m.distance_m && (!best || *m.distance_m > *best->distance_m))
-                    best = &m;
-            out << "  " << pl.id << ": largest " << (best ? fixed(*best->distance_m, 4) + " m at w" + std::to_string(best->window) : "not measured");
+            const PlaceMoved pm = place_moved(l, pl);
+            out << "  " << pl.id << ": ";
+            if (pm.before_m && pm.after_m)
+                out << fixed(*pm.before_m, 2) << " m before, " << fixed(*pm.after_m, 2) << " m after (change " << (*pm.after_m >= *pm.before_m ? "+" : "")
+                    << fixed(*pm.after_m - *pm.before_m, 2) << " m)";
+            else
+                out << "before " << (pm.before_m ? fixed(*pm.before_m, 2) + " m" : std::string("not measured")) << ", after "
+                    << (pm.after_m ? fixed(*pm.after_m, 2) + " m" : std::string("not measured"));
+            if (pm.largest_step_m)
+                out << "; largest step " << fixed(*pm.largest_step_m, 2) << " m at w" << pm.step_window;
+            if (pm.peak_m)
+                out << "; peak " << fixed(*pm.peak_m, 4) << " m at w" << pm.peak_window;
             if (l.log_read && l.loop_outcome == "applied")
             {
                 const std::vector<LoopEdgeFromLog> at = edges_at(l, pl);
@@ -292,7 +315,8 @@ void print_run_report_csv(const RunReport &rep, std::ostream &out)
         for (int j = 0; j < kPerRanking && j < int(ranks[k].list->size()); j++)
         {
             const ReportObservation &o = (*ranks[k].list)[j];
-            line(2, o.place, std::to_string(o.window), ranking_key(int(k)) + (o.attached ? "_after" : ""), num(o.value), ranks[k].unit);
+            line(2, o.place, std::to_string(o.window), ranking_key(int(k)) + (o.attached ? "_after" : o.before ? "_before" : ""), num(o.value),
+                 ranks[k].unit);
         }
     for (const PlaceTerms &t : rep.terms)
         for (const PlaceDirectionTerms &d : t.directions)
@@ -301,9 +325,22 @@ void print_run_report_csv(const RunReport &rep, std::ostream &out)
                 if (w.stiffness)
                     line(4, t.place, "", "stiffness_" + d.unknown + "_" + w.source, num(*w.stiffness), "1");
             for (const WhoLine &w : d.by_contribution)
-                line(4, t.place, "", "contribution_" + d.unknown + "_" + w.source, num(w.contribution), w.unit);
+                line(4, t.place, "", "contribution_summed_" + d.unknown + "_" + w.source, num(w.contribution), w.unit);
+            for (const auto &[source, windows] : d.largest_holder)
+                line(4, t.place, "", "largest_holder_windows_" + d.unknown + "_" + source, std::to_string(windows), "");
+            line(4, t.place, "", "windows_" + d.unknown, std::to_string(d.moments), "");
             line(4, t.place, "", "fighting_" + d.unknown, std::to_string(d.fighting), "");
         }
+    for (size_t k = 0; k < p.places.size(); k++)
+    {
+        const PlaceMoved pm = place_moved(rep.later, p.places[k]);
+        if (pm.before_m)
+            line(5, p.places[k].id, "", "hand_off_to_final_before", num(*pm.before_m), "m");
+        if (pm.after_m)
+            line(5, p.places[k].id, "", "hand_off_to_final_after", num(*pm.after_m), "m");
+        if (pm.largest_step_m)
+            line(5, p.places[k].id, std::to_string(pm.step_window), "hand_off_to_final_largest_step", num(*pm.largest_step_m), "m");
+    }
     for (const WindowMoved &m : rep.later.moved)
         if (m.distance_m)
             line(5, "", std::to_string(m.window), "hand_off_to_final", num(*m.distance_m), "m");
