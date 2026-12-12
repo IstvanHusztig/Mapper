@@ -19,6 +19,7 @@ Whether a change "changes no number" is what this command says, not what its aut
 file lies in, so a region agent's branch is checked in its worktree and the main tree again after a merge. The reference
 files are shared by all worktrees (<guards>/refs, with the commit they were recorded from)."""
 import argparse
+import csv
 import datetime
 import filecmp
 import json
@@ -182,6 +183,55 @@ def terms_settings(capture, folder):
     return path
 
 
+TABLE_KINDS = ("window_terms.csv", "window_features.csv")
+
+
+def table_files(capture_file, settings_path):
+    """{kind: the table file a replay with these settings writes next to the capture}."""
+    return {kind: Path(capture_file).parent / f"{Path(settings_path).stem}_{kind}" for kind in TABLE_KINDS}
+
+
+def clear_table_files(made):
+    """Removes the tables an earlier replay left next to the capture, so that only this replay's can be compared."""
+    for path in made.values():
+        Path(path).unlink(missing_ok=True)
+
+
+def table_windows(path):
+    """The number of distinct windows in a table file; None when it is not a readable table with a window column."""
+    try:
+        with open(path, newline="") as f:
+            reader = csv.DictReader(f)
+            if not reader.fieldnames or "window" not in reader.fieldnames:
+                return None
+            return len({r["window"] for r in reader})
+    except (OSError, UnicodeDecodeError, csv.Error):
+        return None
+
+
+def term_table_results(replay_exit, made, refs, record, expected_windows):
+    """[(kind, ok, text)] of the per-term table check: the replay must have succeeded, and each table must have been
+    written by it and hold every window of the capture, before it is recorded or compared with its reference."""
+    if replay_exit != 0:
+        return [(kind, False, f"NOT CHECKED (replay exit {replay_exit})") for kind in made]
+    results = []
+    for kind, path in made.items():
+        path, ref = Path(path), Path(refs[kind])
+        if not path.is_file():
+            results.append((kind, False, "NOT WRITTEN"))
+            continue
+        windows = table_windows(path)
+        if windows != expected_windows:
+            results.append((kind, False, f"INCOMPLETE ({windows} of {expected_windows} windows)"))
+        elif record:
+            shutil.copyfile(path, ref)
+            results.append((kind, True, "recorded"))
+        else:
+            same = ref.is_file() and filecmp.cmp(path, ref, shallow=False)
+            results.append((kind, same, "IDENTICAL" if same else "DIFFERENT"))
+    return results
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--record", action="store_true", help="write the reference files from this commit instead of comparing")
@@ -247,20 +297,12 @@ def main():
         if not c["terms"]:
             continue
         settings = terms_settings(c, folder)
-        kit.gated_replay(paths, c["file_path"], settings, folder / f"replay_terms_{c['file_path'].parent.name}.log",
-                         f"{kit.WORKTREE}:step checks table {c['name']}", say)
-        results = []
-        for kind in ("window_terms.csv", "window_features.csv"):
-            made = c["file_path"].parent / f"{settings.stem}_{kind}"
-            ref = refs / f"{c['file_path'].parent.name}_{kind}"
-            if not made.is_file():
-                results.append((kind, False, "NOT WRITTEN"))
-            elif args.record:
-                shutil.copyfile(made, ref)
-                results.append((kind, True, "recorded"))
-            else:
-                same = ref.is_file() and filecmp.cmp(made, ref, shallow=False)
-                results.append((kind, same, "IDENTICAL" if same else "DIFFERENT"))
+        made = table_files(c["file_path"], settings)
+        clear_table_files(made)
+        table_cost = kit.gated_replay(paths, c["file_path"], settings, folder / f"replay_terms_{c['file_path'].parent.name}.log",
+                                      f"{kit.WORKTREE}:step checks table {c['name']}", say)
+        results = term_table_results(table_cost["exit"], made, {k: refs / f"{c['file_path'].parent.name}_{k}" for k in made},
+                                     args.record, c["windows"])
         check(f"term table {c['name']}", all(r[1] for r in results), ", ".join(f"{k} {t}" for k, _, t in results))
 
     gate = kit.Gate(paths, say)

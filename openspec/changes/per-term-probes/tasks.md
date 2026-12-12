@@ -197,10 +197,13 @@ condition: what is built, on which case it was used, what is open.
 One branch per owner: the table and the snapshot (noise-budget), the tests of the window problem's equations (solver),
 the tools and their tests (verification), the command line (orchestrator).
 
-- [ ] 8.1 `tools/step_checks.py` cannot pass on old files: a fresh folder per check, the table replay's exit status
+- [x] 8.1 `tools/step_checks.py` cannot pass on old files: a fresh folder per check, the table replay's exit status
       and the expected number of fresh, parseable tables required before any comparison.
       Verify: tests: planted matching files from an earlier run beside the capture and a replay that fails; a replay
       that exits zero but writes no table, or fewer than expected: the check fails each time.
+      **Done 2026-12-12:** `table_files`, `clear_table_files`, `term_table_results` in `tools/step_checks.py`; the tables
+      next to the capture are removed before the replay, and the replay's exit status and every window of the capture
+      are required. `StepChecksTermTableTest` (8 cases) passes.
 - [ ] 8.2 `dMapper --probe <action> ...` is dispatched before the argument-count rules of `src/main.cpp`, through a
       registry found by name, with the selection of design D12 (`ProbeSelection`: windows by number, or a time range
       turned into window numbers once and named in the output; the state; the motion and the direction); an unknown action or name ends the process, with the known ones listed, before any

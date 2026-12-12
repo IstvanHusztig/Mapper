@@ -1,6 +1,7 @@
 """Failure-oriented verification tests; no recorded data or mapper runs required."""
 import json
 import math
+import shutil
 import struct
 import subprocess
 import sys
@@ -887,6 +888,79 @@ class LandmarkCheckTests(_WalkMixin, unittest.TestCase):
         with patch.object(wp, "load_trajectory", lambda spec: self.origin):
             rows = lm.measure(str(out2), ["a"], log=lambda *a: None)["rows"]
         self.assertAlmostEqual(rows[0][1], 0.03, places=5)
+
+
+class StepChecksTermTableTest(unittest.TestCase):
+    """The per-term table check of step_checks.py cannot pass on tables an earlier replay left (per-term-probes 8.1)."""
+
+    HEADER = "window,time_s,state,term\n"
+
+    def setUp(self):
+        import step_checks
+        self.sc = step_checks
+        self.dir = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+        self.capture = self.dir / "cap" / "window_capture.bin"
+        self.capture.parent.mkdir()
+        self.made = self.sc.table_files(self.capture, self.dir / "wt_terms.toml")
+        self.refs = {k: self.dir / f"ref_{k}" for k in self.made}
+
+    def write(self, path, windows):
+        Path(path).write_text(self.HEADER + "".join(f"{w},0,guess,t\n" for w in windows))
+
+    def test_the_files_are_named_after_the_settings_next_to_the_capture(self):
+        self.assertEqual(self.made["window_terms.csv"], self.capture.parent / "wt_terms_window_terms.csv")
+
+    def test_stale_tables_are_removed_before_the_replay(self):
+        for path in self.made.values():
+            self.write(path, [1, 2])
+        self.sc.clear_table_files(self.made)
+        self.assertFalse(any(Path(p).exists() for p in self.made.values()))
+
+    def test_a_failed_replay_fails_even_with_matching_tables(self):
+        for k, path in self.made.items():
+            self.write(path, [1, 2])
+            self.write(self.refs[k], [1, 2])
+        results = self.sc.term_table_results(1, self.made, self.refs, False, 2)
+        self.assertTrue(all(not ok for _, ok, _ in results))
+        self.assertIn("replay exit 1", results[0][2])
+
+    def test_stale_files_planted_then_cleared_give_not_written(self):
+        for k, path in self.made.items():
+            self.write(path, [1, 2])
+            self.write(self.refs[k], [1, 2])
+        self.sc.clear_table_files(self.made)       # what the step checks do before the replay
+        results = self.sc.term_table_results(0, self.made, self.refs, False, 2)   # a replay that wrote nothing
+        self.assertEqual([t for _, _, t in results], ["NOT WRITTEN", "NOT WRITTEN"])
+
+    def test_a_table_short_of_windows_fails(self):
+        for k, path in self.made.items():
+            self.write(path, [1])
+            self.write(self.refs[k], [1])
+        results = self.sc.term_table_results(0, self.made, self.refs, False, 2)
+        self.assertTrue(all(not ok and t == "INCOMPLETE (1 of 2 windows)" for _, ok, t in results))
+
+    def test_an_unreadable_table_fails(self):
+        for path in self.made.values():
+            Path(path).write_text("no,header\n")
+        results = self.sc.term_table_results(0, self.made, self.refs, False, 2)
+        self.assertTrue(all(not ok and t.startswith("INCOMPLETE (None") for _, ok, t in results))
+
+    def test_complete_tables_compare_with_their_references(self):
+        for k, path in self.made.items():
+            self.write(path, [1, 2])
+            self.write(self.refs[k], [1, 2])
+        self.assertTrue(all(ok for _, ok, _ in self.sc.term_table_results(0, self.made, self.refs, False, 2)))
+        self.write(self.refs["window_terms.csv"], [1, 3])
+        results = dict((k, t) for k, _, t in self.sc.term_table_results(0, self.made, self.refs, False, 2))
+        self.assertEqual(results, {"window_terms.csv": "DIFFERENT", "window_features.csv": "IDENTICAL"})
+
+    def test_recording_copies_only_complete_tables(self):
+        for path in self.made.values():
+            self.write(path, [1, 2])
+        results = self.sc.term_table_results(0, self.made, self.refs, True, 2)
+        self.assertTrue(all(ok and t == "recorded" for _, ok, t in results))
+        self.assertTrue(all(Path(r).is_file() for r in self.refs.values()))
 
 
 class StepChecksRegisterLineTest(unittest.TestCase):
