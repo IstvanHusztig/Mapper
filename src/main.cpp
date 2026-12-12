@@ -1,4 +1,4 @@
-// composition root: 3 arguments (or 3 + --from-snapshot <file>) run the command line, --replay <capture> <params> replays a
+// composition root: --probe <action> ... asks the per-term tool (checked first, whatever the argument count), 3 arguments (or 3 + --from-snapshot <file>) run the command line, --replay <capture> <params> replays a
 // window capture, --replay-loop-closure <capture> <params> <output> [--reject-tries i-j,...] a loop closure capture,
 // --replay-passages <capture> <recording folder> <params> <output> [...] the passage stage on a loop closure capture, anything else opens the GUI
 
@@ -16,6 +16,8 @@ int main(int argc, char *argv[])
 {
     try
     {
+        if (argc >= 2 && std::string(argv[1]) == "--probe")
+            return run_probe(argc, argv);
         if (argc == 4 && std::string(argv[1]) == "--replay")
             return run_replay(argv[2], argv[3]);
         if ((argc == 5 || (argc == 7 && std::string(argv[5]) == "--reject-tries")) && std::string(argv[1]) == "--replay-loop-closure")

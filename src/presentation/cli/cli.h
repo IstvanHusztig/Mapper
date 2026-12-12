@@ -5,6 +5,11 @@
 // the same recording and odometry settings (save_odometry_snapshot), then loop closure, consistency and saving run as usual
 int run_cli(int argc, char *argv[]);
 
+// dMapper --probe <action> <input>... [options]: the per-term tool's questions on a result's rows (probe_registry.h).
+// Exit 0: answered; 1: an input cannot be read or holds no rows the action reads; 2: the action or an option is unknown
+// (refused before any input is opened).
+int run_probe(int argc, char *argv[]);
+
 // dMapper --replay <window_capture.bin> <params.toml>: runs the captured windows again (window_replay.h) and reports how far
 // they come out from the captured run. Exit 0: with the capture's own settings every window is identical bit for bit, or
 // the settings differ (then the differences are only reported); 1: the files can't be read, or the same settings gave

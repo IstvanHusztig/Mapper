@@ -13,6 +13,7 @@ add_executable(lidar_odometry_tests
   holdout_test.cpp
   window_capture_test.cpp
   window_terms_test.cpp
+  term_queries_test.cpp
   lm_solver_test.cpp
   window_verdict_test.cpp
   window_noise_model_test.cpp

@@ -1,0 +1,397 @@
+#include "probe_registry.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <iomanip>
+#include <ostream>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+
+namespace
+{
+    std::string num(double v)
+    {
+        if (!std::isfinite(v))
+            return "";
+        char buf[32];
+        std::snprintf(buf, sizeof(buf), "%.6g", v);
+        return buf;
+    }
+    std::string num(const std::optional<double> &v) { return v ? num(*v) : std::string(); }
+    std::string percent(const std::optional<double> &v) { return v ? num(100.0 * *v) + " %" : std::string("NOT MEASURED"); }
+
+    bool term_row(const ProbeRow &r) { return r.probe == "window_terms" || r.probe == "share"; }
+
+    TermFilter filter_of(const ProbeSelection &s)
+    {
+        TermFilter f;
+        f.windows = s.windows;
+        f.seconds = s.windows ? std::nullopt : s.seconds;
+        f.state = s.state;
+        f.motion = s.motion;
+        f.unknown = s.unknown;
+        return f;
+    }
+
+    std::string window_text(const TermMoment &m) { return m.window ? std::to_string(*m.window) : std::string(); }
+
+    std::string selection_text(const ProbeSelection &s)
+    {
+        std::string t;
+        if (s.windows)
+            t += " windows " + std::to_string(s.windows->first) + "-" + std::to_string(s.windows->second);
+        else if (s.seconds)
+            t += " " + num(s.seconds->first) + "-" + num(s.seconds->second) + " s";
+        if (!s.state.empty())
+            t += " " + s.state;
+        if (!s.motion.empty())
+            t += " " + s.motion;
+        if (!s.unknown.empty())
+            t += " " + s.unknown;
+        return t;
+    }
+
+    const char *by_name(TermQuantity q) { return q == TermQuantity::Stiffness ? "stiffness" : "contribution"; }
+
+    ProbeTable empty_table(const std::string &title)
+    {
+        ProbeTable t;
+        t.title = title;
+        t.notes.push_back("no rows in the selection: NOT MEASURED");
+        return t;
+    }
+
+    ProbeTable table_action(const ProbeSelection &s, const std::vector<ProbeRow> &rows)
+    {
+        const std::vector<TermMoment> moments = term_moments(rows, filter_of(s));
+        const std::string title = "per-term table" + selection_text(s);
+        if (moments.empty())
+            return empty_table(title);
+        ProbeTable t;
+        t.title = title;
+        t.columns = {"window", "state", "motion", "unknown", "source", "weight", "pull", "stiffness", "contribution", "unit"};
+        double worst = 0.0;
+        for (const TermMoment &m : moments)
+        {
+            for (const SourceReading &r : m.sources)
+                t.rows.push_back({window_text(m), m.state, m.motion, m.unknown, r.source, num(r.weight), r.pull ? num(*r.pull) : "no pull",
+                                  r.stiffness ? percent(r.stiffness) : "", num(r.contribution), m.unit});
+            t.rows.push_back({window_text(m), m.state, m.motion, m.unknown, "(net)", "", "", "", num(m.net), m.unit});
+            if (m.table_net)
+                worst = std::max(worst, std::abs(*m.table_net - m.net) / std::max(1e-12, std::abs(*m.table_net)));
+        }
+        t.notes.push_back("stiffness = w / sum(w): what holds the window along the motion; contribution = w p / sum(w): what "
+                          "pushes it (the contributions add up to the net); only the sources in the solve's total");
+        t.notes.push_back("the net against the table's own total pull: largest relative difference " + num(worst) +
+                          " (the table's 9 digits)");
+        return t;
+    }
+
+    ProbeTable who_action(const ProbeSelection &s, const std::vector<ProbeRow> &rows)
+    {
+        const std::vector<TermMoment> moments = term_moments(rows, filter_of(s));
+        const std::string title = std::string("who holds and who pushes") + selection_text(s);
+        if (moments.empty())
+            return empty_table(title);
+        ProbeTable t;
+        t.title = title;
+        t.columns = {"run", "state", "motion", "unknown", "source", "stiffness", "contribution", "of_net", "net", "unit", "role"};
+        for (const WhoLine &l : term_who(moments, s.by))
+            t.rows.push_back({l.run, l.state, l.motion, l.unknown, l.source, percent(l.stiffness), num(l.contribution),
+                              l.net != 0.0 ? num(l.contribution / l.net) : "", num(l.net), l.unit, l.role});
+        t.notes.push_back(std::string("sorted by ") + by_name(s.by) +
+                          "; stiffness pooled over the moments (sum of a source's weights over the sum of all), contribution "
+                          "summed over the solves (a table window is one solve; the fit's shares are means per node)");
+        t.notes.push_back("role: pushes (its contribution has the net's sign), against (the opposite sign), holds (no push beyond "
+                          "1 mm / 0.01 deg, at least 10 % of the stiffness); the fit's share rows have no stiffness");
+        return t;
+    }
+
+    ProbeTable fights_action(const ProbeSelection &s, const std::vector<ProbeRow> &rows)
+    {
+        const std::vector<TermMoment> moments = term_moments(rows, filter_of(s));
+        const std::string title = std::string("fights") + selection_text(s);
+        if (moments.empty())
+            return empty_table(title);
+        const std::vector<FightLine> lines = term_fights(moments);
+        ProbeTable t;
+        t.title = title;
+        t.columns = {"run", "solve", "t0", "t1", "motion", "unknown", "pushes", "push", "holds", "hold", "net", "unit", "fight"};
+        for (size_t i = 0; i < lines.size() && int(i) < s.top; i++)
+        {
+            const FightLine &l = lines[i];
+            const TermMoment &m = *l.moment;
+            t.rows.push_back({m.run, m.solve, num(m.t0), num(m.t1), m.motion, m.unknown, l.pushes, num(l.push), l.holds, num(l.hold), num(m.net),
+                              m.unit, num(l.fight)});
+        }
+        t.notes.push_back("fight = min(|push|, |hold|) / max(|net|, floor), floor 1 mm for a move and 0.01 deg for a turn; "
+                          "push and hold are the largest positive and negative contributions; largest first");
+        t.notes.push_back(std::to_string(lines.size()) + " fighting moments of " + std::to_string(moments.size()));
+        return t;
+    }
+
+    ProbeTable dominates_action(const ProbeSelection &s, const std::vector<ProbeRow> &rows)
+    {
+        const std::vector<TermMoment> moments = term_moments(rows, filter_of(s));
+        const std::string title = "where " + s.source + " dominates by " + by_name(s.by) + selection_text(s);
+        if (moments.empty())
+            return empty_table(title);
+        const std::vector<DominatesLine> lines = term_dominates(moments, s.source, s.by, s.least);
+        ProbeTable t;
+        t.title = title;
+        t.columns = {"run", "solve", "t0", "t1", "motion", "unknown", "part", "stiffness", "contribution", "net", "unit"};
+        for (size_t i = 0; i < lines.size() && int(i) < s.top; i++)
+        {
+            const DominatesLine &l = lines[i];
+            const TermMoment &m = *l.moment;
+            t.rows.push_back({m.run, m.solve, num(m.t0), num(m.t1), m.motion, m.unknown, num(l.part), percent(l.stiffness), num(l.contribution),
+                              num(m.net), m.unit});
+        }
+        t.notes.push_back(std::string("part: ") +
+                          (s.by == TermQuantity::Stiffness ? "its stiffness share" : "|contribution| over the sum of all |contributions|") +
+                          "; listed where " + s.source + " is the largest and part >= " + num(s.least) + "; " +
+                          std::to_string(lines.size()) + " moments");
+        const std::vector<std::string> sources = term_sources(moments);
+        if (std::find(sources.begin(), sources.end(), s.source) == sources.end())
+        {
+            std::string all;
+            for (const std::string &n : sources)
+                all += (all.empty() ? "" : ", ") + n;
+            t.notes.push_back("source '" + s.source + "': no rows (NOT MEASURED); the sources are: " + all);
+        }
+        return t;
+    }
+
+    bool parse_range(const std::string &text, double &a, double &b)
+    {
+        const size_t dash = text.find('-', 1); // a leading minus is a sign
+        try
+        {
+            size_t used = 0;
+            if (dash == std::string::npos)
+            {
+                a = b = std::stod(text, &used);
+                return used == text.size();
+            }
+            a = std::stod(text.substr(0, dash), &used);
+            if (used != dash)
+                return false;
+            const std::string rest = text.substr(dash + 1);
+            b = std::stod(rest, &used);
+            return used == rest.size() && a <= b;
+        }
+        catch (const std::exception &)
+        {
+            return false;
+        }
+    }
+}
+
+const std::vector<ProbeAction> &probe_actions()
+{
+    static const std::vector<ProbeAction> actions = {
+        {"table", "one window's per-term table: each source's weight, pull, stiffness share and contribution", "window_terms or share", term_row,
+         false, table_action},
+        {"who", "who holds and who pushes, per state, motion and unknown, over the selection", "window_terms or share", term_row, false,
+         who_action},
+        {"fights", "where sources push in opposite directions, largest fight first", "window_terms or share", term_row, false, fights_action},
+        {"dominates", "where one source (--source) is the largest by stiffness or contribution", "window_terms or share", term_row, true,
+         dominates_action},
+    };
+    return actions;
+}
+
+const ProbeAction *find_probe_action(const std::string &name)
+{
+    for (const ProbeAction &a : probe_actions())
+        if (a.name == name)
+            return &a;
+    return nullptr;
+}
+
+std::string probe_usage()
+{
+    std::ostringstream s;
+    s << "usage: dMapper --probe <action> <input>... [--windows a-b] [--seconds t0-t1] [--state guess|result]\n"
+         "       [--motion shift|stretch|curve|turn] [--unknown along|side|up|roll|pitch|yaw] [--by stiffness|contribution]\n"
+         "       [--source <name>] [--min <part>] [--top <n>]\n"
+         "an input is a result folder (its window_terms.csv or probe_rows.csv), a window_terms.csv or a probe_rows.csv\n"
+         "actions:\n";
+    for (const ProbeAction &a : probe_actions())
+        s << "  " << std::left << std::setw(10) << a.name << a.summary << "\n";
+    return s.str();
+}
+
+ProbeCommand parse_probe_command(const std::vector<std::string> &args)
+{
+    ProbeCommand c;
+    if (args.empty())
+    {
+        c.error = "no action given";
+        return c;
+    }
+    c.action = find_probe_action(args[0]);
+    if (!c.action)
+    {
+        c.error = "unknown action '" + args[0] + "'";
+        return c;
+    }
+    ProbeSelection &s = c.selection;
+    static const std::set<std::string> states = {"guess", "result"};
+    static const std::set<std::string> motions = {"shift", "stretch", "curve", "turn", "share"};
+    for (size_t i = 1; i < args.size(); i++)
+    {
+        const std::string &a = args[i];
+        if (a.rfind("--", 0) != 0)
+        {
+            s.inputs.push_back(a);
+            continue;
+        }
+        if (i + 1 >= args.size())
+        {
+            c.error = "option " + a + " needs a value";
+            return c;
+        }
+        const std::string &v = args[++i];
+        double lo = 0.0, hi = 0.0;
+        if (a == "--windows")
+        {
+            if (!parse_range(v, lo, hi) || lo != std::floor(lo) || hi != std::floor(hi))
+            {
+                c.error = "--windows takes a window number or a range a-b, not '" + v + "'";
+                return c;
+            }
+            s.windows = std::make_pair(int(lo), int(hi));
+        }
+        else if (a == "--seconds")
+        {
+            if (!parse_range(v, lo, hi))
+            {
+                c.error = "--seconds takes a time or a range t0-t1, not '" + v + "'";
+                return c;
+            }
+            s.seconds = std::make_pair(lo, hi);
+        }
+        else if (a == "--state" && states.count(v))
+            s.state = v;
+        else if (a == "--motion" && motions.count(v))
+            s.motion = v;
+        else if (a == "--unknown")
+            s.unknown = v;
+        else if (a == "--source")
+            s.source = v;
+        else if (a == "--by" && (v == "stiffness" || v == "contribution"))
+            s.by = v == "stiffness" ? TermQuantity::Stiffness : TermQuantity::Contribution;
+        else if (a == "--min" && parse_range(v, lo, hi) && lo == hi)
+            s.least = lo;
+        else if (a == "--top" && parse_range(v, lo, hi) && lo == hi && lo >= 1 && lo == std::floor(lo))
+            s.top = int(lo);
+        else
+        {
+            c.error = "unknown option or value: " + a + " " + v;
+            return c;
+        }
+    }
+    if (s.windows && s.seconds)
+        c.error = "give --windows or --seconds, not both";
+    else if (s.inputs.empty())
+        c.error = "no input given";
+    else if (c.action->needs_source && s.source.empty())
+        c.error = "action " + c.action->name + " needs --source";
+    return c;
+}
+
+std::optional<std::pair<int, int>> windows_of_seconds(const std::vector<ProbeRow> &rows, std::pair<double, double> seconds)
+{
+    std::optional<std::pair<int, int>> out;
+    for (const ProbeRow &r : rows)
+    {
+        if (!r.window || !r.t0 || *r.t0 < seconds.first || *r.t0 > seconds.second)
+            continue;
+        if (!out)
+            out = std::make_pair(*r.window, *r.window);
+        out->first = std::min(out->first, *r.window);
+        out->second = std::max(out->second, *r.window);
+    }
+    return out;
+}
+
+void print_probe_table(const ProbeTable &t, std::ostream &out)
+{
+    out << t.title << "\n";
+    if (!t.columns.empty())
+    {
+        std::vector<size_t> width(t.columns.size());
+        for (size_t c = 0; c < t.columns.size(); c++)
+            width[c] = t.columns[c].size();
+        for (const auto &row : t.rows)
+            for (size_t c = 0; c < row.size() && c < width.size(); c++)
+                width[c] = std::max(width[c], row[c].size());
+        const auto line = [&](const std::vector<std::string> &cells)
+        {
+            for (size_t c = 0; c < cells.size(); c++)
+                out << (c ? "  " : "") << std::left << std::setw(int(width[c])) << cells[c];
+            out << "\n";
+        };
+        line(t.columns);
+        for (const auto &row : t.rows)
+            line(row);
+    }
+    for (const std::string &n : t.notes)
+        out << "  " << n << "\n";
+}
+
+int run_probe_command(const std::vector<std::string> &args, const ProbeInputLoader &load, std::ostream &out, std::ostream &err)
+{
+    ProbeCommand c = parse_probe_command(args);
+    if (!c.error.empty())
+    {
+        err << "dMapper --probe: " << c.error << "\n" << probe_usage();
+        return 2;
+    }
+    std::vector<ProbeRow> rows;
+    for (const std::string &input : c.selection.inputs)
+    {
+        std::vector<ProbeRow> got;
+        try
+        {
+            got = load(input);
+        }
+        catch (const std::exception &e)
+        {
+            err << "dMapper --probe " << c.action->name << ": " << e.what() << "\n";
+            return 1;
+        }
+        if (std::none_of(got.begin(), got.end(), c.action->accepts))
+        {
+            std::set<std::string> probes;
+            for (const ProbeRow &r : got)
+                probes.insert(r.probe);
+            std::string held;
+            for (const std::string &p : probes)
+                held += (held.empty() ? "" : ", ") + p;
+            err << "dMapper --probe " << c.action->name << ": " << input << " holds no rows of " << c.action->reads
+                << " (it holds: " << (held.empty() ? "nothing" : held) << ")\n";
+            return 1;
+        }
+        rows.insert(rows.end(), std::make_move_iterator(got.begin()), std::make_move_iterator(got.end()));
+    }
+    ProbeSelection &s = c.selection;
+    std::string resolved;
+    if (s.seconds)
+    {
+        if (const auto w = windows_of_seconds(rows, *s.seconds))
+        {
+            s.windows = w;
+            resolved = num(s.seconds->first) + "-" + num(s.seconds->second) + " s = windows " + std::to_string(w->first) + "-" +
+                       std::to_string(w->second);
+        }
+    }
+    ProbeTable t = c.action->run(s, rows);
+    if (!resolved.empty())
+        t.notes.insert(t.notes.begin(), resolved);
+    print_probe_table(t, out);
+    return 0;
+}

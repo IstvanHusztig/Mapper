@@ -207,7 +207,10 @@ add_library(lo_application STATIC
   src/application/loop_fine_time.cpp
   src/application/consistency.cpp
   src/application/passage_stage.cpp
-  src/application/window_replay.cpp)
+  src/application/window_replay.cpp
+  src/application/probe_rows.cpp
+  src/application/term_queries.cpp
+  src/application/probe_registry.cpp)
 target_include_directories(lo_application PUBLIC src/application)
 target_link_libraries(lo_application PUBLIC lo_domain)
 
@@ -237,6 +240,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/loop_closure_capture_file.cpp
   src/infrastructure/window_term_csv.cpp
   src/infrastructure/solve_snapshot_file.cpp
+  src/infrastructure/probe_rows_csv.cpp
   src/infrastructure/console_reporting.cpp)
 target_include_directories(lo_infrastructure
   PUBLIC src/infrastructure
@@ -323,6 +327,7 @@ set(SOURCES
   src/presentation/cli/cli.cpp
   src/presentation/cli/cli.h
   src/presentation/cli/loop_closure_replay_cli.cpp
+  src/presentation/cli/probe_cli.cpp
 )
 
 if(WIN32)

@@ -204,17 +204,20 @@ the tools and their tests (verification), the command line (orchestrator).
       **Done 2026-12-12:** `table_files`, `clear_table_files`, `term_table_results` in `tools/step_checks.py`; the tables
       next to the capture are removed before the replay, and the replay's exit status and every window of the capture
       are required. `StepChecksTermTableTest` (8 cases) passes.
-- [ ] 8.2 `dMapper --probe <action> ...` is dispatched before the argument-count rules of `src/main.cpp`, through a
+- [x] 8.2 `dMapper --probe <action> ...` is dispatched before the argument-count rules of `src/main.cpp`, through a
       registry found by name, with the selection of design D12 (`ProbeSelection`: windows by number, or a time range
       turned into window numbers once and named in the output; the state; the motion and the direction); an unknown action or name ends the process, with the known ones listed, before any
       input is opened.
       Verify: process-level tests: a `--probe` command does not start a run or the GUI; a misspelled action and a
       query that needs rows another did not produce exit non-zero and open nothing.
+      Done 2026-12-12: `probe_registry.{h,cpp}`, `src/presentation/cli/probe_cli.cpp`; through the exe a misspelled
+      action and a bare `--probe` exit 2, a missing input 1, no run or window started; doctests count that no input is
+      opened and that an input holding other probes' rows exits 1 naming them.
 - [ ] 8.3 The completeness test of design D22: every coefficient against `WindowProblem::linearize`, the expected
       sources listed independently of the table's visitor, over every branch named there.
       Verify: new cases in `tests/window_terms_test.cpp`: one source left out fails and names it; two labels swapped
       fail; the snapshot file's round trip still holds.
-- [ ] 8.4 The row type in C++ (design D6) and the reader of a saved `window_terms.csv` into rows, with the projected
+- [x] 8.4 The row type in C++ (design D6) and the reader of a saved `window_terms.csv` into rows, with the projected
       contribution and the share of the stiffness as two quantities, the start and end velocity among the unknowns'
       names, the producer from the table and the commit from the results JSON (`build_info.git_commit` and
       `git_uncommitted_changes`; the parameters file holds only the version and the build date). A replay writes no
@@ -222,6 +225,9 @@ the tools and their tests (verification), the command line (orchestrator).
       "not recorded" unless it is given.
       Verify: doctests with hand values; the saved Livox 4 run's window 489 (guess, stretch along travel): the
       velocity prior holds 15,939 of 18,374 of the stiffness with zero contribution.
+      Done 2026-12-12: `probe_rows.{h,cpp}`, `term_queries.{h,cpp}`, `probe_rows_csv.{h,cpp}`; window 489 through
+      `dMapper --probe table`: 15,939.1 of the weight, 86.75 %, contribution 0; the net against the table's own total
+      within 2.6e-9. The results JSON has no settings hash: rows read from a result carry "not recorded" there.
 - [ ] 8.5 The table writes its rows in the row form from a run and a replay, each value computed once and written in
       both forms; `window_terms.csv` and `window_features.csv` byte for byte for the same range.
       Verify: the step checks' per-term table replay identical; a doctest compares the native rows with those read

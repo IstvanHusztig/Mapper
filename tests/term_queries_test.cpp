@@ -1,0 +1,344 @@
+// The per-term tool's C++ core (per-term-probes, task group 8): the row form, the moments, who / fights / dominates, and
+// `dMapper --probe`'s dispatch and selection. Hand values throughout; the saved Livox 4 case's window 489 is rebuilt from
+// its table values.
+
+#include "probe_registry.h"
+#include "probe_rows.h"
+#include "probe_rows_csv.h"
+#include "term_queries.h"
+
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+
+namespace
+{
+    // the rows of one window state with sources given as (name, in_total, weight, pull) for one motion and unknown
+    struct Src
+    {
+        const char *name;
+        bool in_total;
+        double weight;
+        double pull; // NaN: no pull
+    };
+
+    std::vector<ProbeRow> table_rows(int window, const std::string &state, const std::string &motion, const std::string &unknown,
+                                     const std::vector<Src> &sources, double time_s = 1.0)
+    {
+        std::vector<ProbeRow> rows;
+        for (const Src &s : sources)
+        {
+            ProbeRow base;
+            base.producer = "odometry";
+            base.run = "r";
+            base.settings_hash = base.commit = kNotRecorded;
+            base.stage = "odometry";
+            base.window = window;
+            base.state = state;
+            base.t0 = base.t1 = time_s;
+            base.probe = "window_terms";
+            base.source = s.name;
+            ProbeRow r = base;
+            r.quantity = "in_total";
+            r.value = s.in_total ? 1.0 : 0.0;
+            r.unit = "1";
+            rows.push_back(r);
+            r = base;
+            r.unknown = unknown;
+            r.quantity = "weight_" + motion;
+            r.value = s.weight;
+            r.unit = motion == "turn" ? "1/deg2" : "1/m2";
+            rows.push_back(r);
+            if (std::isfinite(s.pull))
+            {
+                r.quantity = "pull_" + motion;
+                r.value = s.pull;
+                r.unit = motion == "turn" ? "deg" : "m";
+                rows.push_back(r);
+            }
+        }
+        return rows;
+    }
+
+    const SourceReading &reading(const TermMoment &m, const std::string &name)
+    {
+        for (const SourceReading &s : m.sources)
+            if (s.source == name)
+                return s;
+        FAIL("no source " << name);
+        return m.sources.front();
+    }
+
+    constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+}
+
+TEST_CASE("term queries: stiffness and contribution are apart, and the contributions add up to the net")
+{
+    // window 489 of the saved Livox 4 run, guess, stretch along travel: the velocity prior holds 15,939 of 18,374 of the
+    // weight with a pull of zero (design D17); the other values are made up so that the sum is 18,374
+    const auto rows = table_rows(489, "guess", "stretch", "along",
+                                 {{"ndt_indoor", true, 2000.0, 0.030}, {"velocity_prior", true, 15939.0, 0.0}, {"accelerometer", true, 435.0, -0.050},
+                                  {"ndt_unprojected", false, 9000.0, 0.5}, {"total", false, 18374.0, (2000.0 * 0.030 - 435.0 * 0.050) / 18374.0}});
+    const std::vector<TermMoment> moments = term_moments(rows, {});
+    REQUIRE(moments.size() == 1);
+    const TermMoment &m = moments[0];
+    CHECK(m.sources.size() == 3); // the rows outside the total are not sources
+    CHECK(reading(m, "velocity_prior").stiffness.value() == doctest::Approx(15939.0 / 18374.0));
+    CHECK(reading(m, "velocity_prior").contribution == 0.0);
+    CHECK(reading(m, "ndt_indoor").contribution == doctest::Approx(2000.0 * 0.030 / 18374.0));
+    CHECK(m.net == doctest::Approx(m.table_net.value()));
+
+    SUBCASE("who: the velocity prior leads by stiffness and holds; by contribution the LiDAR leads")
+    {
+        const auto by_stiffness = term_who(moments, TermQuantity::Stiffness);
+        REQUIRE(by_stiffness.size() == 3);
+        CHECK(by_stiffness[0].source == "velocity_prior");
+        CHECK(by_stiffness[0].role == "holds");
+        const auto by_contribution = term_who(moments, TermQuantity::Contribution);
+        CHECK(by_contribution[0].source == "ndt_indoor");
+        CHECK(by_contribution[0].role == "pushes");
+        CHECK(by_contribution[1].source == "accelerometer");
+        CHECK(by_contribution[1].role == "against");
+    }
+    SUBCASE("dominates: the restraint without a pull dominates by stiffness and never by contribution")
+    {
+        CHECK(term_dominates(moments, "velocity_prior", TermQuantity::Stiffness, 0.5).size() == 1);
+        CHECK(term_dominates(moments, "velocity_prior", TermQuantity::Contribution, 0.0).empty());
+        const auto lidar = term_dominates(moments, "ndt_indoor", TermQuantity::Contribution, 0.5);
+        REQUIRE(lidar.size() == 1);
+        CHECK(lidar[0].part == doctest::Approx(60.0 / (60.0 + 21.75)));
+    }
+}
+
+TEST_CASE("term queries: ranking by contribution, both possible winners (spec: Ranking by contribution)")
+{
+    // (weight, pull) (1, 5 mm) and (10000, 0.001 mm): 5 against 10 -> the second; (1, 20 mm): 20 against 10 -> the first
+    for (const auto &[pull, winner] : {std::pair<double, const char *>{0.005, "b"}, {0.020, "a"}})
+    {
+        const auto rows = table_rows(1, "result", "shift", "side", {{"a", true, 1.0, pull}, {"b", true, 10000.0, 0.000001}});
+        const auto who = term_who(term_moments(rows, {}), TermQuantity::Contribution);
+        CHECK(who[0].source == std::string(winner));
+    }
+}
+
+TEST_CASE("term queries: fights, cancelling sources and the floor")
+{
+    SUBCASE("two sources that cancel: a fight with a net of zero is measured against the floor")
+    {
+        const auto rows = table_rows(3, "guess", "shift", "along", {{"a", true, 1.0, 0.05}, {"b", true, 1.0, -0.05}});
+        const auto moments = term_moments(rows, {});
+        CHECK(moments[0].net == doctest::Approx(0.0));
+        const auto f = term_fights(moments);
+        REQUIRE(f.size() == 1);
+        CHECK(f[0].pushes == "a");
+        CHECK(f[0].holds == "b");
+        CHECK(f[0].fight == doctest::Approx(0.025 / 1e-3)); // min(|0.025|, |-0.025|) / max(0, 1 mm)
+    }
+    SUBCASE("below the floor on one side: no fight")
+    {
+        const auto rows = table_rows(3, "guess", "shift", "along", {{"a", true, 1.0, 0.05}, {"b", true, 1.0, -0.0015}});
+        CHECK(term_fights(term_moments(rows, {})).empty()); // b contributes -0.75 mm
+    }
+    SUBCASE("the turn's floor is 0.01 deg")
+    {
+        const auto rows = table_rows(3, "guess", "turn", "yaw", {{"a", true, 1.0, 0.03}, {"b", true, 1.0, -0.03}});
+        const auto f = term_fights(term_moments(rows, {}));
+        REQUIRE(f.size() == 1);
+        CHECK(f[0].fight == doctest::Approx(0.015 / 0.01));
+    }
+    SUBCASE("a source without a pull adds stiffness and no contribution")
+    {
+        const auto rows = table_rows(3, "guess", "curve", "up", {{"a", true, 4.0, 0.01}, {"b", true, 4.0, kNaN}});
+        const auto m = term_moments(rows, {});
+        CHECK(reading(m[0], "b").stiffness.value() == doctest::Approx(0.5));
+        CHECK(reading(m[0], "b").contribution == 0.0);
+        CHECK_FALSE(reading(m[0], "b").pull.has_value());
+    }
+}
+
+TEST_CASE("term queries: the selection by window, state, motion and unknown")
+{
+    std::vector<ProbeRow> rows;
+    for (int w = 1; w <= 5; w++)
+        for (const char *state : {"guess", "result"})
+        {
+            const auto add = table_rows(w, state, "shift", "along", {{"a", true, 1.0, 0.01 * w}}, 10.0 + w);
+            rows.insert(rows.end(), add.begin(), add.end());
+            const auto turn = table_rows(w, state, "turn", "yaw", {{"a", true, 1.0, 0.1}}, 10.0 + w);
+            rows.insert(rows.end(), turn.begin(), turn.end());
+        }
+    TermFilter f;
+    f.windows = std::make_pair(2, 3);
+    f.state = "result";
+    f.motion = "shift";
+    const auto m = term_moments(rows, f);
+    REQUIRE(m.size() == 2);
+    CHECK(m[0].window == 2);
+    CHECK(m[1].window == 3);
+    CHECK(m[0].state == "result");
+    CHECK(windows_of_seconds(rows, {12.0, 14.0}) == std::make_pair(2, 4));
+    CHECK_FALSE(windows_of_seconds(rows, {30.0, 40.0}).has_value());
+    SUBCASE("who sums the contributions over the windows")
+    {
+        const auto who = term_who(m, TermQuantity::Contribution);
+        REQUIRE(who.size() == 1);
+        CHECK(who[0].contribution == doctest::Approx(0.02 + 0.03));
+    }
+}
+
+TEST_CASE("term queries: the fit's share rows are read as means per node")
+{
+    // one solve, one stretch of 4 nodes: shares summed over the nodes; a solve-level unknown is not divided
+    std::vector<ProbeRow> rows;
+    ProbeRow base;
+    base.producer = "revisit";
+    base.run = "fit";
+    base.settings_hash = base.commit = kNotRecorded;
+    base.stage = "fit";
+    base.level = 2;
+    base.update = 3;
+    base.t0 = 10.0;
+    base.t1 = 12.0;
+    base.probe = "share";
+    ProbeRow nodes = base;
+    nodes.quantity = "nodes";
+    nodes.value = 4.0;
+    nodes.unit = "nodes";
+    rows.push_back(nodes);
+    for (const auto &[src, value] : {std::pair<const char *, double>{"pairs", 0.040}, {"gyro", -0.020}})
+    {
+        ProbeRow r = base;
+        r.source = src;
+        r.unknown = "along";
+        r.quantity = "share";
+        r.value = value;
+        r.unit = "m";
+        rows.push_back(r);
+    }
+    ProbeRow bias = base;
+    bias.source = "gyro";
+    bias.unknown = "bias_z";
+    bias.quantity = "share";
+    bias.value = 0.3;
+    bias.unit = "deg/s";
+    rows.push_back(bias);
+    const auto m = term_moments(rows, {});
+    REQUIRE(m.size() == 2);
+    CHECK(m[0].unknown == "along");
+    CHECK(m[0].solve == "fit L2 u3");
+    CHECK(reading(m[0], "pairs").contribution == doctest::Approx(0.010));
+    CHECK_FALSE(reading(m[0], "pairs").stiffness.has_value());
+    CHECK(m[0].net == doctest::Approx(0.005));
+    CHECK(reading(m[1], "gyro").contribution == doctest::Approx(0.3));
+    const auto f = term_fights(m);
+    REQUIRE(f.size() == 1);
+    CHECK(f[0].fight == doctest::Approx(0.005 / 0.005));
+}
+
+TEST_CASE("term queries: a table's rows read back from the CSV equal the native rows (within its 9 digits)")
+{
+    WindowTermTable table;
+    WindowTermRow a;
+    a.name = "ndt_indoor";
+    a.cost = 12.5;
+    a.residuals = 30;
+    for (auto &x : a.weight)
+        x = {1.25e6, 2.5e5, 3.0};
+    for (auto &x : a.pull)
+        x = {0.00123456789, kNaN, -0.5};
+    table.rows.push_back(a);
+    ProbeRunInfo run;
+    run.run = "w";
+    const auto native = window_term_table_rows(table, run, 7, "guess", 3.5);
+    CHECK(native.size() == 3 + 12 + 8); // in_total, cost, residuals; 12 weights; 8 finite pulls
+
+    const auto dir = std::filesystem::temp_directory_path() / "dmapper_term_queries_test";
+    std::filesystem::create_directories(dir);
+    SUBCASE("probe_rows.csv: exact")
+    {
+        write_probe_rows_csv(dir / "probe_rows.csv", native);
+        CHECK(read_probe_rows_csv(dir / "probe_rows.csv") == native);
+        CHECK(load_probe_input(dir) == native);
+    }
+    SUBCASE("window_terms.csv as the table writes it")
+    {
+        std::ofstream out(dir / "window_terms.csv");
+        out << "window,time_s,state,term,in_total,cost,residuals";
+        for (const char *kind : {"weight", "pull"})
+            for (int m = 0; m < kTermMotions; m++)
+                for (const char *d : {"along", "sideways", "vertical"})
+                    out << "," << kind << "_" << term_motion_name(m) << "_" << d;
+        out << "\n7,3.5,guess,ndt_indoor,1,12.5,30";
+        for (int k = 0; k < 2; k++)
+            for (int m = 0; m < kTermMotions; m++)
+                for (int d = 0; d < 3; d++)
+                {
+                    const double v = k == 0 ? a.weight[m][d] : a.pull[m][d];
+                    char buf[32];
+                    std::snprintf(buf, sizeof(buf), "%.9g", v);
+                    out << "," << (std::isfinite(v) ? buf : "");
+                }
+        out << "\n";
+        out.close();
+        const auto read = read_window_terms_csv(dir / "window_terms.csv", run);
+        REQUIRE(read.size() == native.size());
+        for (size_t i = 0; i < read.size(); i++)
+        {
+            CHECK(read[i].quantity == native[i].quantity);
+            CHECK(read[i].unknown == native[i].unknown);
+            CHECK(read[i].value == doctest::Approx(native[i].value).epsilon(1e-8));
+        }
+    }
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("dMapper --probe: an unknown action or option is refused before any input is opened")
+{
+    int opened = 0;
+    const ProbeInputLoader load = [&](const std::string &) -> std::vector<ProbeRow>
+    {
+        opened++;
+        return {};
+    };
+    std::ostringstream out, err;
+    CHECK(run_probe_command({"whoo", "some/result"}, load, out, err) == 2);
+    CHECK(err.str().find("unknown action 'whoo'") != std::string::npos);
+    CHECK(err.str().find("dominates") != std::string::npos); // the known ones are listed
+    CHECK(run_probe_command({"who", "some/result", "--windwos", "3"}, load, out, err) == 2);
+    CHECK(run_probe_command({"who", "some/result", "--state", "gues"}, load, out, err) == 2);
+    CHECK(run_probe_command({"dominates", "some/result"}, load, out, err) == 2); // needs --source
+    CHECK(run_probe_command({"who", "some/result", "--windows", "3", "--seconds", "1-2"}, load, out, err) == 2);
+    CHECK(run_probe_command({}, load, out, err) == 2);
+    CHECK(opened == 0);
+}
+
+TEST_CASE("dMapper --probe: an input without the rows an action reads is refused, naming what it holds")
+{
+    ProbeRow other;
+    other.probe = "pairs";
+    const ProbeInputLoader load = [&](const std::string &) { return std::vector<ProbeRow>{other}; };
+    std::ostringstream out, err;
+    CHECK(run_probe_command({"who", "x"}, load, out, err) == 1);
+    CHECK(err.str().find("holds no rows of window_terms or share") != std::string::npos);
+    CHECK(err.str().find("pairs") != std::string::npos);
+    const ProbeInputLoader broken = [](const std::string &) -> std::vector<ProbeRow> { throw std::runtime_error("x: cannot be read"); };
+    CHECK(run_probe_command({"who", "x"}, broken, out, err) == 1);
+}
+
+TEST_CASE("dMapper --probe: a time range is turned into window numbers once and named")
+{
+    std::vector<ProbeRow> rows;
+    for (int w = 1; w <= 4; w++)
+    {
+        const auto add = table_rows(w, "guess", "shift", "along", {{"a", true, 1.0, 0.01}, {"b", true, 1.0, -0.02}}, 10.0 + w);
+        rows.insert(rows.end(), add.begin(), add.end());
+    }
+    const ProbeInputLoader load = [&](const std::string &) { return rows; };
+    std::ostringstream out, err;
+    CHECK(run_probe_command({"fights", "x", "--seconds", "11.5-13"}, load, out, err) == 0);
+    CHECK(out.str().find("11.5-13 s = windows 2-3") != std::string::npos);
+    CHECK(out.str().find("2 fighting moments of 2") != std::string::npos);
+}
