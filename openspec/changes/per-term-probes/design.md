@@ -281,8 +281,8 @@ Livox 4 pair of that day (`C:\Users\User\Downloads\dLidar\experiments\p4a_gap\li
   imported share rows, on mixed producers and on a quantity that is not there.
 - **Deleted without a port:** `tools/probes/window_pull.py` (it recomputes the C++ table; its check is the C++
   completeness test of D22) and `tools/window_terms.py` (replaced by `dMapper --probe table`).
-- **Staying on the bench:** `share` (the coupled share), `step_taken`, `taken`, `course`, `pairs`, `partner_switch`,
-  `term_share`, and `compare` and `warn`: they compare shares and pair changes and rank fights, limits and reversals
+- **Staying on the bench:** `share` (the coupled share), `fight` (the probe; the C++ `fights` reads its rows),
+  `step_taken`, `taken`, `course`, `pairs`, `partner_switch`, `term_share`, and `compare` and `warn`: they compare shares and pair changes and rank fights, limits and reversals
   of the fit, which are other questions than Locate's trajectory events (tasks 3.1 and its spec text stay as they
   are).
 - **A name check is not enough.** Two tools can answer one question under two names; D24 lists each overlap with its
@@ -581,7 +581,7 @@ judgment.
 |---|---|---|
 | `tools/probes/window_pull.py` | recomputes the C++ table | D22's test in place; the user has seen the withdrawn checks |
 | `tools/window_terms.py` | reads the table | `dMapper --probe table` gives its single-window and range outputs on fixtures |
-| Python `who`, `fights`, `dominates` | ported (D13) | in the port's commit, fixtures and consumers moved; the duplicated fight arithmetic in `tools/probe_lib.py` goes with it |
+| Python `who`, `fights`, `dominates` | ported (D13) | in the port's commit, once the C++ queries also read the fit's share rows; fixtures and consumers moved. `fight_rows` / `fight_moments` in `tools/probe_lib.py` stay: the bench's `warn` and the `fight` probe use them |
 | `tools/trajectory_seams.py` | Locate's final-map stage | Locate also gives its inside / outside split and the stretch durations; its loader's users (`snapshot_trajectory.py`, `map_quality_lib.py`, `cloud_context.py`) and its callers (`passage_port_check.py`, `run_livox4_gain_comparison.py`, the tests) are moved; the user decides (`CLAUDE.md` names it as the position check) |
 | `tools/run_health.py`, `tools/honesty_report.py` | judge again what the C++ verdict judges | they consume the record's flags, eligibility, limits and counts (D14); the old-log reader stays for old logs |
 | `tools/perturbation_sweep.py`'s settings members | Stress's family | it takes them from `dMapper --probe members` (D19); the decimation members and the full-run judgment stay with it |
@@ -608,7 +608,8 @@ judgment.
 
 **Then, each on the user's decision:** replay checkpoints measured, and `--probe reproduce` (group 13); the one
 settings control (group 14); Stress (group 15); judging a change, with the comparison of two results and the paired
-experiment (group 16); the fit's open questions and the stations' probe point (2.3, group 3, group 6); what is deferred
+experiment (group 16, which needs the capture-only run of 13.4 and the member replay and runner of 15.1 and 15.2,
+whichever group brings them first); the fit's open questions and the stations' probe point (2.3, group 3, group 6); what is deferred
 (group 17); the close (group 7).
 
 **Checks per group:** `tools/step_checks.py` in the worktree before the merge and on the main tree after it; its hole
@@ -679,8 +680,8 @@ verification region's (`docs/regions/owners.toml`). A group that crosses regions
 ### D27. The report as one file to send
 
 - **One file:** `dMapper_report_<version>_<date-time>.json` (nlohmann json), written by `--probe report --out` and by
-  the result view's "Save report", next to the result but not among its guarded files, in one step, and read back
-  once to check it.
+  the result view's "Save report", in the result's `reports/` subfolder (not among the top-level files that
+  `tools/compare_baseline.py` compares), in one step, and read back once to check it.
 - **What it holds:** a schema version; the report's parts as data; the effective settings as typed values from an
   allow-list; the build's facts (version, commit, compiler, floating-point mode); the recording's content hash (D14);
   a compact row for **every** window (D14), so that a reproduction can be compared from the first window; for the

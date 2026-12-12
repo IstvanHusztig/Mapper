@@ -242,8 +242,8 @@ told apart.
 
 ### Requirement: Every run writes a window record
 
-Every run of the odometry (a command line run, a GUI run, a window replay) SHALL write by default one record per
-window and a run manifest, into a diagnostics folder of its own that is reserved before the work starts. The files of
+Every run of the odometry (a command line run, a GUI run, a window replay) SHALL write, once the user has decided on
+the measured cost (until then behind a test control), one record per window and a run manifest, into a diagnostics folder of its own that is reserved before the work starts. The files of
 the result folder and their set SHALL be the same with the record written or not. The manifest SHALL name the
 recording, the executable, the settings hash, the record's schema version, the first and last window and their number
 for this invocation, and how the run ended; it SHALL be completed last. A reading a window does not have SHALL be empty
@@ -399,15 +399,16 @@ queries as the command line.
 ### Requirement: A capture can name exact windows, and a run can stop after it
 
 A window capture SHALL be requestable by window numbers. With the capture-only option a run SHALL end once the capture
-is written, with an outcome of its own that is not the outcome of a completed run, and SHALL write no map. A capture
-that is empty, incomplete or could not be written SHALL be an error.
+is written, with an outcome of its own that is not the outcome of a completed run, and SHALL write no map. With the
+capture-only option, a capture that is empty, incomplete or could not be written SHALL be an error; without it a
+capture behaves as today.
 
 #### Scenario: Capture only
 - **WHEN** a run is started with a capture of windows 448 to 515 and the capture-only option
 - **THEN** the capture holds windows 448 to 515 as 68 solved windows with their outcomes, no later window was solved, no post-processing ran, no map was saved, and the exit code and the manifest say capture only
 
 #### Scenario: The capture cannot be written
-- **WHEN** the capture's file cannot be written
+- **WHEN** the capture's file cannot be written in a capture-only run
 - **THEN** the run ends with an error and does not go on
 
 ### Requirement: An experiment separates a change from the state it inherited
@@ -503,7 +504,8 @@ common ranking.
 The diagnostic collection SHALL be chosen by a level for the per-term rows and a level for the deep readings, each off
 or a range (the per-term rows also the whole run), and by the stage. A settings file with the old keys SHALL load on the
 command line (in the GUI the Analysis menu decides, as before): each
-old key SHALL be translated, named in the log, and never written back; an old and a new key that disagree SHALL stop
+old key SHALL be translated or, where its readings moved into the record, named in the log as such, and SHALL never
+be written back; an old and a new key that disagree SHALL stop
 the load with both named. The GUI's Analysis dropdown SHALL keep its options, switched before a run, and SHALL show
 the measured cost of the per-term table option beside it.
 

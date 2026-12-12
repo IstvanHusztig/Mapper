@@ -168,8 +168,8 @@ The ten points (numbered P1-P10; design and tasks refer to them):
   - Every probe's rows go to one file with stable columns, as learning data for the later tuner.
 
 **Completeness.** Every source a solve adds to its equations is in its snapshot and its table, and a test per stage
-requires the sources to add up to the solve's own normal matrix and right-hand side. The standing hold gets its row in
-the odometry's table (the standing hold was removed on 2026-12-06; the completeness test stays, design D22).
+requires the sources to add up to the solve's own normal matrix and right-hand side (design D22; the standing hold this
+was first written for was removed on 2026-12-06).
 
 What does not change: a probe never changes a result. A test on every producer requires every number to be bit for bit
 the same with probes on and off. No setting or result of dMapper or of the fit changes, and probes other than today's

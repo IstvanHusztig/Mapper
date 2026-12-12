@@ -160,7 +160,7 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       setting on and off.
 - [ ] 5.3 Docs: `CLAUDE.md` (the loop closure and consistency bullets), the back-end region file.
       Verify: `build_docs_index.py --check` holds.
-- [ ] 5.4 Merge as in 4.5, with the end run of 44 on the user's go.
+- [ ] 5.4 Merge after the step checks, with the end run of 44 on the user's go.
       Verify: the end run's last line.
 
 ## 6. The stations' probe point (orchestrator; after group 3)
@@ -202,7 +202,8 @@ the tools and their tests (verification), the command line (orchestrator).
       Verify: tests: planted matching files from an earlier run beside the capture and a replay that fails; a replay
       that exits zero but writes no table, or fewer than expected: the check fails each time.
 - [ ] 8.2 `dMapper --probe <action> ...` is dispatched before the argument-count rules of `src/main.cpp`, through a
-      registry found by name; an unknown action or name ends the process, with the known ones listed, before any
+      registry found by name, with the selection of design D12 (`ProbeSelection`: windows by number, or a time range
+      turned into window numbers once and named in the output; the state; the motion and the direction); an unknown action or name ends the process, with the known ones listed, before any
       input is opened.
       Verify: process-level tests: a `--probe` command does not start a run or the GUI; a misspelled action and a
       query that needs rows another did not produce exit non-zero and open nothing.
@@ -212,7 +213,8 @@ the tools and their tests (verification), the command line (orchestrator).
       fail; the snapshot file's round trip still holds.
 - [ ] 8.4 The row type in C++ (design D6) and the reader of a saved `window_terms.csv` into rows, with the projected
       contribution and the share of the stiffness as two quantities, the start and end velocity among the unknowns'
-      names, and the producer and its commit from the result's parameters.
+      names, the producer from the table and the commit from the results JSON (`build_info.git_commit`; the parameters
+      file holds only the version and the build date).
       Verify: doctests with hand values; the saved Livox 4 run's window 489 (guess, stretch along travel): the
       velocity prior holds 15,939 of 18,374 of the stiffness with zero contribution.
 - [ ] 8.5 The table writes its rows in the row form from a run and a replay, each value computed once and written in
@@ -227,7 +229,8 @@ the tools and their tests (verification), the command line (orchestrator).
 - [ ] 8.7 Stop for the user: the list of checks that 8.8 withdraws (from the check register and
       `checks/instruments.toml`), before anything is removed.
 - [ ] 8.8 The removals that 8.3 to 8.6 make possible, each in the commit that moves its fixtures and consumers: the
-      Python `who`, `fights`, `dominates` and the fight arithmetic of `tools/probe_lib.py`,
+      Python `who`, `fights`, `dominates` (the fit's share rows read by the C++ queries first; `fight_rows` and
+      `fight_moments` in `tools/probe_lib.py` stay for `warn` and the `fight` probe),
       `tools/probes/window_pull.py`, `tools/window_terms.py`; the test that no name is in both registries.
       Verify: the moved fixtures pass in C++; `python tools/term_probes.py queries` no longer lists the ported names;
       task 3.1's commands (`compare`, `warn`, `course`) still run; the registry test fails when a name is put back.
@@ -333,7 +336,8 @@ the tools and their tests (verification), the command line (orchestrator).
 - [ ] 11.3 The record: `window_record.csv` with the readings and the compact row for every window (design D14), the
       row's own slots filled in `report_window` and `finish_window` and published before the window is announced; the
       jump's sigma along the weak axis from the full covariance; the manifest completed last; a debug setting as the
-      test control, which leaves the saved parameters and every hash unchanged.
+      test control (every `[lidar_odometry_debug_info]` key is written to the parameters file, so the golden TOML files
+      and the manifests' parameter hashes are updated in their own commit, reviewed as parameter-only, as in 14.4).
       Verify: doctests: the row read at the moment of the announcement holds the hand-off and the rebuild, in a window
       with a discarded solve and in one that rebuilt the map; a late failure, a cancel and a failed sink leave a
       partial record that a reader does not take as complete; a file with the right count but a doubled and a missing
