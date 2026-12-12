@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "odometry_config.h"
+#include "window.h"
 
 // One window's line of the feature table: its number, time and duration, and every column by name as written.
 struct ResultWindow
@@ -53,6 +54,8 @@ struct RunResult
     OdometryConfig settings;             // the parameters file named on the command line
     std::string settings_version;        // its [version_info], as written
     std::vector<ResultNode> trajectory;  // the final trajectory, in time order
+    // the solver's own readings per window (window number - 1), where the result holds them (odometry_snapshot.bin)
+    std::optional<std::vector<std::optional<WindowReadings>>> solver_readings;
     bool log_given = false;
     std::vector<std::string> log_lines;  // the log named on the command line
     std::vector<std::string> not_recorded; // what the report cannot read from this result, by name

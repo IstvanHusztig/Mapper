@@ -864,7 +864,7 @@ second computation:
   golden files and hashes, which 19.1 also does; that is done once.
 - The record of group 11 is built in group 19 (11.3, 11.6, 11.7 there); 11.1, 11.2, 11.4, 11.8 stay in group 11.
 
-### D34. The places to check: the order, fixed before any real result is read (task 9.2; draft for the user)
+### D34. The places to check: the order, fixed before any real result is read (task 9.2)
 
 Input: one result's feature table (`window_features.csv`) and the run's own settings file. Every rule below reads only
 those; nothing is tuned on a real result.
@@ -918,9 +918,13 @@ those; nothing is tuned on a real result.
 - **A clean run:** no place. The report says "no place to check: weak runs 0, flagged windows 0, windows stopped by
   the time limit 0", lists the ranked observations as such, and keeps the scope line: a run without a place is not
   thereby right.
-- **What the user decides on this draft:** the three groups and their order (a severe bend before the weak runs); the
-  time limit as evidence (E3); the bridge of one window for flag places; the attachment distance of five windows;
-  five per ranking.
+- **Frozen on 2026-12-12** (the user left the five choices to the orchestrator):
+  - a severe bend ranks first: more than 10 degrees of heading turns every later wall, by metres over tens of metres;
+  - the time limit is evidence (E3): a window cut short by the clock is both under-solved and timing-dependent;
+  - flag places bridge one window, as the weak runs do, so one quiet window does not split one event in two;
+  - a response is attached within five windows after a place (about two seconds of walking: the carried velocity
+    and bias settle within that);
+  - five per ranking, for display only (membership and ids never depend on it).
 
 ## Risks / Trade-offs
 

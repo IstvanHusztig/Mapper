@@ -148,9 +148,11 @@ TEST_CASE("run result: a folder is read, the rotated second chunk placed by its 
     CHECK(m[1].last == 7);
     // no per-term rows and no log: read, and named
     CHECK_FALSE(r.terms_recorded);
-    REQUIRE(r.not_recorded.size() == 2);
+    REQUIRE(r.not_recorded.size() == 3);
     CHECK(r.not_recorded[0].find("per-term rows") != std::string::npos);
-    CHECK(r.not_recorded[1].find("log") != std::string::npos);
+    CHECK(r.not_recorded[1].find("solver's own readings") != std::string::npos);
+    CHECK_FALSE(r.solver_readings.has_value());
+    CHECK(r.not_recorded[2].find("log") != std::string::npos);
     fs::remove_all(dir);
 }
 

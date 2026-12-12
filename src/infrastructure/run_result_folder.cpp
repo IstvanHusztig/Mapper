@@ -1,8 +1,10 @@
 #include "run_result_folder.h"
 
+#include "odometry_snapshot_file.h"
 #include "probe_rows_csv.h"
 #include "toml_config_repository.h"
 
+#include <algorithm>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -178,6 +180,26 @@ RunResult read_run_result(const fs::path &folder, const fs::path &params, const 
         throw std::runtime_error(params.string() + ": the parameters file cannot be read");
     r.settings_read = true;
     r.settings_version = version_info(params);
+
+    // the solver's own readings, where the run saved its odometry snapshot (the loop closure reads these)
+    const fs::path snapshot = folder / "odometry_snapshot.bin";
+    if (fs::is_regular_file(snapshot, ec))
+    {
+        OdometrySnapshot s;
+        std::string why;
+        if (read_odometry_snapshot(snapshot, r.settings, s, why))
+        {
+            std::vector<std::optional<WindowReadings>> readings;
+            for (const Window &w : s.windows)
+                readings.push_back(w.readings);
+            if (std::any_of(readings.begin(), readings.end(), [](const auto &x) { return x.has_value(); }))
+                r.solver_readings = std::move(readings);
+        }
+        else
+            r.not_recorded.push_back("the solver's own readings (odometry_snapshot.bin: " + why + ")");
+    }
+    if (!r.solver_readings)
+        r.not_recorded.push_back("the solver's own readings (no odometry snapshot with them): weak runs from the table's readings");
 
     r.trajectory = place_chunks(read_result_chunks(folder));
     if (r.trajectory.empty())

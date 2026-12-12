@@ -300,7 +300,7 @@ the tools and their tests (verification), the command line (orchestrator).
       Verify: doctests on made-up results: offsets near zero, at the printed precision's edge and at another decimal
       exponent; a row that fits two nodes is refused; a second chunk that is rotated is placed right; a result without
       the per-term rows is read with them named as not recorded.
-- [ ] 9.2 The places to check and the ranked observations (design D26 part 2): the order written down (evidence
+- [x] 9.2 The places to check and the ranked observations (design D26 part 2): the order written down (evidence
       groups, sort key, tie-break, overlaps, missing values, a clean run) and frozen on fixtures before 9.6; the weak
       runs from the loop closure's own function.
       Verify: doctests: two competing places come out in the stated order; with two display counts the places'

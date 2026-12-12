@@ -15,6 +15,7 @@ add_executable(lidar_odometry_tests
   window_terms_test.cpp
   term_queries_test.cpp
   run_result_test.cpp
+  report_places_test.cpp
   lm_solver_test.cpp
   window_verdict_test.cpp
   window_noise_model_test.cpp
