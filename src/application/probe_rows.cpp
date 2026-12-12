@@ -25,8 +25,8 @@ const char *term_unknown_name(int motion, int direction)
     return motion == 3 ? rotation[direction] : translation[direction];
 }
 
-std::vector<ProbeRow> window_direction_rows(const ProbeRunInfo &run, int window, double time_s, double along_x, double along_y,
-                                            double horizontal_move_m)
+std::vector<ProbeRow> window_direction_rows(const ProbeRunInfo &run, int window, double time_s, double duration_s, double along_x,
+                                            double along_y, double horizontal_move_m)
 {
     std::vector<ProbeRow> out;
     ProbeRow base;
@@ -36,7 +36,8 @@ std::vector<ProbeRow> window_direction_rows(const ProbeRunInfo &run, int window,
     base.commit = run.commit;
     base.stage = "odometry";
     base.window = window;
-    base.t0 = base.t1 = time_s;
+    base.t0 = time_s;
+    base.t1 = std::isfinite(duration_s) && duration_s > 0.0 ? time_s + duration_s : time_s; // the window's span [t0, t1)
     base.probe = "window_direction";
     base.source = "travel";
     base.unit = "1";

@@ -342,8 +342,83 @@ TEST_CASE("dMapper --probe: a time range is turned into window numbers once and 
     const ProbeInputLoader load = [&](const std::string &) { return rows; };
     std::ostringstream out, err;
     CHECK(run_probe_command({"fights", "x", "--seconds", "11.5-13"}, load, out, err) == 0);
-    CHECK(out.str().find("11.5-13 s = windows 2-3") != std::string::npos);
-    CHECK(out.str().find("2 fighting moments of 2") != std::string::npos);
+    CHECK(out.str().find("11.5-13 s = windows 1-3") != std::string::npos); // window 1 [11, 12) holds 11.5
+    CHECK(out.str().find("3 fighting moments of 3") != std::string::npos);
+}
+
+TEST_CASE("dMapper --probe: a time is the window whose span holds it, of the selected producer")
+{
+    // windows 1-4 start at 11..14 s; their travel direction rows carry the duration 0.8 s: spans [10 + w, 10.8 + w)
+    std::vector<ProbeRow> rows;
+    ProbeRunInfo info;
+    info.run = "r";
+    for (int w = 1; w <= 4; w++)
+    {
+        const auto add = table_rows(w, "guess", "shift", "along", {{"a", true, 1.0, 0.01}}, 10.0 + w);
+        rows.insert(rows.end(), add.begin(), add.end());
+        const auto d = window_direction_rows(info, w, 10.0 + w, 0.8, 1.0, 0.0, 0.5);
+        REQUIRE(d.size() == 3);
+        CHECK(*d[0].t1 == doctest::Approx(10.8 + w));
+        rows.insert(rows.end(), d.begin(), d.end());
+    }
+    CHECK(windows_of_seconds(rows, {12.4, 12.4}) == std::make_pair(2, 2)); // inside window 2, not its start
+    CHECK_FALSE(windows_of_seconds(rows, {12.9, 12.95}).has_value());       // between windows 2 and 3
+    CHECK(windows_of_seconds(rows, {14.7, 20.0}) == std::make_pair(4, 4));  // the last window, by its own end
+    CHECK_FALSE(windows_of_seconds(rows, {12.0, 13.0}, "revisit").has_value()); // another producer's rows only
+    // the fit's share rows beside them stay selected by the time range, not dropped by the windows it became
+    ProbeRow share;
+    share.producer = "revisit";
+    share.run = "fit";
+    share.stage = "fit";
+    share.t0 = 12.0;
+    share.t1 = 14.0;
+    share.probe = "share";
+    share.unknown = "along";
+    ProbeRow nodes = share;
+    nodes.quantity = "nodes";
+    nodes.value = 2.0;
+    rows.push_back(nodes);
+    for (const auto &[src, value] : {std::pair<const char *, double>{"pairs", 0.04}, {"gyro", -0.02}})
+    {
+        ProbeRow r = share;
+        r.source = src;
+        r.quantity = "share";
+        r.value = value;
+        r.unit = "m";
+        rows.push_back(r);
+    }
+    const ProbeInputLoader load = [&](const std::string &) { return rows; };
+    std::ostringstream out, err;
+    REQUIRE(run_probe_command({"who", "x", "--seconds", "12.4", "--csv"}, load, out, err) == 0);
+    CHECK(out.str().find("12.4-12.4 s = windows 2-2") != std::string::npos);
+    CHECK(out.str().find("revisit") != std::string::npos);
+}
+
+TEST_CASE("dMapper --probe: two inputs of one run name are refused, naming both")
+{
+    const auto rows_of = [](double pull)
+    { return table_rows(1, "guess", "shift", "along", {{"a", true, 1.0, pull}}, 11.0); };
+    const ProbeInputLoader load = [&](const std::string &input) { return rows_of(input == "x/res" ? 0.01 : 0.02); };
+    std::ostringstream out, err;
+    CHECK(run_probe_command({"table", "x/res", "y/res"}, load, out, err) == 1);
+    CHECK(err.str().find("x/res and y/res both hold run 'r'") != std::string::npos);
+    CHECK(out.str().empty());
+}
+
+TEST_CASE("dMapper --probe: an unknown value, a one-dash option and a time that is not a number are refused")
+{
+    int opened = 0;
+    const ProbeInputLoader load = [&](const std::string &) -> std::vector<ProbeRow>
+    {
+        opened++;
+        return {};
+    };
+    std::ostringstream out, err;
+    CHECK(run_probe_command({"who", "x", "--unknown", "alog"}, load, out, err) == 2);
+    CHECK(run_probe_command({"who", "x", "-windows", "3"}, load, out, err) == 2);
+    CHECK(run_probe_command({"who", "x", "--seconds", "nan"}, load, out, err) == 2);
+    CHECK(run_probe_command({"who", "x", "--seconds", "1-inf"}, load, out, err) == 2);
+    CHECK(opened == 0);
 }
 
 namespace
@@ -356,7 +431,7 @@ namespace
         ProbeRunInfo info;
         info.run = run;
         const double rad = angle_deg * 3.14159265358979323846 / 180.0;
-        const auto d = window_direction_rows(info, 5, 1.0, std::cos(rad), std::sin(rad), move_m);
+        const auto d = window_direction_rows(info, 5, 1.0, 1.0, std::cos(rad), std::sin(rad), move_m);
         rows.insert(rows.end(), d.begin(), d.end());
         return rows;
     }
@@ -467,6 +542,7 @@ TEST_CASE("term queries: the sink writes the row form beside its tables, from th
     WindowTermRecord r;
     r.window = 12;
     r.time_s = 4.123456789012;
+    r.duration_s = 0.75;
     r.result_move = Eigen::Vector3d(0.3, 0.4, 0.0);
     for (WindowTermTable *t : {&r.guess, &r.result})
     {
@@ -497,10 +573,11 @@ TEST_CASE("term queries: the sink writes the row form beside its tables, from th
         std::vector<ProbeRow> native = window_term_table_rows(r.guess, sink.run(), 12, "guess", r.time_s);
         const auto res = window_term_table_rows(r.result, sink.run(), 12, "result", r.time_s);
         native.insert(native.end(), res.begin(), res.end());
-        const auto direction = window_direction_rows(sink.run(), 12, r.time_s, 0.6, 0.8, 0.5);
+        const auto direction = window_direction_rows(sink.run(), 12, r.time_s, r.duration_s, 0.6, 0.8, 0.5);
         native.insert(native.end(), direction.begin(), direction.end());
         CHECK(read_probe_rows_csv(sink.rows_file()) == native); // exact
         CHECK(load_probe_input(sink.rows_file()) == native);
+        CHECK(load_probe_input(dir) == native); // a capture's folder: its one replay's rows
         // the 9-digit table read into rows: the same rows within its digits; the features give the same direction
         ProbeRunInfo run = sink.run();
         const auto from_csv = read_window_terms_csv(sink.terms_file(), run);
@@ -512,6 +589,7 @@ TEST_CASE("term queries: the sink writes the row form beside its tables, from th
         }
         const auto directions = read_window_directions_csv(sink.features_file(), run);
         REQUIRE(directions.size() == 3);
+        CHECK(*directions[0].t1 == doctest::Approx(r.time_s + 0.75)); // the window's span
         CHECK(directions[2].value == 0.0); // 0.5 m moved: not a fallback
     }
     std::filesystem::remove_all(dir);

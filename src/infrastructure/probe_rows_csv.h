@@ -39,7 +39,8 @@ ProbeRunInfo result_run_info(const std::filesystem::path &folder);
 
 // The rows of one input: a probe_rows.csv, a per-term table (known by its header: window_terms.csv, a replay's
 // <name>_window_terms.csv, a fixture), or a result
-// folder holding probe_rows.csv or its own window_terms.csv (not a replay's prefixed one). With a window_terms.csv the
+// folder holding probe_rows.csv or its own window_terms.csv, or else a capture's folder holding one replay's
+// <params name>_probe_rows.csv (several: refused, naming them). With a window_terms.csv the
 // window_features.csv beside it (same prefix) gives the windows' directions, where it is there. Throws std::runtime_error with
 // what it looked for when there is nothing to read.
 std::vector<ProbeRow> load_probe_input(const std::filesystem::path &input);

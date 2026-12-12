@@ -18,7 +18,7 @@ struct ProbeSelection
 {
     std::vector<std::string> inputs;                  // result folders, window_terms.csv or probe_rows.csv files
     std::optional<std::pair<int, int>> windows;       // --windows a-b (or a)
-    std::optional<std::pair<double, double>> seconds; // --seconds t0-t1 (or t), turned into windows where the rows have them
+    std::optional<std::pair<double, double>> seconds; // --seconds t0-t1 (or t), turned into the windows it meets where the rows have them
     std::string state;                                // --state guess|result
     std::string motion;                               // --motion shift|stretch|curve|turn
     std::string unknown;                              // --unknown along|side|up|roll|pitch|yaw|...
@@ -76,5 +76,8 @@ int run_probe_command(const std::vector<std::string> &args, const ProbeInputLoad
 // the table as aligned text, or with csv as CSV (title and notes as lines starting with '# ')
 void print_probe_table(const ProbeTable &table, std::ostream &out, bool csv = false);
 
-// The windows a time range covers: those whose rows' t0 lies in it. nullopt: no row of the rows has a window in it.
-std::optional<std::pair<int, int>> windows_of_seconds(const std::vector<ProbeRow> &rows, std::pair<double, double> seconds);
+// The windows a time range covers, of one producer's rows (empty: all): those whose span [start, end) meets it (a single
+// time: the window that holds it). A window's span is its rows' t0 to their latest t1, else to the next window's start.
+// nullopt: no window meets the range.
+std::optional<std::pair<int, int>> windows_of_seconds(const std::vector<ProbeRow> &rows, std::pair<double, double> seconds,
+                                                      const std::string &producer = "");

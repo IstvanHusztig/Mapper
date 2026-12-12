@@ -5,6 +5,7 @@
 #include <build_info.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
@@ -294,7 +295,8 @@ std::vector<ProbeRow> read_window_directions_csv(const fs::path &file, const Pro
         const auto window = optional_int(f[col.at("window")], file, "window");
         if (!window)
             continue;
-        const auto add = window_direction_rows(run, *window, value("time_s"), value("along_x"), value("along_y"),
+        const double duration = col.count("duration_s") ? value("duration_s") : NAN;
+        const auto add = window_direction_rows(run, *window, value("time_s"), duration, value("along_x"), value("along_y"),
                                                std::hypot(value("result_move_x"), value("result_move_y")));
         rows.insert(rows.end(), add.begin(), add.end());
     }
@@ -356,8 +358,23 @@ std::vector<ProbeRow> load_probe_input(const fs::path &input)
             return read_probe_rows_csv(input / "probe_rows.csv");
         if (fs::is_regular_file(input / "window_terms.csv", ec))
             return with_directions(input / "window_terms.csv", result_run_info(input));
-        throw std::runtime_error(input.string() + ": holds neither probe_rows.csv nor window_terms.csv (a run made with the per-term table "
-                                                  "option on writes window_terms.csv)");
+        // a capture's folder: the replays' <params name>_probe_rows.csv, when there is exactly one
+        std::vector<fs::path> replays;
+        for (const auto &entry : fs::directory_iterator(input, ec))
+            if (entry.is_regular_file() && ends_with(entry.path().filename().string(), "_probe_rows.csv"))
+                replays.push_back(entry.path());
+        if (replays.size() == 1)
+            return read_probe_rows_csv(replays.front());
+        if (replays.size() > 1)
+        {
+            std::sort(replays.begin(), replays.end());
+            std::string names;
+            for (const fs::path &r : replays)
+                names += (names.empty() ? "" : ", ") + r.filename().string();
+            throw std::runtime_error(input.string() + ": holds several replays' rows (" + names + "); name the file");
+        }
+        throw std::runtime_error(input.string() + ": holds neither probe_rows.csv, window_terms.csv nor a replay's *_probe_rows.csv (a run "
+                                                  "made with the per-term table option on writes them)");
     }
     if (!fs::is_regular_file(input, ec))
         throw std::runtime_error(input.string() + ": no such file or folder");

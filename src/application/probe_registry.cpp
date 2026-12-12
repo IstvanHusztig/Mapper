@@ -32,7 +32,7 @@ namespace
     {
         TermFilter f;
         f.windows = s.windows;
-        f.seconds = s.windows ? std::nullopt : s.seconds;
+        f.seconds = s.seconds; // kept beside the windows it was turned into, for the rows without a window
         f.state = s.state;
         f.motion = s.motion;
         f.unknown = s.unknown;
@@ -79,7 +79,10 @@ namespace
         for (const TermMoment &m : moments)
         {
             const auto same = [&](const TermMoment *f)
-            { return f->window == m.window && f->state == m.state && f->motion == m.motion && f->unknown == m.unknown && f->producer == m.producer; };
+            {
+                return f->window == m.window && f->state == m.state && f->motion == m.motion && f->unknown == m.unknown && f->producer == m.producer &&
+                       (m.window || (f->t0 == m.t0 && f->t1 == m.t1)); // the fit's moments: the same stretch
+            };
             const auto ref = std::find_if(firsts.begin(), firsts.end(), same);
             if (ref == firsts.end())
             {
@@ -356,14 +359,14 @@ namespace
             if (dash == std::string::npos)
             {
                 a = b = std::stod(text, &used);
-                return used == text.size();
+                return used == text.size() && std::isfinite(a);
             }
             a = std::stod(text.substr(0, dash), &used);
             if (used != dash)
                 return false;
             const std::string rest = text.substr(dash + 1);
             b = std::stod(rest, &used);
-            return used == rest.size() && a <= b;
+            return used == rest.size() && std::isfinite(a) && std::isfinite(b) && a <= b;
         }
         catch (const std::exception &)
         {
@@ -429,6 +432,11 @@ ProbeCommand parse_probe_command(const std::vector<std::string> &args)
     for (size_t i = 1; i < args.size(); i++)
     {
         const std::string &a = args[i];
+        if (a.size() > 1 && a[0] == '-' && a[1] != '-')
+        {
+            c.error = "unknown option " + a + " (options start with --)";
+            return c;
+        }
         if (a.rfind("--", 0) != 0)
         {
             s.inputs.push_back(a);
@@ -468,7 +476,8 @@ ProbeCommand parse_probe_command(const std::vector<std::string> &args)
             s.state = v;
         else if (a == "--motion" && motions.count(v))
             s.motion = v;
-        else if (a == "--unknown")
+        else if (a == "--unknown" && std::find_if(probe_unknowns().begin(), probe_unknowns().end(),
+                                                  [&](const char *u) { return v == u; }) != probe_unknowns().end())
             s.unknown = v;
         else if (a == "--source")
             s.source = v;
@@ -495,17 +504,38 @@ ProbeCommand parse_probe_command(const std::vector<std::string> &args)
     return c;
 }
 
-std::optional<std::pair<int, int>> windows_of_seconds(const std::vector<ProbeRow> &rows, std::pair<double, double> seconds)
+std::optional<std::pair<int, int>> windows_of_seconds(const std::vector<ProbeRow> &rows, std::pair<double, double> seconds,
+                                                      const std::string &producer)
 {
-    std::optional<std::pair<int, int>> out;
+    // each window's span [start, end): its rows' t0, and their t1 where one is later (the travel direction rows carry the
+    // window's duration), else the next window's start; the last window without an end is the one time t0
+    std::map<int, std::pair<double, double>> span;
     for (const ProbeRow &r : rows)
     {
-        if (!r.window || !r.t0 || *r.t0 < seconds.first || *r.t0 > seconds.second)
+        if (!r.window || !r.t0 || (!producer.empty() && r.producer != producer))
+            continue;
+        auto [it, added] = span.try_emplace(*r.window, *r.t0, *r.t0);
+        if (!added)
+            it->second.first = std::min(it->second.first, *r.t0);
+        if (r.t1 && *r.t1 > it->second.second)
+            it->second.second = *r.t1;
+    }
+    for (auto it = span.begin(); it != span.end(); ++it)
+    {
+        const auto next = std::next(it);
+        if (it->second.second <= it->second.first && next != span.end())
+            it->second.second = next->second.first;
+    }
+    const auto [a, b] = seconds;
+    std::optional<std::pair<int, int>> out;
+    for (const auto &[window, w] : span)
+    {
+        const bool covered = w.second > w.first ? (w.first <= b && w.second > a) : (a <= w.first && w.first <= b);
+        if (!covered)
             continue;
         if (!out)
-            out = std::make_pair(*r.window, *r.window);
-        out->first = std::min(out->first, *r.window);
-        out->second = std::max(out->second, *r.window);
+            out = std::make_pair(window, window);
+        out->second = window;
     }
     return out;
 }
@@ -572,6 +602,7 @@ int run_probe_command(const std::vector<std::string> &args, const ProbeInputLoad
         return 2;
     }
     std::vector<ProbeRow> rows;
+    std::map<std::pair<std::string, std::string>, std::string> run_input; // (producer, run) -> the input it came from
     for (const std::string &input : c.selection.inputs)
     {
         std::vector<ProbeRow> got;
@@ -596,13 +627,27 @@ int run_probe_command(const std::vector<std::string> &args, const ProbeInputLoad
                 << " (it holds: " << (held.empty() ? "nothing" : held) << ")\n";
             return 1;
         }
+        // two inputs of one run name would be merged into one run, and their comparison skipped
+        std::set<std::pair<std::string, std::string>> names;
+        for (const ProbeRow &r : got)
+            names.insert({r.producer, r.run});
+        for (const auto &name : names)
+        {
+            const auto [it, added] = run_input.try_emplace(name, input);
+            if (!added)
+            {
+                err << "dMapper --probe " << c.action->name << ": " << it->second << " and " << input << " both hold run '" << name.second
+                    << "' (" << name.first << "); give runs of different names (a run is named after its result folder or table file)\n";
+                return 1;
+            }
+        }
         rows.insert(rows.end(), std::make_move_iterator(got.begin()), std::make_move_iterator(got.end()));
     }
     ProbeSelection &s = c.selection;
     std::string resolved;
     if (s.seconds)
     {
-        if (const auto w = windows_of_seconds(rows, *s.seconds))
+        if (const auto w = windows_of_seconds(rows, *s.seconds, s.producer))
         {
             s.windows = w;
             resolved = num(s.seconds->first) + "-" + num(s.seconds->second) + " s = windows " + std::to_string(w->first) + "-" +

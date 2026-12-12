@@ -40,11 +40,6 @@ namespace
 
     bool producer_selected(const TermFilter &f, const ProbeRow &r) { return f.producer.empty() || r.producer == f.producer; }
 
-    bool window_selected(const TermFilter &f, const std::optional<int> &window)
-    {
-        return !f.windows || (window && *window >= f.windows->first && *window <= f.windows->second);
-    }
-
     // the query's range rule for a row's time (tools/probe_lib.py in_range): a row of one time is kept when a <= t0 <= b, a
     // stretch [t0, t1) when t0 <= b and t1 > a
     bool time_selected(const TermFilter &f, double t0, double t1)
@@ -53,6 +48,17 @@ namespace
             return true;
         const auto [a, b] = *f.seconds;
         return t0 == t1 ? (a <= t0 && t0 <= b) : (t0 <= b && t1 > a);
+    }
+
+    // Where a row is: a row with a window by the windows when they are given (also the windows a time range was turned
+    // into); a row without one (the fit's) by the time range, and dropped by a window range given alone.
+    bool place_selected(const TermFilter &f, const std::optional<int> &window, double t0, double t1)
+    {
+        if (f.windows && window)
+            return *window >= f.windows->first && *window <= f.windows->second;
+        if (f.windows && !f.seconds)
+            return false;
+        return time_selected(f, t0, t1);
     }
 
     // the odometry's per-term table: one moment per window, state, motion and unknown
@@ -90,9 +96,9 @@ namespace
         }
         for (const ProbeRow &r : rows)
         {
-            if (r.probe != "window_terms" || !producer_selected(f, r) || !window_selected(f, r.window) || (!f.state.empty() && r.state != f.state))
+            if (r.probe != "window_terms" || !producer_selected(f, r) || (!f.state.empty() && r.state != f.state))
                 continue;
-            if (!r.t0 || !time_selected(f, *r.t0, r.t1.value_or(*r.t0)))
+            if (!r.t0 || !place_selected(f, r.window, *r.t0, r.t1.value_or(*r.t0)))
                 continue;
             const SolveKey key = solve_key(r);
             auto [it, fresh] = states.try_emplace(key);
@@ -193,7 +199,7 @@ namespace
         {
             if (r.probe != "share" || r.quantity != "share" || !r.item.empty() || !r.t0 || !r.t1 || !producer_selected(f, r))
                 continue;
-            if (!window_selected(f, r.window) || !time_selected(f, *r.t0, *r.t1) || (!f.state.empty() && r.state != f.state))
+            if (!place_selected(f, r.window, *r.t0, *r.t1) || (!f.state.empty() && r.state != f.state))
                 continue;
             if (!f.unknown.empty() && r.unknown != f.unknown)
                 continue;

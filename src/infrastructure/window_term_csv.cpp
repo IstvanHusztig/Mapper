@@ -257,7 +257,7 @@ void FolderWindowTermSink::write(const WindowTermRecord &r)
     // the same tables in the row form, from the same values (exact, where the CSVs above keep 9 digits)
     append_probe_rows(rows_, window_term_table_rows(r.guess, run_, r.window, "guess", r.time_s));
     append_probe_rows(rows_, window_term_table_rows(r.result, run_, r.window, "result", r.time_s));
-    append_probe_rows(rows_, window_direction_rows(run_, r.window, r.time_s, along.x(), along.y(), std::hypot(r.result_move.x(), r.result_move.y())));
+    append_probe_rows(rows_, window_direction_rows(run_, r.window, r.time_s, r.duration_s, along.x(), along.y(), std::hypot(r.result_move.x(), r.result_move.y())));
     terms_.flush();
     features_.flush();
     rows_.flush();

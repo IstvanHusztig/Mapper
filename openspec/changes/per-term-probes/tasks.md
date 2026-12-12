@@ -275,6 +275,12 @@ the tools and their tests (verification), the command line (orchestrator).
 - [ ] 8.9 Docs: `CLAUDE.md`, the noise-budget region file, `tools/README.md`. Merge after the step checks; the full 44
       on the user's go.
       Verify: `build_docs_index.py --check` holds; the step checks' and the end run's last lines.
+- [x] 8.10 The master review's findings on group 8: two inputs of one run name refused (exit 1, naming both) instead of
+      merged; `--seconds` turns a time into the windows whose span [start, end) meets it (the travel direction rows carry
+      the window's duration as t1; else the next window's start), of the selected producer, and the fit's rows beside
+      them keep the time range; `--unknown` values checked, a one-dash option and a non-finite time refused (exit 2); two
+      fit runs compared only on the same stretch; a capture's folder loads its one replay's `*_probe_rows.csv`.
+      Verify: the new doctest cases in `tests/term_queries_test.cpp`; the step checks (results unchanged).
 
 ## 9. The report of one run, from saved results (design D26, D27; orchestrator, tests with the verification agent)
 

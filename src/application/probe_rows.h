@@ -56,9 +56,10 @@ const char *term_unknown_name(int motion, int direction);
 // see) and a non-finite value have no row. The same rows tools/term_probes.py makes from a window_terms.csv.
 // The window's travel direction, the basis of its table (window_travel_direction): its horizontal unit vector as
 // quantities along_x, along_y, and fallback 1 where the window moved less than 1 cm horizontally and took the previous
-// window's direction (probe window_direction, source travel).
-std::vector<ProbeRow> window_direction_rows(const ProbeRunInfo &run, int window, double time_s, double along_x, double along_y,
-                                            double horizontal_move_m);
+// window's direction (probe window_direction, source travel). Its rows carry the window's span: t0 = time_s, t1 = time_s +
+// duration_s (t1 = t0 where the duration is not known), which --seconds turns into windows by.
+std::vector<ProbeRow> window_direction_rows(const ProbeRunInfo &run, int window, double time_s, double duration_s, double along_x,
+                                            double along_y, double horizontal_move_m);
 
 std::vector<ProbeRow> window_term_table_rows(const WindowTermTable &table, const ProbeRunInfo &run, int window, const std::string &state,
                                              double time_s);
