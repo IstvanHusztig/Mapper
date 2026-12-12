@@ -121,6 +121,7 @@ the run's own data. Details: design D12-D30, task groups 8-17. Every step's runs
 | D1 | The guide reworked in one pass: the pipeline with the passage fit, the settings from the audit's table, the UI's sections (with app settings and the Analysis menu; the open tasks of the archived `gui-target-layout` 6.4 and `separate-app-settings` 4.2), `ARCHITECTURE.md`, `tools/README.md` | V2 | 2-3 days | todo |
 | D2 | The recording procedure for every user and team (best practices: rests at the start and the end, pace, passages walked out and back, what a refused recording means) | D1 | 0.5-1 day | todo |
 | D3 | The open changes' specs synced and the changes archived; this page closed for 2026 | D1 | 0.5 day | todo |
+| D4 | The per-term tool's page in the guide: the three-layer diagram (probe points → rows → questions → queries, the registry where a question becomes a query) with an agent's example on one window. Drafted 2026-12-12 as `C:/Users/User/Downloads/dLidar/experiments/diagrams/per_term_tool.html` (scripts `per_term_layers.py`, `per_term_page.py` beside it); brought into `docs/` with the top line, the terms line, See also, dark mode and both maps, and redrawn with I2, I3 and I5 as they land | I1; in D1's pass | 0.5 day | draft done |
 
 ## 2027: merging sessions, also from other teams
 
