@@ -1,5 +1,100 @@
 # Proposal
 
+## Revision of 2026-12-12: one instrument
+
+**Why the change is revised.** Half built, the change left three things side by side: the C++ per-term table, the
+Python probes on a snapshot file, and the older window diagnostics, verdict and noise switches, each with its own
+reader. On 2026-12-12 a small odometry change (`start-velocity-over-gap`) moved Livox 4 by 43.5 cm, and the tool did not
+find where: the place was looked for by hand with throwaway scripts and was dated wrongly (the largest difference at
+179-183 s was named; the two odometry runs part from window 455 on and are 24 cm apart before that stretch). The next
+planned step was a sweep of 14 full runs, about 7.5 hours. The user's decisions of that day:
+
+- one debug instrument, "where these separate tools work together and complement each other, and are basically a single
+  tool", used "to pinpoint exactly where issues come from" without "losing time for 14 runs";
+- the same instrument in the GUI: the trajectory coloured by where things started going wrong, the per-term readings in
+  the Analysis section;
+- no question maintained twice, once in C++ and once in Python.
+
+Two independent reviews of the plan (Codex, 2026-12-12: `C:\workspace\probes_p6a\codex\analysis.md` and `review2.md`)
+are folded in. The second found three defects that would have blocked building (the two builds at hand cannot give
+the experiment's four cells; a passing experiment could explain wrongly without signed differences and controls; the
+guards would break on new files or pass on old ones) and led to the shorter first cut of design D25.
+
+**The user's direction after the reviews (same day).** The instrument's first purpose is one run and one map: how
+the map was built and where it went wrong. In the GUI it serves the person who made the scan, who is no expert in the
+method and cannot fix the code: they see where things went wrong, mark what looks wrong and send a report, and the
+developer and an agent use that report with the recording to find the cause quickly. What does not help that person
+is not shown in the GUI and stays on the command line. Comparing two results and the paired experiment are tools for
+judging a change; they no longer set the order (R4, R9, R11 to R13 below; design D21, D25 to D29).
+
+**After a third review (Codex, `review3.md`), the user's decisions.** The instrument helps the developer too: the
+user marks a defect in the map with the advanced analysis on, and the cause is read from that run's own data,
+without a new full run. The GUI loads the end result, the final map with every stage applied, and the coloured
+trajectory belongs on it. The Analysis dropdown stays as it is, switched before a run. And the per-term tool this
+change was started for is built as agreed and is the engine under the report and the view (R14; design D30).
+
+**What changes with the revision** (design D12-D30; they replace D3's "all probes in Python", D7b's example and D11's
+order for the work that is still open):
+
+- **R1. Four actions on one selection.** Record (what every window did), Locate (where two runs part, and which stretch
+  is unsettled), Explain (which term, and whether the change or the inherited state caused it) and Stress (how much a
+  stretch amplifies a small change). A selection names the recording, the run or pair of runs, the stage and the exact
+  windows; the command line and the GUI address the same selection.
+- **R2. One place per question.** The C++ application layer owns every question that is used in practice, for the GUI
+  and for `dMapper --probe`. Python keeps only the bench: questions that do not exist in C++ yet, on saved rows and
+  snapshot files, and the probes of the Python prototype fit, among them the fit's `compare` and `warn`. A question that
+  is ported moves with its meaning, its fixtures and its consumers and loses its Python copy in the same commit; a test
+  refuses a name that exists on both sides, and design D24 lists the overlaps a name check cannot see.
+- **R3. A record in every run.** Every run, CLI and GUI, writes a compact per-window record and a run manifest by
+  default, from values it computes anyway, into a diagnostics folder of its own, so that the result folder's file set
+  stays as it is. A forgotten switch can no longer leave a run that cannot be judged. It becomes the default only after
+  its cost has been measured and the user has decided; until then it has a test control.
+- **R4. The report of one run first.** From one result it says how the run went, where the places to check are, what
+  the situation was there in plain words, what the windows relied on, and what the later stages did (design D26).
+  Locate on two results (where they part, per stage, the incoming difference of each window apart from its response)
+  is the tool for judging a change.
+- **R5. Explain is observation plus an experiment.** The observation is the per-term table with the projected
+  contribution kept apart from the coupled share and from the motion the solver accepted. The experiment replays a
+  stretch from before the split in four cells, each code on each run's state, so that a difference that follows the code
+  is told from one that was inherited.
+- **R6. What the experiment needs first.** A capture for exact windows, a run that stops once its capture is written,
+  a replay mode for experiments that writes each member's per-window results (the strict replay stays as it is), and
+  two codes that read the same capture completely: one revision with the change under test behind a test control. The
+  experiment's reading uses signed differences and each run's own strict reproduction as a control, and states its
+  scope: from the first captured window on, given these two histories.
+- **R7. Stress is a screen.** The same replay machinery with the sweep's settings members that apply to a capture; on
+  one run it says how far a stretch moves under changes that mean nothing physically. Its
+  scope is stated with every result: one stretch from one state; it does not replace the full sweep for a map decision.
+- **R8. One Analysis control.** Summary (the record; the default after R3's decision), Terms and Deep with their ranges and the stage replace
+  `log_window_terms`, `log_window_verdict`, `log_window_noise`, `log_window_diagnostics` and the `probe_snapshot_*`
+  keys. Old keys in a TOML are translated at load and named in the log.
+- **R9. The result view in the GUI.** A result loader opens the end result (the final cloud, the final trajectory,
+  the readings, the per-term rows). Simple level: the trajectory coloured by trouble, places to check in plain
+  words, a mark on the map with a symptom and a note, the passes over the mark, "Save report". Advanced level, one
+  switch: what held and what pushed at a mark or a place, and what the later stages did there. No comparison,
+  experiment or Stress in the GUI (design D28).
+- **R10. Proof, not assumption.** The table's completeness is tested against the solve's own equations; that collection
+  changes no number, and what it costs in time and bytes, is measured per level before it is switched on for every run.
+
+- **R11. A first cut.** The per-term tool's C++ core; the report of one run on it, from saved results (no run;
+  first on the saved Livox 4 run, alone); the result view; what a run saves for it; the later stages' probe points.
+  Then, each on the user's decision: checkpoints and trying a fix, the one settings control, Stress, judging a
+  change.
+- **R12. The report is one file to send.** A JSON file with the report, the effective settings, the recording's
+  content hash, a compact row for every window, the person's marks bound to their result, and the rows of the
+  places and marked stretches; only allow-listed fields, no points, no paths (design D27).
+- **R13. Trying a fix.** The cause is read from the report, without a run. To try a fix, `dMapper --probe
+  reproduce` makes the capture of the stretch from the report and the recording and says exactly what it
+  reproduced; whether a run should save replay checkpoints is measured first and decided by the user (design D29).
+- **R14. The per-term tool is the engine.** The report's and the view's "what held, what pushed" are the tool's own
+  queries on its own rows; its open C++ work comes first; every analysis in this work uses it; the design keeps a
+  table of the goals P1 to P10 with what serves each and what is still open (design D30).
+
+**What stays:** P1-P10 as goals, the row form (D6), the snapshot's shape (D1), read-only by construction (D2), group 1
+and the finished tasks of group 2 (2.3 stays open with 3.1), the snapshot file of 4.2 (it is the bench's input), the
+fit's `compare` and `warn` with their spec text, the later probe points of the loop closure, the consistency stage and
+the stations.
+
 ## Why
 
 Two per-term tables exist, and each answers one fixed question.
@@ -74,7 +169,7 @@ The ten points (numbered P1-P10; design and tasks refer to them):
 
 **Completeness.** Every source a solve adds to its equations is in its snapshot and its table, and a test per stage
 requires the sources to add up to the solve's own normal matrix and right-hand side. The standing hold gets its row in
-the odometry's table.
+the odometry's table (the standing hold was removed on 2026-12-06; the completeness test stays, design D22).
 
 What does not change: a probe never changes a result. A test on every producer requires every number to be bit for bit
 the same with probes on and off. No setting or result of dMapper or of the fit changes, and probes other than today's
@@ -85,10 +180,17 @@ tables are off by default.
 ### New Capabilities
 - `solve-probes`: the read-only snapshot of a solve in every stage; probes and reader queries as plug-ins; probes on
   saved states; ranges and resolution; every unknown signed; comparisons of two runs; a moment through time; the shared
-  row form and the one reader; the whole-walk warnings; the rows as learning data.
+  row form and the one reader; the whole-walk warnings; the rows as learning data. Since the revision of 2026-12-12 also:
+  the record of every run, the report of one run and its file, the result view in the GUI with the mark, Locate, the
+  paired experiment and the screen, one implementation per question and the one settings control.
 
 ### Modified Capabilities
-(none: the per-term window table keeps its spec text in `processing-pipeline`; its output is unchanged)
+- `gui-workflow`: the result loader, the report file as a second output, the mark and the advanced switch (design
+  D21, D28). Its delta file is written at the start of the result view's group and shown to the user before any
+  code.
+- `processing-pipeline` and `gui-workflow`, with the one settings control (design D20): the old log lines and the
+  saved keys. Their delta files are written at the start of that group and shown to the user before any code.
+- The per-term window table keeps its spec text in `processing-pipeline`, and its output is unchanged.
 
 ## Impact
 
@@ -109,7 +211,13 @@ tables are off by default.
   - `CLAUDE.md` (the per-term table bullet);
   - the guide's instruments chapter (`docs/index.html#instruments`) and a "how to add a probe" section;
   - the noise-budget, back-end and verification region files.
+- **C++ and GUI, revision of 2026-12-12:** the record and the manifest (`run_odometry.cpp`, a new sink and file
+  adapter), Locate, the experiment comparison and the screen (application layer, `src/presentation/cli`), the capture's
+  window form and `--capture-only` (`window_capture`, `odometry_pipeline`, `cli.cpp`), the experiment replay
+  (`window_replay`), the settings (`odometry_config.h`, `toml_io.h`, the golden TOML files, `app_settings`), the GUI
+  (`scene`, `run_view`, `node_facts`, `panels`, the view-model); `tools/run_health.py`, `tools/run_replay.py`,
+  `tools/term_probes.py` and `tools/probes/` (removals), `tools/window_terms.py` (removed), the verify-run skill.
 - **Cost:** probes run only in the chosen range. Snapshots refer to the solve's arrays and do not copy them; the fit's
   normal matrix, the largest piece, already exists for the solve. Probes on saved states rebuild one update's arrays,
   which takes minutes.
-- **Not in this change:** a change to any term, weight or step rule; the learned tuner itself; a GUI view.
+- **Not in this change:** a change to any term, weight or step rule; the learned tuner itself. (A GUI view is in scope since the revision of 2026-12-12.)

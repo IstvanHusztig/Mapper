@@ -9,6 +9,9 @@ consistency stage, the stations) is opened to plug-in probes for debugging.
   fight, what the step limits took, how two runs differ, how a moment develops through the updates.
 - Over a whole walk, the reader lists suspect moments.
 - Probes never change a result.
+- Since the revision of 2026-12-12 it is one instrument: every run writes a window record; Locate names where two
+  results part; an experiment tells a change from the state it inherited; a screen measures how much a stretch
+  amplifies; each question is implemented once; the GUI shows the same answers.
 
 ## ADDED Requirements
 
@@ -28,8 +31,9 @@ probe that tries to write the snapshot SHALL fail; the solve's numbers SHALL NOT
 
 ### Requirement: Probes and queries are plug-ins found by name
 
-A probe SHALL be addable by placing one file in the probes folder, without changing the solve or the tool. A reader
-query SHALL be addable the same way, without changing the reader. Probes and queries SHALL be found by name. A probe
+On the Python bench a probe SHALL be addable by placing one file in the probes folder, without changing the solve or
+the tool, and a reader query the same way. In the C++ application a question SHALL be registered under a name in one
+registry that the command line and the GUI both use. Probes and queries SHALL be found by name on either side. A probe
 SHALL be able to read the rows of other probes of the same solve, and the order SHALL follow from what each probe
 reads. An unknown name SHALL stop the run or the query before any work, with the known names listed.
 
@@ -80,9 +84,9 @@ Every source a solve adds to its equations SHALL appear in the solve's snapshot 
 own name. The sources' normal matrices and right-hand sides SHALL add up to the solve's own, within rounding, in every
 stage with a probe point, so that a source left out is found by a test and not by a reader.
 
-#### Scenario: The standing hold in the odometry's table
-- **WHEN** a window is solved with the standing hold on and the window standing
-- **THEN** the per-term table has a standing hold row, and the rows' normal matrices and right-hand sides add up to the window problem's
+#### Scenario: Every term of a window
+- **WHEN** windows that take every branch of the window problem are linearized (origin fix, both grids with the projection, the priors, the weak end velocity tie, a window at rest, a disabled term)
+- **THEN** every coefficient of the normal matrix and the right-hand side summed from the table's included sources equals the window problem's own, before damping
 
 #### Scenario: A source left out
 - **WHEN** a test removes one source from the snapshot of a made-up solve
@@ -235,3 +239,349 @@ told apart.
 #### Scenario: A probe added later
 - **WHEN** a new probe is added and a run writes its rows
 - **THEN** the file's columns are the same as before, and the new probe's rows are told apart by its name
+
+### Requirement: Every run writes a window record
+
+Every run of the odometry (a command line run, a GUI run, a window replay) SHALL write by default one record per
+window and a run manifest, into a diagnostics folder of its own that is reserved before the work starts. The files of
+the result folder and their set SHALL be the same with the record written or not. The manifest SHALL name the
+recording, the executable, the settings hash, the record's schema version, the first and last window and their number
+for this invocation, and how the run ended; it SHALL be completed last. A reading a window does not have SHALL be empty
+and SHALL NOT be written as zero. A window's row SHALL be complete before the window is announced as done. A reader
+SHALL label a record without a completed manifest, or with a number of rows that differs from the manifest's, as
+partial and SHALL NOT judge it as a complete run.
+
+#### Scenario: A run with default settings
+- **WHEN** a recording is processed with a settings file that sets no diagnostic option
+- **THEN** the output folder holds the window record with one row per window and a manifest that says the run completed
+
+#### Scenario: A cancelled run
+- **WHEN** a run is cancelled after some windows
+- **THEN** the manifest says so, and a reader of the record reports it as partial and does not judge the run as complete
+
+#### Scenario: A row read at the moment a window is announced
+- **WHEN** a reader takes a window's row at the moment the run announces the window as done, in a window whose solve was discarded or that rebuilt the map
+- **THEN** the row already holds the hand-off and the rebuild, and it does not change afterwards
+
+#### Scenario: Two replays of one parameter name
+- **WHEN** the same capture is replayed twice with parameter files of the same name
+- **THEN** each replay has its own diagnostics folder, and neither reads the other's files as its own
+
+#### Scenario: The health check without a diagnostics switch
+- **WHEN** the run health check is given a run made with default settings
+- **THEN** it judges the run from the record, and names each reading it could not get as NOT MEASURED
+
+### Requirement: One run gives a report of where it was weak and what it relied on
+
+From one result the instrument SHALL give a report with: how the run went; every window's readings; the places to
+check; for each place what was measured there in plain words, each sentence with its reading and value; where the
+per-term rows exist, what held the windows of the place and what pushed them; how far the later stages moved the
+place; and what it could not measure, by name. A place SHALL come only from evidence that has a limit already (a weak
+run of the readings rule, computed as the loop closure computes it, or a flag of the window verdict); windows that
+merely lead a ranking SHALL be listed apart as ranked observations. The order of the places SHALL be fixed in writing,
+and the number displayed SHALL NOT change a place's windows, boundaries or id. A sentence SHALL say what a reading
+shows and SHALL NOT use a word that needs a limit that does not exist. The report SHALL state that it describes where
+the run was weak, that a section without a warning is not thereby right, and SHALL NOT state a cause or where the true
+surface is. The command line and the GUI SHALL give the same report.
+
+#### Scenario: Two competing places
+- **WHEN** a made-up result has two weak runs of different strength
+- **THEN** they are listed in the stated order, and with another display count their windows, boundaries and ids are the same
+
+#### Scenario: A weak run with a gap
+- **WHEN** a weak run has one readable window inside it
+- **THEN** it is one place, as the loop closure's rule gives it
+
+#### Scenario: A jump across the weak axis
+- **WHEN** the jump of a made-up window is turned across its weak axis, with the geometry held
+- **THEN** the line for a jump along the weak axis is not given for it
+
+#### Scenario: A clean run
+- **WHEN** no window of a made-up result is flagged or weak
+- **THEN** the report lists no place, and lists the rankings' first windows as ranked observations
+
+#### Scenario: A stop that was not the time limit
+- **WHEN** every window stopped at the iteration limit
+- **THEN** no sentence says that processing ran out of time
+
+#### Scenario: A result without the per-term rows
+- **WHEN** the run was made without the per-term table
+- **THEN** the report gives the readings, the places, the sentences and how far the later stages moved them, and names what held the windows as not recorded
+
+#### Scenario: The saved Livox 4 run, alone
+- **WHEN** the report is made from the first Livox 4 result of 2026-12-12 alone
+- **THEN** it shows the weak run of windows 482 to 498 and the lowest information ratios of the run at windows 484 to 490, and the largest distance between the hand-off and the final trajectory, 1.2726 m at window 495
+
+### Requirement: The report is one file that can be sent
+
+The report SHALL be written as one file that holds its schema version, the report's parts, the effective settings, the
+build's facts, a content hash of the recording files the run read, a compact row for every window, the places and the
+marks with stable ids, the person's marks and notes, and the rows of the places and of the marked stretches. Only
+allow-listed fields SHALL be written: no points, no absolute path, no user name, no file name of the recording. The
+person SHALL see the outgoing text before it is saved. The file SHALL NOT be one of the result's own files, and saving
+it SHALL NOT change any of them. The command line SHALL print a report file, and the GUI SHALL open one. A file of
+another schema version SHALL be refused with the reason.
+
+#### Scenario: Written and read back
+- **WHEN** a report is saved and read again after the program was started anew
+- **THEN** the places, the sentences, the marks and the notes are the same, and the result's own files have the hashes they had
+
+#### Scenario: Paths and names in the run's outputs
+- **WHEN** the result's parameters file, session file and log hold a personal folder, and the recording's files a personal name
+- **THEN** the report file contains neither
+
+#### Scenario: A mark on another result
+- **WHEN** a report is opened on another result of the same recording
+- **THEN** its marks are shown as text and are not drawn on the map
+
+### Requirement: A report and its recording reproduce the stretch
+
+Given a report, its recording and a place or a mark named on the command line, the instrument SHALL check the
+recording's content hash against the report's, take the report's effective settings, name every build fact that
+differs, and run up to the chosen stretch only, writing that stretch's capture. It SHALL compare the reproduction's
+windows with the report's rows from the first window on and SHALL report a difference with its first window and size.
+It SHALL say "odometry reproduced" only for the windows and SHALL say "the reported map reproduced" only when the later
+stages were run and agree as well. It SHALL NOT choose a place by itself where the report holds a mark.
+
+#### Scenario: The same run again
+- **WHEN** a report of a run on the test recording is reproduced with the same build
+- **THEN** the capture of the place is written, no post-processing ran, and no difference is reported
+
+#### Scenario: One changed value in the recording
+- **WHEN** one value inside an IMU file differs, with every file name, size and timestamp range the same
+- **THEN** the reproduction is refused before any run
+
+#### Scenario: A difference before the place
+- **WHEN** the reproduction's windows differ from the report's rows before the chosen stretch, or an intermediate pose differs while the hand-off is the same
+- **THEN** the first differing window and the size are reported, and the reproduction is labelled not exact
+
+#### Scenario: The same odometry, another map
+- **WHEN** the windows agree and the loop closure placed the stretch differently
+- **THEN** the result says odometry reproduced, and does not say that the reported map was reproduced
+
+### Requirement: Locate names where two results part, per stage
+
+Given two results of the same recording, Locate SHALL report, for the odometry's hand-offs and for the final map
+separately, the first window that differs, the first crossings of the stated thresholds, the largest single increase,
+the peak and the recovery. For each window it SHALL report the difference the window came in with apart from the
+difference it produced. It SHALL refuse two results whose recordings or node timestamps differ, and a result whose
+windows cannot each be matched to exactly one node. For a result made before the record existed it SHALL say which
+stage it cannot give. An unknown action or name SHALL end the command before any input is opened.
+
+#### Scenario: The start is not the peak
+- **WHEN** two made-up runs part by a few millimetres at one window and differ most twenty windows later
+- **THEN** Locate names the earlier window as where the difference starts and the later one as the peak
+
+#### Scenario: The saved Livox 4 pair
+- **WHEN** Locate is run on the two Livox 4 results of 2026-12-12
+- **THEN** it names windows 462 and 496 as the first hand-offs more than 5 and 20 cm apart, window 501 as the largest single increase and 1.365 m at window 503 as the odometry's peak, reports the final maps' 0.435 m apart from them, and gives for window 498 the hand-offs coming in 0.2387 m apart and the prepared starts 0.2389 m apart as two values
+
+#### Scenario: A result without a feature table
+- **WHEN** one of the two results was made without the per-term table and before the record existed
+- **THEN** Locate gives the final map's differences and says that the odometry stage is not available for that pair
+
+#### Scenario: Different recordings
+- **WHEN** the two results are of different recordings
+- **THEN** Locate refuses and says why
+
+### Requirement: A question has one implementation
+
+A question that the command line or the GUI answers SHALL be implemented once, in the C++ application. The Python
+probes folder SHALL hold only questions that the C++ side does not have. A name that exists on both sides SHALL fail a
+test. A question SHALL be moved together with its fixtures and its consumers, and a check SHALL be withdrawn only after
+the user has seen it listed. The report and the GUI SHALL take what held and what pushed a window from the same
+queries as the command line.
+
+#### Scenario: A question is ported
+- **WHEN** a query of the Python bench is added to the C++ registry under the same name and its Python file is left in place
+- **THEN** the test that compares the two registries fails and names it
+
+### Requirement: A capture can name exact windows, and a run can stop after it
+
+A window capture SHALL be requestable by window numbers. With the capture-only option a run SHALL end once the capture
+is written, with an outcome of its own that is not the outcome of a completed run, and SHALL write no map. A capture
+that is empty, incomplete or could not be written SHALL be an error.
+
+#### Scenario: Capture only
+- **WHEN** a run is started with a capture of windows 448 to 515 and the capture-only option
+- **THEN** the capture holds windows 448 to 515 as 68 solved windows with their outcomes, no later window was solved, no post-processing ran, no map was saved, and the exit code and the manifest say capture only
+
+#### Scenario: The capture cannot be written
+- **WHEN** the capture's file cannot be written
+- **THEN** the run ends with an error and does not go on
+
+### Requirement: An experiment separates a change from the state it inherited
+
+An experiment replay SHALL run a capture with a given code and settings, without a time limit, and SHALL write each
+window's result and a manifest of the member (executable, policy, effective settings, recording, capture, windows, how
+it ended). The strict replay SHALL stay as it is. A paired experiment SHALL have four members, each code on each run's
+capture, and SHALL first require each run's own code to reproduce its capture in the strict replay. Its comparison SHALL
+report, as signed values in one frame, the code's effect on each history, the history's effect under each code and their
+interaction, each with the first window where it exceeds the stated tolerance, and SHALL state that the reading holds
+from the first captured window on for these two histories. A member that is missing, cancelled, incomplete, or whose
+capture the code cannot read SHALL make the experiment incomplete, with no reading given. A member that reads its
+capture without an input its code needs SHALL be reported as inexact, with the windows named. What ran SHALL be checked
+against what was planned before any comparison.
+
+#### Scenario: A code effect and a history effect
+- **WHEN** the four members' responses are 0, 1, 2 and 3 in the order (code A, history A), (B, A), (A, B), (B, B)
+- **THEN** the experiment reports a code effect of 1 on both histories, a history effect of 2 under both codes, and no interaction
+
+#### Scenario: A code effect that reverses
+- **WHEN** the responses are 0, 1, 2 and 1 in the same order
+- **THEN** the experiment reports a code effect of +1 on history A and -1 on history B, and names it an interaction
+
+#### Scenario: A planted history
+- **WHEN** the two codes are the same and history B starts with an offset
+- **THEN** the experiment reports no difference between the codes on either history and says the difference follows the history
+
+#### Scenario: A member did not finish, or could not read its capture
+- **WHEN** one of the four members was cancelled, or its code refuses the capture
+- **THEN** the experiment is reported incomplete and no reading is given
+
+#### Scenario: Two members ran the same code
+- **WHEN** the runner is given the same executable and policy for two cells that were planned with different codes
+- **THEN** the check of what ran against what was planned fails before the comparison
+
+#### Scenario: A recorded window had stopped at the time limit
+- **WHEN** a run's own code in experiment mode differs from its strict reproduction
+- **THEN** the experiment is reported as a counterfactual without the time limit, and no cause is assigned to the recorded runs
+
+### Requirement: Stress is a local screen with a stated scope
+
+Stress SHALL replay one stretch with the base settings and with small, physically meaningless changes of settings, for
+one code or for each of two, and SHALL report every member's value of a measure that was declared before the run. On
+one code it SHALL report the spread and SHALL NOT state better or worse. With two codes it SHALL call one code
+better only when its largest value is below the other's smallest, every member is complete and every member's change
+reached the solve; overlapping ranges SHALL be reported as inconclusive. The reference, the measure, the windows and
+the family SHALL be fixed before the run, and every member SHALL be reported. Every result SHALL state that it holds
+for that stretch from that state and does not replace the sweep of full runs.
+
+#### Scenario: Separate ranges
+- **WHEN** code A's five members give 10 to 14 mm and code B's give 4 to 8 mm
+- **THEN** the screen reports B better on that stretch, with all ten values
+
+#### Scenario: Touching ranges
+- **WHEN** the two ranges touch or overlap
+- **THEN** the screen reports inconclusive
+
+#### Scenario: A perturbation without effect
+- **WHEN** a member's change does not reach the solve's anchors or weights
+- **THEN** the screen names that member, reports every member's value, and names no winner because the family was not exercised
+
+#### Scenario: Equal outputs with changed weights
+- **WHEN** a member's change reaches the solve but the result is the same
+- **THEN** the member counts as exercised
+
+### Requirement: Contribution, coupled share and the motion taken are reported apart
+
+The per-term answers SHALL keep three quantities apart, each under its own name: a source's projected contribution to
+a motion, its coupled share of the solved step, and the motion the solver took. A ranking of sources SHALL use the
+contribution and SHALL NOT use the raw pull alone. Each source's share of the stiffness SHALL be shown beside its
+contribution, so that a restraint without a pull is seen. Where two runs' travel directions differ by more than 10 degrees
+in a window, or a direction is a fallback, the comparison SHALL show both in their own axes, flag it, and give no
+common ranking.
+
+#### Scenario: Ranking by contribution
+- **WHEN** two sources have weight and pull (1, 5 mm) and (10000, 0.001 mm)
+- **THEN** the second is ranked first (10 against 5), although its pull is 5000 times smaller
+
+#### Scenario: A large pull that still leads
+- **WHEN** two sources have weight and pull (1, 20 mm) and (10000, 0.001 mm)
+- **THEN** the first is ranked first (20 against 10)
+
+#### Scenario: A strong restraint with no pull
+- **WHEN** one source holds most of the stiffness along a direction and its pull is zero
+- **THEN** it leads what held the window, and it is absent from what pushed it
+
+#### Scenario: Directions that differ
+- **WHEN** the two runs' travel directions in a window differ by more than 10 degrees
+- **THEN** both are shown in their own axes with the flag, and no common ranking is given
+
+### Requirement: One Analysis control replaces the separate switches
+
+The diagnostic collection SHALL be chosen by a level for the per-term rows and a level for the deep readings, each off
+or a range (the per-term rows also the whole run), and by the stage. A settings file with the old keys SHALL load on the
+command line (in the GUI the Analysis menu decides, as before): each
+old key SHALL be translated, named in the log, and never written back; an old and a new key that disagree SHALL stop
+the load with both named. The GUI's Analysis dropdown SHALL keep its options, switched before a run, and SHALL show
+the measured cost of the per-term table option beside it.
+
+#### Scenario: An old settings file
+- **WHEN** a settings file with `log_window_terms = true` is loaded
+- **THEN** the run collects the per-term rows for the whole run, the log names the translation, and the parameters file the run saves holds only the new key
+
+#### Scenario: Old and new disagree
+- **WHEN** a settings file holds `log_window_terms = false` and the new key set to the whole run
+- **THEN** the load stops and names both keys
+
+### Requirement: The GUI opens the end result and shows where to look
+
+The GUI SHALL open a saved result, also after the program was started anew and without the recording's cache: its
+final cloud, its final trajectory coloured by trouble, and the report's places to check in plain words. A click on a
+place SHALL move the view there and show its sentences, with the readings folded away. The run that has just finished
+SHALL be shown the same way. In a mark mode the person SHALL be able to mark a visible point of the cloud with a
+symptom and a note, to undo it, and to see that it was saved; a mark SHALL NOT need a warning from the readings. For a
+mark the GUI SHALL list the passes whose returns lie in the marked region, read from the saved cloud, and SHALL name
+path sections that merely passed nearby as such. With the advanced level switched on it SHALL show, for a mark's passes
+or a place, what held the windows, what pushed them and how far the later stages moved them, from the same queries as
+the command line; where the run saved no per-term rows it SHALL say that the detail was not recorded. A mark SHALL be
+drawn only on the result it was made on. The GUI SHALL NOT show the comparison of two results, the experiment or
+Stress. None of this SHALL change a result, and the instrument's work on the main thread per frame SHALL stay within
+the budget the design states.
+
+#### Scenario: A result opened after a restart
+- **WHEN** the program is started anew, the recording's cache is gone, and a saved result is opened
+- **THEN** its final map, its coloured trajectory and its places to check are shown
+
+#### Scenario: A place is clicked
+- **WHEN** the person clicks a place in the list
+- **THEN** the view moves to that stretch, and its sentences are shown with the readings folded away
+
+#### Scenario: A wall seen in two passes is marked
+- **WHEN** the person marks a spot of the cloud whose region holds returns of two passes
+- **THEN** both passes are listed with their times
+
+#### Scenario: A wall the path passed behind
+- **WHEN** the path passes close to the marked spot without a return in its region
+- **THEN** that section is not listed as a pass, and is named as having passed nearby
+
+#### Scenario: A defect where nothing was flagged
+- **WHEN** the person marks a spot whose passes hold no place to check
+- **THEN** the mark is saved with its symptom and note, and with "no automatic warning here"
+
+#### Scenario: The advanced level on a run with the per-term rows
+- **WHEN** the advanced level is on and the run saved the per-term rows
+- **THEN** the card of a mark's pass shows what held and what pushed its windows, with the same values as the command line gives for them
+
+#### Scenario: The advanced level on a run without them
+- **WHEN** the advanced level is on and the run saved no per-term rows
+- **THEN** the card says that the detail was not recorded, and the places, the marks and the report work as before
+
+#### Scenario: A click on empty space
+- **WHEN** the person clicks in the mark mode where no point is drawn
+- **THEN** nothing is marked
+
+### Requirement: A run saves what its later stages did
+
+A run SHALL save, apart from the result's own files, the loop edges that were applied with the ranges of their ends,
+each stage's outcome and duration, also for a skipped and a failed stage, and the passage fit's outcome per portion,
+and SHALL save in its manifest a content hash of the recording files it read.
+
+#### Scenario: Kept is not applied
+- **WHEN** the loop closure drops an edge after it was first kept
+- **THEN** the saved list holds only the edges that were applied
+
+#### Scenario: A copy of the recording
+- **WHEN** the recording is copied to another folder and processed there with the same settings
+- **THEN** the content hash is the same
+
+### Requirement: What collection costs is measured before it becomes the default
+
+For each collection level the change SHALL report, from alternating repeated trials of one build with the level on and
+off, that every pose, stop reason and guard is identical, and the elapsed time, the margin to the time limit per
+window, peak memory and bytes written. The limits for the overhead SHALL be agreed before the numbers are read.
+
+#### Scenario: The record in every run
+- **WHEN** the record is proposed as written by every run
+- **THEN** the table of time, memory and bytes with and without it has been shown to the user first

@@ -41,7 +41,7 @@ The motivation, the user's decisions and the ten points P1-P10 are in `proposal.
 - Changing any term, weight or step rule.
 - Deciding the warnings' limits: the user does that from a reading.
 - The learned tuner itself.
-- A GUI view.
+- A GUI view (in scope since the revision of 2026-12-12, D21).
 
 ## Decisions
 
@@ -81,6 +81,8 @@ stage has these pieces, because each one solves a linear problem from sources.
 **The test for every producer:** a run with every probe on against none, every result file compared byte for byte.
 
 ### D3. Probes and queries are Python files in one folder (P1, P2)
+
+*Revised 2026-12-12 by D13: C++ owns the questions used in practice; this folder is the bench.*
 
 - **Probes** live in `tools/probes/`, one file per probe. Each file declares its name, what it reads (the snapshot, or
   other probes' rows) and a function `probe(snapshot, wanted) -> rows`.
@@ -155,6 +157,8 @@ output and the step checks' reference must stay bit for bit (D7).
 
 ### D7b. Completeness: the sources add up to the solve
 
+*Revised 2026-12-12 by D22: the standing hold was removed on 2026-12-06; the test is made whole.*
+
 Each stage's snapshot is checked against the solve's own equations: the sum of the sources' `N_s` and `g_s` must
 equal the `N` and `g` the solve used, within rounding. One test per stage. It finds a source the table leaves out, as
 the odometry's table leaves out the standing hold today (master reviewer, 2026-12-03: `add_standing_hold` is added by
@@ -202,6 +206,8 @@ The first set:
 
 ### D11. Ownership and order
 
+*Items 1 and 2 are done. The order of the open work is D25's since 2026-12-12.*
+
 1. **The probe folder, the registry, the row form, the reader with its queries and converters:** verification agent
    (`tools/**`). It shares no code with the producers, so it can judge them.
 2. **The revisit fit's probe point, live and rebuilt from saved states, with `term_share` byte-identical:** back-end
@@ -213,6 +219,575 @@ The first set:
 
 Python comes first because the questions came from the fit and a probe file is cheap to change. The C++ stages follow
 once the row form and the probes have held on real fits.
+
+## Revision of 2026-12-12: one instrument (D12-D30)
+
+Reviewed twice by Codex on 2026-12-12 (`C:\workspace\probes_p6a\codex\analysis.md`, `review2.md`); the second
+review's defects are folded into the decisions below.
+
+**The user's direction after the reviews (same day):** the instrument's first purpose is one run and one map: how the
+map was built and where it went wrong. In the GUI it serves the person who made the scan, who is no expert in the
+method and cannot fix the code: they see where things went wrong, mark what looks wrong, and send a report that the
+developer and an agent use, with the recording, to find the cause quickly. What does not help that person is not
+shown in the GUI; it stays on the command line. D26 to D29 hold this; D21 and D25 are rewritten for it; comparing two
+results (D15) and the paired experiment (D18) become tools for judging a change, built when a change needs them.
+
+**Codex's third review (`review3.md`) and the user's decisions on it** are folded in as well: the instrument helps
+the developer too (the user marks a defect in the map with the advanced analysis on, and the cause is read from that
+run's own data, without a new full run); the GUI loads the end result, the final map with every stage applied; the
+Analysis dropdown stays as it is, switched before a run; and the per-term tool this change was started for stays the
+engine under all of it and is built as agreed (D30).
+
+The reasons are in `proposal.md` (Revision of 2026-12-12). The case D12 to D24 were checked against (the report's real case, D26, is the first of its two runs, alone) is the
+Livox 4 pair of that day (`C:\Users\User\Downloads\dLidar\experiments\p4a_gap\livox4_turn\run` and `run_after`):
+
+| Event | Value |
+|---|---|
+| First odometry hand-off more than 1, 5, 10, 20 cm apart | windows 297, 462, 491, 496 |
+| Where the difference starts to grow | windows 455 to 462 (0.6 to 5.0 cm); information ratio 0.005 at window 455, 0.002 at window 491 |
+| Largest single increase | window 501, +35 cm |
+| Largest odometry difference | 1.365 m at the end of window 503 |
+| Largest difference of the final maps | 0.435 m at 181.44 s; 91 against 107 accepted loops |
+| Window 498 | entering 23.9 cm apart, priors 89 mm/s apart, the change's own advance 2.85 mm/s, jumps 372 / 818 mm/s |
+
+### D12. Four actions on one selection
+
+- **Selection:** the recording, one result or a pair of results of it, the stage (odometry hand-off, final map; later
+  the other stages), the windows by their numbers, and for a per-term question the motion and direction. One type in
+  the application layer (`ProbeSelection`); the command line parses it, the GUI builds it from a click or a marked
+  stretch. Times are accepted and turned into window numbers once, with the windows named in the output.
+- **Record** answers what every window did; **Locate** where two runs part and which stretch is unsettled;
+  **Explain** which term, and whether the change or the inherited state; **Stress** how much the stretch amplifies.
+- Each answer carries its scope (which stage, which windows, from which state) and what it could not measure, by name.
+- **One run comes first** (D26): Record, the one-result part of Locate and the observation part of Explain together
+  are the report of one run. A pair of results is the selection of the tools that judge a change.
+
+### D13. One place per question (replaces D3's "all probes in Python")
+
+- **C++ owns** every question used in practice: Record, Locate, the per-term table and its readings, the comparison of
+  experiment members, the queries the GUI shows. They live in the application layer (physics in the domain, files in
+  the infrastructure) behind one registry found by name, and are reached through `dMapper --probe <action> ...` and the
+  GUI. Queries work on rows in the row form (D6), whoever produced them.
+- **The Python bench** keeps what does not exist in C++: a new question tried on `solve_snapshots.bin` or on saved rows
+  (a new file in `tools/probes/`, no build), and the probes and queries of the Python prototype fit
+  (`tools/revisit_fit.py`), which leave with that prototype.
+- **Promotion:** a bench question that is needed in the GUI or in routine use is ported; the same commit deletes its
+  Python file and moves its test fixtures to the C++ test. A test compares the two registries' names and fails on a name
+  that exists on both sides.
+- **Ported in this change:** `who`, `fights`, `dominates` for the odometry's table (the report's part 4 and the advanced
+  card call them, D30). They are ported with an explicit quantity, phase, motion and producer: on the table they read the
+  projected contribution (D17). The Python `who` reads the applied share and returns nothing on a converted
+  `window_terms.csv` (review 2), so the port is not a copy; it is tested on native rows that are not empty, on
+  imported share rows, on mixed producers and on a quantity that is not there.
+- **Deleted without a port:** `tools/probes/window_pull.py` (it recomputes the C++ table; its check is the C++
+  completeness test of D22) and `tools/window_terms.py` (replaced by `dMapper --probe table`).
+- **Staying on the bench:** `share` (the coupled share), `step_taken`, `taken`, `course`, `pairs`, `partner_switch`,
+  `term_share`, and `compare` and `warn`: they compare shares and pair changes and rank fights, limits and reversals
+  of the fit, which are other questions than Locate's trajectory events (tasks 3.1 and its spec text stay as they
+  are).
+- **A name check is not enough.** Two tools can answer one question under two names; D24 lists each overlap with its
+  consumers, and a question moves only with its meaning, its fixtures and its consumers in the same commit.
+- **Why reversed:** D3 rejected C++ probes because a new probe would need a build and there would be two sets. The GUI
+  cannot call Python, so with a GUI use the choice is two sets or C++; the bench keeps the cheap first try.
+- **Rejected:** C++ only, no bench (every first try of a question costs a build); a C++ engine with Python bindings
+  (build, packaging and lifetime work for a gain not measured); the GUI starting a Python helper (a Python environment
+  and a process protocol inside the GUI).
+
+### D14. The record every run writes
+
+- **Files:** `window_record.csv` (one row per window) and `run_manifest.json`, in a diagnostics folder of their own
+  per invocation, named with an invocation id (under the output folder; for a replay beside the capture). The folder is
+  reserved before the work starts (the GUI chooses its result folder only after processing today, and two replays of
+  one parameter name write to the same files). The result folder's own file set stays as it is, so
+  `tools/compare_baseline.py`, which compares that set, is not touched.
+- **Manifest:** recording identity, time origin, frame, executable commit and build, settings hash, the record's schema
+  version, the stage, the expected number of windows, the verdict limits used, and how the run ended (complete,
+  cancelled, failed, capture only). A record without a complete manifest is a partial record and is read as one.
+- **Row:** window number, first and last timestamp, node count, at rest, accelerometer term on, eligible for the
+  weak-window readings; the prepared and the solved first pose, the solved last pose and the handed-on one; the start
+  velocity prior, the solved start and end velocity, the handed-on end velocity, the prior minus the carried end
+  velocity; the jump (solved start minus prior), the velocity chi-square, the prior's sigma along the weak axis (from
+  the full covariance); gyro bias (three components); speed; heading, roll and pitch bend; the solver's information
+  ratio and weak axis; iterations, why they stopped, rejected steps, steps not applied, big-jump nodes; the verdict's
+  flags; hand-off done or cancelled; map rebuilt. A value a window does not have is empty, with availability kept apart
+  from zero. Doubles are written so that they read back exactly.
+- **Names:** a reading that `window_features.csv` already has keeps that column name, so Locate reads the record and
+  the feature table of an older result by the same names.
+- **Not in the record:** the per-term rows, the noise summaries, the remaining step and the LiDAR's weight share (they
+  need the table), the weak-axis stiffness and cost profile (three plus 81 cost evaluations per eligible window). These
+  are Terms and Deep (D20).
+- **Cost rule:** nothing is added inside the Levenberg-Marquardt loop. The row has its own fixed slots, apart from
+  the Terms path: the solve's readings are filled in `report_window`, the hand-off and the map rebuild in
+  `finish_window`, and the finished row is published as an immutable value **before** the window is announced as done
+  (today the progress report comes before the map rebuild and the table's row). Rows are kept in memory and written
+  after the stage; the manifest's completion is written last, after the final save, in one step, with the first and
+  last window and the count of this invocation; a reader refuses a count that does not match the rows. D23 measures
+  the cost.
+- **A test control, not a permanent default yet:** the record can be switched off by a debug setting until the user
+  has decided on D23's measurement; only then the control is removed.
+- **`tools/run_health.py`** reads the record and the log's lines that are not per window (limits, stages, loops,
+  warnings). What the record cannot give (stiffness, profile) it reports NOT MEASURED by name. Its reader of the old
+  `window diagnostics` lines stays for old logs. The weak-window rule (which windows count) is carried by the record's
+  eligibility flag, not re-derived.
+
+- **`run_health.py` does not judge again:** it takes the verdict's flags, the eligibility, the limits and the counts
+  from the record and the log, with a denominator per reading. `tools/honesty_report.py` takes the jump and the
+  weak-window selection from the same place and keeps its own grouping.
+
+- **For every window, exactly:** the record holds a compact comparison row for every window: its timestamps as
+  integers, the handed-on translation, rotation, velocity and bias as doubles that read back exactly, the stop
+  reason, the iteration count, validity, and a digest of the solved nodes (an intermediate pose can change the map
+  while the hand-off stays). The jump's sigma along the weak axis is taken from the prior's full covariance; the
+  diagonal alone overstates it (window 502 of the saved Livox 4 run: 47.96 against a bound of 41.40).
+- **One folder per invocation:** the diagnostics folder carries an invocation id, not the parameter file's name.
+- **What the later stages did is saved at the end of the run**, in the same folder: the loop edges that were
+  applied, with the ranges of their two ends (from `LoopClosureReport`, before it goes out of scope; "kept" in the
+  first log lines is not "applied"), each stage's outcome and duration (also skipped and failed), the passage fit's
+  outcome per portion. Today these are in the log only, and a result folder does not hold its log.
+- **The recording's identity** in the manifest is a content hash of the files the run read, in their order and by
+  their role (the LiDAR and IMU pairs `pair_recording_files` selected), never a path.
+
+### D15. Locate
+
+- **Input:** one result, or two results of the same recording (refused otherwise: recording identity, timestamps of
+  every window).
+- **One result:** the windows ranked by the record's readings and grouped into stretches; this is the report's
+  second part and is specified there (D26).
+- **Two results, per stage, never mixed:**
+  - odometry: the distance between the two handed-on last poses per window; final map: the distance per node at equal
+    timestamps (as `tools/trajectory_seams.py`, no fitting of one to the other);
+  - the events: the first window with any difference, the first crossings of stated thresholds (descriptive), the
+    largest single increase, the peak, the recovery, the longest stretch above a threshold;
+  - per window, the incoming difference (the two priors, the two first poses) apart from the response (the two jumps,
+    the two hand-offs), so that a response is not read as the gain of a local change;
+  - the loop closure's part named: the accepted loops of both logs, and that an early difference of the final maps
+    cannot date an odometry fault.
+- **Known answer:** the table at the head of this revision, from the saved Livox 4 pair
+  (`checks/instruments.toml`); a planted fault in a unit test (two made-up runs that part at a known window, with a
+  later, larger difference that must not be named as the start).
+
+- **Results made before the record exists** have no manifest. Their identity is bound by explicit evidence (the
+  result's parameters file and log, named on the command line, and node timestamps that are equal node by node).
+  The feature table prints nine digits, so 946 of 1,016 window starts of the saved Livox 4 runs differ from their
+  node's time by up to 500 ns: each row is matched to exactly one node within the printed precision; an ambiguous
+  or missing match is refused. A result without a feature table gives the final-map stage only, with the odometry
+  stage reported as not available. A partial result is read and labelled partial; no judgment of a complete run is
+  made from it.
+- **The one-result ranking** pairs the prior's sigma along the weak axis with the jump's projection on that same
+  axis (a jump across the axis scores zero there); without an axis the reading is not measured. The information
+  ratio is named by where it comes from (the solver's, or the table's at the result).
+- **The known answer keeps values apart:** entering window 498 the hand-offs are 0.2387 m apart and the prepared
+  starts 0.2389 m; each is asserted on its own.
+- **The command line:** `--probe` is dispatched before the argument-count rules of `src/main.cpp` (today one result
+  folder as the only argument would open the GUI, three arguments would start a run); an unknown action or name
+  ends the process before any input is opened.
+
+### D16. Captures for a selection, and the capture-only run
+
+- A capture names its windows exactly (`capture_windows = 'w448-w515'`, beside the seconds form; the seconds form keeps
+  the windows that start inside the range, so a window that covers the range's first moment is left out).
+- `--capture-only` on a CLI run: once the capture is written, the run ends with its own outcome (exit code, log line,
+  manifest), without the rest of the odometry, post-processing or saving. An empty range, a failed write or a partial
+  capture is an error (today the run goes on after a failed write).
+- Cost on Livox 4, from the logs of 2026-12-12: the windows through 515 sum to about 460 s and loading to 70 to 77 s,
+  against about 1800 s for the whole run.
+- A capture states its format and what its carry holds. A build that reads a capture without a value it needs says so
+  for the first window, and an experiment that depends on that value is refused as exact (D18).
+- Continuous checkpoints of a run are not built until repeated captures are measured as a need.
+
+- **Which windows a range means:** a capture's window form names the solved windows by number; its seconds form
+  keeps the windows that start inside the range, as today; a query's range keeps the stretches that overlap it (the
+  spec's range requirement). Each output names the windows it took.
+- **The outcomes are distinct all the way out:** completed, capture only, cancelled and error are told apart in the
+  window loop, `optimize_windows`, the pipeline and the command line's exit code. The loop's stop is a boolean today,
+  a discarded solve is recovered from, and a failed capture write is logged and passed over. Tests use spies to show
+  that post-processing and the map save did **not** run, for a load failure, a short range and a write failure.
+- **Counts are checked:** windows 448 to 515 are 68 solved windows with 68 outcomes; the windows before and after
+  that the range reads are context and are not solved (no solve of window 516). The reader checks the counts before
+  it indexes; the file's name is unique per range and is never written over.
+- **The capture keeps each window's original stop reason** (iteration limit, time limit, converged), which the
+  experiment's controls need (D18).
+
+### D17. Explain: what was observed
+
+- For the selection, the per-term table at guess and result (`window_term_table`), in the row form.
+- Three quantities, never mixed in one column or one colour:
+  1. the **projected contribution** of a source to a motion and direction, `w p / sum(w)` with `w = m^T N_s m` and
+     `p = m^T g_s / w` (the table's);
+  2. the **coupled share** `N^-1 g_s` (the bench's `share`);
+  3. the **motion the solver took** (guess to result, and with Deep the iterations as they were tried and kept).
+- A ranking is by contribution, not by raw pull (window 498: a position edge pulls -673 mm with weight 0.26 against
+  5391 for the velocity prior).
+- Two runs are compared on a common basis only where the projected block and gradient are kept: weights that are
+  diagonal in one run's directions cannot be turned into another basis without the cross terms. Where the two travel
+  directions differ by more than 10 degrees (window 508: 30 degrees), or the basis is a fallback (less than 1 cm of
+  horizontal travel), both are shown in their own axes, the mismatch is flagged and no common ranking is given.
+- The contribution's denominator holds only the rows that are in the total; a zero or suppressed pull is named, and
+  cancelling contributions are shown as such.
+- The answer names what it does not show: opposing terms with a small net (window 503) mark a conflict, not which side
+  is wrong.
+
+- **Stiffness beside the pull:** a source's share of the projected stiffness is shown apart from its signed
+  contribution. A restraint with no pull is otherwise invisible: in the saved Livox 4 run, window 489, guess,
+  stretch along travel, the velocity prior holds 15,939 of 18,374 (87 %) with a pull of zero. "What held it" is
+  answered by stiffness, "what pushed it" by contribution; the guess's net direction is set against the change the
+  solve made, and a residual at the result does not explain the step already taken. Every source that is in the
+  total is mapped (origin, rest, continuity and end ties too); diagnostic rows, damping and totals are not counted.
+
+### D18. Explain: the paired experiment
+
+- **Two codes that can be compared:** the experiment needs two codes that read the same capture completely. Builds
+  from different revisions often cannot (2026-12-12: master refuses the candidate's capture format; the candidate reads
+  master's but skips its first advance, 2.1 mm/s at window 448). So the two codes are **one revision with the policy
+  under test behind a test control**, and its capture holds every value either policy needs, also with the policy off.
+  A member whose capture cannot be read is a missing cell and the experiment is incomplete; a member that reads its
+  capture but lacks an input is inexact, with the windows it affects named.
+- **Members:** a member is an executable, a policy, a settings file, a capture and a label. `dMapper --replay <capture>
+  <params> --experiment <folder>` runs one: no time limit, the settings' iteration cap, normal convergence, and it
+  writes per window the poses of every node, the handed-on state, the iteration count and why it stopped, with a member
+  manifest (executable hash, policy, effective settings, recording, capture digest, windows and node times, how it
+  ended). It does not compare with the capture and does not fail on a difference. The strict `--replay` is unchanged.
+- **Controls first:** each history's own code reproduces its capture in the strict replay (AA and BB). Then the same
+  two cells in experiment mode are compared with those controls. They can differ, because the experiment has no time
+  limit and a recorded window may have stopped at it. If they do, the experiment is reported as a clock-free
+  counterfactual and no cause is assigned to the recorded runs.
+- **The four cells and the signed response:** cells are named code then history: AA, BA, AB, BB. The response is a
+  signed quantity in one fixed frame, with a stated tolerance and equal timestamps (a distance hides the sign).
+  Reported: the code's effect on each history (BA - AA and BB - AB), the history's effect under each code (AB - AA and
+  BB - BA), and the interaction (the difference of the two code effects), each with the first window where it exceeds
+  the tolerance.
+- **Scope, printed with the result:** it tells a policy's effect from the first captured window on, given these two
+  histories. It does not date the original split (on the Livox 4 pair the hand-offs are 1 cm apart at window 297 and
+  the prepared starts 0.43 mm apart at window 448), and the history includes the map, so no single carried value is
+  singled out. The differences the two histories start with are reported beside the first new response; the start is
+  moved earlier when the reading depends on it.
+- **Running the members** is orchestration: `tools/run_replay.py --members <list>` through the gate. It pins each
+  member's executable and working folder, and checks what ran against what was planned (binary, policy, effective
+  settings, recording, capture digest, windows) before any comparison. The comparison is `dMapper --probe experiment
+  <member folders>` (C++).
+- **Known answers** (made-up responses in the order AA, BA, AB, BB): (0, 1, 2, 3) is a code effect and a history effect
+  with no interaction; (0, 1, 2, 1) is a code effect that reverses with the history; (0, 0, 2, 2) follows the history
+  only; (0, 0, 0, 0) is no effect; each with its first affected window. On a made-up one-dimensional blind stretch of
+  2 s, a start velocity error of +0.01 and -0.01 m/s ends +0.02 and -0.02 m from the unchanged member (0.04 m apart);
+  a doubled gain planted in policy B shows in B's cells only. Negative cases: two executables swapped, a cell run
+  twice, a capture one code cannot read, a member that did not finish, a window that had stopped at the time limit.
+- **Not in this change:** which point matched which cell (stable ids of returns and cells would be needed), and the
+  iterations as tried and kept (D20's Deep; deferred, D25).
+
+### D19. Stress: a local screen
+
+- The experiment's machinery with a member family: per code, on one history, the base and the sweep's settings members
+  that apply to a capture, one factor at a time: `imu_acceleration_span_s` x 0.95 and x 1.05, the three motion-model
+  translation sigmas together x 0.9 and x 1.1. The two decimation members stay with the full-run sweep: a capture's
+  points are already reduced.
+- **One definition:** `dMapper --probe members <params> <folder>` writes the family's settings files;
+  `tools/perturbation_sweep.py` takes its settings members from it. The five effective settings are compared with the
+  sweep's present ones on frozen fixtures, after overrides and with the resume fingerprints.
+- **Frozen before the run:** the reference, the measure (which distance, on which windows), the windows and the family.
+  Lower is better. Reported: the base, every member, the extremes.
+- **A member must reach the solve:** that a change arrives is read from the equations (the number of accelerometer
+  anchors, the edge weights), not from equal outputs. If a member of the family did not reach the solve, the family was
+  not exercised: every member is still reported, and no winner is named.
+- **On one code** (the usual case, D29): the screen reports every member and the spread, which says how far the
+  stretch moves under changes that mean nothing physically. No better or worse is stated.
+- **The rule for two codes:** B is better only if its largest value is below A's smallest, with the whole family exercised and every
+  member complete, and the reverse for worse; touching or overlapping ranges are inconclusive; a missing, cancelled or
+  timed-out member makes the screen incomplete.
+- **Perturbing the captured state** (the carried velocity along the weak axis by its own sigma, then the bias) is a
+  separate, labelled experiment, deferred (D25).
+- **Scope, printed with every result:** one stretch from one state. It decides which explanation deserves a full test;
+  it does not replace the seven-member sweep of full runs where a map decision needs it.
+- **Tests of the rule:** five-member sets [10, 14] against [4, 8] mm (B better) and the reverse; touching sets; a
+  missing member; a timed-out member; equal outputs with changed weights (still exercised); a member that did not reach
+  the solve (no winner); an extreme left out that would reverse the verdict (incomplete).
+
+### D20. One Analysis control
+
+- **Levels:** Summary is the record (D14): on by default once the user has decided on D23's measurement, with its
+  test control until then. **Terms**: the per-term rows, the feature table's table readings
+  and the noise summaries, for the whole run or a range. **Deep**: for a range only, the solve snapshots (the bench's
+  input), the iterations as tried and kept, and the weak-axis stiffness and profile.
+- **Settings** (`[lidar_odometry_debug_info]`, outside the settings hash): `probe_terms` and `probe_deep`, each empty
+  (off), `'all'` (Terms only) or a range in seconds (`'120-135'`) or windows (`'w448-w515'`); `probe_stages`.
+  `log_iteration_convergence` and `log_stage_timing` stay as they are.
+- **Old keys** are read as aliases and never written: `log_window_terms = true` is `probe_terms = 'all'`;
+  `log_window_noise = true` the same; `log_window_verdict` and `log_window_diagnostics` say in one log line that their
+  readings are in the record and that the profile needs `probe_deep` with a range; `probe_snapshot_from_s` / `_to_s` /
+  `_stages` become `probe_deep` and `probe_stages`. An old and a new key that disagree stop the load with both named.
+- **GUI:** the Analysis dropdown stays as it is, its options switched on and off before a run (the user's decision;
+  nothing is folded away). The per-term table option is what the advanced analysis of the result view needs (D28);
+  its measured cost is shown beside it. When the keys change, the dropdown's options map onto the levels; ranges, Deep
+  and the stage stay settings keys.
+- The per-window log lines of the old switches go; `dMapper --probe` prints a window or a range on request.
+
+- **Existing contracts change with the aliases:** `openspec/specs/processing-pipeline/spec.md` (the old log lines
+  and the saved keys) and `openspec/specs/gui-workflow/spec.md` (the Analysis menu's precedence over a loaded file)
+  are amended by delta files written at the start of that group and shown to the user before any code. In the GUI
+  the Analysis menu decides, as today; the alias rules are the command line's.
+- **The loader** translates an alias that is explicitly present and has the right type before it rejects unknown
+  keys; aliases are not in the written settings and not in the settings hash. An old key that now starts more work
+  (noise only, snapshots) is measured as its own case in D23.
+- **Deep's iteration record** is taken in replays only at first, as read-only copies of what the solver tried,
+  clamped and kept, with a planted rejected step and a planted final roll-back in its test. It touches the timed
+  solver, so it is deferred until an experiment's result asks for it (D25).
+
+### D21. The instrument in the GUI (rewritten twice: the result view)
+
+What the GUI shows and why is D28. The rules that hold for all of it:
+
+- **The existing contract changes first:** `openspec/specs/gui-workflow/spec.md` says today that the result is a run's
+  only output, what a pick is and how the trajectory is coloured. Its delta (the result loader, the report file as a
+  second output, the mark, the advanced switch) is written and shown to the user before the group's code. Picking a
+  node stays as it is.
+- **Threads:** loading a result, the report and the search for passes run off the main thread on immutable copies; a
+  worker's answer that arrives for a result no longer shown is dropped. A run in progress is read only through
+  `GuiProgress::read_finished_windows`.
+- **Budget:** the instrument's work on the main thread stays below 2 ms per frame on the largest recording at hand (the
+  number is confirmed with the user when the delta is shown).
+- **Tests** are on the scene's own data, not only on the view-model, and include the process started again with no
+  recording cache.
+- **Not in the GUI:** the comparison of two results, the paired experiment, Stress, background jobs.
+
+### D22. Completeness (replaces D7b's example)
+
+The standing hold was removed on 2026-12-06, so its row is no longer a case. The test stays and is made whole: every
+coefficient of the normal matrix and the right-hand side summed from the table's included sources equals the window
+problem's own linearization (`WindowProblem::linearize`) at the same state, before damping, in the same coordinates, on
+windows that take every branch: origin fix, both grids with the degeneracy projection, the priors, the weak end
+velocity tie, a window at rest with the zero-velocity term, a disabled term, and one source left out on purpose (must
+fail and name it). The list of sources the test expects is written independently of the table's visitor, and two
+sources with their labels swapped must fail (a total alone still matches). The snapshot file's round trip keeps its
+test. `tools/probes/window_pull.py` and its checks in `checks/instruments.toml` are withdrawn only after the user has
+seen the list of withdrawn checks.
+
+### D23. Neutrality and cost are measured
+
+- A level is measured on **one Release build** with its test control switched on and off in alternating, repeated
+  trials (a table of two builds would mix the build into the result). Checked: every pose, every stop reason and
+  iteration count, the guards that apply, the legacy CSV bytes for the same range. Measured: elapsed time, the margin
+  to the time limit per window, peak memory, bytes written; once also with the GUI active on a timed run.
+- The limits for the overhead are agreed with the user **before** the numbers are looked at. A window at the time limit
+  in any trial stops the step. A zero count of windows at the limit alone says nothing about the margin.
+- The strict replay switches the time limit off and cannot show a timing effect; it shows the numbers' identity only.
+- The record becomes every run's default only on the user's decision after this table; the control stays until then.
+
+### D24. What is removed, and when
+
+A part goes only when its last consumer and its last distinct test have moved, and where a check is withdrawn or an
+instrument changes, the user decides before the removal, not after it. A reader of old files may stay without a second
+judgment.
+
+| Part | What overlaps | Condition for removal or change |
+|---|---|---|
+| `tools/probes/window_pull.py` | recomputes the C++ table | D22's test in place; the user has seen the withdrawn checks |
+| `tools/window_terms.py` | reads the table | `dMapper --probe table` gives its single-window and range outputs on fixtures |
+| Python `who`, `fights`, `dominates` | ported (D13) | in the port's commit, fixtures and consumers moved; the duplicated fight arithmetic in `tools/probe_lib.py` goes with it |
+| `tools/trajectory_seams.py` | Locate's final-map stage | Locate also gives its inside / outside split and the stretch durations; its loader's users (`snapshot_trajectory.py`, `map_quality_lib.py`, `cloud_context.py`) and its callers (`passage_port_check.py`, `run_livox4_gain_comparison.py`, the tests) are moved; the user decides (`CLAUDE.md` names it as the position check) |
+| `tools/run_health.py`, `tools/honesty_report.py` | judge again what the C++ verdict judges | they consume the record's flags, eligibility, limits and counts (D14); the old-log reader stays for old logs |
+| `tools/perturbation_sweep.py`'s settings members | Stress's family | it takes them from `dMapper --probe members` (D19); the decimation members and the full-run judgment stay with it |
+| `tools/convergence_summary.py` | the stop counts | new data uses the native counts; its histogram and top cases stay |
+| `tools/compare_window_traces.py`, `tools/trace_*.py` | older trace comparisons | marked as readers of old traces; not ported |
+| the per-window log lines of `log_window_diagnostics`, `log_window_verdict`, `log_window_noise` | the record | `run_health.py` gives the same result from the record on fixtures (the first window, a missing eligible value, a ratio printed as 0.450, a bend of 3.0004 degrees, a duplicate, a timeout, a default run); the user decides |
+| `window_terms.csv` / `window_features.csv` as written today | the rows and the record | each value is computed once and written in both forms while D7 holds; removal after `tools/step_checks.py`, `perturbation_sweep.py`, `passage_chain.py` and `honesty_report.py` read the new forms; the user decides (the step checks' reference changes) |
+
+### D25. The order (rewritten; replaces D11's items 4 to 6 for the order)
+
+**The first cut.**
+
+1. **The per-term tool's C++ core** (group 8): the completeness test, the rows in the row form, `who`, `fights`,
+   `dominates` with stiffness beside the pull, their Python copies removed (D13, D17, D22, D30).
+2. **The report of one run, from saved results** (group 9): built on that core, from the command line (D26, D27). No
+   run. Real case: the saved Livox 4 run of 2026-12-12, alone. Stop: the report to the user.
+3. **The result view in the GUI** (group 10): the loader, the coloured final trajectory, the places, the mark, the
+   report saved and opened again, the simple and the advanced level (D28), on saved results that already hold the
+   tables. The user's look.
+4. **What a run saves for it** (group 11): what the later stages did, the recording's hash, the record in every run
+   with its measurement and the user's decision (D14, D23).
+5. **The later stages' probe points** (group 12, the earlier group 5): the loop closure's and the consistency stage's
+   solves in the tool, so that a mark names the stage that moved a wall (P8).
+
+**Then, each on the user's decision:** replay checkpoints measured, and `--probe reproduce` (group 13); the one
+settings control (group 14); Stress (group 15); judging a change, with the comparison of two results and the paired
+experiment (group 16); the fit's open questions and the stations' probe point (2.3, group 3, group 6); what is deferred
+(group 17); the close (group 7).
+
+**Checks per group:** `tools/step_checks.py` in the worktree before the merge and on the main tree after it; its hole
+(the per-term table check can pass on files of an earlier run) is closed first, in group 8. The full recording 44
+(`tools/end_runs.py --only 44`, about 25 minutes) runs once per group that changes code on a run's path (groups 8, 11,
+12, 13, 14), after that group's merge, on the user's go. No group changes a result number.
+
+**Owners:** the application layer's new code, the command line and the GUI are the orchestrator's; `window_term_table`
+and `window_solve_snapshot` the noise-budget region's; tests of the window problem's equations the solver region's; the
+loop closure's and the consistency stage's probe points the back-end region's; the tools and their tests the
+verification region's (`docs/regions/owners.toml`). A group that crosses regions is split into one branch per owner.
+
+### D26. The report of one run
+
+- **One implementation** in the application layer, used by `dMapper --probe report <result>` and by the GUI. Its input
+  is one result, with its sources named explicitly (the parameters file; the log where one was kept): the record (D14)
+  once it exists; before that the feature table and the per-term table of a result made with the per-term table on.
+  The reader takes the result's own pair of tables (a folder can also hold a replay's prefixed tables) and refuses
+  rows of mixed invocations; each window is matched to exactly one node within the precision its time was printed
+  with. Every part names its source and what is missing.
+- **Part 1, the run:** the version, the settings, the recording's identity, how each stage ended and how long it took.
+- **Part 2, where:** every window's readings, and the **places to check**. A place comes from evidence that has a
+  limit already: a weak run of the readings rule, computed by the loop closure's own function (it bridges one readable
+  gap and splits where the axis turns; consecutive windows alone do not give those runs), or windows the verdict
+  flags. **Ranked observations** (the first windows of each ranking: the jump along the weak axis against its sigma,
+  the velocity chi-square, the bends, the information ratio) are listed apart and are not places by themselves; a
+  response next to a place (windows 501 and 502 beside the weak run 482 to 498) is attached to it. The order is fixed
+  in writing before any real result is read: the evidence groups, the sort key, the tie-break, what happens when
+  places overlap, missing values, and a clean run (no place). How many are displayed never changes which windows
+  belong to a place, its boundaries or its id.
+- **Part 3, what was measured, in plain words:** sentences that say what a reading shows, with the reading and its
+  value, and no more:
+  - "fewer features to track movement here" (the information ratio and the weak axis; with a valid direction of
+    travel the report adds whether the weak axis lies along it; a jump along it is a separate line);
+  - "the scanner rotated at ... degrees per second" (no "fast": no limit exists);
+  - "the scanner moved faster than 2.5 m/s" (the verdict's flag; the scanner, not the person's pace);
+  - "the estimated gyro correction was above 0.5 degrees per second" (the verdict's flag, in the details);
+  - "processing ran out of time for this section" (only where the stop reason is the time limit);
+  - "the speed at the start was adjusted by ... against what was carried over" (the value and where the prior came
+    from; no "far").
+  A sentence whose reading the window lacks is not said, and the report names the reading as not measured. A place
+  with none of them is listed with its readings.
+- **Part 4, what held and what pushed, where the per-term rows exist for the place:** the per-term tool's own answers
+  (D30): `who` and `dominates` by stiffness and by contribution, `fights` for sources that oppose each other, per
+  direction, with the sources grouped for reading as LiDAR, gyro and motion edges, accelerometer, carried priors, and
+  the opposing sources kept visible inside a group. Without the rows: not recorded.
+- **Part 5, what the later stages did:** per window the distance between the odometry's hand-off (the feature table's
+  `handed_last_*` where `handoff` is done) and the final trajectory (each chunk's local poses placed by
+  `session_poses.mrp`, times as recorder time from the first stamp); the loop edges applied at the place and the
+  passage fit's outcome, from what the run saved (D14) or, for an older result, from a log named on the command line,
+  labelled as read from the log. It is how far the map was moved, not an error against the truth.
+- **Part 6:** what the report could not measure, by name, and its scope: it says where the run was weak and what the
+  windows relied on there; it does not say where the true wall is, and a section without a warning is not thereby
+  right.
+- **Known answers** (made-up results): two competing places come out in the stated order, and with two display
+  counts their boundaries and ids are the same; a weak run with one readable gap is one place and two touching runs
+  with axes more than 30 degrees apart are two; a clean run has no place; the jump turned across the weak axis, with
+  the geometry held, drops the line for the jump along it; a stop reason other than the time limit never gives the
+  time sentence; a result without the per-term rows gives parts 1 to 3 and 5 and names part 4 as not recorded.
+- **The real case:** the saved Livox 4 run of 2026-12-12 (`...\p4a_gap\livox4_turn\run`), alone. Codex's
+  exploratory look (review 3) found the stretch in the existing readings: the five lowest information ratios of the
+  run at windows 484 to 490, the weak run 482 to 498 the strongest of 21, the chi-square of windows 499 to 502 among
+  the eight largest, the largest hand-off to final distance 1.2726 m at window 495. So the case is no blind test any
+  more; it is the check that the report shows these values, where the stretch stands in the fixed order, and the first
+  place that overlaps windows 455 to 510 with how much of it. The rule is not adjusted afterwards without the user's
+  decision.
+
+### D27. The report as one file to send
+
+- **One file:** `dMapper_report_<version>_<date-time>.json` (nlohmann json), written by `--probe report --out` and by
+  the result view's "Save report", next to the result but not among its guarded files, in one step, and read back
+  once to check it.
+- **What it holds:** a schema version; the report's parts as data; the effective settings as typed values from an
+  allow-list; the build's facts (version, commit, compiler, floating-point mode); the recording's content hash (D14);
+  a compact row for **every** window (D14), so that a reproduction can be compared from the first window; for the
+  places and the marked stretches the full rows and the per-term rows; the places and the marks with stable ids; the
+  person's marks (D28). No points, no cloud.
+- **Nothing personal by construction:** only allow-listed fields are written. Paths enter today's outputs through the
+  parameters file's `[paths]`, the results JSON's `directory_info`, `session.mjs` and the log's first lines; none of
+  them is copied. File names of the recording are left out (the hash identifies it). The person's notes are their own
+  text: the outgoing text is shown before saving.
+- **After saving** the view names the file, its size, what detail it holds and lacks, and which recording files to
+  send with it. Nothing is uploaded.
+- **Readers:** the result view opens it; `dMapper --probe report --read <file>` prints it; an agent reads the JSON. A
+  file of another schema version is refused with the reason.
+- **Size:** measured, with a stated budget. As compact JSON the saved Livox 4 run's features are 6.4 MB, all its
+  per-term rows 26 MB, those of windows 455 to 510 alone 1.4 MB. Overlapping marks share their rows; detail left out
+  for size is named.
+
+### D28. The result view: two levels in one GUI
+
+**Before a run** the person switches the Analysis dropdown's options as today.
+
+**After a run, or at any later time,** a click on the result loader opens the end result: the final map with every
+stage applied, which is the map that shows the defect. Today "open result" only opens the folder in Explorer, and the
+recording's point cache is deleted when the window closes; so the view is built from the saved result alone: the final
+cloud (`scan_lio_merged.laz`, in world coordinates, or the chunks with `session_poses.mrp`), the final trajectory, the
+window readings, and the per-term rows where the run saved them. The run that has just finished is shown through the
+same loader. What the saved clouds cover is named (a last chunk can be left out by the save).
+
+**Simple level** (for the person who made the scan, who is no expert in the method):
+
+1. **The final trajectory coloured by trouble** (the verdict's good, warning, bad). A place to check on a green
+   section has its own marker: green is no promise that the map is right there.
+2. **Places to check:** the report's places (D26) as a list in plain words. A click moves the view there; the card
+   shows the sentences and the time, the readings folded away.
+3. **Mark a defect:** in a mark mode, a click on a visible point of the cloud (the hit comes from the rendered depth
+   or point id, not from the node picking, and respects hidden layers and the point size), a symptom from a short list
+   (doubled wall, bent passage, missing surface, other) and a note; it can be undone, and the view confirms that it
+   was saved. A mark is the person's observation and needs no warning from the readings: "no automatic warning here"
+   is kept with it.
+4. **The passes over the mark:** the returns inside the marked region, read from the saved cloud's point times and
+   grouped into passes, with their times; the person can widen the region to take in both images of a doubled wall.
+   Until that search has run, the path sections that passed nearby are offered under that name (a scanner behind a
+   wall is near it without seeing it). The mark is kept when the search fails.
+5. **Save report** (D27).
+
+**Advanced level** (one switch in the result view, for the developer): for a mark's passes or a place, the per-term
+tool's answers (what held, by stiffness; what pushed, by contribution; what fought), the readings unfolded, and what
+the later stages did there (the hand-off to final distance, the applied loop edges, later the stage's own rows, P8).
+It needs the per-term table option to have been on for that run; without it the card says that the detail was not
+recorded. This is how a defect seen in the map leads to its cause without a new run.
+
+**A mark belongs to its result.** It is stored with the result's id and the digest of its final trajectory, its
+position and radius in the map's frame, the view it was made from, the symptom and note, every pass with its windows,
+nodes and their final poses, the spot's offset in each pass's own frame, and the later stages' corrections there. The
+same recording can give other final surfaces: on another result a mark is shown as text and never drawn.
+
+**The command line is for the developer and the agent:** `dMapper --probe report | table | who | fights | dominates |
+reproduce | members | stress | locate | experiment` and the bench. The result view uses `report` and the three queries
+through the same code.
+
+### D29. Trying a fix: from a report to its stretch
+
+The cause is read from the report first (D26 to D28): that needs no run. A re-run is needed only to try a fix on the
+stretch.
+
+- **Replay checkpoints** (the run saves its state at intervals, so that any stretch is replayed at once) are measured
+  before they are decided: the size and the write time of the state at several points of one run. One capture at
+  window 367 of Livox 4 is 600 MB, most of it the map. The numbers go to the user.
+- **`dMapper --probe reproduce <report> <recording> <output> --place <id> | --mark <id>`** checks the recording's
+  content hash, takes the report's effective settings and keeps its own overrides apart (the report's capture range
+  is replaced, not inherited), names every build fact that differs, reserves the recording's cache for itself, and
+  makes a capture-only run (D16) to the chosen stretch. It never picks a place by itself where a mark exists. A mark
+  late in the walk costs almost the whole odometry.
+- **What was reproduced is said exactly.** The reproduction's windows are compared with the report's rows from the
+  first window, at full precision (an older report: "consistent at the saved precision"). "Odometry reproduced" is
+  one statement; "the reported map reproduced" is another and needs the later stages too (`--full`), because a mark
+  sits on the final map (the saved Livox 4 run's later stages move it by up to 1.27 m). A difference is reported with
+  its first window and size. A run depends on timing where windows stop at the time limit, and on the machine's
+  threads only through that.
+- **From there:** the strict replay of the capture (it verifies the new capture, not the person's run); the detail is
+  collected in the replay, not over the whole prefix; a candidate fix is replayed in seconds before any full run.
+
+### D30. The per-term tool is the engine, and it is built as agreed
+
+The change was started for the per-term tool (goals P1 to P10). Everything above is a use of it, and none of it is a
+second computation:
+
+- **One code path:** the report's part 4, the advanced card and the command line's `who`, `fights`, `dominates` and
+  `table` are the same queries on the same rows in the row form (D6), with the ranges of D5 and the signed unknowns
+  of P5.
+- **Its open C++ work comes first** (group 8), before the report is built on it.
+- **Working rule:** every analysis in this work is done with the tool. A question it cannot answer becomes a probe or
+  a query of it, not a script that is thrown away. Every stop to the user states the tool's condition: what is built,
+  on which case it was used, what is open.
+
+| Goal | Served by, after this plan | State |
+|---|---|---|
+| P1 any question is a plug-in | the Python registry; the C++ registry of `--probe` | Python built (1.2); C++ in group 8 |
+| P2 the reader's questions plug in | the queries, by name, on both sides, no name twice | Python built (1.6); `who`, `fights`, `dominates` move to C++ in group 8 |
+| P3 no new run to ask | the report and the result view on a saved result; the bench on the snapshot file | snapshot file built (4.2, 4.3); report in group 9; the fit's saved runs open (2.3); checkpoints measured in group 13 |
+| P4 any range, any resolution | one window, a place, a mark's passes, the whole walk | grouping built (1.3); selection in C++ in group 8 |
+| P5 every unknown, signed | the rows' unknowns, the two velocities among them | row form built (1.1); C++ rows in group 8 |
+| P6 two runs side by side | the bench's `compare` for the fit; `--probe locate` for two results | bench built; `locate` when a change is judged (group 16) |
+| P7 a moment through time | the bench's `course` for the fit; the iteration record | bench built; the questions on recording 9 open (3.1, 3.2); iteration record deferred (group 17) |
+| P8 every stage | the odometry's table; the loop closure's and the consistency stage's solves; the stations | odometry built; loop closure and consistency in group 12; stations open (group 6) |
+| P9 one form, one reader | the row form from every producer; the report file | built for Python; C++ in groups 8 and 9 |
+| P10 from looking to warning, learning data | the places to check and the ranked observations; the bench's `warn` for the fit; the rows kept | `warn` built; places in group 9; the rows are kept with every result that has the option on |
 
 ## Risks / Trade-offs
 
@@ -231,3 +806,43 @@ once the row form and the probes have held on real fits.
 - **[A C++ probe point changes the numbers]** → the step checks' per-term table reference, the stage's own tests,
   44_short against its manifest and, per merge, `tools/end_runs.py --only 44` must stay identical, or the step is not
   merged.
+- **[The record slows every run and so changes results through the time limit]** -> nothing is added inside the
+  iteration loop; D23's table is shown before the record becomes the default; a window at the time limit in that
+  comparison stops the step.
+- **[Locate is read as a verdict on the map]** -> it reports events and differences per stage with their scope; which
+  result is nearer the truth is not its answer.
+- **[The experiment is read beyond its scope]** -> every result prints its windows, its starting state and what it
+  leaves unknown; the screen's rule knows only better, worse, inconclusive and incomplete on that stretch.
+- **[A capture made by one build is not read exactly by the other]** (format 3 against 4 on 2026-12-12) -> the member's
+  manifest says what was missing, and the experiment is reported as not exact.
+- **[C++ and the bench drift apart]** -> one row form with a schema version, the registry test of D13, and fixtures
+  that move with a ported question.
+- **[Removing a reader breaks a consumer]** -> D24's conditions: a part goes only when its consumers read the new one
+  and parity is shown on fixtures.
+- **[The GUI reads a window the run still changes]** -> only inside `GuiProgress::read_finished_windows`, as copies;
+  the record's row of a window is published before the window is announced as done.
+- **[The guards pass on stale files]** (review 2: the step checks do not read the table replay's exit status and
+  compare file names that an earlier run left) -> closed first in group 8: a fresh folder per check, the exit status
+  and the number of replays required, a test with planted stale files.
+- **[An experiment's reading is taken further than it reaches]** -> its scope is printed with it (from the first
+  captured window, given these histories), and a difference between the strict controls and the experiment's own
+  diagonal withholds the cause.
+- **["Per merge, the full 44" above]** -> for the revision's groups it is once per group that changes code on a run's
+  path, after the merge (D25).
+- **[The plain words are read as a diagnosis]** -> each sentence is printed with the readings and values that
+  triggered it, the report states its scope, and a stretch that fits no sentence is still listed.
+- **[The report misses the place that matters]** (the readings may not flag it) -> the person's mark does not depend
+  on the readings; the Livox 4 case is run before the GUI is built, and its outcome goes to the user (D26).
+- **[A report without the detail]** (the per-term table option was off) -> the record alone gives parts 1 to 3 and 5; the
+  developer adds the rest by `--probe reproduce` with the recording (D29).
+- **[The reproduction is not the person's run]** (time limits) -> compared with the report's rows and labelled (D29).
+- **[The GUI grows expert controls again]** -> the simple level is D28's five items; the advanced level is one switch
+  that adds the per-term answers to a card; comparison, experiment and Stress stay on the command line.
+- **[A mark is looked for on another map]** (review 3) -> a mark is bound to its result and to the passes' final
+  poses, drawn only on that result, and "odometry reproduced" is never reported as "map reproduced" (D28, D29).
+- **[The result view is built on data that is gone]** (the point cache is deleted at exit) -> it reads the saved
+  result only, and is tested after a restart without the cache (D28).
+- **[The per-term tool is pushed aside again by its own uses]** -> its C++ core is the first group, the report and
+  the view call it, and every stop states its condition (D30).
+- **[The result view's loader is the largest new piece]** -> it comes third, after the report has shown on the real
+  case that it points at what matters; its memory and time are measured on the largest recording at hand.

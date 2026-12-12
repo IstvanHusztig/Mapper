@@ -108,11 +108,11 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
 
 4.2 and 4.3 are moved ahead of group 3 and of roadmap step P4a (the user, 2026-12-11; roadmap P6a).
 
-- [ ] 4.1 The C++ table as the sink's first built-in probe (design D7), with `window_terms.csv`, `window_features.csv`
+- 4.1 (replaced by 8.5, revision of 2026-12-12) The C++ table as the sink's first built-in probe (design D7), with `window_terms.csv`, `window_features.csv`
       and the step checks' replay reference bit for bit.
       Verify: `tests/window_terms_test.cpp` passes unchanged; `tools/step_checks.py` in the worktree reports the
       per-term table replay identical.
-- [ ] 4.1b The standing hold's row in the per-term table, and the completeness test (design D7b): the rows' normal
+- 4.1b (replaced by 8.3) The standing hold's row in the per-term table, and the completeness test (design D7b): the rows' normal
       matrices and right-hand sides add up to the window problem's equations, with the standing hold on and the window
       standing, and with every other term.
       Verify: a new case in `tests/window_terms_test.cpp` fails at the main tree's commit (no standing hold row) and
@@ -141,15 +141,15 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       4.8e-9 relative, weights within 3.7e-9 of the source's largest weight; (2) within 2.1e-11 and 1.5e-16 over 42
       solves. Python tests `TermProbeSolveSnapshotFile` (round trip, refusal, `window_pull` against hand values,
       `run` with a failed record).
-- [ ] 4.4 Docs: `CLAUDE.md` (the per-term table bullet), the noise-budget region file, `tools/README.md`.
+- 4.4 (replaced by 8.9) Docs: `CLAUDE.md` (the per-term table bullet), the noise-budget region file, `tools/README.md`.
       Verify: `build_docs_index.py --check` holds.
       2026-12-11: the part of 4.2-4.3 written (a CLAUDE.md bullet under the per-term table, the region file's Owns and
       Experiments, `tools/README.md`); the index rebuilt and `--check` holds. Open for 4.1.
-- [ ] 4.5 Merge as in 1.8 (noise-budget's files only), then `tools/end_runs.py --only 44` (about 25 min, on the
+- 4.5 (replaced by 8.9) Merge as in 1.8 (noise-budget's files only), then `tools/end_runs.py --only 44` (about 25 min, on the
       user's go): IDENTICAL.
       Verify: the end run's last line.
 
-## 5. The loop closure's and the consistency stage's probe points (back-end agent; region-a; after group 4)
+## 5. The loop closure's and the consistency stage's probe points (back-end agent; region-a; done as group 12 of the revision)
 
 - [ ] 5.1 The loop closure's graph solve writes its snapshot in design D1's shape (odometry steps and kept edges as
       sources, the edges' identities) from a run and from `--replay-loop-closure` (P3, P8).
@@ -176,3 +176,295 @@ P1-P10 are those of `proposal.md`; each task names the points it builds.
       reviewer on the push; archive.
       Verify: the register's diff lists only added cases; the step checks' last line; the reviewer's report has no
       open defect.
+
+## Revision of 2026-12-12: the one instrument (design D12-D30)
+
+**The first cut is groups 8 to 12** (design D25): the per-term tool's C++ core, the report of one run on it, the result
+view in the GUI, what a run saves for it, the later stages' probe points. Groups 13 to 16 follow one at a time on the
+user's decision; group 17 waits until a result asks for it. Tasks 4.1, 4.1b, 4.4 and 4.5 are replaced by group 8, and
+group 5 is done as group 12. No task changes a result number. Each group is merged on its own after
+`tools/step_checks.py`; a group that changes code on a run's path (8, 11, 12, 13, 14) is followed by
+`tools/end_runs.py --only 44` on the user's go. Every run and every agent needs the user's go that names it. Building
+on Opus medium; the stops marked "judgment" on Fable high. Folded in: Codex's three reviews of 2026-12-12
+(`C:\workspace\probes_p6a\codex\analysis.md`, `review2.md`, `review3.md`) and the user's directions of the same day.
+
+**Working rule (design D30):** every analysis in this work is done with the tool. A question it cannot answer becomes
+a probe or a query of it, not a script that is thrown away. Every stop to the user states the per-term tool's
+condition: what is built, on which case it was used, what is open.
+
+## 8. The per-term tool's C++ core (design D13, D17, D22, D30; replaces 4.1, 4.1b, 4.4, 4.5)
+
+One branch per owner: the table and the snapshot (noise-budget), the tests of the window problem's equations (solver),
+the tools and their tests (verification), the command line (orchestrator).
+
+- [ ] 8.1 `tools/step_checks.py` cannot pass on old files: a fresh folder per check, the table replay's exit status
+      and the expected number of fresh, parseable tables required before any comparison.
+      Verify: tests: planted matching files from an earlier run beside the capture and a replay that fails; a replay
+      that exits zero but writes no table, or fewer than expected: the check fails each time.
+- [ ] 8.2 `dMapper --probe <action> ...` is dispatched before the argument-count rules of `src/main.cpp`, through a
+      registry found by name; an unknown action or name ends the process, with the known ones listed, before any
+      input is opened.
+      Verify: process-level tests: a `--probe` command does not start a run or the GUI; a misspelled action and a
+      query that needs rows another did not produce exit non-zero and open nothing.
+- [ ] 8.3 The completeness test of design D22: every coefficient against `WindowProblem::linearize`, the expected
+      sources listed independently of the table's visitor, over every branch named there.
+      Verify: new cases in `tests/window_terms_test.cpp`: one source left out fails and names it; two labels swapped
+      fail; the snapshot file's round trip still holds.
+- [ ] 8.4 The row type in C++ (design D6) and the reader of a saved `window_terms.csv` into rows, with the projected
+      contribution and the share of the stiffness as two quantities, the start and end velocity among the unknowns'
+      names, and the producer and its commit from the result's parameters.
+      Verify: doctests with hand values; the saved Livox 4 run's window 489 (guess, stretch along travel): the
+      velocity prior holds 15,939 of 18,374 of the stiffness with zero contribution.
+- [ ] 8.5 The table writes its rows in the row form from a run and a replay, each value computed once and written in
+      both forms; `window_terms.csv` and `window_features.csv` byte for byte for the same range.
+      Verify: the step checks' per-term table replay identical; a doctest compares the native rows with those read
+      back from the CSV of the same replay.
+- [ ] 8.6 `dMapper --probe table | who | fights | dominates`, with an explicit quantity (stiffness or contribution),
+      phase, motion and producer; opposing sources stay visible; sources not in the total are not counted.
+      Verify: doctests: native rows give a non-empty answer; a strong restraint with zero pull leads by stiffness and
+      is absent by contribution; cancelling sources; a suppressed value; imported share rows, mixed producers, a
+      quantity that is not there; directions exactly 10 degrees apart, above it, a fallback direction and a near tie.
+- [ ] 8.7 Stop for the user: the list of checks that 8.8 withdraws (from the check register and
+      `checks/instruments.toml`), before anything is removed.
+- [ ] 8.8 The removals that 8.3 to 8.6 make possible, each in the commit that moves its fixtures and consumers: the
+      Python `who`, `fights`, `dominates` and the fight arithmetic of `tools/probe_lib.py`,
+      `tools/probes/window_pull.py`, `tools/window_terms.py`; the test that no name is in both registries.
+      Verify: the moved fixtures pass in C++; `python tools/term_probes.py queries` no longer lists the ported names;
+      task 3.1's commands (`compare`, `warn`, `course`) still run; the registry test fails when a name is put back.
+- [ ] 8.9 Docs: `CLAUDE.md`, the noise-budget region file, `tools/README.md`. Merge after the step checks; the full 44
+      on the user's go.
+      Verify: `build_docs_index.py --check` holds; the step checks' and the end run's last lines.
+
+## 9. The report of one run, from saved results (design D26, D27; orchestrator, tests with the verification agent)
+
+- [ ] 9.1 The result reader (application layer): the result's own pair of tables (a replay's prefixed tables in the
+      same folder are not taken; rows of mixed invocations are refused), the parameters file and, where given, the
+      log, named on the command line; each window matched to exactly one node within the precision its time was
+      printed with; the final trajectory from each chunk's local poses and `session_poses.mrp`, in recorder time.
+      Verify: doctests on made-up results: offsets near zero, at the printed precision's edge and at another decimal
+      exponent; a row that fits two nodes is refused; a second chunk that is rotated is placed right; a result without
+      the per-term rows is read with them named as not recorded.
+- [ ] 9.2 The places to check and the ranked observations (design D26 part 2): the order written down (evidence
+      groups, sort key, tie-break, overlaps, missing values, a clean run) and frozen on fixtures before 9.6; the weak
+      runs from the loop closure's own function.
+      Verify: doctests: two competing places come out in the stated order; with two display counts the places'
+      windows, boundaries and ids are the same; a weak run with one readable gap is one place; two touching runs with
+      axes more than 30 degrees apart are two; a rest; a clean run has no place and its ranked observations are
+      listed as such.
+- [ ] 9.3 The sentences of design D26 part 3, each with its reading and value.
+      Verify: doctests: the jump turned across the weak axis, with the geometry held, drops the line for the jump
+      along it; a window without a valid direction of travel gets no statement about it; a stop reason other than
+      the time limit never gives the time sentence; no sentence holds "fast" or "far"; a missing reading is named as
+      not measured.
+- [ ] 9.4 Part 4 from 8.6's queries (the same code, design D30) and part 5 from the result's files: the hand-off to
+      final distance per window; the applied loop edges and the passage fit's outcome from a named log, labelled as
+      read from the log.
+      Verify: doctests with hand values; on the saved Livox 4 run the largest hand-off to final distance is 1.2726 m
+      at window 495 and 0.8161 m at window 498; a result without a log names those parts as not available.
+- [ ] 9.5 The report as text and as the one file (design D27): `--probe report <result> --params <file> [--log <file>]
+      [--out <file>]` and `--probe report --read <file>`; allow-listed fields only; stable ids for places.
+      Verify: doctests: all six parts are in the text and in the file; the scope line is there; read back, the file
+      gives independent expected values (not only the same as written); another schema version is refused; a made-up
+      result whose parameters, session file and log hold a personal folder and whose recording files hold a personal
+      name leaves no trace of either in the file.
+- [ ] 9.6 The real case, no run: the report of the saved Livox 4 run (`experiments\p4a_gap\livox4_turn\run`), alone.
+      Verify: the report and its file in `experiments\probes_p6a\report_livox4\`; the values of design D26's real
+      case are in it; where the stretch stands in the fixed order, and the first place that overlaps windows 455 to
+      510 with its coverage; the file's size against the budget.
+- [ ] 9.7 Stop, the report to the user (judgment): does it point at what matters; what the sentences should say
+      differently; the per-term tool's condition. The rule changes only on the user's decision.
+- [ ] 9.8 An entry in `checks/instruments.toml` (the known answers of 9.2 to 9.4); docs: `CLAUDE.md`,
+      `tools/README.md`, the guide's instruments chapter. Merge after the step checks.
+      Verify: `build_docs_index.py --check` holds; the step checks' last line.
+
+## 10. The result view in the GUI (design D21, D28; orchestrator)
+
+- [ ] 10.1 The delta of `openspec/specs/gui-workflow/spec.md` (the result loader, the report file as a second output,
+      the mark, the advanced switch, picking a node unchanged) and the frame budget, shown to the user before any
+      code.
+      Verify: `openspec validate per-term-probes`; the user's yes recorded here.
+- [ ] 10.2 The result loader: the final cloud, the final trajectory, the readings and the per-term rows of a saved
+      result, read off the main thread; the run that has just finished is shown through it; what the saved clouds
+      cover is named.
+      Verify: tests: a made-up result loads after a process restart with no recording cache; the cloud's time units
+      are checked against the trajectory's; a result whose last chunk was left out says so; a second load that
+      overtakes the first leaves the newer one shown; time and peak memory measured on the largest recording at hand.
+- [ ] 10.3 The simple level: the final trajectory coloured by trouble, a place's own marker on a green section, the
+      list of places in plain words, a click moves the camera, the card with the sentences and the readings folded.
+      Verify: tests on the scene's own data: the camera moved; the folded details; the same data as
+      `--probe report` gives; no control for comparison, experiment or Stress exists; the main thread's work per
+      frame within the budget; the user's look.
+- [ ] 10.4 Mark a defect: the mark mode, the hit on a visible cloud point, the symptom and the note, undo, the
+      confirmation; the mark bound to its result (design D28); the path sections that passed nearby, under that name.
+      Verify: tests: two points at one screen position and different depths give the nearer one; an empty pixel and
+      a hidden layer give nothing; picking a node works as before; a mark with no place nearby keeps "no automatic
+      warning here"; the user's look.
+- [ ] 10.5 The passes over a mark from the saved cloud's point times: the returns inside the region, grouped into
+      passes, the region widened by the person.
+      Verify: tests on made-up results: a wall seen in two passes and one seen in three; a wall the path passed behind
+      (near, not seen) gives no pass; two floors; neighbouring windows of one pass are one pass; a part the saved
+      clouds do not cover is named; the mark is kept when the search fails; time and memory measured.
+- [ ] 10.6 The advanced level: for a mark's passes or a place, 8.6's answers (what held, what pushed, what fought),
+      the readings unfolded, the hand-off to final distance and the applied loop edges.
+      Verify: tests: the card's values equal the command line's for the same windows; a result without the per-term
+      rows shows "not recorded" and the rest; the user's look on the saved Livox 4 run.
+- [ ] 10.7 Save report and open it again: the file of design D27 with the marks, the outgoing text shown first,
+      written in one step beside the result; opened on its own result the places and marks are drawn, on another
+      result they are text only.
+      Verify: tests: the result's guarded files have the same hashes after a save; saved, the process started again,
+      opened: the same places, marks and notes; another result of the same recording draws no mark; another schema
+      version is refused with the display unchanged.
+- [ ] 10.8 Stop, the user's look at the whole (judgment): can a defect seen in the map be marked and its cause read;
+      would a person who is no expert find the place and send the report; the per-term tool's condition.
+- [ ] 10.9 Docs: the guide's GUI chapter (in general words, no recording of this workstation named), `CLAUDE.md`.
+      Merge after the step checks.
+
+## 11. What a run saves for it (design D14, D23; orchestrator)
+
+- [ ] 11.1 The diagnostics folder with an invocation id, reserved before the work; in it, at the end of the run, what
+      the later stages did: the applied loop edges with their ranges, each stage's outcome and duration, the passage
+      fit's outcome per portion; the report's part 5 reads it.
+      Verify: doctests on the loop recording: the saved edges are those applied, not those first kept; a skipped and
+      a failed stage are recorded as such; two replays of one parameter name have two folders; the result folder's
+      file set is unchanged.
+- [ ] 11.2 The recording's content hash (the files the run read, in order, by role) in the manifest.
+      Verify: doctests: a copy at another place verifies; one changed value inside an IMU file of equal size, a
+      missing pair and a changed order are told apart from the original.
+- [ ] 11.3 The record: `window_record.csv` with the readings and the compact row for every window (design D14), the
+      row's own slots filled in `report_window` and `finish_window` and published before the window is announced; the
+      jump's sigma along the weak axis from the full covariance; the manifest completed last; a debug setting as the
+      test control, which leaves the saved parameters and every hash unchanged.
+      Verify: doctests: the row read at the moment of the announcement holds the hand-off and the rebuild, in a window
+      with a discarded solve and in one that rebuilt the map; a late failure, a cancel and a failed sink leave a
+      partial record that a reader does not take as complete; a file with the right count but a doubled and a missing
+      window is refused; a `--from-snapshot` run without an odometry stage says so; every result of the loop guard is
+      the same with the control on and off.
+- [ ] 11.4 The report reads the record, each part labelled with its source.
+      Verify: doctest on the loop recording: the readings both sources hold are equal; a reading only one holds is
+      shown with its source and not compared.
+- [ ] 11.5 The limits for the overhead agreed with the user before the measurement.
+- [ ] 11.6 The measurement of design D23 on one Release build, the control on and off in alternating repeated trials:
+      the two locked replays and 44_short; once with the GUI on a timed run; and the per-term table option's cost on
+      the same runs, which the Analysis dropdown then shows beside the option.
+      Verify: the table in this file; any window at the time limit stops the task.
+- [ ] 11.7 Stop, numbers to the user (judgment): the record becomes every run's default, or not; the control is removed
+      only on a yes. Without it the result view works on runs made with the per-term table option.
+- [ ] 11.8 `tools/run_health.py` and `tools/honesty_report.py` take the flags, eligibility, limits and counts from the
+      record, with a denominator per reading; the old-log reader stays.
+      Verify: fixtures: the first window, a missing eligible value, a ratio printed as 0.450, a bend of 3.0004 degrees,
+      a duplicate row, a timeout, a default run; the consumers (`passage_chain.py`, `perturbation_sweep.py`,
+      `run_livox4_gain_comparison.py`) run on a record and its log; the verify-run skill and the agents' instructions
+      updated, `python tools/check_agent_setup.py` holds.
+- [ ] 11.9 Docs as 9.8. Merge after the step checks; the full 44 on the user's go.
+
+## 12. The later stages' probe points (design D30, P8; the earlier group 5; back-end agent)
+
+- [ ] 12.1 Tasks 5.1 to 5.4 are done here, as written there.
+- [ ] 12.2 The report's part 5 and the advanced card read those rows: for a mark's passes, which loop edges and which
+      odometry steps carried the correction between them.
+      Verify: a test on the synthetic loop: the shares named for a stretch between two passes sum to its correction;
+      the card's values equal the command line's.
+
+## 13. Trying a fix: checkpoints measured, and from a report to its stretch (design D16, D29; on the user's decision)
+
+- [ ] 13.1 What a replay checkpoint costs: the size and the write time of the state at several points of one run,
+      from the captures at hand and, on the user's go, one run with captures at three points.
+      Verify: the table in this file.
+- [ ] 13.2 Stop, numbers to the user (judgment): checkpoints during a run, or the re-run up to the stretch.
+- [ ] 13.3 The capture's window form (`capture_windows = 'w<first>-w<last>'`, beside the seconds form), counts checked
+      before indexing, a file name that is unique per range and never written over, and each window's original stop
+      reason stored (a new capture format; older formats still load, without the reasons).
+      Verify: doctests on the loop recording: the capture holds exactly the named windows as solved windows with their
+      outcomes; a file with a wrong count is refused; an older format loads.
+- [ ] 13.4 `--capture-only`: completed, capture only, cancelled and error are told apart from the window loop to the
+      command line's exit code; no post-processing and no map after a capture-only end; an empty range, a partial
+      capture or a failed write is an error.
+      Verify: tests with spies, for a success, a cancel, an error and a repeat: the exit code, the manifest, the
+      range, the stop reasons and the capture's contents; post-processing and the map save did not run; the windows
+      solved up to the range are bit for bit those of a full run; the window after the range was not solved.
+- [ ] 13.5 `dMapper --probe reproduce <report> <recording> <output> --place <id> | --mark <id> [--full]` as design D29
+      says: the content hash, the report's settings with the overrides apart, the build facts, the reserved cache,
+      the comparison from the first window, the two statements kept apart.
+      Verify: doctests on the loop recording: a report of a run reproduces with no difference; a recording with one
+      changed value is refused before any run; a planted difference before the first place is reported with its
+      window and size; a changed intermediate pose with the same hand-off is seen; the same odometry with another
+      loop placement is "odometry reproduced" and not "map reproduced"; no place is picked where a mark exists.
+- [ ] 13.6 The real case, on the user's go: from the Livox 4 report of 9.6 to the capture of its stretch (one run up
+      to the stretch, about 9 minutes), the strict replay, and a replay with the per-term rows.
+      Verify: the strict replay reproduces and the per-term rows are not empty; the outputs in
+      `experiments\probes_p6a\reproduce_livox4\`, shown to the user.
+- [ ] 13.7 Docs as 9.8 and `docs/regions/verification.md`. Merge after the step checks; the full 44 on the user's go.
+
+## 14. One settings control (design D20; on the user's decision)
+
+- [ ] 14.1 The delta files for `processing-pipeline` and `gui-workflow`, shown to the user before any code.
+      Verify: `openspec validate per-term-probes`; the user's yes recorded here.
+- [ ] 14.2 `probe_terms`, `probe_deep`, `probe_stages` with the range grammar; the step checks' own settings injector
+      moved to the new keys.
+      Verify: doctests on the grammar and its refusals; results identical with every level on.
+- [ ] 14.3 The old keys as aliases: translated when explicitly present and of the right type, before unknown keys are
+      rejected; never written; not in the settings hash; a disagreement stops the load.
+      Verify: doctests: an old false beside another old true; an old and a new key that disagree; absent defaults; the
+      disabled -1 ranges; a malformed pair; save and reload; an old odometry snapshot still loads.
+- [ ] 14.4 The golden TOML files (all three) and every parameter hash that holds the keys (44, Livox 3, 44_short and
+      the saved Livox 4 baseline), each difference reviewed as parameter-only before a reference is updated, in their
+      own commits.
+      Verify: `compare_baseline.py` on 44_short IDENTICAL after its hash; the solve's settings hash unchanged.
+- [ ] 14.5 The Analysis dropdown keeps its options; they map onto the levels, and `app_settings.toml` is migrated.
+      Verify: `tests/gui_view_model_test.cpp`: the migration; a loaded file that disagrees with the dropdown; a run
+      with the per-term option on saves the detail the result view reads.
+- [ ] 14.6 Stop for the user: the per-window log lines of the old switches go, once 11.8's fixtures hold (a changed
+      instrument). Then the removal, docs, merge after the step checks, the full 44 on the user's go.
+
+## 15. Stress (design D19; on the user's decision, when a question of sensitivity exists)
+
+- [ ] 15.1 The member replay: `dMapper --replay <capture> <params> --experiment <folder>`, no time limit, the settings'
+      iteration cap, the per-window results and the member manifest in a folder of its own; the strict replay
+      unchanged.
+      Verify: doctest: a member with the capture's own code and settings writes the capture's poses bit for bit where
+      no recorded window had stopped at the time limit, and names the windows that had; two members of one parameter
+      name do not share files.
+- [ ] 15.2 `dMapper --probe members <params> <folder>` writes the family's settings files; `tools/perturbation_sweep.py`
+      takes its settings members from it; `tools/run_replay.py --members <list>` runs them one after another through
+      the gate, the reference too, each executable and working folder pinned and what ran checked against what was
+      planned.
+      Verify: the five effective settings equal the sweep's present ones on frozen fixtures, with the resume
+      fingerprints; a failed member stops the list and the rest are marked as not run.
+- [ ] 15.3 `dMapper --probe stress <member folders>` on one code: the measure, the windows and the family frozen
+      before the run; whether each member reached the solve read from the equations; every member reported; the
+      spread and the scope line; no better or worse.
+      Verify: doctests: hand values for the spread; equal outputs with changed weights count as exercised; changed
+      anchors at equal counts are seen; a member that did not reach the solve, a missing or timed-out member make the
+      screen incomplete; all members ran under the same time policy.
+- [ ] 15.4 On a capture at hand, on the user's go (five members, about five minutes); an entry in
+      `checks/instruments.toml`; docs; merge after the step checks.
+
+## 16. Judging a change (design D15, D18; built when a change needs it)
+
+- [ ] 16.1 `dMapper --probe locate <result> <reference>`: per stage, the first difference, the thresholds' first
+      crossings, the largest single increase, the peak, the recovery (or none), the longest stretch above a threshold;
+      per window the incoming difference apart from the response; the loops accepted in both.
+      Verify: doctests: "the start is not the peak"; a pair that never recovers; a pair whose odometry and final-map
+      peaks are at different times; another recording and unequal node timestamps refused. The known answer on the
+      saved Livox 4 pair in `checks/instruments.toml`: windows 297, 462, 491, 496 (1, 5, 10, 20 cm); the largest
+      increase at window 501; 1.365 m at window 503; the final maps' 0.435 m at 181.44 s; entering window 498 the
+      hand-offs 0.2387 m and the prepared starts 0.2389 m apart, each on its own; a planted change of one fails it.
+- [ ] 16.2 `dMapper --probe experiment <member folders>`: the controls, the signed effects of the code and of the
+      history and their interaction with the first window above the tolerance, the scope line; incomplete, inexact
+      and counterfactual as design D18 defines them; Stress's rule for two codes (design D19).
+      Verify: the known answers of design D18 and the two-code cases of D19 as doctests; two executables swapped and
+      a cell run twice are caught by the runner.
+- [ ] 16.3 On a change that needs it, on the user's go: an experiment branch that is never merged, with the change
+      behind a test control, one build; two capture-only runs, the two strict controls, the four members.
+      Verify: the four cells, the effects, the first affected windows and the scope, shown to the user.
+
+## 17. Deferred until a result asks for them (design D25)
+
+- [ ] 17.1 The lock per recording in the gate (`tools/kit_lib.py`), shared by runs and replays.
+      Verify: tests with two processes, two spellings of one path, and another recording that is not blocked.
+- [ ] 17.2 Deep's iteration record, in replays only: what the solver tried, clamped and kept.
+      Verify: a planted rejected step and a planted final roll-back are in the record; rows inside the range and none
+      outside; results identical.
+- [ ] 17.3 Perturbing the captured state as a labelled experiment (design D19).
+- [ ] 17.4 The removals of design D24 that are the user's decision (`tools/trajectory_seams.py`, the legacy CSV files).
+- [ ] 17.5 Colour by a reading or a term in the result view, if it is wanted.
