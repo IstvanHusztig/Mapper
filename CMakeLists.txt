@@ -210,7 +210,8 @@ add_library(lo_application STATIC
   src/application/window_replay.cpp
   src/application/probe_rows.cpp
   src/application/term_queries.cpp
-  src/application/probe_registry.cpp)
+  src/application/probe_registry.cpp
+  src/application/run_result.cpp)
 target_include_directories(lo_application PUBLIC src/application)
 target_link_libraries(lo_application PUBLIC lo_domain)
 
@@ -241,6 +242,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/window_term_csv.cpp
   src/infrastructure/solve_snapshot_file.cpp
   src/infrastructure/probe_rows_csv.cpp
+  src/infrastructure/run_result_folder.cpp
   src/infrastructure/console_reporting.cpp)
 target_include_directories(lo_infrastructure
   PUBLIC src/infrastructure

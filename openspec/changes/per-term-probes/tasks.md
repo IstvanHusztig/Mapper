@@ -289,7 +289,7 @@ the tools and their tests (verification), the command line (orchestrator).
 
 ## 9. The report of one run, from saved results (design D26, D27; orchestrator, tests with the verification agent)
 
-- [ ] 9.1 The result reader (application layer): the result's own pair of tables (a replay's prefixed tables in the
+- [x] 9.1 The result reader (application layer): the result's own pair of tables (a replay's prefixed tables in the
       same folder are not taken; rows of mixed invocations are refused), the parameters file and, where given, the
       log, named on the command line; each window matched to exactly one node within the precision its time was
       printed with; the final trajectory from each chunk's local poses and `session_poses.mrp`, in recorder time.

@@ -122,6 +122,8 @@ namespace
     bool ends_with(const std::string &s, const std::string &tail) { return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0; }
 }
 
+std::vector<std::vector<std::string>> read_csv_lines(const fs::path &file, std::vector<std::string> &header) { return read_lines(file, header); }
+
 void write_probe_rows_header(std::ostream &out)
 {
     const auto &columns = probe_row_columns();
