@@ -48,7 +48,7 @@ captures and the replays' table files (`*_window_terms.csv`, `*_window_features.
 - Formats owned by the orchestrator's code that the tools parse: the snapshot `DMSNAP01` v1
   (`snapshot_trajectory.py`; source `src/infrastructure/odometry_snapshot_file.cpp`), the log lines `window diagnostics
   N:`, `gyro bias [deg/s] window`, `loop closure: N loop(s) accepted, largest segment correction` (`run_health.py`), the
-  verdict summary's `time limit` count (`kit_lib.time_limit_windows`), the table columns (`window_terms.py`), the
+  verdict summary's `time limit` count (`kit_lib.time_limit_windows`), the table columns (`dMapper --probe`'s readers, `honesty_report.py`), the
   output files. A change of one of these in `src/` breaks a tool silently unless its test catches it.
 
 ## Owns
@@ -67,7 +67,7 @@ All of `tools/**`, the verify skills and the test helpers (`docs/regions/owners.
 - **Run checks:** `run_health.py` (bends, slides, bias, velocity chi², closure proxy, loop closure, from a log with
   `log_window_diagnostics`; it judges with the limits the run logged, `window verdict limits:`, and a test ties its
   defaults to `VerdictLimits`), `perturbation_sweep.py` (base plus six perturbations, identity and resume checks),
-  `trajectory_seams.py`, `snapshot_trajectory.py`, `window_terms.py`, `convergence_summary.py`, `live_run_monitor.py`.
+  `trajectory_seams.py`, `snapshot_trajectory.py`, `convergence_summary.py`, `live_run_monitor.py`.
 - **Map checks:** `map_quality.py` + `map_quality_lib.py` (recording 44's three measures), `wall_precision.py`,
   `holdout_sharpness.py`, `eval_odometry.py`, `spot_check.py`, `stairwell_check.py`, `facade_check.py`,
   `floor_shape_check.py`, `evaluate_floors.py`, `cloud_context.py`.

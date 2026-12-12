@@ -99,7 +99,7 @@ orchestrator).
 - Replays: `python tools/run_replay.py <capture> <settings>` (captures in `tools/local_paths.toml`: 44_short 20–40 s,
   Livox 3 100–130 s). Then `python tools/step_checks.py` (about 7 min) before handing back.
 - Readings that are this region's own:
-  - per-term table (`log_window_terms`, `python tools/window_terms.py <csv> [--window N]`): the residual side (cost per
+  - per-term table (`log_window_terms`, `dMapper --probe table|summary <result or csv> [--windows N]`): the residual side (cost per
     residual, pull) of the rows `edge_position`, `edge_rotation`, `gyro_bias_prior`, `velocity_continuity`,
     `accelerometer`, `velocity_prior`, `zero_velocity`, `end_velocity_tie`, `offset_prior` (their hold/weight is the
     noise-budget's reading); `window_features.csv` columns velocity start/end, gyro bias, acceleration offset;

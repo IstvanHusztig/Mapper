@@ -1004,27 +1004,40 @@ python tools/function_sizes.py [src] [--min 80]
   its function); the length includes blank lines and comments, so it is approximate.
 - `src` may be a folder (its `.cpp` and `.h` files) or a single file.
 
-## window_terms.py
+## The per-term window tables and `dMapper --probe`
 
-Prints the per-term window tables that a run or a replay writes with `log_window_terms = true`
-(`[lidar_odometry_debug_info]`; stage 3 of `docs/code-split-and-region-agents-plan.md`). Pure Python 3.
+The per-term window tables that a run or a replay writes with `log_window_terms = true`
+(`[lidar_odometry_debug_info]`; stage 3 of `docs/code-split-and-region-agents-plan.md`) are read by the per-term tool
+in dMapper itself (change `per-term-probes`, group 8; `tools/window_terms.py` was removed, its outputs are `table` and
+`summary`):
 
 ```
-python tools/window_terms.py <window_terms.csv> --window N [--state result|guess]
-python tools/window_terms.py <window_terms.csv> [--from S] [--to S] [--state result|guess]
+dMapper --probe table   <result folder | window_terms.csv | probe_rows.csv>... --windows N [--state result|guess] [--motion M] [--unknown U]
+dMapper --probe summary <input> [--seconds t0-t1 | --windows a-b] [--state result|guess] [--motion M] [--unknown U]
+dMapper --probe who     <input>... [selection] [--by stiffness|contribution]
+dMapper --probe fights  <input>... [selection] [--top n]
+dMapper --probe dominates <input>... --source S [--by stiffness|contribution] [--min 0.5]
 ```
 
-- The files: a CLI run writes `window_terms.csv` and `window_features.csv` to its output folder; `dMapper --replay
-  <capture> <params.toml>` writes `<params name>_window_terms.csv` and `_window_features.csv` next to the capture.
+- The files: a CLI run writes `window_terms.csv`, `window_features.csv` and `probe_rows.csv` to its output folder;
+  `dMapper --replay <capture> <params.toml>` writes `<params name>_window_terms.csv`, `_window_features.csv` and
+  `_probe_rows.csv` next to the capture. `probe_rows.csv` holds the same tables in the row form (below, exact values,
+  the settings hash and the commit, each window's travel direction); a result folder is read from it, or from its
+  `window_terms.csv` with the directions of its `window_features.csv`. `--csv` prints any answer as CSV.
+- What is read: per source the weight `w`, the pull `p`, the **stiffness share** `w / sum(w)` (what holds the window
+  along a motion) and the **contribution** `w p / sum(w)` (what pushes it; the contributions add up to the net). Only
+  the sources in the solve's total count. A restraint without a pull can hold most of a window and push nothing (the
+  velocity prior in a weak stretch). Two runs of one window are compared per source only where their travel
+  directions are within 10 degrees and neither is a fallback (less than 1 cm of horizontal travel); otherwise flagged.
+  `who`, `fights` and `dominates` also read the Python fit's share rows (means per node, no stiffness).
 - Per window, state (`guess`: before the first iteration, `result`: after the last) and term (NDT indoor and outdoor as
   solved, NDT before the degeneracy projection, edge positions and rotations, gyro-bias prior, velocity continuity,
   accelerometer, velocity prior, zero velocity, weak end-velocity tie, offset prior, origin fix, total, damping): the cost,
   the residuals, and for four motions (shift, stretch, curve, turn) along travel, sideways and vertical the weight
   `m^T H m` and the pull `m^T b / weight`. Each motion has amplitude 1 at the window's last node; turn is in degrees.
-- `--window N`: the table, with the hold (1 / sqrt(weight), a sigma) and the pull per motion and direction.
-- Without `--window`: per term over the range, for stretch and curve along travel, curve vertical and turn about
-  vertical, how often the term holds the window most, its median hold, its median and largest pull, and the remaining
-  step (the total's pull: near zero when the terms balance, large when the damping froze the window).
+- `summary`: per term over the range, how often the term holds the window most, its median hold (1 / sqrt(weight), a
+  sigma), its median and largest pull, and the remaining step (the total's pull: near zero when the terms balance,
+  large when the damping froze the window).
 - Read the pull with its limits: it is one linear step with everything else held, on the cells the points match now
   (NDT reaches about 85 % of a 1 cm offset in the unit test, less beyond). Cost per residual is about 1 only for terms
   whose weight is a noise model (gyro rows, accelerometer, the carried priors); compare NDT, the scaled edge positions and
@@ -1053,6 +1066,10 @@ python tools/term_probes.py convert <old table> --out probe_rows.csv [--run R] [
 python tools/term_probes.py run <solve_snapshots.bin> --probes NAME[,NAME...] --out probe_rows.csv [--range T0,T1]
 python tools/term_probes.py <query> [query arguments] <input>... [--range T0,T1] [--unknown U]
 ```
+
+The questions `who`, `fights` and `dominates` are the per-term tool's in C++ (`dMapper --probe`, above): the Python
+writes the rows (`run ... --out probe_rows.csv`) and dMapper reads them. A name is a Python query or a C++ action, never
+both (a test checks it); asked here, a ported name points to `dMapper --probe`.
 
 - **Inputs:** a `probe_rows.csv`, an old `revisit_terms.csv` or `window_terms.csv` (converted on the fly), or a folder
   holding one. Exit 2 for an unknown probe or query name (the known names are listed, nothing is read), a refused
@@ -1097,12 +1114,9 @@ python tools/term_probes.py <query> [query arguments] <input>... [--range T0,T1]
   max(|net|, 1 mm or 0.01 deg per node); only stretches where both exceed that floor), `step_taken` (wanted, applied,
   taken, and per limit its factor and what it took from the move the limits before it left; an unexplained remainder
   is its own source), `partner_switch` (pairs whose counterpart changed since the last update of the same level),
-  `pairs` (each pair's pull at its node, weight, support check), `window_pull` (the odometry's per-term table from its
-  snapshot: per source and motion the weight m^T N m and the pull m^T g / weight, in the rows of a converted
-  `window_terms.csv`; on a 44_short replay all 6,552 rows agree with the C++ table within its 9 printed digits).
-- **Queries:** `who` (per unknown, each source's move of a range summed over the solves: moves or holds), `fights`
-  (largest fight first; computed from share rows where an input has no fight rows), `dominates --source S [--min
-  0.5]`, `taken` (where and by which limit, with a sum per limit), `compare A B` (share differences and pairs dropped,
+  `pairs` (each pair's pull at its node, weight, support check). (`window_pull`, which recomputed the odometry's table
+  from its snapshot, was removed: the table's check is the C++ test that its sources are the solve's.)
+- **Queries:** `taken` (where and by which limit, with a sum per limit), `compare A B` (share differences and pairs dropped,
   new or switched; refused for different or unstated recordings and for no common stretch), `course T` (one moment
   through the solves: shares, wanted, applied, each limit's factor, the turns of direction marked), `warn` (the walk
   ranked by fight and by taken / wanted over the last `--last` updates of the finest level, the fight per stretch over

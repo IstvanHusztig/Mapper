@@ -79,7 +79,7 @@ that information calls blind.
 - **Replays:** `python tools/run_replay.py <capture> <settings>`; then `python tools/step_checks.py` (both captures,
   44_short 20-40 s and Livox 3 100-130 s, the per-term table, 44_short) says whether a change changes a number.
 - **Readings that are this region's:**
-  - per-term table (`log_window_terms = true`, `python tools/window_terms.py <csv> --window N` or a range): the rows
+  - per-term table (`log_window_terms = true`, `dMapper --probe table <result or csv> --windows N`, `summary` for a range): the rows
     `ndt_indoor`, `ndt_outdoor` (as solved, after the projection) and `ndt_unprojected` (before it); their hold and pull
     per motion, their share of the weight. `window_features.csv`: information ratio, weak axis, matched points.
   - window verdict: the information ratio (a reading, no flag) and, with `log_window_terms`, the LiDAR's weight share
@@ -88,7 +88,7 @@ that information calls blind.
   - `log_window_diagnostics`: `window diagnostics N: ... info ratio, weak` and, below a ratio of 0.45, the weak-axis line
     (NDT stiffness along the weak axis against the velocity prior and motion model, NDT cost profile ±2 m and its minima)
     and the heading line (yaw stiffness of the NDT cost).
-- **Tools:** `tools/window_terms.py`, `tools/trajectory_seams.py` (two results);
+- **Tools:** `dMapper --probe` (the per-term tool), `tools/trajectory_seams.py` (two results);
   verify skills: `verify-run` on every replay log or run, `verify-robustness` before one variant is said to beat another.
 
 ## Known flaws

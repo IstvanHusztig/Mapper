@@ -106,7 +106,7 @@ window verdict. It knows no term's maths; it owns the order in which a window's 
     jump"; `silent events` at the end; `convergence window N` with `log_iteration_convergence`; the solver phases
     (covariance solve, solve, update, Cholesky analyses) with `log_stage_timing`.
 - **Tools:** `tools/convergence_summary.py` (iterations needed, from a `log_iteration_convergence` log),
-  `tools/run_health.py` (the same flags from the log), `tools/window_terms.py`. Verify skills: `verify-run` on every log,
+  `tools/run_health.py` (the same flags from the log), `dMapper --probe` (the per-term tool). Verify skills: `verify-run` on every log,
   `verify-robustness` when a stop rule or damping change is said to beat another.
 
 ## Known flaws

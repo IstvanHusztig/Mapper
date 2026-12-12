@@ -106,8 +106,9 @@ together) and a <b>damping</b> row (what the solver's damping adds).</li>
 <p><b>How to get it.</b> Set <code>log_window_terms = true</code> in <code>[lidar_odometry_debug_info]</code>. Every window
 then logs one <code>window terms N</code> line, and a run writes <code>window_terms.csv</code> (every row of every window)
 and <code>window_features.csv</code> (one line per window: its readings, its verdict, its noise model) to the output folder;
-a replay writes them next to the capture. <code>python tools/window_terms.py &lt;file&gt;_window_terms.csv</code> prints a
-summary of a range, and with <code>--window N</code> one window's table. The table changes no result; a replay takes about
+a replay writes them next to the capture. <code>dMapper --probe summary &lt;file&gt;_window_terms.csv</code> prints a
+summary of a range, and <code>dMapper --probe table &lt;file&gt; --windows N</code> one window's table (with each source's
+share of the stiffness and its contribution beside the weight and pull). The table changes no result; a replay takes about
 9 % longer with it.</p>
 <p><b>Its limit.</b> A pull is one linear step with everything else held still. It shows where a term pulls, not where the
 window would end if that term were changed (see "How far the table can be trusted" below).</p>
@@ -267,7 +268,8 @@ The velocity prior is the only term far above it.</p>
 <h2 id="a-conflict-case-right-after-a-fast-turn">A conflict case: a window right after a fast turn</h2>
 <p>The stretch above shows the table in balance. A window where the terms fight shows what the per-term view is for. The
 excerpt below is one window right after a fast turn, read with
-<code>python tools/window_terms.py &lt;window_terms.csv&gt; --window N --state result</code>, reduced to the stretch along
+<code>python tools/window_terms.py &lt;window_terms.csv&gt; --window N --state result</code> (since replaced by
+<code>dMapper --probe table</code>), reduced to the stretch along
 travel (the tool prints every motion; its cost column is in <code>%.3g</code> form, so 19,200 appears as 1.92e+04, and the
 pulls with four decimals).</p>
 <div class="table-wrap"><table>
@@ -324,13 +326,13 @@ that goes wrong needs its own capture and its own reading.</li>
 <p>Capture a stretch of a run (<code>capture_windows_from_s</code> / <code>capture_windows_to_s</code>), then replay it with
 the table on:</p>
 <pre>python tools/run_replay.py &lt;window_capture_&lt;from&gt;-&lt;to&gt;s.bin&gt; &lt;settings with log_window_terms = true&gt;
-python tools/window_terms.py &lt;params name&gt;_window_terms.csv                # per-term summary of the range
-python tools/window_terms.py &lt;params name&gt;_window_terms.csv --window 313   # one window's table</pre>
+dMapper --probe summary &lt;params name&gt;_window_terms.csv                 # per-term summary of the range
+dMapper --probe table &lt;params name&gt;_window_terms.csv --windows 313    # one window's table</pre>
 <p class="meta">The example was read on 2026-11-17 (code at commit 28952e4); its numbers were recomputed independently by a
 reviewer before the page was written.</p>
 
 <h2 id="see-also">See also</h2>
-<ul class="docs-nav"><li><a href="degeneracy-information.html">Degeneracy information</a></li><li><a href="window-chaining.html">Poses, windows and window chaining</a></li><li><a href="code-split-and-region-agents-plan.md">The code-split plan (stage 3)</a></li><li><a href="../tools/README.md">tools/README.md: window_terms.py</a></li><li><a href="index.html#documents">All documents</a></li></ul>
+<ul class="docs-nav"><li><a href="degeneracy-information.html">Degeneracy information</a></li><li><a href="window-chaining.html">Poses, windows and window chaining</a></li><li><a href="code-split-and-region-agents-plan.md">The code-split plan (stage 3)</a></li><li><a href="../tools/README.md">tools/README.md: the per-term tables and dMapper --probe</a></li><li><a href="index.html#documents">All documents</a></li></ul>
 </main>
 </body>
 </html>
