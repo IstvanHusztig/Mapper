@@ -13,26 +13,28 @@ stands. The status column is updated when a step starts or finishes; the days ar
 
 ## Where we stand
 
-As of 2026-12-11 (night): 14 of 26 steps of this plan done (P1, P2, P2b, P2c, P3, P3b, P6a, U0 to U6). The passage fit runs inside dMapper, has passed its gates on three recordings, and is archived with the master review's findings R53-R56 fixed. The new UI is on master and pushed (62d87e63): the user's test, the master review's findings fixed, the step checks and a GUI run of the short recording identical; the GUI starts with the Livox Mid-360S's settings. P3b (the fit's scatter) and the L2's lever arm sign are recorded as weaknesses. P6a (the odometry's solve snapshots for the probes) is merged. Next: P4a, whose first task (the acceleration over the gap) is decided on Fable / high.
+As of 2026-12-12: 14 steps of this plan done (P1, P2, P2b, P2c, P3, P3b, P6a, U0 to U6). P4a was coded on a branch and measured, then parked: a 2 mm/s change of the start velocity moved the Livox 4 map by 0.44 m, the tools of the day could not say where or why, and the next step would have been a 7.5-hour sweep. The user decided to build the one debug instrument first (track I below, `per-term-probes` revised 2026-12-12 after three reviews by Codex and a master review): the per-term tool's C++ core, the report of one run, and the result view in the UI where a defect seen in the map is marked and its cause read from the run's own data, without a new full run. Now: I1, the per-term tool's C++ core (task 8.1 started). The calendar below is rewritten from the 12th; P4b, V1 and P5 no longer fit before V2 (see the calendar's note).
 
 ## The calendar
 
-23 days are left (9 to 31 December; the user works every day). Two lanes run side by side: **M** (this plan's main
-session: main tree and the worktree `region-a`) and **U** (the UI, a second session in the worktree `region-b`, branch
-`feature/gui-target-layout`). One PC: one heavy job at a time, so long runs go into the nights and the UI builds into
-the days.
+Rewritten 2026-12-12: 20 days are left (12 to 31 December; the user works every day). The UI's lane (U) is finished
+(U6, 2026-12-11), so the worktree `region-b` serves track I; `region-a` holds P4a's parked branch. One PC: one heavy job
+at a time, long runs into the nights.
 
-| Days | Lane M: precision and robustness | Lane U: the UI | Nights (long runs) |
-|---|---|---|---|
-| 9 | P1 close the passage stage | U0 the three confirmations, U1 starts | |
-| 10-11 | P2 a portion walked once | U1 the base | P2's recordings |
-| 12-14 | P3 the fit's three flaws | U2 layout, U3 log panel | P3's reference fits, once |
-| 15-18 | P6a the odometry's probes, P4 the two inertial biases | U4 view, U5 picking | P4's full runs |
-| 19 | V1 new baselines, the user's look | U6 merge | the end runs |
-| 20-21 | P5 settings audit | (rounds after the user's looks) | |
-| 22-24 | P6 the other probes that are left; reserve | reserve | |
-| 25-27 | V2 the year's freeze | | the full verification |
-| 28-31 | D documentation | D documentation | |
+| Days | Lane M | Nights (long runs) |
+|---|---|---|
+| 9-11 | P1, P2, P2b, P2c, P3, P3b, P6a, U0 to U6 (done) | |
+| 12 | P4a coded and measured, then parked; the instrument planned (three Codex reviews) | P4a's full runs |
+| 12-14 | I1 the per-term tool's C++ core | the full 44 after I1 |
+| 15-16 | I2 the report of one run (first on the saved Livox 4 run, no run) | |
+| 17-21 | I3 the result view in the UI | |
+| 22-23 | I4 what a run saves for it | the full 44 after I4 |
+| 24-25 | I5 the later stages' probe points | the full 44 after I5 |
+| 26-28 | V2 the year's freeze | the full verification |
+| 29-31 | D documentation | |
+
+**Not in the days any more** (the user decides): P4a's decision with the instrument and P4b, V1 (new baselines after
+P4), P5 (settings audit), I6 to I9. Each needs 1-3 days; they move into the reserve of V2 or into January.
 
 ## Rules that keep it efficient
 
@@ -62,10 +64,10 @@ the days.
 | P3 | The fit's three flaws, in the Python and the C++ together: the gyro bias derivative in a turn, the gyro without the measured scale, the stations and the witness on rounded values. Then the reference fits again, with more C++ draws (the stations' cost question) | `passage-fit-three-flaws` | P2 | 2-3 days | **done** 2026-12-10: the three fixes in both languages, merged ec3f8a19, new references recorded. On recording 9 the items the gate measures are unchanged, except that two of three C++ runs lie 0.44-0.46 m from the accepted result along the passage (limit 0.35 m) and the Python run has 17 moments off (limit 6); the fit's own scatter there is 0.36 m, before and after, recorded as a weakness. The stations' cost: the lean of the C++ not seen on four full runs |
 | P3b | The passage fit's scatter along the passage on the corridor recording (0.36 m at 165-180 s between runs that differ in one gyro sample), looked into with the probes (the user, 2026-12-10). (1) From the three saved runs, no new run: the update where they part and the term that changes first. (2) Only if that leaves it open: runs 1 and 2 replayed with their fit states saved, the Python's probes on both (not tried yet on a dMapper state). Then a stop with the numbers: one term pulls wrongly (a fix), or nothing holds the position there (recorded, no tuning) | none yet (a fix gets its own) | P3; (2) after P2c's captures and the UI's builds | (1) minutes, (2) 1.5 hours | **closed** 2026-12-11, recorded as a weakness (back-end knowledge file), no fix: nothing reliable holds the position along at 167-177 s, two runs end 0.36 m apart at nearly the same cost; the sigma along the fit publishes there (1.0-1.4 cm) is not to be trusted. Not tried: more than 30 updates |
 | P6a | The probes on chosen odometry windows (tasks 4.2 and 4.3: the snapshot file for a range, the Python probes on it). Moved ahead of P4a (the user, 2026-12-11), to show what P4a and P4b change in a window | `per-term-probes` | U6 | 1 day | **done** 2026-12-11 (merged e7af88f0): `probe_snapshot_*` writes `solve_snapshots.bin`, `term_probes.py run` and the probe `window_pull` read it; on the 44_short replay all 6,552 rows of the C++ table reproduced within its 9 digits; results unchanged, step checks on master hold. 4.3's check changed with the user's approval (`share` is not the table's pull). Left: the full-44 manifest's params hash, at task 4.5's end run |
-| P4a | The start velocity over a gap | `start-velocity-over-gap` | P1, P6a | 1.5-2 days | todo |
-| P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P4a | 1.5-2 days | todo |
+| P4a | The start velocity over a gap | `start-velocity-over-gap` | P1, P6a | 1.5-2 days | **parked** 2026-12-12 on branch `region/inertial/2026-12-12-start-velocity-over-gap` (not merged): coded and measured (tasks 1.1-2.4); the advance is 2 mm/s median, the prior-to-result disagreement 17-37 mm/s; Livox 3 within 2.7 cm, Livox 4 0.44 m apart in the final map (the two odometry runs part from window 455, where the run is weakest). Decided again with the instrument (I2's report, then I9's experiment if a change has to be judged) |
+| P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P4a | 1.5-2 days | todo, after P4a's decision |
 | P5 | Settings audit: the table against today's settings, the user's decisions, dead settings removed | `settings-audit` | V1 | 1-2 days | todo |
-| P6 | The other solve probes that are left (groups 3 to 6, without P6a's tasks 4.2 and 4.3). Moved behind the precision steps (the user, 2026-12-08) | `per-term-probes` | | 2-3 days | todo (12 of 27 tasks done) |
+| P6 | The fit's open probe questions that are left (tasks 2.3, 3.1, 3.2 and the stations' probe point, group 6). The odometry's part of the old P6 is track I | `per-term-probes` | I1 | 1-2 days | todo |
 | P7 | The wall pattern as a measure of travel: the along yardstick (which already places 164 of 231 moments of the corridor recording within 4 cm, as a check only) read against earlier returns only, with finer patterns, the reflectivity, and the controls; then the decision on a route into dMapper | `wall-pattern-travel` | | 1-2 days | **rejected** 2026-12-09 (the user): measured on the corridor recording, the bars not met (planted slides right 76-78 % against 95 %; earlier returns only: wrong 14-18 % against 2 %, the last 8 s 26 %; density control 11-14 % against 5 %; reflectivity no agreeing moment). No route into dMapper; the tool options not merged (branch `region/verification/2026-12-09-wall-pattern-yardstick`); result `experiments\passages\wall_pattern\result.md`; change archived |
 
 ## Track U: the new UI (lane U)
@@ -83,6 +85,25 @@ path.
 | U4 | The view: sessions in the scene, colour modes, edge shading, axes and scale bar | group 4 | U2 | 1-1.5 days | **done** 2026-12-11 (merged 337e9dc2, tested by the user) |
 | U5 | Picking a node; the trajectory coloured by window verdict | group 5 | U4 | 1 day | **done** 2026-12-11 (merged 337e9dc2, tested by the user) |
 | U6 | Close: checks, the canvas brought in line, the user's decision, merge | group 6 | U3, U5 | 0.5 day | **done** 2026-12-11: merged and pushed (62d87e63), step checks, check register recorded, a GUI run of the short recording identical with the per-term table off and on (+4.5 % time). Left: the canvas's look, the by-hand ticks the user's test did not take one by one, the archive of `gui-target-layout` and `separate-app-settings` at D3 (after V2's Debug build and D1's guide) |
+
+## Track I: the one debug instrument (lane M; `per-term-probes`, revision of 2026-12-12)
+
+The user's decision of 2026-12-12: one instrument instead of the per-term table, the Python probes and the window
+diagnostics side by side; one place per question (C++ owns what is used, Python keeps a bench); the per-term tool is the
+engine under everything; the UI opens the end result, the person marks a defect in the map, and the cause is read from
+the run's own data. Details: design D12-D30, task groups 8-17. Every step's runs and agents wait for the user's go.
+
+| ID | Step | Tasks | Needs | Est. | Status |
+|---|---|---|---|---|---|
+| I1 | The per-term tool's C++ core: the step checks' stale-file hole closed, `dMapper --probe` with the selection, the completeness test against the solve's own equations, the rows in the row form, `who` / `fights` / `dominates` with stiffness beside contribution; then the Python copies removed after the user has seen the withdrawn checks | group 8 | | 2-3 days | **started** 2026-12-12 (branch `probes/2026-12-12-per-term-core` in `region-b`): the master review's eight plan defects folded in; 8.1 coded |
+| I2 | The report of one run from saved results: places to check, plain-words sentences, what held and pushed, what the later stages did; one file to send. First on the saved Livox 4 run alone; a stop with the report | group 9 | I1 | 2 days | todo |
+| I3 | The result view in the UI: a loader for the end result, the trajectory coloured by trouble, places, the mark with its passes, simple and advanced level, save and open the report. The 2027 step M1 (open a finished result) comes with it | group 10 | I2 | 4-5 days | todo |
+| I4 | What a run saves for it: the later stages' evidence, the recording's content hash, the record in every run (its cost measured, the default the user's decision) | group 11 | I2 | 2 days | todo |
+| I5 | The loop closure's and the consistency stage's probe points, so a mark names the stage that moved a wall | group 12 (the old group 5) | I1 | 2 days | todo |
+| I6 | Trying a fix: replay checkpoints measured, the capture for exact windows and the capture-only run, `--probe reproduce` | group 13 | I4 | 2-3 days | todo, the user's decision |
+| I7 | One settings control for the diagnostics, old keys as aliases | group 14 | I1 | 1-2 days | todo, the user's decision |
+| I8 | Stress: how far a stretch moves under small changes, on one run | group 15 | I6 | 1-2 days | todo, the user's decision |
+| I9 | Judging a change: `--probe locate` on two results, the paired experiment | group 16 | I6, I8 | 2 days | todo, built when a change needs it (P4a) |
 
 ## Track V: baselines and the year's freeze
 
@@ -105,7 +126,7 @@ Not planned in days yet. What it needs, in the order that avoids rework:
 
 | ID | Step | Prepared by |
 |---|---|---|
-| M1 | Open a finished result in the UI, without processing | U4 (the scene is apart from a run and holds a list of sessions) |
+| M1 | Open a finished result in the UI, without processing | I3 builds it (2026-12-12) |
 | M2 | A result format another team's dMapper can read next year: version, sensor and units inside | V2 (the version), the results JSON |
 | M3 | Aligning two sessions: a rough placement by hand or by common points, then the loop closure's registration between sessions | the loop closure's capture and replay |
 | M4 | A joint solve that keeps each session's own shape and adds the links between sessions, with honest uncertainties | P2 to P4 (the precision and the readings each session brings) |
