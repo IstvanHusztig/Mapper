@@ -272,7 +272,7 @@ the tools and their tests (verification), the command line (orchestrator).
       `window_terms_50_51.csv` in a C++ case) rather than dropped. `term_probes.py queries` lists compare, course,
       taken, warn; a ported name points to `dMapper --probe`; `cpp_probe_actions` / `names_in_both` and their test
       fail with `who.py` put back (checked). 44 Python and 14 C++ cases pass.
-- [ ] 8.9 Docs: `CLAUDE.md`, the noise-budget region file, `tools/README.md`. Merge after the step checks; the full 44
+- [x] 8.9 Docs: `CLAUDE.md`, the noise-budget region file, `tools/README.md`. Merge after the step checks; the full 44
       on the user's go.
       Verify: `build_docs_index.py --check` holds; the step checks' and the end run's last lines.
 - [x] 8.10 The master review's findings on group 8: two inputs of one run name refused (exit 1, naming both) instead of
