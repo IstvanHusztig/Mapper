@@ -23,6 +23,7 @@ struct ProbeSelection
     std::string motion;                               // --motion shift|stretch|curve|turn
     std::string unknown;                              // --unknown along|side|up|roll|pitch|yaw|...
     std::string source;                               // --source (dominates)
+    std::string producer;                             // --producer odometry|revisit|...
     TermQuantity by = TermQuantity::Stiffness;        // --by stiffness|contribution
     double least = 0.5;                               // --min (dominates)
     int top = 20;                                     // --top (fights, dominates)

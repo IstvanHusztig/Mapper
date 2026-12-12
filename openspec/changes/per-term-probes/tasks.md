@@ -232,11 +232,15 @@ the tools and their tests (verification), the command line (orchestrator).
       both forms; `window_terms.csv` and `window_features.csv` byte for byte for the same range.
       Verify: the step checks' per-term table replay identical; a doctest compares the native rows with those read
       back from the CSV of the same replay.
-- [ ] 8.6 `dMapper --probe table | who | fights | dominates`, with an explicit quantity (stiffness or contribution),
+- [x] 8.6 `dMapper --probe table | who | fights | dominates`, with an explicit quantity (stiffness or contribution),
       phase, motion and producer; opposing sources stay visible; sources not in the total are not counted.
       Verify: doctests: native rows give a non-empty answer; a strong restraint with zero pull leads by stiffness and
       is absent by contribution; cancelling sources; a suppressed value; imported share rows, mixed producers, a
       quantity that is not there; directions exactly 10 degrees apart, above it, a fallback direction and a near tie.
+      Done 2026-12-12: `--producer`, `--by`, `--state`, `--motion`, `--unknown`; the travel direction read from
+      `window_features.csv` (`along_x/y`, fallback where the result moved less than 1 cm); two runs on one window ranked
+      together (the change per source) only within 10 degrees, otherwise flagged. On the saved Livox 4 runs before and
+      after P4a: window 508 flagged (30.4 degrees, the design's 30), window 489 0.06 degrees apart and compared.
 - [ ] 8.7 Stop for the user: the list of checks that 8.8 withdraws (from the check register and
       `checks/instruments.toml`), before anything is removed.
 - [ ] 8.8 The removals that 8.3 to 8.6 make possible, each in the commit that moves its fixtures and consumers: the

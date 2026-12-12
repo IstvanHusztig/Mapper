@@ -17,6 +17,34 @@ const char *term_unknown_name(int motion, int direction)
     return motion == 3 ? rotation[direction] : translation[direction];
 }
 
+std::vector<ProbeRow> window_direction_rows(const ProbeRunInfo &run, int window, double time_s, double along_x, double along_y,
+                                            double horizontal_move_m)
+{
+    std::vector<ProbeRow> out;
+    ProbeRow base;
+    base.producer = "odometry";
+    base.run = run.run;
+    base.settings_hash = run.settings_hash;
+    base.commit = run.commit;
+    base.stage = "odometry";
+    base.window = window;
+    base.t0 = base.t1 = time_s;
+    base.probe = "window_direction";
+    base.source = "travel";
+    base.unit = "1";
+    for (const auto &[quantity, value] : {std::pair<const char *, double>{"along_x", along_x}, {"along_y", along_y},
+                                          {"fallback", horizontal_move_m < 0.01 ? 1.0 : 0.0}})
+    {
+        if (!std::isfinite(value))
+            return {};
+        ProbeRow r = base;
+        r.quantity = quantity;
+        r.value = value;
+        out.push_back(std::move(r));
+    }
+    return out;
+}
+
 std::vector<ProbeRow> window_term_table_rows(const WindowTermTable &table, const ProbeRunInfo &run, int window, const std::string &state,
                                              double time_s)
 {

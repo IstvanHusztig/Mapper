@@ -41,6 +41,8 @@ struct TermMoment
     std::vector<SourceReading> sources; // in the order of the rows
     double net = 0.0;                   // the sum of the contributions
     std::optional<double> table_net;    // the table's own total pull, where it has one (equal to net within rounding)
+    std::optional<std::pair<double, double>> direction; // the window's horizontal travel direction (table only), where recorded
+    bool direction_fallback = false;                    // the window moved less than 1 cm and took the previous direction
 };
 
 // the smallest contribution a fight counts with: 1 mm for a move, 0.01 deg for a turn (design D8)
@@ -51,7 +53,7 @@ struct TermFilter
 {
     std::optional<std::pair<int, int>> windows;
     std::optional<std::pair<double, double>> seconds; // for the fit's rows, which have no windows
-    std::string state, motion, unknown;
+    std::string state, motion, unknown, producer;
 };
 
 // The moments of the rows: from the odometry's per-term table rows (probe window_terms) and from the fit's share rows
@@ -71,7 +73,7 @@ enum class TermQuantity
 // floor), "holds" (no push either way, but at least a tenth of the stiffness). Sorted by the quantity asked for.
 struct WhoLine
 {
-    std::string run, state, motion, unknown, unit, source;
+    std::string producer, run, state, motion, unknown, unit, source;
     int moments = 0;
     std::optional<double> stiffness;
     double contribution = 0.0;
@@ -100,6 +102,20 @@ struct DominatesLine
     std::optional<double> stiffness;
 };
 std::vector<DominatesLine> term_dominates(const std::vector<TermMoment> &moments, const std::string &source, TermQuantity by, double least);
+
+// Whether two runs' tables of one window can be ranked on a common basis (design D17): only where both directions are
+// recorded, neither is a fallback, and they differ by at most 10 degrees. Otherwise each run is read in its own axes.
+struct DirectionCheck
+{
+    bool comparable = false;
+    std::optional<double> angle_deg; // between the two directions, where both are recorded
+    std::string why;                 // why not comparable: "not recorded", "fallback", "differ by more than 10 degrees"
+};
+inline constexpr double kCommonBasisMaxDeg = 10.0;
+DirectionCheck term_directions_agree(const TermMoment &a, const TermMoment &b);
+
+// whether any source of the moments has the quantity (the fit's share rows have no stiffness)
+bool term_quantity_recorded(const std::vector<TermMoment> &moments, TermQuantity by);
 
 // the sources that occur in the moments, sorted
 std::vector<std::string> term_sources(const std::vector<TermMoment> &moments);

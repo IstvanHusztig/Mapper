@@ -248,6 +248,33 @@ std::vector<ProbeRow> read_window_terms_csv(const fs::path &file, const ProbeRun
     return rows;
 }
 
+std::vector<ProbeRow> read_window_directions_csv(const fs::path &file, const ProbeRunInfo &run)
+{
+    std::vector<std::string> header;
+    const auto lines = read_lines(file, header);
+    std::map<std::string, size_t> col;
+    for (size_t i = 0; i < header.size(); i++)
+        col[header[i]] = i;
+    for (const char *needed : {"window", "time_s", "along_x", "along_y", "result_move_x", "result_move_y"})
+        if (!col.count(needed))
+            throw std::runtime_error(file.string() + ": not a window_features.csv (no column " + needed + ")");
+    std::vector<ProbeRow> rows;
+    for (const auto &f : lines)
+    {
+        if (f.size() != header.size())
+            throw std::runtime_error(file.string() + ": a line with " + std::to_string(f.size()) + " fields, the header has " +
+                                     std::to_string(header.size()));
+        const auto value = [&](const char *name) { return f[col.at(name)].empty() ? NAN : number(f[col.at(name)], file, name); };
+        const auto window = optional_int(f[col.at("window")], file, "window");
+        if (!window)
+            continue;
+        const auto add = window_direction_rows(run, *window, value("time_s"), value("along_x"), value("along_y"),
+                                               std::hypot(value("result_move_x"), value("result_move_y")));
+        rows.insert(rows.end(), add.begin(), add.end());
+    }
+    return rows;
+}
+
 ProbeRunInfo result_run_info(const fs::path &folder)
 {
     ProbeRunInfo info;
@@ -274,6 +301,24 @@ ProbeRunInfo result_run_info(const fs::path &folder)
     return info;
 }
 
+namespace
+{
+    // a window_terms.csv and, where it is there, the window_features.csv of the same prefix beside it
+    std::vector<ProbeRow> with_directions(const fs::path &terms, const ProbeRunInfo &run)
+    {
+        std::vector<ProbeRow> rows = read_window_terms_csv(terms, run);
+        const std::string name = terms.filename().string();
+        const fs::path features = terms.parent_path() / (name.substr(0, name.size() - std::string("window_terms.csv").size()) + "window_features.csv");
+        std::error_code ec;
+        if (fs::is_regular_file(features, ec))
+        {
+            const auto d = read_window_directions_csv(features, run);
+            rows.insert(rows.end(), d.begin(), d.end());
+        }
+        return rows;
+    }
+}
+
 std::vector<ProbeRow> load_probe_input(const fs::path &input)
 {
     std::error_code ec;
@@ -282,7 +327,7 @@ std::vector<ProbeRow> load_probe_input(const fs::path &input)
         if (fs::is_regular_file(input / "probe_rows.csv", ec))
             return read_probe_rows_csv(input / "probe_rows.csv");
         if (fs::is_regular_file(input / "window_terms.csv", ec))
-            return read_window_terms_csv(input / "window_terms.csv", result_run_info(input));
+            return with_directions(input / "window_terms.csv", result_run_info(input));
         throw std::runtime_error(input.string() + ": holds neither probe_rows.csv nor window_terms.csv (a run made with the per-term table "
                                                   "option on writes window_terms.csv)");
     }
@@ -293,7 +338,7 @@ std::vector<ProbeRow> load_probe_input(const fs::path &input)
     {
         ProbeRunInfo run = result_run_info(input.parent_path());
         run.run = input.stem().string();
-        return read_window_terms_csv(input, run);
+        return with_directions(input, run);
     }
     return read_probe_rows_csv(input);
 }

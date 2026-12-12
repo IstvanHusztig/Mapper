@@ -1,6 +1,7 @@
 #include "term_queries.h"
 
 #include <algorithm>
+#include <numbers>
 #include <cmath>
 #include <map>
 #include <set>
@@ -37,6 +38,8 @@ namespace
         return s;
     }
 
+    bool producer_selected(const TermFilter &f, const ProbeRow &r) { return f.producer.empty() || r.producer == f.producer; }
+
     bool window_selected(const TermFilter &f, const std::optional<int> &window)
     {
         return !f.windows || (window && *window >= f.windows->first && *window <= f.windows->second);
@@ -66,9 +69,28 @@ namespace
         };
         std::map<SolveKey, State> states;
         std::vector<SolveKey> state_order;
+        // the windows' travel directions (probe window_direction), by producer, run and window
+        struct Direction
+        {
+            std::optional<double> x, y;
+            bool fallback = false;
+        };
+        std::map<std::tuple<std::string, std::string, int>, Direction> directions;
         for (const ProbeRow &r : rows)
         {
-            if (r.probe != "window_terms" || !window_selected(f, r.window) || (!f.state.empty() && r.state != f.state))
+            if (r.probe != "window_direction" || !r.window)
+                continue;
+            Direction &d = directions[{r.producer, r.run, *r.window}];
+            if (r.quantity == "along_x")
+                d.x = r.value;
+            else if (r.quantity == "along_y")
+                d.y = r.value;
+            else if (r.quantity == "fallback")
+                d.fallback = r.value != 0.0;
+        }
+        for (const ProbeRow &r : rows)
+        {
+            if (r.probe != "window_terms" || !producer_selected(f, r) || !window_selected(f, r.window) || (!f.state.empty() && r.state != f.state))
                 continue;
             if (!r.t0 || !time_selected(f, *r.t0, r.t1.value_or(*r.t0)))
                 continue;
@@ -118,6 +140,12 @@ namespace
                 m.motion = motion;
                 m.unknown = unknown;
                 m.unit = motion == "turn" ? "deg" : "m";
+                if (m.window)
+                    if (const auto d = directions.find({m.producer, m.run, *m.window}); d != directions.end() && d->second.x && d->second.y)
+                    {
+                        m.direction = std::make_pair(*d->second.x, *d->second.y);
+                        m.direction_fallback = d->second.fallback;
+                    }
                 double total_weight = 0.0;
                 for (const std::string &src : s.order)
                 {
@@ -163,7 +191,7 @@ namespace
         std::map<MomentKey, size_t> index;
         for (const ProbeRow &r : rows)
         {
-            if (r.probe != "share" || r.quantity != "share" || !r.item.empty() || !r.t0 || !r.t1)
+            if (r.probe != "share" || r.quantity != "share" || !r.item.empty() || !r.t0 || !r.t1 || !producer_selected(f, r))
                 continue;
             if (!window_selected(f, r.window) || !time_selected(f, *r.t0, *r.t1) || (!f.state.empty() && r.state != f.state))
                 continue;
@@ -238,21 +266,23 @@ std::vector<WhoLine> term_who(const std::vector<TermMoment> &moments, TermQuanti
     };
     struct Group
     {
-        std::string run, state, motion, unknown, unit;
+        std::string producer, run, state, motion, unknown, unit;
         double weight = 0.0;
         std::vector<std::string> order;
         std::map<std::string, Source> sources;
         std::map<std::string, double> solve_nodes; // solve -> sum of nodes over its moments
     };
-    std::map<std::tuple<std::string, std::string, std::string, std::string>, Group> groups;
-    std::vector<std::tuple<std::string, std::string, std::string, std::string>> order;
+    using GroupKey = std::tuple<std::string, std::string, std::string, std::string, std::string>;
+    std::map<GroupKey, Group> groups;
+    std::vector<GroupKey> order;
     for (const TermMoment &m : moments)
     {
-        const auto key = std::make_tuple(m.run, m.state, m.motion, m.unknown);
+        const auto key = std::make_tuple(m.producer, m.run, m.state, m.motion, m.unknown);
         auto [it, fresh] = groups.try_emplace(key);
         Group &g = it->second;
         if (fresh)
         {
+            g.producer = m.producer;
             g.run = m.run;
             g.state = m.state;
             g.motion = m.motion;
@@ -288,6 +318,7 @@ std::vector<WhoLine> term_who(const std::vector<TermMoment> &moments, TermQuanti
         {
             const Source &src = g.sources.at(name);
             WhoLine l;
+            l.producer = g.producer;
             l.run = g.run;
             l.state = g.state;
             l.motion = g.motion;
@@ -379,6 +410,37 @@ std::vector<DominatesLine> term_dominates(const std::vector<TermMoment> &moments
         out.push_back(l);
     }
     return out;
+}
+
+DirectionCheck term_directions_agree(const TermMoment &a, const TermMoment &b)
+{
+    DirectionCheck c;
+    if (!a.direction || !b.direction)
+    {
+        c.why = "direction not recorded";
+        return c;
+    }
+    const double dot = a.direction->first * b.direction->first + a.direction->second * b.direction->second;
+    const double cross = a.direction->first * b.direction->second - a.direction->second * b.direction->first;
+    c.angle_deg = std::abs(std::atan2(cross, dot)) * 180.0 / std::numbers::pi;
+    if (a.direction_fallback || b.direction_fallback)
+        c.why = "a fallback direction (less than 1 cm of horizontal travel)";
+    else if (*c.angle_deg > kCommonBasisMaxDeg + 1e-9) // exactly 10 degrees, up to rounding, is still common
+        c.why = "directions differ by more than 10 degrees";
+    else
+        c.comparable = true;
+    return c;
+}
+
+bool term_quantity_recorded(const std::vector<TermMoment> &moments, TermQuantity by)
+{
+    if (by == TermQuantity::Contribution)
+        return true;
+    for (const TermMoment &m : moments)
+        for (const SourceReading &s : m.sources)
+            if (s.stiffness)
+                return true;
+    return false;
 }
 
 std::vector<std::string> term_sources(const std::vector<TermMoment> &moments)

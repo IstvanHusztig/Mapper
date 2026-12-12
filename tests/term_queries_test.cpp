@@ -254,6 +254,8 @@ TEST_CASE("term queries: a table's rows read back from the CSV equal the native 
     run.run = "w";
     const auto native = window_term_table_rows(table, run, 7, "guess", 3.5);
     CHECK(native.size() == 3 + 12 + 8); // in_total, cost, residuals; 12 weights; 8 finite pulls
+    CHECK(term_moments(native, {}).size() == 12); // native rows answer: one moment per motion and unknown
+    CHECK_FALSE(term_who(term_moments(native, {}), TermQuantity::Stiffness).empty());
 
     const auto dir = std::filesystem::temp_directory_path() / "dmapper_term_queries_test";
     std::filesystem::create_directories(dir);
@@ -341,4 +343,120 @@ TEST_CASE("dMapper --probe: a time range is turned into window numbers once and 
     CHECK(run_probe_command({"fights", "x", "--seconds", "11.5-13"}, load, out, err) == 0);
     CHECK(out.str().find("11.5-13 s = windows 2-3") != std::string::npos);
     CHECK(out.str().find("2 fighting moments of 2") != std::string::npos);
+}
+
+namespace
+{
+    std::vector<ProbeRow> run_rows(const std::string &run, double angle_deg, double move_m, double pull_a)
+    {
+        auto rows = table_rows(5, "result", "shift", "side", {{"a", true, 1.0, pull_a}, {"b", true, 1.0, -0.004}});
+        for (ProbeRow &r : rows)
+            r.run = run;
+        ProbeRunInfo info;
+        info.run = run;
+        const double rad = angle_deg * 3.14159265358979323846 / 180.0;
+        const auto d = window_direction_rows(info, 5, 1.0, std::cos(rad), std::sin(rad), move_m);
+        rows.insert(rows.end(), d.begin(), d.end());
+        return rows;
+    }
+
+    std::string table_text(const std::vector<ProbeRow> &rows, std::vector<std::string> args)
+    {
+        const ProbeInputLoader load = [&](const std::string &) { return rows; };
+        std::ostringstream out, err;
+        REQUIRE(run_probe_command(args, load, out, err) == 0);
+        return out.str();
+    }
+}
+
+TEST_CASE("term queries: two runs of one window are ranked together only on a common basis")
+{
+    const auto two = [](double angle, double move_b)
+    {
+        auto rows = run_rows("A", 0.0, 1.0, 0.010);
+        const auto b = run_rows("B", angle, move_b, 0.030);
+        rows.insert(rows.end(), b.begin(), b.end());
+        return rows;
+    };
+    const auto moments = [](const std::vector<ProbeRow> &rows) { return term_moments(rows, {}); };
+    SUBCASE("exactly 10 degrees apart: common")
+    {
+        const auto m = moments(two(10.0, 1.0));
+        const DirectionCheck c = term_directions_agree(m[0], m[1]);
+        CHECK(c.comparable);
+        CHECK(c.angle_deg.value() == doctest::Approx(10.0));
+        const std::string text = table_text(two(10.0, 1.0), {"table", "x"});
+        CHECK(text.find("change of contribution") != std::string::npos);
+        CHECK(text.find("a 0.01") != std::string::npos); // a: 30 -> 10 mm halves, contribution change (0.030 - 0.010) / 2
+        CHECK(text.find("FLAG") == std::string::npos);
+    }
+    SUBCASE("above 10 degrees: flagged, no common ranking")
+    {
+        const auto m = moments(two(10.01, 1.0));
+        CHECK_FALSE(term_directions_agree(m[0], m[1]).comparable);
+        const std::string text = table_text(two(30.0, 1.0), {"table", "x"});
+        CHECK(text.find("FLAG window 5 result shift side, A -> B: directions differ by more than 10 degrees (30 deg)") != std::string::npos);
+        CHECK(text.find("change of contribution") == std::string::npos);
+    }
+    SUBCASE("a fallback direction: flagged even when parallel")
+    {
+        const auto m = moments(two(0.0, 0.005));
+        const DirectionCheck c = term_directions_agree(m[0], m[1]);
+        CHECK_FALSE(c.comparable);
+        CHECK(c.why.find("fallback") != std::string::npos);
+    }
+    SUBCASE("a direction not recorded: flagged")
+    {
+        auto rows = table_rows(5, "result", "shift", "side", {{"a", true, 1.0, 0.01}});
+        auto b = rows;
+        for (ProbeRow &r : b)
+            r.run = "B";
+        rows.insert(rows.end(), b.begin(), b.end());
+        const auto m = moments(rows);
+        REQUIRE(m.size() == 2);
+        CHECK(term_directions_agree(m[0], m[1]).why == "direction not recorded");
+    }
+}
+
+TEST_CASE("term queries: a near tie keeps the rows' order, mixed producers stay apart, a missing quantity is named")
+{
+    SUBCASE("near tie")
+    {
+        const auto rows = table_rows(1, "result", "shift", "up", {{"first", true, 1.0, 0.0100000001}, {"second", true, 1.0, 0.0100000002}});
+        const auto who = term_who(term_moments(rows, {}), TermQuantity::Stiffness); // equal stiffness: the rows' order
+        CHECK(who[0].source == "first");
+        const auto by_contribution = term_who(term_moments(rows, {}), TermQuantity::Contribution);
+        CHECK(by_contribution[0].source == "second"); // larger by 1e-10 m: still ordered, not merged
+    }
+    // the odometry table and the fit's share rows in one call
+    auto rows = table_rows(1, "result", "shift", "along", {{"ndt_indoor", true, 1.0, 0.01}});
+    ProbeRow share;
+    share.producer = "revisit";
+    share.run = "fit";
+    share.stage = "fit";
+    share.t0 = 0.5;
+    share.t1 = 2.0;
+    share.probe = "share";
+    share.source = "pairs";
+    share.unknown = "along";
+    share.quantity = "share";
+    share.value = 0.02;
+    share.unit = "m";
+    rows.push_back(share);
+    SUBCASE("mixed producers")
+    {
+        const auto who = term_who(term_moments(rows, {}), TermQuantity::Contribution);
+        REQUIRE(who.size() == 2);
+        CHECK(who[0].producer != who[1].producer);
+        TermFilter only;
+        only.producer = "revisit";
+        CHECK(term_moments(rows, only).size() == 1);
+        CHECK(table_text(rows, {"who", "x", "--producer", "odometry"}).find("pairs") == std::string::npos);
+    }
+    SUBCASE("stiffness asked of the fit's rows")
+    {
+        CHECK(table_text(rows, {"who", "x", "--producer", "revisit"}).find("stiffness: NOT MEASURED") != std::string::npos);
+        CHECK(table_text(rows, {"who", "x"}).find("stiffness: NOT MEASURED") == std::string::npos);
+        CHECK(table_text(rows, {"dominates", "x", "--source", "nothing"}).find("source 'nothing': no rows (NOT MEASURED)") != std::string::npos);
+    }
 }

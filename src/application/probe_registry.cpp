@@ -24,6 +24,8 @@ namespace
 
     bool term_row(const ProbeRow &r) { return r.probe == "window_terms" || r.probe == "share"; }
 
+    const char *const kNoStiffness = "stiffness: NOT MEASURED for these rows (the fit's share rows have none); use --by contribution";
+
     TermFilter filter_of(const ProbeSelection &s)
     {
         TermFilter f;
@@ -32,6 +34,7 @@ namespace
         f.state = s.state;
         f.motion = s.motion;
         f.unknown = s.unknown;
+        f.producer = s.producer;
         return f;
     }
 
@@ -50,6 +53,8 @@ namespace
             t += " " + s.motion;
         if (!s.unknown.empty())
             t += " " + s.unknown;
+        if (!s.producer.empty())
+            t += " (" + s.producer + ")";
         return t;
     }
 
@@ -63,6 +68,69 @@ namespace
         return t;
     }
 
+    // Two or more runs on one window (design D17): the first run's moment is the reference. Where the directions agree, the
+    // change of each source's contribution and stiffness (largest change of contribution first); otherwise a flag and no
+    // common ranking: each run stays in its own axes above.
+    void add_run_comparison(ProbeTable &t, const std::vector<TermMoment> &moments)
+    {
+        std::vector<const TermMoment *> firsts;
+        for (const TermMoment &m : moments)
+        {
+            const auto same = [&](const TermMoment *f)
+            { return f->window == m.window && f->state == m.state && f->motion == m.motion && f->unknown == m.unknown && f->producer == m.producer; };
+            const auto ref = std::find_if(firsts.begin(), firsts.end(), same);
+            if (ref == firsts.end())
+            {
+                firsts.push_back(&m);
+                continue;
+            }
+            const TermMoment &a = **ref;
+            if (a.run == m.run)
+                continue;
+            const DirectionCheck c = term_directions_agree(a, m);
+            const std::string where = "window " + window_text(m) + " " + m.state + " " + m.motion + " " + m.unknown + ", " + a.run + " -> " + m.run;
+            if (!c.comparable)
+            {
+                t.notes.push_back("FLAG " + where + ": " + c.why + (c.angle_deg ? " (" + num(*c.angle_deg) + " deg)" : "") +
+                                  ": each run in its own axes, no common ranking");
+                continue;
+            }
+            struct Change
+            {
+                std::string source;
+                double contribution = 0.0;
+                std::optional<double> stiffness;
+            };
+            std::vector<Change> changes;
+            const auto find = [](const TermMoment &x, const std::string &name) -> const SourceReading *
+            {
+                for (const SourceReading &s : x.sources)
+                    if (s.source == name)
+                        return &s;
+                return nullptr;
+            };
+            for (const TermMoment *x : {&a, &m})
+                for (const SourceReading &s : x->sources)
+                {
+                    if (std::any_of(changes.begin(), changes.end(), [&](const Change &c2) { return c2.source == s.source; }))
+                        continue;
+                    const SourceReading *ra = find(a, s.source), *rb = find(m, s.source);
+                    Change ch;
+                    ch.source = s.source;
+                    ch.contribution = (rb ? rb->contribution : 0.0) - (ra ? ra->contribution : 0.0);
+                    if (ra && rb && ra->stiffness && rb->stiffness)
+                        ch.stiffness = *rb->stiffness - *ra->stiffness;
+                    changes.push_back(ch);
+                }
+            std::stable_sort(changes.begin(), changes.end(),
+                             [](const Change &x, const Change &y) { return std::abs(x.contribution) > std::abs(y.contribution); });
+            std::string line = where + " (directions " + num(*c.angle_deg) + " deg apart), change of contribution [" + m.unit + "] / stiffness:";
+            for (const Change &ch : changes)
+                line += " " + ch.source + " " + num(ch.contribution) + (ch.stiffness ? " / " + num(100.0 * *ch.stiffness) + " %" : "");
+            t.notes.push_back(line);
+        }
+    }
+
     ProbeTable table_action(const ProbeSelection &s, const std::vector<ProbeRow> &rows)
     {
         const std::vector<TermMoment> moments = term_moments(rows, filter_of(s));
@@ -71,14 +139,14 @@ namespace
             return empty_table(title);
         ProbeTable t;
         t.title = title;
-        t.columns = {"window", "state", "motion", "unknown", "source", "weight", "pull", "stiffness", "contribution", "unit"};
+        t.columns = {"run", "window", "state", "motion", "unknown", "source", "weight", "pull", "stiffness", "contribution", "unit"};
         double worst = 0.0;
         for (const TermMoment &m : moments)
         {
             for (const SourceReading &r : m.sources)
-                t.rows.push_back({window_text(m), m.state, m.motion, m.unknown, r.source, num(r.weight), r.pull ? num(*r.pull) : "no pull",
+                t.rows.push_back({m.run, window_text(m), m.state, m.motion, m.unknown, r.source, num(r.weight), r.pull ? num(*r.pull) : "no pull",
                                   r.stiffness ? percent(r.stiffness) : "", num(r.contribution), m.unit});
-            t.rows.push_back({window_text(m), m.state, m.motion, m.unknown, "(net)", "", "", "", num(m.net), m.unit});
+            t.rows.push_back({m.run, window_text(m), m.state, m.motion, m.unknown, "(net)", "", "", "", num(m.net), m.unit});
             if (m.table_net)
                 worst = std::max(worst, std::abs(*m.table_net - m.net) / std::max(1e-12, std::abs(*m.table_net)));
         }
@@ -86,6 +154,7 @@ namespace
                           "pushes it (the contributions add up to the net); only the sources in the solve's total");
         t.notes.push_back("the net against the table's own total pull: largest relative difference " + num(worst) +
                           " (the table's 9 digits)");
+        add_run_comparison(t, moments);
         return t;
     }
 
@@ -97,9 +166,11 @@ namespace
             return empty_table(title);
         ProbeTable t;
         t.title = title;
-        t.columns = {"run", "state", "motion", "unknown", "source", "stiffness", "contribution", "of_net", "net", "unit", "role"};
+        t.columns = {"producer", "run", "state", "motion", "unknown", "source", "stiffness", "contribution", "of_net", "net", "unit", "role"};
+        if (!term_quantity_recorded(moments, s.by))
+            t.notes.push_back(kNoStiffness);
         for (const WhoLine &l : term_who(moments, s.by))
-            t.rows.push_back({l.run, l.state, l.motion, l.unknown, l.source, percent(l.stiffness), num(l.contribution),
+            t.rows.push_back({l.producer, l.run, l.state, l.motion, l.unknown, l.source, percent(l.stiffness), num(l.contribution),
                               l.net != 0.0 ? num(l.contribution / l.net) : "", num(l.net), l.unit, l.role});
         t.notes.push_back(std::string("sorted by ") + by_name(s.by) +
                           "; stiffness pooled over the moments (sum of a source's weights over the sum of all), contribution "
@@ -141,6 +212,8 @@ namespace
         const std::vector<DominatesLine> lines = term_dominates(moments, s.source, s.by, s.least);
         ProbeTable t;
         t.title = title;
+        if (!term_quantity_recorded(moments, s.by))
+            t.notes.push_back(kNoStiffness);
         t.columns = {"run", "solve", "t0", "t1", "motion", "unknown", "part", "stiffness", "contribution", "net", "unit"};
         for (size_t i = 0; i < lines.size() && int(i) < s.top; i++)
         {
@@ -216,7 +289,7 @@ std::string probe_usage()
     std::ostringstream s;
     s << "usage: dMapper --probe <action> <input>... [--windows a-b] [--seconds t0-t1] [--state guess|result]\n"
          "       [--motion shift|stretch|curve|turn] [--unknown along|side|up|roll|pitch|yaw] [--by stiffness|contribution]\n"
-         "       [--source <name>] [--min <part>] [--top <n>]\n"
+         "       [--source <name>] [--producer <name>] [--min <part>] [--top <n>]\n"
          "an input is a result folder (its window_terms.csv or probe_rows.csv), a window_terms.csv or a probe_rows.csv\n"
          "actions:\n";
     for (const ProbeAction &a : probe_actions())
@@ -282,6 +355,8 @@ ProbeCommand parse_probe_command(const std::vector<std::string> &args)
             s.unknown = v;
         else if (a == "--source")
             s.source = v;
+        else if (a == "--producer")
+            s.producer = v;
         else if (a == "--by" && (v == "stiffness" || v == "contribution"))
             s.by = v == "stiffness" ? TermQuantity::Stiffness : TermQuantity::Contribution;
         else if (a == "--min" && parse_range(v, lo, hi) && lo == hi)
