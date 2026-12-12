@@ -281,6 +281,11 @@ the tools and their tests (verification), the command line (orchestrator).
       them keep the time range; `--unknown` values checked, a one-dash option and a non-finite time refused (exit 2); two
       fit runs compared only on the same stretch; a capture's folder loads its one replay's `*_probe_rows.csv`.
       Verify: the new doctest cases in `tests/term_queries_test.cpp`; the step checks (results unchanged).
+- [x] 8.11 The second review's findings: a table given by path is named as the sink names its run (the folder, and a
+      replay's settings name from the prefix), so two runs' tables are compared, not refused; a window's span for
+      `--seconds` ends at the next window's start (its points run up to it), the rows' t1 only for the last window.
+      Verify: the doctest cases in `tests/term_queries_test.cpp` (names of tables by path, a time after a window's last
+      node); the step checks with group 9's first merge.
 
 ## 9. The report of one run, from saved results (design D26, D27; orchestrator, tests with the verification agent)
 

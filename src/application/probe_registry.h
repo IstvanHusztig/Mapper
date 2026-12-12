@@ -77,7 +77,8 @@ int run_probe_command(const std::vector<std::string> &args, const ProbeInputLoad
 void print_probe_table(const ProbeTable &table, std::ostream &out, bool csv = false);
 
 // The windows a time range covers, of one producer's rows (empty: all): those whose span [start, end) meets it (a single
-// time: the window that holds it). A window's span is its rows' t0 to their latest t1, else to the next window's start.
+// time: the window that holds it). A window's span is its rows' t0 to the next window's start; the last one's to its
+// rows' latest t1.
 // nullopt: no window meets the range.
 std::optional<std::pair<int, int>> windows_of_seconds(const std::vector<ProbeRow> &rows, std::pair<double, double> seconds,
                                                       const std::string &producer = "");
