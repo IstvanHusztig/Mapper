@@ -212,7 +212,8 @@ add_library(lo_application STATIC
   src/application/term_queries.cpp
   src/application/probe_registry.cpp
   src/application/run_result.cpp
-  src/application/report_places.cpp)
+  src/application/report_places.cpp
+  src/application/report_later.cpp)
 target_include_directories(lo_application PUBLIC src/application)
 target_link_libraries(lo_application PUBLIC lo_domain)
 

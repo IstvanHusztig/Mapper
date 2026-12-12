@@ -314,7 +314,7 @@ the tools and their tests (verification), the command line (orchestrator).
       along it; a window without a valid direction of travel gets no statement about it; a stop reason other than
       the time limit never gives the time sentence; no sentence holds "fast" or "far"; a missing reading is named as
       not measured.
-- [ ] 9.4 Part 4 from 8.6's queries (the same code, design D30) and part 5 from the result's files: the hand-off to
+- [x] 9.4 Part 4 from 8.6's queries (the same code, design D30) and part 5 from the result's files: the hand-off to
       final distance per window; the applied loop edges and the passage fit's outcome from a named log, labelled as
       read from the log.
       Verify: doctests with hand values; on the saved Livox 4 run the largest hand-off to final distance is 1.2726 m

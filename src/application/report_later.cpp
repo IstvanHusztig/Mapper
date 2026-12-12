@@ -1,0 +1,173 @@
+#include "report_later.h"
+
+#include <algorithm>
+#include <cmath>
+#include <regex>
+#include <set>
+#include <tuple>
+
+std::string term_source_group(const std::string &source)
+{
+    if (source.rfind("ndt", 0) == 0)
+        return "LiDAR";
+    if (source == "edge_position" || source == "edge_rotation")
+        return "gyro and motion edges";
+    if (source == "accelerometer" || source == "zero_velocity" || source == "end_velocity_tie")
+        return "accelerometer";
+    if (source == "velocity_prior" || source == "velocity_continuity" || source == "offset_prior" || source == "gyro_bias_prior")
+        return "carried priors";
+    return "other";
+}
+
+PlaceTerms place_terms(const std::vector<ProbeRow> &rows, const ReportPlace &place)
+{
+    PlaceTerms out;
+    out.place = place.id;
+    for (const char *unknown : {"along", "side", "up"})
+    {
+        TermFilter f;
+        f.windows = std::make_pair(place.first_window, place.last_window);
+        f.state = "result";
+        f.motion = "shift";
+        f.unknown = unknown;
+        const std::vector<TermMoment> moments = term_moments(rows, f);
+        PlaceDirectionTerms d;
+        d.unknown = unknown;
+        d.moments = int(moments.size());
+        if (!moments.empty())
+        {
+            out.recorded = true;
+            d.by_stiffness = term_who(moments, TermQuantity::Stiffness);
+            d.by_contribution = term_who(moments, TermQuantity::Contribution);
+            const std::vector<FightLine> fights = term_fights(moments);
+            d.fighting = int(fights.size());
+            const auto largest =
+                std::max_element(fights.begin(), fights.end(), [](const FightLine &a, const FightLine &b) { return a.fight < b.fight; });
+            if (largest != fights.end())
+            {
+                d.largest_fight = *largest;
+                if (largest->moment && largest->moment->window)
+                    d.largest_fight_window = "w" + std::to_string(*largest->moment->window);
+                d.largest_fight->moment = nullptr; // the moments go out of scope here
+            }
+        }
+        out.directions.push_back(d);
+    }
+    return out;
+}
+
+std::vector<WindowMoved> hand_off_to_final(const RunResult &result, std::string &not_measured)
+{
+    std::vector<WindowMoved> out;
+    for (const ResultWindow &w : result.windows)
+        out.push_back({w.window, std::nullopt});
+    if (result.trajectory.empty())
+    {
+        not_measured = "no final trajectory in the result";
+        return out;
+    }
+    std::vector<WindowNodes> nodes;
+    try
+    {
+        nodes = match_windows_to_nodes(result.windows, result.trajectory);
+    }
+    catch (const std::exception &e)
+    {
+        not_measured = std::string("the windows do not match the final trajectory's nodes: ") + e.what();
+        return out;
+    }
+    int measured = 0;
+    for (size_t k = 0; k < result.windows.size() && k < nodes.size(); k++)
+    {
+        const ResultWindow &w = result.windows[k];
+        if (w.text("handoff") != "done")
+            continue;
+        const auto x = w.value("handed_last_x_m"), y = w.value("handed_last_y_m"), z = w.value("handed_last_z_m");
+        if (!x || !y || !z)
+            continue;
+        out[k].distance_m = (Eigen::Vector3d(*x, *y, *z) - result.trajectory[nodes[k].last].pose.translation()).norm();
+        measured++;
+    }
+    if (measured == 0)
+        not_measured = "no window has a handed-on last node (handed_last_*_m with handoff done)";
+    return out;
+}
+
+void loop_edges_from_log(const std::vector<std::string> &log_lines, int segment_windows, int n_windows, LaterStages &out)
+{
+    using Key = std::tuple<int, int, bool>;
+    std::vector<Key> accepted;
+    std::set<Key> removed;
+    bool started = false, not_applied = false;
+    const std::regex candidate(R"((cross-floor )?loop candidate segments (\d+) -> (\d+) .*ACCEPTED)");
+    const std::regex dropped(R"((cross-floor )?loop segments (\d+) -> (\d+) dropped)");
+    const std::regex match_drop(R"(loop closure match check drops (\d+)(->|=>)(\d+))");
+    const std::regex time_support(R"(time-support limit: loop edge (\d+)(->|=>)(\d+) not used)");
+    const std::regex blind(R"((cross-floor )?loop edge (\d+) -> (\d+) not used: blind stretch)");
+    const std::regex count(R"(loop closure: (\d+) loop\(s\) accepted)");
+    std::smatch m;
+    for (const std::string &line : log_lines)
+    {
+        if (line.find("loop closure START") != std::string::npos)
+            started = true;
+        if (std::regex_search(line, m, candidate))
+        {
+            const Key k{std::stoi(m[2]), std::stoi(m[3]), m[1].matched};
+            if (std::find(accepted.begin(), accepted.end(), k) == accepted.end())
+                accepted.push_back(k);
+        }
+        else if (std::regex_search(line, m, dropped) || std::regex_search(line, m, blind))
+            removed.insert({std::stoi(m[2]), std::stoi(m[3]), m[1].matched});
+        else if (std::regex_search(line, m, match_drop) || std::regex_search(line, m, time_support))
+            removed.insert({std::stoi(m[1]), std::stoi(m[3]), m[2] == "=>"});
+        else if (std::regex_search(line, m, count))
+            out.logged_count = std::stoi(m[1]);
+        if (line.find("loop closure: no loops") != std::string::npos || line.find("loop closure not applied") != std::string::npos ||
+            line.find("loop closure not run") != std::string::npos)
+            not_applied = true;
+        const auto p = line.find("passage fit summary: ");
+        if (p != std::string::npos)
+            out.passage_summary = line.substr(p + 21);
+    }
+    out.loop_outcome = !started ? "not run" : (not_applied || !out.logged_count) ? "not applied" : "applied";
+    const int n = std::max(1, segment_windows);
+    const auto windows_of = [&](int segment, int &first, int &last)
+    {
+        first = segment * n + 1;
+        last = std::min(n_windows, segment * n + n);
+    };
+    if (out.loop_outcome == "applied")
+        for (const Key &k : accepted)
+        {
+            if (removed.count(k))
+                continue;
+            LoopEdgeFromLog e;
+            std::tie(e.segment_i, e.segment_j, e.cross_floor) = k;
+            windows_of(e.segment_i, e.first_i, e.last_i);
+            windows_of(e.segment_j, e.first_j, e.last_j);
+            out.applied.push_back(e);
+        }
+    out.edges_consistent = out.logged_count && int(out.applied.size()) == *out.logged_count;
+}
+
+LaterStages later_stages(const RunResult &result)
+{
+    LaterStages out;
+    out.moved = hand_off_to_final(result, out.moved_not_measured);
+    if (result.log_given)
+    {
+        out.log_read = true;
+        loop_edges_from_log(result.log_lines, result.settings.loop_closure_segment_windows, int(result.windows.size()), out);
+    }
+    return out;
+}
+
+std::vector<LoopEdgeFromLog> edges_at(const LaterStages &later, const ReportPlace &place)
+{
+    std::vector<LoopEdgeFromLog> out;
+    const auto overlaps = [&](int a, int b) { return a <= place.last_window && b >= place.first_window; };
+    for (const LoopEdgeFromLog &e : later.applied)
+        if (overlaps(e.first_i, e.last_i) || overlaps(e.first_j, e.last_j))
+            out.push_back(e);
+    return out;
+}
