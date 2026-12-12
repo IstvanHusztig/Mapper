@@ -864,6 +864,64 @@ second computation:
   golden files and hashes, which 19.1 also does; that is done once.
 - The record of group 11 is built in group 19 (11.3, 11.6, 11.7 there); 11.1, 11.2, 11.4, 11.8 stay in group 11.
 
+### D34. The places to check: the order, fixed before any real result is read (task 9.2; draft for the user)
+
+Input: one result's feature table (`window_features.csv`) and the run's own settings file. Every rule below reads only
+those; nothing is tuned on a real result.
+
+- **The evidence (a place comes only from evidence that already has a limit):**
+  - **E1, a weak run:** the runs of the loop closure's own calculation (`loop_odometry_step_information` in
+    `src/application/loop_closure.cpp`, called with no segments), with the rule from the run's settings
+    (`loop_closure_odometry_weak_ratio`, `_axis_tolerance_deg`, `_accelerometer_error_mps2`). A window is weak below
+    the ratio; a run bridges one readable window that is not weak and ends where the weak axis turns by more than the
+    tolerance. The readings come from the table: `information_ratio`, `weak_axis_*`, `at_rest`, `result_move_*` (the
+    solved last minus first node, as `placed_move`), `duration_s`.
+  - **Which readings:** the loop closure reads the solver's own LiDAR information at its last iteration
+    (`window_readings`, `src/domain/window.h`); the feature table's `information_ratio` and `weak_axis_*` are the
+    per-term table's at the result (`src/infrastructure/window_term_csv.cpp`), a related but not the same matrix. So
+    the report takes the solver's readings where the result holds them (`odometry_snapshot.bin`,
+    `loop_closure_capture.bin`; later the record, D14), and its weak runs are then exactly the loop closure's.
+    Without them it takes the table's and says so on the place ("weak run from the table's readings; the loop
+    closure's own may differ"). The saved Livox 4 run holds neither file: its places will carry that label.
+  - **E2, a flagged window:** any of the verdict's four flags `TRIGGER` (`verdict_bent_severely`, `verdict_bent`,
+    `verdict_fast`, `verdict_bias_high`), with the limits the run logged.
+  - **E3, a window stopped by the time limit:** `stop` is `time limit` (its limit is the run's
+    `real_time_threshold_seconds`).
+- **From evidence to places:**
+  - Each weak run is one place, its windows from its first to its last (bridged windows included).
+  - Windows of E2 or E3 that are consecutive, or apart by one window without them, form one flag place.
+  - A flag place that overlaps a weak run, or touches it (no window between), is merged into it: the place keeps the
+    weak run's kind and takes the union of the windows. Two weak runs are never merged (the calculation split them).
+  - Nothing else changes a place's windows: not the rankings below, not the display count.
+- **The order (most suspect first), in three groups:**
+  1. places that hold a window bent severely (heading, roll or pitch more than 10 degrees against the gyro);
+  2. the other weak runs;
+  3. the other flag places.
+  Within group 1 and group 3: more flagged windows first, then the largest bend. Within group 2: the run's sigma along
+  its axis first (`sigma_m` of the same calculation: how far the run's placement is uncertain, in metres, the number
+  the loop closure itself uses). Ties: the earlier first window first.
+- **Ids:** a place's id is `P<first window>-<last window>` (for example `P482-498`). It depends only on the place's
+  windows, so the same result always gives the same ids, whatever the display count or the order.
+- **The ranked observations (listed apart, not places):** the first five windows of each of four rankings:
+  - the jump along the weak axis against its sigma: |(solved start velocity - prior) . axis| / sigma along the axis,
+    the sigma from the prior's per-axis sigmas (`prepared_velocity_prior_sigma_*`), labelled "from the diagonal"
+    until the record carries the full covariance (D14; the diagonal overstates it); a window at rest or without an
+    axis is not ranked;
+  - the velocity chi-square (`velocity_chi2`), largest first;
+  - the largest bend of heading, roll and pitch, largest first;
+  - the information ratio, smallest first, readable windows only.
+  Each observation names the place it lies in, or the place it follows within five windows (a response next to a
+  place, like the windows just after a weak run, is attached to it), or "no place".
+- **Missing values:** a window without readable readings is never weak (the calculation's own rule) and is not
+  ranked; a flag `NOT MEASURED` is not a flag. The report gives the coverage: readable windows N of M, each flag
+  measured N of M, each ranking over how many windows.
+- **A clean run:** no place. The report says "no place to check: weak runs 0, flagged windows 0, windows stopped by
+  the time limit 0", lists the ranked observations as such, and keeps the scope line: a run without a place is not
+  thereby right.
+- **What the user decides on this draft:** the three groups and their order (a severe bend before the weak runs); the
+  time limit as evidence (E3); the bridge of one window for flag places; the attachment distance of five windows;
+  five per ranking.
+
 ## Risks / Trade-offs
 
 - **[A probe slows a run]** → probes are off by default except today's tables. Only the chosen range is computed, and
