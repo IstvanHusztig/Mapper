@@ -587,3 +587,37 @@ window, peak memory and bytes written. The limits for the overhead SHALL be agre
 #### Scenario: The record in every run
 - **WHEN** the record is proposed as written by every run
 - **THEN** the table of time, memory and bytes with and without it has been shown to the user first
+
+### Requirement: A replay with one change traces what changed what
+
+`dMapper --replay` SHALL take one change, a setting (`--set <key>=<value>`) or one term scaled (`--term-scale
+<source>=<k>`, k = 0 switching it off), and run the changed replay and its base without the per-window time limit, so
+that every difference between the two is caused by the change. A setting whose effect a window replay cannot show SHALL
+be refused with its reach. `dMapper --probe diff` SHALL name the first window that differs, the move of each window
+with the incoming part apart from the window's response, and the change of each source's stiffness and contribution.
+
+#### Scenario: The time limit does not decide a changed replay
+- **WHEN** the same changed replay is run with a time limit of a microsecond and of a million seconds
+- **THEN** its files are the same, bit for bit
+
+#### Scenario: A setting the replay cannot show is refused
+- **WHEN** `--set` names a setting that is read before the window loop
+- **THEN** the replay exits 1 and names the setting's reach (needs a full run), and nothing is written
+
+#### Scenario: A scale of one changes nothing
+- **WHEN** a term is scaled by 1
+- **THEN** the replay's files equal its base's, and the diff reports no difference
+
+#### Scenario: A window left undetermined is an outcome
+- **WHEN** the change leaves a window's solve undetermined
+- **THEN** the replay reports that window as undetermined instead of writing numbers for it
+
+### Requirement: A replay can start from any window of a run with the record
+
+With the record of a run, a replay SHALL start at any window: the map rebuilt from the recording's cache and the
+windows' final poses, the loop's state from the record, and SHALL be able to run to the end of the odometry and the
+later stages.
+
+#### Scenario: The rebuilt start equals a capture
+- **WHEN** the start state is rebuilt at the first window of an existing capture's range
+- **THEN** its maps, points and carried state equal the capture's, bit for bit
