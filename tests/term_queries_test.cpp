@@ -6,6 +6,7 @@
 #include "probe_rows.h"
 #include "probe_rows_csv.h"
 #include "term_queries.h"
+#include "window_term_csv.h"
 
 #include <doctest/doctest.h>
 
@@ -459,4 +460,59 @@ TEST_CASE("term queries: a near tie keeps the rows' order, mixed producers stay 
         CHECK(table_text(rows, {"who", "x"}).find("stiffness: NOT MEASURED") == std::string::npos);
         CHECK(table_text(rows, {"dominates", "x", "--source", "nothing"}).find("source 'nothing': no rows (NOT MEASURED)") != std::string::npos);
     }
+}
+
+TEST_CASE("term queries: the sink writes the row form beside its tables, from the same values")
+{
+    WindowTermRecord r;
+    r.window = 12;
+    r.time_s = 4.123456789012;
+    r.result_move = Eigen::Vector3d(0.3, 0.4, 0.0);
+    for (WindowTermTable *t : {&r.guess, &r.result})
+    {
+        t->directions = {Eigen::Vector3d(0.6, 0.8, 0.0), Eigen::Vector3d(-0.8, 0.6, 0.0), Eigen::Vector3d::UnitZ()};
+        WindowTermRow a;
+        a.name = "ndt_indoor";
+        a.cost = 1.0 / 3.0;
+        a.residuals = 42;
+        for (int m = 0; m < kTermMotions; m++)
+            for (int d = 0; d < kTermDirections; d++)
+            {
+                a.weight[m][d] = 1234.56789012345 * (m + 1) + d;
+                a.pull[m][d] = d == 1 ? std::numeric_limits<double>::quiet_NaN() : 0.000123456789012345 * (m - 1.5);
+            }
+        WindowTermRow total = a;
+        total.name = "total";
+        total.in_total = false;
+        t->rows = {a, total};
+    }
+    const auto dir = std::filesystem::temp_directory_path() / "dmapper_term_sink_test";
+    std::filesystem::remove_all(dir);
+    {
+        FolderWindowTermSink sink(dir, "replay_");
+        sink.write(r);
+        REQUIRE(sink.ok());
+        CHECK(sink.run().run == "dmapper_term_sink_test/replay");
+        CHECK(sink.run().settings_hash == kNotRecorded);
+        std::vector<ProbeRow> native = window_term_table_rows(r.guess, sink.run(), 12, "guess", r.time_s);
+        const auto res = window_term_table_rows(r.result, sink.run(), 12, "result", r.time_s);
+        native.insert(native.end(), res.begin(), res.end());
+        const auto direction = window_direction_rows(sink.run(), 12, r.time_s, 0.6, 0.8, 0.5);
+        native.insert(native.end(), direction.begin(), direction.end());
+        CHECK(read_probe_rows_csv(sink.rows_file()) == native); // exact
+        CHECK(load_probe_input(sink.rows_file()) == native);
+        // the 9-digit table read into rows: the same rows within its digits; the features give the same direction
+        ProbeRunInfo run = sink.run();
+        const auto from_csv = read_window_terms_csv(sink.terms_file(), run);
+        REQUIRE(from_csv.size() + 3 == native.size());
+        for (size_t i = 0; i < from_csv.size(); i++)
+        {
+            CHECK(from_csv[i].quantity == native[i].quantity);
+            CHECK(from_csv[i].value == doctest::Approx(native[i].value).epsilon(1e-8));
+        }
+        const auto directions = read_window_directions_csv(sink.features_file(), run);
+        REQUIRE(directions.size() == 3);
+        CHECK(directions[2].value == 0.0); // 0.5 m moved: not a fallback
+    }
+    std::filesystem::remove_all(dir);
 }

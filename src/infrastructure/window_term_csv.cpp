@@ -1,4 +1,5 @@
 #include "window_term_csv.h"
+#include "probe_rows_csv.h"
 
 #include <angle_units.h>
 #include <transformations.h>
@@ -181,6 +182,19 @@ namespace
     }
 }
 
+FolderWindowTermSink::FolderWindowTermSink(std::filesystem::path folder, std::string prefix, const OdometryConfig *config)
+    : folder_(std::move(folder)), prefix_(std::move(prefix))
+{
+    // the run: the folder's name (a replay's: and the settings file's, from the prefix), as the solve snapshot names it
+    std::string run = std::filesystem::absolute(folder_).filename().string();
+    if (!prefix_.empty())
+        run += "/" + (prefix_.back() == '_' ? prefix_.substr(0, prefix_.size() - 1) : prefix_);
+    if (config)
+        run_ = this_build_run_info(run, *config);
+    else
+        run_.run = run;
+}
+
 void FolderWindowTermSink::write(const WindowTermRecord &r)
 {
     if (failed_)
@@ -192,13 +206,15 @@ void FolderWindowTermSink::write(const WindowTermRecord &r)
         std::filesystem::create_directories(folder_, ec);
         terms_.open(terms_file());
         features_.open(features_file());
-        if (!terms_ || !features_)
+        rows_.open(rows_file(), std::ios::binary);
+        if (!terms_ || !features_ || !rows_)
         {
             failed_ = true;
             return;
         }
         terms_ << terms_header() << "\n";
         features_ << features_header() << "\n";
+        write_probe_rows_header(rows_);
     }
     write_rows(terms_, r, "guess", r.guess);
     write_rows(terms_, r, "result", r.result);
@@ -238,7 +254,12 @@ void FolderWindowTermSink::write(const WindowTermRecord &r)
     for (const NormalisedMove *m : {&e.moves.start_velocity, &e.moves.joint, &e.moves.gyro_bias})
         features_ << "," << opt(m->value) << "," << move_not_measured_name(m->reason) << "," << opt(m->reduction);
     features_ << "\n";
+    // the same tables in the row form, from the same values (exact, where the CSVs above keep 9 digits)
+    append_probe_rows(rows_, window_term_table_rows(r.guess, run_, r.window, "guess", r.time_s));
+    append_probe_rows(rows_, window_term_table_rows(r.result, run_, r.window, "result", r.time_s));
+    append_probe_rows(rows_, window_direction_rows(run_, r.window, r.time_s, along.x(), along.y(), std::hypot(r.result_move.x(), r.result_move.y())));
     terms_.flush();
     features_.flush();
-    failed_ = !terms_ || !features_;
+    rows_.flush();
+    failed_ = !terms_ || !features_ || !rows_;
 }

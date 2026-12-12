@@ -260,7 +260,7 @@ void GuiViewModel::process()
         pipeline_.save(sink, preferences_, elapsed_seconds.count(), &passage_report);
 
         pipeline_.set_window_terms(nullptr);
-        FolderWindowTermSink term_files(folder); // window_terms.csv, window_features.csv
+        FolderWindowTermSink term_files(folder, "", &run_config_); // window_terms.csv, window_features.csv, probe_rows.csv
         for (const WindowTermRecord &record : terms.records)
             term_files.write(record);
         if (!term_files.ok())

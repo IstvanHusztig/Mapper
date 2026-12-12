@@ -1,5 +1,8 @@
 #include "probe_rows_csv.h"
 
+#include "odometry_snapshot_file.h"
+
+#include <build_info.h>
 #include <nlohmann/json.hpp>
 
 #include <charconv>
@@ -118,15 +121,27 @@ namespace
     bool ends_with(const std::string &s, const std::string &tail) { return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0; }
 }
 
+void write_probe_rows_header(std::ostream &out)
+{
+    const auto &columns = probe_row_columns();
+    for (size_t i = 0; i < columns.size(); i++)
+        out << (i ? "," : "") << columns[i];
+    out << "\n";
+}
+
 void write_probe_rows_csv(const fs::path &file, const std::vector<ProbeRow> &rows)
 {
     std::ofstream out(file, std::ios::binary);
     if (!out)
         throw std::runtime_error(file.string() + ": cannot be written");
-    const auto &columns = probe_row_columns();
-    for (size_t i = 0; i < columns.size(); i++)
-        out << (i ? "," : "") << columns[i];
-    out << "\n";
+    write_probe_rows_header(out);
+    append_probe_rows(out, rows);
+    if (!out)
+        throw std::runtime_error(file.string() + ": writing failed");
+}
+
+void append_probe_rows(std::ostream &out, const std::vector<ProbeRow> &rows)
+{
     const auto opt_int = [](const std::optional<int> &v) { return v ? std::to_string(*v) : std::string(); };
     const auto opt_double = [](const std::optional<double> &v) { return v ? exact(*v) : std::string(); };
     for (const ProbeRow &r : rows)
@@ -137,8 +152,19 @@ void write_probe_rows_csv(const fs::path &file, const std::vector<ProbeRow> &row
             << csv_field(r.probe) << ',' << csv_field(r.source) << ',' << csv_field(r.item) << ',' << csv_field(r.unknown) << ','
             << csv_field(r.quantity) << ',' << exact(r.value) << ',' << csv_field(r.unit) << "\n";
     }
-    if (!out)
-        throw std::runtime_error(file.string() + ": writing failed");
+}
+
+ProbeRunInfo this_build_run_info(const std::string &run, const OdometryConfig &config)
+{
+    ProbeRunInfo info;
+    info.run = run;
+    char hex[17];
+    std::snprintf(hex, sizeof(hex), "%016llx", static_cast<unsigned long long>(odometry_settings_hash(config)));
+    info.settings_hash = hex;
+    info.commit = DMAPPER_GIT_COMMIT;
+    if (std::string(DMAPPER_GIT_UNCOMMITTED_CHANGES) == "true")
+        info.commit += "+changes";
+    return info;
 }
 
 std::vector<ProbeRow> read_probe_rows_csv(const fs::path &file)

@@ -235,10 +235,15 @@ the tools and their tests (verification), the command line (orchestrator).
       Done 2026-12-12: `probe_rows.{h,cpp}`, `term_queries.{h,cpp}`, `probe_rows_csv.{h,cpp}`; window 489 through
       `dMapper --probe table`: 15,939.1 of the weight, 86.75 %, contribution 0; the net against the table's own total
       within 2.6e-9. The results JSON has no settings hash: rows read from a result carry "not recorded" there.
-- [ ] 8.5 The table writes its rows in the row form from a run and a replay, each value computed once and written in
+- [x] 8.5 The table writes its rows in the row form from a run and a replay, each value computed once and written in
       both forms; `window_terms.csv` and `window_features.csv` byte for byte for the same range.
       Verify: the step checks' per-term table replay identical; a doctest compares the native rows with those read
       back from the CSV of the same replay.
+      Done 2026-12-12: `FolderWindowTermSink` also writes `<prefix>probe_rows.csv` from the same record (both tables,
+      exact, and the window's direction), with the run's name, the odometry settings hash and the build's commit; the
+      run, the replay and the GUI pass their settings. The step checks' table replay of 44_short 20-40 s alone:
+      `window_terms.csv` and `window_features.csv` IDENTICAL, `probe_rows.csv` 2.8 MB, read by `--probe who`; the
+      doctest compares the native rows with the file exactly and with the 9-digit table within its digits.
 - [x] 8.6 `dMapper --probe table | who | fights | dominates`, with an explicit quantity (stiffness or contribution),
       phase, motion and producer; opposing sources stay visible; sources not in the total are not counted.
       Verify: doctests: native rows give a non-empty answer; a strong restraint with zero pull leads by stiffness and

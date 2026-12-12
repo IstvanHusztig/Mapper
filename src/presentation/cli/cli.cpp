@@ -91,7 +91,7 @@ int run_cli(int argc, char *argv[])
     pipeline.set_window_capture(&capture);
     FolderLoopClosureCaptureSink loop_closure_capture(argv[3], config); // capture_loop_closure: loop_closure_capture.bin
     pipeline.set_loop_closure_capture(&loop_closure_capture);
-    FolderWindowTermSink terms(argv[3]); // log_window_terms: window_terms.csv and window_features.csv in the output folder
+    FolderWindowTermSink terms(argv[3], "", &config); // log_window_terms: window_terms.csv, window_features.csv, probe_rows.csv in the output folder
     if (config.log_window_terms)
         pipeline.set_window_terms(&terms);
     FolderSolveSnapshotSink snapshots(argv[3], config); // probe_snapshot_*: solve_snapshots.bin in the output folder
@@ -196,8 +196,8 @@ int run_replay(const char *capture_file, const char *params_file)
                        << (same_settings ? "the capture's own odometry settings: iterations as captured" : "OTHER odometry settings than the capture's")
                        << ")";
     const auto start = std::chrono::steady_clock::now();
-    // log_window_terms: <params name>_window_terms.csv and _window_features.csv next to the capture
-    FolderWindowTermSink terms(fs::path(capture_file).parent_path(), fs::path(params_file).stem().string() + "_");
+    // log_window_terms: <params name>_window_terms.csv, _window_features.csv and _probe_rows.csv next to the capture
+    FolderWindowTermSink terms(fs::path(capture_file).parent_path(), fs::path(params_file).stem().string() + "_", &config);
     // probe_snapshot_*: <params name>_solve_snapshots.bin next to the capture
     FolderSolveSnapshotSink snapshots(fs::path(capture_file).parent_path(), config, fs::path(params_file).stem().string() + "_");
     const WindowReplayResult r = replay_window_capture(capture, config, same_settings, reporter, config.log_window_terms ? &terms : nullptr, &snapshots);

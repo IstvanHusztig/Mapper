@@ -7,10 +7,14 @@
 #include "probe_rows.h"
 
 #include <filesystem>
+#include <iosfwd>
 #include <string>
 #include <vector>
 
 // probe_rows.csv: the columns, then one line per row. Throws std::runtime_error when it cannot be written.
+// The header and the rows can also be written apart, to a file that grows window by window.
+void write_probe_rows_header(std::ostream &out);
+void append_probe_rows(std::ostream &out, const std::vector<ProbeRow> &rows);
 void write_probe_rows_csv(const std::filesystem::path &file, const std::vector<ProbeRow> &rows);
 
 // Throws std::runtime_error when the file cannot be read or is not a probe rows file.
@@ -23,6 +27,11 @@ std::vector<ProbeRow> read_window_terms_csv(const std::filesystem::path &file, c
 // An odometry window_features.csv's travel directions in the row form (window_direction_rows: along_x, along_y, and
 // fallback where the result moved less than 1 cm horizontally). Throws std::runtime_error when it is not such a table.
 std::vector<ProbeRow> read_window_directions_csv(const std::filesystem::path &file, const ProbeRunInfo &run);
+
+// The run this build writes rows for: its name, the odometry settings' hash (odometry_snapshot_file.h, as hex) and this
+// build's commit (with "+changes" when built from a tree with uncommitted changes).
+struct OdometryConfig;
+ProbeRunInfo this_build_run_info(const std::string &run, const OdometryConfig &config);
 
 // The run a result folder holds: its name, and the commit of its results JSON (build_info.git_commit, with "+changes"
 // when git_uncommitted_changes is true); "not recorded" where the folder has none.

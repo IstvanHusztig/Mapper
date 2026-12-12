@@ -2,9 +2,12 @@
 
 // The per-term window tables on disk (log_window_terms): <prefix>window_terms.csv (one row per window, state and term:
 // cost, residuals, and weight and pull for every motion and direction) and <prefix>window_features.csv (one row per
-// window: what the loop knew of it, and its change from guess to result in the twelve motion numbers). Both are opened on
-// the first window and flushed after each one, so a run that stops keeps what it had.
+// window: what the loop knew of it, and its change from guess to result in the twelve motion numbers), and
+// <prefix>probe_rows.csv: the same tables in the probes' row form (probe_rows.h, exact values) with each window's travel
+// direction, for `dMapper --probe`. All are opened on the first window and flushed after each one, so a run that stops
+// keeps what it had.
 
+#include "probe_rows.h"
 #include "window_term_sink.h"
 
 #include <filesystem>
@@ -14,11 +17,14 @@
 class FolderWindowTermSink : public WindowTermSink
 {
 public:
-    FolderWindowTermSink(std::filesystem::path folder, std::string prefix = "") : folder_(std::move(folder)), prefix_(std::move(prefix)) {}
+    // config: the run's settings, for the rows' settings hash (none: "not recorded")
+    FolderWindowTermSink(std::filesystem::path folder, std::string prefix = "", const OdometryConfig *config = nullptr);
     void write(const WindowTermRecord &record) override;
 
     std::filesystem::path terms_file() const { return folder_ / (prefix_ + "window_terms.csv"); }
     std::filesystem::path features_file() const { return folder_ / (prefix_ + "window_features.csv"); }
+    std::filesystem::path rows_file() const { return folder_ / (prefix_ + "probe_rows.csv"); }
+    const ProbeRunInfo &run() const { return run_; }
     // false when the files could not be written (the caller reports it; the run itself goes on)
     bool ok() const { return !failed_; }
 
@@ -27,5 +33,7 @@ private:
     std::string prefix_;
     std::ofstream terms_;
     std::ofstream features_;
+    std::ofstream rows_;
+    ProbeRunInfo run_;
     bool failed_ = false;
 };
