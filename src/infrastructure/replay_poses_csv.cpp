@@ -2,6 +2,8 @@
 
 #include <fstream>
 #include <iomanip>
+#include <map>
+#include <optional>
 #include <sstream>
 
 namespace
@@ -96,6 +98,90 @@ bool read_replay_poses(const std::filesystem::path &file, std::vector<ReplayWind
         windows.back().times.push_back(v[2]);
         windows.back().undetermined = windows.back().undetermined || v[15] != 0.0;
         windows.back().poses.push_back(p);
+    }
+    return true;
+}
+
+bool read_replay_velocities(const std::filesystem::path &features_file, std::vector<ReplayWindowPoses> &windows, std::string &why)
+{
+    std::ifstream in(features_file, std::ios::binary);
+    if (!in)
+    {
+        why = features_file.string() + ": cannot be read";
+        return false;
+    }
+    const auto split = [](std::string line)
+    {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        std::vector<std::string> cells;
+        std::stringstream s(line);
+        std::string c;
+        while (std::getline(s, c, ','))
+            cells.push_back(c);
+        if (!line.empty() && line.back() == ',')
+            cells.emplace_back();
+        return cells;
+    };
+    std::string line;
+    if (!std::getline(in, line))
+    {
+        why = features_file.string() + ": empty";
+        return false;
+    }
+    const std::vector<std::string> header = split(line);
+    std::map<std::string, std::size_t> column;
+    for (std::size_t i = 0; i < header.size(); i++)
+        column[header[i]] = i;
+    if (!column.count("window"))
+    {
+        why = features_file.string() + ": no window column";
+        return false;
+    }
+    std::map<int, ReplayWindowPoses *> by_window;
+    for (ReplayWindowPoses &w : windows)
+        by_window[w.window] = &w;
+    const auto vector3 = [&](const std::vector<std::string> &cells, const std::string &name) -> std::optional<Eigen::Vector3d>
+    {
+        Eigen::Vector3d v;
+        const char *axes[3] = {"x", "y", "z"};
+        for (int i = 0; i < 3; i++)
+        {
+            const auto it = column.find(name + "_" + axes[i] + "_mps");
+            if (it == column.end() || it->second >= cells.size() || cells[it->second].empty())
+                return std::nullopt;
+            try
+            {
+                v(i) = std::stod(cells[it->second]);
+            }
+            catch (const std::exception &)
+            {
+                return std::nullopt;
+            }
+        }
+        return v;
+    };
+    while (std::getline(in, line))
+    {
+        const std::vector<std::string> cells = split(line);
+        if (cells.size() <= column["window"] || cells[column["window"]].empty())
+            continue;
+        int window = 0;
+        try
+        {
+            window = std::stoi(cells[column["window"]]);
+        }
+        catch (const std::exception &)
+        {
+            continue;
+        }
+        const auto it = by_window.find(window);
+        if (it == by_window.end())
+            continue;
+        ReplayWindowVelocity &v = it->second->velocity;
+        v.prior = vector3(cells, "prepared_velocity_prior");
+        v.prior_sigma = vector3(cells, "prepared_velocity_prior_sigma");
+        v.handed_sigma = vector3(cells, "handed_velocity_end_sigma");
     }
     return true;
 }

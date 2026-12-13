@@ -25,14 +25,21 @@ int run_probe(int argc, char *argv[])
             {
                 if (!read_replay_poses(file, poses, why))
                     return false;
-                // the per-term rows beside the poses: <prefix>probe_rows.csv (none: the sources are not compared)
+                // the per-term rows beside the poses: <prefix>probe_rows.csv (none: the sources and the scale's ratios are not compared)
                 std::string name = std::filesystem::path(file).filename().string();
                 const std::string suffix = "window_poses.csv";
                 if (name.size() >= suffix.size() && name.compare(name.size() - suffix.size(), suffix.size(), suffix) == 0)
                 {
-                    const std::filesystem::path rows_file = std::filesystem::path(file).parent_path() / (name.substr(0, name.size() - suffix.size()) + "probe_rows.csv");
+                    const std::string prefix = name.substr(0, name.size() - suffix.size());
+                    const std::filesystem::path folder = std::filesystem::path(file).parent_path();
+                    const std::filesystem::path rows_file = folder / (prefix + "probe_rows.csv");
                     if (std::filesystem::is_regular_file(rows_file))
                         rows = load_probe_input(rows_file);
+                    // the velocities it was given and handed on: <prefix>window_features.csv (none: the diff says NOT MEASURED)
+                    const std::filesystem::path features_file = folder / (prefix + "window_features.csv");
+                    std::string ignored;
+                    if (std::filesystem::is_regular_file(features_file))
+                        read_replay_velocities(features_file, poses, ignored);
                 }
                 return true;
             },

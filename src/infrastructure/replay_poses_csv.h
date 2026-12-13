@@ -15,3 +15,6 @@
 bool write_replay_poses(const std::filesystem::path &file, const std::vector<ReplayWindowPoses> &windows, std::string &why);
 // false with `why` for a missing or malformed file
 bool read_replay_poses(const std::filesystem::path &file, std::vector<ReplayWindowPoses> &windows, std::string &why);
+// the windows' velocities (ReplayWindowVelocity) from a replay's window_features.csv, by window number; a window or a
+// column that is not there stays without them. false with `why` only for a file that cannot be read or has no window column
+bool read_replay_velocities(const std::filesystem::path &features_file, std::vector<ReplayWindowPoses> &windows, std::string &why);

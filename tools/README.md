@@ -1092,18 +1092,31 @@ dMapper --probe diff <base window_poses.csv> <changed window_poses.csv> [--motio
 - `--term-scale <source>=<k>`: every weight of one source of the per-term table times k >= 0 in every window (the
   sources: `ndt_indoor`, `ndt_outdoor`, `edge_position`, `edge_rotation`, `gyro_bias_prior`, `velocity_continuity`,
   `accelerometer`, `velocity_prior`, `zero_velocity`, `end_velocity_tie`, `offset_prior`, `origin_fix`; an unknown one
-  exits 2 with the list). The priors' covariances, which the normalised moves read, are not scaled. A window whose
-  solve fails under the change is logged and written as undetermined.
+  exits 2 with the list). The scale applies in every window, and for a carried prior it compounds: a window's
+  velocity, gyro-bias or offset prior is the covariance the window before solved, so with `velocity_prior=0.5` the
+  prior is half as strong in the first window and can be ten times weaker a dozen windows later (the diff prints the
+  weight ratio per window). The covariances the normalised moves read are the model's, unscaled. A window whose solve
+  fails under the change is logged and written as undetermined; a window that no longer fixes its end velocity without
+  any solve failing shows in the diff as LEFT OPEN.
 - The files: `<params name>_<change or clock-free>_window_poses.csv` (every node's final pose, 17 digits, the rotation
   as its matrix, an undetermined flag) beside the per-term files with the same prefix, next to the capture or in
   `--out`; the rows' run is `<capture folder>/<params>/<change>` (`set:<key>=<v>`, `scale:<source>=<k>`, `clock-free`).
   A plain replay writes `<params name>_window_poses.csv`.
-- `diff`: the first window whose poses differ at exact equality; per window the move of the first node (what came in)
-  and of the last (the hand-off) and the window's own response (the change of its move from first to last node), in
-  metres and heading degrees; per source the stiffness and contribution before and after along the motion (`stretch`
-  by default; result state), compared only where the travel directions agree (as `table`). Without per-term rows
-  (`log_window_terms` off) the sources are NOT MEASURED. A move is read against the section's spread under
-  meaningless changes, which the diff does not supply.
+- `diff` reads the poses, the per-term rows and the `window_features.csv` beside each file (same prefix) and prints:
+  - the change and the base, from the rows' run names (a change is read against the clock-free base);
+  - for a `--term-scale` change, the scaled source's weight changed / base per window and unknown: k where nothing
+    came in, smaller where a carried prior compounded;
+  - the first window whose poses differ at exact equality; per window the move of the first node (what came in), of
+    the last (the hand-off; also along, sideways and up of the base window's travel) and the window's own response
+    (the change of its move from first to last node), in mm and heading degrees;
+  - per window the velocity prior it was given (how far its mean moved, its sigma in both) and the sigma it handed
+    on; LEFT OPEN where the handed-on sigma grew ten times or more against the base;
+  - per source the weight, the stiffness share and the contribution before and after along the motion (`stretch` by
+    default; result state), compared only where the travel directions agree (as `table`); rows where none of the
+    three changed are left out and counted. A share changes when another source's weight changes: read the weight.
+  Without per-term rows (`log_window_terms` off) or the features file the parts they feed are NOT MEASURED. A move is
+  read against the section's spread under meaningless changes (for example `--term-scale <source>=1.000001`), which
+  the diff does not supply.
 - The loop edges have their own replay with one change: `dMapper --replay-loop-closure ... --reject-tries`.
 
 ## term_probes.py: solve probes and their reader

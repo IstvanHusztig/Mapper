@@ -9,6 +9,7 @@
 #include "window_noise_model.h"
 
 #include <filesystem>
+#include <fstream>
 #include <set>
 #include <sstream>
 #include <string>
@@ -57,6 +58,55 @@ namespace
             w.poses.push_back(p);
         }
         return w;
+    }
+
+    // per-term rows of one replay: per window one result-state stretch row per source (weight, pull) and the direction
+    struct Src
+    {
+        const char *name;
+        double weight, pull;
+    };
+    std::vector<ProbeRow> replay_rows(const std::string &run, int window, const std::vector<Src> &sources)
+    {
+        std::vector<ProbeRow> rows;
+        ProbeRow b;
+        b.producer = "odometry";
+        b.run = run;
+        b.settings_hash = b.commit = kNotRecorded;
+        b.stage = "odometry";
+        b.window = window;
+        b.t0 = b.t1 = 10.0 + window;
+        b.state = "result";
+        b.probe = "window_terms";
+        for (const Src &src : sources)
+        {
+            ProbeRow r = b;
+            r.source = src.name;
+            r.quantity = "in_total";
+            r.value = 1.0;
+            r.unit = "1";
+            rows.push_back(r);
+            r.unknown = "along";
+            r.quantity = "weight_stretch";
+            r.value = src.weight;
+            r.unit = "1/m2";
+            rows.push_back(r);
+            r.quantity = "pull_stretch";
+            r.value = src.pull;
+            r.unit = "m";
+            rows.push_back(r);
+        }
+        ProbeRow d = b;
+        d.state.clear();
+        d.probe = "window_direction";
+        d.quantity = "along_x";
+        d.value = 1.0;
+        d.unit = "1";
+        rows.push_back(d);
+        d.quantity = "along_y";
+        d.value = 0.0;
+        rows.push_back(d);
+        return rows;
     }
 }
 
@@ -246,4 +296,117 @@ TEST_CASE("probe diff: the command's exit codes and its answer")
     out.str("");
     CHECK(run_replay_diff_command({"diff", "base.csv", "changed.csv", "--csv"}, load, out, err) == 0);
     CHECK(out.str().find("first,,first_different_window,,,7") != std::string::npos);
+}
+
+TEST_CASE("replay diff with the change: the scaled source's ratio, the weights, the velocities and the hand-off's axes")
+{
+    CHECK(replay_change_of_run("cap/livox4/scale:velocity_prior=0.5") == "scale:velocity_prior=0.5");
+    CHECK(replay_change_of_run("cap/livox4/clock-free") == "clock-free");
+    CHECK(replay_change_of_run("cap/livox4/set:nr_iter=3") == "set:nr_iter=3");
+    CHECK(replay_change_of_run("result_folder") == "");
+
+    std::vector<ReplayWindowPoses> base{window(6, 10.0, 0.0), window(7, 10.4, 1.5)};
+    std::vector<ReplayWindowPoses> changed = base;
+    // window 6 hands off 4 mm further along its travel (x) and 1 mm up
+    changed[0].poses.back().translation() += Eigen::Vector3d(0.004, 0.0, 0.001);
+    for (auto &p : changed[1].poses)
+        p.translation() += Eigen::Vector3d(0.004, 0.0, 0.001);
+    // velocities: window 7's handed-on sigma grows 20 times (left open), window 6's only twice
+    base[0].velocity = {Eigen::Vector3d(0.5, 0, 0), Eigen::Vector3d(0.01, 0, 0), Eigen::Vector3d(0.01, 0, 0)};
+    base[1].velocity = {Eigen::Vector3d(0.5, 0, 0), Eigen::Vector3d(0.01, 0, 0), Eigen::Vector3d(0.01, 0, 0)};
+    changed[0].velocity = {Eigen::Vector3d(0.5, 0, 0), Eigen::Vector3d(0.01, 0, 0), Eigen::Vector3d(0.02, 0, 0)};
+    changed[1].velocity = {Eigen::Vector3d(0.52, 0, 0), Eigen::Vector3d(0.02, 0, 0), Eigen::Vector3d(0.2, 0, 0)};
+
+    std::vector<ProbeRow> rows_base, rows_changed;
+    for (const auto &r : replay_rows("cap/p/clock-free", 6, {{"ndt_indoor", 100.0, 0.001}, {"velocity_prior", 50.0, 0.002}, {"origin_fix", 0.0, 0.0}}))
+        rows_base.push_back(r);
+    for (const auto &r : replay_rows("cap/p/clock-free", 7, {{"ndt_indoor", 100.0, 0.001}, {"velocity_prior", 40.0, 0.002}, {"origin_fix", 0.0, 0.0}}))
+        rows_base.push_back(r);
+    for (const auto &r : replay_rows("cap/p/scale:velocity_prior=0.5", 6, {{"ndt_indoor", 100.0, 0.003}, {"velocity_prior", 25.0, 0.002}, {"origin_fix", 0.0, 0.0}}))
+        rows_changed.push_back(r);
+    for (const auto &r : replay_rows("cap/p/scale:velocity_prior=0.5", 7, {{"ndt_indoor", 100.0, 0.001}, {"velocity_prior", 4.0, 0.002}, {"origin_fix", 0.0, 0.0}}))
+        rows_changed.push_back(r);
+
+    const ReplayDiff d = diff_replays(base, changed, rows_base, rows_changed);
+    REQUIRE(d.refused.empty());
+    CHECK(d.change == "scale:velocity_prior=0.5");
+    CHECK(d.base_change == "clock-free");
+    CHECK(d.scale_source == "velocity_prior");
+    REQUIRE(d.scale_k.has_value());
+    CHECK(*d.scale_k == 0.5);
+    REQUIRE(d.first_different == 6);
+    // the ratio is the weights', per window: 0.5 where nothing came in, 0.1 where the carried prior compounded
+    REQUIRE(d.scale_ratios.size() == 2);
+    CHECK(*d.scale_ratios[0].ratio == doctest::Approx(0.5));
+    CHECK(*d.scale_ratios[1].ratio == doctest::Approx(0.1));
+    // the hand-off move on the base window's axes: travel along x
+    // the fixture's window travels (1.5, 0.3) m from its first to its last node
+    REQUIRE(d.windows[0].handoff_axes_m.has_value());
+    const Eigen::Vector2d u = Eigen::Vector2d(1.5, 0.3).normalized();
+    CHECK((*d.windows[0].handoff_axes_m)(0) == doctest::Approx(0.004 * u.x()));
+    CHECK((*d.windows[0].handoff_axes_m)(1) == doctest::Approx(-0.004 * u.y()));
+    CHECK((*d.windows[0].handoff_axes_m)(2) == doctest::Approx(0.001));
+    CHECK(d.windows[0].handoff_axes_m->norm() == doctest::Approx(d.windows[0].handoff_m));
+    // the velocities
+    CHECK_FALSE(d.windows[0].velocity_left_open);
+    CHECK(d.windows[1].velocity_left_open);
+    CHECK(*d.windows[1].prior_change_mps == doctest::Approx(0.02));
+    CHECK(*d.windows[1].handed_sigma_changed_mps == doctest::Approx(0.2));
+    // the sources: origin_fix (nothing changed) left out, the weights carried
+    bool origin = false, ndt6 = false;
+    for (const ReplaySourceChange &c : d.sources)
+    {
+        origin = origin || c.source == "origin_fix";
+        if (c.window == 6 && c.source == "ndt_indoor")
+        {
+            ndt6 = true;
+            CHECK(*c.weight_base == 100.0);
+            CHECK(*c.weight_changed == 100.0);
+        }
+    }
+    CHECK_FALSE(origin);
+    CHECK(ndt6);
+    CHECK(d.sources_unchanged >= 2);
+
+    // the text names the change, the ratios and the open velocity
+    const ReplayLoader load = [&](const std::string &f, std::vector<ReplayWindowPoses> &p, std::vector<ProbeRow> &r, std::string &)
+    {
+        p = f == "base.csv" ? base : changed;
+        r = f == "base.csv" ? rows_base : rows_changed;
+        return true;
+    };
+    std::ostringstream out, err;
+    REQUIRE(run_replay_diff_command({"diff", "base.csv", "changed.csv"}, load, out, err) == 0);
+    const std::string text = out.str();
+    CHECK(text.find("change: scale:velocity_prior=0.5; base: clock-free") != std::string::npos);
+    CHECK(text.find("asked k = 0.500") != std::string::npos);
+    CHECK(text.find("compounds") != std::string::npos);
+    CHECK(text.find("LEFT OPEN") != std::string::npos);
+    CHECK(text.find("origin_fix") == std::string::npos);
+    out.str("");
+    REQUIRE(run_replay_diff_command({"diff", "base.csv", "changed.csv", "--csv"}, load, out, err) == 0);
+    CHECK(out.str().find("scale,7,along:velocity_prior:weight_ratio,,,0.1") != std::string::npos);
+    CHECK(out.str().find("window,7,velocity_left_open,,,1") != std::string::npos);
+}
+
+TEST_CASE("replay velocities: read from a replay's window_features.csv by window, missing columns left empty")
+{
+    const fs::path file = fs::temp_directory_path() / "lidar_odometry_tests_replay_features.csv";
+    {
+        std::ofstream f(file, std::ios::binary);
+        f << "window,time_s,prepared_velocity_prior_x_mps,prepared_velocity_prior_y_mps,prepared_velocity_prior_z_mps,"
+             "prepared_velocity_prior_sigma_x_mps,prepared_velocity_prior_sigma_y_mps,prepared_velocity_prior_sigma_z_mps\r\n";
+        f << "6,10.0,0.5,0.1,0,0.01,0.01,0.02\r\n";
+        f << "7,10.4,,,,,,\r\n";
+    }
+    std::vector<ReplayWindowPoses> w{window(6, 10.0, 0.0), window(7, 10.4, 1.5)};
+    std::string why;
+    REQUIRE(read_replay_velocities(file, w, why));
+    fs::remove(file);
+    REQUIRE(w[0].velocity.prior.has_value());
+    CHECK((*w[0].velocity.prior)(1) == 0.1);
+    CHECK((*w[0].velocity.prior_sigma)(2) == 0.02);
+    CHECK_FALSE(w[0].velocity.handed_sigma.has_value());
+    CHECK_FALSE(w[1].velocity.prior.has_value());
+    CHECK_FALSE(read_replay_velocities(fs::temp_directory_path() / "lidar_odometry_tests_no_features.csv", w, why));
 }
