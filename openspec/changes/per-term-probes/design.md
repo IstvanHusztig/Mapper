@@ -393,7 +393,7 @@ Livox 4 pair of that day (`C:\Users\User\Downloads\dLidar\experiments\p4a_gap\li
   against about 1800 s for the whole run.
 - A capture states its format and what its carry holds. A build that reads a capture without a value it needs says so
   for the first window, and an experiment that depends on that value is refused as exact (D18).
-- Continuous checkpoints of a run are not built until repeated captures are measured as a need.
+- Checkpoints of a run: the light checkpoint of D32 (the record carries the loop's state; the map is rebuilt), replacing the earlier "not until measured as a need" (the user's decision of 2026-12-12).
 
 - **Which windows a range means:** a capture's window form names the solved windows by number; its seconds form
   keeps the windows that start inside the range, as today; a query's range keeps the stretches that overlap it (the
@@ -789,6 +789,142 @@ second computation:
 | P8 every stage | the odometry's table; the loop closure's and the consistency stage's solves; the stations | odometry built; loop closure and consistency in group 12; stations open (group 6) |
 | P9 one form, one reader | the row form from every producer; the report file | built for Python; C++ in groups 8 and 9 |
 | P10 from looking to warning, learning data | the places to check and the ranked observations; the bench's `warn` for the fit; the rows kept | `warn` built; places in group 9; the rows are kept with every result that has the option on |
+
+### D31. Cause tracing: a replay with one change, against a clock-free base (decision of 2026-12-12)
+
+- **The goal (the user):** flexibility without overcomplicating, and tracing what changed what in a run. The parts
+  before this one show what was present in a window; they do not say that one thing caused another, and a run cannot
+  be prepared for every question. A replay repeats a stretch exactly, so a difference after one change is caused by
+  that change and nothing else. The watch list (conditions at a run's start that record more) was weighed and
+  dropped: it helps only with questions known before the run.
+- **Scope, agreed:** the odometry first (the later stages after); agents first (the GUI later); checkpoints switched
+  on per run (D32); two kinds of change only: one setting, or one term scaled.
+- **The command:** `dMapper --replay <capture> <params> [--clock-free] [--set <key>=<value> | --term-scale
+  <source>=<k>] [--out <folder>]`, dispatched before the argument-count rules as `--probe` is (today any option after
+  `--replay` falls through to the GUI, `src/main.cpp`). One change per replay; a list of changes is a list of replays.
+  An unknown option, a malformed value or two changes: exit 2 before anything is opened.
+- **Clock-free:** a replay with other settings runs today with the per-window time limit on (`run_lm_iterations`,
+  `src/application/run_odometry.cpp`), so its result depends on the machine's load. `--clock-free` ends the iterations
+  only by the count of the settings or by convergence, never by time; a replay with `--set` or `--term-scale` is
+  always clock-free, and so is its base: the same capture and settings without the change. The diff is taken between
+  those two, never against the capture's time-limited outcomes. How far the clock-free base lies from the capture is
+  printed as a control (it is the time limit's share in the run). The same mode is Stress's member replay (D19,
+  15.1); it is built once, here.
+- **The reach of a setting:** a key read before the window loop (the IMU's scale and filters, the AHRS gain, the
+  start-up bias) changes the settings hash and nothing in a window replay; a key whose effect is already in the
+  captured state (the map's resolution, decimation, the window cut) mixes old and new. A table in the code gives
+  every key of the TOML its reach: replayable, mixed, needs a full run, later stage, no effect on the odometry. A key
+  that is not replayable is refused by name with its reach (exit 1), so an agent never reads "no effect" where the
+  replay could not show one. A test fails when a key has no entry.
+- **Term scale:** `--term-scale <source>=<k>`, the source named as the per-term table names it (`ndt_indoor`,
+  `velocity_prior`, ...), k >= 0; k = 0 switches it off, k = 1 is the base, bit for bit. The weights are scaled where
+  they are made, in the window's noise model (`build_window_noise_model`), so the solve, the per-term table and the
+  weak-axis reading all see the scaled term. A window that the change leaves undetermined (the origin fix or both
+  NDT grids off, the only prior of a weak window off) is an outcome, reported as undetermined with its window, not a
+  number.
+- **Naming:** a changed replay's run is named `<capture>/<params>/<change>` (`.../set:lm_factor_initial=10`,
+  `.../scale:velocity_prior=0`) in its rows and files, so two replays are never mixed by the per-term tool.
+- **The diff:** `dMapper --probe diff <base> <changed>` over the two replays' outputs (each replay writes its windows'
+  final poses beside its per-term rows): the first window that differs, at exact equality; per window the move of the
+  position and the heading, split into what came in (the prepared start, D15) and the window's own response; per
+  source the change of stiffness and contribution where the directions agree (8.6's comparison). The size of a move
+  is read against the stretch's spread under meaningless changes (Stress, D19), which the diff does not supply.
+- **The map:** a window replay ends at its range, and `--from-snapshot` refuses other odometry settings, so the final
+  map after a change is not a matter of minutes: it needs the replay to run from a checkpoint to the end of the
+  odometry and then the later stages (D32). Version 1 answers on the odometry only, and says so.
+- **The loop closure:** `--replay-loop-closure` with other loop settings, or with rejected tries, is already cause
+  tracing for loop edges; the docs name it so. No new code for it here.
+
+### D32. Light checkpoints: the carry per window, the map rebuilt (decision of 2026-12-12)
+
+- A capture is heavy because it holds the NDT maps and the points (73 MB for 21 windows of one recording, about 600 MB
+  in the middle of a long run). The map is a deterministic function of the windows' cached points, their final poses
+  and the settings; the window loop's carry (`WindowLoopCarry`) is small.
+- **The checkpoint is the record:** the per-window record of D14 (11.3) carries, exactly, everything the loop hands
+  from window to window, with each window's final poses and iteration count. A replay from any window rebuilds the
+  map from the recording's cache by adding the earlier windows at their final poses, without solving them, and
+  starts from the carry. No separate checkpoint file.
+- Known answer: the map and the carry rebuilt at the start of the guard captures' ranges equal the captures' own, bit
+  for bit. The cost (record size, write time, rebuild time; the rebuild needs the recording's `cache/`) is measured on
+  one run, and whether the record is on by default stays the user's decision (11.7).
+- With it a replay can run to any later window, also to the end of the odometry, and then the later stages: the map
+  question of D31.
+
+### D33. Order and what cause tracing makes thinner (decision of 2026-12-12)
+
+- **Order:** group 9 (the report's "where" as text and CSV) → group 18 (cause tracing) → group 19 (light checkpoints
+  with the record) → group 10 (the result view) → group 12 (the later stages' probe points) → the rest on the user's
+  decision.
+- **Moved to the result view (group 10):** the plain-words sentences (9.3) and the one file to send (D27, from 9.5):
+  they serve a person sending a report; an agent reads the text and the CSV.
+- **Thinner:** Stress (group 15) is a list of `--set` replays with a spread on top; its member replay is 18.2.
+  `--probe locate` (16.1) is 18.6's diff on two full results. The paired experiment (16.2) waits in group 17. The
+  checkpoint measurement (13.1, 13.2) is replaced by group 19; 13.3 and 13.4 stay as the path without a record; 13.5
+  `reproduce` waits for the report file. The settings control (group 14) waits until after group 10: it rewrites the
+  golden files and hashes, which 19.1 also does; that is done once.
+- The record of group 11 is built in group 19 (11.3, 11.6, 11.7 there); 11.1, 11.2, 11.4, 11.8 stay in group 11.
+
+### D34. The places to check: the order, fixed before any real result is read (task 9.2)
+
+Input: one result's feature table (`window_features.csv`) and the run's own settings file. Every rule below reads only
+those; nothing is tuned on a real result.
+
+- **The evidence (a place comes only from evidence that already has a limit):**
+  - **E1, a weak run:** the runs of the loop closure's own calculation (`loop_odometry_step_information` in
+    `src/application/loop_closure.cpp`, called with no segments), with the rule from the run's settings
+    (`loop_closure_odometry_weak_ratio`, `_axis_tolerance_deg`, `_accelerometer_error_mps2`). A window is weak below
+    the ratio; a run bridges one readable window that is not weak and ends where the weak axis turns by more than the
+    tolerance. The readings come from the table: `information_ratio`, `weak_axis_*`, `at_rest`, `result_move_*` (the
+    solved last minus first node, as `placed_move`), `duration_s`.
+  - **Which readings:** the loop closure reads the solver's own LiDAR information at its last iteration
+    (`window_readings`, `src/domain/window.h`); the feature table's `information_ratio` and `weak_axis_*` are the
+    per-term table's at the result (`src/infrastructure/window_term_csv.cpp`), a related but not the same matrix. So
+    the report takes the solver's readings where the result holds them (`odometry_snapshot.bin`,
+    `loop_closure_capture.bin`; later the record, D14), and its weak runs are then exactly the loop closure's.
+    Without them it takes the table's and says so on the place ("weak run from the table's readings; the loop
+    closure's own may differ"). The saved Livox 4 run holds neither file: its places will carry that label.
+  - **E2, a flagged window:** any of the verdict's four flags `TRIGGER` (`verdict_bent_severely`, `verdict_bent`,
+    `verdict_fast`, `verdict_bias_high`), with the limits the run logged.
+  - **E3, a window stopped by the time limit:** `stop` is `time limit` (its limit is the run's
+    `real_time_threshold_seconds`).
+- **From evidence to places:**
+  - Each weak run is one place, its windows from its first to its last (bridged windows included).
+  - Windows of E2 or E3 that are consecutive, or apart by one window without them, form one flag place.
+  - A flag place that overlaps a weak run, or touches it (no window between), is merged into it: the place keeps the
+    weak run's kind and takes the union of the windows. Two weak runs are never merged (the calculation split them).
+  - Nothing else changes a place's windows: not the rankings below, not the display count.
+- **The order (most suspect first), in three groups:**
+  1. places that hold a window bent severely (heading, roll or pitch more than 10 degrees against the gyro);
+  2. the other weak runs;
+  3. the other flag places.
+  Within group 1 and group 3: more flagged windows first, then the largest bend. Within group 2: the run's sigma along
+  its axis first (`sigma_m` of the same calculation: how far the run's placement is uncertain, in metres, the number
+  the loop closure itself uses). Ties: the earlier first window first.
+- **Ids:** a place's id is `P<first window>-<last window>` (for example `P482-498`). It depends only on the place's
+  windows, so the same result always gives the same ids, whatever the display count or the order.
+- **The ranked observations (listed apart, not places):** the first five windows of each of four rankings:
+  - the jump along the weak axis against its sigma: |(solved start velocity - prior) . axis| / sigma along the axis,
+    the sigma from the prior's per-axis sigmas (`prepared_velocity_prior_sigma_*`), labelled "from the diagonal"
+    until the record carries the full covariance (D14; the diagonal overstates it); a window at rest or without an
+    axis is not ranked;
+  - the velocity chi-square (`velocity_chi2`), largest first;
+  - the largest bend of heading, roll and pitch, largest first;
+  - the information ratio, smallest first, readable windows only.
+  Each observation names the place it lies in, or the place it follows within five windows (a response next to a
+  place, like the windows just after a weak run, is attached to it), or "no place".
+- **Missing values:** a window without readable readings is never weak (the calculation's own rule) and is not
+  ranked; a flag `NOT MEASURED` is not a flag. The report gives the coverage: readable windows N of M, each flag
+  measured N of M, each ranking over how many windows.
+- **A clean run:** no place. The report says "no place to check: weak runs 0, flagged windows 0, windows stopped by
+  the time limit 0", lists the ranked observations as such, and keeps the scope line: a run without a place is not
+  thereby right.
+- **Frozen on 2026-12-12** (the user left the five choices to the orchestrator):
+  - a severe bend ranks first: more than 10 degrees of heading turns every later wall, by metres over tens of metres;
+  - the time limit is evidence (E3): a window cut short by the clock is both under-solved and timing-dependent;
+  - flag places bridge one window, as the weak runs do, so one quiet window does not split one event in two;
+  - a response is attached within five windows after a place (about two seconds of walking: the carried velocity
+    and bias settle within that);
+  - five per ranking, for display only (membership and ids never depend on it).
 
 ## Risks / Trade-offs
 

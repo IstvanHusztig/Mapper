@@ -5,6 +5,10 @@ worktrees, on their own branches (design D11). The orchestrator merges after the
 Models: building and runs on Opus medium; the stops marked "judgment" on Fable high, for that step only. The points
 P1-P10 are those of `proposal.md`; each task names the points it builds.
 
+**Order (the user's decision of 2026-12-12, design D33):** 9 (the report's "where" as text and CSV) → 18 (cause
+tracing) → 19 (light checkpoints with the record) → 10 (the result view) → 12 (the later stages' probe points) → the
+rest on the user's decision. The group numbers are kept; the order is this line.
+
 ## 1. The probe folder, the row form and the reader (verification agent; region-b)
 
 - [x] 1.1 The row form and its writer (design D6; P5, P9, P10): the columns, the unknowns' names, absent values, the
@@ -281,48 +285,65 @@ the tools and their tests (verification), the command line (orchestrator).
       them keep the time range; `--unknown` values checked, a one-dash option and a non-finite time refused (exit 2); two
       fit runs compared only on the same stretch; a capture's folder loads its one replay's `*_probe_rows.csv`.
       Verify: the new doctest cases in `tests/term_queries_test.cpp`; the step checks (results unchanged).
+- [x] 8.11 The second review's findings: a table given by path is named as the sink names its run (the folder, and a
+      replay's settings name from the prefix), so two runs' tables are compared, not refused; a window's span for
+      `--seconds` ends at the next window's start (its points run up to it), the rows' t1 only for the last window.
+      Verify: the doctest cases in `tests/term_queries_test.cpp` (names of tables by path, a time after a window's last
+      node); the step checks with group 9's first merge.
 
 ## 9. The report of one run, from saved results (design D26, D27; orchestrator, tests with the verification agent)
 
-- [ ] 9.1 The result reader (application layer): the result's own pair of tables (a replay's prefixed tables in the
+- [x] 9.1 The result reader (application layer): the result's own pair of tables (a replay's prefixed tables in the
       same folder are not taken; rows of mixed invocations are refused), the parameters file and, where given, the
       log, named on the command line; each window matched to exactly one node within the precision its time was
       printed with; the final trajectory from each chunk's local poses and `session_poses.mrp`, in recorder time.
       Verify: doctests on made-up results: offsets near zero, at the printed precision's edge and at another decimal
       exponent; a row that fits two nodes is refused; a second chunk that is rotated is placed right; a result without
       the per-term rows is read with them named as not recorded.
-- [ ] 9.2 The places to check and the ranked observations (design D26 part 2): the order written down (evidence
+- [x] 9.2 The places to check and the ranked observations (design D26 part 2): the order written down (evidence
       groups, sort key, tie-break, overlaps, missing values, a clean run) and frozen on fixtures before 9.6; the weak
       runs from the loop closure's own function.
       Verify: doctests: two competing places come out in the stated order; with two display counts the places'
       windows, boundaries and ids are the same; a weak run with one readable gap is one place; two touching runs with
       axes more than 30 degrees apart are two; a rest; a clean run has no place and its ranked observations are
       listed as such.
-- [ ] 9.3 The sentences of design D26 part 3, each with its reading and value.
+- [ ] 9.3 Moved to group 10 (design D33): the sentences serve a person sending a report; built with the result
+      view. The text below stays as its specification.
+      The sentences of design D26 part 3, each with its reading and value.
       Verify: doctests: the jump turned across the weak axis, with the geometry held, drops the line for the jump
       along it; a window without a valid direction of travel gets no statement about it; a stop reason other than
       the time limit never gives the time sentence; no sentence holds "fast" or "far"; a missing reading is named as
       not measured.
-- [ ] 9.4 Part 4 from 8.6's queries (the same code, design D30) and part 5 from the result's files: the hand-off to
+- [x] 9.4 Part 4 from 8.6's queries (the same code, design D30) and part 5 from the result's files: the hand-off to
       final distance per window; the applied loop edges and the passage fit's outcome from a named log, labelled as
       read from the log.
       Verify: doctests with hand values; on the saved Livox 4 run the largest hand-off to final distance is 1.2726 m
       at window 495 and 0.8161 m at window 498; a result without a log names those parts as not available.
-- [ ] 9.5 The report as text and as the one file (design D27): `--probe report <result> --params <file> [--log <file>]
+- [x] 9.5 The report as text and CSV (design D33: the one file of D27 is built with 10.7; until then the parts that
+      concern it wait there): `--probe report <result> --params <file> [--log <file>] [--csv]`. Below, the file's
+      specification, for 10.7: `--probe report <result> --params <file> [--log <file>]
       [--out <file>]` (by default into the result's `reports/` folder) and `--probe report --read <file>`; allow-listed fields only; stable ids for places.
       Verify: doctests: all six parts are in the text and in the file; the scope line is there; read back, the file
       gives independent expected values (not only the same as written); another schema version is refused; a made-up
       result whose parameters, session file and log hold a personal folder and whose recording files hold a personal
       name leaves no trace of either in the file.
-- [ ] 9.6 The real case, no run: the report of the saved Livox 4 run (`experiments\p4a_gap\livox4_turn\run`), alone.
+- [x] 9.6 The real case, no run: the report of the saved Livox 4 run (`experiments\p4a_gap\livox4_turn\run`), alone.
       Verify: the report and its file in `experiments\probes_p6a\report_livox4\`; the values of design D26's real
       case are in it; where the stretch stands in the fixed order, and the first place that overlaps windows 455 to
       510 with its coverage; the file's size against the budget.
-- [ ] 9.7 Stop, the report to the user (judgment): does it point at what matters; what the sentences should say
+- [x] 9.7 Stop, the report to the user (judgment): does it point at what matters; what the sentences should say
       differently; the per-term tool's condition. The rule changes only on the user's decision.
-- [ ] 9.8 An entry in `checks/instruments.toml` (the known answers of 9.2 to 9.4); docs: `CLAUDE.md`,
+      Done 2026-12-13 (Fable): the stall ranks first; five presentation faults found (reviewed) and fixed on the
+      user's yes: part 5 shows the change across a place (before, after, largest step, peak) and the run's largest
+      steps, not the largest distance (carried-in distances read as moves); part 4 says in how many windows each
+      source is the largest holder beside the pooled share, and that pushes are summed; places not shown keep their
+      flagged windows in sight, observations name a hidden place's rank; the window directly before a place is
+      attached to it; the bend says when no window is flagged; no group numbers. The order (D34) is unchanged.
+- [x] 9.8 An entry in `checks/instruments.toml` (the known answers of 9.2 to 9.4); docs: `CLAUDE.md`,
       `tools/README.md`, the guide's instruments chapter. Merge after the step checks.
       Verify: `build_docs_index.py --check` holds; the step checks' last line.
+      Done 2026-12-13: `[run_report]` (all five items established; the real case's known answer measured 2026-12-12);
+      the guide's instruments table and "Which one when", `tools/README.md`, `CLAUDE.md`, `docs/roadmap.md`; the docs check holds.
 
 ## 10. The result view in the GUI (design D21, D28; orchestrator)
 
@@ -415,6 +436,9 @@ the tools and their tests (verification), the command line (orchestrator).
 
 ## 13. Trying a fix: checkpoints measured, and from a report to its stretch (design D16, D29; on the user's decision)
 
+Design D33: 13.1 and 13.2 are replaced by group 19; 13.3 and 13.4 stay (the path without a record); 13.5 waits for
+the report file (10.7).
+
 - [ ] 13.1 What a replay checkpoint costs: the size and the write time of the state at several points of one run,
       from the captures at hand and, on the user's go, one run with captures at three points.
       Verify: the table in this file.
@@ -445,6 +469,8 @@ the tools and their tests (verification), the command line (orchestrator).
 
 ## 14. One settings control (design D20; on the user's decision)
 
+Design D33: after group 10; its golden files and hashes are rewritten together with 19.1's, once.
+
 - [ ] 14.1 The delta files for `processing-pipeline` and `gui-workflow`, shown to the user before any code.
       Verify: `openspec validate per-term-probes`; the user's yes recorded here.
 - [ ] 14.2 `probe_terms`, `probe_deep`, `probe_stages` with the range grammar; the step checks' own settings injector
@@ -465,6 +491,9 @@ the tools and their tests (verification), the command line (orchestrator).
       instrument). Then the removal, docs, merge after the step checks, the full 44 on the user's go.
 
 ## 15. Stress (design D19; on the user's decision, when a question of sensitivity exists)
+
+Design D33: a thin layer on group 18: 15.1's member replay is 18.2's clock-free replay; the members are `--set`
+replays; 15.2 and 15.3 add the family and the spread.
 
 - [ ] 15.1 The member replay: `dMapper --replay <capture> <params> --experiment <folder>`, no time limit, the settings'
       iteration cap, the per-window results and the member manifest in a folder of its own; the strict replay
@@ -489,6 +518,8 @@ the tools and their tests (verification), the command line (orchestrator).
 
 ## 16. Judging a change (design D15, D18; built when a change needs it)
 
+Design D33: 16.1 is 18.6's diff applied to two full results (with 9.1's reader); 16.2 and 16.3 wait in group 17.
+
 Needs the capture-only run (13.4) and the member replay and runner (15.1, 15.2): if group 16 comes before groups 13
 or 15, those tasks are done first, as written there.
 
@@ -508,6 +539,62 @@ or 15, those tasks are done first, as written there.
 - [ ] 16.3 On a change that needs it, on the user's go: an experiment branch that is never merged, with the change
       behind a test control, one build; two capture-only runs, the two strict controls, the four members.
       Verify: the four cells, the effects, the first affected windows and the scope, shown to the user.
+
+## 18. Cause tracing: a replay with one change (design D31; orchestrator; after group 9)
+
+- [ ] 18.1 `--replay` dispatched before the argument-count rules, with its options (`--clock-free`, `--set`,
+      `--term-scale`, `--out`); an unknown option, a malformed value or two changes give exit 2 before anything is
+      opened.
+      Verify: doctests of the parse; `dMapper --replay <capture> <params>` alone behaves as today (the step checks'
+      replays bit for bit).
+- [ ] 18.2 The clock-free mode: the iterations end by the settings' count or by convergence, never by time; a replay
+      with a change is always clock-free, and so is its base; the control (clock-free base against the capture) is
+      printed.
+      Verify: the same clock-free replay with `real_time_threshold_seconds` 1e-6 and 1e6 gives the same files, bit for
+      bit; without `--clock-free` and 1e-6 they differ (so the test can fail).
+- [ ] 18.3 The reach table: every key of the TOML (`TomlIO::POINTERS`) with its reach (replayable, mixed, needs a full
+      run, later stage, no effect on the odometry); `--set` of a key that is not replayable is refused with its reach.
+      Verify: a test fails when a key has no entry (a key planted in a copy of the list); `--set gyro_scale_x=...`
+      exits 1 naming "needs a full run"; `--set lm_factor_initial=...` runs.
+- [ ] 18.4 `--set <key>=<value>`, typed as the TOML loader types it; the run named `<capture>/<params>/set:<key>=<v>`
+      in the rows and the files.
+      Verify: a value of the wrong type exits 2; the run name is in `probe_rows.csv`; `--set` of a key to its own value
+      gives files equal to the clock-free base.
+- [ ] 18.5 `--term-scale <source>=<k>`: the source's weights scaled in `build_window_noise_model`, the source named as
+      the per-term table names it; an undetermined window reported as undetermined.
+      Verify: the completeness test (8.3) with k = 0.5 on one source: that source's rows are half, the sum still equals
+      `linearize`; k = 1 gives files equal to the base; an unknown source exits 2 with the list; the origin fix at
+      k = 0 on the synthetic recording gives "undetermined", not NaN rows.
+- [ ] 18.6 The replay writes its windows' final poses beside its rows; `dMapper --probe diff <base> <changed>`: the
+      first window that differs at exact equality, per window the move of position and heading with the incoming part
+      apart from the response (D15), per source the change of stiffness and contribution (8.6).
+      Verify: a replay against itself: no difference; made-up outputs with a difference planted from window k: the
+      first is k, and an incoming difference with no response is reported as incoming.
+- [ ] 18.7 The real case, on the user's go: the saved Livox 4 capture (`window_capture_131.7-135.8s.bin`), the
+      velocity prior scaled 0 and 0.5, and one replayable setting; the numbers to the user.
+      Verify: the three diffs and the controls in `experiments\probes_p6a\cause_livox4\`.
+- [ ] 18.8 Stop, numbers to the user (judgment): does the diff say what changed what; the per-term tool's condition.
+- [ ] 18.9 Docs: `CLAUDE.md` (the replay with other settings runs with the time limit unless clock-free; the loop
+      closure replay as cause tracing for loop edges), `tools/README.md`, the guide's instruments chapter; an entry in
+      `checks/instruments.toml` (18.2 to 18.6's known answers). Merge after the step checks.
+      Verify: `build_docs_index.py --check` holds; the step checks' last line.
+
+## 19. Light checkpoints with the record (design D32, D14; orchestrator; after group 18)
+
+- [ ] 19.1 The record (11.3) carries the loop's state exactly per window (`WindowLoopCarry`, the final poses, the
+      iteration count), in a stated format.
+      Verify: written and read back, every value equal; a value the reader lacks is named, not defaulted.
+- [ ] 19.2 The map rebuilt from the recording's cache and the record, without solves, up to a chosen window.
+      Verify: at the start of the guard captures' ranges (44_short 20-40 s, Livox 3 100-130 s) the rebuilt maps, points
+      and carry equal the captures' own, bit for bit.
+- [ ] 19.3 A replay from the record: `dMapper --replay-from <result> <recording> <params> --windows a-b [changes of
+      18]`, also to the end of the odometry, then optionally the later stages (`--to-end`), for the map question.
+      Verify: windows a-b with the run's own settings come out bit for bit with the run's (forced counts from the
+      record); with `--to-end` and no change the final trajectory equals the run's.
+- [ ] 19.4 The measurement on one run (record size, write time, rebuild time), the limits agreed first (11.5); the stop
+      to the user: the record by default or not (11.7).
+- [ ] 19.5 Docs as 18.9. Merge after the step checks; the full 44 on the user's go (the record changes the results'
+      files).
 
 ## 17. Deferred until a result asks for them (design D25)
 

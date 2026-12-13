@@ -13,7 +13,7 @@ stands. The status column is updated when a step starts or finishes; the days ar
 
 ## Where we stand
 
-As of 2026-12-12: 14 steps of this plan done (P1, P2, P2b, P2c, P3, P3b, P6a, U0 to U6). P4a was coded on a branch and measured, then parked: a 2 mm/s change of the start velocity moved the Livox 4 map by 0.44 m, the tools of the day could not say where or why, and the next step would have been a 7.5-hour sweep. The user decided to build the one debug instrument first (track I below, `per-term-probes` revised 2026-12-12 after three reviews by Codex and a master review): the per-term tool's C++ core, the report of one run, and the result view in the UI where a defect seen in the map is marked and its cause read from the run's own data, without a new full run. Now: I1, the per-term tool's C++ core (task 8.1 coded on the branch). The calendar below is rewritten from the 12th; P4b, V1 and P5 no longer fit before V2 (see the calendar's note).
+As of 2026-12-12: 14 steps of this plan done (P1, P2, P2b, P2c, P3, P3b, P6a, U0 to U6). P4a was coded on a branch and measured, then parked: a 2 mm/s change of the start velocity moved the Livox 4 map by 0.44 m, the tools of the day could not say where or why, and the next step would have been a 7.5-hour sweep. The user decided to build the one debug instrument first (track I below, `per-term-probes` revised 2026-12-12 after three reviews by Codex and a master review): the per-term tool's C++ core, the report of one run, and the result view in the UI where a defect seen in the map is marked and its cause read from the run's own data, without a new full run. Now (2026-12-13): I1 done (the per-term tool's C++ core, on master); I2 (the report of one run) done on its branch, first used on the saved Livox 4 run, merged after its step checks. Next I10 (cause tracing), then I11, then I3, as the order of design D33 says. The calendar below is rewritten from the 13th; P4b, V1 and P5 no longer fit before V2 (see the calendar's note).
 
 ## The calendar
 
@@ -25,18 +25,19 @@ at a time, long runs into the nights.
 |---|---|---|
 | 9-11 | P1, P2, P2b, P2c, P3, P3b, P6a, U0 to U6 (done) | |
 | 12 | P4a coded and measured, then parked; the instrument planned (three Codex reviews) | P4a's full runs |
-| 12-14 | I1 the per-term tool's C++ core | the full 44 after I1 |
-| 15-16 | I2 the report of one run (first on the saved Livox 4 run, no run) | |
-| 17-21 | I3 the result view in the UI | |
-| 22-23 | I4 what a run saves for it | the full 44 after I4 |
-| 24-25 | I5 the later stages' probe points | the full 44 after I5 |
+| 12 | I1 the per-term tool's C++ core (done) | the full 44 after I1 (done) |
+| 13 | I2 the report of one run (done, on the saved Livox 4 run, no run) | |
+| 14-16 | I10 cause tracing | |
+| 17-19 | I11 light checkpoints | the full 44 after I11 |
+| 20-24 | I3 the result view in the UI | |
+| 25 | I4 or I5, the user's choice (the other in January) | the full 44 |
 | 26-28 | V2 the year's freeze | the full verification |
 | 29-31 | D documentation | |
 
 **Not in the days any more** (the user decides): P4a's decision with the instrument and P4b, V1 (new baselines after
 P4), P5 (settings audit), I6 to I9. Each needs 1-3 days, and V2 has no reserve for them. Either the year's freeze runs
 on the 26th without P4's baselines and the settings audit (rules 2 and 6 then apply in January), or V2 moves into
-January behind them.
+January behind them. Since the 13th (I10 and I11 placed before I3, design D33) one of I4 and I5 also moves to January.
 
 ## Rules that keep it efficient
 
@@ -93,19 +94,24 @@ path.
 The user's decision of 2026-12-12: one instrument instead of the per-term table, the Python probes and the window
 diagnostics side by side; one place per question (C++ owns what is used, Python keeps a bench); the per-term tool is the
 engine under everything; the UI opens the end result, the person marks a defect in the map, and the cause is read from
-the run's own data. Details: design D12-D30, task groups 8-17. Every step's runs and agents wait for the user's go.
+the run's own data. Details: design D12-D33, task groups 8-19. Every step's runs and agents wait for the user's go.
+The user's decision of 2026-12-12 (later): cause tracing, a replay with one change (a setting, or one term scaled)
+against a clock-free base, so that what changed what in a run can be traced; light checkpoints, the record carrying
+the loop's state. Order: I2 (the "where", text and CSV) → I10 → I11 → I3 → I5 → the rest (design D33).
 
 | ID | Step | Tasks | Needs | Est. | Status |
 |---|---|---|---|---|---|
-| I1 | The per-term tool's C++ core: the step checks' stale-file hole closed, `dMapper --probe` with the selection, the completeness test against the solve's own equations, the rows in the row form, `who` / `fights` / `dominates` with stiffness beside contribution; then the Python copies removed after the user has seen the withdrawn checks | group 8 | | 2-3 days | **started** 2026-12-12 (branch `probes/2026-12-12-per-term-core` in `region-b`): the master review's eight plan defects folded in; 8.1 coded |
-| I2 | The report of one run from saved results: places to check, plain-words sentences, what held and pushed, what the later stages did; one file to send. First on the saved Livox 4 run alone; a stop with the report | group 9 | I1 | 2 days | todo |
+| I1 | The per-term tool's C++ core: the step checks' stale-file hole closed, `dMapper --probe` with the selection, the completeness test against the solve's own equations, the rows in the row form, `who` / `fights` / `dominates` with stiffness beside contribution; then the Python copies removed after the user has seen the withdrawn checks | group 8 | | 2-3 days | **done** 2026-12-12 (merged and pushed, the master review's findings fixed in 8.10, the full 44 identical with its manifest) |
+| I2 | The report of one run from saved results, for agents: places to check, readings, what held and pushed, what the later stages did, as text and CSV (the sentences and the file to send move to I3). First on the saved Livox 4 run alone; a stop with the report | group 9 | I1 | 1.5 days | **done** 2026-12-13 (`dMapper --probe report`; on the saved Livox 4 run the stretch 482-498 ranks first of 22 places, the five lowest information ratios inside it; the reading fixed after the user's look, 9.7) |
+| I10 | Cause tracing: `--replay` with `--clock-free`, `--set key=value` or `--term-scale source=k`, the settings' reach table, `--probe diff` (first window that differs, incoming and response, which terms took over); odometry first, agents first | group 18 | I2 | 2-3 days | todo |
+| I11 | Light checkpoints: the record carries the loop's state per window, the map rebuilt from the cache; a replay from any window, to the end of the odometry and the later stages (the map question) | group 19 (with 11.3, 11.6, 11.7) | I10 | 2-3 days | todo |
 | I3 | The result view in the UI: a loader for the end result, the trajectory coloured by trouble, places, the mark with its passes, simple and advanced level, save and open the report. The 2027 step M1 (open a finished result) comes with it | group 10 | I2 | 4-5 days | todo |
 | I4 | What a run saves for it: the later stages' evidence, the recording's content hash, the record in every run (its cost measured, the default the user's decision) | group 11 | I2 | 2 days | todo |
 | I5 | The loop closure's and the consistency stage's probe points, so a mark names the stage that moved a wall | group 12 (the old group 5) | I1; its 12.2 after I2 and I3 | 2 days | todo |
-| I6 | Trying a fix: replay checkpoints measured, the capture for exact windows and the capture-only run, `--probe reproduce` | group 13 | I4 | 2-3 days | todo, the user's decision |
+| I6 | Trying a fix: the capture for exact windows and the capture-only run, `--probe reproduce` (the checkpoint measurement moved to I11) | group 13 | I4, I11 | 1-2 days | todo, the user's decision |
 | I7 | One settings control for the diagnostics, old keys as aliases | group 14 | I1, I4 (14.6 needs 11.8) | 1-2 days | todo, the user's decision |
-| I8 | Stress: how far a stretch moves under small changes, on one run | group 15 | I6 | 1-2 days | todo, the user's decision |
-| I9 | Judging a change: `--probe locate` on two results, the paired experiment | group 16 | I6, I8 | 2 days | todo, built when a change needs it (P4a) |
+| I8 | Stress: how far a stretch moves under small changes, on one run: a list of I10's `--set` replays with the spread on top | group 15 | I10 | 1 day | todo, the user's decision |
+| I9 | Judging a change: I10's diff on two full results; the paired experiment deferred | group 16 | I10 | 1 day | todo, built when a change needs it (P4a) |
 
 ## Track V: baselines and the year's freeze
 

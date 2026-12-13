@@ -4,7 +4,7 @@
     python tools/step_checks.py --record   # write the reference files from this commit (no uncommitted source changes)
     python tools/step_checks.py --build-only   # only the Release build of this worktree (dMapper and the tests)
 
-In this order, one at a time: the Release build; the unit tests; the tool tests (the Python tests of tests/, `tool tests`);
+In this order, one at a time: the Release build; the unit tests; the tool tests (the Python tests of tests/, `tool tests`; their output in <run folder>/tool_tests.txt);
 the check register (checks/check_register.py: the test sources against checks/tests.register and the instruments' file;
 additions only HOLD in a region's worktree and FAIL in the main working tree, any change fails everywhere; the full
 listing is <run folder>/check_register.txt; the same line compares what the unit tests and the tool tests ran with the
@@ -267,6 +267,7 @@ def main():
     r = subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"], capture_output=True, text=True, cwd=kit.ROOT)
     unittest_text = r.stdout + r.stderr
     ran = re.search(r"Ran (\d+) tests?", unittest_text)
+    (folder / "tool_tests.txt").write_text(unittest_text, encoding="utf-8")  # a failure names its test there
     check("tool tests", r.returncode == 0 and ran is not None,
           ("passed " if r.returncode == 0 else "FAILED ") + (f"{ran.group(1)} tests" if ran else "no count") + f" ({time.time() - started:.0f} s)")
 

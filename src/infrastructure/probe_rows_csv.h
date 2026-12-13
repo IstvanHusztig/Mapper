@@ -11,6 +11,10 @@
 #include <string>
 #include <vector>
 
+// A CSV file as text fields (quoted fields as Python's csv module writes them): the header, then each line's fields.
+// Throws std::runtime_error when it cannot be read or is empty.
+std::vector<std::vector<std::string>> read_csv_lines(const std::filesystem::path &file, std::vector<std::string> &header);
+
 // probe_rows.csv: the columns, then one line per row. Throws std::runtime_error when it cannot be written.
 // The header and the rows can also be written apart, to a file that grows window by window.
 void write_probe_rows_header(std::ostream &out);

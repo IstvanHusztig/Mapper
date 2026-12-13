@@ -1017,6 +1017,7 @@ dMapper --probe summary <input> [--seconds t0-t1 | --windows a-b] [--state resul
 dMapper --probe who     <input>... [selection] [--by stiffness|contribution]
 dMapper --probe fights  <input>... [selection] [--top n]
 dMapper --probe dominates <input>... --source S [--by stiffness|contribution] [--min 0.5]
+dMapper --probe report  <result folder> --params <settings the run used> [--log <run log>] [--top n] [--csv]
 ```
 
 - The files: a CLI run writes `window_terms.csv`, `window_features.csv` and `probe_rows.csv` to its output folder;
@@ -1042,6 +1043,19 @@ dMapper --probe dominates <input>... --source S [--by stiffness|contribution] [-
   (NDT reaches about 85 % of a 1 cm offset in the unit test, less beyond). Cost per residual is about 1 only for terms
   whose weight is a noise model (gyro rows, accelerometer, the carried priors); compare NDT, the scaled edge positions and
   the weak tie with their own usual values.
+- `report` (group 9, design D26, D34): the report of one run from its saved result folder, in six parts: the scope
+  (what was read: the tables, `odometry_snapshot.bin` for the solver's own readings, the log; what was not), the places
+  to check, the ranked observations, the readings at each place, what held and what pushed (`who` over the place's
+  windows, the largest holder per window, the fights), and what the later stages did (the distance between each
+  window's hand-off and the final trajectory: before, after and the largest step across a place, and the loop edges
+  applied there, read from the log given with `--log` and checked against its accepted count). Places: runs of weak windows (the loop
+  closure's own readings rule, one readable window bridged) and windows the verdict flags or the time limit stopped;
+  ordered with a severe bend first, then the weak runs by sigma, then the flag places; ids `P<first>-<last>` do not
+  depend on the order. Observations: the top 5 of the jump along the weak axis, the velocity chi²,
+  the largest bend and the smallest information ratio, each attached to the place it lies in, follows within 5
+  windows or directly precedes. `--top` (default 10) is the number of places shown and changes nothing else: a hidden place with flagged windows is named, an
+  observation in a hidden place names that place's rank. `--csv` gives `part,place,window,item,value,unit`. Exit 2 for
+  a wrong command line, 1 for a result without the tables. The order is where to look first, not a cause.
 - `window_features.csv`: one row per window (time, iterations, damping, moves, velocities, gyro bias, acceleration
   offset, information ratio and weak axis, matched points, and the window's change from guess to result in the twelve
   motion numbers): the per-window features for a future learned tuner. Since stage 4 also the window verdict: the four

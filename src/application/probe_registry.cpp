@@ -1,4 +1,5 @@
 #include "probe_registry.h"
+#include "report_command.h"
 
 #include <algorithm>
 #include <cmath>
@@ -409,6 +410,9 @@ std::string probe_usage()
          "actions:\n";
     for (const ProbeAction &a : probe_actions())
         s << "  " << std::left << std::setw(10) << a.name << a.summary << "\n";
+    s << "  " << std::left << std::setw(10) << "report"
+      << "the report of one run: places to check, what held and pushed there, what the later stages did\n"
+      << "            " << report_usage();
     return s.str();
 }
 
@@ -507,8 +511,8 @@ ProbeCommand parse_probe_command(const std::vector<std::string> &args)
 std::optional<std::pair<int, int>> windows_of_seconds(const std::vector<ProbeRow> &rows, std::pair<double, double> seconds,
                                                       const std::string &producer)
 {
-    // each window's span [start, end): its rows' t0, and their t1 where one is later (the travel direction rows carry the
-    // window's duration), else the next window's start; the last window without an end is the one time t0
+    // each window's span [start, end): its rows' t0 to the next window's start (a window's points run up to it); the last
+    // window to its rows' latest t1 (the travel direction rows carry the window's duration), else the one time t0
     std::map<int, std::pair<double, double>> span;
     for (const ProbeRow &r : rows)
     {
@@ -523,7 +527,7 @@ std::optional<std::pair<int, int>> windows_of_seconds(const std::vector<ProbeRow
     for (auto it = span.begin(); it != span.end(); ++it)
     {
         const auto next = std::next(it);
-        if (it->second.second <= it->second.first && next != span.end())
+        if (next != span.end())
             it->second.second = next->second.first;
     }
     const auto [a, b] = seconds;

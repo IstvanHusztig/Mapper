@@ -362,8 +362,10 @@ TEST_CASE("dMapper --probe: a time is the window whose span holds it, of the sel
         rows.insert(rows.end(), d.begin(), d.end());
     }
     CHECK(windows_of_seconds(rows, {12.4, 12.4}) == std::make_pair(2, 2)); // inside window 2, not its start
-    CHECK_FALSE(windows_of_seconds(rows, {12.9, 12.95}).has_value());       // between windows 2 and 3
+    CHECK(windows_of_seconds(rows, {12.9, 12.95}) == std::make_pair(2, 2)); // after window 2's last node: still its points
+    CHECK(windows_of_seconds(rows, {13.0, 13.0}) == std::make_pair(3, 3));  // the next window's start is the next window
     CHECK(windows_of_seconds(rows, {14.7, 20.0}) == std::make_pair(4, 4));  // the last window, by its own end
+    CHECK_FALSE(windows_of_seconds(rows, {14.9, 20.0}).has_value());        // after the last window's end
     CHECK_FALSE(windows_of_seconds(rows, {12.0, 13.0}, "revisit").has_value()); // another producer's rows only
     // the fit's share rows beside them stay selected by the time range, not dropped by the windows it became
     ProbeRow share;
@@ -535,6 +537,52 @@ TEST_CASE("term queries: a near tie keeps the rows' order, mixed producers stay 
         CHECK(table_text(rows, {"who", "x"}).find("stiffness: NOT MEASURED") == std::string::npos);
         CHECK(table_text(rows, {"dominates", "x", "--source", "nothing"}).find("source 'nothing': no rows (NOT MEASURED)") != std::string::npos);
     }
+}
+
+TEST_CASE("dMapper --probe: two tables given by path are named by their folders, as the sink names its runs")
+{
+    WindowTermRecord r;
+    r.window = 3;
+    r.time_s = 2.0;
+    r.duration_s = 0.5;
+    r.result_move = Eigen::Vector3d(0.3, 0.4, 0.0);
+    for (WindowTermTable *t : {&r.guess, &r.result})
+    {
+        t->directions = {Eigen::Vector3d(0.6, 0.8, 0.0), Eigen::Vector3d(-0.8, 0.6, 0.0), Eigen::Vector3d::UnitZ()};
+        WindowTermRow a;
+        a.name = "ndt_indoor";
+        for (int m = 0; m < kTermMotions; m++)
+            for (int d = 0; d < kTermDirections; d++)
+            {
+                a.weight[m][d] = 10.0;
+                a.pull[m][d] = 0.01;
+            }
+        t->rows = {a};
+    }
+    const auto base = std::filesystem::temp_directory_path() / "dmapper_probe_names_test";
+    std::filesystem::remove_all(base);
+    for (const char *run : {"base", "variant"})
+    {
+        FolderWindowTermSink sink(base / run / "out", "");
+        sink.write(r);
+        REQUIRE(sink.ok());
+        FolderWindowTermSink replay(base / run / "out", "set_");
+        replay.write(r);
+        REQUIRE(replay.ok());
+    }
+    const ProbeInputLoader load = [](const std::string &input) { return load_probe_input(input); };
+    std::ostringstream out, err;
+    const std::string a = (base / "base" / "out" / "window_terms.csv").string();
+    const std::string b = (base / "variant" / "out" / "window_terms.csv").string();
+    // two result folders of one name: refused, naming both
+    CHECK(run_probe_command({"table", a, b, "--csv"}, load, out, err) == 1);
+    CHECK(err.str().find("both hold run 'out'") != std::string::npos);
+    // a run's own table and its replay's in one folder: two runs, compared
+    out.str("");
+    const std::string replay = (base / "base" / "out" / "set_window_terms.csv").string();
+    REQUIRE(run_probe_command({"table", a, replay, "--csv"}, load, out, err) == 0);
+    CHECK(out.str().find("out/set") != std::string::npos);
+    std::filesystem::remove_all(base);
 }
 
 TEST_CASE("term queries: the sink writes the row form beside its tables, from the same values")

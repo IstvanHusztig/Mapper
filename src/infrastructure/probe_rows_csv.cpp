@@ -122,6 +122,8 @@ namespace
     bool ends_with(const std::string &s, const std::string &tail) { return s.size() >= tail.size() && s.compare(s.size() - tail.size(), tail.size(), tail) == 0; }
 }
 
+std::vector<std::vector<std::string>> read_csv_lines(const fs::path &file, std::vector<std::string> &header) { return read_lines(file, header); }
+
 void write_probe_rows_header(std::ostream &out)
 {
     const auto &columns = probe_row_columns();
@@ -386,8 +388,16 @@ std::vector<ProbeRow> load_probe_input(const fs::path &input)
     }
     if (first.rfind("window,time_s,state,term", 0) == 0)
     {
+        // named as the sink names the run: the folder's name, and a replay's prefix (<params name>_window_terms.csv)
         ProbeRunInfo run = result_run_info(input.parent_path());
-        run.run = input.stem().string();
+        run.run = fs::absolute(input).parent_path().filename().string();
+        const std::string name = input.filename().string();
+        const std::string table = "window_terms.csv";
+        std::string prefix = ends_with(name, table) ? name.substr(0, name.size() - table.size()) : input.stem().string();
+        if (!prefix.empty() && prefix.back() == '_')
+            prefix.pop_back();
+        if (!prefix.empty())
+            run.run += "/" + prefix;
         return with_directions(input, run);
     }
     return read_probe_rows_csv(input);
