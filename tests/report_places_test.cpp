@@ -4,6 +4,7 @@
 
 #include "report_places.h"
 
+#include <algorithm>
 #include <iomanip>
 #include <sstream>
 
@@ -139,6 +140,52 @@ TEST_CASE("report places: the order of D34, and the ids do not depend on it")
     // the same result gives the same places: membership, boundaries and ids do not depend on any display
     const ReportPlaces again = find_report_places(t.windows, kRule);
     CHECK(ids(again) == ids(p));
+}
+
+TEST_CASE("report places: no two places share a window where flags meet two weak runs (master review 2026-12-13)")
+{
+    const auto no_shared_window = [](const ReportPlaces &p)
+    {
+        for (size_t a = 0; a < p.places.size(); a++)
+            for (size_t b = a + 1; b < p.places.size(); b++)
+                if (p.places[a].first_window <= p.places[b].last_window && p.places[b].first_window <= p.places[a].last_window)
+                    return false;
+        return true;
+    };
+    SUBCASE("two touching runs (an axis turn), the bent window inside the second")
+    {
+        Table t(12);
+        t.weak(4);
+        t.weak(5);
+        const Eigen::Vector3d turned(std::cos(0.7), std::sin(0.7), 0.0);
+        t.weak(6, turned);
+        t.weak(7, turned);
+        t[6]["verdict_bent"] = "TRIGGER";
+        const ReportPlaces p = find_report_places(t.windows, kRule);
+        std::vector<std::string> got = ids(p);
+        std::sort(got.begin(), got.end());
+        CHECK(got == std::vector<std::string>{"P4-5", "P6-7"});
+        CHECK(no_shared_window(p));
+        int bent = 0;
+        for (const ReportPlace &x : p.places)
+            bent += x.bent;
+        CHECK(bent == 1); // window 6's flag is counted once, in P6-7
+    }
+    SUBCASE("a bridged flag group spanning the gap between two runs")
+    {
+        Table t(30);
+        for (int k = 10; k <= 15; k++)
+            t.weak(k);
+        for (int k = 18; k <= 25; k++)
+            t.weak(k);
+        for (int k : {14, 16, 18})
+            t[k]["verdict_bias_high"] = "TRIGGER";
+        const ReportPlaces p = find_report_places(t.windows, kRule);
+        std::vector<std::string> got = ids(p);
+        std::sort(got.begin(), got.end());
+        CHECK(got == std::vector<std::string>{"P10-17", "P18-25"});
+        CHECK(no_shared_window(p));
+    }
 }
 
 TEST_CASE("report places: a flag place touching a weak run is merged into it; observations attach within five windows")

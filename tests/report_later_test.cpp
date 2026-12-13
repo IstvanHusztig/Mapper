@@ -87,10 +87,18 @@ TEST_CASE("report later stages: the applied loop edges from a log")
     const std::vector<std::string> log = {
         "loop closure START",
         "loop candidate segments 0 -> 9 (t 0.0 s / 90.0 s): overlap 0.40 -> 0.80, correction 0.30 m 1.0 deg ACCEPTED",
+        "loop candidate segments 5 -> 9 (t 20.0 s / 90.0 s): overlap 0.40 -> 0.70, correction 0.30 m 1.0 deg ACCEPTED",
+        "  loop edge 0 -> 9 kept (overlap 0.80)",
         "loop candidate segments 1 -> 10 (t 4.0 s / 94.0 s): overlap 0.40 -> 0.80, correction 0.30 m 1.0 deg ACCEPTED",
+        "  loop edge 1 -> 10 kept (overlap 0.80)",
         "loop candidate segments 2 -> 11 (t 8.0 s / 98.0 s): overlap 0.40 -> 0.80, correction 0.30 m 1.0 deg rejected",
+        "cross-floor loop candidate segments 6 -> 12 (t 24.0 s / 102.0 s): overlap 0.40 -> 0.80, correction 0.30 m 1.0 deg, information ratio 0.5 ACCEPTED",
+        "  cross-floor edge 6 -> 12 not used: shared region outside 5",
         "cross-floor loop candidate segments 3 -> 12 (t 12.0 s / 102.0 s): overlap 0.40 -> 0.80, correction 0.30 m 1.0 deg, information ratio 0.5 ACCEPTED",
+        "  cross-floor edge 3 -> 12: shared region centre 1.00 2.00 3.00, its move 0.10 0.00 0.00 m",
+        "  cross-floor edge 3 -> 12: information sigmas at the shared region, move x y z [cm] 1.0 1.0 free, rotation roll pitch yaw [deg] 0.1 0.1 free",
         "loop candidate segments 4 -> 13 (t 16.0 s / 106.0 s): overlap 0.40 -> 0.80, correction 0.30 m 1.0 deg ACCEPTED",
+        "  loop edge 4 -> 13 kept (overlap 0.80)",
         "loop segments 1 -> 10 dropped: residual 0.90 m 2.0 deg",
         "loop closure time-support limit: loop edge 4->13 not used: residual 0.500 m along the weak run 10-20",
         "loop closure: 2 loop(s) accepted, largest segment correction 0.40 m",
@@ -104,7 +112,8 @@ TEST_CASE("report later stages: the applied loop edges from a log")
     CHECK(out.applied[0].segment_j == 9);
     CHECK(out.applied[0].first_j == 91);
     CHECK(out.applied[0].last_j == 100);
-    CHECK(out.applied[1].cross_floor);
+    CHECK(out.applied[1].cross_floor); // 6 -> 12 was accepted but not used; 5 -> 9 accepted but not kept
+    CHECK(out.applied[1].segment_i == 3);
     CHECK(out.applied[1].first_i == 31);
     CHECK(out.logged_count == 2);
     CHECK(out.edges_consistent);

@@ -344,6 +344,12 @@ the tools and their tests (verification), the command line (orchestrator).
       Verify: `build_docs_index.py --check` holds; the step checks' last line.
       Done 2026-12-13: `[run_report]` (all five items established; the real case's known answer measured 2026-12-12);
       the guide's instruments table and "Which one when", `tools/README.md`, `CLAUDE.md`, `docs/roadmap.md`; the docs check holds.
+- [x] 9.9 The master review of the push (2026-12-13), its findings fixed: (1) a flag group touching two weak runs made
+      two places share windows; now cut at the runs (D34). (2) The loop edges read from the log were every accepted
+      registration; same-floor edges are now the `loop edge i -> j kept` lines, cross-floor ones lose the `not used`
+      lines. On the saved Livox 4 run: 166 edges listed against the log's 91 before, 91 and consistent after; P482-498
+      is credited with 2 edges, not 4. (3) `std::cout` restored by a guard also when the settings loader throws. (4) Not
+      changed: one window that matches no node makes the whole hand-off column not measured (no case today; recorded).
 
 ## 10. The result view in the GUI (design D21, D28; orchestrator)
 
