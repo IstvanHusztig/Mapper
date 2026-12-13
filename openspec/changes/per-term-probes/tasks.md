@@ -582,9 +582,10 @@ or 15, those tasks are done first, as written there.
       Verify: a replay against itself: no difference; made-up outputs with a difference planted from window k: the
       first is k, and an incoming difference with no response is reported as incoming.
       Done 2026-12-13: `<prefix>window_poses.csv` (17 digits, rotation matrix, undetermined flag) and `dMapper --probe diff` (`src/application/replay_diff.{h,cpp}`); tests with planted differences; on 44_short `velocity_prior=0.5`: first window 50, its stiffness halved (w69 along 0.051 -> 0.026).
-- [ ] 18.7 The real case, on the user's go: the saved Livox 4 capture (`window_capture_131.7-135.8s.bin`), the
+- [x] 18.7 The real case, on the user's go: the saved Livox 4 capture (`window_capture_131.7-135.8s.bin`), the
       velocity prior scaled 0 and 0.5, and one replayable setting; the numbers to the user.
       Verify: the three diffs and the controls in `experiments\probes_p6a\cause_livox4\`.
+      Done 2026-12-13 (user go): windows 367-378 (the capture's range; not the weak section 482-498 the report ranks first). Clock-free base 12 of 12 identical with the capture (no window at the time limit). Largest hand-off move: velocity_prior=0 9.0 mm (w367), =0.5 2.4 mm (w367), imu_accel_floor_sigma_mps2=0.2 1.8 mm (w378); first different window 367 in all three. Velocity prior's stiffness at w378 along 0.572 -> 0.000 / 0.113 / 0.359. 15-16 s and 1.8 GB per replay. Files and diffs in `experiments/probes_p6a/cause_livox4/`.
 - [ ] 18.8 Stop, numbers to the user (judgment): does the diff say what changed what; the per-term tool's condition.
 - [ ] 18.9 Docs: `CLAUDE.md` (the replay with other settings runs with the time limit unless clock-free; the loop
       closure replay as cause tracing for loop edges), `tools/README.md`, the guide's instruments chapter; an entry in
