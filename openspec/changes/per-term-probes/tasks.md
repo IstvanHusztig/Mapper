@@ -604,13 +604,14 @@ or 15, those tasks are done first, as written there.
       (8.9 mm); every window of this section stopped at the iteration limit (100, threshold 1e-12 never reached).
       The per-term tool's condition: core, report and cause tracing built; cause tracing used on 44_short and Livox 4
       windows 367-378; the weak section 482-498 needs a capture (I11).
-- [ ] 18.9 Docs: `CLAUDE.md` (the replay with other settings runs with the time limit unless clock-free; the loop
+- [x] 18.9 Docs: `CLAUDE.md` (the replay with other settings runs with the time limit unless clock-free; the loop
       closure replay as cause tracing for loop edges), `tools/README.md`, the guide's instruments chapter; an entry in
       `checks/instruments.toml` (18.2 to 18.6's known answers). Merge after the step checks.
       Verify: `build_docs_index.py --check` holds; the step checks' last line.
 
 ## 19. Light checkpoints with the record (design D32, D14; orchestrator; after group 18)
 
+      Done 2026-12-13: the docs above; `build_docs_index.py --check` holds; the branch's step checks: ALL HOLD (564 cases, 691 tool tests, replays and 44_short identical); merged to master.
 - [ ] 19.1 The record (11.3) carries the loop's state exactly per window (`WindowLoopCarry`, the final poses, the
       iteration count), in a stated format.
       Verify: written and read back, every value equal; a value the reader lacks is named, not defaulted.
