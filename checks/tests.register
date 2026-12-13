@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 565 cases (7 should_fail, 38 skip), 3793 assertions, 691 python tests
-# assertions by macro: CHECK 2849, CHECK_FALSE 234, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 672, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 80 of them in asserting helpers; 233 calls of helpers, 2030 values, 887 loop lines, 2382 number lines; 72 built files; 2233 python assertions
+# totals: 588 cases (7 should_fail, 39 skip), 3970 assertions, 691 python tests
+# assertions by macro: CHECK 2987, CHECK_FALSE 245, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 694, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 80 of them in asserting helpers; 233 calls of helpers, 2047 values, 905 loop lines, 2470 number lines; 76 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -23,6 +23,10 @@
   built: window_capture_test.cpp
   built: window_terms_test.cpp
   built: term_queries_test.cpp
+  built: run_result_test.cpp
+  built: report_places_test.cpp
+  built: report_later_test.cpp
+  built: report_command_test.cpp
   built: lm_solver_test.cpp
   built: window_verdict_test.cpp
   built: window_noise_model_test.cpp
@@ -6011,6 +6015,302 @@
   assert: CHECK(l.reflectivity_range_k == -0.5)
   assert: CHECK(l.reflectivity_range_ref_m == 5.0)
 
+[file] tests/report_command_test.cpp
+  loop: made_up() :: for (int k = 1; k <= 12; k++)
+  number: made_up() :: w.time_s = 0.4 * (k - 1)
+  number: made_up() :: w.duration_s = 0.4
+  number: made_up() :: c["information_ratio"] = (k >= 4 && k <= 6) ? "0.01" : "0.5"
+  loop: made_up() :: for (const char *f : {"verdict_bent", "verdict_bent_severely", "verdict_fast"})
+  number: made_up() :: c["verdict_bias_high"] = k == 9 ? "TRIGGER" : "CLEAR"
+  default: run() :: defaults of (const std::vector<std::string> &args, std::string &out, std::string &err, bool fail = false)
+
+[case] tests/report_command_test.cpp :: report command: the six parts and the scope line are in the text
+  markers: -
+  assert: REQUIRE(run({"report", "res", "--params", "p.toml"}, out, err) == 0)
+  loop: for (const char *part : {"1. THE RUN", "2. WHERE", "3. WHAT WAS MEASURED", "4. WHAT HELD AND WHAT PUSHED", "5. WHAT THE LATER STAGES DID", "6. WHAT THE REPORT COULD NOT MEASURE"})
+  assert: CHECK(out.find(part) != std::string::npos)
+  assert: CHECK(out.find("scope: the report says where the run was weak") != std::string::npos)
+  assert: CHECK(out.find("1. P4-6 weak run") != std::string::npos)
+  assert: CHECK(out.find("2. P9-9 flagged windows") != std::string::npos)
+  assert: CHECK(out.find("weak runs from the feature table's readings (the loop closure's own may differ)") != std::string::npos)
+  assert: CHECK(out.find("group") == std::string::npos)
+  assert: CHECK(out.find("(no window flagged bent)") != std::string::npos)
+  assert: CHECK(out.find("not recorded: the run was made without the per-term table") != std::string::npos)
+  assert: CHECK(out.find("not read (no log named)") != std::string::npos)
+  assert: CHECK(out.find("not measured: the loop edges applied") != std::string::npos)
+  assert: CHECK(out.find("w12 12.00 (after P9-9)") != std::string::npos)
+  assert: [--top cuts what is shown, never the places or their ids] REQUIRE(run({"report", "res", "--params", "p.toml", "--top", "1"}, out, err) == 0)
+  assert: [--top cuts what is shown, never the places or their ids] CHECK(out.find("1. P4-6") != std::string::npos)
+  assert: [--top cuts what is shown, never the places or their ids] CHECK(out.find(" 2. P9-9") == std::string::npos)
+  assert: [--top cuts what is shown, never the places or their ids] CHECK(out.find("not shown, with flagged windows: 2. P9-9") != std::string::npos)
+  assert: [--top cuts what is shown, never the places or their ids] CHECK(out.find("(after P9-9, not shown: rank 2)") != std::string::npos)
+  assert: [--top cuts what is shown, never the places or their ids] CHECK(out.find("places to check (2;") != std::string::npos)
+
+[case] tests/report_command_test.cpp :: report command: the CSV holds every part's values
+  markers: -
+  assert: REQUIRE(run({"report", "res", "--params", "p.toml", "--csv"}, out, err) == 0)
+  assert: CHECK(out.rfind("part,place,window,item,value,unit\n", 0) == 0)
+  assert: CHECK(out.find("2,P4-6,,first_window,4,") != std::string::npos)
+  assert: CHECK(out.find("2,P9-9,,rank,2,") != std::string::npos)
+  assert: CHECK(out.find("2,P9-9,12,velocity_chi2_after,12,") != std::string::npos)
+  assert: CHECK(out.find("6,,,not_measured,") != std::string::npos)
+
+[case] tests/report_command_test.cpp :: report command: a wrong command line opens nothing (exit 2); an unreadable result exits 1
+  markers: -
+  assert: CHECK(run({"report", "res"}, out, err) == 2)
+  assert: CHECK(err.find("--params") != std::string::npos)
+  assert: CHECK(run({"report", "--params", "p.toml"}, out, err) == 2)
+  assert: CHECK(run({"report", "res", "--params", "p.toml", "--wat"}, out, err) == 2)
+  assert: CHECK(run({"report", "res", "--params", "p.toml", "--top", "0"}, out, err) == 2)
+  assert: CHECK(run({"report", "res", "other", "--params", "p.toml"}, out, err) == 2)
+  assert: CHECK(run({"report", "res", "--params", "p.toml"}, out, err, true) == 1)
+  assert: CHECK(err.find("no windows") != std::string::npos)
+
+[file] tests/report_later_test.cpp
+  number: row() :: r.unit = quantity == "in_total" ? "1" : quantity.rfind("weight", 0) == 0 ? "1/m2" : "m"
+  number: add_source() :: rows.push_back(row(window, source, "", "in_total", 1.0))
+  loop: add_source() :: for (const char *u : {"along", "side", "up"})
+
+[case] tests/report_later_test.cpp :: report later stages: the hand-off to final distance per window, by hand
+  markers: -
+  number: r.windows = {window(1, 0.0, 0.4), window(2, 0.5, 0.4), window(3, 1.0, 0.4)}
+  number: r.windows[0].columns = {{"handoff", "done"}, {"handed_last_x_m", "1"}, {"handed_last_y_m", "0"}, {"handed_last_z_m", "0"}}
+  number: r.windows[1].columns = {{"handoff", "cancelled"}, {"handed_last_x_m", "2"}, {"handed_last_y_m", "0"}, {"handed_last_z_m", "0"}}
+  number: r.windows[2].columns = {{"handoff", "done"}, {"handed_last_x_m", "3"}, {"handed_last_y_m", "4"}, {"handed_last_z_m", "0"}}
+  number: r.trajectory = {node(0.0, 0, 0, 0), node(0.4, 1, 0, 0.3), node(0.5, 1, 0, 0), node(0.9, 2, 0, 0), node(1.0, 0, 0, 0), node(1.4, 0, 0, 0)}
+  assert: REQUIRE(m.size() == 3)
+  assert: CHECK(why.empty())
+  assert: CHECK(m[0].distance_m.value() == doctest::Approx(0.3))
+  assert: CHECK_FALSE(m[1].distance_m.has_value())
+  assert: CHECK(m[2].distance_m.value() == doctest::Approx(5.0))
+  assert: [without a trajectory nothing is measured, and the reason is named] CHECK_FALSE(n[0].distance_m.has_value())
+  assert: [without a trajectory nothing is measured, and the reason is named] CHECK(none.find("no final trajectory") != std::string::npos)
+
+[case] tests/report_later_test.cpp :: report later stages: the applied loop edges from a log
+  markers: -
+  number: loop_edges_from_log(log, 10, 140, out)
+  assert: CHECK(out.loop_outcome == "applied")
+  assert: REQUIRE(out.applied.size() == 2)
+  assert: CHECK(out.applied[0].segment_i == 0)
+  assert: CHECK(out.applied[0].segment_j == 9)
+  assert: CHECK(out.applied[0].first_j == 91)
+  assert: CHECK(out.applied[0].last_j == 100)
+  assert: CHECK(out.applied[1].cross_floor)
+  assert: CHECK(out.applied[1].first_i == 31)
+  assert: CHECK(out.logged_count == 2)
+  assert: CHECK(out.edges_consistent)
+  assert: CHECK(out.passage_summary == "no blind stretch, 0 stretches, 0 portions")
+  number: place.first_window = 95
+  number: place.last_window = 99
+  assert: REQUIRE(at.size() == 1)
+  assert: CHECK(at[0].segment_j == 9)
+  number: loop_edges_from_log({"loop closure START", "loop closure: no loops accepted, trajectory unchanged"}, 10, 140, none)
+  assert: [a log whose loop closure kept nothing, and one without a loop closure] CHECK(none.loop_outcome == "not applied")
+  assert: [a log whose loop closure kept nothing, and one without a loop closure] CHECK(none.applied.empty())
+  number: loop_edges_from_log({"stage durations: ..."}, 10, 140, off)
+  assert: [a log whose loop closure kept nothing, and one without a loop closure] CHECK(off.loop_outcome == "not run")
+
+[case] tests/report_later_test.cpp :: report later stages: the change across a place, and the run's largest steps
+  markers: -
+  value: const double d[] = {0.2, 0.2, 0.3, 0.9, 0.7, 0.7, 0.7}
+  loop: for (int k = 0; k < 7; k++)
+  number: l.moved.push_back({k + 1, d[k]})
+  number: l.moved[5].distance_m.reset()
+  number: p.first_window = 3
+  number: p.last_window = 4
+  assert: CHECK(m.before_m.value() == doctest::Approx(0.2))
+  assert: CHECK(m.after_m.value() == doctest::Approx(0.7))
+  assert: CHECK(m.largest_step_m.value() == doctest::Approx(0.6))
+  assert: CHECK(m.step_window == 4)
+  assert: CHECK(m.peak_m.value() == doctest::Approx(0.9))
+  assert: CHECK(m.peak_window == 4)
+  assert: REQUIRE(s.size() == 4)
+  assert: CHECK(s[0].window == 4)
+  assert: CHECK(s[1].window == 5)
+  number: q.first_window = 1
+  number: q.last_window = 1
+  assert: CHECK_FALSE(place_moved(l, q).before_m.has_value())
+
+[case] tests/report_later_test.cpp :: report later stages: a result without a log names the log's parts as not read
+  markers: -
+  number: r.windows = {window(1, 0.0, 0.4)}
+  assert: CHECK_FALSE(l.log_read)
+  assert: CHECK(l.loop_outcome.empty())
+  assert: CHECK_FALSE(l.moved_not_measured.empty())
+
+[case] tests/report_later_test.cpp :: report part 4: what held and what pushed at a place, from the per-term queries
+  markers: -
+  loop: for (int w : {4, 5})
+  number: add_source(rows, w, "ndt_indoor", 1000.0, 0.02)
+  number: add_source(rows, w, "velocity_prior", 3000.0, 0.0)
+  number: add_source(rows, w, "accelerometer", 1000.0, -0.03)
+  number: add_source(rows, 9, "ndt_indoor", 1000.0, 0.5)
+  number: place.first_window = 4
+  number: place.last_window = 5
+  assert: CHECK(t.recorded)
+  assert: REQUIRE(t.directions.size() == 3)
+  value: const PlaceDirectionTerms &along = t.directions[0]
+  assert: CHECK(along.unknown == "along")
+  assert: CHECK(along.moments == 2)
+  assert: REQUIRE(!along.by_stiffness.empty())
+  assert: CHECK(along.by_stiffness[0].source == "velocity_prior")
+  assert: CHECK(along.by_stiffness[0].stiffness.value() == doctest::Approx(0.6))
+  assert: CHECK(along.fighting == 2)
+  assert: CHECK(along.largest_fight_window == "w4")
+  assert: REQUIRE(along.largest_holder.size() == 1)
+  assert: CHECK(along.largest_holder[0].first == "velocity_prior")
+  assert: CHECK(along.largest_holder[0].second == 2)
+  assert: CHECK(term_source_group("ndt_in_plane") == "LiDAR")
+  assert: CHECK(term_source_group("velocity_continuity") == "carried priors")
+  number: elsewhere.first_window = 20
+  number: elsewhere.last_window = 30
+  assert: CHECK_FALSE(place_terms(rows, elsewhere).recorded)
+
+[case] tests/report_later_test.cpp :: report later stages: the saved Livox 4 run (real case; needs the saved run)
+  markers: skip
+  assert: CHECK(why.empty())
+  value: const auto largest = std::max_element(m.begin(), m.end(), [](const WindowMoved &a, const WindowMoved &b) {...})
+  assert: REQUIRE(largest != m.end())
+  number: MESSAGE("largest hand-off to final distance " << largest->distance_m.value_or(-1.0) << " m at window " << largest->window)
+  assert: CHECK(largest->window == 495)
+  assert: CHECK(largest->distance_m.value() == doctest::Approx(1.2726).epsilon(1e-4))
+  assert: CHECK(m[497].window == 498)
+  assert: CHECK(m[497].distance_m.value() == doctest::Approx(0.8161).epsilon(1e-4))
+
+[file] tests/report_places_test.cpp
+  number: text() :: o << std::setprecision(9) << v
+  loop: Table() :: for (int k = 1; k <= n; k++)
+  number: Table() :: w.time_s = 0.4 * (k - 1)
+  number: Table() :: w.duration_s = 0.4
+  loop: Table() :: for (const char *f : {"verdict_bent", "verdict_bent_severely", "verdict_fast", "verdict_bias_high"})
+  loop: Table() :: for (const char *a : {"x", "y", "z"})
+  number: Table() :: c[std::string("velocity_start_") + a] = a[0] == 'x' ? "1" : "0"
+  number: Table() :: c[std::string("prepared_velocity_prior_") + a + "_mps"] = a[0] == 'x' ? "1" : "0"
+  number: operator() :: return windows[k - 1].columns
+  default: weak() :: defaults of (int k, const Eigen::Vector3d &axis = Eigen::Vector3d::UnitX())
+
+[case] tests/report_places_test.cpp :: report places: a weak run bridges one readable window and is one place
+  markers: -
+  value: Table t(12)
+  loop: for (int k : {4, 5, 7, 8})
+  assert: CHECK(ids(p) == std::vector<std::string>{"P4-8"})
+  assert: CHECK(p.places[0].kind == PlaceKind::WeakRun)
+  assert: CHECK(p.places[0].weak_windows == 4)
+  assert: CHECK(p.places[0].group == 2)
+  assert: CHECK_FALSE(p.solver_readings)
+
+[case] tests/report_places_test.cpp :: report places: two touching runs whose axes turn by more than 30 degrees are two places
+  markers: -
+  value: Table t(12)
+  number: t.weak(4)
+  number: t.weak(5)
+  value: const Eigen::Vector3d turned(std::cos(0.7), std::sin(0.7), 0.0)
+  number: t.weak(6, turned)
+  number: t.weak(7, turned)
+  assert: CHECK(ids(find_report_places(t.windows, kRule)).size() == 2)
+  value: Table u(12)
+  number: u.weak(4)
+  number: u.weak(5)
+  value: const Eigen::Vector3d near(std::cos(0.3), std::sin(0.3), 0.0)
+  number: u.weak(6, near)
+  number: u.weak(7, near)
+  assert: CHECK(ids(find_report_places(u.windows, kRule)) == std::vector<std::string>{"P4-7"})
+
+[case] tests/report_places_test.cpp :: report places: a rest is not readable and is not bridged
+  markers: -
+  value: Table t(12)
+  number: t.weak(4)
+  number: t.weak(5)
+  number: t[6]["at_rest"] = "1"
+  number: t.weak(7)
+  assert: CHECK(ids(p) == std::vector<std::string>{"P4-5", "P7-7"})
+  assert: CHECK(p.coverage.readable == 11)
+
+[case] tests/report_places_test.cpp :: report places: the order of D34, and the ids do not depend on it
+  markers: -
+  value: Table t(60)
+  number: t.weak(4)
+  number: t.weak(5)
+  loop: for (int k = 20; k <= 27; k++)
+  number: t[40]["verdict_bias_high"] = "TRIGGER"
+  number: t[50]["verdict_bent_severely"] = "TRIGGER"
+  number: t[50]["heading_bend_deg"] = "12"
+  number: t[55]["stop"] = "time limit"
+  number: t[56]["verdict_fast"] = "TRIGGER"
+  assert: CHECK(ids(p) == std::vector<std::string>{"P50-50", "P20-27", "P4-5", "P55-56", "P40-40"})
+  assert: CHECK(p.places[1].sigma_m > p.places[2].sigma_m)
+  assert: CHECK(p.places[3].flagged_windows == 2)
+  assert: CHECK(p.places[3].time_limit == 1)
+  assert: CHECK(p.time_limited_windows == 1)
+  assert: CHECK(ids(again) == ids(p))
+
+[case] tests/report_places_test.cpp :: report places: a flag place touching a weak run is merged into it; observations attach within five windows
+  markers: -
+  value: Table t(40)
+  loop: for (int k = 4; k <= 8; k++)
+  number: t[9]["verdict_bias_high"] = "TRIGGER"
+  number: t[12]["velocity_chi2"] = "50"
+  number: t[30]["velocity_chi2"] = "40"
+  assert: REQUIRE(ids(p) == std::vector<std::string>{"P4-9"})
+  assert: CHECK(p.places[0].kind == PlaceKind::WeakRun)
+  assert: CHECK(p.places[0].bias_high == 1)
+  assert: REQUIRE(p.chi2.size() == 40)
+  assert: CHECK(p.chi2[0].window == 12)
+  assert: CHECK(p.chi2[0].place == "P4-9")
+  assert: CHECK(p.chi2[0].attached)
+  assert: CHECK(p.chi2[1].window == 30)
+  assert: CHECK(p.chi2[1].place.empty())
+
+[case] tests/report_places_test.cpp :: report places: the window directly before a place is attached to it
+  markers: -
+  value: Table t(20)
+  number: t[10]["verdict_bias_high"] = "TRIGGER"
+  number: t[9]["heading_bend_deg"] = "2"
+  number: t[3]["heading_bend_deg"] = "1.5"
+  assert: REQUIRE(p.bend.size() >= 2)
+  assert: CHECK(p.bend[0].window == 9)
+  assert: CHECK(p.bend[0].place == "P10-10")
+  assert: CHECK(p.bend[0].before)
+  assert: CHECK_FALSE(p.bend[0].attached)
+  assert: CHECK(p.bend[1].window == 3)
+  assert: CHECK(p.bend[1].place.empty())
+
+[case] tests/report_places_test.cpp :: report places: the jump is read along the weak axis; across it the jump scores zero
+  markers: -
+  value: Table t(10)
+  number: t.weak(3)
+  number: t[3]["velocity_start_x"] = "1.3"
+  number: t.weak(6)
+  number: t[6]["velocity_start_y"] = "0.3"
+  assert: REQUIRE(!p.jump.empty())
+  assert: CHECK(p.jump[0].window == 3)
+  assert: CHECK(p.jump[0].value == doctest::Approx(3.0))
+  number: if (o.window == 6)
+  assert: CHECK(o.value == doctest::Approx(0.0))
+
+[case] tests/report_places_test.cpp :: report places: a clean run has no place, and its observations are still ranked
+  markers: -
+  value: Table t(10)
+  number: t[7]["verdict_fast"] = "NOT MEASURED"
+  number: t[5]["velocity_chi2"] = "9"
+  assert: CHECK(p.places.empty())
+  assert: CHECK(p.weak_runs == 0)
+  assert: CHECK(p.flagged_windows == 0)
+  assert: CHECK(p.coverage.fast_measured == 9)
+  assert: REQUIRE(!p.chi2.empty())
+  assert: CHECK(p.chi2[0].window == 5)
+  assert: CHECK(p.chi2[0].place.empty())
+  assert: CHECK(p.ratio.size() == 10)
+
+[case] tests/report_places_test.cpp :: report places: the solver's own readings, where given, decide the weak runs
+  markers: -
+  value: Table t(10)
+  number: t.weak(4)
+  number: solver[3]->information_ratio = 0.5
+  number: solver[7]->information_ratio = 0.01
+  assert: CHECK(p.solver_readings)
+  assert: CHECK(ids(p) == std::vector<std::string>{"P8-8"})
+
 [file] tests/revisit_fit_test.cpp
   value: constexpr double PI = 3.141592653589793
   value: const Eigen::Vector3d OFF_GRID(0.037, 0.053, 0.071)
@@ -6897,6 +7197,67 @@
   number: console.progress(1, 10)
   assert: CHECK(out.str() == "[stage] Loading\n" "\rrunning iterations: 1/3\rrunning iterations: 2/3\n" "message while counting\n" "\rrunning iterations: 3 (done)\n" "after loading\n" "\rrunning iterations: 1/4\n" "[stage] Odometry\n" "window 1\n")
   assert: CHECK(err.str().empty())
+
+[file] tests/run_result_test.cpp
+  number: write_chunk() :: out << std::setprecision(20) << t * 1e9 << std::setprecision(10) << " 1 0 0 " << p.x() << " 0 1 0 " << p.y() << " 0 0 1 " << p.z() << " 0 0 0 0\n"
+  loop: write_mrp() :: for (size_t i = 0; i < poses.size(); i++)
+  number: write_mrp() :: out << "scan_lio_" << i << ".laz\n" << std::setprecision(17)
+  loop: write_mrp() :: for (int r = 0; r < 4; r++)
+  number: write_mrp() :: out << poses[i].matrix()(r, 0) << " " << poses[i].matrix()(r, 1) << " " << poses[i].matrix()(r, 2) << " " << poses[i].matrix()(r, 3) << "\n"
+  number: made_up_result() :: write_chunk(dir, 0, {{1.0, {0, 0, 0}}, {1.1, {1, 0, 0}}, {1.2, {2, 0, 0}}, {1.3, {3, 0, 0}}})
+  number: made_up_result() :: write_chunk(dir, 1, {{1.4, {0, 0, 0}}, {1.5, {1, 0, 0}}, {1.6, {2, 0, 0}}, {1.7, {3, 0, 0}}})
+  number: made_up_result() :: second.linear() = Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitZ()).toRotationMatrix()
+  number: made_up_result() :: second.translation() = Eigen::Vector3d(10, 0, 0)
+
+[case] tests/run_result_test.cpp :: run result: half a unit of the 9th significant digit
+  markers: -
+  assert: CHECK(printed_half_step(1234.56789) == doctest::Approx(5e-6))
+  assert: CHECK(printed_half_step(12.3456789) == doctest::Approx(5e-8))
+  assert: CHECK(printed_half_step(1.0) == doctest::Approx(5e-9))
+  assert: CHECK(printed_half_step(-0.002) == doctest::Approx(5e-12))
+  assert: CHECK(printed_half_step(0.0) == 0.0)
+
+[case] tests/run_result_test.cpp :: run result: each window is matched to exactly one node within its printed precision
+  markers: -
+  value: std::vector<double> t = {0.0, 0.1}
+  number: [match] return match_windows_to_nodes({window_of(1, 0.0, 0.1), window_of(2, second_time, second_duration)}, nodes_at(t))
+  value: [an offset near zero] const auto m = match(0.2, 0.3, {0.2 + 1e-13, 0.5})
+  assert: [an offset near zero] CHECK(m[0].first == 0)
+  assert: [an offset near zero] CHECK(m[0].last == 1)
+  assert: [an offset near zero] CHECK(m[1].first == 2)
+  assert: [an offset near zero] CHECK(m[1].last == 3)
+  assert: [at the edge of the printed precision (5e-6 s at 1234.56789 s)] CHECK(match(1234.56789, 0.3, {1234.56789 + 4.9e-6, 1234.86789})[1].first == 2)
+  assert: [at the edge of the printed precision (5e-6 s at 1234.56789 s)] CHECK_THROWS_WITH(match(1234.56789, 0.3, {1234.56789 + 5.2e-6, 1234.86789}), doctest::Contains("fits 0 nodes"))
+  assert: [another decimal exponent: 6e-8 s is outside at 12.3456789 s, inside at 1234.56789 s] CHECK_THROWS_WITH(match(12.3456789, 0.3, {12.3456789 + 6e-8, 12.6456789}), doctest::Contains("window 2"))
+  assert: [another decimal exponent: 6e-8 s is outside at 12.3456789 s, inside at 1234.56789 s] CHECK(match(1234.56789, 0.3, {1234.56789 + 6e-8, 1234.86789})[1].first == 2)
+  assert: [a time that fits two nodes is refused] CHECK_THROWS_WITH(match(1234.56789, 0.3, {1234.56789, 1234.56789 + 3e-6, 1234.86789}), doctest::Contains("fits 2 nodes"))
+
+[case] tests/run_result_test.cpp :: run result: a folder is read, the rotated second chunk placed by its pose
+  markers: -
+  assert: REQUIRE(r.windows.size() == 2)
+  assert: CHECK(r.windows[1].text("stop") == "time limit")
+  assert: CHECK_FALSE(r.windows[1].value("information_ratio").has_value())
+  assert: CHECK(*r.windows[0].value("information_ratio") == doctest::Approx(0.5))
+  assert: CHECK(r.settings_read)
+  assert: CHECK(r.settings_version.find("0.1.0") != std::string::npos)
+  assert: REQUIRE(r.trajectory.size() == 8)
+  assert: CHECK(r.trajectory[5].pose.translation().isApprox(Eigen::Vector3d(10, 1, 0), 1e-9))
+  assert: CHECK(r.trajectory[5].chunk == 1)
+  assert: CHECK(r.trajectory[5].time_s == doctest::Approx(1.5))
+  assert: CHECK(m[1].first == 4)
+  assert: CHECK(m[1].last == 7)
+  assert: CHECK_FALSE(r.terms_recorded)
+  assert: REQUIRE(r.not_recorded.size() == 3)
+  assert: CHECK(r.not_recorded[0].find("per-term rows") != std::string::npos)
+  assert: CHECK(r.not_recorded[1].find("solver's own readings") != std::string::npos)
+  assert: CHECK_FALSE(r.solver_readings.has_value())
+  assert: CHECK(r.not_recorded[2].find("log") != std::string::npos)
+
+[case] tests/run_result_test.cpp :: run result: rows of more than one invocation and a missing feature table are refused
+  markers: -
+  assert: CHECK_THROWS_WITH(read_run_result(dir, dir / "params.toml"), doctest::Contains("more than one invocation"))
+  assert: CHECK_THROWS_WITH(read_run_result(dir, dir / "params.toml"), doctest::Contains("no window_features.csv"))
+  assert: CHECK_THROWS_WITH(read_run_result(dir, dir / "params.toml"), doctest::Contains("no window_features.csv"))
 
 [file] tests/scan_to_map_test.cpp
   default: room() :: defaults of (const Eigen::Vector3d &offset = grid_offset)
@@ -9021,8 +9382,10 @@
   assert: REQUIRE(d.size() == 3)
   assert: CHECK(*d[0].t1 == doctest::Approx(10.8 + w))
   assert: CHECK(windows_of_seconds(rows, {12.4, 12.4}) == std::make_pair(2, 2))
-  assert: CHECK_FALSE(windows_of_seconds(rows, {12.9, 12.95}).has_value())
+  assert: CHECK(windows_of_seconds(rows, {12.9, 12.95}) == std::make_pair(2, 2))
+  assert: CHECK(windows_of_seconds(rows, {13.0, 13.0}) == std::make_pair(3, 3))
   assert: CHECK(windows_of_seconds(rows, {14.7, 20.0}) == std::make_pair(4, 4))
+  assert: CHECK_FALSE(windows_of_seconds(rows, {14.9, 20.0}).has_value())
   assert: CHECK_FALSE(windows_of_seconds(rows, {12.0, 13.0}, "revisit").has_value())
   number: share.t0 = 12.0
   number: share.t1 = 14.0
@@ -9096,6 +9459,26 @@
   call: [stiffness asked of the fit's rows] table_text(rows, {"who", "x"})
   assert: [stiffness asked of the fit's rows] CHECK(table_text(rows, {"dominates", "x", "--source", "nothing"}).find("source 'nothing': no rows (NOT MEASURED)") != std::string::npos)
   call: [stiffness asked of the fit's rows] table_text(rows, {"dominates", "x", "--source", "nothing"})
+
+[case] tests/term_queries_test.cpp :: dMapper --probe: two tables given by path are named by their folders, as the sink names its runs
+  markers: -
+  number: r.window = 3
+  number: r.time_s = 2.0
+  number: r.duration_s = 0.5
+  number: r.result_move = Eigen::Vector3d(0.3, 0.4, 0.0)
+  loop: for (WindowTermTable *t : {&r.guess, &r.result})
+  number: t->directions = {Eigen::Vector3d(0.6, 0.8, 0.0), Eigen::Vector3d(-0.8, 0.6, 0.0), Eigen::Vector3d::UnitZ()}
+  loop: for (int m = 0; m < kTermMotions; m++)
+  loop: for (int d = 0; d < kTermDirections; d++)
+  number: a.weight[m][d] = 10.0
+  number: a.pull[m][d] = 0.01
+  loop: for (const char *run : {"base", "variant"})
+  assert: REQUIRE(sink.ok())
+  assert: REQUIRE(replay.ok())
+  assert: CHECK(run_probe_command({"table", a, b, "--csv"}, load, out, err) == 1)
+  assert: CHECK(err.str().find("both hold run 'out'") != std::string::npos)
+  assert: REQUIRE(run_probe_command({"table", a, replay, "--csv"}, load, out, err) == 0)
+  assert: CHECK(out.str().find("out/set") != std::string::npos)
 
 [case] tests/term_queries_test.cpp :: term queries: the sink writes the row form beside its tables, from the same values
   markers: -
