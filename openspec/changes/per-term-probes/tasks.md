@@ -339,9 +339,11 @@ the tools and their tests (verification), the command line (orchestrator).
       source is the largest holder beside the pooled share, and that pushes are summed; places not shown keep their
       flagged windows in sight, observations name a hidden place's rank; the window directly before a place is
       attached to it; the bend says when no window is flagged; no group numbers. The order (D34) is unchanged.
-- [ ] 9.8 An entry in `checks/instruments.toml` (the known answers of 9.2 to 9.4); docs: `CLAUDE.md`,
+- [x] 9.8 An entry in `checks/instruments.toml` (the known answers of 9.2 to 9.4); docs: `CLAUDE.md`,
       `tools/README.md`, the guide's instruments chapter. Merge after the step checks.
       Verify: `build_docs_index.py --check` holds; the step checks' last line.
+      Done 2026-12-13: `[run_report]` (all five items established; the real case's known answer measured 2026-12-12);
+      the guide's instruments table and "Which one when", `tools/README.md`, `CLAUDE.md`, `docs/roadmap.md`; the docs check holds.
 
 ## 10. The result view in the GUI (design D21, D28; orchestrator)
 
