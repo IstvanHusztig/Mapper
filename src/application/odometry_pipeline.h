@@ -8,6 +8,7 @@
 #include "window_capture.h"
 #include "solve_snapshot_sink.h"
 #include "window_term_sink.h"
+#include "window_record.h"
 
 #include <string>
 #include <vector>
@@ -47,6 +48,18 @@ public:
     void set_window_terms(WindowTermSink *sink) { terms_ = sink; }
     // where run_odometry writes the solve snapshots of the probe range (probe_snapshot_*); none if not set
     void set_solve_snapshots(SolveSnapshotSink *sink) { snapshots_ = sink; }
+    // where run_odometry writes the record of the run (write_window_record); none if not set
+    void set_window_record(WindowRecordSink *sink) { record_ = sink; }
+
+    // A replay from a run's record (per-term-probes D32, 19.2-19.3; dMapper --replay-from), after load, in place of
+    // run_odometry: the window loop's state before window `first` rebuilt from the record (rebuild_window_loop; the
+    // odometry stage is reported), then
+    bool rebuild_from_record(const WindowRecord &record, std::size_t first, WindowLoop &loop, std::string &why);
+    // ... the state and windows first..last as a window capture holds them (outcomes not filled), or
+    WindowCapture capture_of(std::size_t first, std::size_t last, const WindowLoop &loop);
+    // ... windows first..last run again; when `last` is the run's last window the odometry is finished as in a run, so
+    // post_process and save can follow. false: cancelled (a window's distance was not a number)
+    bool replay_windows(WindowLoop &loop, std::size_t first, std::size_t last, const WindowRange &range);
     // what the later stages read from the odometry (the windows and three values of the run state)
     OdometrySnapshot snapshot() const;
     // in place of run_odometry, after load: takes the windows and run state from a snapshot of an earlier run with the same
@@ -84,6 +97,7 @@ private:
     LoopClosureCaptureSink *loop_closure_capture_ = nullptr;
     WindowTermSink *terms_ = nullptr;
     SolveSnapshotSink *snapshots_ = nullptr;
+    WindowRecordSink *record_ = nullptr;
     // seconds per stage (loading, odometry, loop closure, consistency, saving, and last the passage stage) of this run,
     // < 0 for a stage that did not run; logged as one "stage durations" line at the end of save() (tools/run_health.py
     // reads it). The line names the passage stage, after the loop closure, only when use_passage_fit is on.

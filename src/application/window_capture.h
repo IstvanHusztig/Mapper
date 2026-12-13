@@ -37,6 +37,11 @@ struct WindowCapture
 // settings are off or no window starts there
 bool capture_range(const std::vector<Window> &windows, double from_s, double to_s, std::size_t &first, std::size_t &last);
 
+// the capture of windows first..last as the loop stands before window `first` (as a run takes it; the outcomes are not
+// filled): a replay from a record (per-term-probes 19.2) compares it with a run's own capture
+WindowCapture capture_of_loop(const std::vector<Window> &windows, std::size_t first, std::size_t last, const WindowLoop &loop,
+                              const OdometryState &state, PointStore &point_store);
+
 class WindowCaptureSink
 {
 public:

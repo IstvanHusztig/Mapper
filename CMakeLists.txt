@@ -208,6 +208,7 @@ add_library(lo_application STATIC
   src/application/consistency.cpp
   src/application/passage_stage.cpp
   src/application/window_replay.cpp
+  src/application/window_record.cpp
   src/application/probe_rows.cpp
   src/application/term_queries.cpp
   src/application/probe_registry.cpp
@@ -250,6 +251,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/probe_rows_csv.cpp
   src/infrastructure/run_result_folder.cpp
   src/infrastructure/replay_poses_csv.cpp
+  src/infrastructure/window_record_file.cpp
   src/infrastructure/console_reporting.cpp)
 target_include_directories(lo_infrastructure
   PUBLIC src/infrastructure
@@ -337,6 +339,7 @@ set(SOURCES
   src/presentation/cli/cli.h
   src/presentation/cli/loop_closure_replay_cli.cpp
   src/presentation/cli/probe_cli.cpp
+  src/presentation/cli/replay_from_cli.cpp
 )
 
 if(WIN32)

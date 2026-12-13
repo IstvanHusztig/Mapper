@@ -9,6 +9,7 @@
 #include "phase_timing.h"
 #include "scan_to_map.h"
 #include "window_loop.h"
+#include "window_record.h"
 #include "window_steps.h"
 #include "window_problem.h"
 #include "window_term_table.h"
@@ -1256,6 +1257,22 @@ namespace
         w.record.reset();
     }
 
+    // write_window_record: the window's row as the loop leaves it (per-term-probes D14, D32); nothing here changes the odometry
+    void append_record_row(LoopContext &c, const WindowWork &w, bool handoff_done, bool map_rebuilt)
+    {
+        if (!c.range.record)
+            return;
+        WindowRecordRow row = window_record_row(c.windows[w.i], w.window_index, c.loop.carry, c.state.consecutive_distance);
+        row.last_iteration = w.optimization.last_iteration;
+        row.stop = w.optimization.stop;
+        row.rejected_steps = w.optimization.rejected_steps;
+        row.steps_not_applied = w.steps_not_applied;
+        row.big_jump_nodes = w.big_jump_nodes;
+        row.handoff_done = handoff_done;
+        row.map_rebuilt = map_rebuilt;
+        c.range.record->push_back(std::move(row));
+    }
+
     WindowNode node_of(const Window &window, const std::vector<Window> &windows)
     {
         return WindowNode{window.poses.back(), window.timestamps.back().first - windows[0].timestamps.front().first};
@@ -1314,14 +1331,12 @@ namespace
             windows[i].readings.reset(); // they describe the discarded solve; the loop closure then counts this window as unread
             place_windows_after(windows, i + 1);
             write_window_record(c, w, WindowHandOff::cancelled);
+            append_record_row(c, w, false, false);
             return false;
         }
 
         if (c.range.outcomes)
             c.range.outcomes->push_back(WindowOutcome{w.optimization.last_iteration, windows[i].poses, w.optimization.rejected_steps, w.steps_not_applied});
-
-        // reported only now: from here on the odometry doesn't change this window again (a viewer may read it)
-        c.progress.progress(i + 1, windows.size());
 
         // the next window continues from the new end of this one; the windows after it are placed in their own turn,
         // since no step reads a window's placement before the window before it is done
@@ -1329,7 +1344,8 @@ namespace
             place_window_after(windows[i + 1], windows[i].poses[windows[i].poses.size() - 1]);
 
         PhaseTimer add_to_map_timer(c.timed(carry.timing.add_to_map));
-        if (add_window_to_map(w.intermediate_points, windows[i], carry, c.state, params))
+        const bool map_rebuilt = add_window_to_map(w.intermediate_points, windows[i], carry, c.state, params);
+        if (map_rebuilt)
             log_warning(c.logger) << "window " << i + 1 << ": reference map rebuilt from the newer half of its points "
                                   << "(sliding_window_trajectory_length_threshold " << params.sliding_window_trajectory_length_threshold << " m reached)";
         add_to_map_timer.stop();
@@ -1342,6 +1358,11 @@ namespace
             c.state.consecutive_distance += translation;
         }
         write_window_record(c, w, WindowHandOff::done);
+        append_record_row(c, w, true, map_rebuilt);
+
+        // reported only now, after its row (per-term-probes D14): from here on the odometry doesn't change this window
+        // again (a viewer may read it)
+        c.progress.progress(i + 1, windows.size());
         return true;
     }
 }
@@ -1360,6 +1381,88 @@ bool process_windows(WindowLoop &loop, std::vector<Window> &windows, size_t firs
         if (!finish_window(c, w))
             return false;
     }
+    return true;
+}
+
+bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::size_t first, const WindowRecord &record,
+                         const OdometryConfig &params, OdometryState &state, PointStore &point_store, Logger &logger, std::string &why)
+{
+    if (windows.empty() || first >= windows.size())
+    {
+        why = "window " + std::to_string(first + 1) + " is not a window of the recording (" + std::to_string(windows.size()) + " windows)";
+        return false;
+    }
+    if (record.n_windows != windows.size())
+    {
+        why = "the record is of a run with " + std::to_string(record.n_windows) + " windows, the recording has " +
+              std::to_string(windows.size()) + " (another recording or other settings of the cut into windows)";
+        return false;
+    }
+    if (record.rows.size() < first)
+    {
+        why = "the record ends at window " + std::to_string(record.rows.size()) + " (" + record_end_name(record.end) +
+              "); it does not reach window " + std::to_string(first + 1);
+        return false;
+    }
+    // as optimize_windows starts
+    place_window_after(windows[0], state.m_g);
+    windows[0].motion_model_poses = windows[0].poses;
+    seed_map(state, params);
+    start_window_loop(loop, windows[0], params, logger);
+
+    WindowLoopCarry &carry = loop.carry;
+    const auto differs = [&](std::size_t i, const std::string &what)
+    {
+        why = "window " + std::to_string(i + 1) + ": " + what + " rebuilt differs from the record's: the map would not be the run's";
+        return false;
+    };
+    for (std::size_t i = 0; i < first; i++)
+    {
+        const WindowRecordRow &row = record.rows[i];
+        Window &window = windows[i];
+        if (row.window != i || window.timestamps.empty() || row.first_time_s != window.timestamps.front().first ||
+            row.last_time_s != window.timestamps.back().first || row.nodes != window.timestamps.size() || row.poses.size() != row.nodes ||
+            row.motion_model_poses.size() != row.nodes)
+        {
+            why = "window " + std::to_string(i + 1) + " of the record does not fit the recording (its timestamps or node count)";
+            return false;
+        }
+        if (!row.handoff_done)
+        {
+            why = "the recorded run stopped at window " + std::to_string(i + 1) + " (its distance was not a number)";
+            return false;
+        }
+        // the window as the loop left it
+        window.poses = row.poses;
+        window.motion_model_poses = row.motion_model_poses;
+        window.gyro_bias = row.gyro_bias;
+        window.velocity = row.velocity;
+        window.readings = row.readings;
+
+        // finish_window's distance, placement of the next window and map update, at the recorded poses
+        std::vector<Point3Di> points;
+        point_store.load(PointSet::WindowIntermediate, i, points);
+        remove_held_out(points, params.holdout_block_s);
+        double ts_failure = 0.0;
+        if (!add_window_distance(window, window.poses, carry, ts_failure, logger))
+            return differs(i, "the distance (not a number)");
+        if (i + 1 < windows.size())
+            place_window_after(windows[i + 1], window.poses.back());
+        const bool map_rebuilt = add_window_to_map(points, window, carry, state, params);
+        if (i > 1)
+            state.consecutive_distance += (windows[i - 1].poses[0].translation() - windows[i - 2].poses[0].translation()).norm();
+
+        // checked against the record: the same distances and map rebuilds, so the same map
+        if (map_rebuilt != row.map_rebuilt || carry.map_rebuilds != row.carry.map_rebuilds)
+            return differs(i, "the map rebuild");
+        if (carry.acc_distance != row.carry.acc_distance)
+            return differs(i, "the distance since the last map rebuild");
+        if (state.consecutive_distance != row.consecutive_distance)
+            return differs(i, "the consecutive distance");
+        apply_recorded_carry(row.carry, carry);
+    }
+    log_info(logger) << "window loop rebuilt from the record: windows 1 to " << first << " added to the map at their recorded poses, "
+                     << carry.points_global.size() << " map points since the last rebuild";
     return true;
 }
 
@@ -1410,8 +1513,19 @@ namespace
     }
 }
 
+WindowCapture capture_of_loop(const std::vector<Window> &windows, std::size_t first, std::size_t last, const WindowLoop &loop,
+                              const OdometryState &state, PointStore &point_store)
+{
+    return start_capture(windows, first, last, loop, state, point_store);
+}
+
+void finish_window_loop(WindowLoop &loop, std::vector<Window> &windows, OdometryState &state, const OdometryConfig &params, Logger &logger)
+{
+    finish_run(windows, std::chrono::system_clock::now(), loop.setup, loop.carry, state, params, loop.workspace, logger);
+}
+
 bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params, OdometryState &state, double &ts_failure, bool debugMsg, PointStore &point_store, PreviewSink &preview, Logger &logger, ProgressReporter &progress,
-                      WindowCaptureSink *capture, WindowTermSink *terms, SolveSnapshotSink *snapshots)
+                      WindowCaptureSink *capture, WindowTermSink *terms, SolveSnapshotSink *snapshots, WindowRecordSink *record)
 {
     if (windows.size() != 0)
     {
@@ -1435,11 +1549,29 @@ bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params
         WindowRange plain; // every window outside a capture
         plain.terms = terms;
         plain.snapshots = snapshots;
+        // write_window_record: the rows of every window, written after the windows (per-term-probes D14)
+        WindowRecord record_rows;
+        record_rows.n_windows = n;
+        const bool recording = record && params.write_window_record;
+        if (recording)
+            plain.record = &record_rows.rows;
+        const auto write_record = [&](RecordEnd end)
+        {
+            if (!recording)
+                return;
+            record_rows.end = end;
+            std::string why;
+            if (record->write(record_rows, why))
+                log_info(logger) << "window record written: " << record_rows.rows.size() << " of " << n << " windows (" << record_end_name(end) << ")";
+            else
+                log_error(logger) << "window record not written: " << why;
+        };
         // a cancelled run logs the verdict summary of the windows it finished
         const auto cancelled = [&]()
         {
             log_run_verdict(summarize_run(loop.carry.verdicts, false), VerdictLimits{}, logger);
             state.window_verdicts = loop.carry.verdicts;
+            write_record(RecordEnd::cancelled);
             return false;
         };
         if (!capturing)
@@ -1467,6 +1599,7 @@ bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params
         }
 
         finish_run(windows, start, loop.setup, loop.carry, state, params, loop.workspace, logger);
+        write_record(RecordEnd::complete);
     }
 
     return true;

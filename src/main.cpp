@@ -1,5 +1,5 @@
 // composition root: --probe <action> ... asks the per-term tool (checked first, whatever the argument count), 3 arguments (or 3 + --from-snapshot <file>) run the command line, --replay <capture> <params> replays a
-// window capture, --replay-loop-closure <capture> <params> <output> [--reject-tries i-j,...] a loop closure capture,
+// window capture, --replay-from <record> <recording> <params> ... replays from a run's record, --replay-loop-closure <capture> <params> <output> [--reject-tries i-j,...] a loop closure capture,
 // --replay-passages <capture> <recording folder> <params> <output> [...] the passage stage on a loop closure capture, anything else opens the GUI
 
 #include "app.h"
@@ -21,6 +21,8 @@ int main(int argc, char *argv[])
             return run_probe(argc, argv);
         if (argc >= 2 && std::string(argv[1]) == "--replay") // with its options (per-term-probes D31), whatever the count
             return run_replay(std::vector<std::string>(argv + 2, argv + argc));
+        if (argc >= 2 && std::string(argv[1]) == "--replay-from") // from a run's record (per-term-probes D32)
+            return run_replay_from(std::vector<std::string>(argv + 2, argv + argc));
         if ((argc == 5 || (argc == 7 && std::string(argv[5]) == "--reject-tries")) && std::string(argv[1]) == "--replay-loop-closure")
             return run_loop_closure_replay(argv[2], argv[3], argv[4], argc == 7 ? argv[6] : nullptr);
         if (argc >= 6 && std::string(argv[1]) == "--replay-passages")

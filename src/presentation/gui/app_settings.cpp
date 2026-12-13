@@ -48,6 +48,7 @@ namespace
                 {"panels", "log_open", &s.log_open},
                 {"panels", "log_height", Number{&s.log_height, 80.0f, 600.0f}},
                 {"analysis", "window_terms", &a.window_terms},
+                {"analysis", "window_record", &a.window_record},
                 {"analysis", "window_verdicts", &a.window_verdicts},
                 {"analysis", "window_noise", &a.window_noise},
                 {"analysis", "window_diagnostics", &a.window_diagnostics},
@@ -96,6 +97,7 @@ OdometryConfig with_analysis(const OdometryConfig &config, const AnalysisOptions
         value = on;
     };
     set("log_window_terms", run.log_window_terms, analysis.window_terms);
+    set("write_window_record", run.write_window_record, analysis.window_record);
     set("log_window_verdict", run.log_window_verdict, analysis.window_verdicts);
     set("log_window_noise", run.log_window_noise, analysis.window_noise);
     set("log_window_diagnostics", run.log_window_diagnostics, analysis.window_diagnostics);

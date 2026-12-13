@@ -417,7 +417,13 @@ the tools and their tests (verification), the command line (orchestrator).
 - [ ] 11.4 The report reads the record, each part labelled with its source.
       Verify: doctest on the loop recording: the readings both sources hold are equal; a reading only one holds is
       shown with its source and not compared.
-- [ ] 11.5 The limits for the overhead agreed with the user before the measurement.
+- [x] 11.5 The limits for the overhead agreed with the user before the measurement.
+      Agreed 2026-12-13 (the user: "Yes use the limits"), before any number was seen: record on against off, alternating,
+      3 trials each, one Release build, 44_short by the command line and once in the GUI on a timed run. Poses, stop
+      reasons, iteration counts, guards and every result file identical (no tolerance); no window at the time limit added
+      in any trial (one stops the step); odometry time (median) at most 2 % longer; margin to the time limit per window
+      (median) at most 2 % smaller; peak memory at most 2 % higher; the record's size at most 2 % of the result folder;
+      the rebuild time of --replay-from reported, without a limit.
 - [ ] 11.6 The measurement of design D23 on one Release build, the control on and off in alternating repeated trials:
       the two locked replays and 44_short; once with the GUI on a timed run; and the per-term table option's cost on
       the same runs, which the Analysis dropdown then shows beside the option.

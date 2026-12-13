@@ -40,3 +40,7 @@ struct ReplayOptions
 WindowReplayResult replay_window_capture(const WindowCapture &capture, const OdometryConfig &params, bool same_settings, Logger &logger,
                                          WindowTermSink *terms = nullptr, SolveSnapshotSink *snapshots = nullptr,
                                          const ReplayOptions &options = {});
+
+// the replayed outcomes (result.outcomes) against reference ones, a capture's or a record's: the identical windows, the
+// largest differences, the first window that differs and the iteration differences; `first`: the window of outcome 0
+void compare_replayed(WindowReplayResult &result, const std::vector<WindowOutcome> &reference, std::size_t first);

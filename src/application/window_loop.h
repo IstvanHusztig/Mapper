@@ -20,7 +20,11 @@
 #include <structures.h>
 
 #include <chrono>
+#include <cstddef>
 #include <vector>
+
+struct WindowRecordRow; // window_record.h
+struct WindowRecord;
 
 // settings of the window loop, fixed for a run
 struct OdometryRunSetup
@@ -53,7 +57,8 @@ struct OdometryTiming
     std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now(); // the breakdown is relative to the time since
 };
 
-// what the window loop carries from one window to the next
+// what the window loop carries from one window to the next (a field a window reads goes into the record too:
+// RecordedCarry, window_record.h)
 struct WindowLoopCarry
 {
     GyroBiasState bias;                                     // the previous window's estimate, the prior of the next one
@@ -119,6 +124,8 @@ struct WindowRange
     // empty in every run
     std::string scale_source;
     double scale_k = 1.0;
+    // write_window_record (per-term-probes D14, D32): each window's row, appended at the end of its finish_window
+    std::vector<WindowRecordRow> *record = nullptr;
 };
 
 // sets the loop's settings and its state before the first window; first: the run's first window, already placed
@@ -130,3 +137,17 @@ void start_window_loop(WindowLoop &loop, const Window &first, const OdometryConf
 bool process_windows(WindowLoop &loop, std::vector<Window> &windows, size_t first, size_t last, const OdometryConfig &params,
                      OdometryState &state, double &ts_failure, bool debugMsg, PointStore &point_store, PreviewSink &preview, Logger &logger,
                      ProgressReporter &progress, const WindowRange &range = {});
+
+// The light checkpoint (per-term-probes D32, task 19.2): the loop's state before window `first` rebuilt from a run's
+// record, without solving the windows before it. `windows` and `state` are as OdometryPipeline::load leaves them (the
+// same recording and settings as the recorded run); windows 0..first-1 take their recorded state, are added to the map
+// at their recorded poses with their points from point_store, window `first` is placed after window first - 1, and the
+// carry is the recorded one. false with `why` if the record does not fit the recording (a window's timestamps or node
+// count) or does not reach window `first`, or if the rebuild does not reproduce the record's own distances and map
+// rebuilds (then the map would not be the run's).
+bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::size_t first, const WindowRecord &record,
+                         const OdometryConfig &params, OdometryState &state, PointStore &point_store, Logger &logger, std::string &why);
+
+// what optimize_windows does after the last window (the motion model set to the result, the trajectory length, the run's
+// summaries), for a replay that reaches the run's last window
+void finish_window_loop(WindowLoop &loop, std::vector<Window> &windows, OdometryState &state, const OdometryConfig &params, Logger &logger);

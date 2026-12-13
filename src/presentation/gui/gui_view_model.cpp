@@ -9,10 +9,12 @@
 #include "setting_list.h"
 #include "settings_refusals.h"
 #include "toml_config_repository.h"
+#include "window_record_file.h"
 #include "window_term_csv.h"
 
 #include <algorithm>
 #include <exception>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -25,6 +27,17 @@ namespace
     {
         std::vector<WindowTermRecord> records;
         void write(const WindowTermRecord &record) override { records.push_back(record); }
+    };
+
+    // the record of a run (write_window_record), until its result folder is made
+    struct KeptRecord : WindowRecordSink
+    {
+        std::optional<WindowRecord> record;
+        bool write(const WindowRecord &r, std::string &) override
+        {
+            record = r;
+            return true;
+        }
     };
 }
 
@@ -248,6 +261,8 @@ void GuiViewModel::process()
         // odometry + post-processing (loop closure, passage fit, consistency), the same stages as the CLI
         KeptTerms terms;
         pipeline_.set_window_terms(run_config_.log_window_terms ? &terms : nullptr);
+        KeptRecord record;
+        pipeline_.set_window_record(run_config_.write_window_record ? &record : nullptr);
         const auto start = std::chrono::system_clock::now();
         pipeline_.run_all();
         const std::chrono::duration<double> elapsed_seconds = std::chrono::system_clock::now() - start;
@@ -258,6 +273,15 @@ void GuiViewModel::process()
         FolderResultSink sink(folder, config_repository, log_);
         FolderPassageReport passage_report(folder); // use_passage_fit: the stage's tables, passage_*.csv
         pipeline_.save(sink, preferences_, elapsed_seconds.count(), &passage_report);
+
+        pipeline_.set_window_record(nullptr);
+        if (record.record)
+        {
+            FolderWindowRecordSink record_files(folder, run_config_); // record_<date-time>/ in the result folder
+            std::string why;
+            if (!record_files.write(*record.record, why))
+                log_warning(log_) << "The window record could not be written: " << why;
+        }
 
         pipeline_.set_window_terms(nullptr);
         FolderWindowTermSink term_files(folder, "", &run_config_); // window_terms.csv, window_features.csv, probe_rows.csv
@@ -271,6 +295,7 @@ void GuiViewModel::process()
     catch (const std::exception &e)
     {
         pipeline_.set_window_terms(nullptr); // its records are gone
+        pipeline_.set_window_record(nullptr);
         log_error(log_) << "run failed: " << e.what();
         end_run({RunState::Failed, std::string("The run stopped with an error: ") + e.what()});
     }

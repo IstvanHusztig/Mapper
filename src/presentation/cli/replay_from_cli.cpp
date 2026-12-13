@@ -1,0 +1,282 @@
+// dMapper --replay-from (per-term-probes D32, tasks 19.2-19.3): a replay that starts at any window of a run, from the
+// run's record and its recording, without a capture made in advance.
+
+#include "cli.h"
+
+#include "console_reporting.h"
+#include "folder_inputs.h"
+#include "folder_passage_report.h"
+#include "folder_result_sink.h"
+#include "odometry_pipeline.h"
+#include "probe_rows_csv.h"
+#include "replay_command.h"
+#include "replay_poses_csv.h"
+#include "run_services.h"
+#include "setting_list.h"
+#include "setting_reach.h"
+#include "settings_refusals.h"
+#include "solve_snapshot_file.h"
+#include "toml_config_repository.h"
+#include "window_capture_file.h"
+#include "window_noise_model.h"
+#include "window_record_file.h"
+#include "window_replay.h"
+#include "window_term_csv.h"
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <iomanip>
+#include <iostream>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+int run_replay_from(const std::vector<std::string> &args)
+{
+    // the command line first: nothing is opened before it is understood
+    ReplayCommand cmd;
+    std::string why;
+    if (parse_replay_from_command(args, cmd, why) != 0)
+    {
+        std::cerr << "dMapper --replay-from: " << why << "\n" << replay_from_usage();
+        for (const std::string &s : scalable_term_sources())
+            std::cerr << " " << s;
+        std::cerr << std::endl;
+        return 2;
+    }
+    if (!cmd.set_key.empty())
+    {
+        const std::optional<SettingReach> reach = setting_reach(cmd.set_key);
+        OdometryConfig probe{};
+        if (!reach || (*reach == SettingReach::replayable && !set_setting_from_text(probe, cmd.set_key, cmd.set_value, why)))
+        {
+            std::cerr << "dMapper --replay-from: --set: " << (reach ? why : "'" + cmd.set_key + "' is not a key of the parameters file") << std::endl;
+            return 2;
+        }
+        if (*reach != SettingReach::replayable)
+        {
+            std::cerr << "dMapper --replay-from: --set " << cmd.set_key << ": " << setting_reach_name(*reach)
+                      << "; a window replay cannot show its effect" << std::endl;
+            return 1;
+        }
+    }
+
+    OdometryConfig config{};
+    RunPaths paths;
+    GuiPreferences gui;
+    TomlConfigRepository config_repository;
+    if (!fs::is_regular_file(cmd.params) || !config_repository.load(cmd.params, config, paths, gui))
+    {
+        std::cerr << "Cannot load parameters from: '" << cmd.params << "'" << std::endl;
+        return 1;
+    }
+    if (!cmd.set_key.empty() && !set_setting_from_text(config, cmd.set_key, cmd.set_value, why))
+    {
+        std::cerr << "dMapper --replay-from: --set: " << why << std::endl;
+        return 2;
+    }
+    if (cmd.to_end)
+    {
+        const std::vector<std::string> refusals = settings_refusals(config);
+        for (const std::string &refusal : refusals)
+            std::cerr << "Settings refused: " << refusal << std::endl;
+        if (!refusals.empty())
+            return 1;
+    }
+    // the replay writes no record of its own
+    config.write_window_record = false;
+
+    ConsoleReporter reporter;
+    fs::path record_folder;
+    WindowRecord record;
+    WindowRecordManifest manifest;
+    if (!find_window_record(cmd.record, record_folder, why) || !read_window_record(record_folder, record, manifest, why))
+    {
+        log_error(reporter) << "Cannot read the run's record: " << why;
+        return 1;
+    }
+    const bool same_settings = manifest.settings_hash == this_build_run_info("", config).settings_hash;
+    WindowCapture against;
+    if (!cmd.against.empty())
+    {
+        std::uint64_t hash = 0;
+        if (!read_window_capture(cmd.against, against, hash, why))
+        {
+            log_error(reporter) << "Cannot read the window capture: " << why;
+            return 1;
+        }
+    }
+
+    std::vector<std::string> input_file_names;
+    std::error_code ec;
+    for (const auto &entry : fs::directory_iterator(cmd.recording, ec))
+        if (!entry.is_directory())
+            input_file_names.push_back(entry.path().string());
+    if (ec)
+    {
+        log_error(reporter) << "Cannot read the recording folder '" << cmd.recording << "': " << ec.message();
+        return 1;
+    }
+    OdometryPipeline pipeline(config, reporter, reporter, make_folder_inputs(input_file_names, reporter), make_run_services(), paths);
+    if (!pipeline.load())
+    {
+        log_error(reporter) << (pipeline.load_refusal().empty() ? "the recording could not be loaded from '" + cmd.recording + "'"
+                                                                : pipeline.load_refusal());
+        return 1;
+    }
+    const std::size_t n_windows = pipeline.windows.size();
+    const std::size_t first = cmd.against.empty() ? cmd.first : against.first;
+    const std::size_t last = cmd.against.empty() ? std::min(cmd.last, n_windows - 1) : against.last;
+    if (first >= n_windows || last >= n_windows)
+    {
+        log_error(reporter) << "replay from the record: the recording has " << n_windows << " windows, window " << std::max(first, last) + 1
+                            << " is not one of them";
+        return 1;
+    }
+
+    const auto start = std::chrono::steady_clock::now();
+    WindowLoop loop;
+    if (!pipeline.rebuild_from_record(record, first, loop, why))
+    {
+        log_error(reporter) << "replay from the record: " << why;
+        return 1;
+    }
+    log_info(reporter) << "replay from the record: state before window " << first + 1 << " rebuilt in " << std::fixed << std::setprecision(1)
+                       << std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count() << " s ("
+                       << (same_settings ? "the record's own odometry settings" : "OTHER odometry settings than the record's") << ")";
+    const auto recorded_outcomes = [&](std::size_t a, std::size_t b)
+    {
+        std::vector<WindowOutcome> out;
+        for (std::size_t i = a; i <= b && i < record.rows.size(); i++)
+        {
+            const WindowRecordRow &row = record.rows[i];
+            out.push_back(WindowOutcome{row.last_iteration, row.poses, row.rejected_steps, row.steps_not_applied});
+        }
+        return out;
+    };
+
+    if (!cmd.against.empty())
+    {
+        // the known answer (task 19.2): the state rebuilt from the record against the run's own capture, part by part
+        WindowCapture rebuilt = pipeline.capture_of(first, last, loop);
+        rebuilt.outcomes = recorded_outcomes(first, last);
+        const std::vector<std::string> differ = window_capture_differences(rebuilt, against);
+        if (differ.empty())
+        {
+            log_info(reporter) << "replay from the record: the state before window " << first + 1 << " and windows " << first + 1 << " to "
+                               << last + 1 << " equal the capture's, bit for bit (windows, points, maps, carry, outcomes)";
+            return 0;
+        }
+        std::string list;
+        for (const std::string &d : differ)
+            list += (list.empty() ? "" : ", ") + d;
+        log_error(reporter) << "replay from the record: differs from the capture in: " << list;
+        return 1;
+    }
+
+    // the files: in --out or beside the record, prefixed with the parameters' name and, for a clock-free replay, its mode or
+    // change; the rows' run is <result folder>/<params>/<change or clock-free>
+    const fs::path folder = cmd.out.empty() ? record_folder : fs::path(cmd.out);
+    fs::create_directories(folder, ec);
+    const std::string stem = fs::path(cmd.params).stem().string();
+    std::string prefix = stem + "_from_" + std::to_string(first + 1) + "_";
+    std::string tag = cmd.clock_free ? (cmd.has_change() ? cmd.change_name() : std::string("clock-free")) : std::string();
+    for (char &ch : tag)
+        if (ch == ':' || ch == '=' || ch == '/' || ch == '\\' || ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>' || ch == '|')
+            ch = '-';
+    if (!tag.empty())
+        prefix += tag + "_";
+    const std::string result_name = fs::absolute(record_folder).parent_path().filename().string();
+    const std::string run_name = result_name + "/" + stem + "/" + (cmd.clock_free ? (cmd.has_change() ? cmd.change_name() : "clock-free") : "as run");
+    FolderWindowTermSink terms(folder, prefix, &config, run_name);
+    FolderSolveSnapshotSink snapshots(folder, config, prefix);
+
+    std::vector<int> forced;
+    for (const WindowOutcome &o : recorded_outcomes(first, last))
+        forced.push_back(o.last_iteration);
+    const bool forcing = same_settings && !cmd.clock_free;
+    if (forcing && forced.size() < last - first + 1)
+    {
+        log_error(reporter) << "replay from the record: the record ends at window " << record.rows.size() << " (" << record_end_name(record.end)
+                            << "); with the record's own settings the iterations are forced from it up to window " << last + 1;
+        return 1;
+    }
+    WindowReplayResult r;
+    WindowRange range;
+    range.outcomes = &r.outcomes;
+    range.terms = config.log_window_terms ? &terms : nullptr;
+    range.snapshots = &snapshots;
+    if (forcing)
+        range.forced_last_iteration = &forced;
+    range.clock_free = cmd.clock_free;
+    range.scale_source = cmd.scale_source;
+    range.scale_k = cmd.scale_k;
+    log_info(reporter) << "replay of windows " << first + 1 << " to " << last + 1 << " of " << n_windows << " from the record"
+                       << (cmd.clock_free ? "; clock-free: no time limit" : forcing ? "; iterations as recorded" : "")
+                       << (cmd.has_change() ? "; change " + cmd.change_name() : std::string());
+    const auto replay_start = std::chrono::steady_clock::now();
+    r.cancelled = !pipeline.replay_windows(loop, first, last, range);
+    const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - replay_start).count();
+    compare_replayed(r, recorded_outcomes(first, last), first);
+    if (config.log_window_terms && !terms.ok())
+        log_warning(reporter) << "log_window_terms: " << terms.terms_file().string() << " could not be written";
+
+    // the windows' final poses, for dMapper --probe diff (17 digits)
+    std::vector<ReplayWindowPoses> poses;
+    for (std::size_t k = 0; k < r.outcomes.size(); k++)
+    {
+        const Window &w = pipeline.windows[first + k];
+        const WindowOutcome &o = r.outcomes[k];
+        ReplayWindowPoses p{static_cast<int>(first + k + 1), {}, o.poses, o.steps_not_applied > 0 && o.steps_not_applied >= o.last_iteration + 1};
+        for (const auto &t : w.timestamps)
+            p.times.push_back(t.first);
+        poses.push_back(std::move(p));
+    }
+    const fs::path poses_file = folder / (prefix + "window_poses.csv");
+    if (!write_replay_poses(poses_file, poses, why))
+        log_warning(reporter) << "replay: " << why;
+
+    const std::size_t n = last - first + 1;
+    std::size_t iterations_differ = 0;
+    for (int d : r.iteration_differences)
+        iterations_differ += d != 0;
+    log_info(reporter) << "replay: " << r.outcomes.size() << " of " << n << " windows in " << std::fixed << std::setprecision(1) << seconds
+                       << " s" << (r.cancelled ? " (cancelled)" : "") << "; identical with the record: " << r.identical << " of "
+                       << std::min(n, record.rows.size() > first ? record.rows.size() - first : 0) << "; largest difference "
+                       << std::setprecision(6) << r.largest_position_difference_m << " m / " << r.largest_rotation_difference_deg << " deg"
+                       << "; last iteration differs in " << iterations_differ << " windows";
+    if (r.first_different_window >= 0)
+        log_info(reporter) << "replay: first window that differs: " << r.first_different_window + 1;
+    log_info(reporter) << "replay: the windows' poses: " << poses_file.string();
+    std::string undetermined;
+    for (std::size_t k = 0; k < r.outcomes.size(); k++)
+        if (r.outcomes[k].steps_not_applied > 0 && r.outcomes[k].steps_not_applied >= r.outcomes[k].last_iteration + 1)
+            undetermined += " " + std::to_string(first + k + 1);
+    if (!undetermined.empty())
+        log_info(reporter) << "replay: undetermined" << (cmd.has_change() ? " under " + cmd.change_name() : std::string())
+                           << " (no step could be solved, the poses kept from before):" << undetermined;
+
+    if (cmd.to_end && !r.cancelled)
+    {
+        // the later stages and the result, as a run makes them
+        pipeline.post_process();
+        if (config.passage_fit_strict && pipeline.state.passage_fit.status == "failed")
+        {
+            log_error(reporter) << "passage_fit_strict: the passage stage failed (" << pipeline.state.passage_fit.error << "); nothing is saved";
+            return 1;
+        }
+        FolderResultSink sink(cmd.out, config_repository, reporter);
+        FolderPassageReport passage_report(cmd.out);
+        pipeline.save(sink, gui, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), &passage_report);
+        log_info(reporter) << "replay from the record: the result saved to " << cmd.out;
+    }
+    if (forcing && !cmd.has_change() && (r.identical != n || r.cancelled))
+    {
+        log_error(reporter) << "replay: the record's own settings did not reproduce the run";
+        return 1;
+    }
+    return 0;
+}

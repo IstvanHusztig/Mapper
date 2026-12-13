@@ -1120,6 +1120,38 @@ dMapper --probe diff <base window_poses.csv> <changed window_poses.csv> [--motio
   the diff does not supply.
 - The loop edges have their own replay with one change: `dMapper --replay-loop-closure ... --reject-tries`.
 
+### The record of a run and the replay from it (write_window_record, dMapper --replay-from)
+
+```
+dMapper <recording> <params.toml> <output>          # with write_window_record = true in [lidar_odometry_debug_info]
+dMapper --replay-from <result or record folder> <recording folder> <params.toml> --windows a-b
+        [--clock-free] [--set <key>=<value> | --term-scale <source>=<k>] [--out <folder>] [--to-end]
+dMapper --replay-from <result or record folder> <recording folder> <params.toml> --against <window capture>
+```
+
+- The light checkpoint (per-term-probes D32): a run with `write_window_record = true` (outside the settings hash; the
+  GUI's Analysis menu "Window record") writes, after the odometry, a folder `record_<date-time>` in its output folder:
+  `window_record.csv` (one row per window: iterations, stop reason, rejected and unsolved steps, the hand-off, the map
+  rebuild, the window's gyro bias, velocities and readings, and everything the loop hands on: bias, gravity, offset,
+  velocity and their covariances, the distances and counters), `window_record_nodes.csv` (every node's final and
+  motion-model pose) and `run_manifest.json` (schema, version, commit, settings hash, window count, how the odometry
+  ended; written last, so a folder without it is a partial record and is refused). Doubles are written in the shortest
+  form that reads back exactly; a value a window does not have is empty. Results unchanged.
+- `--replay-from` loads the recording (its `cache/`, as a run does), adds windows 1..a-1 to the map at their recorded
+  poses without solving them, takes the recorded carry and runs windows a..b as `--replay` runs a capture: the same
+  options, the same files (`<params>_from_<a>_..._window_poses.csv` and the per-term files, beside the record or in
+  `--out`), so `--probe diff` reads them. Any section of any recorded run, without a capture made in advance. With the
+  record's own settings the iterations are forced from the record and every window must come out bit for bit (exit 1
+  if not). The rebuild checks itself against the record's distances and map rebuilds and refuses a record of another
+  recording or one that ends before window a.
+- `--windows a-end --to-end --out <folder>`: to the run's last window, then the later stages; the result is saved into
+  `--out` as a run saves it (the map question: what a change in one section does to the final map).
+- `--against <capture>`: the known answer. The state rebuilt before the capture's first window is compared, part by
+  part and bit for bit, with a capture the same run wrote (`capture_windows_from_s/_to_s` together with the record):
+  windows, points, reference points, both NDT maps, the carry and its map points, outcomes. Exit 1 naming the parts
+  that differ.
+- Cost: the rebuild reads every earlier window's points from the cache and adds them to the map (no solve).
+
 ## term_probes.py: solve probes and their reader
 
 Plug-in probes on the linear problem of a solve, and one reader whose questions are plug-ins too (OpenSpec change

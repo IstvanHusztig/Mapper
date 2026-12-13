@@ -38,6 +38,7 @@ namespace
             {"save_calibration_validation", R::no_effect}, {"calibration_validation_points", R::no_effect},
             {"log_iteration_convergence", R::no_effect}, {"log_stage_timing", R::no_effect}, {"log_window_diagnostics", R::no_effect},
             {"log_window_terms", R::no_effect}, {"log_window_verdict", R::no_effect}, {"log_window_noise", R::no_effect},
+            {"write_window_record", R::no_effect},
             {"save_odometry_snapshot", R::no_effect}, {"capture_windows_from_s", R::no_effect}, {"capture_windows_to_s", R::no_effect},
             {"probe_snapshot_from_s", R::no_effect}, {"probe_snapshot_to_s", R::no_effect}, {"probe_snapshot_stages", R::no_effect},
             {"capture_loop_closure", R::no_effect}, {"capture_loop_closure_max_tries", R::no_effect},

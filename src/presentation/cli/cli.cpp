@@ -21,6 +21,7 @@
 #include "setting_reach.h"
 #include "window_noise_model.h"
 #include "solve_snapshot_file.h"
+#include "window_record_file.h"
 
 #include <chrono>
 #include <ctime>
@@ -102,6 +103,12 @@ int run_cli(int argc, char *argv[])
         pipeline.set_window_terms(&terms);
     FolderSolveSnapshotSink snapshots(argv[3], config); // probe_snapshot_*: solve_snapshots.bin in the output folder
     pipeline.set_solve_snapshots(&snapshots);
+    FolderWindowRecordSink record(argv[3], config); // write_window_record: record_<date-time>/ in the output folder
+    if (config.write_window_record)
+    {
+        record.reserve(); // before the work starts (per-term-probes D14)
+        pipeline.set_window_record(&record);
+    }
     if (!pipeline.load())
     {
         // (before 2026-12-06 the run went on without data and crashed in a later stage)

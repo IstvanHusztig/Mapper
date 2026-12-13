@@ -64,10 +64,15 @@ WindowReplayResult replay_window_capture(const WindowCapture &capture, const Odo
     result.cancelled = !process_windows(loop, windows, capture.first, capture.last, params, state, ts_failure, false, points, preview,
                                         logger, progress, range);
     log_run_verdict(summarize_run(loop.carry.verdicts, !result.cancelled), VerdictLimits{}, logger);
+    compare_replayed(result, capture.outcomes, capture.first);
+    return result;
+}
 
-    for (std::size_t k = 0; k < result.outcomes.size() && k < capture.outcomes.size(); k++)
+void compare_replayed(WindowReplayResult &result, const std::vector<WindowOutcome> &reference, std::size_t first)
+{
+    for (std::size_t k = 0; k < result.outcomes.size() && k < reference.size(); k++)
     {
-        const WindowOutcome &replayed = result.outcomes[k], &captured = capture.outcomes[k];
+        const WindowOutcome &replayed = result.outcomes[k], &captured = reference[k];
         result.iteration_differences.push_back(replayed.last_iteration - captured.last_iteration);
         bool same = replayed.poses.size() == captured.poses.size();
         for (std::size_t n = 0; n < std::min(replayed.poses.size(), captured.poses.size()); n++)
@@ -81,7 +86,6 @@ WindowReplayResult replay_window_capture(const WindowCapture &capture, const Odo
         if (same)
             result.identical++;
         else if (result.first_different_window < 0)
-            result.first_different_window = static_cast<int>(capture.first + k);
+            result.first_different_window = static_cast<int>(first + k);
     }
-    return result;
 }

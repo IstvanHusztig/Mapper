@@ -1,0 +1,519 @@
+#include "window_record_file.h"
+#include "dmapper_version.h"
+#include "odometry_snapshot_file.h"
+#include "probe_rows_csv.h"
+
+#include <nlohmann/json.hpp>
+
+#include <charconv>
+#include <chrono>
+#include <cstdio>
+#include <ctime>
+#include <fstream>
+#include <functional>
+#include <sstream>
+#include <system_error>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace
+{
+    const char *kRowsFile = "window_record.csv";
+    const char *kNodesFile = "window_record_nodes.csv";
+    const char *kManifestFile = "run_manifest.json";
+
+    std::string number(double v)
+    {
+        char buf[64];
+        const auto r = std::to_chars(buf, buf + sizeof(buf), v); // the shortest form that reads back exactly
+        return std::string(buf, r.ptr);
+    }
+
+    bool parse(const std::string &text, double &v)
+    {
+        const char *end = text.data() + text.size();
+        const auto r = std::from_chars(text.data(), end, v);
+        return r.ec == std::errc() && r.ptr == end;
+    }
+
+    bool parse(const std::string &text, int &v)
+    {
+        const char *end = text.data() + text.size();
+        const auto r = std::from_chars(text.data(), end, v);
+        return r.ec == std::errc() && r.ptr == end;
+    }
+
+    bool parse_flag(const std::string &text, bool &v)
+    {
+        if (text != "0" && text != "1")
+            return false;
+        v = text == "1";
+        return true;
+    }
+
+    // one column of window_record.csv; `reading`: a value of Window::readings (empty when the window has none)
+    struct Column
+    {
+        std::string name;
+        std::function<std::string(const WindowRecordRow &)> put;
+        std::function<bool(WindowRecordRow &, const std::string &)> get;
+        bool reading = false;
+    };
+
+    std::vector<Column> columns()
+    {
+        std::vector<Column> c;
+        const auto dbl = [&](const std::string &name, std::function<double &(WindowRecordRow &)> at, bool reading = false)
+        {
+            c.push_back({name, [at](const WindowRecordRow &r) { return number(at(const_cast<WindowRecordRow &>(r))); },
+                         [at](WindowRecordRow &r, const std::string &t) { return parse(t, at(r)); }, reading});
+        };
+        const auto integer = [&](const std::string &name, std::function<int &(WindowRecordRow &)> at)
+        {
+            c.push_back({name, [at](const WindowRecordRow &r) { return std::to_string(at(const_cast<WindowRecordRow &>(r))); },
+                         [at](WindowRecordRow &r, const std::string &t) { return parse(t, at(r)); }});
+        };
+        const auto flag = [&](const std::string &name, std::function<bool &(WindowRecordRow &)> at, bool reading = false)
+        {
+            c.push_back({name, [at](const WindowRecordRow &r) { return std::string(at(const_cast<WindowRecordRow &>(r)) ? "1" : "0"); },
+                         [at](WindowRecordRow &r, const std::string &t) { return parse_flag(t, at(r)); }, reading});
+        };
+        const auto vec3 = [&](const std::string &name, std::function<Eigen::Vector3d &(WindowRecordRow &)> at, bool reading = false)
+        {
+            const char *axes[3] = {"_x", "_y", "_z"};
+            for (int k = 0; k < 3; k++)
+                dbl(name + axes[k], [at, k](WindowRecordRow &r) -> double & { return at(r)(k); }, reading);
+        };
+        const auto mat3 = [&](const std::string &name, std::function<Eigen::Matrix3d &(WindowRecordRow &)> at)
+        {
+            for (int a = 0; a < 3; a++)
+                for (int b = 0; b < 3; b++)
+                    dbl(name + "_" + std::to_string(a) + std::to_string(b), [at, a, b](WindowRecordRow &r) -> double & { return at(r)(a, b); });
+        };
+
+        c.push_back({"window", [](const WindowRecordRow &r) { return std::to_string(r.window + 1); },
+                     [](WindowRecordRow &r, const std::string &t)
+                     {
+                         int w = 0;
+                         if (!parse(t, w) || w < 1)
+                             return false;
+                         r.window = static_cast<std::size_t>(w - 1);
+                         return true;
+                     }});
+        dbl("first_time_s", [](WindowRecordRow &r) -> double & { return r.first_time_s; });
+        dbl("last_time_s", [](WindowRecordRow &r) -> double & { return r.last_time_s; });
+        c.push_back({"nodes", [](const WindowRecordRow &r) { return std::to_string(r.nodes); },
+                     [](WindowRecordRow &r, const std::string &t)
+                     {
+                         int n = 0;
+                         if (!parse(t, n) || n < 0)
+                             return false;
+                         r.nodes = static_cast<std::size_t>(n);
+                         return true;
+                     }});
+        integer("last_iteration", [](WindowRecordRow &r) -> int & { return r.last_iteration; });
+        c.push_back({"stop_reason", [](const WindowRecordRow &r) { return std::string(lm_stop_name(r.stop)); },
+                     [](WindowRecordRow &r, const std::string &t)
+                     {
+                         for (LmStop s : {LmStop::converged, LmStop::iteration_limit, LmStop::time_limit, LmStop::forced})
+                             if (t == lm_stop_name(s))
+                             {
+                                 r.stop = s;
+                                 return true;
+                             }
+                         return false;
+                     }});
+        integer("rejected_steps", [](WindowRecordRow &r) -> int & { return r.rejected_steps; });
+        integer("steps_not_applied", [](WindowRecordRow &r) -> int & { return r.steps_not_applied; });
+        integer("big_jump_nodes", [](WindowRecordRow &r) -> int & { return r.big_jump_nodes; });
+        c.push_back({"handoff", [](const WindowRecordRow &r) { return std::string(r.handoff_done ? "done" : "cancelled"); },
+                     [](WindowRecordRow &r, const std::string &t)
+                     {
+                         if (t != "done" && t != "cancelled")
+                             return false;
+                         r.handoff_done = t == "done";
+                         return true;
+                     }});
+        flag("map_rebuilt", [](WindowRecordRow &r) -> bool & { return r.map_rebuilt; });
+        // the window as the loop left it
+        vec3("gyro_bias", [](WindowRecordRow &r) -> Eigen::Vector3d & { return r.gyro_bias.mean; });
+        mat3("gyro_bias_cov", [](WindowRecordRow &r) -> Eigen::Matrix3d & { return r.gyro_bias.covariance; });
+        vec3("velocity_start", [](WindowRecordRow &r) -> Eigen::Vector3d & { return r.velocity.start; });
+        vec3("velocity_end", [](WindowRecordRow &r) -> Eigen::Vector3d & { return r.velocity.end; });
+        mat3("velocity_end_cov", [](WindowRecordRow &r) -> Eigen::Matrix3d & { return r.velocity.end_covariance; });
+        // the readings (Window::readings; the names of window_features.csv where it has them)
+        dbl("information_ratio", [](WindowRecordRow &r) -> double & { return r.readings->information_ratio; }, true);
+        vec3("weak_axis", [](WindowRecordRow &r) -> Eigen::Vector3d & { return r.readings->weak_axis; }, true);
+        flag("at_rest", [](WindowRecordRow &r) -> bool & { return r.readings->at_rest; }, true);
+        vec3("placed_move", [](WindowRecordRow &r) -> Eigen::Vector3d & { return r.readings->placed_move; }, true);
+        dbl("duration_s", [](WindowRecordRow &r) -> double & { return r.readings->duration_s; }, true);
+        // what is handed on after the window
+        vec3("carry_bias", [](WindowRecordRow &r) -> Eigen::Vector3d & { return r.carry.bias.mean; });
+        mat3("carry_bias_cov", [](WindowRecordRow &r) -> Eigen::Matrix3d & { return r.carry.bias.covariance; });
+        vec3("carry_gravity", [](WindowRecordRow &r) -> Eigen::Vector3d & { return r.carry.acc_gravity; });
+        mat3("carry_offset_cov", [](WindowRecordRow &r) -> Eigen::Matrix3d & { return r.carry.acc_offset_cov; });
+        dbl("carry_acc_distance", [](WindowRecordRow &r) -> double & { return r.carry.acc_distance; });
+        integer("carry_stationary_windows", [](WindowRecordRow &r) -> int & { return r.carry.stationary_windows; });
+        integer("carry_map_rebuilds", [](WindowRecordRow &r) -> int & { return r.carry.map_rebuilds; });
+        integer("carry_acc_term_windows", [](WindowRecordRow &r) -> int & { return r.carry.acc_term_windows; });
+        integer("carry_rest_windows", [](WindowRecordRow &r) -> int & { return r.carry.rest_windows; });
+        flag("carry_velocity_valid", [](WindowRecordRow &r) -> bool & { return r.carry.velocity_valid; });
+        vec3("carry_velocity", [](WindowRecordRow &r) -> Eigen::Vector3d & { return r.carry.velocity_mean; });
+        mat3("carry_velocity_cov", [](WindowRecordRow &r) -> Eigen::Matrix3d & { return r.carry.velocity_cov; });
+        dbl("carry_velocity_time_s", [](WindowRecordRow &r) -> double & { return r.carry.velocity_time_s; });
+        flag("carry_first_window_at_rest", [](WindowRecordRow &r) -> bool & { return r.carry.first_window_at_rest; });
+        dbl("consecutive_distance", [](WindowRecordRow &r) -> double & { return r.consecutive_distance; });
+        return c;
+    }
+
+    std::vector<std::string> split(const std::string &line)
+    {
+        std::vector<std::string> cells;
+        std::string cell;
+        std::istringstream in(line);
+        while (std::getline(in, cell, ','))
+            cells.push_back(cell);
+        if (!line.empty() && line.back() == ',')
+            cells.emplace_back();
+        return cells;
+    }
+
+    void put_pose(std::ostream &out, const Eigen::Affine3d &p)
+    {
+        for (int k = 0; k < 3; k++)
+            out << "," << number(p.translation()(k));
+        for (int a = 0; a < 3; a++)
+            for (int b = 0; b < 3; b++)
+                out << "," << number(p.linear()(a, b));
+    }
+
+    bool get_pose(const std::vector<std::string> &cells, std::size_t from, Eigen::Affine3d &p)
+    {
+        p = Eigen::Affine3d::Identity();
+        for (int k = 0; k < 3; k++)
+            if (!parse(cells[from + k], p.translation()(k)))
+                return false;
+        Eigen::Matrix3d r;
+        for (int a = 0; a < 3; a++)
+            for (int b = 0; b < 3; b++)
+                if (!parse(cells[from + 3 + 3 * a + b], r(a, b)))
+                    return false;
+        p.linear() = r;
+        return true;
+    }
+
+    std::string pose_header(const std::string &prefix)
+    {
+        std::string h;
+        for (const char *k : {"x", "y", "z", "r00", "r01", "r02", "r10", "r11", "r12", "r20", "r21", "r22"})
+            h += "," + prefix + k;
+        return h;
+    }
+} // namespace
+
+bool write_window_record(const fs::path &folder, const WindowRecord &record, const OdometryConfig &config, std::string &why)
+{
+    std::error_code ec;
+    fs::create_directories(folder, ec);
+    // a manifest of an earlier write goes first: until the new one is written the folder is a partial record
+    fs::remove(folder / kManifestFile, ec);
+    const std::vector<Column> cols = columns();
+    {
+        std::ofstream out(folder / kRowsFile, std::ios::binary);
+        for (std::size_t k = 0; k < cols.size(); k++)
+            out << (k ? "," : "") << cols[k].name;
+        out << "\n";
+        for (const WindowRecordRow &row : record.rows)
+        {
+            for (std::size_t k = 0; k < cols.size(); k++)
+                out << (k ? "," : "") << (cols[k].reading && !row.readings ? std::string() : cols[k].put(row));
+            out << "\n";
+        }
+        if (!out)
+        {
+            why = "cannot write " + (folder / kRowsFile).string();
+            return false;
+        }
+    }
+    {
+        std::ofstream out(folder / kNodesFile, std::ios::binary);
+        out << "window,node" << pose_header("") << pose_header("model_") << "\n";
+        for (const WindowRecordRow &row : record.rows)
+            for (std::size_t n = 0; n < row.poses.size(); n++)
+            {
+                out << row.window + 1 << "," << n;
+                put_pose(out, row.poses[n]);
+                put_pose(out, n < row.motion_model_poses.size() ? row.motion_model_poses[n] : row.poses[n]);
+                out << "\n";
+            }
+        if (!out)
+        {
+            why = "cannot write " + (folder / kNodesFile).string();
+            return false;
+        }
+    }
+    const ProbeRunInfo info = this_build_run_info("", config);
+    nlohmann::json m;
+    m["schema"] = "dMapper window record";
+    m["schema_version"] = kWindowRecordSchemaVersion;
+    m["dmapper_version"] = dmapper_version();
+    m["commit"] = info.commit;
+    m["settings_hash"] = info.settings_hash;
+    m["stage"] = "odometry";
+    m["n_windows"] = record.n_windows;
+    m["rows"] = record.rows.size();
+    m["first_window"] = record.rows.empty() ? 0 : record.rows.front().window + 1;
+    m["last_window"] = record.rows.empty() ? 0 : record.rows.back().window + 1;
+    m["end"] = record_end_name(record.end);
+    m["files"] = {kRowsFile, kNodesFile};
+    // written last, in one step: a folder without it is a partial record
+    const fs::path tmp = folder / (std::string(kManifestFile) + ".tmp");
+    {
+        std::ofstream out(tmp, std::ios::binary);
+        out << m.dump(2) << "\n";
+        if (!out)
+        {
+            why = "cannot write " + tmp.string();
+            return false;
+        }
+    }
+    fs::rename(tmp, folder / kManifestFile, ec);
+    if (ec)
+    {
+        why = "cannot write " + (folder / kManifestFile).string() + ": " + ec.message();
+        return false;
+    }
+    return true;
+}
+
+bool read_window_record(const fs::path &folder, WindowRecord &record, WindowRecordManifest &manifest, std::string &why)
+{
+    record = WindowRecord{};
+    manifest = WindowRecordManifest{};
+    std::ifstream min(folder / kManifestFile, std::ios::binary);
+    if (!min)
+    {
+        why = (folder / kManifestFile).string() + " is missing: a partial record (the run did not finish writing it)";
+        return false;
+    }
+    const nlohmann::json m = nlohmann::json::parse(min, nullptr, false);
+    std::size_t rows = 0, first = 0, last = 0;
+    std::string end;
+    try
+    {
+        if (m.is_discarded() || m.value("schema", "") != "dMapper window record")
+            throw std::runtime_error("not a window record manifest");
+        manifest.schema_version = m.at("schema_version").get<int>();
+        manifest.dmapper_version = m.at("dmapper_version").get<std::string>();
+        manifest.commit = m.at("commit").get<std::string>();
+        manifest.settings_hash = m.at("settings_hash").get<std::string>();
+        manifest.stage = m.at("stage").get<std::string>();
+        record.n_windows = m.at("n_windows").get<std::size_t>();
+        rows = m.at("rows").get<std::size_t>();
+        first = m.at("first_window").get<std::size_t>();
+        last = m.at("last_window").get<std::size_t>();
+        end = m.at("end").get<std::string>();
+    }
+    catch (const std::exception &e)
+    {
+        why = (folder / kManifestFile).string() + ": " + e.what();
+        return false;
+    }
+    if (manifest.schema_version != kWindowRecordSchemaVersion)
+    {
+        why = "record schema " + std::to_string(manifest.schema_version) + ", this build reads " + std::to_string(kWindowRecordSchemaVersion);
+        return false;
+    }
+    if (end == "complete")
+        record.end = RecordEnd::complete;
+    else if (end == "cancelled")
+        record.end = RecordEnd::cancelled;
+    else
+    {
+        why = "the manifest's end '" + end + "' is not known";
+        return false;
+    }
+
+    const std::vector<Column> cols = columns();
+    std::ifstream in(folder / kRowsFile, std::ios::binary);
+    std::string line;
+    if (!in || !std::getline(in, line))
+    {
+        why = "cannot read " + (folder / kRowsFile).string();
+        return false;
+    }
+    const std::vector<std::string> header = split(line);
+    if (header.size() != cols.size())
+    {
+        why = (folder / kRowsFile).string() + ": " + std::to_string(header.size()) + " columns, schema " +
+              std::to_string(kWindowRecordSchemaVersion) + " has " + std::to_string(cols.size());
+        return false;
+    }
+    for (std::size_t k = 0; k < cols.size(); k++)
+        if (header[k] != cols[k].name)
+        {
+            why = (folder / kRowsFile).string() + ": column " + std::to_string(k + 1) + " is '" + header[k] + "', not '" + cols[k].name + "'";
+            return false;
+        }
+    std::size_t line_no = 1;
+    while (std::getline(in, line))
+    {
+        line_no++;
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        if (line.empty())
+            continue;
+        const std::vector<std::string> cells = split(line);
+        const auto bad = [&](const std::string &what)
+        {
+            why = (folder / kRowsFile).string() + " line " + std::to_string(line_no) + ": " + what;
+            return false;
+        };
+        if (cells.size() != cols.size())
+            return bad(std::to_string(cells.size()) + " cells, not " + std::to_string(cols.size()));
+        WindowRecordRow row;
+        std::size_t reading_cells = 0, reading_empty = 0;
+        for (std::size_t k = 0; k < cols.size(); k++)
+            if (cols[k].reading)
+            {
+                reading_cells++;
+                reading_empty += cells[k].empty();
+            }
+        if (reading_empty != 0 && reading_empty != reading_cells)
+            return bad("some readings are empty and some are not");
+        if (reading_empty == 0)
+            row.readings.emplace();
+        for (std::size_t k = 0; k < cols.size(); k++)
+        {
+            if (cols[k].reading && !row.readings)
+                continue;
+            if (!cols[k].get(row, cells[k]))
+                return bad("'" + cells[k] + "' is not a value of " + cols[k].name);
+        }
+        if (row.window != record.rows.size())
+            return bad("window " + std::to_string(row.window + 1) + " where window " + std::to_string(record.rows.size() + 1) +
+                       " belongs (a window doubled, missing or out of order)");
+        record.rows.push_back(std::move(row));
+    }
+    if (record.rows.size() != rows || (rows > 0 && (first != 1 || last != rows)) || rows > record.n_windows)
+    {
+        why = "the manifest names " + std::to_string(rows) + " rows (windows " + std::to_string(first) + " to " + std::to_string(last) +
+              " of " + std::to_string(record.n_windows) + "), the file has " + std::to_string(record.rows.size());
+        return false;
+    }
+    if (record.end == RecordEnd::complete && rows != record.n_windows)
+    {
+        why = "the manifest says complete, but holds " + std::to_string(rows) + " of " + std::to_string(record.n_windows) + " windows";
+        return false;
+    }
+
+    std::ifstream nin(folder / kNodesFile, std::ios::binary);
+    if (!nin || !std::getline(nin, line))
+    {
+        why = "cannot read " + (folder / kNodesFile).string();
+        return false;
+    }
+    line_no = 1;
+    while (std::getline(nin, line))
+    {
+        line_no++;
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        if (line.empty())
+            continue;
+        const std::vector<std::string> cells = split(line);
+        int w = 0, n = 0;
+        Eigen::Affine3d pose, model;
+        if (cells.size() != 26 || !parse(cells[0], w) || !parse(cells[1], n) || w < 1 || static_cast<std::size_t>(w) > record.rows.size() ||
+            !get_pose(cells, 2, pose) || !get_pose(cells, 14, model))
+        {
+            why = (folder / kNodesFile).string() + " line " + std::to_string(line_no) + " is not a node of a recorded window";
+            return false;
+        }
+        WindowRecordRow &row = record.rows[w - 1];
+        if (static_cast<std::size_t>(n) != row.poses.size())
+        {
+            why = (folder / kNodesFile).string() + " line " + std::to_string(line_no) + ": node " + std::to_string(n) + " of window " +
+                  std::to_string(w) + " out of order";
+            return false;
+        }
+        row.poses.push_back(pose);
+        row.motion_model_poses.push_back(model);
+    }
+    for (const WindowRecordRow &row : record.rows)
+        if (row.poses.size() != row.nodes)
+        {
+            why = "window " + std::to_string(row.window + 1) + " has " + std::to_string(row.poses.size()) + " nodes in " + kNodesFile +
+                  ", its row says " + std::to_string(row.nodes);
+            return false;
+        }
+    return true;
+}
+
+bool find_window_record(const fs::path &path, fs::path &folder, std::string &why)
+{
+    std::error_code ec;
+    if (fs::is_regular_file(path / kManifestFile, ec))
+    {
+        folder = path;
+        return true;
+    }
+    std::vector<fs::path> found;
+    if (fs::is_directory(path, ec))
+        for (const auto &entry : fs::directory_iterator(path, ec))
+            if (entry.is_directory() && entry.path().filename().string().rfind("record_", 0) == 0)
+                found.push_back(entry.path());
+    if (found.size() == 1)
+    {
+        folder = found[0];
+        return true;
+    }
+    if (found.empty())
+        why = "no record in " + path.string() + " (a run writes one with write_window_record = true)";
+    else
+    {
+        why = "more than one record in " + path.string() + "; name one:";
+        for (const fs::path &f : found)
+            why += " " + f.filename().string();
+    }
+    return false;
+}
+
+fs::path reserve_record_folder(const fs::path &output)
+{
+    const std::time_t t = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char stamp[32];
+    std::strftime(stamp, sizeof(stamp), "%Y-%m-%d_%H-%M-%S", &tm);
+    std::error_code ec;
+    fs::create_directories(output, ec);
+    for (int n = 1;; n++)
+    {
+        const fs::path folder = output / (std::string("record_") + stamp + (n > 1 ? "_" + std::to_string(n) : std::string()));
+        if (fs::create_directory(folder, ec)) // false if it exists: the next name
+            return folder;
+        if (ec || n > 1000)
+            return folder;
+    }
+}
+
+void FolderWindowRecordSink::reserve()
+{
+    if (folder_.empty())
+        folder_ = reserve_record_folder(output_);
+}
+
+bool FolderWindowRecordSink::write(const WindowRecord &record, std::string &why)
+{
+    reserve();
+    if (!write_window_record(folder_, record, config_, why))
+        return false;
+    why.clear();
+    return true;
+}

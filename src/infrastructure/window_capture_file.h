@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 // false (and `why` says why) if the file can't be written. format_version: 0 = the current format; an older one only for
 // tests that check older files still read
@@ -40,3 +41,8 @@ private:
 // given settings with the setting on; if the hash is neither that nor the hash with the setting off (other odometry
 // settings), it cannot be told, and `known` is false.
 bool capture_took_gyro_bias_from_rests(const WindowCapture &capture, std::uint64_t capture_hash, const OdometryConfig &config, bool &known);
+
+// the parts in which two captures differ, each compared bit for bit as the file holds it (range, first window, each
+// window, points, state, reference points, the two NDT maps, the carry and its map points, outcomes); empty if equal.
+// The known answer of a replay from a record (per-term-probes 19.2): the state it rebuilds against a run's own capture
+std::vector<std::string> window_capture_differences(const WindowCapture &a, const WindowCapture &b);

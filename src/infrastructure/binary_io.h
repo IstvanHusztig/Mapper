@@ -16,7 +16,7 @@ namespace binary_io
 class Writer
 {
 public:
-    explicit Writer(std::ofstream &out) : out_(out) {}
+    explicit Writer(std::ostream &out) : out_(out) {} // a file, or a string stream (a capture compared part by part)
     template <typename T>
     void value(const T &v)
     {
@@ -38,7 +38,7 @@ public:
     }
 
 private:
-    std::ofstream &out_;
+    std::ostream &out_;
 };
 
 class Reader

@@ -140,7 +140,30 @@ bool OdometryPipeline::run_odometry()
     progress_->checkpoint();
     double ts_failure = 0.0;
     StepTiming timing(*config_, *logger_, "odometry");
-    return optimize_windows(windows, *config_, state, ts_failure, debug_, *inputs_.points, *inputs_.preview, *logger_, *progress_, capture_, terms_, snapshots_);
+    return optimize_windows(windows, *config_, state, ts_failure, debug_, *inputs_.points, *inputs_.preview, *logger_, *progress_, capture_, terms_, snapshots_, record_);
+}
+
+bool OdometryPipeline::rebuild_from_record(const WindowRecord &record, std::size_t first, WindowLoop &loop, std::string &why)
+{
+    progress_->stage_started(RunStage::Odometry);
+    return rebuild_window_loop(loop, windows, first, record, *config_, state, *inputs_.points, *logger_, why);
+}
+
+WindowCapture OdometryPipeline::capture_of(std::size_t first, std::size_t last, const WindowLoop &loop)
+{
+    return capture_of_loop(windows, first, last, loop, state, *inputs_.points);
+}
+
+bool OdometryPipeline::replay_windows(WindowLoop &loop, std::size_t first, std::size_t last, const WindowRange &range)
+{
+    StageClock clock(stage_seconds_[1]);
+    double ts_failure = 0.0;
+    if (!process_windows(loop, windows, first, last, *config_, state, ts_failure, debug_, *inputs_.points, *inputs_.preview, *logger_,
+                         *progress_, range))
+        return false;
+    if (last + 1 == windows.size())
+        finish_window_loop(loop, windows, state, *config_, *logger_);
+    return true;
 }
 
 OdometrySnapshot OdometryPipeline::snapshot() const

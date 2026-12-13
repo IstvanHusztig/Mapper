@@ -23,6 +23,17 @@ int run_probe(int argc, char *argv[]);
 // window replay cannot show (named with its reach). args: the words after --replay.
 int run_replay(const std::vector<std::string> &args);
 
+// dMapper --replay-from <result or record folder> <recording folder> <params.toml> (--windows a-b | --against <capture>)
+//         [--clock-free] [--set <key>=<value> | --term-scale <source>=<k>] [--out <folder>] [--to-end]
+// (per-term-probes D32, 19.2-19.3; replay_command.h): the window loop's state before window a rebuilt from a run's record
+// (write_window_record) and the recording's cache, then windows a-b run again as --replay runs a capture's, with the same
+// options and files (beside the record, or in --out). With the record's own settings the iterations are forced from the
+// record and every window must come out bit for bit (exit 1 if not). --to-end: to the run's last window, then the later
+// stages, the result saved into --out. --against: the known answer, the rebuilt state compared part by part with a run's
+// own capture (exit 1 naming the parts that differ). Exit 2 for a malformed command line, 1 for a record, recording or
+// capture that can't be read or doesn't fit.
+int run_replay_from(const std::vector<std::string> &args);
+
 // dMapper --replay-loop-closure <loop_closure_capture.bin> <params.toml> <output_folder> [--reject-tries i-j[,i-j...]]: runs the loop closure after the
 // registrations again from a capture (loop_closure_replay.h) and writes the trajectory files of a result
 // (trajectory_lio_<n>.csv, session_poses.mrp, session_ini_poses.mri), the parameters, loop_closure_edges.json (edges kept

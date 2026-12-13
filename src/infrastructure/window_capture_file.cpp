@@ -2,7 +2,9 @@
 #include "binary_io.h"
 #include "odometry_snapshot_file.h"
 
+#include <algorithm>
 #include <cstring>
+#include <functional>
 #include <fstream>
 #include <iomanip>
 #include <sstream>
@@ -145,6 +147,64 @@ namespace
         return r.ok();
     }
 } // namespace
+
+std::vector<std::string> window_capture_differences(const WindowCapture &a, const WindowCapture &b)
+{
+    // each part serialized as the file holds it, so "equal" means bit for bit
+    const auto bytes = [](const std::function<void(Writer &)> &part)
+    {
+        std::ostringstream s(std::ios::binary);
+        Writer w(s);
+        part(w);
+        return s.str();
+    };
+    std::vector<std::string> differ;
+    const auto check = [&](const std::string &name, const std::function<void(Writer &, const WindowCapture &)> &part)
+    {
+        if (bytes([&](Writer &w) { part(w, a); }) != bytes([&](Writer &w) { part(w, b); }))
+            differ.push_back(name);
+    };
+    check("range", [](Writer &w, const WindowCapture &c)
+          {
+              for (std::uint64_t v : {std::uint64_t(c.n_windows), std::uint64_t(c.first), std::uint64_t(c.last), std::uint64_t(c.windows_begin)})
+                  w.value(v);
+          });
+    check("first window", [](Writer &w, const WindowCapture &c) { write_full_window(w, c.first_window); });
+    const std::size_t n = std::max(a.windows.size(), b.windows.size());
+    for (std::size_t k = 0; k < n; k++)
+        check("window " + std::to_string(std::max(a.windows_begin, b.windows_begin) + k + 1), [k](Writer &w, const WindowCapture &c)
+              {
+                  if (k < c.windows.size())
+                      write_full_window(w, c.windows[k]);
+              });
+    check("points", [](Writer &w, const WindowCapture &c)
+          { w.list(c.points, [&](const std::vector<Point3Di> &points) { w.list(points, [&](const Point3Di &p) { write_point(w, p); }); }); });
+    check("state (m_g, distances)", [](Writer &w, const WindowCapture &c)
+          {
+              w.matrix(c.state.m_g.matrix());
+              w.value(c.state.consecutive_distance);
+              w.value(c.state.total_length_of_calculated_trajectory);
+          });
+    check("reference points", [](Writer &w, const WindowCapture &c) { w.list(c.state.reference_points, [&](const Point3Di &p) { write_point(w, p); }); });
+    check("NDT map indoor", [](Writer &w, const WindowCapture &c) { write_buckets(w, c.state.buckets_indoor); });
+    check("NDT map outdoor", [](Writer &w, const WindowCapture &c) { write_buckets(w, c.state.buckets_outdoor); });
+    check("carry (without the map points)", [](Writer &w, const WindowCapture &c)
+          {
+              WindowLoopCarry carry = c.carry;
+              carry.points_global.clear();
+              write_carry(w, carry, FORMAT_VERSION);
+          });
+    check("carry's map points", [](Writer &w, const WindowCapture &c) { w.list(c.carry.points_global, [&](const Point3Di &p) { write_point(w, p); }); });
+    check("outcomes", [](Writer &w, const WindowCapture &c)
+          {
+              w.list(c.outcomes, [&](const WindowOutcome &o)
+                     {
+                         w.value(o.last_iteration);
+                         w.list(o.poses, [&](const Eigen::Affine3d &p) { w.matrix(p.matrix()); });
+                     });
+          });
+    return differ;
+}
 
 bool write_window_capture(const std::filesystem::path &file, const WindowCapture &capture, const OdometryConfig &config, std::string &why,
                           std::uint32_t format_version)
