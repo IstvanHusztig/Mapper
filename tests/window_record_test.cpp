@@ -280,6 +280,23 @@ TEST_CASE("window record: a partial record, a doubled or missing window and a wr
     fs::rename(folder / "kept.json", man);
     REQUIRE(read_window_record(folder, back, manifest, why));
 
+    // saved again with CRLF line ends (an editor): still read, header included (master review 2026-12-13)
+    {
+        const fs::path nodes = folder / "window_record_nodes.csv";
+        const std::vector<std::string> good_nodes = lines_of(nodes);
+        for (const fs::path &f : {rows, nodes})
+        {
+            std::vector<std::string> crlf = lines_of(f);
+            for (std::string &l : crlf)
+                l += "\r";
+            write_lines(f, crlf);
+        }
+        CHECK_MESSAGE(read_window_record(folder, back, manifest, why), why);
+        CHECK(back.rows.size() == sink.kept.rows.size());
+        write_lines(rows, good_rows);
+        write_lines(nodes, good_nodes);
+    }
+
     // the right count, but window 3 doubled in place of window 4
     std::vector<std::string> doubled = good_rows;
     doubled[4] = doubled[3];
@@ -321,6 +338,13 @@ TEST_CASE("window record: the loop's state rebuilt from the record equals the ru
 {
     const Recording r = loop_recording(1);
     OdometryConfig c = record_config();
+    // once with the default inertial settings and once with the accelerometer term in every window, so the velocity,
+    // gravity, offset and rest carry hold values of their own (master review 2026-12-13)
+    bool imu_always_on = false;
+    SUBCASE("default inertial settings") {}
+    SUBCASE("imu_always_on") { imu_always_on = true; }
+    CAPTURE(imu_always_on);
+    c.imu_always_on = imu_always_on;
     c.write_window_record = true;
     c.capture_windows_from_s = 5.0;
     c.capture_windows_to_s = 12.0;
@@ -330,6 +354,14 @@ TEST_CASE("window record: the loop's state rebuilt from the record equals the ru
     const WindowCapture &captured = capture.kept;
     REQUIRE(captured.last > captured.first);
     const WindowRecord &record = sink.kept;
+    if (imu_always_on)
+    {
+        // the carry the rebuild restores at the capture's start is not the default one
+        const RecordedCarry &carry = record.rows[captured.first - 1].carry;
+        CHECK(carry.velocity_valid);
+        CHECK(carry.acc_term_windows > 0);
+        CHECK(carry.acc_gravity.norm() > 0.0);
+    }
 
     // the known answer of task 19.2: windows, points, maps, carry and outcomes, part by part
     Loaded l = load(r);
@@ -363,7 +395,7 @@ TEST_CASE("window record: the loop's state rebuilt from the record equals the ru
     REQUIRE(outcomes.size() == l.windows.size() - captured.first);
     for (size_t k = 0; k < outcomes.size(); k++)
         CHECK(same(outcomes[k].poses, record.rows[captured.first + k].poses));
-    finish_window_loop(loop, l.windows, l.state, c, logger);
+    finish_window_loop(loop, l.windows, captured.first, l.state, c, logger);
     for (size_t i = 0; i < ran.size(); i++)
         CHECK(same(l.windows[i].poses, ran[i].poses));
 

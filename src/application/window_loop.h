@@ -149,5 +149,7 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
                          const OdometryConfig &params, OdometryState &state, PointStore &point_store, Logger &logger, std::string &why);
 
 // what optimize_windows does after the last window (the motion model set to the result, the trajectory length, the run's
-// summaries), for a replay that reaches the run's last window
-void finish_window_loop(WindowLoop &loop, std::vector<Window> &windows, OdometryState &state, const OdometryConfig &params, Logger &logger);
+// summaries), for a replay that reaches the run's last window; the summaries and state.window_verdicts cover the windows
+// from first on (the record holds no verdicts), and a log line says so when first > 0
+void finish_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::size_t first, OdometryState &state, const OdometryConfig &params,
+                        Logger &logger);

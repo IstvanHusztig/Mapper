@@ -162,7 +162,7 @@ bool OdometryPipeline::replay_windows(WindowLoop &loop, std::size_t first, std::
                          *progress_, range))
         return false;
     if (last + 1 == windows.size())
-        finish_window_loop(loop, windows, state, *config_, *logger_);
+        finish_window_loop(loop, windows, first, state, *config_, *logger_);
     return true;
 }
 

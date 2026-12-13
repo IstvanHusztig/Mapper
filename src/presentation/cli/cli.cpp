@@ -104,11 +104,6 @@ int run_cli(int argc, char *argv[])
     FolderSolveSnapshotSink snapshots(argv[3], config); // probe_snapshot_*: solve_snapshots.bin in the output folder
     pipeline.set_solve_snapshots(&snapshots);
     FolderWindowRecordSink record(argv[3], config); // write_window_record: record_<date-time>/ in the output folder
-    if (config.write_window_record)
-    {
-        record.reserve(); // before the work starts (per-term-probes D14)
-        pipeline.set_window_record(&record);
-    }
     if (!pipeline.load())
     {
         // (before 2026-12-06 the run went on without data and crashed in a later stage)
@@ -119,6 +114,15 @@ int run_cli(int argc, char *argv[])
         return 1;
     }
     log_info(reporter) << "step_1_done";
+    if (config.write_window_record && argc != 6)
+    {
+        // reserved once the recording is loaded and only where the odometry runs: a load that fails or a run from a
+        // snapshot left an empty record folder before (master review 2026-12-13)
+        record.reserve(); // before the odometry starts (per-term-probes D14)
+        pipeline.set_window_record(&record);
+    }
+    else if (config.write_window_record)
+        log_info(reporter) << "write_window_record: no record, the odometry comes from the snapshot";
 
     if (argc == 6)
     {

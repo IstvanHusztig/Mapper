@@ -343,6 +343,8 @@ bool read_window_record(const fs::path &folder, WindowRecord &record, WindowReco
         why = "cannot read " + (folder / kRowsFile).string();
         return false;
     }
+    if (!line.empty() && line.back() == '\r') // a header saved with CRLF (an editor) reads as the rows do
+        line.pop_back();
     const std::vector<std::string> header = split(line);
     if (header.size() != cols.size())
     {
