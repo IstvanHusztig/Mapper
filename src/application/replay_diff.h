@@ -31,7 +31,7 @@ struct ReplayWindowPoses
     int window = 0;                    // the window's number (1-based, as the per-term table's)
     std::vector<double> times;         // per node [s]
     std::vector<Eigen::Affine3d> poses; // per node, final
-    bool undetermined = false;          // a solve of the window failed (a singular system): its poses are not an answer
+    bool undetermined = false;          // no step of the window could be solved (a singular system): its poses are not an answer
     ReplayWindowVelocity velocity;      // from window_features.csv beside the poses (not written to the poses file)
 };
 
@@ -63,6 +63,9 @@ struct ReplaySourceChange
     std::optional<double> weight_base, weight_changed;
     std::optional<double> stiffness_base, stiffness_changed;
     double contribution_base = 0.0, contribution_changed = 0.0;
+    // "": in both; "base only" / "changed only": the change switched the source on or off (at rest, the end velocity
+    // tie ...): its values in the other replay are none and 0
+    std::string presence;
 };
 
 // the scaled source's weight, changed over base, per window and unknown (result state, the diff's motion)

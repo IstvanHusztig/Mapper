@@ -1095,8 +1095,9 @@ dMapper --probe diff <base window_poses.csv> <changed window_poses.csv> [--motio
   exits 2 with the list). The scale applies in every window, and for a carried prior it compounds: a window's
   velocity, gyro-bias or offset prior is the covariance the window before solved, so with `velocity_prior=0.5` the
   prior is half as strong in the first window and can be ten times weaker a dozen windows later (the diff prints the
-  weight ratio per window). The covariances the normalised moves read are the model's, unscaled. A window whose solve
-  fails under the change is logged and written as undetermined; a window that no longer fixes its end velocity without
+  weight ratio per window). The covariances the normalised moves read are the model's, unscaled. A window none of whose
+  steps can be solved under the change is logged and written as undetermined (one where only some fail is logged with
+  its count); a window that no longer fixes its end velocity without
   any solve failing shows in the diff as LEFT OPEN.
 - The files: `<params name>_<change or clock-free>_window_poses.csv` (every node's final pose, 17 digits, the rotation
   as its matrix, an undetermined flag) beside the per-term files with the same prefix, next to the capture or in

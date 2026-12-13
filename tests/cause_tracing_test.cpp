@@ -184,6 +184,7 @@ TEST_CASE("setting reach: every key of the parameters file has one, and a plante
     CHECK(*setting_reach("lidar_imu_lever_arm_x_m") == SettingReach::full_run);
     CHECK(*setting_reach("use_loop_closure") == SettingReach::later_stage);
     CHECK(*setting_reach("log_window_terms") == SettingReach::no_effect);
+    CHECK(*setting_reach("holdout_block_s") == SettingReach::mixed); // master review 2026-12-13: the odometry reads it
     CHECK(std::string(setting_reach_name(SettingReach::full_run)) == "needs a full run");
 }
 
@@ -409,4 +410,67 @@ TEST_CASE("replay velocities: read from a replay's window_features.csv by window
     CHECK_FALSE(w[0].velocity.handed_sigma.has_value());
     CHECK_FALSE(w[1].velocity.prior.has_value());
     CHECK_FALSE(read_replay_velocities(fs::temp_directory_path() / "lidar_odometry_tests_no_features.csv", w, why));
+}
+
+TEST_CASE("replay diff: the heading is the turn about the vertical, also for a sensor mounted upright (master review 2026-12-13)")
+{
+    // the body x axis 89 degrees up: a 0.01 degree tilt about the world's horizontal x axis is no turn of the heading
+    const Eigen::Matrix3d upright = Eigen::AngleAxisd(-89.0 * 3.14159265358979323846 / 180.0, Eigen::Vector3d::UnitY()).toRotationMatrix();
+    std::vector<ReplayWindowPoses> base{window(6, 10.0, 0.0)};
+    for (auto &p : base[0].poses)
+        p.linear() = upright;
+    std::vector<ReplayWindowPoses> changed = base;
+    changed[0].poses.back().linear() = Eigen::AngleAxisd(0.01 * 3.14159265358979323846 / 180.0, Eigen::Vector3d::UnitX()).toRotationMatrix() * upright;
+    ReplayDiff d = diff_replays(base, changed, {}, {});
+    REQUIRE(d.windows.size() == 1);
+    CHECK_FALSE(d.windows[0].identical);
+    CHECK(d.windows[0].handoff_heading_deg < 1e-6);
+    CHECK(d.windows[0].own_turn_deg < 1e-6);
+    // and a turn about the vertical is read as one
+    changed[0].poses.back().linear() = Eigen::AngleAxisd(0.5 * 3.14159265358979323846 / 180.0, Eigen::Vector3d::UnitZ()).toRotationMatrix() * upright;
+    d = diff_replays(base, changed, {}, {});
+    CHECK(d.windows[0].handoff_heading_deg == doctest::Approx(0.5));
+    CHECK(d.windows[0].own_turn_deg == doctest::Approx(0.5));
+    CHECK(d.windows[0].start_heading_deg == 0.0);
+}
+
+TEST_CASE("replay diff: a source the change switched on or off is listed, first (master review 2026-12-13)")
+{
+    std::vector<ReplayWindowPoses> base{window(6, 10.0, 0.0)};
+    std::vector<ReplayWindowPoses> changed = base;
+    changed[0].poses.back().translation().x() += 0.001;
+    const std::vector<ProbeRow> rows_base = replay_rows("cap/p/clock-free", 6, {{"ndt_indoor", 100.0, 0.001}, {"velocity_prior", 50.0, 0.002}});
+    const std::vector<ProbeRow> rows_changed =
+        replay_rows("cap/p/set:x=1", 6, {{"ndt_indoor", 100.0, 0.0012}, {"velocity_prior", 50.0, 0.002}, {"zero_velocity", 10.0, 0.0}});
+    const ReplayDiff d = diff_replays(base, changed, rows_base, rows_changed);
+    bool listed = false;
+    for (const ReplaySourceChange &c : d.sources)
+        if (c.source == "zero_velocity")
+        {
+            listed = true;
+            CHECK(c.presence == "changed only");
+            CHECK_FALSE(c.weight_base.has_value());
+            CHECK(*c.weight_changed == 10.0);
+        }
+    CHECK(listed);
+    // the other way: switched off
+    const ReplayDiff off = diff_replays(base, changed, rows_changed, rows_base);
+    bool off_listed = false;
+    for (const ReplaySourceChange &c : off.sources)
+        off_listed = off_listed || (c.source == "zero_velocity" && c.presence == "base only");
+    CHECK(off_listed);
+    // in the text it comes first
+    const ReplayLoader load = [&](const std::string &f, std::vector<ReplayWindowPoses> &p, std::vector<ProbeRow> &r, std::string &)
+    {
+        p = f == "base.csv" ? base : changed;
+        r = f == "base.csv" ? rows_base : rows_changed;
+        return true;
+    };
+    std::ostringstream out, err;
+    REQUIRE(run_replay_diff_command({"diff", "base.csv", "changed.csv"}, load, out, err) == 0);
+    const std::string text = out.str();
+    const auto first_row = text.find("  w6 ", text.find("contribution base -> changed"));
+    REQUIRE(first_row != std::string::npos);
+    CHECK(text.substr(first_row, text.find('\n', first_row) - first_row).find("zero_velocity") != std::string::npos);
+    CHECK(text.find("the change switched it on") != std::string::npos);
 }

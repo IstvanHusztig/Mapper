@@ -23,7 +23,8 @@
 class FolderSolveSnapshotSink : public SolveSnapshotSink
 {
 public:
-    FolderSolveSnapshotSink(std::filesystem::path folder, const OdometryConfig &config, std::string prefix = "");
+    // run_name: the run the file names (a replay's, as its per-term rows name it); empty: from the folder and the prefix
+    FolderSolveSnapshotSink(std::filesystem::path folder, const OdometryConfig &config, std::string prefix = "", std::string run_name = "");
     void write(const WindowSolveSnapshotRecord &record) override;
 
     std::filesystem::path file() const { return folder_ / (prefix_ + "solve_snapshots.bin"); }
@@ -34,6 +35,7 @@ public:
 private:
     std::filesystem::path folder_;
     std::string prefix_;
+    std::string run_name_;
     std::string settings_hash_;
     std::ofstream out_;
     bool failed_ = false;

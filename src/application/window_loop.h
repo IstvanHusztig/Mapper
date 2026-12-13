@@ -98,7 +98,7 @@ struct WindowOutcome
     int last_iteration = 0;                 // index of the last Levenberg-Marquardt iteration
     std::vector<Eigen::Affine3d> poses;     // the window's final poses
     int rejected_steps = 0;                 // lm_step_check: steps taken back (not written to a capture)
-    int steps_not_applied = 0;              // failed solves (a singular system): the window is undetermined there (not written)
+    int steps_not_applied = 0;              // failed solves (a singular system); all of them: the window is undetermined (not written)
 };
 
 // optional hooks of process_windows; none set in a normal run

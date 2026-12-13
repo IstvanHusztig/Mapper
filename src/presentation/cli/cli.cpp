@@ -249,11 +249,13 @@ int run_replay(const std::vector<std::string> &args)
         run_name = fs::absolute(capture_file).parent_path().filename().string() + "/" + fs::path(params_file).stem().string() + "/" +
                    (cmd.has_change() ? cmd.change_name() : std::string("clock-free"));
     }
+    else if (!cmd.out.empty()) // a plain replay into another folder is still named after its capture, as a clock-free one
+        run_name = fs::absolute(capture_file).parent_path().filename().string() + "/" + fs::path(params_file).stem().string();
     const auto start = std::chrono::steady_clock::now();
     // log_window_terms: <prefix>window_terms.csv, _window_features.csv and _probe_rows.csv
     FolderWindowTermSink terms(folder, prefix, &config, run_name);
     // probe_snapshot_*: <prefix>solve_snapshots.bin
-    FolderSolveSnapshotSink snapshots(folder, config, prefix);
+    FolderSolveSnapshotSink snapshots(folder, config, prefix, run_name); // the same run name as the rows
     ReplayOptions options;
     options.clock_free = cmd.clock_free;
     options.scale_source = cmd.scale_source;
@@ -270,7 +272,9 @@ int run_replay(const std::vector<std::string> &args)
     for (std::size_t k = 0; k < r.outcomes.size(); k++)
     {
         const Window &w = capture.windows[capture.first + k - capture.windows_begin]; // the capture holds two windows before the range
-        ReplayWindowPoses p{static_cast<int>(capture.first + k + 1), {}, r.outcomes[k].poses, r.outcomes[k].steps_not_applied > 0};
+        // undetermined: no step of the window could be solved, so its poses are the guess, not an answer
+        const bool none_applied = r.outcomes[k].steps_not_applied >= r.outcomes[k].last_iteration + 1;
+        ReplayWindowPoses p{static_cast<int>(capture.first + k + 1), {}, r.outcomes[k].poses, none_applied};
         for (const auto &t : w.timestamps)
             p.times.push_back(t.first);
         poses.push_back(std::move(p));
@@ -296,15 +300,22 @@ int run_replay(const std::vector<std::string> &args)
         log_info(reporter) << "replay: the line above compares with the capture's time-limited run; the change is read against the "
                               "clock-free base: dMapper --replay "
                            << cmd.capture << " " << cmd.params << " --clock-free, then dMapper --probe diff <base poses> " << poses_file.string();
-    // a window whose solve failed (a singular system: the change took away what determined it) is undetermined, not a number
-    std::string undetermined;
+    // a window none of whose steps could be solved (a singular system: the change took away what determined it) is
+    // undetermined, not a number; one where only some failed moved by the others, and its count is named
+    std::string undetermined, some_failed;
     for (std::size_t k = 0; k < r.outcomes.size(); k++)
-        if (r.outcomes[k].steps_not_applied > 0)
-            undetermined += " " + std::to_string(capture.first + k + 1) + " (" + std::to_string(r.outcomes[k].steps_not_applied) + " of " +
-                            std::to_string(r.outcomes[k].last_iteration + 1) + " steps)";
+    {
+        const int failed = r.outcomes[k].steps_not_applied, steps = r.outcomes[k].last_iteration + 1;
+        if (failed <= 0)
+            continue;
+        (failed >= steps ? undetermined : some_failed) +=
+            " " + std::to_string(capture.first + k + 1) + " (" + std::to_string(failed) + " of " + std::to_string(steps) + " steps)";
+    }
+    const std::string under = cmd.has_change() ? " under " + cmd.change_name() : std::string();
     if (!undetermined.empty())
-        log_info(reporter) << "replay: undetermined" << (cmd.has_change() ? " under " + cmd.change_name() : std::string())
-                           << " (the solve failed, the poses kept from before):" << undetermined;
+        log_info(reporter) << "replay: undetermined" << under << " (no step could be solved, the poses are the guess):" << undetermined;
+    if (!some_failed.empty())
+        log_info(reporter) << "replay: steps not solved" << under << " (the window moved by the others):" << some_failed;
     if (same_settings && !cmd.clock_free && (r.identical != n || r.cancelled))
     {
         log_error(reporter) << "replay: the capture's own settings did not reproduce the run";

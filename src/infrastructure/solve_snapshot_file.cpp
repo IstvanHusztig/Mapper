@@ -28,8 +28,8 @@ namespace
     }
 }
 
-FolderSolveSnapshotSink::FolderSolveSnapshotSink(std::filesystem::path folder, const OdometryConfig &config, std::string prefix)
-    : folder_(std::move(folder)), prefix_(std::move(prefix))
+FolderSolveSnapshotSink::FolderSolveSnapshotSink(std::filesystem::path folder, const OdometryConfig &config, std::string prefix, std::string run_name)
+    : folder_(std::move(folder)), prefix_(std::move(prefix)), run_name_(std::move(run_name))
 {
     char hex[17];
     std::snprintf(hex, sizeof(hex), "%016llx", static_cast<unsigned long long>(odometry_settings_hash(config)));
@@ -58,6 +58,8 @@ void FolderSolveSnapshotSink::write(const WindowSolveSnapshotRecord &r)
         std::string run = std::filesystem::absolute(folder_).filename().string();
         if (!prefix_.empty())
             run += "/" + (prefix_.back() == '_' ? prefix_.substr(0, prefix_.size() - 1) : prefix_);
+        if (!run_name_.empty())
+            run = run_name_;
         put_string(out_, run);
         put_string(out_, settings_hash_);
     }

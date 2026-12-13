@@ -14,17 +14,12 @@ namespace
 {
     constexpr double kPi = 3.14159265358979323846;
 
-    double heading_deg(const Eigen::Affine3d &p)
+    // the turn about the world vertical from orientation a to orientation b: the z part of the rotation vector of
+    // b a^T, as the window verdict reads a heading bend (well defined however the sensor is mounted)
+    double yaw_change_deg(const Eigen::Matrix3d &a, const Eigen::Matrix3d &b)
     {
-        return std::atan2(p.linear()(1, 0), p.linear()(0, 0)) * 180.0 / kPi;
-    }
-    double wrap_deg(double a)
-    {
-        while (a > 180.0)
-            a -= 360.0;
-        while (a < -180.0)
-            a += 360.0;
-        return a;
+        const Eigen::AngleAxisd aa(b * a.transpose());
+        return aa.angle() * aa.axis().z() * 180.0 / kPi;
     }
 
     // the change of a run's rows (all rows of one replay carry one run name)
@@ -117,9 +112,9 @@ ReplayDiff diff_replays(const std::vector<ReplayWindowPoses> &base, const std::v
         const Eigen::Vector3d handoff = b1.translation() - a1.translation();
         w.handoff_m = handoff.norm();
         w.own_move_m = ((b1.translation() - b0.translation()) - (a1.translation() - a0.translation())).norm();
-        w.start_heading_deg = std::abs(wrap_deg(heading_deg(b0) - heading_deg(a0)));
-        w.handoff_heading_deg = std::abs(wrap_deg(heading_deg(b1) - heading_deg(a1)));
-        w.own_turn_deg = std::abs(wrap_deg((heading_deg(b1) - heading_deg(b0)) - (heading_deg(a1) - heading_deg(a0))));
+        w.start_heading_deg = std::abs(yaw_change_deg(a0.linear(), b0.linear()));
+        w.handoff_heading_deg = std::abs(yaw_change_deg(a1.linear(), b1.linear()));
+        w.own_turn_deg = std::abs(yaw_change_deg(a0.linear(), a1.linear()) - yaw_change_deg(b0.linear(), b1.linear()));
         // along / sideways / up of the base window's horizontal travel
         const Eigen::Vector2d travel = (a1.translation() - a0.translation()).head<2>();
         if (travel.norm() >= 0.01)
@@ -183,14 +178,32 @@ ReplayDiff diff_replays(const std::vector<ReplayWindowPoses> &base, const std::v
                 d.not_comparable.push_back(key.first);
             continue;
         }
-        for (const SourceReading &sb : m.sources)
+        // every source of either replay: one the change switched on or off is often the most telling row
+        std::vector<std::string> names;
+        for (const SourceReading &s : a.sources)
+            names.push_back(s.source);
+        for (const SourceReading &s : m.sources)
+            if (std::find(names.begin(), names.end(), s.source) == names.end())
+                names.push_back(s.source);
+        for (const std::string &name : names)
         {
-            const SourceReading *sa = find_source(a, sb.source);
-            if (!sa)
-                continue;
-            ReplaySourceChange c{key.first, key.second, sb.source, sa->weight, sb.weight, sa->stiffness, sb.stiffness, sa->contribution, sb.contribution};
+            const SourceReading *sa = find_source(a, name), *sb = find_source(m, name);
+            ReplaySourceChange c{key.first, key.second, name};
+            if (sa)
+            {
+                c.weight_base = sa->weight;
+                c.stiffness_base = sa->stiffness;
+                c.contribution_base = sa->contribution;
+            }
+            if (sb)
+            {
+                c.weight_changed = sb->weight;
+                c.stiffness_changed = sb->stiffness;
+                c.contribution_changed = sb->contribution;
+            }
+            c.presence = !sa ? "changed only" : !sb ? "base only" : "";
             // a row where nothing moved (weight, share and contribution) says nothing about the change
-            if (same_value(c.weight_base, c.weight_changed, 1e-9) && same_value(c.stiffness_base, c.stiffness_changed, 1e-9) &&
+            if (sa && sb && same_value(c.weight_base, c.weight_changed, 1e-9) && same_value(c.stiffness_base, c.stiffness_changed, 1e-9) &&
                 std::abs(c.contribution_changed - c.contribution_base) <= 1e-9)
             {
                 d.sources_unchanged++;
@@ -304,8 +317,13 @@ int run_replay_diff_command(const std::vector<std::string> &args, const ReplayLo
             moved.push_back(w);
     std::stable_sort(moved.begin(), moved.end(), [](const auto &a, const auto &b) { return a.handoff_m > b.handoff_m; });
     std::vector<ReplaySourceChange> sources = d.sources;
+    // a source the change switched on or off first, then by the change of contribution
     std::stable_sort(sources.begin(), sources.end(), [](const auto &a, const auto &b)
-                     { return std::abs(a.contribution_changed - a.contribution_base) > std::abs(b.contribution_changed - b.contribution_base); });
+                     {
+                         if (a.presence.empty() != b.presence.empty())
+                             return !a.presence.empty();
+                         return std::abs(a.contribution_changed - a.contribution_base) > std::abs(b.contribution_changed - b.contribution_base);
+                     });
     // the scale ratios by window: along, side, up
     std::map<int, std::map<std::string, std::optional<double>>> ratios;
     for (const ReplayScaleRatio &r : d.scale_ratios)
@@ -342,6 +360,8 @@ int run_replay_diff_command(const std::vector<std::string> &args, const ReplayLo
             out << "source," << c.window << "," << item << ":weight," << csv_opt(c.weight_base) << "," << csv_opt(c.weight_changed) << ",\n";
             out << "source," << c.window << "," << item << ":stiffness," << csv_opt(c.stiffness_base) << "," << csv_opt(c.stiffness_changed) << ",\n";
             out << "source," << c.window << "," << item << ":contribution," << std::setprecision(17) << c.contribution_base << "," << c.contribution_changed << ",\n";
+            if (!c.presence.empty())
+                out << "source," << c.window << "," << item << ":presence,,," << c.presence << "\n";
         }
         return 0;
     }
@@ -389,7 +409,7 @@ int run_replay_diff_command(const std::vector<std::string> &args, const ReplayLo
         out << "  w" << std::left << std::setw(6) << w.window << std::right;
         if (w.undetermined)
         {
-            out << "  undetermined (a solve failed under the change)\n";
+            out << "  undetermined (no step could be solved under the change)\n";
             continue;
         }
         out << std::setw(6) << num(w.start_m * 1000, 2) << std::setw(10) << num(w.handoff_m * 1000, 2);
@@ -444,7 +464,9 @@ int run_replay_diff_command(const std::vector<std::string> &args, const ReplayLo
             out << "  w" << std::left << std::setw(6) << c.window << std::setw(9) << c.unknown << std::setw(17) << c.source << std::right << std::setw(10)
                 << (c.weight_base ? wb.str() : std::string("-")) << " -> " << std::left << std::setw(12) << (c.weight_changed ? wc.str() : std::string("-"))
                 << std::right << std::setw(8) << opt(c.stiffness_base) << " -> " << std::left << std::setw(14) << opt(c.stiffness_changed) << std::right
-                << std::setw(10) << num(c.contribution_base, 5) << " -> " << num(c.contribution_changed, 5) << "\n";
+                << std::setw(10) << num(c.contribution_base, 5) << " -> " << num(c.contribution_changed, 5)
+                << (c.presence.empty() ? std::string() : "   (" + c.presence + ": the change switched it " + (c.presence == "base only" ? "off" : "on") + ")")
+                << "\n";
         }
         if (d.sources_unchanged > 0)
             out << "  (" << d.sources_unchanged << " rows where nothing changed are left out)\n";

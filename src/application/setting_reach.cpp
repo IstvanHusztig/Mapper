@@ -42,7 +42,7 @@ namespace
             {"probe_snapshot_from_s", R::no_effect}, {"probe_snapshot_to_s", R::no_effect}, {"probe_snapshot_stages", R::no_effect},
             {"capture_loop_closure", R::no_effect}, {"capture_loop_closure_max_tries", R::no_effect},
             // consistency, evaluation
-            {"use_consistency", R::later_stage}, {"num_constistency_iter", R::later_stage}, {"holdout_block_s", R::no_effect},
+            {"use_consistency", R::later_stage}, {"num_constistency_iter", R::later_stage}, {"holdout_block_s", R::mixed} /* points held out of the solve and the map: the captured map was built without them */,
             // motion_model_uncertainty
             {"lidar_odometry_motion_model_x_1_sigma_m", R::replayable}, {"lidar_odometry_motion_model_y_1_sigma_m", R::replayable},
             {"lidar_odometry_motion_model_z_1_sigma_m", R::replayable}, {"lidar_odometry_motion_model_om_1_sigma_deg", R::replayable},
