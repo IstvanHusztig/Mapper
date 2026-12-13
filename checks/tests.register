@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 588 cases (7 should_fail, 39 skip), 3970 assertions, 691 python tests
-# assertions by macro: CHECK 2987, CHECK_FALSE 245, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 694, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 80 of them in asserting helpers; 233 calls of helpers, 2047 values, 905 loop lines, 2470 number lines; 76 built files; 2233 python assertions
+# totals: 589 cases (7 should_fail, 39 skip), 3976 assertions, 691 python tests
+# assertions by macro: CHECK 2993, CHECK_FALSE 245, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 694, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 80 of them in asserting helpers; 233 calls of helpers, 2051 values, 910 loop lines, 2475 number lines; 76 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -6096,6 +6096,7 @@
   assert: CHECK(out.applied[0].first_j == 91)
   assert: CHECK(out.applied[0].last_j == 100)
   assert: CHECK(out.applied[1].cross_floor)
+  assert: CHECK(out.applied[1].segment_i == 3)
   assert: CHECK(out.applied[1].first_i == 31)
   assert: CHECK(out.logged_count == 2)
   assert: CHECK(out.edges_consistent)
@@ -6243,6 +6244,28 @@
   assert: CHECK(p.places[3].time_limit == 1)
   assert: CHECK(p.time_limited_windows == 1)
   assert: CHECK(ids(again) == ids(p))
+
+[case] tests/report_places_test.cpp :: report places: no two places share a window where flags meet two weak runs (master review 2026-12-13)
+  markers: -
+  loop: for (size_t a = 0; a < p.places.size(); a++)
+  loop: for (size_t b = a + 1; b < p.places.size(); b++)
+  value: [two touching runs (an axis turn), the bent window inside the second] Table t(12)
+  number: t.weak(4)
+  number: t.weak(5)
+  value: [two touching runs (an axis turn), the bent window inside the second] const Eigen::Vector3d turned(std::cos(0.7), std::sin(0.7), 0.0)
+  number: t.weak(6, turned)
+  number: t.weak(7, turned)
+  number: t[6]["verdict_bent"] = "TRIGGER"
+  assert: [two touching runs (an axis turn), the bent window inside the second] CHECK(got == std::vector<std::string>{"P4-5", "P6-7"})
+  assert: [two touching runs (an axis turn), the bent window inside the second] CHECK(no_shared_window(p))
+  value: [two touching runs (an axis turn), the bent window inside the second] int bent = 0
+  assert: [two touching runs (an axis turn), the bent window inside the second] CHECK(bent == 1)
+  value: [a bridged flag group spanning the gap between two runs] Table t(30)
+  loop: [a bridged flag group spanning the gap between two runs] for (int k = 10; k <= 15; k++)
+  loop: [a bridged flag group spanning the gap between two runs] for (int k = 18; k <= 25; k++)
+  loop: [a bridged flag group spanning the gap between two runs] for (int k : {14, 16, 18})
+  assert: [a bridged flag group spanning the gap between two runs] CHECK(got == std::vector<std::string>{"P10-17", "P18-25"})
+  assert: [a bridged flag group spanning the gap between two runs] CHECK(no_shared_window(p))
 
 [case] tests/report_places_test.cpp :: report places: a flag place touching a weak run is merged into it; observations attach within five windows
   markers: -
