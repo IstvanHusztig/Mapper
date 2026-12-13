@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 612 cases (7 should_fail, 40 skip), 4290 assertions, 691 python tests
-# assertions by macro: CHECK 3217, CHECK_FALSE 277, CHECK_MESSAGE 18, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 746, REQUIRE_FALSE 11, REQUIRE_MESSAGE 6, WARN_MESSAGE 1; 121 of them in asserting helpers; 249 calls of helpers, 2080 values, 937 loop lines, 2533 number lines; 78 built files; 2233 python assertions
+# totals: 612 cases (7 should_fail, 40 skip), 4294 assertions, 691 python tests
+# assertions by macro: CHECK 3218, CHECK_FALSE 278, CHECK_MESSAGE 18, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 748, REQUIRE_FALSE 11, REQUIRE_MESSAGE 6, WARN_MESSAGE 1; 121 of them in asserting helpers; 249 calls of helpers, 2081 values, 937 loop lines, 2533 number lines; 78 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -18403,6 +18403,11 @@
   loop: for (const fs::path &f : {rows, nodes})
   assert: CHECK_MESSAGE(read_window_record(folder, back, manifest, why), why)
   assert: CHECK(back.rows.size() == sink.kept.rows.size())
+  value: std::string &h = swapped[0]
+  assert: REQUIRE(model != std::string::npos)
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(why.find("the header is") != std::string::npos)
+  assert: REQUIRE(read_window_record(folder, back, manifest, why))
   number: doubled[4] = doubled[3]
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
   assert: CHECK(why.find("doubled, missing or out of order") != std::string::npos)
