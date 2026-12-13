@@ -186,8 +186,24 @@ std::vector<std::string> window_capture_differences(const WindowCapture &a, cons
               w.value(c.state.total_length_of_calculated_trajectory);
           });
     check("reference points", [](Writer &w, const WindowCapture &c) { w.list(c.state.reference_points, [&](const Point3Di &p) { write_point(w, p); }); });
-    check("NDT map indoor", [](Writer &w, const WindowCapture &c) { write_buckets(w, c.state.buckets_indoor); });
-    check("NDT map outdoor", [](Writer &w, const WindowCapture &c) { write_buckets(w, c.state.buckets_outdoor); });
+    // the maps cell by cell in the order of their keys: a hash map's own order depends on its history (no number reads it)
+    const auto sorted_buckets = [](Writer &w, const NDTBucketMapType &buckets)
+    {
+        std::vector<std::uint64_t> keys;
+        for (const auto &kv : buckets)
+            keys.push_back(kv.first);
+        std::sort(keys.begin(), keys.end());
+        NDTBucketMapType one;
+        w.value(static_cast<std::uint64_t>(keys.size()));
+        for (std::uint64_t key : keys)
+        {
+            one.clear();
+            one.emplace(key, buckets.at(key));
+            write_buckets(w, one);
+        }
+    };
+    check("NDT map indoor", [&](Writer &w, const WindowCapture &c) { sorted_buckets(w, c.state.buckets_indoor); });
+    check("NDT map outdoor", [&](Writer &w, const WindowCapture &c) { sorted_buckets(w, c.state.buckets_outdoor); });
     check("carry (without the map points)", [](Writer &w, const WindowCapture &c)
           {
               WindowLoopCarry carry = c.carry;

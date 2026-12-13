@@ -5,11 +5,14 @@
 #include "replay_poses_csv.h"
 #include "setting_list.h"
 #include "setting_reach.h"
+#include "solve_snapshot_file.h"
+#include "window_replay.h"
 #include "toml_io.h"
 #include "window_noise_model.h"
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <set>
 #include <sstream>
 #include <string>
@@ -473,4 +476,53 @@ TEST_CASE("replay diff: a source the change switched on or off is listed, first 
     REQUIRE(first_row != std::string::npos);
     CHECK(text.substr(first_row, text.find('\n', first_row) - first_row).find("zero_velocity") != std::string::npos);
     CHECK(text.find("the change switched it on") != std::string::npos);
+}
+
+TEST_CASE("replay: a window is undetermined only when none of its steps could be solved (master review 2026-12-13)")
+{
+    WindowOutcome o;
+    o.last_iteration = 4; // five steps
+    o.steps_not_applied = 0;
+    CHECK_FALSE(window_undetermined(o));
+    CHECK_FALSE(window_partly_unsolved(o));
+    o.steps_not_applied = 2;
+    CHECK_FALSE(window_undetermined(o));
+    CHECK(window_partly_unsolved(o));
+    o.steps_not_applied = 5;
+    CHECK(window_undetermined(o));
+    CHECK_FALSE(window_partly_unsolved(o));
+    o.last_iteration = 0; // one step, failed
+    o.steps_not_applied = 1;
+    CHECK(window_undetermined(o));
+}
+
+TEST_CASE("replay: the solve snapshots name the replay's run, as its per-term rows do (master review 2026-12-13)")
+{
+    const std::filesystem::path folder = std::filesystem::temp_directory_path() / "dmapper_snapshot_run_name_test";
+    std::filesystem::remove_all(folder);
+    OdometryConfig config;
+    WindowSolveSnapshotRecord record;
+    record.window = 3;
+    record.state = "guess";
+    record.snapshot.failure = "no snapshot in this test"; // the header and one record without a body
+    const std::string run = "capture_folder/livox4/scale:velocity_prior=0.5";
+    {
+        FolderSolveSnapshotSink named(folder, config, "livox4_scale-velocity_prior-0.5_", run);
+        named.write(record);
+        REQUIRE(named.ok());
+        std::ifstream in(named.file(), std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        CHECK(bytes.find(run) != std::string::npos);
+        CHECK(bytes.find("dmapper_snapshot_run_name_test/livox4_scale") == std::string::npos);
+    }
+    {
+        // without a run name: the folder's name and the prefix, as before
+        FolderSolveSnapshotSink plain(folder, config, "livox4_");
+        plain.write(record);
+        REQUIRE(plain.ok());
+        std::ifstream in(plain.file(), std::ios::binary);
+        const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        CHECK(bytes.find("dmapper_snapshot_run_name_test/livox4") != std::string::npos);
+    }
+    std::filesystem::remove_all(folder);
 }

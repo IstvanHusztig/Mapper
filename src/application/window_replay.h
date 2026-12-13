@@ -41,6 +41,12 @@ WindowReplayResult replay_window_capture(const WindowCapture &capture, const Odo
                                          WindowTermSink *terms = nullptr, SolveSnapshotSink *snapshots = nullptr,
                                          const ReplayOptions &options = {});
 
+// a window none of whose steps could be solved (a singular system: the change took away what determined it): its poses
+// are the guess, not an answer. A window where only some failed moved by the others (partly_unsolved). Steps refused as a
+// big jump are not counted here (master review 2026-12-13, a known flaw of the verification region)
+inline bool window_undetermined(const WindowOutcome &o) { return o.steps_not_applied > 0 && o.steps_not_applied >= o.last_iteration + 1; }
+inline bool window_partly_unsolved(const WindowOutcome &o) { return o.steps_not_applied > 0 && !window_undetermined(o); }
+
 // the replayed outcomes (result.outcomes) against reference ones, a capture's or a record's: the identical windows, the
 // largest differences, the first window that differs and the iteration differences; `first`: the window of outcome 0
 void compare_replayed(WindowReplayResult &result, const std::vector<WindowOutcome> &reference, std::size_t first);

@@ -280,8 +280,7 @@ int run_replay(const std::vector<std::string> &args)
     {
         const Window &w = capture.windows[capture.first + k - capture.windows_begin]; // the capture holds two windows before the range
         // undetermined: no step of the window could be solved, so its poses are the guess, not an answer
-        const bool none_applied = r.outcomes[k].steps_not_applied >= r.outcomes[k].last_iteration + 1;
-        ReplayWindowPoses p{static_cast<int>(capture.first + k + 1), {}, r.outcomes[k].poses, none_applied};
+        ReplayWindowPoses p{static_cast<int>(capture.first + k + 1), {}, r.outcomes[k].poses, window_undetermined(r.outcomes[k])};
         for (const auto &t : w.timestamps)
             p.times.push_back(t.first);
         poses.push_back(std::move(p));
@@ -315,7 +314,7 @@ int run_replay(const std::vector<std::string> &args)
         const int failed = r.outcomes[k].steps_not_applied, steps = r.outcomes[k].last_iteration + 1;
         if (failed <= 0)
             continue;
-        (failed >= steps ? undetermined : some_failed) +=
+        (window_undetermined(r.outcomes[k]) ? undetermined : some_failed) +=
             " " + std::to_string(capture.first + k + 1) + " (" + std::to_string(failed) + " of " + std::to_string(steps) + " steps)";
     }
     const std::string under = cmd.has_change() ? " under " + cmd.change_name() : std::string();

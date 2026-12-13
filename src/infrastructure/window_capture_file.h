@@ -43,6 +43,7 @@ private:
 bool capture_took_gyro_bias_from_rests(const WindowCapture &capture, std::uint64_t capture_hash, const OdometryConfig &config, bool &known);
 
 // the parts in which two captures differ, each compared bit for bit as the file holds it (range, first window, each
-// window, points, state, reference points, the two NDT maps, the carry and its map points, outcomes); empty if equal.
+// window, points, state, reference points, the two NDT maps cell by cell in key order, the carry and its map points,
+// outcomes); empty if equal.
 // The known answer of a replay from a record (per-term-probes 19.2): the state it rebuilds against a run's own capture
 std::vector<std::string> window_capture_differences(const WindowCapture &a, const WindowCapture &b);

@@ -192,7 +192,7 @@ int run_replay_from(const std::vector<std::string> &args)
     const std::string result_name = fs::absolute(record_folder).parent_path().filename().string();
     const std::string run_name = result_name + "/" + stem + "/" + (cmd.clock_free ? (cmd.has_change() ? cmd.change_name() : "clock-free") : "as run");
     FolderWindowTermSink terms(folder, prefix, &config, run_name);
-    FolderSolveSnapshotSink snapshots(folder, config, prefix);
+    FolderSolveSnapshotSink snapshots(folder, config, prefix, run_name);
 
     std::vector<int> forced;
     for (const WindowOutcome &o : recorded_outcomes(first, last))
@@ -230,7 +230,7 @@ int run_replay_from(const std::vector<std::string> &args)
     {
         const Window &w = pipeline.windows[first + k];
         const WindowOutcome &o = r.outcomes[k];
-        ReplayWindowPoses p{static_cast<int>(first + k + 1), {}, o.poses, o.steps_not_applied > 0 && o.steps_not_applied >= o.last_iteration + 1};
+        ReplayWindowPoses p{static_cast<int>(first + k + 1), {}, o.poses, window_undetermined(o)};
         for (const auto &t : w.timestamps)
             p.times.push_back(t.first);
         poses.push_back(std::move(p));
@@ -251,13 +251,17 @@ int run_replay_from(const std::vector<std::string> &args)
     if (r.first_different_window >= 0)
         log_info(reporter) << "replay: first window that differs: " << r.first_different_window + 1;
     log_info(reporter) << "replay: the windows' poses: " << poses_file.string();
-    std::string undetermined;
+    std::string undetermined, some_failed;
     for (std::size_t k = 0; k < r.outcomes.size(); k++)
-        if (r.outcomes[k].steps_not_applied > 0 && r.outcomes[k].steps_not_applied >= r.outcomes[k].last_iteration + 1)
-            undetermined += " " + std::to_string(first + k + 1);
+        if (r.outcomes[k].steps_not_applied > 0)
+            (window_undetermined(r.outcomes[k]) ? undetermined : some_failed) +=
+                " " + std::to_string(first + k + 1) + " (" + std::to_string(r.outcomes[k].steps_not_applied) + " of " +
+                std::to_string(r.outcomes[k].last_iteration + 1) + " steps)";
+    const std::string under = cmd.has_change() ? " under " + cmd.change_name() : std::string();
     if (!undetermined.empty())
-        log_info(reporter) << "replay: undetermined" << (cmd.has_change() ? " under " + cmd.change_name() : std::string())
-                           << " (no step could be solved, the poses kept from before):" << undetermined;
+        log_info(reporter) << "replay: undetermined" << under << " (no step could be solved, the poses are the guess):" << undetermined;
+    if (!some_failed.empty())
+        log_info(reporter) << "replay: steps not solved" << under << " (the window moved by the others):" << some_failed;
 
     if (cmd.to_end && !r.cancelled)
     {
