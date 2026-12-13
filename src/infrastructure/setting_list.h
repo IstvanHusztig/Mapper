@@ -27,3 +27,6 @@ std::vector<SettingGroup> setting_list(OdometryConfig &config);
 std::string setting_description(const std::string &name);
 // the names of those that differ between two
 std::vector<std::string> changed_settings(OdometryConfig a, OdometryConfig b);
+// sets one setting of the list from text, typed as the TOML loader types it (a bool true / false, an int a whole number,
+// a double any number, a string as given). false with `why`: an unknown name, or a value of the wrong type
+bool set_setting_from_text(OdometryConfig &config, const std::string &name, const std::string &text, std::string &why);

@@ -12,6 +12,7 @@
 #include "window_term_sink.h"
 
 #include <cstddef>
+#include <string>
 #include <vector>
 
 struct WindowReplayResult
@@ -25,7 +26,17 @@ struct WindowReplayResult
     std::vector<int> iteration_differences; // per window: replayed last iteration minus the captured one
 };
 
-// same_settings: the capture was made with these odometry settings, so the captured iteration counts are forced
-// terms: log_window_terms' tables of the replayed windows (optional); snapshots: probe_snapshot_*'s solve snapshots (optional)
+// how a replay differs from a plain one (per-term-probes D31): clock-free, and one term scaled
+struct ReplayOptions
+{
+    bool clock_free = false;  // the iterations end by the settings' count or by convergence, never by time; not forced
+    std::string scale_source; // --term-scale: this source's weights times scale_k in every window (empty: none)
+    double scale_k = 1.0;
+};
+
+// same_settings: the capture was made with these odometry settings, so the captured iteration counts are forced (not in
+// a clock-free replay). terms: log_window_terms' tables of the replayed windows (optional); snapshots: probe_snapshot_*'s
+// solve snapshots (optional)
 WindowReplayResult replay_window_capture(const WindowCapture &capture, const OdometryConfig &params, bool same_settings, Logger &logger,
-                                         WindowTermSink *terms = nullptr, SolveSnapshotSink *snapshots = nullptr);
+                                         WindowTermSink *terms = nullptr, SolveSnapshotSink *snapshots = nullptr,
+                                         const ReplayOptions &options = {});

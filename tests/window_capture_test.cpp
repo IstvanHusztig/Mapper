@@ -155,6 +155,84 @@ TEST_CASE("window capture: the capture leaves the run unchanged, and a replay wi
     MESSAGE("replay with 1 iteration instead of 5: largest difference ", other.largest_position_difference_m * 1000.0, " mm");
 }
 
+TEST_CASE("window replay clock-free: the time limit cannot act, whatever it is (per-term-probes 18.2)")
+{
+    const Recording r = loop_recording(1);
+    OdometryConfig c = capture_config();
+    c.capture_windows_from_s = 5.0;
+    c.capture_windows_to_s = 12.0;
+    KeepCapture sink;
+    run(r, c, &sink);
+    REQUIRE(sink.written);
+    NullLogger logger;
+    ReplayOptions clock_free;
+    clock_free.clock_free = true;
+    OdometryConfig tight = c, loose = c;
+    tight.real_time_threshold_seconds = 1e-6;
+    loose.real_time_threshold_seconds = 1e6;
+    const WindowReplayResult a = replay_window_capture(sink.kept, tight, false, logger, nullptr, nullptr, clock_free);
+    const WindowReplayResult b = replay_window_capture(sink.kept, loose, false, logger, nullptr, nullptr, clock_free);
+    REQUIRE(a.outcomes.size() == b.outcomes.size());
+    REQUIRE(a.outcomes.size() == sink.kept.outcomes.size());
+    for (std::size_t k = 0; k < a.outcomes.size(); k++)
+    {
+        CHECK(a.outcomes[k].last_iteration == b.outcomes[k].last_iteration);
+        CHECK(same_poses(a.outcomes[k].poses, b.outcomes[k].poses));
+    }
+    // the control: without clock-free the tight limit does act
+    const WindowReplayResult limited = replay_window_capture(sink.kept, tight, false, logger);
+    bool any_shorter = false;
+    for (std::size_t k = 0; k < limited.outcomes.size(); k++)
+        any_shorter = any_shorter || limited.outcomes[k].last_iteration < a.outcomes[k].last_iteration;
+    CHECK(any_shorter);
+    // a clock-free replay with the capture's own settings is not forced to the captured counts, and with a limit that
+    // never acted in the capture it gives the run's windows
+    const WindowReplayResult own = replay_window_capture(sink.kept, c, true, logger, nullptr, nullptr, clock_free);
+    CHECK(own.identical == sink.kept.outcomes.size());
+}
+
+TEST_CASE("window replay term scale: k = 1 is the clock-free base; k = 0 gives numbers or 'undetermined', never NaN (per-term-probes 18.5)")
+{
+    const Recording r = loop_recording(1);
+    OdometryConfig c = capture_config();
+    c.capture_windows_from_s = 5.0;
+    c.capture_windows_to_s = 12.0;
+    KeepCapture sink;
+    run(r, c, &sink);
+    REQUIRE(sink.written);
+    NullLogger logger;
+    ReplayOptions base;
+    base.clock_free = true;
+    const WindowReplayResult b = replay_window_capture(sink.kept, c, true, logger, nullptr, nullptr, base);
+    ReplayOptions one = base;
+    one.scale_source = "velocity_prior";
+    one.scale_k = 1.0;
+    const WindowReplayResult o = replay_window_capture(sink.kept, c, true, logger, nullptr, nullptr, one);
+    REQUIRE(o.outcomes.size() == b.outcomes.size());
+    for (std::size_t k = 0; k < b.outcomes.size(); k++)
+        CHECK(same_poses(o.outcomes[k].poses, b.outcomes[k].poses));
+    for (const std::string source : {"origin_fix", "ndt_indoor"})
+    {
+        CAPTURE(source);
+        ReplayOptions zero = base;
+        zero.scale_source = source;
+        zero.scale_k = 0.0;
+        const WindowReplayResult z = replay_window_capture(sink.kept, c, true, logger, nullptr, nullptr, zero);
+        int undetermined = 0, moved = 0;
+        for (std::size_t k = 0; k < z.outcomes.size(); k++)
+        {
+            bool finite = true;
+            for (const Eigen::Affine3d &p : z.outcomes[k].poses)
+                finite = finite && p.matrix().allFinite();
+            CHECK((finite || z.outcomes[k].steps_not_applied > 0));
+            undetermined += z.outcomes[k].steps_not_applied > 0;
+            moved += !same_poses(z.outcomes[k].poses, b.outcomes[k].poses);
+        }
+        MESSAGE(source, " = 0: ", undetermined, " windows undetermined, ", moved, " moved, of ", z.outcomes.size());
+        CHECK(moved > 0); // the scale reaches the solve
+    }
+}
+
 TEST_CASE("window capture: the range is the windows that start within it")
 {
     std::vector<Window> windows(5);

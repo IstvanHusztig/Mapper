@@ -13,6 +13,7 @@
 #include "scan_to_map.h"
 #include "window.h"
 #include "window_steps.h"
+#include <string>
 #include "solve_snapshot_sink.h"
 #include "window_term_sink.h"
 #include "window_verdict.h"
@@ -97,6 +98,7 @@ struct WindowOutcome
     int last_iteration = 0;                 // index of the last Levenberg-Marquardt iteration
     std::vector<Eigen::Affine3d> poses;     // the window's final poses
     int rejected_steps = 0;                 // lm_step_check: steps taken back (not written to a capture)
+    int steps_not_applied = 0;              // failed solves (a singular system): the window is undetermined there (not written)
 };
 
 // optional hooks of process_windows; none set in a normal run
@@ -110,6 +112,13 @@ struct WindowRange
     WindowTermSink *terms = nullptr;
     // probe_snapshot_*: the solve snapshots of the windows in the probe range, at the guess and the result
     SolveSnapshotSink *snapshots = nullptr;
+    // a replay with --clock-free (per-term-probes D31): the iterations end by the settings' count or by convergence,
+    // never by the time limit (forced_last_iteration, when given, still decides)
+    bool clock_free = false;
+    // a replay with --term-scale <source>=<k>: every window's weights of that source times k (scale_window_noise);
+    // empty in every run
+    std::string scale_source;
+    double scale_k = 1.0;
 };
 
 // sets the loop's settings and its state before the first window; first: the run's first window, already placed

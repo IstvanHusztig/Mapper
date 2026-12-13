@@ -27,7 +27,7 @@ namespace
 }
 
 WindowReplayResult replay_window_capture(const WindowCapture &capture, const OdometryConfig &params, bool same_settings, Logger &logger,
-                                         WindowTermSink *terms, SolveSnapshotSink *snapshots)
+                                         WindowTermSink *terms, SolveSnapshotSink *snapshots, const ReplayOptions &options)
 {
     // windows 0 .. min(last + 1, n - 1): the run's first window (the loop's settings and the diagnostics' time origin read
     // it), the captured ones, empty windows between (never read)
@@ -52,8 +52,11 @@ WindowReplayResult replay_window_capture(const WindowCapture &capture, const Odo
     range.outcomes = &result.outcomes;
     range.terms = terms;
     range.snapshots = snapshots;
-    if (same_settings)
+    if (same_settings && !options.clock_free)
         range.forced_last_iteration = &forced;
+    range.clock_free = options.clock_free;
+    range.scale_source = options.scale_source;
+    range.scale_k = options.scale_k;
 
     NoPreview preview;
     NoProgress progress;

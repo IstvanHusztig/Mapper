@@ -1,5 +1,8 @@
 #pragma once
 
+#include <string>
+#include <vector>
+
 // the command-line front end: dMapper <input_folder> <params.toml> <output_folder> [--from-snapshot <file>]
 // --from-snapshot: the odometry is not run; its windows and run state come from an odometry snapshot of an earlier run with
 // the same recording and odometry settings (save_odometry_snapshot), then loop closure, consistency and saving run as usual
@@ -14,7 +17,11 @@ int run_probe(int argc, char *argv[]);
 // they come out from the captured run. Exit 0: with the capture's own settings every window is identical bit for bit, or
 // the settings differ (then the differences are only reported); 1: the files can't be read, or the same settings gave
 // other poses (the replay doesn't reproduce the run).
-int run_replay(const char *capture_file, const char *params_file);
+// Also, per-term-probes D31: [--clock-free] [--set <key>=<value> | --term-scale <source>=<k>] [--out <folder>] (replay_command.h):
+// clock-free, one change (which implies clock-free), the files in another folder; every replay writes its windows' final
+// poses (<prefix>window_poses.csv). Exit 2 for a malformed command line (nothing opened), 1 also for --set of a key a
+// window replay cannot show (named with its reach). args: the words after --replay.
+int run_replay(const std::vector<std::string> &args);
 
 // dMapper --replay-loop-closure <loop_closure_capture.bin> <params.toml> <output_folder> [--reject-tries i-j[,i-j...]]: runs the loop closure after the
 // registrations again from a capture (loop_closure_replay.h) and writes the trajectory files of a result

@@ -17,8 +17,10 @@
 class FolderWindowTermSink : public WindowTermSink
 {
 public:
-    // config: the run's settings, for the rows' settings hash (none: "not recorded")
-    FolderWindowTermSink(std::filesystem::path folder, std::string prefix = "", const OdometryConfig *config = nullptr);
+    // config: the run's settings, for the rows' settings hash (none: "not recorded"); run_name: the rows' run name
+    // (a replay with a change: <capture>/<params>/<change>); empty: from the folder and the prefix
+    FolderWindowTermSink(std::filesystem::path folder, std::string prefix = "", const OdometryConfig *config = nullptr,
+                         const std::string &run_name = "");
     void write(const WindowTermRecord &record) override;
 
     std::filesystem::path terms_file() const { return folder_ / (prefix_ + "window_terms.csv"); }

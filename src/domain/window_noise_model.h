@@ -21,6 +21,7 @@
 
 #include <array>
 #include <limits>
+#include <string>
 #include <vector>
 
 constexpr double kNoiseNaN = std::numeric_limits<double>::quiet_NaN();
@@ -66,6 +67,7 @@ struct NdtGridNoise
 {
     bool range_weight = false;
     bool cap = false;
+    double scale = 1.0; // a replay's --term-scale of this grid (ndt_indoor / ndt_outdoor); 1 in every run
 };
 constexpr double ndt_weight_cap = 10.0;
 
@@ -125,7 +127,18 @@ struct WindowNoiseModel
     std::array<double, 6> origin{};
 
     NdtNoise ndt;
+
+    // the weak end-velocity tie's weight (weak_end_velocity_tie_weight; other only under a replay's --term-scale)
+    double end_velocity_tie_weight = weak_end_velocity_tie_weight;
 };
+
+// The sources a replay can scale (--term-scale <source>=<k>, per-term-probes D31), named as the per-term table names
+// them: ndt_indoor, ndt_outdoor, edge_position, edge_rotation, gyro_bias_prior, velocity_continuity, accelerometer,
+// velocity_prior, zero_velocity, end_velocity_tie, offset_prior, origin_fix.
+const std::vector<std::string> &scalable_term_sources();
+// multiplies every weight of that source in the window's model by k >= 0 (k = 1 changes nothing, bit for bit); false for
+// a name that is not a scalable source
+bool scale_window_noise(WindowNoiseModel &noise, const std::string &source, double k);
 
 // a prior carried from the previous window, grown by its random walk over the window: carried + I rw^2 duration (the
 // gyro bias, the acceleration offset)

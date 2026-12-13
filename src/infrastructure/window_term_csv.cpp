@@ -182,13 +182,16 @@ namespace
     }
 }
 
-FolderWindowTermSink::FolderWindowTermSink(std::filesystem::path folder, std::string prefix, const OdometryConfig *config)
+FolderWindowTermSink::FolderWindowTermSink(std::filesystem::path folder, std::string prefix, const OdometryConfig *config,
+                                           const std::string &run_name)
     : folder_(std::move(folder)), prefix_(std::move(prefix))
 {
     // the run: the folder's name (a replay's: and the settings file's, from the prefix), as the solve snapshot names it
     std::string run = std::filesystem::absolute(folder_).filename().string();
     if (!prefix_.empty())
         run += "/" + (prefix_.back() == '_' ? prefix_.substr(0, prefix_.size() - 1) : prefix_);
+    if (!run_name.empty())
+        run = run_name;
     if (config)
         run_ = this_build_run_info(run, *config);
     else

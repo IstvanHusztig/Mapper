@@ -11,6 +11,7 @@
 #include <new>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 int main(int argc, char *argv[])
 {
@@ -18,8 +19,8 @@ int main(int argc, char *argv[])
     {
         if (argc >= 2 && std::string(argv[1]) == "--probe")
             return run_probe(argc, argv);
-        if (argc == 4 && std::string(argv[1]) == "--replay")
-            return run_replay(argv[2], argv[3]);
+        if (argc >= 2 && std::string(argv[1]) == "--replay") // with its options (per-term-probes D31), whatever the count
+            return run_replay(std::vector<std::string>(argv + 2, argv + argc));
         if ((argc == 5 || (argc == 7 && std::string(argv[5]) == "--reject-tries")) && std::string(argv[1]) == "--replay-loop-closure")
             return run_loop_closure_replay(argv[2], argv[3], argv[4], argc == 7 ? argv[6] : nullptr);
         if (argc >= 6 && std::string(argv[1]) == "--replay-passages")

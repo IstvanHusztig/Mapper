@@ -227,13 +227,16 @@ void add_weak_end_velocity_tie(WindowEquations &equations, const WindowNoiseMode
     if (!noise.unknowns.acc_term || end_tied)
         return;
     const int ie = noise.unknowns.ie;
-    // weight weak_end_velocity_tie_weight = 1: the right-hand side and the cost are the unweighted residual
+    // weight weak_end_velocity_tie_weight = 1: the right-hand side and the cost are the unweighted residual (scaled only
+    // under a replay's --term-scale end_velocity_tie=k)
+    const double w = noise.end_velocity_tie_weight;
     for (int r = 0; r < 3; r++)
     {
-        equations.matrix.add(ie + r, ie + r, weak_end_velocity_tie_weight);
-        equations.rhs(ie + r, 0) += window.velocity.start(r) - window.velocity.end(r);
+        equations.matrix.add(ie + r, ie + r, w);
+        equations.rhs(ie + r, 0) += w == 1.0 ? window.velocity.start(r) - window.velocity.end(r) : w * (window.velocity.start(r) - window.velocity.end(r));
     }
-    equations.motion_cost += (window.velocity.start - window.velocity.end).squaredNorm();
+    const double cost = (window.velocity.start - window.velocity.end).squaredNorm();
+    equations.motion_cost += w == 1.0 ? cost : w * cost;
     equations.residuals += 3;
 }
 
