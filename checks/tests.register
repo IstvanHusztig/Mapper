@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 604 cases (7 should_fail, 39 skip), 4150 assertions, 691 python tests
-# assertions by macro: CHECK 3118, CHECK_FALSE 263, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 725, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 81 of them in asserting helpers; 239 calls of helpers, 2067 values, 928 loop lines, 2509 number lines; 77 built files; 2233 python assertions
+# totals: 611 cases (7 should_fail, 39 skip), 4277 assertions, 691 python tests
+# assertions by macro: CHECK 3212, CHECK_FALSE 277, CHECK_MESSAGE 16, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 741, REQUIRE_FALSE 11, REQUIRE_MESSAGE 5, WARN_MESSAGE 1; 121 of them in asserting helpers; 247 calls of helpers, 2075 values, 936 loop lines, 2530 number lines; 78 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -21,6 +21,7 @@
   built: window_steps_test.cpp
   built: holdout_test.cpp
   built: window_capture_test.cpp
+  built: window_record_test.cpp
   built: window_terms_test.cpp
   built: term_queries_test.cpp
   built: run_result_test.cpp
@@ -398,6 +399,31 @@
   assert: REQUIRE(first_row != std::string::npos)
   assert: CHECK(text.substr(first_row, text.find('\n', first_row) - first_row).find("zero_velocity") != std::string::npos)
   assert: CHECK(text.find("the change switched it on") != std::string::npos)
+
+[case] tests/cause_tracing_test.cpp :: replay: a window is undetermined only when none of its steps could be solved (master review 2026-12-13)
+  markers: -
+  number: o.last_iteration = 4
+  number: o.steps_not_applied = 0
+  assert: CHECK_FALSE(window_undetermined(o))
+  assert: CHECK_FALSE(window_partly_unsolved(o))
+  number: o.steps_not_applied = 2
+  assert: CHECK_FALSE(window_undetermined(o))
+  assert: CHECK(window_partly_unsolved(o))
+  number: o.steps_not_applied = 5
+  assert: CHECK(window_undetermined(o))
+  assert: CHECK_FALSE(window_partly_unsolved(o))
+  number: o.last_iteration = 0
+  number: o.steps_not_applied = 1
+  assert: CHECK(window_undetermined(o))
+
+[case] tests/cause_tracing_test.cpp :: replay: the solve snapshots name the replay's run, as its per-term rows do (master review 2026-12-13)
+  markers: -
+  number: record.window = 3
+  assert: REQUIRE(named.ok())
+  assert: CHECK(bytes.find(run) != std::string::npos)
+  assert: CHECK(bytes.find("dmapper_snapshot_run_name_test/livox4_scale") == std::string::npos)
+  assert: REQUIRE(plain.ok())
+  assert: CHECK(bytes.find("dmapper_snapshot_run_name_test/livox4") != std::string::npos)
 
 [file] tests/consistency_test.cpp
   number: consistency_config() :: c.num_constistency_iter = 3
@@ -18274,6 +18300,176 @@
   assert: CHECK_FALSE(start_world_acceleration(poses, timestamps, {}, gravity))
   assert: CHECK_FALSE(start_world_acceleration(poses, timestamps, acc, Eigen::Vector3d::Zero()))
   assert: CHECK_FALSE(start_world_acceleration({}, {}, {}, gravity))
+
+[file] tests/window_record_test.cpp
+  value: KeepRecord :: int writes = 0
+  number: record_config() :: c.nr_iter = 5
+  number: record_config() :: c.real_time_threshold_seconds = 1000.0
+  number: record_config() :: c.in_out_params_indoor.resolution_X = c.in_out_params_indoor.resolution_Y = c.in_out_params_indoor.resolution_Z = 0.3
+  number: record_config() :: c.sliding_window_trajectory_length_threshold = 6.0
+  loop: load() :: for (size_t w = 0; w < r.points.size(); w++)
+  number: load() :: l.state.m_g = r.truth[0][0]
+  loop: load() :: for (const Point3Di &p : r.points[0])
+  number: load() :: q.point = r.truth[0][0].inverse() * (r.truth[0][p.index_pose] * p.point)
+  value: run() :: double ts_failure = 0.0
+  assert: run() :: CHECK(optimize_windows(l.windows, c, l.state, ts_failure, false, l.store, preview, logger, progress, capture, nullptr, nullptr, record))
+  loop: same() :: for (size_t i = 0; i < a.size(); i++)
+  assert: check_same_row() :: CHECK(a.window == b.window)
+  assert: check_same_row() :: CHECK(a.first_time_s == b.first_time_s)
+  assert: check_same_row() :: CHECK(a.last_time_s == b.last_time_s)
+  assert: check_same_row() :: CHECK(a.nodes == b.nodes)
+  assert: check_same_row() :: CHECK(a.last_iteration == b.last_iteration)
+  assert: check_same_row() :: CHECK(a.stop == b.stop)
+  assert: check_same_row() :: CHECK(a.rejected_steps == b.rejected_steps)
+  assert: check_same_row() :: CHECK(a.steps_not_applied == b.steps_not_applied)
+  assert: check_same_row() :: CHECK(a.big_jump_nodes == b.big_jump_nodes)
+  assert: check_same_row() :: CHECK(a.handoff_done == b.handoff_done)
+  assert: check_same_row() :: CHECK(a.map_rebuilt == b.map_rebuilt)
+  assert: check_same_row() :: CHECK(same(a.poses, b.poses))
+  assert: check_same_row() :: CHECK(same(a.motion_model_poses, b.motion_model_poses))
+  assert: check_same_row() :: CHECK(a.gyro_bias.mean == b.gyro_bias.mean)
+  assert: check_same_row() :: CHECK(a.gyro_bias.covariance == b.gyro_bias.covariance)
+  assert: check_same_row() :: CHECK(a.velocity.start == b.velocity.start)
+  assert: check_same_row() :: CHECK(a.velocity.end == b.velocity.end)
+  assert: check_same_row() :: CHECK(a.velocity.end_covariance == b.velocity.end_covariance)
+  assert: check_same_row() :: REQUIRE(a.readings.has_value() == b.readings.has_value())
+  assert: check_same_row() :: CHECK(a.readings->information_ratio == b.readings->information_ratio)
+  assert: check_same_row() :: CHECK(a.readings->weak_axis == b.readings->weak_axis)
+  assert: check_same_row() :: CHECK(a.readings->at_rest == b.readings->at_rest)
+  assert: check_same_row() :: CHECK(a.readings->placed_move == b.readings->placed_move)
+  assert: check_same_row() :: CHECK(a.readings->duration_s == b.readings->duration_s)
+  assert: check_same_row() :: CHECK(x.bias.mean == y.bias.mean)
+  assert: check_same_row() :: CHECK(x.bias.covariance == y.bias.covariance)
+  assert: check_same_row() :: CHECK(x.acc_gravity == y.acc_gravity)
+  assert: check_same_row() :: CHECK(x.acc_offset_cov == y.acc_offset_cov)
+  assert: check_same_row() :: CHECK(x.acc_distance == y.acc_distance)
+  assert: check_same_row() :: CHECK(x.stationary_windows == y.stationary_windows)
+  assert: check_same_row() :: CHECK(x.map_rebuilds == y.map_rebuilds)
+  assert: check_same_row() :: CHECK(x.acc_term_windows == y.acc_term_windows)
+  assert: check_same_row() :: CHECK(x.rest_windows == y.rest_windows)
+  assert: check_same_row() :: CHECK(x.velocity_valid == y.velocity_valid)
+  assert: check_same_row() :: CHECK(x.velocity_mean == y.velocity_mean)
+  assert: check_same_row() :: CHECK(x.velocity_cov == y.velocity_cov)
+  assert: check_same_row() :: CHECK(x.velocity_time_s == y.velocity_time_s)
+  assert: check_same_row() :: CHECK(x.first_window_at_rest == y.first_window_at_rest)
+  assert: check_same_row() :: CHECK(a.consecutive_distance == b.consecutive_distance)
+
+[case] tests/window_record_test.cpp :: window record: the record leaves the run unchanged, holds every window, and reads back exactly
+  markers: -
+  value: const Recording r = loop_recording(1)
+  call: run(r, c, nullptr, nullptr)
+  call: run(r, c, nullptr, &sink)
+  assert: CHECK(sink.writes == 0)
+  call: run(r, c, nullptr, &sink)
+  assert: REQUIRE(sink.writes == 1)
+  loop: for (size_t i = 0; i < plain.size(); i++)
+  assert: CHECK(same(plain[i].poses, off[i].poses))
+  assert: CHECK(same(plain[i].poses, recorded[i].poses))
+  assert: CHECK(record.end == RecordEnd::complete)
+  assert: CHECK(record.n_windows == plain.size())
+  assert: REQUIRE(record.rows.size() == plain.size())
+  value: int rebuilt = 0
+  loop: for (size_t i = 0; i < plain.size(); i++)
+  assert: CHECK(record.rows[i].window == i)
+  assert: CHECK(record.rows[i].handoff_done)
+  assert: CHECK(same(record.rows[i].poses, plain[i].poses))
+  assert: CHECK(rebuilt > 0)
+  assert: REQUIRE(write_window_record(folder, record, c, why))
+  assert: REQUIRE_MESSAGE(read_window_record(folder, back, manifest, why), why)
+  assert: CHECK(manifest.schema_version == kWindowRecordSchemaVersion)
+  assert: CHECK(manifest.stage == "odometry")
+  assert: CHECK(back.n_windows == record.n_windows)
+  assert: CHECK(back.end == record.end)
+  assert: REQUIRE(back.rows.size() == record.rows.size())
+  loop: for (size_t i = 0; i < record.rows.size(); i++)
+  call: check_same_row(back.rows[i], record.rows[i])
+  number: with_gap.rows[3].readings.reset()
+  assert: REQUIRE(write_window_record(gap, with_gap, c, why))
+  assert: REQUIRE(read_window_record(gap, back, manifest, why))
+  assert: CHECK_FALSE(back.rows[3].readings.has_value())
+  call: check_same_row(back.rows[3], with_gap.rows[3])
+
+[case] tests/window_record_test.cpp :: window record: a partial record, a doubled or missing window and a wrong count are refused
+  markers: -
+  value: const Recording r = loop_recording(1)
+  call: run(r, c, nullptr, &sink)
+  assert: REQUIRE(write_window_record(folder, sink.kept, c, why))
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(why.find("partial record") != std::string::npos)
+  assert: REQUIRE(read_window_record(folder, back, manifest, why))
+  number: doubled[4] = doubled[3]
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(why.find("doubled, missing or out of order") != std::string::npos)
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  number: bad[2].replace(bad[2].find(','), 1, ",x")
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: REQUIRE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(find_window_record(folder, found, why))
+  assert: CHECK(a != b)
+  assert: CHECK_FALSE(find_window_record(result, found, why))
+  assert: CHECK(why.find("more than one") != std::string::npos)
+  assert: CHECK(find_window_record(result, found, why))
+  assert: CHECK(found == a)
+
+[case] tests/window_record_test.cpp :: window record: the loop's state rebuilt from the record equals the run's own capture, and a replay from it repeats the run bit for bit
+  markers: -
+  value: const Recording r = loop_recording(1)
+  number: c.capture_windows_from_s = 5.0
+  number: c.capture_windows_to_s = 12.0
+  call: run(r, c, &capture, &sink)
+  assert: REQUIRE(captured.last > captured.first)
+  assert: REQUIRE_MESSAGE(rebuild_window_loop(loop, l.windows, captured.first, record, c, l.state, l.store, logger, why), why)
+  assert: CHECK_MESSAGE(differ.empty(), "differs in: ", list)
+  value: double ts_failure = 0.0
+  assert: REQUIRE(process_windows(loop, l.windows, captured.first, l.windows.size() - 1, c, l.state, ts_failure, false, l.store, preview, logger, progress, range))
+  assert: REQUIRE(outcomes.size() == l.windows.size() - captured.first)
+  loop: for (size_t k = 0; k < outcomes.size(); k++)
+  assert: CHECK(same(outcomes[k].poses, record.rows[captured.first + k].poses))
+  loop: for (size_t i = 0; i < ran.size(); i++)
+  assert: CHECK(same(l.windows[i].poses, ran[i].poses))
+  assert: REQUIRE(rebuild_window_loop(loop0, l0.windows, 0, record, c, l0.state, l0.store, logger, why))
+
+[case] tests/window_record_test.cpp :: window record: a record that does not fit is refused by the rebuild, and a changed pose is caught
+  markers: -
+  value: const Recording r = loop_recording(1)
+  call: run(r, c, nullptr, &sink)
+  number: shorter.rows.resize(4)
+  assert: CHECK_FALSE(rebuild_window_loop(loop, l.windows, 6, shorter, c, l.state, l.store, logger, why))
+  assert: CHECK(why.find("does not reach window 7") != std::string::npos)
+  number: shifted.rows[2].first_time_s += 1e-6
+  assert: CHECK_FALSE(rebuild_window_loop(loop, l.windows, 6, shifted, c, l.state, l.store, logger, why))
+  assert: CHECK(why.find("window 3 of the record does not fit") != std::string::npos)
+  number: moved.rows[2].poses.front().translation().x() += 1e-6
+  assert: CHECK_FALSE(rebuild_window_loop(loop, l.windows, 6, moved, c, l.state, l.store, logger, why))
+  assert: CHECK(why.find("differs from the record") != std::string::npos)
+
+[case] tests/window_record_test.cpp :: replay from the record: the command line
+  markers: -
+  assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "10-20"}) == 0)
+  assert: CHECK(c.record == "res")
+  assert: CHECK(c.recording == "rec")
+  assert: CHECK(c.params == "p.toml")
+  assert: CHECK(c.first == 9)
+  assert: CHECK(c.last == 19)
+  assert: CHECK_FALSE(c.clock_free)
+  assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "10-end", "--term-scale", "velocity_prior=0.5"}) == 0)
+  assert: CHECK(c.last == std::numeric_limits<std::size_t>::max())
+  assert: CHECK(c.clock_free)
+  assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "10-end", "--to-end", "--out", "o"}) == 0)
+  assert: CHECK(c.to_end)
+  assert: CHECK(parse({"res", "rec", "p.toml", "--against", "cap.bin"}) == 0)
+  assert: CHECK(c.against == "cap.bin")
+  assert: CHECK(parse({"res", "rec", "p.toml"}) == 2)
+  assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "1-2", "--against", "c"}) == 2)
+  assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "5-3"}) == 2)
+  assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "0-3"}) == 2)
+  assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "3"}) == 2)
+  assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "3-9", "--to-end", "--out", "o"}) == 2)
+  assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "3-end", "--to-end"}) == 2)
+  assert: CHECK(parse({"res", "rec", "p.toml", "--against", "c", "--clock-free"}) == 2)
+  assert: CHECK(parse({"res", "p.toml", "--windows", "1-2"}) == 2)
+  assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "1-2", "--frobnicate"}) == 2)
+  assert: CHECK(parse_replay_command({"cap", "p.toml", "--windows", "1-2"}, c, why) == 2)
 
 [file] tests/window_steps_test.cpp
   value: constexpr double dt = 0.01
