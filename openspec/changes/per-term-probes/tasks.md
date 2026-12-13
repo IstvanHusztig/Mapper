@@ -428,6 +428,12 @@ the tools and their tests (verification), the command line (orchestrator).
       the two locked replays and 44_short; once with the GUI on a timed run; and the per-term table option's cost on
       the same runs, which the Analysis dropdown then shows beside the option.
       Verify: the table in this file; any window at the time limit stops the task.
+      Measured 2026-12-13 on 44_short (record off/on alternating, 3 trials each, region-a's Release build): result files
+      identical but the settings file (which carries the key); windows at the time limit 0 in all; odometry 90.6 -> 91.4 s
+      (+0.9 %); margin to the time limit per window 8.72 -> 8.73 s; peak memory 0.476 -> 0.480 GB (+0.9 %); the record
+      11.8 MB = 25.5 % of the 46 MB result: beyond the agreed 2 % (Livox 3: 6.8 %). The window_record_nodes.csv is 99 %
+      of it (two poses per node as text). The GUI on a timed run: not measured (needs the user at the window). The per-term
+      table option's cost: not measured.
 - [ ] 11.7 Stop, numbers to the user (judgment): the record becomes every run's default, or not; the control is removed
       only on a yes. Without it the result view works on runs made with the per-term table option.
 - [ ] 11.8 `tools/run_health.py` and `tools/honesty_report.py` take the flags, eligibility, limits and counts from the
@@ -626,14 +632,17 @@ or 15, those tasks are done first, as written there.
       format in `src/infrastructure/window_record_file.h`); the row filled at the end of `finish_window`, the window
       announced after it. Tests `tests/window_record_test.cpp`: every value read back equal, a window without readings
       empty (not 0), a partial record, a doubled or missing window, a wrong count and a non-number refused.
-- [ ] 19.2 The map rebuilt from the recording's cache and the record, without solves, up to a chosen window.
+- [x] 19.2 The map rebuilt from the recording's cache and the record, without solves, up to a chosen window.
       Verify: at the start of the guard captures' ranges (44_short 20-40 s, Livox 3 100-130 s) the rebuilt maps, points
       and carry equal the captures' own, bit for bit.
       44_short done 2026-12-13 (`--replay-from ... --against`, part by part): equal to the same run's capture and to the
       guard capture, 10 of 10 repeats; the maps compared cell by cell in key order (a hash map's order depends on its
       history, and nothing reads it). Found on the way: `load_point_cloud` left `Point3Di::index_point` uninitialized
       (read by nothing; the cache and captures held stack contents, 1 load in 10 differed), now 0. Livox 3 100-130 s
-      needs a Livox 3 run with the record: open.
+      done the same day (one Livox 3 run with the record, on the user's go): the state before window 279 equal to the
+      run's capture and the guard capture, 6 of 6 (rebuild of 278 windows 3.2 s); windows 279-362 84 of 84 identical;
+      `--to-end` from 279: 424 windows identical and all 31 result files byte for byte the run's. The record 59.7 MB,
+      6.8 % of the 882 MB result (44_short: 11.8 MB, 25.5 %).
 - [ ] 19.3 A replay from the record: `dMapper --replay-from <result> <recording> <params> --windows a-b [changes of
       18]`, also to the end of the odometry, then optionally the later stages (`--to-end`), for the map question.
       Verify: windows a-b with the run's own settings come out bit for bit with the run's (forced counts from the
