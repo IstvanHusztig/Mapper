@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 611 cases (7 should_fail, 39 skip), 4277 assertions, 691 python tests
-# assertions by macro: CHECK 3212, CHECK_FALSE 277, CHECK_MESSAGE 16, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 741, REQUIRE_FALSE 11, REQUIRE_MESSAGE 5, WARN_MESSAGE 1; 121 of them in asserting helpers; 247 calls of helpers, 2075 values, 936 loop lines, 2530 number lines; 78 built files; 2233 python assertions
+# totals: 612 cases (7 should_fail, 40 skip), 4290 assertions, 691 python tests
+# assertions by macro: CHECK 3217, CHECK_FALSE 277, CHECK_MESSAGE 18, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 746, REQUIRE_FALSE 11, REQUIRE_MESSAGE 6, WARN_MESSAGE 1; 121 of them in asserting helpers; 249 calls of helpers, 2080 values, 937 loop lines, 2533 number lines; 78 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -18353,6 +18353,9 @@
   assert: check_same_row() :: CHECK(x.velocity_time_s == y.velocity_time_s)
   assert: check_same_row() :: CHECK(x.first_window_at_rest == y.first_window_at_rest)
   assert: check_same_row() :: CHECK(a.consecutive_distance == b.consecutive_distance)
+  conditional: #ifdef NDEBUG
+  conditional: #else
+  conditional: #endif
 
 [case] tests/window_record_test.cpp :: window record: the record leaves the run unchanged, holds every window, and reads back exactly
   markers: -
@@ -18397,6 +18400,9 @@
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
   assert: CHECK(why.find("partial record") != std::string::npos)
   assert: REQUIRE(read_window_record(folder, back, manifest, why))
+  loop: for (const fs::path &f : {rows, nodes})
+  assert: CHECK_MESSAGE(read_window_record(folder, back, manifest, why), why)
+  assert: CHECK(back.rows.size() == sink.kept.rows.size())
   number: doubled[4] = doubled[3]
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
   assert: CHECK(why.find("doubled, missing or out of order") != std::string::npos)
@@ -18428,6 +18434,30 @@
   loop: for (size_t i = 0; i < ran.size(); i++)
   assert: CHECK(same(l.windows[i].poses, ran[i].poses))
   assert: REQUIRE(rebuild_window_loop(loop0, l0.windows, 0, record, c, l0.state, l0.store, logger, why))
+
+[case] tests/window_record_test.cpp :: window record: with the accelerometer term in every window, the rebuilt state equals the run's capture
+  markers: skip(inertial_record_case_skipped)
+  value: const SensorProfile sensor = loop_sensor(3)
+  value: static const InertialRecording rec = generate_loop_recording(loop_route(3), sensor, loop_candidate_config(sensor), LoopWorld::matched)
+  number: c.real_time_threshold_seconds = 1000.0
+  value: constexpr std::size_t n_windows = 14
+  assert: [cut_of] REQUIRE(cut.ok)
+  assert: [cut_of] REQUIRE(cut.windows.size() >= n_windows)
+  call: cut_of(run_cut)
+  number: c.capture_windows_from_s = run_cut.windows[8].timestamps[0].first - run_cut.windows[0].timestamps[0].first - 0.01
+  number: c.capture_windows_to_s = c.capture_windows_from_s + 0.02
+  value: double ts_failure = 0.0
+  assert: REQUIRE(optimize_windows(run_cut.windows, c, run_cut.state, ts_failure, false, run_cut.store, preview, logger, progress, &capture, nullptr, nullptr, &sink))
+  assert: REQUIRE(captured.first >= 2)
+  assert: REQUIRE(record.rows.size() == n_windows)
+  value: const RecordedCarry &carry = record.rows[captured.first - 1].carry
+  assert: CHECK(carry.velocity_valid)
+  assert: CHECK(carry.acc_term_windows > 0)
+  assert: CHECK(carry.acc_gravity.norm() > 0.0)
+  assert: CHECK(carry.velocity_cov != Eigen::Matrix3d::Identity())
+  call: cut_of(cut)
+  assert: REQUIRE_MESSAGE(rebuild_window_loop(loop, cut.windows, captured.first, record, c, cut.state, cut.store, logger, why), why)
+  assert: CHECK_MESSAGE(differ.empty(), list)
 
 [case] tests/window_record_test.cpp :: window record: a record that does not fit is refused by the rebuild, and a changed pose is caught
   markers: -
