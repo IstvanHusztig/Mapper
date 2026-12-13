@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 602 cases (7 should_fail, 39 skip), 4133 assertions, 691 python tests
-# assertions by macro: CHECK 3106, CHECK_FALSE 261, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 722, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 81 of them in asserting helpers; 239 calls of helpers, 2062 values, 927 loop lines, 2506 number lines; 77 built files; 2233 python assertions
+# totals: 604 cases (7 should_fail, 39 skip), 4150 assertions, 691 python tests
+# assertions by macro: CHECK 3118, CHECK_FALSE 263, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 725, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 81 of them in asserting helpers; 239 calls of helpers, 2067 values, 928 loop lines, 2509 number lines; 77 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -229,6 +229,7 @@
   assert: CHECK(*setting_reach("lidar_imu_lever_arm_x_m") == SettingReach::full_run)
   assert: CHECK(*setting_reach("use_loop_closure") == SettingReach::later_stage)
   assert: CHECK(*setting_reach("log_window_terms") == SettingReach::no_effect)
+  assert: CHECK(*setting_reach("holdout_block_s") == SettingReach::mixed)
   assert: CHECK(std::string(setting_reach_name(SettingReach::full_run)) == "needs a full run")
 
 [case] tests/cause_tracing_test.cpp :: replay set option: typed as the TOML loader types it
@@ -366,6 +367,37 @@
   assert: CHECK_FALSE(w[0].velocity.handed_sigma.has_value())
   assert: CHECK_FALSE(w[1].velocity.prior.has_value())
   assert: CHECK_FALSE(read_replay_velocities(fs::temp_directory_path() / "lidar_odometry_tests_no_features.csv", w, why))
+
+[case] tests/cause_tracing_test.cpp :: replay diff: the heading is the turn about the vertical, also for a sensor mounted upright (master review 2026-12-13)
+  markers: -
+  value: const Eigen::Matrix3d upright = Eigen::AngleAxisd(-89.0 * 3.14159265358979323846 / 180.0, Eigen::Vector3d::UnitY()).toRotationMatrix()
+  value: std::vector<ReplayWindowPoses> base{window(6, 10.0, 0.0)}
+  loop: for (auto &p : base[0].poses)
+  number: changed[0].poses.back().linear() = Eigen::AngleAxisd(0.01 * 3.14159265358979323846 / 180.0, Eigen::Vector3d::UnitX()).toRotationMatrix() * upright
+  assert: REQUIRE(d.windows.size() == 1)
+  assert: CHECK_FALSE(d.windows[0].identical)
+  assert: CHECK(d.windows[0].handoff_heading_deg < 1e-6)
+  assert: CHECK(d.windows[0].own_turn_deg < 1e-6)
+  number: changed[0].poses.back().linear() = Eigen::AngleAxisd(0.5 * 3.14159265358979323846 / 180.0, Eigen::Vector3d::UnitZ()).toRotationMatrix() * upright
+  assert: CHECK(d.windows[0].handoff_heading_deg == doctest::Approx(0.5))
+  assert: CHECK(d.windows[0].own_turn_deg == doctest::Approx(0.5))
+  assert: CHECK(d.windows[0].start_heading_deg == 0.0)
+
+[case] tests/cause_tracing_test.cpp :: replay diff: a source the change switched on or off is listed, first (master review 2026-12-13)
+  markers: -
+  value: std::vector<ReplayWindowPoses> base{window(6, 10.0, 0.0)}
+  number: changed[0].poses.back().translation().x() += 0.001
+  value: const std::vector<ProbeRow> rows_base = replay_rows("cap/p/clock-free", 6, {{"ndt_indoor", 100.0, 0.001}, {"velocity_prior", 50.0, 0.002}})
+  value: const std::vector<ProbeRow> rows_changed = replay_rows("cap/p/set:x=1", 6, {{"ndt_indoor", 100.0, 0.0012}, {"velocity_prior", 50.0, 0.002}, {"zero_velocity", 10.0, 0.0}})
+  assert: CHECK(c.presence == "changed only")
+  assert: CHECK_FALSE(c.weight_base.has_value())
+  assert: CHECK(*c.weight_changed == 10.0)
+  assert: CHECK(listed)
+  assert: CHECK(off_listed)
+  assert: REQUIRE(run_replay_diff_command({"diff", "base.csv", "changed.csv"}, load, out, err) == 0)
+  assert: REQUIRE(first_row != std::string::npos)
+  assert: CHECK(text.substr(first_row, text.find('\n', first_row) - first_row).find("zero_velocity") != std::string::npos)
+  assert: CHECK(text.find("the change switched it on") != std::string::npos)
 
 [file] tests/consistency_test.cpp
   number: consistency_config() :: c.num_constistency_iter = 3
