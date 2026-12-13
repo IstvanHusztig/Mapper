@@ -189,7 +189,7 @@ void print_run_report(const RunReport &rep, std::ostream &out)
 
     out << "\n3. WHAT WAS MEASURED, IN PLAIN WORDS: not in this version (built with the result view)\n";
 
-    out << "\n4. WHAT HELD AND WHAT PUSHED (the per-term tool's who and fights; result state, motion: stretch)\n";
+    out << "\n4. WHAT HELD AND WHAT PUSHED (the per-term tool's who and fights; result state, the stretch of each window)\n";
     if (!r.terms_recorded)
         out << "  not recorded: the run was made without the per-term table\n";
     else

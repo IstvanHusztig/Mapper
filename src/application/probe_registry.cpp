@@ -82,7 +82,7 @@ namespace
             const auto same = [&](const TermMoment *f)
             {
                 return f->window == m.window && f->state == m.state && f->motion == m.motion && f->unknown == m.unknown && f->producer == m.producer &&
-                       (m.window || (f->t0 == m.t0 && f->t1 == m.t1)); // the fit's moments: the same section
+                       (m.window || (f->t0 == m.t0 && f->t1 == m.t1)); // the fit's moments: the same stretch
             };
             const auto ref = std::find_if(firsts.begin(), firsts.end(), same);
             if (ref == firsts.end())
