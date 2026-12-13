@@ -416,6 +416,15 @@ bool read_window_record(const fs::path &folder, WindowRecord &record, WindowReco
         why = "cannot read " + (folder / kNodesFile).string();
         return false;
     }
+    if (!line.empty() && line.back() == '\r')
+        line.pop_back();
+    // the header as written: two pose blocks swapped (or another schema) would put the motion-model poses in place of
+    // the final ones (master review 2026-12-13)
+    if (const std::string expected = "window,node" + pose_header("") + pose_header("model_"); line != expected)
+    {
+        why = (folder / kNodesFile).string() + ": the header is '" + line + "', not '" + expected + "'";
+        return false;
+    }
     line_no = 1;
     while (std::getline(nin, line))
     {

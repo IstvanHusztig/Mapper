@@ -1522,11 +1522,14 @@ WindowCapture capture_of_loop(const std::vector<Window> &windows, std::size_t fi
 void finish_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::size_t first, OdometryState &state, const OdometryConfig &params,
                         Logger &logger)
 {
-    // the record holds no verdicts and no convergence rows: the summaries and state.window_verdicts cover the replayed
-    // windows only (master review 2026-12-13)
+    // the record holds no verdicts, no convergence rows and no timing: those summaries and state.window_verdicts cover the
+    // replayed windows only; the counters the carry holds (zero velocity, accelerometer term, rests) and the trajectory
+    // length cover the whole run (master review 2026-12-13)
     if (first > 0)
-        log_info(logger) << "replay to the end: the run's summaries below cover windows " << first + 1 << " to " << windows.size()
-                         << " only (the replayed ones); the record holds no verdicts of the earlier windows";
+        log_info(logger) << "replay to the end: the window verdict summary, the convergence summary and the timing below cover windows "
+                         << first + 1 << " to " << windows.size()
+                         << " only (the record holds none of the earlier windows); the zero-velocity, accelerometer-term and rest "
+                            "counts and the trajectory length cover the whole run";
     finish_run(windows, std::chrono::system_clock::now(), loop.setup, loop.carry, state, params, loop.workspace, logger);
 }
 

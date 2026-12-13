@@ -299,6 +299,23 @@ TEST_CASE("window record: a partial record, a doubled or missing window and a wr
         write_lines(nodes, good_nodes);
     }
 
+    // the node file's two pose blocks named in swapped order: refused, not read with the poses swapped
+    {
+        const fs::path nodes = folder / "window_record_nodes.csv";
+        const std::vector<std::string> good_nodes = lines_of(nodes);
+        std::vector<std::string> swapped = good_nodes;
+        std::string &h = swapped[0];
+        const std::size_t model = h.find(",model_x");
+        REQUIRE(model != std::string::npos);
+        const std::size_t poses = std::string("window,node").size();
+        h = "window,node" + h.substr(model) + h.substr(poses, model - poses);
+        write_lines(nodes, swapped);
+        CHECK_FALSE(read_window_record(folder, back, manifest, why));
+        CHECK(why.find("the header is") != std::string::npos);
+        write_lines(nodes, good_nodes);
+        REQUIRE(read_window_record(folder, back, manifest, why));
+    }
+
     // the right count, but window 3 doubled in place of window 4
     std::vector<std::string> doubled = good_rows;
     doubled[4] = doubled[3];

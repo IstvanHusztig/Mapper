@@ -99,9 +99,13 @@ int run_replay_from(const std::vector<std::string> &args)
         return 1;
     }
     const bool same_settings = manifest.settings_hash == this_build_run_info("", config).settings_hash;
-    if (const std::string build = this_build_run_info("", config).commit; manifest.commit != build)
+    // a build with uncommitted changes names only its commit: two such builds may differ in code (master review 2026-12-13)
+    if (const std::string build = this_build_run_info("", config).commit;
+        manifest.commit != build || build.find("+changes") != std::string::npos)
         log_warning(reporter) << "replay from the record: the record was written by commit " << manifest.commit << ", this build is "
-                              << build << "; with the same settings a difference may come from the code (master review 2026-12-13)";
+                              << build
+                              << (manifest.commit == build ? " (both with uncommitted changes, which may differ)" : "")
+                              << "; with the same settings a difference may come from the code";
     WindowCapture against;
     if (!cmd.against.empty())
     {
