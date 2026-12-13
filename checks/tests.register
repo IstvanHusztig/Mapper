@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 589 cases (7 should_fail, 39 skip), 3976 assertions, 691 python tests
-# assertions by macro: CHECK 2993, CHECK_FALSE 245, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 694, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 80 of them in asserting helpers; 233 calls of helpers, 2051 values, 910 loop lines, 2475 number lines; 76 built files; 2233 python assertions
+# totals: 602 cases (7 should_fail, 39 skip), 4133 assertions, 691 python tests
+# assertions by macro: CHECK 3106, CHECK_FALSE 261, CHECK_MESSAGE 15, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 722, REQUIRE_FALSE 11, REQUIRE_MESSAGE 3, WARN_MESSAGE 1; 81 of them in asserting helpers; 239 calls of helpers, 2062 values, 927 loop lines, 2506 number lines; 77 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -27,6 +27,7 @@
   built: report_places_test.cpp
   built: report_later_test.cpp
   built: report_command_test.cpp
+  built: cause_tracing_test.cpp
   built: lm_solver_test.cpp
   built: window_verdict_test.cpp
   built: window_noise_model_test.cpp
@@ -167,6 +168,204 @@
   value: const double alpha = 0.01 / 3.0
   assert: CHECK(inside(k.sum_z2_over_e, 3.0 * k.terms, alpha))
   assert: CHECK(std::abs(p.rho() - p.rho_analytic()) <= 3.3 / std::sqrt(static_cast<double>(p.n)))
+
+[file] tests/cause_tracing_test.cpp
+  loop: every_toml_key() :: for (const char *n : {"resolution_X", "resolution_Y", "resolution_Z", "bounding_box_extension"})
+  loop: window() :: for (int n = 0; n < 4; n++)
+  number: window() :: p.translation() = Eigen::Vector3d(x0 + 0.5 * n, 0.1 * n, 0.0)
+  number: window() :: p.linear() = Eigen::AngleAxisd(0.01 * n, Eigen::Vector3d::UnitZ()).toRotationMatrix()
+  number: window() :: w.times.push_back(t0 + 0.1 * n)
+  number: replay_rows() :: b.t0 = b.t1 = 10.0 + window
+  number: replay_rows() :: r.value = 1.0
+  number: replay_rows() :: d.value = 1.0
+  number: replay_rows() :: d.value = 0.0
+
+[case] tests/cause_tracing_test.cpp :: replay command: the options, one change, and a change makes the replay clock-free
+  markers: -
+  assert: REQUIRE(parse({"cap.bin", "p.toml"}, c, why) == 0)
+  assert: CHECK(c.capture == "cap.bin")
+  assert: CHECK(c.params == "p.toml")
+  assert: CHECK_FALSE(c.clock_free)
+  assert: CHECK(c.change_name().empty())
+  assert: REQUIRE(parse({"cap.bin", "--clock-free", "p.toml", "--out", "o"}, c, why) == 0)
+  assert: CHECK(c.clock_free)
+  assert: CHECK(c.out == "o")
+  assert: REQUIRE(parse({"cap.bin", "p.toml", "--set", "nr_iter=3"}, c, why) == 0)
+  assert: CHECK(c.clock_free)
+  assert: CHECK(c.change_name() == "set:nr_iter=3")
+  assert: REQUIRE(parse({"cap.bin", "p.toml", "--term-scale", "velocity_prior=0.5"}, c, why) == 0)
+  assert: CHECK(c.clock_free)
+  assert: CHECK(c.scale_source == "velocity_prior")
+  assert: CHECK(c.scale_k == 0.5)
+  assert: CHECK(c.change_name() == "scale:velocity_prior=0.5")
+  assert: REQUIRE(parse({"cap.bin", "p.toml", "--term-scale", "ndt_indoor=0"}, c, why) == 0)
+  assert: CHECK(c.scale_k == 0.0)
+
+[case] tests/cause_tracing_test.cpp :: replay command: usage errors are exit 2, before anything is opened
+  markers: -
+  assert: CHECK(parse({"cap.bin"}, c, why) == 2)
+  assert: CHECK(parse({"cap.bin", "p.toml", "extra"}, c, why) == 2)
+  assert: CHECK(parse({"cap.bin", "p.toml", "--fast"}, c, why) == 2)
+  assert: CHECK(why.find("--fast") != std::string::npos)
+  assert: CHECK(parse({"cap.bin", "p.toml", "--set"}, c, why) == 2)
+  assert: CHECK(parse({"cap.bin", "p.toml", "--set", "nr_iter"}, c, why) == 2)
+  assert: CHECK(parse({"cap.bin", "p.toml", "--set", "nr_iter=3", "--term-scale", "velocity_prior=0.5"}, c, why) == 2)
+  assert: CHECK(why.find("one change") != std::string::npos)
+  assert: CHECK(parse({"cap.bin", "p.toml", "--set", "a=1", "--set", "b=2"}, c, why) == 2)
+  assert: CHECK(parse({"cap.bin", "p.toml", "--term-scale", "velocity_prior=-1"}, c, why) == 2)
+  assert: CHECK(parse({"cap.bin", "p.toml", "--term-scale", "velocity_prior=abc"}, c, why) == 2)
+  assert: CHECK(parse({"cap.bin", "p.toml", "--term-scale", "velocity_prior=inf"}, c, why) == 2)
+  assert: CHECK(parse({"cap.bin", "p.toml", "--term-scale", "no_such=0.5"}, c, why) == 2)
+  assert: CHECK(why.find(s) != std::string::npos)
+
+[case] tests/cause_tracing_test.cpp :: setting reach: every key of the parameters file has one, and a planted key is found
+  markers: -
+  assert: CHECK(keys.size() > 150)
+  assert: CHECK(missing.empty())
+  assert: CHECK(setting_reach(s.name).has_value())
+  assert: CHECK(keys_without_reach(planted) == std::vector<std::string>{"a_key_added_later"})
+  assert: CHECK(*setting_reach("nr_iter") == SettingReach::replayable)
+  assert: CHECK(*setting_reach("decimation") == SettingReach::mixed)
+  assert: CHECK(*setting_reach("lidar_imu_lever_arm_x_m") == SettingReach::full_run)
+  assert: CHECK(*setting_reach("use_loop_closure") == SettingReach::later_stage)
+  assert: CHECK(*setting_reach("log_window_terms") == SettingReach::no_effect)
+  assert: CHECK(std::string(setting_reach_name(SettingReach::full_run)) == "needs a full run")
+
+[case] tests/cause_tracing_test.cpp :: replay set option: typed as the TOML loader types it
+  markers: -
+  assert: CHECK(set_setting_from_text(c, "nr_iter", "7", why))
+  assert: CHECK(c.nr_iter == 7)
+  assert: CHECK_FALSE(set_setting_from_text(c, "nr_iter", "7.5", why))
+  assert: CHECK_FALSE(set_setting_from_text(c, "nr_iter", "seven", why))
+  assert: CHECK(c.nr_iter == 7)
+  assert: CHECK(set_setting_from_text(c, "lm_factor_initial", "1e-3", why))
+  assert: CHECK(c.lm_factor_initial == 1e-3)
+  assert: CHECK(set_setting_from_text(c, "use_motion_from_previous_step", "false", why))
+  assert: CHECK_FALSE(c.use_motion_from_previous_step)
+  assert: CHECK_FALSE(set_setting_from_text(c, "use_motion_from_previous_step", "1", why))
+  assert: CHECK(set_setting_from_text(c, "resolution_X", "0.4", why))
+  assert: CHECK(c.in_out_params_indoor.resolution_X == 0.4)
+  assert: CHECK_FALSE(set_setting_from_text(c, "no_such_setting", "1", why))
+  assert: CHECK(why.find("no_such_setting") != std::string::npos)
+
+[case] tests/cause_tracing_test.cpp :: replay poses: written and read back bit for bit
+  markers: -
+  value: std::vector<ReplayWindowPoses> w{window(6, 10.0, 0.0), window(7, 10.4, 2.0 / 3.0)}
+  number: w[1].poses[2].translation().x() = 0.1 + 0.2
+  number: w[1].undetermined = true
+  assert: REQUIRE(write_replay_poses(file, w, why))
+  assert: REQUIRE(read_replay_poses(file, back, why))
+  assert: REQUIRE(back.size() == 2)
+  loop: for (std::size_t k = 0; k < 2; k++)
+  assert: CHECK(back[k].window == w[k].window)
+  assert: CHECK(back[k].undetermined == w[k].undetermined)
+  assert: CHECK(back[k].times == w[k].times)
+  assert: REQUIRE(back[k].poses.size() == w[k].poses.size())
+  loop: for (std::size_t n = 0; n < w[k].poses.size(); n++)
+  assert: CHECK(back[k].poses[n].matrix() == w[k].poses[n].matrix())
+  assert: CHECK_FALSE(read_replay_poses(fs::temp_directory_path() / "lidar_odometry_tests_no_such_poses.csv", back, why))
+
+[case] tests/cause_tracing_test.cpp :: replay diff: the first different window, the incoming move apart from the response
+  markers: -
+  value: const std::vector<ReplayWindowPoses> base{window(6, 10.0, 0.0), window(7, 10.4, 1.5), window(8, 10.8, 3.0)}
+  assert: CHECK(same.refused.empty())
+  assert: CHECK_FALSE(same.first_different.has_value())
+  loop: for (auto &p : changed[1].poses)
+  number: p.translation().y() += 0.02
+  number: changed[2].poses.back().translation().x() += 0.05
+  assert: REQUIRE(d.first_different.has_value())
+  assert: CHECK(*d.first_different == 7)
+  assert: REQUIRE(d.windows.size() == 3)
+  assert: CHECK(d.windows[0].identical)
+  assert: CHECK(d.windows[1].start_m == doctest::Approx(0.02))
+  assert: CHECK(d.windows[1].handoff_m == doctest::Approx(0.02))
+  assert: CHECK(d.windows[1].own_move_m == doctest::Approx(0.0).epsilon(1e-12))
+  assert: CHECK(d.windows[2].start_m == 0.0)
+  assert: CHECK(d.windows[2].own_move_m == doctest::Approx(0.05))
+  number: other[1].times[0] += 1e-9
+  assert: CHECK_FALSE(diff_replays(base, other, {}, {}).refused.empty())
+  assert: CHECK_FALSE(diff_replays(base, other, {}, {}).refused.empty())
+
+[case] tests/cause_tracing_test.cpp :: probe diff: the command's exit codes and its answer
+  markers: -
+  value: const std::vector<ReplayWindowPoses> base{window(6, 10.0, 0.0), window(7, 10.4, 1.5)}
+  number: changed[1].poses.back().translation().x() += 0.05
+  assert: CHECK(run_replay_diff_command({"diff", "base.csv"}, load, out, err) == 2)
+  assert: CHECK(run_replay_diff_command({"diff", "base.csv", "changed.csv", "--motion", "spin"}, load, out, err) == 2)
+  assert: CHECK(run_replay_diff_command({"diff", "base.csv", "changed.csv", "--top", "0"}, load, out, err) == 2)
+  assert: CHECK(run_replay_diff_command({"diff", "base.csv", "missing.csv"}, load, out, err) == 1)
+  assert: CHECK(run_replay_diff_command({"diff", "base.csv", "changed.csv"}, load, out, err) == 0)
+  assert: CHECK(out.str().find("first window that differs: 7") != std::string::npos)
+  assert: CHECK(out.str().find("NOT MEASURED") != std::string::npos)
+  assert: CHECK(run_replay_diff_command({"diff", "base.csv", "base.csv"}, load, out, err) == 0)
+  assert: CHECK(out.str().find("identical") != std::string::npos)
+  assert: CHECK(run_replay_diff_command({"diff", "base.csv", "changed.csv", "--csv"}, load, out, err) == 0)
+  assert: CHECK(out.str().find("first,,first_different_window,,,7") != std::string::npos)
+
+[case] tests/cause_tracing_test.cpp :: replay diff with the change: the scaled source's ratio, the weights, the velocities and the hand-off's axes
+  markers: -
+  assert: CHECK(replay_change_of_run("cap/livox4/scale:velocity_prior=0.5") == "scale:velocity_prior=0.5")
+  assert: CHECK(replay_change_of_run("cap/livox4/clock-free") == "clock-free")
+  assert: CHECK(replay_change_of_run("cap/livox4/set:nr_iter=3") == "set:nr_iter=3")
+  assert: CHECK(replay_change_of_run("result_folder") == "")
+  value: std::vector<ReplayWindowPoses> base{window(6, 10.0, 0.0), window(7, 10.4, 1.5)}
+  number: changed[0].poses.back().translation() += Eigen::Vector3d(0.004, 0.0, 0.001)
+  loop: for (auto &p : changed[1].poses)
+  number: p.translation() += Eigen::Vector3d(0.004, 0.0, 0.001)
+  number: base[0].velocity = {Eigen::Vector3d(0.5, 0, 0), Eigen::Vector3d(0.01, 0, 0), Eigen::Vector3d(0.01, 0, 0)}
+  number: base[1].velocity = {Eigen::Vector3d(0.5, 0, 0), Eigen::Vector3d(0.01, 0, 0), Eigen::Vector3d(0.01, 0, 0)}
+  number: changed[0].velocity = {Eigen::Vector3d(0.5, 0, 0), Eigen::Vector3d(0.01, 0, 0), Eigen::Vector3d(0.02, 0, 0)}
+  number: changed[1].velocity = {Eigen::Vector3d(0.52, 0, 0), Eigen::Vector3d(0.02, 0, 0), Eigen::Vector3d(0.2, 0, 0)}
+  loop: for (const auto &r : replay_rows("cap/p/clock-free", 6, {{"ndt_indoor", 100.0, 0.001}, {"velocity_prior", 50.0, 0.002}, {"origin_fix", 0.0, 0.0}}))
+  loop: for (const auto &r : replay_rows("cap/p/clock-free", 7, {{"ndt_indoor", 100.0, 0.001}, {"velocity_prior", 40.0, 0.002}, {"origin_fix", 0.0, 0.0}}))
+  loop: for (const auto &r : replay_rows("cap/p/scale:velocity_prior=0.5", 6, {{"ndt_indoor", 100.0, 0.003}, {"velocity_prior", 25.0, 0.002}, {"origin_fix", 0.0, 0.0}}))
+  loop: for (const auto &r : replay_rows("cap/p/scale:velocity_prior=0.5", 7, {{"ndt_indoor", 100.0, 0.001}, {"velocity_prior", 4.0, 0.002}, {"origin_fix", 0.0, 0.0}}))
+  assert: REQUIRE(d.refused.empty())
+  assert: CHECK(d.change == "scale:velocity_prior=0.5")
+  assert: CHECK(d.base_change == "clock-free")
+  assert: CHECK(d.scale_source == "velocity_prior")
+  assert: REQUIRE(d.scale_k.has_value())
+  assert: CHECK(*d.scale_k == 0.5)
+  assert: REQUIRE(d.first_different == 6)
+  assert: REQUIRE(d.scale_ratios.size() == 2)
+  assert: CHECK(*d.scale_ratios[0].ratio == doctest::Approx(0.5))
+  assert: CHECK(*d.scale_ratios[1].ratio == doctest::Approx(0.1))
+  assert: REQUIRE(d.windows[0].handoff_axes_m.has_value())
+  value: const Eigen::Vector2d u = Eigen::Vector2d(1.5, 0.3).normalized()
+  assert: CHECK((*d.windows[0].handoff_axes_m)(0) == doctest::Approx(0.004 * u.x()))
+  assert: CHECK((*d.windows[0].handoff_axes_m)(1) == doctest::Approx(-0.004 * u.y()))
+  assert: CHECK((*d.windows[0].handoff_axes_m)(2) == doctest::Approx(0.001))
+  assert: CHECK(d.windows[0].handoff_axes_m->norm() == doctest::Approx(d.windows[0].handoff_m))
+  assert: CHECK_FALSE(d.windows[0].velocity_left_open)
+  assert: CHECK(d.windows[1].velocity_left_open)
+  assert: CHECK(*d.windows[1].prior_change_mps == doctest::Approx(0.02))
+  assert: CHECK(*d.windows[1].handed_sigma_changed_mps == doctest::Approx(0.2))
+  number: if (c.window == 6 && c.source == "ndt_indoor")
+  assert: CHECK(*c.weight_base == 100.0)
+  assert: CHECK(*c.weight_changed == 100.0)
+  assert: CHECK_FALSE(origin)
+  assert: CHECK(ndt6)
+  assert: CHECK(d.sources_unchanged >= 2)
+  assert: REQUIRE(run_replay_diff_command({"diff", "base.csv", "changed.csv"}, load, out, err) == 0)
+  assert: CHECK(text.find("change: scale:velocity_prior=0.5; base: clock-free") != std::string::npos)
+  assert: CHECK(text.find("asked k = 0.500") != std::string::npos)
+  assert: CHECK(text.find("compounds") != std::string::npos)
+  assert: CHECK(text.find("LEFT OPEN") != std::string::npos)
+  assert: CHECK(text.find("origin_fix") == std::string::npos)
+  assert: REQUIRE(run_replay_diff_command({"diff", "base.csv", "changed.csv", "--csv"}, load, out, err) == 0)
+  assert: CHECK(out.str().find("scale,7,along:velocity_prior:weight_ratio,,,0.1") != std::string::npos)
+  assert: CHECK(out.str().find("window,7,velocity_left_open,,,1") != std::string::npos)
+
+[case] tests/cause_tracing_test.cpp :: replay velocities: read from a replay's window_features.csv by window, missing columns left empty
+  markers: -
+  value: std::vector<ReplayWindowPoses> w{window(6, 10.0, 0.0), window(7, 10.4, 1.5)}
+  assert: REQUIRE(read_replay_velocities(file, w, why))
+  assert: REQUIRE(w[0].velocity.prior.has_value())
+  assert: CHECK((*w[0].velocity.prior)(1) == 0.1)
+  assert: CHECK((*w[0].velocity.prior_sigma)(2) == 0.02)
+  assert: CHECK_FALSE(w[0].velocity.handed_sigma.has_value())
+  assert: CHECK_FALSE(w[1].velocity.prior.has_value())
+  assert: CHECK_FALSE(read_replay_velocities(fs::temp_directory_path() / "lidar_odometry_tests_no_features.csv", w, why))
 
 [file] tests/consistency_test.cpp
   number: consistency_config() :: c.num_constistency_iter = 3
@@ -7381,6 +7580,7 @@
   value: completeness_findings() :: Eigen::MatrixXd H = Eigen::MatrixXd::Zero(visited[0].H.rows(), visited[0].H.cols())
   value: completeness_findings() :: Eigen::VectorXd b = Eigen::VectorXd::Zero(visited[0].b.size())
   number: completeness_findings() :: if (!same(b, Eigen::VectorXd(Eigen::MatrixXd(solve.AtPB).col(0))))
+  value: CompletenessCase :: double scale_k = 1.0
   number: check_completeness() :: o.scan_to_map.degenerate_projection_ratio = 0.1
   number: check_completeness() :: o.scan_to_map.degenerate_projection_ratio_full = 0.2
   loop: check_completeness() :: for (int n = 0; n < n_nodes; n++)
@@ -7389,6 +7589,7 @@
   number: check_completeness() :: w.velocity.end = Eigen::Vector3d(0.97, 0.02, 0.0)
   number: check_completeness() :: w.gyro_bias.mean = Eigen::Vector3d(0.001, 0.0, -0.002)
   number: check_completeness() :: noise.zero_velocity_weight = 250.0
+  assert: check_completeness() :: REQUIRE(scale_window_noise(noise, k.scale_source, k.scale_k))
   value: check_completeness() :: Eigen::Vector3d offset(0.01, -0.02, 0.005)
   value: check_completeness() :: Eigen::Matrix3d offset_cov = Eigen::Matrix3d::Identity() * 1e-2
   value: check_completeness() :: const WindowTermInputs in{points, w, maps.indoor, maps.outdoor, o.scan_to_map, o.motion_model, rotation, acc.imu, noise, offset, 5.0, Eigen::Vector3d::UnitX()}
@@ -7716,6 +7917,32 @@
   assert: [two labels swapped fail, although the total still matches] CHECK(f.size() == 2)
   assert: [two labels swapped fail, although the total still matches] CHECK(std::find(f.begin(), f.end(), "not the term's own equations: gyro_bias_prior") != f.end())
   assert: [two labels swapped fail, although the total still matches] CHECK(std::find(f.begin(), f.end(), "not the term's own equations: accelerometer") != f.end())
+
+[case] tests/scan_to_map_test.cpp :: term scale: every source scaled by k = 0.5 scales its own equations, leaves the others, and the table still adds up (per-term-probes 18.5)
+  markers: -
+  call: check_completeness(c.k, expected0, base, solve0, acted)
+  number: k.scale_k = 0.5
+  call: check_completeness(k, expected, scaled, solve, acted)
+  assert: CHECK(completeness_findings(expected, scaled, solve).empty())
+  assert: REQUIRE(names_of(scaled) == names_of(base))
+  loop: for (std::size_t i = 0; i < base.size(); i++)
+  value: const double norm = std::max(base[i].H.norm(), 1e-300)
+  assert: CHECK((scaled[i].H - 0.5 * base[i].H).norm() / norm < 1e-12)
+  assert: CHECK((scaled[i].b - 0.5 * base[i].b).norm() <= 1e-12 * std::max(base[i].b.norm(), 1e-300))
+  assert: CHECK(base[i].H.norm() > 0.0)
+  assert: CHECK(scaled[i].H == base[i].H)
+  assert: CHECK(covered.count(s) == 1)
+
+[case] tests/scan_to_map_test.cpp :: term scale: k = 1 changes nothing, an unknown source is refused
+  markers: -
+  call: check_completeness(plain, e0, base, s0, acted)
+  number: one.scale_k = 1.0
+  call: check_completeness(one, e1, same, s1, acted)
+  assert: REQUIRE(same.size() == base.size())
+  loop: for (std::size_t i = 0; i < base.size(); i++)
+  assert: CHECK(same[i].H == base[i].H)
+  assert: CHECK_FALSE(scale_window_noise(n, "no_such_source", 0.5))
+  assert: CHECK(scale_window_noise(n, "origin_fix", 1.0))
 
 [case] tests/scan_to_map_test.cpp :: window term table: NDT shows a sideways offset and a stretch of the guess
   markers: -
@@ -17345,6 +17572,43 @@
   assert: CHECK(other.outcomes.size() == capture.outcomes.size())
   assert: CHECK(other.identical < capture.outcomes.size())
   number: MESSAGE("replay with 1 iteration instead of 5: largest difference ", other.largest_position_difference_m * 1000.0, " mm")
+
+[case] tests/window_capture_test.cpp :: window replay clock-free: the time limit cannot act, whatever it is (per-term-probes 18.2)
+  markers: -
+  value: const Recording r = loop_recording(1)
+  number: c.capture_windows_from_s = 5.0
+  number: c.capture_windows_to_s = 12.0
+  call: run(r, c, &sink)
+  assert: REQUIRE(sink.written)
+  number: tight.real_time_threshold_seconds = 1e-6
+  number: loose.real_time_threshold_seconds = 1e6
+  assert: REQUIRE(a.outcomes.size() == b.outcomes.size())
+  assert: REQUIRE(a.outcomes.size() == sink.kept.outcomes.size())
+  loop: for (std::size_t k = 0; k < a.outcomes.size(); k++)
+  assert: CHECK(a.outcomes[k].last_iteration == b.outcomes[k].last_iteration)
+  assert: CHECK(same_poses(a.outcomes[k].poses, b.outcomes[k].poses))
+  loop: for (std::size_t k = 0; k < limited.outcomes.size(); k++)
+  assert: CHECK(any_shorter)
+  assert: CHECK(own.identical == sink.kept.outcomes.size())
+
+[case] tests/window_capture_test.cpp :: window replay term scale: k = 1 is the clock-free base; k = 0 gives numbers or 'undetermined', never NaN (per-term-probes 18.5)
+  markers: -
+  value: const Recording r = loop_recording(1)
+  number: c.capture_windows_from_s = 5.0
+  number: c.capture_windows_to_s = 12.0
+  call: run(r, c, &sink)
+  assert: REQUIRE(sink.written)
+  number: one.scale_k = 1.0
+  assert: REQUIRE(o.outcomes.size() == b.outcomes.size())
+  loop: for (std::size_t k = 0; k < b.outcomes.size(); k++)
+  assert: CHECK(same_poses(o.outcomes[k].poses, b.outcomes[k].poses))
+  loop: for (const std::string source : {"origin_fix", "ndt_indoor"})
+  number: zero.scale_k = 0.0
+  value: int undetermined = 0, moved = 0
+  loop: for (std::size_t k = 0; k < z.outcomes.size(); k++)
+  assert: CHECK((finite || z.outcomes[k].steps_not_applied > 0))
+  number: undetermined += z.outcomes[k].steps_not_applied > 0
+  assert: CHECK(moved > 0)
 
 [case] tests/window_capture_test.cpp :: window capture: the range is the windows that start within it
   markers: -
