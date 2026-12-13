@@ -873,7 +873,11 @@ not come through the gate.
 ```
 python tools/run_replay.py <capture.bin> <settings.toml> [--log <file>] [--label <text>]
 python tools/run_replay.py <loop_closure_capture.bin> <settings.toml> --out <folder> [--reject-tries i-j,...]
+python tools/run_replay.py <capture.bin> <settings.toml> [--clock-free] [--set key=value | --term-scale source=k] [--replay-out <folder>]
 ```
+
+The window replay's options of cause tracing (`dMapper --replay ... --clock-free`, `--set`, `--term-scale`, `--out`; see
+"Cause tracing" below) pass through the gate; `--replay-out` is the replay's `--out`.
 
 With `--out` the capture is a loop closure capture: the gate runs `dMapper --replay-loop-closure` into that folder (a few
 seconds and about 0.1 GB on a Livox capture) and prints its summary line in the same way.
@@ -1018,6 +1022,7 @@ dMapper --probe who     <input>... [selection] [--by stiffness|contribution]
 dMapper --probe fights  <input>... [selection] [--top n]
 dMapper --probe dominates <input>... --source S [--by stiffness|contribution] [--min 0.5]
 dMapper --probe report  <result folder> --params <settings the run used> [--log <run log>] [--top n] [--csv]
+dMapper --probe diff    <base window_poses.csv> <changed window_poses.csv> [--motion M] [--top n] [--csv]
 ```
 
 - The files: a CLI run writes `window_terms.csv`, `window_features.csv` and `probe_rows.csv` to its output folder;
@@ -1065,6 +1070,41 @@ dMapper --probe report  <result folder> --params <settings the run used> [--log 
   motion edges' translation and rotation sigmas, smallest / median / largest per axis, the velocity-continuity and
   accelerometer sigmas, the three priors' sigmas, the zero-velocity sigma, the NDT scale and Huber cutoff; empty where
   the window has no such weight).
+
+### Cause tracing: a window replay with one change (dMapper --replay ... --set / --term-scale, --probe diff)
+
+```
+dMapper --replay <window capture> <params.toml> [--clock-free] [--set <key>=<value> | --term-scale <source>=<k>] [--out <folder>]
+dMapper --probe diff <base window_poses.csv> <changed window_poses.csv> [--motion shift|stretch|curve|turn] [--top n] [--csv]
+```
+
+- Which one change moves a section, and through which source: replay a window capture once clock-free (the base),
+  once with the change, and diff the two. One change per replay; a change makes the replay clock-free.
+- `--clock-free`: the iterations end by `nr_iter` or by convergence, never by `real_time_threshold_seconds`, and the
+  captured iteration counts are not forced. The replay's first line against the capture shows what the time limit did
+  in the captured run (the control). A replay with other settings and without `--clock-free` still runs with the time
+  limit, so its result depends on the machine's load.
+- `--set <key>=<value>`: one setting, typed as the TOML loader types it (exit 2 for a value of the wrong type). Only a
+  replayable key: every key of the parameters file has a reach (`src/application/setting_reach.cpp`: replayable, mixed,
+  needs a full run, later stage, no effect on the odometry), and any other is refused with its reach (exit 1). Mixed
+  keys (the map's cells, `decimation`, the map horizon, `imu_always_on`, `use_gyro_bias_estimation`) have part of their
+  effect in the captured map or carried state, which the replay cannot redo.
+- `--term-scale <source>=<k>`: every weight of one source of the per-term table times k >= 0 in every window (the
+  sources: `ndt_indoor`, `ndt_outdoor`, `edge_position`, `edge_rotation`, `gyro_bias_prior`, `velocity_continuity`,
+  `accelerometer`, `velocity_prior`, `zero_velocity`, `end_velocity_tie`, `offset_prior`, `origin_fix`; an unknown one
+  exits 2 with the list). The priors' covariances, which the normalised moves read, are not scaled. A window whose
+  solve fails under the change is logged and written as undetermined.
+- The files: `<params name>_<change or clock-free>_window_poses.csv` (every node's final pose, 17 digits, the rotation
+  as its matrix, an undetermined flag) beside the per-term files with the same prefix, next to the capture or in
+  `--out`; the rows' run is `<capture folder>/<params>/<change>` (`set:<key>=<v>`, `scale:<source>=<k>`, `clock-free`).
+  A plain replay writes `<params name>_window_poses.csv`.
+- `diff`: the first window whose poses differ at exact equality; per window the move of the first node (what came in)
+  and of the last (the hand-off) and the window's own response (the change of its move from first to last node), in
+  metres and heading degrees; per source the stiffness and contribution before and after along the motion (`stretch`
+  by default; result state), compared only where the travel directions agree (as `table`). Without per-term rows
+  (`log_window_terms` off) the sources are NOT MEASURED. A move is read against the section's spread under
+  meaningless changes, which the diff does not supply.
+- The loop edges have their own replay with one change: `dMapper --replay-loop-closure ... --reject-tries`.
 
 ## term_probes.py: solve probes and their reader
 

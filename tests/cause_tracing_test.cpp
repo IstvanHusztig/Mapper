@@ -137,7 +137,7 @@ TEST_CASE("setting reach: every key of the parameters file has one, and a plante
     CHECK(std::string(setting_reach_name(SettingReach::full_run)) == "needs a full run");
 }
 
-TEST_CASE("--set: typed as the TOML loader types it")
+TEST_CASE("replay set option: typed as the TOML loader types it")
 {
     OdometryConfig c{};
     std::string why;
