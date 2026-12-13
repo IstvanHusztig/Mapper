@@ -125,27 +125,53 @@ ReportPlaces find_report_places(const std::vector<ResultWindow> &windows, const 
         p.duration_s = r.duration_s;
         places.push_back(p);
     }
-    for (const auto &[first, last] : flag_groups)
+    // A flag group is cut where weak runs lie (their windows are theirs); each piece outside every run merges into the run
+    // it touches (the run before it first), else it is a flag place. So no two places share a window, also where two
+    // weak runs touch (an axis turn) or a bridged group spans the gap between two runs.
+    const size_t n_runs = places.size();
+    std::vector<std::pair<int, int>> run_ranges;
+    for (const ReportPlace &p : places)
+        run_ranges.push_back({p.first_window, p.last_window});
+    const auto in_run = [&](int k)
     {
-        ReportPlace *into = nullptr;
-        for (ReportPlace &p : places)
-            if (p.kind == PlaceKind::WeakRun && first <= p.last_window + 1 && last >= p.first_window - 1)
-            {
-                into = &p; // the first weak run it overlaps or touches
-                break;
-            }
-        if (into)
+        for (const auto &[f, l] : run_ranges)
+            if (k >= f && k <= l)
+                return true;
+        return false;
+    };
+    for (const auto &[first, last] : flag_groups)
+        for (int a = first; a <= last;)
         {
-            into->first_window = std::min(into->first_window, first);
-            into->last_window = std::max(into->last_window, last);
-            continue;
+            if (in_run(a))
+            {
+                a++;
+                continue;
+            }
+            int b = a;
+            while (b + 1 <= last && !in_run(b + 1))
+                b++;
+            ReportPlace *into = nullptr;
+            for (size_t r = 0; r < n_runs && !into; r++)
+                if (run_ranges[r].second == a - 1)
+                    into = &places[r];
+            for (size_t r = 0; r < n_runs && !into; r++)
+                if (run_ranges[r].first == b + 1)
+                    into = &places[r];
+            if (into)
+            {
+                into->first_window = std::min(into->first_window, a);
+                into->last_window = std::max(into->last_window, b);
+            }
+            else
+            {
+                ReportPlace p;
+                p.kind = PlaceKind::Flags;
+                p.first_window = a;
+                p.last_window = b;
+                places.push_back(p);
+            }
+            a = b + 1;
         }
-        ReportPlace p;
-        p.kind = PlaceKind::Flags;
-        p.first_window = first;
-        p.last_window = last;
-        places.push_back(p);
-    }
     // the flags inside each place, its group and id
     for (ReportPlace &p : places)
     {

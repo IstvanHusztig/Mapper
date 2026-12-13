@@ -184,9 +184,15 @@ RunResult read_run_result(const fs::path &folder, const fs::path &params, const 
     GuiPreferences gui;
     // the settings loader writes its version check to stdout; the report's output must hold the report only
     std::ostringstream loader_text;
-    std::streambuf *const console = std::cout.rdbuf(loader_text.rdbuf());
-    const bool loaded = fs::is_regular_file(params, ec) && repository.load(params.string(), r.settings, paths, gui);
-    std::cout.rdbuf(console);
+    bool loaded = false;
+    {
+        struct ConsoleBack // std::cout gets its own buffer back also when the loader throws
+        {
+            std::streambuf *console;
+            ~ConsoleBack() { std::cout.rdbuf(console); }
+        } back{std::cout.rdbuf(loader_text.rdbuf())};
+        loaded = fs::is_regular_file(params, ec) && repository.load(params.string(), r.settings, paths, gui);
+    }
     if (loader_text.str().find("WARNING") != std::string::npos)
         r.not_recorded.push_back("a settings file of another version (the loader: " + loader_text.str().substr(loader_text.str().find("WARNING")) + ")");
     if (!loaded)

@@ -794,7 +794,7 @@ second computation:
 
 - **The goal (the user):** flexibility without overcomplicating, and tracing what changed what in a run. The parts
   before this one show what was present in a window; they do not say that one thing caused another, and a run cannot
-  be prepared for every question. A replay repeats a stretch exactly, so a difference after one change is caused by
+  be prepared for every question. A replay repeats a section exactly, so a difference after one change is caused by
   that change and nothing else. The watch list (conditions at a run's start that record more) was weighed and
   dropped: it helps only with questions known before the run.
 - **Scope, agreed:** the odometry first (the later stages after); agents first (the GUI later); checkpoints switched
@@ -828,7 +828,7 @@ second computation:
   final poses beside its per-term rows): the first window that differs, at exact equality; per window the move of the
   position and the heading, split into what came in (the prepared start, D15) and the window's own response; per
   source the change of stiffness and contribution where the directions agree (8.6's comparison). The size of a move
-  is read against the stretch's spread under meaningless changes (Stress, D19), which the diff does not supply.
+  is read against the section's spread under meaningless changes (Stress, D19), which the diff does not supply.
 - **The map:** a window replay ends at its range, and `--from-snapshot` refuses other odometry settings, so the final
   map after a change is not a matter of minutes: it needs the replay to run from a checkpoint to the end of the
   odometry and then the later stages (D32). Version 1 answers on the odometry only, and says so.
@@ -892,6 +892,9 @@ those; nothing is tuned on a real result.
   - Windows of E2 or E3 that are consecutive, or apart by one window without them, form one flag place.
   - A flag place that overlaps a weak run, or touches it (no window between), is merged into it: the place keeps the
     weak run's kind and takes the union of the windows. Two weak runs are never merged (the calculation split them).
+    The windows of a weak run are its own: a flag group is cut where weak runs lie, and each piece outside every run
+    merges into the run it touches (the run before it first), else it is a flag place; so no two places share a window
+    (the master review of 2026-12-13: two touching runs and a flag between them, or a bridged group across a gap).
   - Nothing else changes a place's windows: not the rankings below, not the display count.
 - **The order (most suspect first), in three groups:**
   1. places that hold a window bent severely (heading, roll or pitch more than 10 degrees against the gyro);

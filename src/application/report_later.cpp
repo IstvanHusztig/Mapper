@@ -156,7 +156,12 @@ void loop_edges_from_log(const std::vector<std::string> &log_lines, int segment_
     std::vector<Key> accepted;
     std::set<Key> removed;
     bool started = false, not_applied = false;
-    const std::regex candidate(R"((cross-floor )?loop candidate segments (\d+) -> (\d+) .*ACCEPTED)");
+    // An accepted registration is not always an edge: on the same floor revisit_slots keeps some of a segment's accepted
+    // tries and logs each kept one ("loop edge i -> j kept"); a cross-floor try is an edge once ACCEPTED unless its shared
+    // region lies outside or its information is unusable. The drop lines after them are subtracted.
+    const std::regex kept(R"(loop edge (\d+) -> (\d+) kept)");
+    const std::regex candidate(R"(cross-floor loop candidate segments (\d+) -> (\d+) .*ACCEPTED)");
+    const std::regex cross_unused(R"(cross-floor edge (\d+) -> (\d+)(: registration information unusable, edge not used| not used: shared region outside))");
     const std::regex dropped(R"((cross-floor )?loop segments (\d+) -> (\d+) dropped)");
     const std::regex match_drop(R"(loop closure match check drops (\d+)(->|=>)(\d+))");
     const std::regex time_support(R"(time-support limit: loop edge (\d+)(->|=>)(\d+) not used)");
@@ -167,11 +172,20 @@ void loop_edges_from_log(const std::vector<std::string> &log_lines, int segment_
     {
         if (line.find("loop closure START") != std::string::npos)
             started = true;
-        if (std::regex_search(line, m, candidate))
+        const auto add = [&](const Key &k)
         {
-            const Key k{std::stoi(m[2]), std::stoi(m[3]), m[1].matched};
             if (std::find(accepted.begin(), accepted.end(), k) == accepted.end())
                 accepted.push_back(k);
+        };
+        if (line.find("cross-floor") == std::string::npos && std::regex_search(line, m, kept))
+            add({std::stoi(m[1]), std::stoi(m[2]), false});
+        else if (std::regex_search(line, m, candidate))
+            add({std::stoi(m[1]), std::stoi(m[2]), true});
+        else if (std::regex_search(line, m, cross_unused))
+        {
+            // the try is not an edge; a later accepted candidate of the same pair would be listed again
+            const Key k{std::stoi(m[1]), std::stoi(m[2]), true};
+            accepted.erase(std::remove(accepted.begin(), accepted.end(), k), accepted.end());
         }
         else if (std::regex_search(line, m, dropped) || std::regex_search(line, m, blind))
             removed.insert({std::stoi(m[2]), std::stoi(m[3]), m[1].matched});

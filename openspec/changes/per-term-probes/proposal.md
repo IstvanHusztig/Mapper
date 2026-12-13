@@ -63,7 +63,7 @@ order for the work that is still open):
   experiment's reading uses signed differences and each run's own strict reproduction as a control, and states its
   scope: from the first captured window on, given these two histories.
 - **R7. Stress is a screen.** The same replay machinery with the sweep's settings members that apply to a capture; on
-  one run it says how far a stretch moves under changes that mean nothing physically. Its
+  one run it says how far a section moves under changes that mean nothing physically. Its
   scope is stated with every result: one stretch from one state; it does not replace the full sweep for a map decision.
 - **R8. One Analysis control.** Summary (the record; the default after R3's decision), Terms and Deep with their ranges and the stage replace
   `log_window_terms`, `log_window_verdict`, `log_window_noise`, `log_window_diagnostics` and the `probe_snapshot_*`
