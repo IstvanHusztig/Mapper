@@ -124,6 +124,7 @@ probe_snapshot_stages = ''
 probe_snapshot_to_s = -1.0
 save_calibration_validation = false
 save_odometry_snapshot = false
+write_window_record = false
 
 [loop_closure]
 loop_closure_candidates = 4
