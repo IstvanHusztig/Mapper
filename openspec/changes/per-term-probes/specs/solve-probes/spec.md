@@ -521,16 +521,23 @@ the measured cost of the per-term table option beside it.
 
 The GUI SHALL open a saved result, also after the program was started anew and without the recording's cache: its
 final cloud, its final trajectory coloured by trouble, and the report's places to check in plain words. A click on a
-place SHALL move the view there and show its sentences, with the readings folded away. The run that has just finished
-SHALL be shown the same way. In a mark mode the person SHALL be able to mark a visible point of the cloud with a
-symptom and a note, to undo it, and to see that it was saved; a mark SHALL NOT need a warning from the readings. For a
-mark the GUI SHALL list the passes whose returns lie in the marked region, read from the saved cloud, and SHALL name
-path sections that merely passed nearby as such. With the advanced level switched on it SHALL show, for a mark's passes
-or a place, what held the windows, what pushed them and how far the later stages moved them, from the same queries as
-the command line; where the run saved no per-term rows it SHALL say that the detail was not recorded. A mark SHALL be
-drawn only on the result it was made on. The GUI SHALL NOT show the comparison of two results, the experiment or
-Stress. None of this SHALL change a result, and the instrument's work on the main thread per frame SHALL stay within
-the budget the design states.
+place SHALL move the view there and open its card. The run that has just finished SHALL be shown the same way. In a
+mark mode the person SHALL be able to mark a section, at any time and whether or not the readings flag it, in two
+ways: a visible point of the cloud (the marked section being the passes whose returns lie in the marked region, read
+from the saved cloud; path sections that merely passed nearby named as such) or a section of the trajectory from one
+node to another; with a symptom and a note, to undo it, and to see that it was saved. The card of a marked section or
+of a place SHALL hold what the run recorded about its windows, in the order the stages worked: the Analysis options of
+that run with what each recorded (an option that was off named as not recorded), the odometry's solve and pose, what
+the loop closure, consistency and every later stage that ran did there, and the final pose with the distance to it
+stage by stage; a later stage whose evidence the run did not save SHALL be named as not recorded. Its "why" part (what
+held the windows, what pushed them, what fought) SHALL come from the same queries as the command line: at once where the
+run saved the per-term rows; where it saved only the window record, as a replay of the section's windows that starts
+only on the person's click and gives the rows of the run whose map is shown, bit for bit; otherwise it SHALL name the
+Analysis option a later run needs. The GUI SHALL NOT offer levels, modes or a switch for the depth: it follows the
+options checked before the run. Marks and what was found on them SHALL be saved with the result and shown when it is
+opened again; a mark SHALL be drawn only on the result it was made on. The GUI SHALL NOT show the comparison of two
+results, the experiment or Stress. None of this SHALL change a result, and the instrument's work on the main thread
+per frame SHALL stay within the budget the design states.
 
 #### Scenario: A result opened after a restart
 - **WHEN** the program is started anew, the recording's cache is gone, and a saved result is opened
@@ -538,7 +545,7 @@ the budget the design states.
 
 #### Scenario: A place is clicked
 - **WHEN** the person clicks a place in the list
-- **THEN** the view moves to that stretch, and its sentences are shown with the readings folded away
+- **THEN** the view moves to that section, and its card is shown
 
 #### Scenario: A wall seen in two passes is marked
 - **WHEN** the person marks a spot of the cloud whose region holds returns of two passes
@@ -552,13 +559,25 @@ the budget the design states.
 - **WHEN** the person marks a spot whose passes hold no place to check
 - **THEN** the mark is saved with its symptom and note, and with "no automatic warning here"
 
-#### Scenario: The advanced level on a run with the per-term rows
-- **WHEN** the advanced level is on and the run saved the per-term rows
-- **THEN** the card of a mark's pass shows what held and what pushed its windows, with the same values as the command line gives for them
+#### Scenario: A section of the trajectory is marked
+- **WHEN** the person marks a section of the trajectory from one node to another where nothing is flagged
+- **THEN** the mark holds that section's windows, its symptom and note, and "no automatic warning here"
 
-#### Scenario: The advanced level on a run without them
-- **WHEN** the advanced level is on and the run saved no per-term rows
-- **THEN** the card says that the detail was not recorded, and the places, the marks and the report work as before
+#### Scenario: The card of a marked section, the per-term rows saved
+- **WHEN** the run saved the per-term rows and a section is marked
+- **THEN** its card shows, stage by stage, what was recorded there and the final pose, and what held and what pushed its windows, with the same values as the command line gives for them
+
+#### Scenario: The card of a marked section, only the record saved
+- **WHEN** the run saved the window record but no per-term rows, and the person clicks "see why" on a marked section
+- **THEN** the section's windows are replayed from the record with the per-term table on, the rows are those of the run bit for bit, and the "why" part is filled; nothing is replayed before that click
+
+#### Scenario: The card of a marked section, neither saved
+- **WHEN** the run saved neither the per-term rows nor the record
+- **THEN** the card shows what was recorded and names the Analysis option a later run needs for "why"; the places, the marks and the report work as before
+
+#### Scenario: Marks are there when the result is opened again
+- **WHEN** a result with marks and a replay made from one is closed and opened again
+- **THEN** the marks, their notes and what was found on them are shown without a rerun
 
 #### Scenario: A click on empty space
 - **WHEN** the person clicks in the mark mode where no point is drawn

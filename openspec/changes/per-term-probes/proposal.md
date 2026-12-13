@@ -28,8 +28,7 @@ is not shown in the GUI and stays on the command line. Comparing two results and
 judging a change; they no longer set the order (R4, R9, R11 to R13 below; design D21, D25 to D29).
 
 **After a third review (Codex, `review3.md`), the user's decisions.** The instrument helps the developer too: the
-user marks a defect in the map with the advanced analysis on, and the cause is read from that run's own data,
-without a new full run. The GUI loads the end result, the final map with every stage applied, and the coloured
+user marks a section of the map, and the cause is read from that run's own recorded data, without a new full run. The GUI loads the end result, the final map with every stage applied, and the coloured
 trajectory belongs on it. The Analysis dropdown stays as it is, switched before a run. And the per-term tool this
 change was started for is built as agreed and is the engine under the report and the view (R14; design D30).
 
@@ -69,9 +68,13 @@ order for the work that is still open):
   `log_window_terms`, `log_window_verdict`, `log_window_noise`, `log_window_diagnostics` and the `probe_snapshot_*`
   keys. Old keys in a TOML are translated at load and named in the log.
 - **R9. The result view in the GUI.** A result loader opens the end result (the final cloud, the final trajectory,
-  the readings, the per-term rows). Simple level: the trajectory coloured by trouble, places to check in plain
-  words, a mark on the map with a symptom and a note, the passes over the mark, "Save report". Advanced level, one
-  switch: what held and what pushed at a mark or a place, and what the later stages did there. No comparison,
+  the readings, the record, the per-term rows). The trajectory coloured by trouble and places to check in plain words;
+  the person marks a section first, at any time and with or without a warning there (a spot on the map and its
+  passes, or a section of the trajectory), with a symptom and a note; the card of a marked section holds everything
+  the run recorded there, stage by stage (odometry, loop closure, consistency, ...) down to the final pose, and "why"
+  (what held and what pushed) at once from the per-term rows or, from the record, by a replay of the section on a
+  click. No "simple" or "advanced" levels or switch: depth follows the Analysis options checked before the run
+  (revised with the user 2026-12-14). Marks and what was found on them are saved with the result. No comparison,
   experiment or Stress in the GUI (design D28).
 - **R10. Proof, not assumption.** The table's completeness is tested against the solve's own equations; that collection
   changes no number, and what it costs in time and bytes, is measured per level before it is switched on for every run.
@@ -185,7 +188,7 @@ tables are off by default.
   paired experiment and the screen, one implementation per question and the one settings control.
 
 ### Modified Capabilities
-- `gui-workflow`: the result loader, the report file as a second output, the mark and the advanced switch (design
+- `gui-workflow`: the result loader, the report file as a second output, the mark of a section and its card (design
   D21, D28). Its delta file is written at the start of the result view's group and shown to the user before any
   code.
 - `processing-pipeline` and `gui-workflow`, with the one settings control (design D20): the old log lines and the

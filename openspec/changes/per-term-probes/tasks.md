@@ -353,8 +353,13 @@ the tools and their tests (verification), the command line (orchestrator).
 
 ## 10. The result view in the GUI (design D21, D28; orchestrator)
 
+Revised 2026-12-14 with the user (design D28): the person marks a section first, at any time, with or without a
+warning; the card of a marked section holds everything the run recorded there, stage by stage, down to the final pose;
+no "simple" or "advanced" levels, modes or switch, depth follows the Analysis options checked before the run; marks
+and what was found on them are saved with the result. The later stages' parts of the card need groups 11 and 12.
+
 - [ ] 10.1 The delta of `openspec/specs/gui-workflow/spec.md` (the result loader, the report file as a second output,
-      the mark, the advanced switch, picking a node unchanged) and the frame budget, shown to the user before any
+      the mark of a section and its card, picking a node unchanged) and the frame budget, shown to the user before any
       code.
       Verify: `openspec validate per-term-probes`; the user's yes recorded here.
 - [ ] 10.2 The result loader: the final cloud, the final trajectory, the readings and the per-term rows of a saved
@@ -363,32 +368,51 @@ the tools and their tests (verification), the command line (orchestrator).
       Verify: tests: a made-up result loads after a process restart with no recording cache; the cloud's time units
       are checked against the trajectory's; a result whose last chunk was left out says so; a second load that
       overtakes the first leaves the newer one shown; time and peak memory measured on the largest recording at hand.
-- [ ] 10.3 The simple level: the final trajectory coloured by trouble, a place's own marker on a green section, the
-      list of places in plain words, a click moves the camera, the card with the sentences and the readings folded.
+- [ ] 10.3 Without a mark: the final trajectory coloured by trouble, a place's own marker on a green section, the
+      list of places in plain words, a click moves the camera and opens the place's card (10.6).
       Verify: tests on the scene's own data: the camera moved; the folded details; the same data as
       `--probe report` gives; no control for comparison, experiment or Stress exists; the main thread's work per
       frame within the budget; the user's look.
-- [ ] 10.4 Mark a defect: the mark mode, the hit on a visible cloud point, the symptom and the note, undo, the
-      confirmation; the mark bound to its result (design D28); the path sections that passed nearby, under that name.
+- [ ] 10.4 Mark a section: the mark mode, in two ways (a hit on a visible cloud point; a section of the trajectory
+      from one node to another), the symptom (pose error, doubled wall, bent passage, blurred or missing surface,
+      other) and the note, undo, the confirmation; the mark bound to its result (design D28); the path sections that
+      passed nearby, under that name.
       Verify: tests: two points at one screen position and different depths give the nearer one; an empty pixel and
-      a hidden layer give nothing; picking a node works as before; a mark with no place nearby keeps "no automatic
-      warning here"; the user's look.
+      a hidden layer give nothing; picking a node works as before; a trajectory section gives exactly its nodes'
+      windows; a mark with no place nearby keeps "no automatic warning here"; the user's look.
 - [ ] 10.5 The passes over a mark from the saved cloud's point times: the returns inside the region, grouped into
       passes, the region widened by the person.
       Verify: tests on made-up results: a wall seen in two passes and one seen in three; a wall the path passed behind
       (near, not seen) gives no pass; two floors; neighbouring windows of one pass are one pass; a part the saved
       clouds do not cover is named; the mark is kept when the search fails; time and memory measured.
-- [ ] 10.6 The advanced level: for a mark's passes or a place, 8.6's answers (what held, what pushed, what fought),
-      the readings unfolded, the hand-off to final distance and the applied loop edges.
-      Verify: tests: the card's values equal the command line's for the same windows; a result without the per-term
-      rows shows "not recorded" and the rest; the user's look on the saved Livox 4 run.
-- [ ] 10.7 Save report and open it again: the file of design D27 with the marks, the outgoing text shown first,
-      written in one step into the result's `reports/` folder; opened on its own result the places and marks are drawn, on another
-      result they are text only.
+- [ ] 10.6 The card of a marked section or a place: what the run recorded about its windows, in the order the stages
+      worked: the Analysis options of that run with what each recorded (an option that was off named, never blank); the
+      odometry (solve, why it stopped, readings, verdicts, pose, hand-off); the loop closure (edges touching the
+      section, applied or not and why, each node's correction); consistency, the passage fit and every later stage that
+      ran; the final pose and the distance to it stage by stage. A later stage whose evidence the run did not save is
+      named as not recorded (groups 11 and 12 fill it).
+      Verify: tests on made-up results: every part present where recorded and named where not; the values equal the
+      command line's (`--probe report`, `who`) for the same windows; no level, mode or switch exists; the user's look
+      on the saved Livox 4 run.
+- [ ] 10.6b The card's "why" part: 8.6's answers (what held, by stiffness; what pushed, by contribution; what fought)
+      for the section's windows: at once from the run's per-term rows; with only the window record, one line with its
+      time that starts, on the person's click only, a replay of the section's windows from the record with the per-term
+      table on (design D32, the iteration counts forced), off the main thread and cancellable, its rows kept with the
+      mark; with neither, the line names the Analysis option a later run needs.
+      Verify: tests: with the per-term rows the part is filled with the command line's values; with only the record,
+      nothing is replayed before the click, the replay's rows equal those of a run with the per-term table on for those
+      windows bit for bit, a cancel leaves the card as it was; with neither the option is named; time per pass
+      measured on 44_short and Livox 3.
+- [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
+      from them included) saved with the result, so that they are there when it is opened again, by the person or in a
+      session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the
+      result's `reports/` folder; opened on its own result the places and marks are drawn, on another result they are
+      text only.
       Verify: tests: the result's guarded files have the same hashes after a save; saved, the process started again,
       opened: the same places, marks and notes; another result of the same recording draws no mark; another schema
       version is refused with the display unchanged.
-- [ ] 10.8 Stop, the user's look at the whole (judgment): can a defect seen in the map be marked and its cause read;
+- [ ] 10.8 Stop, the user's look at the whole (judgment): can a section with a defect seen in the map be marked, even
+      where nothing is flagged, and its history and cause read;
       would a person who is no expert find the place and send the report; the per-term tool's condition.
 - [ ] 10.9 Docs: the guide's GUI chapter (in general words, no recording of this workstation named), `CLAUDE.md`.
       Merge after the step checks.
@@ -451,7 +475,7 @@ the tools and their tests (verification), the command line (orchestrator).
 ## 12. The later stages' probe points (design D30, P8; the earlier group 5; back-end agent)
 
 - [ ] 12.1 Tasks 5.1 to 5.4 are done here, as written there.
-- [ ] 12.2 The report's part 5 and the advanced card read those rows: for a mark's passes, which loop edges and which
+- [ ] 12.2 The report's part 5 and the card of a marked section (10.6) read those rows: for a mark's passes, which loop edges and which
       odometry steps carried the correction between them.
       Verify: a test on the synthetic loop: the shares named for a stretch between two passes sum to its correction;
       the card's values equal the command line's.

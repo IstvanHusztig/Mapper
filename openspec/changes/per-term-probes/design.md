@@ -233,8 +233,8 @@ shown in the GUI; it stays on the command line. D26 to D29 hold this; D21 and D2
 results (D15) and the paired experiment (D18) become tools for judging a change, built when a change needs them.
 
 **Codex's third review (`review3.md`) and the user's decisions on it** are folded in as well: the instrument helps
-the developer too (the user marks a defect in the map with the advanced analysis on, and the cause is read from that
-run's own data, without a new full run); the GUI loads the end result, the final map with every stage applied; the
+the developer too (the user marks a section of the map, and the cause is read from that run's recorded data without
+a new full run, D28); the GUI loads the end result, the final map with every stage applied; the
 Analysis dropdown stays as it is, switched before a run; and the per-term tool this change was started for stays the
 engine under all of it and is built as agreed (D30).
 
@@ -274,8 +274,8 @@ Livox 4 pair of that day (`C:\Users\User\Downloads\dLidar\experiments\p4a_gap\li
 - **Promotion:** a bench question that is needed in the GUI or in routine use is ported; the same commit deletes its
   Python file and moves its test fixtures to the C++ test. A test compares the two registries' names and fails on a name
   that exists on both sides.
-- **Ported in this change:** `who`, `fights`, `dominates` for the odometry's table (the report's part 4 and the advanced
-  card call them, D30). They are ported with an explicit quantity, phase, motion and producer: on the table they read the
+- **Ported in this change:** `who`, `fights`, `dominates` for the odometry's table (the report's part 4 and the card's
+  "why" part call them, D30). They are ported with an explicit quantity, phase, motion and producer: on the table they read the
   projected contribution (D17). The Python `who` reads the applied share and returns nothing on a converted
   `window_terms.csv` (review 2), so the port is not a copy; it is tested on native rows that are not empty, on
   imported share rows, on mixed producers and on a quantity that is not there.
@@ -515,8 +515,8 @@ Livox 4 pair of that day (`C:\Users\User\Downloads\dLidar\experiments\p4a_gap\li
   readings are in the record and that the profile needs `probe_deep` with a range; `probe_snapshot_from_s` / `_to_s` /
   `_stages` become `probe_deep` and `probe_stages`. An old and a new key that disagree stop the load with both named.
 - **GUI:** the Analysis dropdown stays as it is, its options switched on and off before a run (the user's decision;
-  nothing is folded away). The per-term table option is what the advanced analysis of the result view needs (D28);
-  its measured cost is shown beside it. When the keys change, the dropdown's options map onto the levels; ranges, Deep
+  nothing is folded away). The per-term table option fills the card's "why" part at once, the window record
+  makes it a replay on a click (D28); each option's measured cost is shown beside it. When the keys change, the dropdown's options map onto the levels; ranges, Deep
   and the stage stay settings keys.
 - The per-window log lines of the old switches go; `dMapper --probe` prints a window or a range on request.
 
@@ -537,7 +537,7 @@ What the GUI shows and why is D28. The rules that hold for all of it:
 
 - **The existing contract changes first:** `openspec/specs/gui-workflow/spec.md` says today that the result is a run's
   only output, what a pick is and how the trajectory is coloured. Its delta (the result loader, the report file as a
-  second output, the mark, the advanced switch) is written and shown to the user before the group's code. Picking a
+  second output, the mark of a section and its card) is written and shown to the user before the group's code. Picking a
   node stays as it is.
 - **Threads:** loading a result, the report and the search for passes run off the main thread on immutable copies; a
   worker's answer that arrives for a result no longer shown is dropped. A run in progress is read only through
@@ -599,8 +599,8 @@ judgment.
 2. **The report of one run, from saved results** (group 9): built on that core, from the command line (D26, D27). No
    run. Real case: the saved Livox 4 run of 2026-12-12, alone. Stop: the report to the user.
 3. **The result view in the GUI** (group 10): the loader, the coloured final trajectory, the places, the mark, the
-   report saved and opened again, the simple and the advanced level (D28), on saved results that already hold the
-   tables. The user's look.
+   report saved and opened again, the card of a marked section with what was recorded there (D28), on saved results
+   that already hold the tables. The user's look.
 4. **What a run saves for it** (group 11): what the later stages did, the recording's hash, the record in every run
    with its measurement and the user's decision (D14, D23).
 5. **The later stages' probe points** (group 12, the earlier group 5): the loop closure's and the consistency stage's
@@ -699,44 +699,71 @@ verification region's (`docs/regions/owners.toml`). A group that crosses regions
   per-term rows 26 MB, those of windows 455 to 510 alone 1.4 MB. Overlapping marks share their rows; detail left out
   for size is named.
 
-### D28. The result view: two levels in one GUI
+### D28. The result view: mark a section first, the card shows what was recorded
 
-**Before a run** the person switches the Analysis dropdown's options as today.
+Revised 2026-12-14 with the user: there are no "simple" and "advanced" levels, modes or switch in the UI. The person
+marks a section first, at any time, with or without a warning there; the card of a marked section shows everything the
+run recorded about it, and how deep it goes follows the Analysis options the person checked before the run. Someone
+who never wants the cause checks no option and never starts a replay; someone who wants it checks the options. The
+Analysis dropdown is the one place where depth is chosen.
+
+**Before a run** the person switches the Analysis dropdown's options as today: what they check is what the run records
+(the window record, the per-term table, window verdicts, window noise, ...).
 
 **After a run, or at any later time,** a click on the result loader opens the end result: the final map with every
 stage applied, which is the map that shows the defect. Today "open result" only opens the folder in Explorer, and the
 recording's point cache is deleted when the window closes; so the view is built from the saved result alone: the final
 cloud (`scan_lio_merged.laz`, in world coordinates, or the chunks with `session_poses.mrp`), the final trajectory, the
-window readings, and the per-term rows where the run saved them. The run that has just finished is shown through the
-same loader. What the saved clouds cover is named (a last chunk can be left out by the save).
+window readings, the record and the per-term rows where the run saved them. The run that has just finished is shown
+through the same loader. What the saved clouds cover is named (a last chunk can be left out by the save).
 
-**Simple level** (for the person who made the scan, who is no expert in the method):
+**What the view shows without a mark:**
 
 1. **The final trajectory coloured by trouble** (the verdict's good, warning, bad). A place to check on a green
    section has its own marker: green is no promise that the map is right there.
-2. **Places to check:** the report's places (D26) as a list in plain words. A click moves the view there; the card
-   shows the sentences and the time, the readings folded away.
-3. **Mark a defect:** in a mark mode, a click on a visible point of the cloud (the hit comes from the rendered depth
-   or point id, not from the node picking, and respects hidden layers and the point size), a symptom from a short list
-   (doubled wall, bent passage, missing surface, other) and a note; it can be undone, and the view confirms that it
-   was saved. A mark is the person's observation and needs no warning from the readings: "no automatic warning here"
-   is kept with it.
-4. **The passes over the mark:** the returns inside the marked region, read from the saved cloud's point times and
-   grouped into passes, with their times; the person can widen the region to take in both images of a doubled wall.
-   Until that search has run, the path sections that passed nearby are offered under that name (a scanner behind a
-   wall is near it without seeing it). The mark is kept when the search fails.
-5. **Save report** (D27).
+2. **Places to check:** the report's places (D26) as a list in plain words. A click moves the view there and opens
+   its card (below).
 
-**Advanced level** (one switch in the result view, for the developer): for a mark's passes or a place, the per-term
-tool's answers (what held, by stiffness; what pushed, by contribution; what fought), the readings unfolded, and what
-the later stages did there (the hand-off to final distance, the applied loop edges, later the stage's own rows, P8).
-It needs the per-term table option to have been on for that run; without it the card says that the detail was not
-recorded. This is how a defect seen in the map leads to its cause without a new run.
+**Mark a section,** in a mark mode, in one of two ways, each with a symptom from a short list (pose error, doubled
+wall, bent passage, blurred or missing surface, other) and a note; it can be undone, and the view confirms that it was
+saved. A mark is the person's observation: pose errors and doubled walls are not always flagged on the trajectory, so a
+mark needs no warning from the readings, and "no automatic warning here" is kept with it.
+- **A spot on the map** (a doubled wall): a click on a visible point of the cloud (the hit comes from the rendered
+  depth or point id, not from the node picking, and respects hidden layers and the point size). The marked section is
+  every pass over the spot: the returns inside the marked region, read from the saved cloud's point times and grouped
+  into passes, with their times and windows; the person can widen the region to take in both images of a doubled
+  wall. Until that search has run, the path sections that passed nearby are offered under that name (a scanner behind
+  a wall is near it without seeing it). The mark is kept when the search fails.
+- **A section of the trajectory** (a jump, a bend): picked on the trajectory from one node to another; its windows are
+  the section's.
 
-**A mark belongs to its result.** It is stored with the result's id and the digest of its final trajectory, its
-position and radius in the map's frame, the view it was made from, the symptom and note, every pass with its windows,
-nodes and their final poses, the spot's offset in each pass's own frame, and the later stages' corrections there. The
-same recording can give other final surfaces: on another result a mark is shown as text and never drawn.
+**The card of a marked section (or of a place) holds everything recorded about it, the history of the map there,** in
+the order the stages worked, for the section's windows:
+- **What was recorded:** the Analysis options of that run, each with what it recorded; an option that was off is named
+  as not recorded, never left blank.
+- **The odometry:** each window's solve (iterations, why it stopped, the readings, the verdicts), its pose after the
+  odometry and what it handed on.
+- **The loop closure:** the loop edges touching the section, applied or not and why, and each node's correction.
+- **Consistency, the passage fit and any later stage that ran:** what each moved there.
+- **The final pose** (the one the map is drawn from) and the distance from the odometry's pose to it, stage by stage:
+  which stage put this wall where it is.
+- **Why: what held the windows, what pushed them, what fought** (the per-term tool's answers, D30: stiffness beside
+  pull, P5's signed unknowns). Filled at once when the run saved the per-term rows. When it saved only the window
+  record, this part is one line, "see why in this section: replay it", with its time (about 1-2 min a pass), and the
+  replay (D32: the section's windows from the record with the per-term table on, the iteration counts forced, so the
+  rows are bit for bit those of the run whose map is shown) starts only on that click. With neither, the line names
+  the Analysis option a later run needs.
+
+The later stages' parts need what a run saves of them (I4, group 11) and their probe points (I5, group 12); until those
+are built the card shows the odometry and the final pose and names the later stages as not recorded.
+
+**A mark belongs to its result,** and everything found on it is saved with the result, in its own folder, so that it
+is there when the result is opened again, by the person or in a session with Claude, without a rerun. A mark is stored
+with the result's id and the digest of its final trajectory, its kind (spot or trajectory section), its position and
+radius in the map's frame or its first and last node, the view it was made from, the symptom and note, every pass with
+its windows, nodes and their final poses, the spot's offset in each pass's own frame, and the later stages' corrections
+there; a replay made from it is kept with it. The same recording can give other final surfaces: on another result a
+mark is shown as text and never drawn.
 
 **The command line is for the developer and the agent:** `dMapper --probe report | table | who | fights | dominates |
 reproduce | members | stress | locate | experiment` and the bench. The result view uses `report` and the three queries
@@ -769,7 +796,7 @@ stretch.
 The change was started for the per-term tool (goals P1 to P10). Everything above is a use of it, and none of it is a
 second computation:
 
-- **One code path:** the report's part 4, the advanced card and the command line's `who`, `fights`, `dominates` and
+- **One code path:** the report's part 4, the card's "why" part and the command line's `who`, `fights`, `dominates` and
   `table` are the same queries on the same rows in the row form (D6), with the ranges of D5 and the signed unknowns
   of P5.
 - **Its open C++ work comes first** (group 8), before the report is built on it.
@@ -976,8 +1003,9 @@ those; nothing is tuned on a real result.
 - **[A report without the detail]** (the per-term table option was off) -> the record alone gives parts 1 to 3 and 5; the
   developer adds the rest by `--probe reproduce` with the recording (D29).
 - **[The reproduction is not the person's run]** (time limits) -> compared with the report's rows and labelled (D29).
-- **[The GUI grows expert controls again]** -> the simple level is D28's five items; the advanced level is one switch
-  that adds the per-term answers to a card; comparison, experiment and Stress stay on the command line.
+- **[The GUI grows expert controls again]** -> no levels, modes or switch (D28, revised 2026-12-14): one card per marked
+  section, filled with what the run recorded, depth chosen only by the Analysis options before the run; a replay starts
+  only on the person's click; comparison, experiment and Stress stay on the command line.
 - **[A mark is looked for on another map]** (review 3) -> a mark is bound to its result and to the passes' final
   poses, drawn only on that result, and "odometry reproduced" is never reported as "map reproduced" (D28, D29).
 - **[The result view is built on data that is gone]** (the point cache is deleted at exit) -> it reads the saved
