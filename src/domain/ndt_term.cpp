@@ -23,14 +23,16 @@ NdtGrid indoor_ndt_grid(const NDTBucketMapType &buckets, const ScanToMapOptions 
 {
     return NdtGrid{buckets,
                    Eigen::Vector3d(scan_to_map.grid_indoor.resolution_X, scan_to_map.grid_indoor.resolution_Y, scan_to_map.grid_indoor.resolution_Z),
-                   scan_to_map.min_distance, noise.indoor.range_weight, noise.indoor.cap, true, "indoor", noise};
+                   scan_to_map.min_distance, noise.indoor.range_weight, noise.indoor.cap, true, "indoor", noise,
+                   NdtInformationPart::whole, noise.indoor.scale};
 }
 
 NdtGrid outdoor_ndt_grid(const NDTBucketMapType &buckets, const ScanToMapOptions &scan_to_map, const NdtNoise &noise)
 {
     return NdtGrid{buckets,
                    Eigen::Vector3d(scan_to_map.grid_outdoor.resolution_X, scan_to_map.grid_outdoor.resolution_Y, scan_to_map.grid_outdoor.resolution_Z),
-                   scan_to_map.min_distance_outdoor_grid, noise.outdoor.range_weight, noise.outdoor.cap, false, "outdoor", noise};
+                   scan_to_map.min_distance_outdoor_grid, noise.outdoor.range_weight, noise.outdoor.cap, false, "outdoor", noise,
+                   NdtInformationPart::whole, noise.outdoor.scale};
 }
 
 namespace
@@ -96,7 +98,7 @@ namespace
     // cost (lm_step_check): the point's w r^T M r (Huber cost when on), times the information scale. For a part of the
     // information (term_infm not infm): w times the whole's Huber weight times r^T M_part r
     void count_matched(const Point3Di &p, const Eigen::Vector3d &point_global, const Eigen::Vector3d &mean, const Eigen::Matrix3d &infm,
-                       const Eigen::Matrix3d &term_infm, double w, const NdtNoise &noise, NdtPointTarget &t)
+                       const Eigen::Matrix3d &term_infm, double w, const NdtNoise &noise, double grid_scale, NdtPointTarget &t)
     {
         if (!t.with_cost)
             return;
@@ -104,14 +106,16 @@ namespace
         const double s = r.dot(infm * r);
         const double point_cost = &term_infm == &infm ? w * (noise.huber_cutoff > 0.0 ? ndt_huber(s, noise.huber_cutoff).cost : s)
                                                       : w * ndt_huber(s, noise.huber_cutoff).weight * r.dot(term_infm * r);
-        t.sums.node_cost[p.index_pose] += noise.information_scale != 1.0 ? noise.information_scale * point_cost : point_cost;
+        const double scaled = noise.information_scale != 1.0 ? noise.information_scale * point_cost : point_cost;
+        t.sums.node_cost[p.index_pose] += grid_scale != 1.0 ? grid_scale * scaled : scaled;
         t.sums.node_matched[p.index_pose]++;
     }
 
     // ndt_huber_cutoff: the point's IRLS weight from its distance to the cell (1 when off or within the cutoff), then
     // ndt_information_scale; in this order, as in Codex's build (cbca36d: Huber weight, then scale_ndt_point)
     void apply_huber_and_scale(Eigen::Matrix<double, 6, 6, Eigen::RowMajor> &AtPA, Eigen::Matrix<double, 6, 1> &AtPB, const Eigen::Vector3d &point_global,
-                               const Eigen::Vector3d &mean, const Eigen::Matrix3d &infm, const NdtNoise &noise, NdtPointTarget &t)
+                               const Eigen::Vector3d &mean, const Eigen::Matrix3d &infm, const NdtNoise &noise, double grid_scale,
+                               NdtPointTarget &t)
     {
         if (noise.huber_cutoff > 0.0)
         {
@@ -127,6 +131,11 @@ namespace
         {
             AtPA *= noise.information_scale;
             AtPB *= noise.information_scale;
+        }
+        if (grid_scale != 1.0)
+        {
+            AtPA *= grid_scale;
+            AtPB *= grid_scale;
         }
     }
 
@@ -217,8 +226,8 @@ namespace
             AtPA *= w;
             AtPB *= w;
         }
-        count_matched(p, point_global, bucket->mean, infm, ti, weighted ? w : 1.0, grid.noise, t);
-        apply_huber_and_scale(AtPA, AtPB, point_global, bucket->mean, infm, grid.noise, t);
+        count_matched(p, point_global, bucket->mean, infm, ti, weighted ? w : 1.0, grid.noise, grid.scale, t);
+        apply_huber_and_scale(AtPA, AtPB, point_global, bucket->mean, infm, grid.noise, grid.scale, t);
 
         if (t.equations == nullptr)
         {

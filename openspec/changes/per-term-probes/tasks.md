@@ -548,45 +548,70 @@ or 15, those tasks are done first, as written there.
 
 ## 18. Cause tracing: a replay with one change (design D31; orchestrator; after group 9)
 
-- [ ] 18.1 `--replay` dispatched before the argument-count rules, with its options (`--clock-free`, `--set`,
+- [x] 18.1 `--replay` dispatched before the argument-count rules, with its options (`--clock-free`, `--set`,
       `--term-scale`, `--out`); an unknown option, a malformed value or two changes give exit 2 before anything is
       opened.
       Verify: doctests of the parse; `dMapper --replay <capture> <params>` alone behaves as today (the step checks'
       replays bit for bit).
-- [ ] 18.2 The clock-free mode: the iterations end by the settings' count or by convergence, never by time; a replay
+      Done 2026-12-13: `src/application/replay_command.{h,cpp}`, dispatched in `main.cpp` for any count; tests `tests/cause_tracing_test.cpp`; the plain replay of 44_short 21 of 21 identical.
+- [x] 18.2 The clock-free mode: the iterations end by the settings' count or by convergence, never by time; a replay
       with a change is always clock-free, and so is its base; the control (clock-free base against the capture) is
       printed.
       Verify: the same clock-free replay with `real_time_threshold_seconds` 1e-6 and 1e6 gives the same files, bit for
       bit; without `--clock-free` and 1e-6 they differ (so the test can fail).
-- [ ] 18.3 The reach table: every key of the TOML (`TomlIO::POINTERS`) with its reach (replayable, mixed, needs a full
+      Done 2026-12-13: `WindowRange::clock_free` (no `out_of_time`, no forced counts); test in `tests/window_capture_test.cpp` (1e-6 and 1e6 equal, without clock-free 1e-6 differs); 44_short clock-free base 21 of 21 identical with the capture (the time limit had no share there).
+- [x] 18.3 The reach table: every key of the TOML (`TomlIO::POINTERS`) with its reach (replayable, mixed, needs a full
       run, later stage, no effect on the odometry); `--set` of a key that is not replayable is refused with its reach.
       Verify: a test fails when a key has no entry (a key planted in a copy of the list); `--set gyro_scale_x=...`
       exits 1 naming "needs a full run"; `--set lm_factor_initial=...` runs.
-- [ ] 18.4 `--set <key>=<value>`, typed as the TOML loader types it; the run named `<capture>/<params>/set:<key>=<v>`
+      Done 2026-12-13: `src/application/setting_reach.{h,cpp}`; the test holds every key of `TomlIO` and of `setting_list` against it, a planted key is found; `--set gyro_scale_x=1` exits 1 "needs a full run".
+- [x] 18.4 `--set <key>=<value>`, typed as the TOML loader types it; the run named `<capture>/<params>/set:<key>=<v>`
       in the rows and the files.
       Verify: a value of the wrong type exits 2; the run name is in `probe_rows.csv`; `--set` of a key to its own value
       gives files equal to the clock-free base.
-- [ ] 18.5 `--term-scale <source>=<k>`: the source's weights scaled in `build_window_noise_model`, the source named as
+      Done 2026-12-13: `set_setting_from_text` (`setting_list`); `--set nr_iter=abc` exits 2; run `44short-20-40/i10/set:lm_factor_initial=5.0` (its own value) gives poses and `window_terms.csv` equal to the clock-free base byte for byte.
+- [x] 18.5 `--term-scale <source>=<k>`: the source's weights scaled in `build_window_noise_model`, the source named as
       the per-term table names it; an undetermined window reported as undetermined.
       Verify: the completeness test (8.3) with k = 0.5 on one source: that source's rows are half, the sum still equals
       `linearize`; k = 1 gives files equal to the base; an unknown source exits 2 with the list; the origin fix at
       k = 0 on the synthetic recording gives "undetermined", not NaN rows.
-- [ ] 18.6 The replay writes its windows' final poses beside its rows; `dMapper --probe diff <base> <changed>`: the
+      Done 2026-12-13: `scale_window_noise` (`window_noise_model`), applied in `prepare_window`; the completeness test with k = 0.5 on each of the 12 sources (`tests/scan_to_map_test.cpp`); k = 1 equal to the base; unknown source exit 2 with the list. On the synthetic recording origin_fix = 0 and ndt_indoor = 0 leave every window determined (NDT and the origin fix each hold the position alone there), so the test holds "a number or undetermined, never NaN"; a failed solve is counted per window (`WindowOutcome::steps_not_applied`) and logged and written as undetermined.
+- [x] 18.6 The replay writes its windows' final poses beside its rows; `dMapper --probe diff <base> <changed>`: the
       first window that differs at exact equality, per window the move of position and heading with the incoming part
       apart from the response (D15), per source the change of stiffness and contribution (8.6).
       Verify: a replay against itself: no difference; made-up outputs with a difference planted from window k: the
       first is k, and an incoming difference with no response is reported as incoming.
-- [ ] 18.7 The real case, on the user's go: the saved Livox 4 capture (`window_capture_131.7-135.8s.bin`), the
+      Done 2026-12-13: `<prefix>window_poses.csv` (17 digits, rotation matrix, undetermined flag) and `dMapper --probe diff` (`src/application/replay_diff.{h,cpp}`); tests with planted differences; on 44_short `velocity_prior=0.5`: first window 50, its stiffness halved (w69 along 0.051 -> 0.026).
+- [x] 18.7 The real case, on the user's go: the saved Livox 4 capture (`window_capture_131.7-135.8s.bin`), the
       velocity prior scaled 0 and 0.5, and one replayable setting; the numbers to the user.
       Verify: the three diffs and the controls in `experiments\probes_p6a\cause_livox4\`.
-- [ ] 18.8 Stop, numbers to the user (judgment): does the diff say what changed what; the per-term tool's condition.
-- [ ] 18.9 Docs: `CLAUDE.md` (the replay with other settings runs with the time limit unless clock-free; the loop
+      Done 2026-12-13 (user go): windows 367-378 (the capture's range; not the weak section 482-498 the report ranks first). Clock-free base 12 of 12 identical with the capture (no window at the time limit). Largest hand-off move: velocity_prior=0 9.0 mm (w367), =0.5 2.4 mm (w367), imu_accel_floor_sigma_mps2=0.2 1.8 mm (w378); first different window 367 in all three. Velocity prior's stiffness at w378 along 0.572 -> 0.000 / 0.113 / 0.359. 15-16 s and 1.8 GB per replay. Files and diffs in `experiments/probes_p6a/cause_livox4/`.
+- [x] 18.8 Stop, numbers to the user (judgment): does the diff say what changed what; the per-term tool's condition.
+      Done 2026-12-13 (judgment on Fable, reviewed by the conclusion reviewer): the diff said reliably where a change
+      acts and how much (controls exact; w367 a clean direct effect, 2.4 / 9.0 mm for velocity_prior 0.5 / 0), but not
+      why: the incoming priors, the weights, the move's axes and an end velocity left open had to be read beside it, and
+      the shares misled (NDT's share doubled at w378 with its weight unchanged). Fixed on the user's go ("combine diff
+      with scale to be meaningful and fix found issues"): the diff names the change from the rows' run, prints the scaled
+      source's weight ratio per window and unknown (velocity_prior=0.5 on Livox 4: along 0.50 at w367 -> 0.10 at w378,
+      sideways and up stay 0.49: the compounding through the carried covariance is along only), the hand-off along /
+      sideways / up, the incoming velocity prior and the handed-on sigma per window (from the features file), LEFT OPEN
+      where the handed-on sigma grows ten times (velocity_prior=0: w374-378, 12.5 mm/s -> 17.8 m/s, no solve failed),
+      each source's weight beside its share, and leaves out the rows where nothing changed; the README states the
+      compounding. Controls `--term-scale <source>=1.000001` for velocity_prior, ndt_indoor and accelerometer: largest
+      hand-off 1.4e-9, 4.0e-9, 0.8e-9 m (heading at most 1.1e-7 deg), so the floor change's 0.2-1.8 mm are its effect.
+      Recorded, not investigated: the per-term table's one-step reading of the velocity prior at w367 (stiffness 14.2 %,
+      contribution -0.99 mm along stretch; c / (1 - s) = 1.15 mm) is about 8 times smaller than the measured removal
+      (8.9 mm); every window of this section stopped at the iteration limit (100, threshold 1e-12 never reached).
+      The per-term tool's condition: core, report and cause tracing built; cause tracing used on 44_short and Livox 4
+      windows 367-378; the weak section 482-498 needs a capture (I11).
+- [x] 18.9 Docs: `CLAUDE.md` (the replay with other settings runs with the time limit unless clock-free; the loop
       closure replay as cause tracing for loop edges), `tools/README.md`, the guide's instruments chapter; an entry in
       `checks/instruments.toml` (18.2 to 18.6's known answers). Merge after the step checks.
       Verify: `build_docs_index.py --check` holds; the step checks' last line.
 
 ## 19. Light checkpoints with the record (design D32, D14; orchestrator; after group 18)
 
+      Done 2026-12-13: the docs above; `build_docs_index.py --check` holds; the branch's step checks: ALL HOLD (564 cases, 691 tool tests, replays and 44_short identical); merged to master.
 - [ ] 19.1 The record (11.3) carries the loop's state exactly per window (`WindowLoopCarry`, the final poses, the
       iteration count), in a stated format.
       Verify: written and read back, every value equal; a value the reader lacks is named, not defaulted.

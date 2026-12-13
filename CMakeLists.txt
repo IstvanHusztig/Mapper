@@ -214,7 +214,10 @@ add_library(lo_application STATIC
   src/application/run_result.cpp
   src/application/report_places.cpp
   src/application/report_later.cpp
-  src/application/report_command.cpp)
+  src/application/report_command.cpp
+  src/application/setting_reach.cpp
+  src/application/replay_command.cpp
+  src/application/replay_diff.cpp)
 target_include_directories(lo_application PUBLIC src/application)
 target_link_libraries(lo_application PUBLIC lo_domain)
 
@@ -246,6 +249,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/solve_snapshot_file.cpp
   src/infrastructure/probe_rows_csv.cpp
   src/infrastructure/run_result_folder.cpp
+  src/infrastructure/replay_poses_csv.cpp
   src/infrastructure/console_reporting.cpp)
 target_include_directories(lo_infrastructure
   PUBLIC src/infrastructure

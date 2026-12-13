@@ -154,6 +154,11 @@ All of `tools/**`, the verify skills and the test helpers (`docs/regions/owners.
 
 ## Known flaws
 
+- **Per-term table against a removed source** (per-term-probes 18.8, 2026-12-13; recorded, not investigated): on the
+  Livox 4 capture's window 367 the table's one-step reading of the velocity prior along the stretch motion (stiffness
+  14.2 %, contribution -0.99 mm; c / (1 - s) = 1.15 mm) is about 8 times smaller than what a replay with the prior
+  removed measures (8.9 mm hand-off along). The table reads one fixed motion with everything else held; the cause of
+  the gap is open. Use cause tracing (`--term-scale`), not the table alone, to size what removing a source does.
 - **C38** (reported; also the front-end's): recording 44's gyro at 253–259.7 s turns 89.6° over 255.86–259.93 s against
   0.3–2.9° per window from raw-scan ICP, with the accelerometer still. The recording check shows it: `imu_health.py`'s
   false-offset check found 22–31 °/s on 44 at 252–261 s (`docs/sensor-neutral-retune-plan.md` F1). 44 and 44_short stay

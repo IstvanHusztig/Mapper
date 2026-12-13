@@ -2,7 +2,9 @@
 
 #include "toml_io.h"
 
+#include <cmath>
 #include <cstddef>
+#include <stdexcept>
 
 std::vector<SettingGroup> setting_list(OdometryConfig &config)
 {
@@ -49,4 +51,60 @@ std::vector<std::string> changed_settings(OdometryConfig a, OdometryConfig b)
                 }, before[g].settings[k].value, after[g].settings[k].value))
                 changed.push_back(before[g].settings[k].name);
     return changed;
+}
+
+bool set_setting_from_text(OdometryConfig &config, const std::string &name, const std::string &text, std::string &why)
+{
+    for (SettingGroup &group : setting_list(config))
+        for (Setting &setting : group.settings)
+        {
+            if (setting.name != name)
+                continue;
+            const auto number = [&](bool whole, double &out)
+            {
+                try
+                {
+                    std::size_t used = 0;
+                    out = std::stod(text, &used);
+                    return used == text.size() && std::isfinite(out) && (!whole || (out == std::floor(out) && text.find_first_of(".eE") == std::string::npos));
+                }
+                catch (const std::exception &)
+                {
+                    return false;
+                }
+            };
+            double v = 0.0;
+            if (auto *b = std::get_if<bool *>(&setting.value))
+            {
+                if (text != "true" && text != "false")
+                {
+                    why = name + " is a bool (true or false), not '" + text + "'";
+                    return false;
+                }
+                **b = text == "true";
+            }
+            else if (auto *i = std::get_if<int *>(&setting.value))
+            {
+                if (!number(true, v))
+                {
+                    why = name + " is a whole number, not '" + text + "'";
+                    return false;
+                }
+                **i = static_cast<int>(v);
+            }
+            else if (auto *d = std::get_if<double *>(&setting.value))
+            {
+                if (!number(false, v))
+                {
+                    why = name + " is a number, not '" + text + "'";
+                    return false;
+                }
+                **d = v;
+            }
+            else
+                *std::get<std::string *>(setting.value) = text;
+            return true;
+        }
+    why = "'" + name + "' is not a setting of the parameters file";
+    return false;
 }

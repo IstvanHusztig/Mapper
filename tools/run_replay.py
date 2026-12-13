@@ -30,6 +30,10 @@ def main():
     ap.add_argument("--label", help="name of the job in the gate's messages (default: worktree and settings name)")
     ap.add_argument("--out", help="loop closure replay: the output folder (the capture is a loop closure capture)")
     ap.add_argument("--reject-tries", help="loop closure replay: tries counted as rejected, i-j[,i-j...]")
+    ap.add_argument("--clock-free", action="store_true", help="window replay: no time limit (per-term-probes D31)")
+    ap.add_argument("--set", metavar="KEY=VALUE", help="window replay: one replayable setting changed (implies --clock-free)")
+    ap.add_argument("--term-scale", metavar="SOURCE=K", help="window replay: one source's weights times k (implies --clock-free)")
+    ap.add_argument("--replay-out", help="window replay: the folder for its files (default: next to the capture)")
     args = ap.parse_args()
     capture, settings = Path(args.capture).resolve(), Path(args.settings).resolve()
     for f in (capture, settings):
@@ -42,6 +46,10 @@ def main():
     if args.reject_tries and not args.out:
         sys.exit("--reject-tries needs --out (a loop closure replay)")
     loop_out, extra = None, []
+    if args.out and (args.clock_free or args.set or args.term_scale or args.replay_out):
+        sys.exit("--clock-free, --set, --term-scale and --replay-out are window replay options, not of a loop closure replay")
+    extra = (["--clock-free"] if args.clock_free else []) + (["--set", args.set] if args.set else []) \
+        + (["--term-scale", args.term_scale] if args.term_scale else []) + (["--out", args.replay_out] if args.replay_out else [])
     if args.out:
         loop_out = Path(args.out).resolve()
         loop_out.mkdir(parents=True, exist_ok=True)

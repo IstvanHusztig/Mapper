@@ -75,6 +75,7 @@ struct NdtGrid
     const char *name; // "indoor" / "outdoor", for messages
     const NdtNoise &noise;
     NdtInformationPart part = NdtInformationPart::whole;
+    double scale = 1.0; // the grid's own scale (a replay's --term-scale ndt_indoor / ndt_outdoor); 1 in every run
 };
 NdtGrid indoor_ndt_grid(const NDTBucketMapType &buckets, const ScanToMapOptions &scan_to_map, const NdtNoise &noise);
 NdtGrid outdoor_ndt_grid(const NDTBucketMapType &buckets, const ScanToMapOptions &scan_to_map, const NdtNoise &noise);

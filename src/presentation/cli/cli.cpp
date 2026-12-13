@@ -15,6 +15,11 @@
 #include "window_capture_file.h"
 #include "window_term_csv.h"
 #include "window_replay.h"
+#include "replay_command.h"
+#include "replay_poses_csv.h"
+#include "setting_list.h"
+#include "setting_reach.h"
+#include "window_noise_model.h"
 #include "solve_snapshot_file.h"
 
 #include <chrono>
@@ -22,6 +27,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <iostream>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -154,8 +160,37 @@ int run_cli(int argc, char *argv[])
     return 0;
 }
 
-int run_replay(const char *capture_file, const char *params_file)
+int run_replay(const std::vector<std::string> &args)
 {
+    // the command line first (per-term-probes D31): nothing is opened before it is understood
+    ReplayCommand cmd;
+    std::string why;
+    if (parse_replay_command(args, cmd, why) != 0)
+    {
+        std::cerr << "dMapper --replay: " << why << "\n" << replay_usage();
+        for (const std::string &s : scalable_term_sources())
+            std::cerr << " " << s;
+        std::cerr << std::endl;
+        return 2;
+    }
+    if (!cmd.set_key.empty())
+    {
+        const std::optional<SettingReach> reach = setting_reach(cmd.set_key);
+        OdometryConfig probe{};
+        if (!reach || (*reach == SettingReach::replayable && !set_setting_from_text(probe, cmd.set_key, cmd.set_value, why)))
+        {
+            std::cerr << "dMapper --replay: --set: " << (reach ? why : "'" + cmd.set_key + "' is not a key of the parameters file") << std::endl;
+            return 2;
+        }
+        if (*reach != SettingReach::replayable)
+        {
+            std::cerr << "dMapper --replay: --set " << cmd.set_key << ": " << setting_reach_name(*reach)
+                      << "; a window replay cannot show its effect" << std::endl;
+            return 1;
+        }
+    }
+    const char *capture_file = cmd.capture.c_str(), *params_file = cmd.params.c_str();
+
     OdometryConfig config{};
     RunPaths paths;
     GuiPreferences gui;
@@ -165,10 +200,14 @@ int run_replay(const char *capture_file, const char *params_file)
         std::cerr << "Cannot load parameters from: '" << params_file << "'" << std::endl;
         return 1;
     }
+    if (!cmd.set_key.empty() && !set_setting_from_text(config, cmd.set_key, cmd.set_value, why))
+    {
+        std::cerr << "dMapper --replay: --set: " << why << std::endl;
+        return 2;
+    }
     ConsoleReporter reporter;
     WindowCapture capture;
     std::uint64_t hash = 0;
-    std::string why;
     if (!read_window_capture(capture_file, capture, hash, why))
     {
         log_error(reporter) << "Cannot read the window capture: " << why;
@@ -193,18 +232,52 @@ int run_replay(const char *capture_file, const char *params_file)
     }
     const std::size_t n = capture.last - capture.first + 1;
     log_info(reporter) << "replay of windows " << capture.first + 1 << " to " << capture.last + 1 << " of " << capture.n_windows << " ("
-                       << (same_settings ? "the capture's own odometry settings: iterations as captured" : "OTHER odometry settings than the capture's")
-                       << ")";
+                       << (same_settings ? "the capture's own odometry settings" : "OTHER odometry settings than the capture's")
+                       << (cmd.clock_free ? "; clock-free: no time limit" : same_settings ? ": iterations as captured" : "")
+                       << (cmd.has_change() ? "; change " + cmd.change_name() : std::string()) << ")";
+    // the files: next to the capture (or in --out), prefixed with the parameters' name and, for a clock-free replay, its
+    // mode or change; the rows' run is <capture folder>/<params>/<change or clock-free>
+    const fs::path folder = cmd.out.empty() ? fs::path(capture_file).parent_path() : fs::path(cmd.out);
+    std::string prefix = fs::path(params_file).stem().string() + "_", run_name;
+    if (cmd.clock_free)
+    {
+        std::string tag = cmd.has_change() ? cmd.change_name() : std::string("clock-free");
+        for (char &ch : tag)
+            if (ch == ':' || ch == '=' || ch == '/' || ch == '\\' || ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>' || ch == '|')
+                ch = '-';
+        prefix += tag + "_";
+        run_name = fs::absolute(capture_file).parent_path().filename().string() + "/" + fs::path(params_file).stem().string() + "/" +
+                   (cmd.has_change() ? cmd.change_name() : std::string("clock-free"));
+    }
     const auto start = std::chrono::steady_clock::now();
-    // log_window_terms: <params name>_window_terms.csv, _window_features.csv and _probe_rows.csv next to the capture
-    FolderWindowTermSink terms(fs::path(capture_file).parent_path(), fs::path(params_file).stem().string() + "_", &config);
-    // probe_snapshot_*: <params name>_solve_snapshots.bin next to the capture
-    FolderSolveSnapshotSink snapshots(fs::path(capture_file).parent_path(), config, fs::path(params_file).stem().string() + "_");
-    const WindowReplayResult r = replay_window_capture(capture, config, same_settings, reporter, config.log_window_terms ? &terms : nullptr, &snapshots);
+    // log_window_terms: <prefix>window_terms.csv, _window_features.csv and _probe_rows.csv
+    FolderWindowTermSink terms(folder, prefix, &config, run_name);
+    // probe_snapshot_*: <prefix>solve_snapshots.bin
+    FolderSolveSnapshotSink snapshots(folder, config, prefix);
+    ReplayOptions options;
+    options.clock_free = cmd.clock_free;
+    options.scale_source = cmd.scale_source;
+    options.scale_k = cmd.scale_k;
+    const WindowReplayResult r =
+        replay_window_capture(capture, config, same_settings, reporter, config.log_window_terms ? &terms : nullptr, &snapshots, options);
     report_probe_snapshots(config, snapshots, reporter);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     if (config.log_window_terms && !terms.ok())
         log_warning(reporter) << "log_window_terms: " << terms.terms_file().string() << " could not be written";
+
+    // the windows' final poses beside the rows, for dMapper --probe diff (17 digits)
+    std::vector<ReplayWindowPoses> poses;
+    for (std::size_t k = 0; k < r.outcomes.size(); k++)
+    {
+        const Window &w = capture.windows[capture.first + k - capture.windows_begin]; // the capture holds two windows before the range
+        ReplayWindowPoses p{static_cast<int>(capture.first + k + 1), {}, r.outcomes[k].poses, r.outcomes[k].steps_not_applied > 0};
+        for (const auto &t : w.timestamps)
+            p.times.push_back(t.first);
+        poses.push_back(std::move(p));
+    }
+    const fs::path poses_file = folder / (prefix + "window_poses.csv");
+    if (!write_replay_poses(poses_file, poses, why))
+        log_warning(reporter) << "replay: " << why;
 
     std::size_t iterations_differ = 0;
     for (int d : r.iteration_differences)
@@ -215,7 +288,24 @@ int run_replay(const char *capture_file, const char *params_file)
                        << r.largest_rotation_difference_deg << " deg" << "; last iteration differs in " << iterations_differ << " windows";
     if (r.first_different_window >= 0)
         log_info(reporter) << "replay: first window that differs: " << r.first_different_window + 1;
-    if (same_settings && (r.identical != n || r.cancelled))
+    if (cmd.clock_free && !cmd.has_change())
+        log_info(reporter) << "replay: control: this clock-free base against the capture's time-limited run (the line above; the time "
+                              "limit's share in the run). The windows' poses: "
+                           << poses_file.string();
+    else if (cmd.has_change())
+        log_info(reporter) << "replay: the line above compares with the capture's time-limited run; the change is read against the "
+                              "clock-free base: dMapper --replay "
+                           << cmd.capture << " " << cmd.params << " --clock-free, then dMapper --probe diff <base poses> " << poses_file.string();
+    // a window whose solve failed (a singular system: the change took away what determined it) is undetermined, not a number
+    std::string undetermined;
+    for (std::size_t k = 0; k < r.outcomes.size(); k++)
+        if (r.outcomes[k].steps_not_applied > 0)
+            undetermined += " " + std::to_string(capture.first + k + 1) + " (" + std::to_string(r.outcomes[k].steps_not_applied) + " of " +
+                            std::to_string(r.outcomes[k].last_iteration + 1) + " steps)";
+    if (!undetermined.empty())
+        log_info(reporter) << "replay: undetermined" << (cmd.has_change() ? " under " + cmd.change_name() : std::string())
+                           << " (the solve failed, the poses kept from before):" << undetermined;
+    if (same_settings && !cmd.clock_free && (r.identical != n || r.cancelled))
     {
         log_error(reporter) << "replay: the capture's own settings did not reproduce the run";
         return 1;

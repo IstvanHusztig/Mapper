@@ -312,3 +312,57 @@ void log_noise_budget(const OdometryConfig &p, Logger &logger)
                      << v(p.lidar_odometry_motion_model_fix_origin_om_1_sigma_deg) << " " << v(p.lidar_odometry_motion_model_fix_origin_fi_1_sigma_deg)
                      << " " << v(p.lidar_odometry_motion_model_fix_origin_ka_1_sigma_deg) << " (used as radians, tracker C37)";
 }
+
+const std::vector<std::string> &scalable_term_sources()
+{
+    static const std::vector<std::string> names = {"ndt_indoor",   "ndt_outdoor",   "edge_position", "edge_rotation",
+                                                   "gyro_bias_prior", "velocity_continuity", "accelerometer", "velocity_prior",
+                                                   "zero_velocity", "end_velocity_tie", "offset_prior", "origin_fix"};
+    return names;
+}
+
+// Only the weights the solve reads are scaled; the priors' covariances (read by the normalised moves) keep the model's
+// values, so those readings describe the unscaled prior.
+bool scale_window_noise(WindowNoiseModel &noise, const std::string &source, double k)
+{
+    if (k == 1.0)
+        return std::find(scalable_term_sources().begin(), scalable_term_sources().end(), source) != scalable_term_sources().end();
+    if (source == "ndt_indoor")
+        noise.ndt.indoor.scale *= k;
+    else if (source == "ndt_outdoor")
+        noise.ndt.outdoor.scale *= k;
+    else if (source == "edge_position")
+    {
+        noise.edges.x *= k;
+        noise.edges.y *= k;
+        noise.edges.z *= k;
+    }
+    else if (source == "edge_rotation")
+        for (Eigen::Vector3d &r : noise.edges.rotation)
+            r *= k;
+    else if (source == "gyro_bias_prior")
+        noise.bias_prior_information *= k;
+    else if (source == "velocity_continuity")
+    {
+        for (double &w : noise.velocity_continuity_weights)
+            w *= k;
+        noise.first_step_weight *= k;
+    }
+    else if (source == "accelerometer")
+        for (AccelerometerTermSpan &t : noise.accelerometer_terms)
+            t.weight *= k;
+    else if (source == "velocity_prior")
+        noise.velocity_prior_information *= k;
+    else if (source == "zero_velocity")
+        noise.zero_velocity_weight *= k;
+    else if (source == "end_velocity_tie")
+        noise.end_velocity_tie_weight *= k;
+    else if (source == "offset_prior")
+        noise.offset_prior_information *= k;
+    else if (source == "origin_fix")
+        for (double &w : noise.origin)
+            w *= k;
+    else
+        return false;
+    return true;
+}

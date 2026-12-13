@@ -203,7 +203,7 @@ namespace
                                          const OdometryRunSetup &setup, AccTerm &acc_term, const MotionModelRotationOptions &window_rotation_options,
                                          const WindowNoiseModel &noise, Eigen::Vector3d &acc_offset, Eigen::Matrix3d &lidar_translation_information,
                                          const OdometryConfig &params, bool debugMsg, Logger &logger, ScanToMapTiming *timing,
-                                         ScanToMapWorkspace &workspace, int forced_last_iteration)
+                                         ScanToMapWorkspace &workspace, int forced_last_iteration, bool clock_free)
     {
         const std::chrono::time_point<std::chrono::system_clock> start = std::chrono::system_clock::now();
 
@@ -223,11 +223,12 @@ namespace
         options.initial_factor = params.lm_factor_initial;
         options.convergence_delta_threshold = params.convergence_delta_threshold;
         options.step_check = params.lm_step_check;
-        options.out_of_time = [&]()
-        {
-            const std::chrono::duration<double> elapsed_seconds = std::chrono::system_clock::now() - start;
-            return elapsed_seconds.count() > params.real_time_threshold_seconds;
-        };
+        if (!clock_free) // clock-free (a replay's --clock-free): no time limit, the count or convergence ends the iterations
+            options.out_of_time = [&]()
+            {
+                const std::chrono::duration<double> elapsed_seconds = std::chrono::system_clock::now() - start;
+                return elapsed_seconds.count() > params.real_time_threshold_seconds;
+            };
         if (params.log_iteration_convergence)
             options.after_iteration = [&](double delta)
             {
@@ -1068,6 +1069,8 @@ namespace
         if (params.log_window_terms || c.snapshots())
             w.guess = window;
         w.noise = build_window_noise_model(window, setup.scan_to_map, setup.motion_model, w.rotation_options, w.acc_term.options, w.velocity_prior);
+        if (!c.range.scale_source.empty()) // a replay's --term-scale: where the weights are made, so the solve and the table see it
+            scale_window_noise(w.noise, c.range.scale_source, c.range.scale_k);
         if (params.log_window_terms)
             record_prepared_state(window, carry, w);
         return w;
@@ -1084,7 +1087,7 @@ namespace
         const int forced = c.range.forced_last_iteration ? (*c.range.forced_last_iteration)[w.window_index - c.first] : -1;
         w.optimization = run_lm_iterations(w.intermediate_points, c.windows[w.i], c.state, c.loop.setup, w.acc_term, w.rotation_options,
                                            w.noise, w.acc_offset, w.lidar_translation_information, c.params, c.debugMsg, c.logger,
-                                           c.params.log_stage_timing ? &carry.timing.lm : nullptr, workspace, forced);
+                                           c.params.log_stage_timing ? &carry.timing.lm : nullptr, workspace, forced, c.range.clock_free);
         lm_timer.stop();
         w.steps_not_applied = workspace.steps_skipped - steps_skipped_before;
         w.big_jump_nodes = workspace.big_jump_nodes - big_jump_nodes_before;
@@ -1315,7 +1318,7 @@ namespace
         }
 
         if (c.range.outcomes)
-            c.range.outcomes->push_back(WindowOutcome{w.optimization.last_iteration, windows[i].poses, w.optimization.rejected_steps});
+            c.range.outcomes->push_back(WindowOutcome{w.optimization.last_iteration, windows[i].poses, w.optimization.rejected_steps, w.steps_not_applied});
 
         // reported only now: from here on the odometry doesn't change this window again (a viewer may read it)
         c.progress.progress(i + 1, windows.size());

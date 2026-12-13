@@ -23,6 +23,7 @@
 #include <fstream>
 #include <functional>
 #include <random>
+#include <set>
 #include <string>
 
 // optimize_lidar_odometry on synthetic scenes with a known true trajectory: a closed box room (and an open corridor),
@@ -1448,6 +1449,8 @@ namespace
     struct CompletenessCase
     {
         bool corridor = false, projection = false, bias = true, imu = true, at_rest = false, end_tied = true;
+        std::string scale_source; // --term-scale (per-term-probes D31): this source's weights times scale_k
+        double scale_k = 1.0;
     };
 
     // the table's sources, the test's own, and the solve's linearization of one window
@@ -1484,6 +1487,8 @@ namespace
         if (k.at_rest)
             noise.zero_velocity_weight = 250.0;
         noise.end_velocity_tied = k.end_tied;
+        if (!k.scale_source.empty())
+            REQUIRE(scale_window_noise(noise, k.scale_source, k.scale_k));
         Eigen::Vector3d offset(0.01, -0.02, 0.005);
         Eigen::Matrix3d offset_cov = Eigen::Matrix3d::Identity() * 1e-2;
 
@@ -1581,6 +1586,81 @@ TEST_CASE("window term table: its sources are the solve's, each under its own la
             }
         }
     }
+}
+
+TEST_CASE("term scale: every source scaled by k = 0.5 scales its own equations, leaves the others, and the table still adds up (per-term-probes 18.5)")
+{
+    struct Case
+    {
+        const char *name;
+        CompletenessCase k;
+    };
+    std::vector<Case> cases{{"room, the priors", {}}};
+    cases.push_back({"at rest", {}});
+    cases.back().k.at_rest = true;
+    cases.push_back({"the weak end velocity tie", {}});
+    cases.back().k.end_tied = false;
+    cases.push_back({"accelerometer and gyro bias off", {}});
+    cases.back().k.imu = cases.back().k.bias = false;
+    std::set<std::string> covered;
+    for (const Case &c : cases)
+    {
+        std::vector<SourceEquations> expected0, base;
+        LmLinearization solve0;
+        bool acted = false;
+        check_completeness(c.k, expected0, base, solve0, acted);
+        for (const SourceEquations &src : base)
+        {
+            CAPTURE(c.name);
+            CAPTURE(src.name);
+            CompletenessCase k = c.k;
+            k.scale_source = src.name;
+            k.scale_k = 0.5;
+            std::vector<SourceEquations> expected, scaled;
+            LmLinearization solve;
+            check_completeness(k, expected, scaled, solve, acted);
+            CHECK(completeness_findings(expected, scaled, solve).empty());
+            REQUIRE(names_of(scaled) == names_of(base));
+            for (std::size_t i = 0; i < base.size(); i++)
+            {
+                if (base[i].name == src.name)
+                {
+                    const double norm = std::max(base[i].H.norm(), 1e-300);
+                    CHECK((scaled[i].H - 0.5 * base[i].H).norm() / norm < 1e-12);
+                    CHECK((scaled[i].b - 0.5 * base[i].b).norm() <= 1e-12 * std::max(base[i].b.norm(), 1e-300));
+                    CHECK(base[i].H.norm() > 0.0); // the source does act in this case
+                }
+                else
+                    CHECK(scaled[i].H == base[i].H);
+            }
+            covered.insert(src.name);
+        }
+    }
+    // every source --term-scale offers is tried here
+    for (const std::string &s : scalable_term_sources())
+    {
+        CAPTURE(s);
+        CHECK(covered.count(s) == 1);
+    }
+}
+
+TEST_CASE("term scale: k = 1 changes nothing, an unknown source is refused")
+{
+    const CompletenessCase plain;
+    std::vector<SourceEquations> e0, base, e1, same;
+    LmLinearization s0, s1;
+    bool acted = false;
+    check_completeness(plain, e0, base, s0, acted);
+    CompletenessCase one = plain;
+    one.scale_source = "ndt_indoor";
+    one.scale_k = 1.0;
+    check_completeness(one, e1, same, s1, acted);
+    REQUIRE(same.size() == base.size());
+    for (std::size_t i = 0; i < base.size(); i++)
+        CHECK(same[i].H == base[i].H);
+    WindowNoiseModel n;
+    CHECK_FALSE(scale_window_noise(n, "no_such_source", 0.5));
+    CHECK(scale_window_noise(n, "origin_fix", 1.0));
 }
 
 TEST_CASE("window term table: NDT shows a sideways offset and a stretch of the guess")
