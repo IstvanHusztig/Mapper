@@ -3,7 +3,9 @@
 #include "memory_point_store.h"
 #include "replay_command.h"
 #include "run_odometry.h"
+#include "synthetic_loop.h"
 #include "synthetic_recording.h"
+#include "synthetic_routes.h"
 #include "window_capture_file.h"
 #include "window_loop.h"
 #include "window_record_file.h"
@@ -338,13 +340,6 @@ TEST_CASE("window record: the loop's state rebuilt from the record equals the ru
 {
     const Recording r = loop_recording(1);
     OdometryConfig c = record_config();
-    // once with the default inertial settings and once with the accelerometer term in every window, so the velocity,
-    // gravity, offset and rest carry hold values of their own (master review 2026-12-13)
-    bool imu_always_on = false;
-    SUBCASE("default inertial settings") {}
-    SUBCASE("imu_always_on") { imu_always_on = true; }
-    CAPTURE(imu_always_on);
-    c.imu_always_on = imu_always_on;
     c.write_window_record = true;
     c.capture_windows_from_s = 5.0;
     c.capture_windows_to_s = 12.0;
@@ -354,14 +349,6 @@ TEST_CASE("window record: the loop's state rebuilt from the record equals the ru
     const WindowCapture &captured = capture.kept;
     REQUIRE(captured.last > captured.first);
     const WindowRecord &record = sink.kept;
-    if (imu_always_on)
-    {
-        // the carry the rebuild restores at the capture's start is not the default one
-        const RecordedCarry &carry = record.rows[captured.first - 1].carry;
-        CHECK(carry.velocity_valid);
-        CHECK(carry.acc_term_windows > 0);
-        CHECK(carry.acc_gravity.norm() > 0.0);
-    }
 
     // the known answer of task 19.2: windows, points, maps, carry and outcomes, part by part
     Loaded l = load(r);
@@ -403,6 +390,73 @@ TEST_CASE("window record: the loop's state rebuilt from the record equals the ru
     Loaded l0 = load(r);
     WindowLoop loop0;
     REQUIRE(rebuild_window_loop(loop0, l0.windows, 0, record, c, l0.state, l0.store, logger, why));
+}
+
+#ifdef NDEBUG
+constexpr bool inertial_record_case_skipped = false;
+#else
+constexpr bool inertial_record_case_skipped = true; // the real front end and 14 windows with the accelerometer term
+#endif
+
+// The loop recording above has no accelerometer samples, so its carry keeps the inertial defaults. Route R3 (rest, walk,
+// rest) through the real front end with imu_always_on: the velocity, gravity, offset and rest carry hold values of
+// their own, and the rebuild must still equal the run's capture (master review 2026-12-13).
+TEST_CASE("window record: with the accelerometer term in every window, the rebuilt state equals the run's capture" *
+          doctest::skip(inertial_record_case_skipped))
+{
+    const SensorProfile sensor = loop_sensor(3);
+    static const InertialRecording rec = generate_loop_recording(loop_route(3), sensor, loop_candidate_config(sensor), LoopWorld::matched);
+    OdometryConfig c = loop_candidate_config(rec.sensor);
+    c.imu_always_on = true;
+    c.real_time_threshold_seconds = 1000.0; // the time limit must not end a window here
+    constexpr std::size_t n_windows = 14;
+    const auto cut_of = [&](Cut &cut)
+    {
+        cut_into_windows(cut, rec, c);
+        REQUIRE(cut.ok);
+        REQUIRE(cut.windows.size() >= n_windows);
+        cut.windows.resize(n_windows);
+    };
+
+    Cut run_cut;
+    cut_of(run_cut);
+    c.write_window_record = true;
+    c.capture_windows_from_s = run_cut.windows[8].timestamps[0].first - run_cut.windows[0].timestamps[0].first - 0.01;
+    c.capture_windows_to_s = c.capture_windows_from_s + 0.02;
+    KeepCapture capture;
+    KeepRecord sink;
+    NoPreview preview;
+    NoProgress progress;
+    NullLogger logger;
+    double ts_failure = 0.0;
+    REQUIRE(optimize_windows(run_cut.windows, c, run_cut.state, ts_failure, false, run_cut.store, preview, logger, progress, &capture,
+                             nullptr, nullptr, &sink));
+    const WindowCapture &captured = capture.kept;
+    const WindowRecord &record = sink.kept;
+    REQUIRE(captured.first >= 2);
+    REQUIRE(record.rows.size() == n_windows);
+
+    // the carry restored at the capture's start is not the default one
+    const RecordedCarry &carry = record.rows[captured.first - 1].carry;
+    CHECK(carry.velocity_valid);
+    CHECK(carry.acc_term_windows > 0);
+    CHECK(carry.acc_gravity.norm() > 0.0);
+    CHECK(carry.velocity_cov != Eigen::Matrix3d::Identity());
+
+    Cut cut;
+    cut_of(cut);
+    WindowLoop loop;
+    std::string why;
+    REQUIRE_MESSAGE(rebuild_window_loop(loop, cut.windows, captured.first, record, c, cut.state, cut.store, logger, why), why);
+    WindowCapture rebuilt = capture_of_loop(cut.windows, captured.first, captured.last, loop, cut.state, cut.store);
+    for (size_t i = captured.first; i <= captured.last; i++)
+        rebuilt.outcomes.push_back(WindowOutcome{record.rows[i].last_iteration, record.rows[i].poses, record.rows[i].rejected_steps,
+                                                 record.rows[i].steps_not_applied});
+    const std::vector<std::string> differ = window_capture_differences(rebuilt, captured);
+    std::string list;
+    for (const std::string &d : differ)
+        list += d + "; ";
+    CHECK_MESSAGE(differ.empty(), list);
 }
 
 TEST_CASE("window record: a record that does not fit is refused by the rebuild, and a changed pose is caught")
