@@ -47,7 +47,6 @@ WindowRecordRow window_record_row(const Window &window, std::size_t w, const Win
     }
     row.nodes = window.poses.size();
     row.poses = window.poses;
-    row.motion_model_poses = window.motion_model_poses;
     row.gyro_bias = window.gyro_bias;
     row.velocity = window.velocity;
     row.readings = window.readings;

@@ -1133,10 +1133,13 @@ dMapper --replay-from <result or record folder> <recording folder> <params.toml>
   GUI's Analysis menu "Window record") writes, after the odometry, a folder `record_<date-time>` in its output folder:
   `window_record.csv` (one row per window: iterations, stop reason, rejected and unsolved steps, the hand-off, the map
   rebuild, the window's gyro bias, velocities and readings, and everything the loop hands on: bias, gravity, offset,
-  velocity and their covariances, the distances and counters), `window_record_nodes.csv` (every node's final and
-  motion-model pose) and `run_manifest.json` (schema, version, commit, settings hash, window count, how the odometry
-  ended; written last, so a folder without it is a partial record and is refused). Doubles are written in the shortest
-  form that reads back exactly; a value a window does not have is empty. Results unchanged.
+  velocity and their covariances, the distances and counters), `window_record_nodes.bin` (every node's final pose,
+  binary: twelve doubles a node; format 2 since 2026-12-14, a record of format 1 is refused and made again by a run. A
+  window's motion-model poses are not kept: its own solve reads them and nothing after it, so a rebuilt window has
+  them equal to its poses, and `--against` leaves that one field of the windows before the range out of its
+  comparison, saying so) and `run_manifest.json` (schema, version, commit, settings hash, window count, how the odometry
+  ended; written last, so a folder without it is a partial record and is refused). In `window_record.csv` doubles are
+  written in the shortest form that reads back exactly; a value a window does not have is empty. Results unchanged.
 - `--replay-from` loads the recording (its `cache/`, as a run does), adds windows 1..a-1 to the map at their recorded
   poses without solving them, takes the recorded carry and runs windows a..b as `--replay` runs a capture: the same
   options, the same files (`<params>_from_<a>_..._window_poses.csv` and the per-term files, beside the record or in

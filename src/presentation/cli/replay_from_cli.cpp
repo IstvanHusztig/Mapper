@@ -170,11 +170,14 @@ int run_replay_from(const std::vector<std::string> &args)
         // the known answer (task 19.2): the state rebuilt from the record against the run's own capture, part by part
         WindowCapture rebuilt = pipeline.capture_of(first, last, loop);
         rebuilt.outcomes = recorded_outcomes(first, last);
+        // the one field the record does not hold and nothing reads after its window (window_capture.h)
+        const std::size_t adopted = adopt_unrecorded_model_poses(rebuilt, against);
         const std::vector<std::string> differ = window_capture_differences(rebuilt, against);
         if (differ.empty())
         {
             log_info(reporter) << "replay from the record: the state before window " << first + 1 << " and windows " << first + 1 << " to "
-                               << last + 1 << " equal the capture's, bit for bit (windows, points, maps, carry, outcomes)";
+                               << last + 1 << " equal the capture's, bit for bit (windows, points, maps, carry, outcomes; not compared: the "
+                               << "motion-model poses of " << adopted << " windows before the range, which the record does not hold)";
             return 0;
         }
         std::string list;

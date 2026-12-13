@@ -56,8 +56,10 @@ struct WindowRecordRow
     bool handoff_done = false;
     bool map_rebuilt = false; // sliding_window_trajectory_length_threshold reached in this window
     // the window as the loop left it (after the hand-off's tail re-propagation)
+    // The poses only: a window's motion-model poses (its guess) are read by its own solve and its own tail
+    // re-propagation and by nothing after it, and the end of the odometry sets them to the poses; the record leaves them
+    // out (format 2, per-term-probes 19.4).
     std::vector<Eigen::Affine3d> poses;
-    std::vector<Eigen::Affine3d> motion_model_poses;
     GyroBiasState gyro_bias;
     VelocityState velocity;
     std::optional<WindowReadings> readings;

@@ -85,7 +85,7 @@ struct OdometryConfig
     // "noise budget" line is logged in every run (results unchanged)
     bool log_window_noise = false;
     // the record of the run (per-term-probes D14, D32): after the odometry a folder record_<date-time> in the output folder
-    // with one row per window (window_record.csv), every node's final pose (window_record_nodes.csv) and run_manifest.json;
+    // with one row per window (window_record.csv), every node's final pose (window_record_nodes.bin) and run_manifest.json;
     // a replay can start from it at any window (dMapper --replay-from). Results unchanged; a test control until the user
     // decides whether every run writes it
     bool write_window_record = false;

@@ -1421,8 +1421,7 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
         const WindowRecordRow &row = record.rows[i];
         Window &window = windows[i];
         if (row.window != i || window.timestamps.empty() || row.first_time_s != window.timestamps.front().first ||
-            row.last_time_s != window.timestamps.back().first || row.nodes != window.timestamps.size() || row.poses.size() != row.nodes ||
-            row.motion_model_poses.size() != row.nodes)
+            row.last_time_s != window.timestamps.back().first || row.nodes != window.timestamps.size() || row.poses.size() != row.nodes)
         {
             why = "window " + std::to_string(i + 1) + " of the record does not fit the recording (its timestamps or node count)";
             return false;
@@ -1433,8 +1432,10 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
             return false;
         }
         // the window as the loop left it
+        // (its motion-model poses, the guess of its own solve, are not in the record: nothing reads them after the
+        // window, and they are set to the poses here as the end of the odometry sets them)
         window.poses = row.poses;
-        window.motion_model_poses = row.motion_model_poses;
+        window.motion_model_poses = row.poses;
         window.gyro_bias = row.gyro_bias;
         window.velocity = row.velocity;
         window.readings = row.readings;
@@ -1517,6 +1518,21 @@ WindowCapture capture_of_loop(const std::vector<Window> &windows, std::size_t fi
                               const OdometryState &state, PointStore &point_store)
 {
     return start_capture(windows, first, last, loop, state, point_store);
+}
+
+std::size_t adopt_unrecorded_model_poses(WindowCapture &rebuilt, const WindowCapture &reference)
+{
+    std::size_t set = 0;
+    if (rebuilt.first == 0 || rebuilt.first != reference.first || rebuilt.windows_begin != reference.windows_begin)
+        return set; // nothing solved before the range, or another range: the comparison names that
+    rebuilt.first_window.motion_model_poses = reference.first_window.motion_model_poses;
+    set++;
+    for (std::size_t k = 0; k < rebuilt.windows.size() && k < reference.windows.size() && rebuilt.windows_begin + k < rebuilt.first; k++)
+    {
+        rebuilt.windows[k].motion_model_poses = reference.windows[k].motion_model_poses;
+        set++;
+    }
+    return set;
 }
 
 void finish_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::size_t first, OdometryState &state, const OdometryConfig &params,

@@ -11,6 +11,8 @@
 #include "window_record_file.h"
 #include "window_replay.h"
 
+#include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -138,7 +140,6 @@ namespace
         CHECK(a.handoff_done == b.handoff_done);
         CHECK(a.map_rebuilt == b.map_rebuilt);
         CHECK(same(a.poses, b.poses));
-        CHECK(same(a.motion_model_poses, b.motion_model_poses));
         CHECK(a.gyro_bias.mean == b.gyro_bias.mean);
         CHECK(a.gyro_bias.covariance == b.gyro_bias.covariance);
         CHECK(a.velocity.start == b.velocity.start);
@@ -193,6 +194,20 @@ namespace
         std::ofstream out(file, std::ios::binary);
         for (const std::string &l : lines)
             out << l << "\n";
+    }
+
+    std::string bytes_of(const fs::path &file)
+    {
+        std::ifstream in(file, std::ios::binary);
+        std::stringstream s;
+        s << in.rdbuf();
+        return s.str();
+    }
+
+    void write_bytes(const fs::path &file, const std::string &bytes)
+    {
+        std::ofstream out(file, std::ios::binary);
+        out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
     }
 }
 
@@ -282,37 +297,73 @@ TEST_CASE("window record: a partial record, a doubled or missing window and a wr
     fs::rename(folder / "kept.json", man);
     REQUIRE(read_window_record(folder, back, manifest, why));
 
-    // saved again with CRLF line ends (an editor): still read, header included (master review 2026-12-13)
+    // the rows saved again with CRLF line ends (an editor): still read, header included (master review 2026-12-13)
     {
-        const fs::path nodes = folder / "window_record_nodes.csv";
-        const std::vector<std::string> good_nodes = lines_of(nodes);
-        for (const fs::path &f : {rows, nodes})
-        {
-            std::vector<std::string> crlf = lines_of(f);
-            for (std::string &l : crlf)
-                l += "\r";
-            write_lines(f, crlf);
-        }
+        std::vector<std::string> crlf = good_rows;
+        for (std::string &l : crlf)
+            l += "\r";
+        write_lines(rows, crlf);
         CHECK_MESSAGE(read_window_record(folder, back, manifest, why), why);
         CHECK(back.rows.size() == sink.kept.rows.size());
         write_lines(rows, good_rows);
-        write_lines(nodes, good_nodes);
     }
 
-    // the node file's two pose blocks named in swapped order: refused, not read with the poses swapped
+    // the node file (binary, format 2): its layout as stated, and every way it can be damaged is refused
     {
-        const fs::path nodes = folder / "window_record_nodes.csv";
-        const std::vector<std::string> good_nodes = lines_of(nodes);
-        std::vector<std::string> swapped = good_nodes;
-        std::string &h = swapped[0];
-        const std::size_t model = h.find(",model_x");
-        REQUIRE(model != std::string::npos);
-        const std::size_t poses = std::string("window,node").size();
-        h = "window,node" + h.substr(model) + h.substr(poses, model - poses);
-        write_lines(nodes, swapped);
+        const fs::path nodes = folder / "window_record_nodes.bin";
+        const std::string good = bytes_of(nodes);
+        const std::size_t head = 8 + 4 + 8, block = 4 + 4, pose = 12 * sizeof(double);
+        std::size_t all_nodes = 0;
+        for (const WindowRecordRow &row : sink.kept.rows)
+            all_nodes += row.poses.size();
+        CHECK(good.size() == head + sink.kept.rows.size() * block + all_nodes * pose); // the final pose only, 96 bytes a node
+        CHECK(good.substr(0, 8) == "DMWRNODE");
+
+        // a known answer for the layout: x of window 1's first node, set in the file, comes back there
+        std::string changed = good;
+        const double x = 123.5;
+        std::memcpy(&changed[head + block], &x, sizeof(double));
+        write_bytes(nodes, changed);
+        REQUIRE_MESSAGE(read_window_record(folder, back, manifest, why), why);
+        CHECK(back.rows[0].poses[0].translation().x() == 123.5);
+        CHECK(back.rows[0].poses[0].translation().y() == sink.kept.rows[0].poses[0].translation().y());
+        CHECK(same(back.rows[1].poses, sink.kept.rows[1].poses));
+
+        // cut short, inside the last window and before it
+        write_bytes(nodes, good.substr(0, good.size() - 8));
         CHECK_FALSE(read_window_record(folder, back, manifest, why));
-        CHECK(why.find("the header is") != std::string::npos);
-        write_lines(nodes, good_nodes);
+        CHECK(why.find("ends inside window") != std::string::npos);
+        write_bytes(nodes, good.substr(0, good.size() - sink.kept.rows.back().poses.size() * pose - block));
+        CHECK_FALSE(read_window_record(folder, back, manifest, why));
+        CHECK(why.find("ends before window") != std::string::npos);
+
+        // more than the manifest's windows
+        write_bytes(nodes, good + std::string(8, '\0'));
+        CHECK_FALSE(read_window_record(folder, back, manifest, why));
+        CHECK(why.find("holds more") != std::string::npos);
+
+        // the second block numbered as the first: doubled
+        std::string doubled_block = good;
+        const std::uint32_t one = 1;
+        std::memcpy(&doubled_block[head + block + sink.kept.rows[0].poses.size() * pose], &one, sizeof(one));
+        write_bytes(nodes, doubled_block);
+        CHECK_FALSE(read_window_record(folder, back, manifest, why));
+        CHECK(why.find("doubled, missing or out of order") != std::string::npos);
+
+        // a node count that is not the row's
+        std::string count = good;
+        const std::uint32_t fewer = static_cast<std::uint32_t>(sink.kept.rows[0].poses.size() - 1);
+        std::memcpy(&count[head + 4], &fewer, sizeof(fewer));
+        write_bytes(nodes, count);
+        CHECK_FALSE(read_window_record(folder, back, manifest, why));
+        CHECK(why.find("its row says") != std::string::npos);
+
+        // not a node file, and none
+        write_bytes(nodes, "window,node,x" + good.substr(13));
+        CHECK_FALSE(read_window_record(folder, back, manifest, why));
+        fs::remove(nodes);
+        CHECK_FALSE(read_window_record(folder, back, manifest, why));
+        write_bytes(nodes, good);
         REQUIRE(read_window_record(folder, back, manifest, why));
     }
 
@@ -377,6 +428,20 @@ TEST_CASE("window record: the loop's state rebuilt from the record equals the ru
     for (size_t i = captured.first; i <= captured.last; i++)
         rebuilt.outcomes.push_back(WindowOutcome{record.rows[i].last_iteration, record.rows[i].poses, record.rows[i].rejected_steps,
                                                  record.rows[i].steps_not_applied});
+    // The record holds no motion-model poses: as rebuilt, only the run's first window and the windows before the range
+    // differ from the capture (their guess against their poses), nothing else ...
+    REQUIRE(captured.first >= 2);
+    for (const std::string &d : window_capture_differences(rebuilt, captured))
+    {
+        bool before_range = d == "first window";
+        for (std::size_t w = captured.windows_begin; w < captured.first; w++)
+            before_range = before_range || d == "window " + std::to_string(w + 1);
+        CHECK_MESSAGE(before_range, "differs in: ", d);
+    }
+    // ... and in those windows it is that one field: with it taken from the capture, every part is equal
+    CHECK(adopt_unrecorded_model_poses(rebuilt, captured) == 1 + captured.first - captured.windows_begin);
+    for (std::size_t k = 0; captured.windows_begin + k < captured.first; k++)
+        CHECK(same(l.windows[captured.windows_begin + k].motion_model_poses, l.windows[captured.windows_begin + k].poses));
     const std::vector<std::string> differ = window_capture_differences(rebuilt, captured);
     std::string list;
     for (const std::string &d : differ)
@@ -469,6 +534,7 @@ TEST_CASE("window record: with the accelerometer term in every window, the rebui
     for (size_t i = captured.first; i <= captured.last; i++)
         rebuilt.outcomes.push_back(WindowOutcome{record.rows[i].last_iteration, record.rows[i].poses, record.rows[i].rejected_steps,
                                                  record.rows[i].steps_not_applied});
+    CHECK(adopt_unrecorded_model_poses(rebuilt, captured) > 0); // the one field the record does not hold
     const std::vector<std::string> differ = window_capture_differences(rebuilt, captured);
     std::string list;
     for (const std::string &d : differ)

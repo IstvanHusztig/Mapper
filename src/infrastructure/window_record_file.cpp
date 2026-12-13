@@ -1,4 +1,5 @@
 #include "window_record_file.h"
+#include "binary_io.h"
 #include "dmapper_version.h"
 #include "odometry_snapshot_file.h"
 #include "probe_rows_csv.h"
@@ -7,7 +8,9 @@
 
 #include <charconv>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <fstream>
 #include <functional>
@@ -20,7 +23,8 @@ namespace fs = std::filesystem;
 namespace
 {
     const char *kRowsFile = "window_record.csv";
-    const char *kNodesFile = "window_record_nodes.csv";
+    const char *kNodesFile = "window_record_nodes.bin";
+    const char kNodesMagic[8] = {'D', 'M', 'W', 'R', 'N', 'O', 'D', 'E'};
     const char *kManifestFile = "run_manifest.json";
 
     std::string number(double v)
@@ -179,36 +183,26 @@ namespace
         return cells;
     }
 
-    void put_pose(std::ostream &out, const Eigen::Affine3d &p)
+    // a pose in the node file: x, y, z, then the rotation row by row, twelve doubles as the machine holds them
+    void write_pose(binary_io::Writer &w, const Eigen::Affine3d &p)
     {
         for (int k = 0; k < 3; k++)
-            out << "," << number(p.translation()(k));
+            w.value(p.translation()(k));
         for (int a = 0; a < 3; a++)
             for (int b = 0; b < 3; b++)
-                out << "," << number(p.linear()(a, b));
+                w.value(p.linear()(a, b));
     }
 
-    bool get_pose(const std::vector<std::string> &cells, std::size_t from, Eigen::Affine3d &p)
+    void read_pose(binary_io::Reader &r, Eigen::Affine3d &p)
     {
         p = Eigen::Affine3d::Identity();
         for (int k = 0; k < 3; k++)
-            if (!parse(cells[from + k], p.translation()(k)))
-                return false;
-        Eigen::Matrix3d r;
+            r.value(p.translation()(k));
+        Eigen::Matrix3d m;
         for (int a = 0; a < 3; a++)
             for (int b = 0; b < 3; b++)
-                if (!parse(cells[from + 3 + 3 * a + b], r(a, b)))
-                    return false;
-        p.linear() = r;
-        return true;
-    }
-
-    std::string pose_header(const std::string &prefix)
-    {
-        std::string h;
-        for (const char *k : {"x", "y", "z", "r00", "r01", "r02", "r10", "r11", "r12", "r20", "r21", "r22"})
-            h += "," + prefix + k;
-        return h;
+                r.value(m(a, b));
+        p.linear() = m;
     }
 } // namespace
 
@@ -238,15 +232,17 @@ bool write_window_record(const fs::path &folder, const WindowRecord &record, con
     }
     {
         std::ofstream out(folder / kNodesFile, std::ios::binary);
-        out << "window,node" << pose_header("") << pose_header("model_") << "\n";
+        binary_io::Writer w(out);
+        out.write(kNodesMagic, sizeof(kNodesMagic));
+        w.value(static_cast<std::uint32_t>(kWindowRecordSchemaVersion));
+        w.value(static_cast<std::uint64_t>(record.rows.size()));
         for (const WindowRecordRow &row : record.rows)
-            for (std::size_t n = 0; n < row.poses.size(); n++)
-            {
-                out << row.window + 1 << "," << n;
-                put_pose(out, row.poses[n]);
-                put_pose(out, n < row.motion_model_poses.size() ? row.motion_model_poses[n] : row.poses[n]);
-                out << "\n";
-            }
+        {
+            w.value(static_cast<std::uint32_t>(row.window + 1));
+            w.value(static_cast<std::uint32_t>(row.poses.size()));
+            for (const Eigen::Affine3d &p : row.poses)
+                write_pose(w, p);
+        }
         if (!out)
         {
             why = "cannot write " + (folder / kNodesFile).string();
@@ -322,7 +318,8 @@ bool read_window_record(const fs::path &folder, WindowRecord &record, WindowReco
     }
     if (manifest.schema_version != kWindowRecordSchemaVersion)
     {
-        why = "record schema " + std::to_string(manifest.schema_version) + ", this build reads " + std::to_string(kWindowRecordSchemaVersion);
+        why = "record schema " + std::to_string(manifest.schema_version) + ", this build reads " + std::to_string(kWindowRecordSchemaVersion) +
+              " (a record of another build: a run makes it again)";
         return false;
     }
     if (end == "complete")
@@ -410,55 +407,64 @@ bool read_window_record(const fs::path &folder, WindowRecord &record, WindowReco
         return false;
     }
 
+    // the node file: a magic word, the schema, the number of windows, then per window its number, its node count and its
+    // poses; a file that ends early, holds more, or whose windows are doubled, missing or out of order is refused
+    const std::string nodes_name = (folder / kNodesFile).string();
     std::ifstream nin(folder / kNodesFile, std::ios::binary);
-    if (!nin || !std::getline(nin, line))
+    binary_io::Reader r(nin);
+    char magic[sizeof(kNodesMagic)] = {};
+    nin.read(magic, sizeof(magic));
+    std::uint32_t schema = 0;
+    std::uint64_t n_rows = 0;
+    r.value(schema);
+    r.value(n_rows);
+    if (!nin || std::memcmp(magic, kNodesMagic, sizeof(magic)) != 0)
     {
-        why = "cannot read " + (folder / kNodesFile).string();
+        why = "cannot read " + nodes_name + " (missing, or not a record's node file)";
         return false;
     }
-    if (!line.empty() && line.back() == '\r')
-        line.pop_back();
-    // the header as written: two pose blocks swapped (or another schema) would put the motion-model poses in place of
-    // the final ones (master review 2026-12-13)
-    if (const std::string expected = "window,node" + pose_header("") + pose_header("model_"); line != expected)
+    if (schema != static_cast<std::uint32_t>(kWindowRecordSchemaVersion) || n_rows != record.rows.size())
     {
-        why = (folder / kNodesFile).string() + ": the header is '" + line + "', not '" + expected + "'";
+        why = nodes_name + ": schema " + std::to_string(schema) + " with " + std::to_string(n_rows) + " windows, the manifest says schema " +
+              std::to_string(kWindowRecordSchemaVersion) + " with " + std::to_string(record.rows.size());
         return false;
     }
-    line_no = 1;
-    while (std::getline(nin, line))
+    for (WindowRecordRow &row : record.rows)
     {
-        line_no++;
-        if (!line.empty() && line.back() == '\r')
-            line.pop_back();
-        if (line.empty())
-            continue;
-        const std::vector<std::string> cells = split(line);
-        int w = 0, n = 0;
-        Eigen::Affine3d pose, model;
-        if (cells.size() != 26 || !parse(cells[0], w) || !parse(cells[1], n) || w < 1 || static_cast<std::size_t>(w) > record.rows.size() ||
-            !get_pose(cells, 2, pose) || !get_pose(cells, 14, model))
+        std::uint32_t w = 0, n = 0;
+        r.value(w);
+        r.value(n);
+        if (!nin)
         {
-            why = (folder / kNodesFile).string() + " line " + std::to_string(line_no) + " is not a node of a recorded window";
+            why = nodes_name + " ends before window " + std::to_string(row.window + 1);
             return false;
         }
-        WindowRecordRow &row = record.rows[w - 1];
-        if (static_cast<std::size_t>(n) != row.poses.size())
+        if (w != row.window + 1)
         {
-            why = (folder / kNodesFile).string() + " line " + std::to_string(line_no) + ": node " + std::to_string(n) + " of window " +
-                  std::to_string(w) + " out of order";
+            why = nodes_name + ": window " + std::to_string(w) + " where window " + std::to_string(row.window + 1) +
+                  " belongs (doubled, missing or out of order)";
             return false;
         }
-        row.poses.push_back(pose);
-        row.motion_model_poses.push_back(model);
+        if (n != row.nodes)
+        {
+            why = "window " + std::to_string(row.window + 1) + " has " + std::to_string(n) + " nodes in " + kNodesFile + ", its row says " +
+                  std::to_string(row.nodes);
+            return false;
+        }
+        row.poses.resize(n);
+        for (Eigen::Affine3d &p : row.poses)
+            read_pose(r, p);
+        if (!nin)
+        {
+            why = nodes_name + " ends inside window " + std::to_string(row.window + 1);
+            return false;
+        }
     }
-    for (const WindowRecordRow &row : record.rows)
-        if (row.poses.size() != row.nodes)
-        {
-            why = "window " + std::to_string(row.window + 1) + " has " + std::to_string(row.poses.size()) + " nodes in " + kNodesFile +
-                  ", its row says " + std::to_string(row.nodes);
-            return false;
-        }
+    if (nin.peek() != std::ifstream::traits_type::eof())
+    {
+        why = nodes_name + " holds more than the manifest's " + std::to_string(record.rows.size()) + " windows";
+        return false;
+    }
     return true;
 }
 

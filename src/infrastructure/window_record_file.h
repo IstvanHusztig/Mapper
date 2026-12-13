@@ -6,7 +6,13 @@
 //                            rebuild, the window as the loop left it (gyro bias, velocities, readings) and the carry
 //                            handed on; doubles in their shortest form that reads back exactly, a value a window does
 //                            not have empty (never 0)
-//   window_record_nodes.csv  one row per node: the final pose and the motion-model pose (x, y, z, rotation row by row)
+//   window_record_nodes.bin  every node's final pose, binary (format 2: the text file with both poses was 99 % of the
+//                            record, 25 % of a short result): the word DMWRNODE, the schema (uint32), the number of
+//                            windows (uint64), then per window its number from 1 (uint32), its node count (uint32) and
+//                            per node twelve doubles (x, y, z, the rotation row by row), in the machine's byte order.
+//                            A window's motion-model poses are not kept: its own solve and tail re-propagation read
+//                            them and nothing after it; a rebuilt window has them equal to its poses, as the end of
+//                            the odometry sets them
 //   run_manifest.json        written last: schema, dMapper version and commit, odometry settings hash, the run's window
 //                            count, the rows' first and last window and count, and how the odometry ended
 // A folder without a manifest is a partial record; the reader refuses it, and a manifest whose count, windows or order
@@ -19,7 +25,8 @@
 #include <filesystem>
 #include <string>
 
-constexpr int kWindowRecordSchemaVersion = 1;
+// 2 (2026-12-14): the node file binary with the final pose only; a record of schema 1 is refused (made again by a run)
+constexpr int kWindowRecordSchemaVersion = 2;
 
 // writes the record into `folder` (created if missing); false with `why` if a file can't be written
 bool write_window_record(const std::filesystem::path &folder, const WindowRecord &record, const OdometryConfig &config, std::string &why);

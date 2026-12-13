@@ -42,6 +42,13 @@ bool capture_range(const std::vector<Window> &windows, double from_s, double to_
 WindowCapture capture_of_loop(const std::vector<Window> &windows, std::size_t first, std::size_t last, const WindowLoop &loop,
                               const OdometryState &state, PointStore &point_store);
 
+// A record holds no motion-model poses (window_record.h): a loop rebuilt from one has them equal to the poses in the
+// windows before the range, where a run's capture holds each window's guess. Nothing reads that field after its window
+// (a replay from the rebuilt state repeats the run bit for bit, tests/window_record_test.cpp), so the known answer leaves
+// it out: this sets it in `rebuilt` from `reference` for the run's first window and the captured windows before the
+// range, and returns how many it set. Every other value stays to be compared.
+std::size_t adopt_unrecorded_model_poses(WindowCapture &rebuilt, const WindowCapture &reference);
+
 class WindowCaptureSink
 {
 public:
