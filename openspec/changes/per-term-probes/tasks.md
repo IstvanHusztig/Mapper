@@ -432,8 +432,12 @@ the tools and their tests (verification), the command line (orchestrator).
       identical but the settings file (which carries the key); windows at the time limit 0 in all; odometry 90.6 -> 91.4 s
       (+0.9 %); margin to the time limit per window 8.72 -> 8.73 s; peak memory 0.476 -> 0.480 GB (+0.9 %); the record
       11.8 MB = 25.5 % of the 46 MB result: beyond the agreed 2 % (Livox 3: 6.8 %). The window_record_nodes.csv is 99 %
-      of it (two poses per node as text). The GUI on a timed run: not measured (needs the user at the window). The per-term
-      table option's cost: not measured.
+      of it (two poses per node as text). The per-term table option's cost: not measured.
+      The GUI on a timed run, measured 2026-12-13 by the user (master's Release build, `settings/l2-vertical.toml`, the
+      Analysis option "Window record" on, every other option off): 10 of 11 result files identical to the baseline, the
+      settings file differing by its own `write_window_record = true` only; windows at the time limit 0; odometry 89.0 s
+      (per window 1.2-1.4 s against the 10 s limit); the record complete, 70 of 70; `--replay-from` on that result,
+      windows 50-70 with the run's own settings: 21 of 21 identical, the state rebuilt in 0.4 s.
 - [ ] 11.7 Stop, numbers to the user (judgment): the record becomes every run's default, or not; the control is removed
       only on a yes. Without it the result view works on runs made with the per-term table option.
 - [ ] 11.8 `tools/run_health.py` and `tools/honesty_report.py` take the flags, eligibility, limits and counts from the
