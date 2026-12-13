@@ -187,6 +187,9 @@ std::vector<Point3Di> load_point_cloud(const std::string &lazFile, bool ommit_po
         }
 
         Point3Di p;
+        p.index_pose = 0;  // set when the points are cut into windows
+        p.index_point = 0; // read by nothing; before 2026-12-13 left uninitialized, so the cache and the captures held
+                           // whatever the stack held (a record's known answer saw it differ between loads)
         int id = point->user_data;
 
         // shift by the LiDAR-IMU lever arm from the settings (the IMU position in the point frame, in the NWU output axes:

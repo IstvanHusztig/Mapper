@@ -177,8 +177,53 @@ std::vector<std::string> window_capture_differences(const WindowCapture &a, cons
                   if (k < c.windows.size())
                       write_full_window(w, c.windows[k]);
               });
+    // a point list that differs is named down to its first point and the fields that differ there
+    const auto point_detail = [](const std::vector<Point3Di> &x, const std::vector<Point3Di> &y) -> std::string
+    {
+        if (x.size() != y.size())
+            return " (" + std::to_string(x.size()) + " against " + std::to_string(y.size()) + " points)";
+        std::size_t count = 0, first = x.size();
+        std::string fields;
+        for (std::size_t j = 0; j < x.size(); j++)
+        {
+            std::string f;
+            if (x[j].point != y[j].point)
+                f += " point";
+            if (std::memcmp(&x[j].timestamp, &y[j].timestamp, sizeof(double)) != 0)
+                f += " timestamp";
+            if (std::memcmp(&x[j].intensity, &y[j].intensity, sizeof(float)) != 0)
+                f += " intensity";
+            if (x[j].index_pose != y[j].index_pose)
+                f += " index_pose";
+            if (x[j].lidarid != y[j].lidarid)
+                f += " lidarid(" + std::to_string(int(x[j].lidarid)) + "/" + std::to_string(int(y[j].lidarid)) + ")";
+            if (x[j].index_point != y[j].index_point)
+                f += " index_point";
+            if (f.empty())
+                continue;
+            count++;
+            if (first == x.size())
+            {
+                first = j;
+                fields = f;
+            }
+        }
+        return count ? " (" + std::to_string(count) + " of " + std::to_string(x.size()) + " points, the first at " + std::to_string(first) + ":" +
+                           fields + ")"
+                     : std::string();
+    };
     check("points", [](Writer &w, const WindowCapture &c)
           { w.list(c.points, [&](const std::vector<Point3Di> &points) { w.list(points, [&](const Point3Di &p) { write_point(w, p); }); }); });
+    if (!differ.empty() && differ.back() == "points")
+        for (std::size_t k = 0; k < std::min(a.points.size(), b.points.size()); k++)
+        {
+            const std::string d = point_detail(a.points[k], b.points[k]);
+            if (!d.empty())
+            {
+                differ.back() += " (window " + std::to_string(a.first + k + 1) + d + ")";
+                break;
+            }
+        }
     check("state (m_g, distances)", [](Writer &w, const WindowCapture &c)
           {
               w.matrix(c.state.m_g.matrix());
@@ -211,6 +256,8 @@ std::vector<std::string> window_capture_differences(const WindowCapture &a, cons
               write_carry(w, carry, FORMAT_VERSION);
           });
     check("carry's map points", [](Writer &w, const WindowCapture &c) { w.list(c.carry.points_global, [&](const Point3Di &p) { write_point(w, p); }); });
+    if (!differ.empty() && differ.back() == "carry's map points")
+        differ.back() += point_detail(a.carry.points_global, b.carry.points_global);
     check("outcomes", [](Writer &w, const WindowCapture &c)
           {
               w.list(c.outcomes, [&](const WindowOutcome &o)

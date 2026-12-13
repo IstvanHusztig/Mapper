@@ -618,16 +618,31 @@ or 15, those tasks are done first, as written there.
 
 ## 19. Light checkpoints with the record (design D32, D14; orchestrator; after group 18)
 
-- [ ] 19.1 The record (11.3) carries the loop's state exactly per window (`WindowLoopCarry`, the final poses, the
+- [x] 19.1 The record (11.3) carries the loop's state exactly per window (`WindowLoopCarry`, the final poses, the
       iteration count), in a stated format.
       Verify: written and read back, every value equal; a value the reader lacks is named, not defaulted.
+      Done 2026-12-13: `write_window_record` (debug key, outside the settings hash; the GUI's Analysis "Window record");
+      `record_<date-time>/` with `window_record.csv`, `window_record_nodes.csv`, `run_manifest.json` (written last; the
+      format in `src/infrastructure/window_record_file.h`); the row filled at the end of `finish_window`, the window
+      announced after it. Tests `tests/window_record_test.cpp`: every value read back equal, a window without readings
+      empty (not 0), a partial record, a doubled or missing window, a wrong count and a non-number refused.
 - [ ] 19.2 The map rebuilt from the recording's cache and the record, without solves, up to a chosen window.
       Verify: at the start of the guard captures' ranges (44_short 20-40 s, Livox 3 100-130 s) the rebuilt maps, points
       and carry equal the captures' own, bit for bit.
+      44_short done 2026-12-13 (`--replay-from ... --against`, part by part): equal to the same run's capture and to the
+      guard capture, 10 of 10 repeats; the maps compared cell by cell in key order (a hash map's order depends on its
+      history, and nothing reads it). Found on the way: `load_point_cloud` left `Point3Di::index_point` uninitialized
+      (read by nothing; the cache and captures held stack contents, 1 load in 10 differed), now 0. Livox 3 100-130 s
+      needs a Livox 3 run with the record: open.
 - [ ] 19.3 A replay from the record: `dMapper --replay-from <result> <recording> <params> --windows a-b [changes of
       18]`, also to the end of the odometry, then optionally the later stages (`--to-end`), for the map question.
       Verify: windows a-b with the run's own settings come out bit for bit with the run's (forced counts from the
       record); with `--to-end` and no change the final trajectory equals the run's.
+      Done 2026-12-13 on 44_short: windows 50-70 from the record 21 of 21 identical (rebuild 0.4 s, replay 27 s);
+      `--windows 50-end --to-end`: the trajectories, poses and all three LAZ files byte for byte the run's; a change
+      (`--term-scale velocity_prior=0.5` against the clock-free base) first differs at window 50, 3.1 mm / 0.24 deg, and
+      `--probe diff` reads it. Synthetic: the rebuilt state equals the run's capture part by part, the replay to the last
+      window gives every pose of the run.
 - [ ] 19.4 The measurement on one run (record size, write time, rebuild time), the limits agreed first (11.5); the stop
       to the user: the record by default or not (11.7).
 - [ ] 19.5 Docs as 18.9. Merge after the step checks; the full 44 on the user's go (the record changes the results'
