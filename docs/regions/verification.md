@@ -154,6 +154,14 @@ All of `tools/**`, the verify skills and the test helpers (`docs/regions/owners.
 
 ## Known flaws
 
+- **A replay to the end: the silent-events line mixes its counts** (master review 2026-12-13; recorded, to be fixed with
+  the next change to the record): after `dMapper --replay-from ... --to-end`, the `silent events:` line's map rebuilds
+  cover the whole run (the record restores them), but its solver steps skipped and big-jump nodes count only the
+  replayed windows (`finish_run` reads them from the replay's fresh workspace), and the note before the summaries does
+  not name that line. Compare those two counts with the full run's log, not with the replay's.
+- **A replay to the end: the elapsed time is about 0 s** (master review 2026-12-13; older than the record's fixes,
+  recorded): `finish_window_loop` hands `finish_run` the present moment as the start, so its `finished computation ...
+  elapsed time` line says nothing about the replay. The replay's own `replay:` line gives its time.
 - **A replay's "undetermined" does not see big-jump refusals** (master review 2026-12-13; recorded, not investigated):
   `window_undetermined` (`src/application/window_replay.h`) counts the solves that failed (a singular system), not
   the node steps refused as a big jump (`window_solver.cpp`). A window whose every step was refused that way keeps its
