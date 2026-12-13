@@ -154,6 +154,11 @@ All of `tools/**`, the verify skills and the test helpers (`docs/regions/owners.
 
 ## Known flaws
 
+- **A replay's "undetermined" does not see big-jump refusals** (master review 2026-12-13; recorded, not investigated):
+  `window_undetermined` (`src/application/window_replay.h`) counts the solves that failed (a singular system), not
+  the node steps refused as a big jump (`window_solver.cpp`). A window whose every step was refused that way keeps its
+  guess and is still reported as determined. A replay that suspects it reads `big_jump_nodes` in the record
+  (`window_record.csv`) or the log's big-jump warning of that window.
 - **Per-term table against a removed source** (per-term-probes 18.8, 2026-12-13; recorded, not investigated): on the
   Livox 4 capture's window 367 the table's one-step reading of the velocity prior along the stretch motion (stiffness
   14.2 %, contribution -0.99 mm; c / (1 - s) = 1.15 mm) is about 8 times smaller than what a replay with the prior
