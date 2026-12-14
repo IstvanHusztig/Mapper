@@ -10,6 +10,7 @@
 #include "lm_solver.h"
 #include "window.h"
 #include "window_loop.h"
+#include "window_verdict.h"
 
 #include <cstddef>
 #include <optional>
@@ -63,6 +64,10 @@ struct WindowRecordRow
     GyroBiasState gyro_bias;
     VelocityState velocity;
     std::optional<WindowReadings> readings;
+    // the window's verdict as the run judged it (record schema 3; empty in a record of schema 2): its four flags and the
+    // readings they were judged from (bends, speed, largest bias, velocity chi2, information ratio); the evidence's other
+    // fields are the row's own (stop reason, iterations, steps) or not kept (the normalised moves, the per-term readings)
+    std::optional<WindowVerdict> verdict;
     // what passes on after this window
     RecordedCarry carry;
     double consecutive_distance = 0.0; // OdometryState::consecutive_distance after this window

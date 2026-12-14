@@ -1132,7 +1132,7 @@ dMapper --replay-from <result or record folder> <recording folder> <params.toml>
 - The light checkpoint (per-term-probes D32): a run with `write_window_record = true` (on by default since 2026-12-14, outside the settings hash; the
   GUI's Analysis menu "Window record") writes, after the odometry, a folder `record_<date-time>` in its output folder:
   `window_record.csv` (one row per window: iterations, stop reason, rejected and unsolved steps, the hand-off, the map
-  rebuild, the window's gyro bias, velocities and readings, and everything the loop hands on: bias, gravity, offset,
+  rebuild, the window's gyro bias, velocities and readings, its verdict (the four flags and the readings they were judged from; schema 3 since 2026-12-14, a schema-2 record still reads, its windows without a verdict), and everything the loop hands on: bias, gravity, offset,
   velocity and their covariances, the distances and counters), `window_record_nodes.bin` (every node's final pose,
   binary: twelve doubles a node; format 2 since 2026-12-14, a record of format 1 is refused and made again by a run. A
   window's motion-model poses are not kept: its own solve reads them and nothing after it, so a rebuilt window has

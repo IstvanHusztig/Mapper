@@ -104,7 +104,8 @@ namespace
         return l;
     }
 
-    std::vector<Window> run(const Recording &r, const OdometryConfig &c, WindowCaptureSink *capture, WindowRecordSink *record)
+    std::vector<Window> run(const Recording &r, const OdometryConfig &c, WindowCaptureSink *capture, WindowRecordSink *record,
+                            std::vector<WindowVerdict> *verdicts = nullptr)
     {
         Loaded l = load(r);
         NoPreview preview;
@@ -112,6 +113,8 @@ namespace
         NullLogger logger;
         double ts_failure = 0.0;
         CHECK(optimize_windows(l.windows, c, l.state, ts_failure, false, l.store, preview, logger, progress, capture, nullptr, nullptr, record));
+        if (verdicts)
+            *verdicts = l.state.window_verdicts;
         return l.windows;
     }
 
@@ -123,6 +126,34 @@ namespace
             if (a[i].matrix() != b[i].matrix())
                 return false;
         return true;
+    }
+
+    // what the record keeps of a verdict (schema 3), at exact equality: the flags, the readings they were judged from, and
+    // the evidence's fields the row holds (not lm_factor, the normalised moves or the per-term readings)
+    void check_same_verdict(const std::optional<WindowVerdict> &a, const std::optional<WindowVerdict> &b)
+    {
+        REQUIRE(a.has_value() == b.has_value());
+        if (!a)
+            return;
+        CHECK(a->bent == b->bent);
+        CHECK(a->bent_severely == b->bent_severely);
+        CHECK(a->fast == b->fast);
+        CHECK(a->bias_high == b->bias_high);
+        const WindowEvidence &x = a->evidence, &y = b->evidence;
+        CHECK(x.window == y.window);
+        CHECK(x.time_s == y.time_s);
+        CHECK(x.heading_bend_deg == y.heading_bend_deg);
+        CHECK(x.roll_bend_deg == y.roll_bend_deg);
+        CHECK(x.pitch_bend_deg == y.pitch_bend_deg);
+        CHECK(x.speed_mps == y.speed_mps);
+        CHECK(x.max_bias_deg_s == y.max_bias_deg_s);
+        CHECK(x.velocity_chi2 == y.velocity_chi2);
+        CHECK(x.information_ratio == y.information_ratio);
+        CHECK(x.stop == y.stop);
+        CHECK(x.iterations == y.iterations);
+        CHECK(x.rejected_steps == y.rejected_steps);
+        CHECK(x.steps_not_applied == y.steps_not_applied);
+        CHECK(x.big_jump_nodes == y.big_jump_nodes);
     }
 
     // every value of two rows, at exact equality
@@ -170,6 +201,7 @@ namespace
         CHECK(x.velocity_time_s == y.velocity_time_s);
         CHECK(x.first_window_at_rest == y.first_window_at_rest);
         CHECK(a.consecutive_distance == b.consecutive_distance);
+        check_same_verdict(a.verdict, b.verdict);
     }
 
     fs::path scratch(const std::string &name)
@@ -222,8 +254,13 @@ TEST_CASE("window record: the record leaves the run unchanged, holds every windo
     const std::vector<Window> off = run(r, c, nullptr, &sink);
     CHECK(sink.writes == 0); // the setting off: nothing kept, even with a sink
     c.write_window_record = true;
-    const std::vector<Window> recorded = run(r, c, nullptr, &sink);
+    std::vector<WindowVerdict> verdicts;
+    const std::vector<Window> recorded = run(r, c, nullptr, &sink, &verdicts);
     REQUIRE(sink.writes == 1);
+    // every row holds the verdict the run judged its window by (schema 3)
+    REQUIRE(verdicts.size() == sink.kept.rows.size());
+    for (size_t i = 0; i < verdicts.size(); i++)
+        check_same_verdict(sink.kept.rows[i].verdict, verdicts[i]);
     const WindowRecord &record = sink.kept;
     for (size_t i = 0; i < plain.size(); i++)
     {
@@ -273,6 +310,127 @@ TEST_CASE("window record: the record leaves the run unchanged, holds every windo
     CHECK_FALSE(back.rows[3].readings.has_value());
     check_same_row(back.rows[3], with_gap.rows[3]);
     fs::remove_all(gap);
+
+    // a window without a verdict is written empty and comes back without one; one with a reading the verdict does not
+    // have comes back without that reading
+    WindowRecord unjudged = record;
+    unjudged.rows[2].verdict.reset();
+    REQUIRE(unjudged.rows[4].verdict);
+    unjudged.rows[4].verdict->evidence.velocity_chi2.reset();
+    const fs::path unjudged_folder = scratch("unjudged");
+    REQUIRE(write_window_record(unjudged_folder, unjudged, c, why));
+    REQUIRE_MESSAGE(read_window_record(unjudged_folder, back, manifest, why), why);
+    CHECK_FALSE(back.rows[2].verdict.has_value());
+    check_same_row(back.rows[2], unjudged.rows[2]);
+    check_same_row(back.rows[4], unjudged.rows[4]);
+    fs::remove_all(unjudged_folder);
+    fs::remove_all(folder);
+}
+
+TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, its windows without a verdict")
+{
+    const Recording r = loop_recording(1);
+    OdometryConfig c = record_config();
+    KeepRecord sink;
+    run(r, c, nullptr, &sink);
+    REQUIRE(sink.writes == 1);
+    const fs::path folder = scratch("schema2");
+    std::string why;
+    REQUIRE(write_window_record(folder, sink.kept, c, why));
+
+    // made into a schema-2 record as an earlier build wrote it: the verdict's columns out, schema 2 in the manifest and
+    // the node file
+    const std::vector<std::string> verdict_columns = {"verdict_bent", "verdict_bent_severely", "verdict_fast", "verdict_bias_high",
+                                                      "heading_bend_deg", "roll_bend_deg", "pitch_bend_deg", "speed_mps",
+                                                      "max_bias_deg_s", "velocity_chi2", "verdict_information_ratio"};
+    const auto cells_of = [](const std::string &line)
+    {
+        std::vector<std::string> cells;
+        std::string cell;
+        std::istringstream in(line);
+        while (std::getline(in, cell, ','))
+            cells.push_back(cell);
+        if (!line.empty() && line.back() == ',')
+            cells.emplace_back();
+        return cells;
+    };
+    {
+        std::ifstream in(folder / "window_record.csv", std::ios::binary);
+        std::string line;
+        std::vector<std::string> lines;
+        while (std::getline(in, line))
+            lines.push_back(line);
+        in.close();
+        REQUIRE(!lines.empty());
+        const std::vector<std::string> header = cells_of(lines[0]);
+        std::vector<bool> keep(header.size(), true);
+        std::size_t dropped = 0;
+        for (std::size_t k = 0; k < header.size(); k++)
+            for (const std::string &v : verdict_columns)
+                if (header[k] == v)
+                {
+                    keep[k] = false;
+                    dropped++;
+                }
+        REQUIRE(dropped == verdict_columns.size());
+        std::ofstream out(folder / "window_record.csv", std::ios::binary);
+        for (const std::string &l : lines)
+        {
+            const std::vector<std::string> cells = cells_of(l);
+            REQUIRE(cells.size() == header.size());
+            bool first = true;
+            for (std::size_t k = 0; k < cells.size(); k++)
+                if (keep[k])
+                {
+                    out << (first ? "" : ",") << cells[k];
+                    first = false;
+                }
+            out << "\n";
+        }
+    }
+    {
+        std::ifstream in(folder / "run_manifest.json", std::ios::binary);
+        std::stringstream text;
+        text << in.rdbuf();
+        in.close();
+        std::string m = text.str();
+        const std::string from = "\"schema_version\": 3";
+        const std::size_t at = m.find(from);
+        REQUIRE(at != std::string::npos);
+        m.replace(at, from.size(), "\"schema_version\": 2");
+        std::ofstream(folder / "run_manifest.json", std::ios::binary) << m;
+    }
+    {
+        std::fstream nodes(folder / "window_record_nodes.bin", std::ios::binary | std::ios::in | std::ios::out);
+        nodes.seekp(8); // after the magic word
+        const std::uint32_t two = 2;
+        nodes.write(reinterpret_cast<const char *>(&two), sizeof(two));
+    }
+
+    WindowRecord back;
+    WindowRecordManifest manifest;
+    REQUIRE_MESSAGE(read_window_record(folder, back, manifest, why), why);
+    CHECK(manifest.schema_version == 2);
+    REQUIRE(back.rows.size() == sink.kept.rows.size());
+    for (size_t i = 0; i < back.rows.size(); i++)
+    {
+        CHECK_FALSE(back.rows[i].verdict.has_value());
+        CHECK(back.rows[i].poses.size() == sink.kept.rows[i].poses.size());
+        CHECK(back.rows[i].last_iteration == sink.kept.rows[i].last_iteration);
+    }
+
+    // a schema the build does not read is refused, naming the schemas it reads
+    {
+        std::ifstream in(folder / "run_manifest.json", std::ios::binary);
+        std::stringstream text;
+        text << in.rdbuf();
+        in.close();
+        std::string m = text.str();
+        m.replace(m.find("\"schema_version\": 2"), 19, "\"schema_version\": 9");
+        std::ofstream(folder / "run_manifest.json", std::ios::binary) << m;
+    }
+    CHECK_FALSE(read_window_record(folder, back, manifest, why));
+    CHECK(why.find("reads 2 to 3") != std::string::npos);
     fs::remove_all(folder);
 }
 

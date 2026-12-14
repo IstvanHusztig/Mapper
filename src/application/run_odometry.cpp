@@ -1270,6 +1270,10 @@ namespace
         row.big_jump_nodes = w.big_jump_nodes;
         row.handoff_done = handoff_done;
         row.map_rebuilt = map_rebuilt;
+        // the verdict report_window judged this window by (record schema 3)
+        const std::vector<WindowVerdict> &verdicts = c.loop.carry.verdicts;
+        if (!verdicts.empty() && verdicts.back().evidence.window == static_cast<int>(w.i) + 1)
+            row.verdict = verdicts.back();
         c.range.record->push_back(std::move(row));
     }
 

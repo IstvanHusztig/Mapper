@@ -26,7 +26,10 @@
 #include <string>
 
 // 2 (2026-12-14): the node file binary with the final pose only; a record of schema 1 is refused (made again by a run)
-constexpr int kWindowRecordSchemaVersion = 2;
+// 3 (2026-12-14): each window's verdict (flags and the readings they were judged from); a record of schema 2 still
+// reads, its windows without a verdict
+constexpr int kWindowRecordSchemaVersion = 3;
+constexpr int kWindowRecordOldestSchema = 2; // the oldest schema this build reads
 
 // writes the record into `folder` (created if missing); false with `why` if a file can't be written
 bool write_window_record(const std::filesystem::path &folder, const WindowRecord &record, const OdometryConfig &config, std::string &why);
