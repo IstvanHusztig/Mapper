@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 612 cases (7 should_fail, 40 skip), 4313 assertions, 691 python tests
-# assertions by macro: CHECK 3229, CHECK_FALSE 284, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 748, REQUIRE_FALSE 11, REQUIRE_MESSAGE 7, WARN_MESSAGE 1; 120 of them in asserting helpers; 249 calls of helpers, 2085 values, 937 loop lines, 2540 number lines; 78 built files; 2233 python assertions
+# totals: 612 cases (7 should_fail, 40 skip), 4320 assertions, 691 python tests
+# assertions by macro: CHECK 3232, CHECK_FALSE 286, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 750, REQUIRE_FALSE 11, REQUIRE_MESSAGE 7, WARN_MESSAGE 1; 120 of them in asserting helpers; 249 calls of helpers, 2086 values, 937 loop lines, 2542 number lines; 78 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -18427,8 +18427,13 @@
   number: std::memcpy(&count[head + 4], &fewer, sizeof(fewer))
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
   assert: CHECK(why.find("its row says") != std::string::npos)
+  value: const std::uint32_t schema_one = 1
+  number: std::memcpy(&other_schema[8], &schema_one, sizeof(schema_one))
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(why.find("the manifest says schema") != std::string::npos)
   number: write_bytes(nodes, "window,node,x" + good.substr(13))
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(why.find("not a record's node file") != std::string::npos)
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
   assert: REQUIRE(read_window_record(folder, back, manifest, why))
   number: doubled[4] = doubled[3]
@@ -18437,6 +18442,11 @@
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
   number: bad[2].replace(bad[2].find(','), 1, ",x")
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: REQUIRE(read_window_record(folder, back, manifest, why))
+  number: l = l.substr(0, l.find(':', at) + 1) + " 1" + (l.find(',', at) != std::string::npos ? "," : "")
+  assert: REQUIRE(set)
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(why.find("record schema 1") != std::string::npos)
   assert: REQUIRE(read_window_record(folder, back, manifest, why))
   assert: CHECK(find_window_record(folder, found, why))
   assert: CHECK(a != b)
@@ -18456,7 +18466,7 @@
   assert: REQUIRE(captured.first >= 2)
   number: before_range = before_range || d == "window " + std::to_string(w + 1)
   assert: CHECK_MESSAGE(before_range, "differs in: ", d)
-  assert: CHECK(adopt_unrecorded_model_poses(rebuilt, captured) == 1 + captured.first - captured.windows_begin)
+  assert: CHECK(adopt_unrecorded_model_poses(rebuilt, captured) == (captured.windows_begin > 0 ? 1 : 0) + captured.first - captured.windows_begin)
   loop: for (std::size_t k = 0; captured.windows_begin + k < captured.first; k++)
   assert: CHECK(same(l.windows[captured.windows_begin + k].motion_model_poses, l.windows[captured.windows_begin + k].poses))
   assert: CHECK_MESSAGE(differ.empty(), "differs in: ", list)
