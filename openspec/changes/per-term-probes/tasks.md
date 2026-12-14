@@ -360,7 +360,7 @@ later stages' parts of the card need groups 11 and 12. Added the same day (the u
 every run's default): the Analysis menu moves to the result view (10.6c); a large result opens as an overview with full
 density only for the marked sections, and the camera moves smoothly over it with levels of detail (10.0, 10.2b).
 
-- [ ] 10.0 Measure first, on the largest result at hand (a Livox 4 result) and on a small one: the saved cloud's size
+- [x] 10.0 Measure first, on the largest result at hand (a Livox 4 result) and on a small one: the saved cloud's size
       and point count, the time to load it whole and the peak memory, the frame time while the camera moves with the
       renderer as it is, and the same at a few point budgets. From them the budgets of 10.1 (frame time while moving,
       time to full detail at rest, load time) and where the overview is needed.
