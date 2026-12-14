@@ -91,6 +91,28 @@ std::vector<SessionWindow> found_windows(const std::vector<Window> &windows, con
     return found;
 }
 
+void show_saved_result(Session &session, const SavedResult &result)
+{
+    session.name = result.name;
+    session.clear_cloud();
+    session.clear_nodes();
+    const double start = result.trajectory.empty() ? 0.0 : result.trajectory.front().time_s;
+    for (const SavedPoint &p : result.cloud)
+        session.add_point({p.position, p.reflectivity, static_cast<float>(p.time_s - start), 0.0f});
+    const std::vector<std::size_t> of = windows_of_nodes(result.trajectory, result.windows);
+    for (std::size_t n = 0; n < result.trajectory.size(); n++)
+        session.add_node({result.trajectory[n].pose.translation().cast<float>(), of[n], static_cast<float>(result.trajectory[n].time_s - start)});
+    const LoopOdometryRule rule = loop_odometry_rule(result.settings);
+    session.windows.assign(result.windows.size(), SessionWindow());
+    for (std::size_t k = 0; k < result.windows.size(); k++)
+    {
+        const SavedWindow &w = result.windows[k];
+        session.windows[k].verdict = w.verdict;
+        if (w.readings)
+            session.windows[k].lidar = w.readings->at_rest ? LidarHold::AtRest : loop_window_weak(w.readings, rule) ? LidarHold::NotHeld : LidarHold::Held;
+    }
+}
+
 void RunView::clear(const std::string &recording)
 {
     session().name = recording;
@@ -109,16 +131,38 @@ bool RunView::update(GuiViewModel &view_model)
     const Eigen::Vector3d sensor = get_lidar_imu_lever_arm(view_model.run_config());
     if (was_running_ && !running)
     {
-        // the run has saved: rebuild from the final (post-processed) trajectory
-        cloud_.clear(session());
-        final_pending_ = true;
+        // the run has ended: the final (post-processed) trajectory at once, from the run
         trajectory_.clear(session());
         trajectory_.add_windows(session(), run, run.windows.size());
         // only now: the run writes the verdicts at the odometry's end. The settings are still the run's, none can be
         // loaded while it goes.
         session().windows = found_windows(run.windows, run.state.window_verdicts, loop_odometry_rule(view_model.run_config()));
+        // a saved run is then shown through the result loader, as when it is opened later (the preview stays until it
+        // is read); a run that saved nothing rebuilds its preview from the point store
+        const RunStatus status = view_model.status();
+        if (!(status.state == RunState::Finished && status.summary && view_model.open_result(status.summary->folder)))
+        {
+            cloud_.clear(session());
+            final_pending_ = true;
+        }
     }
     was_running_ = running;
+
+    // a saved result read since the last frame: shown in place of what was there
+    if (!running)
+    {
+        const GuiViewModel::ShownResult shown = view_model.shown_result();
+        if (shown.result && shown.number != shown_result_)
+        {
+            shown_result_ = shown.number;
+            cloud_.clear(session());
+            final_pending_ = false;
+            scene_.pick.reset();
+            show_saved_result(session(), *shown.result);
+            log_info(console) << "result view: " << shown.result->name << " shown (" << session().points() << " points, "
+                              << session().nodes().size() << " nodes)";
+        }
+    }
 
     bool more = false;
     if (running)

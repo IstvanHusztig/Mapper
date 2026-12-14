@@ -25,7 +25,8 @@ struct Request
     bool edit_settings = false;
     bool load_recording = false;
     bool start = false;
-    bool open_result = false; // in Windows Explorer
+    bool open_result = false;       // in Windows Explorer
+    bool open_saved_result = false; // into the result view
     bool toggle_run_panel = false;
     bool toggle_log = false;
     bool rotation_center = false;

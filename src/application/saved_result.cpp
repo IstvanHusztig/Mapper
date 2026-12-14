@@ -1,0 +1,37 @@
+#include "saved_result.h"
+
+#include <cmath>
+
+bool VoxelThinning::add(const SavedPoint &point, std::vector<SavedPoint> &out)
+{
+    if (capped_)
+        return false;
+    // 21 bits a coordinate: +-1048576 voxels (+-104 km at 0.10 m) around the origin
+    const auto cell = [&](float v) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::floor(v / voxel_m_)) + (1 << 20)) & 0x1FFFFF; };
+    const std::uint64_t key = cell(point.position.x()) | cell(point.position.y()) << 21 | cell(point.position.z()) << 42;
+    if (!voxels_.insert(key).second)
+        return false;
+    out.push_back(point);
+    if (out.size() >= max_points_)
+        capped_ = true;
+    return true;
+}
+
+std::vector<std::size_t> windows_of_nodes(const std::vector<ResultNode> &trajectory, const std::vector<SavedWindow> &windows)
+{
+    std::vector<std::size_t> of(trajectory.size(), windows.size());
+    std::size_t w = 0;
+    for (std::size_t n = 0; n < trajectory.size(); n++)
+    {
+        // the trajectory files hold whole nanoseconds: a node within a nanosecond of a window's last node is that node
+        while (w < windows.size() && windows[w].last_time_s + 1e-9 < trajectory[n].time_s)
+            w++;
+        of[n] = w;
+    }
+    return of;
+}
+
+bool cloud_times_fit(double cloud_first_s, double cloud_last_s, double nodes_first_s, double nodes_last_s, double margin_s)
+{
+    return cloud_first_s >= nodes_first_s - margin_s && cloud_last_s <= nodes_last_s + margin_s;
+}

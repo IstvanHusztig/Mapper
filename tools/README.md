@@ -1338,3 +1338,6 @@ render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--si
   and upload times, the peak memory, the graphics card's name and, per budget and orbit, the median, the 95th
   percentile and the largest frame time. It changes nothing in the result.
 - It draws the cloud only (no panels, no trajectory), so the view's own frame is a little longer.
+- `render_bench <result folder> --loader` runs only the result view's loader (`read_saved_result`, per-term-probes 10.2) on
+  the folder: its time, the peak memory, the nodes and windows (judged), the points read and shown, and what the saved
+  clouds do not cover. No window opens.

@@ -10,11 +10,14 @@
 #include "log_buffer.h"
 #include "odometry_config.h"
 #include "odometry_pipeline.h"
+#include "saved_result.h"
 
 #include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -114,6 +117,23 @@ public:
     // the messages since the last run's start, for the log panel
     const LogBuffer &log_buffer() const { return log_buffer_; }
 
+    // ---- a saved result (the result view, per-term-probes 10.2) ----
+    // Opens a saved result's folder on a thread of its own, from the folder alone (no recording, no cache). A newer open
+    // or a run's start overtakes it: its answer is then dropped. False if the folder does not exist or a run is going.
+    bool open_result(const std::string &folder);
+    // the result the view shows: the latest one read whole, and its number (each open gets a higher one); none before
+    struct ShownResult
+    {
+        std::shared_ptr<const SavedResult> result;
+        std::uint64_t number = 0;
+    };
+    ShownResult shown_result() const;
+    // the folder being read (empty when none is), and why the last open failed (empty if it didn't)
+    std::string result_loading() const;
+    std::string result_error() const;
+    // waits until the result being read is read (tests)
+    void wait_for_result();
+
 private:
     // the messages: to the console and the log panel, and the last error kept, to say why a recording couldn't be loaded
     class RunLog : public Logger
@@ -161,4 +181,14 @@ private:
     RunStatus status_;
     std::chrono::time_point<std::chrono::system_clock> start_time_;
     std::thread worker_;
+
+    // the result view's loader: one thread at a time; a newer open cancels the older one and drops its answer
+    void forget_result_loading();
+    mutable std::mutex result_mutex_;
+    ShownResult shown_;
+    std::uint64_t result_opened_ = 0; // the number of the latest open; an answer of another number is dropped
+    std::string result_loading_;
+    std::string result_error_;
+    std::shared_ptr<std::atomic<bool>> result_cancel_;
+    std::thread result_worker_;
 };

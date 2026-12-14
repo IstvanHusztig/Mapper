@@ -11,8 +11,10 @@
 // graphics card's name and, per budget and path, the median, 95th percentile and largest frame time. Changes nothing.
 
 #include "camera.h"
+#include "console_reporting.h"
 #include "colour.h"
 #include "renderer.h"
+#include "saved_result_folder.h"
 #include "scene.h"
 
 #include <glad/gl.h>
@@ -190,6 +192,31 @@ int main(int argc, char **argv)
         return 2;
     }
     fs::path input = argv[1];
+    // --loader: only the result view's loader on a result folder (per-term-probes 10.2): its time and peak memory, no
+    // window, nothing drawn
+    if (argc >= 3 && std::string(argv[2]) == "--loader")
+    {
+        ConsoleReporter console;
+        const auto start = std::chrono::steady_clock::now();
+        try
+        {
+            const SavedResult r = read_saved_result(input, SavedResultOptions{}, nullptr, console);
+            const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            std::printf("loader: %.2f s, peak memory %.2f GB; %zu nodes, %zu windows (%zu judged), %zu points read, %zu shown%s; %zu "
+                        "coverage lines\n",
+                        s, peak_memory_gb(), r.trajectory.size(), r.windows.size(),
+                        static_cast<std::size_t>(std::count_if(r.windows.begin(), r.windows.end(), [](const SavedWindow &w) { return w.verdict.has_value(); })),
+                        r.points_read, r.cloud.size(), r.cloud_capped ? " (capped)" : "", r.coverage.size());
+            for (const std::string &line : r.coverage)
+                std::printf("  %s\n", line.c_str());
+            return 0;
+        }
+        catch (const std::exception &e)
+        {
+            std::fprintf(stderr, "loader: %s\n", e.what());
+            return 1;
+        }
+    }
     std::string budgets_text = "1,3,10,all";
     int frames = 120, width = 1920, height = 1080;
     float edge = 0.25f, point_size = 1.4f;

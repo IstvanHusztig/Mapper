@@ -89,6 +89,7 @@ namespace
         void open_dialog();
         void load_parameters_file();
         void pick_recording();
+        void pick_saved_result();
         void start_run();
         void open_result() const;
 
@@ -127,7 +128,7 @@ namespace
         FrameSchedule schedule_;
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
-        enum class Dialog { None, Parameters, Recording } dialog_ = Dialog::None;
+        enum class Dialog { None, Parameters, Recording, SavedResult } dialog_ = Dialog::None;
     };
 
     App::App(GuiViewModel &view_model, GLFWwindow *window, std::atomic<bool> &run_changed, const fs::path &settings_file)
@@ -309,6 +310,8 @@ namespace
             dialog_ = Dialog::Parameters;
         if (request.load_recording && !view_model_.running())
             dialog_ = Dialog::Recording;
+        if (request.open_saved_result && !view_model_.running())
+            dialog_ = Dialog::SavedResult;
         if (request.start)
             start_run();
         if (request.open_result)
@@ -442,6 +445,8 @@ namespace
         busy_ = true;
         if (dialog_ == Dialog::Parameters)
             load_parameters_file();
+        else if (dialog_ == Dialog::SavedResult)
+            pick_saved_result();
         else
             pick_recording();
         dialog_ = Dialog::None;
@@ -465,6 +470,14 @@ namespace
         const std::string folder = mandeye::fd::SelectFolder("Select recording folder (lidar*.laz + imu*.csv)");
         if (!folder.empty())
             view_model_.pick_recording(folder);
+    }
+
+    // a saved result into the view (per-term-probes 10.2): read on the view-model's loader thread, shown when read
+    void App::pick_saved_result()
+    {
+        const std::string folder = mandeye::fd::SelectFolder("Open a saved result (a lio_result_<n> or the CLI's output folder)");
+        if (!folder.empty())
+            view_model_.open_result(folder);
     }
 
     void App::start_run()

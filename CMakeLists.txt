@@ -213,6 +213,7 @@ add_library(lo_application STATIC
   src/application/term_queries.cpp
   src/application/probe_registry.cpp
   src/application/run_result.cpp
+  src/application/saved_result.cpp
   src/application/report_places.cpp
   src/application/report_later.cpp
   src/application/report_command.cpp
@@ -250,6 +251,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/solve_snapshot_file.cpp
   src/infrastructure/probe_rows_csv.cpp
   src/infrastructure/run_result_folder.cpp
+  src/infrastructure/saved_result_folder.cpp
   src/infrastructure/replay_poses_csv.cpp
   src/infrastructure/window_record_file.cpp
   src/infrastructure/console_reporting.cpp)

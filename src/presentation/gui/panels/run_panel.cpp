@@ -1,6 +1,7 @@
 #include "panels.h"
 
 #include <cstdio>
+#include <filesystem>
 
 namespace
 {
@@ -119,6 +120,15 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
         request.start = true;
     ImGui::PopFont();
     tooltip(running ? "A run is going" : view_model.can_start() ? "Load the recording, process it and save the result (lio_result_<n>) in its folder" : "Pick a recording first");
+
+    // a saved result into the view, from its folder alone (per-term-probes 10.2)
+    if (icon_button(t, "Open result", Icon::Folder, ImGui::GetContentRegionAvail().x, false, !running))
+        request.open_saved_result = true;
+    tooltip(running ? "A run is going" : "Show a saved result (a lio_result_<n> or the CLI's output folder) without processing; the recording is not needed");
+    if (const std::string loading = view_model.result_loading(); !loading.empty())
+        small_text(look.fonts, t.muted, "Reading " + std::filesystem::path(loading).filename().string() + " ...");
+    else if (const std::string error = view_model.result_error(); !error.empty())
+        small_text(look.fonts, t.error, "Not shown: " + error);
 
     separator();
     heading(t, look.fonts, "SETTINGS");

@@ -5,6 +5,7 @@
 #include "folder_result_sink.h"
 #include "planned_stages.h"
 #include "run_services.h"
+#include "saved_result_folder.h"
 #include "setting_file.h"
 #include "setting_list.h"
 #include "settings_refusals.h"
@@ -48,6 +49,97 @@ GuiViewModel::~GuiViewModel()
     // as before: closing the program doesn't wait for a run
     if (worker_.joinable())
         worker_.detach();
+    // the result being read is cancelled and waited for: it reports to members
+    forget_result_loading();
+    if (result_worker_.joinable())
+        result_worker_.join();
+}
+
+bool GuiViewModel::open_result(const std::string &folder)
+{
+    if (running())
+        return false;
+    std::error_code ec;
+    if (!fs::is_directory(folder, ec))
+    {
+        std::lock_guard<std::mutex> lock(result_mutex_);
+        result_error_ = "not a folder: " + folder;
+        return false;
+    }
+    forget_result_loading();
+    if (result_worker_.joinable())
+        result_worker_.join(); // cancelled: it stops within a few thousand points
+    auto cancel = std::make_shared<std::atomic<bool>>(false);
+    std::uint64_t number = 0;
+    {
+        std::lock_guard<std::mutex> lock(result_mutex_);
+        number = ++result_opened_;
+        result_cancel_ = cancel;
+        result_loading_ = folder;
+        result_error_.clear();
+    }
+    log_info(log_) << "Opening the result '" << folder << "'";
+    run_changed_();
+    result_worker_ = std::thread([this, folder, cancel, number] {
+        std::shared_ptr<const SavedResult> result;
+        std::string error;
+        try
+        {
+            result = std::make_shared<const SavedResult>(read_saved_result(folder, SavedResultOptions{}, cancel.get(), log_));
+        }
+        catch (const std::exception &e)
+        {
+            error = e.what();
+        }
+        {
+            std::lock_guard<std::mutex> lock(result_mutex_);
+            if (number != result_opened_)
+                return; // overtaken by a newer open or a run: dropped, nothing reported
+            result_loading_.clear();
+            if (result)
+                shown_ = ShownResult{result, number};
+            else
+                result_error_ = error;
+        }
+        if (!result)
+            log_error(log_) << "The result '" << folder << "' cannot be shown: " << error;
+        run_changed_();
+    });
+    return true;
+}
+
+void GuiViewModel::forget_result_loading()
+{
+    std::lock_guard<std::mutex> lock(result_mutex_);
+    if (result_cancel_)
+        result_cancel_->store(true);
+    result_cancel_.reset();
+    ++result_opened_;
+    result_loading_.clear();
+}
+
+GuiViewModel::ShownResult GuiViewModel::shown_result() const
+{
+    std::lock_guard<std::mutex> lock(result_mutex_);
+    return shown_;
+}
+
+std::string GuiViewModel::result_loading() const
+{
+    std::lock_guard<std::mutex> lock(result_mutex_);
+    return result_loading_;
+}
+
+std::string GuiViewModel::result_error() const
+{
+    std::lock_guard<std::mutex> lock(result_mutex_);
+    return result_error_;
+}
+
+void GuiViewModel::wait_for_result()
+{
+    if (result_worker_.joinable())
+        result_worker_.join();
 }
 
 void GuiViewModel::load_default_parameters(const fs::path &file)
@@ -167,6 +259,7 @@ bool GuiViewModel::start_run()
     if (!can_start())
         return false;
     log_.clear();
+    forget_result_loading(); // a result still being read is not shown over the run
     log_info(log_) << "Selected folder: '" << recording_ << "'";
 
     // settings a stage has never run with: refused before anything is loaded, as the CLI does

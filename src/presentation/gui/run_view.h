@@ -6,6 +6,7 @@
 #include "scene.h"
 
 #include <odometry_pipeline.h>
+#include <saved_result.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -58,6 +59,11 @@ private:
 // closure's rule for weak windows, whether the LiDAR held their travel.
 std::vector<SessionWindow> found_windows(const std::vector<Window> &windows, const std::vector<WindowVerdict> &verdicts, const LoopOdometryRule &rule);
 
+// A saved result into the session (per-term-probes 10.2): its overview cloud, its final trajectory with each node's
+// window, and the windows' verdicts and LiDAR hold from its record (by the loop closure's rule of the result's own
+// settings). Times from the trajectory's first node. A saved point's distance from the sensor is not kept (0).
+void show_saved_result(Session &session, const SavedResult &result);
+
 class RunView
 {
 public:
@@ -80,4 +86,5 @@ private:
     TrajectoryCopy trajectory_;
     bool was_running_ = false; // a run was going in the previous frame: its end triggers the final rebuild
     bool final_pending_ = false;
+    std::uint64_t shown_result_ = 0; // the number of the saved result the session shows (GuiViewModel::shown_result)
 };
