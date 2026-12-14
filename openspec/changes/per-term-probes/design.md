@@ -515,9 +515,9 @@ Livox 4 pair of that day (`C:\Users\User\Downloads\dLidar\experiments\p4a_gap\li
   readings are in the record and that the profile needs `probe_deep` with a range; `probe_snapshot_from_s` / `_to_s` /
   `_stages` become `probe_deep` and `probe_stages`. An old and a new key that disagree stop the load with both named.
 - **GUI:** the Analysis menu moves to the result view (D28, the user, 2026-12-14): its odometry options are asked of a
-  marked section and filled from the saved rows or a replay from the record; before a run remain the record (a
-  setting) and, until I4 and I5, the options of the later stages, each with its measured cost beside it. When the keys change, the dropdown's options map onto the levels; ranges, Deep
-  and the stage stay settings keys.
+  marked section and filled from the saved rows or a replay from the record; before a run remain the record, the
+  stage timing and, until I4 and I5, the options of the later stages, each with its measured cost beside it. Ranges,
+  Deep and the stage stay settings keys.
 - The per-window log lines of the old switches go; `dMapper --probe` prints a window or a range on request.
 
 - **Existing contracts change with the aliases:** `openspec/specs/processing-pipeline/spec.md` (the old log lines
@@ -708,12 +708,18 @@ run recorded about it. Someone who never wants the cause never opens the Analysi
 **The Analysis menu belongs to the result view** (the user's idea, 2026-12-14, after the record became every run's
 default). Every run writes the window record (I11, on by default since 2026-12-14), and a replay of a section from it
 gives that section's windows bit for bit (D32). So what the odometry's diagnostics say about a section (the per-term
-table, the window verdicts, the window noise, the window diagnostics) need not be chosen before the run: the Analysis
-menu in the result view asks for them for a marked section, and they come from the rows the run saved or from a replay
-of the section on that request. Nothing is lost because an option was forgotten, and a run records no more than its
-record. **Before a run** there remains only what a replay cannot give: the record itself (a setting, on by default,
-not a menu item), and, until I4 and I5 are built, the options whose evidence lies in the later stages; the per-term
-table for every window of a run stays a setting for the command line's work on a whole run (`--probe report`).
+table, the window verdicts, the window noise, the window diagnostics, the iteration convergence) need not be chosen
+before the run: the Analysis menu in the result view asks for them for a marked section, and they come from the rows
+the run saved or from a replay of the section on that request. A replay forces the run's iteration counts, so its own
+stop reason is "forced": each window's stop reason (time limit, converged, iteration limit) is taken from the record's
+row, and the verdicts and their counts are those of the run; every other reading is the replay's, bit for bit. Nothing
+is lost because an option was forgotten, and a run records no more than its record. **Before a run** there remains
+only what a replay cannot give: the record itself (the run panel's option, on by default; the GUI takes it from the
+app settings, never from the settings file), the stage timing (the run's own clock), and, until I4 and I5 are built,
+the options whose evidence lies in the later stages; the per-term table for every window of a run stays a setting for
+the command line's work on a whole run (`--probe report`). An app settings file saved on 2026-12-13, when the option
+was new and off, keeps the record off until it is switched on; the GUI logs it at the run's start, and such a result
+takes the card's "no record" branch.
 
 **After a run, or at any later time,** a click on the result loader opens the end result: the final map with every
 stage applied, which is the map that shows the defect. Today "open result" only opens the folder in Explorer, and the

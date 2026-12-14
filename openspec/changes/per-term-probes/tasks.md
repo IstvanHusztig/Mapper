@@ -422,13 +422,18 @@ density only for the marked sections, and the camera moves smoothly over it with
       windows bit for bit, a cancel leaves the card as it was; without a record the setting is named; time per pass
       measured on 44_short and Livox 3.
 - [ ] 10.6c The Analysis menu in the result view (design D28, the user 2026-12-14): its odometry options (the per-term
-      table, window verdicts, window noise, window diagnostics) asked of a marked section and filled from the saved rows
-      or by the replay of 10.6b (one replay for all of them); the run panel keeps before a run only the options a
-      replay cannot give yet (the later stages', until groups 11 and 12), each with its measured cost; the record stays
-      a setting. The app settings' Analysis options that move are read from an older `app_settings.toml` without error.
+      table, window verdicts, window noise, window diagnostics, iteration convergence) asked of a marked section and
+      filled from the saved rows or by the replay of 10.6b (one replay for all of them), each window's stop reason taken
+      from the record's row (the replay's own is "forced"); the run panel keeps before a run the window record (on by
+      default, from the app settings as today), the stage timing, and the options a replay cannot give yet (the later
+      stages', until groups 11 and 12), each with its measured cost. The app settings' Analysis options that move are
+      read from an older `app_settings.toml` without error and no longer written; `window_record`'s stored value is
+      kept.
       Verify: tests: an option asked of a section with only the record gives, after one replay, the values a run with
-      that option on gives for those windows, bit for bit; nothing replayed before the request; an older app settings
-      file loads; the run panel shows no option a replay gives; the user's look.
+      that option on gives for those windows, bit for bit, the verdicts and their counts included (a window that
+      stopped at the time limit in the run says so); nothing replayed before the request; an older app settings file
+      loads and keeps its record value; the run panel shows the record and the stage timing and no option a replay
+      gives; the user's look.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the
@@ -567,7 +572,7 @@ Design D33: after group 10; its golden files and hashes are rewritten together w
       the saved Livox 4 baseline), each difference reviewed as parameter-only before a reference is updated, in their
       own commits.
       Verify: `compare_baseline.py` on 44_short IDENTICAL after its hash; the solve's settings hash unchanged.
-- [ ] 14.5 The Analysis dropdown keeps its options; they map onto the levels, and `app_settings.toml` is migrated.
+- [ ] 14.5 The Analysis options that stay before a run (10.6c) follow the new keys, and `app_settings.toml` is migrated.
       Verify: `tests/gui_view_model_test.cpp`: the migration; a loaded file that disagrees with the dropdown; a run
       with the per-term option on saves the detail the result view reads.
 - [ ] 14.6 Stop for the user: the per-window log lines of the old switches go, once 11.8's fixtures hold (a changed

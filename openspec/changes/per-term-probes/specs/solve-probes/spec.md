@@ -581,7 +581,7 @@ states.
 
 #### Scenario: The Analysis menu asked of a marked section
 - **WHEN** the person opens the Analysis menu in the result view and asks for the window verdicts of a marked section of a run that saved only its record
-- **THEN** the section's windows are replayed from the record on that request, and the verdicts shown are those the run would have logged, bit for bit
+- **THEN** the section's windows are replayed from the record on that request, each window's stop reason is taken from the record (a replay's own is "forced"), and the verdicts and their counts shown are those the run would have logged, bit for bit
 
 #### Scenario: A large result is opened
 - **WHEN** a result whose saved cloud is larger than the view loads whole within its budget is opened
