@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 612 cases (7 should_fail, 40 skip), 4325 assertions, 691 python tests
-# assertions by macro: CHECK 3236, CHECK_FALSE 287, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 750, REQUIRE_FALSE 11, REQUIRE_MESSAGE 7, WARN_MESSAGE 1; 120 of them in asserting helpers; 249 calls of helpers, 2087 values, 937 loop lines, 2544 number lines; 78 built files; 2233 python assertions
+# totals: 613 cases (7 should_fail, 40 skip), 4363 assertions, 691 python tests
+# assertions by macro: CHECK 3258, CHECK_FALSE 290, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 761, REQUIRE_FALSE 11, REQUIRE_MESSAGE 9, WARN_MESSAGE 1; 139 of them in asserting helpers; 254 calls of helpers, 2091 values, 941 loop lines, 2548 number lines; 78 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -18317,9 +18317,29 @@
   number: load() :: l.state.m_g = r.truth[0][0]
   loop: load() :: for (const Point3Di &p : r.points[0])
   number: load() :: q.point = r.truth[0][0].inverse() * (r.truth[0][p.index_pose] * p.point)
+  default: run() :: defaults of (const Recording &r, const OdometryConfig &c, WindowCaptureSink *capture, WindowRecordSink *record, std::vector<WindowVerdict> *verdicts = nullptr)
   value: run() :: double ts_failure = 0.0
   assert: run() :: CHECK(optimize_windows(l.windows, c, l.state, ts_failure, false, l.store, preview, logger, progress, capture, nullptr, nullptr, record))
   loop: same() :: for (size_t i = 0; i < a.size(); i++)
+  assert: check_same_verdict() :: REQUIRE(a.has_value() == b.has_value())
+  assert: check_same_verdict() :: CHECK(a->bent == b->bent)
+  assert: check_same_verdict() :: CHECK(a->bent_severely == b->bent_severely)
+  assert: check_same_verdict() :: CHECK(a->fast == b->fast)
+  assert: check_same_verdict() :: CHECK(a->bias_high == b->bias_high)
+  assert: check_same_verdict() :: CHECK(x.window == y.window)
+  assert: check_same_verdict() :: CHECK(x.time_s == y.time_s)
+  assert: check_same_verdict() :: CHECK(x.heading_bend_deg == y.heading_bend_deg)
+  assert: check_same_verdict() :: CHECK(x.roll_bend_deg == y.roll_bend_deg)
+  assert: check_same_verdict() :: CHECK(x.pitch_bend_deg == y.pitch_bend_deg)
+  assert: check_same_verdict() :: CHECK(x.speed_mps == y.speed_mps)
+  assert: check_same_verdict() :: CHECK(x.max_bias_deg_s == y.max_bias_deg_s)
+  assert: check_same_verdict() :: CHECK(x.velocity_chi2 == y.velocity_chi2)
+  assert: check_same_verdict() :: CHECK(x.information_ratio == y.information_ratio)
+  assert: check_same_verdict() :: CHECK(x.stop == y.stop)
+  assert: check_same_verdict() :: CHECK(x.iterations == y.iterations)
+  assert: check_same_verdict() :: CHECK(x.rejected_steps == y.rejected_steps)
+  assert: check_same_verdict() :: CHECK(x.steps_not_applied == y.steps_not_applied)
+  assert: check_same_verdict() :: CHECK(x.big_jump_nodes == y.big_jump_nodes)
   assert: check_same_row() :: CHECK(a.window == b.window)
   assert: check_same_row() :: CHECK(a.first_time_s == b.first_time_s)
   assert: check_same_row() :: CHECK(a.last_time_s == b.last_time_s)
@@ -18358,6 +18378,7 @@
   assert: check_same_row() :: CHECK(x.velocity_time_s == y.velocity_time_s)
   assert: check_same_row() :: CHECK(x.first_window_at_rest == y.first_window_at_rest)
   assert: check_same_row() :: CHECK(a.consecutive_distance == b.consecutive_distance)
+  call: check_same_row() :: check_same_verdict(a.verdict, b.verdict)
   conditional: #ifdef NDEBUG
   conditional: #else
   conditional: #endif
@@ -18368,8 +18389,11 @@
   call: run(r, c, nullptr, nullptr)
   call: run(r, c, nullptr, &sink)
   assert: CHECK(sink.writes == 0)
-  call: run(r, c, nullptr, &sink)
+  call: run(r, c, nullptr, &sink, &verdicts)
   assert: REQUIRE(sink.writes == 1)
+  assert: REQUIRE(verdicts.size() == sink.kept.rows.size())
+  loop: for (size_t i = 0; i < verdicts.size(); i++)
+  call: check_same_verdict(sink.kept.rows[i].verdict, verdicts[i])
   loop: for (size_t i = 0; i < plain.size(); i++)
   assert: CHECK(same(plain[i].poses, off[i].poses))
   assert: CHECK(same(plain[i].poses, recorded[i].poses))
@@ -18396,6 +18420,41 @@
   assert: REQUIRE(read_window_record(gap, back, manifest, why))
   assert: CHECK_FALSE(back.rows[3].readings.has_value())
   call: check_same_row(back.rows[3], with_gap.rows[3])
+  number: unjudged.rows[2].verdict.reset()
+  assert: REQUIRE(unjudged.rows[4].verdict)
+  number: unjudged.rows[4].verdict->evidence.velocity_chi2.reset()
+  assert: REQUIRE(write_window_record(unjudged_folder, unjudged, c, why))
+  assert: REQUIRE_MESSAGE(read_window_record(unjudged_folder, back, manifest, why), why)
+  assert: CHECK_FALSE(back.rows[2].verdict.has_value())
+  call: check_same_row(back.rows[2], unjudged.rows[2])
+  call: check_same_row(back.rows[4], unjudged.rows[4])
+
+[case] tests/window_record_test.cpp :: window record: a record of schema 2 (without verdicts) still reads, its windows without a verdict
+  markers: -
+  value: const Recording r = loop_recording(1)
+  call: run(r, c, nullptr, &sink)
+  assert: REQUIRE(sink.writes == 1)
+  assert: REQUIRE(write_window_record(folder, sink.kept, c, why))
+  assert: REQUIRE(!lines.empty())
+  value: const std::vector<std::string> header = cells_of(lines[0])
+  value: std::size_t dropped = 0
+  loop: for (std::size_t k = 0; k < header.size(); k++)
+  assert: REQUIRE(dropped == verdict_columns.size())
+  assert: REQUIRE(cells.size() == header.size())
+  loop: for (std::size_t k = 0; k < cells.size(); k++)
+  assert: REQUIRE(at != std::string::npos)
+  number: nodes.seekp(8)
+  value: const std::uint32_t two = 2
+  assert: REQUIRE_MESSAGE(read_window_record(folder, back, manifest, why), why)
+  assert: CHECK(manifest.schema_version == 2)
+  assert: REQUIRE(back.rows.size() == sink.kept.rows.size())
+  loop: for (size_t i = 0; i < back.rows.size(); i++)
+  assert: CHECK_FALSE(back.rows[i].verdict.has_value())
+  assert: CHECK(back.rows[i].poses.size() == sink.kept.rows[i].poses.size())
+  assert: CHECK(back.rows[i].last_iteration == sink.kept.rows[i].last_iteration)
+  number: m.replace(m.find("\"schema_version\": 2"), 19, "\"schema_version\": 9")
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(why.find("reads 2 to 3") != std::string::npos)
 
 [case] tests/window_record_test.cpp :: window record: a partial record, a doubled or missing window and a wrong count are refused
   markers: -
