@@ -140,7 +140,8 @@ bool RunView::update(GuiViewModel &view_model)
         // a saved run is then shown through the result loader, as when it is opened later (the preview stays until it
         // is read); a run that saved nothing rebuilds its preview from the point store
         const RunStatus status = view_model.status();
-        if (!(status.state == RunState::Finished && status.summary && view_model.open_result(status.summary->folder)))
+        run_result_open_ = status.state == RunState::Finished && status.summary ? view_model.open_result(status.summary->folder) : 0;
+        if (run_result_open_ == 0)
         {
             cloud_.clear(session());
             final_pending_ = true;
@@ -151,10 +152,19 @@ bool RunView::update(GuiViewModel &view_model)
     // a saved result read since the last frame: shown in place of what was there
     if (!running)
     {
+        // the run's own result could not be read: its preview is rebuilt from the final trajectory instead, so the cloud
+        // is never the odometry's under the loop-closed trajectory (master review)
+        if (run_result_open_ != 0 && view_model.result_failed() == run_result_open_)
+        {
+            run_result_open_ = 0;
+            cloud_.clear(session());
+            final_pending_ = true;
+        }
         const GuiViewModel::ShownResult shown = view_model.shown_result();
         if (shown.result && shown.number != shown_result_)
         {
             shown_result_ = shown.number;
+            run_result_open_ = 0;
             cloud_.clear(session());
             final_pending_ = false;
             scene_.pick.reset();

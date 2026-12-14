@@ -119,8 +119,9 @@ public:
 
     // ---- a saved result (the result view, per-term-probes 10.2) ----
     // Opens a saved result's folder on a thread of its own, from the folder alone (no recording, no cache). A newer open
-    // or a run's start overtakes it: its answer is then dropped. False if the folder does not exist or a run is going.
-    bool open_result(const std::string &folder);
+    // or a run's start overtakes it: its answer is then dropped. The open's number (see shown_result), or 0 if the folder
+    // does not exist or a run is going.
+    std::uint64_t open_result(const std::string &folder);
     // the result the view shows: the latest one read whole, and its number (each open gets a higher one); none before
     struct ShownResult
     {
@@ -131,6 +132,8 @@ public:
     // the folder being read (empty when none is), and why the last open failed (empty if it didn't)
     std::string result_loading() const;
     std::string result_error() const;
+    // the number of the last open that failed (0: none), so the view can tell its own open failed
+    std::uint64_t result_failed() const;
     // waits until the result being read is read (tests)
     void wait_for_result();
 
@@ -189,6 +192,7 @@ private:
     std::uint64_t result_opened_ = 0; // the number of the latest open; an answer of another number is dropped
     std::string result_loading_;
     std::string result_error_;
+    std::uint64_t result_failed_ = 0;
     std::shared_ptr<std::atomic<bool>> result_cancel_;
     std::thread result_worker_;
 };

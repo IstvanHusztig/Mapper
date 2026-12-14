@@ -87,4 +87,5 @@ private:
     bool was_running_ = false; // a run was going in the previous frame: its end triggers the final rebuild
     bool final_pending_ = false;
     std::uint64_t shown_result_ = 0; // the number of the saved result the session shows (GuiViewModel::shown_result)
+    std::uint64_t run_result_open_ = 0; // the open of the finished run's own result, until it is shown or fails
 };

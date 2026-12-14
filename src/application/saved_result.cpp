@@ -23,8 +23,9 @@ std::vector<std::size_t> windows_of_nodes(const std::vector<ResultNode> &traject
     std::size_t w = 0;
     for (std::size_t n = 0; n < trajectory.size(); n++)
     {
-        // the trajectory files hold whole nanoseconds: a node within a nanosecond of a window's last node is that node
-        while (w < windows.size() && windows[w].last_time_s + 1e-9 < trajectory[n].time_s)
+        // the trajectory files hold whole nanoseconds, and a clock in epoch seconds loses about 0.2 us more to the
+        // double: a node within a microsecond of a window's last node is that node (master review)
+        while (w < windows.size() && windows[w].last_time_s + 1e-6 < trajectory[n].time_s)
             w++;
         of[n] = w;
     }

@@ -255,10 +255,10 @@ TEST_CASE("saved result: the overview keeps one point per voxel, the first, up t
     fs::remove_all(dir);
 }
 
-TEST_CASE("saved result: nodes go to the window whose last node is not before them, within a nanosecond")
+TEST_CASE("saved result: nodes go to the window whose last node is not before them, within a microsecond")
 {
     std::vector<ResultNode> nodes(5);
-    const double t[5] = {1.0, 1.3 + 4e-10, 1.4, 1.7, 1.9};
+    const double t[5] = {1.0, 1.3 + 4e-7, 1.4, 1.7, 1.9};
     for (int k = 0; k < 5; k++)
         nodes[k].time_s = t[k];
     std::vector<SavedWindow> windows(2);
@@ -281,12 +281,15 @@ TEST_CASE("saved result: the GUI opens a result off the main thread; a newer ope
     CHECK_FALSE(model.open_result((a / "not_there").string()));
     CHECK_FALSE(model.result_error().empty());
 
-    REQUIRE(model.open_result(a.string()));
-    REQUIRE(model.open_result(b.string())); // before a is read, or after: b is what is shown
+    const std::uint64_t first = model.open_result(a.string());
+    const std::uint64_t second = model.open_result(b.string()); // before a is read, or after: b is what is shown
+    REQUIRE(first != 0);
+    REQUIRE(second > first);
     model.wait_for_result();
     const GuiViewModel::ShownResult shown = model.shown_result();
     REQUIRE(shown.result);
     CHECK(shown.result->name == b.filename().string());
+    CHECK(shown.number == second);
     CHECK(model.result_loading().empty());
     CHECK(model.result_error().empty());
 
@@ -294,9 +297,11 @@ TEST_CASE("saved result: the GUI opens a result off the main thread; a newer ope
     const fs::path empty = fs::temp_directory_path() / "dmapper_saved_result_gui_empty";
     fs::remove_all(empty);
     fs::create_directories(empty);
-    REQUIRE(model.open_result(empty.string()));
+    const std::uint64_t failing = model.open_result(empty.string());
+    REQUIRE(failing != 0);
     model.wait_for_result();
     CHECK(model.result_error().find("session_poses.mrp") != std::string::npos);
+    CHECK(model.result_failed() == failing); // the view tells its own open failed by its number
     CHECK(model.shown_result().number == shown.number);
     fs::remove_all(empty);
     fs::remove_all(a);

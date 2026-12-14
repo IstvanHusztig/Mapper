@@ -55,16 +55,16 @@ GuiViewModel::~GuiViewModel()
         result_worker_.join();
 }
 
-bool GuiViewModel::open_result(const std::string &folder)
+std::uint64_t GuiViewModel::open_result(const std::string &folder)
 {
     if (running())
-        return false;
+        return 0;
     std::error_code ec;
     if (!fs::is_directory(folder, ec))
     {
         std::lock_guard<std::mutex> lock(result_mutex_);
         result_error_ = "not a folder: " + folder;
-        return false;
+        return 0;
     }
     forget_result_loading();
     if (result_worker_.joinable())
@@ -99,13 +99,16 @@ bool GuiViewModel::open_result(const std::string &folder)
             if (result)
                 shown_ = ShownResult{result, number};
             else
+            {
                 result_error_ = error;
+                result_failed_ = number;
+            }
         }
         if (!result)
             log_error(log_) << "The result '" << folder << "' cannot be shown: " << error;
         run_changed_();
     });
-    return true;
+    return number;
 }
 
 void GuiViewModel::forget_result_loading()
@@ -134,6 +137,12 @@ std::string GuiViewModel::result_error() const
 {
     std::lock_guard<std::mutex> lock(result_mutex_);
     return result_error_;
+}
+
+std::uint64_t GuiViewModel::result_failed() const
+{
+    std::lock_guard<std::mutex> lock(result_mutex_);
+    return result_failed_;
 }
 
 void GuiViewModel::wait_for_result()
@@ -259,7 +268,12 @@ bool GuiViewModel::start_run()
     if (!can_start())
         return false;
     log_.clear();
-    forget_result_loading(); // a result still being read is not shown over the run
+    // a result still being read, or read and not yet taken by the view, is not shown over the run (master review)
+    forget_result_loading();
+    {
+        std::lock_guard<std::mutex> lock(result_mutex_);
+        shown_ = ShownResult{};
+    }
     log_info(log_) << "Selected folder: '" << recording_ << "'";
 
     // settings a stage has never run with: refused before anything is loaded, as the CLI does
