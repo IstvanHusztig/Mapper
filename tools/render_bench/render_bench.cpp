@@ -1,7 +1,7 @@
 // render_bench: how fast the GUI's renderer draws a saved result's cloud (per-term-probes task 10.0).
 //
 //   render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080]
-//                [--edge 0.25] [--point-size 1.4] [--csv <file>]
+//                [--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--csv <file>]
 //
 // Loads the merged cloud (scan_lio_merged.laz) with LASzip, uploads it to the graphics card with the GUI's own
 // Renderer and Camera, and draws it along two fixed camera paths (an orbit that shows the whole map, one close inside
@@ -186,7 +186,7 @@ int main(int argc, char **argv)
     if (argc < 2)
     {
         std::cerr << "usage: render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080] "
-                     "[--edge 0.25] [--point-size 1.4] [--csv <file>]\n";
+                     "[--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--csv <file>]\n";
         return 2;
     }
     fs::path input = argv[1];
@@ -194,6 +194,8 @@ int main(int argc, char **argv)
     int frames = 120, width = 1920, height = 1080;
     float edge = 0.25f, point_size = 1.4f;
     std::string csv;
+    int layers = 1;
+    bool shuffled = false; // --order shuffled: the subset's points in a random order, as a prefix of a shuffled chunk is
     for (int i = 2; i + 1 < argc; i += 2)
     {
         const std::string key = argv[i], value = argv[i + 1];
@@ -215,6 +217,10 @@ int main(int argc, char **argv)
             point_size = std::stof(value);
         else if (key == "--csv")
             csv = value;
+        else if (key == "--order" && (value == "time" || value == "shuffled"))
+            shuffled = value == "shuffled";
+        else if (key == "--layers") // the subset laid out as this many layers, each in time order (point i in layer i mod n)
+            layers = std::stoi(value);
         else
         {
             std::cerr << "unknown option " << key << "\n";
@@ -284,7 +290,23 @@ int main(int argc, char **argv)
     for (const std::string &b : split(budgets_text, ','))
     {
         const std::size_t budget = b == "all" ? cloud.points.size() : static_cast<std::size_t>(std::stod(b) * 1e6);
-        const std::vector<CloudPoint> drawn = subset(cloud.points, budget);
+        std::vector<CloudPoint> drawn = subset(cloud.points, budget);
+        if (shuffled)
+        {
+            const Clock::time_point t_shuffle = Clock::now();
+            std::mt19937_64 rng(7);
+            std::shuffle(drawn.begin(), drawn.end(), rng);
+            std::printf("shuffled %zu points in %.2f s\n", drawn.size(), seconds_since(t_shuffle));
+        }
+        if (layers > 1)
+        {
+            std::vector<CloudPoint> laid;
+            laid.reserve(drawn.size());
+            for (int layer = 0; layer < layers; layer++)
+                for (std::size_t i = static_cast<std::size_t>(layer); i < drawn.size(); i += static_cast<std::size_t>(layers))
+                    laid.push_back(drawn[i]);
+            drawn.swap(laid);
+        }
         CloudBuffer buffer;
         const Clock::time_point t_up = Clock::now();
         buffer.set(drawn);

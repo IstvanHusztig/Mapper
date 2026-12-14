@@ -388,6 +388,25 @@ density only for the marked sections, and the camera moves smoothly over it with
 
       Livox 4 without edge shading: 3 M 8.1 / 6.0 ms median, all 102.9 / 64.7 ms (edge shading costs little). Upload to
       the graphics card: 1.3 s for all 56 M points. 44_short: 1.7 M points 5.8 / 10.8 ms.
+
+      Second set, the same day (median / 95th percentile / largest, ms; overview; inside):
+
+      | Drawn | 44 | Livox 4 |
+      |---|---|---|
+      | 4 M, time order | 10.1 / 11.4 / 17.8; 17.8 / 19.6 / 21.0 | |
+      | 5 M, time order | 11.9 / 12.8 / 16.1; 20.7 / 22.6 / 24.3 | 12.7 / 14.1 / 18.8; 9.5 / 14.9 / 15.9 |
+      | 6 M, time order | 13.4 / 14.3 / 16.6; 22.7 / 26.6 / 29.1 | 14.8 / 16.2 / 22.1; 10.8 / 16.6 / 16.8 |
+      | 5 M, shuffled | 12.8 / 13.7 / 15.0; 44.7 / 58.5 / 61.9 | 13.6 / 15.5 / 19.5; 10.2 / 28.7 / 30.6 |
+      | all, shuffled | 32.0 / 32.8 / 33.4; 113.1 / 151.7 / 160.9 | 101.9 / 123.4 / 133.8; 68.8 / 185.3 / 198.2 |
+      | 5 M, 4 layers each in time order | 11.9 / 12.7 / 13.3; 21.5 / 23.6 / 29.9 | 13.3 / 14.7 / 15.8; 9.4 / 15.8 / 17.1 |
+      | 5 M, 16 layers each in time order | 12.3 / 13.3 / 14.1; 23.1 / 26.0 / 33.5 | 12.6 / 13.8 / 14.4; 9.6 / 16.3 / 25.3 |
+      | 5 M, point size 3 px | 14.9 / 15.6 / 21.3; 20.8 / 22.5 / 22.9 | 16.9 / 19.4 / 22.9; 10.9 / 19.1 / 20.8 |
+      | 5 M, point size 6 px | 24.2 / 25.4 / 31.1; 24.2 / 27.4 / 29.8 | |
+
+      A shuffled order is up to twice as slow close inside the map: a subset must keep the points' order. One chunk
+      file of the Livox 4 result (about 3 M points, 33-44 MB) loads in 2.0-2.2 s on one thread (file cache warm).
+      Thinned to voxels (the merged cloud): 0.10 m gives 0.93 M points for Livox 4 (1.7 %) and 0.46 M for 44 (2.8 %);
+      0.05 m 2.7 M and 1.6 M. The workstation has 31 GB of memory.
 - [ ] 10.1 The delta of `openspec/specs/gui-workflow/spec.md` (the result loader, the overview and full density per
       section, the Analysis menu in the result view, the report file as a second output, the mark of a section and its
       card, picking a node unchanged) and the budgets (the main thread's work per frame; from 10.0 the frame time while
