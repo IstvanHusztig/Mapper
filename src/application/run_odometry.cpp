@@ -1526,7 +1526,8 @@ std::size_t adopt_unrecorded_model_poses(WindowCapture &rebuilt, const WindowCap
     if (rebuilt.first == 0 || rebuilt.first != reference.first || rebuilt.windows_begin != reference.windows_begin)
         return set; // nothing solved before the range, or another range: the comparison names that
     rebuilt.first_window.motion_model_poses = reference.first_window.motion_model_poses;
-    set++;
+    if (rebuilt.windows_begin > 0)
+        set++; // window 1 counted once: with windows_begin 0 it is also windows[0] (master review 2026-12-14)
     for (std::size_t k = 0; k < rebuilt.windows.size() && k < reference.windows.size() && rebuilt.windows_begin + k < rebuilt.first; k++)
     {
         rebuilt.windows[k].motion_model_poses = reference.windows[k].motion_model_poses;
