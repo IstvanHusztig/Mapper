@@ -744,9 +744,10 @@ renderer does today). Each loaded chunk keeps its points in 16 layers, each laye
 (point i in layer i mod 16); while the camera moves the view draws the overview and as many layers of the loaded
 chunks as the budget allows, and when it stops it waits a moment and draws everything loaded in one frame (the frame
 schedule already redraws only on a change; the camera's moves re-arm the wait). No spatial tree: measured, a subset in
-the points' order draws about as fast as the same number of points of the whole cloud, 16 layers up to 15 % slower
-(4 layers less), while a shuffled subset is more than twice as slow close inside the map (2.2 to 2.6 times; tasks
-10.0); the number of layers is settled in 10.2b by measurement. A tree is taken up only if the person's
+the points' order draws about as fast as the same number of points of the whole cloud; 16 layers are up to 15 %
+slower in the median and the 95th percentile (the largest frame up to 59 %; 4 layers less), while a shuffled subset
+close inside the map is up to 2.6 times slower at the 95th percentile on both recordings and up to 2.9 times in the
+median on the L2 one (tasks 10.0); the number of layers is settled in 10.2b by measurement. A tree is taken up only if the person's
 look at the thinned cloud while moving asks for it.
 
 **The limits, measured first and approved by the user (2026-12-14),** on the reference machine (this workstation:

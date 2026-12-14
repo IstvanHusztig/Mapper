@@ -348,6 +348,9 @@ int main(int argc, char **argv)
             const GLenum draw_error = glGetError(); // a driver that runs out of memory at the first draw (master review)
             if (draw_error != GL_NO_ERROR)
             {
+                while (glGetError() != GL_NO_ERROR)
+                {
+                } // every flag, so that the next orbit starts clean
                 std::printf("%12zu %-9s drawing failed: OpenGL error 0x%x\n", drawn.size(), path.name, draw_error);
                 continue;
             }
