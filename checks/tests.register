@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 613 cases (7 should_fail, 40 skip), 4363 assertions, 691 python tests
-# assertions by macro: CHECK 3258, CHECK_FALSE 290, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 761, REQUIRE_FALSE 11, REQUIRE_MESSAGE 9, WARN_MESSAGE 1; 139 of them in asserting helpers; 254 calls of helpers, 2091 values, 941 loop lines, 2548 number lines; 78 built files; 2233 python assertions
+# totals: 621 cases (7 should_fail, 40 skip), 4437 assertions, 691 python tests
+# assertions by macro: CHECK 3307, CHECK_FALSE 299, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 775, REQUIRE_FALSE 11, REQUIRE_MESSAGE 10, WARN_MESSAGE 1; 141 of them in asserting helpers; 265 calls of helpers, 2101 values, 948 loop lines, 2571 number lines; 79 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -25,6 +25,7 @@
   built: window_terms_test.cpp
   built: term_queries_test.cpp
   built: run_result_test.cpp
+  built: saved_result_test.cpp
   built: report_places_test.cpp
   built: report_later_test.cpp
   built: report_command_test.cpp
@@ -7544,6 +7545,159 @@
   assert: CHECK_THROWS_WITH(read_run_result(dir, dir / "params.toml"), doctest::Contains("more than one invocation"))
   assert: CHECK_THROWS_WITH(read_run_result(dir, dir / "params.toml"), doctest::Contains("no window_features.csv"))
   assert: CHECK_THROWS_WITH(read_run_result(dir, dir / "params.toml"), doctest::Contains("no window_features.csv"))
+
+[file] tests/saved_result_test.cpp
+  value: const double kChunkStart[2] = {1.0, 1.4}
+  number: second_chunk_pose() :: p.linear() = Eigen::AngleAxisd(M_PI / 2, Eigen::Vector3d::UnitZ()).toRotationMatrix()
+  number: second_chunk_pose() :: p.translation() = Eigen::Vector3d(10, 0, 0)
+  loop: write_chunk_trajectory() :: for (int k = 0; k < 4; k++)
+  number: write_chunk_trajectory() :: out << std::llround((kChunkStart[n] + 0.1 * k) * 1e9) << " 1 0 0 " << k << " 0 1 0 0 0 0 1 0 0 0 0 0\n"
+  number: write_mrp() :: const Eigen::Affine3d poses[2] = {Eigen::Affine3d::Identity(), second_chunk_pose()}
+  number: write_mrp() :: out << 2 << "\n"
+  loop: write_mrp() :: for (int i = 0; i < 2; i++)
+  number: write_mrp() :: out << "scan_lio_" << i << ".laz\n" << std::setprecision(17)
+  loop: write_mrp() :: for (int r = 0; r < 4; r++)
+  number: write_mrp() :: out << poses[i].matrix()(r, 0) << " " << poses[i].matrix()(r, 1) << " " << poses[i].matrix()(r, 2) << " " << poses[i].matrix()(r, 3) << "\n"
+  default: write_chunk_cloud() :: defaults of (const fs::path &folder, int n, double time_scale = 1.0)
+  loop: write_chunk_cloud() :: for (int k = 0; k < 20; k++)
+  number: write_chunk_cloud() :: points.emplace_back(0.05 * k, 1.0, 0.5)
+  number: write_chunk_cloud() :: intensity.push_back(static_cast<unsigned short>(10 + k))
+  number: write_chunk_cloud() :: times.push_back((kChunkStart[n] + 0.015 * k) * time_scale)
+  assert: write_chunk_cloud() :: REQUIRE(exportLaz((folder / ("scan_lio_" + std::to_string(n) + ".laz")).string(), points, intensity, times))
+  number: write_record() :: record.n_windows = 2
+  loop: write_record() :: for (int w = 0; w < 2; w++)
+  number: write_record() :: row.last_time_s = kChunkStart[w] + 0.3
+  number: write_record() :: row.nodes = 4
+  number: write_record() :: row.poses.assign(4, Eigen::Affine3d::Identity())
+  number: write_record() :: row.readings->information_ratio = 0.25 + w
+  number: write_record() :: if (w == 0)
+  number: write_record() :: v.evidence.heading_bend_deg = 4.5
+  assert: write_record() :: REQUIRE_MESSAGE(write_window_record(rf, record, OdometryConfig(), why), why)
+  default: made_up_result() :: defaults of (const std::string &name, bool with_record = true)
+  loop: made_up_result() :: for (int n = 0; n < 2; n++)
+  call: made_up_result() :: write_chunk_cloud(dir, n)
+  call: made_up_result() :: write_record(dir)
+
+[case] tests/saved_result_test.cpp :: saved result: a made-up result loads from its folder alone, placed by its chunk poses, with its record's verdicts
+  markers: -
+  call: made_up_result("loads")
+  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 1000}, nullptr, logger)
+  assert: CHECK(r.name == dir.filename().string())
+  assert: REQUIRE(r.trajectory.size() == 8)
+  assert: CHECK(r.trajectory.front().time_s == doctest::Approx(1.0))
+  assert: CHECK((r.trajectory[7].pose.translation() - Eigen::Vector3d(10, 3, 0)).norm() < 1e-9)
+  assert: CHECK(r.record_note.empty())
+  assert: REQUIRE(r.windows.size() == 2)
+  assert: REQUIRE(r.windows[0].verdict)
+  assert: CHECK(r.windows[0].verdict->bent == Check::trigger)
+  assert: CHECK(r.windows[0].verdict->evidence.heading_bend_deg == 4.5)
+  assert: CHECK_FALSE(r.windows[1].verdict)
+  assert: REQUIRE(r.windows[1].readings)
+  assert: CHECK(r.windows[1].readings->information_ratio == 1.25)
+  assert: CHECK(of == std::vector<std::size_t>{0, 0, 0, 0, 1, 1, 1, 1})
+  assert: CHECK(r.points_read == 40)
+  assert: REQUIRE(r.cloud.size() == 40)
+  assert: CHECK_FALSE(r.cloud_capped)
+  assert: CHECK(r.coverage.empty())
+  assert: CHECK(r.cloud.front().time_s == doctest::Approx(1.0).epsilon(1e-9))
+  assert: CHECK(r.cloud.front().reflectivity == 10.0f)
+  assert: CHECK((r.cloud[20].position - Eigen::Vector3f(9, 0, 0.5f)).norm() < 1e-3f)
+
+[case] tests/saved_result_test.cpp :: saved result: a missing chunk cloud is named with the time it leaves without points; no record is said
+  markers: -
+  call: made_up_result("coverage", false)
+  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 1000}, nullptr, logger)
+  assert: CHECK(r.trajectory.size() == 8)
+  assert: CHECK(r.points_read == 20)
+  assert: REQUIRE(r.coverage.size() == 1)
+  assert: CHECK(r.coverage[0].find("scan_lio_1.laz is missing") != std::string::npos)
+  assert: CHECK(r.coverage[0].find("from 0.4 s to 0.7 s") != std::string::npos)
+  assert: CHECK(r.windows.empty())
+  assert: CHECK_FALSE(r.record_note.empty())
+
+[case] tests/saved_result_test.cpp :: saved result: points saved in other time units are refused, naming the file
+  markers: -
+  call: made_up_result("units")
+  call: write_chunk_cloud(dir, 1, 1e9)
+  assert: CHECK(message.find("scan_lio_1.laz") != std::string::npos)
+  assert: CHECK(message.find("time units") != std::string::npos)
+
+[case] tests/saved_result_test.cpp :: saved result: a folder without a trajectory is refused; a cancelled read says so
+  markers: -
+  assert: CHECK_THROWS(read_saved_result(empty, SavedResultOptions{}, nullptr, logger))
+  call: made_up_result("cancel")
+  assert: CHECK(message.find("cancelled") != std::string::npos)
+
+[case] tests/saved_result_test.cpp :: saved result: the overview keeps one point per voxel, the first, up to its cap
+  markers: -
+  value: VoxelThinning thin(0.10, 3)
+  number: [at] p.position = Eigen::Vector3f(x, 0.0f, 0.0f)
+  assert: CHECK(thin.add(at(0.01f, 1.0), out))
+  assert: CHECK_FALSE(thin.add(at(0.05f, 2.0), out))
+  assert: CHECK(thin.add(at(-0.01f, 3.0), out))
+  assert: CHECK(thin.add(at(0.25f, 4.0), out))
+  assert: CHECK(thin.capped())
+  assert: CHECK_FALSE(thin.add(at(5.0f, 5.0), out))
+  assert: REQUIRE(out.size() == 3)
+  assert: CHECK(out[0].time_s == 1.0)
+  call: made_up_result("thin")
+  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.10, 1000}, nullptr, logger)
+  assert: CHECK(r.points_read == 40)
+  assert: CHECK(r.cloud.size() == 20)
+  value: const SavedResult capped = read_saved_result(dir, SavedResultOptions{0.01, 25}, nullptr, logger)
+  assert: CHECK(capped.cloud.size() == 25)
+  assert: CHECK(capped.cloud_capped)
+
+[case] tests/saved_result_test.cpp :: saved result: nodes go to the window whose last node is not before them, within a microsecond
+  markers: -
+  value: std::vector<ResultNode> nodes(5)
+  value: const double t[5] = {1.0, 1.3 + 4e-7, 1.4, 1.7, 1.9}
+  loop: for (int k = 0; k < 5; k++)
+  value: std::vector<SavedWindow> windows(2)
+  number: windows[0].first_time_s = 1.0
+  number: windows[0].last_time_s = 1.3
+  number: windows[1].first_time_s = 1.3
+  number: windows[1].last_time_s = 1.7
+  assert: CHECK(windows_of_nodes(nodes, windows) == std::vector<std::size_t>{0, 0, 1, 1, 2})
+  assert: CHECK(windows_of_nodes(nodes, {}) == std::vector<std::size_t>{0, 0, 0, 0, 0})
+  assert: CHECK(cloud_times_fit(1.0, 1.7, 1.0, 1.7))
+  assert: CHECK_FALSE(cloud_times_fit(1e9, 1.7e9, 1.0, 1.7))
+
+[case] tests/saved_result_test.cpp :: saved result: the GUI opens a result off the main thread; a newer open overtakes an older one
+  markers: -
+  call: made_up_result("gui_a")
+  call: made_up_result("gui_b", false)
+  assert: CHECK_FALSE(model.shown_result().result)
+  assert: CHECK_FALSE(model.open_result((a / "not_there").string()))
+  assert: CHECK_FALSE(model.result_error().empty())
+  assert: REQUIRE(first != 0)
+  assert: REQUIRE(second > first)
+  assert: REQUIRE(shown.result)
+  assert: CHECK(shown.result->name == b.filename().string())
+  assert: CHECK(shown.number == second)
+  assert: CHECK(model.result_loading().empty())
+  assert: CHECK(model.result_error().empty())
+  assert: REQUIRE(failing != 0)
+  assert: CHECK(model.result_error().find("session_poses.mrp") != std::string::npos)
+  assert: CHECK(model.result_failed() == failing)
+  assert: CHECK(model.shown_result().number == shown.number)
+
+[case] tests/saved_result_test.cpp :: saved result: the session shows the result: its cloud, its nodes with their windows, the windows' verdicts
+  markers: -
+  call: made_up_result("session")
+  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 1000}, nullptr, logger)
+  number: session.add_point({Eigen::Vector3f(100, 0, 0), 1.0f, 0.0f, 0.0f})
+  assert: CHECK(session.name == dir.filename().string())
+  assert: CHECK(session.points() == 40)
+  assert: REQUIRE(session.nodes().size() == 8)
+  assert: CHECK(session.nodes().front().time_s == 0.0f)
+  assert: CHECK(session.nodes()[3].window == 0)
+  assert: CHECK(session.nodes()[4].window == 1)
+  assert: CHECK(session.nodes()[7].time_s == doctest::Approx(0.7f))
+  assert: REQUIRE(session.windows.size() == 2)
+  assert: CHECK(window_state(session.window(0)) == WindowState::Warning)
+  assert: CHECK(window_state(session.window(1)) == WindowState::NotJudged)
+  assert: CHECK(session.window(0).lidar != LidarHold::NotMeasured)
 
 [file] tests/scan_to_map_test.cpp
   default: room() :: defaults of (const Eigen::Vector3d &offset = grid_offset)
