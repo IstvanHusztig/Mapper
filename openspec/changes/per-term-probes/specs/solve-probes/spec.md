@@ -506,8 +506,8 @@ or a range (the per-term rows also the whole run), and by the stage. A settings 
 command line (in the GUI the Analysis menu decides, as before): each
 old key SHALL be translated or, where its readings moved into the record, named in the log as such, and SHALL never
 be written back; an old and a new key that disagree SHALL stop
-the load with both named. The GUI's Analysis dropdown SHALL keep its options, switched before a run, and SHALL show
-the measured cost of the per-term table option beside it.
+the load with both named. The GUI's Analysis menu SHALL be in the result view, its odometry options asked of a marked
+section; the options that remain before a run SHALL show their measured cost beside them.
 
 #### Scenario: An old settings file
 - **WHEN** a settings file with `log_window_terms = true` is loaded
@@ -531,13 +531,17 @@ that run with what each recorded (an option that was off named as not recorded),
 the loop closure, consistency and every later stage that ran did there, and the final pose with the distance to it
 stage by stage; a later stage whose evidence the run did not save SHALL be named as not recorded. Its "why" part (what
 held the windows, what pushed them, what fought) SHALL come from the same queries as the command line: at once where the
-run saved the per-term rows; where it saved only the window record, as a replay of the section's windows that starts
-only on the person's click and gives the rows of the run whose map is shown, bit for bit; otherwise it SHALL name the
-Analysis option a later run needs. The GUI SHALL NOT offer levels, modes or a switch for the depth: it follows the
-options checked before the run. Marks and what was found on them SHALL be saved with the result and shown when it is
-opened again; a mark SHALL be drawn only on the result it was made on. The GUI SHALL NOT show the comparison of two
-results, the experiment or Stress. None of this SHALL change a result, and the instrument's work on the main thread
-per frame SHALL stay within the budget the design states.
+run saved the per-term rows; otherwise from the window record, as a replay of the section's windows that starts
+only on the person's click and gives the rows of the run whose map is shown, bit for bit; a result without a record
+SHALL name the setting a later run needs. The GUI SHALL NOT offer levels, modes or a switch for the depth: the Analysis
+menu SHALL be in the result view, and what it asks of a marked section's odometry SHALL come from the saved rows or
+from such a replay. A large result SHALL open as an overview of the whole map saved with the result, with full density
+loaded only for the marked sections (for a spot, every pass over it); while the camera moves the view SHALL draw within
+a point budget and SHALL fill in full detail when it stops. Marks and what was found on them SHALL be saved with the
+result and shown when it is opened again; a mark SHALL be drawn only on the result it was made on. The GUI SHALL NOT
+show the comparison of two results, the experiment or Stress. None of this SHALL change a result, and the instrument's
+work on the main thread per frame, and the frame time while the camera moves, SHALL stay within the budgets the design
+states.
 
 #### Scenario: A result opened after a restart
 - **WHEN** the program is started anew, the recording's cache is gone, and a saved result is opened
@@ -573,7 +577,19 @@ per frame SHALL stay within the budget the design states.
 
 #### Scenario: The card of a marked section, neither saved
 - **WHEN** the run saved neither the per-term rows nor the record
-- **THEN** the card shows what was recorded and names the Analysis option a later run needs for "why"; the places, the marks and the report work as before
+- **THEN** the card shows what was recorded and names the setting a later run needs for "why"; the places, the marks and the report work as before
+
+#### Scenario: The Analysis menu asked of a marked section
+- **WHEN** the person opens the Analysis menu in the result view and asks for the window verdicts of a marked section of a run that saved only its record
+- **THEN** the section's windows are replayed from the record on that request, and the verdicts shown are those the run would have logged, bit for bit
+
+#### Scenario: A large result is opened
+- **WHEN** a result whose saved cloud is larger than the view loads whole within its budget is opened
+- **THEN** the overview of the whole map is shown, and full density is read only for a marked section: for a spot, the chunks of every pass over it
+
+#### Scenario: The camera moves over a large cloud
+- **WHEN** the person moves the camera over a large result
+- **THEN** each frame draws within the point budget and the frame time stays within the design's budget, and full detail is filled in after the camera stops
 
 #### Scenario: Marks are there when the result is opened again
 - **WHEN** a result with marks and a replay made from one is closed and opened again

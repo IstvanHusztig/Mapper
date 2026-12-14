@@ -235,7 +235,7 @@ results (D15) and the paired experiment (D18) become tools for judging a change,
 **Codex's third review (`review3.md`) and the user's decisions on it** are folded in as well: the instrument helps
 the developer too (the user marks a section of the map, and the cause is read from that run's recorded data without
 a new full run, D28); the GUI loads the end result, the final map with every stage applied; the
-Analysis dropdown stays as it is, switched before a run; and the per-term tool this change was started for stays the
+Analysis menu moves to the result view, asked of a marked section (revised 2026-12-14, D28); and the per-term tool this change was started for stays the
 engine under all of it and is built as agreed (D30).
 
 The reasons are in `proposal.md` (Revision of 2026-12-12). The case D12 to D24 were checked against (the report's real case, D26, is the first of its two runs, alone) is the
@@ -514,9 +514,9 @@ Livox 4 pair of that day (`C:\Users\User\Downloads\dLidar\experiments\p4a_gap\li
   `log_window_noise = true` the same; `log_window_verdict` and `log_window_diagnostics` say in one log line that their
   readings are in the record and that the profile needs `probe_deep` with a range; `probe_snapshot_from_s` / `_to_s` /
   `_stages` become `probe_deep` and `probe_stages`. An old and a new key that disagree stop the load with both named.
-- **GUI:** the Analysis dropdown stays as it is, its options switched on and off before a run (the user's decision;
-  nothing is folded away). The per-term table option fills the card's "why" part at once, the window record
-  makes it a replay on a click (D28); each option's measured cost is shown beside it. When the keys change, the dropdown's options map onto the levels; ranges, Deep
+- **GUI:** the Analysis menu moves to the result view (D28, the user, 2026-12-14): its odometry options are asked of a
+  marked section and filled from the saved rows or a replay from the record; before a run remain the record (a
+  setting) and, until I4 and I5, the options of the later stages, each with its measured cost beside it. When the keys change, the dropdown's options map onto the levels; ranges, Deep
   and the stage stay settings keys.
 - The per-window log lines of the old switches go; `dMapper --probe` prints a window or a range on request.
 
@@ -703,12 +703,17 @@ verification region's (`docs/regions/owners.toml`). A group that crosses regions
 
 Revised 2026-12-14 with the user: there are no "simple" and "advanced" levels, modes or switch in the UI. The person
 marks a section first, at any time, with or without a warning there; the card of a marked section shows everything the
-run recorded about it, and how deep it goes follows the Analysis options the person checked before the run. Someone
-who never wants the cause checks no option and never starts a replay; someone who wants it checks the options. The
-Analysis dropdown is the one place where depth is chosen.
+run recorded about it. Someone who never wants the cause never opens the Analysis menu and never starts a replay.
 
-**Before a run** the person switches the Analysis dropdown's options as today: what they check is what the run records
-(the window record, the per-term table, window verdicts, window noise, ...).
+**The Analysis menu belongs to the result view** (the user's idea, 2026-12-14, after the record became every run's
+default). Every run writes the window record (I11, on by default since 2026-12-14), and a replay of a section from it
+gives that section's windows bit for bit (D32). So what the odometry's diagnostics say about a section (the per-term
+table, the window verdicts, the window noise, the window diagnostics) need not be chosen before the run: the Analysis
+menu in the result view asks for them for a marked section, and they come from the rows the run saved or from a replay
+of the section on that request. Nothing is lost because an option was forgotten, and a run records no more than its
+record. **Before a run** there remains only what a replay cannot give: the record itself (a setting, on by default,
+not a menu item), and, until I4 and I5 are built, the options whose evidence lies in the later stages; the per-term
+table for every window of a run stays a setting for the command line's work on a whole run (`--probe report`).
 
 **After a run, or at any later time,** a click on the result loader opens the end result: the final map with every
 stage applied, which is the map that shows the defect. Today "open result" only opens the folder in Explorer, and the
@@ -716,6 +721,20 @@ recording's point cache is deleted when the window closes; so the view is built 
 cloud (`scan_lio_merged.laz`, in world coordinates, or the chunks with `session_poses.mrp`), the final trajectory, the
 window readings, the record and the per-term rows where the run saved them. The run that has just finished is shown
 through the same loader. What the saved clouds cover is named (a last chunk can be left out by the save).
+
+**A large result is not loaded whole** (the user, 2026-12-14: a Livox 4 result is slow in a general viewer). The view
+first shows an overview of the whole map, thinned to a grid (as the live preview's 0.10 m), built once from the saved
+cloud and saved with the result, so a result opens fast the second time. Full density is loaded for what the person
+works on: a marked section of the trajectory is a time range, and only the output chunks that cover it are read; a
+marked spot's passes are the times the walk came near it, found from the trajectory, and only those chunks are read, so
+every pass over the spot is loaded, never only the nearest. The first task measures, on the largest result at hand,
+the size of the saved cloud, its load time and the frame time, and decides from them where the overview is needed.
+
+**Moving the view over a large cloud stays smooth.** The points stay on the graphics card once uploaded (as the
+renderer does today), and are kept in a spatial tree with levels of detail, built with the overview. While the camera
+moves, a fixed point budget is drawn, coarse far away and fine close by; when it stops, the following frames fill in
+full detail (the frame schedule already redraws only on a change, the refinement is such a change). The budget is set
+from the measured frame times before it is built, as a frame time while moving and a time to full detail at rest.
 
 **What the view shows without a mark:**
 
@@ -748,11 +767,12 @@ the order the stages worked, for the section's windows:
 - **The final pose** (the one the map is drawn from) and the distance from the odometry's pose to it, stage by stage:
   which stage put this wall where it is.
 - **Why: what held the windows, what pushed them, what fought** (the per-term tool's answers, D30: stiffness beside
-  pull, P5's signed unknowns). Filled at once when the run saved the per-term rows. When it saved only the window
-  record, this part is one line, "see why in this section: replay it", with its time (about 1-2 min a pass), and the
-  replay (D32: the section's windows from the record with the per-term table on, the iteration counts forced, so the
-  rows are bit for bit those of the run whose map is shown) starts only on that click. With neither, the line names
-  the Analysis option a later run needs.
+  pull, P5's signed unknowns). Filled at once when the run saved the per-term rows. Otherwise, from the record (every
+  run since 2026-12-14), this part is one line, "see why in this section: replay it", with its time (about 1-2 min a
+  pass), and the replay (D32: the section's windows from the record with the per-term table on, the iteration counts
+  forced, so the rows are bit for bit those of the run whose map is shown) starts only on that click; the Analysis
+  menu's other odometry options for the section are filled by the same replay. A result without a record (made
+  before, or with the record switched off) names the setting a later run needs.
 
 The later stages' parts need what a run saves of them (I4, group 11) and their probe points (I5, group 12); until those
 are built the card shows the odometry and the final pose and names the later stages as not recorded.
@@ -1004,8 +1024,11 @@ those; nothing is tuned on a real result.
   developer adds the rest by `--probe reproduce` with the recording (D29).
 - **[The reproduction is not the person's run]** (time limits) -> compared with the report's rows and labelled (D29).
 - **[The GUI grows expert controls again]** -> no levels, modes or switch (D28, revised 2026-12-14): one card per marked
-  section, filled with what the run recorded, depth chosen only by the Analysis options before the run; a replay starts
-  only on the person's click; comparison, experiment and Stress stay on the command line.
+  section, filled with what the run recorded; the Analysis menu in the result view asks for more of a section, and a
+  replay starts only on the person's click; comparison, experiment and Stress stay on the command line.
+- **[A large result is slow to open and to move]** (the user, 2026-12-14) -> an overview saved with the result, full
+  density only for the marked sections, levels of detail with a point budget while the camera moves; measured first
+  (D28).
 - **[A mark is looked for on another map]** (review 3) -> a mark is bound to its result and to the passes' final
   poses, drawn only on that result, and "odometry reproduced" is never reported as "map reproduced" (D28, D29).
 - **[The result view is built on data that is gone]** (the point cache is deleted at exit) -> it reads the saved

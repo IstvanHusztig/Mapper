@@ -355,12 +355,20 @@ the tools and their tests (verification), the command line (orchestrator).
 
 Revised 2026-12-14 with the user (design D28): the person marks a section first, at any time, with or without a
 warning; the card of a marked section holds everything the run recorded there, stage by stage, down to the final pose;
-no "simple" or "advanced" levels, modes or switch, depth follows the Analysis options checked before the run; marks
-and what was found on them are saved with the result. The later stages' parts of the card need groups 11 and 12.
+no "simple" or "advanced" levels, modes or switch; marks and what was found on them are saved with the result. The
+later stages' parts of the card need groups 11 and 12. Added the same day (the user's ideas, after the record became
+every run's default): the Analysis menu moves to the result view (10.6c); a large result opens as an overview with full
+density only for the marked sections, and the camera moves smoothly over it with levels of detail (10.0, 10.2b).
 
-- [ ] 10.1 The delta of `openspec/specs/gui-workflow/spec.md` (the result loader, the report file as a second output,
-      the mark of a section and its card, picking a node unchanged) and the frame budget, shown to the user before any
-      code.
+- [ ] 10.0 Measure first, on the largest result at hand (a Livox 4 result) and on a small one: the saved cloud's size
+      and point count, the time to load it whole and the peak memory, the frame time while the camera moves with the
+      renderer as it is, and the same at a few point budgets. From them the budgets of 10.1 (frame time while moving,
+      time to full detail at rest, load time) and where the overview is needed.
+      Verify: the table in this file, before 10.1 is shown to the user.
+- [ ] 10.1 The delta of `openspec/specs/gui-workflow/spec.md` (the result loader, the overview and full density per
+      section, the Analysis menu in the result view, the report file as a second output, the mark of a section and its
+      card, picking a node unchanged) and the budgets (the main thread's work per frame; from 10.0 the frame time while
+      moving, the time to full detail and the load time), shown to the user before any code.
       Verify: `openspec validate per-term-probes`; the user's yes recorded here.
 - [ ] 10.2 The result loader: the final cloud, the final trajectory, the readings and the per-term rows of a saved
       result, read off the main thread; the run that has just finished is shown through it; what the saved clouds
@@ -368,6 +376,16 @@ and what was found on them are saved with the result. The later stages' parts of
       Verify: tests: a made-up result loads after a process restart with no recording cache; the cloud's time units
       are checked against the trajectory's; a result whose last chunk was left out says so; a second load that
       overtakes the first leaves the newer one shown; time and peak memory measured on the largest recording at hand.
+- [ ] 10.2b The overview and the levels of detail: built once from the saved cloud (a grid as the live preview's, and a
+      spatial tree with levels of detail) and saved with the result (an older result gets them on its first opening);
+      full density read only for a marked section (a trajectory section's time range; a spot's passes found from the
+      trajectory, every pass); while the camera moves a point budget drawn, coarse far and fine near, full detail
+      filled in after it stops through the frame schedule.
+      Verify: tests on made-up results: the overview saved and reused (a second opening reads no point of the full
+      cloud); a trajectory section reads only the chunks covering its time range; a spot seen in two passes reads the
+      chunks of both; a frame while moving draws at most the budget; after the camera stops the full detail is reached
+      and no more frames are drawn; no result file changes; the budgets of 10.1 met on the result of 10.0, measured;
+      the user's look on a Livox 4 result.
 - [ ] 10.3 Without a mark: the final trajectory coloured by trouble, a place's own marker on a green section, the
       list of places in plain words, a click moves the camera and opens the place's card (10.6).
       Verify: tests on the scene's own data: the camera moved; the folded details; the same data as
@@ -395,14 +413,22 @@ and what was found on them are saved with the result. The later stages' parts of
       command line's (`--probe report`, `who`) for the same windows; no level, mode or switch exists; the user's look
       on the saved Livox 4 run.
 - [ ] 10.6b The card's "why" part: 8.6's answers (what held, by stiffness; what pushed, by contribution; what fought)
-      for the section's windows: at once from the run's per-term rows; with only the window record, one line with its
-      time that starts, on the person's click only, a replay of the section's windows from the record with the per-term
-      table on (design D32, the iteration counts forced), off the main thread and cancellable, its rows kept with the
-      mark; with neither, the line names the Analysis option a later run needs.
+      for the section's windows: at once from the run's per-term rows; otherwise from the window record, one line with
+      its time that starts, on the person's click only, a replay of the section's windows from the record with the
+      per-term table on (design D32, the iteration counts forced), off the main thread and cancellable, its rows kept
+      with the mark; a result without a record names the setting a later run needs.
       Verify: tests: with the per-term rows the part is filled with the command line's values; with only the record,
       nothing is replayed before the click, the replay's rows equal those of a run with the per-term table on for those
-      windows bit for bit, a cancel leaves the card as it was; with neither the option is named; time per pass
+      windows bit for bit, a cancel leaves the card as it was; without a record the setting is named; time per pass
       measured on 44_short and Livox 3.
+- [ ] 10.6c The Analysis menu in the result view (design D28, the user 2026-12-14): its odometry options (the per-term
+      table, window verdicts, window noise, window diagnostics) asked of a marked section and filled from the saved rows
+      or by the replay of 10.6b (one replay for all of them); the run panel keeps before a run only the options a
+      replay cannot give yet (the later stages', until groups 11 and 12), each with its measured cost; the record stays
+      a setting. The app settings' Analysis options that move are read from an older `app_settings.toml` without error.
+      Verify: tests: an option asked of a section with only the record gives, after one replay, the values a run with
+      that option on gives for those windows, bit for bit; nothing replayed before the request; an older app settings
+      file loads; the run panel shows no option a replay gives; the user's look.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the
@@ -695,8 +721,11 @@ or 15, those tasks are done first, as written there.
       to the user: the record by default or not (11.7).
       Done 2026-12-14: the numbers in 11.6, the decision in 11.7 (on by default). The record made compact first
       (format 2: node file binary, final pose only; 44_short 11.8 -> 2.42 MB), merged 93066e02.
-- [ ] 19.5 Docs as 18.9. Merge after the step checks; the full 44 on the user's go (the record changes the results'
+- [x] 19.5 Docs as 18.9. Merge after the step checks; the full 44 on the user's go (the record changes the results'
       files).
+      Done 2026-12-14: docs with each merge; step checks ALL HOLD on 93066e02 and d4346e70; the full 44 on d4346e70
+      (record on by default) IDENTICAL with its new manifest, 35 files, odometry 888 s, peak memory 4.3 GB, its record
+      written.
 
 ## 17. Deferred until a result asks for them (design D25)
 

@@ -29,7 +29,7 @@ judging a change; they no longer set the order (R4, R9, R11 to R13 below; design
 
 **After a third review (Codex, `review3.md`), the user's decisions.** The instrument helps the developer too: the
 user marks a section of the map, and the cause is read from that run's own recorded data, without a new full run. The GUI loads the end result, the final map with every stage applied, and the coloured
-trajectory belongs on it. The Analysis dropdown stays as it is, switched before a run. And the per-term tool this
+trajectory belongs on it. The Analysis menu moves to the result view, asked of a marked section (revised 2026-12-14, design D28). And the per-term tool this
 change was started for is built as agreed and is the engine under the report and the view (R14; design D30).
 
 **What changes with the revision** (design D12-D30; they replace D3's "all probes in Python", D7b's example and D11's
@@ -73,8 +73,9 @@ order for the work that is still open):
   passes, or a section of the trajectory), with a symptom and a note; the card of a marked section holds everything
   the run recorded there, stage by stage (odometry, loop closure, consistency, ...) down to the final pose, and "why"
   (what held and what pushed) at once from the per-term rows or, from the record, by a replay of the section on a
-  click. No "simple" or "advanced" levels or switch: depth follows the Analysis options checked before the run
-  (revised with the user 2026-12-14). Marks and what was found on them are saved with the result. No comparison,
+  click. No "simple" or "advanced" levels or switch: the Analysis menu is in the result view and asks for more of a
+  marked section, from the saved rows or a replay from the record (revised with the user 2026-12-14). A large result
+  opens as a saved overview, full density only for the marked sections, and moves smoothly with levels of detail. Marks and what was found on them are saved with the result. No comparison,
   experiment or Stress in the GUI (design D28).
 - **R10. Proof, not assumption.** The table's completeness is tested against the solve's own equations; that collection
   changes no number, and what it costs in time and bytes, is measured per level before it is switched on for every run.
