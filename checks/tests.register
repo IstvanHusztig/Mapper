@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 621 cases (7 should_fail, 40 skip), 4437 assertions, 691 python tests
-# assertions by macro: CHECK 3307, CHECK_FALSE 299, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 775, REQUIRE_FALSE 11, REQUIRE_MESSAGE 10, WARN_MESSAGE 1; 141 of them in asserting helpers; 265 calls of helpers, 2101 values, 948 loop lines, 2571 number lines; 79 built files; 2233 python assertions
+# totals: 621 cases (7 should_fail, 40 skip), 4439 assertions, 691 python tests
+# assertions by macro: CHECK 3307, CHECK_FALSE 301, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 775, REQUIRE_FALSE 11, REQUIRE_MESSAGE 10, WARN_MESSAGE 1; 141 of them in asserting helpers; 265 calls of helpers, 2101 values, 948 loop lines, 2571 number lines; 79 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -7672,6 +7672,7 @@
   assert: CHECK_FALSE(model.result_error().empty())
   assert: REQUIRE(first != 0)
   assert: REQUIRE(second > first)
+  assert: CHECK_FALSE(model.result_pending(first))
   assert: REQUIRE(shown.result)
   assert: CHECK(shown.result->name == b.filename().string())
   assert: CHECK(shown.number == second)
@@ -7680,6 +7681,7 @@
   assert: REQUIRE(failing != 0)
   assert: CHECK(model.result_error().find("session_poses.mrp") != std::string::npos)
   assert: CHECK(model.result_failed() == failing)
+  assert: CHECK_FALSE(model.result_pending(failing))
   assert: CHECK(model.shown_result().number == shown.number)
 
 [case] tests/saved_result_test.cpp :: saved result: the session shows the result: its cloud, its nodes with their windows, the windows' verdicts
