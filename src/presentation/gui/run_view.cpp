@@ -152,14 +152,6 @@ bool RunView::update(GuiViewModel &view_model)
     // a saved result read since the last frame: shown in place of what was there
     if (!running)
     {
-        // the run's own result could not be read: its preview is rebuilt from the final trajectory instead, so the cloud
-        // is never the odometry's under the loop-closed trajectory (master review)
-        if (run_result_open_ != 0 && view_model.result_failed() == run_result_open_)
-        {
-            run_result_open_ = 0;
-            cloud_.clear(session());
-            final_pending_ = true;
-        }
         const GuiViewModel::ShownResult shown = view_model.shown_result();
         if (shown.result && shown.number != shown_result_)
         {
@@ -171,6 +163,15 @@ bool RunView::update(GuiViewModel &view_model)
             show_saved_result(session(), *shown.result);
             log_info(console) << "result view: " << shown.result->name << " shown (" << session().points() << " points, "
                               << session().nodes().size() << " nodes)";
+        }
+        // the run's own result will not come: it failed, or another open or a refused run overtook it and nothing took
+        // its place. The preview is rebuilt from the final trajectory instead, so the cloud is never the odometry's under
+        // the loop-closed trajectory (master reviews)
+        if (run_result_open_ != 0 && !view_model.result_pending(run_result_open_))
+        {
+            run_result_open_ = 0;
+            cloud_.clear(session());
+            final_pending_ = true;
         }
     }
 

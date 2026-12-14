@@ -285,6 +285,7 @@ TEST_CASE("saved result: the GUI opens a result off the main thread; a newer ope
     const std::uint64_t second = model.open_result(b.string()); // before a is read, or after: b is what is shown
     REQUIRE(first != 0);
     REQUIRE(second > first);
+    CHECK_FALSE(model.result_pending(first)); // overtaken: its answer will not come (master review)
     model.wait_for_result();
     const GuiViewModel::ShownResult shown = model.shown_result();
     REQUIRE(shown.result);
@@ -302,6 +303,7 @@ TEST_CASE("saved result: the GUI opens a result off the main thread; a newer ope
     model.wait_for_result();
     CHECK(model.result_error().find("session_poses.mrp") != std::string::npos);
     CHECK(model.result_failed() == failing); // the view tells its own open failed by its number
+    CHECK_FALSE(model.result_pending(failing)); // nor will it come: the view rebuilds its own preview
     CHECK(model.shown_result().number == shown.number);
     fs::remove_all(empty);
     fs::remove_all(a);

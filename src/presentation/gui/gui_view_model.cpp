@@ -145,6 +145,12 @@ std::uint64_t GuiViewModel::result_failed() const
     return result_failed_;
 }
 
+bool GuiViewModel::result_pending(std::uint64_t number) const
+{
+    std::lock_guard<std::mutex> lock(result_mutex_);
+    return number != 0 && number == result_opened_ && !result_loading_.empty();
+}
+
 void GuiViewModel::wait_for_result()
 {
     if (result_worker_.joinable())

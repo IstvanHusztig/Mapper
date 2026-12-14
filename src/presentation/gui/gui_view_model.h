@@ -134,6 +134,9 @@ public:
     std::string result_error() const;
     // the number of the last open that failed (0: none), so the view can tell its own open failed
     std::uint64_t result_failed() const;
+    // the open of this number is still being read: its answer can still come (false once it is shown, failed, or
+    // overtaken by a newer open or a run's start)
+    bool result_pending(std::uint64_t number) const;
     // waits until the result being read is read (tests)
     void wait_for_result();
 
