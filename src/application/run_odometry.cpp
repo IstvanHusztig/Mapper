@@ -1549,7 +1549,7 @@ void finish_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::siz
     if (first > 0)
         log_info(logger) << "replay to the end: the window verdict summary, the convergence summary and the timing below cover windows "
                          << first + 1 << " to " << windows.size()
-                         << " only (the record holds none of the earlier windows); the zero-velocity, accelerometer-term and rest "
+                         << " only (the earlier windows' verdicts are not taken from the record); the zero-velocity, accelerometer-term and rest "
                             "counts and the trajectory length cover the whole run";
     finish_run(windows, std::chrono::system_clock::now(), loop.setup, loop.carry, state, params, loop.workspace, logger);
 }

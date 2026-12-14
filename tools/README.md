@@ -1134,7 +1134,7 @@ dMapper --replay-from <result or record folder> <recording folder> <params.toml>
   `window_record.csv` (one row per window: iterations, stop reason, rejected and unsolved steps, the hand-off, the map
   rebuild, the window's gyro bias, velocities and readings, its verdict (the four flags and the readings they were judged from; schema 3 since 2026-12-14, a schema-2 record still reads, its windows without a verdict), and everything the loop hands on: bias, gravity, offset,
   velocity and their covariances, the distances and counters), `window_record_nodes.bin` (every node's final pose,
-  binary: twelve doubles a node; format 2 since 2026-12-14, a record of format 1 is refused and made again by a run. A
+  binary since schema 2: twelve doubles a node, its header holding the record's schema; a record of schema 1 is refused and made again by a run. A
   window's motion-model poses are not kept: its own solve reads them and nothing after it, so a rebuilt window has
   them equal to its poses, and `--against` leaves that one field of the windows before the range out of its
   comparison, saying so) and `run_manifest.json` (schema, version, commit, settings hash, window count, how the odometry
