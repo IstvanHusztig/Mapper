@@ -424,7 +424,7 @@ density only for the marked sections, and the camera moves smoothly over it with
 - [ ] 10.6c The Analysis menu in the result view (design D28, the user 2026-12-14): its odometry options (the per-term
       table, window verdicts, window noise, window diagnostics, iteration convergence) asked of a marked section and
       filled from the saved rows or by the replay of 10.6b (one replay for all of them), each window's stop reason taken
-      from the record's row (the replay's own is "forced"); the run panel keeps before a run the window record (on by
+      from the record's row (a replay reports "forced" where the run stopped at the iteration or time limit); the run panel keeps before a run the window record (on by
       default, from the app settings as today), the stage timing, and the options a replay cannot give yet (the later
       stages', until groups 11 and 12), each with its measured cost. The app settings' Analysis options that move are
       read from an older `app_settings.toml` without error and no longer written; `window_record`'s stored value is

@@ -710,8 +710,8 @@ default). Every run writes the window record (I11, on by default since 2026-12-1
 gives that section's windows bit for bit (D32). So what the odometry's diagnostics say about a section (the per-term
 table, the window verdicts, the window noise, the window diagnostics, the iteration convergence) need not be chosen
 before the run: the Analysis menu in the result view asks for them for a marked section, and they come from the rows
-the run saved or from a replay of the section on that request. A replay forces the run's iteration counts, so its own
-stop reason is "forced": each window's stop reason (time limit, converged, iteration limit) is taken from the record's
+the run saved or from a replay of the section on that request. A replay forces the run's iteration counts, so it
+reports "forced" where the run stopped at the iteration or time limit: each window's stop reason (time limit, converged, iteration limit) is taken from the record's
 row, and the verdicts and their counts are those of the run; every other reading is the replay's, bit for bit. Nothing
 is lost because an option was forgotten, and a run records no more than its record. **Before a run** there remains
 only what a replay cannot give: the record itself (the run panel's option, on by default; the GUI takes it from the
