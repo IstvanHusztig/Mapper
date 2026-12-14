@@ -1319,3 +1319,22 @@ python tools/blind_passage.py check <reference folder> <recording folder> <name>
   and covers 93-95 %; it also warns 1 to 3 times per walk where dMapper has no stretch (mostly stairs; the bar of 1
   per 10 minutes is not met, accepted by the user). What it cannot see: a place that is weak for dMapper with many
   surfaces in view (fast motion, few points), and structure smaller than its 0.3 m pieces (steps, frames).
+
+## render_bench: the renderer's frame time on a saved result
+
+A C++ tool (target `render_bench`, built beside dMapper; it needs a display), for the result view's limits
+(per-term-probes task 10.0, design D28).
+
+```
+render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080]
+             [--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--layers n] [--csv <file>]
+```
+
+- It loads the merged cloud (`scan_lio_merged.laz`) with LASzip on one thread, uploads it with the GUI's own
+  `Renderer`, and draws it along two fixed camera orbits (the whole map in view; close inside it) once per budget: a
+  random subset of that many million points, in the points' own order (`--order shuffled` shuffles it; `--layers n`
+  lays it out as n layers, each in the points' order, as the result view keeps a loaded chunk).
+- Each frame is timed from the start of the drawing to `glFinish`, without waiting for the screen. It prints the load
+  and upload times, the peak memory, the graphics card's name and, per budget and orbit, the median, the 95th
+  percentile and the largest frame time. It changes nothing in the result.
+- It draws the cloud only (no panels, no trajectory), so the view's own frame is a little longer.

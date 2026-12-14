@@ -733,14 +733,38 @@ first shows an overview of the whole map, thinned to a grid (as the live preview
 cloud and saved with the result, so a result opens fast the second time. Full density is loaded for what the person
 works on: a marked section of the trajectory is a time range, and only the output chunks that cover it are read; a
 marked spot's passes are the times the walk came near it, found from the trajectory, and only those chunks are read, so
-every pass over the spot is loaded, never only the nearest. The first task measures, on the largest result at hand,
-the size of the saved cloud, its load time and the frame time, and decides from them where the overview is needed.
+every pass over the spot is loaded, never only the nearest. The overview is built from the saved final cloud at a
+result's first opening (the live preview is not used for it: it stops adding points at its own cap) and is saved in a
+subfolder of the result; it is made coarser when it would exceed the budget while moving. A result up to the loaded
+limit loads whole in the background after the overview is shown, unless the person chose marked sections only; above
+it the view shows the overview and the marked sections, the least recently used section dropped first.
 
 **Moving the view over a large cloud stays smooth.** The points stay on the graphics card once uploaded (as the
-renderer does today), and are kept in a spatial tree with levels of detail, built with the overview. While the camera
-moves, a fixed point budget is drawn, coarse far away and fine close by; when it stops, the following frames fill in
-full detail (the frame schedule already redraws only on a change, the refinement is such a change). The budget is set
-from the measured frame times before it is built, as a frame time while moving and a time to full detail at rest.
+renderer does today). Each loaded chunk keeps its points in 16 layers, each layer in the points' own (time) order
+(point i in layer i mod 16); while the camera moves the view draws the overview and as many layers of the loaded
+chunks as the budget allows, and when it stops it waits a moment and draws everything loaded in one frame (the frame
+schedule already redraws only on a change; the camera's moves re-arm the wait). No spatial tree: measured, a subset in
+the points' order draws as fast as the same number of points of the whole cloud, and the layers likewise, while a
+shuffled subset is up to twice as slow close inside the map (tasks 10.0). A tree is taken up only if the person's
+look at the thinned cloud while moving asks for it.
+
+**The limits, measured first and approved by the user (2026-12-14),** on the reference machine (this workstation:
+integrated graphics, 1920 x 1080, the default point size). The values behind them are app settings, so that a stronger
+machine can draw more (the user, 2026-12-14):
+
+| Limit | Setting (default) | Measured |
+|---|---|---|
+| While the camera moves, 95 % of the frames within 33 ms | points drawn while moving (5 million) | at 5 M in 16 layers: 26.0 ms for 95 % of the frames, the largest 33.5 ms; up to 6 px point size 27.4 ms in the plain order |
+| Full detail within 0.4 s after the camera stops; the view does not react during that one frame | the wait before full detail (0.1 s) | the largest full frame of 56 M points: 0.2 s |
+| Points at full density loaded at once; the view's memory at that limit at most 5 GB | loaded points (60 million) | 56 M points: 1.34 GB in memory and as much on the graphics card, peak about 4 GB while loading in the bench |
+| The overview's grid | overview voxel (0.10 m) | 0.93 M points for the Livox 4 result, 0.46 M for the full L2 one |
+| Full density of a marked trajectory section within 6 s | | 2.0-2.2 s a chunk file on one thread, the file cache warm; a section covers one or two |
+
+Not measured yet, and each gets its limit by measurement in 10.2b before it is built on: the opening time with a
+saved overview (estimated under 2 s); the first opening of an older large result, which reads the whole cloud once
+(38 s on one thread for 56 M points; the chunk files read in parallel); a marked spot's several passes (the same
+parallel reading); the layers at larger point sizes; another machine or screen; a cold file cache. The look of the
+thinned cloud while moving is the user's judgment.
 
 **What the view shows without a mark:**
 

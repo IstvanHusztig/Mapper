@@ -407,6 +407,12 @@ density only for the marked sections, and the camera moves smoothly over it with
       file of the Livox 4 result (about 3 M points, 33-44 MB) loads in 2.0-2.2 s on one thread (file cache warm).
       Thinned to voxels (the merged cloud): 0.10 m gives 0.93 M points for Livox 4 (1.7 %) and 0.46 M for 44 (2.8 %);
       0.05 m 2.7 M and 1.6 M. The workstation has 31 GB of memory.
+      Done 2026-12-14. The limits chosen from it (Fable; checked by the conclusion reviewer, whose doubt about a
+      shuffled subset the measurement confirmed) and approved by the user the same day ("yes i approve the limits but
+      keep them as settings so that for more potent machines it can be changed"): design D28's table: while moving 95 %
+      of the frames within 33 ms by at most 5 million points; full detail within 0.4 s after the camera stops; at most
+      60 million points at full density loaded; the overview at 0.10 m; a marked trajectory section's full density
+      within 6 s; the layout in 16 layers in time order, no tree; the values as app settings.
 - [ ] 10.1 The delta of `openspec/specs/gui-workflow/spec.md` (the result loader, the overview and full density per
       section, the Analysis menu in the result view, the report file as a second output, the mark of a section and its
       card, picking a node unchanged) and the budgets (the main thread's work per frame; from 10.0 the frame time while
@@ -418,16 +424,25 @@ density only for the marked sections, and the camera moves smoothly over it with
       Verify: tests: a made-up result loads after a process restart with no recording cache; the cloud's time units
       are checked against the trajectory's; a result whose last chunk was left out says so; a second load that
       overtakes the first leaves the newer one shown; time and peak memory measured on the largest recording at hand.
-- [ ] 10.2b The overview and the levels of detail: built once from the saved cloud (a grid as the live preview's, and a
-      spatial tree with levels of detail) and saved with the result (an older result gets them on its first opening);
-      full density read only for a marked section (a trajectory section's time range; a spot's passes found from the
-      trajectory, every pass); while the camera moves a point budget drawn, coarse far and fine near, full detail
-      filled in after it stops through the frame schedule.
+- [ ] 10.2b The overview and the layers (design D28's limits): the overview built from the saved final cloud at a
+      result's first opening (a grid of the overview voxel, coarser if it would exceed the budget while moving) and
+      saved in a subfolder of the result; full density read only for a marked section (a trajectory section's time
+      range; a spot's passes found from the trajectory, every pass), or the whole result in the background when it is
+      within the loaded limit and the person did not choose marked sections only, the least recently used section
+      dropped at the limit; each loaded chunk's points in 16 layers in time order, and while the camera moves the
+      overview and as many layers as the budget allows drawn (the renderer draws a count of a buffer's points); after
+      the camera stops, the wait and one frame of everything loaded, through the frame schedule. The four values (points
+      drawn while moving, the wait, loaded points, overview voxel) are app settings with design D28's defaults.
+      First the measurements D28 names as missing, each giving its limit before it is built on: the chunk files read
+      in parallel (the first opening of a large result; a spot's several passes), the opening with a saved overview,
+      the layers at a larger point size, a cold file cache.
       Verify: tests on made-up results: the overview saved and reused (a second opening reads no point of the full
       cloud); a trajectory section reads only the chunks covering its time range; a spot seen in two passes reads the
-      chunks of both; a frame while moving draws at most the budget; after the camera stops the full detail is reached
-      and no more frames are drawn; no result file changes; the budgets of 10.1 met on the result of 10.0, measured;
-      the user's look on a Livox 4 result.
+      chunks of both; the layers hold every point once and each layer in time order; a frame while moving draws at
+      most the budget; after the camera stops the full detail is reached and no more frames are drawn; a changed
+      setting changes what is drawn and loaded; over the loaded limit the oldest section goes; no result file
+      changes. Measured with `tools/render_bench` and in the view on the results of 10.0: design D28's limits met;
+      the user's look at the thinned cloud while moving on a Livox 4 result.
 - [ ] 10.3 Without a mark: the final trajectory coloured by trouble, a place's own marker on a green section, the
       list of places in plain words, a click moves the camera and opens the place's card (10.6).
       Verify: tests on the scene's own data: the camera moved; the folded details; the same data as

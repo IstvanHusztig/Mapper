@@ -535,9 +535,11 @@ run saved the per-term rows; otherwise from the window record, as a replay of th
 only on the person's click and gives the rows of the run whose map is shown, bit for bit; a result without a record
 SHALL name the setting a later run needs. The GUI SHALL NOT offer levels, modes or a switch for the depth: the Analysis
 menu SHALL be in the result view, and what it asks of a marked section's odometry SHALL come from the saved rows or
-from such a replay. A large result SHALL open as an overview of the whole map saved with the result, with full density
-loaded only for the marked sections (for a spot, every pass over it); while the camera moves the view SHALL draw within
-a point budget and SHALL fill in full detail when it stops. Marks and what was found on them SHALL be saved with the
+from such a replay. A result SHALL open as an overview of the whole map saved with the result; a result larger than
+the loaded limit SHALL have full density loaded only for the marked sections (for a spot, every pass over it); while
+the camera moves the view SHALL draw within a point budget, keeping the drawn points in their own order, and SHALL
+draw everything loaded when it stops. The point budget, the loaded limit, the overview's grid and the wait before full
+detail SHALL be app settings with the design's defaults. Marks and what was found on them SHALL be saved with the
 result and shown when it is opened again; a mark SHALL be drawn only on the result it was made on. The GUI SHALL NOT
 show the comparison of two results, the experiment or Stress. None of this SHALL change a result, and the instrument's
 work on the main thread per frame, and the frame time while the camera moves, SHALL stay within the budgets the design
