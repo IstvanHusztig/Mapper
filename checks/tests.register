@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 612 cases (7 should_fail, 40 skip), 4294 assertions, 691 python tests
-# assertions by macro: CHECK 3218, CHECK_FALSE 278, CHECK_MESSAGE 18, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 748, REQUIRE_FALSE 11, REQUIRE_MESSAGE 6, WARN_MESSAGE 1; 121 of them in asserting helpers; 249 calls of helpers, 2081 values, 937 loop lines, 2533 number lines; 78 built files; 2233 python assertions
+# totals: 612 cases (7 should_fail, 40 skip), 4313 assertions, 691 python tests
+# assertions by macro: CHECK 3229, CHECK_FALSE 284, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 6, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 748, REQUIRE_FALSE 11, REQUIRE_MESSAGE 7, WARN_MESSAGE 1; 120 of them in asserting helpers; 249 calls of helpers, 2085 values, 937 loop lines, 2540 number lines; 78 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -18326,7 +18326,6 @@
   assert: check_same_row() :: CHECK(a.handoff_done == b.handoff_done)
   assert: check_same_row() :: CHECK(a.map_rebuilt == b.map_rebuilt)
   assert: check_same_row() :: CHECK(same(a.poses, b.poses))
-  assert: check_same_row() :: CHECK(same(a.motion_model_poses, b.motion_model_poses))
   assert: check_same_row() :: CHECK(a.gyro_bias.mean == b.gyro_bias.mean)
   assert: check_same_row() :: CHECK(a.gyro_bias.covariance == b.gyro_bias.covariance)
   assert: check_same_row() :: CHECK(a.velocity.start == b.velocity.start)
@@ -18400,13 +18399,37 @@
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
   assert: CHECK(why.find("partial record") != std::string::npos)
   assert: REQUIRE(read_window_record(folder, back, manifest, why))
-  loop: for (const fs::path &f : {rows, nodes})
   assert: CHECK_MESSAGE(read_window_record(folder, back, manifest, why), why)
   assert: CHECK(back.rows.size() == sink.kept.rows.size())
-  value: std::string &h = swapped[0]
-  assert: REQUIRE(model != std::string::npos)
+  value: const std::size_t head = 8 + 4 + 8, block = 4 + 4, pose = 12 * sizeof(double)
+  value: std::size_t all_nodes = 0
+  assert: CHECK(good.size() == head + sink.kept.rows.size() * block + all_nodes * pose)
+  assert: CHECK(good.substr(0, 8) == "DMWRNODE")
+  value: const double x = 123.5
+  assert: REQUIRE_MESSAGE(read_window_record(folder, back, manifest, why), why)
+  assert: CHECK(back.rows[0].poses[0].translation().x() == 123.5)
+  assert: CHECK(back.rows[0].poses[0].translation().y() == sink.kept.rows[0].poses[0].translation().y())
+  assert: CHECK(same(back.rows[1].poses, sink.kept.rows[1].poses))
+  number: write_bytes(nodes, good.substr(0, good.size() - 8))
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
-  assert: CHECK(why.find("the header is") != std::string::npos)
+  assert: CHECK(why.find("ends inside window") != std::string::npos)
+  number: write_bytes(nodes, good.substr(0, good.size() - sink.kept.rows.back().poses.size() * pose - block))
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(why.find("ends before window") != std::string::npos)
+  number: write_bytes(nodes, good + std::string(8, '\0'))
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(why.find("holds more") != std::string::npos)
+  value: const std::uint32_t one = 1
+  number: std::memcpy(&doubled_block[head + block + sink.kept.rows[0].poses.size() * pose], &one, sizeof(one))
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(why.find("doubled, missing or out of order") != std::string::npos)
+  value: const std::uint32_t fewer = static_cast<std::uint32_t>(sink.kept.rows[0].poses.size() - 1)
+  number: std::memcpy(&count[head + 4], &fewer, sizeof(fewer))
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK(why.find("its row says") != std::string::npos)
+  number: write_bytes(nodes, "window,node,x" + good.substr(13))
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
+  assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
   assert: REQUIRE(read_window_record(folder, back, manifest, why))
   number: doubled[4] = doubled[3]
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
@@ -18430,6 +18453,12 @@
   call: run(r, c, &capture, &sink)
   assert: REQUIRE(captured.last > captured.first)
   assert: REQUIRE_MESSAGE(rebuild_window_loop(loop, l.windows, captured.first, record, c, l.state, l.store, logger, why), why)
+  assert: REQUIRE(captured.first >= 2)
+  number: before_range = before_range || d == "window " + std::to_string(w + 1)
+  assert: CHECK_MESSAGE(before_range, "differs in: ", d)
+  assert: CHECK(adopt_unrecorded_model_poses(rebuilt, captured) == 1 + captured.first - captured.windows_begin)
+  loop: for (std::size_t k = 0; captured.windows_begin + k < captured.first; k++)
+  assert: CHECK(same(l.windows[captured.windows_begin + k].motion_model_poses, l.windows[captured.windows_begin + k].poses))
   assert: CHECK_MESSAGE(differ.empty(), "differs in: ", list)
   value: double ts_failure = 0.0
   assert: REQUIRE(process_windows(loop, l.windows, captured.first, l.windows.size() - 1, c, l.state, ts_failure, false, l.store, preview, logger, progress, range))
@@ -18462,6 +18491,7 @@
   assert: CHECK(carry.velocity_cov != Eigen::Matrix3d::Identity())
   call: cut_of(cut)
   assert: REQUIRE_MESSAGE(rebuild_window_loop(loop, cut.windows, captured.first, record, c, cut.state, cut.store, logger, why), why)
+  assert: CHECK(adopt_unrecorded_model_poses(rebuilt, captured) > 0)
   assert: CHECK_MESSAGE(differ.empty(), list)
 
 [case] tests/window_record_test.cpp :: window record: a record that does not fit is refused by the rebuild, and a changed pose is caught
