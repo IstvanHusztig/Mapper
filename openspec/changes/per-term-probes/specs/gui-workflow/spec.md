@@ -1,5 +1,35 @@
 ## MODIFIED Requirements
 
+### Requirement: Live point cloud preview
+While a run's odometry is going, the GUI SHALL show a thinned point cloud of every window the odometry has finished, placed with that window's optimized trajectory and coloured by the chosen colour mode (height by default). When the run has finished and its result is saved, the GUI SHALL replace the preview with the saved result, read through the result loader (requirement "A saved result opens in the result view"), so the view shows what was saved. Building and drawing the preview SHALL NOT change the processing or its results, and SHALL NOT noticeably slow the run.
+
+#### Scenario: Cloud grows during a run
+- **WHEN** the user processes `44_short` in the GUI
+- **THEN** the view shows the point cloud growing along the trajectory while the odometry runs
+
+#### Scenario: Final map after post-processing
+- **WHEN** a run with loop closure has finished
+- **THEN** the view shows the saved result's cloud, placed with the corrected trajectory
+
+#### Scenario: Results unaffected
+- **WHEN** the GUI processes `44_short` with `settings/l2-vertical.toml` with the preview shown and edge shading on
+- **THEN** every output file compares identical with the `44_short` manifest, and the run time stays within 1.3 times the CLI's
+
+### Requirement: Trajectory shown during a run
+While a run's odometry is going, the GUI SHALL draw the trajectory of the windows the odometry has finished only, with the cross at the last finished pose. During loop closure, consistency and saving it SHALL keep showing that trajectory. When the run has finished and its result is saved, the GUI SHALL show the saved final trajectory, read through the result loader. The GUI SHALL NOT read a window's poses while the run may still change them, and drawing SHALL NOT change the processing or its results.
+
+#### Scenario: Trajectory grows with the processing
+- **WHEN** the user processes `44_short` in the GUI
+- **THEN** the drawn trajectory grows window by window with the odometry, and the cross is at the end of the processed part, not at the end of the recording
+
+#### Scenario: Final trajectory after post-processing
+- **WHEN** a run with loop closure has finished
+- **THEN** the drawn trajectory is the corrected one, as saved
+
+#### Scenario: Results unaffected
+- **WHEN** the GUI processes `44_short` with `settings/l2-vertical.toml`
+- **THEN** every output file compares identical with the `44_short` manifest
+
 ### Requirement: No result editing or partial export in the GUI
 The GUI SHALL NOT offer exporting parts of a result, writing RESSO pose files, or moving parts of the trajectory by
 hand. Marking a section of a result (design D28 of `per-term-probes`) SHALL NOT change the trajectory or a point cloud.
@@ -95,8 +125,8 @@ SHALL NOT list one.
 - **THEN** the result view draws up to 10 million points while moving, and the setting is kept at the next start
 
 ### Requirement: Analysis runs only when switched on
-The GUI SHALL offer the window record before a run, on by default, and the stage timing and the options whose evidence
-lies in the later stages, off by default; a GUI run SHALL compute one only when it was on at the run's start. The
+The GUI SHALL offer the window record before a run, on by default, and the stage timing, off by default (and, once the
+later stages' probe points of `per-term-probes` I4 and I5 exist, their options, until a replay can give them); a GUI run SHALL compute one only when it was on at the run's start. The
 odometry's diagnostics (the per-term table, window verdicts, window noise, window diagnostics, iteration convergence)
 SHALL be asked of a marked section in the result view instead, from the rows the run saved or from a replay of the
 section from its record. Diagnostics of the loaded parameter file SHALL NOT switch anything on in the GUI; when the
@@ -111,7 +141,7 @@ say so in the log.
 
 #### Scenario: The per-term table switched on
 - **WHEN** the person asks the Analysis menu in the result view for the per-term table of a marked section of that result
-- **THEN** the section is replayed from the record, the table equals that of a run with the per-term table on for those windows, bit for bit, and the trajectory and point clouds are unchanged
+- **THEN** the section is replayed from the record, the table equals that of `dMapper --replay-from` on the same record and windows with `log_window_terms = true`, bit for bit, and the trajectory and point clouds are unchanged
 
 #### Scenario: A parameter file that asks for diagnostics
 - **WHEN** the loaded file has `log_window_terms = true`
@@ -123,15 +153,15 @@ say so in the log.
 The GUI SHALL open a saved result, also after a restart and without the recording or its cache, from the result's
 folder alone: an overview of the whole map, the final trajectory coloured by window verdict, and the places to check.
 The overview SHALL be built from the saved final cloud at a result's first opening and saved in a subfolder of the
-result, and read from there afterwards. A result within the limit of points loaded at full density SHALL be loaded
-whole in the background after the overview is shown; a larger one SHALL load full density only for the marked sections,
-for a spot every pass over it, dropping the least recently used section at the limit. While the camera moves the view
-SHALL draw at most the set number of points, in the points' own order, and after it stops it SHALL draw everything
-loaded. On the reference machine named in design D28 of `per-term-probes`, with the default settings, the view SHALL
+result, and read from there afterwards. Which points are loaded at full density, what is drawn while the camera moves
+and after it stops, and the app settings behind them are as `solve-probes` requires ("The GUI opens the end result and
+shows where to look"), with design D28 of `per-term-probes`: a result within the loaded limit is loaded whole in the
+background after the overview is shown unless the person chose marked sections only, a larger one only for the marked
+sections, the least recently used section dropped at the limit. On the reference machine named in design D28 of `per-term-probes`, with the default settings, the view SHALL
 meet the limits that design gives: while moving, 95 % of the frames within 33 ms; full detail within 0.4 s after the
 camera stops; a marked section of the trajectory at full density within 6 s. Reading a result, building its overview,
 the report and the search for passes SHALL run off the main thread; besides drawing, the result view's work on the main
-thread SHALL stay below 2 ms per frame on the largest result at hand.
+thread SHALL stay below 2 ms per frame on the reference result of design D28 (the Livox 4 result of 56 million points).
 
 #### Scenario: A large result
 - **WHEN** a result of 56 million points is opened on the reference machine with the default settings
@@ -142,7 +172,7 @@ thread SHALL stay below 2 ms per frame on the largest result at hand.
 - **THEN** the overview is read from its subfolder, and no point of the full cloud is read before it is shown
 
 #### Scenario: A marked section of a large result
-- **WHEN** the person marks a section of the trajectory of a result larger than the loaded limit
+- **WHEN** the loaded limit is set below the result's size (for the reference result, 10 million points) and the person marks a section of its trajectory
 - **THEN** only the chunk files that cover the section's times are read, and the section is drawn at full density
 
 ### Requirement: Mark a section and read its card
