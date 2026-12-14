@@ -422,6 +422,12 @@ TEST_CASE("window record: a partial record, a doubled or missing window and a wr
     const fs::path result = scratch("result");
     const fs::path a = reserve_record_folder(result), b = reserve_record_folder(result);
     CHECK(a != b); // two runs into one folder get two
+    // a reserved folder without its manifest (a run that stopped before it) gives way to a complete record (master
+    // review 2026-12-14)
+    fs::copy(folder, a);
+    CHECK(find_window_record(result, found, why));
+    CHECK(found == a);
+    fs::copy(folder, b);
     CHECK_FALSE(find_window_record(result, found, why));
     CHECK(why.find("more than one") != std::string::npos);
     fs::remove_all(b);

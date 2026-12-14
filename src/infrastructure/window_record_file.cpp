@@ -476,11 +476,15 @@ bool find_window_record(const fs::path &path, fs::path &folder, std::string &why
         folder = path;
         return true;
     }
-    std::vector<fs::path> found;
+    // the record_* folders; those with their manifest first: a folder without it (a run that stopped before its end)
+    // does not stand in the way of a complete record of a later run into the same folder (master review 2026-12-14)
+    std::vector<fs::path> found, partial;
     if (fs::is_directory(path, ec))
         for (const auto &entry : fs::directory_iterator(path, ec))
             if (entry.is_directory() && entry.path().filename().string().rfind("record_", 0) == 0)
-                found.push_back(entry.path());
+                (fs::is_regular_file(entry.path() / kManifestFile, ec) ? found : partial).push_back(entry.path());
+    if (found.empty())
+        found = partial; // one of them is refused by the reader as a partial record, naming why
     if (found.size() == 1)
     {
         folder = found[0];

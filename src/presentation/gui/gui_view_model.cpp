@@ -263,6 +263,8 @@ void GuiViewModel::process()
         pipeline_.set_window_terms(run_config_.log_window_terms ? &terms : nullptr);
         KeptRecord record;
         pipeline_.set_window_record(run_config_.write_window_record ? &record : nullptr);
+        if (!run_config_.write_window_record) // an app settings file saved before it was on by default keeps it off
+            log_info(log_) << "Window record: off (Analysis menu); no section of this result can be replayed from it";
         const auto start = std::chrono::system_clock::now();
         pipeline_.run_all();
         const std::chrono::duration<double> elapsed_seconds = std::chrono::system_clock::now() - start;

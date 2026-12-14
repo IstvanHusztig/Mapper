@@ -98,6 +98,10 @@ TEST_CASE("gui app settings: a GUI run's diagnostics come from the analysis opti
     CHECK(run.capture_loop_closure_max_tries == 0);
     CHECK(run.nr_iter == 77);
     CHECK(ignored == std::vector<std::string>{"log_window_terms", "save_odometry_snapshot", "capture_loop_closure_max_tries"});
+    // the window record follows the option too, on by default (2026-12-14), off when the option is off (master review)
+    CHECK(run.write_window_record);
+    analysis.window_record = false;
+    CHECK_FALSE(with_analysis(file, analysis).write_window_record);
 }
 
 // separate-app-settings, design D1: a new section needs a decision

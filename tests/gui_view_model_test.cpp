@@ -450,6 +450,14 @@ TEST_CASE("gui view-model: a saved run's summary says what was saved")
     CHECK(status.summary->windows_judged == static_cast<int>(model.run().windows.size()));
     CHECK(status.summary->windows_flagged.has_value());
     CHECK_FALSE(fs::exists(folder.path / "lio_result_0" / "window_terms.csv"));
+    // the window record, on by default since 2026-12-14: one record_* folder with its manifest (master review)
+    {
+        int records = 0;
+        for (const auto &entry : fs::directory_iterator(folder.path / "lio_result_0"))
+            if (entry.is_directory() && entry.path().filename().string().rfind("record_", 0) == 0)
+                records += fs::exists(entry.path() / "run_manifest.json") ? 1 : 100;
+        CHECK(records == 1);
+    }
 
     // again with the per-term table: the same trajectory, and the table's files
     const double length_m = status.summary->trajectory_length_m;
