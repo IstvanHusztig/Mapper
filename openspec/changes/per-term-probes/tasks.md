@@ -418,11 +418,15 @@ density only for the marked sections, and the camera moves smoothly over it with
       of the frames within 33 ms by at most 5 million points; full detail within 0.4 s after the camera stops; at most
       60 million points at full density loaded; the overview at 0.10 m; a marked trajectory section's full density
       within 6 s; the layout in 16 layers in time order, no tree; the values as app settings.
-- [ ] 10.1 The delta of `openspec/specs/gui-workflow/spec.md` (the result loader, the overview and full density per
+- [x] 10.1 The delta of `openspec/specs/gui-workflow/spec.md` (the result loader, the overview and full density per
       section, the Analysis menu in the result view, the report file as a second output, the mark of a section and its
       card, picking a node unchanged) and the budgets (the main thread's work per frame; from 10.0 the frame time while
       moving, the time to full detail and the load time), shown to the user before any code.
       Verify: `openspec validate per-term-probes`; the user's yes recorded here.
+      Done 2026-12-14: `specs/gui-workflow/spec.md` of this change (modified: no editing, redraws, run panel with Open
+      result, result card, app settings with the view's limits, analysis options; added: a saved result opens in the
+      result view, mark a section and read its card), the main thread's work besides drawing below 2 ms per frame;
+      validated; the user's yes ("yes commit").
 - [ ] 10.2 The result loader: the final cloud, the final trajectory, the readings and the per-term rows of a saved
       result, read off the main thread; the run that has just finished is shown through it; what the saved clouds
       cover is named.
