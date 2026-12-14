@@ -1,7 +1,7 @@
 // render_bench: how fast the GUI's renderer draws a saved result's cloud (per-term-probes task 10.0).
 //
 //   render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080]
-//                [--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--csv <file>]
+//                [--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--layers n] [--csv <file>]
 //
 // Loads the merged cloud (scan_lio_merged.laz) with LASzip, uploads it to the graphics card with the GUI's own
 // Renderer and Camera, and draws it along two fixed camera paths (an orbit that shows the whole map, one close inside
@@ -186,7 +186,7 @@ int main(int argc, char **argv)
     if (argc < 2)
     {
         std::cerr << "usage: render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080] "
-                     "[--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--csv <file>]\n";
+                     "[--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--layers n] [--csv <file>]\n";
         return 2;
     }
     fs::path input = argv[1];
@@ -196,6 +196,11 @@ int main(int argc, char **argv)
     std::string csv;
     int layers = 1;
     bool shuffled = false; // --order shuffled: the subset's points in a random order, as a prefix of a shuffled chunk is
+    if ((argc - 2) % 2 != 0)
+    {
+        std::cerr << "an option without its value: " << argv[argc - 1] << "\n";
+        return 2;
+    }
     for (int i = 2; i + 1 < argc; i += 2)
     {
         const std::string key = argv[i], value = argv[i + 1];
@@ -265,6 +270,9 @@ int main(int argc, char **argv)
     std::printf("view: %d x %d pixels, point size %.2f px, edge shading %.2f\n", fb_width, fb_height, point_size, edge);
 
     Renderer renderer;
+    while (glGetError() != GL_NO_ERROR)
+    {
+    } // an error left from making the renderer is not the first upload's (master review)
     Camera camera;
     const Eigen::Matrix4f projection = camera.projection(static_cast<float>(fb_width), static_cast<float>(fb_height));
     const Eigen::Vector3f centre = 0.5f * (cloud.low + cloud.high);
@@ -284,7 +292,7 @@ int main(int argc, char **argv)
     if (!csv.empty())
     {
         out.open(csv);
-        out << "budget_points,path,frames,upload_s,median_ms,p95_ms,max_ms\n";
+        out << "budget_points,path,order,layers,point_size_px,edge_shading,frames,upload_s,median_ms,p95_ms,max_ms\n";
     }
     std::printf("%12s %-9s %9s %10s %8s %8s\n", "points", "path", "upload_s", "median_ms", "p95_ms", "max_ms");
     for (const std::string &b : split(budgets_text, ','))
@@ -337,10 +345,17 @@ int main(int argc, char **argv)
                     ms.push_back(1000.0 * seconds_since(t0));
                 glfwSwapBuffers(window);
             }
+            const GLenum draw_error = glGetError(); // a driver that runs out of memory at the first draw (master review)
+            if (draw_error != GL_NO_ERROR)
+            {
+                std::printf("%12zu %-9s drawing failed: OpenGL error 0x%x\n", drawn.size(), path.name, draw_error);
+                continue;
+            }
             const Stats s = stats_of(ms);
             std::printf("%12zu %-9s %9.2f %10.1f %8.1f %8.1f\n", drawn.size(), path.name, upload_s, s.median_ms, s.p95_ms, s.max_ms);
             if (out)
-                out << drawn.size() << "," << path.name << "," << frames << "," << upload_s << "," << s.median_ms << "," << s.p95_ms << "," << s.max_ms << "\n";
+                out << drawn.size() << "," << path.name << "," << (shuffled ? "shuffled" : "time") << "," << layers << "," << point_size << ","
+                    << edge << "," << frames << "," << upload_s << "," << s.median_ms << "," << s.p95_ms << "," << s.max_ms << "\n";
         }
     }
     std::printf("peak memory: %.2f GB\n", peak_memory_gb());

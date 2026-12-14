@@ -402,8 +402,12 @@ density only for the marked sections, and the camera moves smoothly over it with
       | 5 M, 16 layers each in time order | 12.3 / 13.3 / 14.1; 23.1 / 26.0 / 33.5 | 12.6 / 13.8 / 14.4; 9.6 / 16.3 / 25.3 |
       | 5 M, point size 3 px | 14.9 / 15.6 / 21.3; 20.8 / 22.5 / 22.9 | 16.9 / 19.4 / 22.9; 10.9 / 19.1 / 20.8 |
       | 5 M, point size 6 px | 24.2 / 25.4 / 31.1; 24.2 / 27.4 / 29.8 | |
+      | all, 16 layers (after the master review) | | 100.6 / 107.7 / 113.6; 59.9 / 89.4 / 92.5 |
 
-      A shuffled order is up to twice as slow close inside the map: a subset must keep the points' order. One chunk
+      A shuffled order is more than twice as slow close inside the map (2.2 to 2.6 times): a subset must keep the
+      points' order. 16 layers cost up to 15 % against the plain order at 5 M (4 layers less); their number is settled
+      in 10.2b. The "inside" orbit circles the middle of the map's bounding box, which for some shapes is not inside
+      the map: 10.2b's measurement adds a path along the trajectory. One chunk
       file of the Livox 4 result (about 3 M points, 33-44 MB) loads in 2.0-2.2 s on one thread (file cache warm).
       Thinned to voxels (the merged cloud): 0.10 m gives 0.93 M points for Livox 4 (1.7 %) and 0.46 M for 44 (2.8 %);
       0.05 m 2.7 M and 1.6 M. The workstation has 31 GB of memory.
