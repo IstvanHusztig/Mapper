@@ -1123,13 +1123,13 @@ dMapper --probe diff <base window_poses.csv> <changed window_poses.csv> [--motio
 ### The record of a run and the replay from it (write_window_record, dMapper --replay-from)
 
 ```
-dMapper <recording> <params.toml> <output>          # with write_window_record = true in [lidar_odometry_debug_info]
+dMapper <recording> <params.toml> <output>          # writes the record (write_window_record, on by default)
 dMapper --replay-from <result or record folder> <recording folder> <params.toml> --windows a-b
         [--clock-free] [--set <key>=<value> | --term-scale <source>=<k>] [--out <folder>] [--to-end]
 dMapper --replay-from <result or record folder> <recording folder> <params.toml> --against <window capture>
 ```
 
-- The light checkpoint (per-term-probes D32): a run with `write_window_record = true` (outside the settings hash; the
+- The light checkpoint (per-term-probes D32): a run with `write_window_record = true` (on by default since 2026-12-14, outside the settings hash; the
   GUI's Analysis menu "Window record") writes, after the odometry, a folder `record_<date-time>` in its output folder:
   `window_record.csv` (one row per window: iterations, stop reason, rejected and unsolved steps, the hand-off, the map
   rebuild, the window's gyro bias, velocities and readings, and everything the loop hands on: bias, gravity, offset,

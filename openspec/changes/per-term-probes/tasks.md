@@ -462,8 +462,19 @@ and what was found on them are saved with the result. The later stages' parts of
       settings file differing by its own `write_window_record = true` only; windows at the time limit 0; odometry 89.0 s
       (per window 1.2-1.4 s against the 10 s limit); the record complete, 70 of 70; `--replay-from` on that result,
       windows 50-70 with the run's own settings: 21 of 21 identical, the state rebuilt in 0.4 s.
-- [ ] 11.7 Stop, numbers to the user (judgment): the record becomes every run's default, or not; the control is removed
+      The compact format (19.4, node file binary, final pose only), 2026-12-14, 44_short, 3 trials each: odometry median
+      87.5 -> 89.3 s (+2.06 %, trials scatter about 1.8 s), peak memory +0.4 %, margin -0.2 %, 0 time-limit windows,
+      results identical but the key; the record 2.42 MB = 5.24 % of the result (Livox 3: 13.3 MB = 1.5 %). Again with
+      6 trials each on master's build: odometry median 99.1 -> 92.7 s (single trials 89.6-118.4 s, the machine also
+      busy), margin 8.705 -> 8.705 s, peak memory +0.4 %, 0 time-limit windows, results identical but the key. The
+      per-term table option's cost: still not measured (this task stays open for it).
+- [x] 11.7 Stop, numbers to the user (judgment): the record becomes every run's default, or not; the control is removed
       only on a yes. Without it the result view works on runs made with the per-term table option.
+      Decided 2026-12-14 (the user, on the recommendation): the record on by default in every run, the control kept as a
+      setting (`write_window_record = false` switches it off) and the GUI's Analysis option on by default. The size limit
+      is not met on the L2 recording (5.24 % against 2 %): an exception the user granted, since the record's content per
+      node is the same for every sensor and the result's size follows the sensor's point density; the time limit held
+      on the second set (median, 6 trials each). The three manifests' settings hash changed with it.
 - [ ] 11.8 `tools/run_health.py` and `tools/honesty_report.py` take the flags, eligibility, limits and counts from the
       record, with a denominator per reading; the old-log reader stays.
       Verify: fixtures: the first window, a missing eligible value, a ratio printed as 0.450, a bend of 3.0004 degrees,
@@ -680,8 +691,10 @@ or 15, those tasks are done first, as written there.
       (`--term-scale velocity_prior=0.5` against the clock-free base) first differs at window 50, 3.1 mm / 0.24 deg, and
       `--probe diff` reads it. Synthetic: the rebuilt state equals the run's capture part by part, the replay to the last
       window gives every pose of the run.
-- [ ] 19.4 The measurement on one run (record size, write time, rebuild time), the limits agreed first (11.5); the stop
+- [x] 19.4 The measurement on one run (record size, write time, rebuild time), the limits agreed first (11.5); the stop
       to the user: the record by default or not (11.7).
+      Done 2026-12-14: the numbers in 11.6, the decision in 11.7 (on by default). The record made compact first
+      (format 2: node file binary, final pose only; 44_short 11.8 -> 2.42 MB), merged 93066e02.
 - [ ] 19.5 Docs as 18.9. Merge after the step checks; the full 44 on the user's go (the record changes the results'
       files).
 

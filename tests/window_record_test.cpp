@@ -218,6 +218,7 @@ TEST_CASE("window record: the record leaves the run unchanged, holds every windo
     const std::vector<Window> plain = run(r, c, nullptr, nullptr);
 
     KeepRecord sink;
+    c.write_window_record = false; // on by default since 2026-12-14
     const std::vector<Window> off = run(r, c, nullptr, &sink);
     CHECK(sink.writes == 0); // the setting off: nothing kept, even with a sink
     c.write_window_record = true;
@@ -359,8 +360,17 @@ TEST_CASE("window record: a partial record, a doubled or missing window and a wr
         CHECK(why.find("its row says") != std::string::npos);
 
         // not a node file, and none
+        // a node file whose schema word is not the manifest's (master review 2026-12-14)
+        std::string other_schema = good;
+        const std::uint32_t schema_one = 1;
+        std::memcpy(&other_schema[8], &schema_one, sizeof(schema_one));
+        write_bytes(nodes, other_schema);
+        CHECK_FALSE(read_window_record(folder, back, manifest, why));
+        CHECK(why.find("the manifest says schema") != std::string::npos);
+
         write_bytes(nodes, "window,node,x" + good.substr(13));
         CHECK_FALSE(read_window_record(folder, back, manifest, why));
+        CHECK(why.find("not a record's node file") != std::string::npos);
         fs::remove(nodes);
         CHECK_FALSE(read_window_record(folder, back, manifest, why));
         write_bytes(nodes, good);
@@ -387,6 +397,24 @@ TEST_CASE("window record: a partial record, a doubled or missing window and a wr
     CHECK_FALSE(read_window_record(folder, back, manifest, why));
     write_lines(rows, good_rows);
     REQUIRE(read_window_record(folder, back, manifest, why));
+
+    // a record of format 1 (text node file): refused by its manifest, a run makes it again (master review 2026-12-14)
+    {
+        std::vector<std::string> schema_one = good_manifest;
+        bool set = false;
+        for (std::string &l : schema_one)
+            if (const std::size_t at = l.find("\"schema_version\""); at != std::string::npos)
+            {
+                l = l.substr(0, l.find(':', at) + 1) + " 1" + (l.find(',', at) != std::string::npos ? "," : "");
+                set = true;
+            }
+        REQUIRE(set);
+        write_lines(man, schema_one);
+        CHECK_FALSE(read_window_record(folder, back, manifest, why));
+        CHECK(why.find("record schema 1") != std::string::npos);
+        write_lines(man, good_manifest);
+        REQUIRE(read_window_record(folder, back, manifest, why));
+    }
 
     // find_window_record: the folder itself, or the one record_* folder of a result
     fs::path found;
@@ -439,7 +467,8 @@ TEST_CASE("window record: the loop's state rebuilt from the record equals the ru
         CHECK_MESSAGE(before_range, "differs in: ", d);
     }
     // ... and in those windows it is that one field: with it taken from the capture, every part is equal
-    CHECK(adopt_unrecorded_model_poses(rebuilt, captured) == 1 + captured.first - captured.windows_begin);
+    // the windows before the range, window 1 counted once (master review 2026-12-14)
+    CHECK(adopt_unrecorded_model_poses(rebuilt, captured) == (captured.windows_begin > 0 ? 1 : 0) + captured.first - captured.windows_begin);
     for (std::size_t k = 0; captured.windows_begin + k < captured.first; k++)
         CHECK(same(l.windows[captured.windows_begin + k].motion_model_poses, l.windows[captured.windows_begin + k].poses));
     const std::vector<std::string> differ = window_capture_differences(rebuilt, captured);

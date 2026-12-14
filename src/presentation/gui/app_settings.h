@@ -17,7 +17,7 @@ struct OdometryConfig;
 struct AnalysisOptions
 {
     bool window_terms = false; // the per-term table, saved with the result
-    bool window_record = false; // the record of the run (a replay can start at any window), saved with the result
+    bool window_record = true; // the record of the run (a replay can start at any window), saved with the result
     bool window_verdicts = false;
     bool window_noise = false;
     bool window_diagnostics = false;
