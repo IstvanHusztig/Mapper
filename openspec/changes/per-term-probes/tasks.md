@@ -365,6 +365,29 @@ density only for the marked sections, and the camera moves smoothly over it with
       renderer as it is, and the same at a few point budgets. From them the budgets of 10.1 (frame time while moving,
       time to full detail at rest, load time) and where the overview is needed.
       Verify: the table in this file, before 10.1 is shown to the user.
+      Measured 2026-12-14 with `tools/render_bench` (the GUI's Renderer and Camera, the merged cloud loaded with
+      LASzip on one thread, a random subset per budget, two camera orbits of 120 frames: the whole map in view and close
+      inside it; each frame timed to glFinish, swap interval 0; 1920 x 1080, point size 1.4 px, edge shading 0.25 unless
+      named; AMD Radeon integrated graphics of this workstation):
+
+      | Result | Points | File | Load | Peak memory |
+      |---|---|---|---|---|
+      | 44_short (L2) | 1.7 M | 21 MB | 1.2 s | 0.27 GB |
+      | 44 (L2) | 16.4 M | 152 MB | 9.8 s | 1.50 GB |
+      | Livox 4 (Mid-360S) | 56.0 M | 640 MB | 38.3 s | 4.53 GB (3.93 without the subsets' copies) |
+
+      Frame time, median / 95th percentile, ms (overview orbit; inside orbit):
+
+      | Points drawn | 44 | Livox 4 |
+      |---|---|---|
+      | 1 M | 4.4 / 6.1; 8.3 / 10.3 | 6.4 / 8.1; 5.8 / 8.3 |
+      | 3 M | 8.0 / 9.3; 15.1 / 17.0 | 10.4 / 11.7; 8.7 / 12.5 |
+      | 10 M | 20.1 / 21.6; 30.3 / 32.0 | 22.4 / 24.8; 18.0 / 24.1 |
+      | 30 M | | 56.9 / 61.3; 43.4 / 59.7 |
+      | all | 29.3 / 30.2; 39.7 / 42.0 (16.4 M) | 103.5 / 111.3; 68.9 / 81.9 (56.0 M; largest 184) |
+
+      Livox 4 without edge shading: 3 M 8.1 / 6.0 ms median, all 102.9 / 64.7 ms (edge shading costs little). Upload to
+      the graphics card: 1.3 s for all 56 M points. 44_short: 1.7 M points 5.8 / 10.8 ms.
 - [ ] 10.1 The delta of `openspec/specs/gui-workflow/spec.md` (the result loader, the overview and full density per
       section, the Analysis menu in the result view, the report file as a second output, the mark of a section and its
       card, picking a node unchanged) and the budgets (the main thread's work per frame; from 10.0 the frame time while

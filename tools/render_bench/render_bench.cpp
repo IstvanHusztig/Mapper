@@ -1,0 +1,328 @@
+// render_bench: how fast the GUI's renderer draws a saved result's cloud (per-term-probes task 10.0).
+//
+//   render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080]
+//                [--edge 0.25] [--point-size 1.4] [--csv <file>]
+//
+// Loads the merged cloud (scan_lio_merged.laz) with LASzip, uploads it to the graphics card with the GUI's own
+// Renderer and Camera, and draws it along two fixed camera paths (an orbit that shows the whole map, one close inside
+// it) once for every point budget: a random subset of that many million points ("all" = every point), the stand-in for
+// what a level-of-detail view would draw while the camera moves. Each frame is timed from the start of the drawing to
+// glFinish, without waiting for the screen (swap interval 0). Prints the load and upload times, the peak memory, the
+// graphics card's name and, per budget and path, the median, 95th percentile and largest frame time. Changes nothing.
+
+#include "camera.h"
+#include "colour.h"
+#include "renderer.h"
+#include "scene.h"
+
+#include <glad/gl.h>
+#include <GLFW/glfw3.h>
+#include <laszip/laszip_api.h>
+
+#include <Eigen/Geometry>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <limits>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#define NOMINMAX
+#undef APIENTRY
+#include <windows.h>
+#include <psapi.h>
+#endif
+
+namespace fs = std::filesystem;
+using Clock = std::chrono::steady_clock;
+
+namespace
+{
+    double seconds_since(Clock::time_point t0)
+    {
+        return std::chrono::duration<double>(Clock::now() - t0).count();
+    }
+
+    double peak_memory_gb()
+    {
+#ifdef _WIN32
+        PROCESS_MEMORY_COUNTERS c{};
+        if (GetProcessMemoryInfo(GetCurrentProcess(), &c, sizeof(c)))
+            return static_cast<double>(c.PeakWorkingSetSize) / (1024.0 * 1024.0 * 1024.0);
+#endif
+        return -1.0;
+    }
+
+    struct Loaded
+    {
+        std::vector<CloudPoint> points;
+        Eigen::Vector3f low = Eigen::Vector3f::Constant(std::numeric_limits<float>::max());
+        Eigen::Vector3f high = Eigen::Vector3f::Constant(std::numeric_limits<float>::lowest());
+        double seconds = 0.0;
+    };
+
+    bool load_laz(const fs::path &file, Loaded &out, std::string &why)
+    {
+        const Clock::time_point t0 = Clock::now();
+        laszip_POINTER h = nullptr;
+        if (laszip_create(&h))
+        {
+            why = "laszip_create failed";
+            return false;
+        }
+        laszip_BOOL compressed = 0;
+        if (laszip_open_reader(h, file.string().c_str(), &compressed))
+        {
+            why = "cannot open " + file.string();
+            laszip_destroy(h);
+            return false;
+        }
+        laszip_header *header = nullptr;
+        laszip_get_header_pointer(h, &header);
+        laszip_point *point = nullptr;
+        laszip_get_point_pointer(h, &point);
+        const laszip_I64 count = header->extended_number_of_point_records ? static_cast<laszip_I64>(header->extended_number_of_point_records)
+                                                                          : static_cast<laszip_I64>(header->number_of_point_records);
+        out.points.resize(static_cast<std::size_t>(count));
+        double first_time = std::numeric_limits<double>::max();
+        std::vector<double> times(static_cast<std::size_t>(count));
+        for (laszip_I64 i = 0; i < count; i++)
+        {
+            if (laszip_read_point(h))
+            {
+                why = "read error at point " + std::to_string(i);
+                laszip_close_reader(h);
+                laszip_destroy(h);
+                return false;
+            }
+            CloudPoint &p = out.points[static_cast<std::size_t>(i)];
+            p.position = Eigen::Vector3f(static_cast<float>(point->X * header->x_scale_factor + header->x_offset),
+                                         static_cast<float>(point->Y * header->y_scale_factor + header->y_offset),
+                                         static_cast<float>(point->Z * header->z_scale_factor + header->z_offset));
+            p.reflectivity = static_cast<float>(point->intensity);
+            times[static_cast<std::size_t>(i)] = point->gps_time;
+            first_time = std::min(first_time, point->gps_time);
+            out.low = out.low.cwiseMin(p.position);
+            out.high = out.high.cwiseMax(p.position);
+        }
+        for (std::size_t i = 0; i < out.points.size(); i++)
+            out.points[i].time_s = static_cast<float>(times[i] - first_time);
+        laszip_close_reader(h);
+        laszip_destroy(h);
+        out.seconds = seconds_since(t0);
+        return true;
+    }
+
+    // a random subset of about `budget` points (each kept with probability budget / n), fixed seed
+    std::vector<CloudPoint> subset(const std::vector<CloudPoint> &all, std::size_t budget)
+    {
+        if (budget >= all.size())
+            return all;
+        std::vector<CloudPoint> kept;
+        kept.reserve(budget + budget / 10);
+        std::mt19937_64 rng(20261214);
+        std::uniform_real_distribution<double> u(0.0, 1.0);
+        const double p = static_cast<double>(budget) / static_cast<double>(all.size());
+        for (const CloudPoint &point : all)
+            if (u(rng) < p)
+                kept.push_back(point);
+        return kept;
+    }
+
+    Eigen::Matrix4f look_at(const Eigen::Vector3f &eye, const Eigen::Vector3f &target, const Eigen::Vector3f &up)
+    {
+        const Eigen::Vector3f f = (target - eye).normalized();
+        const Eigen::Vector3f s = f.cross(up).normalized();
+        const Eigen::Vector3f u = s.cross(f);
+        Eigen::Matrix4f m = Eigen::Matrix4f::Identity();
+        m.block<1, 3>(0, 0) = s.transpose();
+        m.block<1, 3>(1, 0) = u.transpose();
+        m.block<1, 3>(2, 0) = -f.transpose();
+        m(0, 3) = -s.dot(eye);
+        m(1, 3) = -u.dot(eye);
+        m(2, 3) = f.dot(eye);
+        return m;
+    }
+
+    struct Stats
+    {
+        double median_ms = 0, p95_ms = 0, max_ms = 0;
+    };
+
+    Stats stats_of(std::vector<double> ms)
+    {
+        Stats s;
+        if (ms.empty())
+            return s;
+        std::sort(ms.begin(), ms.end());
+        s.median_ms = ms[ms.size() / 2];
+        s.p95_ms = ms[std::min(ms.size() - 1, static_cast<std::size_t>(std::ceil(0.95 * static_cast<double>(ms.size()))) - 1)];
+        s.max_ms = ms.back();
+        return s;
+    }
+
+    std::vector<std::string> split(const std::string &text, char by)
+    {
+        std::vector<std::string> parts;
+        std::stringstream in(text);
+        std::string part;
+        while (std::getline(in, part, by))
+            parts.push_back(part);
+        return parts;
+    }
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 2)
+    {
+        std::cerr << "usage: render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080] "
+                     "[--edge 0.25] [--point-size 1.4] [--csv <file>]\n";
+        return 2;
+    }
+    fs::path input = argv[1];
+    std::string budgets_text = "1,3,10,all";
+    int frames = 120, width = 1920, height = 1080;
+    float edge = 0.25f, point_size = 1.4f;
+    std::string csv;
+    for (int i = 2; i + 1 < argc; i += 2)
+    {
+        const std::string key = argv[i], value = argv[i + 1];
+        if (key == "--budgets")
+            budgets_text = value;
+        else if (key == "--frames")
+            frames = std::stoi(value);
+        else if (key == "--size")
+        {
+            const std::vector<std::string> wh = split(value, 'x');
+            if (wh.size() != 2)
+                return 2;
+            width = std::stoi(wh[0]);
+            height = std::stoi(wh[1]);
+        }
+        else if (key == "--edge")
+            edge = std::stof(value);
+        else if (key == "--point-size")
+            point_size = std::stof(value);
+        else if (key == "--csv")
+            csv = value;
+        else
+        {
+            std::cerr << "unknown option " << key << "\n";
+            return 2;
+        }
+    }
+    if (fs::is_directory(input))
+        input /= "scan_lio_merged.laz";
+
+    Loaded cloud;
+    std::string why;
+    if (!load_laz(input, cloud, why))
+    {
+        std::cerr << why << "\n";
+        return 1;
+    }
+    const double file_mb = static_cast<double>(fs::file_size(input)) / 1e6;
+    std::printf("cloud: %s, %.1f MB, %zu points, %.1f MB in memory as the GUI keeps them\n", input.string().c_str(), file_mb,
+                cloud.points.size(), static_cast<double>(cloud.points.size() * sizeof(CloudPoint)) / 1e6);
+    std::printf("load (LASzip, one thread): %.2f s; peak memory after load %.2f GB\n", cloud.seconds, peak_memory_gb());
+
+    if (!glfwInit())
+        return 1;
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+    GLFWwindow *window = glfwCreateWindow(width, height, "render_bench", nullptr, nullptr);
+    if (!window)
+    {
+        std::cerr << "no OpenGL 3.3 window\n";
+        glfwTerminate();
+        return 1;
+    }
+    glfwMakeContextCurrent(window);
+    if (!gladLoadGL(glfwGetProcAddress))
+        return 1;
+    glfwSwapInterval(0);
+    std::printf("graphics: %s (%s)\n", reinterpret_cast<const char *>(glGetString(GL_RENDERER)), reinterpret_cast<const char *>(glGetString(GL_VERSION)));
+    int fb_width = 0, fb_height = 0;
+    glfwGetFramebufferSize(window, &fb_width, &fb_height);
+    std::printf("view: %d x %d pixels, point size %.2f px, edge shading %.2f\n", fb_width, fb_height, point_size, edge);
+
+    Renderer renderer;
+    Camera camera;
+    const Eigen::Matrix4f projection = camera.projection(static_cast<float>(fb_width), static_cast<float>(fb_height));
+    const Eigen::Vector3f centre = 0.5f * (cloud.low + cloud.high);
+    const Eigen::Vector3f extent = cloud.high - cloud.low;
+    const float radius = 0.5f * extent.head<2>().norm();
+    ValueRange range{cloud.low.z(), cloud.high.z()};
+
+    struct Path
+    {
+        const char *name;
+        float distance_m, height_m;
+    };
+    // the whole map in view; and close inside it, as when looking at a wall
+    const Path paths[] = {{"overview", 1.3f * radius / std::tan(0.5f * 1.0f), 0.6f * radius}, {"inside", 8.0f, 2.0f}};
+
+    std::ofstream out;
+    if (!csv.empty())
+    {
+        out.open(csv);
+        out << "budget_points,path,frames,upload_s,median_ms,p95_ms,max_ms\n";
+    }
+    std::printf("%12s %-9s %9s %10s %8s %8s\n", "points", "path", "upload_s", "median_ms", "p95_ms", "max_ms");
+    for (const std::string &b : split(budgets_text, ','))
+    {
+        const std::size_t budget = b == "all" ? cloud.points.size() : static_cast<std::size_t>(std::stod(b) * 1e6);
+        const std::vector<CloudPoint> drawn = subset(cloud.points, budget);
+        CloudBuffer buffer;
+        const Clock::time_point t_up = Clock::now();
+        buffer.set(drawn);
+        glFinish();
+        const double upload_s = seconds_since(t_up);
+        const GLenum error = glGetError();
+        if (error != GL_NO_ERROR)
+        {
+            std::printf("%12zu upload failed: OpenGL error 0x%x (graphics memory?)\n", drawn.size(), error);
+            continue;
+        }
+        for (const Path &path : paths)
+        {
+            std::vector<double> ms;
+            for (int f = -5; f < frames; f++) // 5 frames to warm up, not counted
+            {
+                glfwPollEvents();
+                const float a = 2.0f * 3.14159265f * static_cast<float>(std::max(f, 0)) / static_cast<float>(frames);
+                const Eigen::Vector3f eye = centre + Eigen::Vector3f(path.distance_m * std::cos(a), path.distance_m * std::sin(a), path.height_m);
+                const Eigen::Matrix4f view = look_at(eye, centre, Eigen::Vector3f::UnitZ());
+                const Clock::time_point t0 = Clock::now();
+                renderer.begin(0, 0, fb_width, fb_height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view, projection);
+                renderer.begin_cloud(ColourMode::Height, range, edge);
+                renderer.draw_cloud(buffer, Eigen::Affine3f::Identity(), point_size);
+                renderer.end_cloud();
+                glFinish();
+                if (f >= 0)
+                    ms.push_back(1000.0 * seconds_since(t0));
+                glfwSwapBuffers(window);
+            }
+            const Stats s = stats_of(ms);
+            std::printf("%12zu %-9s %9.2f %10.1f %8.1f %8.1f\n", drawn.size(), path.name, upload_s, s.median_ms, s.p95_ms, s.max_ms);
+            if (out)
+                out << drawn.size() << "," << path.name << "," << frames << "," << upload_s << "," << s.median_ms << "," << s.p95_ms << "," << s.max_ms << "\n";
+        }
+    }
+    std::printf("peak memory: %.2f GB\n", peak_memory_gb());
+    glfwDestroyWindow(window);
+    glfwTerminate();
+    return 0;
+}

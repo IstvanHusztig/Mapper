@@ -411,6 +411,20 @@ install(TARGETS ${APP_NAME} DESTINATION bin)
 enable_testing()
 add_subdirectory(tests)
 
+# tools/render_bench: how fast the GUI's renderer draws a saved result's cloud at several point budgets (per-term-probes
+# 10.0); needs a display
+add_executable(render_bench tools/render_bench/render_bench.cpp src/presentation/gui/renderer.cpp)
+target_include_directories(render_bench PRIVATE src/presentation/gui ${EIGEN3_INCLUDE_DIR} ${LASZIP_INCLUDE_DIR}/LASzip/include)
+target_link_libraries(render_bench PRIVATE lo_gui_view_model ${OPENGL_gl_LIBRARY} ${PLATFORM_LASZIP_LIB} glfw glad)
+if(WIN32)
+  target_link_libraries(render_bench PRIVATE psapi)
+  add_custom_command(
+    TARGET render_bench
+    POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy $<TARGET_RUNTIME_DLLS:render_bench> $<TARGET_FILE_DIR:render_bench>
+    COMMAND_EXPAND_LISTS)
+endif()
+
 # tools/cut_recording: cuts a time range of a recording into a new input folder (LASzip only)
 add_executable(cut_recording tools/cut_recording/cut_recording.cpp)
 target_include_directories(cut_recording PRIVATE ${LASZIP_INCLUDE_DIR}/LASzip/include)
