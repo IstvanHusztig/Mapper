@@ -453,8 +453,7 @@ density only for the marked sections, and the camera moves smoothly over it with
          kinds (flat inside its surface, flat but rough, detail with the rim), the thinning on each cell's grid in the
          points' order on one lattice from the map's origin, and the cap raising the grids from the fine end. Tests on
          made-up clouds, design D28's known answers, each of which can fail: a wall in 50 directions and at 50 places
-         against the lattice (every cell flat inside, the points kept within a stated tolerance of its area over the
-         coarsest grid's square), the plate (the coarsest inside, a band on the finest along its border between half a
+         against the lattice (every cell that holds points flat inside and keeping exactly one point), the plate (the coarsest inside, a band on the finest along its border between half a
          cell and two cells wide), the rail at 0.3 m and at 0.1 m, the creases of 90 and 135 degrees, the column and
          the curved wall, the wall with 2 cm of noise, the rough face, the doubled wall 8 cm apart and the widest
          gap that reads as one wall written down, equal grids (the uniform thinning point for point), the cap's order

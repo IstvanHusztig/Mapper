@@ -186,7 +186,7 @@ thread SHALL stay below 2 ms per frame on the reference result of design D28 (th
 - **THEN** the inside of the wall is shown on the 10 cm grid, and the rail and the wall's border on the 2.5 cm grid
 
 #### Scenario: A doubled wall
-- **WHEN** the result holds two images of a wall 8 cm apart
+- **WHEN** the result holds two images of a wall 8 cm apart, with the flat limit at its default (0.03 m)
 - **THEN** that wall is not shown on the coarsest grid
 
 #### Scenario: Both grids equal

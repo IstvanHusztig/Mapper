@@ -818,9 +818,8 @@ grid in use grows by 1.25 a step, and a kind is taken along once that grid reach
 halfway grid, then the coarsest; beyond the coarsest the whole cloud goes on by 1.25 a step (the even thinning of
 2026-12-15). So the details give way first and step by step, the rough cells (where a doubling shows) keep their grid
 as long as the details are finer, and no part of the walk is ever dropped. The view names the grids used whenever
-they are not the two asked for. Thinning the kept points again gives the same points as thinning the fine cloud on
-the coarser grid (the first point of a coarse voxel is the first of its fine voxel), so each step works on what is
-left.
+they are not the two asked for. Each step thins the fine cloud again, never the points an earlier step kept: grids
+1.25 apart do not nest, so thinning what is left would not give the coarser grid's points (master review).
 
 **Its constants come from measurement, and the two grids from the user's look.** The flat limit starts at 0.03 m and
 is set, before any look, from the thickness of the balls on the reference results (the bulk of the walls: the
