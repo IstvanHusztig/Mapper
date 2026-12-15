@@ -65,3 +65,26 @@ bool LoadedSections::holds(std::uint64_t section) const
 {
     return std::any_of(entries_.begin(), entries_.end(), [&](const Entry &e) { return e.section == section; });
 }
+
+double point_cost(float size_px)
+{
+    // the frame times of 10 M points (ms, 95 % of frames) at these sizes
+    constexpr float size[] = {1.4f, 4.0f, 6.0f};
+    constexpr double ms[] = {30.8, 46.6, 71.0};
+    if (size_px <= size[0])
+        return 1.0;
+    const int k = size_px <= size[1] ? 0 : 1;
+    return (ms[k] + (ms[k + 1] - ms[k]) * (size_px - size[k]) / (size[k + 1] - size[k])) / ms[0];
+}
+
+int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t section_points, float size_px,
+                   std::size_t at_default)
+{
+    if (section_points == 0)
+        return 0;
+    const double within = static_cast<double>(at_default) / point_cost(size_px);
+    for (int l = 0; l <= coarser_grid_levels; l++)
+        if (static_cast<double>(shown_at[static_cast<std::size_t>(l)] + section_points) <= within)
+            return l;
+    return coarser_grid_levels;
+}

@@ -97,8 +97,12 @@ void show_saved_result(Session &session, const SavedResult &result)
     session.clear_cloud();
     session.clear_nodes();
     const double start = result.trajectory.empty() ? 0.0 : result.trajectory.front().time_s;
-    for (const SavedPoint &p : result.cloud)
-        session.add_point({p.position, p.reflectivity, static_cast<float>(p.time_s - start), 0.0f});
+    for (std::size_t i = 0; i < result.cloud.size(); i++)
+    {
+        const SavedPoint &p = result.cloud[i];
+        session.add_point({p.position, p.reflectivity, static_cast<float>(p.time_s - start), 0.0f,
+                           i < result.cloud_levels.size() ? result.cloud_levels[i] : std::uint8_t{255}});
+    }
     const std::vector<std::size_t> of = windows_of_nodes(result.trajectory, result.windows);
     for (std::size_t n = 0; n < result.trajectory.size(); n++)
         session.add_node({result.trajectory[n].pose.translation().cast<float>(), of[n], static_cast<float>(result.trajectory[n].time_s - start)});

@@ -13,6 +13,7 @@
 #endif
 
 #include "file_dialogs.h"
+#include "full_density.h"
 #include "frame_schedule.h"
 #include "gui_view_model.h"
 #include "panels/log_panel.h"
@@ -35,6 +36,7 @@
 #include <portable-file-dialogs.h>
 
 #include <algorithm>
+#include <array>
 #include <map>
 #include <atomic>
 #include <cstdlib>
@@ -124,6 +126,8 @@ namespace
         {
             CloudBuffer buffer;
             std::uint64_t revision = 0;
+            // the overview's points by coarser level, most kept first: at[l] of them are those of level l
+            std::array<std::size_t, coarser_grid_levels + 1> at{};
         };
         std::vector<std::vector<std::unique_ptr<DrawnChunk>>> cloud_; // by session and chunk
         std::map<std::pair<std::size_t, std::uint64_t>, std::unique_ptr<DrawnChunk>> sections_; // by session and section id
@@ -435,12 +439,36 @@ namespace
                     drawn = std::make_unique<DrawnChunk>();
                 if (drawn->revision != chunk.revision)
                 {
-                    drawn->buffer.set(chunk.points);
+                    // in the order of their coarser level, most kept first, so a level is the buffer's start
+                    std::vector<CloudPoint> ordered = chunk.points;
+                    std::stable_sort(ordered.begin(), ordered.end(), [](const CloudPoint &a, const CloudPoint &b) { return a.coarser > b.coarser; });
+                    for (int l = 0; l <= coarser_grid_levels; l++)
+                        drawn->at[static_cast<std::size_t>(l)] = static_cast<std::size_t>(
+                            std::count_if(ordered.begin(), ordered.end(), [&](const CloudPoint &p) { return p.coarser >= l; }));
+                    drawn->buffer.set(ordered);
                     drawn->revision = chunk.revision;
                 }
-                renderer_.draw_cloud(drawn->buffer, session.placement, options_.point_size_px);
             }
         }
+        // while marked sections are loaded, the overview on a coarser grid at larger points (the user, 2026-12-15,
+        // option 2), so the whole frame costs no more than the overview's most points and the marked points at 1.4 px
+        std::array<std::size_t, coarser_grid_levels + 1> shown_at{};
+        std::size_t section_points = 0;
+        for (std::size_t n = 0; n < scene.sessions.size(); n++)
+            if (scene.sessions[n].shown)
+            {
+                section_points += scene.sessions[n].section_points();
+                for (std::size_t k = 0; k < scene.sessions[n].cloud().size(); k++)
+                    for (std::size_t l = 0; l < shown_at.size(); l++)
+                        shown_at[l] += cloud_[n][k]->at[l];
+            }
+        const auto at_default = static_cast<std::size_t>(
+            std::llround((settings_.result_view.overview_million_points + settings_.result_view.marked_million_points) * 1e6));
+        const std::size_t level = static_cast<std::size_t>(overview_level(shown_at, section_points, options_.point_size_px, at_default));
+        for (std::size_t n = 0; n < scene.sessions.size(); n++)
+            for (std::size_t k = 0; scene.sessions[n].shown && k < scene.sessions[n].cloud().size(); k++)
+                renderer_.draw_cloud(cloud_[n][k]->buffer, scene.sessions[n].placement, options_.point_size_px,
+                                     static_cast<int>(cloud_[n][k]->at[level]));
         // the marked sections at full density, whole in every frame (the user, 2026-12-15: nothing disappears while the
         // view moves); uploaded once, a buffer per section
         for (auto it = sections_.begin(); it != sections_.end();)

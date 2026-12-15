@@ -10,6 +10,7 @@
 #include <laszip/laszip_api.h>
 
 #include <algorithm>
+#include <chrono>
 #include <optional>
 #include <limits>
 #include <sstream>
@@ -261,6 +262,9 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
     }
 
     result.cloud = std::move(overview->cloud);
+    const auto levels_start = std::chrono::steady_clock::now();
+    result.cloud_levels = coarser_levels(result.cloud, options.finest_m);
+    const double levels_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - levels_start).count();
     result.points_read = overview->points_read;
     result.cloud_grids_m = overview->grids_m;
     result.cells_by_kind = overview->cells;
@@ -277,7 +281,7 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
                      << " windows" << (result.record_note.empty() ? std::string() : " (" + result.record_note + ")") << ", "
                      << (result.overview_reused ? "the saved overview read, " : result.overview_note + ", ") << result.points_read
                      << " points read, " << overview->fine_points << " on the finest grid, " << result.cloud.size() << " shown: " << grids.str()
-                     << (result.cloud_capped ? " (coarser than asked: over the cap)" : "");
+                     << (result.cloud_capped ? " (coarser than asked: over the cap)" : "") << "; its coarser levels in " << levels_s << " s";
     return result;
 }
 

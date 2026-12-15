@@ -2,6 +2,7 @@
 //
 //   render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080]
 //                [--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--layers n] [--csv <file>]
+//   render_bench <result folder> --marked <million> <point sizes, e.g. 1.4,4,6>
 //
 // Loads the merged cloud (scan_lio_merged.laz) with LASzip, uploads it to the graphics card with the GUI's own
 // Renderer and Camera, and draws it along two fixed camera paths (an orbit that shows the whole map, one close inside
@@ -9,9 +10,15 @@
 // what a level-of-detail view would draw while the camera moves. Each frame is timed from the start of the drawing to
 // glFinish, without waiting for the screen (swap interval 0). Prints the load and upload times, the peak memory, the
 // graphics card's name and, per budget and path, the median, 95th percentile and largest frame time. Changes nothing.
+//
+// --marked (per-term-probes 10.2b): the result view as it draws with a marked section loaded: the overview read as the
+// GUI reads it, a section of the walk's middle at full density (at most <million> points, from its own chunk clouds),
+// and per point size the overview whole and on the coarser level the view chooses (overview_level), along the path over
+// the whole map and one around the section.
 
 #include "camera.h"
 #include "console_reporting.h"
+#include "full_density.h"
 #include "colour.h"
 #include "renderer.h"
 #include "saved_result_folder.h"
@@ -24,6 +31,7 @@
 #include <Eigen/Geometry>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -34,6 +42,7 @@
 #include <limits>
 #include <random>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -181,6 +190,151 @@ namespace
             parts.push_back(part);
         return parts;
     }
+
+    GLFWwindow *open_window(int width, int height)
+    {
+        if (!glfwInit())
+            return nullptr;
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+        GLFWwindow *window = glfwCreateWindow(width, height, "render_bench", nullptr, nullptr);
+        if (!window)
+            return nullptr;
+        glfwMakeContextCurrent(window);
+        if (!gladLoadGL(glfwGetProcAddress))
+            return nullptr;
+        glfwSwapInterval(0);
+        return window;
+    }
+
+    int marked_bench(const fs::path &folder, double million, const std::vector<std::string> &sizes, int frames)
+    {
+        ConsoleReporter console;
+        SavedResult result;
+        std::vector<SavedPoint> section;
+        try
+        {
+            result = read_saved_result(folder, SavedResultOptions{}, nullptr, console);
+            if (result.trajectory.empty())
+                throw std::runtime_error("no trajectory");
+            const double mid = 0.5 * (result.trajectory.front().time_s + result.trajectory.back().time_s);
+            const double from = mid - 60.0, to = mid + 60.0;
+            FullDensityReader reader(folder);
+            std::vector<SavedPoint> all;
+            for (const std::size_t c : chunks_covering(reader.times(), from, to))
+            {
+                std::vector<SavedPoint> part = reader.read(c, nullptr);
+                all.insert(all.end(), part.begin(), part.end());
+            }
+            section = section_points(all, from, to, static_cast<std::size_t>(std::llround(million * 1e6)));
+        }
+        catch (const std::exception &e)
+        {
+            std::fprintf(stderr, "marked: %s\n", e.what());
+            return 1;
+        }
+        const double start = result.trajectory.front().time_s;
+        std::vector<CloudPoint> overview;
+        overview.reserve(result.cloud.size());
+        for (std::size_t i = 0; i < result.cloud.size(); i++)
+            overview.push_back({result.cloud[i].position, result.cloud[i].reflectivity, static_cast<float>(result.cloud[i].time_s - start), 0.0f,
+                                i < result.cloud_levels.size() ? result.cloud_levels[i] : std::uint8_t{255}});
+        std::stable_sort(overview.begin(), overview.end(), [](const CloudPoint &a, const CloudPoint &b) { return a.coarser > b.coarser; });
+        std::array<std::size_t, coarser_grid_levels + 1> at{};
+        for (int l = 0; l <= coarser_grid_levels; l++)
+            at[static_cast<std::size_t>(l)] = static_cast<std::size_t>(
+                std::count_if(overview.begin(), overview.end(), [&](const CloudPoint &p) { return p.coarser >= l; }));
+        std::vector<CloudPoint> marked;
+        Eigen::Vector3f section_centre = Eigen::Vector3f::Zero();
+        for (const SavedPoint &p : section)
+        {
+            marked.push_back({p.position, p.reflectivity, static_cast<float>(p.time_s - start), 0.0f});
+            section_centre += p.position;
+        }
+        if (!marked.empty())
+            section_centre /= static_cast<float>(marked.size());
+        std::printf("overview %zu points, by coarser level:", overview.size());
+        for (int l = 0; l <= coarser_grid_levels; l++)
+            std::printf(" %d: %zu (%.3f m)", l, at[static_cast<std::size_t>(l)], l == 0 ? 0.0 : coarser_grid_m(SavedResultOptions{}.finest_m, l));
+        std::printf("\nsection: the walk's middle 120 s, %zu points; peak memory %.2f GB\n", marked.size(), peak_memory_gb());
+
+        const int width = 1920, height = 1080;
+        GLFWwindow *window = open_window(width, height);
+        if (!window)
+            return 1;
+        std::printf("graphics: %s\n", reinterpret_cast<const char *>(glGetString(GL_RENDERER)));
+        int fb_width = 0, fb_height = 0;
+        glfwGetFramebufferSize(window, &fb_width, &fb_height);
+        Renderer renderer;
+        while (glGetError() != GL_NO_ERROR)
+        {
+        }
+        CloudBuffer overview_buffer, section_buffer;
+        overview_buffer.set(overview);
+        section_buffer.set(marked);
+        glFinish();
+        Eigen::Vector3f low = Eigen::Vector3f::Constant(1e30f), high = Eigen::Vector3f::Constant(-1e30f);
+        for (const CloudPoint &p : overview)
+        {
+            low = low.cwiseMin(p.position);
+            high = high.cwiseMax(p.position);
+        }
+        Camera camera;
+        const Eigen::Matrix4f projection = camera.projection(static_cast<float>(fb_width), static_cast<float>(fb_height));
+        const Eigen::Vector3f centre = 0.5f * (low + high);
+        const float radius = 0.5f * (high - low).head<2>().norm();
+        const ValueRange range{low.z(), high.z()};
+        struct Path
+        {
+            const char *name;
+            Eigen::Vector3f centre;
+            float distance_m, height_m;
+        };
+        const Path paths[] = {{"overview", centre, 1.3f * radius / std::tan(0.5f * 1.0f), 0.6f * radius}, {"section", section_centre, 8.0f, 2.0f}};
+        const std::size_t at_default = static_cast<std::size_t>(std::llround((5.0 + million) * 1e6));
+        std::printf("%6s %-9s %5s %10s %10s %10s %8s %8s\n", "px", "path", "level", "overview", "section", "median_ms", "p95_ms", "max_ms");
+        for (const std::string &text : sizes)
+        {
+            const float size = std::stof(text);
+            const int chosen = overview_level(at, marked.size(), size, at_default);
+            std::vector<int> levels{0};
+            for (const int l : {chosen, coarser_grid_levels})
+                if (l != levels.back())
+                    levels.push_back(l);
+            for (const int level : levels)
+            {
+                for (const Path &path : paths)
+                {
+                    std::vector<double> ms;
+                    for (int f = -5; f < frames; f++)
+                    {
+                        glfwPollEvents();
+                        const float a = 2.0f * 3.14159265f * static_cast<float>(std::max(f, 0)) / static_cast<float>(frames);
+                        const Eigen::Vector3f eye = path.centre + Eigen::Vector3f(path.distance_m * std::cos(a), path.distance_m * std::sin(a), path.height_m);
+                        const Eigen::Matrix4f view = look_at(eye, path.centre, Eigen::Vector3f::UnitZ());
+                        const Clock::time_point t0 = Clock::now();
+                        renderer.begin(0, 0, fb_width, fb_height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view, projection);
+                        renderer.begin_cloud(ColourMode::Height, range, 0.25f);
+                        renderer.draw_cloud(overview_buffer, Eigen::Affine3f::Identity(), size, static_cast<int>(at[static_cast<std::size_t>(level)]));
+                        renderer.draw_cloud(section_buffer, Eigen::Affine3f::Identity(), size);
+                        renderer.end_cloud();
+                        glFinish();
+                        if (f >= 0)
+                            ms.push_back(1000.0 * seconds_since(t0));
+                        glfwSwapBuffers(window);
+                    }
+                    const Stats st = stats_of(ms);
+                    std::printf("%6.1f %-9s %5d %10zu %10zu %10.1f %8.1f %8.1f\n", size, path.name, level, at[static_cast<std::size_t>(level)],
+                                marked.size(), st.median_ms, st.p95_ms, st.max_ms);
+                }
+            }
+        }
+        glfwDestroyWindow(window);
+        glfwTerminate();
+        return 0;
+    }
 }
 
 int main(int argc, char **argv)
@@ -227,6 +381,8 @@ int main(int argc, char **argv)
             return 1;
         }
     }
+    if (argc >= 5 && std::string(argv[2]) == "--marked")
+        return marked_bench(input, std::stod(argv[3]), split(argv[4], ','), argc >= 7 && std::string(argv[5]) == "--frames" ? std::stoi(argv[6]) : 120);
     std::string budgets_text = "1,3,10,all";
     int frames = 120, width = 1920, height = 1080;
     float edge = 0.25f, point_size = 1.4f;

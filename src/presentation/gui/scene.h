@@ -22,6 +22,7 @@ struct CloudPoint
     float reflectivity; // as recorded
     float time_s;       // since the recording's start
     float distance_m = 0.0f; // from the sensor when it was measured
+    std::uint8_t coarser = 255; // the overview's: on how many coarser grids it is kept (coarser_levels); 255: on all
 };
 
 // a part of a cloud that goes to the graphics card as one
