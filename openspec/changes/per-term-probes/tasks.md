@@ -443,7 +443,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       Verify: tests: a made-up result loads after a process restart with no recording cache; the cloud's time units
       are checked against the trajectory's; a result whose last chunk was left out says so; a second load that
       overtakes the first leaves the newer one shown; time and peak memory measured on the largest recording at hand.
-- [ ] 10.2a The overview thinned by shape (design D28; the user, 2026-12-15: harder on walls and large surfaces, less
+- [x] 10.2a The overview thinned by shape (design D28; the user, 2026-12-15: harder on walls and large surfaces, less
       on small objects and toward edges, between a finest and a coarsest grid), before the overview is saved (10.2b),
       so that it is built once:
       1. The logic, without a file (`src/application/overview_thinning.{h,cpp}`; the cells' work through the
@@ -476,6 +476,13 @@ density only for the marked sections, and the camera moves smoothly over it with
       Verify: the tests of 1; the settings test saves and reads both grids; the loader's test on a made-up result (a
       wall, a rail, equal grids); design D28's table row and this task filled with the measured numbers; `openspec
       validate`; the step checks hold, with the register's additions only.
+      Done 2026-12-15 (branch probes/2026-12-15-overview-thinning). The first test runs changed two constants (D28: the
+      lift, the offset limit 0.2). Measured (render_bench --loader; time, peak memory, points shown): the full L2 result
+      at the even 5 cm 7.0 s, 0.36 GB, 1.62 M; by shape 2.5/10 cm 12.8 s, 0.78 GB, 3.00 M; Livox 4 at 5 cm 14.0 s,
+      0.52 GB, 2.74 M; 2.5/10 cm 25.1 s, 1.24 GB, 4.89 M (within the 30 s / 1.5 GB gate); 44_short 2.5/10 cm 2.5 s. On
+      Livox 4 at 2.5/10 cm 23 % of the cells are flat, 3 % rough, 74 % detail (few points 279 k, bent 269 k, off centre
+      97 k, not spread 42 k, thick 1 k); the filled balls' thickness 8/12/22/33/41 mm at 10/25/50/75/90 %. The user's
+      look on Livox 4: "it looks great ... it rocks": the defaults stay 2.5 and 10 cm. Equal grids are not judged.
 - [ ] 10.2b The overview and the layers (design D28's limits; at 0.05 m Livox 4 shows 2.74 M of the 5 M cap, so a walk about twice as long reaches it and today loses its last chunks whole: the cap must thin evenly over the whole walk instead): the overview built from the saved final cloud at a
       result's first opening (thinned by shape, 10.2a, coarser in the cap's order if it would exceed the budget while
       moving) and saved in a subfolder of the result with the two grids, the cap and the constants it was built with

@@ -7,6 +7,7 @@
 #include "run_view.h"
 #include "saved_result.h"
 #include "saved_result_folder.h"
+#include "truth_statistics.h"
 #include "window_record_file.h"
 
 #include <algorithm>
@@ -128,6 +129,41 @@ namespace
             write_record(dir);
         return dir;
     }
+}
+
+TEST_CASE("saved result: the loader thins by shape, a wall coarse and a rail in front of it fine")
+{
+    const fs::path dir = made_up_result("shape");
+    // chunk 0 holds a 2 x 2 m wall (y = 2, 1 cm of noise) and a rail 0.3 m in front of it, over the chunk's nodes' time
+    std::vector<Eigen::Vector3d> points;
+    truth_stats::Rng rng(5);
+    for (double x = 0.0; x <= 2.0; x += 0.01)
+        for (double z = 0.0; z <= 2.0; z += 0.01)
+            points.emplace_back(x, 2.0 + 0.01 * rng.normal(), z);
+
+    for (double x = 0.0; x <= 2.0; x += 0.005)
+        points.emplace_back(x, 1.7 + 0.005 * rng.normal(), 1.0 + 0.005 * rng.normal());
+    std::vector<unsigned short> intensity(points.size(), 10);
+    std::vector<double> times(points.size());
+    for (std::size_t i = 0; i < points.size(); i++)
+        times[i] = kChunkStart[0] + 0.3 * static_cast<double>(i) / static_cast<double>(points.size());
+    REQUIRE(exportLaz((dir / "scan_lio_0.laz").string(), points, intensity, times));
+
+    NullLogger logger;
+    const SavedResult by_shape = read_saved_result(dir, SavedResultOptions{0.025, 0.10, 10000000}, nullptr, logger);
+    const SavedResult fine = read_saved_result(dir, SavedResultOptions{0.025, 0.025, 10000000}, nullptr, logger);
+    const auto count = [](const SavedResult &r, bool rail)
+    {
+        return std::count_if(r.cloud.begin(), r.cloud.end(), [&](const SavedPoint &p)
+                             { return std::abs(p.position.y() - (rail ? 1.7f : 2.0f)) < 0.1f && p.position.z() > -0.5f; });
+    };
+    CHECK(by_shape.cells_by_kind[0] > 100);                      // the wall's inside is flat
+    CHECK(count(by_shape, false) < count(fine, false) / 3);       // and thinned on the coarsest grid
+    CHECK(count(by_shape, true) == count(fine, true));            // the rail keeps the finest grid
+    CHECK(by_shape.cloud_grids_m == std::array<double, 3>{0.10, std::sqrt(0.025 * 0.10), 0.025});
+    CHECK(by_shape.overview_shape.find("detail for") != std::string::npos);
+    CHECK(fine.overview_shape.find("not judged") != std::string::npos);
+    fs::remove_all(dir);
 }
 
 TEST_CASE("saved result: a made-up result loads from its folder alone, placed by its chunk poses, with its record's verdicts")
