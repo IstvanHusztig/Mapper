@@ -497,6 +497,9 @@ density only for the marked sections, and the camera moves smoothly over it with
       First the measurements D28 names as missing, each giving its limit before it is built on: the chunk files read
       in parallel (the first opening of a large result; a spot's several passes), the opening with a saved overview,
       the layers at a larger point size, a cold file cache.
+      Progress 2026-12-15: the overview saved in the result and reused (overview/overview.bin with its key; tests);
+      measured: the chunk files in parallel, the opening with a saved overview, the layers at 4 and 6 px (D28). Still
+      to measure: a cold file cache, a spot's several passes.
       Verify: tests on made-up results: the overview saved and reused (a second opening reads no point of the full
       cloud); a trajectory section reads only the chunks covering its time range; a spot seen in two passes reads the
       chunks of both; the layers hold every point once and each layer in time order; a frame while moving draws at

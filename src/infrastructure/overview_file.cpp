@@ -5,6 +5,7 @@
 #include <fstream>
 #include <system_error>
 #include <type_traits>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -142,14 +143,16 @@ bool write_overview_file(const fs::path &file, const OverviewKey &key, const Sav
         for (const std::string &line : v.coverage)
             o.text(line);
         o.put<std::uint64_t>(v.cloud.size());
-        for (const SavedPoint &p : v.cloud)
+        std::vector<char> block(v.cloud.size() * POINT_BYTES);
+        for (std::size_t i = 0; i < v.cloud.size(); i++)
         {
-            o.put(p.position.x());
-            o.put(p.position.y());
-            o.put(p.position.z());
-            o.put(p.reflectivity);
-            o.put(p.time_s);
+            const SavedPoint &p = v.cloud[i];
+            const float f[4] = {p.position.x(), p.position.y(), p.position.z(), p.reflectivity};
+            char *b = block.data() + i * POINT_BYTES;
+            std::memcpy(b, f, sizeof(f));
+            std::memcpy(b + sizeof(f), &p.time_s, sizeof(double));
         }
+        s.write(block.data(), static_cast<std::streamsize>(block.size()));
         s.flush();
         if (!s)
         {
@@ -218,13 +221,21 @@ std::optional<SavedOverview> read_overview_file(const fs::path &file, const Over
         v.coverage.resize(in.count(8));
         for (std::string &line : v.coverage)
             line = in.text();
+        // the points as one block (one read, not five a point: the full L2 result's 3 M points took 3.5 s)
         v.cloud.resize(in.count(POINT_BYTES));
-        for (SavedPoint &p : v.cloud)
+        std::vector<char> block(v.cloud.size() * POINT_BYTES);
+        s.read(block.data(), static_cast<std::streamsize>(block.size()));
+        if (!s)
+            throw std::runtime_error("the file ends early");
+        in.left -= block.size();
+        for (std::size_t i = 0; i < v.cloud.size(); i++)
         {
-            const float x = in.get<float>(), y = in.get<float>(), z = in.get<float>();
-            p.position = Eigen::Vector3f(x, y, z);
-            p.reflectivity = in.get<float>();
-            p.time_s = in.get<double>();
+            const char *b = block.data() + i * POINT_BYTES;
+            float f[4];
+            std::memcpy(f, b, sizeof(f));
+            v.cloud[i].position = Eigen::Vector3f(f[0], f[1], f[2]);
+            v.cloud[i].reflectivity = f[3];
+            std::memcpy(&v.cloud[i].time_s, b + sizeof(f), sizeof(double));
         }
         if (in.left != 0)
             throw std::runtime_error("bytes after its end");

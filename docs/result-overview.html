@@ -174,12 +174,12 @@
 <div class="table-wrap"><table>
 <tr><th>Result</th><th>First opening (builds and saves)</th><th>Later openings (reads the file)</th><th class="num">File</th></tr>
 <tr><td>A short one</td><td>2.5 s</td><td>0.38 s</td><td class="num">9 MB</td></tr>
-<tr><td>About 5 minutes</td><td>13.9 s, 0.55 GB</td><td>3.49 s, 0.15 GB</td><td class="num">69 MB</td></tr>
-<tr><td>A long one</td><td>27.0 s, 0.84 GB</td><td>2.83 s, 0.17 GB</td><td class="num">112 MB</td></tr>
+<tr><td>About 5 minutes</td><td>12.7 s, 0.55 GB</td><td>2.93 s, 0.22 GB</td><td class="num">69 MB</td></tr>
+<tr><td>A long one</td><td>25.7 s, 0.83 GB</td><td>2.23 s, 0.28 GB</td><td class="num">112 MB</td></tr>
 </table></div>
 
 <h3 id="block-read">Reading the file in one block</h3>
-<p>Each point in the file is five values: its position (x, y, z), its reflectivity and its time. Reading them one value at a time means millions of tiny reads for a few million points, and every read has a small fixed cost: about 3.5 s for 3 million points. Reading all the points' bytes in one go into memory and splitting them into points there is one large read instead. The points are the same; only the reading is faster. The design's aim for a later opening is under 2 s.</p>
+<p>Each point in the file is five values: its position (x, y, z), its reflectivity and its time. Reading them one value at a time means millions of tiny reads for a few million points, and every read has a small fixed cost: about 3.5 s for 3 million points. Reading all the points' bytes in one go into memory and splitting them into points there is one large read instead. The points are the same; only the reading is faster: 3.49 to 2.93 s for the 5-minute result, 2.83 to 2.23 s for the long one (the table above). The design's aim for a later opening is under 2 s; the rest of the time is the trajectory and the window record, not yet timed apart.</p>
 
 <h3 id="layers">Layers: drawing while the camera moves (planned)</h3>
 <p>Later, the view will also load parts of the map at full density, for example a section of the walk you mark. Those points are dealt into 16 <b>layers</b>, as cards are dealt into 16 piles: the first point to layer 1, the second to layer 2, and so on. Each layer is then an even sixteenth of the points, spread over the whole area, in time order.</p>
@@ -188,6 +188,13 @@
 <li><b>When the camera stops</b>, it waits a moment (0.1 s) and draws everything loaded in one frame.</li>
 </ul>
 <p><b>The layer timing</b> is how long the graphics card takes for one frame of these layers, in milliseconds. The limit is 95 % of the frames within 33 ms (about 30 frames a second). It was measured at the default point size; at larger point sizes (4 and 6 pixels) every point covers more pixels and can make each frame slower, so that is measured before the layers are built, and their defaults come from the measurement.</p>
+<div class="table-wrap"><table>
+<tr><th>Point size</th><th>5 million points in 16 layers, 95 % of the frames</th><th>All 56 million points, the largest frame</th></tr>
+<tr><td>1.4 px (default)</td><td>11.7–13.9 ms</td><td>110 ms</td></tr>
+<tr><td>4 px</td><td>15.7–18.2 ms</td><td>209 ms</td></tr>
+<tr><td>6 px</td><td>17.7–26.2 ms</td><td>297 ms</td></tr>
+</table></div>
+<p>Measured on this workstation (integrated graphics, 1920 × 1080), on the long result, along two camera paths (the whole map, close inside it). While moving every size stays within the 33 ms limit. After the camera stops, the wait (0.1 s) and the full frame stay within the 0.4 s limit at every size, but only just at 6 px (0.40 s).</p>
 
 <h2 id="next">Next</h2>
 <p>Planned in the same change (per-term-probes, task 10.2b): the full density loaded only for a marked section of the walk, in the layers above, and the drawing budget while moving; the five values (points drawn while moving, the wait, the points loaded, the two grids) as settings.</p>

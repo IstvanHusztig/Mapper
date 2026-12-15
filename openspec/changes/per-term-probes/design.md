@@ -902,10 +902,14 @@ machine can draw more (the user, 2026-12-14):
 | The overview's grids, by shape (above): large flat surfaces toward the coarsest, lines, small objects, creases and rims at the finest; above the points drawn while moving, coarser in the cap's order, never a part of the walk dropped (master review 2026-12-15) | the overview's finest grid and its coarsest grid (0.025 m and 0.10 m; the user's look on the Livox 4 result, 2026-12-15: kept) | on the uniform 0.05 m: 2.74 M points for the Livox 4 result, 1.62 M for the full L2 one (at 0.10 m: 0.93 M and 0.46 M); by shape at 0.025 / 0.10 m (10.2a): 4.89 M and 3.00 M, the first opening 25.1 s and 1.24 GB, 12.8 s and 0.78 GB (the even 0.05 m: 14.0 s and 0.52 GB, 7.0 s and 0.36 GB); on Livox 4 23 % of the cells flat, 3 % rough, 74 % detail |
 | Full density of a marked trajectory section within 6 s | | 2.0-2.2 s a chunk file on one thread, the file cache warm; a section covers one or two |
 
-Not measured yet, and each gets its limit by measurement in 10.2b before it is built on: the opening time with a
-saved overview (estimated under 2 s); the first opening of an older large result, which reads the whole cloud once
+Measured in 10.2b (2026-12-15): the opening with a saved overview 2.93 s for the full L2 result and 2.23 s for the
+Livox 4 one (estimated under 2 s; the overview file read in one block, the rest the trajectory and the record; 0.38 s
+for 44_short), the first opening 12.7 s / 0.55 GB and 25.7 s / 0.83 GB; 16 layers at larger point sizes on the Livox 4
+result, 95 % of the frames at 5 M points 11.7-13.9 ms at 1.4 px, 15.7-18.2 ms at 4 px, 17.7-26.2 ms at 6 px, the
+largest full frame of 56 M points 110, 209 and 297 ms (with the 0.1 s wait 0.40 s at 6 px, at the limit). Not
+measured yet: the first opening of an older large result, which reads the whole cloud once
 (38 s on one thread for 56 M points; with the chunk files read in parallel measured 2026-12-15: 14.3 s and 0.33 GB for the Livox 4 result, 7.2 s for the full L2 one, the same points as on one thread); a marked spot's several passes (the same
-parallel reading); the layers at larger point sizes; another machine or screen; a cold file cache; the thinning by
+parallel reading); another machine or screen; a cold file cache; the thinning by
 shape is measured (10.2a, the row above; the filled balls' thickness 8 to 41 mm between the 10th and the 90th
 percentile on Livox 4, so the flat limit stays 0.03 m). The
 look of the thinned cloud, still and while moving, is the user's judgment.
