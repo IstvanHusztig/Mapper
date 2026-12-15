@@ -23,8 +23,45 @@ namespace
         return std::string(text.begin(), text.end());
     }
 
-    // A letter outside the code page (the user's folder erdő, 2026-12-15: ő is not in 1252) is replaced by Windows' short
-    // name of the path (ERD~1), which is plain ASCII; without one (short names switched off on the drive) it stays UTF-8
+#ifdef _WIN32
+    // whether the code page holds every letter of this text
+    bool in_code_page(const std::wstring &text)
+    {
+        if (text.empty())
+            return true;
+        BOOL lost = FALSE;
+        const int n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, text.c_str(), static_cast<int>(text.size()), nullptr, 0, nullptr, &lost);
+        return n > 0 && !lost;
+    }
+
+    // the path with each part the code page can't hold replaced by Windows' short name for it (erdő: ERD~1); empty
+    // when a part has none
+    std::filesystem::path with_short_names(const std::filesystem::path &path)
+    {
+        std::filesystem::path out = path.root_path();
+        for (const std::filesystem::path &part : path.relative_path())
+        {
+            if (in_code_page(part.wstring()))
+            {
+                out /= part;
+                continue;
+            }
+            WIN32_FIND_DATAW found;
+            const HANDLE h = FindFirstFileW((out / part).wstring().c_str(), &found);
+            if (h == INVALID_HANDLE_VALUE)
+                return {};
+            FindClose(h);
+            if (found.cAlternateFileName[0] == L'\0')
+                return {};
+            out /= std::filesystem::path(found.cAlternateFileName);
+        }
+        return out;
+    }
+#endif
+
+    // A letter outside the code page (the user's folder erdő, 2026-12-15: ő is not in 1252): that part of the path
+    // is replaced by Windows' short name for it (ERD~1), plain ASCII; GetShortPathName keeps a part that is already
+    // short enough, so each part is looked up. Without a short name (switched off on the drive) the path stays UTF-8
     // and is reported where it's opened.
     std::string native(const std::filesystem::path &path)
     {
@@ -36,24 +73,15 @@ namespace
         {
         }
 #ifdef _WIN32
-        const std::wstring wide = path.wstring();
-        const DWORD size = GetShortPathNameW(wide.c_str(), nullptr, 0);
-        if (size > 0)
-        {
-            std::wstring short_name(size, L'\0');
-            const DWORD written = GetShortPathNameW(wide.c_str(), short_name.data(), size);
-            if (written > 0 && written < size)
+        const std::filesystem::path shortened = with_short_names(path);
+        if (!shortened.empty())
+            try
             {
-                short_name.resize(written);
-                try
-                {
-                    return std::filesystem::path(short_name).string();
-                }
-                catch (const std::exception &)
-                {
-                }
+                return shortened.string();
             }
-        }
+            catch (const std::exception &)
+            {
+            }
 #endif
         return utf8_of(path);
     }
