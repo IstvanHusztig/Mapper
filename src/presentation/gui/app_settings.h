@@ -3,6 +3,7 @@
 // The GUI's own settings, kept between two starts (presentation layer). None of them can change a result's map; those
 // that can are the run settings (OdometryConfig) of the parameter file. The command line doesn't read them.
 
+#include "shortcuts.h"
 #include "view_input.h"
 
 #include <run_reporting.h>
@@ -47,6 +48,7 @@ struct AppSettings
     ViewOptions view;
     AnalysisOptions analysis;
     ResultViewOptions result_view;
+    Shortcuts shortcuts; // the keys, changed in the Settings window (the user, 2026-12-15)
     bool run_panel_open = true;
     bool log_open = true;
     float log_height = 170.0f; // at a screen's scale of 1

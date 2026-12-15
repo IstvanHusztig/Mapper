@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
+#include <string>
 
 namespace
 {
@@ -15,16 +17,16 @@ namespace
     }
 
     // the menu at the toolbar's right end: the app's settings, Lock Z and the axes (the fixed views are the cube's)
-    void main_menu(Camera &camera, ViewOptions &options, Request &request)
+    void main_menu(Camera &camera, ViewOptions &options, const Shortcuts &shortcuts, Request &request)
     {
         if (!ImGui::BeginPopup("menu"))
             return;
         if (ImGui::MenuItem("Settings..."))
             request.app_settings = true;
         ImGui::Separator();
-        if (ImGui::MenuItem("Lock Z", "Shift+Z", camera.lock_z(), !camera.orthographic()))
+        if (ImGui::MenuItem("Lock Z", shortcut_text(shortcuts.of(Action::LockZ)).c_str(), camera.lock_z(), !camera.orthographic()))
             camera.set_lock_z(!camera.lock_z());
-        ImGui::MenuItem("Axes in the map", "X", &options.map_axes);
+        ImGui::MenuItem("Axes in the map", shortcut_text(shortcuts.of(Action::MapAxes)).c_str(), &options.map_axes);
         ImGui::EndPopup();
     }
 }
@@ -105,10 +107,86 @@ namespace
     }
 }
 
+namespace
+{
+    // the action whose shortcut is being changed: the next key pressed (with its modifiers) becomes it
+    std::optional<Action> capturing;
+    std::string capture_note; // what the last change took from another action
+
+    // the key pressed now that a shortcut can take: A-Z, 0-9, F1-F12
+    std::string key_pressed()
+    {
+        for (int k = 0; k < 26; k++)
+            if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(ImGuiKey_A + k), false))
+                return std::string(1, static_cast<char>('A' + k));
+        for (int k = 0; k < 10; k++)
+            if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(ImGuiKey_0 + k), false))
+                return std::string(1, static_cast<char>('0' + k));
+        for (int k = 0; k < 12; k++)
+            if (ImGui::IsKeyPressed(static_cast<ImGuiKey>(ImGuiKey_F1 + k), false))
+                return "F" + std::to_string(k + 1);
+        return {};
+    }
+
+    // every shortcut with a button: a click, then the new key; Esc keeps the old one, Backspace leaves it without a key
+    void shortcut_controls(const Look &look, Shortcuts &shortcuts)
+    {
+        small_text(look.fonts, look.theme.muted, "Click a shortcut, then press the new key with Ctrl, Shift or Alt as wanted (Esc: keep it, "
+                                                 "Backspace: none). The view's fixed directions are on the view cube.");
+        if (capturing)
+        {
+            const ImGuiIO &io = ImGui::GetIO();
+            if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+                capturing = std::nullopt;
+            else if (ImGui::IsKeyPressed(ImGuiKey_Backspace, false) || ImGui::IsKeyPressed(ImGuiKey_Delete, false))
+            {
+                shortcuts.assign(*capturing, Shortcut{});
+                capture_note.clear();
+                capturing = std::nullopt;
+            }
+            else if (const std::string key = key_pressed(); !key.empty())
+            {
+                const Shortcut shortcut{key, io.KeyCtrl, io.KeyShift, io.KeyAlt};
+                const std::optional<Action> lost = shortcuts.assign(*capturing, shortcut);
+                capture_note = lost ? shortcut_text(shortcut) + " was taken from \"" + action_words(*lost) + "\", which now has none." : std::string();
+                capturing = std::nullopt;
+            }
+        }
+        if (ImGui::BeginTable("shortcuts", 2, ImGuiTableFlags_SizingStretchProp))
+        {
+            for (std::size_t a = 0; a < action_count; a++)
+            {
+                const Action action = static_cast<Action>(a);
+                ImGui::TableNextRow();
+                ImGui::TableNextColumn();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextUnformatted(action_words(action));
+                ImGui::TableNextColumn();
+                const std::string label = (capturing == action ? std::string("press a key...") : shortcut_text(shortcuts.of(action))) + "##" + action_name(action);
+                if (ImGui::Button(label.c_str(), ImVec2(px(130.0f), 0.0f)))
+                    capturing = capturing == action ? std::nullopt : std::optional<Action>(action);
+            }
+            ImGui::EndTable();
+        }
+        if (!capture_note.empty())
+            small_text(look.fonts, look.theme.muted, capture_note);
+        if (ImGui::Button("Defaults##shortcuts"))
+        {
+            shortcuts = Shortcuts{};
+            capture_note.clear();
+            capturing = std::nullopt;
+        }
+        tooltip("Every shortcut back to dMapper's own");
+    }
+}
+
 ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bool running)
 {
     if (!open)
+    {
+        capturing = std::nullopt;
         return {};
+    }
     ImGui::SetNextWindowSize(ImVec2(px(420.0f), px(620.0f)), ImGuiCond_FirstUseEver);
     const ImGuiViewport *const screen = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(screen->WorkPos.x + screen->WorkSize.x * 0.5f, screen->WorkPos.y + screen->WorkSize.y * 0.5f),
@@ -154,11 +232,20 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
     }
     if (ImGui::CollapsingHeader("Analysis", ImGuiTreeNodeFlags_DefaultOpen))
         analysis_controls(look, settings.analysis, running);
+    if (ImGui::CollapsingHeader("Shortcuts", ImGuiTreeNodeFlags_DefaultOpen))
+        shortcut_controls(look, settings.shortcuts);
+    else
+        capturing = std::nullopt;
     ImGui::End();
     return area;
 }
 
-ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, bool running, bool run_panel_open,
+bool settings_capturing_key()
+{
+    return capturing.has_value();
+}
+
+ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, const Shortcuts &shortcuts, bool running, bool run_panel_open,
                  bool log_open, Request &request)
 {
     const Theme &t = look.theme;
@@ -178,7 +265,7 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     // the fixed views are the view cube's
     if (ImGui::Button("Reset"))
         camera.look(CameraView::Reset);
-    tooltip("Reset the view (Z)");
+    tooltip(("Reset the view (" + shortcut_text(shortcuts.of(Action::ResetView)) + ")").c_str());
     ImGui::SameLine();
     ImGui::NewLine();
     ImGui::SameLine();
@@ -186,7 +273,7 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
 
     if (toggle_button(t, "Ortho", camera.orthographic()))
         camera.toggle_orthographic();
-    tooltip("Orthographic projection (O)");
+    tooltip(("Orthographic projection (" + shortcut_text(shortcuts.of(Action::Orthographic)) + ")").c_str());
     ImGui::SameLine();
     const auto toggle = [&](const char *label, const char *hint, bool &on) {
         if (toggle_button(t, label, on))
@@ -197,7 +284,7 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     ImGui::SameLine();
     toggle("Trajectory", "Show the trajectory", options.trajectory);
     ImGui::SameLine();
-    toggle("Cube", "Show the view cube and, with Ortho, the scale bar (C)", options.view_cube);
+    toggle("Cube", ("Show the view cube and, with Ortho, the scale bar (" + shortcut_text(shortcuts.of(Action::ViewCube)) + ")").c_str(), options.view_cube);
     ImGui::SameLine();
     if (dropdown_button(t, "View"))
         ImGui::OpenPopup("view");
@@ -237,7 +324,7 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     draw_icon(Icon::Menu, ImVec2(at.x + (side - ImGui::GetFontSize()) * 0.5f, at.y + (side - ImGui::GetFontSize()) * 0.5f), ImGui::GetFontSize(),
               ImGui::GetColorU32(vec4(t.text)));
     tooltip("Menu: settings, Lock Z, the axes in the map");
-    main_menu(camera, options, request);
+    main_menu(camera, options, shortcuts, request);
 
     ImGui::GetWindowDrawList()->AddLine(ImVec2(area.x, area.y + area.height - 1.0f), ImVec2(area.x + area.width, area.y + area.height - 1.0f), u32(t.border));
     ImGui::End();

@@ -272,16 +272,17 @@ namespace
         const float log = log_open_ ? std::min(px(log_panel_.height()), (h - tools - status) * 0.6f) : 0.0f;
         const ViewArea view{panel, tools, std::max(w - panel, 1.0f), std::max(h - tools - status - log, 1.0f)};
 
-        view_input_.handle(camera_, options_, view);
+        view_input_.pause_keys(settings_capturing_key());
+        view_input_.handle(camera_, options_, view, settings_.shortcuts);
 
         Request request;
         const bool dark = options_.dark;
         const Look look{colours, fonts_};
         if (run_panel_open_)
-            run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, request);
+            run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, settings_.shortcuts, request);
         const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
         drag_areas_[0] = {0.0f, 0.0f, panel, px(36.0f)};
-        drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, settings_.analysis, view_model_.running(),
+        drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, settings_.analysis, settings_.shortcuts, view_model_.running(),
                                  run_panel_open_, log_open_, request);
         settings_window_open_ = settings_window_open_ || request.app_settings;
         settings_window_area_ = settings_window(look, settings_window_open_, settings_, view_model_.running());
@@ -295,11 +296,21 @@ namespace
         const Eigen::Matrix4f map_to_clip = camera_.projection(view.width, view.height) * camera_.view();
         if (const auto click = view_input_.take_click())
             run_view_.pick(options_.trajectory ? pick_node(scene, map_to_clip, view.width, view.height, *click, px(10.0f)) : std::nullopt);
+        // the rotation point (the user, 2026-12-15): Ctrl + the right or middle button on the trajectory node nearest the
+        // cursor, else on the ground under it
+        if (const auto at = view_input_.take_rotation_click())
+        {
+            const std::optional<NodePick> node = options_.trajectory ? pick_node(scene, map_to_clip, view.width, view.height, *at, px(10.0f)) : std::nullopt;
+            camera_.set_rotation_center(node ? Eigen::Vector3f(scene.sessions[node->session].placement * scene.sessions[node->session].nodes()[node->node].position)
+                                             : camera_.ground_point(at->x(), at->y(), view.width, view.height));
+        }
         std::optional<NodeFacts> picked;
         if (const Session *session = options_.trajectory ? scene.picked_session() : nullptr)
         {
             const TrajectoryNode &node = scene.picked_node();
             picked = node_facts(*session, node);
+            if (view_input_.take(Action::RotateAroundPickedNode))
+                camera_.set_rotation_center(session->placement * node.position);
             if (const auto at = pixel_of(session->placement * node.position, map_to_clip, view.width, view.height))
                 node_marker(look, view, *at);
             node_card(look, view, *picked);
@@ -318,7 +329,13 @@ namespace
         }
         if (camera_.in_transition()) // started by a button, or by the cube
             schedule_.request_frame();
-        rotation_center_dialog(camera_, view_input_.take_rotation_center_request());
+        if (const GuiViewModel::LoadingProgress loading = view_model_.loading_progress(); !loading.step.empty())
+        {
+            loading_overlay(look, view, loading);
+            schedule_.request_frame_at(glfwGetTime() + 0.5); // the time and the moving bar
+        }
+        rotation_center_dialog(camera_, view_input_.take(Action::RotationPointDialog));
+        view_input_.take(Action::RotateAroundPickedNode); // without a picked node: nothing
         settings_editor_.draw(look, view_model_, request.edit_settings);
         if (view_input_.scroll_hint_shown())
         {
@@ -326,7 +343,7 @@ namespace
             schedule_.request_frame_at(now + 1.0);
         }
 
-        if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_O, false))
+        if (view_input_.take(Action::LoadRecording))
             request.load_recording = true;
         if (request.load_parameters && !view_model_.running())
             dialog_ = Dialog::Parameters;

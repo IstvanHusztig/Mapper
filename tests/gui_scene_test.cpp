@@ -108,3 +108,23 @@ TEST_CASE("gui scene: a full chunk is never touched again; a cleared cloud's chu
     REQUIRE(session.cloud().size() == 1);
     CHECK(session.cloud()[0].revision > full);
 }
+
+TEST_CASE("gui scene: a cloud thinned onto a coarser grid keeps the first point of each voxel, in order")
+{
+    // the live preview at its limit (the user, 2026-12-15): a coarser grid instead of stopping
+    Session session;
+    for (int i = 0; i < 40; i++)
+        session.add_point({Eigen::Vector3f(0.05f * static_cast<float>(i) + 0.001f, 0.0f, 0.0f), static_cast<float>(i), static_cast<float>(i)});
+    REQUIRE(session.points() == 40);
+    session.thin_cloud(0.15f);
+    // 2 m of points every 5 cm on a 15 cm grid: one in three, the first of each voxel
+    CHECK(session.points() == 14);
+    std::vector<float> times;
+    for (const CloudChunk &chunk : session.cloud())
+        for (const CloudPoint &p : chunk.points)
+            times.push_back(p.time_s);
+    REQUIRE(times.size() == 14);
+    for (std::size_t k = 0; k < times.size(); k++)
+        CHECK(times[k] == static_cast<float>(3 * k));
+    CHECK(session.range(ColourMode::Time).high == 39.0f);
+}

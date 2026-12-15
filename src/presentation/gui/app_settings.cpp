@@ -27,7 +27,7 @@ namespace
     struct Entry
     {
         const char *section, *name;
-        std::variant<bool *, Number, ColourMode *> value;
+        std::variant<bool *, Number, ColourMode *, Shortcut *> value;
     };
 
     // every app setting as the file names it
@@ -35,7 +35,7 @@ namespace
     {
         ViewOptions &v = s.view;
         AnalysisOptions &a = s.analysis;
-        return {{"view", "dark_theme", &v.dark},
+        std::vector<Entry> list = {{"view", "dark_theme", &v.dark},
                 {"view", "point_cloud", &v.point_cloud},
                 {"view", "trajectory", &v.trajectory},
                 {"view", "view_cube", &v.view_cube},
@@ -57,6 +57,9 @@ namespace
                 {"result_view", "overview_finest_cm", Number{&s.result_view.overview_finest_cm, 2.0f, 20.0f}},
                 {"result_view", "overview_coarsest_cm", Number{&s.result_view.overview_coarsest_cm, 2.0f, 20.0f}},
                 {"result_view", "overview_million_points", Number{&s.result_view.overview_million_points, 0.5f, 20.0f}}};
+        for (std::size_t a = 0; a < action_count; a++)
+            list.push_back({"shortcuts", action_name(static_cast<Action>(a)), &s.shortcuts.keys[a]});
+        return list;
     }
 
     const std::pair<const char *, ColourMode> colour_modes[] = {{"height", ColourMode::Height}, {"x", ColourMode::X}, {"y", ColourMode::Y},
@@ -81,6 +84,14 @@ namespace
             return true;
         }
         const std::optional<std::string> name = node.value<std::string>();
+        if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry.value))
+        {
+            const std::optional<Shortcut> read = name ? parse_shortcut(*name) : std::nullopt;
+            if (!read)
+                return false;
+            **shortcut = *read;
+            return true;
+        }
         for (const auto &[mode_name, mode] : colour_modes)
             if (name && *name == mode_name)
             {
@@ -183,6 +194,8 @@ bool save_app_settings(const fs::path &file, const AppSettings &settings, Logger
             section.insert(entry.name, **on);
         else if (const Number *number = std::get_if<Number>(&entry.value))
             section.insert(entry.name, static_cast<double>(*number->value));
+        else if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry.value))
+            section.insert(entry.name, shortcut_text(**shortcut));
         else
             for (const auto &[name, mode] : colour_modes)
                 if (mode == *std::get<ColourMode *>(entry.value))

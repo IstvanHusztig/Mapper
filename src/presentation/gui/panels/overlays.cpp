@@ -6,6 +6,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <vector>
@@ -303,6 +304,32 @@ void scroll_hint()
     const ImVec2 mouse = ImGui::GetMousePos();
     ImGui::SetNextWindowPos(ImVec2(mouse.x + px(20.0f), mouse.y - px(40.0f)));
     ImGui::SetTooltip("Tip: hold Shift to scroll faster");
+}
+
+void loading_overlay(const Look &look, const ViewArea &view, const GuiViewModel::LoadingProgress &loading)
+{
+    const float width = std::min(px(420.0f), view.width - px(40.0f));
+    ImGui::SetNextWindowPos(ImVec2(view.x + (view.width - width) * 0.5f, view.y + px(24.0f)));
+    ImGui::SetNextWindowSize(ImVec2(width, 0.0f));
+    ImGui::SetNextWindowBgAlpha(0.85f);
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+                                   ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
+    if (ImGui::Begin("##loading", nullptr, flags))
+    {
+        char line[200];
+        std::snprintf(line, sizeof(line), "Opening %s, %d s", std::filesystem::path(loading.folder).filename().string().c_str(),
+                      static_cast<int>(loading.elapsed_s));
+        ImGui::TextUnformatted(line);
+        if (loading.counting_chunks)
+            std::snprintf(line, sizeof(line), "%s: %zu of %zu", loading.step.c_str(), loading.chunks_done, loading.chunks);
+        else
+            std::snprintf(line, sizeof(line), "%s", loading.step.c_str());
+        const float share = loading.counting_chunks && loading.chunks ? static_cast<float>(loading.chunks_done) / static_cast<float>(loading.chunks)
+                                                                     : -1.0f * static_cast<float>(ImGui::GetTime());
+        ImGui::ProgressBar(share, ImVec2(-1.0f, 0.0f), line);
+        small_text(look.fonts, look.theme.muted, "A large result takes minutes the first time; its overview is saved for the next opening.");
+    }
+    ImGui::End();
 }
 
 void rotation_center_dialog(Camera &camera, bool open)

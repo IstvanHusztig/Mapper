@@ -77,6 +77,9 @@ public:
 
     void add_point(const CloudPoint &point);
     void clear_cloud();
+    // keeps one point per voxel of this grid, the first in the cloud's order (the live preview at its limit, the user
+    // 2026-12-15: a coarser grid instead of stopping)
+    void thin_cloud(float grid_m);
     const std::vector<CloudChunk> &cloud() const { return chunks_; }
     std::size_t points() const { return points_; }
     // the ends of a mode's ramp: the time from the lowest to the highest, all others without the lowest and the

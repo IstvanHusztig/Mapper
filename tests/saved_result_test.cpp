@@ -1,5 +1,6 @@
 // per-term-probes 10.2: the result loader of the result view, on made-up results (no recording, no cache).
 
+#include <atomic>
 #include <doctest/doctest.h>
 
 #include "gui_view_model.h"
@@ -486,5 +487,28 @@ TEST_CASE("saved result: another grid, cap or chunk cloud, a damaged file or non
     none.keep_overview = false;
     CHECK_FALSE(read_saved_result(dir, none, nullptr, logger).overview_reused);
     CHECK_FALSE(fs::exists(dir / "overview"));
+    fs::remove_all(dir);
+}
+
+TEST_CASE("saved result: the opening reports its steps and every chunk read, for the window to show")
+{
+    // the user, 2026-12-15: a large result opened for minutes without a sign that it was working
+    const fs::path dir = made_up_result("progress");
+    NullLogger logger;
+    SavedResultProgress progress;
+    std::atomic<int> calls{0};
+    progress.changed = [&] { calls++; };
+    const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger, &progress);
+    CHECK(progress.step == SavedResultProgress::Done);
+    CHECK(progress.chunks == 2);
+    CHECK(progress.chunks_done == progress.chunks);
+    // the steps (the trajectory, the saved overview looked for, the clouds, the shape, saving, done) and each chunk
+    CHECK(calls >= 6 + 2);
+    CHECK(std::string(progress_step_words(SavedResultProgress::ChunkClouds)) == "reading the chunk clouds");
+    // opened again: its saved overview is read, no chunk cloud
+    SavedResultProgress again;
+    read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger, &again);
+    CHECK(again.step == SavedResultProgress::Done);
+    CHECK(again.chunks_done == 0);
     fs::remove_all(dir);
 }

@@ -4,9 +4,11 @@
 
 #include "camera.h"
 #include "colour.h"
+#include "shortcuts.h"
 
 #include <Eigen/Core>
 
+#include <array>
 #include <optional>
 
 // what the view shows
@@ -35,23 +37,30 @@ class ViewInput
 {
 public:
     // call once within every ImGui frame
-    void handle(Camera &camera, ViewOptions &options, const ViewArea &area);
+    void handle(Camera &camera, ViewOptions &options, const ViewArea &area, const Shortcuts &shortcuts);
+    // the keys do nothing meanwhile (a shortcut being changed in the Settings window)
+    void pause_keys(bool paused) { keys_paused_ = paused; }
 
     // "hold Shift to scroll faster", shown to who scrolls a lot
     bool scroll_hint_shown() const { return scroll_hint_shown_; }
     // where the view was clicked on (pressed and released without a move) since the last call, in pixels from its upper
     // left corner
     std::optional<Eigen::Vector2f> take_click();
-    // Shift+R was pressed since the last call
-    bool take_rotation_center_request();
+    // the shortcut of this action was pressed since the last call (the actions the app carries out: the rotation point
+    // dialog, the picked node as the rotation point, picking a recording)
+    bool take(Action action);
+    // where Ctrl + the right or middle button was clicked, since the last call: the rotation point goes there (the
+    // trajectory node nearest the cursor, else the ground under it)
+    std::optional<Eigen::Vector2f> take_rotation_click();
 
 private:
     void handle_mouse(Camera &camera, const ViewArea &area);
     void handle_wheel(Camera &camera, float steps);
-    void handle_keys(Camera &camera, ViewOptions &options);
+    void handle_keys(Camera &camera, ViewOptions &options, const Shortcuts &shortcuts);
 
-    bool rotation_center_requested_ = false;
-    std::optional<Eigen::Vector2f> click_;
+    std::array<bool, action_count> requested_{};
+    bool keys_paused_ = false;
+    std::optional<Eigen::Vector2f> click_, rotation_click_;
     bool dragging_[2] = {false, false}; // left, right: pressed in the view
 
     bool scroll_hint_enabled_ = true;

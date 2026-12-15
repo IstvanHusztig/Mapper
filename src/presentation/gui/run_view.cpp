@@ -11,10 +11,10 @@
 
 namespace
 {
-    std::uint64_t voxel_key(const Eigen::Vector3d &p)
+    std::uint64_t preview_voxel_key(const Eigen::Vector3d &p, double grid_m)
     {
         // 21 bits per axis around 0: +-104 km at 0.1 m
-        auto cell = [](double v) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::floor(v / PreviewCloud::voxel_m)) + (1ll << 20)) & 0x1FFFFF; };
+        auto cell = [&](double v) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::floor(v / grid_m)) + (1ll << 20)) & 0x1FFFFF; };
         return (cell(p.x()) << 42) | (cell(p.y()) << 21) | cell(p.z());
     }
 }
@@ -24,13 +24,25 @@ void PreviewCloud::clear(Session &session)
     session.clear_cloud();
     voxels_.clear();
     next_window_ = 0;
-    capped_ = false;
+    voxel_m_ = first_voxel_m;
+}
+
+void PreviewCloud::coarsen(Session &session, Logger &logger)
+{
+    voxel_m_ *= coarser_by;
+    session.thin_cloud(static_cast<float>(voxel_m_));
+    voxels_.clear();
+    for (const CloudChunk &chunk : session.cloud())
+        for (const CloudPoint &p : chunk.points)
+            voxels_.insert(preview_voxel_key(p.position.cast<double>(), voxel_m_));
+    log_info(logger) << "point cloud preview: " << max_points << " points reached, now on a " << voxel_m_ << " m grid (" << session.points()
+                     << " points)";
 }
 
 void PreviewCloud::add_windows(Session &session, const OdometryPipeline &run, std::size_t limit, const Eigen::Vector3d &sensor, Logger &logger)
 {
     limit = std::min(limit, run.windows.size());
-    for (std::size_t n = 0; n < windows_per_frame && next_window_ < limit && !capped_; n++)
+    for (std::size_t n = 0; n < windows_per_frame && next_window_ < limit; n++)
         add_window(session, run, next_window_++, sensor, logger);
 }
 
@@ -46,14 +58,10 @@ void PreviewCloud::add_window(Session &session, const OdometryPipeline &run, std
         if (p.index_pose < 0 || p.index_pose >= static_cast<int>(trajectory.size()))
             continue;
         const Eigen::Vector3d g = trajectory[p.index_pose] * p.point;
-        if (!voxels_.insert(voxel_key(g)).second)
-            continue;
         if (session.points() >= max_points)
-        {
-            capped_ = true;
-            log_info(logger) << "point cloud preview: limit of " << max_points << " points reached";
-            break;
-        }
+            coarsen(session, logger);
+        if (!voxels_.insert(preview_voxel_key(g, voxel_m_)).second)
+            continue;
         session.add_point({g.cast<float>(), p.intensity, static_cast<float>(p.timestamp - start), static_cast<float>((p.point - sensor).norm())});
     }
 }

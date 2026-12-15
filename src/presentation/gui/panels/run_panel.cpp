@@ -91,7 +91,7 @@ void begin_panel(const char *name, const ViewArea &area, const Colour &backgroun
     ImGui::PopStyleColor();
 }
 
-void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, Request &request)
+void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Request &request)
 {
     const Theme &t = look.theme;
     const bool running = view_model.running();
@@ -110,7 +110,7 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
         request.load_parameters = true;
     small_text(look.fonts, t.muted, "Recording");
     if (path_field(t, look.fonts, "recording", Icon::Folder, view_model.recording(), "none picked",
-                   "Pick a folder with lidar*.laz and imu*.csv files (Ctrl+O)"))
+                   ("Pick a folder with lidar*.laz and imu*.csv files (" + shortcut_text(shortcuts.of(Action::LoadRecording)) + ")").c_str()))
         request.load_recording = true;
     if (!view_model.recording_problem().empty())
         small_text(look.fonts, t.error, utf8(view_model.recording_problem()));
@@ -127,8 +127,19 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
     if (icon_button(t, "Open result", Icon::Folder, ImGui::GetContentRegionAvail().x, false, !running))
         request.open_saved_result = true;
     tooltip(running ? "A run is going" : "Show a saved result (a lio_result_<n> or the CLI's output folder) without processing; the recording is not needed");
-    if (const std::string loading = view_model.result_loading(); !loading.empty())
-        small_text(look.fonts, t.muted, "Reading " + std::filesystem::path(loading).filename().string() + " ...");
+    if (const GuiViewModel::LoadingProgress loading = view_model.loading_progress(); !loading.step.empty())
+    {
+        ImGui::TextUnformatted(("Opening " + std::filesystem::path(loading.folder).filename().string()).c_str());
+        const float share = loading.counting_chunks && loading.chunks ? static_cast<float>(loading.chunks_done) / static_cast<float>(loading.chunks) : -1.0f;
+        char line[160];
+        if (loading.counting_chunks)
+            std::snprintf(line, sizeof(line), "%s: %zu of %zu", loading.step.c_str(), loading.chunks_done, loading.chunks);
+        else
+            std::snprintf(line, sizeof(line), "%s", loading.step.c_str());
+        // a moving bar when the step has no count
+        ImGui::ProgressBar(share >= 0.0f ? share : -1.0f * static_cast<float>(ImGui::GetTime()), ImVec2(-1.0f, 0.0f), line);
+        small_text(look.fonts, t.muted, std::to_string(static_cast<int>(loading.elapsed_s)) + " s");
+    }
     else if (const std::string error = view_model.result_error(); !error.empty())
         small_text(look.fonts, t.error, "Not shown: " + error);
 

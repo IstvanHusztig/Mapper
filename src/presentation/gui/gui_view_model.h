@@ -54,6 +54,8 @@ struct RunStatus
     std::optional<RunSummary> summary;
 };
 
+struct SavedResultProgress; // saved_result_folder.h
+
 class GuiViewModel
 {
 public:
@@ -136,6 +138,15 @@ public:
     ShownResult shown_result() const;
     // the folder being read (empty when none is), and why the last open failed (empty if it didn't)
     std::string result_loading() const;
+    // how far the open being read has come (step empty when none is)
+    struct LoadingProgress
+    {
+        std::string folder, step;
+        std::size_t chunks_done = 0, chunks = 0;
+        bool counting_chunks = false; // the step reads the chunk clouds
+        double elapsed_s = 0.0;
+    };
+    LoadingProgress loading_progress() const;
     std::string result_error() const;
     // the number of the last open that failed (0: none), so the view can tell its own open failed
     std::uint64_t result_failed() const;
@@ -201,6 +212,8 @@ private:
     ShownResult shown_;
     std::uint64_t result_opened_ = 0; // the number of the latest open; an answer of another number is dropped
     std::string result_loading_;
+    std::shared_ptr<SavedResultProgress> loading_;
+    std::chrono::steady_clock::time_point loading_since_;
     std::string result_error_;
     std::uint64_t result_failed_ = 0;
     std::shared_ptr<std::atomic<bool>> result_cancel_;

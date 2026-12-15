@@ -77,6 +77,9 @@ std::uint64_t GuiViewModel::open_result(const std::string &folder)
         result_cancel_ = cancel;
         result_loading_ = folder;
         result_error_.clear();
+        loading_ = std::make_shared<SavedResultProgress>();
+        loading_->changed = run_changed_;
+        loading_since_ = std::chrono::steady_clock::now();
     }
     log_info(log_) << "Opening the result '" << folder << "'";
     run_changed_();
@@ -84,12 +87,17 @@ std::uint64_t GuiViewModel::open_result(const std::string &folder)
     const double finest_m = result_view_.overview_finest_cm / 100.0;
     const double coarsest_m = std::max(finest_m, result_view_.overview_coarsest_cm / 100.0);
     const SavedResultOptions options{finest_m, coarsest_m, static_cast<std::size_t>(result_view_.overview_million_points * 1e6)};
-    result_worker_ = std::thread([this, folder, cancel, number, options] {
+    std::shared_ptr<SavedResultProgress> progress;
+    {
+        std::lock_guard<std::mutex> lock(result_mutex_);
+        progress = loading_;
+    }
+    result_worker_ = std::thread([this, folder, cancel, number, options, progress] {
         std::shared_ptr<const SavedResult> result;
         std::string error;
         try
         {
-            result = std::make_shared<const SavedResult>(read_saved_result(folder, options, cancel.get(), log_));
+            result = std::make_shared<const SavedResult>(read_saved_result(folder, options, cancel.get(), log_, progress.get()));
         }
         catch (const std::exception &e)
         {
@@ -135,6 +143,22 @@ std::string GuiViewModel::result_loading() const
 {
     std::lock_guard<std::mutex> lock(result_mutex_);
     return result_loading_;
+}
+
+GuiViewModel::LoadingProgress GuiViewModel::loading_progress() const
+{
+    std::lock_guard<std::mutex> lock(result_mutex_);
+    LoadingProgress p;
+    if (result_loading_.empty() || !loading_)
+        return p;
+    p.folder = result_loading_;
+    const int step = loading_->step;
+    p.step = progress_step_words(step);
+    p.chunks_done = loading_->chunks_done;
+    p.chunks = loading_->chunks;
+    p.counting_chunks = step == SavedResultProgress::ChunkClouds;
+    p.elapsed_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - loading_since_).count();
+    return p;
 }
 
 std::string GuiViewModel::result_error() const

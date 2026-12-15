@@ -3,9 +3,32 @@
 #include <imgui.h>
 
 #include <cmath>
-#include <iostream>
+#include <string>
 
-void ViewInput::handle(Camera &camera, ViewOptions &options, const ViewArea &area)
+namespace
+{
+    ImGuiKey imgui_key(const std::string &key)
+    {
+        if (key.size() == 1 && key[0] >= 'A' && key[0] <= 'Z')
+            return static_cast<ImGuiKey>(ImGuiKey_A + (key[0] - 'A'));
+        if (key.size() == 1 && key[0] >= '0' && key[0] <= '9')
+            return static_cast<ImGuiKey>(ImGuiKey_0 + (key[0] - '0'));
+        if (valid_key(key) && key[0] == 'F')
+            return static_cast<ImGuiKey>(ImGuiKey_F1 + (std::stoi(key.substr(1)) - 1));
+        return ImGuiKey_None;
+    }
+
+    // pressed now, with exactly its modifiers
+    bool pressed(const Shortcut &shortcut)
+    {
+        const ImGuiIO &io = ImGui::GetIO();
+        const ImGuiKey key = imgui_key(shortcut.key);
+        return key != ImGuiKey_None && io.KeyCtrl == shortcut.ctrl && io.KeyShift == shortcut.shift && io.KeyAlt == shortcut.alt &&
+               ImGui::IsKeyPressed(key, false);
+    }
+}
+
+void ViewInput::handle(Camera &camera, ViewOptions &options, const ViewArea &area, const Shortcuts &shortcuts)
 {
     const ImGuiIO &io = ImGui::GetIO();
     camera.update(io.DeltaTime);
@@ -13,8 +36,8 @@ void ViewInput::handle(Camera &camera, ViewOptions &options, const ViewArea &are
     if (io.MouseWheel != 0.0f && !io.WantCaptureMouse)
         handle_wheel(camera, io.MouseWheel);
     // also after a click on a panel: no panel uses these keys, only a text field or a dialog does
-    if (!io.WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup))
-        handle_keys(camera, options);
+    if (!io.WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup) && !keys_paused_)
+        handle_keys(camera, options, shortcuts);
     // the hint goes once the user stops scrolling
     if (scroll_hint_shown_ && ImGui::GetTime() - last_scroll_time_ > 1.0)
         scroll_hint_shown_ = false;
@@ -27,11 +50,18 @@ std::optional<Eigen::Vector2f> ViewInput::take_click()
     return click;
 }
 
-bool ViewInput::take_rotation_center_request()
+bool ViewInput::take(Action action)
 {
-    const bool requested = rotation_center_requested_;
-    rotation_center_requested_ = false;
+    const bool requested = requested_[static_cast<std::size_t>(action)];
+    requested_[static_cast<std::size_t>(action)] = false;
     return requested;
+}
+
+std::optional<Eigen::Vector2f> ViewInput::take_rotation_click()
+{
+    const std::optional<Eigen::Vector2f> click = rotation_click_;
+    rotation_click_.reset();
+    return click;
 }
 
 void ViewInput::handle_mouse(Camera &camera, const ViewArea &area)
@@ -40,11 +70,7 @@ void ViewInput::handle_mouse(Camera &camera, const ViewArea &area)
 
     for (const ImGuiMouseButton button : {ImGuiMouseButton_Right, ImGuiMouseButton_Middle})
         if (ImGui::IsMouseClicked(button) && io.KeyCtrl && !io.WantCaptureMouse)
-        {
-            const Eigen::Vector3f center = camera.ground_point(io.MousePos.x - area.x, io.MousePos.y - area.y, area.width, area.height);
-            std::cout << "Setting new rotation center to:\n" << center << std::endl;
-            camera.set_rotation_center(center);
-        }
+            rotation_click_ = Eigen::Vector2f(io.MousePos.x - area.x, io.MousePos.y - area.y);
 
     // no drag: the mouse stayed within ImGui's drag threshold
     const ImVec2 dragged = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
@@ -96,13 +122,13 @@ void ViewInput::handle_wheel(Camera &camera, float steps)
     }
 }
 
-void ViewInput::handle_keys(Camera &camera, ViewOptions &options)
+void ViewInput::handle_keys(Camera &camera, ViewOptions &options, const Shortcuts &shortcuts)
 {
     const ImGuiIO &io = ImGui::GetIO();
 
-    const auto pressed = [](ImGuiKey key) { return ImGui::IsKeyPressed(key, true) ? 1.0f : 0.0f; };
-    const float right = pressed(ImGuiKey_RightArrow) - pressed(ImGuiKey_LeftArrow);
-    const float up = pressed(ImGuiKey_UpArrow) - pressed(ImGuiKey_DownArrow);
+    const auto held = [](ImGuiKey key) { return ImGui::IsKeyPressed(key, true) ? 1.0f : 0.0f; };
+    const float right = held(ImGuiKey_RightArrow) - held(ImGuiKey_LeftArrow);
+    const float up = held(ImGuiKey_UpArrow) - held(ImGuiKey_DownArrow);
     if (right != 0.0f || up != 0.0f)
     {
         if (io.KeyShift)
@@ -111,37 +137,18 @@ void ViewInput::handle_keys(Camera &camera, ViewOptions &options)
             camera.key_rotate(right, up);
     }
 
-    if (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_R, false))
-        rotation_center_requested_ = true;
-
-    if (io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_Z, false) && !camera.orthographic())
+    // the fixed directions are the view cube's only (the user, 2026-12-15); every key here is a shortcut of the settings
+    for (const Action action : {Action::RotateAroundPickedNode, Action::RotationPointDialog, Action::LoadRecording})
+        if (pressed(shortcuts.of(action)))
+            requested_[static_cast<std::size_t>(action)] = true;
+    if (pressed(shortcuts.of(Action::LockZ)) && !camera.orthographic())
         camera.set_lock_z(!camera.lock_z());
-
-    // only checking for single key press (no modifiers) from this point
-    if (io.KeyCtrl || io.KeyAlt || io.KeyShift)
-        return;
-
-    if (ImGui::IsKeyPressed(ImGuiKey_B))
-        camera.look(CameraView::Back);
-    if (ImGui::IsKeyPressed(ImGuiKey_F))
-        camera.look(CameraView::Front);
-    if (ImGui::IsKeyPressed(ImGuiKey_I))
-        camera.look(CameraView::Isometric);
-    if (ImGui::IsKeyPressed(ImGuiKey_L))
-        camera.look(CameraView::Left);
-    if (ImGui::IsKeyPressed(ImGuiKey_R))
-        camera.look(CameraView::Right);
-    if (ImGui::IsKeyPressed(ImGuiKey_T))
-        camera.look(CameraView::Top);
-    if (ImGui::IsKeyPressed(ImGuiKey_U))
-        camera.look(CameraView::Bottom);
-    if (ImGui::IsKeyPressed(ImGuiKey_Z))
+    if (pressed(shortcuts.of(Action::ResetView)))
         camera.look(CameraView::Reset);
-
-    if (ImGui::IsKeyPressed(ImGuiKey_C, false))
+    if (pressed(shortcuts.of(Action::ViewCube)))
         options.view_cube = !options.view_cube;
-    if (ImGui::IsKeyPressed(ImGuiKey_O, false))
+    if (pressed(shortcuts.of(Action::Orthographic)))
         camera.toggle_orthographic();
-    if (ImGui::IsKeyPressed(ImGuiKey_X, false))
+    if (pressed(shortcuts.of(Action::MapAxes)))
         options.map_axes = !options.map_axes;
 }
