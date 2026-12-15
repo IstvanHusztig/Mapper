@@ -266,8 +266,15 @@ void GuiViewModel::set_analysis(const AnalysisOptions &analysis)
 bool GuiViewModel::pick_recording(const std::string &folder)
 {
     std::error_code error;
-    if (running() || !fs::is_directory(folder, error))
+    if (running())
         return false;
+    if (!fs::is_directory(folder, error))
+    {
+        recording_problem_ = "No folder " + folder +
+                             " (a name with a letter that Windows' code page for programs doesn't hold can't be opened yet: rename it)";
+        return false;
+    }
+    recording_problem_.clear();
     recording_ = folder;
     set_status({RunState::Ready});
     return true;

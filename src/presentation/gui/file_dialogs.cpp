@@ -3,6 +3,35 @@
 #include <filesystem>
 #include <cassert>
 
+namespace
+{
+    // The dialogs (portable-file-dialogs) take and give paths in UTF-8; the rest of dMapper takes a path's narrow
+    // string in the system's code page, as std::filesystem::path(std::string) reads it (a folder with an umlaut was
+    // not found, the user 2026-12-15). A name the code page can't hold stays UTF-8 and is reported where it's opened.
+    std::filesystem::path from_utf8(const std::string &text)
+    {
+        return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t *>(text.data()), text.size()));
+    }
+
+    std::string utf8_of(const std::filesystem::path &path)
+    {
+        const std::u8string text = path.u8string();
+        return std::string(text.begin(), text.end());
+    }
+
+    std::string native(const std::filesystem::path &path)
+    {
+        try
+        {
+            return path.string();
+        }
+        catch (const std::exception &)
+        {
+            return utf8_of(path);
+        }
+    }
+}
+
 namespace mandeye::fd{
   std::string OpenFileDialogOneFile(const std::string& title, const std::vector<std::string>&filter)
   {
@@ -22,16 +51,10 @@ namespace mandeye::fd{
 
         for (auto& f : files)
         {
-            f = std::filesystem::path(f).lexically_normal().string();
-        }
-
-        if (!files.empty())
-        {
-            std::filesystem::path pfile(files.back());
+            const std::filesystem::path pfile = from_utf8(f).lexically_normal();
             if (pfile.has_parent_path())
-            {
-                internal::lastLocationHint = pfile.parent_path().string();
-            }
+                internal::lastLocationHint = utf8_of(pfile.parent_path());
+            f = native(pfile);
         }
         return files;
     }
@@ -44,7 +67,7 @@ namespace mandeye::fd{
       // build default path (directory + suggested filename)
       std::string defaultPath = internal::lastLocationHint;
       if (!defaultFileName.empty()) {
-          defaultPath = (std::filesystem::path(internal::lastLocationHint) / defaultFileName).string();
+          defaultPath = utf8_of(from_utf8(internal::lastLocationHint) / std::filesystem::path(defaultFileName));
       }
 
       file = pfd::save_file(title, defaultPath, filter).result();
@@ -52,12 +75,13 @@ namespace mandeye::fd{
       if (file.empty())
 		  return file;
 
-      std::filesystem::path pfile(file);
+      std::filesystem::path pfile = from_utf8(file);
       if (!pfile.has_extension())
-          file += defaultExtension;
+          pfile += std::filesystem::path(defaultExtension);
 
       if (pfile.has_parent_path())
-          internal::lastLocationHint = pfile.parent_path().string();
+          internal::lastLocationHint = utf8_of(pfile.parent_path());
+      file = native(pfile);
 
       return file;
   }
@@ -67,6 +91,11 @@ namespace mandeye::fd{
       std::string output_folder_name = "";
 
       output_folder_name = pfd::select_folder(title, internal::lastLocationHint).result();
+      if (!output_folder_name.empty())
+      {
+          internal::lastLocationHint = output_folder_name;
+          output_folder_name = native(from_utf8(output_folder_name));
+      }
       std::cout << "folder: '" << output_folder_name << "'" << std::endl;
 
       return output_folder_name;
