@@ -2,6 +2,10 @@
 #include <portable-file-dialogs.h>
 #include <filesystem>
 #include <cassert>
+#include <string>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace
 {
@@ -19,6 +23,9 @@ namespace
         return std::string(text.begin(), text.end());
     }
 
+    // A letter outside the code page (the user's folder erdő, 2026-12-15: ő is not in 1252) is replaced by Windows' short
+    // name of the path (ERD~1), which is plain ASCII; without one (short names switched off on the drive) it stays UTF-8
+    // and is reported where it's opened.
     std::string native(const std::filesystem::path &path)
     {
         try
@@ -27,8 +34,28 @@ namespace
         }
         catch (const std::exception &)
         {
-            return utf8_of(path);
         }
+#ifdef _WIN32
+        const std::wstring wide = path.wstring();
+        const DWORD size = GetShortPathNameW(wide.c_str(), nullptr, 0);
+        if (size > 0)
+        {
+            std::wstring short_name(size, L'\0');
+            const DWORD written = GetShortPathNameW(wide.c_str(), short_name.data(), size);
+            if (written > 0 && written < size)
+            {
+                short_name.resize(written);
+                try
+                {
+                    return std::filesystem::path(short_name).string();
+                }
+                catch (const std::exception &)
+                {
+                }
+            }
+        }
+#endif
+        return utf8_of(path);
     }
 }
 
