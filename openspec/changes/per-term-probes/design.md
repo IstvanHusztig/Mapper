@@ -764,7 +764,7 @@ machine can draw more (the user, 2026-12-14):
 
 Not measured yet, and each gets its limit by measurement in 10.2b before it is built on: the opening time with a
 saved overview (estimated under 2 s); the first opening of an older large result, which reads the whole cloud once
-(38 s on one thread for 56 M points; the chunk files read in parallel); a marked spot's several passes (the same
+(38 s on one thread for 56 M points; with the chunk files read in parallel measured 2026-12-15: 14.3 s and 0.33 GB for the Livox 4 result, 7.2 s for the full L2 one, the same points as on one thread); a marked spot's several passes (the same
 parallel reading); the layers at larger point sizes; another machine or screen; a cold file cache. The look of the
 thinned cloud while moving is the user's judgment.
 
