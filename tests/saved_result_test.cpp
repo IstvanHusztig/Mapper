@@ -290,6 +290,10 @@ TEST_CASE("saved result: the cap thins the whole walk evenly on a coarser grid, 
     std::vector<SavedPoint> none = points;
     thin_to_cap(none, 0.01, 0);
     CHECK(none.empty());
+    // a cancel stops it, as it stops the reading (branch review)
+    std::vector<SavedPoint> line(points);
+    const std::atomic<bool> cancel{true};
+    CHECK_THROWS_WITH(thin_to_cap(line, 0.001, 3, &cancel), "reading the result was cancelled");
 }
 
 TEST_CASE("saved result: nodes go to the window whose last node is not before them, within a microsecond")

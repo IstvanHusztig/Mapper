@@ -113,6 +113,7 @@ namespace
         SettingsEditor settings_editor_;
         bool settings_window_open_ = false; // the app's settings (the menu's Settings...)
         bool close_menus_ = false;          // the title bar was pressed: the next frame closes the open menus
+        ViewArea settings_window_area_;     // where the Settings window is; empty when closed
         bool own_window_buttons_ = false; // the system's title bar is gone
         ViewArea drag_areas_[2];          // where the mouse moves the window: above the run panel's fields, in the toolbar
         RunView run_view_;
@@ -176,8 +177,9 @@ namespace
         own_window_buttons_ = hide_title_bar(
             window,
             [this](float x, float y) {
-                return std::any_of(std::begin(drag_areas_), std::end(drag_areas_),
-                                   [&](const ViewArea &a) { return x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height; });
+                const auto inside = [&](const ViewArea &a) { return x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height; };
+                // the Settings window can lie over the toolbar: a press on it is its own (branch review)
+                return !inside(settings_window_area_) && std::any_of(std::begin(drag_areas_), std::end(drag_areas_), inside);
             },
             [this] {
                 close_menus_ = true; // a press on the title bar closes an open menu, as one anywhere else does
@@ -258,7 +260,9 @@ namespace
         ImGui::NewFrame();
         if (close_menus_)
         {
-            ImGui::ClosePopupsOverWindow(nullptr, false);
+            // only the menus: a modal (the settings editor, the rotation centre) stays, its edits too (branch review)
+            if (!ImGui::GetTopMostPopupModal())
+                ImGui::ClosePopupsOverWindow(nullptr, false);
             close_menus_ = false;
         }
 
@@ -280,7 +284,7 @@ namespace
         drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, settings_.analysis, view_model_.running(),
                                  run_panel_open_, log_open_, request);
         settings_window_open_ = settings_window_open_ || request.app_settings;
-        settings_window(look, settings_window_open_, settings_, view_model_.running());
+        settings_window_area_ = settings_window(look, settings_window_open_, settings_, view_model_.running());
         view_model_.set_analysis(settings_.analysis);
         view_model_.set_result_view(settings_.result_view);
         if (own_window_buttons_)

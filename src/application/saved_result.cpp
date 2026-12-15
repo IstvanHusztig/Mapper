@@ -1,6 +1,7 @@
 #include "saved_result.h"
 
 #include <cmath>
+#include <stdexcept>
 
 bool VoxelThinning::add(const SavedPoint &point, std::vector<SavedPoint> &out)
 {
@@ -17,7 +18,7 @@ bool VoxelThinning::add(const SavedPoint &point, std::vector<SavedPoint> &out)
     return true;
 }
 
-double thin_to_cap(std::vector<SavedPoint> &points, double voxel_m, std::size_t max_points)
+double thin_to_cap(std::vector<SavedPoint> &points, double voxel_m, std::size_t max_points, const std::atomic<bool> *cancel)
 {
     if (max_points == 0)
     {
@@ -27,6 +28,8 @@ double thin_to_cap(std::vector<SavedPoint> &points, double voxel_m, std::size_t 
     double used = voxel_m;
     while (points.size() > max_points)
     {
+        if (cancel && cancel->load())
+            throw std::runtime_error("reading the result was cancelled");
         used *= 1.25;
         std::vector<SavedPoint> coarser;
         VoxelThinning thin(used, points.size());

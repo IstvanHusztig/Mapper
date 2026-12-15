@@ -105,18 +105,21 @@ namespace
     }
 }
 
-void settings_window(const Look &look, bool &open, AppSettings &settings, bool running)
+ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bool running)
 {
     if (!open)
-        return;
+        return {};
     ImGui::SetNextWindowSize(ImVec2(px(420.0f), px(620.0f)), ImGuiCond_FirstUseEver);
     const ImGuiViewport *const screen = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(screen->WorkPos.x + screen->WorkSize.x * 0.5f, screen->WorkPos.y + screen->WorkSize.y * 0.5f),
                             ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-    if (!ImGui::Begin("Settings", &open, ImGuiWindowFlags_NoCollapse))
+    // its own name: the settings editor's window is "Settings" too (branch review)
+    const bool shown = ImGui::Begin("Settings##app", &open, ImGuiWindowFlags_NoCollapse);
+    const ViewArea area{ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowSize().x, ImGui::GetWindowSize().y};
+    if (!shown)
     {
         ImGui::End();
-        return;
+        return area;
     }
     small_text(look.fonts, look.theme.muted, "The app's own settings, saved as they change. The settings of a run are the parameter file's, "
                                              "behind the pencil in the run panel.");
@@ -136,7 +139,7 @@ void settings_window(const Look &look, bool &open, AppSettings &settings, bool r
     {
         heading(look.theme, look.fonts, "OVERVIEW OF AN OPENED RESULT");
         ImGui::SetNextItemWidth(px(220.0f));
-        ImGui::SliderFloat("Grid##overview", &settings.result_view.overview_voxel_cm, 1.0f, 20.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat("Grid##overview", &settings.result_view.overview_voxel_cm, 2.0f, 20.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
         tooltip("One point of the saved cloud kept per cube of this size; smaller shows more detail and takes more memory");
         ImGui::SetNextItemWidth(px(220.0f));
         ImGui::SliderFloat("Most points##overview", &settings.result_view.overview_million_points, 0.5f, 20.0f, "%.1f million",
@@ -147,6 +150,7 @@ void settings_window(const Look &look, bool &open, AppSettings &settings, bool r
     if (ImGui::CollapsingHeader("Analysis", ImGuiTreeNodeFlags_DefaultOpen))
         analysis_controls(look, settings.analysis, running);
     ImGui::End();
+    return area;
 }
 
 ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, bool running, bool run_panel_open,
@@ -227,7 +231,7 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
         ImGui::OpenPopup("menu");
     draw_icon(Icon::Menu, ImVec2(at.x + (side - ImGui::GetFontSize()) * 0.5f, at.y + (side - ImGui::GetFontSize()) * 0.5f), ImGui::GetFontSize(),
               ImGui::GetColorU32(vec4(t.text)));
-    tooltip("Menu: settings, Lock Z, the other views, the version");
+    tooltip("Menu: settings, Lock Z, the axes in the map");
     main_menu(camera, options, request);
 
     ImGui::GetWindowDrawList()->AddLine(ImVec2(area.x, area.y + area.height - 1.0f), ImVec2(area.x + area.width, area.y + area.height - 1.0f), u32(t.border));

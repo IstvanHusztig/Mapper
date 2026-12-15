@@ -39,8 +39,9 @@ void stage_list(const Look &look, GuiViewModel &view_model);
 // returns its empty part, by which the window is moved
 ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, bool running, bool run_panel_open,
                  bool log_open, Request &request);
-// the app's own settings in one window (the menu's Settings...): view, theme, analysis, result view; saved as they change
-void settings_window(const Look &look, bool &open, AppSettings &settings, bool running);
+// the app's own settings in one window (the menu's Settings...): view, theme, analysis, result view; saved as they change.
+// Returns where the window is (empty when closed): a press there must reach it, not move the program's window.
+ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bool running);
 // minimize, maximize or restore, and close, in place of the system's title bar
 void window_buttons(const Look &look, const ViewArea &area, bool maximized, Request &request);
 // picked: the picked node, or nullptr

@@ -153,6 +153,8 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
     VoxelThinning thin(options.voxel_m, std::numeric_limits<std::size_t>::max());
     for (std::size_t c = 0; c < chunks.size(); c++)
     {
+        if (cancel && cancel->load())
+            throw std::runtime_error("reading the result was cancelled");
         const ResultChunk &chunk = chunks[c];
         const fs::path file = file_of(c);
         const double nodes_first = chunk.nodes.empty() ? 0.0 : chunk.nodes.front().time_s;
@@ -175,7 +177,7 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
         std::vector<SavedPoint>().swap(cloud.points);
     }
     const std::size_t at_asked = result.cloud.size();
-    result.cloud_voxel_m = thin_to_cap(result.cloud, options.voxel_m, options.max_points);
+    result.cloud_voxel_m = thin_to_cap(result.cloud, options.voxel_m, options.max_points, cancel);
     result.cloud_capped = result.cloud_voxel_m != options.voxel_m;
     if (result.cloud_capped)
     {

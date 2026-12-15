@@ -54,7 +54,7 @@ namespace
                 {"analysis", "window_diagnostics", &a.window_diagnostics},
                 {"analysis", "iteration_convergence", &a.iteration_convergence},
                 {"analysis", "stage_timing", &a.stage_timing},
-                {"result_view", "overview_voxel_cm", Number{&s.result_view.overview_voxel_cm, 1.0f, 20.0f}},
+                {"result_view", "overview_voxel_cm", Number{&s.result_view.overview_voxel_cm, 2.0f, 20.0f}},
                 {"result_view", "overview_million_points", Number{&s.result_view.overview_million_points, 0.5f, 20.0f}}};
     }
 
