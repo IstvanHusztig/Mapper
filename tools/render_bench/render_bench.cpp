@@ -216,6 +216,7 @@ int main(int argc, char **argv)
             for (int k = 0; k < 3; k++)
                 std::printf("  %s: grid %.4f m, %zu cells, %zu points\n", k == 0 ? "flat" : k == 1 ? "rough" : "detail", r.cloud_grids_m[k],
                             r.cells_by_kind[k], r.points_by_kind[k]);
+            std::printf("  shape: %s\n", r.overview_shape.c_str());
             for (const std::string &line : r.coverage)
                 std::printf("  %s\n", line.c_str());
             return 0;

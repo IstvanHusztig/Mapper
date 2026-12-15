@@ -12,6 +12,7 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <string>
 #include <vector>
 
 struct OverviewGrids
@@ -63,7 +64,17 @@ struct OverviewThinned
     bool raised = false;                  // over the cap: coarser than asked
     std::array<std::size_t, 3> cells{};   // the cells of each kind
     std::array<std::size_t, 3> kept{};    // the points kept of each kind
+    bool judged = true;                   // false with equal grids: one even grid, every point counted as flat
+    // why a cell is not flat (the first test it fails, in this order): detail for few points, not spread, off centre,
+    // bent, thicker than twice the flat limit, too many points off the plane; rough for thick, lifted, off the plane
+    std::array<std::size_t, 6> detail_because{};
+    std::array<std::size_t, 3> rough_because{};
+    // the cells whose ball is filled and centred, by their thickness in millimetres (the last: 100 mm or more)
+    std::array<std::size_t, 101> thickness_mm{};
 };
+
+// one line of the above, for the log: the cells and points of each kind, why not flat, the thickness quantiles
+std::string describe_overview(const OverviewThinned &thinned);
 
 // The cells' shapes, keyed as `cell_key` gives; fine: one point per voxel of the finest grid.
 struct OverviewCells

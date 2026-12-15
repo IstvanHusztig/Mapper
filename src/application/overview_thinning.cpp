@@ -216,9 +216,38 @@ OverviewThinned thin_by_shape(const std::vector<SavedPoint> &fine, const Overvie
     OverviewThinned result;
     if (fine.empty() || max_points == 0)
         return result;
-    const OverviewCells cells = judge_cells(fine, grids, rule, parallel, cancel);
-    for (const CellShape &s : cells.shapes)
-        result.cells[static_cast<int>(s.kind)]++;
+    OverviewCells cells;
+    if (grids.finest_m == grids.coarsest_m)
+    {
+        // one even grid: nothing to judge (the loader's time of before)
+        result.judged = false;
+        cells.shapes.assign(1, CellShape{});
+        cells.shapes[0].kind = CellKind::Flat;
+        cells.cell_of_point.assign(fine.size(), 0);
+    }
+    else
+    {
+        cells = judge_cells(fine, grids, rule, parallel, cancel);
+        for (const CellShape &s : cells.shapes)
+        {
+            result.cells[static_cast<int>(s.kind)]++;
+            const bool filled = s.points >= rule.min_points && s.spread >= rule.min_spread && s.offset <= rule.max_offset;
+            if (filled)
+                result.thickness_mm[std::min<std::size_t>(100, static_cast<std::size_t>(s.thickness_m * 1000.0))]++;
+            if (s.kind == CellKind::Detail)
+            {
+                const int why = s.points < rule.min_points       ? 0
+                                : s.spread < rule.min_spread     ? 1
+                                : s.offset > rule.max_offset     ? 2
+                                : s.bend_deg > rule.max_bend_deg ? 3
+                                : s.thickness_m > 2.0 * rule.flat_limit_m ? 4
+                                                                          : 5;
+                result.detail_because[why]++;
+            }
+            else if (s.kind == CellKind::Rough)
+                result.rough_because[s.thickness_m > rule.flat_limit_m ? 0 : s.lift_m > 2.0 * rule.flat_limit_m ? 1 : 2]++;
+        }
+    }
 
     std::array<double, 3> g{};
     g[static_cast<int>(CellKind::Flat)] = grids.coarsest_m;
@@ -247,6 +276,36 @@ OverviewThinned thin_by_shape(const std::vector<SavedPoint> &fine, const Overvie
     }
     result.grids_m = g;
     return result;
+}
+
+std::string describe_overview(const OverviewThinned &t)
+{
+    std::string s;
+    for (int k = 0; k < 3; k++)
+        s += std::string(k ? ", " : "") + cell_kind_name(static_cast<CellKind>(k)) + " " + std::to_string(t.cells[k]) + " cells " +
+             std::to_string(t.kept[k]) + " points";
+    if (!t.judged)
+        return s + " (equal grids: not judged)";
+    const char *detail[] = {"few points", "not spread", "off centre", "bent", "thick", "off the plane"};
+    s += "; detail for";
+    for (int i = 0; i < 6; i++)
+        s += std::string(i ? "," : "") + " " + detail[i] + " " + std::to_string(t.detail_because[i]);
+    const char *rough[] = {"thick", "lifted", "off the plane"};
+    s += "; rough for";
+    for (int i = 0; i < 3; i++)
+        s += std::string(i ? "," : "") + " " + rough[i] + " " + std::to_string(t.rough_because[i]);
+    std::size_t total = 0;
+    for (const std::size_t n : t.thickness_mm)
+        total += n;
+    s += "; thickness of the filled balls (mm) at";
+    for (const double q : {0.1, 0.25, 0.5, 0.75, 0.9})
+    {
+        std::size_t seen = 0, mm = 0;
+        while (mm < 100 && seen + t.thickness_mm[mm] < q * static_cast<double>(total))
+            seen += t.thickness_mm[mm++];
+        s += " " + std::to_string(static_cast<int>(q * 100)) + "% " + std::to_string(mm);
+    }
+    return s;
 }
 
 const char *cell_kind_name(CellKind kind)

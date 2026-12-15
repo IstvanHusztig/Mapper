@@ -54,6 +54,7 @@ struct SavedResult
     std::array<double, 3> cloud_grids_m{};
     std::array<std::size_t, 3> cells_by_kind{};
     std::array<std::size_t, 3> points_by_kind{};
+    std::string overview_shape;          // describe_overview: why cells are not flat, the thickness quantiles
     bool cloud_capped = false;           // the asked grids gave more than the cap: coarser grids, over the whole walk
     std::vector<std::string> coverage;   // what the saved clouds do not cover, one line each; empty: all of it
 };

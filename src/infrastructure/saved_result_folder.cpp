@@ -187,6 +187,8 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
     result.cells_by_kind = thinned.cells;
     result.points_by_kind = thinned.kept;
     result.cloud_capped = thinned.raised;
+    result.overview_shape = describe_overview(thinned);
+    log_info(logger) << "result view: overview by shape: " << result.overview_shape;
     std::ostringstream grids;
     for (int k = 0; k < 3; k++)
         grids << (k ? ", " : "") << cell_kind_name(static_cast<CellKind>(k)) << " " << result.cloud_grids_m[k] << " m ("
