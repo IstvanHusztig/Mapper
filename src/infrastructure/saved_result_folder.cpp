@@ -1,6 +1,7 @@
 #include "saved_result_folder.h"
 
 #include "run_result_folder.h"
+#include "tbb_executor.h"
 #include "toml_config_repository.h"
 #include "window_record_file.h"
 
@@ -30,10 +31,21 @@ namespace
         }
     };
 
-    // the points of one chunk file, placed by the chunk's pose, into `thin`; the chunk's first and last point time
-    void read_chunk_cloud(const fs::path &file, const Eigen::Affine3d &pose, VoxelThinning &thin, SavedResult &result,
-                          const std::atomic<bool> *cancel, double &first_s, double &last_s)
+    // one chunk file's points, thinned on their own
+    struct ChunkCloud
     {
+        bool missing = false;
+        std::vector<SavedPoint> points; // one per voxel, the first in the file's order
+        std::size_t read = 0;
+        double first_s = 0.0, last_s = 0.0;
+    };
+
+    // the points of one chunk file, placed by the chunk's pose, into `thin`; the chunk's first and last point time
+    void read_chunk_cloud(const fs::path &file, const Eigen::Affine3d &pose, VoxelThinning &thin, ChunkCloud &out,
+                          const std::atomic<bool> *cancel)
+    {
+        double &first_s = out.first_s;
+        double &last_s = out.last_s;
         LazReader r;
         laszip_BOOL compressed = 0;
         if (laszip_create(&r.reader) || laszip_open_reader(r.reader, file.string().c_str(), &compressed))
@@ -60,8 +72,8 @@ namespace
             p.time_s = point->gps_time * 1e-9; // the saved clouds hold nanoseconds (folder_result_sink, laz_export)
             first_s = std::min(first_s, p.time_s);
             last_s = std::max(last_s, p.time_s);
-            result.points_read++;
-            thin.add(p, result.cloud);
+            out.read++;
+            thin.add(p, out.points);
         }
     }
 
@@ -122,37 +134,58 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
         }
     }
 
-    // the clouds: each chunk's file placed by its pose; a missing file is named with the time its nodes cover
-    VoxelThinning thin(options.voxel_m, options.max_points);
+    // the clouds: each chunk's file placed by its pose and thinned on a thread of its own; then the chunks in order on
+    // one grid (the same points as one pass in order), and over the cap the whole walk on a coarser grid; a missing
+    // file is named with the time its nodes cover
+    std::vector<ChunkCloud> clouds(chunks.size());
+    const auto file_of = [&](std::size_t c) { return folder / ("scan_lio_" + std::to_string(c) + ".laz"); };
+    TbbExecutor parallel;
+    parallel.for_each_index(chunks.size(), [&](std::size_t c) {
+        const fs::path file = file_of(c);
+        if (!fs::is_regular_file(file))
+        {
+            clouds[c].missing = true;
+            return;
+        }
+        VoxelThinning thin(options.voxel_m, std::numeric_limits<std::size_t>::max());
+        read_chunk_cloud(file, chunks[c].pose, thin, clouds[c], cancel);
+    });
+    VoxelThinning thin(options.voxel_m, std::numeric_limits<std::size_t>::max());
     for (std::size_t c = 0; c < chunks.size(); c++)
     {
         const ResultChunk &chunk = chunks[c];
-        const fs::path file = folder / ("scan_lio_" + std::to_string(c) + ".laz");
+        const fs::path file = file_of(c);
         const double nodes_first = chunk.nodes.empty() ? 0.0 : chunk.nodes.front().time_s;
         const double nodes_last = chunk.nodes.empty() ? 0.0 : chunk.nodes.back().time_s;
         const double t0 = result.trajectory.front().time_s;
-        if (!fs::is_regular_file(file))
+        ChunkCloud &cloud = clouds[c];
+        if (cloud.missing)
         {
             result.coverage.push_back(file.filename().string() + " is missing: no points from " + seconds(nodes_first - t0) + " s to " +
                                       seconds(nodes_last - t0) + " s");
             continue;
         }
-        if (thin.capped())
-        {
-            result.coverage.push_back(file.filename().string() + " not shown: the overview's " + std::to_string(options.max_points) +
-                                      " points were reached");
-            continue;
-        }
-        double first_s = 0.0, last_s = 0.0;
-        read_chunk_cloud(file, chunk.pose, thin, result, cancel, first_s, last_s);
-        if (first_s <= last_s && !chunk.nodes.empty() && !cloud_times_fit(first_s, last_s, nodes_first, nodes_last))
-            throw std::runtime_error(file.string() + ": its points' times (" + seconds(first_s) + " to " + seconds(last_s) +
+        if (cloud.first_s <= cloud.last_s && !chunk.nodes.empty() && !cloud_times_fit(cloud.first_s, cloud.last_s, nodes_first, nodes_last))
+            throw std::runtime_error(file.string() + ": its points' times (" + seconds(cloud.first_s) + " to " + seconds(cloud.last_s) +
                                      " s) are not on its trajectory's clock (" + seconds(nodes_first) + " to " + seconds(nodes_last) +
                                      " s): other time units, or a file of another result");
+        result.points_read += cloud.read;
+        for (const SavedPoint &p : cloud.points)
+            thin.add(p, result.cloud);
+        std::vector<SavedPoint>().swap(cloud.points);
     }
-    result.cloud_capped = thin.capped();
+    const std::size_t at_asked = result.cloud.size();
+    result.cloud_voxel_m = thin_to_cap(result.cloud, options.voxel_m, options.max_points);
+    result.cloud_capped = result.cloud_voxel_m != options.voxel_m;
+    if (result.cloud_capped)
+    {
+        std::ostringstream s;
+        s << "the overview is thinned to " << result.cloud_voxel_m << " m instead of " << options.voxel_m << " m: its " << at_asked
+          << " points would exceed the cap of " << options.max_points;
+        result.coverage.push_back(s.str());
+    }
     log_info(logger) << "result view: " << result.name << ": " << result.trajectory.size() << " nodes, " << result.windows.size()
                      << " windows" << (result.record_note.empty() ? std::string() : " (" + result.record_note + ")") << ", " << result.points_read
-                     << " points read, " << result.cloud.size() << " shown at " << options.voxel_m << " m" << (result.cloud_capped ? " (capped)" : "");
+                     << " points read, " << result.cloud.size() << " shown at " << result.cloud_voxel_m << " m" << (result.cloud_capped ? " (coarser than asked: over the cap)" : "");
     return result;
 }

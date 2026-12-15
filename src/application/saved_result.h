@@ -47,8 +47,8 @@ struct SavedResult
     OdometryConfig settings;
     std::vector<SavedPoint> cloud;       // thinned to cloud_voxel_m, at most the cap
     std::size_t points_read = 0;         // in the saved clouds
-    double cloud_voxel_m = 0.0;
-    bool cloud_capped = false;           // the cap was reached: the rest of the cloud is not shown
+    double cloud_voxel_m = 0.0;          // the grid used: the asked one, or coarser where the cap needed it
+    bool cloud_capped = false;           // the asked grid gave more than the cap: the whole cloud on a coarser grid
     std::vector<std::string> coverage;   // what the saved clouds do not cover, one line each; empty: all of it
 };
 
@@ -67,6 +67,11 @@ private:
     std::unordered_set<std::uint64_t> voxels_;
     bool capped_ = false;
 };
+
+// The points, already one per voxel of `voxel_m`, thinned again over the whole walk on a grid 1.25 times coarser at a
+// time until at most `max_points` are left: the cap thins evenly, it never drops the end of the walk (master review,
+// 2026-12-15). Returns the grid used (`voxel_m` when they already fit); keeps the first point of each voxel, in order.
+double thin_to_cap(std::vector<SavedPoint> &points, double voxel_m, std::size_t max_points);
 
 // For each node, the window (0-based index into `windows`) it belongs to: the first window whose last node is not
 // before it; windows.size() for a node after the last window, or when there are no windows. Both in time order.

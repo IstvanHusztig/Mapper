@@ -17,6 +17,26 @@ bool VoxelThinning::add(const SavedPoint &point, std::vector<SavedPoint> &out)
     return true;
 }
 
+double thin_to_cap(std::vector<SavedPoint> &points, double voxel_m, std::size_t max_points)
+{
+    if (max_points == 0)
+    {
+        points.clear();
+        return voxel_m;
+    }
+    double used = voxel_m;
+    while (points.size() > max_points)
+    {
+        used *= 1.25;
+        std::vector<SavedPoint> coarser;
+        VoxelThinning thin(used, points.size());
+        for (const SavedPoint &p : points)
+            thin.add(p, coarser);
+        points.swap(coarser);
+    }
+    return used;
+}
+
 std::vector<std::size_t> windows_of_nodes(const std::vector<ResultNode> &trajectory, const std::vector<SavedWindow> &windows)
 {
     std::vector<std::size_t> of(trajectory.size(), windows.size());

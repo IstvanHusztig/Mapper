@@ -9,6 +9,7 @@
 #include "saved_result_folder.h"
 #include "window_record_file.h"
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -249,10 +250,46 @@ TEST_CASE("saved result: the overview keeps one point per voxel, the first, up t
     const SavedResult r = read_saved_result(dir, SavedResultOptions{0.10, 1000}, nullptr, logger);
     CHECK(r.points_read == 40);
     CHECK(r.cloud.size() == 20);
+    // over the cap the whole walk is thinned on a coarser grid: both chunks keep points, the second is not dropped
     const SavedResult capped = read_saved_result(dir, SavedResultOptions{0.01, 25}, nullptr, logger);
-    CHECK(capped.cloud.size() == 25);
+    CHECK(capped.cloud.size() <= 25);
+    CHECK(capped.cloud.size() > 0);
     CHECK(capped.cloud_capped);
+    CHECK(capped.cloud_voxel_m > 0.01);
+    const double middle = (r.trajectory.front().time_s + r.trajectory.back().time_s) / 2.0;
+    CHECK(std::any_of(capped.cloud.begin(), capped.cloud.end(), [&](const SavedPoint &p) { return p.time_s < middle; }));
+    CHECK(std::any_of(capped.cloud.begin(), capped.cloud.end(), [&](const SavedPoint &p) { return p.time_s > middle; }));
+    REQUIRE(capped.coverage.size() == 1);
+    CHECK(capped.coverage[0].find("instead of 0.01 m") != std::string::npos);
+    CHECK(r.cloud_voxel_m == 0.10); // under the cap: the asked grid
     fs::remove_all(dir);
+}
+
+TEST_CASE("saved result: the cap thins the whole walk evenly on a coarser grid, never drops its end")
+{
+    // a line of 100 points 1 cm apart, the first half early, the second late
+    std::vector<SavedPoint> points;
+    for (int i = 0; i < 100; i++)
+    {
+        SavedPoint p;
+        p.position = Eigen::Vector3f(0.005f + 0.01f * static_cast<float>(i), 0.0f, 0.0f);
+        p.time_s = i;
+        points.push_back(p);
+    }
+    std::vector<SavedPoint> same = points;
+    CHECK(thin_to_cap(same, 0.01, 100) == 0.01); // fits: unchanged
+    CHECK(same.size() == 100);
+    const double used = thin_to_cap(points, 0.01, 30);
+    CHECK(used > 0.01);
+    CHECK(points.size() <= 30);
+    CHECK(points.size() >= 15); // each step at most 1.25 coarser: not far below the cap
+    CHECK(points.front().time_s == 0.0); // the first point of each voxel, in order
+    CHECK(points.back().time_s >= 90.0); // the end of the line is kept
+    for (std::size_t i = 1; i < points.size(); i++)
+        CHECK(points[i].time_s > points[i - 1].time_s);
+    std::vector<SavedPoint> none = points;
+    thin_to_cap(none, 0.01, 0);
+    CHECK(none.empty());
 }
 
 TEST_CASE("saved result: nodes go to the window whose last node is not before them, within a microsecond")
