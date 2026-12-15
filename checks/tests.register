@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 622 cases (7 should_fail, 40 skip), 4456 assertions, 691 python tests
-# assertions by macro: CHECK 3322, CHECK_FALSE 301, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 1, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 776, REQUIRE_FALSE 11, REQUIRE_MESSAGE 10, WARN_MESSAGE 1; 141 of them in asserting helpers; 265 calls of helpers, 2103 values, 950 loop lines, 2575 number lines; 79 built files; 2233 python assertions
+# totals: 630 cases (7 should_fail, 40 skip), 4498 assertions, 691 python tests
+# assertions by macro: CHECK 3356, CHECK_FALSE 304, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 2, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 780, REQUIRE_FALSE 11, REQUIRE_MESSAGE 10, WARN_MESSAGE 1; 141 of them in asserting helpers; 266 calls of helpers, 2150 values, 982 loop lines, 2615 number lines; 80 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -25,6 +25,7 @@
   built: window_terms_test.cpp
   built: term_queries_test.cpp
   built: run_result_test.cpp
+  built: overview_thinning_test.cpp
   built: saved_result_test.cpp
   built: report_places_test.cpp
   built: report_later_test.cpp
@@ -531,7 +532,8 @@
   number: s.view.point_size_px = 4.5f
   number: s.view.edge_shading = 0.75f
   number: s.log_height = 250.0f
-  number: s.result_view.overview_voxel_cm = 2.5f
+  number: s.result_view.overview_finest_cm = 3.0f
+  number: s.result_view.overview_coarsest_cm = 12.5f
   number: s.result_view.overview_million_points = 12.0f
   assert: REQUIRE(save_app_settings(file.path, s, log))
   assert: CHECK(load_app_settings(file.path, log) == s)
@@ -4375,6 +4377,188 @@
   assert: CHECK(yaw_deg == doctest::Approx(35.0).epsilon(0.01))
   assert: CHECK(tilt_deg < 0.01)
 
+[file] tests/overview_thinning_test.cpp
+  value: constexpr double pi = 3.14159265358979323846
+  value: const OverviewGrids grids{0.025, 0.10}
+  value: Sampler :: truth_stats::Rng rng{20261215}
+  value: Sampler :: double t = 0.0
+  number: add() :: t += 1e-4
+  default: plane() :: defaults of (const Eigen::Vector3d &origin, const Eigen::Vector3d &u, const Eigen::Vector3d &v, double a, double b, int part, double noise = 0.01, double step = 0.01)
+  loop: plane() :: for (double x = 0.0; x <= a; x += step)
+  loop: plane() :: for (double y = 0.0; y <= b; y += step)
+  number: plane() :: add(origin + (x + step * (rng.uniform() - 0.5)) * u + (y + step * (rng.uniform() - 0.5)) * v + noise * rng.normal() * n, part)
+  value: fine() :: VoxelThinning thin(grids.finest_m, raw.size() + 1)
+  loop: fine() :: for (std::size_t i = 0; i < raw.size(); i++)
+  value: span() :: const Eigen::Vector3d a = std::abs(n.x()) < 0.9 ? Eigen::Vector3d::UnitX() : Eigen::Vector3d::UnitY()
+  value: centroids() :: std::vector<double> count(cells.shapes.size(), 0.0)
+  loop: centroids() :: for (std::size_t i = 0; i < scene.points.size(); i++)
+  number: centroids() :: count[cells.cell_of_point[i]] += 1.0
+  loop: centroids() :: for (std::size_t c = 0; c < sum.size(); c++)
+  value: part_of_cells() :: std::vector<int> part(cells.shapes.size(), -2)
+  loop: part_of_cells() :: for (std::size_t i = 0; i < scene.points.size(); i++)
+  number: part_of_cells() :: p = p == -2 ? scene.part[i] : (p == scene.part[i] ? p : -1)
+
+[case] tests/overview_thinning_test.cpp :: overview thinning: a wall in 50 directions and at many places against the lattice is flat inside, one point a cell
+  markers: -
+  value: truth_stats::Rng rng(7)
+  value: std::vector<Eigen::Vector3d> normals = {Eigen::Vector3d::UnitX(), Eigen::Vector3d::UnitZ(), Eigen::Vector3d(1, 1, 0).normalized(), Eigen::Vector3d(1, 1, 1).normalized()}
+  number: while (normals.size() < 50)
+  value: std::size_t walls = 0
+  loop: for (std::size_t k = 0; k < normals.size(); k++)
+  value: std::vector<Eigen::Vector3d> places = {Eigen::Vector3d(rng.uniform(), rng.uniform(), rng.uniform()) * 0.1}
+  number: if (k < 4)
+  number: places.insert(places.end(), {Eigen::Vector3d(0.05, 0.05, 0.05), Eigen::Vector3d(0.1, 0.1, 0.1), Eigen::Vector3d(0.0, 0.05, 0.1)})
+  value: const double size = 2.0
+  number: s.plane(place - 0.5 * size * (u + v), u, v, size, size, 0)
+  value: std::size_t inside = 0, flat = 0
+  loop: for (std::size_t c = 0; c < cells.shapes.size(); c++)
+  number: if (std::max(std::abs(d.dot(u)), std::abs(d.dot(v))) > 0.5 * size - 0.4)
+  number: if (sh.kind != CellKind::Flat && k < 6)
+  assert: CHECK(inside > 100)
+  assert: CHECK(flat == inside)
+  value: const OverviewThinned thinned = thin_by_shape(scene.points, grids, 10000000, serial)
+  assert: CHECK(thinned.kept[static_cast<int>(CellKind::Flat)] == thinned.cells[static_cast<int>(CellKind::Flat)])
+  assert: CHECK(walls == 50 + 12)
+
+[case] tests/overview_thinning_test.cpp :: overview thinning: a plate is coarse inside and fine along its border
+  markers: -
+  value: truth_stats::Rng rng(11)
+  loop: for (int k = 0; k < 6; k++)
+  value: const Eigen::Vector3d n = k == 0 ? Eigen::Vector3d::UnitZ() : direction(rng)
+  value: const Eigen::Vector3d corner = Eigen::Vector3d(rng.uniform(), rng.uniform(), rng.uniform()) * 0.1
+  number: s.plane(corner, u, v, 2.0, 2.0, 0)
+  value: std::size_t border = 0, border_detail = 0, deep = 0, deep_flat = 0
+  loop: for (std::size_t c = 0; c < cells.shapes.size(); c++)
+  value: const double inside = std::min({x, y, 2.0 - x, 2.0 - y})
+  number: if (inside < 0.03)
+  number: if (inside > 0.2)
+  assert: CHECK(border > 50)
+  assert: CHECK(border_detail == border)
+  assert: CHECK(deep_flat == deep)
+
+[case] tests/overview_thinning_test.cpp :: overview thinning: a rail in front of a wall stays fine
+  markers: -
+  loop: for (const double gap : {0.3, 0.1})
+  number: s.plane(Eigen::Vector3d(0.0, 0.0, 0.0), Eigen::Vector3d::UnitX(), Eigen::Vector3d::UnitZ(), 2.0, 2.0, 0)
+  loop: for (double x = 0.0; x <= 2.0; x += 0.005)
+  loop: for (int a = 0; a < 12; a++)
+  value: const double angle = 2.0 * pi * a / 12.0 + s.rng.uniform()
+  number: s.add(Eigen::Vector3d(x, -gap + 0.015 * std::cos(angle), 1.0 + 0.015 * std::sin(angle)), 1)
+  value: std::size_t rail = 0, rail_detail = 0, rail_flat = 0, wall = 0, wall_flat = 0
+  loop: for (std::size_t c = 0; c < cells.shapes.size(); c++)
+  number: if (part[c] == 1)
+  number: if (part[c] == 0 && std::min({at[c].x(), at[c].z(), 2.0 - at[c].x(), 2.0 - at[c].z()}) > 0.4)
+  assert: CHECK(rail > 10)
+  assert: CHECK(rail_flat == 0)
+  number: if (gap == 0.3)
+  assert: CHECK(rail_detail == rail)
+  assert: CHECK(wall_flat == wall)
+
+[case] tests/overview_thinning_test.cpp :: overview thinning: a crease is fine on it and beside it, coarse from four cells away
+  markers: -
+  value: truth_stats::Rng rng(13)
+  loop: for (const double fold_deg : {90.0, 135.0})
+  loop: for (int k = 0; k < 4; k++)
+  value: const Eigen::Matrix3d turn = k == 0 ? Eigen::Matrix3d::Identity() : Eigen::AngleAxisd(rng.uniform() * pi, direction(rng)).toRotationMatrix()
+  value: const double bend = (180.0 - fold_deg) * pi / 180.0
+  value: const Eigen::Vector3d at = Eigen::Vector3d(rng.uniform(), rng.uniform(), rng.uniform()) * 0.1
+  number: s.plane(at, along, away1, 2.0, 1.2, 0)
+  number: s.plane(at, along, away2, 2.0, 1.2, 1)
+  value: std::size_t near = 0, near_detail = 0, far = 0, far_flat = 0
+  loop: for (std::size_t c = 0; c < cells.shapes.size(); c++)
+  number: if (x < 0.4 || x > 1.6)
+  number: if (from_crease <= 0.1)
+  number: if (from_crease > 0.4 && from_crease < 0.8)
+  assert: CHECK(near > 10)
+  assert: CHECK(near_detail == near)
+  assert: CHECK(far_flat == far)
+
+[case] tests/overview_thinning_test.cpp :: overview thinning: noise, roughness, a doubled wall and curved faces
+  markers: -
+  number: [wall_kinds] s.plane(Eigen::Vector3d(0.013, 0.027, 0.041), u, v, 2.0, 2.0, 0, noise)
+  number: [wall_kinds] if (gap > 0.0)
+  number: [wall_kinds] s.plane(Eigen::Vector3d(0.013, 0.027, 0.041) + gap * n, u, v, 2.0, 2.0, 1, noise)
+  number: [wall_kinds] std::array<std::size_t, 3> kinds{}
+  loop: for (std::size_t c = 0; c < cells.shapes.size(); c++)
+  value: const Eigen::Vector3d d = at[c] - Eigen::Vector3d(0.013, 0.027, 0.041)
+  number: [wall_kinds] if (std::min({d.dot(u), d.dot(v), 2.0 - d.dot(u), 2.0 - d.dot(v)}) > 0.4)
+  number: [wall_kinds] if (noise >= 0.05 && sh.kind == CellKind::Flat)
+  value: const Eigen::Vector3d oblique = Eigen::Vector3d(0.3, 0.5, 0.81).normalized()
+  value: const auto noisy = wall_kinds(0.02, 0.0, oblique)
+  assert: CHECK(noisy[static_cast<int>(CellKind::Detail)] == 0)
+  assert: CHECK(wall_kinds(0.05, 0.0, oblique)[static_cast<int>(CellKind::Flat)] == 0)
+  loop: for (const Eigen::Vector3d &n : {Eigen::Vector3d(Eigen::Vector3d::UnitY()), oblique})
+  value: const auto doubled = wall_kinds(0.01, 0.08, n)
+  assert: CHECK(doubled[static_cast<int>(CellKind::Flat)] == 0)
+  assert: CHECK(doubled[static_cast<int>(CellKind::Rough)] > 0)
+  value: const auto close = wall_kinds(0.01, 0.03, oblique)
+  assert: CHECK(close[static_cast<int>(CellKind::Flat)] > close[static_cast<int>(CellKind::Rough)] + close[static_cast<int>(CellKind::Detail)])
+  loop: for (const double radius : {0.3, 2.0})
+  value: const double arc = radius == 0.3 ? 2.0 * pi : 1.0
+  loop: for (double a = 0.0; a < arc; a += 0.01 / radius)
+  loop: for (double z = 0.0; z <= 1.5; z += 0.01)
+  value: const double r = radius + 0.01 * s.rng.normal()
+  number: s.add(Eigen::Vector3d(r * std::cos(a), r * std::sin(a), z + 0.01 * (s.rng.uniform() - 0.5)), 0)
+  value: std::size_t inside = 0, flat = 0, detail = 0
+  loop: for (std::size_t c = 0; c < cells.shapes.size(); c++)
+  number: if (at[c].z() < 0.4 || at[c].z() > 1.1 || (radius == 2.0 && (a * radius < 0.4 || (arc - a) * radius < 0.4)))
+  assert: REQUIRE(inside > 10)
+  number: if (radius == 0.3)
+  assert: CHECK(2 * detail > inside)
+  assert: CHECK(flat == inside)
+
+[case] tests/overview_thinning_test.cpp :: overview thinning: equal grids give the uniform thinning, point for point
+  markers: -
+  number: s.plane(Eigen::Vector3d::Zero(), Eigen::Vector3d::UnitX(), Eigen::Vector3d::UnitY(), 1.0, 1.0, 0)
+  number: s.plane(Eigen::Vector3d::Zero(), Eigen::Vector3d::UnitX(), Eigen::Vector3d::UnitZ(), 1.0, 1.0, 1)
+  loop: for (const double grid : {0.025, 0.05, 0.10})
+  value: VoxelThinning thin(grid, scene.points.size() + 1)
+  value: const OverviewThinned by_shape = thin_by_shape(scene.points, OverviewGrids{grid, grid}, 10000000, serial)
+  assert: REQUIRE(by_shape.points.size() == uniform.size())
+  loop: for (std::size_t i = 0; i < uniform.size(); i++)
+  assert: CHECK(by_shape.points[i].time_s == uniform[i].time_s)
+  assert: CHECK_FALSE(by_shape.raised)
+
+[case] tests/overview_thinning_test.cpp :: overview thinning: over the cap the grids rise from the fine end, over the whole walk
+  markers: -
+  loop: for (int visit = 0; visit < 2; visit++)
+  number: s.plane(Eigen::Vector3d(visit * 3.0, 0.0, 0.0), Eigen::Vector3d::UnitX(), Eigen::Vector3d::UnitY(), 2.0, 2.0, 0)
+  loop: for (double x = 0.0; x <= 2.0; x += 0.005)
+  number: s.add(Eigen::Vector3d(visit * 3.0 + x, 1.0, 1.0 + 0.01 * s.rng.normal()), 1)
+  value: const OverviewThinned free = thin_by_shape(scene.points, grids, 10000000, serial)
+  assert: CHECK_FALSE(free.raised)
+  assert: CHECK(free.grids_m == std::array<double, 3>{0.10, std::sqrt(0.025 * 0.10), 0.025})
+  value: const OverviewThinned little = thin_by_shape(scene.points, grids, total - 5, serial)
+  assert: CHECK(little.raised)
+  assert: CHECK(little.points.size() <= total - 5)
+  assert: CHECK(little.grids_m[static_cast<int>(CellKind::Detail)] > 0.025)
+  assert: CHECK(little.grids_m[static_cast<int>(CellKind::Flat)] == 0.10)
+  value: const OverviewThinned far = thin_by_shape(scene.points, grids, total / 20, serial)
+  assert: CHECK(far.points.size() <= total / 20)
+  assert: CHECK(far.points.size() > 0)
+  assert: CHECK(far.grids_m[0] == far.grids_m[2])
+  assert: CHECK(far.grids_m[0] > 0.10)
+  value: const double middle = scene.points.back().time_s / 2.0
+  assert: CHECK(far.points.front().time_s < middle)
+  assert: CHECK(far.points.back().time_s > middle)
+  loop: for (std::size_t i = 1; i < far.points.size(); i++)
+  assert: CHECK(far.points[i].time_s > far.points[i - 1].time_s)
+  assert: CHECK(thin_by_shape(scene.points, grids, 0, serial).points.empty())
+  assert: CHECK_THROWS_WITH(thin_by_shape(scene.points, grids, 10, serial, &cancel), "reading the result was cancelled")
+  assert: CHECK_THROWS(thin_by_shape(scene.points, OverviewGrids{0.10, 0.05}, 10, serial))
+
+[case] tests/overview_thinning_test.cpp :: overview thinning: the serial executor and the parallel one give the same points
+  markers: -
+  value: truth_stats::Rng rng(17)
+  loop: for (int k = 0; k < 4; k++)
+  number: s.plane(Eigen::Vector3d(k * 1.5, 0.0, 0.0), u, v, 1.5, 1.5, k)
+  value: const OverviewThinned a = thin_by_shape(scene.points, grids, 10000000, serial)
+  value: const OverviewThinned b = thin_by_shape(scene.points, grids, 10000000, parallel)
+  assert: REQUIRE(a.points.size() == b.points.size())
+  loop: for (std::size_t i = 0; i < a.points.size(); i++)
+  assert: CHECK(a.points[i].time_s == b.points[i].time_s)
+  assert: CHECK(a.cells == b.cells)
+
 [file] tests/passage_faces_test.cpp
   value: const Eigen::Vector3d D(1.0, 0.0, 0.0)
   default: tube() :: defaults of (truth_stats::Rng &rng, int n = 6000, double half_w = 0.5, double length = 30.0)
@@ -7580,10 +7764,33 @@
   call: made_up_result() :: write_chunk_cloud(dir, n)
   call: made_up_result() :: write_record(dir)
 
+[case] tests/saved_result_test.cpp :: saved result: the loader thins by shape, a wall coarse and a rail in front of it fine
+  markers: -
+  call: made_up_result("shape")
+  value: truth_stats::Rng rng(5)
+  loop: for (double x = 0.0; x <= 2.0; x += 0.01)
+  loop: for (double z = 0.0; z <= 2.0; z += 0.01)
+  number: points.emplace_back(x, 2.0 + 0.01 * rng.normal(), z)
+  loop: for (double x = 0.0; x <= 2.0; x += 0.005)
+  number: points.emplace_back(x, 1.7 + 0.005 * rng.normal(), 1.0 + 0.005 * rng.normal())
+  value: std::vector<unsigned short> intensity(points.size(), 10)
+  loop: for (std::size_t i = 0; i < points.size(); i++)
+  number: times[i] = kChunkStart[0] + 0.3 * static_cast<double>(i) / static_cast<double>(points.size())
+  assert: REQUIRE(exportLaz((dir / "scan_lio_0.laz").string(), points, intensity, times))
+  value: const SavedResult by_shape = read_saved_result(dir, SavedResultOptions{0.025, 0.10, 10000000}, nullptr, logger)
+  value: const SavedResult fine = read_saved_result(dir, SavedResultOptions{0.025, 0.025, 10000000}, nullptr, logger)
+  number: [count] return std::abs(p.position.y() - (rail ? 1.7f : 2.0f)) < 0.1f && p.position.z() > -0.5f
+  assert: CHECK(by_shape.cells_by_kind[0] > 100)
+  assert: CHECK(count(by_shape, false) < count(fine, false) / 3)
+  assert: CHECK(count(by_shape, true) == count(fine, true))
+  assert: CHECK(by_shape.cloud_grids_m == std::array<double, 3>{0.10, std::sqrt(0.025 * 0.10), 0.025})
+  assert: CHECK(by_shape.overview_shape.find("detail for") != std::string::npos)
+  assert: CHECK(fine.overview_shape.find("not judged") != std::string::npos)
+
 [case] tests/saved_result_test.cpp :: saved result: a made-up result loads from its folder alone, placed by its chunk poses, with its record's verdicts
   markers: -
   call: made_up_result("loads")
-  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 1000}, nullptr, logger)
+  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger)
   assert: CHECK(r.name == dir.filename().string())
   assert: REQUIRE(r.trajectory.size() == 8)
   assert: CHECK(r.trajectory.front().time_s == doctest::Approx(1.0))
@@ -7608,7 +7815,7 @@
 [case] tests/saved_result_test.cpp :: saved result: a missing chunk cloud is named with the time it leaves without points; no record is said
   markers: -
   call: made_up_result("coverage", false)
-  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 1000}, nullptr, logger)
+  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger)
   assert: CHECK(r.trajectory.size() == 8)
   assert: CHECK(r.points_read == 20)
   assert: REQUIRE(r.coverage.size() == 1)
@@ -7643,38 +7850,21 @@
   assert: REQUIRE(out.size() == 3)
   assert: CHECK(out[0].time_s == 1.0)
   call: made_up_result("thin")
-  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.10, 1000}, nullptr, logger)
+  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.10, 0.10, 1000}, nullptr, logger)
   assert: CHECK(r.points_read == 40)
   assert: CHECK(r.cloud.size() == 20)
-  value: const SavedResult capped = read_saved_result(dir, SavedResultOptions{0.01, 25}, nullptr, logger)
+  value: const SavedResult capped = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 25}, nullptr, logger)
   assert: CHECK(capped.cloud.size() <= 25)
   assert: CHECK(capped.cloud.size() > 0)
   assert: CHECK(capped.cloud_capped)
-  assert: CHECK(capped.cloud_voxel_m > 0.01)
+  assert: CHECK(capped.cloud_grids_m[0] > 0.01)
   value: const double middle = (r.trajectory.front().time_s + r.trajectory.back().time_s) / 2.0
   assert: CHECK(std::any_of(capped.cloud.begin(), capped.cloud.end(), [&](const SavedPoint &p) { return p.time_s < middle; }))
   assert: CHECK(std::any_of(capped.cloud.begin(), capped.cloud.end(), [&](const SavedPoint &p) { return p.time_s > middle; }))
   assert: REQUIRE(capped.coverage.size() == 1)
-  assert: CHECK(capped.coverage[0].find("instead of 0.01 m") != std::string::npos)
-  assert: CHECK(r.cloud_voxel_m == 0.10)
-
-[case] tests/saved_result_test.cpp :: saved result: the cap thins the whole walk evenly on a coarser grid, never drops its end
-  markers: -
-  loop: for (int i = 0; i < 100; i++)
-  number: p.position = Eigen::Vector3f(0.005f + 0.01f * static_cast<float>(i), 0.0f, 0.0f)
-  assert: CHECK(thin_to_cap(same, 0.01, 100) == 0.01)
-  assert: CHECK(same.size() == 100)
-  value: const double used = thin_to_cap(points, 0.01, 30)
-  assert: CHECK(used > 0.01)
-  assert: CHECK(points.size() <= 30)
-  assert: CHECK(points.size() >= 15)
-  assert: CHECK(points.front().time_s == 0.0)
-  assert: CHECK(points.back().time_s >= 90.0)
-  loop: for (std::size_t i = 1; i < points.size(); i++)
-  assert: CHECK(points[i].time_s > points[i - 1].time_s)
-  number: thin_to_cap(none, 0.01, 0)
-  assert: CHECK(none.empty())
-  assert: CHECK_THROWS_WITH(thin_to_cap(line, 0.001, 3, &cancel), "reading the result was cancelled")
+  assert: CHECK(capped.coverage[0].find("coarser than asked") != std::string::npos)
+  assert: CHECK(r.cloud_grids_m == std::array<double, 3>{0.10, 0.10, 0.10})
+  assert: CHECK_FALSE(r.cloud_capped)
 
 [case] tests/saved_result_test.cpp :: saved result: nodes go to the window whose last node is not before them, within a microsecond
   markers: -
@@ -7715,7 +7905,7 @@
 [case] tests/saved_result_test.cpp :: saved result: the session shows the result: its cloud, its nodes with their windows, the windows' verdicts
   markers: -
   call: made_up_result("session")
-  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 1000}, nullptr, logger)
+  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger)
   number: session.add_point({Eigen::Vector3f(100, 0, 0), 1.0f, 0.0f, 0.0f})
   assert: CHECK(session.name == dir.filename().string())
   assert: CHECK(session.points() == 40)
