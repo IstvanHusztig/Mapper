@@ -29,6 +29,7 @@
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
 #include <imgui.h>
+#include <imgui_internal.h> // ImGui::ClosePopupsOverWindow
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>
 #include <portable-file-dialogs.h>
@@ -110,6 +111,8 @@ namespace
         bool &log_open_ = settings_.log_open;
         LogPanel log_panel_;
         SettingsEditor settings_editor_;
+        bool settings_window_open_ = false; // the app's settings (the menu's Settings...)
+        bool close_menus_ = false;          // the title bar was pressed: the next frame closes the open menus
         bool own_window_buttons_ = false; // the system's title bar is gone
         ViewArea drag_areas_[2];          // where the mouse moves the window: above the run panel's fields, in the toolbar
         RunView run_view_;
@@ -137,6 +140,7 @@ namespace
     {
         log_panel_.set_height(settings_.log_height);
         view_model_.set_analysis(settings_.analysis);
+        view_model_.set_result_view(settings_.result_view);
 
         // every input asks for a frame; ImGui's own callbacks, installed after these, call them too
         glfwSetWindowUserPointer(window, this);
@@ -169,10 +173,16 @@ namespace
         });
         ImGui_ImplGlfw_InitForOpenGL(window, true);
         ImGui_ImplOpenGL3_Init("#version 330 core");
-        own_window_buttons_ = hide_title_bar(window, [this](float x, float y) {
-            return std::any_of(std::begin(drag_areas_), std::end(drag_areas_),
-                               [&](const ViewArea &a) { return x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height; });
-        });
+        own_window_buttons_ = hide_title_bar(
+            window,
+            [this](float x, float y) {
+                return std::any_of(std::begin(drag_areas_), std::end(drag_areas_),
+                                   [&](const ViewArea &a) { return x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height; });
+            },
+            [this] {
+                close_menus_ = true; // a press on the title bar closes an open menu, as one anywhere else does
+                schedule_.input();
+            });
     }
 
     void App::save_settings(bool now)
@@ -246,6 +256,11 @@ namespace
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
+        if (close_menus_)
+        {
+            ImGui::ClosePopupsOverWindow(nullptr, false);
+            close_menus_ = false;
+        }
 
         // the layout: the run panel on the left, the toolbar above the view, the log panel and the status bar below
         const float w = static_cast<float>(width), h = static_cast<float>(height);
@@ -264,7 +279,10 @@ namespace
         drag_areas_[0] = {0.0f, 0.0f, panel, px(36.0f)};
         drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, settings_.analysis, view_model_.running(),
                                  run_panel_open_, log_open_, request);
+        settings_window_open_ = settings_window_open_ || request.app_settings;
+        settings_window(look, settings_window_open_, settings_, view_model_.running());
         view_model_.set_analysis(settings_.analysis);
+        view_model_.set_result_view(settings_.result_view);
         if (own_window_buttons_)
             window_buttons(look, {w - buttons, 0.0f, buttons, tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
         if (log_open_ && log_panel_.draw(look, {panel, h - status - log, std::max(w - panel, 1.0f), log}, view_model_.log_buffer()))
@@ -296,7 +314,7 @@ namespace
         }
         if (camera_.in_transition()) // started by a button, or by the cube
             schedule_.request_frame();
-        rotation_center_dialog(camera_, view_input_.take_rotation_center_request() || request.rotation_center);
+        rotation_center_dialog(camera_, view_input_.take_rotation_center_request());
         settings_editor_.draw(look, view_model_, request.edit_settings);
         if (view_input_.scroll_hint_shown())
         {

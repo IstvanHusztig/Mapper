@@ -31,10 +31,20 @@ struct AnalysisOptions
 // snapshot, calibration preview) is off. ignored: the names of the settings it switched off.
 OdometryConfig with_analysis(const OdometryConfig &config, const AnalysisOptions &analysis, std::vector<std::string> *ignored = nullptr);
 
+// how an opened result is shown (per-term-probes design D28); for the next opening
+struct ResultViewOptions
+{
+    float overview_voxel_cm = 5.0f;       // the overview's grid
+    float overview_million_points = 5.0f; // at most; above it the whole walk on a coarser grid
+
+    bool operator==(const ResultViewOptions &) const = default;
+};
+
 struct AppSettings
 {
     ViewOptions view;
     AnalysisOptions analysis;
+    ResultViewOptions result_view;
     bool run_panel_open = true;
     bool log_open = true;
     float log_height = 170.0f; // at a screen's scale of 1

@@ -110,7 +110,15 @@ while the camera moves, the wait before full detail, the points loaded at full d
 of their own in the user's application-data folder. It SHALL read the file at start-up and save it when a setting
 changes. A missing, unreadable or partly wrong file SHALL leave the default of each setting it doesn't give, with a log
 message, and SHALL NOT stop the GUI. Loading a parameter file SHALL NOT change an app setting, and the settings editor
-SHALL NOT list one.
+SHALL NOT list one. Every app setting a person sets SHALL be in one Settings window, opened from the menu button (☰) at
+the toolbar's right end; that menu SHALL also hold Lock Z and the axes in the map, and nothing else: the fixed views are the view
+cube's, the rotation centre is its key's (the user, 2026-12-15). The View
+and Analysis menus MAY stay as quick ways to the same settings.
+
+#### Scenario: All settings in one place
+- **WHEN** the person opens the menu (☰) and chooses Settings...
+- **THEN** one window shows the view's, the theme's, the result view's and the analysis settings, each changed value
+  is saved, and the run's settings are not among them
 
 #### Scenario: The view is remembered
 - **WHEN** the user sets the light theme and a point size of 4 pixels, closes dMapper and opens it again

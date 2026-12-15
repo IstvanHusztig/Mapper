@@ -427,6 +427,16 @@ density only for the marked sections, and the camera moves smoothly over it with
       result, result card, app settings with the view's limits, analysis options; added: a saved result opens in the
       result view, mark a section and read its card), the main thread's work besides drawing below 2 ms per frame;
       validated; the user's yes ("yes commit").
+- [ ] 10.1b The menu (☰) and the Settings window (the user, 2026-12-15): the toolbar's "..." replaced by a menu button
+      with Settings... first, then Lock Z and the axes in the map only (the fixed views are the cube's, the rotation
+      centre Shift+R's, the version the window title's); the Settings
+      window holds every app setting a person sets (the View menu's, the theme, the result view's overview grid and
+      most points, the Analysis options), saved as they change; the result view's values are used by the next
+      opening. The other two of D28's limits and the smart thinning's finest and coarsest grid join it when 10.2b
+      builds them.
+      A press on the title bar (the toolbar's empty part, which moves the window) closes an open menu, as a press
+      anywhere else does (the user, 2026-12-15).
+      Verify: the app settings test saves and reads the result view's values; the user's look at the menu and window.
 - [ ] 10.2 The result loader: the final cloud, the final trajectory, the readings and the per-term rows of a saved
       result, read off the main thread; the run that has just finished is shown through it; what the saved clouds
       cover is named.

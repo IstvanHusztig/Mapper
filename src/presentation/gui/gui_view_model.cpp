@@ -80,12 +80,13 @@ std::uint64_t GuiViewModel::open_result(const std::string &folder)
     }
     log_info(log_) << "Opening the result '" << folder << "'";
     run_changed_();
-    result_worker_ = std::thread([this, folder, cancel, number] {
+    const SavedResultOptions options{result_view_.overview_voxel_cm / 100.0, static_cast<std::size_t>(result_view_.overview_million_points * 1e6)};
+    result_worker_ = std::thread([this, folder, cancel, number, options] {
         std::shared_ptr<const SavedResult> result;
         std::string error;
         try
         {
-            result = std::make_shared<const SavedResult>(read_saved_result(folder, SavedResultOptions{}, cancel.get(), log_));
+            result = std::make_shared<const SavedResult>(read_saved_result(folder, options, cancel.get(), log_));
         }
         catch (const std::exception &e)
         {

@@ -77,6 +77,8 @@ public:
     const OdometryConfig &config() const { return config_; }
     // what the next run also computes; as it was if a run is going
     void set_analysis(const AnalysisOptions &analysis);
+    // how the next opened result is thinned
+    void set_result_view(const ResultViewOptions &options) { result_view_ = options; }
     const GuiPreferences &preferences() const { return preferences_; }
     // where the current settings came from ("built-in defaults" or a file)
     const std::string &active_parameters() const { return active_parameters_; }
@@ -172,6 +174,7 @@ private:
     GuiProgress progress_{console_, run_changed_};
     OdometryConfig config_;
     AnalysisOptions analysis_;
+    ResultViewOptions result_view_;
     OdometryConfig run_config_;
     GuiPreferences preferences_;
     OdometryPipeline pipeline_{run_config_, log_, progress_};

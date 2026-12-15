@@ -45,7 +45,8 @@ enum class Icon
     File,
     Pencil,
     Sun,
-    Moon
+    Moon,
+    Menu // three lines
 };
 // in a square of this size from its upper left corner
 void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour);

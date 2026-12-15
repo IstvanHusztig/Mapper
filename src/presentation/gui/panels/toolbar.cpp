@@ -1,7 +1,5 @@
 #include "panels.h"
 
-#include <dmapper_version.h>
-
 #include <algorithm>
 #include <cmath>
 
@@ -16,36 +14,26 @@ namespace
         ImGui::SameLine(0.0f, px(12.0f));
     }
 
-    void more_menu(Camera &camera, ViewOptions &options, Request &request)
+    // the menu at the toolbar's right end: the app's settings, Lock Z and the axes (the fixed views are the cube's)
+    void main_menu(Camera &camera, ViewOptions &options, Request &request)
     {
-        if (!ImGui::BeginPopup("more"))
+        if (!ImGui::BeginPopup("menu"))
             return;
+        if (ImGui::MenuItem("Settings..."))
+            request.app_settings = true;
+        ImGui::Separator();
         if (ImGui::MenuItem("Lock Z", "Shift+Z", camera.lock_z(), !camera.orthographic()))
             camera.set_lock_z(!camera.lock_z());
         ImGui::MenuItem("Axes in the map", "X", &options.map_axes);
-        ImGui::Separator();
-        struct Named
-        {
-            const char *name, *key;
-            CameraView view;
-        };
-        for (const Named &v : {Named{"Isometric view", "I", CameraView::Isometric}, {"Top view", "T", CameraView::Top}, {"Front view", "F", CameraView::Front}, {"Back view", "B", CameraView::Back}, {"Left view", "L", CameraView::Left}, {"Right view", "R", CameraView::Right}, {"Bottom view", "U", CameraView::Bottom}})
-            if (ImGui::MenuItem(v.name, v.key))
-                camera.look(v.view);
-        if (ImGui::MenuItem("Rotation centre...", "Shift+R"))
-            request.rotation_center = true;
-        ImGui::Separator();
-        ImGui::TextDisabled("dMapper %s", dmapper_version().c_str());
         ImGui::EndPopup();
     }
 }
 
 namespace
 {
-    void view_menu(const Look &look, ViewOptions &options)
+    // the View menu's controls, also in the Settings window
+    void view_controls(const Look &look, ViewOptions &options)
     {
-        if (!ImGui::BeginPopup("view"))
-            return;
         heading(look.theme, look.fonts, "POINT CLOUD BY");
         const struct
         {
@@ -73,16 +61,22 @@ namespace
         if (ImGui::SliderFloat("##edges", &percent, 0.0f, 100.0f, percent < 0.5f ? "off" : "%.0f %%", ImGuiSliderFlags_AlwaysClamp))
             options.edge_shading = percent < 0.5f ? 0.0f : percent / 100.0f;
         tooltip("Darkens the cloud where the depth jumps, so walls stand out");
+    }
+
+    void view_menu(const Look &look, ViewOptions &options)
+    {
+        if (!ImGui::BeginPopup("view"))
+            return;
+        view_controls(look, options);
         ImGui::EndPopup();
     }
 }
 
 namespace
 {
-    void analysis_menu(const Look &look, AnalysisOptions &analysis, bool running)
+    // the Analysis menu's controls, also in the Settings window
+    void analysis_controls(const Look &look, AnalysisOptions &analysis, bool running)
     {
-        if (!ImGui::BeginPopup("analysis"))
-            return;
         heading(look.theme, look.fonts, "THE NEXT RUN ALSO COMPUTES");
         ImGui::BeginDisabled(running);
         const auto option = [](const char *name, const char *hint, bool &on) {
@@ -100,8 +94,59 @@ namespace
         option("Iteration convergence", "After how many iterations each window's poses settled", analysis.iteration_convergence);
         option("Stage timing", "How long each step took", analysis.stage_timing);
         ImGui::EndDisabled();
+    }
+
+    void analysis_menu(const Look &look, AnalysisOptions &analysis, bool running)
+    {
+        if (!ImGui::BeginPopup("analysis"))
+            return;
+        analysis_controls(look, analysis, running);
         ImGui::EndPopup();
     }
+}
+
+void settings_window(const Look &look, bool &open, AppSettings &settings, bool running)
+{
+    if (!open)
+        return;
+    ImGui::SetNextWindowSize(ImVec2(px(420.0f), px(620.0f)), ImGuiCond_FirstUseEver);
+    const ImGuiViewport *const screen = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(ImVec2(screen->WorkPos.x + screen->WorkSize.x * 0.5f, screen->WorkPos.y + screen->WorkSize.y * 0.5f),
+                            ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+    if (!ImGui::Begin("Settings", &open, ImGuiWindowFlags_NoCollapse))
+    {
+        ImGui::End();
+        return;
+    }
+    small_text(look.fonts, look.theme.muted, "The app's own settings, saved as they change. The settings of a run are the parameter file's, "
+                                             "behind the pencil in the run panel.");
+    ImGui::Spacing();
+    if (ImGui::CollapsingHeader("View", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        view_controls(look, settings.view);
+        ImGui::Separator();
+        heading(look.theme, look.fonts, "THEME");
+        if (ImGui::RadioButton("Dark", settings.view.dark))
+            settings.view.dark = true;
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Light", !settings.view.dark))
+            settings.view.dark = false;
+    }
+    if (ImGui::CollapsingHeader("Result view", ImGuiTreeNodeFlags_DefaultOpen))
+    {
+        heading(look.theme, look.fonts, "OVERVIEW OF AN OPENED RESULT");
+        ImGui::SetNextItemWidth(px(220.0f));
+        ImGui::SliderFloat("Grid##overview", &settings.result_view.overview_voxel_cm, 1.0f, 20.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
+        tooltip("One point of the saved cloud kept per cube of this size; smaller shows more detail and takes more memory");
+        ImGui::SetNextItemWidth(px(220.0f));
+        ImGui::SliderFloat("Most points##overview", &settings.result_view.overview_million_points, 0.5f, 20.0f, "%.1f million",
+                           ImGuiSliderFlags_AlwaysClamp);
+        tooltip("Above it the whole walk is thinned on a coarser grid, evenly; more points can make moving the view slower");
+        small_text(look.fonts, look.theme.muted, "For the next result opened.");
+    }
+    if (ImGui::CollapsingHeader("Analysis", ImGuiTreeNodeFlags_DefaultOpen))
+        analysis_controls(look, settings.analysis, running);
+    ImGui::End();
 }
 
 ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, bool running, bool run_panel_open,
@@ -161,8 +206,8 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
 
     // at the right end, if there is room
     const char *const theme_label = options.dark ? "Light" : "Dark";
-    const float right = ImGui::CalcTextSize(theme_label).x + ImGui::CalcTextSize("...").x + ImGui::GetFontSize() + px(8.0f) +
-                        4.0f * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
+    const float right = ImGui::CalcTextSize(theme_label).x + ImGui::GetFrameHeight() + ImGui::GetFontSize() + px(8.0f) +
+                        2.0f * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemSpacing.x;
     ImGui::SameLine();
     const float empty_from = ImGui::GetCursorScreenPos().x;
     const float space = ImGui::GetContentRegionAvail().x - right;
@@ -176,10 +221,14 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     tooltip("Switch between the dark and the light theme");
     ImGui::SameLine();
     ImGui::SetCursorPosY(y);
-    if (ImGui::Button("..."))
-        ImGui::OpenPopup("more");
-    tooltip("More: Lock Z, the other views, the version");
-    more_menu(camera, options, request);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float side = ImGui::GetFrameHeight();
+    if (ImGui::Button("##menu", ImVec2(side, side)))
+        ImGui::OpenPopup("menu");
+    draw_icon(Icon::Menu, ImVec2(at.x + (side - ImGui::GetFontSize()) * 0.5f, at.y + (side - ImGui::GetFontSize()) * 0.5f), ImGui::GetFontSize(),
+              ImGui::GetColorU32(vec4(t.text)));
+    tooltip("Menu: settings, Lock Z, the other views, the version");
+    main_menu(camera, options, request);
 
     ImGui::GetWindowDrawList()->AddLine(ImVec2(area.x, area.y + area.height - 1.0f), ImVec2(area.x + area.width, area.y + area.height - 1.0f), u32(t.border));
     ImGui::End();

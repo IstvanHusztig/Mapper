@@ -157,6 +157,10 @@ void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour)
         d->PathArcTo(p(16, 8), 7.2f * u, 3.6f, 1.1f);
         d->PathStroke(colour, ImDrawFlags_Closed, thick);
         break;
+    case Icon::Menu:
+        for (const float y : {6.0f, 12.0f, 18.0f})
+            d->AddLine(p(4, y), p(20, y), colour, thick);
+        break;
     }
 }
 

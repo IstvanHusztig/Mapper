@@ -29,7 +29,7 @@ struct Request
     bool open_saved_result = false; // into the result view
     bool toggle_run_panel = false;
     bool toggle_log = false;
-    bool rotation_center = false;
+    bool app_settings = false; // the Settings window, from the menu
     bool minimize = false, maximize = false, close = false; // the window
 };
 
@@ -39,6 +39,8 @@ void stage_list(const Look &look, GuiViewModel &view_model);
 // returns its empty part, by which the window is moved
 ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, bool running, bool run_panel_open,
                  bool log_open, Request &request);
+// the app's own settings in one window (the menu's Settings...): view, theme, analysis, result view; saved as they change
+void settings_window(const Look &look, bool &open, AppSettings &settings, bool running);
 // minimize, maximize or restore, and close, in place of the system's title bar
 void window_buttons(const Look &look, const ViewArea &area, bool maximized, Request &request);
 // picked: the picked node, or nullptr

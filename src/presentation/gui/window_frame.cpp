@@ -16,6 +16,7 @@ namespace
     // the program has one window
     WNDPROC next_procedure = nullptr;
     std::function<bool(float, float)> drags_window;
+    std::function<void()> pressed_on_frame;
 
     // how far from the window's edge the mouse resizes it
     int resize_border(HWND window)
@@ -39,6 +40,12 @@ namespace
                 area.top = top + (IsZoomed(window) ? resize_border(window) : 0);
                 return 0;
             }
+            break;
+        case WM_NCLBUTTONDOWN:
+        case WM_NCRBUTTONDOWN:
+            // Windows takes this press (to move the window): the program's own menus never see it
+            if (wparam == HTCAPTION && pressed_on_frame)
+                pressed_on_frame();
             break;
         case WM_NCACTIVATE:
             // -1: without drawing a title bar over the content
@@ -66,16 +73,17 @@ namespace
     }
 }
 
-bool hide_title_bar(GLFWwindow *window, std::function<bool(float x, float y)> drags)
+bool hide_title_bar(GLFWwindow *window, std::function<bool(float x, float y)> drags, std::function<void()> pressed)
 {
     const HWND handle = glfwGetWin32Window(window);
     drags_window = std::move(drags);
+    pressed_on_frame = std::move(pressed);
     next_procedure = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(handle, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&procedure)));
     SetWindowPos(handle, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     return true;
 }
 #else
-bool hide_title_bar(GLFWwindow *, std::function<bool(float x, float y)>)
+bool hide_title_bar(GLFWwindow *, std::function<bool(float x, float y)>, std::function<void()>)
 {
     return false;
 }
