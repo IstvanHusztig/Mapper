@@ -51,17 +51,16 @@ private:
     std::vector<Entry> entries_;
 };
 
-// What the overview is drawn on while marked sections are loaded (the user, 2026-12-15, option 2): the cost of a point
-// grows with its size on the screen, so at larger points the overview is thinned harder (coarser_levels) to keep the
-// whole frame within what `at_default` points of 1.4 px cost (the overview's most points and the marked points).
+// What the overview is drawn on while marked sections are loaded (the user, 2026-12-15: option 2, its estimate from the
+// camera close to the section): the overview thinned harder (coarser_levels), so that it and the sections stay within
+// the points that draw within a frame's 33 ms.
 
-// a point of this size against one of 1.4 px, from the frame times of 10 M points drawn whole on Livox 4 (the path over
-// the whole map, 95 % of frames: 30.8 ms at 1.4 px, 46.6 at 4, 71.0 at 6; design D28); linear between them and on
-// beyond 6 px, 1 below 1.4 px
-double point_cost(float size_px);
+// the points drawn within 33 ms in 95 % of frames at this point size, the worse of two cameras (the whole map in view,
+// close to a marked section), measured on Livox 4 with a section of 4.5 M points at 1920 x 1080 (design D28): 6.6 M at
+// 1.4 px, 5.9 M at 4 and at 6 px; linear between them, the nearest beyond
+double points_within_frame(float size_px);
 
-// The coarser level to draw the overview at: 0 without sections or when all fits; otherwise the first level at which
-// the overview's points and the sections' cost at most `at_default` points of 1.4 px; the coarsest when none does.
-// shown_at[l]: the overview's points drawn at level l (shown_at[0] all of them).
-int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t section_points, float size_px,
-                   std::size_t at_default);
+// The coarser level to draw the overview at: 0 without sections (the overview whole, as without marks) or when all
+// fits; otherwise the first level at which the overview's points and the sections' stay within points_within_frame;
+// the coarsest when none does. shown_at[l]: the overview's points drawn at level l (shown_at[0] all of them).
+int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t section_points, float size_px);

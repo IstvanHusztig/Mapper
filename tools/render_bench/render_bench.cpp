@@ -293,12 +293,11 @@ namespace
             float distance_m, height_m;
         };
         const Path paths[] = {{"overview", centre, 1.3f * radius / std::tan(0.5f * 1.0f), 0.6f * radius}, {"section", section_centre, 8.0f, 2.0f}};
-        const std::size_t at_default = static_cast<std::size_t>(std::llround((5.0 + million) * 1e6));
         std::printf("%6s %-9s %5s %10s %10s %10s %8s %8s\n", "px", "path", "level", "overview", "section", "median_ms", "p95_ms", "max_ms");
         for (const std::string &text : sizes)
         {
             const float size = std::stof(text);
-            const int chosen = overview_level(at, marked.size(), size, at_default);
+            const int chosen = overview_level(at, marked.size(), size);
             std::vector<int> levels{0};
             for (const int l : {chosen, coarser_grid_levels})
                 if (l != levels.back())

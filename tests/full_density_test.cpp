@@ -182,29 +182,28 @@ TEST_CASE("full density: the overview's coarser levels keep one point per voxel 
     CHECK(level[0] == coarser_grid_levels);
 }
 
-TEST_CASE("full density: a point's cost grows with its size as measured, 1 at the default 1.4 px")
+TEST_CASE("full density: the points drawn within a frame at each point size, as measured")
 {
-    CHECK(point_cost(1.0f) == 1.0);
-    CHECK(point_cost(1.4f) == 1.0);
-    CHECK(point_cost(4.0f) == doctest::Approx(46.6 / 30.8));
-    CHECK(point_cost(6.0f) == doctest::Approx(71.0 / 30.8));
-    CHECK(point_cost(5.0f) == doctest::Approx((46.6 + 71.0) / 2.0 / 30.8));
-    CHECK(point_cost(8.0f) == doctest::Approx((71.0 + 2.0 * (71.0 - 46.6) / 2.0) / 30.8));
+    CHECK(points_within_frame(1.0f) == doctest::Approx(6.6e6));
+    CHECK(points_within_frame(1.4f) == doctest::Approx(6.6e6));
+    CHECK(points_within_frame(2.7f) == doctest::Approx(6.25e6));
+    CHECK(points_within_frame(4.0f) == doctest::Approx(5.9e6));
+    CHECK(points_within_frame(6.0f) == doctest::Approx(5.9e6));
+    CHECK(points_within_frame(9.0f) == doctest::Approx(5.9e6));
 }
 
-TEST_CASE("full density: with sections loaded the overview is drawn coarser at larger points, whole without them")
+TEST_CASE("full density: with sections loaded the overview is drawn coarser to stay within a frame, whole without them")
 {
     // the overview's points at each level, 5 M at level 0
     const std::array<std::size_t, coarser_grid_levels + 1> shown_at{5000000, 4600000, 4000000, 3200000, 2400000, 1700000, 1100000, 700000};
-    const std::size_t at_default = 10000000;
     // no sections: the overview whole at any size
-    CHECK(overview_level(shown_at, 0, 6.0f, at_default) == 0);
-    // at the default size 5 M + 5 M fit
-    CHECK(overview_level(shown_at, 5000000, 1.4f, at_default) == 0);
-    // at 4 px 10 M cost as 15.1 M: within it 6.6 M, so the overview's 1.6 M or less: level 6
-    CHECK(overview_level(shown_at, 5000000, 4.0f, at_default) == 6);
-    // a smaller section leaves more of the overview
-    CHECK(overview_level(shown_at, 2000000, 4.0f, at_default) == 1);
-    // at 6 px nothing fits beside a full 5 M: the coarsest
-    CHECK(overview_level(shown_at, 5000000, 6.0f, at_default) == coarser_grid_levels);
+    CHECK(overview_level(shown_at, 0, 6.0f) == 0);
+    // a small section beside the whole overview fits at 1.4 px (6.6 M)
+    CHECK(overview_level(shown_at, 1000000, 1.4f) == 0);
+    // 4.5 M of a section at 1.4 px leave 2.1 M: level 5
+    CHECK(overview_level(shown_at, 4500000, 1.4f) == 5);
+    // 5 M at 4 px leave 0.9 M: level 7
+    CHECK(overview_level(shown_at, 5000000, 4.0f) == 7);
+    // more than fits beside any level: the coarsest
+    CHECK(overview_level(shown_at, 6000000, 6.0f) == coarser_grid_levels);
 }

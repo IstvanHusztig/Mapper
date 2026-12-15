@@ -450,8 +450,8 @@ namespace
                 }
             }
         }
-        // while marked sections are loaded, the overview on a coarser grid at larger points (the user, 2026-12-15,
-        // option 2), so the whole frame costs no more than the overview's most points and the marked points at 1.4 px
+        // while marked sections are loaded, the overview on a coarser grid (the user, 2026-12-15, option 2), so that it
+        // and the sections draw within a frame's 33 ms
         std::array<std::size_t, coarser_grid_levels + 1> shown_at{};
         std::size_t section_points = 0;
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
@@ -462,9 +462,7 @@ namespace
                     for (std::size_t l = 0; l < shown_at.size(); l++)
                         shown_at[l] += cloud_[n][k]->at[l];
             }
-        const auto at_default = static_cast<std::size_t>(
-            std::llround((settings_.result_view.overview_million_points + settings_.result_view.marked_million_points) * 1e6));
-        const std::size_t level = static_cast<std::size_t>(overview_level(shown_at, section_points, options_.point_size_px, at_default));
+        const std::size_t level = static_cast<std::size_t>(overview_level(shown_at, section_points, options_.point_size_px));
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
             for (std::size_t k = 0; scene.sessions[n].shown && k < scene.sessions[n].cloud().size(); k++)
                 renderer_.draw_cloud(cloud_[n][k]->buffer, scene.sessions[n].placement, options_.point_size_px,
