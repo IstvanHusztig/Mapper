@@ -416,7 +416,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       shuffled subset the measurement confirmed) and approved by the user the same day ("yes i approve the limits but
       keep them as settings so that for more potent machines it can be changed"): design D28's table: while moving 95 %
       of the frames within 33 ms by at most 5 million points; full detail within 0.4 s after the camera stops; at most
-      60 million points at full density loaded; the overview at 0.10 m; a marked trajectory section's full density
+      60 million points at full density loaded; the overview at 0.10 m (0.05 m since 2026-12-15, the user after seeing it); a marked trajectory section's full density
       within 6 s; the layout in 16 layers in time order, no tree; the values as app settings.
 - [x] 10.1 The delta of `openspec/specs/gui-workflow/spec.md` (the result loader, the overview and full density per
       section, the Analysis menu in the result view, the report file as a second output, the mark of a section and its
@@ -433,7 +433,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       Verify: tests: a made-up result loads after a process restart with no recording cache; the cloud's time units
       are checked against the trajectory's; a result whose last chunk was left out says so; a second load that
       overtakes the first leaves the newer one shown; time and peak memory measured on the largest recording at hand.
-- [ ] 10.2b The overview and the layers (design D28's limits): the overview built from the saved final cloud at a
+- [ ] 10.2b The overview and the layers (design D28's limits; at 0.05 m Livox 4 shows 2.74 M of the 5 M cap, so a walk about twice as long reaches it and today loses its last chunks whole: the cap must thin evenly over the whole walk instead): the overview built from the saved final cloud at a
       result's first opening (a grid of the overview voxel, coarser if it would exceed the budget while moving) and
       saved in a subfolder of the result; full density read only for a marked section (a trajectory section's time
       range; a spot's passes found from the trajectory, every pass), or the whole result in the background when it is
