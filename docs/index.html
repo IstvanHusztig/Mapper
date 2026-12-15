@@ -282,6 +282,9 @@ every page of <code>docs/</code> by what it is for.</p>
 <li><a href="PIPELINE.md"><b>How a run works: windows</b></a> <span class="toc-desc">How a run cuts the recording into windows and processes one window (short, technical). <i>From pipeline step 3.</i></span>
 <ol class="toc-sub"><li><a href="PIPELINE.md#what-a-window-is">What a Window is</a></li><li><a href="PIPELINE.md#how-a-run-uses-the-windows">How a run uses the windows</a></li><li><a href="PIPELINE.md#why-windows-at-all">Why windows at all</a></li><li><a href="PIPELINE.md#see-also">See also</a></li></ol>
 </li>
+<li><a href="result-overview.html"><b>The result view&#x27;s overview</b></a> <span class="toc-desc">What the GUI's result view shows of a saved result, and how its cloud is thinned by shape (fewer points on flat walls, more on rails and edges), with its settings, constants and costs.</span>
+<ol class="toc-sub"><li><a href="result-overview.html#why">What the overview is for</a></li><li><a href="result-overview.html#how">How it works, step by step</a></li><li><a href="result-overview.html#settings">Settings</a></li><li><a href="result-overview.html#constants">The rule&#x27;s constants</a></li><li><a href="result-overview.html#what-it-sees">What it sees and what it hides</a></li><li><a href="result-overview.html#cost">What it costs</a></li><li><a href="result-overview.html#next">Next</a></li><li><a href="result-overview.html#see-also">See also</a></li></ol>
+</li>
 </ol>
 <h3 id="c-how-the-odometry-works">How the odometry works</h3>
 <ol class="toc">
@@ -517,6 +520,11 @@ detail: a smaller voxel keeps more detail and more points.</dd>
 <dt id="t-decimation">Decimation (voxel thinning)</dt>
 <dd>Keeping only the first point in each <a class="term" href="#t-voxel">voxel</a> of size <code>decimation</code> (0.03 m in
 both sensor settings). The optimization and the map use the thinned points; the export uses all of them.</dd>
+<dt id="t-overview">Overview (of a result)</dt>
+<dd>The thinned copy of a saved result's cloud that the GUI's result view shows: at most a few million of its points,
+kept by the shape of the cloud (fewer on large flat surfaces, more on rails, edges and small objects), each a measured
+point, never an average. It is only for viewing; the result's own clouds stay at full density. See
+<a href="result-overview.html">The result view's overview</a>.</dd>
 <dt id="t-ndt">NDT map, grid, cell</dt>
 <dd>The map the windows are matched against (Normal Distributions Transform). Space is divided into
 <a class="term" href="#t-voxel">voxels</a>, the <b>cells</b>, of two <b>grids</b>: 0.15 m (indoor) and 0.4 m (outdoor). Each cell stores the mean and covariance of the
@@ -1411,6 +1419,7 @@ so that it appears in the contents.</li>
 <tr><td>this guide</td><td><code>index.html</code></td><td>The basic terms (<a href="#fundamentals">Fundamentals</a>: pose, node, window, term, bend …, defined once and linked from every page), the pipeline step by step, every parameter, best practices, the tuning cheat sheet, known limitations.</td></tr>
 <tr><td><a href="README.md">Documentation map</a></td><td><code>README.md</code></td><td>This map as a Markdown file.</td></tr>
 <tr><td><a href="PIPELINE.md">How a run works: windows</a></td><td><code>PIPELINE.md</code></td><td>How a run cuts the recording into windows and processes one window (short, technical). <i>From pipeline step 3.</i></td></tr>
+<tr><td><a href="result-overview.html">The result view's overview</a></td><td><code>result-overview.html</code></td><td>What the GUI's result view shows of a saved result, and how its cloud is thinned by shape (fewer points on flat walls, more on rails and edges), with its settings, constants and costs.</td></tr>
 </table></div>
 <h3 id="how-the-odometry-works">How the odometry works</h3>
 <p class="meta">Explanations with measurements: one mechanism per page.</p>

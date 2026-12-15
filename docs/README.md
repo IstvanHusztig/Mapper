@@ -9,6 +9,7 @@ Start here: what a run does and what every setting means.
 - [User guide](index.html): The basic terms ([Fundamentals](index.html#fundamentals): pose, node, window, term, bend …, defined once and linked from every page), the pipeline step by step, every parameter, best practices, the tuning cheat sheet, known limitations.
 - [Documentation map](README.md): This file: the map of every page, by purpose.
 - [How a run works: windows](PIPELINE.md): How a run cuts the recording into windows and processes one window (short, technical). *From pipeline step 3.*
+- [The result view's overview](result-overview.html): What the GUI's result view shows of a saved result, and how its cloud is thinned by shape (fewer points on flat walls, more on rails and edges), with its settings, constants and costs.
 
 ## How the odometry works
 

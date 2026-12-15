@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The result view's overview: thinning by shape</title>
+<style>
+  :root {
+    --bg: #fbfbfa; --panel: #ffffff; --text: #1d2126; --muted: #5b6470; --line: #e3e5e8;
+    --accent: #1f6fb2; --accent-soft: #e8f1fa; --code-bg: #f2f3f5; --warn: #9a5b00; --warn-soft: #fff4e0;
+    --ok: #20703c; --ok-soft: #e6f4ea; --bad: #b3261e; --bad-soft: #fbe9e7;
+    --node: #ffffff; --node-line: #9aa6b4; --arrow: #7a8594;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #15181c; --panel: #1c2026; --text: #e4e7eb; --muted: #9aa3ae; --line: #2c323a;
+      --accent: #6cb0ec; --accent-soft: #1d2d3d; --code-bg: #242a31; --warn: #f0b35a; --warn-soft: #3a2c16;
+      --ok: #6ccf8e; --ok-soft: #1a3324; --bad: #f28b82; --bad-soft: #3a1f1d;
+      --node: #222830; --node-line: #56616e; --arrow: #8994a2;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #15181c; --panel: #1c2026; --text: #e4e7eb; --muted: #9aa3ae; --line: #2c323a;
+    --accent: #6cb0ec; --accent-soft: #1d2d3d; --code-bg: #242a31; --warn: #f0b35a; --warn-soft: #3a2c16;
+    --ok: #6ccf8e; --ok-soft: #1a3324; --bad: #f28b82; --bad-soft: #3a1f1d;
+    --node: #222830; --node-line: #56616e; --arrow: #8994a2;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 16px 80px; }
+  h1 { font-size: 30px; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 23px; margin: 48px 0 12px; padding-top: 8px; border-top: 1px solid var(--line); }
+  h3 { font-size: 18px; margin: 28px 0 8px; }
+  .lead { color: var(--muted); font-size: 17px; margin-top: 0; }
+  code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13.5px; }
+  code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.45; }
+  pre .del { color: var(--bad); }
+  pre .add { color: var(--ok); }
+  pre .cm { color: var(--muted); }
+  a { color: var(--accent); }
+  .note, .warn, .good {
+    border-left: 3px solid var(--accent); background: var(--accent-soft);
+    padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 16px 0;
+  }
+  .warn { border-left-color: var(--warn); background: var(--warn-soft); }
+  .good { border-left-color: var(--ok); background: var(--ok-soft); }
+  .note b, .warn b, .good b { display: block; margin-bottom: 2px; }
+  .table-wrap { overflow-x: auto; margin: 14px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 14.5px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-weight: 600; color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tldr { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin: 22px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .card .big { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .card .lbl { color: var(--muted); font-size: 13.5px; }
+  figure { margin: 18px 0; }
+  figcaption { color: var(--muted); font-size: 13.5px; margin-top: 6px; }
+  svg { max-width: 100%; height: auto; display: block; }
+  svg text { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--text); }
+  svg .muted { fill: var(--muted); }
+  .meta { color: var(--muted); font-size: 13.5px; }
+</style>
+</head>
+<body>
+<main>
+<p class="docs-nav" style="font-size:13px;margin:0 0 8px;color:var(--muted)"><a href="index.html">dMapper docs</a> › Using dMapper · <a href="index.html#documents">All documents</a> · <a href="index.html#contents">Contents</a> · <a href="index.html#search">Search</a></p>
+
+<h1>The result view's overview: thinning by shape</h1>
+<p class="lead">When the GUI opens a saved result, it shows an overview: a thinned copy of the result's cloud, at most a few million points, so that the view stays smooth. The thinning keeps fewer points on large flat walls, floors and ceilings and more on rails, cables, small objects, edges and creases. This page explains how, and lists its settings and constants.</p>
+<p class="terms-line" style="font-size:14px;color:var(--muted)">Terms used here: <a href="index.html#t-overview">overview</a>, <a href="index.html#t-voxel">voxel</a>, <a href="index.html#t-decimation">voxel thinning</a>, <a href="index.html#t-chunk">chunk</a>, <a href="index.html#t-trajectory">trajectory</a>. All basic terms: the guide's <a href="index.html#fundamentals">Fundamentals</a>.</p>
+
+<div class="tldr">
+  <div class="card"><div class="big">3 kinds</div><div class="lbl">flat, rough, detail: one grid each</div></div>
+  <div class="card"><div class="big">10 / 5 / 2.5 cm</div><div class="lbl">the grids at the defaults</div></div>
+  <div class="card"><div class="big">5 M</div><div class="lbl">points at most; above, coarser evenly</div></div>
+  <div class="card"><div class="big">0</div><div class="lbl">result files changed: only for viewing</div></div>
+</div>
+
+<h2 id="why">What the overview is for</h2>
+<p>A saved result holds its cloud at full density: tens of millions of points for a walk of a few minutes (56 million in one of the test results). Drawing all of them makes moving the view slow and costs gigabytes of memory. The view therefore draws the overview, a subsampled copy of at most 5 million points. Every point in it is a measured point of the result, with its own time and reflectivity; nothing is averaged or moved. The result's own files are never changed.</p>
+<p>A uniform grid would keep as many points on a plain wall as on a handrail. Thinning by shape spends the points where they show something: a wall reads as a wall with one point per 10 cm, while a rail, a cable or the edge of a doorway needs every 2.5 cm to be recognised.</p>
+
+<h2 id="how">How it works, step by step</h2>
+<h3 id="fine-cloud">1. The fine cloud</h3>
+<p>Every chunk cloud of the result (<code>scan_lio_&lt;n&gt;.laz</code>) is read on its own thread, placed by its chunk's pose, and thinned to one point per voxel of the <b>finest grid</b> (2.5 cm), the first point in time. The chunks are then joined in time order. This is the <i>fine cloud</i>.</p>
+
+<h3 id="cells">2. Cells and their ball</h3>
+<p>Space is cut into cells: the voxels of the <b>coarsest grid</b> (10 cm), on one grid from the map's origin. Each cell that holds points is judged from <b>all</b> the fine points within a ball around the cell's own points (radius 1.5 times the coarsest grid, at least 3 times the finest: 15 cm). A ball and not the cell itself, because a plane cuts a ball in a full disc whatever its direction and wherever the grid lies, while it cuts a cube into slivers: judged on their own, cells on an oblique wall or on a cell boundary look like edges.</p>
+<p>From the ball's points (their centroid and the principal axes of their scatter) come six numbers:</p>
+<div class="table-wrap"><table>
+<tr><th>Number</th><th>What it measures</th><th>What it catches</th></tr>
+<tr><td>Thickness</td><td>how far the points scatter off their best plane</td><td>noise, rough faces, two images of a wall</td></tr>
+<tr><td>Share off the plane</td><td>the share of points more than twice the flat limit off that plane</td><td>a rail just in front of a wall</td></tr>
+<tr><td>Spread</td><td>whether the surface fills the ball</td><td>lines and strips: a rail, a cable, a beam's face</td></tr>
+<tr><td>Offset</td><td>whether the surface is centred in the ball</td><td>the border of a surface: a wall's edge, an opening, a step</td></tr>
+<tr><td>Lift</td><td>whether the cell's own points lie on the ball's plane</td><td>cells of outliers off a rough face</td></tr>
+<tr><td>Bend</td><td>the largest angle between its plane and its neighbouring cells' planes</td><td>creases and corners, tightly curved faces</td></tr>
+</table></div>
+
+<h3 id="kinds">3. Three kinds of cell</h3>
+<div class="table-wrap"><table>
+<tr><th>Kind</th><th>When</th><th>Grid (defaults)</th></tr>
+<tr><td><b>Flat</b>, inside its surface</td><td>the ball is filled and centred, the cell is straight, thin, on its plane and clean</td><td>the coarsest: 10 cm, one point a cell</td></tr>
+<tr><td><b>Rough</b></td><td>filled, centred and straight, but up to twice as thick (or lifted, or with more points off the plane): a rough or noisy face, a gently curved one, a wall seen twice a few centimetres apart</td><td>halfway (the geometric mean): 5 cm</td></tr>
+<tr><td><b>Detail</b></td><td>everything else: lines, small objects, sparse areas, the rims of surfaces, creases and the cells beside them, columns</td><td>the finest: 2.5 cm</td></tr>
+</table></div>
+<p>So detail is kept along edges and creases without a search for edges: the cells there fail one of the tests by themselves.</p>
+
+<h3 id="thinning">4. The thinning</h3>
+<p>A fine point is kept if it is the first, in time, of its voxel on its cell's grid. The kept points stay in time order.</p>
+
+<h3 id="cap">5. The cap</h3>
+<p>If more points would be kept than the cap (5 million), the grids are made coarser, from the fine end: the finest grid in use grows by 1.25 a step, taking a kind along once it reaches that kind's grid; beyond the coarsest, all of them together. The details give way first and step by step, and the whole walk is thinned evenly: no part of it is ever dropped. Each step thins the fine cloud again. The view's coverage lines say when the grids used are coarser than asked.</p>
+
+<h3 id="equal">Equal grids: the off switch</h3>
+<p>With the finest and the coarsest grid equal, nothing is judged and the overview is one even grid, point for point the uniform thinning.</p>
+
+<h2 id="settings">Settings</h2>
+<p>In the GUI's menu (☰) → Settings… → Result view; saved in the app settings (<code>%APPDATA%\dMapper\app_settings.toml</code>, section <code>[result_view]</code>), not in a run's settings. They apply to the next result opened.</p>
+<div class="table-wrap"><table>
+<tr><th>Setting</th><th>Key</th><th class="num">Default</th><th class="num">Range</th><th>Effect</th></tr>
+<tr><td>Finest grid</td><td><code>overview_finest_cm</code></td><td class="num">2.5 cm</td><td class="num">2–20 cm</td><td>the detail cells' grid; smaller shows more detail and costs memory and opening time</td></tr>
+<tr><td>Coarsest grid</td><td><code>overview_coarsest_cm</code></td><td class="num">10 cm</td><td class="num">2–20 cm</td><td>the flat cells' grid and the cells' size; never below the finest; equal to it: one even grid</td></tr>
+<tr><td>Most points</td><td><code>overview_million_points</code></td><td class="num">5 million</td><td class="num">0.5–20 million</td><td>the cap; above it the grids are made coarser over the whole walk</td></tr>
+</table></div>
+<p>The rough cells' grid is not a setting: it is the geometric mean of the two (5 cm at the defaults).</p>
+
+<h2 id="constants">The rule's constants</h2>
+<p>Fixed in the code (<code>OverviewShapeRule</code> in <code>src/application/overview_thinning.h</code>), set from simulations of made-up walls, plates, creases, rails and doubled walls and from the tests on made-up clouds.</p>
+<div class="table-wrap"><table>
+<tr><th>Constant</th><th class="num">Value</th><th>Meaning</th></tr>
+<tr><td>Flat limit</td><td class="num">3 cm</td><td>a ball at most this thick can be flat; up to twice it (6 cm) rough</td></tr>
+<tr><td>Ball radius</td><td class="num">1.5 × coarsest, ≥ 3 × finest</td><td>15 cm at the defaults</td></tr>
+<tr><td>Fewest points</td><td class="num">12</td><td>fewer in the ball: detail (a sparse area)</td></tr>
+<tr><td>Least spread</td><td class="num">0.3 × radius</td><td>less: a line or a strip</td></tr>
+<tr><td>Largest offset</td><td class="num">0.2 × radius</td><td>more: the surface ends close by</td></tr>
+<tr><td>Points off the plane</td><td class="num">5 % flat, 20 % rough</td><td>share more than twice the flat limit off the plane</td></tr>
+<tr><td>Largest lift</td><td class="num">6 cm</td><td>the cell's own points further off the plane: not flat</td></tr>
+<tr><td>Largest bend</td><td class="num">15°</td><td>a larger angle to a neighbour's plane: a crease</td></tr>
+</table></div>
+
+<h2 id="what-it-sees">What it sees and what it hides</h2>
+<p>Measured on made-up clouds with 1 cm of noise:</p>
+<ul>
+<li>Walls in any direction and at any place against the grid: every cell flat, one point each.</li>
+<li>The border of a plate: detail in a band half a cell to two cells wide.</li>
+<li>Folds of 90° and 135°: always detail along the crease and a cell either side; 150° in about three cells of four; 165° not seen.</li>
+<li>A rail 10 cm or more in front of a wall: never on the coarsest grid. At 6 cm it merges with the wall.</li>
+<li>Two images of a wall (a doubled wall) 6 cm or more apart: never on the coarsest grid. Below about 5 cm they read as one wall, as on a uniform 5 cm grid.</li>
+<li>A column of 0.3 m radius: mostly detail. A wall curved at 2 m radius: flat.</li>
+<li>Walls with 2 cm of noise: some cells rough, none taken for a crease.</li>
+</ul>
+<div class="note"><b>Natural rock</b>Rock is rough at the size of a ball, so in a cave few cells may be flat. Then most of the cloud is rough or detail, the cap sets the grid from the fine end, and the overview is no coarser than the halfway grid where it fits. Every opening logs each kind's share and why cells are not flat (<code>result view: overview by shape:</code>).</div>
+
+<h2 id="cost">What it costs</h2>
+<p>Measured on this workstation on three results (the default grids against one even 5 cm grid; time to open, peak memory, points shown):</p>
+<div class="table-wrap"><table>
+<tr><th>Result</th><th>Even 5 cm</th><th>By shape, 2.5 / 10 cm</th></tr>
+<tr><td>A short one (1.7 M points saved)</td><td>2.8 s, 0.08 GB, 0.26 M</td><td>2.5 s, 0.11 GB, 0.39 M</td></tr>
+<tr><td>About 5 minutes (16 M points saved)</td><td>7.0 s, 0.36 GB, 1.62 M</td><td>12.8 s, 0.78 GB, 3.00 M</td></tr>
+<tr><td>A long one (56 M points saved)</td><td>14.0 s, 0.52 GB, 2.74 M</td><td>25.1 s, 1.24 GB, 4.89 M</td></tr>
+</table></div>
+<p>On the long result 23 % of the cells came out flat, 3 % rough and 74 % detail; most detail cells are sparse areas or cells beside edges and furniture. The look of the thinned cloud was judged by the user on that result (2026-12-15) and the defaults kept.</p>
+
+<h2 id="next">Next</h2>
+<p>Planned in the same change (per-term-probes, task 10.2b): the overview saved in the result's <code>overview</code> folder at its first opening and read by the later ones in seconds (another grid, cap or chunk cloud builds it again); the full density loaded only for a marked section of the walk; and, while the camera moves, the overview with as much of the full density as the frame budget allows.</p>
+
+<p class="meta">Code: <code>src/application/overview_thinning.{h,cpp}</code> (the rule), <code>src/infrastructure/saved_result_folder.cpp</code> (the loader), <code>tests/overview_thinning_test.cpp</code>. Design: <code>openspec/changes/per-term-probes/design.md</code>, D28. Time to open: <code>render_bench &lt;result&gt; --loader &lt;finest cm&gt; &lt;coarsest cm&gt;</code>.</p>
+
+<h2 id="see-also">See also</h2>
+<ul class="docs-nav"><li><a href="index.html#t-overview">Overview (Fundamentals)</a></li><li><a href="index.html#t-voxel">Voxel</a></li><li><a href="performance.html">Performance</a></li><li><a href="index.html#documents">All documents</a></li></ul>
+</main>
+</body>
+</html>
