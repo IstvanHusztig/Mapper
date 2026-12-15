@@ -80,7 +80,10 @@ std::uint64_t GuiViewModel::open_result(const std::string &folder)
     }
     log_info(log_) << "Opening the result '" << folder << "'";
     run_changed_();
-    const SavedResultOptions options{result_view_.overview_voxel_cm / 100.0, static_cast<std::size_t>(result_view_.overview_million_points * 1e6)};
+    // a coarsest grid below the finest is the finest: a uniform grid
+    const double finest_m = result_view_.overview_finest_cm / 100.0;
+    const double coarsest_m = std::max(finest_m, result_view_.overview_coarsest_cm / 100.0);
+    const SavedResultOptions options{finest_m, coarsest_m, static_cast<std::size_t>(result_view_.overview_million_points * 1e6)};
     result_worker_ = std::thread([this, folder, cancel, number, options] {
         std::shared_ptr<const SavedResult> result;
         std::string error;

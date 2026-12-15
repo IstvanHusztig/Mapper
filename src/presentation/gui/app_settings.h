@@ -34,7 +34,9 @@ OdometryConfig with_analysis(const OdometryConfig &config, const AnalysisOptions
 // how an opened result is shown (per-term-probes design D28); for the next opening
 struct ResultViewOptions
 {
-    float overview_voxel_cm = 5.0f;       // the overview's grid
+    // the overview's grids, thinned by shape (D28; provisional until the user's look); equal: a uniform grid
+    float overview_finest_cm = 2.5f;      // lines, small objects, creases, rims
+    float overview_coarsest_cm = 10.0f;   // the inside of large flat surfaces
     float overview_million_points = 5.0f; // at most; above it the whole walk on a coarser grid
 
     bool operator==(const ResultViewOptions &) const = default;

@@ -53,7 +53,8 @@ TEST_CASE("gui app settings: every one is saved and read again")
     s.run_panel_open = s.log_open = false;
     s.log_height = 250.0f;
     s.analysis = {true, true, true, true, true, true};
-    s.result_view.overview_voxel_cm = 2.5f;
+    s.result_view.overview_finest_cm = 3.0f;
+    s.result_view.overview_coarsest_cm = 12.5f;
     s.result_view.overview_million_points = 12.0f;
     REQUIRE(save_app_settings(file.path, s, log));
     CHECK(load_app_settings(file.path, log) == s);

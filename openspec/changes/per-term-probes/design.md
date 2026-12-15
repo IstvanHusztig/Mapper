@@ -769,15 +769,19 @@ dots. So the grid is chosen place by place, from the cloud's own shape there:
      it, a strip or a line less;
    - the **offset**: how far the points' centroid lies, within their plane, from the ball's centre. Zero inside a
      surface, 0.42 of the radius where the surface ends at the centre;
+   - the **lift**: how far the ball's centre (the cell's own points) lies off that plane, in metres. A cell of
+     outliers off a rough face has a ball that sees only the thin tail of the scatter and reads thin, but it lies off
+     the plane (the first test runs, 2026-12-15: a 5 cm rough face's outlier cells 9.1 to 9.5 cm, a clean wall's
+     cells at most 3.2 cm, those on a lattice boundary holding a one-sided sample of the noise);
    - the **bend**: the largest angle between its plane's normal and the normals of the neighbouring cells (of the 26)
      that have a plane of their own (filled, centred and at most twice the flat limit thick, below). A crease is a
      change of direction, and nothing measured inside one ball sees it at every noise: a right-angled crease is as
      thin in the ball as a noisy wall (the third simulation: 0.027 to 0.034 m, with 3 to 5 % of its points off the
      plane), while its cells' planes stand 45 degrees off their neighbours'.
 3. *Three kinds of cell.* A ball is **filled and centred** when it holds at least 12 points, its spread is at least
-   0.3 of the radius and its offset at most 0.25 of it; a cell is **straight** when its bend is at most 15 degrees.
-   - **flat, inside its surface:** filled and centred, straight, thin (its thickness at most the flat limit) and
-     clean (at most 5 % of its points off the plane). These take the coarsest grid: one point a cell.
+   0.3 of the radius and its offset at most 0.2 of it; a cell is **straight** when its bend is at most 15 degrees.
+   - **flat, inside its surface:** filled and centred, straight, thin (its thickness at most the flat limit), on
+     its plane (its lift at most twice the flat limit) and clean (at most 5 % of its points off the plane). These take the coarsest grid: one point a cell.
    - **rough:** filled and centred, straight, not flat, its thickness at most twice the flat limit and at most 20 %
      of its points off the plane: a rough or noisy wall, a gently curved face, two images of a wall some centimetres
      apart, a cell behind a rail close to its wall. These take the grid halfway (the geometric mean of the two:
@@ -823,8 +827,10 @@ is set, before any look, from the thickness of the balls on the reference result
 sensor's noise and what the registration leaves), as low as that allows; it becomes a setting only if the two sensors
 need different values. A wall reads about 1.5 times its noise thick on the fine cloud (one point a voxel favours
 the tails), so a limit of 0.03 m is used up at 2 cm of noise (simulated: all cells flat at 1 and 1.5 cm, 21 % rough
-at 2 cm). The other numbers (12 points, 0.3 and 0.25 of the radius, 5 and 20 % off the plane, 15 degrees) follow from the disc's geometry
-and the simulations of 2026-12-15, and are held by the made-up cases below; a sparse ball (under about 40 points)
+at 2 cm). The other numbers (12 points, 0.3 and 0.2 of the radius, 5 and 20 % off the plane, 15 degrees, a lift of twice the flat
+limit) follow from the disc's geometry and the simulations and the first test runs of 2026-12-15 (an offset limit of
+0.25 left cells 3 cm inside a plate's border flat; 0.2 makes the band half a cell), and are held by the made-up cases
+below; a sparse ball (under about 40 points)
 fails the offset by chance in a few cases of a hundred and is then detail, which costs points and hides nothing. The two grids start at 0.025 m and 0.10 m, provisionally, and **the look of
 the walls is the open question**: the inside of a clean wall would be on 0.10 m, the grid the user found too thin as
 a uniform one (2026-12-15), with the details four times finer than that. Whether that reads better or the walls must

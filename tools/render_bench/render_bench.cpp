@@ -200,13 +200,22 @@ int main(int argc, char **argv)
         const auto start = std::chrono::steady_clock::now();
         try
         {
-            const SavedResult r = read_saved_result(input, SavedResultOptions{}, nullptr, console);
+            SavedResultOptions options;
+            if (argc >= 5) // --loader <finest cm> <coarsest cm>
+            {
+                options.finest_m = std::stod(argv[3]) / 100.0;
+                options.coarsest_m = std::stod(argv[4]) / 100.0;
+            }
+            const SavedResult r = read_saved_result(input, options, nullptr, console);
             const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
             std::printf("loader: %.2f s, peak memory %.2f GB; %zu nodes, %zu windows (%zu judged), %zu points read, %zu shown%s; %zu "
                         "coverage lines\n",
                         s, peak_memory_gb(), r.trajectory.size(), r.windows.size(),
                         static_cast<std::size_t>(std::count_if(r.windows.begin(), r.windows.end(), [](const SavedWindow &w) { return w.verdict.has_value(); })),
                         r.points_read, r.cloud.size(), r.cloud_capped ? " (capped)" : "", r.coverage.size());
+            for (int k = 0; k < 3; k++)
+                std::printf("  %s: grid %.4f m, %zu cells, %zu points\n", k == 0 ? "flat" : k == 1 ? "rough" : "detail", r.cloud_grids_m[k],
+                            r.cells_by_kind[k], r.points_by_kind[k]);
             for (const std::string &line : r.coverage)
                 std::printf("  %s\n", line.c_str());
             return 0;

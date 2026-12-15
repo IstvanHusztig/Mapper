@@ -1,43 +1,29 @@
 #include "saved_result.h"
 
 #include <cmath>
-#include <stdexcept>
+
+std::uint64_t voxel_key(std::int64_t x, std::int64_t y, std::int64_t z)
+{
+    const auto bits = [](std::int64_t v) { return static_cast<std::uint64_t>(v + (1 << 20)) & 0x1FFFFF; };
+    return bits(x) | bits(y) << 21 | bits(z) << 42;
+}
+
+std::uint64_t voxel_key(const Eigen::Vector3f &p, double grid_m)
+{
+    const auto cell = [&](float v) { return static_cast<std::int64_t>(std::floor(v / grid_m)); };
+    return voxel_key(cell(p.x()), cell(p.y()), cell(p.z()));
+}
 
 bool VoxelThinning::add(const SavedPoint &point, std::vector<SavedPoint> &out)
 {
     if (capped_)
         return false;
-    // 21 bits a coordinate: +-1048576 voxels (+-52 km at 0.05 m) around the origin
-    const auto cell = [&](float v) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::floor(v / voxel_m_)) + (1 << 20)) & 0x1FFFFF; };
-    const std::uint64_t key = cell(point.position.x()) | cell(point.position.y()) << 21 | cell(point.position.z()) << 42;
-    if (!voxels_.insert(key).second)
+    if (!voxels_.insert(voxel_key(point.position, voxel_m_)).second)
         return false;
     out.push_back(point);
     if (out.size() >= max_points_)
         capped_ = true;
     return true;
-}
-
-double thin_to_cap(std::vector<SavedPoint> &points, double voxel_m, std::size_t max_points, const std::atomic<bool> *cancel)
-{
-    if (max_points == 0)
-    {
-        points.clear();
-        return voxel_m;
-    }
-    double used = voxel_m;
-    while (points.size() > max_points)
-    {
-        if (cancel && cancel->load())
-            throw std::runtime_error("reading the result was cancelled");
-        used *= 1.25;
-        std::vector<SavedPoint> coarser;
-        VoxelThinning thin(used, points.size());
-        for (const SavedPoint &p : points)
-            thin.add(p, coarser);
-        points.swap(coarser);
-    }
-    return used;
 }
 
 std::vector<std::size_t> windows_of_nodes(const std::vector<ResultNode> &trajectory, const std::vector<SavedWindow> &windows)

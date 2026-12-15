@@ -12,6 +12,7 @@
 
 #include <Eigen/Core>
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -46,12 +47,22 @@ struct SavedResult
     std::string record_note;             // why there are no windows (no record, or why it was refused); empty when read
     bool settings_read = false;          // the result's dMapper_params_*.toml
     OdometryConfig settings;
-    std::vector<SavedPoint> cloud;       // thinned to cloud_voxel_m, at most the cap
+    std::vector<SavedPoint> cloud;       // the overview, thinned by shape (overview_thinning.h), at most the cap
     std::size_t points_read = 0;         // in the saved clouds
-    double cloud_voxel_m = 0.0;          // the grid used: the asked one, or coarser where the cap needed it
-    bool cloud_capped = false;           // the asked grid gave more than the cap: the whole cloud on a coarser grid
+    // by the kind of cell, flat inside a surface, rough, detail (CellKind): the grid each was thinned on (the asked
+    // ones, or coarser where the cap needed it), its cells and the points kept
+    std::array<double, 3> cloud_grids_m{};
+    std::array<std::size_t, 3> cells_by_kind{};
+    std::array<std::size_t, 3> points_by_kind{};
+    bool cloud_capped = false;           // the asked grids gave more than the cap: coarser grids, over the whole walk
     std::vector<std::string> coverage;   // what the saved clouds do not cover, one line each; empty: all of it
 };
+
+// The voxel of a position on a grid, on one lattice from the map's origin: 21 bits a coordinate (+-1048576 voxels,
+// +-26 km at 0.025 m) around it.
+std::uint64_t voxel_key(const Eigen::Vector3f &p, double grid_m);
+// the same from a voxel's integer coordinates
+std::uint64_t voxel_key(std::int64_t x, std::int64_t y, std::int64_t z);
 
 // One point per voxel of the grid, the first that comes, up to a number of points.
 class VoxelThinning
@@ -69,12 +80,6 @@ private:
     bool capped_ = false;
 };
 
-// The points, already one per voxel of `voxel_m`, thinned again over the whole walk on a grid 1.25 times coarser at a
-// time until at most `max_points` are left: the cap thins evenly, it never drops the end of the walk (master review,
-// 2026-12-15). Returns the grid used (`voxel_m` when they already fit); keeps the first point of each voxel, in order.
-// A cancel throws, as reading does.
-double thin_to_cap(std::vector<SavedPoint> &points, double voxel_m, std::size_t max_points,
-                   const std::atomic<bool> *cancel = nullptr);
 
 // For each node, the window (0-based index into `windows`) it belongs to: the first window whose last node is not
 // before it; windows.size() for a node after the last window, or when there are no windows. Both in time order.

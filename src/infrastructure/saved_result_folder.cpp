@@ -1,5 +1,6 @@
 #include "saved_result_folder.h"
 
+#include "overview_thinning.h"
 #include "run_result_folder.h"
 #include "tbb_executor.h"
 #include "toml_config_repository.h"
@@ -91,7 +92,6 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
 {
     SavedResult result;
     result.name = folder.filename().string();
-    result.cloud_voxel_m = options.voxel_m;
 
     // the trajectory: required
     const std::vector<ResultChunk> chunks = read_result_chunks(folder);
@@ -147,10 +147,11 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
             clouds[c].missing = true;
             return;
         }
-        VoxelThinning thin(options.voxel_m, std::numeric_limits<std::size_t>::max());
+        VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
         read_chunk_cloud(file, chunks[c].pose, thin, clouds[c], cancel);
     });
-    VoxelThinning thin(options.voxel_m, std::numeric_limits<std::size_t>::max());
+    VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
+    std::vector<SavedPoint> fine;
     for (std::size_t c = 0; c < chunks.size(); c++)
     {
         if (cancel && cancel->load())
@@ -173,21 +174,30 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
                                      " s): other time units, or a file of another result");
         result.points_read += cloud.read;
         for (const SavedPoint &p : cloud.points)
-            thin.add(p, result.cloud);
+            thin.add(p, fine);
         std::vector<SavedPoint>().swap(cloud.points);
     }
-    const std::size_t at_asked = result.cloud.size();
-    result.cloud_voxel_m = thin_to_cap(result.cloud, options.voxel_m, options.max_points, cancel);
-    result.cloud_capped = result.cloud_voxel_m != options.voxel_m;
+
+    // the overview by shape
+    OverviewThinned thinned = thin_by_shape(fine, OverviewGrids{options.finest_m, options.coarsest_m}, options.max_points, parallel, cancel);
+    const std::size_t fine_points = fine.size();
+    std::vector<SavedPoint>().swap(fine);
+    result.cloud = std::move(thinned.points);
+    result.cloud_grids_m = thinned.grids_m;
+    result.cells_by_kind = thinned.cells;
+    result.points_by_kind = thinned.kept;
+    result.cloud_capped = thinned.raised;
+    std::ostringstream grids;
+    for (int k = 0; k < 3; k++)
+        grids << (k ? ", " : "") << cell_kind_name(static_cast<CellKind>(k)) << " " << result.cloud_grids_m[k] << " m ("
+              << result.cells_by_kind[k] << " cells, " << result.points_by_kind[k] << " points)";
     if (result.cloud_capped)
-    {
-        std::ostringstream s;
-        s << "the overview is thinned to " << result.cloud_voxel_m << " m instead of " << options.voxel_m << " m: its " << at_asked
-          << " points would exceed the cap of " << options.max_points;
-        result.coverage.push_back(s.str());
-    }
+        result.coverage.push_back("the overview is coarser than asked (finest " + std::to_string(options.finest_m) + " m, coarsest " +
+                                  std::to_string(options.coarsest_m) + " m), over the whole walk, to stay within " +
+                                  std::to_string(options.max_points) + " points: " + grids.str());
     log_info(logger) << "result view: " << result.name << ": " << result.trajectory.size() << " nodes, " << result.windows.size()
                      << " windows" << (result.record_note.empty() ? std::string() : " (" + result.record_note + ")") << ", " << result.points_read
-                     << " points read, " << result.cloud.size() << " shown at " << result.cloud_voxel_m << " m" << (result.cloud_capped ? " (coarser than asked: over the cap)" : "");
+                     << " points read, " << fine_points << " on the finest grid, " << result.cloud.size() << " shown: " << grids.str()
+                     << (result.cloud_capped ? " (coarser than asked: over the cap)" : "");
     return result;
 }

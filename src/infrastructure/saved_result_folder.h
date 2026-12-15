@@ -3,7 +3,7 @@
 // The adapter that reads a saved result for the result view (per-term-probes 10.2; saved_result.h): the final
 // trajectory (each chunk's trajectory_lio_<n>.csv placed by session_poses.mrp), the window record of the result
 // (find_window_record), the run's dMapper_params_*.toml, and each chunk's scan_lio_<n>.laz placed by its pose and
-// thinned to the overview's grid. Nothing in the folder is written.
+// read at the overview's finest grid and thinned by shape (overview_thinning.h). Nothing in the folder is written.
 
 #include "run_reporting.h"
 #include "saved_result.h"
@@ -14,8 +14,10 @@
 
 struct SavedResultOptions
 {
-    double voxel_m = 0.05;             // the overview's grid (the user, 2026-12-15: 0.10 m too thin)
-    std::size_t max_points = 5000000;  // points kept at most
+    // the overview's grids (design D28; provisional until the user's look, 2026-12-15); equal: a uniform grid
+    double finest_m = 0.025;
+    double coarsest_m = 0.10;
+    std::size_t max_points = 5000000; // points kept at most; above, coarser grids over the whole walk
 };
 
 // Throws std::runtime_error naming the file and what is wrong when there is no trajectory, a chunk's points are not on

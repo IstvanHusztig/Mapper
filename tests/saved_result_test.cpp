@@ -10,6 +10,7 @@
 #include "window_record_file.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -133,7 +134,7 @@ TEST_CASE("saved result: a made-up result loads from its folder alone, placed by
 {
     const fs::path dir = made_up_result("loads");
     NullLogger logger;
-    const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 1000}, nullptr, logger);
+    const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger);
 
     CHECK(r.name == dir.filename().string());
     REQUIRE(r.trajectory.size() == 8);
@@ -170,7 +171,7 @@ TEST_CASE("saved result: a missing chunk cloud is named with the time it leaves 
     const fs::path dir = made_up_result("coverage", false);
     fs::remove(dir / "scan_lio_1.laz");
     NullLogger logger;
-    const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 1000}, nullptr, logger);
+    const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger);
     CHECK(r.trajectory.size() == 8);
     CHECK(r.points_read == 20);
     REQUIRE(r.coverage.size() == 1);
@@ -247,53 +248,23 @@ TEST_CASE("saved result: the overview keeps one point per voxel, the first, up t
     // the overview's own grid on the made-up result: the 5 cm points of a chunk fall into ten 10 cm voxels
     const fs::path dir = made_up_result("thin");
     NullLogger logger;
-    const SavedResult r = read_saved_result(dir, SavedResultOptions{0.10, 1000}, nullptr, logger);
+    const SavedResult r = read_saved_result(dir, SavedResultOptions{0.10, 0.10, 1000}, nullptr, logger);
     CHECK(r.points_read == 40);
     CHECK(r.cloud.size() == 20);
     // over the cap the whole walk is thinned on a coarser grid: both chunks keep points, the second is not dropped
-    const SavedResult capped = read_saved_result(dir, SavedResultOptions{0.01, 25}, nullptr, logger);
+    const SavedResult capped = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 25}, nullptr, logger);
     CHECK(capped.cloud.size() <= 25);
     CHECK(capped.cloud.size() > 0);
     CHECK(capped.cloud_capped);
-    CHECK(capped.cloud_voxel_m > 0.01);
+    CHECK(capped.cloud_grids_m[0] > 0.01);
     const double middle = (r.trajectory.front().time_s + r.trajectory.back().time_s) / 2.0;
     CHECK(std::any_of(capped.cloud.begin(), capped.cloud.end(), [&](const SavedPoint &p) { return p.time_s < middle; }));
     CHECK(std::any_of(capped.cloud.begin(), capped.cloud.end(), [&](const SavedPoint &p) { return p.time_s > middle; }));
     REQUIRE(capped.coverage.size() == 1);
-    CHECK(capped.coverage[0].find("instead of 0.01 m") != std::string::npos);
-    CHECK(r.cloud_voxel_m == 0.10); // under the cap: the asked grid
+    CHECK(capped.coverage[0].find("coarser than asked") != std::string::npos);
+    CHECK(r.cloud_grids_m == std::array<double, 3>{0.10, 0.10, 0.10}); // under the cap: the asked grids
+    CHECK_FALSE(r.cloud_capped);
     fs::remove_all(dir);
-}
-
-TEST_CASE("saved result: the cap thins the whole walk evenly on a coarser grid, never drops its end")
-{
-    // a line of 100 points 1 cm apart, the first half early, the second late
-    std::vector<SavedPoint> points;
-    for (int i = 0; i < 100; i++)
-    {
-        SavedPoint p;
-        p.position = Eigen::Vector3f(0.005f + 0.01f * static_cast<float>(i), 0.0f, 0.0f);
-        p.time_s = i;
-        points.push_back(p);
-    }
-    std::vector<SavedPoint> same = points;
-    CHECK(thin_to_cap(same, 0.01, 100) == 0.01); // fits: unchanged
-    CHECK(same.size() == 100);
-    const double used = thin_to_cap(points, 0.01, 30);
-    CHECK(used > 0.01);
-    CHECK(points.size() <= 30);
-    CHECK(points.size() >= 15); // each step at most 1.25 coarser: not far below the cap
-    CHECK(points.front().time_s == 0.0); // the first point of each voxel, in order
-    CHECK(points.back().time_s >= 90.0); // the end of the line is kept
-    for (std::size_t i = 1; i < points.size(); i++)
-        CHECK(points[i].time_s > points[i - 1].time_s);
-    std::vector<SavedPoint> none = points;
-    thin_to_cap(none, 0.01, 0);
-    CHECK(none.empty());
-    // a cancel stops it, as it stops the reading (branch review)
-    std::vector<SavedPoint> line(points);
-    const std::atomic<bool> cancel{true};
-    CHECK_THROWS_WITH(thin_to_cap(line, 0.001, 3, &cancel), "reading the result was cancelled");
 }
 
 TEST_CASE("saved result: nodes go to the window whose last node is not before them, within a microsecond")
@@ -355,7 +326,7 @@ TEST_CASE("saved result: the session shows the result: its cloud, its nodes with
 {
     const fs::path dir = made_up_result("session");
     NullLogger logger;
-    const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 1000}, nullptr, logger);
+    const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger);
     Session session;
     session.add_point({Eigen::Vector3f(100, 0, 0), 1.0f, 0.0f, 0.0f}); // what was shown before goes
     show_saved_result(session, r);

@@ -139,8 +139,13 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
     {
         heading(look.theme, look.fonts, "OVERVIEW OF AN OPENED RESULT");
         ImGui::SetNextItemWidth(px(220.0f));
-        ImGui::SliderFloat("Grid##overview", &settings.result_view.overview_voxel_cm, 2.0f, 20.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
-        tooltip("One point of the saved cloud kept per cube of this size; smaller shows more detail and takes more memory");
+        ImGui::SliderFloat("Finest grid##overview", &settings.result_view.overview_finest_cm, 2.0f, 10.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
+        tooltip("For rails, cables, small objects, edges and creases: one point kept per cube of this size; smaller shows more detail "
+                "and takes more memory and time to open");
+        ImGui::SetNextItemWidth(px(220.0f));
+        ImGui::SliderFloat("Coarsest grid##overview", &settings.result_view.overview_coarsest_cm, 2.0f, 40.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
+        tooltip("For the inside of large flat walls, floors and ceilings; rough faces get the grid halfway. Equal to the finest: "
+                "one even grid everywhere");
         ImGui::SetNextItemWidth(px(220.0f));
         ImGui::SliderFloat("Most points##overview", &settings.result_view.overview_million_points, 0.5f, 20.0f, "%.1f million",
                            ImGuiSliderFlags_AlwaysClamp);
