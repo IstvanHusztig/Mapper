@@ -59,9 +59,9 @@ CLI, and its result SHALL be identical to the CLI's.
 - **WHEN** no run is going, nothing is loading and the user doesn't interact with the window
 - **THEN** the GUI does not redraw
 
-#### Scenario: The camera stops in the result view
-- **WHEN** the person stops moving the camera over a result that is drawn thinned while moving
-- **THEN** after the wait before full detail the GUI draws one frame of everything loaded, and then no more frames
+#### Scenario: The camera moves in the result view
+- **WHEN** the person moves the camera over a result with marked sections loaded at full density
+- **THEN** every frame draws the overview and the marked sections whole, nothing vanishes while moving, and when the camera stops no more frames are drawn
 
 ### Requirement: Run panel workflow
 The GUI SHALL offer a run panel with, in this order: the parameter file with a Load action, the recording folder with
@@ -105,9 +105,8 @@ recomputed by the GUI. The finished run SHALL be shown in the result view throug
 
 ### Requirement: App settings are kept apart from run settings
 The GUI SHALL keep its own settings (theme, colour mode, trajectory colouring, point size, edge shading, what the view
-shows, the open panels and the log's height, the analysis options, and the result view's limits: the points drawn
-while the camera moves, the wait before full detail, the points loaded at full density, the overview's finest and
-coarsest grid) in a file
+shows, the open panels and the log's height, the analysis options, and the result view's limits: the overview's points, its finest and coarsest grid, whether marked
+sections are loaded at full density and the marked points) in a file
 of their own in the user's application-data folder. It SHALL read the file at start-up and save it when a setting
 changes. A missing, unreadable or partly wrong file SHALL leave the default of each setting it doesn't give, with a log
 message, and SHALL NOT stop the GUI. Loading a parameter file SHALL NOT change an app setting, and the settings editor
@@ -169,11 +168,11 @@ order. With the two grids equal it SHALL hold the uniform grid's points. Above t
 it SHALL be made coarser in that design's order and SHALL NOT drop a part of the walk, and the view SHALL name the
 grids used when they are not the two asked for. An overview saved with other grids SHALL be built again. Which points are loaded at full density, what is drawn while the camera moves
 and after it stops, and the app settings behind them are as `solve-probes` requires ("The GUI opens the end result and
-shows where to look"), with design D28 of `per-term-probes`: a result within the loaded limit is loaded whole in the
-background after the overview is shown unless the person chose marked sections only, a larger one only for the marked
-sections, the least recently used section dropped at the limit. On the reference machine named in design D28 of `per-term-probes`, with the default settings, the view SHALL
-meet the limits that design gives: while moving, 95 % of the frames within 33 ms; full detail within 0.4 s after the
-camera stops; a marked section of the trajectory at full density within 6 s. Reading a result, building its overview,
+shows where to look"), with design D28 of `per-term-probes`: full density only for the sections marked for
+analysis, when that option is on, at most the marked points in all, the least recently used section dropped at that
+limit; every frame draws the overview and the marked sections whole. On the reference machine named in design D28 of `per-term-probes`, with the default settings, the view SHALL
+meet the limits that design gives: 95 % of the frames within 33 ms, moving or not; a marked section of the trajectory
+at full density within 6 s. Reading a result, building its overview,
 the report and the search for passes SHALL run off the main thread; besides drawing, the result view's work on the main
 thread SHALL stay below 2 ms per frame on the reference result of design D28 (the Livox 4 result of 56 million points).
 
@@ -202,8 +201,12 @@ thread SHALL stay below 2 ms per frame on the reference result of design D28 (th
 - **THEN** the overview is read from its subfolder, and no point of the full cloud is read before it is shown
 
 #### Scenario: A marked section of a large result
-- **WHEN** the loaded limit is set below the result's size (for the reference result, 10 million points) and the person marks a section of its trajectory
-- **THEN** only the chunk files that cover the section's times are read, and the section is drawn at full density
+- **WHEN** full density for marked sections is on and the person marks a section of the trajectory
+- **THEN** only the chunk files that cover the section's times are read, only the section's points are kept, the section is drawn at full density in place of the overview's points there, and nothing else is loaded at full density
+
+#### Scenario: Over the marked points
+- **WHEN** a new section would bring the marked sections over the marked points
+- **THEN** the section used longest ago goes, the overview's points come back there, and a single section larger than the marked points is thinned evenly in time
 
 ### Requirement: Mark a section and read its card
 In the result view the person SHALL be able to mark a section, at any time and whether or not the readings flag it, as

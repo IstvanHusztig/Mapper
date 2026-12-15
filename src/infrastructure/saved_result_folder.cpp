@@ -43,12 +43,12 @@ namespace
         double first_s = 0.0, last_s = 0.0;
     };
 
-    // the points of one chunk file, placed by the chunk's pose, into `thin`; the chunk's first and last point time
-    void read_chunk_cloud(const fs::path &file, const Eigen::Affine3d &pose, VoxelThinning &thin, ChunkCloud &out,
-                          const std::atomic<bool> *cancel)
+    // the points of one chunk file, placed by the chunk's pose, each handed to `add` in the file's order; the chunk's
+    // first and last point time and the points read
+    template <class Add>
+    void read_chunk_points(const fs::path &file, const Eigen::Affine3d &pose, double &first_s, double &last_s, std::size_t &read,
+                           const std::atomic<bool> *cancel, Add add)
     {
-        double &first_s = out.first_s;
-        double &last_s = out.last_s;
         LazReader r;
         laszip_BOOL compressed = 0;
         if (laszip_create(&r.reader) || laszip_open_reader(r.reader, file.string().c_str(), &compressed))
@@ -75,9 +75,16 @@ namespace
             p.time_s = point->gps_time * 1e-9; // the saved clouds hold nanoseconds (folder_result_sink, laz_export)
             first_s = std::min(first_s, p.time_s);
             last_s = std::max(last_s, p.time_s);
-            out.read++;
-            thin.add(p, out.points);
+            read++;
+            add(p);
         }
+    }
+
+    // the points of one chunk file into `thin`
+    void read_chunk_cloud(const fs::path &file, const Eigen::Affine3d &pose, VoxelThinning &thin, ChunkCloud &out,
+                          const std::atomic<bool> *cancel)
+    {
+        read_chunk_points(file, pose, out.first_s, out.last_s, out.read, cancel, [&](const SavedPoint &p) { thin.add(p, out.points); });
     }
 
     std::string seconds(double v)
@@ -146,19 +153,23 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
     key.coarsest_m = options.coarsest_m;
     key.max_points = options.max_points;
     key.rule = overview_rule_values();
-    for (std::size_t c = 0; c < chunks.size(); c++)
-    {
+    // each chunk cloud, and the chunks' poses that place its points (master review of 9f5c0945: a result whose poses
+    // alone were rewritten would otherwise show the old placement)
+    const auto source_of = [](const fs::path &file) {
         OverviewSource s;
-        s.file = file_of(c).filename().string();
+        s.file = file.filename().string();
         std::error_code ec;
-        const auto bytes = fs::file_size(file_of(c), ec);
+        const auto bytes = fs::file_size(file, ec);
         if (!ec)
         {
             s.bytes = static_cast<std::int64_t>(bytes);
-            s.modified = static_cast<std::int64_t>(fs::last_write_time(file_of(c), ec).time_since_epoch().count());
+            s.modified = static_cast<std::int64_t>(fs::last_write_time(file, ec).time_since_epoch().count());
         }
-        key.sources.push_back(s);
-    }
+        return s;
+    };
+    for (std::size_t c = 0; c < chunks.size(); c++)
+        key.sources.push_back(source_of(file_of(c)));
+    key.sources.push_back(source_of(folder / "session_poses.mrp"));
     const fs::path saved_file = overview_file_path(folder);
     std::string why_built;
     std::optional<SavedOverview> overview;
@@ -268,4 +279,26 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
                      << " points read, " << overview->fine_points << " on the finest grid, " << result.cloud.size() << " shown: " << grids.str()
                      << (result.cloud_capped ? " (coarser than asked: over the cap)" : "");
     return result;
+}
+
+FullDensityReader::FullDensityReader(const fs::path &folder) : folder_(folder)
+{
+    const std::vector<ResultChunk> chunks = read_result_chunks(folder);
+    for (const ResultChunk &c : chunks)
+    {
+        poses_.push_back(c.pose);
+        times_.push_back(c.nodes.empty() ? ChunkTimes{} : ChunkTimes{c.nodes.front().time_s, c.nodes.back().time_s});
+    }
+}
+
+std::vector<SavedPoint> FullDensityReader::read(std::size_t chunk, const std::atomic<bool> *cancel) const
+{
+    std::vector<SavedPoint> points;
+    const fs::path file = folder_ / ("scan_lio_" + std::to_string(chunk) + ".laz");
+    if (chunk >= poses_.size() || !fs::is_regular_file(file))
+        return points;
+    double first_s = 0.0, last_s = 0.0;
+    std::size_t read = 0;
+    read_chunk_points(file, poses_[chunk], first_s, last_s, read, cancel, [&](const SavedPoint &p) { points.push_back(p); });
+    return points;
 }

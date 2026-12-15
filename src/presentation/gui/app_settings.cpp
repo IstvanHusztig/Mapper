@@ -56,7 +56,9 @@ namespace
                 {"analysis", "stage_timing", &a.stage_timing},
                 {"result_view", "overview_finest_cm", Number{&s.result_view.overview_finest_cm, 2.0f, 20.0f}},
                 {"result_view", "overview_coarsest_cm", Number{&s.result_view.overview_coarsest_cm, 2.0f, 20.0f}},
-                {"result_view", "overview_million_points", Number{&s.result_view.overview_million_points, 0.5f, 20.0f}}};
+                {"result_view", "overview_million_points", Number{&s.result_view.overview_million_points, 0.5f, 20.0f}},
+                {"result_view", "marked_full_density", &s.result_view.marked_full_density},
+                {"result_view", "marked_million_points", Number{&s.result_view.marked_million_points, 0.5f, 20.0f}}};
     }
 
     const std::pair<const char *, ColourMode> colour_modes[] = {{"height", ColourMode::Height}, {"x", ColourMode::X}, {"y", ColourMode::Y},

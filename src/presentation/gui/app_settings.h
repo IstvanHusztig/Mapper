@@ -38,6 +38,10 @@ struct ResultViewOptions
     float overview_finest_cm = 2.5f;      // lines, small objects, creases, rims
     float overview_coarsest_cm = 10.0f;   // the inside of large flat surfaces
     float overview_million_points = 5.0f; // at most; above it the whole walk on a coarser grid
+    // full density for the sections marked for analysis (the user, 2026-12-15), at most this many points in all; drawn
+    // whole in every frame with the overview
+    bool marked_full_density = true;
+    float marked_million_points = 5.0f;
 
     bool operator==(const ResultViewOptions &) const = default;
 };

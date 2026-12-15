@@ -486,14 +486,14 @@ density only for the marked sections, and the camera moves smoothly over it with
 - [ ] 10.2b The overview and the layers (design D28's limits; at 0.05 m Livox 4 shows 2.74 M of the 5 M cap, so a walk about twice as long reaches it and today loses its last chunks whole: the cap must thin evenly over the whole walk instead): the overview built from the saved final cloud at a
       result's first opening (thinned by shape, 10.2a, coarser in the cap's order if it would exceed the budget while
       moving) and saved in a subfolder of the result with the two grids, the cap and the constants it was built with
-      (another value builds it again); full density read only for a marked section (a trajectory section's time
-      range; a spot's passes found from the trajectory, every pass), or the whole result in the background when it is
-      within the loaded limit and the person did not choose marked sections only, the least recently used section
-      dropped at the limit; each loaded chunk's points in 16 layers in time order, and while the camera moves the
-      overview and as many layers as the budget allows drawn (the renderer draws a count of a buffer's points); after
-      the camera stops, the wait and one frame of everything loaded, through the frame schedule. The five values (points
-      drawn while moving, the wait, loaded points, the overview's finest and coarsest grid) are app settings with
-      design D28's defaults.
+      (another value builds it again); full density read only for the sections marked for analysis (the user,
+      2026-12-15: an option of the result view, on; at most the marked points, 5 M, in all, the least recently used
+      section dropped above them, a larger section thinned evenly; a trajectory section's time range, a spot's passes
+      found from the trajectory, every pass), the overview's own points there giving way to it; every frame draws the
+      overview and the marked sections whole, moving or not (nothing vanishes). The four values (the overview's points,
+      its finest and coarsest grid, the marked points) and the option are app settings with design D28's defaults.
+      Rejected by the user (2026-12-15) after it was built: the whole result loaded in the background and drawn in 16
+      layers while moving (parts of the view vanished at every move).
       First the measurements D28 names as missing, each giving its limit before it is built on: the chunk files read
       in parallel (the first opening of a large result; a spot's several passes), the opening with a saved overview,
       the layers at a larger point size, a cold file cache.
@@ -501,12 +501,11 @@ density only for the marked sections, and the camera moves smoothly over it with
       measured: the chunk files in parallel, the opening with a saved overview, the layers at 4 and 6 px (D28). Still
       to measure: a cold file cache, a spot's several passes.
       Verify: tests on made-up results: the overview saved and reused (a second opening reads no point of the full
-      cloud); a trajectory section reads only the chunks covering its time range; a spot seen in two passes reads the
-      chunks of both; the layers hold every point once and each layer in time order; a frame while moving draws at
-      most the budget; after the camera stops the full detail is reached and no more frames are drawn; a changed
-      setting changes what is drawn and loaded; over the loaded limit the oldest section goes; no result file
-      changes. Measured with `tools/render_bench` and in the view on the results of 10.0: design D28's limits met;
-      the user's look at the thinned cloud while moving on a Livox 4 result.
+      cloud); a trajectory section reads only the chunks covering its time range and keeps only its points; a spot
+      seen in two passes reads the chunks of both; over the marked points the least recently used section goes and the
+      overview comes back there; a larger section thinned evenly; the option off loads nothing; a newer open drops the
+      sections; no result file changes. Measured with `tools/render_bench`: 10 M points drawn whole within design D28's
+      frame limit at 1.4, 4 and 6 px; the user's look at a marked section with the marks (10.3, 10.4).
 - [ ] 10.3 Without a mark: the final trajectory coloured by trouble, a place's own marker on a green section, the
       list of places in plain words, a click moves the camera and opens the place's card (10.6).
       Verify: tests on the scene's own data: the camera moved; the folded details; the same data as

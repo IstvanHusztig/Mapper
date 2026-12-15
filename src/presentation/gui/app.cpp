@@ -35,6 +35,7 @@
 #include <portable-file-dialogs.h>
 
 #include <algorithm>
+#include <map>
 #include <atomic>
 #include <cstdlib>
 #include <cmath>
@@ -125,6 +126,7 @@ namespace
             std::uint64_t revision = 0;
         };
         std::vector<std::vector<std::unique_ptr<DrawnChunk>>> cloud_; // by session and chunk
+        std::map<std::pair<std::size_t, std::uint64_t>, std::unique_ptr<DrawnChunk>> sections_; // by session and section id
         VertexBuffer trajectory_buffer_;
         VertexBuffer bad_buffer_;
         VertexBuffer lines_buffer_;
@@ -437,6 +439,31 @@ namespace
                     drawn->revision = chunk.revision;
                 }
                 renderer_.draw_cloud(drawn->buffer, session.placement, options_.point_size_px);
+            }
+        }
+        // the marked sections at full density, whole in every frame (the user, 2026-12-15: nothing disappears while the
+        // view moves); uploaded once, a buffer per section
+        for (auto it = sections_.begin(); it != sections_.end();)
+        {
+            const std::size_t n = it->first.first;
+            const bool kept = n < scene.sessions.size() &&
+                              std::any_of(scene.sessions[n].sections().begin(), scene.sessions[n].sections().end(),
+                                          [&](const SectionCloud &s) { return s.id == it->first.second; });
+            it = kept ? std::next(it) : sections_.erase(it);
+        }
+        for (std::size_t n = 0; n < scene.sessions.size(); n++)
+        {
+            const Session &session = scene.sessions[n];
+            for (const SectionCloud &section : session.sections())
+            {
+                std::unique_ptr<DrawnChunk> &buffer = sections_[{n, section.id}];
+                if (!buffer)
+                {
+                    buffer = std::make_unique<DrawnChunk>();
+                    buffer->buffer.set(section.points);
+                }
+                if (session.shown)
+                    renderer_.draw_cloud(buffer->buffer, session.placement, options_.point_size_px);
             }
         }
         renderer_.end_cloud();

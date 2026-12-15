@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <cstring>
 #include <fstream>
+#include <random>
+#include <string>
 #include <system_error>
 #include <type_traits>
 #include <vector>
@@ -117,7 +119,10 @@ bool write_overview_file(const fs::path &file, const OverviewKey &key, const Sav
         why = "cannot make " + file.parent_path().string() + ": " + ec.message();
         return false;
     }
-    const fs::path temporary = fs::path(file).concat(".writing");
+    // a name of its own, so that two programs opening the same result at once never write into one file (master review
+    // of 9f5c0945); the last rename wins, each file whole
+    std::random_device random;
+    const fs::path temporary = fs::path(file).concat("." + std::to_string(random()) + std::to_string(random()) + ".writing");
     {
         std::ofstream s(temporary, std::ios::binary | std::ios::trunc);
         if (!s)

@@ -735,9 +735,12 @@ works on: a marked section of the trajectory is a time range, and only the outpu
 marked spot's passes are the times the walk came near it, found from the trajectory, and only those chunks are read, so
 every pass over the spot is loaded, never only the nearest. The overview is built from the saved final cloud at a
 result's first opening (the live preview is not used for it: it stops adding points at its own cap) and is saved in a
-subfolder of the result; it is made coarser when it would exceed the budget while moving. A result up to the loaded
-limit loads whole in the background after the overview is shown, unless the person chose marked sections only; above
-it the view shows the overview and the marked sections, the least recently used section dropped first.
+subfolder of the result; it is made coarser when it would exceed the budget while moving. Full density is loaded
+only for the sections marked for analysis (the user, 2026-12-15, after seeing parts of the view vanish at every move,
+as in CloudCompare): an option of the result view, on by default, with at most the marked points (5 million) in all;
+above them the least recently used section goes, and a single section larger than them is thinned evenly in time. The
+overview's own points inside a loaded section give way to it and come back when it goes. Nothing else is loaded at full
+density, and nothing is loaded whole in the background.
 
 **The overview is thinned by shape** (the user, 2026-12-15: thin harder on walls and large surfaces, less on small
 objects such as rails and toward edges, between a finest and a coarsest grid that are app settings). A uniform grid
@@ -879,16 +882,13 @@ that option, at another scale, and they know no rim, so the view would depend on
 point's neighbours over the saved cloud: 56 M neighbourhoods at every first opening, where cells on the fine cloud
 cost a fraction. Dropping points at random or by density: it leaves no even spacing on a wall.
 
-**Moving the view over a large cloud stays smooth.** The points stay on the graphics card once uploaded (as the
-renderer does today). Each loaded chunk keeps its points in 16 layers, each layer in the points' own (time) order
-(point i in layer i mod 16); while the camera moves the view draws the overview and as many layers of the loaded
-chunks as the budget allows, and when it stops it waits a moment and draws everything loaded in one frame (the frame
-schedule already redraws only on a change; the camera's moves re-arm the wait). No spatial tree: measured, a subset in
-the points' order draws about as fast as the same number of points of the whole cloud; 16 layers are up to 15 %
-slower in the median and the 95th percentile (the largest frame up to 59 %; 4 layers less), while a shuffled subset
-close inside the map is up to 2.6 times slower at the 95th percentile on both recordings and up to 2.9 times in the
-median on the L2 one (tasks 10.0); the number of layers is settled in 10.2b by measurement. A tree is taken up only if the person's
-look at the thinned cloud while moving asks for it.
+**Moving the view over a large cloud stays smooth, and nothing in it vanishes.** The points stay on the graphics
+card once uploaded (as the renderer does today), and every frame draws everything shown: the overview (at most 5
+million points) and the marked sections (at most 5 million more), whether the camera moves or not. Bounding what is
+shown, not what is drawn while moving, keeps the frame time: no layers, no wait before full detail, no spatial tree.
+Rejected (the user, 2026-12-15): a whole result loaded in the background, drawn while moving in 16 layers in time order
+as far as the budget allows and whole after a wait. It was built (task 10.2b) and its measurements are kept below, but
+parts of the view vanished at every move, as in CloudCompare.
 
 **The limits, measured first and approved by the user (2026-12-14),** on the reference machine (this workstation:
 integrated graphics, 1920 x 1080, the default point size). The values behind them are app settings, so that a stronger
@@ -896,9 +896,8 @@ machine can draw more (the user, 2026-12-14):
 
 | Limit | Setting (default) | Measured |
 |---|---|---|
-| While the camera moves, 95 % of the frames within 33 ms | points drawn while moving (5 million) | at 5 M in 16 layers: 26.0 ms for 95 % of the frames, the largest 33.5 ms; up to 6 px point size 27.4 ms in the plain order |
-| Full detail within 0.4 s after the camera stops; the view does not react during that one frame | the wait before full detail (0.1 s) | the largest full frame of 56 M points: 0.18 s in time order, 0.11 s in 16 layers |
-| Points at full density loaded at once; the view's memory at that limit at most 5 GB | loaded points (60 million) | 56 M points: 1.34 GB in memory and as much on the graphics card, peak about 4 GB while loading in the bench |
+| Every frame, moving or not, 95 % within 33 ms | the overview's points (5 million) and the marked points (5 million) | at 5 M in time order 11.7-26.2 ms for 95 % of the frames at 1.4 to 6 px (10.2b); 10 M drawn whole: to be measured in 10.2b |
+| Full density for marked sections, an option (on) | marked points (5 million in all; least recently used section first, a larger section thinned evenly) | 5 M points: about 0.12 GB in memory and as much on the graphics card |
 | The overview's grids, by shape (above): large flat surfaces toward the coarsest, lines, small objects, creases and rims at the finest; above the points drawn while moving, coarser in the cap's order, never a part of the walk dropped (master review 2026-12-15) | the overview's finest grid and its coarsest grid (0.025 m and 0.10 m; the user's look on the Livox 4 result, 2026-12-15: kept) | on the uniform 0.05 m: 2.74 M points for the Livox 4 result, 1.62 M for the full L2 one (at 0.10 m: 0.93 M and 0.46 M); by shape at 0.025 / 0.10 m (10.2a): 4.89 M and 3.00 M, the first opening 25.1 s and 1.24 GB, 12.8 s and 0.78 GB (the even 0.05 m: 14.0 s and 0.52 GB, 7.0 s and 0.36 GB); on Livox 4 23 % of the cells flat, 3 % rough, 74 % detail |
 | Full density of a marked trajectory section within 6 s | | 2.0-2.2 s a chunk file on one thread, the file cache warm; a section covers one or two |
 

@@ -213,6 +213,7 @@ add_library(lo_application STATIC
   src/application/term_queries.cpp
   src/application/probe_registry.cpp
   src/application/run_result.cpp
+  src/application/full_density.cpp
   src/application/overview_thinning.cpp
   src/application/saved_result.cpp
   src/application/report_places.cpp

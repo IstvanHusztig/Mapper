@@ -31,6 +31,15 @@ struct CloudChunk
     std::uint64_t revision = 0; // another one after every change, never the same twice in a session
 };
 
+// a section of the walk at full density, marked for analysis (per-term-probes 10.2b): its points and its time range
+// (as CloudPoint::time_s); drawn whole in every frame, in place of the overview's own points in that range
+struct SectionCloud
+{
+    std::uint64_t id = 0;
+    float from_s = 0.0f, to_s = 0.0f;
+    std::vector<CloudPoint> points;
+};
+
 struct TrajectoryNode
 {
     Eigen::Vector3f position;
@@ -78,6 +87,15 @@ public:
     void add_point(const CloudPoint &point);
     void clear_cloud();
     const std::vector<CloudChunk> &cloud() const { return chunks_; }
+    // A section at full density: the cloud's own points in its time range are taken out of the cloud (kept aside) and
+    // come back when the last section covering them goes. Both cleared with the cloud. A section of an id already there
+    // replaces it.
+    void add_section(SectionCloud section);
+    void drop_section(std::uint64_t id);
+    const std::vector<SectionCloud> &sections() const { return sections_; }
+    std::size_t section_points() const;
+    // the cloud's points drawn now: all of it but those inside a section
+    std::size_t shown_cloud_points() const;
     std::size_t points() const { return points_; }
     // the ends of a mode's ramp: the time from the lowest to the highest, all others without the lowest and the
     // highest 2 % of the points (a few stray ones would take most of the colours); a place is the one in the scene
@@ -93,6 +111,11 @@ public:
 
 private:
     std::vector<CloudChunk> chunks_;
+    std::vector<SectionCloud> sections_;
+    std::vector<CloudPoint> hidden_; // the cloud's points inside a section, out of chunks_
+    void hide_inside(const SectionCloud &section);
+    void restore_outside_sections();
+    void append_to_chunks(const CloudPoint &point);
     std::uint64_t revision_ = 0;
     std::size_t points_ = 0;
     ValueRange times_;

@@ -161,6 +161,7 @@ bool RunView::update(GuiViewModel &view_model)
             final_pending_ = false;
             scene_.pick.reset();
             show_saved_result(session(), *shown.result);
+            shown_start_s_ = shown.result->trajectory.empty() ? 0.0 : shown.result->trajectory.front().time_s;
             log_info(console) << "result view: " << shown.result->name << " shown (" << session().points() << " points, "
                               << session().nodes().size() << " nodes)";
         }
@@ -172,6 +173,25 @@ bool RunView::update(GuiViewModel &view_model)
             run_result_open_ = 0;
             cloud_.clear(session());
             final_pending_ = true;
+        }
+    }
+
+    // the marked sections loaded or dropped since the last frame
+    if (!running && shown_result_ != 0)
+    {
+        const GuiViewModel::SectionChanges changes = view_model.take_sections(shown_result_);
+        for (const std::uint64_t id : changes.dropped)
+            session().drop_section(id);
+        for (const std::shared_ptr<const GuiViewModel::LoadedSection> &loaded : changes.added)
+        {
+            SectionCloud section;
+            section.id = loaded->id;
+            section.from_s = static_cast<float>(loaded->from_s - shown_start_s_);
+            section.to_s = static_cast<float>(loaded->to_s - shown_start_s_);
+            section.points.reserve(loaded->points.size());
+            for (const SavedPoint &p : loaded->points)
+                section.points.push_back({p.position, p.reflectivity, static_cast<float>(p.time_s - shown_start_s_), 0.0f});
+            session().add_section(std::move(section));
         }
     }
 

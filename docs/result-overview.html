@@ -181,23 +181,17 @@
 <h3 id="block-read">Reading the file in one block</h3>
 <p>Each point in the file is five values: its position (x, y, z), its reflectivity and its time. Reading them one value at a time means millions of tiny reads for a few million points, and every read has a small fixed cost: about 3.5 s for 3 million points. Reading all the points' bytes in one go into memory and splitting them into points there is one large read instead. The points are the same; only the reading is faster: 3.49 to 2.93 s for the 5-minute result, 2.83 to 2.23 s for the long one (the table above). The design's aim for a later opening is under 2 s; the rest of the time is the trajectory and the window record, not yet timed apart.</p>
 
-<h3 id="layers">Layers: drawing while the camera moves (planned)</h3>
-<p>Later, the view will also load parts of the map at full density, for example a section of the walk you mark. Those points are dealt into 16 <b>layers</b>, as cards are dealt into 16 piles: the first point to layer 1, the second to layer 2, and so on. Each layer is then an even sixteenth of the points, spread over the whole area, in time order.</p>
+<h3 id="marked">Marked sections at full density</h3>
+<p>Full density is loaded only for the sections of the walk you mark for analysis (Settings → Result view → <i>Full density for marked sections</i>, on by default). When a section is marked, only the chunk files that cover its time are read, and only the points measured inside the section are kept. Inside a loaded section the overview's own points give way to it: there you see every point, everywhere else the overview.</p>
 <ul>
-<li><b>While the camera moves</b>, the view draws the overview and as many layers as fit in the frame budget (the points drawn while moving, 5 million by default), so moving stays fluid.</li>
-<li><b>When the camera stops</b>, it waits a moment (0.1 s) and draws everything loaded in one frame.</li>
+<li><b>Nothing vanishes while you move.</b> Every frame draws everything shown, the overview and the marked sections, whether the camera moves or not. The view stays smooth because what is shown is bounded: at most 5 million overview points and 5 million marked points.</li>
+<li><b>The marked points</b> (<code>marked_million_points</code>, 5 million by default, 0.5–20) are shared by all marked sections. A new section that would pass them unloads the section used longest ago, and the overview's points come back there. A single section larger than the limit is shown whole, thinned evenly in time.</li>
+<li><b>Opening another result</b> drops the marked sections of the one shown before.</li>
 </ul>
-<p><b>The layer timing</b> is how long the graphics card takes for one frame of these layers, in milliseconds. The limit is 95 % of the frames within 33 ms (about 30 frames a second). It was measured at the default point size; at larger point sizes (4 and 6 pixels) every point covers more pixels and can make each frame slower, so that is measured before the layers are built, and their defaults come from the measurement.</p>
-<div class="table-wrap"><table>
-<tr><th>Point size</th><th>5 million points in 16 layers, 95 % of the frames</th><th>All 56 million points, the largest frame</th></tr>
-<tr><td>1.4 px (default)</td><td>11.7–13.9 ms</td><td>110 ms</td></tr>
-<tr><td>4 px</td><td>15.7–18.2 ms</td><td>209 ms</td></tr>
-<tr><td>6 px</td><td>17.7–26.2 ms</td><td>297 ms</td></tr>
-</table></div>
-<p>Measured on this workstation (integrated graphics, 1920 × 1080), on the long result, along two camera paths (the whole map, close inside it). While moving every size stays within the 33 ms limit. After the camera stops, the wait (0.1 s) and the full frame stay within the 0.4 s limit at every size, but only just at 6 px (0.40 s).</p>
+<div class="note"><b>Rejected</b>A first version loaded a whole result of up to 60 million points in the background and, while the camera moved, drew only part of it (16 interleaved layers, as many as a frame allowed), everything after a short wait. Parts of the view vanished at every move, as in other point-cloud viewers, so it was dropped (2026-12-15).</div>
 
 <h2 id="next">Next</h2>
-<p>Planned in the same change (per-term-probes, task 10.2b): the full density loaded only for a marked section of the walk, in the layers above, and the drawing budget while moving; the five values (points drawn while moving, the wait, the points loaded, the two grids) as settings.</p>
+<p>Marking itself comes with the next tasks of the change (per-term-probes 10.3 and 10.4): a section of the trajectory from one node to another, or a spot on the cloud with every pass over it. Until then the full density is built and tested but nothing marks a section in the GUI.</p>
 
 <p class="meta">Code: <code>src/application/overview_thinning.{h,cpp}</code> (the rule), <code>src/infrastructure/saved_result_folder.cpp</code> (the loader), <code>tests/overview_thinning_test.cpp</code>. Design: <code>openspec/changes/per-term-probes/design.md</code>, D28. Time to open: <code>render_bench &lt;result&gt; --loader &lt;finest cm&gt; &lt;coarsest cm&gt;</code>.</p>
 

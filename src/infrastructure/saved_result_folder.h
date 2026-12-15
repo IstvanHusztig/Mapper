@@ -6,12 +6,15 @@
 // read at the overview's finest grid and thinned by shape (overview_thinning.h). Only the overview is written, into
 // the result's `overview` folder (overview_file.h); no file of the result changes.
 
+#include "full_density.h"
 #include "run_reporting.h"
 #include "saved_result.h"
 
 #include <atomic>
 #include <cstddef>
 #include <filesystem>
+#include <vector>
+#include <Eigen/Geometry>
 
 struct SavedResultOptions
 {
@@ -29,3 +32,22 @@ struct SavedResultOptions
 // its settings file or with chunk clouds missing is read, and says what it lacks (record_note, settings_read, coverage).
 SavedResult read_saved_result(const std::filesystem::path &folder, const SavedResultOptions &options, const std::atomic<bool> *cancel,
                               Logger &logger);
+
+// A result's chunk clouds at full density, one chunk at a time (the result view's detail, per-term-probes 10.2b): each
+// chunk's scan_lio_<n>.laz placed by its pose, every point in the file's order. Reads nothing but the trajectory's
+// files when made (throws as read_saved_result without them); changes no file.
+class FullDensityReader
+{
+public:
+    explicit FullDensityReader(const std::filesystem::path &folder);
+    std::size_t chunks() const { return poses_.size(); }
+    // each chunk's first and last node, on the recording's clock
+    const std::vector<ChunkTimes> &times() const { return times_; }
+    // empty when its file is missing; throws std::runtime_error for a damaged file or when `cancel` was set
+    std::vector<SavedPoint> read(std::size_t chunk, const std::atomic<bool> *cancel) const;
+
+private:
+    std::filesystem::path folder_;
+    std::vector<Eigen::Affine3d, Eigen::aligned_allocator<Eigen::Affine3d>> poses_;
+    std::vector<ChunkTimes> times_;
+};

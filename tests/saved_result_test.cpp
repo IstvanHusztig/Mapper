@@ -465,6 +465,14 @@ TEST_CASE("saved result: another grid, cap or chunk cloud, a damaged file or non
     write_chunk_cloud(dir, 1);
     fs::last_write_time(dir / "scan_lio_1.laz", fs::last_write_time(dir / "scan_lio_1.laz") + std::chrono::seconds(5));
     CHECK_FALSE(read_saved_result(dir, options, nullptr, logger).overview_reused);
+    // the chunks' poses alone rewritten (master review of 9f5c0945): built again
+    REQUIRE(read_saved_result(dir, options, nullptr, logger).overview_reused);
+    write_mrp(dir);
+    fs::last_write_time(dir / "session_poses.mrp", fs::last_write_time(dir / "session_poses.mrp") + std::chrono::seconds(5));
+    CHECK_FALSE(read_saved_result(dir, options, nullptr, logger).overview_reused);
+    // no temporary file is left beside the saved one
+    for (const fs::directory_entry &e : fs::directory_iterator(dir / "overview"))
+        CHECK(e.path().filename() == "overview.bin");
     // a missing one too
     fs::remove(dir / "scan_lio_1.laz");
     const SavedResult missing = read_saved_result(dir, options, nullptr, logger);
@@ -486,5 +494,95 @@ TEST_CASE("saved result: another grid, cap or chunk cloud, a damaged file or non
     none.keep_overview = false;
     CHECK_FALSE(read_saved_result(dir, none, nullptr, logger).overview_reused);
     CHECK_FALSE(fs::exists(dir / "overview"));
+    fs::remove_all(dir);
+}
+
+TEST_CASE("saved result: the full density is every point of each chunk, placed by its pose; a missing chunk is empty")
+{
+    const fs::path dir = made_up_result("full_density");
+    const FullDensityReader reader(dir);
+    REQUIRE(reader.chunks() == 2);
+    CHECK(reader.times()[0].first_s == doctest::Approx(kChunkStart[0]));
+    CHECK(reader.times()[1].first_s == doctest::Approx(kChunkStart[1]));
+    for (std::size_t c = 0; c < 2; c++)
+    {
+        const std::vector<SavedPoint> points = reader.read(c, nullptr);
+        REQUIRE(points.size() == 20); // every point: none thinned, though they lie 5 cm apart
+        for (int k = 0; k < 20; k++)
+        {
+            const Eigen::Vector3d local(0.05 * k, 1.0, 0.5);
+            const Eigen::Vector3d placed = c == 0 ? local : second_chunk_pose() * local;
+            CHECK((points[static_cast<std::size_t>(k)].position.cast<double>() - placed).norm() < 1e-4);
+            CHECK(points[static_cast<std::size_t>(k)].time_s == doctest::Approx(kChunkStart[c] + 0.015 * k));
+        }
+    }
+    CHECK(reader.read(5, nullptr).empty());
+    std::atomic<bool> cancel{true};
+    CHECK_THROWS(reader.read(0, &cancel));
+    fs::remove(dir / "scan_lio_1.laz");
+    CHECK(reader.read(1, nullptr).empty());
+    fs::remove_all(dir);
+}
+
+TEST_CASE("saved result: a marked section loads at full density from its own chunks only; the oldest goes at the limit")
+{
+    const fs::path dir = made_up_result("gui_sections");
+    const auto before = result_files(dir);
+    GuiViewModel model;
+    ResultViewOptions options;
+    options.overview_finest_cm = options.overview_coarsest_cm = 10.0f; // the overview thins the 5 cm rows
+    options.marked_million_points = 10e-6f;                             // 10 points in all
+    model.set_result_view(options);
+    CHECK(model.load_section(1.0, 2.0) == 0); // no result shown yet
+    const std::uint64_t number = model.open_result(dir.string());
+    REQUIRE(number != 0);
+    model.wait_for_result();
+    RunView view;
+    view.update(model);
+    const Session &session = view.scene().sessions.front();
+    const std::size_t overview = session.points();
+    REQUIRE(overview < 40);
+
+    // chunk 0 only: its points from 1.0 to 1.285 s; 1.0-1.1 s holds 7 of them (every 15 ms)
+    fs::remove(dir / "scan_lio_1.laz"); // never read for this section
+    const std::uint64_t a = model.load_section(1.0, 1.1);
+    REQUIRE(a != 0);
+    model.wait_for_sections();
+    view.update(model);
+    REQUIRE(session.sections().size() == 1);
+    CHECK(session.sections()[0].id == a);
+    CHECK(session.section_points() == 7);
+    CHECK(session.shown_cloud_points() < overview); // the overview's own points there give way
+    CHECK(model.section_state().find("7 points") != std::string::npos);
+
+    // a second section of 7 points: over the 10 in all, the first goes, the overview comes back there
+    const std::uint64_t b = model.load_section(1.2, 1.3);
+    model.wait_for_sections();
+    view.update(model);
+    REQUIRE(session.sections().size() == 1);
+    CHECK(session.sections()[0].id == b);
+    CHECK(session.section_points() == 6); // 1.200 to 1.285 s
+    // a section larger than the limit: thinned evenly to it
+    const std::uint64_t c = model.load_section(0.0, 5.0);
+    model.wait_for_sections();
+    view.update(model);
+    REQUIRE(session.sections().size() == 1);
+    CHECK(session.sections()[0].id == c);
+    CHECK(session.section_points() == 10);
+    CHECK(session.shown_cloud_points() + 1 <= overview);
+    CHECK(model.take_sections(number).added.empty()); // taken once
+
+    // the option off: nothing loaded
+    options.marked_full_density = false;
+    model.set_result_view(options);
+    CHECK(model.load_section(1.0, 1.1) == 0);
+    // a newer open: the sections go with the cloud
+    write_chunk_cloud(dir, 1);
+    model.open_result(dir.string());
+    model.wait_for_result();
+    view.update(model);
+    CHECK(session.sections().empty());
+    fs::remove_all(dir / "overview");
+    CHECK(result_files(dir).size() == before.size());
     fs::remove_all(dir);
 }

@@ -10,6 +10,7 @@
 #include "log_buffer.h"
 #include "odometry_config.h"
 #include "odometry_pipeline.h"
+#include "full_density.h"
 #include "saved_result.h"
 
 #include <atomic>
@@ -131,6 +132,29 @@ public:
         std::uint64_t number = 0;
     };
     ShownResult shown_result() const;
+    // ---- full density for marked sections (design D28; the user, 2026-12-15) ----
+    // Loads a section of the shown result's walk, [from_s, to_s] on the recording's clock, at full density on a thread
+    // of its own: only the chunk clouds covering it are read, and only its points kept (at most the marked points, app
+    // setting; more thinned evenly). Over the marked points in all, the least recently used sections go. Returns the
+    // section's number, or 0 when the option is off, no result is shown or a run is going. A newer open drops them all.
+    std::uint64_t load_section(double from_s, double to_s);
+    struct LoadedSection
+    {
+        std::uint64_t id = 0;
+        double from_s = 0.0, to_s = 0.0;
+        std::vector<SavedPoint> points;
+    };
+    struct SectionChanges
+    {
+        std::vector<std::shared_ptr<const LoadedSection>> added;
+        std::vector<std::uint64_t> dropped;
+    };
+    // the sections loaded and dropped since the last call, for the result of this number (others' are dropped)
+    SectionChanges take_sections(std::uint64_t result_number);
+    // one line on the marked sections' full density ("" before any)
+    std::string section_state() const;
+    // waits until the sections asked for are loaded (tests)
+    void wait_for_sections();
     // the folder being read (empty when none is), and why the last open failed (empty if it didn't)
     std::string result_loading() const;
     std::string result_error() const;
@@ -200,5 +224,26 @@ private:
     std::string result_error_;
     std::uint64_t result_failed_ = 0;
     std::shared_ptr<std::atomic<bool>> result_cancel_;
+    std::string shown_folder_; // the shown result's folder
+
+    // the marked sections' loader: one thread, the requests in order
+    struct SectionRequest
+    {
+        std::uint64_t id, result_number;
+        std::string folder;
+        double from_s, to_s;
+        std::size_t limit;
+    };
+    void section_worker_loop();
+    mutable std::mutex section_mutex_;
+    std::vector<SectionRequest> section_requests_;
+    bool section_worker_busy_ = false;
+    std::atomic<bool> sections_cancel_{false}; // at exit
+    std::thread section_worker_;
+    std::uint64_t next_section_ = 0;
+    std::uint64_t sections_result_ = 0; // the result number the loaded sections belong to
+    std::unique_ptr<LoadedSections> loaded_sections_;
+    SectionChanges section_changes_;
+    std::string section_state_;
     std::thread result_worker_;
 };
