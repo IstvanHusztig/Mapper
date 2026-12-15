@@ -890,13 +890,26 @@ Rejected (the user, 2026-12-15): a whole result loaded in the background, drawn 
 as far as the budget allows and whole after a wait. It was built (task 10.2b) and its measurements are kept below, but
 parts of the view vanished at every move, as in CloudCompare.
 
+**While marked sections are loaded the overview is thinned harder** (the user, 2026-12-15: option 2 of the 10 M
+measurement below, with its estimate taken from the camera close to the section). Each overview point carries on how
+many of seven raised grids it is still kept (`coarser_levels`: the finest grid times 1.5^l, 3.75 cm to 43 cm, nested,
+one point per voxel; the grids rise from the fine end as the cap raises them, so lines and small objects thin first and
+the inside of flat surfaces last). Each chunk is uploaded in the order of that level, so a level is the start of its
+buffer and choosing one costs nothing. The view draws the first level at which the overview and the sections stay
+within the points that draw in 33 ms at the point size (`points_within_frame`: 6.6 M at 1.4 px, 5.9 M at 4 and 6 px,
+the worse of the two cameras with a 4.5 M section on Livox 4), the coarsest when none does; without sections the
+overview is whole. The level changes only when a section is loaded or dropped or the point size changes, never while
+the camera moves. Measured close to the section (95 % of frames): the overview whole 45.4 / 46.5 / 43.7 ms at 1.4 / 4 /
+6 px, at the coarsest level 23.6 / 25.2 / 26.3 ms; at level 2 (1.6 M) 34.0 ms at 4 px. The levels cost 2.1 s at
+opening on Livox 4 (2.2 -> 4.2 s); storing them in the saved overview would take that back.
+
 **The limits, measured first and approved by the user (2026-12-14),** on the reference machine (this workstation:
 integrated graphics, 1920 x 1080, the default point size). The values behind them are app settings, so that a stronger
 machine can draw more (the user, 2026-12-14):
 
 | Limit | Setting (default) | Measured |
 |---|---|---|
-| Every frame, moving or not, 95 % within 33 ms | the overview's points (5 million) and the marked points (5 million) | at 5 M in time order 11.7-26.2 ms for 95 % of the frames at 1.4 to 6 px (10.2b); 10 M drawn whole (10.2b, 2026-12-15, with the step checks running beside it): 95 % of the frames 29.2-30.8 ms at 1.4 px, 31.4-46.6 ms at 4 px, 40.0-71.0 ms at 6 px (the two paths), so above the limit at 4 and 6 px; the user decides |
+| Every frame, moving or not, 95 % within 33 ms | the overview's points (5 million) and the marked points (5 million) | at 5 M in time order 11.7-26.2 ms for 95 % of the frames at 1.4 to 6 px (10.2b); 10 M drawn whole (10.2b, 2026-12-15, with the step checks running beside it): 95 % of the frames 29.2-30.8 ms at 1.4 px, 31.4-46.6 ms at 4 px, 40.0-71.0 ms at 6 px (the two paths), so above the limit at 4 and 6 px; close to a section the overview whole was over it at every size (45.4 ms at 1.4 px), hence the overview thinned harder while sections are loaded (above; the user, 2026-12-15) |
 | Full density for marked sections, an option (on) | marked points (5 million in all; least recently used section first, a larger section thinned evenly) | 5 M points: about 0.12 GB in memory and as much on the graphics card |
 | The overview's grids, by shape (above): large flat surfaces toward the coarsest, lines, small objects, creases and rims at the finest; above the points drawn while moving, coarser in the cap's order, never a part of the walk dropped (master review 2026-12-15) | the overview's finest grid and its coarsest grid (0.025 m and 0.10 m; the user's look on the Livox 4 result, 2026-12-15: kept) | on the uniform 0.05 m: 2.74 M points for the Livox 4 result, 1.62 M for the full L2 one (at 0.10 m: 0.93 M and 0.46 M); by shape at 0.025 / 0.10 m (10.2a): 4.89 M and 3.00 M, the first opening 25.1 s and 1.24 GB, 12.8 s and 0.78 GB (the even 0.05 m: 14.0 s and 0.52 GB, 7.0 s and 0.36 GB); on Livox 4 23 % of the cells flat, 3 % rough, 74 % detail |
 | Full density of a marked trajectory section within 6 s | | 2.0-2.2 s a chunk file on one thread, the file cache warm; a section covers one or two |
