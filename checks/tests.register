@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 630 cases (7 should_fail, 40 skip), 4498 assertions, 691 python tests
-# assertions by macro: CHECK 3356, CHECK_FALSE 304, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 2, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 780, REQUIRE_FALSE 11, REQUIRE_MESSAGE 10, WARN_MESSAGE 1; 141 of them in asserting helpers; 266 calls of helpers, 2150 values, 982 loop lines, 2615 number lines; 80 built files; 2233 python assertions
+# totals: 632 cases (7 should_fail, 40 skip), 4526 assertions, 691 python tests
+# assertions by macro: CHECK 3374, CHECK_FALSE 311, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 2, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 783, REQUIRE_FALSE 11, REQUIRE_MESSAGE 10, WARN_MESSAGE 1; 141 of them in asserting helpers; 269 calls of helpers, 2152 values, 985 loop lines, 2618 number lines; 80 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -4550,14 +4550,17 @@
 [case] tests/overview_thinning_test.cpp :: overview thinning: the serial executor and the parallel one give the same points
   markers: -
   value: truth_stats::Rng rng(17)
+  number: s.plane(Eigen::Vector3d::Zero(), Eigen::Vector3d::UnitX(), Eigen::Vector3d::UnitY(), 30.0, 10.0, 0, 0.01, 0.025)
   loop: for (int k = 0; k < 4; k++)
-  number: s.plane(Eigen::Vector3d(k * 1.5, 0.0, 0.0), u, v, 1.5, 1.5, k)
+  number: s.plane(Eigen::Vector3d(k * 3.0, 2.0, 1.0), u, v, 1.5, 1.5, k + 1)
+  assert: REQUIRE(scene.points.size() > 8 * 4096)
   value: const OverviewThinned a = thin_by_shape(scene.points, grids, 10000000, serial)
   value: const OverviewThinned b = thin_by_shape(scene.points, grids, 10000000, parallel)
   assert: REQUIRE(a.points.size() == b.points.size())
   loop: for (std::size_t i = 0; i < a.points.size(); i++)
   assert: CHECK(a.points[i].time_s == b.points[i].time_s)
   assert: CHECK(a.cells == b.cells)
+  assert: CHECK(a.cells[0] + a.cells[1] + a.cells[2] > 8 * 4096)
 
 [file] tests/passage_faces_test.cpp
   value: const Eigen::Vector3d D(1.0, 0.0, 0.0)
@@ -7763,6 +7766,7 @@
   loop: made_up_result() :: for (int n = 0; n < 2; n++)
   call: made_up_result() :: write_chunk_cloud(dir, n)
   call: made_up_result() :: write_record(dir)
+  loop: same_points() :: for (std::size_t i = 0; i < a.size(); i++)
 
 [case] tests/saved_result_test.cpp :: saved result: the loader thins by shape, a wall coarse and a rail in front of it fine
   markers: -
@@ -7918,6 +7922,47 @@
   assert: CHECK(window_state(session.window(0)) == WindowState::Warning)
   assert: CHECK(window_state(session.window(1)) == WindowState::NotJudged)
   assert: CHECK(session.window(0).lidar != LidarHold::NotMeasured)
+
+[case] tests/saved_result_test.cpp :: saved result: the overview is saved at the first opening and read by the next, without the chunk clouds
+  markers: -
+  call: made_up_result("saved_overview")
+  value: const SavedResultOptions options{0.025, 0.10, 1000}
+  assert: CHECK_FALSE(first.overview_reused)
+  assert: CHECK(first.overview_note.find("and saved") != std::string::npos)
+  assert: CHECK(fs::is_regular_file(dir / "overview" / "overview.bin"))
+  assert: CHECK(result_files(dir) == before)
+  loop: for (int n = 0; n < 2; n++)
+  assert: CHECK(second.overview_reused)
+  assert: CHECK(same_points(second.cloud, first.cloud))
+  assert: CHECK(second.points_read == first.points_read)
+  assert: CHECK(second.cloud_grids_m == first.cloud_grids_m)
+  assert: CHECK(second.cells_by_kind == first.cells_by_kind)
+  assert: CHECK(second.overview_shape == first.overview_shape)
+  assert: CHECK(second.coverage == first.coverage)
+  assert: CHECK(second.trajectory.size() == first.trajectory.size())
+
+[case] tests/saved_result_test.cpp :: saved result: another grid, cap or chunk cloud, a damaged file or none kept builds the overview again
+  markers: -
+  call: made_up_result("overview_again")
+  value: const SavedResultOptions options{0.025, 0.10, 1000}
+  assert: REQUIRE(read_saved_result(dir, options, nullptr, logger).overview_reused)
+  loop: for (const SavedResultOptions other : {SavedResultOptions{0.05, 0.10, 1000}, SavedResultOptions{0.025, 0.10, 30}})
+  assert: CHECK_FALSE(r.overview_reused)
+  assert: CHECK(r.overview_note.find("other grids, cap or rule") != std::string::npos)
+  assert: CHECK(read_saved_result(dir, other, nullptr, logger).overview_reused)
+  assert: REQUIRE(read_saved_result(dir, options, nullptr, logger).overview_reused)
+  call: write_chunk_cloud(dir, 1)
+  number: fs::last_write_time(dir / "scan_lio_1.laz", fs::last_write_time(dir / "scan_lio_1.laz") + std::chrono::seconds(5))
+  assert: CHECK_FALSE(read_saved_result(dir, options, nullptr, logger).overview_reused)
+  assert: CHECK_FALSE(missing.overview_reused)
+  assert: CHECK(missing.cloud.size() < first.cloud.size())
+  assert: CHECK(read_saved_result(dir, options, nullptr, logger).coverage == missing.coverage)
+  number: fs::resize_file(file, fs::file_size(file) - 7)
+  assert: CHECK_FALSE(damaged.overview_reused)
+  assert: CHECK(damaged.overview_note.find("damaged") != std::string::npos)
+  assert: CHECK(same_points(damaged.cloud, missing.cloud))
+  assert: CHECK_FALSE(read_saved_result(dir, none, nullptr, logger).overview_reused)
+  assert: CHECK_FALSE(fs::exists(dir / "overview"))
 
 [file] tests/scan_to_map_test.cpp
   default: room() :: defaults of (const Eigen::Vector3d &offset = grid_offset)
