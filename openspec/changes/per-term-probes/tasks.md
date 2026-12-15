@@ -479,7 +479,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       Done 2026-12-15 (branch probes/2026-12-15-overview-thinning). The first test runs changed two constants (D28: the
       lift, the offset limit 0.2). Measured (render_bench --loader; time, peak memory, points shown): the full L2 result
       at the even 5 cm 7.0 s, 0.36 GB, 1.62 M; by shape 2.5/10 cm 12.8 s, 0.78 GB, 3.00 M; Livox 4 at 5 cm 14.0 s,
-      0.52 GB, 2.74 M; 2.5/10 cm 25.1 s, 1.24 GB, 4.89 M (within the 30 s / 1.5 GB gate); 44_short 2.5/10 cm 2.5 s. On
+      0.52 GB, 2.74 M; 2.5/10 cm 25.1 s, 1.24 GB, 4.89 M (within the 30 s / 1.5 GB gate); 44_short at 5 cm 2.8 s, 0.08 GB, 0.26 M; 2.5/10 cm 2.5 s, 0.11 GB, 0.39 M. On
       Livox 4 at 2.5/10 cm 23 % of the cells are flat, 3 % rough, 74 % detail (few points 279 k, bent 269 k, off centre
       97 k, not spread 42 k, thick 1 k); the filled balls' thickness 8/12/22/33/41 mm at 10/25/50/75/90 %. The user's
       look on Livox 4: "it looks great ... it rocks": the defaults stay 2.5 and 10 cm. Equal grids are not judged.
