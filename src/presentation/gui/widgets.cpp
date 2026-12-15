@@ -76,8 +76,31 @@ ImVec4 vec4(const Colour &c) { return ImVec4(c.r, c.g, c.b, c.a); }
 ImU32 u32(const Colour &c) { return ImGui::ColorConvertFloat4ToU32(vec4(c)); }
 float px(float design_pixels) { return design_pixels * ImGui::GetStyle().FontScaleDpi; }
 
+namespace
+{
+    // every byte sequence a well-formed UTF-8 character (plain ASCII is)
+    bool valid_utf8(const std::string &text)
+    {
+        for (std::size_t i = 0; i < text.size();)
+        {
+            const unsigned char c = static_cast<unsigned char>(text[i]);
+            const std::size_t n = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : (c >> 3) == 0x1E ? 4 : 0;
+            if (n == 0 || i + n > text.size())
+                return false;
+            for (std::size_t k = 1; k < n; k++)
+                if ((static_cast<unsigned char>(text[i + k]) >> 6) != 0x2)
+                    return false;
+            i += n;
+        }
+        return true;
+    }
+}
+
 std::string utf8(const std::string &text)
 {
+    // already UTF-8 (a path the code page can't hold, master review of 2909cd64): as it is
+    if (valid_utf8(text))
+        return text;
     try
     {
         const std::u8string s = fs::path(text).u8string();

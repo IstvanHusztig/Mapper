@@ -6,6 +6,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 
 namespace fs = std::filesystem;
@@ -40,5 +41,44 @@ TEST_CASE("FolderResultSink writes the chunk poses with full precision")
         CHECK(m.block<3, 3>(0, 0) == pose.linear());
         CHECK(m.col(3) == pose.translation());
     }
+    fs::remove_all(folder);
+}
+
+TEST_CASE("FolderResultSink writes a folder named with an umlaut in UTF-8, and its parameters read back")
+{
+    // a recording folder with an umlaut could be picked from 2026-12-15 on (the user); its paths are kept in the code
+    // page's string, and nlohmann refused them at dump (master review of 2909cd64), TOML is UTF-8
+    const fs::path folder = fs::temp_directory_path() / fs::path(u8"lidar_odometry_tests_result_sink_Höhle");
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    TomlConfigRepository repository;
+    synthetic::NullLogger logger;
+    FolderResultSink sink(folder, repository, logger);
+
+    SessionSummary summary;
+    summary.chunk_count = 2;
+    REQUIRE_NOTHROW(sink.session(summary));
+    {
+        std::ifstream in(folder / "session.mjs", std::ios::binary);
+        const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        CHECK(text.find("H\xC3\xB6hle") != std::string::npos);
+    } // closed before the folder is removed
+
+    OdometryConfig config;
+    RunPaths paths;
+    paths.current_output_dir = folder.string();
+    paths.working_directory_preview = (folder / "preview").string();
+    REQUIRE_NOTHROW(sink.parameters(config, paths, GuiPreferences{}));
+    fs::path params;
+    for (const fs::directory_entry &e : fs::directory_iterator(folder))
+        if (e.path().extension() == ".toml")
+            params = e.path();
+    REQUIRE_FALSE(params.empty());
+    OdometryConfig read_config;
+    RunPaths read_paths;
+    GuiPreferences read_gui;
+    REQUIRE(repository.load(params.string(), read_config, read_paths, read_gui));
+    CHECK(read_paths.current_output_dir == paths.current_output_dir);
+    CHECK(read_paths.working_directory_preview == paths.working_directory_preview);
     fs::remove_all(folder);
 }
