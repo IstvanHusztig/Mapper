@@ -21,7 +21,6 @@ files are shared by all worktrees (<guards>/refs, with the commit they were reco
 import argparse
 import csv
 import datetime
-import filecmp
 import json
 import json
 import os
@@ -209,6 +208,12 @@ def table_windows(path):
         return None
 
 
+def same_bytes(a, b):
+    """True if the two files hold the same bytes. Not filecmp.cmp: its cache answers from the size and the modification
+    time, so a file rewritten with as many bytes within one tick of the clock reads as unchanged."""
+    return Path(a).read_bytes() == Path(b).read_bytes()
+
+
 def term_table_results(replay_exit, made, refs, record, expected_windows):
     """[(kind, ok, text)] of the per-term table check: the replay must have succeeded, and each table must have been
     written by it and hold every window of the capture, before it is recorded or compared with its reference."""
@@ -227,7 +232,7 @@ def term_table_results(replay_exit, made, refs, record, expected_windows):
             shutil.copyfile(path, ref)
             results.append((kind, True, "recorded"))
         else:
-            same = ref.is_file() and filecmp.cmp(path, ref, shallow=False)
+            same = ref.is_file() and same_bytes(path, ref)
             results.append((kind, same, "IDENTICAL" if same else "DIFFERENT"))
     return results
 
@@ -281,12 +286,12 @@ def main():
         elif args.record:
             second = folder / ("second_" + ref_name)
             run_guard(pattern, variable, second)
-            same = second.is_file() and filecmp.cmp(out, second, shallow=False)
+            same = second.is_file() and same_bytes(out, second)
             if same:
                 shutil.copyfile(out, refs / ref_name)
             check(name, same, "recorded (two runs identical)" if same else "NOT RECORDED: two runs differ")
         else:
-            same = filecmp.cmp(out, refs / ref_name, shallow=False)
+            same = same_bytes(out, refs / ref_name)
             check(name, same, "IDENTICAL" if same else "DIFFERENT")
 
     for c in paths["capture"]:
