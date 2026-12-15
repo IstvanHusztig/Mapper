@@ -313,6 +313,8 @@ TEST_CASE("gui view-model: a recording folder that doesn't exist isn't picked, a
     CHECK(model.status().state == RunState::NothingLoaded);
     CHECK_FALSE(model.pick_recording((fs::temp_directory_path() / "lo_gui_view_model_test_no_such_folder").string()));
     CHECK(model.recording().empty());
+    // named, so the pick doesn't fail without a word (the user, 2026-12-15)
+    CHECK(model.recording_problem().find("lo_gui_view_model_test_no_such_folder") != std::string::npos);
     CHECK_FALSE(model.can_start());
     CHECK_FALSE(model.start_run());
     CHECK_FALSE(model.running());

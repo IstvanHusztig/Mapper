@@ -89,10 +89,13 @@ public:
     const std::string &parameters_warning() const { return parameters_warning_; }
 
     // ---- a run ----
-    // the recording to process; nothing starts. False if the folder doesn't exist or a run is going.
+    // the recording to process; nothing starts. False if the folder doesn't exist or a run is going; a folder that
+    // doesn't exist is named in recording_problem() until a folder is picked.
     bool pick_recording(const std::string &folder);
     // the picked recording's folder (empty before one)
     const std::string &recording() const { return recording_; }
+    // why the last folder picked wasn't taken (empty: it was, or none was picked)
+    const std::string &recording_problem() const { return recording_problem_; }
     bool can_start() const { return !recording_.empty() && !running(); }
     // Starts a fresh run on the picked recording (nothing from a previous one carries over; the [paths] loaded with the
     // settings do): loads, processes and saves it on a worker thread. False if none is picked, a run is going or the
@@ -208,6 +211,7 @@ private:
     std::string parameters_warning_;
     std::string run_parameters_;
     std::string recording_;
+    std::string recording_problem_;
     std::string working_directory_;
     std::atomic<bool> running_{false};
     mutable std::mutex status_mutex_;

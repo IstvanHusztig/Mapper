@@ -112,6 +112,8 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
     if (path_field(t, look.fonts, "recording", Icon::Folder, view_model.recording(), "none picked",
                    "Pick a folder with lidar*.laz and imu*.csv files (Ctrl+O)"))
         request.load_recording = true;
+    if (!view_model.recording_problem().empty())
+        small_text(look.fonts, t.error, utf8(view_model.recording_problem()));
     ImGui::EndDisabled();
 
     ImGui::Dummy(ImVec2(0.0f, px(2.0f)));
