@@ -321,3 +321,9 @@ const char *cell_kind_name(CellKind kind)
     }
     return "?";
 }
+
+std::vector<double> overview_rule_values(const OverviewShapeRule &r)
+{
+    return {r.flat_limit_m,   r.ball_cells,      r.ball_finest,     static_cast<double>(r.min_points), r.min_spread,
+            r.max_offset,     r.off_plane_flat,  r.off_plane_rough, r.max_bend_deg};
+}

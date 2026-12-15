@@ -11,6 +11,8 @@
 #include "window_record_file.h"
 
 #include <algorithm>
+#include <chrono>
+#include <tuple>
 #include <array>
 #include <cmath>
 #include <filesystem>
@@ -377,5 +379,112 @@ TEST_CASE("saved result: the session shows the result: its cloud, its nodes with
     CHECK(window_state(session.window(0)) == WindowState::Warning); // bent
     CHECK(window_state(session.window(1)) == WindowState::NotJudged);
     CHECK(session.window(0).lidar != LidarHold::NotMeasured);
+    fs::remove_all(dir);
+}
+
+namespace
+{
+    // every file of a result but its saved overview, with its size and time
+    std::vector<std::tuple<std::string, std::uintmax_t, fs::file_time_type>> result_files(const fs::path &dir)
+    {
+        std::vector<std::tuple<std::string, std::uintmax_t, fs::file_time_type>> files;
+        for (const fs::directory_entry &e : fs::recursive_directory_iterator(dir))
+            if (e.is_regular_file() && e.path().parent_path().filename() != "overview")
+                files.emplace_back(fs::relative(e.path(), dir).string(), e.file_size(), e.last_write_time());
+        std::sort(files.begin(), files.end());
+        return files;
+    }
+
+    bool same_points(const std::vector<SavedPoint> &a, const std::vector<SavedPoint> &b)
+    {
+        if (a.size() != b.size())
+            return false;
+        for (std::size_t i = 0; i < a.size(); i++)
+            if (a[i].position != b[i].position || a[i].reflectivity != b[i].reflectivity || a[i].time_s != b[i].time_s)
+                return false;
+        return true;
+    }
+}
+
+TEST_CASE("saved result: the overview is saved at the first opening and read by the next, without the chunk clouds")
+{
+    const fs::path dir = made_up_result("saved_overview");
+    NullLogger logger;
+    const auto before = result_files(dir);
+    const SavedResultOptions options{0.025, 0.10, 1000};
+    const SavedResult first = read_saved_result(dir, options, nullptr, logger);
+    CHECK_FALSE(first.overview_reused);
+    CHECK(first.overview_note.find("and saved") != std::string::npos);
+    CHECK(fs::is_regular_file(dir / "overview" / "overview.bin"));
+    CHECK(result_files(dir) == before); // no file of the result changes
+
+    // the chunk clouds made unreadable, with their size and time kept: the next opening must not read them
+    for (int n = 0; n < 2; n++)
+    {
+        const fs::path laz = dir / ("scan_lio_" + std::to_string(n) + ".laz");
+        const auto size = fs::file_size(laz);
+        const auto time = fs::last_write_time(laz);
+        {
+            std::ofstream out(laz, std::ios::binary | std::ios::trunc);
+            out << std::string(size, 'x');
+        }
+        fs::last_write_time(laz, time);
+    }
+    const SavedResult second = read_saved_result(dir, options, nullptr, logger);
+    CHECK(second.overview_reused);
+    CHECK(same_points(second.cloud, first.cloud));
+    CHECK(second.points_read == first.points_read);
+    CHECK(second.cloud_grids_m == first.cloud_grids_m);
+    CHECK(second.cells_by_kind == first.cells_by_kind);
+    CHECK(second.overview_shape == first.overview_shape);
+    CHECK(second.coverage == first.coverage);
+    CHECK(second.trajectory.size() == first.trajectory.size());
+    fs::remove_all(dir);
+}
+
+TEST_CASE("saved result: another grid, cap or chunk cloud, a damaged file or none kept builds the overview again")
+{
+    const fs::path dir = made_up_result("overview_again");
+    NullLogger logger;
+    const SavedResultOptions options{0.025, 0.10, 1000};
+    const SavedResult first = read_saved_result(dir, options, nullptr, logger);
+    REQUIRE(read_saved_result(dir, options, nullptr, logger).overview_reused);
+
+    // other grids, another cap: built again, and saved with them
+    for (const SavedResultOptions other : {SavedResultOptions{0.05, 0.10, 1000}, SavedResultOptions{0.025, 0.10, 30}})
+    {
+        const SavedResult r = read_saved_result(dir, other, nullptr, logger);
+        CHECK_FALSE(r.overview_reused);
+        CHECK(r.overview_note.find("other grids, cap or rule") != std::string::npos);
+        CHECK(read_saved_result(dir, other, nullptr, logger).overview_reused);
+    }
+
+    // a chunk cloud saved again: built from the new one
+    read_saved_result(dir, options, nullptr, logger);
+    REQUIRE(read_saved_result(dir, options, nullptr, logger).overview_reused);
+    write_chunk_cloud(dir, 1);
+    fs::last_write_time(dir / "scan_lio_1.laz", fs::last_write_time(dir / "scan_lio_1.laz") + std::chrono::seconds(5));
+    CHECK_FALSE(read_saved_result(dir, options, nullptr, logger).overview_reused);
+    // a missing one too
+    fs::remove(dir / "scan_lio_1.laz");
+    const SavedResult missing = read_saved_result(dir, options, nullptr, logger);
+    CHECK_FALSE(missing.overview_reused);
+    CHECK(missing.cloud.size() < first.cloud.size());
+    CHECK(read_saved_result(dir, options, nullptr, logger).coverage == missing.coverage); // the line saved with it
+
+    // a damaged file: built again, saying why
+    const fs::path file = dir / "overview" / "overview.bin";
+    fs::resize_file(file, fs::file_size(file) - 7);
+    const SavedResult damaged = read_saved_result(dir, options, nullptr, logger);
+    CHECK_FALSE(damaged.overview_reused);
+    CHECK(damaged.overview_note.find("damaged") != std::string::npos);
+    CHECK(same_points(damaged.cloud, missing.cloud));
+
+    // none kept: nothing written, nothing read
+    fs::remove_all(dir / "overview");
+    SavedResultOptions none = options;
+    none.keep_overview = false;
+    CHECK_FALSE(read_saved_result(dir, none, nullptr, logger).overview_reused);
+    CHECK_FALSE(fs::exists(dir / "overview"));
     fs::remove_all(dir);
 }

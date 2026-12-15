@@ -1,5 +1,6 @@
 #include "saved_result_folder.h"
 
+#include "overview_file.h"
 #include "overview_thinning.h"
 #include "run_result_folder.h"
 #include "tbb_executor.h"
@@ -9,6 +10,7 @@
 #include <laszip/laszip_api.h>
 
 #include <algorithm>
+#include <optional>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -134,72 +136,136 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
         }
     }
 
-    // the clouds: each chunk's file placed by its pose and thinned on a thread of its own; then the chunks in order on
-    // one grid (the same points as one pass in order), and over the cap the whole walk on a coarser grid; a missing
-    // file is named with the time its nodes cover
-    std::vector<ChunkCloud> clouds(chunks.size());
+    // the clouds: the overview saved in the result when it was built with these values from these files; otherwise
+    // each chunk's file placed by its pose and thinned on a thread of its own, the chunks in order on one grid (the
+    // same points as one pass in order), the overview by shape, and saved for the next opening
     const auto file_of = [&](std::size_t c) { return folder / ("scan_lio_" + std::to_string(c) + ".laz"); };
-    TbbExecutor parallel;
-    parallel.for_each_index(chunks.size(), [&](std::size_t c) {
-        const fs::path file = file_of(c);
-        if (!fs::is_regular_file(file))
-        {
-            clouds[c].missing = true;
-            return;
-        }
-        VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
-        read_chunk_cloud(file, chunks[c].pose, thin, clouds[c], cancel);
-    });
-    VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
-    std::vector<SavedPoint> fine;
+    OverviewKey key;
+    key.rule_version = overview_rule_version;
+    key.finest_m = options.finest_m;
+    key.coarsest_m = options.coarsest_m;
+    key.max_points = options.max_points;
+    key.rule = overview_rule_values();
     for (std::size_t c = 0; c < chunks.size(); c++)
     {
-        if (cancel && cancel->load())
-            throw std::runtime_error("reading the result was cancelled");
-        const ResultChunk &chunk = chunks[c];
-        const fs::path file = file_of(c);
-        const double nodes_first = chunk.nodes.empty() ? 0.0 : chunk.nodes.front().time_s;
-        const double nodes_last = chunk.nodes.empty() ? 0.0 : chunk.nodes.back().time_s;
-        const double t0 = result.trajectory.front().time_s;
-        ChunkCloud &cloud = clouds[c];
-        if (cloud.missing)
+        OverviewSource s;
+        s.file = file_of(c).filename().string();
+        std::error_code ec;
+        const auto bytes = fs::file_size(file_of(c), ec);
+        if (!ec)
         {
-            result.coverage.push_back(file.filename().string() + " is missing: no points from " + seconds(nodes_first - t0) + " s to " +
-                                      seconds(nodes_last - t0) + " s");
-            continue;
+            s.bytes = static_cast<std::int64_t>(bytes);
+            s.modified = static_cast<std::int64_t>(fs::last_write_time(file_of(c), ec).time_since_epoch().count());
         }
-        if (cloud.first_s <= cloud.last_s && !chunk.nodes.empty() && !cloud_times_fit(cloud.first_s, cloud.last_s, nodes_first, nodes_last))
-            throw std::runtime_error(file.string() + ": its points' times (" + seconds(cloud.first_s) + " to " + seconds(cloud.last_s) +
-                                     " s) are not on its trajectory's clock (" + seconds(nodes_first) + " to " + seconds(nodes_last) +
-                                     " s): other time units, or a file of another result");
-        result.points_read += cloud.read;
-        for (const SavedPoint &p : cloud.points)
-            thin.add(p, fine);
-        std::vector<SavedPoint>().swap(cloud.points);
+        key.sources.push_back(s);
+    }
+    const fs::path saved_file = overview_file_path(folder);
+    std::string why_built;
+    std::optional<SavedOverview> overview;
+    if (options.keep_overview)
+        overview = read_overview_file(saved_file, key, why_built);
+    else
+        why_built = "the saved overview not used (asked)";
+    result.overview_reused = overview.has_value();
+    TbbExecutor parallel;
+    if (!overview)
+    {
+        SavedOverview built;
+        std::vector<SavedPoint> fine;
+        {
+            std::vector<ChunkCloud> clouds(chunks.size());
+            parallel.for_each_index(chunks.size(), [&](std::size_t c) {
+                const fs::path file = file_of(c);
+                if (!fs::is_regular_file(file))
+                {
+                    clouds[c].missing = true;
+                    return;
+                }
+                VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
+                read_chunk_cloud(file, chunks[c].pose, thin, clouds[c], cancel);
+            });
+            // its set of voxels is freed before the shape pass (master review: it outweighs the cloud itself)
+            VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
+            for (std::size_t c = 0; c < chunks.size(); c++)
+            {
+                if (cancel && cancel->load())
+                    throw std::runtime_error("reading the result was cancelled");
+                const ResultChunk &chunk = chunks[c];
+                const fs::path file = file_of(c);
+                const double nodes_first = chunk.nodes.empty() ? 0.0 : chunk.nodes.front().time_s;
+                const double nodes_last = chunk.nodes.empty() ? 0.0 : chunk.nodes.back().time_s;
+                const double t0 = result.trajectory.front().time_s;
+                ChunkCloud &cloud = clouds[c];
+                if (cloud.missing)
+                {
+                    built.coverage.push_back(file.filename().string() + " is missing: no points from " + seconds(nodes_first - t0) +
+                                             " s to " + seconds(nodes_last - t0) + " s");
+                    continue;
+                }
+                if (cloud.first_s <= cloud.last_s && !chunk.nodes.empty() &&
+                    !cloud_times_fit(cloud.first_s, cloud.last_s, nodes_first, nodes_last))
+                    throw std::runtime_error(file.string() + ": its points' times (" + seconds(cloud.first_s) + " to " + seconds(cloud.last_s) +
+                                             " s) are not on its trajectory's clock (" + seconds(nodes_first) + " to " +
+                                             seconds(nodes_last) + " s): other time units, or a file of another result");
+                built.points_read += cloud.read;
+                for (const SavedPoint &p : cloud.points)
+                    thin.add(p, fine);
+                std::vector<SavedPoint>().swap(cloud.points);
+            }
+        }
+
+        // the overview by shape
+        OverviewThinned thinned = thin_by_shape(fine, OverviewGrids{options.finest_m, options.coarsest_m}, options.max_points, parallel, cancel);
+        built.fine_points = fine.size();
+        std::vector<SavedPoint>().swap(fine);
+        built.cloud = std::move(thinned.points);
+        built.grids_m = thinned.grids_m;
+        built.cells = thinned.cells;
+        built.kept = thinned.kept;
+        built.capped = thinned.raised;
+        built.shape = describe_overview(thinned);
+        if (built.capped)
+        {
+            std::ostringstream grids;
+            for (int k = 0; k < 3; k++)
+                grids << (k ? ", " : "") << cell_kind_name(static_cast<CellKind>(k)) << " " << built.grids_m[k] << " m (" << built.cells[k]
+                      << " cells, " << built.kept[k] << " points)";
+            built.coverage.push_back("the overview is coarser than asked (finest " + std::to_string(options.finest_m) + " m, coarsest " +
+                                     std::to_string(options.coarsest_m) + " m), over the whole walk, to stay within " +
+                                     std::to_string(options.max_points) + " points: " + grids.str());
+        }
+        result.overview_note = why_built + ": built";
+        if (options.keep_overview)
+        {
+            std::string why_not;
+            if (write_overview_file(saved_file, key, built, why_not))
+                result.overview_note += " and saved in " + saved_file.string();
+            else
+            {
+                result.overview_note += ", not saved (" + why_not + ")";
+                log_warning(logger) << "result view: the overview is not saved: " << why_not;
+            }
+        }
+        overview = std::move(built);
     }
 
-    // the overview by shape
-    OverviewThinned thinned = thin_by_shape(fine, OverviewGrids{options.finest_m, options.coarsest_m}, options.max_points, parallel, cancel);
-    const std::size_t fine_points = fine.size();
-    std::vector<SavedPoint>().swap(fine);
-    result.cloud = std::move(thinned.points);
-    result.cloud_grids_m = thinned.grids_m;
-    result.cells_by_kind = thinned.cells;
-    result.points_by_kind = thinned.kept;
-    result.cloud_capped = thinned.raised;
-    result.overview_shape = describe_overview(thinned);
-    log_info(logger) << "result view: overview by shape: " << result.overview_shape;
+    result.cloud = std::move(overview->cloud);
+    result.points_read = overview->points_read;
+    result.cloud_grids_m = overview->grids_m;
+    result.cells_by_kind = overview->cells;
+    result.points_by_kind = overview->kept;
+    result.cloud_capped = overview->capped;
+    result.overview_shape = overview->shape;
+    result.coverage.insert(result.coverage.end(), overview->coverage.begin(), overview->coverage.end());
     std::ostringstream grids;
     for (int k = 0; k < 3; k++)
         grids << (k ? ", " : "") << cell_kind_name(static_cast<CellKind>(k)) << " " << result.cloud_grids_m[k] << " m ("
               << result.cells_by_kind[k] << " cells, " << result.points_by_kind[k] << " points)";
-    if (result.cloud_capped)
-        result.coverage.push_back("the overview is coarser than asked (finest " + std::to_string(options.finest_m) + " m, coarsest " +
-                                  std::to_string(options.coarsest_m) + " m), over the whole walk, to stay within " +
-                                  std::to_string(options.max_points) + " points: " + grids.str());
+    log_info(logger) << "result view: overview by shape: " << result.overview_shape;
     log_info(logger) << "result view: " << result.name << ": " << result.trajectory.size() << " nodes, " << result.windows.size()
-                     << " windows" << (result.record_note.empty() ? std::string() : " (" + result.record_note + ")") << ", " << result.points_read
-                     << " points read, " << fine_points << " on the finest grid, " << result.cloud.size() << " shown: " << grids.str()
+                     << " windows" << (result.record_note.empty() ? std::string() : " (" + result.record_note + ")") << ", "
+                     << (result.overview_reused ? "the saved overview read, " : result.overview_note + ", ") << result.points_read
+                     << " points read, " << overview->fine_points << " on the finest grid, " << result.cloud.size() << " shown: " << grids.str()
                      << (result.cloud_capped ? " (coarser than asked: over the cap)" : "");
     return result;
 }

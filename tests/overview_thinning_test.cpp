@@ -440,14 +440,18 @@ TEST_CASE("overview thinning: over the cap the grids rise from the fine end, ove
 
 TEST_CASE("overview thinning: the serial executor and the parallel one give the same points")
 {
+    // more than eight blocks of cells (judge_cells works in blocks of 4096; master review): a 30 x 10 m floor and
+    // four oblique plates above it
     Sampler s;
     truth_stats::Rng rng(17);
+    s.plane(Eigen::Vector3d::Zero(), Eigen::Vector3d::UnitX(), Eigen::Vector3d::UnitY(), 30.0, 10.0, 0, 0.01, 0.025);
     for (int k = 0; k < 4; k++)
     {
         const auto [u, v] = span(direction(rng));
-        s.plane(Eigen::Vector3d(k * 1.5, 0.0, 0.0), u, v, 1.5, 1.5, k);
+        s.plane(Eigen::Vector3d(k * 3.0, 2.0, 1.0), u, v, 1.5, 1.5, k + 1);
     }
     const Scene scene = s.fine();
+    REQUIRE(scene.points.size() > 8 * 4096);
     SerialExecutor serial;
     TbbExecutor parallel;
     const OverviewThinned a = thin_by_shape(scene.points, grids, 10000000, serial);
@@ -456,4 +460,5 @@ TEST_CASE("overview thinning: the serial executor and the parallel one give the 
     for (std::size_t i = 0; i < a.points.size(); i++)
         CHECK(a.points[i].time_s == b.points[i].time_s);
     CHECK(a.cells == b.cells);
+    CHECK(a.cells[0] + a.cells[1] + a.cells[2] > 8 * 4096); // more than eight blocks
 }

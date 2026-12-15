@@ -93,3 +93,9 @@ OverviewThinned thin_by_shape(const std::vector<SavedPoint> &fine, const Overvie
                               const OverviewShapeRule &rule = OverviewShapeRule{});
 
 const char *cell_kind_name(CellKind kind);
+
+// Raised whenever the rule's code changes what it keeps, so that overviews saved by an earlier build are built again.
+constexpr int overview_rule_version = 1;
+
+// the rule's constants in a fixed order, for the key of a saved overview
+std::vector<double> overview_rule_values(const OverviewShapeRule &rule = OverviewShapeRule{});

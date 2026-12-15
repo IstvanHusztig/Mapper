@@ -252,6 +252,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/solve_snapshot_file.cpp
   src/infrastructure/probe_rows_csv.cpp
   src/infrastructure/run_result_folder.cpp
+  src/infrastructure/overview_file.cpp
   src/infrastructure/saved_result_folder.cpp
   src/infrastructure/replay_poses_csv.cpp
   src/infrastructure/window_record_file.cpp

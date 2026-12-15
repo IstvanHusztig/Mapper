@@ -57,6 +57,42 @@ struct SavedResult
     std::string overview_shape;          // describe_overview: why cells are not flat, the thickness quantiles
     bool cloud_capped = false;           // the asked grids gave more than the cap: coarser grids, over the whole walk
     std::vector<std::string> coverage;   // what the saved clouds do not cover, one line each; empty: all of it
+    bool overview_reused = false;        // read from the overview saved in the result: no point of its clouds read
+    std::string overview_note;           // why it was built, and whether it was saved; empty when reused
+};
+
+// What the cloud stage of the loader gives, saved in the result's `overview` folder and read by its later openings
+// (per-term-probes 10.2b): the overview and what was said about it
+struct SavedOverview
+{
+    std::vector<SavedPoint> cloud;
+    std::size_t points_read = 0;
+    std::size_t fine_points = 0; // on the finest grid
+    std::array<double, 3> grids_m{};
+    std::array<std::size_t, 3> cells{};
+    std::array<std::size_t, 3> kept{};
+    bool capped = false;
+    std::string shape;                 // describe_overview
+    std::vector<std::string> coverage; // the cloud stage's lines (missing chunk files, the cap)
+};
+
+// What an overview was built from: another value builds it again
+struct OverviewSource
+{
+    std::string file;              // a chunk cloud's name
+    std::int64_t bytes = -1;       // -1: missing
+    std::int64_t modified = 0;     // its last write time, in the file system's ticks
+    bool operator==(const OverviewSource &) const = default;
+};
+
+struct OverviewKey
+{
+    int rule_version = 0;               // overview_rule_version
+    double finest_m = 0.0, coarsest_m = 0.0;
+    std::uint64_t max_points = 0;
+    std::vector<double> rule;           // the shape rule's constants, in a fixed order
+    std::vector<OverviewSource> sources;
+    bool operator==(const OverviewKey &) const = default;
 };
 
 // The voxel of a position on a grid, on one lattice from the map's origin: 21 bits a coordinate (+-1048576 voxels,
