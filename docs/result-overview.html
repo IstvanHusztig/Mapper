@@ -167,8 +167,30 @@
 </table></div>
 <p>On the long result 23 % of the cells came out flat, 3 % rough and 74 % detail; most detail cells are sparse areas or cells beside edges and furniture. The look of the thinned cloud was judged by the user on that result (2026-12-15) and the defaults kept.</p>
 
+<h2 id="fast">How the view stays fast</h2>
+
+<h3 id="saved-overview">The saved overview</h3>
+<p>Building the overview means reading every chunk cloud of the result and judging every cell: half a minute for a long result. So the first opening saves it in the result's <code>overview</code> folder (<code>overview/overview.bin</code>), and every later opening reads that file instead, without touching the chunk clouds. The file also holds what it was built with: the two grids, the cap, the rule's version and constants, and each chunk cloud's size and time. If any of these differs (another grid in the settings, a result saved again), or the file is damaged, the overview is built again and saved; the log says why. The result's own files are never changed; if the folder cannot be written (read-only), the overview is built and shown anyway, and the log says it was not saved.</p>
+<div class="table-wrap"><table>
+<tr><th>Result</th><th>First opening (builds and saves)</th><th>Later openings (reads the file)</th><th class="num">File</th></tr>
+<tr><td>A short one</td><td>2.5 s</td><td>0.38 s</td><td class="num">9 MB</td></tr>
+<tr><td>About 5 minutes</td><td>13.9 s, 0.55 GB</td><td>3.49 s, 0.15 GB</td><td class="num">69 MB</td></tr>
+<tr><td>A long one</td><td>27.0 s, 0.84 GB</td><td>2.83 s, 0.17 GB</td><td class="num">112 MB</td></tr>
+</table></div>
+
+<h3 id="block-read">Reading the file in one block</h3>
+<p>Each point in the file is five values: its position (x, y, z), its reflectivity and its time. Reading them one value at a time means millions of tiny reads for a few million points, and every read has a small fixed cost: about 3.5 s for 3 million points. Reading all the points' bytes in one go into memory and splitting them into points there is one large read instead. The points are the same; only the reading is faster. The design's aim for a later opening is under 2 s.</p>
+
+<h3 id="layers">Layers: drawing while the camera moves (planned)</h3>
+<p>Later, the view will also load parts of the map at full density, for example a section of the walk you mark. Those points are dealt into 16 <b>layers</b>, as cards are dealt into 16 piles: the first point to layer 1, the second to layer 2, and so on. Each layer is then an even sixteenth of the points, spread over the whole area, in time order.</p>
+<ul>
+<li><b>While the camera moves</b>, the view draws the overview and as many layers as fit in the frame budget (the points drawn while moving, 5 million by default), so moving stays fluid.</li>
+<li><b>When the camera stops</b>, it waits a moment (0.1 s) and draws everything loaded in one frame.</li>
+</ul>
+<p><b>The layer timing</b> is how long the graphics card takes for one frame of these layers, in milliseconds. The limit is 95 % of the frames within 33 ms (about 30 frames a second). It was measured at the default point size; at larger point sizes (4 and 6 pixels) every point covers more pixels and can make each frame slower, so that is measured before the layers are built, and their defaults come from the measurement.</p>
+
 <h2 id="next">Next</h2>
-<p>Planned in the same change (per-term-probes, task 10.2b): the overview saved in the result's <code>overview</code> folder at its first opening and read by the later ones in seconds (another grid, cap or chunk cloud builds it again); the full density loaded only for a marked section of the walk; and, while the camera moves, the overview with as much of the full density as the frame budget allows.</p>
+<p>Planned in the same change (per-term-probes, task 10.2b): the full density loaded only for a marked section of the walk, in the layers above, and the drawing budget while moving; the five values (points drawn while moving, the wait, the points loaded, the two grids) as settings.</p>
 
 <p class="meta">Code: <code>src/application/overview_thinning.{h,cpp}</code> (the rule), <code>src/infrastructure/saved_result_folder.cpp</code> (the loader), <code>tests/overview_thinning_test.cpp</code>. Design: <code>openspec/changes/per-term-probes/design.md</code>, D28. Time to open: <code>render_bench &lt;result&gt; --loader &lt;finest cm&gt; &lt;coarsest cm&gt;</code>.</p>
 
