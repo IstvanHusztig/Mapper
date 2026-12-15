@@ -106,7 +106,8 @@ recomputed by the GUI. The finished run SHALL be shown in the result view throug
 ### Requirement: App settings are kept apart from run settings
 The GUI SHALL keep its own settings (theme, colour mode, trajectory colouring, point size, edge shading, what the view
 shows, the open panels and the log's height, the analysis options, and the result view's limits: the points drawn
-while the camera moves, the wait before full detail, the points loaded at full density, the overview's grid) in a file
+while the camera moves, the wait before full detail, the points loaded at full density, the overview's finest and
+coarsest grid) in a file
 of their own in the user's application-data folder. It SHALL read the file at start-up and save it when a setting
 changes. A missing, unreadable or partly wrong file SHALL leave the default of each setting it doesn't give, with a log
 message, and SHALL NOT stop the GUI. Loading a parameter file SHALL NOT change an app setting, and the settings editor
@@ -161,7 +162,12 @@ say so in the log.
 The GUI SHALL open a saved result, also after a restart and without the recording or its cache, from the result's
 folder alone: an overview of the whole map, the final trajectory coloured by window verdict, and the places to check.
 The overview SHALL be built from the saved final cloud at a result's first opening and saved in a subfolder of the
-result, and read from there afterwards. Which points are loaded at full density, what is drawn while the camera moves
+result, and read from there afterwards. It SHALL be thinned by the cloud's shape between a finest and a coarsest grid
+(app settings), as design D28 of `per-term-probes` describes: the inside of large flat surfaces toward the coarsest
+grid; lines, small objects, creases and the rims of surfaces at the finest; each kept point a measured point, in time
+order. With the two grids equal it SHALL hold the uniform grid's points. Above the points drawn while the camera moves
+it SHALL be made coarser in that design's order and SHALL NOT drop a part of the walk, and the view SHALL name the
+grids used when they are not the two asked for. An overview saved with other grids SHALL be built again. Which points are loaded at full density, what is drawn while the camera moves
 and after it stops, and the app settings behind them are as `solve-probes` requires ("The GUI opens the end result and
 shows where to look"), with design D28 of `per-term-probes`: a result within the loaded limit is loaded whole in the
 background after the overview is shown unless the person chose marked sections only, a larger one only for the marked
@@ -174,6 +180,22 @@ thread SHALL stay below 2 ms per frame on the reference result of design D28 (th
 #### Scenario: A large result
 - **WHEN** a result of 56 million points is opened on the reference machine with the default settings
 - **THEN** the overview is shown first, and while the camera moves 95 % of the frames take at most 33 ms
+
+#### Scenario: A wall and a rail
+- **WHEN** a result that holds a large flat wall with a rail in front of it is opened with a finest grid of 2.5 cm and a coarsest of 10 cm
+- **THEN** the inside of the wall is shown on the 10 cm grid, and the rail and the wall's border on the 2.5 cm grid
+
+#### Scenario: A doubled wall
+- **WHEN** the result holds two images of a wall 8 cm apart
+- **THEN** that wall is not shown on the coarsest grid
+
+#### Scenario: Both grids equal
+- **WHEN** the finest and the coarsest grid are both 5 cm
+- **THEN** the overview holds one point per 5 cm voxel, the first in time order, as a uniform grid gives
+
+#### Scenario: More points than are drawn while moving
+- **WHEN** the overview at the two grids would hold more points than are drawn while the camera moves
+- **THEN** it is made coarser over the whole walk, the end of the walk is shown as densely as its start, and the view names the grids used
 
 #### Scenario: Opened a second time
 - **WHEN** a result is opened again after its overview was saved

@@ -432,8 +432,8 @@ density only for the marked sections, and the camera moves smoothly over it with
       centre Shift+R's, the version the window title's); the Settings
       window holds every app setting a person sets (the View menu's, the theme, the result view's overview grid and
       most points, the Analysis options), saved as they change; the result view's values are used by the next
-      opening. The other two of D28's limits and the smart thinning's finest and coarsest grid join it when 10.2b
-      builds them.
+      opening. The thinning by shape's finest and coarsest grid take the overview grid's place when 10.2a builds
+      them, and the other two of D28's limits join when 10.2b does.
       A press on the title bar (the toolbar's empty part, which moves the window) closes an open menu, as a press
       anywhere else does (the user, 2026-12-15).
       Verify: the app settings test saves and reads the result view's values; the user's look at the menu and window.
@@ -443,15 +443,51 @@ density only for the marked sections, and the camera moves smoothly over it with
       Verify: tests: a made-up result loads after a process restart with no recording cache; the cloud's time units
       are checked against the trajectory's; a result whose last chunk was left out says so; a second load that
       overtakes the first leaves the newer one shown; time and peak memory measured on the largest recording at hand.
+- [ ] 10.2a The overview thinned by shape (design D28; the user, 2026-12-15: harder on walls and large surfaces, less
+      on small objects and toward edges, between a finest and a coarsest grid), before the overview is saved (10.2b),
+      so that it is built once:
+      1. The logic, without a file (`src/application/overview_thinning.{h,cpp}`; the cells' work through the
+         `ParallelExecutor` port): each cell of the coarsest grid judged from the fine cloud's points in the ball
+         around its own points' centroid (the thickness, the share off the plane, the spread and the offset from the
+         covariance and the centroid, and the bend against its neighbours' planes), the three
+         kinds (flat inside its surface, flat but rough, detail with the rim), the thinning on each cell's grid in the
+         points' order on one lattice from the map's origin, and the cap raising the grids from the fine end. Tests on
+         made-up clouds, design D28's known answers, each of which can fail: a wall in 50 directions and at 50 places
+         against the lattice (every cell flat inside, the points kept within a stated tolerance of its area over the
+         coarsest grid's square), the plate (the coarsest inside, a band on the finest along its border between half a
+         cell and two cells wide), the rail at 0.3 m and at 0.1 m, the creases of 90 and 135 degrees, the column and
+         the curved wall, the wall with 2 cm of noise, the rough face, the doubled wall 8 cm apart and the widest
+         gap that reads as one wall written down, equal grids (the uniform thinning point for point), the cap's order
+         and the grids named, the serial executor against the parallel one.
+      2. The loader reads at the finest grid and thins by shape after the chunks are on one grid; its log line and
+         the result's coverage name the grids used and each kind's share of the cells and of the points; `render_bench
+         --loader` takes the two grids and prints the same, and with an option the histogram of the balls' thickness.
+      3. The app settings: the overview's finest and coarsest grid (2 to 20 cm, the coarsest never below the finest)
+         in the place of the overview grid, in the Settings window; a file that still holds the old key loads, with the
+         log's line.
+      4. Measured on the three reference results (44_short, the full L2 one, Livox 4), one after the other: the
+         balls' thickness, from which the flat limit is set before any look, as low as the clean walls allow, with
+         the gap of a doubled wall it hides; then for the pairs 2.5/5, 2.5/7.5, 2.5/10
+         and 5/10 cm beside the uniform 5 cm: the points shown, each kind's share, the first opening's time and peak
+         memory. A first opening of the Livox 4 result above 30 s or 1.5 GB goes to the user before anything is built
+         on it.
+      5. Stop, the user's look (judgment, theirs): the numbers of 4 and a build in which both grids are settings; they
+         set the two defaults, or say that the uniform grid stays (then both defaults are equal and the code remains
+         as the off switch's known answer). No verdict on the look from the numbers.
+      Verify: the tests of 1; the settings test saves and reads both grids; the loader's test on a made-up result (a
+      wall, a rail, equal grids); design D28's table row and this task filled with the measured numbers; `openspec
+      validate`; the step checks hold, with the register's additions only.
 - [ ] 10.2b The overview and the layers (design D28's limits; at 0.05 m Livox 4 shows 2.74 M of the 5 M cap, so a walk about twice as long reaches it and today loses its last chunks whole: the cap must thin evenly over the whole walk instead): the overview built from the saved final cloud at a
-      result's first opening (a grid of the overview voxel, coarser if it would exceed the budget while moving) and
-      saved in a subfolder of the result; full density read only for a marked section (a trajectory section's time
+      result's first opening (thinned by shape, 10.2a, coarser in the cap's order if it would exceed the budget while
+      moving) and saved in a subfolder of the result with the two grids, the cap and the constants it was built with
+      (another value builds it again); full density read only for a marked section (a trajectory section's time
       range; a spot's passes found from the trajectory, every pass), or the whole result in the background when it is
       within the loaded limit and the person did not choose marked sections only, the least recently used section
       dropped at the limit; each loaded chunk's points in 16 layers in time order, and while the camera moves the
       overview and as many layers as the budget allows drawn (the renderer draws a count of a buffer's points); after
-      the camera stops, the wait and one frame of everything loaded, through the frame schedule. The four values (points
-      drawn while moving, the wait, loaded points, overview voxel) are app settings with design D28's defaults.
+      the camera stops, the wait and one frame of everything loaded, through the frame schedule. The five values (points
+      drawn while moving, the wait, loaded points, the overview's finest and coarsest grid) are app settings with
+      design D28's defaults.
       First the measurements D28 names as missing, each giving its limit before it is built on: the chunk files read
       in parallel (the first opening of a large result; a spot's several passes), the opening with a saved overview,
       the layers at a larger point size, a cold file cache.

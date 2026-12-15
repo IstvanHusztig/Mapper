@@ -729,7 +729,7 @@ window readings, the record and the per-term rows where the run saved them. The 
 through the same loader. What the saved clouds cover is named (a last chunk can be left out by the save).
 
 **A large result is not loaded whole** (the user, 2026-12-14: a Livox 4 result is slow in a general viewer). The view
-first shows an overview of the whole map, thinned to a grid (as the live preview's 0.10 m), built once from the saved
+first shows an overview of the whole map, thinned by the cloud's shape (below), built once from the saved
 cloud and saved with the result, so a result opens fast the second time. Full density is loaded for what the person
 works on: a marked section of the trajectory is a time range, and only the output chunks that cover it are read; a
 marked spot's passes are the times the walk came near it, found from the trajectory, and only those chunks are read, so
@@ -738,6 +738,141 @@ result's first opening (the live preview is not used for it: it stops adding poi
 subfolder of the result; it is made coarser when it would exceed the budget while moving. A result up to the loaded
 limit loads whole in the background after the overview is shown, unless the person chose marked sections only; above
 it the view shows the overview and the marked sections, the least recently used section dropped first.
+
+**The overview is thinned by shape** (the user, 2026-12-15: thin harder on walls and large surfaces, less on small
+objects such as rails and toward edges, between a finest and a coarsest grid that are app settings). A uniform grid
+spends most of its points on walls and floors, and at a grid where a wall still reads well a rail or an edge is a few
+dots. So the grid is chosen place by place, from the cloud's own shape there:
+
+1. *The fine cloud.* The saved cloud is thinned to the finest grid while it is read (each chunk on its own thread,
+   then the chunks in order on one grid, as the loader does since 2026-12-15). Everything after works on this fine
+   cloud: its density is even (one point a voxel), so a place scanned in two passes does not weigh twice, and it is
+   several times smaller than the saved cloud.
+2. *A cell and the ball around it.* The cells are the voxels of the coarsest grid. Each cell that holds points is
+   judged from all the points of the fine cloud within a ball of 1.5 times the coarsest grid, and at least 3 times
+   the finest (0.15 m at the provisional defaults), around the centroid of the cell's own points. A ball, and not the
+   cell's own points or a block of cells: a plane cuts a ball in a disc whatever its direction and wherever the
+   lattice lies, while it cuts a cube in slivers (the design review's first simulation, 2026-12-15: judged alone, 13
+   to 40 % of the cells inside an oblique wall hold too few points, and whole walls on a cell boundary read as rim).
+   Around the cell's own points, and not the cell's centre: the surface then passes through the ball's middle, so the
+   disc is full and a second surface up to the ball's radius away is seen whole (the second simulation: with the
+   ball at the cell's centre a third of the cells of an oblique doubled wall saw one image only). From the ball's
+   points, their centroid and the principal axes (the 3 x 3 covariance, as the reflectivity normals' `voxel_normals`
+   does), four numbers, and a fifth from its neighbours:
+   - the **thickness**: the RMS distance of the points from their best plane (the root of the smallest eigenvalue).
+     An absolute length in metres, not a ratio: it is compared with the sensor's noise, and two images of a wall are
+     thicker than one;
+   - the **share off the plane**: the part of the points farther from that plane than twice the flat limit. The
+     thickness alone does not see a few points that stand off a wall (a rail close in front of it) and reads a crease
+     as a rough wall (the second simulation: a right-angled crease is only 0.030 to 0.037 m thick in the ball);
+   - the **spread**: the root of the middle eigenvalue. A full disc has half the ball's radius, half a disc 0.26 of
+     it, a strip or a line less;
+   - the **offset**: how far the points' centroid lies, within their plane, from the ball's centre. Zero inside a
+     surface, 0.42 of the radius where the surface ends at the centre;
+   - the **bend**: the largest angle between its plane's normal and the normals of the neighbouring cells (of the 26)
+     that have a plane of their own (filled, centred and at most twice the flat limit thick, below). A crease is a
+     change of direction, and nothing measured inside one ball sees it at every noise: a right-angled crease is as
+     thin in the ball as a noisy wall (the third simulation: 0.027 to 0.034 m, with 3 to 5 % of its points off the
+     plane), while its cells' planes stand 45 degrees off their neighbours'.
+3. *Three kinds of cell.* A ball is **filled and centred** when it holds at least 12 points, its spread is at least
+   0.3 of the radius and its offset at most 0.25 of it; a cell is **straight** when its bend is at most 15 degrees.
+   - **flat, inside its surface:** filled and centred, straight, thin (its thickness at most the flat limit) and
+     clean (at most 5 % of its points off the plane). These take the coarsest grid: one point a cell.
+   - **rough:** filled and centred, straight, not flat, its thickness at most twice the flat limit and at most 20 %
+     of its points off the plane: a rough or noisy wall, a gently curved face, two images of a wall some centimetres
+     apart, a cell behind a rail close to its wall. These take the grid halfway (the geometric mean of the two:
+     0.05 m at the provisional defaults, today's grid).
+   - **detail:** everything else, at the finest grid: a line or a strip (a rail, a cable, a beam's face), a scatter,
+     a ball with fewer than 12 points, a crease's cells and those beside it (they are not straight), a column or
+     another tightly curved face, and **the rim of a surface**, where the ball is not filled or not centred: the
+     border of a wall, of an opening or of a step. So detail is kept toward edges without a search for edges: in a
+     band of one to two cells along a border, and over the crease's cells and one to three cells on either side of
+     it (how many depends on where the lattice lies).
+   What the bend sees, simulated (2026-12-15, 15 degrees): a fold of 90 degrees and one of 135 always (the bend there
+   is 25 to 87 degrees); a fold of 150 degrees in about three cells of four; one of 165 degrees not. A clean wall
+   bends at most 4 degrees between cells at 1 cm of noise and 5.3 at 2 cm, so noise is not taken for a crease. A face
+   curved tighter than about 0.6 m of radius (a column, a pipe) is detail; a wall curved at 2 m is flat.
+   The coarsest grid is the strict one: a cell takes it only when nothing in its ball speaks against a single clean
+   surface. A mistake between the other two kinds costs a factor of two in the grid, in either direction.
+4. *The thinning.* A point of the fine cloud is kept if it is the first of its voxel on its cell's grid, in the
+   points' order; the voxels of every grid lie on one lattice from the map's origin, never on a cell's own. The kept
+   points stay in time order, and each is a measured point with its own time and reflectivity (no averages). With the
+   finest and the coarsest grid equal, the result is the uniform grid's, point for point: that is the known answer of
+   the code, and the way to switch the thinning by shape off.
+
+**A doubled wall keeps today's density, down to a gap the flat limit sets.** Two images of a wall are thicker than
+one: 8 cm apart their thickness in the ball is about 4 cm, so their cells are rough (or detail) and take the halfway
+grid or the finest, never the coarsest. A gap below about 1.7 times the flat limit reads as one wall and goes to
+the coarsest grid, where one point a voxel survives and the doubling mostly does not show (simulated with a limit of
+0.03 m and 1 cm of noise: gaps of 3 and 4 cm all flat, 5 cm 11 to 22 % of the cells, 6 cm and more none); the uniform
+0.05 m of today hides gaps below about 5 cm in the same way. In the same way a rail nearer to a wall than about twice
+the flat limit cannot be told from the wall (simulated: told at 0.10 m, lost at 0.06 m). So the flat limit is set as low as the measured thickness of clean walls allows,
+and the gap it hides is measured and stated with the result; the full density of a marked section shows every gap.
+
+**The cap with two grids.** Above the points drawn while moving, the grids are raised from the fine end: the finest
+grid in use grows by 1.25 a step, and a kind is taken along once that grid reaches its own, first the rough cells'
+halfway grid, then the coarsest; beyond the coarsest the whole cloud goes on by 1.25 a step (the even thinning of
+2026-12-15). So the details give way first and step by step, the rough cells (where a doubling shows) keep their grid
+as long as the details are finer, and no part of the walk is ever dropped. The view names the grids used whenever
+they are not the two asked for. Thinning the kept points again gives the same points as thinning the fine cloud on
+the coarser grid (the first point of a coarse voxel is the first of its fine voxel), so each step works on what is
+left.
+
+**Its constants come from measurement, and the two grids from the user's look.** The flat limit starts at 0.03 m and
+is set, before any look, from the thickness of the balls on the reference results (the bulk of the walls: the
+sensor's noise and what the registration leaves), as low as that allows; it becomes a setting only if the two sensors
+need different values. A wall reads about 1.5 times its noise thick on the fine cloud (one point a voxel favours
+the tails), so a limit of 0.03 m is used up at 2 cm of noise (simulated: all cells flat at 1 and 1.5 cm, 21 % rough
+at 2 cm). The other numbers (12 points, 0.3 and 0.25 of the radius, 5 and 20 % off the plane, 15 degrees) follow from the disc's geometry
+and the simulations of 2026-12-15, and are held by the made-up cases below; a sparse ball (under about 40 points)
+fails the offset by chance in a few cases of a hundred and is then detail, which costs points and hides nothing. The two grids start at 0.025 m and 0.10 m, provisionally, and **the look of
+the walls is the open question**: the inside of a clean wall would be on 0.10 m, the grid the user found too thin as
+a uniform one (2026-12-15), with the details four times finer than that. Whether that reads better or the walls must
+stay at 0.05 m is theirs to see, in the view, where both grids are settings; they get the points shown, the opening
+time and the memory for the pairs 2.5/5, 2.5/7.5, 2.5/10 and 5/10 cm beside the uniform 5 cm.
+
+**What it costs.** The saved cloud is read at the finest grid instead of 0.05 m: for the Livox 4 result an estimated
+8 to 11 M points held and hashed instead of 2.74 M (from its counts at 0.10 and 0.05 m), which at the loader's
+measured 120 bytes a point while reading is 1.0 to 1.3 GB at the peak, and an estimated 16 to 22 s (the time is
+mostly the files' decoding). The balls take one pass over the cells (about a million for that result, some hundred
+points each), in parallel, each cell on its own, and need the fine cloud ordered by cell (an index of its 8 to
+11 M points, whose memory is part of what is measured). All of it once per result, since the overview is saved. Measured on
+the three reference results before it is built on; a first opening of the Livox 4 result above 30 s or 1.5 GB (today
+14.3 s and 0.33 GB on the uniform 0.05 m) goes to the user with its numbers. The result does not depend on the number
+of threads. The logic has no file (`src/application/overview_thinning.{h,cpp}`; the cells' work goes through the
+`ParallelExecutor` port), the loader calls it after the chunks are on one grid, and the saved overview holds the two
+grids, the cap and the constants it was built with: another value builds it again from the saved cloud, once.
+
+**Known answers, on made-up clouds,** each with 1 cm of noise unless it says otherwise:
+- a wall larger than the cloud's box, in 50 directions and at 50 places against the lattice (through cell centres,
+  on cell boundaries, through corners): every cell that holds points is flat inside and keeps exactly one point (so
+  a pattern of fine patches inside a wall fails the test);
+- a plate: the coarsest grid inside, the finest in a band along its border between half a cell and two cells wide,
+  whatever the plate's place against the lattice;
+- a rail 0.3 m in front of a wall: the rail on the finest grid; 0.1 m in front: no cell of the rail on the
+  coarsest; and the nearest distance at which it is still told from the wall is measured and written down;
+- two plates meeting at a right angle, and at 135 degrees, along the lattice and oblique to it: the crease's own
+  cells and those within a cell of it on the finest grid, the cells from four cells away on the coarsest; a wall
+  with 2 cm of noise: no cell on the finest (the bend does not take noise for a crease); a column of 0.3 m radius:
+  mostly on the finest; a wall curved at 2 m: on the coarsest inside;
+- a face with 5 cm of roughness: not on the coarsest;
+- two plates 8 cm apart (a doubled wall), axis-aligned and oblique: no cell on the coarsest; and the widest gap that still reads as one wall is
+  measured and written down;
+- equal grids: the uniform thinning, point for point;
+- over the cap: the grids raised in the order above, the grids used named, the walk's end as dense as its start;
+- the serial executor and the parallel one give the same points (and the loader's own test with the chunks in
+  parallel).
+
+**Not known, and said so:** natural rock is rough at the size of a ball, so in a cave few cells may be flat inside;
+then almost everything is rough or detail, the cap sets the grid from the fine end, and the overview is an even grid
+no coarser than the halfway one where it fits, which is no worse than today. The share of each kind is logged per
+result, so the first cave scan shows it. Two neighbouring cells on different grids can keep two points closer
+together than either grid at their border; the look decides whether that line shows.
+
+**Not taken:** the saved clouds' own `mark` and `incidence_deg` (the reflectivity normals): only in results saved with
+that option, at another scale, and they know no rim, so the view would depend on an output option. Normals from each
+point's neighbours over the saved cloud: 56 M neighbourhoods at every first opening, where cells on the fine cloud
+cost a fraction. Dropping points at random or by density: it leaves no even spacing on a wall.
 
 **Moving the view over a large cloud stays smooth.** The points stay on the graphics card once uploaded (as the
 renderer does today). Each loaded chunk keeps its points in 16 layers, each layer in the points' own (time) order
@@ -759,14 +894,15 @@ machine can draw more (the user, 2026-12-14):
 | While the camera moves, 95 % of the frames within 33 ms | points drawn while moving (5 million) | at 5 M in 16 layers: 26.0 ms for 95 % of the frames, the largest 33.5 ms; up to 6 px point size 27.4 ms in the plain order |
 | Full detail within 0.4 s after the camera stops; the view does not react during that one frame | the wait before full detail (0.1 s) | the largest full frame of 56 M points: 0.18 s in time order, 0.11 s in 16 layers |
 | Points at full density loaded at once; the view's memory at that limit at most 5 GB | loaded points (60 million) | 56 M points: 1.34 GB in memory and as much on the graphics card, peak about 4 GB while loading in the bench |
-| The overview's grid; above the points drawn while moving, the whole walk on a grid 1.25 times coarser a step until it fits (never the end of the walk dropped; master review 2026-12-15) | overview voxel (0.05 m; the user, 2026-12-15, after seeing 0.10 m) | 2.74 M points for the Livox 4 result, 1.62 M for the full L2 one (at 0.10 m: 0.93 M and 0.46 M) |
+| The overview's grids, by shape (above): large flat surfaces toward the coarsest, lines, small objects, creases and rims at the finest; above the points drawn while moving, coarser in the cap's order, never a part of the walk dropped (master review 2026-12-15) | the overview's finest grid and its coarsest grid (0.025 m and 0.10 m, provisional until the user's look; until 10.2a is built one grid, 0.05 m, the user 2026-12-15 after seeing 0.10 m) | on the uniform 0.05 m: 2.74 M points for the Livox 4 result, 1.62 M for the full L2 one (at 0.10 m: 0.93 M and 0.46 M); by shape: measured in 10.2a |
 | Full density of a marked trajectory section within 6 s | | 2.0-2.2 s a chunk file on one thread, the file cache warm; a section covers one or two |
 
 Not measured yet, and each gets its limit by measurement in 10.2b before it is built on: the opening time with a
 saved overview (estimated under 2 s); the first opening of an older large result, which reads the whole cloud once
 (38 s on one thread for 56 M points; with the chunk files read in parallel measured 2026-12-15: 14.3 s and 0.33 GB for the Livox 4 result, 7.2 s for the full L2 one, the same points as on one thread); a marked spot's several passes (the same
-parallel reading); the layers at larger point sizes; another machine or screen; a cold file cache. The look of the
-thinned cloud while moving is the user's judgment.
+parallel reading); the layers at larger point sizes; another machine or screen; a cold file cache; the thinning by
+shape (10.2a: the flat limit from the cells' thickness, the points shown, the first opening's time and memory). The
+look of the thinned cloud, still and while moving, is the user's judgment.
 
 **What the view shows without a mark:**
 
@@ -1067,5 +1203,9 @@ those; nothing is tuned on a real result.
   result only, and is tested after a restart without the cache (D28).
 - **[The per-term tool is pushed aside again by its own uses]** -> its C++ core is the first group, the report and
   the view call it, and every stop states its condition (D30).
+- **[The thinning by shape hides or invents something in the overview]** (a wall too sparse to read, a doubling
+  thinned away, a seam between cells) -> a doubled wall is thick and keeps its density by construction; equal grids
+  give the uniform thinning point for point; the kinds' shares are logged; the two grids are settings and their
+  defaults wait for the user's look; a marked section is always loaded at full density (D28).
 - **[The result view's loader is the largest new piece]** -> it comes third, after the report has shown on the real
   case that it points at what matters; its memory and time are measured on the largest recording at hand.
