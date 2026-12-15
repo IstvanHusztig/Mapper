@@ -759,7 +759,7 @@ machine can draw more (the user, 2026-12-14):
 | While the camera moves, 95 % of the frames within 33 ms | points drawn while moving (5 million) | at 5 M in 16 layers: 26.0 ms for 95 % of the frames, the largest 33.5 ms; up to 6 px point size 27.4 ms in the plain order |
 | Full detail within 0.4 s after the camera stops; the view does not react during that one frame | the wait before full detail (0.1 s) | the largest full frame of 56 M points: 0.18 s in time order, 0.11 s in 16 layers |
 | Points at full density loaded at once; the view's memory at that limit at most 5 GB | loaded points (60 million) | 56 M points: 1.34 GB in memory and as much on the graphics card, peak about 4 GB while loading in the bench |
-| The overview's grid | overview voxel (0.10 m) | 0.93 M points for the Livox 4 result, 0.46 M for the full L2 one |
+| The overview's grid | overview voxel (0.05 m; the user, 2026-12-15, after seeing 0.10 m) | 2.74 M points for the Livox 4 result, 1.62 M for the full L2 one (at 0.10 m: 0.93 M and 0.46 M) |
 | Full density of a marked trajectory section within 6 s | | 2.0-2.2 s a chunk file on one thread, the file cache warm; a section covers one or two |
 
 Not measured yet, and each gets its limit by measurement in 10.2b before it is built on: the opening time with a

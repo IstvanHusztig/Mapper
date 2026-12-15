@@ -14,7 +14,7 @@
 
 struct SavedResultOptions
 {
-    double voxel_m = 0.10;             // the overview's grid
+    double voxel_m = 0.05;             // the overview's grid (the user, 2026-12-15: 0.10 m too thin)
     std::size_t max_points = 5000000;  // points kept at most
 };
 

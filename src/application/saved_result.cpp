@@ -6,7 +6,7 @@ bool VoxelThinning::add(const SavedPoint &point, std::vector<SavedPoint> &out)
 {
     if (capped_)
         return false;
-    // 21 bits a coordinate: +-1048576 voxels (+-104 km at 0.10 m) around the origin
+    // 21 bits a coordinate: +-1048576 voxels (+-52 km at 0.05 m) around the origin
     const auto cell = [&](float v) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::floor(v / voxel_m_)) + (1 << 20)) & 0x1FFFFF; };
     const std::uint64_t key = cell(point.position.x()) | cell(point.position.y()) << 21 | cell(point.position.z()) << 42;
     if (!voxels_.insert(key).second)
