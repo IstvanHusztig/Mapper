@@ -249,6 +249,8 @@ namespace
     App::~App()
     {
         save_settings(true);
+        // a list whose last save failed: one more try before the window goes
+        marks_.flush_save(run_view_.shown_session(), view_model_);
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
@@ -310,6 +312,8 @@ namespace
         draw_view_overlays(look, layout, map_to_clip);
         modal_dialogs(look, request);
         request_timed_frames(now);
+        if (marks_.retry_save(run_view_.shown_session(), view_model_, now))
+            schedule_.request_frame_at(marks_.retry_at());
         act_on(request, was_dark);
         save_settings(false);
 

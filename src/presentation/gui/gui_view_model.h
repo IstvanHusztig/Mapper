@@ -140,6 +140,9 @@ public:
     // writes the shown result's places to check as the user left them into its folder (places_to_check.json,
     // per-term-probes 10.3b; the user's notes); empty on success, else why (also logged)
     std::string save_place_notes(const PlaceNotes &notes, std::uint64_t result_number);
+    // the shown result's list is not written by this window until the result is opened again (the file can't be read,
+    // or another window or program changed it); a save that failed otherwise is tried again
+    bool place_notes_refused() const;
     // ---- full density for marked sections (design D28; the user, 2026-12-15) ----
     // Loads a section of the shown result's walk, [from_s, to_s] on the recording's clock, at full density on a thread
     // of its own: only the chunk clouds covering it are read, and only its points kept (at most the marked points, app
@@ -275,6 +278,12 @@ private:
     SectionChanges section_changes_;
     std::function<void(std::uint64_t)> section_read_hook_;
     std::uint64_t section_reading_ = 0; // the section the worker reads now; 0: none
+    // the fingerprint of the shown result's list file as last read or written here (result_mutex_)
+    std::int64_t place_notes_stamp_ = 0;
+    // refused until the result is opened again (result_mutex_)
+    bool place_notes_lasting_ = false;
+    // the last save's reason, logged once; save_place_notes is called on the main thread only
+    std::string last_save_error_;
     std::vector<std::uint64_t> sections_given_up_; // dropped while being read: not added when the read ends
     std::string section_state_;
     std::thread result_worker_;

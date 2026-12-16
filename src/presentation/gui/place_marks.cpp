@@ -21,6 +21,8 @@ void PlaceMarks::forget()
     selected_.reset();
     section_from_.reset();
     save_error_.clear();
+    unsaved_ = false;
+    next_retry_ = -1.0;
 }
 
 PlacesView PlaceMarks::view(const Session &session, bool result_shown)
@@ -50,7 +52,10 @@ bool PlaceMarks::apply(const PlaceRequest &request, Session &session, std::optio
         changed |= restore_found_places(session) > 0;
     changed |= section(request, session, picked);
     if (changed)
-        save_error_ = view_model.save_place_notes(place_notes_of(session), session.result_number);
+    {
+        save_now(session, view_model);
+        next_retry_ = -1.0;
+    }
     return changed || request.start_section || request.cancel_section;
 }
 
@@ -97,6 +102,34 @@ void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model)
     for (ScenePlace &p : session.places)
         if (p.end_time_s && p.time_s && p.full_density == 0)
             p.full_density = view_model.load_section(*p.time_s, *p.end_time_s, session.result_number);
+}
+
+bool PlaceMarks::retry_save(Session &session, GuiViewModel &view_model, double now)
+{
+    if (!unsaved_)
+        return false;
+    if (next_retry_ < 0.0)
+    {
+        next_retry_ = now + 2.0;
+        return true;
+    }
+    if (now < next_retry_)
+        return true;
+    save_now(session, view_model);
+    next_retry_ = unsaved_ ? now + 2.0 : -1.0;
+    return unsaved_;
+}
+
+void PlaceMarks::flush_save(Session &session, GuiViewModel &view_model)
+{
+    if (unsaved_)
+        save_now(session, view_model);
+}
+
+void PlaceMarks::save_now(Session &session, GuiViewModel &view_model)
+{
+    save_error_ = view_model.save_place_notes(place_notes_of(session), session.result_number);
+    unsaved_ = !save_error_.empty() && !view_model.place_notes_refused();
 }
 
 void PlaceMarks::go_to(std::size_t k, Session &session, GuiViewModel &view_model)

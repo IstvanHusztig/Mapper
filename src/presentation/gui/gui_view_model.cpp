@@ -122,6 +122,9 @@ std::uint64_t GuiViewModel::open_result(const std::string &folder)
             {
                 shown_ = ShownResult{result, number};
                 shown_folder_ = folder;
+                place_notes_stamp_ = result->place_notes_stamp;
+                // a list that can't be read: save_place_notes says why (place_notes_note), and no save is tried again
+                place_notes_lasting_ = !result->place_notes_note.empty();
             }
             else
             {
@@ -183,7 +186,8 @@ void GuiViewModel::drop_section(std::uint64_t section)
         section_changes_.dropped.push_back(section);
         section_state_ = "full density: " + std::to_string(loaded_sections_->points()) + " points in the marked sections";
     }
-    else if (added == section_changes_.added.end() && section_reading_ == section)
+    else if (added == section_changes_.added.end() && section_reading_ == section &&
+             std::find(sections_given_up_.begin(), sections_given_up_.end(), section) == sections_given_up_.end())
         sections_given_up_.push_back(section); // being read now
 }
 
@@ -344,6 +348,7 @@ GuiViewModel::ShownResult GuiViewModel::shown_result() const
 std::string GuiViewModel::save_place_notes(const PlaceNotes &notes, std::uint64_t result_number)
 {
     std::string folder, unusable;
+    std::int64_t stamp = 0;
     {
         // only into the folder of the result the places belong to (master review of 606386d4: in the frame a newer open
         // ends, the session still holds the older result's places)
@@ -352,6 +357,7 @@ std::string GuiViewModel::save_place_notes(const PlaceNotes &notes, std::uint64_
         {
             folder = shown_folder_;
             unusable = shown_.result->place_notes_note;
+            stamp = place_notes_stamp_;
         }
     }
     if (folder.empty())
@@ -359,10 +365,32 @@ std::string GuiViewModel::save_place_notes(const PlaceNotes &notes, std::uint64_
     // a list that could not be read is never written over (master review of 606386d4): the user's notes are in it
     if (!unusable.empty())
         return unusable + "; it is left as it is, so changes here are not saved";
-    const std::string error = write_place_notes(std::filesystem::path(folder), notes);
-    if (!error.empty())
+    const std::int64_t known = stamp;
+    const std::string error = write_place_notes(std::filesystem::path(folder), notes, &stamp);
+    {
+        std::lock_guard<std::mutex> lock(result_mutex_);
+        if (shown_.number == result_number)
+        {
+            place_notes_stamp_ = stamp;
+            // changed elsewhere: refused until the result is opened again; a write that failed is tried again
+            if (!error.empty())
+            {
+                const std::optional<std::int64_t> now = place_notes_stamp(std::filesystem::path(folder));
+                place_notes_lasting_ = place_notes_lasting_ || (now && *now != known);
+            }
+        }
+    }
+    // once per reason, not at every keystroke or retry (master review of aec82b41)
+    if (!error.empty() && error != last_save_error_)
         log_warning(log()) << "result view: the places to check were not saved: " << error;
+    last_save_error_ = error;
     return error;
+}
+
+bool GuiViewModel::place_notes_refused() const
+{
+    std::lock_guard<std::mutex> lock(result_mutex_);
+    return place_notes_lasting_;
 }
 
 std::string GuiViewModel::result_loading() const
@@ -537,10 +565,6 @@ bool GuiViewModel::start_run()
     log_.clear();
     // a result still being read, or read and not yet taken by the view, is not shown over the run (master review)
     forget_result_loading();
-    {
-        std::lock_guard<std::mutex> lock(result_mutex_);
-        shown_ = ShownResult{};
-    }
     log_info(log_) << "Selected folder: '" << recording_ << "'";
 
     // settings a stage has never run with: refused before anything is loaded, as the CLI does
@@ -555,6 +579,11 @@ bool GuiViewModel::start_run()
         }
         set_status({RunState::Refused, reason});
         return false;
+    }
+    {
+        // the result shown goes only now: a refused start leaves it, editable (master review of aec82b41)
+        std::lock_guard<std::mutex> lock(result_mutex_);
+        shown_ = ShownResult{};
     }
 
     std::error_code error;

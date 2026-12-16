@@ -65,6 +65,7 @@ struct SavedResult
     // found places are the list
     std::optional<PlaceNotes> place_notes;
     std::string place_notes_note; // why a saved list was not used; empty otherwise
+    std::int64_t place_notes_stamp = 0; // the list file's fingerprint when it was read (write_place_notes); 0: none
 };
 
 // What the cloud stage of the loader gives, saved in the result's `overview` folder and read by its later openings

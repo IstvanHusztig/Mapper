@@ -56,6 +56,12 @@ public:
     static void ask_full_density(Session &session, GuiViewModel &view_model);
     // place k gone to from the list: selected, and a section's full density kept or, if it went at the limit, asked again
     void go_to(std::size_t k, Session &session, GuiViewModel &view_model);
+    // a save that failed (the file held by another program, a full disk) tried again every 2 s, from the frame at now
+    // (seconds); true while it waits, with the time of the next try in retry_at
+    bool retry_save(Session &session, GuiViewModel &view_model, double now);
+    double retry_at() const { return next_retry_; }
+    // at exit: one more try of a save that failed
+    void flush_save(Session &session, GuiViewModel &view_model);
 
     void open_menu(std::size_t node) { menu_node_ = node; }
     MarksMenu menu(const Session &session) const { return marks_menu(session, section_from_, menu_node_); }
@@ -71,5 +77,9 @@ private:
     std::optional<std::size_t> selected_;
     std::optional<std::size_t> section_from_; // a section being marked: its first node
     std::size_t menu_node_ = 0;               // the node the menu was opened on
+    void save_now(Session &session, GuiViewModel &view_model);
+
     std::string save_error_;
+    bool unsaved_ = false;     // the last save failed and may succeed later
+    double next_retry_ = -1.0; // < 0: not yet scheduled
 };

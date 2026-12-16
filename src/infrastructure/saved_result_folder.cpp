@@ -171,6 +171,7 @@ namespace
         PlaceNotesRead read = read_place_notes(folder);
         result.place_notes = std::move(read.notes);
         result.place_notes_note = read.error;
+        result.place_notes_stamp = read.stamp;
         if (!read.error.empty())
             log_warning(logger) << "result view: " << read.error << "; the found places are shown";
     }

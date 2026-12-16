@@ -3,6 +3,8 @@
 #include <nlohmann/json.hpp>
 
 #include <fstream>
+#include <iterator>
+#include <functional>
 #include <random>
 #include <utility>
 #include <sstream>
@@ -27,8 +29,15 @@ PlaceNotesRead read_place_notes(const fs::path &folder)
     PlaceNotesRead out;
     const fs::path file = folder / place_notes_file_name;
     std::error_code error;
-    if (!fs::exists(file, error))
+    const bool exists = fs::exists(file, error);
+    if (error) // not "no list": one may be there (master review of aec82b41)
+    {
+        out.error = shown(file) + " can't be checked: " + error.message();
         return out;
+    }
+    if (!exists)
+        return out;
+    out.stamp = place_notes_stamp(folder).value_or(0);
     try
     {
         std::ifstream in(file, std::ios::binary);
@@ -73,8 +82,43 @@ PlaceNotesRead read_place_notes(const fs::path &folder)
     return out;
 }
 
-std::string write_place_notes(const fs::path &folder, const PlaceNotes &notes)
+namespace
 {
+    // the content's fingerprint, not the file's time: two writes within one tick of the file system's clock have the same
+    // time; never 0
+    std::int64_t text_stamp(const std::string &bytes)
+    {
+        return static_cast<std::int64_t>(std::hash<std::string>{}(bytes) | 1u);
+    }
+}
+
+std::optional<std::int64_t> place_notes_stamp(const fs::path &folder)
+{
+    const fs::path file = folder / place_notes_file_name;
+    std::error_code error;
+    const bool exists = fs::exists(file, error);
+    if (error)
+        return std::nullopt;
+    if (!exists)
+        return 0;
+    std::ifstream in(file, std::ios::binary);
+    if (!in)
+        return std::nullopt; // held by another program without read sharing: not a change
+    const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    if (in.bad())
+        return std::nullopt;
+    return text_stamp(bytes);
+}
+
+std::string write_place_notes(const fs::path &folder, const PlaceNotes &notes, std::int64_t *known_stamp)
+{
+    // two windows on one result: the list one of them changed is not replaced by the other's (master review of aec82b41)
+    const std::optional<std::int64_t> now = known_stamp ? place_notes_stamp(folder) : std::optional<std::int64_t>(0);
+    if (!now)
+        return shown(folder / place_notes_file_name) + " can't be read now (another program may hold it); it is tried again";
+    if (known_stamp && *now != *known_stamp)
+        return shown(folder / place_notes_file_name) + " was changed by another window or program since it was read here; reopen the result to see it "
+                                                       "(changes here are not saved)";
     nlohmann::json places = nlohmann::json::array();
     for (const PlaceNote &note : notes.places)
     {
@@ -93,18 +137,24 @@ std::string write_place_notes(const fs::path &folder, const PlaceNotes &notes)
     // a name of its own per write, so that two windows on one result never write into one temporary file
     std::random_device random;
     const fs::path temporary = folder / (std::string(place_notes_file_name) + "." + std::to_string(random()) + std::to_string(random()) + ".tmp");
+    std::int64_t written = 0;
     try
     {
         // text that is not UTF-8 (it never should be: ImGui edits UTF-8) is written with the replacement character
         const std::string text = j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+        written = text_stamp(text + '\n');
         {
             std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
             if (!out)
-                return shown(temporary) + " can't be written";
+                return shown(file) + " can't be written (its temporary file)";
             out << text << '\n';
             out.close();
             if (!out)
-                return shown(temporary) + " can't be written";
+            {
+                std::error_code ignored;
+                fs::remove(temporary, ignored); // a part of it may be there (master review of aec82b41)
+                return shown(file) + " can't be written (its temporary file)";
+            }
         }
         std::error_code error;
         fs::rename(temporary, file, error); // replaces the old list
@@ -117,7 +167,11 @@ std::string write_place_notes(const fs::path &folder, const PlaceNotes &notes)
     }
     catch (const std::exception &e)
     {
+        std::error_code ignored;
+        fs::remove(temporary, ignored);
         return shown(file) + " can't be written: " + e.what();
     }
+    if (known_stamp)
+        *known_stamp = written; // the text written, not the file read again: a change made since is not taken as ours
     return {};
 }

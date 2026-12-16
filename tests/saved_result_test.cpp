@@ -1,9 +1,15 @@
 // per-term-probes 10.2: the result loader of the result view, on made-up results (no recording, no cache).
 
 #include <atomic>
+#ifdef _WIN32
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 #include <doctest/doctest.h>
 
 #include "gui_view_model.h"
+#include "place_marks.h"
 #include "laz_export.h"
 #include "run_view.h"
 #include "saved_result.h"
@@ -738,4 +744,69 @@ TEST_CASE("saved result: a section dropped or given up while it is read is never
     CHECK_FALSE(model.section_wanted(c));
     CHECK(model.section_wanted(d));
     model.set_section_read_hook(nullptr);
+}
+
+TEST_CASE("saved result: a save that failed is tried again until the file is free; another window's change is never written over")
+{
+    const fs::path dir = made_up_result("gui_notes_retry");
+    const fs::path file = dir / "places_to_check.json";
+    GuiViewModel model;
+    const std::uint64_t number = model.open_result(dir.string());
+    REQUIRE(number != 0);
+    model.wait_for_result();
+    RunView view;
+    view.update(model);
+    Session session = view.scene().sessions.front();
+    PlaceMarks marks;
+    PlaceRequest edited;
+    edited.places_changed = true;
+    marks.apply(edited, session, std::nullopt, model);
+    REQUIRE(fs::exists(file));
+    CHECK(marks.view(session, true).save_error.empty());
+    {
+        // another program holds the list open (without delete sharing, as an indexer or a scanner may): the save fails
+        std::ifstream hold(file, std::ios::binary);
+        REQUIRE(hold);
+        marks.apply(edited, session, std::nullopt, model);
+        CHECK_FALSE(marks.view(session, true).save_error.empty());
+        CHECK_FALSE(model.place_notes_refused());
+        CHECK(marks.retry_save(session, model, 10.0)); // waits 2 s
+        CHECK(marks.retry_save(session, model, 11.0));
+    }
+    CHECK_FALSE(marks.retry_save(session, model, 12.5)); // the file free: saved
+    CHECK(marks.view(session, true).save_error.empty());
+    marks.apply(edited, session, std::nullopt, model); // this window's own writes go on after the retry's
+    CHECK(marks.view(session, true).save_error.empty());
+#ifdef _WIN32
+    {
+        // a scanner holding the list without any sharing: it can't be read, which is no change by another window
+        const HANDLE hold = CreateFileW(file.wstring().c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        REQUIRE(hold != INVALID_HANDLE_VALUE);
+        marks.apply(edited, session, std::nullopt, model);
+        CHECK_FALSE(marks.view(session, true).save_error.empty());
+        CHECK_FALSE(model.place_notes_refused());
+        CHECK(marks.retry_save(session, model, 20.0));
+        CloseHandle(hold);
+    }
+    CHECK_FALSE(marks.retry_save(session, model, 22.5));
+    CHECK(marks.view(session, true).save_error.empty());
+#endif
+
+    // a second window on the same result: after the first one's change it may not write over it
+    GuiViewModel other;
+    const std::uint64_t other_number = other.open_result(dir.string());
+    other.wait_for_result();
+    PlaceNotes notes;
+    PlaceNotes changed = place_notes_of(session);
+    changed.places.push_back(PlaceNote{});
+    changed.places.back().id = "A9";
+    changed.places.back().title = "added in the first window";
+    CHECK(model.save_place_notes(changed, number).empty()); // the first window's change, after the other read it
+    CHECK_FALSE(other.save_place_notes(notes, other_number).empty());
+    CHECK(other.place_notes_refused());
+    PlaceMarks other_marks;
+    Session other_session;
+    other_session.result_number = other_number;
+    other_marks.apply(edited, other_session, std::nullopt, other);
+    CHECK_FALSE(other_marks.retry_save(other_session, other, 100.0)); // refused for good: not tried again
 }
