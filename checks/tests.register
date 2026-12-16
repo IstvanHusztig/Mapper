@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 636 cases (7 should_fail, 40 skip), 4571 assertions, 691 python tests
-# assertions by macro: CHECK 3404, CHECK_FALSE 318, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 2, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 788, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 270 calls of helpers, 2154 values, 988 loop lines, 2622 number lines; 80 built files; 2233 python assertions
+# totals: 637 cases (7 should_fail, 40 skip), 4577 assertions, 691 python tests
+# assertions by macro: CHECK 3410, CHECK_FALSE 318, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 2, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 788, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 270 calls of helpers, 2155 values, 990 loop lines, 2623 number lines; 80 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -510,7 +510,11 @@
   markers: -
   number: summary.chunk_count = 2
   assert: REQUIRE_NOTHROW(sink.session(summary))
-  assert: CHECK(text.find("H\xC3\xB6hle") != std::string::npos)
+  value: std::size_t found = 0
+  number: for (std::size_t at = text.find("H\xC3\xB6hle"); at != std::string::npos; at = text.find("H\xC3\xB6hle", at + 1))
+  assert: CHECK(found >= 7)
+  assert: CHECK(text.find("H\xF6hle") == std::string::npos)
+  assert: CHECK(text.find("\xC3\x83") == std::string::npos)
   assert: REQUIRE_NOTHROW(sink.parameters(config, paths, GuiPreferences{}))
   assert: REQUIRE_FALSE(params.empty())
   assert: REQUIRE(repository.load(params.string(), read_config, read_paths, read_gui))
@@ -611,6 +615,15 @@
   assert: CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{"Z"})
   assert: CHECK(read.shortcuts.of(Action::MapAxes) == Shortcut{"A", false, true})
   assert: CHECK(log.name("reset_view"))
+
+[case] tests/gui_app_settings_test.cpp :: gui app settings: one key given to two actions in the file is kept for the first, the second has none
+  markers: -
+  assert: CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{"O"})
+  assert: CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{})
+  assert: CHECK(log.name("orthographic"))
+  loop: for (std::size_t a = 0; a < action_count; a++)
+  loop: for (std::size_t b = 0; b < a; b++)
+  assert: CHECK((read.shortcuts.keys[a].key.empty() || !(read.shortcuts.keys[a] == read.shortcuts.keys[b])))
 
 [file] tests/gui_camera_test.cpp
   loop: finish() :: for (int frame = 0; frame < 1000 && camera.in_transition(); frame++)
