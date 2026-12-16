@@ -1,11 +1,6 @@
 // per-term-probes 10.2: the result loader of the result view, on made-up results (no recording, no cache).
 
 #include <atomic>
-#ifdef _WIN32
-#define NOMINMAX
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#endif
 #include <doctest/doctest.h>
 
 #include "gui_view_model.h"
@@ -22,6 +17,8 @@
 #include <tuple>
 #include <array>
 #include <cmath>
+#include <cstdio>
+#include <share.h>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -777,20 +774,19 @@ TEST_CASE("saved result: a save that failed is tried again until the file is fre
     CHECK(marks.view(session, true).save_error.empty());
     marks.apply(edited, session, std::nullopt, model); // this window's own writes go on after the retry's
     CHECK(marks.view(session, true).save_error.empty());
-#ifdef _WIN32
     {
-        // a scanner holding the list without any sharing: it can't be read, which is no change by another window
-        const HANDLE hold = CreateFileW(file.wstring().c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        REQUIRE(hold != INVALID_HANDLE_VALUE);
+        // a scanner holding the list without any sharing (MSVC's _wfsopen, _SH_DENYRW): it can't be read, which is no
+        // change by another window
+        std::FILE *hold = _wfsopen(file.wstring().c_str(), L"rb", _SH_DENYRW);
+        REQUIRE(hold != nullptr);
         marks.apply(edited, session, std::nullopt, model);
         CHECK_FALSE(marks.view(session, true).save_error.empty());
         CHECK_FALSE(model.place_notes_refused());
         CHECK(marks.retry_save(session, model, 20.0));
-        CloseHandle(hold);
+        std::fclose(hold);
     }
     CHECK_FALSE(marks.retry_save(session, model, 22.5));
     CHECK(marks.view(session, true).save_error.empty());
-#endif
 
     // a second window on the same result: after the first one's change it may not write over it
     GuiViewModel other;
