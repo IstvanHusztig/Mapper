@@ -511,6 +511,13 @@ density only for the marked sections, and the camera moves smoothly over it with
       Verify: tests on the scene's own data: the camera moved; the folded details; the same data as
       `--probe report` gives; no control for comparison, experiment or Stress exists; the main thread's work per
       frame within the budget; the user's look.
+- [ ] 10.3b Places to check as notes (proposed; the user's look, 2026-12-16): each place in its own box with a delete
+      button, its text wrapped inside the box and editable, so a place is also the note of a simple analysis; "Add place"
+      under the list adds one at the picked trajectory node; the list saved as `places_to_check.json` in the result
+      folder after every change (once it exists it is the list); a deleted found place stays deleted, "Add the found
+      places again" brings back the missing ones. After region-b's merge and the two programs (dMapper / dMapper-cmd).
+      Verify: tests of the saved list read back (a text and a folder name with an umlaut), an unreadable file (the found
+      places shown, the file untouched), bringing found places back; the user's look (edit, delete, add, reopen).
 - [ ] 10.4 Mark a section: the mark mode, in two ways (a hit on a visible cloud point; a section of the trajectory
       from one node to another), the symptom (pose error, doubled wall, bent passage, blurred or missing surface,
       other) and the note, undo, the confirmation; the mark bound to its result (design D28); the path sections that
