@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
@@ -27,6 +28,24 @@ namespace
         return std::string(name.begin(), name.end());
     }
 
+    // a colour in the file: #RRGGBB
+    std::string colour_text(const std::array<float, 3> &c)
+    {
+        char text[8];
+        const auto byte = [](float v) { return static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
+        std::snprintf(text, sizeof(text), "#%02X%02X%02X", byte(c[0]), byte(c[1]), byte(c[2]));
+        return text;
+    }
+    std::optional<std::array<float, 3>> parse_colour(const std::string &text)
+    {
+        if (text.size() != 7 || text[0] != '#' || text.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos)
+            return std::nullopt;
+        std::array<float, 3> c{};
+        for (int k = 0; k < 3; k++)
+            c[k] = static_cast<float>(std::strtol(text.substr(1 + 2 * k, 2).c_str(), nullptr, 16)) / 255.0f;
+        return c;
+    }
+
     // a number with its limits
     struct Number
     {
@@ -36,7 +55,7 @@ namespace
     struct Entry
     {
         const char *section, *name;
-        std::variant<bool *, Number, ColourMode *, Shortcut *> value;
+        std::variant<bool *, Number, ColourMode *, Shortcut *, std::array<float, 3> *> value;
     };
 
     // every app setting as the file names it
@@ -65,7 +84,11 @@ namespace
                 {"analysis", "stage_timing", &a.stage_timing},
                 {"result_view", "overview_finest_cm", Number{&s.result_view.overview_finest_cm, 2.0f, 20.0f}},
                 {"result_view", "overview_coarsest_cm", Number{&s.result_view.overview_coarsest_cm, 2.0f, 20.0f}},
-                {"result_view", "overview_million_points", Number{&s.result_view.overview_million_points, 0.5f, 20.0f}}};
+                {"result_view", "overview_million_points", Number{&s.result_view.overview_million_points, 0.5f, 20.0f}},
+                {"result_view", "marked_full_density", &s.result_view.marked_full_density},
+                {"result_view", "marked_million_points", Number{&s.result_view.marked_million_points, 0.5f, 20.0f}},
+                {"result_view", "place_marker_colour", &s.result_view.place_marker_colour},
+                {"result_view", "section_colour", &s.result_view.section_colour}};
         for (std::size_t a = 0; a < action_count; a++)
             list.push_back({"shortcuts", action_name(static_cast<Action>(a)), &s.shortcuts.keys[a]});
         return list;
@@ -74,40 +97,57 @@ namespace
     const std::pair<const char *, ColourMode> colour_modes[] = {{"height", ColourMode::Height}, {"x", ColourMode::X}, {"y", ColourMode::Y},
                                                                 {"reflectivity", ColourMode::Reflectivity}, {"time", ColourMode::Time}, {"distance", ColourMode::Distance}};
 
+    bool read_bool(const toml::node &node, bool &on)
+    {
+        if (!node.is_boolean())
+            return false;
+        on = *node.value<bool>();
+        return true;
+    }
+
+    // clamped to the setting's range
+    bool read_number(const toml::node &node, const Number &number)
+    {
+        const std::optional<double> value = node.is_number() ? node.value<double>() : std::nullopt;
+        if (!value || !std::isfinite(*value))
+            return false;
+        *number.value = static_cast<float>(std::clamp(*value, static_cast<double>(number.low), static_cast<double>(number.high)));
+        return true;
+    }
+
+    // a value given as text: a colour, a shortcut or a colour mode
+    bool read_text(const std::string &text, const Entry &entry)
+    {
+        if (std::array<float, 3> *const *colour = std::get_if<std::array<float, 3> *>(&entry.value))
+        {
+            const std::optional<std::array<float, 3>> read = parse_colour(text);
+            if (read)
+                **colour = *read;
+            return read.has_value();
+        }
+        if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry.value))
+        {
+            const std::optional<Shortcut> read = parse_shortcut(text);
+            if (read)
+                **shortcut = *read;
+            return read.has_value();
+        }
+        const auto mode = std::find_if(std::begin(colour_modes), std::end(colour_modes), [&](const auto &m) { return text == m.first; });
+        if (mode == std::end(colour_modes))
+            return false;
+        *std::get<ColourMode *>(entry.value) = mode->second;
+        return true;
+    }
+
     // false if the node isn't a value of this setting
     bool read(const toml::node &node, const Entry &entry)
     {
         if (bool *const *on = std::get_if<bool *>(&entry.value))
-        {
-            if (!node.is_boolean())
-                return false;
-            **on = *node.value<bool>();
-            return true;
-        }
+            return read_bool(node, **on);
         if (const Number *number = std::get_if<Number>(&entry.value))
-        {
-            const std::optional<double> value = node.is_number() ? node.value<double>() : std::nullopt;
-            if (!value || !std::isfinite(*value))
-                return false;
-            *number->value = static_cast<float>(std::clamp(*value, static_cast<double>(number->low), static_cast<double>(number->high)));
-            return true;
-        }
-        const std::optional<std::string> name = node.value<std::string>();
-        if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry.value))
-        {
-            const std::optional<Shortcut> read = name ? parse_shortcut(*name) : std::nullopt;
-            if (!read)
-                return false;
-            **shortcut = *read;
-            return true;
-        }
-        for (const auto &[mode_name, mode] : colour_modes)
-            if (name && *name == mode_name)
-            {
-                *std::get<ColourMode *>(entry.value) = mode;
-                return true;
-            }
-        return false;
+            return read_number(node, *number);
+        const std::optional<std::string> text = node.value<std::string>();
+        return text && read_text(*text, entry);
     }
 }
 
@@ -225,6 +265,8 @@ bool save_app_settings(const fs::path &file, const AppSettings &settings, Logger
             section.insert(entry.name, static_cast<double>(*number->value));
         else if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry.value))
             section.insert(entry.name, shortcut_text(**shortcut));
+        else if (std::array<float, 3> *const *colour = std::get_if<std::array<float, 3> *>(&entry.value))
+            section.insert(entry.name, colour_text(**colour));
         else
             for (const auto &[name, mode] : colour_modes)
                 if (mode == *std::get<ColourMode *>(entry.value))

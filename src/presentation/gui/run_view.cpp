@@ -2,10 +2,13 @@
 
 #include "gui_view_model.h"
 
+#include "result_places.h"
+
 #include <lidar_odometry.h>
 #include <loop_closure.h>
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <vector>
 
@@ -110,8 +113,12 @@ void show_saved_result(Session &session, const SavedResult &result)
     session.clear_cloud();
     session.clear_nodes();
     const double start = result.trajectory.empty() ? 0.0 : result.trajectory.front().time_s;
-    for (const SavedPoint &p : result.cloud)
-        session.add_point({p.position, p.reflectivity, static_cast<float>(p.time_s - start), 0.0f});
+    for (std::size_t i = 0; i < result.cloud.size(); i++)
+    {
+        const SavedPoint &p = result.cloud[i];
+        session.add_point({p.position, p.reflectivity, static_cast<float>(p.time_s - start), 0.0f,
+                           i < result.cloud_levels.size() ? result.cloud_levels[i] : std::uint8_t{255}});
+    }
     const std::vector<std::size_t> of = windows_of_nodes(result.trajectory, result.windows);
     for (std::size_t n = 0; n < result.trajectory.size(); n++)
         session.add_node({result.trajectory[n].pose.translation().cast<float>(), of[n], static_cast<float>(result.trajectory[n].time_s - start)});
@@ -124,6 +131,216 @@ void show_saved_result(Session &session, const SavedResult &result)
         if (w.readings)
             session.windows[k].lidar = w.readings->at_rest ? LidarHold::AtRest : loop_window_weak(w.readings, rule) ? LidarHold::NotHeld : LidarHold::Held;
     }
+    // the places to check (per-term-probes 10.3), located on their nodes; the list as the user left it when the result
+    // holds one (10.3b), else the found places
+    session.start_s = start;
+    session.window_numbers.clear();
+    for (const SavedWindow &w : result.windows)
+        session.window_numbers.push_back(w.window);
+    const ResultPlaces found = places_of(result);
+    session.places_note = found.note;
+    session.found_places = scene_places(session, place_notes_from_found(found));
+    session.places = result.place_notes ? scene_places(session, *result.place_notes) : session.found_places;
+}
+
+std::optional<std::size_t> nearest_node(const Session &session, double time_s)
+{
+    const std::vector<TrajectoryNode> &nodes = session.nodes();
+    std::optional<std::size_t> at;
+    const double t = time_s - session.start_s;
+    for (std::size_t k = 0; k < nodes.size(); k++)
+        if (!at || std::abs(nodes[k].time_s - t) < std::abs(nodes[*at].time_s - t))
+            at = k;
+    return at;
+}
+
+void locate_section(const Session &session, std::size_t a, std::size_t b, ScenePlace &place)
+{
+    const std::vector<TrajectoryNode> &nodes = session.nodes();
+    if (a > b || b >= nodes.size())
+        return;
+    Eigen::Vector3f sum = Eigen::Vector3f::Zero();
+    for (std::size_t k = a; k <= b; k++)
+        sum += nodes[k].position;
+    place.located = true;
+    place.centre = sum / static_cast<float>(b - a + 1);
+    place.radius_m = 0.0f;
+    for (std::size_t k = a; k <= b; k++)
+        place.radius_m = std::max(place.radius_m, (nodes[k].position - place.centre).norm());
+    place.first_node = a;
+    place.last_node = b;
+    place.first_window = nodes[a].window;
+    place.last_window = nodes[b].window;
+}
+
+namespace
+{
+    // a note as a place of the scene, not yet located
+    ScenePlace place_of_note(const PlaceNote &note)
+    {
+        ScenePlace place;
+        place.id = note.id;
+        place.title = note.title;
+        place.words = note.text;
+        place.first_number = note.first_window;
+        place.last_number = note.last_window;
+        place.added = note.added;
+        place.time_s = note.time_s;
+        place.end_time_s = note.end_time_s;
+        place.symptom = note.symptom;
+        return place;
+    }
+
+    // an added place: at the node nearest its time
+    void locate_added(const Session &session, double time_s, ScenePlace &place)
+    {
+        const std::optional<std::size_t> at = nearest_node(session, time_s);
+        if (!at)
+            return;
+        place.located = true;
+        place.centre = session.nodes()[*at].position;
+        place.radius_m = added_place_radius_m;
+    }
+
+    // a found place: the middle of its windows' nodes, wide enough to hold them
+    void locate_windows(const Session &session, ScenePlace &place)
+    {
+        const auto inside = [&](const TrajectoryNode &n) { return n.window >= place.first_window && n.window <= place.last_window; };
+        Eigen::Vector3f sum = Eigen::Vector3f::Zero();
+        std::size_t count = 0;
+        for (const TrajectoryNode &n : session.nodes())
+            if (inside(n))
+            {
+                sum += n.position;
+                count++;
+            }
+        if (count == 0)
+            return;
+        place.located = true;
+        place.centre = sum / static_cast<float>(count);
+        for (const TrajectoryNode &n : session.nodes())
+            if (inside(n))
+                place.radius_m = std::max(place.radius_m, (n.position - place.centre).norm());
+    }
+
+    // a section the user marked (10.4): the nodes from the one nearest its first time to the one nearest its last
+    void locate_marked_section(const Session &session, double from_s, double to_s, ScenePlace &place)
+    {
+        const std::optional<std::size_t> a = nearest_node(session, from_s), b = nearest_node(session, to_s);
+        if (a && b)
+            locate_section(session, std::min(*a, *b), std::max(*a, *b), place);
+    }
+}
+
+std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &notes)
+{
+    std::map<int, std::size_t> index_of; // the record's window number -> index into session.windows
+    for (std::size_t k = 0; k < session.windows.size(); k++)
+        index_of[k < session.window_numbers.size() ? session.window_numbers[k] : static_cast<int>(k) + 1] = k;
+    std::vector<ScenePlace> places;
+    for (const PlaceNote &note : notes.places)
+    {
+        ScenePlace place = place_of_note(note);
+        const auto first = index_of.find(note.first_window), last = index_of.find(note.last_window);
+        const bool windows_here = first != index_of.end() && last != index_of.end();
+        if (windows_here)
+        {
+            place.first_window = first->second;
+            place.last_window = last->second;
+        }
+        if (note.time_s && note.end_time_s)
+            locate_marked_section(session, *note.time_s, *note.end_time_s, place);
+        else if (note.time_s)
+            locate_added(session, *note.time_s, place);
+        else if (windows_here)
+            locate_windows(session, place);
+        else
+            continue; // its windows are not in this result
+        places.push_back(std::move(place));
+    }
+    return places;
+}
+
+PlaceNotes place_notes_of(const Session &session)
+{
+    PlaceNotes notes;
+    for (const ScenePlace &place : session.places)
+    {
+        PlaceNote note;
+        note.id = place.id;
+        note.title = place.title;
+        note.text = place.words;
+        note.first_window = place.first_number;
+        note.last_window = place.last_number;
+        note.added = place.added;
+        note.time_s = place.time_s;
+        note.end_time_s = place.end_time_s;
+        note.symptom = place.symptom;
+        notes.places.push_back(std::move(note));
+    }
+    return notes;
+}
+
+int missing_found_places(const Session &session)
+{
+    int missing = 0;
+    for (const ScenePlace &found : session.found_places)
+        if (std::none_of(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.id == found.id; }))
+            missing++;
+    return missing;
+}
+
+int restore_found_places(Session &session)
+{
+    int restored = 0;
+    for (const ScenePlace &found : session.found_places)
+        if (std::none_of(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.id == found.id; }))
+        {
+            session.places.push_back(found);
+            restored++;
+        }
+    return restored;
+}
+
+bool add_place_at(Session &session, std::size_t node, const std::string &title)
+{
+    if (node >= session.nodes().size())
+        return false;
+    const TrajectoryNode &n = session.nodes()[node];
+    ScenePlace place;
+    place.id = next_added_id(place_notes_of(session));
+    place.title = title;
+    place.first_window = place.last_window = n.window;
+    place.first_number = place.last_number = n.window < session.window_numbers.size() ? session.window_numbers[n.window] : static_cast<int>(n.window) + 1;
+    place.added = true;
+    place.time_s = session.start_s + static_cast<double>(n.time_s);
+    place.located = true;
+    place.centre = n.position;
+    place.radius_m = added_place_radius_m;
+    session.places.push_back(std::move(place));
+    return true;
+}
+
+bool add_section(Session &session, std::size_t from_node, std::size_t to_node, const std::string &title)
+{
+    const std::vector<TrajectoryNode> &nodes = session.nodes();
+    if (from_node >= nodes.size() || to_node >= nodes.size() || from_node == to_node)
+        return false;
+    const std::size_t a = std::min(from_node, to_node), b = std::max(from_node, to_node);
+    const auto number = [&](std::size_t window) {
+        return window < session.window_numbers.size() ? session.window_numbers[window] : static_cast<int>(window) + 1;
+    };
+    ScenePlace place;
+    place.id = next_added_id(place_notes_of(session));
+    place.title = title;
+    place.added = true;
+    place.time_s = session.start_s + static_cast<double>(nodes[a].time_s);
+    place.end_time_s = session.start_s + static_cast<double>(nodes[b].time_s);
+    locate_section(session, a, b, place);
+    place.first_number = number(place.first_window);
+    place.last_number = number(place.last_window);
+    session.places.push_back(std::move(place));
+    return true;
 }
 
 void RunView::clear(const std::string &recording)
@@ -132,6 +349,10 @@ void RunView::clear(const std::string &recording)
     cloud_.clear(session());
     trajectory_.clear(session());
     session().windows.clear();
+    session().places.clear();
+    session().places_note.clear();
+    session().found_places.clear();
+    session().window_numbers.clear();
     scene_.pick.reset();
     final_pending_ = false;
 }
@@ -139,78 +360,127 @@ void RunView::clear(const std::string &recording)
 bool RunView::update(GuiViewModel &view_model)
 {
     const bool running = view_model.running();
+    if (was_running_ && !running)
+        run_ended(view_model);
+    was_running_ = running;
+    if (!running)
+    {
+        take_saved_result(view_model);
+        take_sections(view_model);
+    }
+    return running ? add_finished_windows(view_model) : add_final_preview(view_model);
+}
+
+void RunView::run_ended(GuiViewModel &view_model)
+{
+    const OdometryPipeline &run = view_model.run();
+    // the final (post-processed) trajectory at once, from the run
+    trajectory_.clear(session());
+    trajectory_.add_windows(session(), run, run.windows.size());
+    // only now: the run writes the verdicts at the odometry's end. The settings are still the run's, none can be loaded
+    // while it goes.
+    session().windows = found_windows(run.windows, run.state.window_verdicts, loop_odometry_rule(view_model.run_config()));
+    // a saved run is then shown through the result loader, as when it is opened later (the preview stays until it is
+    // read); a run that saved nothing rebuilds its preview from the point store
+    const RunStatus status = view_model.status();
+    run_result_open_ = status.state == RunState::Finished && status.summary ? view_model.open_result(status.summary->folder) : 0;
+    if (run_result_open_ == 0)
+    {
+        cloud_.clear(session());
+        final_pending_ = true;
+    }
+}
+
+// a saved result read since the last frame: shown in place of what was there
+void RunView::take_saved_result(GuiViewModel &view_model)
+{
+    const GuiViewModel::ShownResult shown = view_model.shown_result();
+    if (shown.result && shown.number != shown_result_)
+    {
+        shown_result_ = shown.number;
+        run_result_open_ = 0;
+        cloud_.clear(session());
+        final_pending_ = false;
+        scene_.pick.reset();
+        show_saved_result(session(), *shown.result);
+        shown_start_s_ = shown.result->trajectory.empty() ? 0.0 : shown.result->trajectory.front().time_s;
+        log_info(view_model.log()) << "result view: " << shown.result->name << " shown (" << session().points() << " points, " << session().nodes().size()
+                                   << " nodes)";
+    }
+    // the run's own result will not come: it failed, or another open or a refused run overtook it and nothing took its
+    // place. The preview is rebuilt from the final trajectory instead, so the cloud is never the odometry's under the
+    // loop-closed trajectory (master reviews)
+    if (run_result_open_ != 0 && !view_model.result_pending(run_result_open_))
+    {
+        run_result_open_ = 0;
+        cloud_.clear(session());
+        final_pending_ = true;
+    }
+}
+
+// the marked sections loaded or dropped since the last frame
+void RunView::take_sections(GuiViewModel &view_model)
+{
+    if (shown_result_ == 0)
+        return;
+    const GuiViewModel::SectionChanges changes = view_model.take_sections(shown_result_);
+    for (const std::uint64_t id : changes.dropped)
+        session().drop_section(id);
+    for (const std::shared_ptr<const GuiViewModel::LoadedSection> &loaded : changes.added)
+    {
+        SectionCloud section;
+        section.id = loaded->id;
+        section.from_s = static_cast<float>(loaded->from_s - shown_start_s_);
+        section.to_s = static_cast<float>(loaded->to_s - shown_start_s_);
+        section.points.reserve(loaded->points.size());
+        for (const SavedPoint &p : loaded->points)
+            section.points.push_back({p.position, p.reflectivity, static_cast<float>(p.time_s - shown_start_s_), 0.0f});
+        session().add_section(std::move(section));
+    }
+}
+
+// only windows the odometry has finished, and only while it runs (no stage change meanwhile); true when more wait
+bool RunView::add_finished_windows(GuiViewModel &view_model)
+{
     const OdometryPipeline &run = view_model.run();
     Logger &console = view_model.log();
     const Eigen::Vector3d sensor = get_lidar_imu_lever_arm(view_model.run_config());
-    if (was_running_ && !running)
-    {
-        // the run has ended: the final (post-processed) trajectory at once, from the run
-        trajectory_.clear(session());
-        trajectory_.add_windows(session(), run, run.windows.size());
-        // only now: the run writes the verdicts at the odometry's end. The settings are still the run's, none can be
-        // loaded while it goes.
-        session().windows = found_windows(run.windows, run.state.window_verdicts, loop_odometry_rule(view_model.run_config()));
-        // a saved run is then shown through the result loader, as when it is opened later (the preview stays until it
-        // is read); a run that saved nothing rebuilds its preview from the point store
-        const RunStatus status = view_model.status();
-        run_result_open_ = status.state == RunState::Finished && status.summary ? view_model.open_result(status.summary->folder) : 0;
-        if (run_result_open_ == 0)
-        {
-            cloud_.clear(session());
-            final_pending_ = true;
-        }
-    }
-    was_running_ = running;
-
-    // a saved result read since the last frame: shown in place of what was there
-    if (!running)
-    {
-        const GuiViewModel::ShownResult shown = view_model.shown_result();
-        if (shown.result && shown.number != shown_result_)
-        {
-            shown_result_ = shown.number;
-            run_result_open_ = 0;
-            cloud_.clear(session());
-            final_pending_ = false;
-            scene_.pick.reset();
-            show_saved_result(session(), *shown.result);
-            log_info(console) << "result view: " << shown.result->name << " shown (" << session().points() << " points, "
-                              << session().nodes().size() << " nodes)";
-        }
-        // the run's own result will not come: it failed, or another open or a refused run overtook it and nothing took
-        // its place. The preview is rebuilt from the final trajectory instead, so the cloud is never the odometry's under
-        // the loop-closed trajectory (master reviews)
-        if (run_result_open_ != 0 && !view_model.result_pending(run_result_open_))
-        {
-            run_result_open_ = 0;
-            cloud_.clear(session());
-            final_pending_ = true;
-        }
-    }
-
     bool more = false;
-    if (running)
-    {
-        // only windows the odometry has finished, and only while it runs (no stage change meanwhile)
-        view_model.progress().read_finished_windows([&](std::size_t windows_done) {
-            trajectory_.add_windows(session(), run, windows_done);
-            const std::size_t before = cloud_.next_window();
-            cloud_.add_windows(session(), run, windows_done, sensor, console);
-            if (before < run.windows.size() && cloud_.next_window() >= run.windows.size())
-                log_info(console) << "point cloud preview: " << session().points() << " points after the odometry";
-            more = cloud_.next_window() < std::min(windows_done, run.windows.size()) && cloud_.next_window() > before;
-        });
-    }
-    else if (final_pending_)
-    {
+    view_model.progress().read_finished_windows([&](std::size_t windows_done) {
+        trajectory_.add_windows(session(), run, windows_done);
         const std::size_t before = cloud_.next_window();
-        cloud_.add_windows(session(), run, run.windows.size(), sensor, console);
-        if (cloud_.next_window() >= run.windows.size())
-        {
-            final_pending_ = false;
-            log_info(console) << "point cloud preview: " << session().points() << " points (final)";
-        }
-        more = final_pending_ && cloud_.next_window() > before;
-    }
+        cloud_.add_windows(session(), run, windows_done, sensor, console);
+        if (before < run.windows.size() && cloud_.next_window() >= run.windows.size())
+            log_info(console) << "point cloud preview: " << session().points() << " points after the odometry";
+        more = cloud_.next_window() < std::min(windows_done, run.windows.size()) && cloud_.next_window() > before;
+    });
     return more;
+}
+
+// a run that saved nothing: its preview rebuilt from the final trajectory, a few windows per frame; true when more wait
+bool RunView::add_final_preview(GuiViewModel &view_model)
+{
+    if (!final_pending_)
+        return false;
+    const OdometryPipeline &run = view_model.run();
+    const std::size_t before = cloud_.next_window();
+    cloud_.add_windows(session(), run, run.windows.size(), get_lidar_imu_lever_arm(view_model.run_config()), view_model.log());
+    if (cloud_.next_window() >= run.windows.size())
+    {
+        final_pending_ = false;
+        log_info(view_model.log()) << "point cloud preview: " << session().points() << " points (final)";
+    }
+    return final_pending_ && cloud_.next_window() > before;
+}
+
+std::optional<std::size_t> section_at_node(const Session &session, std::size_t node)
+{
+    std::optional<std::size_t> found;
+    for (std::size_t k = 0; k < session.places.size(); k++)
+    {
+        const ScenePlace &p = session.places[k];
+        if (p.end_time_s && p.located && node >= p.first_node && node <= p.last_node)
+            found = k; // the last one marked, drawn on top
+    }
+    return found;
 }

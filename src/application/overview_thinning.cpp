@@ -327,3 +327,32 @@ std::vector<double> overview_rule_values(const OverviewShapeRule &r)
     return {r.flat_limit_m,   r.ball_cells,      r.ball_finest,     static_cast<double>(r.min_points), r.min_spread,
             r.max_offset,     r.off_plane_flat,  r.off_plane_rough, r.max_bend_deg};
 }
+
+double coarser_grid_m(double finest_m, int level)
+{
+    return finest_m * std::pow(1.5, level);
+}
+
+std::vector<std::uint8_t> coarser_levels(const std::vector<SavedPoint> &points, double finest_m)
+{
+    std::vector<std::uint8_t> level(points.size(), 0);
+    std::vector<std::uint32_t> kept(points.size());
+    for (std::size_t i = 0; i < points.size(); i++)
+        kept[i] = static_cast<std::uint32_t>(i);
+    for (int l = 1; l <= coarser_grid_levels && !kept.empty(); l++)
+    {
+        const double grid = coarser_grid_m(finest_m, l);
+        std::unordered_set<std::uint64_t> voxels;
+        voxels.reserve(kept.size());
+        std::vector<std::uint32_t> next;
+        next.reserve(kept.size());
+        for (const std::uint32_t i : kept)
+            if (voxels.insert(voxel_key(points[i].position, grid)).second)
+            {
+                level[i] = static_cast<std::uint8_t>(l);
+                next.push_back(i);
+            }
+        kept.swap(next);
+    }
+    return level;
+}

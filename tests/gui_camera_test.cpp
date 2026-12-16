@@ -153,3 +153,21 @@ TEST_CASE("gui camera: the point on the ground under a pixel")
     const Camera level = looking(CameraView::Front);
     CHECK(level.ground_point(400.0f, 300.0f, 800.0f, 600.0f).allFinite());
 }
+
+TEST_CASE("gui camera: a place to check clicked in the list moves the view to it, from the distance asked")
+{
+    // per-term-probes 10.3: the view goes to the place, its direction kept
+    Camera camera = looking(CameraView::Top);
+    const float rotate_x = camera.pose().rotate_x_deg, rotate_y = camera.pose().rotate_y_deg;
+    const Eigen::Vector3f place(120.0f, -40.0f, 3.0f);
+    camera.focus(place, 35.0f);
+    finish(camera);
+    CHECK((camera.pose().rotation_center - place).norm() < 0.02f);
+    CHECK(camera.pose().translation.z() == doctest::Approx(-35.0f).epsilon(0.001));
+    CHECK(camera.pose().rotate_x_deg == doctest::Approx(rotate_x));
+    CHECK(camera.pose().rotate_y_deg == doctest::Approx(rotate_y));
+    // the place's centre is in the middle of the view
+    const Eigen::Vector4f clip = camera.projection(800.0f, 600.0f) * camera.view() * place.homogeneous();
+    CHECK(std::abs(clip.x() / clip.w()) < 0.01f);
+    CHECK(std::abs(clip.y() / clip.w()) < 0.01f);
+}

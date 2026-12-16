@@ -1,4 +1,5 @@
 #include "panels.h"
+#include "picking.h"
 #include "view_cube.h"
 
 #include <algorithm>
@@ -281,6 +282,72 @@ void node_marker(const Look &look, const ViewArea &area, const Eigen::Vector2f &
     d->PopClipRect();
 }
 
+void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
+                   std::optional<std::size_t> selected, const std::array<float, 3> &place_colour, const std::array<float, 3> &section_colour)
+{
+    ImDrawList *const d = ImGui::GetBackgroundDrawList();
+    d->PushClipRect(ImVec2(area.x, area.y), ImVec2(area.x + area.width, area.y + area.height));
+    const auto u32_of = [](const std::array<float, 3> &c) {
+        return IM_COL32(static_cast<int>(c[0] * 255.0f + 0.5f), static_cast<int>(c[1] * 255.0f + 0.5f), static_cast<int>(c[2] * 255.0f + 0.5f), 255);
+    };
+    // the sections the user marked (10.4, the user 2026-12-16): their part of the trajectory as a thicker line in the
+    // section colour over a light outline, so that it reads on a cloud of the same colour; broken where a node is
+    // behind the eye
+    const std::vector<TrajectoryNode> &nodes = session.nodes();
+    for (const ScenePlace &p : session.places)
+    {
+        if (!p.end_time_s || !p.located || p.last_node >= nodes.size())
+            continue;
+        std::vector<ImVec2> line;
+        const auto stroke = [&] {
+            if (line.size() >= 2)
+            {
+                d->AddPolyline(line.data(), static_cast<int>(line.size()), IM_COL32(248, 246, 242, 220), ImDrawFlags_None, px(7.0f));
+                d->AddPolyline(line.data(), static_cast<int>(line.size()), u32_of(section_colour), ImDrawFlags_None, px(4.0f));
+            }
+            line.clear();
+        };
+        for (std::size_t n = p.first_node; n <= p.last_node; n++)
+        {
+            const auto at = pixel_of(session.placement * nodes[n].position, map_to_clip, area.width, area.height);
+            if (!at)
+            {
+                stroke();
+                continue;
+            }
+            line.emplace_back(area.x + at->x(), area.y + at->y());
+        }
+        stroke();
+    }
+    for (std::size_t k = 0; k < session.places.size(); k++)
+    {
+        const ScenePlace &p = session.places[k];
+        if (!p.located)
+            continue;
+        const std::array<float, 3> &colour = p.end_time_s ? section_colour : place_colour;
+        const auto at = pixel_of(session.placement * p.centre, map_to_clip, area.width, area.height);
+        if (!at)
+            continue;
+        const bool chosen = selected == k;
+        const ImVec2 centre(area.x + at->x(), area.y + at->y());
+        // the ring and the number in the app setting's colour (dark red by default, the user 2026-12-16), on a light disc
+        // so that a dark colour reads on any cloud; the chosen place with a ring in the accent colour around it
+        const ImU32 marker = IM_COL32(static_cast<int>(colour[0] * 255.0f + 0.5f), static_cast<int>(colour[1] * 255.0f + 0.5f),
+                                      static_cast<int>(colour[2] * 255.0f + 0.5f), 255);
+        const float r = px(chosen ? 13.0f : 11.0f);
+        d->AddCircleFilled(centre, r, IM_COL32(248, 246, 242, 235));
+        d->AddCircle(centre, r, marker, 0, px(2.5f));
+        if (chosen)
+            d->AddCircle(centre, r + px(3.0f), u32(look.theme.accent), 0, px(2.5f));
+        const std::string number = std::to_string(k + 1);
+        ImFont *const font = look.fonts.strong;
+        const float font_size = ImGui::GetFontSize();
+        const ImVec2 size = font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, number.c_str());
+        d->AddText(font, font_size, ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f), marker, number.c_str());
+    }
+    d->PopClipRect();
+}
+
 void node_card(const Look &look, const ViewArea &area, const NodeFacts &facts)
 {
     ImDrawList *const d = ImGui::GetBackgroundDrawList();
@@ -304,32 +371,6 @@ void scroll_hint()
     const ImVec2 mouse = ImGui::GetMousePos();
     ImGui::SetNextWindowPos(ImVec2(mouse.x + px(20.0f), mouse.y - px(40.0f)));
     ImGui::SetTooltip("Tip: hold Shift to scroll faster");
-}
-
-void loading_overlay(const Look &look, const ViewArea &view, const GuiViewModel::LoadingProgress &loading)
-{
-    const float width = std::min(px(420.0f), view.width - px(40.0f));
-    ImGui::SetNextWindowPos(ImVec2(view.x + (view.width - width) * 0.5f, view.y + px(24.0f)));
-    ImGui::SetNextWindowSize(ImVec2(width, 0.0f));
-    ImGui::SetNextWindowBgAlpha(0.85f);
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                                   ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
-    if (ImGui::Begin("##loading", nullptr, flags))
-    {
-        char line[200];
-        std::snprintf(line, sizeof(line), "Opening %s, %d s", utf8(std::filesystem::path(loading.folder).filename().string()).c_str(),
-                      static_cast<int>(loading.elapsed_s));
-        ImGui::TextUnformatted(line);
-        if (loading.counting_chunks)
-            std::snprintf(line, sizeof(line), "%s: %zu of %zu", loading.step.c_str(), loading.chunks_done, loading.chunks);
-        else
-            std::snprintf(line, sizeof(line), "%s", loading.step.c_str());
-        const float share = loading.counting_chunks && loading.chunks ? static_cast<float>(loading.chunks_done) / static_cast<float>(loading.chunks)
-                                                                     : -1.0f * static_cast<float>(ImGui::GetTime());
-        ImGui::ProgressBar(share, ImVec2(-1.0f, 0.0f), line);
-        small_text(look.fonts, look.theme.muted, "A large result takes minutes the first time; its overview is saved for the next opening.");
-    }
-    ImGui::End();
 }
 
 void rotation_center_dialog(Camera &camera, bool open)

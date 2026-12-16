@@ -38,10 +38,13 @@ void Session::add_point(const CloudPoint &point)
     // a run that failed may place points nowhere
     if (!point.position.allFinite() || !std::isfinite(point.distance_m))
         return;
-    if (chunks_.empty() || chunks_.back().points.size() >= chunk_points)
-        chunks_.emplace_back();
-    chunks_.back().points.push_back(point);
-    chunks_.back().revision = ++revision_;
+    bool hidden = false;
+    for (const SectionCloud &s : sections_)
+        hidden = hidden || (point.time_s >= s.from_s && point.time_s <= s.to_s);
+    if (hidden)
+        hidden_.push_back(point);
+    else
+        append_to_chunks(point);
 
     times_ = points_ == 0 ? ValueRange{point.time_s, point.time_s} : ValueRange{std::min(times_.low, point.time_s), std::max(times_.high, point.time_s)};
     for (int axis = 0; axis < 3; axis++)
@@ -49,6 +52,73 @@ void Session::add_point(const CloudPoint &point)
     count(reflectivities_, point.reflectivity);
     count(distances_, point.distance_m / distance_step_m);
     points_++;
+}
+
+void Session::append_to_chunks(const CloudPoint &point)
+{
+    if (chunks_.empty() || chunks_.back().points.size() >= chunk_points)
+        chunks_.emplace_back();
+    chunks_.back().points.push_back(point);
+    chunks_.back().revision = ++revision_;
+}
+
+void Session::hide_inside(const SectionCloud &section)
+{
+    for (CloudChunk &chunk : chunks_)
+    {
+        const auto inside = [&](const CloudPoint &p) { return p.time_s >= section.from_s && p.time_s <= section.to_s; };
+        const auto first = std::stable_partition(chunk.points.begin(), chunk.points.end(), [&](const CloudPoint &p) { return !inside(p); });
+        if (first == chunk.points.end())
+            continue;
+        hidden_.insert(hidden_.end(), first, chunk.points.end());
+        chunk.points.erase(first, chunk.points.end());
+        chunk.revision = ++revision_;
+    }
+}
+
+void Session::restore_outside_sections()
+{
+    std::vector<CloudPoint> still;
+    for (const CloudPoint &p : hidden_)
+    {
+        bool inside = false;
+        for (const SectionCloud &s : sections_)
+            inside = inside || (p.time_s >= s.from_s && p.time_s <= s.to_s);
+        if (inside)
+            still.push_back(p);
+        else
+            append_to_chunks(p);
+    }
+    hidden_.swap(still);
+}
+
+void Session::add_section(SectionCloud section)
+{
+    drop_section(section.id);
+    hide_inside(section);
+    sections_.push_back(std::move(section));
+}
+
+void Session::drop_section(std::uint64_t id)
+{
+    const auto it = std::find_if(sections_.begin(), sections_.end(), [&](const SectionCloud &s) { return s.id == id; });
+    if (it == sections_.end())
+        return;
+    sections_.erase(it);
+    restore_outside_sections();
+}
+
+std::size_t Session::section_points() const
+{
+    std::size_t n = 0;
+    for (const SectionCloud &s : sections_)
+        n += s.points.size();
+    return n;
+}
+
+std::size_t Session::shown_cloud_points() const
+{
+    return points_ - hidden_.size();
 }
 
 void Session::thin_cloud(float grid_m)
@@ -69,6 +139,8 @@ void Session::thin_cloud(float grid_m)
 void Session::clear_cloud()
 {
     chunks_.clear();
+    sections_.clear();
+    hidden_.clear();
     points_ = 0;
     for (std::vector<std::uint32_t> &places : places_)
         places.clear();

@@ -52,6 +52,8 @@ public:
     // as look, seen from this direction (in the map's axes), upright
     void look_from(const Eigen::Vector3f &direction);
     void set_rotation_center(const Eigen::Vector3f &center);
+    // the view moves to `center` (the rotation centre) from `distance` along its present direction, smoothly
+    void focus(const Eigen::Vector3f &center, float distance);
     // moves on by the seconds since the last frame
     void update(float seconds);
     bool in_transition() const { return in_transition_; }

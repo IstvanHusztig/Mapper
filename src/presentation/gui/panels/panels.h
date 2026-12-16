@@ -5,9 +5,11 @@
 
 #include "gui_view_model.h"
 #include "node_facts.h"
+#include "place_marks.h"
 #include "view_input.h"
 #include "widgets.h"
 
+#include <array>
 #include <Eigen/Core>
 
 #include <cstddef>
@@ -30,10 +32,20 @@ struct Request
     bool toggle_run_panel = false;
     bool toggle_log = false;
     bool app_settings = false; // the Settings window, from the menu
+    PlaceRequest places; // the places to check and the marked sections (per-term-probes 10.3b, 10.4)
     bool minimize = false, maximize = false, close = false; // the window
 };
 
-void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Request &request);
+void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Session &shown, const PlacesView &places,
+               Request &request);
+// within the run panel: the places to check of the shown result, each in a box that opens and closes
+void places_list(const Look &look, Session &shown, const PlacesView &places, PlaceRequest &request);
+// the map's menu of marks on a right-clicked node (open: ImGui::OpenPopup(marks_menu_id)); what the user chose
+inline constexpr const char *marks_menu_id = "##marks";
+PlaceRequest marks_menu_popup(const MarksMenu &menu);
+// each located place of the session as a ring with its number, the selected one stronger
+void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
+                   std::optional<std::size_t> selected, const std::array<float, 3> &place_colour, const std::array<float, 3> &section_colour);
 // within the run panel: the stages with their times, the progress and the estimate
 void stage_list(const Look &look, GuiViewModel &view_model);
 // returns its empty part, by which the window is moved
@@ -64,8 +76,6 @@ void node_card(const Look &look, const ViewArea &area, const NodeFacts &facts);
 void scroll_hint();
 // the dialog for a new rotation centre; open: opens it
 void rotation_center_dialog(Camera &camera, bool open);
-// a result being opened: what it reads now, over the top of the view
-void loading_overlay(const Look &look, const ViewArea &view, const GuiViewModel::LoadingProgress &loading);
 
 // starts a window that fills an area and can't be moved; ImGui::End() ends it
 void begin_panel(const char *name, const ViewArea &area, const Colour &background);

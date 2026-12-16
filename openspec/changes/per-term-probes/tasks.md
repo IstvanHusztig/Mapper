@@ -486,14 +486,14 @@ density only for the marked sections, and the camera moves smoothly over it with
 - [ ] 10.2b The overview and the layers (design D28's limits; at 0.05 m Livox 4 shows 2.74 M of the 5 M cap, so a walk about twice as long reaches it and today loses its last chunks whole: the cap must thin evenly over the whole walk instead): the overview built from the saved final cloud at a
       result's first opening (thinned by shape, 10.2a, coarser in the cap's order if it would exceed the budget while
       moving) and saved in a subfolder of the result with the two grids, the cap and the constants it was built with
-      (another value builds it again); full density read only for a marked section (a trajectory section's time
-      range; a spot's passes found from the trajectory, every pass), or the whole result in the background when it is
-      within the loaded limit and the person did not choose marked sections only, the least recently used section
-      dropped at the limit; each loaded chunk's points in 16 layers in time order, and while the camera moves the
-      overview and as many layers as the budget allows drawn (the renderer draws a count of a buffer's points); after
-      the camera stops, the wait and one frame of everything loaded, through the frame schedule. The five values (points
-      drawn while moving, the wait, loaded points, the overview's finest and coarsest grid) are app settings with
-      design D28's defaults.
+      (another value builds it again); full density read only for the sections marked for analysis (the user,
+      2026-12-15: an option of the result view, on; at most the marked points, 5 M, in all, the least recently used
+      section dropped above them, a larger section thinned evenly; a trajectory section's time range, a spot's passes
+      found from the trajectory, every pass), the overview's own points there giving way to it; every frame draws the
+      overview and the marked sections whole, moving or not (nothing vanishes). The four values (the overview's points,
+      its finest and coarsest grid, the marked points) and the option are app settings with design D28's defaults.
+      Rejected by the user (2026-12-15) after it was built: the whole result loaded in the background and drawn in 16
+      layers while moving (parts of the view vanished at every move).
       First the measurements D28 names as missing, each giving its limit before it is built on: the chunk files read
       in parallel (the first opening of a large result; a spot's several passes), the opening with a saved overview,
       the layers at a larger point size, a cold file cache.
@@ -501,17 +501,25 @@ density only for the marked sections, and the camera moves smoothly over it with
       measured: the chunk files in parallel, the opening with a saved overview, the layers at 4 and 6 px (D28). Still
       to measure: a cold file cache, a spot's several passes.
       Verify: tests on made-up results: the overview saved and reused (a second opening reads no point of the full
-      cloud); a trajectory section reads only the chunks covering its time range; a spot seen in two passes reads the
-      chunks of both; the layers hold every point once and each layer in time order; a frame while moving draws at
-      most the budget; after the camera stops the full detail is reached and no more frames are drawn; a changed
-      setting changes what is drawn and loaded; over the loaded limit the oldest section goes; no result file
-      changes. Measured with `tools/render_bench` and in the view on the results of 10.0: design D28's limits met;
-      the user's look at the thinned cloud while moving on a Livox 4 result.
-- [ ] 10.3 Without a mark: the final trajectory coloured by trouble, a place's own marker on a green section, the
+      cloud); a trajectory section reads only the chunks covering its time range and keeps only its points; a spot
+      seen in two passes reads the chunks of both; over the marked points the least recently used section goes and the
+      overview comes back there; a larger section thinned evenly; the option off loads nothing; a newer open drops the
+      sections; no result file changes. Measured with `tools/render_bench`: 10 M points drawn whole within design D28's
+      frame limit at 1.4, 4 and 6 px; the user's look at a marked section with the marks (10.3, 10.4).
+- [x] 10.3 Without a mark: the final trajectory coloured by trouble, a place's own marker on a green section, the
       list of places in plain words, a click moves the camera and opens the place's card (10.6).
       Verify: tests on the scene's own data: the camera moved; the folded details; the same data as
       `--probe report` gives; no control for comparison, experiment or Stress exists; the main thread's work per
       frame within the budget; the user's look.
+      Done 2026-12-16: the list, the click to the place and the rings passed the user's look ("feature is working"; their
+      requests became 10.3b); opening the place's card comes with 10.6.
+- [x] 10.3b Places to check as notes (the user's request after their look, 2026-12-16; done 2026-12-16, passed the user's look after a second round: an editable title above the note, a target button and a drawn bin, dark-red markers with their colour in the app settings): each place in its own box with a delete
+      button, its text wrapped inside the box and editable, so a place is also the note of a simple analysis; "Add place"
+      under the list adds one at the picked trajectory node; the list saved as `places_to_check.json` in the result
+      folder after every change (once it exists it is the list); a deleted found place stays deleted, "Add the found
+      places again" brings back the missing ones. After region-b's merge and the two programs (dMapper / dMapper-cmd).
+      Verify: tests of the saved list read back (a text and a folder name with an umlaut), an unreadable file (the found
+      places shown, the file untouched), bringing found places back; the user's look (edit, delete, add, reopen).
 - [ ] 10.4 Mark a section: the mark mode, in two ways (a hit on a visible cloud point; a section of the trajectory
       from one node to another), the symptom (pose error, doubled wall, bent passage, blurred or missing surface,
       other) and the note, undo, the confirmation; the mark bound to its result (design D28); the path sections that
@@ -519,6 +527,25 @@ density only for the marked sections, and the camera moves smoothly over it with
       Verify: tests: two points at one screen position and different depths give the nearer one; an empty pixel and
       a hidden layer give nothing; picking a node works as before; a trajectory section gives exactly its nodes'
       windows; a mark with no place nearby keeps "no automatic warning here"; the user's look.
+      Proposed 2026-12-16 (after 10.3b, waits for the user's go): a mark is a place of the same list, not a second
+      list: "Add place" takes a section too (the picked node, then a second node: the nodes between them and their
+      windows), the symptom is a choice in the place's box above its note, and the list's file (places_to_check.json,
+      schema 2) keeps the section's two node times and the symptom; a found place and a mark then share the box, the
+      ring, the card (10.6) and the saving (10.7's marks part, done by 10.3b). The cloud-point way (a hit on a visible
+      point) and the passes (10.5) build on it.
+      Started 2026-12-16 on the user's go: the trajectory way built (Start a section here / End the section here, the
+      nodes between and their windows, the section's first node marked while the last is picked), the symptom choice
+      in every box, both saved in places_to_check.json; open: the cloud-point way, undo, the bound result check.
+      The user's look, 2026-12-16: the buttons under the list are unclear and seemed not to work; the boxes open and
+      close (closed at first) and sit in the panel's own scroll (done at once). Proposed (waits for the user's go):
+      marking from the map, not the list. A right click on a node of the trajectory opens a menu: "Mark a place here",
+      "Start a section here", and once a section is started "End the section here" / "Cancel the section"; a right
+      click on a marked section: "Delete this section" (and "Show its box"). Every mark is one kind of thing: a mark on
+      the trajectory's nodes (one node: a place; two: a section); found places, added places and sections share the
+      list, the box, the saving and the card (10.6), and the list's buttons go. A marked section is drawn over the
+      trajectory as a thicker line with its ring and number in its own colour (blue by default, an app setting like
+      the places' colour, with a light outline so it reads on a blue cloud). A right click without a drag opens the
+      menu; a right drag still moves the view sideways, and Ctrl + right still sets the rotation point.
 - [ ] 10.5 The passes over a mark from the saved cloud's point times: the returns inside the region, grouped into
       passes, the region widened by the person.
       Verify: tests on made-up results: a wall seen in two passes and one seen in three; a wall the path passed behind

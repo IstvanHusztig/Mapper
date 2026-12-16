@@ -52,15 +52,20 @@ public:
     // where Ctrl + the right or middle button was clicked, since the last call: the rotation point goes there (the
     // trajectory node nearest the cursor, else the ground under it)
     std::optional<Eigen::Vector2f> take_rotation_click();
+    // where the right button was clicked without Ctrl and without a move, since the last call: the menu of the
+    // trajectory's marks opens there (per-term-probes 10.4, the user 2026-12-16)
+    std::optional<Eigen::Vector2f> take_menu_click();
 
 private:
     void handle_mouse(Camera &camera, const ViewArea &area);
+    void take_clicks(const ViewArea &area);
+    void drag(Camera &camera, int button); // an ImGuiMouseButton
     void handle_wheel(Camera &camera, float steps);
     void handle_keys(Camera &camera, ViewOptions &options, const Shortcuts &shortcuts);
 
     std::array<bool, action_count> requested_{};
     bool keys_paused_ = false;
-    std::optional<Eigen::Vector2f> click_, rotation_click_;
+    std::optional<Eigen::Vector2f> click_, rotation_click_, menu_click_;
     bool dragging_[2] = {false, false}; // left, right: pressed in the view
 
     bool scroll_hint_enabled_ = true;

@@ -6,6 +6,7 @@
 // the recording or its cache; the logic here has no file.
 
 #include "odometry_config.h"
+#include "place_notes.h"
 #include "run_result.h"
 #include "window.h"
 #include "window_verdict.h"
@@ -48,6 +49,7 @@ struct SavedResult
     bool settings_read = false;          // the result's dMapper_params_*.toml
     OdometryConfig settings;
     std::vector<SavedPoint> cloud;       // the overview, thinned by shape (overview_thinning.h), at most the cap
+    std::vector<std::uint8_t> cloud_levels; // per cloud point: on how many coarser grids it is kept (coarser_levels)
     std::size_t points_read = 0;         // in the saved clouds
     // by the kind of cell, flat inside a surface, rough, detail (CellKind): the grid each was thinned on (the asked
     // ones, or coarser where the cap needed it), its cells and the points kept
@@ -59,6 +61,10 @@ struct SavedResult
     std::vector<std::string> coverage;   // what the saved clouds do not cover, one line each; empty: all of it
     bool overview_reused = false;        // read from the overview saved in the result: no point of its clouds read
     std::string overview_note;           // why it was built, and whether it was saved; empty when reused
+    // the places to check as the user left them (places_to_check.json, per-term-probes 10.3b); empty: none saved, the
+    // found places are the list
+    std::optional<PlaceNotes> place_notes;
+    std::string place_notes_note; // why a saved list was not used; empty otherwise
 };
 
 // What the cloud stage of the loader gives, saved in the result's `overview` folder and read by its later openings

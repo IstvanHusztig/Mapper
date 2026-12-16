@@ -56,6 +56,8 @@ TEST_CASE("gui app settings: every one is saved and read again")
     s.result_view.overview_finest_cm = 3.0f;
     s.result_view.overview_coarsest_cm = 12.5f;
     s.result_view.overview_million_points = 12.0f;
+    s.result_view.place_marker_colour = {1.0f, 128.0f / 255.0f, 0.0f};
+    s.result_view.section_colour = {0.0f, 1.0f, 64.0f / 255.0f};
     REQUIRE(save_app_settings(file.path, s, log));
     CHECK(load_app_settings(file.path, log) == s);
     // over the file that is there
@@ -75,12 +77,12 @@ TEST_CASE("gui app settings: a missing, damaged or partly wrong file")
     CHECK(load_app_settings(file.path, log) == AppSettings());
     CHECK(log.name("can't be read"));
 
-    file.write("loose = 1\n[view]\ndark_theme = 3\npoint_size_px = 99\ncolour_mode = \"smell\"\nno_such = 1\nview_cube = false\n");
+    file.write("loose = 1\n[result_view]\nplace_marker_colour = \"#12345\"\n[view]\ndark_theme = 3\npoint_size_px = 99\ncolour_mode = \"smell\"\nno_such = 1\nview_cube = false\n");
     AppSettings expected;
     expected.view.view_cube = false;
     expected.view.point_size_px = 10.0f; // the nearest it may have
     CHECK(load_app_settings(file.path, log) == expected);
-    for (const char *name : {"loose", "dark_theme", "colour_mode", "no_such"})
+    for (const char *name : {"loose", "dark_theme", "colour_mode", "no_such", "place_marker_colour"})
         CHECK_MESSAGE(log.name(std::string("'") + name + "'"), name);
 }
 

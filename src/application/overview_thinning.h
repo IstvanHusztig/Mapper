@@ -12,6 +12,7 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -99,3 +100,15 @@ constexpr int overview_rule_version = 1;
 
 // the rule's constants in a fixed order, for the key of a saved overview
 std::vector<double> overview_rule_values(const OverviewShapeRule &rule = OverviewShapeRule{});
+
+// The overview thinned harder while marked sections are loaded (per-term-probes 10.2b, the user 2026-12-15, option 2 of
+// the measured 10 M): its grids raised further from the fine end, as the cap raises them. Level l thins on a grid of
+// the finest times 1.5^l; the inside of flat surfaces (already on the coarsest grid) keeps its points until the raised
+// grid passes it.
+constexpr int coarser_grid_levels = 7;
+double coarser_grid_m(double finest_m, int level);
+
+// For each point, in the overview's order: on how many of the coarser grids it is still kept (0 to coarser_grid_levels).
+// Each level keeps one point per voxel of its grid, the first among those the level below kept, so the points of a
+// level are those of every finer one.
+std::vector<std::uint8_t> coarser_levels(const std::vector<SavedPoint> &points, double finest_m);

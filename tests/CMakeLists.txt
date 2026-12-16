@@ -16,6 +16,7 @@ add_executable(lidar_odometry_tests
   window_terms_test.cpp
   term_queries_test.cpp
   run_result_test.cpp
+  full_density_test.cpp
   overview_thinning_test.cpp
   saved_result_test.cpp
   report_places_test.cpp
@@ -59,6 +60,8 @@ add_executable(lidar_odometry_tests
   gui_view_model_test.cpp
   gui_app_settings_test.cpp
   gui_camera_test.cpp
+  result_places_test.cpp
+  place_notes_test.cpp
   gui_frame_schedule_test.cpp
   gui_log_buffer_test.cpp
   gui_theme_test.cpp

@@ -286,12 +286,12 @@ void Renderer::begin_cloud(ColourMode mode, const ValueRange &range, float edge_
     set_uniform(cloud_program_, "ramp", 0);
 }
 
-void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px)
+void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, int count)
 {
     set_uniform(cloud_program_, "placement", placement.matrix());
     glPointSize(size_px);
     glBindVertexArray(points.array_);
-    glDrawArrays(GL_POINTS, 0, points.size_);
+    glDrawArrays(GL_POINTS, 0, count < 0 ? points.size_ : std::min(count, points.size_));
 }
 
 void Renderer::end_cloud()

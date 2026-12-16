@@ -213,9 +213,12 @@ add_library(lo_application STATIC
   src/application/term_queries.cpp
   src/application/probe_registry.cpp
   src/application/run_result.cpp
+  src/application/full_density.cpp
   src/application/overview_thinning.cpp
   src/application/saved_result.cpp
   src/application/report_places.cpp
+  src/application/result_places.cpp
+  src/application/place_notes.cpp
   src/application/report_later.cpp
   src/application/report_command.cpp
   src/application/setting_reach.cpp
@@ -254,6 +257,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/run_result_folder.cpp
   src/infrastructure/overview_file.cpp
   src/infrastructure/saved_result_folder.cpp
+  src/infrastructure/place_notes_file.cpp
   src/infrastructure/replay_poses_csv.cpp
   src/infrastructure/window_record_file.cpp
   src/infrastructure/console_reporting.cpp)
@@ -290,6 +294,8 @@ target_include_directories(lo_infrastructure PRIVATE ${CMAKE_BINARY_DIR}/generat
 add_library(lo_gui_view_model STATIC
   src/presentation/gui/gui_view_model.cpp
   src/presentation/gui/app_settings.cpp
+  src/presentation/gui/clock_text.cpp
+  src/presentation/gui/place_marks.cpp
   src/presentation/gui/shortcuts.cpp
   src/presentation/gui/log_buffer.cpp
   src/presentation/gui/camera.cpp
@@ -331,6 +337,7 @@ set(SOURCES
   src/presentation/gui/panels/settings_editor.cpp
   src/presentation/gui/panels/settings_editor.h
   src/presentation/gui/panels/panels.h
+  src/presentation/gui/panels/places_list.cpp
   src/presentation/gui/panels/run_panel.cpp
   src/presentation/gui/panels/stage_list.cpp
   src/presentation/gui/panels/toolbar.cpp

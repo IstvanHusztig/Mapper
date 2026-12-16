@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <utility>
 
 namespace fs = std::filesystem;
 
@@ -118,17 +119,6 @@ std::string short_name(const std::string &path)
     return p.has_filename() && p.has_parent_path() ? p.filename().string() : path;
 }
 
-std::string clock_text(double seconds)
-{
-    const long long s = seconds > 0.0 ? static_cast<long long>(seconds) : 0;
-    char text[32];
-    if (s >= 3600)
-        snprintf(text, sizeof(text), "%lld:%02lld:%02lld", s / 3600, s / 60 % 60, s % 60);
-    else
-        snprintf(text, sizeof(text), "%lld:%02lld", s / 60, s % 60);
-    return text;
-}
-
 void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour)
 {
     ImDrawList *const d = ImGui::GetWindowDrawList();
@@ -184,6 +174,23 @@ void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour)
         for (const float y : {6.0f, 12.0f, 18.0f})
             d->AddLine(p(4, y), p(20, y), colour, thick);
         break;
+    case Icon::Target:
+        d->AddCircle(p(12, 12), 6.5f * u, colour, 0, thick);
+        d->AddCircleFilled(p(12, 12), 1.8f * u, colour);
+        for (const auto &[a, b] : {std::pair{p(12, 2), p(12, 6)}, std::pair{p(12, 18), p(12, 22)}, std::pair{p(2, 12), p(6, 12)}, std::pair{p(18, 12), p(22, 12)}})
+            d->AddLine(a, b, colour, thick);
+        break;
+    case Icon::Trash:
+    {
+        d->AddLine(p(4, 6.5f), p(20, 6.5f), colour, thick);
+        const ImVec2 handle[] = {p(9, 6.5f), p(9.5f, 3.5f), p(14.5f, 3.5f), p(15, 6.5f)};
+        d->AddPolyline(handle, 4, colour, 0, thick);
+        const ImVec2 bin[] = {p(6, 6.5f), p(7.2f, 20.5f), p(16.8f, 20.5f), p(18, 6.5f)};
+        d->AddPolyline(bin, 4, colour, 0, thick);
+        d->AddLine(p(10, 10), p(10.3f, 17), colour, thick);
+        d->AddLine(p(14, 10), p(13.7f, 17), colour, thick);
+        break;
+    }
     }
 }
 
@@ -203,6 +210,68 @@ void small_text(const Fonts &fonts, const Colour &colour, const std::string &tex
     ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
     ImGui::PopFont();
+}
+
+void progress_bar(float share, const char *text)
+{
+    if (share >= 0.0f)
+    {
+        ImGui::ProgressBar(share, ImVec2(-1.0f, 0.0f), text);
+        return;
+    }
+    // half-second steps: a frame is asked for every 0.5 s while a result opens (app.cpp), so each one shows the other state
+    const bool bright = static_cast<long long>(std::floor(ImGui::GetTime() / 0.5)) % 2 == 0;
+    ImVec4 fill = ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram);
+    fill.w *= bright ? 1.0f : 0.35f;
+    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, fill);
+    ImGui::ProgressBar(1.0f, ImVec2(-1.0f, 0.0f), text);
+    ImGui::PopStyleColor();
+}
+
+bool icon_only_button(const Theme &t, const char *id, Icon icon, bool danger)
+{
+    const float side = ImGui::GetFrameHeight();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const bool pressed = ImGui::InvisibleButton(id, ImVec2(side, side));
+    const bool hovered = ImGui::IsItemHovered();
+    ImDrawList *const d = ImGui::GetWindowDrawList();
+    if (hovered)
+        d->AddRectFilled(at, ImVec2(at.x + side, at.y + side), ImGui::GetColorU32(ImGuiCol_ButtonHovered), ImGui::GetStyle().FrameRounding);
+    const float size = ImGui::GetFontSize();
+    draw_icon(icon, ImVec2(at.x + (side - size) * 0.5f, at.y + (side - size) * 0.5f), size,
+              u32(hovered ? (danger ? t.error : t.text) : t.muted));
+    return pressed;
+}
+
+bool text_field(const char *id, std::string &text)
+{
+    const auto resize = [](ImGuiInputTextCallbackData *data) {
+        if (data->EventFlag == ImGuiInputTextFlags_CallbackResize)
+        {
+            auto *string = static_cast<std::string *>(data->UserData);
+            string->resize(static_cast<std::size_t>(data->BufTextLen));
+            data->Buf = string->data();
+        }
+        return 0;
+    };
+    ImGui::SetNextItemWidth(-FLT_MIN);
+    return ImGui::InputText(id, text.data(), text.capacity() + 1, ImGuiInputTextFlags_CallbackResize, resize, &text);
+}
+
+bool text_field_multiline(const char *id, std::string &text, ImVec2 size)
+{
+    // ImGui edits a char buffer: the string grows when the text does
+    const auto resize = [](ImGuiInputTextCallbackData *data) {
+        if (data->EventFlag == ImGuiInputTextFlags_CallbackResize)
+        {
+            auto *string = static_cast<std::string *>(data->UserData);
+            string->resize(static_cast<std::size_t>(data->BufTextLen));
+            data->Buf = string->data();
+        }
+        return 0;
+    };
+    return ImGui::InputTextMultiline(id, text.data(), text.capacity() + 1, size,
+                                     ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_CallbackResize, resize, &text);
 }
 
 bool icon_button(const Theme &t, const char *label, Icon icon, float width, bool primary, bool enabled)
@@ -338,6 +407,12 @@ bool path_field(const Theme &t, const Fonts &fonts, const char *id, Icon icon, c
 
 void tooltip(const char *text)
 {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", text);
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+        return;
+    // a long text wraps at a readable width instead of running across the window
+    ImGui::BeginTooltip();
+    ImGui::PushTextWrapPos(px(380.0f));
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
 }

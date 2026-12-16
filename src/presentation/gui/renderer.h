@@ -70,7 +70,8 @@ public:
     // The point cloud: draw_cloud between these two. edge_shading, 0 (none) to 1: darkens the pixels that lie behind their
     // neighbours (eye-dome lighting), so it comes before everything else that is drawn.
     void begin_cloud(ColourMode mode, const ValueRange &range, float edge_shading);
-    void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px);
+    // the first `count` points only (all: -1)
+    void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, int count = -1);
     void end_cloud();
 
     void draw_points(const VertexBuffer &vertices, float size_px, const Eigen::Affine3f &placement = Eigen::Affine3f::Identity());

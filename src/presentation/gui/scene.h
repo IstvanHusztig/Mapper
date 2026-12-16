@@ -22,6 +22,7 @@ struct CloudPoint
     float reflectivity; // as recorded
     float time_s;       // since the recording's start
     float distance_m = 0.0f; // from the sensor when it was measured
+    std::uint8_t coarser = 255; // the overview's: on how many coarser grids it is kept (coarser_levels); 255: on all
 };
 
 // a part of a cloud that goes to the graphics card as one
@@ -29,6 +30,15 @@ struct CloudChunk
 {
     std::vector<CloudPoint> points;
     std::uint64_t revision = 0; // another one after every change, never the same twice in a session
+};
+
+// a section of the walk at full density, marked for analysis (per-term-probes 10.2b): its points and its time range
+// (as CloudPoint::time_s); drawn whole in every frame, in place of the overview's own points in that range
+struct SectionCloud
+{
+    std::uint64_t id = 0;
+    float from_s = 0.0f, to_s = 0.0f;
+    std::vector<CloudPoint> points;
 };
 
 struct TrajectoryNode
@@ -45,6 +55,27 @@ enum class LidarHold
     Held,
     NotHeld,
     AtRest
+};
+
+// a place to check of a saved result (per-term-probes 10.3: the report's places, result_places.h), in the session's
+// coordinates; the user's note too (10.3b): its words edited, or a place the user added at a node
+struct ScenePlace
+{
+    std::string id;    // P<first>-<last>, the report's; A<n>, one the user added
+    std::string title; // its name in the list: the found words, or what the user wrote
+    std::string words; // the user's note below the title
+    std::size_t first_window = 0, last_window = 0; // indices into Session::windows, inclusive
+    int first_number = 0, last_number = 0;         // the record's window numbers (1-based), as saved
+    bool added = false;                            // added by the user at a node
+    std::optional<double> time_s;                  // an added place: its node's time, on the recording's clock; a section: its first
+    std::optional<double> end_time_s;              // a section the user marked (10.4): its last node's time
+    std::string symptom;                           // what the user saw there (place_symptoms); empty: not said
+    std::size_t first_node = 0, last_node = 0;     // a located section: its nodes, indices into the session's trajectory
+    bool full_density_asked = false;               // a section: its full density asked for (once per showing)
+    std::uint64_t full_density = 0;                // the full density's number for it; 0: none loaded
+    bool located = false;                          // it has nodes: centre and radius hold
+    Eigen::Vector3f centre = Eigen::Vector3f::Zero(); // the mean of its nodes (an added place: its node)
+    float radius_m = 0.0f;                            // the largest distance of a node from the centre
 };
 
 // what the run found about one of its windows
@@ -74,6 +105,11 @@ public:
     bool shown = true;
     Eigen::Affine3f placement = Eigen::Affine3f::Identity(); // of everything in it, in the scene
     std::vector<SessionWindow> windows;                      // by TrajectoryNode::window; empty until a run has ended
+    std::vector<ScenePlace> places;                          // a saved result's places to check (empty during a run)
+    std::string places_note;                                 // why there are none (no record, not judged)
+    std::vector<ScenePlace> found_places;                    // what the result's record gives, for "the found places again"
+    double start_s = 0.0;                                    // the recording's clock at the first node (TrajectoryNode::time_s is from it)
+    std::vector<int> window_numbers;                         // the record's number of each window (a saved result)
 
     void add_point(const CloudPoint &point);
     void clear_cloud();
@@ -81,6 +117,15 @@ public:
     // 2026-12-15: a coarser grid instead of stopping)
     void thin_cloud(float grid_m);
     const std::vector<CloudChunk> &cloud() const { return chunks_; }
+    // A section at full density: the cloud's own points in its time range are taken out of the cloud (kept aside) and
+    // come back when the last section covering them goes. Both cleared with the cloud. A section of an id already there
+    // replaces it.
+    void add_section(SectionCloud section);
+    void drop_section(std::uint64_t id);
+    const std::vector<SectionCloud> &sections() const { return sections_; }
+    std::size_t section_points() const;
+    // the cloud's points drawn now: all of it but those inside a section
+    std::size_t shown_cloud_points() const;
     std::size_t points() const { return points_; }
     // the ends of a mode's ramp: the time from the lowest to the highest, all others without the lowest and the
     // highest 2 % of the points (a few stray ones would take most of the colours); a place is the one in the scene
@@ -96,6 +141,11 @@ public:
 
 private:
     std::vector<CloudChunk> chunks_;
+    std::vector<SectionCloud> sections_;
+    std::vector<CloudPoint> hidden_; // the cloud's points inside a section, out of chunks_
+    void hide_inside(const SectionCloud &section);
+    void restore_outside_sections();
+    void append_to_chunks(const CloudPoint &point);
     std::uint64_t revision_ = 0;
     std::size_t points_ = 0;
     ValueRange times_;

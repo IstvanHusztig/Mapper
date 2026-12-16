@@ -6,12 +6,14 @@
 #include "scene.h"
 
 #include <odometry_pipeline.h>
+#include <place_notes.h>
 #include <saved_result.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <unordered_set>
+#include <string>
 #include <vector>
 
 class GuiViewModel;
@@ -67,8 +69,33 @@ std::vector<SessionWindow> found_windows(const std::vector<Window> &windows, con
 
 // A saved result into the session (per-term-probes 10.2): its overview cloud, its final trajectory with each node's
 // window, and the windows' verdicts and LiDAR hold from its record (by the loop closure's rule of the result's own
-// settings). Times from the trajectory's first node. A saved point's distance from the sensor is not kept (0).
+// settings). Times from the trajectory's first node. A saved point's distance from the sensor is not kept (0). The
+// places to check: the list the user left in the result (places_to_check.json, per-term-probes 10.3b), else the found
+// places; the found ones are kept beside it (Session::found_places).
 void show_saved_result(Session &session, const SavedResult &result);
+
+// ---- the places to check as notes (per-term-probes 10.3b) ----
+// the radius an added place is drawn and approached with, around its node
+inline constexpr float added_place_radius_m = 5.0f;
+// notes as the session's places, located on its nodes (a range of windows: their nodes' mean; an added place: the node
+// nearest its time); a note whose windows the session does not have is left out
+std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &notes);
+// the session's places as notes, to be saved
+PlaceNotes place_notes_of(const Session &session);
+// how many found places the list no longer has, and those appended again at its end (how many)
+int missing_found_places(const Session &session);
+int restore_found_places(Session &session);
+// a place the user adds at a node of the session's trajectory, at the end of the list (id A<n>); false: no such node
+bool add_place_at(Session &session, std::size_t node, const std::string &title);
+// a section the user marks (per-term-probes 10.4): the nodes from one to the other (either order) and their windows, at
+// the end of the list (id A<n>); false: no such node, or the same one twice
+bool add_section(Session &session, std::size_t from_node, std::size_t to_node, const std::string &title);
+// the node nearest a time on the recording's clock; empty: no nodes
+std::optional<std::size_t> nearest_node(const Session &session, double time_s);
+// a place on the nodes a..b (indices, inclusive): their mean, the largest distance from it, their windows
+void locate_section(const Session &session, std::size_t a, std::size_t b, ScenePlace &place);
+// the marked section whose nodes hold this node (the one marked last, drawn on top); empty: none
+std::optional<std::size_t> section_at_node(const Session &session, std::size_t node);
 
 class RunView
 {
@@ -83,15 +110,24 @@ public:
 
     const Scene &scene() const { return scene_; }
     void pick(const std::optional<NodePick> &node) { scene_.pick = node; }
+    // the session the result view shows, for the places the user changes (per-term-probes 10.3b)
+    Session &shown_session() { return session(); }
 
 private:
     Session &session() { return scene_.sessions.front(); }
+    // the parts of update
+    void run_ended(GuiViewModel &view_model);
+    void take_saved_result(GuiViewModel &view_model);
+    void take_sections(GuiViewModel &view_model);
+    bool add_finished_windows(GuiViewModel &view_model);
+    bool add_final_preview(GuiViewModel &view_model);
 
     Scene scene_;
     PreviewCloud cloud_;
     TrajectoryCopy trajectory_;
     bool was_running_ = false; // a run was going in the previous frame: its end triggers the final rebuild
     bool final_pending_ = false;
+    double shown_start_s_ = 0.0;     // its first node's time: the cloud's times count from it
     std::uint64_t shown_result_ = 0; // the number of the saved result the session shows (GuiViewModel::shown_result)
     std::uint64_t run_result_open_ = 0; // the open of the finished run's own result, until it is shown or fails
 };

@@ -229,7 +229,22 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
         ImGui::SliderFloat("Most points##overview", &settings.result_view.overview_million_points, 0.5f, 20.0f, "%.1f million",
                            ImGuiSliderFlags_AlwaysClamp);
         tooltip("Above it the whole walk is thinned on a coarser grid, evenly; more points can make moving the view slower");
-        small_text(look.fonts, look.theme.muted, "For the next result opened.");
+        heading(look.theme, look.fonts, "MARKED SECTIONS");
+        ImGui::Checkbox("Full density for marked sections##marked", &settings.result_view.marked_full_density);
+        tooltip("A section marked for analysis is loaded with all its points, read only from the chunk files that cover it; "
+                "the overview's own points there give way to it");
+        ImGui::BeginDisabled(!settings.result_view.marked_full_density);
+        ImGui::SetNextItemWidth(px(220.0f));
+        ImGui::SliderFloat("Marked points##marked", &settings.result_view.marked_million_points, 0.5f, 20.0f, "%.1f million",
+                           ImGuiSliderFlags_AlwaysClamp);
+        tooltip("At most this many points in all marked sections, drawn whole with the overview in every frame; above it the "
+                "section used longest ago goes, and a larger section is thinned evenly");
+        ImGui::EndDisabled();
+        small_text(look.fonts, look.theme.muted, "For the next result opened and the next section marked.");
+        ImGui::ColorEdit3("Places on the map##places", settings.result_view.place_marker_colour.data(), ImGuiColorEditFlags_NoInputs);
+        tooltip("The colour of the places' rings and numbers in the view");
+        ImGui::ColorEdit3("Sections on the map##sections", settings.result_view.section_colour.data(), ImGuiColorEditFlags_NoInputs);
+        tooltip("The colour of the sections you marked: their part of the trajectory, ring and number");
     }
     if (ImGui::CollapsingHeader("Analysis", ImGuiTreeNodeFlags_DefaultOpen))
         analysis_controls(look, settings.analysis, running);
