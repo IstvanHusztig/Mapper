@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <unordered_set>
 
 namespace
 {
@@ -118,6 +119,21 @@ std::size_t Session::section_points() const
 std::size_t Session::shown_cloud_points() const
 {
     return points_ - hidden_.size();
+}
+
+void Session::thin_cloud(float grid_m)
+{
+    std::vector<CloudPoint> all;
+    all.reserve(points_);
+    for (const CloudChunk &chunk : chunks_)
+        all.insert(all.end(), chunk.points.begin(), chunk.points.end());
+    clear_cloud();
+    std::unordered_set<std::uint64_t> voxels;
+    voxels.reserve(all.size());
+    const auto cell = [&](float v) { return static_cast<std::uint64_t>(static_cast<std::int64_t>(std::floor(v / grid_m)) + (1ll << 20)) & 0x1FFFFF; };
+    for (const CloudPoint &p : all)
+        if (voxels.insert((cell(p.position.x()) << 42) | (cell(p.position.y()) << 21) | cell(p.position.z())).second)
+            add_point(p);
 }
 
 void Session::clear_cloud()

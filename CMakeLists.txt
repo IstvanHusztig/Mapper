@@ -292,6 +292,7 @@ target_include_directories(lo_infrastructure PRIVATE ${CMAKE_BINARY_DIR}/generat
 add_library(lo_gui_view_model STATIC
   src/presentation/gui/gui_view_model.cpp
   src/presentation/gui/app_settings.cpp
+  src/presentation/gui/shortcuts.cpp
   src/presentation/gui/log_buffer.cpp
   src/presentation/gui/camera.cpp
   src/presentation/gui/theme.cpp

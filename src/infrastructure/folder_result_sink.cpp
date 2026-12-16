@@ -21,6 +21,14 @@ namespace
 const float RAD_TO_DEG = 180.0f / M_PI; // as in lidar_odometry.cpp: the results JSON must not change
 
 std::string chunk_laz_name(std::size_t chunk) { return "scan_lio_" + std::to_string(chunk) + ".laz"; }
+
+// a path as JSON text: UTF-8, as nlohmann requires (a folder named with an umlaut, the user 2026-12-15; master review
+// of 2909cd64); the same bytes as before for an ASCII path
+std::string json_path(const fs::path &path)
+{
+    const std::u8string text = path.u8string();
+    return std::string(text.begin(), text.end());
+}
 } // namespace
 
 // one LAZ with all chunks in world coordinates, written chunk by chunk (memory stays flat on long recordings);
@@ -299,16 +307,16 @@ void FolderResultSink::session(const SessionSummary &summary)
     j["offset_z"] = 0.0;
     j["folder_name"] = outwd;
     j["out_folder_name"] = outwd;
-    j["poses_file_name"] = path2.string();
-    j["initial_poses_file_name"] = path.string();
-    j["out_poses_file_name"] = path2.string();
+    j["poses_file_name"] = json_path(path2);
+    j["initial_poses_file_name"] = json_path(path);
+    j["out_poses_file_name"] = json_path(path2);
     j["lidar_odometry_version"] = "v" + dmapper_version();
     j["length of trajectory[m]"] = summary.trajectory_length_m;
     j["elapsed time seconds"] = summary.elapsed_seconds;
     if (summary.index_poses){
-        j["index_poses_path"] = index_poses_path.string();
+        j["index_poses_path"] = json_path(index_poses_path);
     }
-    j["point_sizes_path"] = point_sizes_path.string();
+    j["point_sizes_path"] = json_path(point_sizes_path);
     j["decimation"] = summary.decimation;
     j["threshold_nr_poses"] = summary.threshold_nr_poses;
 
@@ -323,7 +331,7 @@ void FolderResultSink::session(const SessionSummary &summary)
         log_info(*logger_) << "adding file: " << path;
 
         nlohmann::json jfn{
-            {"file_name", path.string()}};
+            {"file_name", json_path(path)}};
         jlaz_file_names.push_back(jfn);
     }
     jj["laz_file_names"] = jlaz_file_names;
@@ -383,7 +391,7 @@ void FolderResultSink::processing_results(const OdometryConfig &config, const Od
 
     // Create filename for processing results and complex data
     std::string json_filename = "dMapper_results_" + config.software_version + "_" + datetime_str + ".json";
-    fs::path json_path = outwd_ / json_filename;
+    fs::path results_file = outwd_ / json_filename;
 
     try
     {
@@ -407,8 +415,8 @@ void FolderResultSink::processing_results(const OdometryConfig &config, const Od
         // Processing results and computed values
         results["trajectory_results"]["total_length_calculated"] = state.total_length_of_calculated_trajectory;
         results["trajectory_results"]["consecutive_distance"] = state.consecutive_distance;
-        results["directory_info"]["current_output_dir"] = state.paths.current_output_dir;
-        results["directory_info"]["working_directory_preview"] = state.paths.working_directory_preview;
+        results["directory_info"]["current_output_dir"] = json_path(fs::path(state.paths.current_output_dir));
+        results["directory_info"]["working_directory_preview"] = json_path(fs::path(state.paths.working_directory_preview));
 
         // Complex data structures that can't be easily loaded back as parameters
         // NDT grid parameters (read-only results)
@@ -476,17 +484,17 @@ void FolderResultSink::processing_results(const OdometryConfig &config, const Od
         }
 
         // Save JSON file
-        std::ofstream file(json_path);
+        std::ofstream file(results_file);
         if (file.is_open())
         {
             file << results.dump(4); // Pretty print with 4-space indentation
             file.close();
-            log_info(*logger_) << "Processing results saved to JSON file: " << json_path;
+            log_info(*logger_) << "Processing results saved to JSON file: " << results_file;
             log_info(*logger_) << "Processing time: " << std::fixed << std::setprecision(2) << elapsed_seconds << " [s]";
         }
         else
         {
-            log_error(*logger_) << "Failed to create results JSON file: " << json_path;
+            log_error(*logger_) << "Failed to create results JSON file: " << results_file;
         }
     }
     catch (const std::exception &e)

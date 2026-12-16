@@ -19,8 +19,15 @@ namespace
 
     std::string utf8_of(const std::filesystem::path &path)
     {
-        const std::u8string text = path.u8string();
-        return std::string(text.begin(), text.end());
+        try
+        {
+            const std::u8string text = path.u8string();
+            return std::string(text.begin(), text.end());
+        }
+        catch (const std::exception &)
+        {
+            return {}; // a name Windows allows but UTF-8 can't hold (an unpaired surrogate): as if nothing was picked
+        }
     }
 
 #ifdef _WIN32

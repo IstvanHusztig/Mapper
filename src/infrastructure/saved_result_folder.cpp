@@ -98,8 +98,35 @@ namespace
     }
 }
 
-SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &options, const std::atomic<bool> *cancel, Logger &logger)
+const char *progress_step_words(int step)
 {
+    switch (step)
+    {
+    case SavedResultProgress::Trajectory:
+        return "reading the trajectory and the record";
+    case SavedResultProgress::SavedOverview:
+        return "reading the saved overview";
+    case SavedResultProgress::ChunkClouds:
+        return "reading the chunk clouds";
+    case SavedResultProgress::Shape:
+        return "thinning the overview by shape";
+    case SavedResultProgress::Saving:
+        return "saving the overview for the next opening";
+    case SavedResultProgress::Levels:
+        return "sorting the overview into coarser levels";
+    default:
+        return "done";
+    }
+}
+
+SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &options, const std::atomic<bool> *cancel, Logger &logger,
+                              SavedResultProgress *progress)
+{
+    const auto step = [&](SavedResultProgress::Step s) {
+        if (progress)
+            progress->set(s);
+    };
+    step(SavedResultProgress::Trajectory);
     SavedResult result;
     result.name = folder.filename().string();
 
@@ -174,8 +201,13 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
     const fs::path saved_file = overview_file_path(folder);
     std::string why_built;
     std::optional<SavedOverview> overview;
+    if (progress)
+        progress->chunks = chunks.size();
     if (options.keep_overview)
+    {
+        step(SavedResultProgress::SavedOverview);
         overview = read_overview_file(saved_file, key, why_built);
+    }
     else
         why_built = "the saved overview not used (asked)";
     result.overview_reused = overview.has_value();
@@ -184,6 +216,7 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
     {
         SavedOverview built;
         std::vector<SavedPoint> fine;
+        step(SavedResultProgress::ChunkClouds);
         {
             std::vector<ChunkCloud> clouds(chunks.size());
             parallel.for_each_index(chunks.size(), [&](std::size_t c) {
@@ -195,6 +228,12 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
                 }
                 VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
                 read_chunk_cloud(file, chunks[c].pose, thin, clouds[c], cancel);
+                if (progress)
+                {
+                    progress->chunks_done++;
+                    if (progress->changed)
+                        progress->changed();
+                }
             });
             // its set of voxels is freed before the shape pass (master review: it outweighs the cloud itself)
             VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
@@ -227,6 +266,7 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
         }
 
         // the overview by shape
+        step(SavedResultProgress::Shape);
         OverviewThinned thinned = thin_by_shape(fine, OverviewGrids{options.finest_m, options.coarsest_m}, options.max_points, parallel, cancel);
         built.fine_points = fine.size();
         std::vector<SavedPoint>().swap(fine);
@@ -249,6 +289,7 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
         result.overview_note = why_built + ": built";
         if (options.keep_overview)
         {
+            step(SavedResultProgress::Saving);
             std::string why_not;
             if (write_overview_file(saved_file, key, built, why_not))
                 result.overview_note += " and saved in " + saved_file.string();
@@ -262,6 +303,7 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
     }
 
     result.cloud = std::move(overview->cloud);
+    step(SavedResultProgress::Levels);
     const auto levels_start = std::chrono::steady_clock::now();
     result.cloud_levels = coarser_levels(result.cloud, options.finest_m);
     const double levels_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - levels_start).count();
@@ -282,6 +324,7 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
                      << (result.overview_reused ? "the saved overview read, " : result.overview_note + ", ") << result.points_read
                      << " points read, " << overview->fine_points << " on the finest grid, " << result.cloud.size() << " shown: " << grids.str()
                      << (result.cloud_capped ? " (coarser than asked: over the cap)" : "") << "; its coarser levels in " << levels_s << " s";
+    step(SavedResultProgress::Done);
     return result;
 }
 

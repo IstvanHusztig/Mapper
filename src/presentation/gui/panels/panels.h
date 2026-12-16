@@ -34,19 +34,21 @@ struct Request
     bool minimize = false, maximize = false, close = false; // the window
 };
 
-void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Session &shown, std::optional<std::size_t> selected_place,
-               Request &request);
+void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, const Session &shown,
+               std::optional<std::size_t> selected_place, Request &request);
 // each located place of the session as a ring with its number, the selected one stronger
 void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
                    std::optional<std::size_t> selected);
 // within the run panel: the stages with their times, the progress and the estimate
 void stage_list(const Look &look, GuiViewModel &view_model);
 // returns its empty part, by which the window is moved
-ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, bool running, bool run_panel_open,
+ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, const Shortcuts &shortcuts, bool running, bool run_panel_open,
                  bool log_open, Request &request);
 // the app's own settings in one window (the menu's Settings...): view, theme, analysis, result view; saved as they change.
 // Returns where the window is (empty when closed): a press there must reach it, not move the program's window.
 ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bool running);
+// a shortcut is being changed in the Settings window: the keys pressed go there only
+bool settings_capturing_key();
 // minimize, maximize or restore, and close, in place of the system's title bar
 void window_buttons(const Look &look, const ViewArea &area, bool maximized, Request &request);
 // picked: the picked node, or nullptr
@@ -67,6 +69,8 @@ void node_card(const Look &look, const ViewArea &area, const NodeFacts &facts);
 void scroll_hint();
 // the dialog for a new rotation centre; open: opens it
 void rotation_center_dialog(Camera &camera, bool open);
+// a result being opened: what it reads now, over the top of the view
+void loading_overlay(const Look &look, const ViewArea &view, const GuiViewModel::LoadingProgress &loading);
 
 // starts a window that fills an area and can't be moved; ImGui::End() ends it
 void begin_panel(const char *name, const ViewArea &area, const Colour &background);

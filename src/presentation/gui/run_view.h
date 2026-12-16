@@ -24,8 +24,11 @@ struct LoopOdometryRule;
 class PreviewCloud
 {
 public:
-    static constexpr double voxel_m = 0.10;
-    static constexpr std::size_t max_points = 3000000;
+    static constexpr double first_voxel_m = 0.10;
+    // at most this many points; at the limit the grid grows by coarser_by and the points shown are thinned onto it, so
+    // the whole walk keeps growing, coarser (the user, 2026-12-15: a forest passed 3 million early and the view stopped)
+    static constexpr std::size_t max_points = 5000000;
+    static constexpr double coarser_by = 1.5;
     static constexpr std::size_t windows_per_frame = 4;
 
     void clear(Session &session);
@@ -37,9 +40,12 @@ public:
 private:
     void add_window(Session &session, const OdometryPipeline &run, std::size_t window, const Eigen::Vector3d &sensor, Logger &logger);
 
+    // the shown points onto a coarser grid
+    void coarsen(Session &session, Logger &logger);
+
     std::unordered_set<std::uint64_t> voxels_;
     std::size_t next_window_ = 0;
-    bool capped_ = false;
+    double voxel_m_ = first_voxel_m;
 };
 
 // The trajectory as drawn: the node positions of the windows the odometry has finished during a run (it may still

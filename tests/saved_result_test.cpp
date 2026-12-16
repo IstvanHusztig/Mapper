@@ -1,5 +1,6 @@
 // per-term-probes 10.2: the result loader of the result view, on made-up results (no recording, no cache).
 
+#include <atomic>
 #include <doctest/doctest.h>
 
 #include "gui_view_model.h"
@@ -598,5 +599,27 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     CHECK(session.sections().empty());
     fs::remove_all(dir / "overview");
     CHECK(result_files(dir).size() == before.size());
+}
+
+TEST_CASE("saved result: the opening reports its steps and every chunk read, for the window to show")
+{
+    // the user, 2026-12-15: a large result opened for minutes without a sign that it was working
+    const fs::path dir = made_up_result("progress");
+    NullLogger logger;
+    SavedResultProgress progress;
+    std::atomic<int> calls{0};
+    progress.changed = [&] { calls++; };
+    const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger, &progress);
+    CHECK(progress.step == SavedResultProgress::Done);
+    CHECK(progress.chunks == 2);
+    CHECK(progress.chunks_done == progress.chunks);
+    // the steps (the trajectory, the saved overview looked for, the clouds, the shape, saving, the levels, done) and each chunk
+    CHECK(calls >= 7 + 2);
+    CHECK(std::string(progress_step_words(SavedResultProgress::ChunkClouds)) == "reading the chunk clouds");
+    // opened again: its saved overview is read, no chunk cloud
+    SavedResultProgress again;
+    read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger, &again);
+    CHECK(again.step == SavedResultProgress::Done);
+    CHECK(again.chunks_done == 0);
     fs::remove_all(dir);
 }

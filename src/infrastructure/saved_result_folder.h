@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <vector>
 #include <Eigen/Geometry>
+#include <functional>
 
 struct SavedResultOptions
 {
@@ -27,11 +28,41 @@ struct SavedResultOptions
     bool keep_overview = true;
 };
 
+// How far an opening has come, for the window to show (the user, 2026-12-15: a large result opened for minutes without
+// a sign that it was working). Written by the reading thread, read by the window's; `changed` (if set) is called from
+// the reading threads after each change.
+struct SavedResultProgress
+{
+    enum Step : int
+    {
+        Trajectory,    // the trajectory, the record and the settings
+        SavedOverview, // the overview saved with the result
+        ChunkClouds,   // the chunks' clouds, chunks_done of chunks
+        Shape,         // the overview thinned by shape
+        Saving,        // the overview saved for the next opening
+        Levels,        // the overview's coarser levels, for a section loaded beside it
+        Done
+    };
+    std::atomic<int> step{Trajectory};
+    std::atomic<std::size_t> chunks_done{0};
+    std::atomic<std::size_t> chunks{0};
+    std::function<void()> changed;
+
+    void set(Step s)
+    {
+        step = s;
+        if (changed)
+            changed();
+    }
+};
+// the step in words ("reading the chunk clouds")
+const char *progress_step_words(int step);
+
 // Throws std::runtime_error naming the file and what is wrong when there is no trajectory, a chunk's points are not on
 // its trajectory's clock (time units), or `cancel` was set (the message says so). A result without a record, without
 // its settings file or with chunk clouds missing is read, and says what it lacks (record_note, settings_read, coverage).
 SavedResult read_saved_result(const std::filesystem::path &folder, const SavedResultOptions &options, const std::atomic<bool> *cancel,
-                              Logger &logger);
+                              Logger &logger, SavedResultProgress *progress = nullptr);
 
 // A result's chunk clouds at full density, one chunk at a time (the result view's detail, per-term-probes 10.2b): each
 // chunk's scan_lio_<n>.laz placed by its pose, every point in the file's order. Reads nothing but the trajectory's

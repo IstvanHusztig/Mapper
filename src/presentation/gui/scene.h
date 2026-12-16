@@ -101,6 +101,9 @@ public:
 
     void add_point(const CloudPoint &point);
     void clear_cloud();
+    // keeps one point per voxel of this grid, the first in the cloud's order (the live preview at its limit, the user
+    // 2026-12-15: a coarser grid instead of stopping)
+    void thin_cloud(float grid_m);
     const std::vector<CloudChunk> &cloud() const { return chunks_; }
     // A section at full density: the cloud's own points in its time range are taken out of the cloud (kept aside) and
     // come back when the last section covering them goes. Both cleared with the cloud. A section of an id already there

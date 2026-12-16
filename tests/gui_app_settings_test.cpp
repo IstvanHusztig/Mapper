@@ -128,3 +128,48 @@ TEST_CASE("gui app settings: the settings editor lists the run settings' section
     for (const auto &[section, names] : TomlIO().CATEGORIES)
         CHECK_MESSAGE(all.contains(section), section);
 }
+
+TEST_CASE("gui app settings: the shortcuts as text, a key taken from another action, saved and read again")
+{
+    // the user, 2026-12-15: the fixed directions are the view cube's, every shortcut can be changed in the settings
+    CHECK(shortcut_text(Shortcut{"R", false, true}) == "Shift+R");
+    CHECK(shortcut_text(Shortcut{"F5", true, true, true}) == "Ctrl+Shift+Alt+F5");
+    CHECK(shortcut_text(Shortcut{}) == "none");
+    CHECK(parse_shortcut("Ctrl+O") == Shortcut{"O", true});
+    CHECK(parse_shortcut("none") == Shortcut{});
+    CHECK(parse_shortcut("F12") == Shortcut{"F12"});
+    CHECK_FALSE(parse_shortcut("F13"));
+    CHECK_FALSE(parse_shortcut("F0"));
+    CHECK_FALSE(parse_shortcut("Ctrl+Ctrl+O"));
+    CHECK_FALSE(parse_shortcut("Super+O"));
+    CHECK_FALSE(parse_shortcut("r"));
+    CHECK_FALSE(parse_shortcut(""));
+    for (std::size_t a = 0; a < action_count; a++)
+        CHECK(parse_shortcut(shortcut_text(Shortcuts{}.keys[a])) == Shortcuts{}.keys[a]);
+
+    Shortcuts keys;
+    CHECK(keys.of(Action::RotateAroundPickedNode) == Shortcut{"R"});
+    // Z taken by the axes: reset loses it
+    const std::optional<Action> lost = keys.assign(Action::MapAxes, Shortcut{"Z"});
+    REQUIRE(lost);
+    CHECK(*lost == Action::ResetView);
+    CHECK(keys.of(Action::ResetView) == Shortcut{});
+    CHECK(keys.of(Action::MapAxes) == Shortcut{"Z"});
+    // Shift+Z (lock Z) is another key: kept
+    CHECK(keys.of(Action::LockZ) == Shortcut{"Z", false, true});
+    // no key takes nothing from the others
+    CHECK_FALSE(keys.assign(Action::Orthographic, Shortcut{}));
+
+    const File file;
+    Messages log;
+    AppSettings s;
+    s.shortcuts = keys;
+    REQUIRE(save_app_settings(file.path, s, log));
+    CHECK(load_app_settings(file.path, log) == s);
+    // a shortcut the file gives wrong keeps its default, with a message
+    file.write("[shortcuts]\nreset_view = \"Hyper+Q\"\nmap_axes = \"Shift+A\"\n");
+    const AppSettings read = load_app_settings(file.path, log);
+    CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{"Z"});
+    CHECK(read.shortcuts.of(Action::MapAxes) == Shortcut{"A", false, true});
+    CHECK(log.name("reset_view"));
+}

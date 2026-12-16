@@ -1,8 +1,39 @@
 #include "toml_io.h"
+#include <filesystem>
 #include <charconv>
 #include <iostream>
 #include <optional>
 #include <sstream>
+
+namespace
+{
+    // The run's paths are kept in the code page's narrow string (as std::filesystem::path(std::string) reads it); TOML
+    // is UTF-8 (a folder named with an umlaut, the user 2026-12-15). An ASCII path is the same either way.
+    std::string utf8_path(const std::string &path)
+    {
+        try
+        {
+            const std::u8string text = std::filesystem::path(path).u8string();
+            return std::string(text.begin(), text.end());
+        }
+        catch (const std::exception &)
+        {
+            return path;
+        }
+    }
+
+    std::string native_path(const std::string &text)
+    {
+        try
+        {
+            return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t *>(text.data()), text.size())).string();
+        }
+        catch (const std::exception &)
+        {
+            return text;
+        }
+    }
+}
 
 bool TomlIO::SaveParametersToTomlFile(const std::string &filepath, const OdometryConfig &params, const RunPaths &paths, const GuiPreferences &gui)
 {
@@ -25,7 +56,7 @@ bool TomlIO::SaveParametersToTomlFile(const std::string &filepath, const Odometr
             auto path_it = RUN_PATH_POINTERS.find(attribute);
             if (path_it != RUN_PATH_POINTERS.end())
             {
-                cat_tbl.insert(attribute, paths.*(path_it->second));
+                cat_tbl.insert(attribute, utf8_path(paths.*(path_it->second)));
                 continue;
             }
             
@@ -311,7 +342,7 @@ bool TomlIO::LoadParametersFromTomlFile(const std::string &filepath, OdometryCon
     toml::table tbl;
     try
     {
-        tbl = toml::parse_file(filepath);
+        tbl = toml::parse_file(std::filesystem::path(filepath).u8string()); // it opens the path as UTF-8; ours is the code page's
     }
     catch (const toml::parse_error &err)
     {
@@ -362,7 +393,7 @@ bool TomlIO::LoadParametersFromTomlFile(const std::string &filepath, OdometryCon
             {
                 auto attr_it = cat_tbl->find(attribute);
                 if (attr_it != cat_tbl->end())
-                    paths.*(path_it->second) = attr_it->second.value_or(std::string{});
+                    paths.*(path_it->second) = native_path(attr_it->second.value_or(std::string{}));
                 continue;
             }
             
@@ -431,7 +462,7 @@ TomlIO::VersionInfo TomlIO::CheckConfigVersion(const std::string &filepath) {
     VersionInfo info;
     
     try {
-        auto config = toml::parse_file(filepath);
+        auto config = toml::parse_file(std::filesystem::path(filepath).u8string());
         
         if (config.contains("version_info")) {
             auto version_section = config["version_info"].as_table();
