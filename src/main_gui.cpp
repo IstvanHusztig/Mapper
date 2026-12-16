@@ -23,15 +23,21 @@
 namespace
 {
     // a message for the terminal or the script that started this program: a Windows program has no console of its own,
-    // so it writes to the parent's (a handle it was given, else the console of the terminal it was started from)
+    // so it writes to the parent's (a handle it was given, else the console of the terminal it was started from); started
+    // from Explorer (a folder dropped on it, a shortcut with arguments) there is neither, and a message box says it
+    // (master review of c6e9b53e)
     void tell_caller(const std::string &text)
     {
 #ifdef _WIN32
         const HANDLE given = GetStdHandle(STD_ERROR_HANDLE);
-        if ((given == nullptr || given == INVALID_HANDLE_VALUE) && AttachConsole(ATTACH_PARENT_PROCESS))
+        if (given == nullptr || given == INVALID_HANDLE_VALUE)
         {
             FILE *stream = nullptr;
-            freopen_s(&stream, "CONOUT$", "w", stderr);
+            if (!AttachConsole(ATTACH_PARENT_PROCESS) || freopen_s(&stream, "CONOUT$", "w", stderr) != 0)
+            {
+                pfd::message("dMapper", text, pfd::choice::ok, pfd::icon::info).result();
+                return;
+            }
             std::cerr.clear();
         }
 #endif

@@ -4,7 +4,7 @@ Probes are files in tools/probes/, queries files in tools/probes/queries/, both 
 and needs no change here. The row form, the snapshot and the grouping into stretches are in probe_lib.py.
 
 The per-term tool's questions who, fights, dominates (and the odometry table's table and summary) are C++:
-`dMapper --probe <action> <rows or result>` (src/application/probe_registry.cpp). One question is answered in one
+`dMapper-cmd --probe <action> <rows or result>` (src/application/probe_registry.cpp). One question is answered in one
 place: a name is a Python query or a C++ action, never both (cpp_probe_actions, names_in_both).
 
 Usage:
@@ -97,7 +97,7 @@ CPP_REGISTRY = TOOLS.parent / "src" / "application" / "probe_registry.cpp"
 
 
 def cpp_probe_actions(path=CPP_REGISTRY):
-    """The names of `dMapper --probe`'s actions, read from the registry's source (the table in probe_actions()): the
+    """The names of `dMapper-cmd --probe`'s actions, read from the registry's source (the table in probe_actions()): the
     per-term tool's queries in C++ (per-term-probes 8.8). One question is answered in one place: no name may be both a
     Python query and a C++ action."""
     text = Path(path).read_text(encoding="utf-8")
@@ -270,7 +270,7 @@ def convert_window_terms(path, run=None, recording=NOT_RECORDED, settings_hash=N
     window_terms, one solve per window and state, t0 = t1 = the window's time_s. The motions shift, stretch, curve and
     turn are quantities weight_<motion> and pull_<motion>; their directions along / sideways / vertical map to the
     unknowns along / side / up, for the turn to roll / pitch / yaw. Units: pull m (turn deg), weight 1/m2 (turn
-    1/deg2), as dMapper --probe reads them."""
+    1/deg2), as dMapper-cmd --probe reads them."""
     path = Path(path)
     run = run or path.stem
     rows = [pl.run_info_row("odometry", run, settings_hash, commit, recording)]
@@ -369,7 +369,7 @@ def parse_range(text):
 def run_query(name, argv, queries_dir=None):
     queries = find_queries(queries_dir)
     if name not in queries and name in cpp_probe_actions():
-        raise UnknownName(f"{name!r} is a query of the per-term tool in C++ now: dMapper --probe {name} <rows or result> "
+        raise UnknownName(f"{name!r} is a query of the per-term tool in C++ now: dMapper-cmd --probe {name} <rows or result> "
                           f"(the Python writes the rows: term_probes.py run ... --out probe_rows.csv)")
     check_names([name], queries, "query")
     module = queries[name]

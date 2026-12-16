@@ -1,6 +1,6 @@
 """A viewable point cloud for a trajectory that has no cloud of its own.
 
-A loop closure replay (`dMapper --replay-loop-closure`) and an odometry snapshot (`odometry_snapshot.bin`) give only poses.
+A loop closure replay (`dMapper-cmd --replay-loop-closure`) and an odometry snapshot (`odometry_snapshot.bin`) give only poses.
 This tool carries the points of a result's merged cloud (`scan_lio_merged.laz`) from that result's trajectory to the other
 trajectory: each point keeps its position relative to its own trajectory node (the last node at or before the point's time)
 and is placed again with that node's pose in the other trajectory. Both trajectories must come from the same recording with

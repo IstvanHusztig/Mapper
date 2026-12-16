@@ -8,7 +8,7 @@
           [--stretches F] [--cost-cpp F --cost-python F...] [--list N]
 
 stations: tools/passage_stations.py's output folder (stretches.csv, faces_<n>.csv, ties_<n>.csv, placement_<n>.csv,
-trajectory/) against the tables `dMapper --replay-passages ... --passage-parts stations` wrote (passage_stretches.csv,
+trajectory/) against the tables `dMapper-cmd --replay-passages ... --passage-parts stations` wrote (passage_stretches.csv,
 passage_faces_<n>.csv, passage_ties_<n>.csv, passage_placement_<n>.csv, passage_joins_<n>.csv,
 passage_stations_nodes.csv). The rows of D8: the lists equal (stretches, faces, ties, the placement's grid and kinds,
 the joins), the directions within 1e-9, the placement within 1e-6 m. The Python writes its faces, ties and placement
