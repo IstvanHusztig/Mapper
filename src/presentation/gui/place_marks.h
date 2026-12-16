@@ -54,6 +54,8 @@ public:
     bool apply(const PlaceRequest &request, Session &session, std::optional<std::size_t> picked, GuiViewModel &view_model);
     // the full density of every marked section of the shown result, asked for once each
     static void ask_full_density(Session &session, GuiViewModel &view_model);
+    // place k gone to from the list: selected, and a section's full density kept or, if it went at the limit, asked again
+    void go_to(std::size_t k, Session &session, GuiViewModel &view_model);
 
     void open_menu(std::size_t node) { menu_node_ = node; }
     MarksMenu menu(const Session &session) const { return marks_menu(session, section_from_, menu_node_); }

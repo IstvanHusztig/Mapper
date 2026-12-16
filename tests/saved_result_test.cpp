@@ -21,6 +21,7 @@
 #include <iomanip>
 #include <iterator>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -677,4 +678,64 @@ TEST_CASE("saved result: a places list that can't be read is never written over;
     CHECK_FALSE(fs::exists(file));
     CHECK(model.save_place_notes(notes, again).empty());
     CHECK(fs::exists(file));
+}
+
+TEST_CASE("saved result: a section dropped or given up while it is read is never shown; one gone at the limit is no longer wanted")
+{
+    std::atomic<std::uint64_t> held{0};
+    std::atomic<bool> release{false};
+    const fs::path dir = made_up_result("gui_sections_held");
+    GuiViewModel model;
+    ResultViewOptions options;
+    options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
+    options.marked_million_points = 10e-6f; // 10 points in all
+    model.set_result_view(options);
+    const std::uint64_t number = model.open_result(dir.string());
+    REQUIRE(number != 0);
+    model.wait_for_result();
+    RunView view;
+    view.update(model);
+    const Session &session = view.scene().sessions.front();
+    // the reader held at the start of each section until released
+    model.set_section_read_hook([&](std::uint64_t id) {
+        held = id;
+        while (!release.load())
+            std::this_thread::yield();
+    });
+    const auto wait_held = [&](std::uint64_t id) {
+        while (held.load() != id)
+            std::this_thread::yield();
+    };
+
+    // its mark deleted while it is read
+    const std::uint64_t a = model.load_section(1.0, 1.1, number);
+    wait_held(a);
+    CHECK(model.section_wanted(a));
+    model.drop_section(a);
+    release = true;
+    model.wait_for_sections();
+    view.update(model);
+    CHECK(session.sections().empty());
+    CHECK_FALSE(model.section_wanted(a));
+
+    // a newer open while it is read: given up, never added for the result it was asked for
+    release = false;
+    const std::uint64_t b = model.load_section(1.0, 1.1, number);
+    wait_held(b);
+    const std::uint64_t again = model.open_result(dir.string());
+    release = true;
+    model.wait_for_sections();
+    model.wait_for_result();
+    CHECK(model.take_sections(number).added.empty());
+    CHECK_FALSE(model.section_wanted(b));
+
+    // at the limit the older one goes: no longer wanted, so going to it asks again (PlaceMarks::go_to)
+    view.update(model);
+    const std::uint64_t c = model.load_section(1.0, 1.1, again); // 7 points
+    model.wait_for_sections();
+    const std::uint64_t d = model.load_section(1.2, 1.3, again); // 6 points: over the 10, c goes
+    model.wait_for_sections();
+    CHECK_FALSE(model.section_wanted(c));
+    CHECK(model.section_wanted(d));
+    model.set_section_read_hook(nullptr);
 }

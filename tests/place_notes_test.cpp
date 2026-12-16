@@ -338,3 +338,17 @@ TEST_CASE("place marks: a section started and ended at picked nodes, a place add
     CHECK_FALSE(marks.selected());
     CHECK(marks.view(session, true).save_error.empty());
 }
+
+TEST_CASE("place marks: a section gone to whose full density went at the limit is asked again; one never given a number is asked each time")
+{
+    GuiViewModel model; // no result shown: nothing loads, every section stays without a number
+    PlaceMarks marks;
+    Session session = ten_windows(100.0);
+    REQUIRE(add_section(session, 4, 9, "a section"));
+    PlaceMarks::ask_full_density(session, model);
+    CHECK(session.places[0].full_density == 0);
+    session.places[0].full_density = 42; // a number the view-model no longer holds
+    marks.go_to(0, session, model);
+    CHECK(marks.selected() == std::optional<std::size_t>(0));
+    CHECK(session.places[0].full_density == 0); // asked again by ask_full_density
+}

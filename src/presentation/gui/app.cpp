@@ -426,12 +426,11 @@ namespace
     // a click in the list moves the view there (per-term-probes 10.3)
     void App::go_to_place(const PlaceRequest &request)
     {
-        const Session &shown = run_view_.scene().sessions.front();
+        Session &shown = run_view_.shown_session();
         if (!request.go_to_place || *request.go_to_place >= shown.places.size())
             return;
+        marks_.go_to(*request.go_to_place, shown, view_model_);
         const ScenePlace &place = shown.places[*request.go_to_place];
-        marks_.select(request.go_to_place);
-        view_model_.use_section(place.full_density); // looked at: the last to go at the limit
         camera_.focus(shown.placement * place.centre, std::max(3.0f * place.radius_m, 20.0f));
         schedule_.request_frame();
     }

@@ -163,6 +163,11 @@ public:
     void drop_section(std::uint64_t section);
     // a marked section looked at: the last to go at the limit
     void use_section(std::uint64_t section);
+    // the section waits, is read or is loaded; false once it went at the limit or was dropped
+    bool section_wanted(std::uint64_t section) const;
+    // tests: called on the reader's thread with the section's number before it is read, so a test can hold it there;
+    // set only while no section loads (before the first load_section, or after wait_for_sections)
+    void set_section_read_hook(std::function<void(std::uint64_t)> hook) { section_read_hook_ = std::move(hook); }
     // one line on the marked sections' full density ("" before any)
     std::string section_state() const;
     // waits until the sections asked for are loaded (tests)
@@ -268,6 +273,7 @@ private:
     std::uint64_t sections_result_ = 0; // the result number the loaded sections belong to
     std::unique_ptr<LoadedSections> loaded_sections_;
     SectionChanges section_changes_;
+    std::function<void(std::uint64_t)> section_read_hook_;
     std::uint64_t section_reading_ = 0; // the section the worker reads now; 0: none
     std::vector<std::uint64_t> sections_given_up_; // dropped while being read: not added when the read ends
     std::string section_state_;

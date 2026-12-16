@@ -90,13 +90,24 @@ bool PlaceMarks::section(const PlaceRequest &request, Session &session, std::opt
     return true;
 }
 
-// a new mark, and the saved ones when the result opens (design D28; the user, 2026-12-16)
+// a new mark, and the saved ones when the result opens (design D28; the user, 2026-12-16); one asked while full density
+// was off or a run went, which got no number, is asked again until it gets one
 void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model)
 {
     for (ScenePlace &p : session.places)
-        if (p.end_time_s && p.time_s && !p.full_density_asked)
-        {
-            p.full_density_asked = true;
+        if (p.end_time_s && p.time_s && p.full_density == 0)
             p.full_density = view_model.load_section(*p.time_s, *p.end_time_s, session.result_number);
-        }
+}
+
+void PlaceMarks::go_to(std::size_t k, Session &session, GuiViewModel &view_model)
+{
+    selected_ = k;
+    ScenePlace &p = session.places[k];
+    if (p.full_density == 0)
+        return;
+    // looked at: the last to go at the limit; one that went at the limit loads again (master review of 606386d4)
+    if (view_model.section_wanted(p.full_density))
+        view_model.use_section(p.full_density);
+    else
+        p.full_density = 0; // asked again by ask_full_density
 }

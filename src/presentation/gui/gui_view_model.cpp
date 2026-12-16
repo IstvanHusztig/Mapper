@@ -204,6 +204,8 @@ void GuiViewModel::section_worker_loop()
             section_reading_ = request.id;
             section_state_ = "full density: loading a marked section";
         }
+        if (section_read_hook_)
+            section_read_hook_(request.id);
         auto section = std::make_shared<LoadedSection>();
         section->id = request.id;
         section->from_s = request.from_s;
@@ -314,6 +316,16 @@ void GuiViewModel::forget_result_loading()
     section_requests_.clear();
     if (section_reading_ != 0 && std::find(sections_given_up_.begin(), sections_given_up_.end(), section_reading_) == sections_given_up_.end())
         sections_given_up_.push_back(section_reading_);
+}
+
+bool GuiViewModel::section_wanted(std::uint64_t section) const
+{
+    std::lock_guard<std::mutex> lock(section_mutex_);
+    if (std::find(sections_given_up_.begin(), sections_given_up_.end(), section) != sections_given_up_.end())
+        return false; // being read, but never shown
+    if (section == section_reading_ || std::any_of(section_requests_.begin(), section_requests_.end(), [&](const SectionRequest &r) { return r.id == section; }))
+        return true;
+    return loaded_sections_ && loaded_sections_->holds(section);
 }
 
 void GuiViewModel::use_section(std::uint64_t section)
