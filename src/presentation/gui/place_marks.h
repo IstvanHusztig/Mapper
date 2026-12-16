@@ -47,6 +47,9 @@ class PlaceMarks
 public:
     // another result: nothing selected, no section started, no save error
     void forget();
+    // the list leaves the view for another result: a save that failed gets its last try, then forget (a run's start does
+    // the two apart: a refused start keeps the list)
+    void leave(Session &session, GuiViewModel &view_model);
     // what the list shows; a selection or a started section that the session no longer holds is dropped first
     PlacesView view(const Session &session, bool result_shown);
     // the requests applied to the session (picked: its picked node, if any) and the list saved when it changed; true

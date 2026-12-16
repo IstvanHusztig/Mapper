@@ -755,15 +755,21 @@ namespace
         const std::string folder = mandeye::fd::SelectFolder("Open a saved result (a lio_result_<n> or the CLI's output folder)");
         if (!folder.empty())
         {
-            marks_.forget();
+            marks_.leave(run_view_.shown_session(), view_model_); // a save still pending gets its last try (master review of 8a6793d2)
             view_model_.open_result(folder);
         }
     }
 
     void App::start_run()
     {
+        // the shown result's list: a save still pending gets its last try before the run takes the view (master review
+        // of 8a6793d2); a refused start leaves it as it is
+        marks_.flush_save(run_view_.shown_session(), view_model_);
         if (view_model_.start_run())
+        {
+            marks_.forget();
             run_view_.clear(view_model_.recording());
+        }
         schedule_.request_frame();
     }
 

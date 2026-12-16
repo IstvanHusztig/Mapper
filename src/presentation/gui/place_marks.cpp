@@ -120,6 +120,12 @@ bool PlaceMarks::retry_save(Session &session, GuiViewModel &view_model, double n
     return unsaved_;
 }
 
+void PlaceMarks::leave(Session &session, GuiViewModel &view_model)
+{
+    flush_save(session, view_model);
+    forget();
+}
+
 void PlaceMarks::flush_save(Session &session, GuiViewModel &view_model)
 {
     if (unsaved_)

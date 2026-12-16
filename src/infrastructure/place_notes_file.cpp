@@ -24,6 +24,38 @@ namespace
     }
 }
 
+namespace
+{
+    // one place of the file
+    PlaceNote note_of(const nlohmann::json &p)
+    {
+        PlaceNote note;
+        note.id = p.at("id").get<std::string>();
+        note.text = p.at("text").get<std::string>();
+        // a list saved before the places had titles (the first test of 10.3b): its text becomes the title
+        if (p.contains("title"))
+            note.title = p.at("title").get<std::string>();
+        else
+            note.title = std::exchange(note.text, std::string());
+        note.first_window = p.at("first_window").get<int>();
+        note.last_window = p.at("last_window").get<int>();
+        note.added = p.value("added", false);
+        note.symptom = p.value("symptom", std::string());
+        if (p.contains("end_time_s") && p["end_time_s"].is_number())
+            note.end_time_s = p["end_time_s"].get<double>();
+        if (p.contains("time_s") && p["time_s"].is_number())
+            note.time_s = p["time_s"].get<double>();
+        return note;
+    }
+
+    // the content's fingerprint, not the file's time: two writes within one tick of the file system's clock have the same
+    // time; never 0
+    std::int64_t text_stamp(const std::string &bytes)
+    {
+        return static_cast<std::int64_t>(std::hash<std::string>{}(bytes) | 1u);
+    }
+}
+
 PlaceNotesRead read_place_notes(const fs::path &folder)
 {
     PlaceNotesRead out;
@@ -37,16 +69,24 @@ PlaceNotesRead read_place_notes(const fs::path &folder)
     }
     if (!exists)
         return out;
-    out.stamp = place_notes_stamp(folder).value_or(0);
     try
     {
+        // read once: the fingerprint is that of the bytes parsed (master review of 8a6793d2: read apart, a moment's hold
+        // gave a fingerprint of 0 for a list that is there, and the first save was refused for good)
         std::ifstream in(file, std::ios::binary);
         if (!in)
         {
             out.error = shown(file) + " can't be opened";
             return out;
         }
-        const nlohmann::json j = nlohmann::json::parse(in);
+        const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        if (in.bad())
+        {
+            out.error = shown(file) + " can't be read";
+            return out;
+        }
+        out.stamp = text_stamp(bytes);
+        const nlohmann::json j = nlohmann::json::parse(bytes);
         if (!j.is_object() || j.value("schema", 0) != schema || !j.contains("places") || !j["places"].is_array())
         {
             out.error = shown(file) + " is not a list of places of schema " + std::to_string(schema);
@@ -54,25 +94,7 @@ PlaceNotesRead read_place_notes(const fs::path &folder)
         }
         PlaceNotes notes;
         for (const nlohmann::json &p : j["places"])
-        {
-            PlaceNote note;
-            note.id = p.at("id").get<std::string>();
-            note.text = p.at("text").get<std::string>();
-            // a list saved before the places had titles (the first test of 10.3b): its text becomes the title
-            if (p.contains("title"))
-                note.title = p.at("title").get<std::string>();
-            else
-                note.title = std::exchange(note.text, std::string());
-            note.first_window = p.at("first_window").get<int>();
-            note.last_window = p.at("last_window").get<int>();
-            note.added = p.value("added", false);
-            note.symptom = p.value("symptom", std::string());
-            if (p.contains("end_time_s") && p["end_time_s"].is_number())
-                note.end_time_s = p["end_time_s"].get<double>();
-            if (p.contains("time_s") && p["time_s"].is_number())
-                note.time_s = p["time_s"].get<double>();
-            notes.places.push_back(std::move(note));
-        }
+            notes.places.push_back(note_of(p));
         out.notes = std::move(notes);
     }
     catch (const std::exception &e)
@@ -80,16 +102,6 @@ PlaceNotesRead read_place_notes(const fs::path &folder)
         out.error = shown(file) + " can't be read: " + e.what();
     }
     return out;
-}
-
-namespace
-{
-    // the content's fingerprint, not the file's time: two writes within one tick of the file system's clock have the same
-    // time; never 0
-    std::int64_t text_stamp(const std::string &bytes)
-    {
-        return static_cast<std::int64_t>(std::hash<std::string>{}(bytes) | 1u);
-    }
 }
 
 std::optional<std::int64_t> place_notes_stamp(const fs::path &folder)

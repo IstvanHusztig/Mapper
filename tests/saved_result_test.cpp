@@ -5,6 +5,7 @@
 
 #include "gui_view_model.h"
 #include "place_marks.h"
+#include "place_notes_file.h"
 #include "laz_export.h"
 #include "run_view.h"
 #include "saved_result.h"
@@ -772,6 +773,7 @@ TEST_CASE("saved result: a save that failed is tried again until the file is fre
     }
     CHECK_FALSE(marks.retry_save(session, model, 12.5)); // the file free: saved
     CHECK(marks.view(session, true).save_error.empty());
+    CHECK(read_place_notes(dir).notes->places.size() == session.places.size());
     marks.apply(edited, session, std::nullopt, model); // this window's own writes go on after the retry's
     CHECK(marks.view(session, true).save_error.empty());
     {
@@ -800,9 +802,44 @@ TEST_CASE("saved result: a save that failed is tried again until the file is fre
     CHECK(model.save_place_notes(changed, number).empty()); // the first window's change, after the other read it
     CHECK_FALSE(other.save_place_notes(notes, other_number).empty());
     CHECK(other.place_notes_refused());
+    {
+        const PlaceNotesRead kept = read_place_notes(dir); // the first window's list is still the file's
+        REQUIRE(kept.notes);
+        CHECK(std::any_of(kept.notes->places.begin(), kept.notes->places.end(), [](const PlaceNote &p) { return p.id == "A9"; }));
+    }
     PlaceMarks other_marks;
     Session other_session;
     other_session.result_number = other_number;
     other_marks.apply(edited, other_session, std::nullopt, other);
     CHECK_FALSE(other_marks.retry_save(other_session, other, 100.0)); // refused for good: not tried again
+}
+
+TEST_CASE("saved result: a save still pending gets its last try when the list leaves the view")
+{
+    const fs::path dir = made_up_result("gui_notes_leave");
+    const fs::path file = dir / "places_to_check.json";
+    GuiViewModel model;
+    const std::uint64_t number = model.open_result(dir.string());
+    REQUIRE(number != 0);
+    model.wait_for_result();
+    RunView view;
+    view.update(model);
+    Session session = view.scene().sessions.front();
+    PlaceMarks marks;
+    PlaceRequest edited;
+    edited.places_changed = true;
+    marks.apply(edited, session, std::nullopt, model);
+    const std::size_t before = session.places.size();
+    {
+        std::FILE *hold = _wfsopen(file.wstring().c_str(), L"rb", _SH_DENYRW);
+        REQUIRE(hold != nullptr);
+        session.places.pop_back(); // a place deleted while another program holds the file: not saved
+        marks.apply(edited, session, std::nullopt, model);
+        CHECK_FALSE(marks.view(session, true).save_error.empty());
+        std::fclose(hold);
+    }
+    REQUIRE(read_place_notes(dir).notes->places.size() == before);
+    marks.leave(session, model); // another result opened, or a run started
+    CHECK(read_place_notes(dir).notes->places.size() == before - 1);
+    CHECK_FALSE(marks.retry_save(session, model, 100.0)); // forgotten: nothing pending
 }

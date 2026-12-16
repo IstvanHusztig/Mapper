@@ -367,17 +367,15 @@ std::string GuiViewModel::save_place_notes(const PlaceNotes &notes, std::uint64_
         return unusable + "; it is left as it is, so changes here are not saved";
     const std::int64_t known = stamp;
     const std::string error = write_place_notes(std::filesystem::path(folder), notes, &stamp);
+    // changed elsewhere: refused until the result is opened again; a write that failed is tried again (the file read
+    // before the lock: the loader takes it too)
+    const std::optional<std::int64_t> now = error.empty() ? std::optional<std::int64_t>(stamp) : place_notes_stamp(std::filesystem::path(folder));
     {
         std::lock_guard<std::mutex> lock(result_mutex_);
         if (shown_.number == result_number)
         {
             place_notes_stamp_ = stamp;
-            // changed elsewhere: refused until the result is opened again; a write that failed is tried again
-            if (!error.empty())
-            {
-                const std::optional<std::int64_t> now = place_notes_stamp(std::filesystem::path(folder));
-                place_notes_lasting_ = place_notes_lasting_ || (now && *now != known);
-            }
+            place_notes_lasting_ = place_notes_lasting_ || (!error.empty() && now && *now != known);
         }
     }
     // once per reason, not at every keystroke or retry (master review of aec82b41)
@@ -584,6 +582,8 @@ bool GuiViewModel::start_run()
         // the result shown goes only now: a refused start leaves it, editable (master review of aec82b41)
         std::lock_guard<std::mutex> lock(result_mutex_);
         shown_ = ShownResult{};
+        place_notes_stamp_ = 0;
+        place_notes_lasting_ = false;
     }
 
     std::error_code error;
