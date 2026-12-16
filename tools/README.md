@@ -1,5 +1,9 @@
 # tools
 
+## complexity_check.py
+
+The complexity ratchet for C++ changes (the user, 2026-12-16). Measures with lizard every function of the C++ files a change touches, before and after: cyclomatic complexity (limit `--ccn 15`), lines of code (`--nloc 100`), parameters (`--params 8`). A change fails when it adds a function over a limit or makes one that is already over a limit worse in that measure; old functions over a limit that it leaves as they were are listed, and one brought within is named. `python tools/complexity_check.py` compares the working tree with HEAD (before a commit), `--range a..b` a branch before its merge, `--all` lists every function over a limit under `src/` (130 on 2026-12-16). Exit 0 / 1 (added or made worse) / 2 (bad use, or lizard missing). Needs lizard (`python -m pip install --user lizard`; an exception to "pure Python", the user's decision). Used by the `clean-code-reviewer` agent before a commit that changes C++ code. Tests `tests/test_complexity_check.py`.
+
 ## eval_odometry.py
 
 Quality metrics for dMapper results. Pure Python 3, with no extra packages.
