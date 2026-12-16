@@ -249,6 +249,13 @@ TEST_CASE("place notes: a section marked from one node to another gives exactly 
     CHECK(*section.end_time_s == doctest::Approx(109.0));
     CHECK(section.centre.x() == doctest::Approx(6.5));
     CHECK(section.radius_m == doctest::Approx(2.5));
+    CHECK(section.first_node == 4);
+    CHECK(section.last_node == 9);
+    // a right click on its nodes finds it, one beside them does not
+    CHECK(section_at_node(session, 4) == std::optional<std::size_t>(0));
+    CHECK(section_at_node(session, 9) == std::optional<std::size_t>(0));
+    CHECK_FALSE(section_at_node(session, 3));
+    CHECK_FALSE(section_at_node(session, 10));
     session.places[0].symptom = "doubled wall";
 
     // through the file: the same section, the symptom kept

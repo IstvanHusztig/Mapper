@@ -46,6 +46,8 @@ struct ResultViewOptions
     float marked_million_points = 5.0f;
     // the places' rings and numbers on the map (the user, 2026-12-16: dark red), red, green and blue in [0, 1]
     std::array<float, 3> place_marker_colour{140.0f / 255.0f, 0.0f, 0.0f}; // #8C0000, whole bytes: the file keeps it exactly
+    // the sections the user marked: their part of the trajectory, ring and number (the user, 2026-12-16: blue)
+    std::array<float, 3> section_colour{47.0f / 255.0f, 111.0f / 255.0f, 224.0f / 255.0f}; // #2F6FE0
 
     bool operator==(const ResultViewOptions &) const = default;
 };

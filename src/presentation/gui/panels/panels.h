@@ -60,7 +60,7 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
                std::optional<std::size_t> selected_place, Request &request);
 // each located place of the session as a ring with its number, the selected one stronger
 void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
-                   std::optional<std::size_t> selected, const std::array<float, 3> &colour);
+                   std::optional<std::size_t> selected, const std::array<float, 3> &place_colour, const std::array<float, 3> &section_colour);
 // within the run panel: the stages with their times, the progress and the estimate
 void stage_list(const Look &look, GuiViewModel &view_model);
 // returns its empty part, by which the window is moved

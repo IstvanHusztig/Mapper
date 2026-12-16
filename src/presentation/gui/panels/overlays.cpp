@@ -283,15 +283,48 @@ void node_marker(const Look &look, const ViewArea &area, const Eigen::Vector2f &
 }
 
 void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
-                   std::optional<std::size_t> selected, const std::array<float, 3> &colour)
+                   std::optional<std::size_t> selected, const std::array<float, 3> &place_colour, const std::array<float, 3> &section_colour)
 {
     ImDrawList *const d = ImGui::GetBackgroundDrawList();
     d->PushClipRect(ImVec2(area.x, area.y), ImVec2(area.x + area.width, area.y + area.height));
+    const auto u32_of = [](const std::array<float, 3> &c) {
+        return IM_COL32(static_cast<int>(c[0] * 255.0f + 0.5f), static_cast<int>(c[1] * 255.0f + 0.5f), static_cast<int>(c[2] * 255.0f + 0.5f), 255);
+    };
+    // the sections the user marked (10.4, the user 2026-12-16): their part of the trajectory as a thicker line in the
+    // section colour over a light outline, so that it reads on a cloud of the same colour; broken where a node is
+    // behind the eye
+    const std::vector<TrajectoryNode> &nodes = session.nodes();
+    for (const ScenePlace &p : session.places)
+    {
+        if (!p.end_time_s || !p.located || p.last_node >= nodes.size())
+            continue;
+        std::vector<ImVec2> line;
+        const auto stroke = [&] {
+            if (line.size() >= 2)
+            {
+                d->AddPolyline(line.data(), static_cast<int>(line.size()), IM_COL32(248, 246, 242, 220), ImDrawFlags_None, px(7.0f));
+                d->AddPolyline(line.data(), static_cast<int>(line.size()), u32_of(section_colour), ImDrawFlags_None, px(4.0f));
+            }
+            line.clear();
+        };
+        for (std::size_t n = p.first_node; n <= p.last_node; n++)
+        {
+            const auto at = pixel_of(session.placement * nodes[n].position, map_to_clip, area.width, area.height);
+            if (!at)
+            {
+                stroke();
+                continue;
+            }
+            line.emplace_back(area.x + at->x(), area.y + at->y());
+        }
+        stroke();
+    }
     for (std::size_t k = 0; k < session.places.size(); k++)
     {
         const ScenePlace &p = session.places[k];
         if (!p.located)
             continue;
+        const std::array<float, 3> &colour = p.end_time_s ? section_colour : place_colour;
         const auto at = pixel_of(session.placement * p.centre, map_to_clip, area.width, area.height);
         if (!at)
             continue;

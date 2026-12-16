@@ -159,6 +159,8 @@ public:
     };
     // the sections loaded and dropped since the last call, for the result of this number (others' are dropped)
     SectionChanges take_sections(std::uint64_t result_number);
+    // a marked section deleted (per-term-probes 10.4): its points go at once, or it is not loaded if still waiting
+    void drop_section(std::uint64_t section);
     // one line on the marked sections' full density ("" before any)
     std::string section_state() const;
     // waits until the sections asked for are loaded (tests)
@@ -264,6 +266,7 @@ private:
     std::uint64_t sections_result_ = 0; // the result number the loaded sections belong to
     std::unique_ptr<LoadedSections> loaded_sections_;
     SectionChanges section_changes_;
+    std::vector<std::uint64_t> sections_given_up_; // dropped while being read: not added when the read ends
     std::string section_state_;
     std::thread result_worker_;
 };

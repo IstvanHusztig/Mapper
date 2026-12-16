@@ -270,26 +270,13 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
                 ImGui::PopID();
             }
         }
-        // a place at the picked node; the found places brought back
-        if (icon_button(t, "Add place", Icon::None, ImGui::GetContentRegionAvail().x, false, places.node_picked))
-            request.add_place = true;
-        tooltip(places.node_picked ? "A place at the picked node of the trajectory, at the end of the list" : "Click a node of the trajectory first");
-        // a section of the trajectory, from one picked node to another (10.4)
+        // marking is done on the map (10.4, the user 2026-12-16): a right click on the trajectory opens the menu
         if (!places.section_from_s)
-        {
-            if (icon_button(t, "Start a section here", Icon::None, ImGui::GetContentRegionAvail().x, false, places.node_picked))
-                request.start_section = true;
-            tooltip(places.node_picked ? "The picked node is the section's first; then click its last node" : "Click a node of the trajectory first");
-        }
+            small_text(look.fonts, t.muted, "Right-click a node of the trajectory to mark a place or a section; right-click a marked section to delete it.");
         else
         {
-            small_text(look.fonts, t.accent, "Section from " + clock_text(*places.section_from_s) + ": click its last node on the trajectory");
-            const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-            if (icon_button(t, "End the section here", Icon::None, half, true, places.section_end_ok))
-                request.end_section = true;
-            tooltip(places.section_end_ok ? "The section from its first node to the picked one, at the end of the list" : "Click another node of the trajectory");
-            ImGui::SameLine();
-            if (icon_button(t, "Cancel", Icon::None, half))
+            small_text(look.fonts, t.accent, "Section from " + clock_text(*places.section_from_s) + ": right-click its last node on the trajectory, \"End the section here\".");
+            if (icon_button(t, "Cancel the section", Icon::None, ImGui::GetContentRegionAvail().x))
                 request.cancel_section = true;
         }
         if (places.found_missing > 0)

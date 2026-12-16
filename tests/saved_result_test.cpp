@@ -586,6 +586,18 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     CHECK(session.section_points() == 10);
     CHECK(session.shown_cloud_points() + 1 <= overview);
     CHECK(model.take_sections(number).added.empty()); // taken once
+    // its mark deleted: the section goes at once, the overview comes back there
+    model.drop_section(c);
+    view.update(model);
+    CHECK(session.sections().empty());
+    CHECK(session.shown_cloud_points() == overview);
+    CHECK(model.section_state().find(" 0 points") != std::string::npos);
+    // deleted while it waits or is read: never shown
+    const std::uint64_t d = model.load_section(1.0, 1.1);
+    model.drop_section(d);
+    model.wait_for_sections();
+    view.update(model);
+    CHECK(session.sections().empty());
 
     // the option off: nothing loaded
     options.marked_full_density = false;

@@ -165,6 +165,29 @@ std::uint64_t GuiViewModel::load_section(double from_s, double to_s)
     return id;
 }
 
+void GuiViewModel::drop_section(std::uint64_t section)
+{
+    if (section == 0)
+        return;
+    std::lock_guard<std::mutex> lock(section_mutex_);
+    const auto waiting = std::find_if(section_requests_.begin(), section_requests_.end(), [&](const SectionRequest &r) { return r.id == section; });
+    if (waiting != section_requests_.end())
+    {
+        section_requests_.erase(waiting);
+        return;
+    }
+    const auto added = std::find_if(section_changes_.added.begin(), section_changes_.added.end(), [&](const auto &s) { return s->id == section; });
+    if (added != section_changes_.added.end())
+        section_changes_.added.erase(added); // not yet taken by the view
+    if (loaded_sections_ && loaded_sections_->remove(section))
+    {
+        section_changes_.dropped.push_back(section);
+        section_state_ = "full density: " + std::to_string(loaded_sections_->points()) + " points in the marked sections";
+    }
+    else if (added == section_changes_.added.end())
+        sections_given_up_.push_back(section); // being read now
+}
+
 void GuiViewModel::section_worker_loop()
 {
     for (;;)
@@ -205,7 +228,10 @@ void GuiViewModel::section_worker_loop()
         }
         {
             std::lock_guard<std::mutex> lock(section_mutex_);
-            if (!error.empty())
+            const auto given_up = std::find(sections_given_up_.begin(), sections_given_up_.end(), section->id);
+            if (given_up != sections_given_up_.end())
+                sections_given_up_.erase(given_up); // its mark was deleted while it was read
+            else if (!error.empty())
                 section_state_ = "full density: a marked section cannot be read: " + error;
             else
             {

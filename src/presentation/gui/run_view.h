@@ -94,6 +94,8 @@ bool add_section(Session &session, std::size_t from_node, std::size_t to_node, c
 std::optional<std::size_t> nearest_node(const Session &session, double time_s);
 // a place on the nodes a..b (indices, inclusive): their mean, the largest distance from it, their windows
 void locate_section(const Session &session, std::size_t a, std::size_t b, ScenePlace &place);
+// the marked section whose nodes hold this node (the one marked last, drawn on top); empty: none
+std::optional<std::size_t> section_at_node(const Session &session, std::size_t node);
 
 class RunView
 {

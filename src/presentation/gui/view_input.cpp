@@ -43,6 +43,13 @@ void ViewInput::handle(Camera &camera, ViewOptions &options, const ViewArea &are
         scroll_hint_shown_ = false;
 }
 
+std::optional<Eigen::Vector2f> ViewInput::take_menu_click()
+{
+    const std::optional<Eigen::Vector2f> click = menu_click_;
+    menu_click_.reset();
+    return click;
+}
+
 std::optional<Eigen::Vector2f> ViewInput::take_click()
 {
     const std::optional<Eigen::Vector2f> click = click_;
@@ -76,6 +83,9 @@ void ViewInput::handle_mouse(Camera &camera, const ViewArea &area)
     const ImVec2 dragged = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
     if (dragging_[ImGuiMouseButton_Left] && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !io.KeyCtrl && dragged.x == 0.0f && dragged.y == 0.0f)
         click_ = Eigen::Vector2f(io.MousePos.x - area.x, io.MousePos.y - area.y);
+    const ImVec2 dragged_right = ImGui::GetMouseDragDelta(ImGuiMouseButton_Right);
+    if (dragging_[ImGuiMouseButton_Right] && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && !io.KeyCtrl && dragged_right.x == 0.0f && dragged_right.y == 0.0f)
+        menu_click_ = Eigen::Vector2f(io.MousePos.x - area.x, io.MousePos.y - area.y);
 
     for (const ImGuiMouseButton button : {ImGuiMouseButton_Left, ImGuiMouseButton_Right})
     {

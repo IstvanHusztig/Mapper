@@ -37,6 +37,8 @@ public:
     void use(std::uint64_t section);
     std::size_t points() const { return points_; }
     bool holds(std::uint64_t section) const;
+    // takes a section out (the user deleted its mark); false if it is not held
+    bool remove(std::uint64_t section);
 
 private:
     struct Entry

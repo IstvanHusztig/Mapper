@@ -57,6 +57,7 @@ TEST_CASE("gui app settings: every one is saved and read again")
     s.result_view.overview_coarsest_cm = 12.5f;
     s.result_view.overview_million_points = 12.0f;
     s.result_view.place_marker_colour = {1.0f, 128.0f / 255.0f, 0.0f};
+    s.result_view.section_colour = {0.0f, 1.0f, 64.0f / 255.0f};
     REQUIRE(save_app_settings(file.path, s, log));
     CHECK(load_app_settings(file.path, log) == s);
     // over the file that is there

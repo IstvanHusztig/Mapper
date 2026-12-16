@@ -87,7 +87,8 @@ namespace
                 {"result_view", "overview_million_points", Number{&s.result_view.overview_million_points, 0.5f, 20.0f}},
                 {"result_view", "marked_full_density", &s.result_view.marked_full_density},
                 {"result_view", "marked_million_points", Number{&s.result_view.marked_million_points, 0.5f, 20.0f}},
-                {"result_view", "place_marker_colour", &s.result_view.place_marker_colour}};
+                {"result_view", "place_marker_colour", &s.result_view.place_marker_colour},
+                {"result_view", "section_colour", &s.result_view.section_colour}};
         for (std::size_t a = 0; a < action_count; a++)
             list.push_back({"shortcuts", action_name(static_cast<Action>(a)), &s.shortcuts.keys[a]});
         return list;

@@ -77,6 +77,11 @@ TEST_CASE("full density: over the marked limit the least recently used section g
     CHECK(s.add(4, 90) == std::vector<std::uint64_t>{3, 1}); // oldest first, until within the limit
     CHECK(s.add(5, 100) == std::vector<std::uint64_t>{4});
     CHECK(s.points() == 100);
+    // the user deleted the mark: its points go at once, a second time nothing
+    CHECK(s.remove(5));
+    CHECK(s.points() == 0);
+    CHECK_FALSE(s.holds(5));
+    CHECK_FALSE(s.remove(5));
 }
 
 TEST_CASE("full density: a section takes the place of the overview's own points in its range; they come back when it goes")

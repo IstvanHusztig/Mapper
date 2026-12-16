@@ -167,6 +167,8 @@ void locate_section(const Session &session, std::size_t a, std::size_t b, SceneP
     place.radius_m = 0.0f;
     for (std::size_t k = a; k <= b; k++)
         place.radius_m = std::max(place.radius_m, (nodes[k].position - place.centre).norm());
+    place.first_node = a;
+    place.last_node = b;
     place.first_window = nodes[a].window;
     place.last_window = nodes[b].window;
 }
@@ -435,4 +437,16 @@ bool RunView::update(GuiViewModel &view_model)
         more = final_pending_ && cloud_.next_window() > before;
     }
     return more;
+}
+
+std::optional<std::size_t> section_at_node(const Session &session, std::size_t node)
+{
+    std::optional<std::size_t> found;
+    for (std::size_t k = 0; k < session.places.size(); k++)
+    {
+        const ScenePlace &p = session.places[k];
+        if (p.end_time_s && p.located && node >= p.first_node && node <= p.last_node)
+            found = k; // the last one marked, drawn on top
+    }
+    return found;
 }

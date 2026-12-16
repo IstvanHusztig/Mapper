@@ -89,3 +89,13 @@ int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown
             return l;
     return coarser_grid_levels;
 }
+
+bool LoadedSections::remove(std::uint64_t section)
+{
+    const auto at = std::find_if(entries_.begin(), entries_.end(), [&](const Entry &e) { return e.section == section; });
+    if (at == entries_.end())
+        return false;
+    points_ -= at->points;
+    entries_.erase(at);
+    return true;
+}

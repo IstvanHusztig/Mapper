@@ -141,6 +141,7 @@ namespace
         std::optional<std::size_t> selected_place_; // the place to check last clicked in the list
         std::string places_save_error_;             // why the places list was not saved; empty: saved
         std::optional<std::size_t> section_from_;   // a section being marked (10.4): its first node in the shown session
+        std::size_t menu_node_ = 0;                 // the node the marks menu was opened on
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
         enum class Dialog { None, Parameters, Recording, SavedResult } dialog_ = Dialog::None;
@@ -304,6 +305,15 @@ namespace
         if (run_panel_open_)
             run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, settings_.shortcuts, places_session, places_view, selected_place_, request);
         apply_place_changes(request, places_session);
+        // the full density of every marked section of the shown result, asked for once: a new mark, and the saved ones
+        // when the result opens (design D28; the user, 2026-12-16)
+        if (places_view.result_shown)
+            for (ScenePlace &p : places_session.places)
+                if (p.end_time_s && p.time_s && !p.full_density_asked)
+                {
+                    p.full_density_asked = true;
+                    p.full_density = view_model_.load_section(*p.time_s, *p.end_time_s);
+                }
         const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
         drag_areas_[0] = {0.0f, 0.0f, panel, px(36.0f)};
         drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, settings_.analysis, settings_.shortcuts, view_model_.running(),
@@ -320,6 +330,45 @@ namespace
         const Eigen::Matrix4f map_to_clip = camera_.projection(view.width, view.height) * camera_.view();
         if (const auto click = view_input_.take_click())
             run_view_.pick(options_.trajectory ? pick_node(scene, map_to_clip, view.width, view.height, *click, px(10.0f)) : std::nullopt);
+        // the marks from the map (per-term-probes 10.4, the user 2026-12-16): a right click on a node of the shown result's
+        // trajectory picks it and opens the menu of its marks
+        if (const auto at = view_input_.take_menu_click())
+        {
+            const std::optional<NodePick> node = options_.trajectory ? pick_node(scene, map_to_clip, view.width, view.height, *at, px(10.0f)) : std::nullopt;
+            if (node && places_view.result_shown && &scene.sessions[node->session] == &places_session)
+            {
+                run_view_.pick(node);
+                menu_node_ = node->node;
+                ImGui::OpenPopup("##marks");
+                schedule_.request_frame();
+            }
+        }
+        if (ImGui::BeginPopup("##marks"))
+        {
+            Request marks;
+            if (!section_from_)
+            {
+                if (ImGui::MenuItem("Mark a place here"))
+                    marks.add_place = true;
+                if (ImGui::MenuItem("Start a section here"))
+                    marks.start_section = true;
+            }
+            else
+            {
+                if (ImGui::MenuItem("End the section here", nullptr, false, menu_node_ != *section_from_))
+                    marks.end_section = true;
+                if (ImGui::MenuItem("Cancel the section"))
+                    marks.cancel_section = true;
+            }
+            if (const std::optional<std::size_t> section = section_at_node(places_session, menu_node_))
+            {
+                ImGui::Separator();
+                if (ImGui::MenuItem(("Delete section " + std::to_string(*section + 1)).c_str()))
+                    marks.delete_place = section;
+            }
+            ImGui::EndPopup();
+            apply_place_changes(marks, places_session);
+        }
         // the places to check (per-term-probes 10.3): a click in the list moves the view there
         const Session &shown = scene.sessions.front();
         if (selected_place_ && *selected_place_ >= shown.places.size())
@@ -333,7 +382,7 @@ namespace
         }
         if (options_.trajectory)
         {
-            place_markers(look, view, map_to_clip, shown, selected_place_, settings_.result_view.place_marker_colour);
+            place_markers(look, view, map_to_clip, shown, selected_place_, settings_.result_view.place_marker_colour, settings_.result_view.section_colour);
             // a section being marked (10.4): its first node stays marked while the last is picked
             if (section_from_ && *section_from_ < shown.nodes().size())
                 if (const auto at = pixel_of(shown.placement * shown.nodes()[*section_from_].position, map_to_clip, view.width, view.height))
@@ -618,6 +667,7 @@ namespace
         if (request.delete_place && *request.delete_place < session.places.size())
         {
             const std::size_t k = *request.delete_place;
+            view_model_.drop_section(session.places[k].full_density); // its full density goes with it
             session.places.erase(session.places.begin() + static_cast<std::ptrdiff_t>(k));
             if (selected_place_ && *selected_place_ == k)
                 selected_place_.reset();
