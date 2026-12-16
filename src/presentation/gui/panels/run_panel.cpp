@@ -91,7 +91,8 @@ void begin_panel(const char *name, const ViewArea &area, const Colour &backgroun
     ImGui::PopStyleColor();
 }
 
-void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, Request &request)
+void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Session &shown, std::optional<std::size_t> selected_place,
+               Request &request)
 {
     const Theme &t = look.theme;
     const bool running = view_model.running();
@@ -131,6 +132,40 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
         small_text(look.fonts, t.muted, "Reading " + std::filesystem::path(loading).filename().string() + " ...");
     else if (const std::string error = view_model.result_error(); !error.empty())
         small_text(look.fonts, t.error, "Not shown: " + error);
+
+    // the places to check of the result shown (per-term-probes 10.3): a click moves the view there
+    if (!shown.places.empty() || !shown.places_note.empty())
+    {
+        separator();
+        ImGui::TextUnformatted(("Places to check (" + std::to_string(shown.places.size()) + ")").c_str());
+        if (shown.places.empty())
+            small_text(look.fonts, t.muted, shown.places_note);
+        else if (ImGui::BeginChild("##places", ImVec2(-1.0f, std::min(px(260.0f), px(46.0f) * static_cast<float>(shown.places.size()) + px(8.0f))),
+                                   ImGuiChildFlags_None))
+        {
+            for (std::size_t k = 0; k < shown.places.size(); k++)
+            {
+                const ScenePlace &p = shown.places[k];
+                ImGui::PushID(static_cast<int>(k));
+                const std::string label = std::to_string(k + 1) + ". " + p.words;
+                ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
+                if (ImGui::Selectable("##place", selected_place == k, ImGuiSelectableFlags_None,
+                                      ImVec2(0.0f, ImGui::CalcTextSize(label.c_str(), nullptr, false, ImGui::GetContentRegionAvail().x).y)) &&
+                    p.located)
+                    request.go_to_place = k;
+                ImGui::SameLine(0.0f, 0.0f);
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() - ImGui::GetItemRectSize().x);
+                ImGui::TextWrapped("%s", label.c_str());
+                ImGui::PopTextWrapPos();
+                if (!p.located && ImGui::IsItemHovered())
+                    ImGui::SetTooltip("Its windows have no node in the trajectory: it can't be shown");
+                ImGui::PopID();
+            }
+        }
+        if (!shown.places.empty())
+            ImGui::EndChild();
+        small_text(look.fonts, t.muted, "Places to check are investigation triggers from the run's own readings, not a verdict on the map.");
+    }
 
     separator();
     heading(t, look.fonts, "SETTINGS");

@@ -57,6 +57,18 @@ enum class LidarHold
     AtRest
 };
 
+// a place to check of a saved result (per-term-probes 10.3: the report's places, result_places.h), in the session's
+// coordinates
+struct ScenePlace
+{
+    std::string id;    // P<first>-<last>, the report's
+    std::string words; // what it is
+    std::size_t first_window = 0, last_window = 0; // indices into Session::windows, inclusive
+    bool located = false;                          // it has nodes: centre and radius hold
+    Eigen::Vector3f centre = Eigen::Vector3f::Zero(); // the mean of its nodes
+    float radius_m = 0.0f;                            // the largest distance of a node from the centre
+};
+
 // what the run found about one of its windows
 struct SessionWindow
 {
@@ -84,6 +96,8 @@ public:
     bool shown = true;
     Eigen::Affine3f placement = Eigen::Affine3f::Identity(); // of everything in it, in the scene
     std::vector<SessionWindow> windows;                      // by TrajectoryNode::window; empty until a run has ended
+    std::vector<ScenePlace> places;                          // a saved result's places to check (empty during a run)
+    std::string places_note;                                 // why there are none (no record, not judged)
 
     void add_point(const CloudPoint &point);
     void clear_cloud();

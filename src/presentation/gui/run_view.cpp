@@ -2,10 +2,13 @@
 
 #include "gui_view_model.h"
 
+#include "result_places.h"
+
 #include <lidar_odometry.h>
 #include <loop_closure.h>
 
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <vector>
 
@@ -115,6 +118,41 @@ void show_saved_result(Session &session, const SavedResult &result)
         if (w.readings)
             session.windows[k].lidar = w.readings->at_rest ? LidarHold::AtRest : loop_window_weak(w.readings, rule) ? LidarHold::NotHeld : LidarHold::Held;
     }
+    // the places to check (per-term-probes 10.3), located on their nodes
+    const ResultPlaces found = places_of(result);
+    session.places.clear();
+    session.places_note = found.note;
+    std::map<int, std::size_t> index_of; // window number -> index into session.windows
+    for (std::size_t k = 0; k < result.windows.size(); k++)
+        index_of[result.windows[k].window] = k;
+    for (const ResultPlace &r : found.places)
+    {
+        ScenePlace place;
+        place.id = r.place.id;
+        place.words = r.words;
+        const auto first = index_of.find(r.place.first_window), last = index_of.find(r.place.last_window);
+        if (first == index_of.end() || last == index_of.end())
+            continue;
+        place.first_window = first->second;
+        place.last_window = last->second;
+        Eigen::Vector3f sum = Eigen::Vector3f::Zero();
+        std::size_t count = 0;
+        for (const TrajectoryNode &n : session.nodes())
+            if (n.window >= place.first_window && n.window <= place.last_window)
+            {
+                sum += n.position;
+                count++;
+            }
+        if (count > 0)
+        {
+            place.located = true;
+            place.centre = sum / static_cast<float>(count);
+            for (const TrajectoryNode &n : session.nodes())
+                if (n.window >= place.first_window && n.window <= place.last_window)
+                    place.radius_m = std::max(place.radius_m, (n.position - place.centre).norm());
+        }
+        session.places.push_back(std::move(place));
+    }
 }
 
 void RunView::clear(const std::string &recording)
@@ -123,6 +161,8 @@ void RunView::clear(const std::string &recording)
     cloud_.clear(session());
     trajectory_.clear(session());
     session().windows.clear();
+    session().places.clear();
+    session().places_note.clear();
     scene_.pick.reset();
     final_pending_ = false;
 }

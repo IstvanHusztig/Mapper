@@ -1,4 +1,5 @@
 #include "panels.h"
+#include "picking.h"
 #include "view_cube.h"
 
 #include <algorithm>
@@ -277,6 +278,31 @@ void node_marker(const Look &look, const ViewArea &area, const Eigen::Vector2f &
     d->PushClipRect(ImVec2(area.x, area.y), ImVec2(area.x + area.width, area.y + area.height));
     d->AddCircle(centre, px(9.0f), u32(look.theme.view), 0, px(5.0f));
     d->AddCircle(centre, px(9.0f), u32(look.theme.overlay_text), 0, px(2.0f));
+    d->PopClipRect();
+}
+
+void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
+                   std::optional<std::size_t> selected)
+{
+    ImDrawList *const d = ImGui::GetBackgroundDrawList();
+    d->PushClipRect(ImVec2(area.x, area.y), ImVec2(area.x + area.width, area.y + area.height));
+    for (std::size_t k = 0; k < session.places.size(); k++)
+    {
+        const ScenePlace &p = session.places[k];
+        if (!p.located)
+            continue;
+        const auto at = pixel_of(session.placement * p.centre, map_to_clip, area.width, area.height);
+        if (!at)
+            continue;
+        const bool chosen = selected == k;
+        const ImVec2 centre(area.x + at->x(), area.y + at->y());
+        const float r = px(chosen ? 13.0f : 10.0f);
+        d->AddCircle(centre, r, u32(look.theme.view), 0, px(5.0f));
+        d->AddCircle(centre, r, u32(chosen ? look.theme.accent : look.theme.warning), 0, px(chosen ? 3.0f : 2.0f));
+        const std::string number = std::to_string(k + 1);
+        const ImVec2 size = ImGui::CalcTextSize(number.c_str());
+        d->AddText(ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f), u32(look.theme.overlay_text), number.c_str());
+    }
     d->PopClipRect();
 }
 

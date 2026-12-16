@@ -136,6 +136,7 @@ namespace
         VertexBuffer lines_buffer_;
 
         FrameSchedule schedule_;
+        std::optional<std::size_t> selected_place_; // the place to check last clicked in the list
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
         enum class Dialog { None, Parameters, Recording, SavedResult } dialog_ = Dialog::None;
@@ -284,7 +285,7 @@ namespace
         const bool dark = options_.dark;
         const Look look{colours, fonts_};
         if (run_panel_open_)
-            run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, request);
+            run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, run_view_.scene().sessions.front(), selected_place_, request);
         const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
         drag_areas_[0] = {0.0f, 0.0f, panel, px(36.0f)};
         drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, settings_.analysis, view_model_.running(),
@@ -301,6 +302,19 @@ namespace
         const Eigen::Matrix4f map_to_clip = camera_.projection(view.width, view.height) * camera_.view();
         if (const auto click = view_input_.take_click())
             run_view_.pick(options_.trajectory ? pick_node(scene, map_to_clip, view.width, view.height, *click, px(10.0f)) : std::nullopt);
+        // the places to check (per-term-probes 10.3): a click in the list moves the view there
+        const Session &shown = scene.sessions.front();
+        if (selected_place_ && *selected_place_ >= shown.places.size())
+            selected_place_.reset(); // another result
+        if (request.go_to_place && *request.go_to_place < shown.places.size())
+        {
+            const ScenePlace &place = shown.places[*request.go_to_place];
+            selected_place_ = request.go_to_place;
+            camera_.focus(shown.placement * place.centre, std::max(3.0f * place.radius_m, 20.0f));
+            schedule_.request_frame();
+        }
+        if (options_.trajectory)
+            place_markers(look, view, map_to_clip, shown, selected_place_);
         std::optional<NodeFacts> picked;
         if (const Session *session = options_.trajectory ? scene.picked_session() : nullptr)
         {

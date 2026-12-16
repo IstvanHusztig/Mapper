@@ -176,6 +176,12 @@ void Camera::set_rotation_center(const Eigen::Vector3f &center)
     in_transition_ = true;
 }
 
+void Camera::focus(const Eigen::Vector3f &center, float distance)
+{
+    set_rotation_center(center);
+    target_.translation.z() = -std::max(distance, 1.0f);
+}
+
 void Camera::update(float seconds)
 {
     if (!in_transition_)

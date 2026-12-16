@@ -379,6 +379,20 @@ TEST_CASE("saved result: the session shows the result: its cloud, its nodes with
     CHECK(window_state(session.window(0)) == WindowState::Warning); // bent
     CHECK(window_state(session.window(1)) == WindowState::NotJudged);
     CHECK(session.window(0).lidar != LidarHold::NotMeasured);
+    // the places to check (per-term-probes 10.3): the bent window is one, located on its nodes
+    REQUIRE(session.places.size() == 1);
+    const ScenePlace &place = session.places.front();
+    CHECK(place.id == "P1-1");
+    CHECK(place.first_window == 0);
+    CHECK(place.last_window == 0);
+    REQUIRE(place.located);
+    Eigen::Vector3f mean = Eigen::Vector3f::Zero();
+    for (int n = 0; n < 4; n++)
+        mean += session.nodes()[n].position / 4.0f;
+    CHECK((place.centre - mean).norm() < 1e-5f);
+    CHECK(place.radius_m > 0.0f);
+    CHECK(place.words.find("1 bent") != std::string::npos);
+    CHECK(session.places_note.empty());
     fs::remove_all(dir);
 }
 

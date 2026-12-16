@@ -30,10 +30,15 @@ struct Request
     bool toggle_run_panel = false;
     bool toggle_log = false;
     bool app_settings = false; // the Settings window, from the menu
+    std::optional<std::size_t> go_to_place; // a place to check clicked in the list (Session::places)
     bool minimize = false, maximize = false, close = false; // the window
 };
 
-void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, Request &request);
+void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Session &shown, std::optional<std::size_t> selected_place,
+               Request &request);
+// each located place of the session as a ring with its number, the selected one stronger
+void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
+                   std::optional<std::size_t> selected);
 // within the run panel: the stages with their times, the progress and the estimate
 void stage_list(const Look &look, GuiViewModel &view_model);
 // returns its empty part, by which the window is moved

@@ -217,6 +217,7 @@ add_library(lo_application STATIC
   src/application/overview_thinning.cpp
   src/application/saved_result.cpp
   src/application/report_places.cpp
+  src/application/result_places.cpp
   src/application/report_later.cpp
   src/application/report_command.cpp
   src/application/setting_reach.cpp

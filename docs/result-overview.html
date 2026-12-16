@@ -191,10 +191,19 @@
 </ul>
 <div class="note"><b>Rejected</b>A first version loaded a whole result of up to 60 million points in the background and, while the camera moved, drew only part of it (16 interleaved layers, as many as a frame allowed), everything after a short wait. Parts of the view vanished at every move, as in other point-cloud viewers, so it was dropped (2026-12-15).</div>
 
-<h2 id="next">Next</h2>
-<p>Marking itself comes with the next tasks of the change (per-term-probes 10.3 and 10.4): a section of the trajectory from one node to another, or a spot on the cloud with every pass over it. Until then the full density is built and tested but nothing marks a section in the GUI.</p>
+<h2 id="places">Places to check</h2>
+<p>When a saved result is shown, the run panel lists its <b>places to check</b> under "Open result", most suspect first, and the view marks each one with a numbered ring on the trajectory. They are the places of the run's report (<code>dMapper --probe report</code>), found by the same function from the result's record of its windows:</p>
+<ul>
+<li>a <b>weak run</b>: windows in a row where the LiDAR held little along one direction, with how far the loop closure lets them move along it ("placed within &plusmn;1.2 m along it");</li>
+<li><b>flagged windows</b>: bent, bent severely, too fast, a high gyro bias, or stopped at the time limit.</li>
+</ul>
+<p>Each line says what the place is, when (minutes and seconds from the walk's start) and how many windows it spans. A click moves the view there: the rotation point to the middle of its nodes, from a distance that shows all of them. A place on a green section of the trajectory has its ring too: green is no promise that the map is right there. The places are investigation triggers from the run's own readings, not a verdict on the map. A result without a record, or with a record of an older schema (no verdicts), shows why it has no list.</p>
+<p>The record holds no start velocity against its prior, so the report's ranking by the jump along the weak axis is not part of the list; the places do not use it.</p>
 
-<p class="meta">Code: <code>src/application/overview_thinning.{h,cpp}</code> (the rule), <code>src/infrastructure/saved_result_folder.cpp</code> (the loader), <code>tests/overview_thinning_test.cpp</code>. Design: <code>openspec/changes/per-term-probes/design.md</code>, D28. Time to open: <code>render_bench &lt;result&gt; --loader &lt;finest cm&gt; &lt;coarsest cm&gt;</code>.</p>
+<h2 id="next">Next</h2>
+<p>A place's card (per-term-probes 10.6: what the run recorded about its windows, stage by stage) and marking a section of your own (10.4: a section of the trajectory from one node to another, or a spot on the cloud with every pass over it). Until then the full density is built and tested but nothing marks a section in the GUI.</p>
+
+<p class="meta">Code: <code>src/application/overview_thinning.{h,cpp}</code> (the rule), <code>src/application/result_places.{h,cpp}</code> (the places to check), <code>src/infrastructure/saved_result_folder.cpp</code> (the loader), <code>tests/overview_thinning_test.cpp</code>. Design: <code>openspec/changes/per-term-probes/design.md</code>, D28. Time to open: <code>render_bench &lt;result&gt; --loader &lt;finest cm&gt; &lt;coarsest cm&gt;</code>.</p>
 
 <h2 id="see-also">See also</h2>
 <ul class="docs-nav"><li><a href="index.html#t-overview">Overview (Fundamentals)</a></li><li><a href="index.html#t-voxel">Voxel</a></li><li><a href="performance.html">Performance</a></li><li><a href="index.html#documents">All documents</a></li></ul>
