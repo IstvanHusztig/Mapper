@@ -201,6 +201,17 @@ TEST_CASE("gui app settings: a key the file gives an action is kept for it, the 
         CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{"Z"});
         CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{});
         CHECK(log.name("reset_view"));
+        CHECK(log.name("kept for 'orthographic'"));
+    }
+    // three on one key, two of them set by the file: the first of those keeps it (master review of c86d22e8)
+    {
+        const File file;
+        Messages log;
+        file.write("[shortcuts]\northographic = \"Z\"\nlock_z = \"Z\"\n");
+        const AppSettings read = load_app_settings(file.path, log);
+        CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{"Z"});
+        CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{});
+        CHECK(read.shortcuts.of(Action::LockZ) == Shortcut{});
     }
     // both set by the file: the first in the actions' order keeps it
     {

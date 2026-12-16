@@ -162,7 +162,7 @@ def fake_carry(self_, t0, t1, folder=None):
 class Folders(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="passage_chain_test_"))
-        self.exe = self.tmp / "dMapper.exe"
+        self.exe = self.tmp / "dMapper-cmd.exe"
         self.exe.write_bytes(b"")
 
     def tearDown(self):
@@ -177,7 +177,7 @@ class Folders(unittest.TestCase):
     def test_a_missing_executable_stops_before_the_first_step_and_names_it(self):
         rec = write_recording(self.tmp / "rec")
         work = self.tmp / "work"
-        missing = self.tmp / "no_build" / "dMapper.exe"
+        missing = self.tmp / "no_build" / "dMapper-cmd.exe"
         with self.assertRaises(SystemExit) as cm:
             self.run_main([rec, work, "--exe", missing])
         self.assertIn(str(missing), str(cm.exception))
@@ -185,7 +185,7 @@ class Folders(unittest.TestCase):
         self.assertFalse((work / "chain.log").exists())
 
     def test_the_default_executable_is_the_repos_release_build(self):
-        self.assertEqual(pc.EXE, ROOT / "out" / "build" / "x64-Release" / "bin" / "dMapper.exe")
+        self.assertEqual(pc.EXE, ROOT / "out" / "build" / "x64-Release" / "bin" / "dMapper-cmd.exe")
         self.assertEqual(pc.REPO, ROOT)
 
     def test_a_missing_recording_stops_and_names_it(self):
@@ -1112,7 +1112,7 @@ class PortionsStep(unittest.TestCase):
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="passage_portions_test_"))
-        self.exe = self.tmp / "dMapper.exe"
+        self.exe = self.tmp / "dMapper-cmd.exe"
         self.exe.write_bytes(b"")
         self.rec = write_recording(self.tmp / "rec")     # rests 0-10 s and 110-120 s: the walk is 12-108.5 s
         self.work = self.tmp / "work"
@@ -1371,7 +1371,7 @@ class PortionsFit(unittest.TestCase):
 
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="passage_portions_fit_"))
-        self.exe = self.tmp / "dMapper.exe"
+        self.exe = self.tmp / "dMapper-cmd.exe"
         self.exe.write_bytes(b"")
         self.rec = write_recording(self.tmp / "rec")     # rests 0-10 s and 110-120 s: the walk is 12-108.5 s
         self.work = self.tmp / "work"
@@ -1933,7 +1933,7 @@ class StartTrajectory(unittest.TestCase):
         rec = self.tmp / "recording"
         if not rec.exists():
             write_recording(rec)
-        exe = self.tmp / "dMapper.exe"
+        exe = self.tmp / "dMapper-cmd.exe"
         if not exe.exists():   # once: a rewritten executable is another build (the odometry's stamp)
             exe.write_bytes(b"")
         cmds = {}

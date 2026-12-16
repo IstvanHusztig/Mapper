@@ -338,6 +338,10 @@ set(SOURCES
   src/presentation/gui/panels/overlays.cpp
   src/presentation/gui/file_dialogs.cpp
   src/presentation/gui/file_dialogs.h
+  src/main_gui.cpp
+)
+# the command line (dMapper-cmd.exe)
+set(CMD_SOURCES
   src/main.cpp
   src/presentation/format_time.h
   src/presentation/cli/cli.cpp
@@ -349,15 +353,40 @@ set(SOURCES
 
 if(WIN32)
     list(APPEND SOURCES src/presentation/gui/resource.rc)
+    list(APPEND CMD_SOURCES src/presentation/gui/resource.rc)
 endif()
 
-add_executable(${APP_NAME} ${SOURCES})
+# two programs (the user, 2026-12-16): dMapper.exe is the window, without a console (WIN32 subsystem, main() kept as the
+# entry point); dMapper-cmd.exe is the command line, which never opens a window
+set(CMD_NAME ${APP_NAME}-cmd)
+add_executable(${APP_NAME} WIN32 ${SOURCES})
+add_executable(${CMD_NAME} ${CMD_SOURCES})
+if (MSVC)
+    target_link_options(${APP_NAME} PRIVATE /ENTRY:mainCRTStartup)
+endif()
 
+target_include_directories(
+  ${CMD_NAME}
+  PRIVATE src/presentation
+          src/presentation/cli
+          ${EXTERNAL_LIBRARIES_DIRECTORY}
+          ${EIGEN3_INCLUDE_DIR}
+          ${EXTERNAL_LIBRARIES_DIRECTORY}/json/include
+          ${LASZIP_INCLUDE_DIR}/LASzip/include
+          ${EXTERNAL_LIBRARIES_DIRECTORY}/observation_equations/codes
+          ${EXTERNAL_LIBRARIES_DIRECTORY}/Fusion/Fusion
+          ${EXTERNAL_LIBRARIES_DIRECTORY}/manif/include)
+
+target_link_libraries(
+          ${CMD_NAME}
+          PRIVATE lo_infrastructure
+          Fusion
+          ${PLATFORM_LASZIP_LIB}
+          ${PLATFORM_MISCELLANEOUS_LIBS})
 
 target_include_directories(
   ${APP_NAME}
   PRIVATE src/presentation
-          src/presentation/cli
           src/presentation/gui
           ${EXTERNAL_LIBRARIES_DIRECTORY}
           ${EIGEN3_INCLUDE_DIR}
@@ -390,6 +419,13 @@ if(WIN32)
       ${CMAKE_COMMAND} -E copy $<TARGET_RUNTIME_DLLS:${APP_NAME}>
       $<TARGET_FILE_DIR:${APP_NAME}>
     COMMAND_EXPAND_LISTS)
+  add_custom_command(
+    TARGET ${CMD_NAME}
+    POST_BUILD
+    COMMAND
+      ${CMAKE_COMMAND} -E copy $<TARGET_RUNTIME_DLLS:${CMD_NAME}>
+      $<TARGET_FILE_DIR:${CMD_NAME}>
+    COMMAND_EXPAND_LISTS)
 
   # the settings the GUI starts with, beside the exe: copied only when the shipped file changes, not at every build, as the
   # GUI's settings editor saves into them
@@ -408,9 +444,10 @@ endif()
 
 if (MSVC)
     target_compile_options(${APP_NAME} PRIVATE /bigobj /we4715)
+    target_compile_options(${CMD_NAME} PRIVATE /bigobj /we4715)
 endif()
 
-install(TARGETS ${APP_NAME} DESTINATION bin)
+install(TARGETS ${APP_NAME} ${CMD_NAME} DESTINATION bin)
 
 # unit tests: build the lidar_odometry_tests target, run with ctest --test-dir out/build/<preset>
 enable_testing()

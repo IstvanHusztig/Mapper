@@ -161,7 +161,7 @@ Besides the odometry readings, the table has two rows from the log: `stage durat
 
 ## cloud_from_trajectory.py
 
-A point cloud for a trajectory that has none of its own: a loop closure replay (`dMapper --replay-loop-closure`) or an odometry
+A point cloud for a trajectory that has none of its own: a loop closure replay (`dMapper-cmd --replay-loop-closure`) or an odometry
 snapshot (`odometry_snapshot.bin`). It carries the points of a result's `scan_lio_merged.laz` from that result's trajectory to the
 other one; each point keeps its position relative to its own node (the last node at or before its time). Both trajectories must have
 the same node times (same recording, same cut); the output keeps the source cloud's header and attributes.
@@ -433,7 +433,7 @@ python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.e
 ```
 
 `--start FOLDER` (`passage-fit-stage` D2): the stations, and through their trajectory every portion's fit, start from the
-trajectory in FOLDER (the loop closure's replay of the chain's capture as `dMapper --replay-loop-closure` writes it, chunks
+trajectory in FOLDER (the loop closure's replay of the chain's capture as `dMapper-cmd --replay-loop-closure` writes it, chunks
 placed with `session_poses.mrp`, or a trajectory folder) instead of the capture's nodes; it is written into `stations/start`
 (refused for another node count or stamps more than 1 us off), its files enter the stations' stamp and the face cache's key
 (stations kept from another start or from none stop the chain naming `stations` to delete), and it is refused with
@@ -581,7 +581,7 @@ python tools/passage_port_check.py fit <python trajectory folder> <replay output
 ```
 
 The passage stage in dMapper (`use_passage_fit`, change `passage-fit-stage`) against the Python chain it was ported
-from, part by part (design D8). The C++ side comes from `dMapper --replay-passages <loop closure capture> <recording>
+from, part by part (design D8). The C++ side comes from `dMapper-cmd --replay-passages <loop closure capture> <recording>
 <params> <out> [--passage-parts stations|portions|fit] [--passage-state F --update L.I]`; the Python side from
 `passage_stations.py`, `passage_chain.py` and `revisit_fit.py` (`--export-update L.I --export-dir F` writes the
 DMPSTATE file the replay resumes from).
@@ -876,10 +876,10 @@ python tools/run_replay.py <loop_closure_capture.bin> <settings.toml> --out <fol
 python tools/run_replay.py <capture.bin> <settings.toml> [--clock-free] [--set key=value | --term-scale source=k] [--replay-out <folder>]
 ```
 
-The window replay's options of cause tracing (`dMapper --replay ... --clock-free`, `--set`, `--term-scale`, `--out`; see
+The window replay's options of cause tracing (`dMapper-cmd --replay ... --clock-free`, `--set`, `--term-scale`, `--out`; see
 "Cause tracing" below) pass through the gate; `--replay-out` is the replay's `--out`.
 
-With `--out` the capture is a loop closure capture: the gate runs `dMapper --replay-loop-closure` into that folder (a few
+With `--out` the capture is a loop closure capture: the gate runs `dMapper-cmd --replay-loop-closure` into that folder (a few
 seconds and about 0.1 GB on a Livox capture) and prints its summary line in the same way.
 
 Starts a replay when the workstation has room for it, and reports what it cost. A replay's peak memory is about three
@@ -922,7 +922,7 @@ Refactors must reproduce `44_short` and the full 44 bit for bit (see `docs/ARCHI
 Workflow: check **every intermediate commit on `44_short`**, and run the **full 44 once at the end of each change** (only the full recording exercises loop closure). Always run with the Release build and `settings/l2-vertical.toml`, into a new output folder outside the input folder. Never run two jobs on the same input folder at the same time: they share its `cache/`. A stale `cache/` from an older build is harmless (every run rewrites it).
 
 ```
-out/build/x64-Release/bin/dMapper.exe "<raw data>/44_short" settings/l2-vertical.toml "<raw data>/44_short_check"
+out/build/x64-Release/bin/dMapper-cmd.exe "<raw data>/44_short" settings/l2-vertical.toml "<raw data>/44_short_check"
 python tools/compare_baseline.py "<raw data>/44_short_check" tools/baseline/44_short.manifest.json
 ```
 
@@ -1008,7 +1008,7 @@ python tools/function_sizes.py [src] [--min 80]
   its function); the length includes blank lines and comments, so it is approximate.
 - `src` may be a folder (its `.cpp` and `.h` files) or a single file.
 
-## The per-term window tables and `dMapper --probe`
+## The per-term window tables and `dMapper-cmd --probe`
 
 The per-term window tables that a run or a replay writes with `log_window_terms = true`
 (`[lidar_odometry_debug_info]`; stage 3 of `docs/code-split-and-region-agents-plan.md`) are read by the per-term tool
@@ -1016,17 +1016,17 @@ in dMapper itself (change `per-term-probes`, group 8; `tools/window_terms.py` wa
 `summary`):
 
 ```
-dMapper --probe table   <result folder | window_terms.csv | probe_rows.csv>... --windows N [--state result|guess] [--motion M] [--unknown U]
-dMapper --probe summary <input> [--seconds t0-t1 | --windows a-b] [--state result|guess] [--motion M] [--unknown U]
-dMapper --probe who     <input>... [selection] [--by stiffness|contribution]
-dMapper --probe fights  <input>... [selection] [--top n]
-dMapper --probe dominates <input>... --source S [--by stiffness|contribution] [--min 0.5]
-dMapper --probe report  <result folder> --params <settings the run used> [--log <run log>] [--top n] [--csv]
-dMapper --probe diff    <base window_poses.csv> <changed window_poses.csv> [--motion M] [--top n] [--csv]
+dMapper-cmd --probe table   <result folder | window_terms.csv | probe_rows.csv>... --windows N [--state result|guess] [--motion M] [--unknown U]
+dMapper-cmd --probe summary <input> [--seconds t0-t1 | --windows a-b] [--state result|guess] [--motion M] [--unknown U]
+dMapper-cmd --probe who     <input>... [selection] [--by stiffness|contribution]
+dMapper-cmd --probe fights  <input>... [selection] [--top n]
+dMapper-cmd --probe dominates <input>... --source S [--by stiffness|contribution] [--min 0.5]
+dMapper-cmd --probe report  <result folder> --params <settings the run used> [--log <run log>] [--top n] [--csv]
+dMapper-cmd --probe diff    <base window_poses.csv> <changed window_poses.csv> [--motion M] [--top n] [--csv]
 ```
 
 - The files: a CLI run writes `window_terms.csv`, `window_features.csv` and `probe_rows.csv` to its output folder;
-  `dMapper --replay <capture> <params.toml>` writes `<params name>_window_terms.csv`, `_window_features.csv` and
+  `dMapper-cmd --replay <capture> <params.toml>` writes `<params name>_window_terms.csv`, `_window_features.csv` and
   `_probe_rows.csv` next to the capture. `probe_rows.csv` holds the same tables in the row form (below, exact values,
   the settings hash and the commit, each window's travel direction); a result folder is read from it, or from its
   `window_terms.csv` with the directions of its `window_features.csv`. `--csv` prints any answer as CSV.
@@ -1071,11 +1071,11 @@ dMapper --probe diff    <base window_poses.csv> <changed window_poses.csv> [--mo
   accelerometer sigmas, the three priors' sigmas, the zero-velocity sigma, the NDT scale and Huber cutoff; empty where
   the window has no such weight).
 
-### Cause tracing: a window replay with one change (dMapper --replay ... --set / --term-scale, --probe diff)
+### Cause tracing: a window replay with one change (dMapper-cmd --replay ... --set / --term-scale, --probe diff)
 
 ```
-dMapper --replay <window capture> <params.toml> [--clock-free] [--set <key>=<value> | --term-scale <source>=<k>] [--out <folder>]
-dMapper --probe diff <base window_poses.csv> <changed window_poses.csv> [--motion shift|stretch|curve|turn] [--top n] [--csv]
+dMapper-cmd --replay <window capture> <params.toml> [--clock-free] [--set <key>=<value> | --term-scale <source>=<k>] [--out <folder>]
+dMapper-cmd --probe diff <base window_poses.csv> <changed window_poses.csv> [--motion shift|stretch|curve|turn] [--top n] [--csv]
 ```
 
 - Which one change moves a section, and through which source: replay a window capture once clock-free (the base),
@@ -1118,15 +1118,15 @@ dMapper --probe diff <base window_poses.csv> <changed window_poses.csv> [--motio
   Without per-term rows (`log_window_terms` off) or the features file the parts they feed are NOT MEASURED. A move is
   read against the section's spread under meaningless changes (for example `--term-scale <source>=1.000001`), which
   the diff does not supply.
-- The loop edges have their own replay with one change: `dMapper --replay-loop-closure ... --reject-tries`.
+- The loop edges have their own replay with one change: `dMapper-cmd --replay-loop-closure ... --reject-tries`.
 
-### The record of a run and the replay from it (write_window_record, dMapper --replay-from)
+### The record of a run and the replay from it (write_window_record, dMapper-cmd --replay-from)
 
 ```
-dMapper <recording> <params.toml> <output>          # writes the record (write_window_record, on by default)
-dMapper --replay-from <result or record folder> <recording folder> <params.toml> --windows a-b
+dMapper-cmd <recording> <params.toml> <output>          # writes the record (write_window_record, on by default)
+dMapper-cmd --replay-from <result or record folder> <recording folder> <params.toml> --windows a-b
         [--clock-free] [--set <key>=<value> | --term-scale <source>=<k>] [--out <folder>] [--to-end]
-dMapper --replay-from <result or record folder> <recording folder> <params.toml> --against <window capture>
+dMapper-cmd --replay-from <result or record folder> <recording folder> <params.toml> --against <window capture>
 ```
 
 - The light checkpoint (per-term-probes D32): a run with `write_window_record = true` (on by default since 2026-12-14, outside the settings hash; the
@@ -1170,9 +1170,9 @@ python tools/term_probes.py run <solve_snapshots.bin> --probes NAME[,NAME...] --
 python tools/term_probes.py <query> [query arguments] <input>... [--range T0,T1] [--unknown U]
 ```
 
-The questions `who`, `fights` and `dominates` are the per-term tool's in C++ (`dMapper --probe`, above): the Python
+The questions `who`, `fights` and `dominates` are the per-term tool's in C++ (`dMapper-cmd --probe`, above): the Python
 writes the rows (`run ... --out probe_rows.csv`) and dMapper reads them. A name is a Python query or a C++ action, never
-both (a test checks it); asked here, a ported name points to `dMapper --probe`.
+both (a test checks it); asked here, a ported name points to `dMapper-cmd --probe`.
 
 - **Inputs:** a `probe_rows.csv`, an old `revisit_terms.csv` or `window_terms.csv` (converted on the fly), or a folder
   holding one. Exit 2 for an unknown probe or query name (the known names are listed, nothing is read), a refused

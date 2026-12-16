@@ -15,7 +15,7 @@ Exit 2 means incomplete/invalid evidence, 1 means triggers or stability limit ex
 0 means complete diagnostic/stability evidence, never map acceptance.
 
 usage: perturbation_sweep.py <recording folder> <settings.toml> <out folder> [--set key=value ...]
-                             [--only base,dec_minus,...] [--loop] [--exe <dMapper.exe>] [limits of run_health.py]
+                             [--only base,dec_minus,...] [--loop] [--exe <dMapper-cmd.exe>] [limits of run_health.py]
 """
 import argparse
 import glob
@@ -34,7 +34,7 @@ import time
 import run_health
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DEFAULT_EXE = os.path.join(HERE, "..", "out", "build", "x64-Release", "bin", "dMapper.exe")
+DEFAULT_EXE = os.path.join(HERE, "..", "out", "build", "x64-Release", "bin", "dMapper-cmd.exe")
 EDGE_KEYS = [f"lidar_odometry_motion_model_{a}_1_sigma_m" for a in "xyz"]
 PERTURBATIONS = {
     "base": {},

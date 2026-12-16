@@ -8,13 +8,13 @@ it; before the first step every kept output is checked against its stamp, and on
 or without a stamp, stops the chain naming what to delete; a step to be redone stops it when a later step's output is
 kept (R14). The stations' face cache lies in their output folder, keyed by the capture (R13).
 
-  python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper.exe>] [--sensor-settings <toml>]
+  python tools/passage_chain.py <recording folder> <work folder> [--exe <dMapper-cmd.exe>] [--sensor-settings <toml>]
                                 [--settings <toml>] [--settings-lc <toml>] [--level5-whole 12] [--level5 30]
                                 [--local-cap-s 1] [--fit-set NAME=VALUE ...]
                                 [--steps rests,imu,odometry,capture,stations,fit,cloud,measure] [--force-memory]
                                 [--portion-set NAME=VALUE ...] | [--whole-walk] [--start FOLDER]
 
-The repo is this file's folder's parent; dMapper is `--exe`, else the repo's out/build/x64-Release/bin/dMapper.exe (as
+The repo is this file's folder's parent; dMapper is `--exe`, else the repo's out/build/x64-Release/bin/dMapper-cmd.exe (as
 the verification kit finds it, tools/kit_lib.py). The chain refuses to start, naming what is missing, without the
 recording, the executable (when a step needs it) or one of the repo tools it calls.
 
@@ -138,7 +138,7 @@ sys.path.insert(0, str(TOOLS))
 import kit_lib  # noqa: E402
 import passage_check_rec9 as rec9  # noqa: E402  (the walked line's straight axis: one definition for both tools)
 
-EXE = kit_lib.BIN / "dMapper.exe"
+EXE = kit_lib.BIN / "dMapper-cmd.exe"
 SENSOR_SETTINGS = REPO / "settings" / "livox-vertical.toml"
 STEPS = ("rests", "imu", "odometry", "capture", "stations", "fit", "cloud", "measure")
 STEPS_PORTIONS = ("rests", "imu", "odometry", "capture", "stations", "portions", "fit", "cloud", "measure")   # --portions (D7)

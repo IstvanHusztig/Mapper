@@ -48,7 +48,7 @@ captures and the replays' table files (`*_window_terms.csv`, `*_window_features.
 - Formats owned by the orchestrator's code that the tools parse: the snapshot `DMSNAP01` v1
   (`snapshot_trajectory.py`; source `src/infrastructure/odometry_snapshot_file.cpp`), the log lines `window diagnostics
   N:`, `gyro bias [deg/s] window`, `loop closure: N loop(s) accepted, largest segment correction` (`run_health.py`), the
-  verdict summary's `time limit` count (`kit_lib.time_limit_windows`), the table columns (`dMapper --probe`'s readers, `honesty_report.py`), the
+  verdict summary's `time limit` count (`kit_lib.time_limit_windows`), the table columns (`dMapper-cmd --probe`'s readers, `honesty_report.py`), the
   output files. A change of one of these in `src/` breaks a tool silently unless its test catches it.
 
 ## Owns
@@ -155,7 +155,7 @@ All of `tools/**`, the verify skills and the test helpers (`docs/regions/owners.
 ## Known flaws
 
 - **A replay to the end: the silent-events line mixes its counts** (master review 2026-12-13; recorded, to be fixed with
-  the next change to the record): after `dMapper --replay-from ... --to-end`, the `silent events:` line's map rebuilds
+  the next change to the record): after `dMapper-cmd --replay-from ... --to-end`, the `silent events:` line's map rebuilds
   cover the whole run (the record restores them), but its solver steps skipped and big-jump nodes count only the
   replayed windows (`finish_run` reads them from the replay's fresh workspace), and the note before the summaries does
   not name that line. Compare those two counts with the full run's log, not with the replay's.

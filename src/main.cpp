@@ -1,11 +1,10 @@
 // composition root: --probe <action> ... asks the per-term tool (checked first, whatever the argument count), 3 arguments (or 3 + --from-snapshot <file>) run the command line, --replay <capture> <params> replays a
 // window capture, --replay-from <record> <recording> <params> ... replays from a run's record, --replay-loop-closure <capture> <params> <output> [--reject-tries i-j,...] a loop closure capture,
-// --replay-passages <capture> <recording folder> <params> <output> [...] the passage stage on a loop closure capture, anything else opens the GUI
+// --replay-passages <capture> <recording folder> <params> <output> [...] the passage stage on a loop closure capture, anything else
+// prints the usage and exits 2. This is dMapper-cmd.exe, the command line only: it never opens a window (the user, 2026-12-16);
+// the window is dMapper.exe (src/main_gui.cpp).
 
-#include "app.h"
 #include "cli.h"
-
-#include "file_dialogs.h"
 
 #include <iostream>
 #include <new>
@@ -44,7 +43,7 @@ int main(int argc, char *argv[])
             }
             if (!ok)
             {
-                std::cerr << "usage: dMapper --replay-passages <loop_closure_capture.bin> <recording folder> <params.toml> <output folder> "
+                std::cerr << "usage: dMapper-cmd --replay-passages <loop_closure_capture.bin> <recording folder> <params.toml> <output folder> "
                              "[--passage-parts stations|portions|fit] [--passage-state <file> --update <level.iteration>]" << std::endl;
                 return 1;
             }
@@ -52,13 +51,19 @@ int main(int argc, char *argv[])
         }
         if (argc == 4 || (argc == 6 && std::string(argv[4]) == "--from-snapshot")) // running from the command line
             return run_cli(argc, argv);
-        return run_gui(argc, argv);
+        std::cerr << "usage: dMapper-cmd <input_folder> <params.toml> <output_folder> [--from-snapshot <file>]\n"
+                     "       dMapper-cmd --replay <capture> <params.toml> [options]\n"
+                     "       dMapper-cmd --replay-from <result or record> <recording> <params.toml> --windows a-b [options]\n"
+                     "       dMapper-cmd --replay-loop-closure <capture> <params.toml> <output_folder> [--reject-tries i-j,...]\n"
+                     "       dMapper-cmd --replay-passages <capture> <recording> <params.toml> <output_folder> [options]\n"
+                     "       dMapper-cmd --probe <action> <input>... [options]\n"
+                     "The window is dMapper.exe." << std::endl;
+        return 2;
     }
     // a run that ended in an exception exits with 1, so that scripts see it failed
     catch (const std::bad_alloc& e)
     {
         std::cerr << "System is out of memory : " << e.what() << std::endl;
-        mandeye::fd::OutOfMemMessage();
     }
     catch (const std::exception& e)
     {

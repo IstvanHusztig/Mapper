@@ -16,7 +16,7 @@ std::string ReplayCommand::change_name() const
 
 std::string replay_usage()
 {
-    return "usage: dMapper --replay <window capture> <params.toml> [--clock-free] [--set <key>=<value> | --term-scale <source>=<k>] "
+    return "usage: dMapper-cmd --replay <window capture> <params.toml> [--clock-free] [--set <key>=<value> | --term-scale <source>=<k>] "
            "[--out <folder>]\n"
            "  --clock-free        the iterations end by the settings' count or by convergence, never by the time limit\n"
            "  --set key=value     one setting changed (only a replayable one; implies --clock-free)\n"
@@ -235,7 +235,7 @@ int parse_replay_from_command(const std::vector<std::string> &args, ReplayComman
 
 std::string replay_from_usage()
 {
-    return "usage: dMapper --replay-from <result or record folder> <recording folder> <params.toml> (--windows a-b | --against <capture>)\n"
+    return "usage: dMapper-cmd --replay-from <result or record folder> <recording folder> <params.toml> (--windows a-b | --against <capture>)\n"
            "       [--clock-free] [--set <key>=<value> | --term-scale <source>=<k>] [--out <folder>] [--to-end]\n"
            "  --windows a-b       the windows to replay (the log's numbers, from 1; b may be 'end')\n"
            "  --against <capture> the known answer: the state rebuilt before the capture's first window against the capture\n"
