@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
@@ -27,6 +28,24 @@ namespace
         return std::string(name.begin(), name.end());
     }
 
+    // a colour in the file: #RRGGBB
+    std::string colour_text(const std::array<float, 3> &c)
+    {
+        char text[8];
+        const auto byte = [](float v) { return static_cast<int>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f)); };
+        std::snprintf(text, sizeof(text), "#%02X%02X%02X", byte(c[0]), byte(c[1]), byte(c[2]));
+        return text;
+    }
+    std::optional<std::array<float, 3>> parse_colour(const std::string &text)
+    {
+        if (text.size() != 7 || text[0] != '#' || text.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos)
+            return std::nullopt;
+        std::array<float, 3> c{};
+        for (int k = 0; k < 3; k++)
+            c[k] = static_cast<float>(std::strtol(text.substr(1 + 2 * k, 2).c_str(), nullptr, 16)) / 255.0f;
+        return c;
+    }
+
     // a number with its limits
     struct Number
     {
@@ -36,7 +55,7 @@ namespace
     struct Entry
     {
         const char *section, *name;
-        std::variant<bool *, Number, ColourMode *, Shortcut *> value;
+        std::variant<bool *, Number, ColourMode *, Shortcut *, std::array<float, 3> *> value;
     };
 
     // every app setting as the file names it
@@ -67,7 +86,8 @@ namespace
                 {"result_view", "overview_coarsest_cm", Number{&s.result_view.overview_coarsest_cm, 2.0f, 20.0f}},
                 {"result_view", "overview_million_points", Number{&s.result_view.overview_million_points, 0.5f, 20.0f}},
                 {"result_view", "marked_full_density", &s.result_view.marked_full_density},
-                {"result_view", "marked_million_points", Number{&s.result_view.marked_million_points, 0.5f, 20.0f}}};
+                {"result_view", "marked_million_points", Number{&s.result_view.marked_million_points, 0.5f, 20.0f}},
+                {"result_view", "place_marker_colour", &s.result_view.place_marker_colour}};
         for (std::size_t a = 0; a < action_count; a++)
             list.push_back({"shortcuts", action_name(static_cast<Action>(a)), &s.shortcuts.keys[a]});
         return list;
@@ -95,6 +115,14 @@ namespace
             return true;
         }
         const std::optional<std::string> name = node.value<std::string>();
+        if (std::array<float, 3> *const *colour = std::get_if<std::array<float, 3> *>(&entry.value))
+        {
+            const std::optional<std::array<float, 3>> read = name ? parse_colour(*name) : std::nullopt;
+            if (!read)
+                return false;
+            **colour = *read;
+            return true;
+        }
         if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry.value))
         {
             const std::optional<Shortcut> read = name ? parse_shortcut(*name) : std::nullopt;
@@ -227,6 +255,8 @@ bool save_app_settings(const fs::path &file, const AppSettings &settings, Logger
             section.insert(entry.name, static_cast<double>(*number->value));
         else if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry.value))
             section.insert(entry.name, shortcut_text(**shortcut));
+        else if (std::array<float, 3> *const *colour = std::get_if<std::array<float, 3> *>(&entry.value))
+            section.insert(entry.name, colour_text(**colour));
         else
             for (const auto &[name, mode] : colour_modes)
                 if (mode == *std::get<ColourMode *>(entry.value))

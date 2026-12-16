@@ -78,7 +78,8 @@ TEST_CASE("place notes: the found places as notes, deleted ones brought back onc
     PlaceNotes notes = place_notes_from_found(found);
     REQUIRE(notes.places.size() == 3);
     CHECK(notes.places[0].id == "P2-3");
-    CHECK(notes.places[0].text == "Weak run, 0:02 to 0:04");
+    CHECK(notes.places[0].title == "Weak run, 0:02 to 0:04");
+    CHECK(notes.places[0].text.empty()); // the note starts empty
     CHECK(notes.places[0].first_window == 2);
     CHECK(notes.places[0].last_window == 3);
     CHECK_FALSE(notes.places[0].added);
@@ -113,7 +114,8 @@ TEST_CASE("place notes: the file in a folder named with an umlaut reads back exa
     notes.places[1].text = "\xC3\xBCres szakasz, a fal k\xC3\xA9tszer l\xC3\xA1tszik"; // üres ... két ... látszik
     PlaceNote added;
     added.id = "A1";
-    added.text = "Added at 1:02: the passage narrows";
+    added.title = "Place at 1:02";
+    added.text = "the passage narrows";
     added.first_window = added.last_window = 4;
     added.time_s = 1234.5;
     added.added = true;
@@ -126,6 +128,8 @@ TEST_CASE("place notes: the file in a folder named with an umlaut reads back exa
     CHECK(read.error.empty());
     REQUIRE(read.notes->places.size() == 4);
     CHECK(read.notes->places[1].text == notes.places[1].text);
+    CHECK(read.notes->places[1].title == notes.places[1].title);
+    CHECK(read.notes->places[3].title == "Place at 1:02");
     CHECK(read.notes->places[3].id == "A1");
     CHECK(read.notes->places[3].added);
     REQUIRE(read.notes->places[3].time_s);
@@ -138,6 +142,17 @@ TEST_CASE("place notes: the file in a folder named with an umlaut reads back exa
     CHECK(write_place_notes(folder.path, notes).empty());
     REQUIRE(read_place_notes(folder.path).notes);
     CHECK(read_place_notes(folder.path).notes->places.size() == 1);
+
+    // a list saved before the places had titles: its text is the title, the note empty
+    {
+        std::ofstream out(folder.path / place_notes_file_name, std::ios::binary | std::ios::trunc);
+        out << R"({"schema": 1, "places": [{"id": "P2-3", "text": "Weak run, edited", "first_window": 2, "last_window": 3}]})";
+    }
+    const PlaceNotesRead old = read_place_notes(folder.path);
+    REQUIRE(old.notes);
+    REQUIRE(old.notes->places.size() == 1);
+    CHECK(old.notes->places[0].title == "Weak run, edited");
+    CHECK(old.notes->places[0].text.empty());
 }
 
 TEST_CASE("place notes: a file that can't be used is named and left as it is")
@@ -182,7 +197,8 @@ TEST_CASE("place notes: the session's list, located on its nodes, added at a nod
     // deleted, added at node 13 (window 7, 13 s after the first node), the found one back
     session.places.erase(session.places.begin() + 1);
     CHECK(missing_found_places(session) == 1);
-    CHECK(add_place_at(session, 13, "Added: the floor steps"));
+    CHECK(add_place_at(session, 13, "Place at 0:13"));
+    session.places.back().words = "the floor steps";
     CHECK_FALSE(add_place_at(session, 99, "no such node"));
     const ScenePlace &added = session.places.back();
     CHECK(added.id == "A1");
@@ -204,6 +220,7 @@ TEST_CASE("place notes: the session's list, located on its nodes, added at a nod
     {
         CHECK(again[k].id == session.places[k].id);
         CHECK(again[k].words == session.places[k].words);
+        CHECK(again[k].title == session.places[k].title);
         CHECK(again[k].centre.isApprox(session.places[k].centre));
     }
     CHECK(again[2].added);

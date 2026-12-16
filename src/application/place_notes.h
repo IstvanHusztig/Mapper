@@ -14,7 +14,8 @@ struct ResultPlaces; // result_places.h
 struct PlaceNote
 {
     std::string id;                        // found: the report's P<first>-<last>; added: A<n>
-    std::string text;                      // the user's words; a found place starts with place_words
+    std::string title;                     // its name in the list: a found place starts with place_words, an added one with its time
+    std::string text;                      // the user's note below it; empty at first
     int first_window = 0, last_window = 0; // the record's window numbers (1-based), inclusive
     std::optional<double> time_s;          // an added place: its node's time, on the recording's clock
     bool added = false;                    // added by the user, not found

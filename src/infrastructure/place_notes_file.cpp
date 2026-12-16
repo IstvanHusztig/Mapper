@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <fstream>
+#include <utility>
 #include <sstream>
 #include <system_error>
 
@@ -47,6 +48,11 @@ PlaceNotesRead read_place_notes(const fs::path &folder)
             PlaceNote note;
             note.id = p.at("id").get<std::string>();
             note.text = p.at("text").get<std::string>();
+            // a list saved before the places had titles (the first test of 10.3b): its text becomes the title
+            if (p.contains("title"))
+                note.title = p.at("title").get<std::string>();
+            else
+                note.title = std::exchange(note.text, std::string());
             note.first_window = p.at("first_window").get<int>();
             note.last_window = p.at("last_window").get<int>();
             note.added = p.value("added", false);
@@ -68,7 +74,7 @@ std::string write_place_notes(const fs::path &folder, const PlaceNotes &notes)
     nlohmann::json places = nlohmann::json::array();
     for (const PlaceNote &note : notes.places)
     {
-        nlohmann::json p = {{"id", note.id}, {"text", note.text}, {"first_window", note.first_window},
+        nlohmann::json p = {{"id", note.id}, {"title", note.title}, {"text", note.text}, {"first_window", note.first_window},
                             {"last_window", note.last_window}, {"added", note.added}};
         if (note.time_s)
             p["time_s"] = *note.time_s;

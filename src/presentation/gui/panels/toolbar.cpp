@@ -241,6 +241,8 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
                 "section used longest ago goes, and a larger section is thinned evenly");
         ImGui::EndDisabled();
         small_text(look.fonts, look.theme.muted, "For the next result opened and the next section marked.");
+        ImGui::ColorEdit3("Places on the map##places", settings.result_view.place_marker_colour.data(), ImGuiColorEditFlags_NoInputs);
+        tooltip("The colour of the places' rings and numbers in the view");
     }
     if (ImGui::CollapsingHeader("Analysis", ImGuiTreeNodeFlags_DefaultOpen))
         analysis_controls(look, settings.analysis, running);

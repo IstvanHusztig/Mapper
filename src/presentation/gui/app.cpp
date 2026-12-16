@@ -326,7 +326,7 @@ namespace
             schedule_.request_frame();
         }
         if (options_.trajectory)
-            place_markers(look, view, map_to_clip, shown, selected_place_);
+            place_markers(look, view, map_to_clip, shown, selected_place_, settings_.result_view.place_marker_colour);
         // the rotation point (the user, 2026-12-15): Ctrl + the right or middle button on the trajectory node nearest the
         // cursor, else on the ground under it
         if (const auto at = view_input_.take_rotation_click())
@@ -615,7 +615,7 @@ namespace
         if (request.add_place && run_view_.scene().picked_session() == &session)
         {
             const std::size_t node = run_view_.scene().pick->node;
-            if (add_place_at(session, node, "Added at " + clock_text(session.nodes()[node].time_s) + ": what to check here"))
+            if (add_place_at(session, node, "Place at " + clock_text(session.nodes()[node].time_s)))
             {
                 selected_place_ = session.places.size() - 1;
                 changed = true;

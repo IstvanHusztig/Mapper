@@ -283,7 +283,7 @@ void node_marker(const Look &look, const ViewArea &area, const Eigen::Vector2f &
 }
 
 void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
-                   std::optional<std::size_t> selected)
+                   std::optional<std::size_t> selected, const std::array<float, 3> &colour)
 {
     ImDrawList *const d = ImGui::GetBackgroundDrawList();
     d->PushClipRect(ImVec2(area.x, area.y), ImVec2(area.x + area.width, area.y + area.height));
@@ -297,12 +297,20 @@ void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f
             continue;
         const bool chosen = selected == k;
         const ImVec2 centre(area.x + at->x(), area.y + at->y());
-        const float r = px(chosen ? 13.0f : 10.0f);
-        d->AddCircle(centre, r, u32(look.theme.view), 0, px(5.0f));
-        d->AddCircle(centre, r, u32(chosen ? look.theme.accent : look.theme.warning), 0, px(chosen ? 3.0f : 2.0f));
+        // the ring and the number in the app setting's colour (dark red by default, the user 2026-12-16), on a light disc
+        // so that a dark colour reads on any cloud; the chosen place with a ring in the accent colour around it
+        const ImU32 marker = IM_COL32(static_cast<int>(colour[0] * 255.0f + 0.5f), static_cast<int>(colour[1] * 255.0f + 0.5f),
+                                      static_cast<int>(colour[2] * 255.0f + 0.5f), 255);
+        const float r = px(chosen ? 13.0f : 11.0f);
+        d->AddCircleFilled(centre, r, IM_COL32(248, 246, 242, 235));
+        d->AddCircle(centre, r, marker, 0, px(2.5f));
+        if (chosen)
+            d->AddCircle(centre, r + px(3.0f), u32(look.theme.accent), 0, px(2.5f));
         const std::string number = std::to_string(k + 1);
-        const ImVec2 size = ImGui::CalcTextSize(number.c_str());
-        d->AddText(ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f), u32(look.theme.overlay_text), number.c_str());
+        ImFont *const font = look.fonts.strong;
+        const float font_size = ImGui::GetFontSize();
+        const ImVec2 size = font->CalcTextSizeA(font_size, FLT_MAX, 0.0f, number.c_str());
+        d->AddText(font, font_size, ImVec2(centre.x - size.x * 0.5f, centre.y - size.y * 0.5f), marker, number.c_str());
     }
     d->PopClipRect();
 }

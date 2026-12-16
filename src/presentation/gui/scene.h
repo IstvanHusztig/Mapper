@@ -62,7 +62,8 @@ enum class LidarHold
 struct ScenePlace
 {
     std::string id;    // P<first>-<last>, the report's; A<n>, one the user added
-    std::string words; // what it is: the found words, or what the user wrote
+    std::string title; // its name in the list: the found words, or what the user wrote
+    std::string words; // the user's note below the title
     std::size_t first_window = 0, last_window = 0; // indices into Session::windows, inclusive
     int first_number = 0, last_number = 0;         // the record's window numbers (1-based), as saved
     bool added = false;                            // added by the user at a node

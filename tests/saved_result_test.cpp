@@ -392,7 +392,7 @@ TEST_CASE("saved result: the session shows the result: its cloud, its nodes with
         mean += session.nodes()[n].position / 4.0f;
     CHECK((place.centre - mean).norm() < 1e-5f);
     CHECK(place.radius_m > 0.0f);
-    CHECK(place.words.find("1 bent") != std::string::npos);
+    CHECK(place.title.find("1 bent") != std::string::npos);
     CHECK(session.places_note.empty());
     fs::remove_all(dir);
 }

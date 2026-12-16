@@ -153,6 +153,7 @@ std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &n
     {
         ScenePlace place;
         place.id = note.id;
+        place.title = note.title;
         place.words = note.text;
         place.first_number = note.first_window;
         place.last_number = note.last_window;
@@ -211,6 +212,7 @@ PlaceNotes place_notes_of(const Session &session)
     {
         PlaceNote note;
         note.id = place.id;
+        note.title = place.title;
         note.text = place.words;
         note.first_window = place.first_number;
         note.last_window = place.last_number;
@@ -242,14 +244,14 @@ int restore_found_places(Session &session)
     return restored;
 }
 
-bool add_place_at(Session &session, std::size_t node, const std::string &words)
+bool add_place_at(Session &session, std::size_t node, const std::string &title)
 {
     if (node >= session.nodes().size())
         return false;
     const TrajectoryNode &n = session.nodes()[node];
     ScenePlace place;
     place.id = next_added_id(place_notes_of(session));
-    place.words = words;
+    place.title = title;
     place.first_window = place.last_window = n.window;
     place.first_number = place.last_number = n.window < session.window_numbers.size() ? session.window_numbers[n.window] : static_cast<int>(n.window) + 1;
     place.added = true;

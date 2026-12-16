@@ -86,7 +86,7 @@ PlaceNotes place_notes_of(const Session &session);
 int missing_found_places(const Session &session);
 int restore_found_places(Session &session);
 // a place the user adds at a node of the session's trajectory, at the end of the list (id A<n>); false: no such node
-bool add_place_at(Session &session, std::size_t node, const std::string &words);
+bool add_place_at(Session &session, std::size_t node, const std::string &title);
 
 class RunView
 {

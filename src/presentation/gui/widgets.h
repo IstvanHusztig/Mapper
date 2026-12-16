@@ -46,7 +46,9 @@ enum class Icon
     Pencil,
     Sun,
     Moon,
-    Menu // three lines
+    Menu,  // three lines
+    Target, // a ring with a cross: go to a place
+    Trash   // a bin: delete
 };
 // in a square of this size from its upper left corner
 void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour);
@@ -60,6 +62,10 @@ void small_text(const Fonts &fonts, const Colour &colour, const std::string &tex
 void progress_bar(float share, const char *text);
 // a text field of several lines, its words wrapped at its width, editing a std::string (per-term-probes 10.3b)
 bool text_field_multiline(const char *id, std::string &text, ImVec2 size);
+// a frameless square button with an icon only, the height of a text field; danger: red when hovered
+bool icon_only_button(const Theme &theme, const char *id, Icon icon, bool danger = false);
+// a text field of one line over the whole width, editing a std::string
+bool text_field(const char *id, std::string &text);
 // a button with an icon before its label; primary: larger, and filled unless it is disabled
 bool icon_button(const Theme &theme, const char *label, Icon icon, float width, bool primary = false, bool enabled = true);
 // a button that shows whether something is on

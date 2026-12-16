@@ -164,24 +164,43 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
                 ImGui::PushStyleColor(ImGuiCol_Border, vec4(selected_place == k ? t.accent : t.muted));
                 if (ImGui::BeginChild("##box", ImVec2(-1.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
                 {
-                    // the header: the number (and whether the user added it) goes to the place; the delete button
-                    const float remove = ImGui::GetFrameHeight();
-                    const std::string header = std::to_string(k + 1) + (p.added ? ".  added at a node" : ".");
-                    if (ImGui::Selectable(header.c_str(), selected_place == k, ImGuiSelectableFlags_None,
-                                          ImVec2(ImGui::GetContentRegionAvail().x - remove - style.ItemSpacing.x, 0.0f)) &&
-                        p.located)
+                    // the header (the user's look, 2026-12-16): the target button and the number go to the place, the
+                    // bin deletes it
+                    ImGui::BeginDisabled(!p.located);
+                    if (icon_only_button(t, "##go", Icon::Target))
                         request.go_to_place = k;
+                    ImGui::EndDisabled();
                     tooltip(p.located ? "Show it in the view" : "Its windows have no node in the trajectory: it can't be shown");
                     ImGui::SameLine();
-                    if (ImGui::Button("\xC3\x97", ImVec2(remove, 0.0f))) // ×
+                    ImGui::AlignTextToFramePadding();
+                    const std::string number = std::to_string(k + 1) + (p.added ? "   added by you" : "   found by the run");
+                    ImGui::PushStyleColor(ImGuiCol_Text, vec4(selected_place == k ? t.accent : t.muted));
+                    if (ImGui::Selectable(number.c_str(), false, ImGuiSelectableFlags_None,
+                                          ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - style.ItemSpacing.x, 0.0f)) &&
+                        p.located)
+                        request.go_to_place = k;
+                    ImGui::PopStyleColor();
+                    ImGui::SameLine();
+                    if (icon_only_button(t, "##delete", Icon::Trash, true))
                         request.delete_place = k;
                     tooltip("Delete this place (saved with the result)");
-                    // the text, wrapped in the box, editable: the user's note
+                    // the title and the note, each wrapped in the box and editable
                     const float width = ImGui::GetContentRegionAvail().x;
-                    const float wrap = width - 2.0f * style.FramePadding.x - style.ScrollbarSize;
-                    const float height = ImGui::CalcTextSize(p.words.empty() ? " " : p.words.c_str(), nullptr, false, std::max(wrap, 1.0f)).y +
-                                         2.0f * style.FramePadding.y + ImGui::GetTextLineHeight();
-                    text_field_multiline("##words", p.words, ImVec2(width, height));
+                    const auto height_of = [&](const std::string &text, float extra_lines) {
+                        const float wrap = std::max(width - 2.0f * style.FramePadding.x - style.ScrollbarSize, 1.0f);
+                        return ImGui::CalcTextSize(text.empty() ? " " : text.c_str(), nullptr, false, wrap).y + 2.0f * style.FramePadding.y +
+                               extra_lines * ImGui::GetTextLineHeight();
+                    };
+                    ImGui::PushFont(look.fonts.strong, text_size);
+                    text_field_multiline("##title", p.title, ImVec2(width, height_of(p.title, 0.0f)));
+                    ImGui::PopFont();
+                    if (ImGui::IsItemDeactivatedAfterEdit())
+                        request.places_changed = true;
+                    tooltip("The place's title: type to change it; it is saved when you leave the field");
+                    text_field_multiline("##words", p.words, ImVec2(width, height_of(p.words, 1.0f)));
+                    if (p.words.empty() && !ImGui::IsItemActive())
+                        ImGui::GetWindowDrawList()->AddText(ImVec2(ImGui::GetItemRectMin().x + style.FramePadding.x, ImGui::GetItemRectMin().y + style.FramePadding.y),
+                                                            u32(t.muted), "Your note...");
                     if (ImGui::IsItemDeactivatedAfterEdit())
                         request.places_changed = true;
                     tooltip("Your note: type to change it; it is saved when you leave the field");

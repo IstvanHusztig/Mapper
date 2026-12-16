@@ -10,7 +10,7 @@ namespace
     {
         PlaceNote note;
         note.id = found.place.id;
-        note.text = found.words;
+        note.title = found.words;
         note.first_window = found.place.first_window;
         note.last_window = found.place.last_window;
         return note;
