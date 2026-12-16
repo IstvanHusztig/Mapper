@@ -418,6 +418,12 @@ bool path_field(const Theme &t, const Fonts &fonts, const char *id, Icon icon, c
 
 void tooltip(const char *text)
 {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", text);
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))
+        return;
+    // a long text wraps at a readable width instead of running across the window
+    ImGui::BeginTooltip();
+    ImGui::PushTextWrapPos(px(380.0f));
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
 }

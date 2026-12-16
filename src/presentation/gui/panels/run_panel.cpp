@@ -20,6 +20,22 @@ namespace
         ImGui::PopFont();
     }
 
+    // what each choice of "What did you see?" means, for someone who doesn't know the terms (the user, 2026-12-16)
+    const char *symptom_explanation(const std::string &symptom)
+    {
+        if (symptom == "pose error")
+            return "The path is in the wrong place or turned here: it jumps or steps sideways, or the cloud around it sits offset from the rest of the map";
+        if (symptom == "doubled wall")
+            return "One wall shows twice, side by side or crossing at a small angle: two passes over the same place were put slightly apart";
+        if (symptom == "bent passage")
+            return "A straight passage or wall comes out curved or kinked in the map";
+        if (symptom == "blurred or missing surface")
+            return "A surface is thick and fuzzy instead of a thin sheet, or a part you walked past is missing or full of holes";
+        if (symptom == "other")
+            return "Anything else: say what in your note";
+        return "";
+    }
+
     void separator()
     {
         ImGui::Dummy(ImVec2(0.0f, px(2.0f)));
@@ -208,15 +224,19 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
                             p.symptom.clear();
                             request.places_changed = true;
                         }
+                        tooltip("Nothing chosen yet");
                         for (const std::string &symptom : place_symptoms())
+                        {
                             if (ImGui::Selectable(symptom.c_str(), p.symptom == symptom) && p.symptom != symptom)
                             {
                                 p.symptom = symptom;
                                 request.places_changed = true;
                             }
+                            tooltip(symptom_explanation(symptom));
+                        }
                         ImGui::EndCombo();
                     }
-                    tooltip("What you saw at this place");
+                    tooltip(p.symptom.empty() ? "What you saw at this place" : symptom_explanation(p.symptom));
                     text_field_multiline("##words", p.words, ImVec2(width, height_of(p.words, 1.0f)));
                     if (p.words.empty() && !ImGui::IsItemActive())
                         ImGui::GetWindowDrawList()->AddText(ImVec2(ImGui::GetItemRectMin().x + style.FramePadding.x, ImGui::GetItemRectMin().y + style.FramePadding.y),
