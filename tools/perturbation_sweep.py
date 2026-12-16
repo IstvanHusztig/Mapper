@@ -160,7 +160,7 @@ def main():
         names = ["base"] + [n for n in names if n != "base"]
     if os.name == "nt":
         processes = subprocess.run(["tasklist"], capture_output=True, text=True, check=True)
-        if "dmapper.exe" in processes.stdout.lower():
+        if any(image in processes.stdout.lower() for image in ("dmapper.exe", "dmapper-cmd.exe")):
             raise ValueError("dMapper is already running")
     base_text = Path(args.toml).read_text(encoding="utf-8")
     base_text = evidence_key(base_text, "log_window_diagnostics")

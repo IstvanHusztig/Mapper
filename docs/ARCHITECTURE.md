@@ -88,8 +88,10 @@ src/domain/          -> lib  lo_domain          (Eigen, manif, observation_equat
 src/application/     -> lib  lo_application     (lo_domain only)
 src/infrastructure/  -> lib  lo_infrastructure  (lo_application, LASzip, toml, json, csv-parser, Fusion, TBB)
 src/presentation/gui -> lib  lo_gui_view_model  (lo_infrastructure; the view-model only)
-src/presentation/cli, src/presentation/gui (in the dMapper exe: ImGui, freeglut, GL, file dialogs)
-src/main.cpp         -> exe  dMapper
+src/presentation/gui (in the dMapper exe, the window: ImGui, GLFW, GL, file dialogs)
+src/presentation/cli (in the dMapper-cmd exe, the command line)
+src/main_gui.cpp     -> exe  dMapper      (the window, no console)
+src/main.cpp         -> exe  dMapper-cmd  (the command line, never a window)
 tests/               -> unit tests, linking lo_infrastructure (and with it the inner layers)
 ```
 

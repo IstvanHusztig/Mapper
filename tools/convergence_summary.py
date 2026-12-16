@@ -4,7 +4,7 @@
     python tools/convergence_summary.py <console_log> [--top N] [--bin B]
 
 Reads the "convergence window ..." lines a run prints to the console (redirect it to a file:
-dMapper <in> <params.toml> <out> > run.log) and prints:
+dMapper-cmd <in> <params.toml> <out> > run.log) and prints:
   - the number of windows and the median / p90 / max of both counts (nearest-rank, as the run's own summary line);
   - a histogram of "settled after" (the iteration after which the poses stay within 0.1 mm / 0.001 deg of the result);
   - a histogram of "delta < 1e-2 after" (where convergence_delta_threshold = 1e-2 would stop the window);

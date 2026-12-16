@@ -44,7 +44,7 @@ The IMU timestamps must be strictly increasing. Recordings from dLidar builds be
 How many Levenberg–Marquardt iterations the windows of a run needed. Pure Python 3. Run dMapper with `log_iteration_convergence = true` in `[lidar_odometry_debug_info]` (a copy of the settings file is enough), and keep the console output:
 
 ```
-dMapper "<input>" "<params_with_the_setting.toml>" "<output>" > run.log
+dMapper-cmd "<input>" "<params_with_the_setting.toml>" "<output>" > run.log
 python tools/convergence_summary.py run.log [--top 10] [--bin 5]
 ```
 

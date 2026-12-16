@@ -3,12 +3,12 @@
     python tools/run_replay.py <capture.bin> <settings.toml> [--log <file>] [--label <text>]
     python tools/run_replay.py <loop_closure_capture.bin> <settings.toml> --out <folder> [--reject-tries i-j,...]
 
-With --out the capture is a loop closure capture and the replay is `dMapper --replay-loop-closure` into that folder.
+With --out the capture is a loop closure capture and the replay is `dMapper-cmd --replay-loop-closure` into that folder.
 
 Several jobs share the workstation (the region agents' worktrees, the step checks, a full run), and a replay costs
 memory (about three times its capture file) and most cores. Every replay is started through this command: it waits
 until enough memory is free and a slot is free (tools/local_paths.toml [gate]; no replay runs beside a full run), runs
-this worktree's `dMapper --replay`, and prints the replay's summary, its wall time, CPU time and peak memory, and how
+this worktree's `dMapper-cmd --replay`, and prints the replay's summary, its wall time, CPU time and peak memory, and how
 many windows stopped at the time limit. It waits before the start and never pauses a running replay.
 
 The replay's own output goes to the log file (default: <settings name>_replay.log beside the settings file). The table
