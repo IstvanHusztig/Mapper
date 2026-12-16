@@ -513,7 +513,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       frame within the budget; the user's look.
       Done 2026-12-16: the list, the click to the place and the rings passed the user's look ("feature is working"; their
       requests became 10.3b); opening the place's card comes with 10.6.
-- [ ] 10.3b Places to check as notes (proposed; the user's look, 2026-12-16): each place in its own box with a delete
+- [ ] 10.3b Places to check as notes (being built; the user's request after their look, 2026-12-16): each place in its own box with a delete
       button, its text wrapped inside the box and editable, so a place is also the note of a simple analysis; "Add place"
       under the list adds one at the picked trajectory node; the list saved as `places_to_check.json` in the result
       folder after every change (once it exists it is the list); a deleted found place stays deleted, "Add the found
