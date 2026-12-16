@@ -61,6 +61,7 @@ add_executable(lidar_odometry_tests
   gui_app_settings_test.cpp
   gui_camera_test.cpp
   result_places_test.cpp
+  place_notes_test.cpp
   gui_frame_schedule_test.cpp
   gui_log_buffer_test.cpp
   gui_theme_test.cpp

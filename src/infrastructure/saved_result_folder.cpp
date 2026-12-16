@@ -2,6 +2,7 @@
 
 #include "overview_file.h"
 #include "overview_thinning.h"
+#include "place_notes_file.h"
 #include "run_result_folder.h"
 #include "tbb_executor.h"
 #include "toml_config_repository.h"
@@ -169,6 +170,16 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
             TomlConfigRepository repository;
             result.settings_read = repository.load(params.back().string(), result.settings, paths, gui);
         }
+    }
+
+    // the places to check as the user left them (per-term-probes 10.3b); a file that can't be used is named and left
+    // as it is, the found places shown
+    {
+        PlaceNotesRead read = read_place_notes(folder);
+        result.place_notes = std::move(read.notes);
+        result.place_notes_note = read.error;
+        if (!read.error.empty())
+            log_warning(logger) << "result view: " << read.error << "; the found places are shown";
     }
 
     // the clouds: the overview saved in the result when it was built with these values from these files; otherwise

@@ -131,41 +131,134 @@ void show_saved_result(Session &session, const SavedResult &result)
         if (w.readings)
             session.windows[k].lidar = w.readings->at_rest ? LidarHold::AtRest : loop_window_weak(w.readings, rule) ? LidarHold::NotHeld : LidarHold::Held;
     }
-    // the places to check (per-term-probes 10.3), located on their nodes
+    // the places to check (per-term-probes 10.3), located on their nodes; the list as the user left it when the result
+    // holds one (10.3b), else the found places
+    session.start_s = start;
+    session.window_numbers.clear();
+    for (const SavedWindow &w : result.windows)
+        session.window_numbers.push_back(w.window);
     const ResultPlaces found = places_of(result);
-    session.places.clear();
     session.places_note = found.note;
-    std::map<int, std::size_t> index_of; // window number -> index into session.windows
-    for (std::size_t k = 0; k < result.windows.size(); k++)
-        index_of[result.windows[k].window] = k;
-    for (const ResultPlace &r : found.places)
+    session.found_places = scene_places(session, place_notes_from_found(found));
+    session.places = result.place_notes ? scene_places(session, *result.place_notes) : session.found_places;
+}
+
+std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &notes)
+{
+    std::map<int, std::size_t> index_of; // the record's window number -> index into session.windows
+    for (std::size_t k = 0; k < session.windows.size(); k++)
+        index_of[k < session.window_numbers.size() ? session.window_numbers[k] : static_cast<int>(k) + 1] = k;
+    std::vector<ScenePlace> places;
+    for (const PlaceNote &note : notes.places)
     {
         ScenePlace place;
-        place.id = r.place.id;
-        place.words = r.words;
-        const auto first = index_of.find(r.place.first_window), last = index_of.find(r.place.last_window);
-        if (first == index_of.end() || last == index_of.end())
-            continue;
-        place.first_window = first->second;
-        place.last_window = last->second;
-        Eigen::Vector3f sum = Eigen::Vector3f::Zero();
-        std::size_t count = 0;
-        for (const TrajectoryNode &n : session.nodes())
-            if (n.window >= place.first_window && n.window <= place.last_window)
-            {
-                sum += n.position;
-                count++;
-            }
-        if (count > 0)
+        place.id = note.id;
+        place.words = note.text;
+        place.first_number = note.first_window;
+        place.last_number = note.last_window;
+        place.added = note.added;
+        place.time_s = note.time_s;
+        const auto first = index_of.find(note.first_window), last = index_of.find(note.last_window);
+        if (first != index_of.end() && last != index_of.end())
         {
-            place.located = true;
-            place.centre = sum / static_cast<float>(count);
+            place.first_window = first->second;
+            place.last_window = last->second;
+        }
+        if (note.time_s)
+        {
+            // an added place: at the node of its time
+            const TrajectoryNode *at = nullptr;
+            for (const TrajectoryNode &n : session.nodes())
+                if (!at || std::abs(n.time_s - (*note.time_s - session.start_s)) < std::abs(at->time_s - (*note.time_s - session.start_s)))
+                    at = &n;
+            if (at)
+            {
+                place.located = true;
+                place.centre = at->position;
+                place.radius_m = added_place_radius_m;
+            }
+        }
+        else if (first != index_of.end() && last != index_of.end())
+        {
+            Eigen::Vector3f sum = Eigen::Vector3f::Zero();
+            std::size_t count = 0;
             for (const TrajectoryNode &n : session.nodes())
                 if (n.window >= place.first_window && n.window <= place.last_window)
-                    place.radius_m = std::max(place.radius_m, (n.position - place.centre).norm());
+                {
+                    sum += n.position;
+                    count++;
+                }
+            if (count > 0)
+            {
+                place.located = true;
+                place.centre = sum / static_cast<float>(count);
+                for (const TrajectoryNode &n : session.nodes())
+                    if (n.window >= place.first_window && n.window <= place.last_window)
+                        place.radius_m = std::max(place.radius_m, (n.position - place.centre).norm());
+            }
         }
-        session.places.push_back(std::move(place));
+        else
+            continue; // its windows are not in this result
+        places.push_back(std::move(place));
     }
+    return places;
+}
+
+PlaceNotes place_notes_of(const Session &session)
+{
+    PlaceNotes notes;
+    for (const ScenePlace &place : session.places)
+    {
+        PlaceNote note;
+        note.id = place.id;
+        note.text = place.words;
+        note.first_window = place.first_number;
+        note.last_window = place.last_number;
+        note.added = place.added;
+        note.time_s = place.time_s;
+        notes.places.push_back(std::move(note));
+    }
+    return notes;
+}
+
+int missing_found_places(const Session &session)
+{
+    int missing = 0;
+    for (const ScenePlace &found : session.found_places)
+        if (std::none_of(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.id == found.id; }))
+            missing++;
+    return missing;
+}
+
+int restore_found_places(Session &session)
+{
+    int restored = 0;
+    for (const ScenePlace &found : session.found_places)
+        if (std::none_of(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.id == found.id; }))
+        {
+            session.places.push_back(found);
+            restored++;
+        }
+    return restored;
+}
+
+bool add_place_at(Session &session, std::size_t node, const std::string &words)
+{
+    if (node >= session.nodes().size())
+        return false;
+    const TrajectoryNode &n = session.nodes()[node];
+    ScenePlace place;
+    place.id = next_added_id(place_notes_of(session));
+    place.words = words;
+    place.first_window = place.last_window = n.window;
+    place.first_number = place.last_number = n.window < session.window_numbers.size() ? session.window_numbers[n.window] : static_cast<int>(n.window) + 1;
+    place.added = true;
+    place.time_s = session.start_s + static_cast<double>(n.time_s);
+    place.located = true;
+    place.centre = n.position;
+    place.radius_m = added_place_radius_m;
+    session.places.push_back(std::move(place));
+    return true;
 }
 
 void RunView::clear(const std::string &recording)
@@ -176,6 +269,8 @@ void RunView::clear(const std::string &recording)
     session().windows.clear();
     session().places.clear();
     session().places_note.clear();
+    session().found_places.clear();
+    session().window_numbers.clear();
     scene_.pick.reset();
     final_pending_ = false;
 }

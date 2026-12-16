@@ -58,6 +58,8 @@ void small_text(const Fonts &fonts, const Colour &colour, const std::string &tex
 // a bar of a share in [0, 1]; a negative share (a step without a count) is a full bar that blinks in place, dim and bright
 // every half second (the user, 2026-12-16: not a block that hops along it)
 void progress_bar(float share, const char *text);
+// a text field of several lines, its words wrapped at its width, editing a std::string (per-term-probes 10.3b)
+bool text_field_multiline(const char *id, std::string &text, ImVec2 size);
 // a button with an icon before its label; primary: larger, and filled unless it is disabled
 bool icon_button(const Theme &theme, const char *label, Icon icon, float width, bool primary = false, bool enabled = true);
 // a button that shows whether something is on

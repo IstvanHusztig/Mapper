@@ -1,0 +1,211 @@
+// The places to check as the user's notes (per-term-probes 10.3b): the found places as notes, bringing deleted ones
+// back, the ids of added places, the file in the result folder (UTF-8, a folder named with an umlaut, a file that can't
+// be used left as it is), and the session's list (located, added at a node, saved and read back).
+
+#include <doctest/doctest.h>
+
+#include "place_notes.h"
+#include "place_notes_file.h"
+#include "result_places.h"
+#include "run_view.h"
+
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+
+namespace fs = std::filesystem;
+
+namespace
+{
+    ResultPlace found_place(const std::string &id, int first, int last, const std::string &words)
+    {
+        ResultPlace p;
+        p.place.id = id;
+        p.place.first_window = first;
+        p.place.last_window = last;
+        p.words = words;
+        return p;
+    }
+
+    ResultPlaces three_found()
+    {
+        ResultPlaces found;
+        found.places = {found_place("P2-3", 2, 3, "Weak run, 0:02 to 0:04"), found_place("P5-5", 5, 5, "Bent, 0:05"),
+                        found_place("P7-8", 7, 8, "Fast, 0:07 to 0:09")};
+        return found;
+    }
+
+    // a folder named Höhle under the temp folder, from its code point (the test file is read in the code page)
+    struct Folder
+    {
+        fs::path path = fs::temp_directory_path() / L"dmapper_place_notes_Höhle";
+        Folder()
+        {
+            fs::remove_all(path);
+            fs::create_directories(path);
+        }
+        ~Folder()
+        {
+            std::error_code error;
+            fs::remove_all(path, error);
+        }
+    };
+
+    std::string file_text(const fs::path &file)
+    {
+        std::ifstream in(file, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    }
+
+    // ten windows of two nodes each, one metre apart along x, a second apart; the record's windows numbered 1-10
+    Session ten_windows(double start_s)
+    {
+        Session session;
+        session.windows.assign(10, SessionWindow());
+        for (int k = 0; k < 10; k++)
+            session.window_numbers.push_back(k + 1);
+        session.start_s = start_s;
+        for (std::size_t n = 0; n < 20; n++)
+            session.add_node({Eigen::Vector3f(static_cast<float>(n), 0.0f, 0.0f), n / 2, static_cast<float>(n)});
+        return session;
+    }
+}
+
+TEST_CASE("place notes: the found places as notes, deleted ones brought back once, the ids of added places")
+{
+    const ResultPlaces found = three_found();
+    PlaceNotes notes = place_notes_from_found(found);
+    REQUIRE(notes.places.size() == 3);
+    CHECK(notes.places[0].id == "P2-3");
+    CHECK(notes.places[0].text == "Weak run, 0:02 to 0:04");
+    CHECK(notes.places[0].first_window == 2);
+    CHECK(notes.places[0].last_window == 3);
+    CHECK_FALSE(notes.places[0].added);
+    CHECK(missing_found(notes, found) == 0);
+
+    notes.places.erase(notes.places.begin() + 1); // the user deleted "Bent"
+    notes.places[0].text = "Checked: the wall doubles here";
+    CHECK(missing_found(notes, found) == 1);
+    CHECK(restore_found(notes, found) == 1);
+    REQUIRE(notes.places.size() == 3);
+    CHECK(notes.places[2].id == "P5-5"); // at the end
+    CHECK(notes.places[0].text == "Checked: the wall doubles here"); // an edited note is kept
+    CHECK(restore_found(notes, found) == 0); // nothing twice
+
+    CHECK(next_added_id(notes) == "A1");
+    PlaceNote added;
+    added.id = "A1";
+    added.added = true;
+    notes.places.push_back(added);
+    added.id = "A7";
+    notes.places.push_back(added);
+    CHECK(next_added_id(notes) == "A8");
+}
+
+TEST_CASE("place notes: the file in a folder named with an umlaut reads back exactly, its text in UTF-8")
+{
+    const Folder folder;
+    CHECK_FALSE(read_place_notes(folder.path).notes); // no file: no list and no error
+    CHECK(read_place_notes(folder.path).error.empty());
+
+    PlaceNotes notes = place_notes_from_found(three_found());
+    notes.places[1].text = "\xC3\xBCres szakasz, a fal k\xC3\xA9tszer l\xC3\xA1tszik"; // üres ... két ... látszik
+    PlaceNote added;
+    added.id = "A1";
+    added.text = "Added at 1:02: the passage narrows";
+    added.first_window = added.last_window = 4;
+    added.time_s = 1234.5;
+    added.added = true;
+    notes.places.push_back(added);
+    CHECK(write_place_notes(folder.path, notes).empty());
+    CHECK_FALSE(fs::exists(folder.path / (std::string(place_notes_file_name) + ".tmp")));
+
+    const PlaceNotesRead read = read_place_notes(folder.path);
+    REQUIRE(read.notes);
+    CHECK(read.error.empty());
+    REQUIRE(read.notes->places.size() == 4);
+    CHECK(read.notes->places[1].text == notes.places[1].text);
+    CHECK(read.notes->places[3].id == "A1");
+    CHECK(read.notes->places[3].added);
+    REQUIRE(read.notes->places[3].time_s);
+    CHECK(*read.notes->places[3].time_s == 1234.5);
+    CHECK_FALSE(read.notes->places[0].time_s);
+    CHECK(file_text(folder.path / place_notes_file_name).find("\xC3\xA9") != std::string::npos); // é as UTF-8
+
+    // written again: the list replaced, not appended
+    notes.places.resize(1);
+    CHECK(write_place_notes(folder.path, notes).empty());
+    REQUIRE(read_place_notes(folder.path).notes);
+    CHECK(read_place_notes(folder.path).notes->places.size() == 1);
+}
+
+TEST_CASE("place notes: a file that can't be used is named and left as it is")
+{
+    const Folder folder;
+    const fs::path file = folder.path / place_notes_file_name;
+    for (const std::string text : {std::string("{ not json"), std::string("{\"schema\": 2, \"places\": []}"), std::string("{\"schema\": 1}")})
+    {
+        {
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            out << text;
+        }
+        const PlaceNotesRead read = read_place_notes(folder.path);
+        CHECK_FALSE(read.notes);
+        CHECK(read.error.find(place_notes_file_name) != std::string::npos);
+        CHECK(file_text(file) == text);
+    }
+}
+
+TEST_CASE("place notes: the session's list, located on its nodes, added at a node, the found ones brought back, saved")
+{
+    Session session = ten_windows(100.0);
+    session.found_places = scene_places(session, place_notes_from_found(three_found()));
+    REQUIRE(session.found_places.size() == 3);
+    const ScenePlace &weak = session.found_places[0]; // windows 2-3: nodes 2 to 5
+    CHECK(weak.located);
+    CHECK(weak.first_window == 1);
+    CHECK(weak.last_window == 2);
+    CHECK(weak.centre.x() == doctest::Approx(3.5));
+    CHECK(weak.radius_m == doctest::Approx(1.5));
+    session.places = session.found_places;
+
+    // a place whose windows this result doesn't have is left out
+    PlaceNotes other;
+    PlaceNote far;
+    far.id = "P40-41";
+    far.first_window = 40;
+    far.last_window = 41;
+    other.places.push_back(far);
+    CHECK(scene_places(session, other).empty());
+
+    // deleted, added at node 13 (window 7, 13 s after the first node), the found one back
+    session.places.erase(session.places.begin() + 1);
+    CHECK(missing_found_places(session) == 1);
+    CHECK(add_place_at(session, 13, "Added: the floor steps"));
+    CHECK_FALSE(add_place_at(session, 99, "no such node"));
+    const ScenePlace &added = session.places.back();
+    CHECK(added.id == "A1");
+    CHECK(added.added);
+    CHECK(added.first_number == 7);
+    REQUIRE(added.time_s);
+    CHECK(*added.time_s == doctest::Approx(113.0));
+    CHECK(added.centre.x() == doctest::Approx(13.0));
+    CHECK(restore_found_places(session) == 1);
+    CHECK(restore_found_places(session) == 0);
+    CHECK(missing_found_places(session) == 0);
+    REQUIRE(session.places.size() == 4);
+    CHECK(session.places[3].id == "P5-5");
+
+    // saved and shown again: the same list, the added place at its node
+    const std::vector<ScenePlace> again = scene_places(session, place_notes_of(session));
+    REQUIRE(again.size() == 4);
+    for (std::size_t k = 0; k < again.size(); k++)
+    {
+        CHECK(again[k].id == session.places[k].id);
+        CHECK(again[k].words == session.places[k].words);
+        CHECK(again[k].centre.isApprox(session.places[k].centre));
+    }
+    CHECK(again[2].added);
+    CHECK(again[2].radius_m == doctest::Approx(added_place_radius_m));
+}

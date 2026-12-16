@@ -3,6 +3,7 @@
 #include "folder_inputs.h"
 #include "folder_passage_report.h"
 #include "folder_result_sink.h"
+#include "place_notes_file.h"
 #include "planned_stages.h"
 #include "run_services.h"
 #include "saved_result_folder.h"
@@ -289,6 +290,22 @@ GuiViewModel::ShownResult GuiViewModel::shown_result() const
 {
     std::lock_guard<std::mutex> lock(result_mutex_);
     return shown_;
+}
+
+std::string GuiViewModel::save_place_notes(const PlaceNotes &notes)
+{
+    std::string folder;
+    {
+        std::lock_guard<std::mutex> lock(result_mutex_);
+        if (shown_.result)
+            folder = shown_folder_;
+    }
+    if (folder.empty())
+        return "no saved result is shown";
+    const std::string error = write_place_notes(std::filesystem::path(folder), notes);
+    if (!error.empty())
+        log_warning(log()) << "result view: the places to check were not saved: " << error;
+    return error;
 }
 
 std::string GuiViewModel::result_loading() const

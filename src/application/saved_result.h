@@ -6,6 +6,7 @@
 // the recording or its cache; the logic here has no file.
 
 #include "odometry_config.h"
+#include "place_notes.h"
 #include "run_result.h"
 #include "window.h"
 #include "window_verdict.h"
@@ -60,6 +61,10 @@ struct SavedResult
     std::vector<std::string> coverage;   // what the saved clouds do not cover, one line each; empty: all of it
     bool overview_reused = false;        // read from the overview saved in the result: no point of its clouds read
     std::string overview_note;           // why it was built, and whether it was saved; empty when reused
+    // the places to check as the user left them (places_to_check.json, per-term-probes 10.3b); empty: none saved, the
+    // found places are the list
+    std::optional<PlaceNotes> place_notes;
+    std::string place_notes_note; // why a saved list was not used; empty otherwise
 };
 
 // What the cloud stage of the loader gives, saved in the result's `overview` folder and read by its later openings

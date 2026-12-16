@@ -94,6 +94,8 @@ namespace
         void load_parameters_file();
         void pick_recording();
         void pick_saved_result();
+        // the places to check changed in the list (per-term-probes 10.3b): applied to the session and saved with the result
+        void apply_place_changes(const Request &request, Session &session);
         void start_run();
         void open_result() const;
 
@@ -137,6 +139,7 @@ namespace
 
         FrameSchedule schedule_;
         std::optional<std::size_t> selected_place_; // the place to check last clicked in the list
+        std::string places_save_error_;             // why the places list was not saved; empty: saved
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
         enum class Dialog { None, Parameters, Recording, SavedResult } dialog_ = Dialog::None;
@@ -285,9 +288,16 @@ namespace
         Request request;
         const bool dark = options_.dark;
         const Look look{colours, fonts_};
+        // the places to check as notes (per-term-probes 10.3b): what the list needs beside the session
+        Session &places_session = run_view_.shown_session();
+        PlacesView places_view;
+        places_view.result_shown = view_model_.shown_result().result != nullptr;
+        places_view.node_picked = run_view_.scene().picked_session() == &places_session;
+        places_view.found_missing = missing_found_places(places_session);
+        places_view.save_error = places_save_error_;
         if (run_panel_open_)
-            run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, settings_.shortcuts, run_view_.scene().sessions.front(),
-                      selected_place_, request);
+            run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, settings_.shortcuts, places_session, places_view, selected_place_, request);
+        apply_place_changes(request, places_session);
         const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
         drag_areas_[0] = {0.0f, 0.0f, panel, px(36.0f)};
         drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, settings_.analysis, settings_.shortcuts, view_model_.running(),
@@ -583,7 +593,40 @@ namespace
     {
         const std::string folder = mandeye::fd::SelectFolder("Open a saved result (a lio_result_<n> or the CLI's output folder)");
         if (!folder.empty())
+        {
+            places_save_error_.clear();
             view_model_.open_result(folder);
+        }
+    }
+
+    void App::apply_place_changes(const Request &request, Session &session)
+    {
+        bool changed = request.places_changed;
+        if (request.delete_place && *request.delete_place < session.places.size())
+        {
+            const std::size_t k = *request.delete_place;
+            session.places.erase(session.places.begin() + static_cast<std::ptrdiff_t>(k));
+            if (selected_place_ && *selected_place_ == k)
+                selected_place_.reset();
+            else if (selected_place_ && *selected_place_ > k)
+                *selected_place_ -= 1;
+            changed = true;
+        }
+        if (request.add_place && run_view_.scene().picked_session() == &session)
+        {
+            const std::size_t node = run_view_.scene().pick->node;
+            if (add_place_at(session, node, "Added at " + clock_text(session.nodes()[node].time_s) + ": what to check here"))
+            {
+                selected_place_ = session.places.size() - 1;
+                changed = true;
+            }
+        }
+        if (request.restore_found_places && restore_found_places(session) > 0)
+            changed = true;
+        if (!changed)
+            return;
+        places_save_error_ = view_model_.save_place_notes(place_notes_of(session));
+        schedule_.request_frame();
     }
 
     void App::start_run()

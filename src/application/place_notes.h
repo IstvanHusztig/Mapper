@@ -1,0 +1,38 @@
+#pragma once
+
+// The places to check as the user's notes (per-term-probes 10.3b, the user 2026-12-16): the result view's list, each
+// place's text editable, places deleted and added at a node, saved with the result (places_to_check.json, written and
+// read by the infrastructure's place_notes_file). Once the user has changed the list, the saved list is the list; until
+// then it is the found places (result_places.h).
+
+struct ResultPlaces; // result_places.h
+
+#include <optional>
+#include <string>
+#include <vector>
+
+struct PlaceNote
+{
+    std::string id;                        // found: the report's P<first>-<last>; added: A<n>
+    std::string text;                      // the user's words; a found place starts with place_words
+    int first_window = 0, last_window = 0; // the record's window numbers (1-based), inclusive
+    std::optional<double> time_s;          // an added place: its node's time, on the recording's clock
+    bool added = false;                    // added by the user, not found
+};
+
+struct PlaceNotes
+{
+    std::vector<PlaceNote> places; // in the list's order
+};
+
+// the found places as notes, their text the plain words
+PlaceNotes place_notes_from_found(const ResultPlaces &found);
+
+// the found places the list no longer has (deleted), appended at its end in the found order; how many
+int restore_found(PlaceNotes &notes, const ResultPlaces &found);
+
+// how many found places the list does not have
+int missing_found(const PlaceNotes &notes, const ResultPlaces &found);
+
+// the id of a place the user adds: A<n>, one more than the largest A<n> in the list
+std::string next_added_id(const PlaceNotes &notes);

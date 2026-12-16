@@ -218,6 +218,7 @@ add_library(lo_application STATIC
   src/application/saved_result.cpp
   src/application/report_places.cpp
   src/application/result_places.cpp
+  src/application/place_notes.cpp
   src/application/report_later.cpp
   src/application/report_command.cpp
   src/application/setting_reach.cpp
@@ -256,6 +257,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/run_result_folder.cpp
   src/infrastructure/overview_file.cpp
   src/infrastructure/saved_result_folder.cpp
+  src/infrastructure/place_notes_file.cpp
   src/infrastructure/replay_poses_csv.cpp
   src/infrastructure/window_record_file.cpp
   src/infrastructure/console_reporting.cpp)

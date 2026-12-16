@@ -58,14 +58,17 @@ enum class LidarHold
 };
 
 // a place to check of a saved result (per-term-probes 10.3: the report's places, result_places.h), in the session's
-// coordinates
+// coordinates; the user's note too (10.3b): its words edited, or a place the user added at a node
 struct ScenePlace
 {
-    std::string id;    // P<first>-<last>, the report's
-    std::string words; // what it is
+    std::string id;    // P<first>-<last>, the report's; A<n>, one the user added
+    std::string words; // what it is: the found words, or what the user wrote
     std::size_t first_window = 0, last_window = 0; // indices into Session::windows, inclusive
+    int first_number = 0, last_number = 0;         // the record's window numbers (1-based), as saved
+    bool added = false;                            // added by the user at a node
+    std::optional<double> time_s;                  // an added place: its node's time, on the recording's clock
     bool located = false;                          // it has nodes: centre and radius hold
-    Eigen::Vector3f centre = Eigen::Vector3f::Zero(); // the mean of its nodes
+    Eigen::Vector3f centre = Eigen::Vector3f::Zero(); // the mean of its nodes (an added place: its node)
     float radius_m = 0.0f;                            // the largest distance of a node from the centre
 };
 
@@ -98,6 +101,9 @@ public:
     std::vector<SessionWindow> windows;                      // by TrajectoryNode::window; empty until a run has ended
     std::vector<ScenePlace> places;                          // a saved result's places to check (empty during a run)
     std::string places_note;                                 // why there are none (no record, not judged)
+    std::vector<ScenePlace> found_places;                    // what the result's record gives, for "the found places again"
+    double start_s = 0.0;                                    // the recording's clock at the first node (TrajectoryNode::time_s is from it)
+    std::vector<int> window_numbers;                         // the record's number of each window (a saved result)
 
     void add_point(const CloudPoint &point);
     void clear_cloud();

@@ -91,7 +91,7 @@ void begin_panel(const char *name, const ViewArea &area, const Colour &backgroun
     ImGui::PopStyleColor();
 }
 
-void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, const Session &shown,
+void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Session &shown, const PlacesView &places,
                std::optional<std::size_t> selected_place, Request &request)
 {
     const Theme &t = look.theme;
@@ -144,38 +144,70 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
     else if (const std::string error = view_model.result_error(); !error.empty())
         small_text(look.fonts, t.error, "Not shown: " + error);
 
-    // the places to check of the result shown (per-term-probes 10.3): a click moves the view there
-    if (!shown.places.empty() || !shown.places_note.empty())
+    // the places to check of the result shown (per-term-probes 10.3), as the user's notes (10.3b, the user 2026-12-16):
+    // each in a box with its number (a click moves the view there) and a delete button, its text wrapped and editable;
+    // a place added at the picked node; the list saved with the result after every change (app.cpp)
+    if (places.result_shown && !running)
     {
         separator();
         ImGui::TextUnformatted(("Places to check (" + std::to_string(shown.places.size()) + ")").c_str());
-        if (shown.places.empty())
+        if (shown.places.empty() && !shown.places_note.empty())
             small_text(look.fonts, t.muted, shown.places_note);
-        else if (ImGui::BeginChild("##places", ImVec2(-1.0f, std::min(px(260.0f), px(46.0f) * static_cast<float>(shown.places.size()) + px(8.0f))),
-                                   ImGuiChildFlags_None))
+        if (!shown.places.empty() &&
+            ImGui::BeginChild("##places", ImVec2(-1.0f, std::min(px(420.0f), px(96.0f) * static_cast<float>(shown.places.size()))), ImGuiChildFlags_None))
         {
+            const ImGuiStyle &style = ImGui::GetStyle();
             for (std::size_t k = 0; k < shown.places.size(); k++)
             {
-                const ScenePlace &p = shown.places[k];
-                ImGui::PushID(static_cast<int>(k));
-                const std::string label = std::to_string(k + 1) + ". " + p.words;
-                ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x);
-                if (ImGui::Selectable("##place", selected_place == k, ImGuiSelectableFlags_None,
-                                      ImVec2(0.0f, ImGui::CalcTextSize(label.c_str(), nullptr, false, ImGui::GetContentRegionAvail().x).y)) &&
-                    p.located)
-                    request.go_to_place = k;
-                ImGui::SameLine(0.0f, 0.0f);
-                ImGui::SetCursorPosX(ImGui::GetCursorPosX() - ImGui::GetItemRectSize().x);
-                ImGui::TextWrapped("%s", label.c_str());
-                ImGui::PopTextWrapPos();
-                if (!p.located && ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Its windows have no node in the trajectory: it can't be shown");
+                ScenePlace &p = shown.places[k];
+                ImGui::PushID(p.id.c_str());
+                ImGui::PushStyleColor(ImGuiCol_Border, vec4(selected_place == k ? t.accent : t.muted));
+                if (ImGui::BeginChild("##box", ImVec2(-1.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+                {
+                    // the header: the number (and whether the user added it) goes to the place; the delete button
+                    const float remove = ImGui::GetFrameHeight();
+                    const std::string header = std::to_string(k + 1) + (p.added ? ".  added at a node" : ".");
+                    if (ImGui::Selectable(header.c_str(), selected_place == k, ImGuiSelectableFlags_None,
+                                          ImVec2(ImGui::GetContentRegionAvail().x - remove - style.ItemSpacing.x, 0.0f)) &&
+                        p.located)
+                        request.go_to_place = k;
+                    tooltip(p.located ? "Show it in the view" : "Its windows have no node in the trajectory: it can't be shown");
+                    ImGui::SameLine();
+                    if (ImGui::Button("\xC3\x97", ImVec2(remove, 0.0f))) // ×
+                        request.delete_place = k;
+                    tooltip("Delete this place (saved with the result)");
+                    // the text, wrapped in the box, editable: the user's note
+                    const float width = ImGui::GetContentRegionAvail().x;
+                    const float wrap = width - 2.0f * style.FramePadding.x - style.ScrollbarSize;
+                    const float height = ImGui::CalcTextSize(p.words.empty() ? " " : p.words.c_str(), nullptr, false, std::max(wrap, 1.0f)).y +
+                                         2.0f * style.FramePadding.y + ImGui::GetTextLineHeight();
+                    text_field_multiline("##words", p.words, ImVec2(width, height));
+                    if (ImGui::IsItemDeactivatedAfterEdit())
+                        request.places_changed = true;
+                    tooltip("Your note: type to change it; it is saved when you leave the field");
+                }
+                ImGui::EndChild();
+                ImGui::PopStyleColor();
                 ImGui::PopID();
             }
         }
         if (!shown.places.empty())
             ImGui::EndChild();
-        small_text(look.fonts, t.muted, "Places to check are investigation triggers from the run's own readings, not a verdict on the map.");
+        // a place at the picked node; the found places brought back
+        if (icon_button(t, "Add place", Icon::None, ImGui::GetContentRegionAvail().x, false, places.node_picked))
+            request.add_place = true;
+        tooltip(places.node_picked ? "A place at the picked node of the trajectory, at the end of the list" : "Click a node of the trajectory first");
+        if (places.found_missing > 0)
+        {
+            ImGui::PushFont(look.fonts.text, small_text_size);
+            if (ImGui::SmallButton(("Add the found places again (" + std::to_string(places.found_missing) + ")").c_str()))
+                request.restore_found_places = true;
+            ImGui::PopFont();
+            tooltip("The places the run's readings gave that are no longer in the list, at its end");
+        }
+        if (!places.save_error.empty())
+            small_text(look.fonts, t.error, "Not saved: " + utf8(places.save_error));
+        small_text(look.fonts, t.muted, "Places to check are investigation triggers from the run's own readings, not a verdict on the map; the list and your notes are saved in the result folder.");
     }
 
     separator();

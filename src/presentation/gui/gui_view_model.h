@@ -137,6 +137,9 @@ public:
         std::uint64_t number = 0;
     };
     ShownResult shown_result() const;
+    // writes the shown result's places to check as the user left them into its folder (places_to_check.json,
+    // per-term-probes 10.3b; the user's notes); empty on success, else why (also logged)
+    std::string save_place_notes(const PlaceNotes &notes);
     // ---- full density for marked sections (design D28; the user, 2026-12-15) ----
     // Loads a section of the shown result's walk, [from_s, to_s] on the recording's clock, at full density on a thread
     // of its own: only the chunk clouds covering it are read, and only its points kept (at most the marked points, app

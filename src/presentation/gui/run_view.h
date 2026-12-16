@@ -6,12 +6,14 @@
 #include "scene.h"
 
 #include <odometry_pipeline.h>
+#include <place_notes.h>
 #include <saved_result.h>
 
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <unordered_set>
+#include <string>
 #include <vector>
 
 class GuiViewModel;
@@ -67,8 +69,24 @@ std::vector<SessionWindow> found_windows(const std::vector<Window> &windows, con
 
 // A saved result into the session (per-term-probes 10.2): its overview cloud, its final trajectory with each node's
 // window, and the windows' verdicts and LiDAR hold from its record (by the loop closure's rule of the result's own
-// settings). Times from the trajectory's first node. A saved point's distance from the sensor is not kept (0).
+// settings). Times from the trajectory's first node. A saved point's distance from the sensor is not kept (0). The
+// places to check: the list the user left in the result (places_to_check.json, per-term-probes 10.3b), else the found
+// places; the found ones are kept beside it (Session::found_places).
 void show_saved_result(Session &session, const SavedResult &result);
+
+// ---- the places to check as notes (per-term-probes 10.3b) ----
+// the radius an added place is drawn and approached with, around its node
+inline constexpr float added_place_radius_m = 5.0f;
+// notes as the session's places, located on its nodes (a range of windows: their nodes' mean; an added place: the node
+// nearest its time); a note whose windows the session does not have is left out
+std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &notes);
+// the session's places as notes, to be saved
+PlaceNotes place_notes_of(const Session &session);
+// how many found places the list no longer has, and those appended again at its end (how many)
+int missing_found_places(const Session &session);
+int restore_found_places(Session &session);
+// a place the user adds at a node of the session's trajectory, at the end of the list (id A<n>); false: no such node
+bool add_place_at(Session &session, std::size_t node, const std::string &words);
 
 class RunView
 {
@@ -83,6 +101,8 @@ public:
 
     const Scene &scene() const { return scene_; }
     void pick(const std::optional<NodePick> &node) { scene_.pick = node; }
+    // the session the result view shows, for the places the user changes (per-term-probes 10.3b)
+    Session &shown_session() { return session(); }
 
 private:
     Session &session() { return scene_.sessions.front(); }

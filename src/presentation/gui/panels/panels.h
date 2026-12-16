@@ -31,10 +31,25 @@ struct Request
     bool toggle_log = false;
     bool app_settings = false; // the Settings window, from the menu
     std::optional<std::size_t> go_to_place; // a place to check clicked in the list (Session::places)
+    // the places to check as notes (per-term-probes 10.3b): one deleted, one added at the picked node, the found ones
+    // brought back, a note edited (the field left after a change)
+    std::optional<std::size_t> delete_place;
+    bool add_place = false;
+    bool restore_found_places = false;
+    bool places_changed = false;
     bool minimize = false, maximize = false, close = false; // the window
 };
 
-void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, const Session &shown,
+// what the places list needs beside the session (per-term-probes 10.3b)
+struct PlacesView
+{
+    bool result_shown = false; // a saved result is in the view
+    bool node_picked = false;  // a node of it is picked: a place can be added there
+    int found_missing = 0;     // found places no longer in the list
+    std::string save_error;    // why the last change was not saved; empty: saved
+};
+
+void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Session &shown, const PlacesView &places,
                std::optional<std::size_t> selected_place, Request &request);
 // each located place of the session as a ring with its number, the selected one stronger
 void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,

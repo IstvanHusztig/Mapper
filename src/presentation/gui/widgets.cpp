@@ -221,6 +221,22 @@ void progress_bar(float share, const char *text)
     ImGui::PopStyleColor();
 }
 
+bool text_field_multiline(const char *id, std::string &text, ImVec2 size)
+{
+    // ImGui edits a char buffer: the string grows when the text does
+    const auto resize = [](ImGuiInputTextCallbackData *data) {
+        if (data->EventFlag == ImGuiInputTextFlags_CallbackResize)
+        {
+            auto *string = static_cast<std::string *>(data->UserData);
+            string->resize(static_cast<std::size_t>(data->BufTextLen));
+            data->Buf = string->data();
+        }
+        return 0;
+    };
+    return ImGui::InputTextMultiline(id, text.data(), text.capacity() + 1, size,
+                                     ImGuiInputTextFlags_WordWrap | ImGuiInputTextFlags_CallbackResize, resize, &text);
+}
+
 bool icon_button(const Theme &t, const char *label, Icon icon, float width, bool primary, bool enabled)
 {
     const bool filled = primary && enabled;
