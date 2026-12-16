@@ -61,3 +61,9 @@ std::string next_added_id(const PlaceNotes &notes)
     }
     return "A" + std::to_string(largest + 1);
 }
+
+const std::vector<std::string> &place_symptoms()
+{
+    static const std::vector<std::string> symptoms = {"pose error", "doubled wall", "bent passage", "blurred or missing surface", "other"};
+    return symptoms;
+}

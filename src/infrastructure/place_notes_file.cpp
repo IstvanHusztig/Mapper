@@ -56,6 +56,9 @@ PlaceNotesRead read_place_notes(const fs::path &folder)
             note.first_window = p.at("first_window").get<int>();
             note.last_window = p.at("last_window").get<int>();
             note.added = p.value("added", false);
+            note.symptom = p.value("symptom", std::string());
+            if (p.contains("end_time_s") && p["end_time_s"].is_number())
+                note.end_time_s = p["end_time_s"].get<double>();
             if (p.contains("time_s") && p["time_s"].is_number())
                 note.time_s = p["time_s"].get<double>();
             notes.places.push_back(std::move(note));
@@ -76,6 +79,10 @@ std::string write_place_notes(const fs::path &folder, const PlaceNotes &notes)
     {
         nlohmann::json p = {{"id", note.id}, {"title", note.title}, {"text", note.text}, {"first_window", note.first_window},
                             {"last_window", note.last_window}, {"added", note.added}};
+        if (!note.symptom.empty())
+            p["symptom"] = note.symptom;
+        if (note.end_time_s)
+            p["end_time_s"] = *note.end_time_s;
         if (note.time_s)
             p["time_s"] = *note.time_s;
         places.push_back(std::move(p));

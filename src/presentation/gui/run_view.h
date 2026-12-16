@@ -87,6 +87,13 @@ int missing_found_places(const Session &session);
 int restore_found_places(Session &session);
 // a place the user adds at a node of the session's trajectory, at the end of the list (id A<n>); false: no such node
 bool add_place_at(Session &session, std::size_t node, const std::string &title);
+// a section the user marks (per-term-probes 10.4): the nodes from one to the other (either order) and their windows, at
+// the end of the list (id A<n>); false: no such node, or the same one twice
+bool add_section(Session &session, std::size_t from_node, std::size_t to_node, const std::string &title);
+// the node nearest a time on the recording's clock; empty: no nodes
+std::optional<std::size_t> nearest_node(const Session &session, double time_s);
+// a place on the nodes a..b (indices, inclusive): their mean, the largest distance from it, their windows
+void locate_section(const Session &session, std::size_t a, std::size_t b, ScenePlace &place);
 
 class RunView
 {

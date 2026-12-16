@@ -38,6 +38,10 @@ struct Request
     bool add_place = false;
     bool restore_found_places = false;
     bool places_changed = false;
+    // a section marked on the trajectory (10.4): started at the picked node, ended at another, or given up
+    bool start_section = false;
+    bool end_section = false;
+    bool cancel_section = false;
     bool minimize = false, maximize = false, close = false; // the window
 };
 
@@ -47,6 +51,8 @@ struct PlacesView
     bool result_shown = false; // a saved result is in the view
     bool node_picked = false;  // a node of it is picked: a place can be added there
     int found_missing = 0;     // found places no longer in the list
+    std::optional<double> section_from_s; // a section being marked: the time of its first node (from the walk's start)
+    bool section_end_ok = false;          // a node other than the first is picked: the section can end there
     std::string save_error;    // why the last change was not saved; empty: saved
 };
 

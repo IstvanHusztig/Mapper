@@ -226,3 +226,47 @@ TEST_CASE("place notes: the session's list, located on its nodes, added at a nod
     CHECK(again[2].added);
     CHECK(again[2].radius_m == doctest::Approx(added_place_radius_m));
 }
+
+TEST_CASE("place notes: a section marked from one node to another gives exactly its nodes and their windows, saved and read back")
+{
+    Session session = ten_windows(100.0);
+    // nodes 4 to 9: windows 2 to 4 (indices), the record's numbers 3 to 5
+    CHECK_FALSE(add_section(session, 4, 4, "one node"));
+    CHECK_FALSE(add_section(session, 4, 20, "no such node"));
+    CHECK(add_section(session, 9, 4, "Section 0:04 to 0:09")); // either order
+    REQUIRE(session.places.size() == 1);
+    const ScenePlace &section = session.places[0];
+    CHECK(section.id == "A1");
+    CHECK(section.added);
+    CHECK(section.located);
+    CHECK(section.first_window == 2);
+    CHECK(section.last_window == 4);
+    CHECK(section.first_number == 3);
+    CHECK(section.last_number == 5);
+    REQUIRE(section.time_s);
+    REQUIRE(section.end_time_s);
+    CHECK(*section.time_s == doctest::Approx(104.0));
+    CHECK(*section.end_time_s == doctest::Approx(109.0));
+    CHECK(section.centre.x() == doctest::Approx(6.5));
+    CHECK(section.radius_m == doctest::Approx(2.5));
+    session.places[0].symptom = "doubled wall";
+
+    // through the file: the same section, the symptom kept
+    const Folder folder;
+    REQUIRE(write_place_notes(folder.path, place_notes_of(session)).empty());
+    const PlaceNotesRead read = read_place_notes(folder.path);
+    REQUIRE(read.notes);
+    REQUIRE(read.notes->places.size() == 1);
+    CHECK(read.notes->places[0].symptom == "doubled wall");
+    REQUIRE(read.notes->places[0].end_time_s);
+    const std::vector<ScenePlace> again = scene_places(session, *read.notes);
+    REQUIRE(again.size() == 1);
+    CHECK(again[0].first_window == 2);
+    CHECK(again[0].last_window == 4);
+    CHECK(again[0].centre.isApprox(section.centre));
+    CHECK(again[0].radius_m == doctest::Approx(section.radius_m));
+    CHECK(again[0].symptom == "doubled wall");
+
+    // the symptoms the box offers
+    CHECK(place_symptoms() == std::vector<std::string>{"pose error", "doubled wall", "bent passage", "blurred or missing surface", "other"});
+}

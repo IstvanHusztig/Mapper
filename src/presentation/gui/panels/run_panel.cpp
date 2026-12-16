@@ -1,5 +1,7 @@
 #include "panels.h"
 
+#include <place_notes.h>
+
 #include <cstdio>
 #include <filesystem>
 
@@ -173,7 +175,7 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
                     tooltip(p.located ? "Show it in the view" : "Its windows have no node in the trajectory: it can't be shown");
                     ImGui::SameLine();
                     ImGui::AlignTextToFramePadding();
-                    const std::string number = std::to_string(k + 1) + (p.added ? "   added by you" : "   found by the run");
+                    const std::string number = std::to_string(k + 1) + (p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run");
                     ImGui::PushStyleColor(ImGuiCol_Text, vec4(selected_place == k ? t.accent : t.muted));
                     if (ImGui::Selectable(number.c_str(), false, ImGuiSelectableFlags_None,
                                           ImVec2(ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - style.ItemSpacing.x, 0.0f)) &&
@@ -197,6 +199,24 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
                     if (ImGui::IsItemDeactivatedAfterEdit())
                         request.places_changed = true;
                     tooltip("The place's title: type to change it; it is saved when you leave the field");
+                    // what the user saw there (10.4)
+                    ImGui::SetNextItemWidth(width);
+                    if (ImGui::BeginCombo("##symptom", p.symptom.empty() ? "What did you see? (not said)" : p.symptom.c_str()))
+                    {
+                        if (ImGui::Selectable("not said", p.symptom.empty()) && !p.symptom.empty())
+                        {
+                            p.symptom.clear();
+                            request.places_changed = true;
+                        }
+                        for (const std::string &symptom : place_symptoms())
+                            if (ImGui::Selectable(symptom.c_str(), p.symptom == symptom) && p.symptom != symptom)
+                            {
+                                p.symptom = symptom;
+                                request.places_changed = true;
+                            }
+                        ImGui::EndCombo();
+                    }
+                    tooltip("What you saw at this place");
                     text_field_multiline("##words", p.words, ImVec2(width, height_of(p.words, 1.0f)));
                     if (p.words.empty() && !ImGui::IsItemActive())
                         ImGui::GetWindowDrawList()->AddText(ImVec2(ImGui::GetItemRectMin().x + style.FramePadding.x, ImGui::GetItemRectMin().y + style.FramePadding.y),
@@ -216,6 +236,24 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
         if (icon_button(t, "Add place", Icon::None, ImGui::GetContentRegionAvail().x, false, places.node_picked))
             request.add_place = true;
         tooltip(places.node_picked ? "A place at the picked node of the trajectory, at the end of the list" : "Click a node of the trajectory first");
+        // a section of the trajectory, from one picked node to another (10.4)
+        if (!places.section_from_s)
+        {
+            if (icon_button(t, "Start a section here", Icon::None, ImGui::GetContentRegionAvail().x, false, places.node_picked))
+                request.start_section = true;
+            tooltip(places.node_picked ? "The picked node is the section's first; then click its last node" : "Click a node of the trajectory first");
+        }
+        else
+        {
+            small_text(look.fonts, t.accent, "Section from " + clock_text(*places.section_from_s) + ": click its last node on the trajectory");
+            const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
+            if (icon_button(t, "End the section here", Icon::None, half, true, places.section_end_ok))
+                request.end_section = true;
+            tooltip(places.section_end_ok ? "The section from its first node to the picked one, at the end of the list" : "Click another node of the trajectory");
+            ImGui::SameLine();
+            if (icon_button(t, "Cancel##section", Icon::None, half))
+                request.cancel_section = true;
+        }
         if (places.found_missing > 0)
         {
             ImGui::PushFont(look.fonts.text, small_text_size);

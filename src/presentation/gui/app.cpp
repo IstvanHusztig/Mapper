@@ -140,6 +140,7 @@ namespace
         FrameSchedule schedule_;
         std::optional<std::size_t> selected_place_; // the place to check last clicked in the list
         std::string places_save_error_;             // why the places list was not saved; empty: saved
+        std::optional<std::size_t> section_from_;   // a section being marked (10.4): its first node in the shown session
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
         enum class Dialog { None, Parameters, Recording, SavedResult } dialog_ = Dialog::None;
@@ -295,6 +296,11 @@ namespace
         places_view.node_picked = run_view_.scene().picked_session() == &places_session;
         places_view.found_missing = missing_found_places(places_session);
         places_view.save_error = places_save_error_;
+        if (section_from_ && *section_from_ >= places_session.nodes().size())
+            section_from_.reset(); // another result
+        if (section_from_)
+            places_view.section_from_s = places_session.nodes()[*section_from_].time_s;
+        places_view.section_end_ok = section_from_ && places_view.node_picked && run_view_.scene().pick->node != *section_from_;
         if (run_panel_open_)
             run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, settings_.shortcuts, places_session, places_view, selected_place_, request);
         apply_place_changes(request, places_session);
@@ -326,7 +332,13 @@ namespace
             schedule_.request_frame();
         }
         if (options_.trajectory)
+        {
             place_markers(look, view, map_to_clip, shown, selected_place_, settings_.result_view.place_marker_colour);
+            // a section being marked (10.4): its first node stays marked while the last is picked
+            if (section_from_ && *section_from_ < shown.nodes().size())
+                if (const auto at = pixel_of(shown.placement * shown.nodes()[*section_from_].position, map_to_clip, view.width, view.height))
+                    node_marker(look, view, *at);
+        }
         // the rotation point (the user, 2026-12-15): Ctrl + the right or middle button on the trajectory node nearest the
         // cursor, else on the ground under it
         if (const auto at = view_input_.take_rotation_click())
@@ -595,6 +607,7 @@ namespace
         if (!folder.empty())
         {
             places_save_error_.clear();
+            section_from_.reset();
             view_model_.open_result(folder);
         }
     }
@@ -623,6 +636,24 @@ namespace
         }
         if (request.restore_found_places && restore_found_places(session) > 0)
             changed = true;
+        // a section (10.4): its first node kept until its last is picked
+        const bool picked_here = run_view_.scene().picked_session() == &session;
+        if (request.start_section && picked_here)
+            section_from_ = run_view_.scene().pick->node;
+        if (request.cancel_section)
+            section_from_.reset();
+        if (request.end_section && section_from_ && picked_here)
+        {
+            const std::size_t a = std::min(*section_from_, run_view_.scene().pick->node), b = std::max(*section_from_, run_view_.scene().pick->node);
+            if (add_section(session, a, b, "Section " + clock_text(session.nodes()[a].time_s) + " to " + clock_text(session.nodes()[b].time_s)))
+            {
+                selected_place_ = session.places.size() - 1;
+                section_from_.reset();
+                changed = true;
+            }
+        }
+        if (request.start_section || request.cancel_section)
+            schedule_.request_frame();
         if (!changed)
             return;
         places_save_error_ = view_model_.save_place_notes(place_notes_of(session));

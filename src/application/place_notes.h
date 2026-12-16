@@ -17,7 +17,9 @@ struct PlaceNote
     std::string title;                     // its name in the list: a found place starts with place_words, an added one with its time
     std::string text;                      // the user's note below it; empty at first
     int first_window = 0, last_window = 0; // the record's window numbers (1-based), inclusive
-    std::optional<double> time_s;          // an added place: its node's time, on the recording's clock
+    std::optional<double> time_s;          // an added place: its node's time, on the recording's clock; a section: its first node's
+    std::optional<double> end_time_s;      // a section the user marked (10.4): its last node's time; empty: one node
+    std::string symptom;                   // what the user saw there (place_symptoms); empty: not said
     bool added = false;                    // added by the user, not found
 };
 
@@ -25,6 +27,10 @@ struct PlaceNotes
 {
     std::vector<PlaceNote> places; // in the list's order
 };
+
+// what the user can say they saw at a place (10.4): pose error, doubled wall, bent passage, blurred or missing surface,
+// other
+const std::vector<std::string> &place_symptoms();
 
 // the found places as notes, their text the plain words
 PlaceNotes place_notes_from_found(const ResultPlaces &found);

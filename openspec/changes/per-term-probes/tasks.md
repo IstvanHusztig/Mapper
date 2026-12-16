@@ -533,6 +533,9 @@ density only for the marked sections, and the camera moves smoothly over it with
       schema 2) keeps the section's two node times and the symptom; a found place and a mark then share the box, the
       ring, the card (10.6) and the saving (10.7's marks part, done by 10.3b). The cloud-point way (a hit on a visible
       point) and the passes (10.5) build on it.
+      Started 2026-12-16 on the user's go: the trajectory way built (Start a section here / End the section here, the
+      nodes between and their windows, the section's first node marked while the last is picked), the symptom choice
+      in every box, both saved in places_to_check.json; open: the cloud-point way, undo, the bound result check.
 - [ ] 10.5 The passes over a mark from the saved cloud's point times: the returns inside the region, grouped into
       passes, the region widened by the person.
       Verify: tests on made-up results: a wall seen in two passes and one seen in three; a wall the path passed behind

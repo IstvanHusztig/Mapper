@@ -143,6 +143,34 @@ void show_saved_result(Session &session, const SavedResult &result)
     session.places = result.place_notes ? scene_places(session, *result.place_notes) : session.found_places;
 }
 
+std::optional<std::size_t> nearest_node(const Session &session, double time_s)
+{
+    const std::vector<TrajectoryNode> &nodes = session.nodes();
+    std::optional<std::size_t> at;
+    const double t = time_s - session.start_s;
+    for (std::size_t k = 0; k < nodes.size(); k++)
+        if (!at || std::abs(nodes[k].time_s - t) < std::abs(nodes[*at].time_s - t))
+            at = k;
+    return at;
+}
+
+void locate_section(const Session &session, std::size_t a, std::size_t b, ScenePlace &place)
+{
+    const std::vector<TrajectoryNode> &nodes = session.nodes();
+    if (a > b || b >= nodes.size())
+        return;
+    Eigen::Vector3f sum = Eigen::Vector3f::Zero();
+    for (std::size_t k = a; k <= b; k++)
+        sum += nodes[k].position;
+    place.located = true;
+    place.centre = sum / static_cast<float>(b - a + 1);
+    place.radius_m = 0.0f;
+    for (std::size_t k = a; k <= b; k++)
+        place.radius_m = std::max(place.radius_m, (nodes[k].position - place.centre).norm());
+    place.first_window = nodes[a].window;
+    place.last_window = nodes[b].window;
+}
+
 std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &notes)
 {
     std::map<int, std::size_t> index_of; // the record's window number -> index into session.windows
@@ -159,13 +187,22 @@ std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &n
         place.last_number = note.last_window;
         place.added = note.added;
         place.time_s = note.time_s;
+        place.end_time_s = note.end_time_s;
+        place.symptom = note.symptom;
         const auto first = index_of.find(note.first_window), last = index_of.find(note.last_window);
         if (first != index_of.end() && last != index_of.end())
         {
             place.first_window = first->second;
             place.last_window = last->second;
         }
-        if (note.time_s)
+        if (note.time_s && note.end_time_s)
+        {
+            // a section the user marked (10.4): the nodes from the one nearest its first time to the one nearest its last
+            const std::optional<std::size_t> a = nearest_node(session, *note.time_s), b = nearest_node(session, *note.end_time_s);
+            if (a && b)
+                locate_section(session, std::min(*a, *b), std::max(*a, *b), place);
+        }
+        else if (note.time_s)
         {
             // an added place: at the node of its time
             const TrajectoryNode *at = nullptr;
@@ -218,6 +255,8 @@ PlaceNotes place_notes_of(const Session &session)
         note.last_window = place.last_number;
         note.added = place.added;
         note.time_s = place.time_s;
+        note.end_time_s = place.end_time_s;
+        note.symptom = place.symptom;
         notes.places.push_back(std::move(note));
     }
     return notes;
@@ -259,6 +298,28 @@ bool add_place_at(Session &session, std::size_t node, const std::string &title)
     place.located = true;
     place.centre = n.position;
     place.radius_m = added_place_radius_m;
+    session.places.push_back(std::move(place));
+    return true;
+}
+
+bool add_section(Session &session, std::size_t from_node, std::size_t to_node, const std::string &title)
+{
+    const std::vector<TrajectoryNode> &nodes = session.nodes();
+    if (from_node >= nodes.size() || to_node >= nodes.size() || from_node == to_node)
+        return false;
+    const std::size_t a = std::min(from_node, to_node), b = std::max(from_node, to_node);
+    const auto number = [&](std::size_t window) {
+        return window < session.window_numbers.size() ? session.window_numbers[window] : static_cast<int>(window) + 1;
+    };
+    ScenePlace place;
+    place.id = next_added_id(place_notes_of(session));
+    place.title = title;
+    place.added = true;
+    place.time_s = session.start_s + static_cast<double>(nodes[a].time_s);
+    place.end_time_s = session.start_s + static_cast<double>(nodes[b].time_s);
+    locate_section(session, a, b, place);
+    place.first_number = number(place.first_window);
+    place.last_number = number(place.last_window);
     session.places.push_back(std::move(place));
     return true;
 }

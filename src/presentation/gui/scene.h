@@ -67,7 +67,9 @@ struct ScenePlace
     std::size_t first_window = 0, last_window = 0; // indices into Session::windows, inclusive
     int first_number = 0, last_number = 0;         // the record's window numbers (1-based), as saved
     bool added = false;                            // added by the user at a node
-    std::optional<double> time_s;                  // an added place: its node's time, on the recording's clock
+    std::optional<double> time_s;                  // an added place: its node's time, on the recording's clock; a section: its first
+    std::optional<double> end_time_s;              // a section the user marked (10.4): its last node's time
+    std::string symptom;                           // what the user saw there (place_symptoms); empty: not said
     bool located = false;                          // it has nodes: centre and radius hold
     Eigen::Vector3f centre = Eigen::Vector3f::Zero(); // the mean of its nodes (an added place: its node)
     float radius_m = 0.0f;                            // the largest distance of a node from the centre
