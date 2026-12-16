@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 632 cases (7 should_fail, 40 skip), 4526 assertions, 691 python tests
-# assertions by macro: CHECK 3374, CHECK_FALSE 311, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 2, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 783, REQUIRE_FALSE 11, REQUIRE_MESSAGE 10, WARN_MESSAGE 1; 141 of them in asserting helpers; 269 calls of helpers, 2152 values, 985 loop lines, 2618 number lines; 80 built files; 2233 python assertions
+# totals: 636 cases (7 should_fail, 40 skip), 4571 assertions, 691 python tests
+# assertions by macro: CHECK 3404, CHECK_FALSE 318, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 2, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 788, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 270 calls of helpers, 2154 values, 988 loop lines, 2622 number lines; 80 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -506,6 +506,17 @@
   assert: CHECK(m.block<3, 3>(0, 0) == pose.linear())
   assert: CHECK(m.col(3) == pose.translation())
 
+[case] tests/folder_result_sink_test.cpp :: FolderResultSink writes a folder named with an umlaut in UTF-8, and its parameters read back
+  markers: -
+  number: summary.chunk_count = 2
+  assert: REQUIRE_NOTHROW(sink.session(summary))
+  assert: CHECK(text.find("H\xC3\xB6hle") != std::string::npos)
+  assert: REQUIRE_NOTHROW(sink.parameters(config, paths, GuiPreferences{}))
+  assert: REQUIRE_FALSE(params.empty())
+  assert: REQUIRE(repository.load(params.string(), read_config, read_paths, read_gui))
+  assert: CHECK(read_paths.current_output_dir == paths.current_output_dir)
+  assert: CHECK(read_paths.working_directory_preview == paths.working_directory_preview)
+
 [file] tests/fusion_orientation_test.cpp
 
 [case] tests/fusion_orientation_test.cpp :: Fusion adapter reset matches Fusion with the public gain settings throughout startup
@@ -571,6 +582,35 @@
   assert: CHECK_MESSAGE(!setting_description(setting.name).empty(), setting.name)
   assert: CHECK(listed == run)
   assert: CHECK_MESSAGE(all.contains(section), section)
+
+[case] tests/gui_app_settings_test.cpp :: gui app settings: the shortcuts as text, a key taken from another action, saved and read again
+  markers: -
+  assert: CHECK(shortcut_text(Shortcut{"R", false, true}) == "Shift+R")
+  assert: CHECK(shortcut_text(Shortcut{"F5", true, true, true}) == "Ctrl+Shift+Alt+F5")
+  assert: CHECK(shortcut_text(Shortcut{}) == "none")
+  assert: CHECK(parse_shortcut("Ctrl+O") == Shortcut{"O", true})
+  assert: CHECK(parse_shortcut("none") == Shortcut{})
+  assert: CHECK(parse_shortcut("F12") == Shortcut{"F12"})
+  assert: CHECK_FALSE(parse_shortcut("F13"))
+  assert: CHECK_FALSE(parse_shortcut("F0"))
+  assert: CHECK_FALSE(parse_shortcut("Ctrl+Ctrl+O"))
+  assert: CHECK_FALSE(parse_shortcut("Super+O"))
+  assert: CHECK_FALSE(parse_shortcut("r"))
+  assert: CHECK_FALSE(parse_shortcut(""))
+  loop: for (std::size_t a = 0; a < action_count; a++)
+  assert: CHECK(parse_shortcut(shortcut_text(Shortcuts{}.keys[a])) == Shortcuts{}.keys[a])
+  assert: CHECK(keys.of(Action::RotateAroundPickedNode) == Shortcut{"R"})
+  assert: REQUIRE(lost)
+  assert: CHECK(*lost == Action::ResetView)
+  assert: CHECK(keys.of(Action::ResetView) == Shortcut{})
+  assert: CHECK(keys.of(Action::MapAxes) == Shortcut{"Z"})
+  assert: CHECK(keys.of(Action::LockZ) == Shortcut{"Z", false, true})
+  assert: CHECK_FALSE(keys.assign(Action::Orthographic, Shortcut{}))
+  assert: REQUIRE(save_app_settings(file.path, s, log))
+  assert: CHECK(load_app_settings(file.path, log) == s)
+  assert: CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{"Z"})
+  assert: CHECK(read.shortcuts.of(Action::MapAxes) == Shortcut{"A", false, true})
+  assert: CHECK(log.name("reset_view"))
 
 [file] tests/gui_camera_test.cpp
   loop: finish() :: for (int frame = 0; frame < 1000 && camera.in_transition(); frame++)
@@ -933,6 +973,18 @@
   assert: REQUIRE(session.cloud().size() == 1)
   assert: CHECK(session.cloud()[0].revision > full)
 
+[case] tests/gui_scene_test.cpp :: gui scene: a cloud thinned onto a coarser grid keeps the first point of each voxel, in order
+  markers: -
+  loop: for (int i = 0; i < 40; i++)
+  number: session.add_point({Eigen::Vector3f(0.05f * static_cast<float>(i) + 0.001f, 0.0f, 0.0f), static_cast<float>(i), static_cast<float>(i)})
+  assert: REQUIRE(session.points() == 40)
+  number: session.thin_cloud(0.15f)
+  assert: CHECK(session.points() == 14)
+  assert: REQUIRE(times.size() == 14)
+  loop: for (std::size_t k = 0; k < times.size(); k++)
+  assert: CHECK(times[k] == static_cast<float>(3 * k))
+  assert: CHECK(session.range(ColourMode::Time).high == 39.0f)
+
 [file] tests/gui_theme_test.cpp
 
 [case] tests/gui_theme_test.cpp :: gui theme: the contrast ratio
@@ -1154,6 +1206,7 @@
   assert: CHECK(model.status().state == RunState::NothingLoaded)
   assert: CHECK_FALSE(model.pick_recording((fs::temp_directory_path() / "lo_gui_view_model_test_no_such_folder").string()))
   assert: CHECK(model.recording().empty())
+  assert: CHECK(model.recording_problem().find("lo_gui_view_model_test_no_such_folder") != std::string::npos)
   assert: CHECK_FALSE(model.can_start())
   assert: CHECK_FALSE(model.start_run())
   assert: CHECK_FALSE(model.running())
@@ -7963,6 +8016,20 @@
   assert: CHECK(same_points(damaged.cloud, missing.cloud))
   assert: CHECK_FALSE(read_saved_result(dir, none, nullptr, logger).overview_reused)
   assert: CHECK_FALSE(fs::exists(dir / "overview"))
+
+[case] tests/saved_result_test.cpp :: saved result: the opening reports its steps and every chunk read, for the window to show
+  markers: -
+  call: made_up_result("progress")
+  value: std::atomic<int> calls{0}
+  value: const SavedResult r = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger, &progress)
+  assert: CHECK(progress.step == SavedResultProgress::Done)
+  assert: CHECK(progress.chunks == 2)
+  assert: CHECK(progress.chunks_done == progress.chunks)
+  assert: CHECK(calls >= 6 + 2)
+  assert: CHECK(std::string(progress_step_words(SavedResultProgress::ChunkClouds)) == "reading the chunk clouds")
+  number: read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger, &again)
+  assert: CHECK(again.step == SavedResultProgress::Done)
+  assert: CHECK(again.chunks_done == 0)
 
 [file] tests/scan_to_map_test.cpp
   default: room() :: defaults of (const Eigen::Vector3d &offset = grid_offset)
