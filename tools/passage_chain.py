@@ -108,7 +108,7 @@ and the chain is the one described above, bit for bit what the chain gave before
                trajectory is read on it (design D9).
 --start FOLDER (change passage-fit-stage, design D2): the stations, and through their trajectory every portion's fit, start
 from the trajectory in FOLDER instead of the capture's nodes (as the odometry left them): the loop closure's replay of the
-chain's own capture (`dMapper --replay-loop-closure`, a result folder with its chunk poses) or a trajectory folder of the
+chain's own capture (`dMapper-cmd --replay-loop-closure`, a result folder with its chunk poses) or a trajectory folder of the
 trajectory tools. The stations step writes it as a trajectory folder (one row per node, the capture's stamps; refused when
 its node count or its times differ from the capture's nodes by more than 1 us) into `stations/start` and gives it to
 passage_stations.py --start. The start's files enter the stations' stamp and the face cache's key: stations kept from
