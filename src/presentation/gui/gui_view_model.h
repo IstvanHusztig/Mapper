@@ -139,13 +139,13 @@ public:
     ShownResult shown_result() const;
     // writes the shown result's places to check as the user left them into its folder (places_to_check.json,
     // per-term-probes 10.3b; the user's notes); empty on success, else why (also logged)
-    std::string save_place_notes(const PlaceNotes &notes);
+    std::string save_place_notes(const PlaceNotes &notes, std::uint64_t result_number);
     // ---- full density for marked sections (design D28; the user, 2026-12-15) ----
     // Loads a section of the shown result's walk, [from_s, to_s] on the recording's clock, at full density on a thread
     // of its own: only the chunk clouds covering it are read, and only its points kept (at most the marked points, app
     // setting; more thinned evenly). Over the marked points in all, the least recently used sections go. Returns the
     // section's number, or 0 when the option is off, no result is shown or a run is going. A newer open drops them all.
-    std::uint64_t load_section(double from_s, double to_s);
+    std::uint64_t load_section(double from_s, double to_s, std::uint64_t result_number);
     struct LoadedSection
     {
         std::uint64_t id = 0;
@@ -161,6 +161,8 @@ public:
     SectionChanges take_sections(std::uint64_t result_number);
     // a marked section deleted (per-term-probes 10.4): its points go at once, or it is not loaded if still waiting
     void drop_section(std::uint64_t section);
+    // a marked section looked at: the last to go at the limit
+    void use_section(std::uint64_t section);
     // one line on the marked sections' full density ("" before any)
     std::string section_state() const;
     // waits until the sections asked for are loaded (tests)
@@ -266,6 +268,7 @@ private:
     std::uint64_t sections_result_ = 0; // the result number the loaded sections belong to
     std::unique_ptr<LoadedSections> loaded_sections_;
     SectionChanges section_changes_;
+    std::uint64_t section_reading_ = 0; // the section the worker reads now; 0: none
     std::vector<std::uint64_t> sections_given_up_; // dropped while being read: not added when the read ends
     std::string section_state_;
     std::thread result_worker_;

@@ -3,6 +3,7 @@
 #include <nlohmann/json.hpp>
 
 #include <fstream>
+#include <random>
 #include <utility>
 #include <sstream>
 #include <system_error>
@@ -89,7 +90,9 @@ std::string write_place_notes(const fs::path &folder, const PlaceNotes &notes)
     }
     const nlohmann::json j = {{"schema", schema}, {"places", places}};
     const fs::path file = folder / place_notes_file_name;
-    const fs::path temporary = folder / (std::string(place_notes_file_name) + ".tmp");
+    // a name of its own per write, so that two windows on one result never write into one temporary file
+    std::random_device random;
+    const fs::path temporary = folder / (std::string(place_notes_file_name) + "." + std::to_string(random()) + std::to_string(random()) + ".tmp");
     try
     {
         // text that is not UTF-8 (it never should be: ImGui edits UTF-8) is written with the replacement character

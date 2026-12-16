@@ -141,6 +141,7 @@ void show_saved_result(Session &session, const SavedResult &result)
     session.places_note = found.note;
     session.found_places = scene_places(session, place_notes_from_found(found));
     session.places = result.place_notes ? scene_places(session, *result.place_notes) : session.found_places;
+    session.places_file_problem = result.place_notes_note;
 }
 
 std::optional<std::size_t> nearest_node(const Session &session, double time_s)
@@ -353,6 +354,10 @@ void RunView::clear(const std::string &recording)
     session().places_note.clear();
     session().found_places.clear();
     session().window_numbers.clear();
+    session().places_file_problem.clear();
+    // a run: no result shown, so no section of the last one is taken (master review of 606386d4)
+    session().result_number = 0;
+    shown_result_ = 0;
     scene_.pick.reset();
     final_pending_ = false;
 }
@@ -403,6 +408,7 @@ void RunView::take_saved_result(GuiViewModel &view_model)
         final_pending_ = false;
         scene_.pick.reset();
         show_saved_result(session(), *shown.result);
+        session().result_number = shown.number;
         shown_start_s_ = shown.result->trajectory.empty() ? 0.0 : shown.result->trajectory.front().time_s;
         log_info(view_model.log()) << "result view: " << shown.result->name << " shown (" << session().points() << " points, " << session().nodes().size()
                                    << " nodes)";

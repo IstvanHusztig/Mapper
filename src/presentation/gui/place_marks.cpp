@@ -35,7 +35,7 @@ PlacesView PlaceMarks::view(const Session &session, bool result_shown)
     v.selected = selected_;
     if (section_from_)
         v.section_from_s = session.nodes()[*section_from_].time_s;
-    v.save_error = save_error_;
+    v.save_error = save_error_.empty() ? session.places_file_problem : save_error_;
     return v;
 }
 
@@ -50,7 +50,7 @@ bool PlaceMarks::apply(const PlaceRequest &request, Session &session, std::optio
         changed |= restore_found_places(session) > 0;
     changed |= section(request, session, picked);
     if (changed)
-        save_error_ = view_model.save_place_notes(place_notes_of(session));
+        save_error_ = view_model.save_place_notes(place_notes_of(session), session.result_number);
     return changed || request.start_section || request.cancel_section;
 }
 
@@ -97,6 +97,6 @@ void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model)
         if (p.end_time_s && p.time_s && !p.full_density_asked)
         {
             p.full_density_asked = true;
-            p.full_density = view_model.load_section(*p.time_s, *p.end_time_s);
+            p.full_density = view_model.load_section(*p.time_s, *p.end_time_s, session.result_number);
         }
 }

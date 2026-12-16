@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -548,7 +549,7 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     options.overview_finest_cm = options.overview_coarsest_cm = 10.0f; // the overview thins the 5 cm rows
     options.marked_million_points = 10e-6f;                             // 10 points in all
     model.set_result_view(options);
-    CHECK(model.load_section(1.0, 2.0) == 0); // no result shown yet
+    CHECK(model.load_section(1.0, 2.0, 1) == 0); // no result shown yet
     const std::uint64_t number = model.open_result(dir.string());
     REQUIRE(number != 0);
     model.wait_for_result();
@@ -560,7 +561,7 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
 
     // chunk 0 only: its points from 1.0 to 1.285 s; 1.0-1.1 s holds 7 of them (every 15 ms)
     fs::remove(dir / "scan_lio_1.laz"); // never read for this section
-    const std::uint64_t a = model.load_section(1.0, 1.1);
+    const std::uint64_t a = model.load_section(1.0, 1.1, number);
     REQUIRE(a != 0);
     model.wait_for_sections();
     view.update(model);
@@ -571,14 +572,14 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     CHECK(model.section_state().find("7 points") != std::string::npos);
 
     // a second section of 7 points: over the 10 in all, the first goes, the overview comes back there
-    const std::uint64_t b = model.load_section(1.2, 1.3);
+    const std::uint64_t b = model.load_section(1.2, 1.3, number);
     model.wait_for_sections();
     view.update(model);
     REQUIRE(session.sections().size() == 1);
     CHECK(session.sections()[0].id == b);
     CHECK(session.section_points() == 6); // 1.200 to 1.285 s
     // a section larger than the limit: thinned evenly to it
-    const std::uint64_t c = model.load_section(0.0, 5.0);
+    const std::uint64_t c = model.load_section(0.0, 5.0, number);
     model.wait_for_sections();
     view.update(model);
     REQUIRE(session.sections().size() == 1);
@@ -586,6 +587,7 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     CHECK(session.section_points() == 10);
     CHECK(session.shown_cloud_points() + 1 <= overview);
     CHECK(model.take_sections(number).added.empty()); // taken once
+    CHECK(model.load_section(1.0, 1.1, number + 1) == 0); // not for a result other than the one shown
     // its mark deleted: the section goes at once, the overview comes back there
     model.drop_section(c);
     view.update(model);
@@ -593,7 +595,7 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     CHECK(session.shown_cloud_points() == overview);
     CHECK(model.section_state().find(" 0 points") != std::string::npos);
     // deleted while it waits or is read: never shown
-    const std::uint64_t d = model.load_section(1.0, 1.1);
+    const std::uint64_t d = model.load_section(1.0, 1.1, number);
     model.drop_section(d);
     model.wait_for_sections();
     view.update(model);
@@ -602,7 +604,7 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     // the option off: nothing loaded
     options.marked_full_density = false;
     model.set_result_view(options);
-    CHECK(model.load_section(1.0, 1.1) == 0);
+    CHECK(model.load_section(1.0, 1.1, number) == 0);
     // a newer open: the sections go with the cloud
     write_chunk_cloud(dir, 1);
     model.open_result(dir.string());
@@ -634,4 +636,45 @@ TEST_CASE("saved result: the opening reports its steps and every chunk read, for
     CHECK(again.step == SavedResultProgress::Done);
     CHECK(again.chunks_done == 0);
     fs::remove_all(dir);
+}
+
+TEST_CASE("saved result: a places list that can't be read is never written over; notes are saved only for the result they belong to")
+{
+    const fs::path dir = made_up_result("gui_unusable_notes");
+    const fs::path file = dir / "places_to_check.json";
+    const std::string unusable = "{\"schema\": 2, \"places\": []}";
+    {
+        std::ofstream out(file, std::ios::binary);
+        out << unusable;
+    }
+    GuiViewModel model;
+    const std::uint64_t number = model.open_result(dir.string());
+    REQUIRE(number != 0);
+    model.wait_for_result();
+    PlaceNotes notes;
+    notes.places.push_back(PlaceNote{});
+    notes.places.back().id = "A1";
+    notes.places.back().title = "added";
+    const std::string why = model.save_place_notes(notes, number);
+    CHECK_FALSE(why.empty());
+    CHECK(why.find("left as it is") != std::string::npos);
+    const auto text = [&] {
+        std::ifstream in(file, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    CHECK(text() == unusable);
+    // the session shown says so before any change
+    RunView view;
+    view.update(model);
+    CHECK_FALSE(view.scene().sessions.front().places_file_problem.empty());
+    CHECK(view.scene().sessions.front().result_number == number);
+
+    // a usable result: saved for its own number, refused for another (a newer open already read)
+    fs::remove(file);
+    const std::uint64_t again = model.open_result(dir.string());
+    model.wait_for_result();
+    CHECK_FALSE(model.save_place_notes(notes, again - 1).empty());
+    CHECK_FALSE(fs::exists(file));
+    CHECK(model.save_place_notes(notes, again).empty());
+    CHECK(fs::exists(file));
 }

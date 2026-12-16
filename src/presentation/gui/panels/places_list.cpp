@@ -115,8 +115,9 @@ namespace
         ImGui::PushFont(look.fonts.strong, text_size);
         text_field_multiline("##title", p.title, ImVec2(width, field_height(p.title, width, 0.0f)));
         ImGui::PopFont();
-        bool changed = ImGui::IsItemDeactivatedAfterEdit();
-        tooltip("The place's title: type to change it; it is saved when you leave the field");
+        // saved as it is typed (master review of 606386d4: a field that disappears while active is never left)
+        bool changed = ImGui::IsItemEdited();
+        tooltip("The place's title: type to change it; it is saved as you type");
         changed |= symptom_choice(p, width);
         text_field_multiline("##words", p.words, ImVec2(width, field_height(p.words, width, 1.0f)));
         if (p.words.empty() && !ImGui::IsItemActive())
@@ -125,8 +126,8 @@ namespace
             ImGui::GetWindowDrawList()->AddText(ImVec2(ImGui::GetItemRectMin().x + padding.x, ImGui::GetItemRectMin().y + padding.y), u32(look.theme.muted),
                                                 "Your note...");
         }
-        changed |= ImGui::IsItemDeactivatedAfterEdit();
-        tooltip("Your note: type to change it; it is saved when you leave the field");
+        changed |= ImGui::IsItemEdited();
+        tooltip("Your note: type to change it; it is saved as you type");
         return changed;
     }
 

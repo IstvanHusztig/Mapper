@@ -136,17 +136,16 @@ std::uint64_t GuiViewModel::open_result(const std::string &folder)
     return number;
 }
 
-std::uint64_t GuiViewModel::load_section(double from_s, double to_s)
+std::uint64_t GuiViewModel::load_section(double from_s, double to_s, std::uint64_t result_number)
 {
     if (running() || !result_view_.marked_full_density)
         return 0;
-    std::uint64_t number = 0;
     std::string folder;
     {
+        // the result the places belong to, not a newer one already read (master review of 606386d4)
         std::lock_guard<std::mutex> lock(result_mutex_);
-        if (!shown_.result)
+        if (!shown_.result || shown_.number != result_number)
             return 0;
-        number = shown_.number;
         folder = shown_folder_;
     }
     const auto limit = static_cast<std::size_t>(std::llround(result_view_.marked_million_points * 1e6));
@@ -154,7 +153,7 @@ std::uint64_t GuiViewModel::load_section(double from_s, double to_s)
     {
         std::lock_guard<std::mutex> lock(section_mutex_);
         id = ++next_section_;
-        section_requests_.push_back({id, number, folder, std::min(from_s, to_s), std::max(from_s, to_s), limit});
+        section_requests_.push_back({id, result_number, folder, std::min(from_s, to_s), std::max(from_s, to_s), limit});
         if (section_worker_busy_)
             return id;
         section_worker_busy_ = true;
@@ -184,7 +183,7 @@ void GuiViewModel::drop_section(std::uint64_t section)
         section_changes_.dropped.push_back(section);
         section_state_ = "full density: " + std::to_string(loaded_sections_->points()) + " points in the marked sections";
     }
-    else if (added == section_changes_.added.end())
+    else if (added == section_changes_.added.end() && section_reading_ == section)
         sections_given_up_.push_back(section); // being read now
 }
 
@@ -202,6 +201,7 @@ void GuiViewModel::section_worker_loop()
             }
             request = section_requests_.front();
             section_requests_.erase(section_requests_.begin());
+            section_reading_ = request.id;
             section_state_ = "full density: loading a marked section";
         }
         auto section = std::make_shared<LoadedSection>();
@@ -228,6 +228,7 @@ void GuiViewModel::section_worker_loop()
         }
         {
             std::lock_guard<std::mutex> lock(section_mutex_);
+            section_reading_ = 0;
             const auto given_up = std::find(sections_given_up_.begin(), sections_given_up_.end(), section->id);
             if (given_up != sections_given_up_.end())
                 sections_given_up_.erase(given_up); // its mark was deleted while it was read
@@ -307,9 +308,19 @@ void GuiViewModel::forget_result_loading()
     result_cancel_.reset();
     ++result_opened_;
     result_loading_.clear();
-    // the sections asked for the result shown so far are no longer wanted
+    // the sections asked for the result shown so far are no longer wanted, the one being read neither (master review of
+    // 606386d4: it showed in the next run's view)
     std::lock_guard<std::mutex> sections(section_mutex_);
     section_requests_.clear();
+    if (section_reading_ != 0 && std::find(sections_given_up_.begin(), sections_given_up_.end(), section_reading_) == sections_given_up_.end())
+        sections_given_up_.push_back(section_reading_);
+}
+
+void GuiViewModel::use_section(std::uint64_t section)
+{
+    std::lock_guard<std::mutex> lock(section_mutex_);
+    if (loaded_sections_ && section != 0)
+        loaded_sections_->use(section);
 }
 
 GuiViewModel::ShownResult GuiViewModel::shown_result() const
@@ -318,16 +329,24 @@ GuiViewModel::ShownResult GuiViewModel::shown_result() const
     return shown_;
 }
 
-std::string GuiViewModel::save_place_notes(const PlaceNotes &notes)
+std::string GuiViewModel::save_place_notes(const PlaceNotes &notes, std::uint64_t result_number)
 {
-    std::string folder;
+    std::string folder, unusable;
     {
+        // only into the folder of the result the places belong to (master review of 606386d4: in the frame a newer open
+        // ends, the session still holds the older result's places)
         std::lock_guard<std::mutex> lock(result_mutex_);
-        if (shown_.result)
+        if (shown_.result && shown_.number == result_number)
+        {
             folder = shown_folder_;
+            unusable = shown_.result->place_notes_note;
+        }
     }
     if (folder.empty())
         return "no saved result is shown";
+    // a list that could not be read is never written over (master review of 606386d4): the user's notes are in it
+    if (!unusable.empty())
+        return unusable + "; it is left as it is, so changes here are not saved";
     const std::string error = write_place_notes(std::filesystem::path(folder), notes);
     if (!error.empty())
         log_warning(log()) << "result view: the places to check were not saved: " << error;
