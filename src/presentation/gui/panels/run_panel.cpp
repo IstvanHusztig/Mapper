@@ -139,7 +139,7 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
             std::snprintf(line, sizeof(line), "%s", loading.step.c_str());
         // a blinking bar when the step has no count (progress_bar)
         progress_bar(share, line);
-        small_text(look.fonts, t.muted, std::to_string(static_cast<int>(loading.elapsed_s)) + " s");
+        small_text(look.fonts, t.muted, std::to_string(static_cast<int>(loading.elapsed_s)) + " s. A large result takes minutes the first time; its overview is saved for the next opening.");
     }
     else if (const std::string error = view_model.result_error(); !error.empty())
         small_text(look.fonts, t.error, "Not shown: " + error);

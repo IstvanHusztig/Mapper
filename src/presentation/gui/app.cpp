@@ -350,11 +350,10 @@ namespace
         }
         if (camera_.in_transition()) // started by a button, or by the cube
             schedule_.request_frame();
-        if (const GuiViewModel::LoadingProgress loading = view_model_.loading_progress(); !loading.step.empty())
-        {
-            loading_overlay(look, view, loading);
-            schedule_.request_frame_at(glfwGetTime() + 0.5); // the time and the moving bar
-        }
+        // a result being opened: its progress is in the run panel only (the user, 2026-12-16), whose time and blinking bar
+        // need a frame every half second
+        if (!view_model_.loading_progress().step.empty())
+            schedule_.request_frame_at(glfwGetTime() + 0.5);
         rotation_center_dialog(camera_, view_input_.take(Action::RotationPointDialog));
         view_input_.take(Action::RotateAroundPickedNode); // without a picked node: nothing
         settings_editor_.draw(look, view_model_, request.edit_settings);

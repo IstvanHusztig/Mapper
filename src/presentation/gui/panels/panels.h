@@ -69,8 +69,6 @@ void node_card(const Look &look, const ViewArea &area, const NodeFacts &facts);
 void scroll_hint();
 // the dialog for a new rotation centre; open: opens it
 void rotation_center_dialog(Camera &camera, bool open);
-// a result being opened: what it reads now, over the top of the view
-void loading_overlay(const Look &look, const ViewArea &view, const GuiViewModel::LoadingProgress &loading);
 
 // starts a window that fills an area and can't be moved; ImGui::End() ends it
 void begin_panel(const char *name, const ViewArea &area, const Colour &background);
