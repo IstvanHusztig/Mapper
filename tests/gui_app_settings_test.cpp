@@ -173,3 +173,53 @@ TEST_CASE("gui app settings: the shortcuts as text, a key taken from another act
     CHECK(read.shortcuts.of(Action::MapAxes) == Shortcut{"A", false, true});
     CHECK(log.name("reset_view"));
 }
+
+TEST_CASE("gui app settings: one key given to two actions in the file is kept for the first, the second has none")
+{
+    // master review of d9b8cb4c: a file edited by hand, or one from before an action was added
+    const File file;
+    Messages log;
+    file.write("[shortcuts]\nreset_view = \"O\"\n");
+    const AppSettings read = load_app_settings(file.path, log);
+    // reset_view comes before orthographic in the actions' order
+    CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{"O"});
+    CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{});
+    CHECK(log.name("orthographic"));
+    for (std::size_t a = 0; a < action_count; a++)
+        for (std::size_t b = 0; b < a; b++)
+            CHECK((read.shortcuts.keys[a].key.empty() || !(read.shortcuts.keys[a] == read.shortcuts.keys[b])));
+}
+
+TEST_CASE("gui app settings: a key the file gives an action is kept for it, the action that had it by default has none")
+{
+    // master review of 8166caf8: orthographic comes after reset_view, whose default is Z
+    {
+        const File file;
+        Messages log;
+        file.write("[shortcuts]\northographic = \"Z\"\n");
+        const AppSettings read = load_app_settings(file.path, log);
+        CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{"Z"});
+        CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{});
+        CHECK(log.name("reset_view"));
+        CHECK(log.name("kept for 'orthographic'"));
+    }
+    // three on one key, two of them set by the file: the first of those keeps it (master review of c86d22e8)
+    {
+        const File file;
+        Messages log;
+        file.write("[shortcuts]\northographic = \"Z\"\nlock_z = \"Z\"\n");
+        const AppSettings read = load_app_settings(file.path, log);
+        CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{"Z"});
+        CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{});
+        CHECK(read.shortcuts.of(Action::LockZ) == Shortcut{});
+    }
+    // both set by the file: the first in the actions' order keeps it
+    {
+        const File file;
+        Messages log;
+        file.write("[shortcuts]\northographic = \"Q\"\nreset_view = \"Q\"\n");
+        const AppSettings read = load_app_settings(file.path, log);
+        CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{"Q"});
+        CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{});
+    }
+}

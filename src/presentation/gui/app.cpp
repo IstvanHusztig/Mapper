@@ -627,10 +627,8 @@ namespace
     }
 }
 
-int run_gui(int, char *argv[])
+int run_gui()
 {
-    std::cout << argv[0] << " input_folder parameters(*.toml) output_folder" << std::endl;
-
     GLFWwindow *window = open_window();
     if (!window)
     {
@@ -638,7 +636,7 @@ int run_gui(int, char *argv[])
         glfwGetError(&reason);
         const std::string message_info = std::string("dMapper's window needs OpenGL 3.3, which this computer doesn't offer") +
                                          (reason ? std::string(" (") + reason + ")" : "") +
-                                         ".\nThe command line works without it:\ndMapper <input_folder> <params.toml> <output_folder>";
+                                         ".\nThe command line works without it:\ndMapper-cmd <input_folder> <params.toml> <output_folder>";
         std::cerr << message_info << std::endl;
         pfd::message("dMapper", message_info, pfd::choice::ok, pfd::icon::error).result();
         return 1;

@@ -26,7 +26,7 @@ def prepare(reference, bundle, build, source):
     bundle.mkdir()
     (bundle / 'bin').mkdir()
     shutil.copy2(reference / 'settings.toml', bundle / 'settings.toml')
-    shutil.copy2(build / 'dMapper.exe', bundle / 'bin/dMapper.exe')
+    shutil.copy2(build / 'dMapper-cmd.exe', bundle / 'bin/dMapper-cmd.exe')
     for name in ('freeglut.dll', 'laszip3.dll', 'tbb12.dll'):
         p = reference / 'bin/gain-fix' / name
         require(sha(p) == old['hashes'][str(p)], 'Changed frozen DLL')
@@ -59,7 +59,7 @@ def run(bundle, approved):
     env = {k: v for k, v in os.environ.items() if not k.startswith('DMAPPER_')}
     env.update(DMAPPER_TRACE_LIVOX4='1', DMAPPER_DIAGNOSTIC_NDT_HUBER3='1')
     result = bundle / 'result'
-    command = [str(bundle / 'bin/dMapper.exe'), m['input'], str(bundle / 'settings.toml'), str(result)]
+    command = [str(bundle / 'bin/dMapper-cmd.exe'), m['input'], str(bundle / 'settings.toml'), str(result)]
     record = {'status': 'running', 'approved': True, 'command': command,
               'environment': {k: v for k, v in env.items() if k.startswith('DMAPPER_')}}
     save(bundle / 'run.json', record)

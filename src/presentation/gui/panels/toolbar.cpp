@@ -87,7 +87,7 @@ namespace
         };
         option("Per-term table", "What each term does in every window, saved as window_terms.csv and window_features.csv; a longer run", analysis.window_terms);
         option("Window record", "Each window's result and hand-off, saved in a record_<date-time> folder of the result; a replay can "
-                                "start at any window from it (dMapper --replay-from)", analysis.window_record);
+                                "start at any window from it (dMapper-cmd --replay-from)", analysis.window_record);
         ImGui::Separator();
         heading(look.theme, look.fonts, "MORE MESSAGES IN THE LOG");
         option("Window verdicts", "A line for each flagged window", analysis.window_verdicts);
@@ -196,6 +196,7 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
     const ViewArea area{ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowSize().x, ImGui::GetWindowSize().y};
     if (!shown)
     {
+        capturing = std::nullopt; // the keys go to the view again (master review of d9b8cb4c)
         ImGui::End();
         return area;
     }

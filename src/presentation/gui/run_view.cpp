@@ -32,8 +32,13 @@ void PreviewCloud::clear(Session &session)
 
 void PreviewCloud::coarsen(Session &session, Logger &logger)
 {
-    voxel_m_ *= coarser_by;
-    session.thin_cloud(static_cast<float>(voxel_m_));
+    // until clearly under the limit, so a cloud that thins little is not thinned again a few points later (master
+    // review of d9b8cb4c)
+    do
+    {
+        voxel_m_ *= coarser_by;
+        session.thin_cloud(static_cast<float>(voxel_m_));
+    } while (static_cast<double>(session.points()) > 0.8 * static_cast<double>(max_points));
     voxels_.clear();
     for (const CloudChunk &chunk : session.cloud())
         for (const CloudPoint &p : chunk.points)

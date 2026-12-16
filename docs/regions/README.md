@@ -52,7 +52,7 @@ Two boundaries worth knowing:
 3. **Edit only what you own.** What you need in a shared file or in another region you report; you don't edit it.
 4. **Work only in the worktree you were given, on its branch.** Commit your change there. Never touch the main tree,
    never merge, never push.
-5. **Work by replay**, started through `python tools/run_replay.py` (never `dMapper --replay` directly). You never start
+5. **Work by replay**, started through `python tools/run_replay.py` (never `dMapper-cmd --replay` directly). You never start
    a full run, a `--from-snapshot` run or a perturbation sweep, and never change `settings/`: a settings idea is tried
    on a copy in your experiment folder, under a file name of your own. Where a replay does not reach your code (loading,
    the AHRS and the window cut of the front-end; loop closure and consistency of the back-end), ask for the runs you

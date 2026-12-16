@@ -222,12 +222,12 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
             parallel.for_each_index(chunks.size(), [&](std::size_t c) {
                 const fs::path file = file_of(c);
                 if (!fs::is_regular_file(file))
+                    clouds[c].missing = true; // counted as done (master review of d9b8cb4c)
+                else
                 {
-                    clouds[c].missing = true;
-                    return;
+                    VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
+                    read_chunk_cloud(file, chunks[c].pose, thin, clouds[c], cancel);
                 }
-                VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
-                read_chunk_cloud(file, chunks[c].pose, thin, clouds[c], cancel);
                 if (progress)
                 {
                     progress->chunks_done++;

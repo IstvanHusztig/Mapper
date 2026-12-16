@@ -71,7 +71,7 @@ def no_mapper():
 def verify(manifest, bundle):
     required = [bundle / 'settings.toml', Path(manifest['full_reference_snapshot'])]
     required += [bundle / 'bin' / name / file for name in ('control', 'gain-fix')
-                 for file in ('dMapper.exe', 'freeglut.dll', 'laszip3.dll', 'tbb12.dll')]
+                 for file in ('dMapper-cmd.exe', 'freeglut.dll', 'laszip3.dll', 'tbb12.dll')]
     required += [bundle / 'input' / name for name in ('imu0001.csv', 'lidar0001.laz')]
     required += [Path(__file__), Path(run_health.__file__),
                  Path(snapshot_trajectory.__file__), Path(trajectory_seams.__file__)]
@@ -122,7 +122,7 @@ def run(bundle, approved, resume_control=False):
                 info = record['runs']['control']
             else:
                 result.mkdir(parents=True)
-                command = [str(bundle / 'bin' / name / 'dMapper.exe'),
+                command = [str(bundle / 'bin' / name / 'dMapper-cmd.exe'),
                            str(bundle / 'input'), str(bundle / 'settings.toml'), str(result)]
                 info = {'command': command, 'status': 'running'}
                 record['runs'][name] = info

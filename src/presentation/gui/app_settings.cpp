@@ -4,12 +4,14 @@
 #include <toml.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <optional>
 #include <sstream>
+#include <string>
 #include <system_error>
 #include <utility>
 #include <variant>
@@ -18,6 +20,13 @@ namespace fs = std::filesystem;
 
 namespace
 {
+    // a file's name in UTF-8 for the log: string() throws for a letter outside the code page (master review of 8166caf8)
+    std::string shown(const fs::path &file)
+    {
+        const std::u8string name = file.u8string();
+        return std::string(name.begin(), name.end());
+    }
+
     // a number with its limits
     struct Number
     {
@@ -145,6 +154,7 @@ fs::path app_settings_file()
 AppSettings load_app_settings(const fs::path &file, Logger &logger)
 {
     AppSettings settings;
+    std::array<bool, action_count> from_file{}; // the shortcuts the file set (the rest keep their defaults)
     std::error_code error;
     if (file.empty() || !fs::exists(file, error))
         return settings;
@@ -153,7 +163,7 @@ AppSettings load_app_settings(const fs::path &file, Logger &logger)
         std::ifstream in(file, std::ios::binary);
         if (!in)
         {
-            log_warning(logger) << "App settings: '" << file.string() << "' can't be read (using the defaults)";
+            log_warning(logger) << "App settings: '" << shown(file) << "' can't be read (using the defaults)";
             return settings;
         }
         const std::vector<Entry> known = entries(settings);
@@ -172,14 +182,33 @@ AppSettings load_app_settings(const fs::path &file, Logger &logger)
                     log_warning(logger) << "App settings: '" << name.str() << "' in [" << section.str() << "] is not a setting (ignored)";
                 else if (!read(value, *entry))
                     log_warning(logger) << "App settings: '" << name.str() << "' in [" << section.str() << "] has a value it can't have (ignored)";
+                else if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry->value))
+                    from_file[static_cast<std::size_t>(*shortcut - settings.shortcuts.keys.data())] = true;
             }
         }
     }
     catch (const std::exception &e)
     {
-        log_warning(logger) << "App settings: '" << file.string() << "' can't be read: " << e.what() << " (using the defaults)";
+        log_warning(logger) << "App settings: '" << shown(file) << "' can't be read: " << e.what() << " (using the defaults)";
         return {};
     }
+    // one key, one action (master review of d9b8cb4c: a file edited by hand, or one from before an action was added):
+    // the action the file gave the key keeps it and a default loses it; set by the file for both, the first keeps it
+    // (master review of 8166caf8: `orthographic = "Z"` alone lost Z to the reset's default)
+    for (std::size_t a = 0; a < action_count; a++)
+        for (std::size_t b = 0; b < a; b++)
+            if (!settings.shortcuts.keys[a].key.empty() && settings.shortcuts.keys[a] == settings.shortcuts.keys[b])
+            {
+                const std::size_t loser = from_file[a] && !from_file[b] ? b : a;
+                const std::size_t keeper = loser == a ? b : a;
+                log_warning(logger) << "App settings: " << shortcut_text(settings.shortcuts.keys[a]) << " is the shortcut of both '"
+                                    << action_name(static_cast<Action>(b)) << "' and '" << action_name(static_cast<Action>(a))
+                                    << "': kept for '" << action_name(static_cast<Action>(keeper)) << "', '"
+                                    << action_name(static_cast<Action>(loser)) << "' has none";
+                settings.shortcuts.keys[loser] = Shortcut{};
+                if (loser == a)
+                    break;
+            }
     return settings;
 }
 
@@ -220,7 +249,7 @@ bool save_app_settings(const fs::path &file, const AppSettings &settings, Logger
         fs::rename(temporary, file, error);
     if (!written || error)
     {
-        log_warning(logger) << "App settings: '" << file.string() << "' couldn't be written";
+        log_warning(logger) << "App settings: '" << shown(file) << "' couldn't be written";
         return false;
     }
     return true;

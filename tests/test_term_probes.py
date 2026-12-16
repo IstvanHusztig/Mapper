@@ -98,7 +98,7 @@ def options(**kv):
     return argparse.Namespace(**base)
 
 
-EXE = ROOT / "out" / "build" / "x64-Release" / "bin" / "dMapper.exe"
+EXE = ROOT / "out" / "build" / "x64-Release" / "bin" / "dMapper-cmd.exe"
 
 
 def cpp_probe(rows, *args):

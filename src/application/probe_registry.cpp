@@ -403,7 +403,7 @@ const ProbeAction *find_probe_action(const std::string &name)
 std::string probe_usage()
 {
     std::ostringstream s;
-    s << "usage: dMapper --probe <action> <input>... [--windows a-b] [--seconds t0-t1] [--state guess|result]\n"
+    s << "usage: dMapper-cmd --probe <action> <input>... [--windows a-b] [--seconds t0-t1] [--state guess|result]\n"
          "       [--motion shift|stretch|curve|turn] [--unknown along|side|up|roll|pitch|yaw] [--by stiffness|contribution]\n"
          "       [--source <name>] [--producer <name>] [--min <part>] [--top <n>] [--csv]\n"
          "an input is a result folder (its window_terms.csv or probe_rows.csv), a window_terms.csv or a probe_rows.csv\n"

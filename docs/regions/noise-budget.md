@@ -91,7 +91,7 @@ from `raw data/43/static`, also in the Livox file); `rotation_sigma_floor_deg` 0
   replay writes `<settings name>_window_terms.csv` and `_window_features.csv` next to the capture. Then
   `python tools/step_checks.py` (the per-term table of the 44_short replay is one of its references).
 - Readings that are this region's own:
-  - per-term table (`dMapper --probe table|summary|who <result or csv> [--windows N | --seconds S-S] [--state guess|result]`): the
+  - per-term table (`dMapper-cmd --probe table|summary|who <result or csv> [--windows N | --seconds S-S] [--state guess|result]`): the
     hold (1/√weight) and the share of the weight of every row, per motion and direction; `ndt_unprojected` against
     `ndt_indoor` + `ndt_outdoor` (what the projection takes away); cost per residual against 1 where the weight is a
     noise model (not for NDT);
@@ -317,5 +317,5 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 - [Degeneracy information](../degeneracy-information.html)
 - [The code-split plan](../code-split-and-region-agents-plan.md) (stages 3 and 5)
 - [Code-review tracker](../code-review-tracker.md)
-- [tools/README.md](../../tools/README.md) (the per-term tables and `dMapper --probe`, the `noise_*` columns)
+- [tools/README.md](../../tools/README.md) (the per-term tables and `dMapper-cmd --probe`, the `noise_*` columns)
 - [All documents](../README.md)

@@ -305,8 +305,8 @@ void FolderResultSink::session(const SessionSummary &summary)
     j["offset_x"] = 0.0;
     j["offset_y"] = 0.0;
     j["offset_z"] = 0.0;
-    j["folder_name"] = outwd;
-    j["out_folder_name"] = outwd;
+    j["folder_name"] = json_path(outwd);
+    j["out_folder_name"] = json_path(outwd);
     j["poses_file_name"] = json_path(path2);
     j["initial_poses_file_name"] = json_path(path);
     j["out_poses_file_name"] = json_path(path2);

@@ -308,8 +308,8 @@ int run_replay(const std::vector<std::string> &args)
                            << poses_file.string();
     else if (cmd.has_change())
         log_info(reporter) << "replay: the line above compares with the capture's time-limited run; the change is read against the "
-                              "clock-free base: dMapper --replay "
-                           << cmd.capture << " " << cmd.params << " --clock-free, then dMapper --probe diff <base poses> " << poses_file.string();
+                              "clock-free base: dMapper-cmd --replay "
+                           << cmd.capture << " " << cmd.params << " --clock-free, then dMapper-cmd --probe diff <base poses> " << poses_file.string();
     // a window none of whose steps could be solved (a singular system: the change took away what determined it) is
     // undetermined, not a number; one where only some failed moved by the others, and its count is named
     std::string undetermined, some_failed;

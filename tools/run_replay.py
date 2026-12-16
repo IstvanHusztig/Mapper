@@ -39,8 +39,8 @@ def main():
     for f in (capture, settings):
         if not f.is_file():
             sys.exit(f"not found: {f}")
-    if not (kit.BIN / "dMapper.exe").is_file():
-        sys.exit(f"no build in this worktree: {kit.BIN / 'dMapper.exe'}")
+    if not (kit.BIN / "dMapper-cmd.exe").is_file():
+        sys.exit(f"no build in this worktree: {kit.BIN / 'dMapper-cmd.exe'}")
     log = Path(args.log) if args.log else settings.with_name(settings.stem + "_replay.log")
     label = args.label or f"{kit.WORKTREE}:{settings.stem}"
     if args.reject_tries and not args.out:

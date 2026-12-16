@@ -52,16 +52,19 @@ def vs_run(paths, name, lines):
     return subprocess.run(["cmd", "/d", "/c", str(bat)], capture_output=True, text=True).returncode
 
 
-def build(paths, preset="x64-Release", targets=("dMapper", "lidar_odometry_tests")):
+def build(paths, preset="x64-Release", targets=("dMapper-cmd", "dMapper", "lidar_odometry_tests")):
     """Configure and build the preset in this worktree. Returns (ok, compiler error lines). A run or replay started from
-    this worktree keeps its dMapper.exe open and the linker could not replace it: then nothing is built."""
-    exe = ROOT / "out/build" / preset / "bin/dMapper.exe"
-    if "dMapper" in targets and exe.exists():
+    this worktree keeps its dMapper-cmd.exe open (the window, dMapper.exe, likewise) and the linker could not replace it:
+    then nothing is built."""
+    for target in ("dMapper-cmd", "dMapper"):
+        exe = ROOT / "out/build" / preset / "bin" / f"{target}.exe"
+        if target not in targets or not exe.exists():
+            continue
         try:
             with open(exe, "ab"):
                 pass
         except PermissionError:
-            return False, [f"{exe} is in use (a run or replay started from this worktree is running): wait for it, then build"]
+            return False, [f"{exe} is in use (a run, replay or window started from this worktree is open): wait for it, then build"]
     log = run_folder(paths) / f"build_{preset}.log"
     code = vs_run(paths, f"build_{preset}", [f'cmake --preset {preset} > "{log}" 2>&1',
                                             "if errorlevel 1 exit /b 1",
@@ -146,15 +149,20 @@ def _process_cost(handle):
 
 
 def dmapper_processes():
-    out = subprocess.check_output(["tasklist", "/FI", "IMAGENAME eq dMapper.exe", "/FO", "CSV", "/NH"], text=True)
-    return out.count('"dMapper.exe"')
+    """The command lines (dMapper-cmd.exe) and windows (dMapper.exe) running."""
+    count = 0
+    for image in ("dMapper-cmd.exe", "dMapper.exe"):
+        out = subprocess.check_output(["tasklist", "/FI", f"IMAGENAME eq {image}", "/FO", "CSV", "/NH"], text=True)
+        count += out.count(f'"{image}"')
+    return count
 
 
 def run_dmapper(args, log_path):
-    """Runs this worktree's dMapper with its output in log_path. Returns exit code, wall and CPU seconds, peak memory."""
+    """Runs this worktree's dMapper command line with its output in log_path. Returns exit code, wall and CPU seconds,
+    peak memory."""
     start = time.monotonic()
     with open(log_path, "wb") as log:
-        p = subprocess.Popen([str(BIN / "dMapper.exe"), *map(str, args)], cwd=BIN, env=clean_env(), stdout=log, stderr=subprocess.STDOUT)
+        p = subprocess.Popen([str(BIN / "dMapper-cmd.exe"), *map(str, args)], cwd=BIN, env=clean_env(), stdout=log, stderr=subprocess.STDOUT)
         code = p.wait()
         cpu_s, peak = _process_cost(int(p._handle))
     return {"exit": code, "wall_s": time.monotonic() - start, "cpu_s": cpu_s, "peak_bytes": peak}

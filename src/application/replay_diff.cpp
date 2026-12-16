@@ -219,7 +219,7 @@ ReplayDiff diff_replays(const std::vector<ReplayWindowPoses> &base, const std::v
 
 std::string replay_diff_usage()
 {
-    return "usage: dMapper --probe diff <base window_poses.csv> <changed window_poses.csv> [--motion shift|stretch|curve|turn] [--top n] [--csv]\n";
+    return "usage: dMapper-cmd --probe diff <base window_poses.csv> <changed window_poses.csv> [--motion shift|stretch|curve|turn] [--top n] [--csv]\n";
 }
 
 namespace
@@ -370,7 +370,7 @@ int run_replay_diff_command(const std::vector<std::string> &args, const ReplayLo
     out << "change: " << (d.change.empty() ? std::string("not recorded (no per-term rows, or not a replay with a change)") : d.change)
         << "; base: " << (d.base_change.empty() ? std::string("not recorded") : d.base_change) << "\n";
     if (!d.change.empty() && d.base_change != "clock-free")
-        out << "  note: a change is read against the clock-free base (dMapper --replay ... --clock-free); this base is "
+        out << "  note: a change is read against the clock-free base (dMapper-cmd --replay ... --clock-free); this base is "
             << (d.base_change.empty() ? "not known to be one" : d.base_change) << "\n";
     if (!d.first_different)
     {

@@ -357,7 +357,7 @@ void print_run_report_csv(const RunReport &rep, std::ostream &out)
 
 std::string report_usage()
 {
-    return "usage: dMapper --probe report <result folder> --params <file> [--log <file>] [--top <n>] [--csv]\n";
+    return "usage: dMapper-cmd --probe report <result folder> --params <file> [--log <file>] [--top <n>] [--csv]\n";
 }
 
 int run_report_command(const std::vector<std::string> &args, const RunResultLoader &load, std::ostream &out, std::ostream &err)

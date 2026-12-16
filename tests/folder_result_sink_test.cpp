@@ -48,7 +48,8 @@ TEST_CASE("FolderResultSink writes a folder named with an umlaut in UTF-8, and i
 {
     // a recording folder with an umlaut could be picked from 2026-12-15 on (the user); its paths are kept in the code
     // page's string, and nlohmann refused them at dump (master review of 2909cd64), TOML is UTF-8
-    const fs::path folder = fs::temp_directory_path() / fs::path(u8"lidar_odometry_tests_result_sink_Höhle");
+    // the name from its code point: this file is read in the code page without /utf-8 (master review of d9b8cb4c)
+    const fs::path folder = fs::temp_directory_path() / fs::path(L"lidar_odometry_tests_result_sink_H\u00F6hle");
     fs::remove_all(folder);
     fs::create_directories(folder);
     TomlConfigRepository repository;
@@ -61,7 +62,14 @@ TEST_CASE("FolderResultSink writes a folder named with an umlaut in UTF-8, and i
     {
         std::ifstream in(folder / "session.mjs", std::ios::binary);
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-        CHECK(text.find("H\xC3\xB6hle") != std::string::npos);
+        // every path field in UTF-8: the folder twice, the three pose files, the sizes, each chunk's file (2), and
+        // neither the code page's byte nor a second encoding
+        std::size_t found = 0;
+        for (std::size_t at = text.find("H\xC3\xB6hle"); at != std::string::npos; at = text.find("H\xC3\xB6hle", at + 1))
+            found++;
+        CHECK(found >= 7);
+        CHECK(text.find("H\xF6hle") == std::string::npos);
+        CHECK(text.find("\xC3\x83") == std::string::npos);
     } // closed before the folder is removed
 
     OdometryConfig config;
