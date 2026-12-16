@@ -55,6 +55,9 @@ void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour);
 void heading(const Theme &theme, const Fonts &fonts, const char *text);
 // small text in one colour; wrapped at the window's edge
 void small_text(const Fonts &fonts, const Colour &colour, const std::string &text);
+// a bar of a share in [0, 1]; a negative share (a step without a count) is a full bar that blinks in place, dim and bright
+// every half second (the user, 2026-12-16: not a block that hops along it)
+void progress_bar(float share, const char *text);
 // a button with an icon before its label; primary: larger, and filled unless it is disabled
 bool icon_button(const Theme &theme, const char *label, Icon icon, float width, bool primary = false, bool enabled = true);
 // a button that shows whether something is on

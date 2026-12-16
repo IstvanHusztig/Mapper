@@ -137,8 +137,8 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
             std::snprintf(line, sizeof(line), "%s: %zu of %zu", loading.step.c_str(), loading.chunks_done, loading.chunks);
         else
             std::snprintf(line, sizeof(line), "%s", loading.step.c_str());
-        // a moving bar when the step has no count
-        ImGui::ProgressBar(share >= 0.0f ? share : -1.0f * static_cast<float>(ImGui::GetTime()), ImVec2(-1.0f, 0.0f), line);
+        // a blinking bar when the step has no count (progress_bar)
+        progress_bar(share, line);
         small_text(look.fonts, t.muted, std::to_string(static_cast<int>(loading.elapsed_s)) + " s");
     }
     else if (const std::string error = view_model.result_error(); !error.empty())

@@ -351,8 +351,8 @@ void loading_overlay(const Look &look, const ViewArea &view, const GuiViewModel:
         else
             std::snprintf(line, sizeof(line), "%s", loading.step.c_str());
         const float share = loading.counting_chunks && loading.chunks ? static_cast<float>(loading.chunks_done) / static_cast<float>(loading.chunks)
-                                                                     : -1.0f * static_cast<float>(ImGui::GetTime());
-        ImGui::ProgressBar(share, ImVec2(-1.0f, 0.0f), line);
+                                                                     : -1.0f;
+        progress_bar(share, line);
         small_text(look.fonts, look.theme.muted, "A large result takes minutes the first time; its overview is saved for the next opening.");
     }
     ImGui::End();

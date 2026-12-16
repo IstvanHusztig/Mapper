@@ -205,6 +205,22 @@ void small_text(const Fonts &fonts, const Colour &colour, const std::string &tex
     ImGui::PopFont();
 }
 
+void progress_bar(float share, const char *text)
+{
+    if (share >= 0.0f)
+    {
+        ImGui::ProgressBar(share, ImVec2(-1.0f, 0.0f), text);
+        return;
+    }
+    // half-second steps: a frame is asked for every 0.5 s while a result opens (app.cpp), so each one shows the other state
+    const bool bright = static_cast<long long>(std::floor(ImGui::GetTime() / 0.5)) % 2 == 0;
+    ImVec4 fill = ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram);
+    fill.w *= bright ? 1.0f : 0.35f;
+    ImGui::PushStyleColor(ImGuiCol_PlotHistogram, fill);
+    ImGui::ProgressBar(1.0f, ImVec2(-1.0f, 0.0f), text);
+    ImGui::PopStyleColor();
+}
+
 bool icon_button(const Theme &t, const char *label, Icon icon, float width, bool primary, bool enabled)
 {
     const bool filled = primary && enabled;
