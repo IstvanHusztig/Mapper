@@ -506,11 +506,13 @@ density only for the marked sections, and the camera moves smoothly over it with
       overview comes back there; a larger section thinned evenly; the option off loads nothing; a newer open drops the
       sections; no result file changes. Measured with `tools/render_bench`: 10 M points drawn whole within design D28's
       frame limit at 1.4, 4 and 6 px; the user's look at a marked section with the marks (10.3, 10.4).
-- [ ] 10.3 Without a mark: the final trajectory coloured by trouble, a place's own marker on a green section, the
+- [x] 10.3 Without a mark: the final trajectory coloured by trouble, a place's own marker on a green section, the
       list of places in plain words, a click moves the camera and opens the place's card (10.6).
       Verify: tests on the scene's own data: the camera moved; the folded details; the same data as
       `--probe report` gives; no control for comparison, experiment or Stress exists; the main thread's work per
       frame within the budget; the user's look.
+      Done 2026-12-16: the list, the click to the place and the rings passed the user's look ("feature is working"; their
+      requests became 10.3b); opening the place's card comes with 10.6.
 - [ ] 10.3b Places to check as notes (proposed; the user's look, 2026-12-16): each place in its own box with a delete
       button, its text wrapped inside the box and editable, so a place is also the note of a simple analysis; "Add place"
       under the list adds one at the picked trajectory node; the list saved as `places_to_check.json` in the result
