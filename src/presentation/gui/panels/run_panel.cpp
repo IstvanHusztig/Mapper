@@ -201,9 +201,9 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
                     tooltip("The place's title: type to change it; it is saved when you leave the field");
                     // what the user saw there (10.4)
                     ImGui::SetNextItemWidth(width);
-                    if (ImGui::BeginCombo("##symptom", p.symptom.empty() ? "What did you see? (not said)" : p.symptom.c_str()))
+                    if (ImGui::BeginCombo("##symptom", p.symptom.empty() ? "What did you see?  -" : p.symptom.c_str()))
                     {
-                        if (ImGui::Selectable("not said", p.symptom.empty()) && !p.symptom.empty())
+                        if (ImGui::Selectable("-", p.symptom.empty()) && !p.symptom.empty())
                         {
                             p.symptom.clear();
                             request.places_changed = true;
@@ -251,7 +251,7 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
                 request.end_section = true;
             tooltip(places.section_end_ok ? "The section from its first node to the picked one, at the end of the list" : "Click another node of the trajectory");
             ImGui::SameLine();
-            if (icon_button(t, "Cancel##section", Icon::None, half))
+            if (icon_button(t, "Cancel", Icon::None, half))
                 request.cancel_section = true;
         }
         if (places.found_missing > 0)
