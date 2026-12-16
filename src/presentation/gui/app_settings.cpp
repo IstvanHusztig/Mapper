@@ -189,21 +189,27 @@ fs::path app_settings_file()
 #endif
 }
 
-AppSettings load_app_settings(const fs::path &file, Logger &logger)
+namespace
 {
-    AppSettings settings;
-    std::array<bool, action_count> from_file{}; // the shortcuts the file set (the rest keep their defaults)
-    std::error_code error;
-    if (file.empty() || !fs::exists(file, error))
-        return settings;
-    try
+    using FromFile = std::array<bool, action_count>; // the shortcuts the file set (the rest keep their defaults)
+
+    // one value of the file; a name that is no setting or a value it can't have is named and ignored
+    void read_value(const std::string &section, const std::string &name, const toml::node &value, const std::vector<Entry> &known,
+                    AppSettings &settings, FromFile &from_file, Logger &logger)
     {
-        std::ifstream in(file, std::ios::binary);
-        if (!in)
-        {
-            log_warning(logger) << "App settings: '" << shown(file) << "' can't be read (using the defaults)";
-            return settings;
-        }
+        const auto entry = std::find_if(known.begin(), known.end(), [&](const Entry &e) { return section == e.section && name == e.name; });
+        if (entry == known.end())
+            log_warning(logger) << "App settings: '" << name << "' in [" << section << "] is not a setting (ignored)";
+        else if (!read(value, *entry))
+            log_warning(logger) << "App settings: '" << name << "' in [" << section << "] has a value it can't have (ignored)";
+        else if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry->value))
+            from_file[static_cast<std::size_t>(*shortcut - settings.shortcuts.keys.data())] = true;
+    }
+
+    // every [section] of the file into the settings; throws for a file that is no TOML
+    FromFile read_tables(std::istream &in, AppSettings &settings, Logger &logger)
+    {
+        FromFile from_file{};
         const std::vector<Entry> known = entries(settings);
         for (const auto &[section, node] : toml::parse(in))
         {
@@ -214,39 +220,56 @@ AppSettings load_app_settings(const fs::path &file, Logger &logger)
                 continue;
             }
             for (const auto &[name, value] : *table)
-            {
-                const auto entry = std::find_if(known.begin(), known.end(), [&](const Entry &e) { return section.str() == e.section && name.str() == e.name; });
-                if (entry == known.end())
-                    log_warning(logger) << "App settings: '" << name.str() << "' in [" << section.str() << "] is not a setting (ignored)";
-                else if (!read(value, *entry))
-                    log_warning(logger) << "App settings: '" << name.str() << "' in [" << section.str() << "] has a value it can't have (ignored)";
-                else if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry->value))
-                    from_file[static_cast<std::size_t>(*shortcut - settings.shortcuts.keys.data())] = true;
-            }
+                read_value(std::string(section.str()), std::string(name.str()), value, known, settings, from_file, logger);
         }
+        return from_file;
+    }
+
+    // one key, one action (master review of d9b8cb4c: a file edited by hand, or one from before an action was added): the
+    // action the file gave the key keeps it and a default loses it; set by the file for both, the first keeps it (master
+    // review of 8166caf8: `orthographic = "Z"` alone lost Z to the reset's default)
+    void one_action_per_key(Shortcuts &shortcuts, const FromFile &from_file, Logger &logger)
+    {
+        for (std::size_t a = 0; a < action_count; a++)
+            for (std::size_t b = 0; b < a; b++)
+            {
+                if (shortcuts.keys[a].key.empty() || !(shortcuts.keys[a] == shortcuts.keys[b]))
+                    continue;
+                const std::size_t loser = from_file[a] && !from_file[b] ? b : a;
+                const std::size_t keeper = loser == a ? b : a;
+                log_warning(logger) << "App settings: " << shortcut_text(shortcuts.keys[a]) << " is the shortcut of both '" << action_name(static_cast<Action>(b))
+                                    << "' and '" << action_name(static_cast<Action>(a)) << "': kept for '" << action_name(static_cast<Action>(keeper))
+                                    << "', '" << action_name(static_cast<Action>(loser)) << "' has none";
+                shortcuts.keys[loser] = Shortcut{};
+                if (loser == a)
+                    break;
+            }
+    }
+}
+
+AppSettings load_app_settings(const fs::path &file, Logger &logger)
+{
+    AppSettings settings;
+    std::error_code error;
+    if (file.empty() || !fs::exists(file, error))
+        return settings;
+    FromFile from_file{};
+    try
+    {
+        std::ifstream in(file, std::ios::binary);
+        if (!in)
+        {
+            log_warning(logger) << "App settings: '" << shown(file) << "' can't be read (using the defaults)";
+            return settings;
+        }
+        from_file = read_tables(in, settings, logger);
     }
     catch (const std::exception &e)
     {
         log_warning(logger) << "App settings: '" << shown(file) << "' can't be read: " << e.what() << " (using the defaults)";
         return {};
     }
-    // one key, one action (master review of d9b8cb4c: a file edited by hand, or one from before an action was added):
-    // the action the file gave the key keeps it and a default loses it; set by the file for both, the first keeps it
-    // (master review of 8166caf8: `orthographic = "Z"` alone lost Z to the reset's default)
-    for (std::size_t a = 0; a < action_count; a++)
-        for (std::size_t b = 0; b < a; b++)
-            if (!settings.shortcuts.keys[a].key.empty() && settings.shortcuts.keys[a] == settings.shortcuts.keys[b])
-            {
-                const std::size_t loser = from_file[a] && !from_file[b] ? b : a;
-                const std::size_t keeper = loser == a ? b : a;
-                log_warning(logger) << "App settings: " << shortcut_text(settings.shortcuts.keys[a]) << " is the shortcut of both '"
-                                    << action_name(static_cast<Action>(b)) << "' and '" << action_name(static_cast<Action>(a))
-                                    << "': kept for '" << action_name(static_cast<Action>(keeper)) << "', '"
-                                    << action_name(static_cast<Action>(loser)) << "' has none";
-                settings.shortcuts.keys[loser] = Shortcut{};
-                if (loser == a)
-                    break;
-            }
+    one_action_per_key(settings.shortcuts, from_file, logger);
     return settings;
 }
 
