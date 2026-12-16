@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 662 cases (7 should_fail, 40 skip), 4904 assertions, 695 python tests
-# assertions by macro: CHECK 3661, CHECK_FALSE 350, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 3, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 831, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 277 calls of helpers, 2194 values, 1008 loop lines, 2693 number lines; 83 built files; 2247 python assertions
+# totals: 663 cases (7 should_fail, 40 skip), 4925 assertions, 695 python tests
+# assertions by macro: CHECK 3670, CHECK_FALSE 358, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 3, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 835, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 278 calls of helpers, 2194 values, 1008 loop lines, 2693 number lines; 83 built files; 2247 python assertions
 # python lines by kind: assert 2269, call 117, conditional 2, default 103, guarded 106, loop 153, number 2030, value 77
 
 [file] tests/CMakeLists.txt
@@ -8590,6 +8590,31 @@
   value: const std::uint64_t d = model.load_section(1.2, 1.3, again)
   assert: CHECK_FALSE(model.section_wanted(c))
   assert: CHECK(model.section_wanted(d))
+
+[case] tests/saved_result_test.cpp :: saved result: a save that failed is tried again until the file is free; another window's change is never written over
+  markers: -
+  call: made_up_result("gui_notes_retry")
+  assert: REQUIRE(number != 0)
+  assert: REQUIRE(fs::exists(file))
+  assert: CHECK(marks.view(session, true).save_error.empty())
+  assert: REQUIRE(hold)
+  assert: CHECK_FALSE(marks.view(session, true).save_error.empty())
+  assert: CHECK_FALSE(model.place_notes_refused())
+  assert: CHECK(marks.retry_save(session, model, 10.0))
+  assert: CHECK(marks.retry_save(session, model, 11.0))
+  assert: CHECK_FALSE(marks.retry_save(session, model, 12.5))
+  assert: CHECK(marks.view(session, true).save_error.empty())
+  assert: CHECK(marks.view(session, true).save_error.empty())
+  assert: REQUIRE(hold != nullptr)
+  assert: CHECK_FALSE(marks.view(session, true).save_error.empty())
+  assert: CHECK_FALSE(model.place_notes_refused())
+  assert: CHECK(marks.retry_save(session, model, 20.0))
+  assert: CHECK_FALSE(marks.retry_save(session, model, 22.5))
+  assert: CHECK(marks.view(session, true).save_error.empty())
+  assert: CHECK(model.save_place_notes(changed, number).empty())
+  assert: CHECK_FALSE(other.save_place_notes(notes, other_number).empty())
+  assert: CHECK(other.place_notes_refused())
+  assert: CHECK_FALSE(other_marks.retry_save(other_session, other, 100.0))
 
 [file] tests/scan_to_map_test.cpp
   default: room() :: defaults of (const Eigen::Vector3d &offset = grid_offset)
