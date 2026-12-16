@@ -171,8 +171,8 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
         ImGui::TextUnformatted(("Places to check (" + std::to_string(shown.places.size()) + ")").c_str());
         if (shown.places.empty() && !shown.places_note.empty())
             small_text(look.fonts, t.muted, shown.places_note);
-        if (!shown.places.empty() &&
-            ImGui::BeginChild("##places", ImVec2(-1.0f, std::min(px(420.0f), px(96.0f) * static_cast<float>(shown.places.size()))), ImGuiChildFlags_None))
+        // the boxes in the panel itself, which scrolls (the user, 2026-12-16: a list of its own scrolled even for one box)
+        if (!shown.places.empty())
         {
             const ImGuiStyle &style = ImGui::GetStyle();
             for (std::size_t k = 0; k < shown.places.size(); k++)
@@ -182,8 +182,13 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
                 ImGui::PushStyleColor(ImGuiCol_Border, vec4(selected_place == k ? t.accent : t.muted));
                 if (ImGui::BeginChild("##box", ImVec2(-1.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
                 {
-                    // the header (the user's look, 2026-12-16): the target button and the number go to the place, the
-                    // bin deletes it
+                    // the header (the user's look, 2026-12-16): the arrow opens and closes the box (closed at first), the
+                    // target button and the number go to the place, the bin deletes it
+                    bool &open = *ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID("##open"), false);
+                    if (ImGui::ArrowButton("##open", open ? ImGuiDir_Down : ImGuiDir_Right))
+                        open = !open;
+                    tooltip(open ? "Close the box" : "Open the box: the title, what you saw and your note");
+                    ImGui::SameLine();
                     ImGui::BeginDisabled(!p.located);
                     if (icon_only_button(t, "##go", Icon::Target))
                         request.go_to_place = k;
@@ -202,8 +207,22 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
                     if (icon_only_button(t, "##delete", Icon::Trash, true))
                         request.delete_place = k;
                     tooltip("Delete this place (saved with the result)");
-                    // the title and the note, each wrapped in the box and editable
                     const float width = ImGui::GetContentRegionAvail().x;
+                    if (!open)
+                    {
+                        // closed: the title alone, wrapped; a click on it opens the box
+                        ImGui::PushFont(look.fonts.strong, text_size);
+                        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+                        ImGui::TextUnformatted(p.title.empty() ? "(no title)" : p.title.c_str());
+                        ImGui::PopTextWrapPos();
+                        ImGui::PopFont();
+                        if (ImGui::IsItemClicked())
+                            open = true;
+                        tooltip("Click to open the box");
+                    }
+                    else
+                    {
+                    // the title and the note, each wrapped in the box and editable
                     const auto height_of = [&](const std::string &text, float extra_lines) {
                         const float wrap = std::max(width - 2.0f * style.FramePadding.x - style.ScrollbarSize, 1.0f);
                         return ImGui::CalcTextSize(text.empty() ? " " : text.c_str(), nullptr, false, wrap).y + 2.0f * style.FramePadding.y +
@@ -244,14 +263,13 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
                     if (ImGui::IsItemDeactivatedAfterEdit())
                         request.places_changed = true;
                     tooltip("Your note: type to change it; it is saved when you leave the field");
+                    }
                 }
                 ImGui::EndChild();
                 ImGui::PopStyleColor();
                 ImGui::PopID();
             }
         }
-        if (!shown.places.empty())
-            ImGui::EndChild();
         // a place at the picked node; the found places brought back
         if (icon_button(t, "Add place", Icon::None, ImGui::GetContentRegionAvail().x, false, places.node_picked))
             request.add_place = true;

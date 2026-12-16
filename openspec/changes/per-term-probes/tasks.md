@@ -536,6 +536,16 @@ density only for the marked sections, and the camera moves smoothly over it with
       Started 2026-12-16 on the user's go: the trajectory way built (Start a section here / End the section here, the
       nodes between and their windows, the section's first node marked while the last is picked), the symptom choice
       in every box, both saved in places_to_check.json; open: the cloud-point way, undo, the bound result check.
+      The user's look, 2026-12-16: the buttons under the list are unclear and seemed not to work; the boxes open and
+      close (closed at first) and sit in the panel's own scroll (done at once). Proposed (waits for the user's go):
+      marking from the map, not the list. A right click on a node of the trajectory opens a menu: "Mark a place here",
+      "Start a section here", and once a section is started "End the section here" / "Cancel the section"; a right
+      click on a marked section: "Delete this section" (and "Show its box"). Every mark is one kind of thing: a mark on
+      the trajectory's nodes (one node: a place; two: a section); found places, added places and sections share the
+      list, the box, the saving and the card (10.6), and the list's buttons go. A marked section is drawn over the
+      trajectory as a thicker line with its ring and number in its own colour (blue by default, an app setting like
+      the places' colour, with a light outline so it reads on a blue cloud). A right click without a drag opens the
+      menu; a right drag still moves the view sideways, and Ctrl + right still sets the rotation point.
 - [ ] 10.5 The passes over a mark from the saved cloud's point times: the returns inside the region, grouped into
       passes, the region widened by the person.
       Verify: tests on made-up results: a wall seen in two passes and one seen in three; a wall the path passed behind
