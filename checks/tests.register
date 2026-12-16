@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 638 cases (7 should_fail, 40 skip), 4582 assertions, 691 python tests
-# assertions by macro: CHECK 3415, CHECK_FALSE 318, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 2, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 788, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 270 calls of helpers, 2155 values, 990 loop lines, 2623 number lines; 80 built files; 2233 python assertions
+# totals: 638 cases (7 should_fail, 40 skip), 4586 assertions, 691 python tests
+# assertions by macro: CHECK 3419, CHECK_FALSE 318, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 2, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 788, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 270 calls of helpers, 2155 values, 990 loop lines, 2623 number lines; 80 built files; 2233 python assertions
 # python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
 
 [file] tests/CMakeLists.txt
@@ -630,6 +630,10 @@
   assert: CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{"Z"})
   assert: CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{})
   assert: CHECK(log.name("reset_view"))
+  assert: CHECK(log.name("kept for 'orthographic'"))
+  assert: CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{"Z"})
+  assert: CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{})
+  assert: CHECK(read.shortcuts.of(Action::LockZ) == Shortcut{})
   assert: CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{"Q"})
   assert: CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{})
 
@@ -12567,7 +12571,7 @@
 
 [case] tests/test_passage_chain.py :: Folders.test_the_default_executable_is_the_repos_release_build
   markers: -
-  assert: self.assertEqual(pc.EXE, ROOT / 'out' / 'build' / 'x64-Release' / 'bin' / 'dMapper.exe')
+  assert: self.assertEqual(pc.EXE, ROOT / 'out' / 'build' / 'x64-Release' / 'bin' / 'dMapper-cmd.exe')
   assert: self.assertEqual(pc.REPO, ROOT)
 
 [case] tests/test_passage_chain.py :: Folders.test_a_missing_recording_stops_and_names_it
