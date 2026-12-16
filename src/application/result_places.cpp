@@ -115,6 +115,49 @@ std::string place_words(const ReportPlace &p, double from_s, double to_s)
     return s.str();
 }
 
+namespace
+{
+    // the record's windows by number, and the solver's readings indexed by window number - 1, as the loop closure saw them
+    struct WindowsByNumber
+    {
+        std::map<int, const SavedWindow *> window;
+        std::vector<std::optional<WindowReadings>> readings;
+        bool any_readings = false, any_verdict = false;
+    };
+
+    WindowsByNumber windows_by_number(const std::vector<SavedWindow> &windows)
+    {
+        WindowsByNumber out;
+        int last = 0;
+        for (const SavedWindow &w : windows)
+            last = std::max(last, w.window);
+        out.readings.resize(static_cast<std::size_t>(std::max(last, 0)));
+        for (const SavedWindow &w : windows)
+        {
+            if (w.window >= 1)
+            {
+                out.readings[static_cast<std::size_t>(w.window - 1)] = w.readings;
+                out.window[w.window] = &w;
+            }
+            out.any_readings = out.any_readings || w.readings.has_value();
+            out.any_verdict = out.any_verdict || w.verdict.has_value();
+        }
+        return out;
+    }
+
+    // a found place with its times from the walk's start and its words
+    ResultPlace result_place(const ReportPlace &p, const std::map<int, const SavedWindow *> &window, double start)
+    {
+        ResultPlace r;
+        r.place = p;
+        const auto first = window.find(p.first_window), last = window.find(p.last_window);
+        r.from_s = (first != window.end() ? first->second->first_time_s : start) - start;
+        r.to_s = (last != window.end() ? last->second->last_time_s : start) - start;
+        r.words = place_words(p, r.from_s, r.to_s);
+        return r;
+    }
+}
+
 ResultPlaces places_of(const SavedResult &result)
 {
     ResultPlaces out;
@@ -124,40 +167,16 @@ ResultPlaces places_of(const SavedResult &result)
         return out;
     }
     const double start = result.trajectory.empty() ? result.windows.front().first_time_s : result.trajectory.front().time_s;
-    const std::vector<ResultWindow> rows = result_windows_of(result.windows, start);
-    // the solver's own readings, indexed by window number - 1, as the loop closure saw them
-    int last = 0;
-    for (const SavedWindow &w : result.windows)
-        last = std::max(last, w.window);
-    std::vector<std::optional<WindowReadings>> readings(std::max(last, 0));
-    bool any_readings = false, any_verdict = false;
-    std::map<int, const SavedWindow *> by_number;
-    for (const SavedWindow &w : result.windows)
-    {
-        if (w.window >= 1)
-        {
-            readings[w.window - 1] = w.readings;
-            by_number[w.window] = &w;
-        }
-        any_readings = any_readings || w.readings.has_value();
-        any_verdict = any_verdict || w.verdict.has_value();
-    }
-    if (!any_verdict && !any_readings)
+    const WindowsByNumber by_number = windows_by_number(result.windows);
+    if (!by_number.any_verdict && !by_number.any_readings)
     {
         out.note = "the record holds no verdicts or readings (a record of an older schema): no places";
         return out;
     }
-    const ReportPlaces found = find_report_places(rows, loop_odometry_rule(result.settings), any_readings ? &readings : nullptr);
+    const ReportPlaces found = find_report_places(result_windows_of(result.windows, start), loop_odometry_rule(result.settings),
+                                                  by_number.any_readings ? &by_number.readings : nullptr);
     for (const ReportPlace &p : found.places)
-    {
-        ResultPlace r;
-        r.place = p;
-        const auto first = by_number.find(p.first_window), lastw = by_number.find(p.last_window);
-        r.from_s = (first != by_number.end() ? first->second->first_time_s : start) - start;
-        r.to_s = (lastw != by_number.end() ? lastw->second->last_time_s : start) - start;
-        r.words = place_words(p, r.from_s, r.to_s);
-        out.places.push_back(std::move(r));
-    }
+        out.places.push_back(result_place(p, by_number.window, start));
     if (out.places.empty())
         out.note = "no places to check: no weak run, flagged window or window stopped at the time limit";
     return out;

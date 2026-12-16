@@ -120,24 +120,16 @@ const char *progress_step_words(int step)
     }
 }
 
-SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &options, const std::atomic<bool> *cancel, Logger &logger,
-                              SavedResultProgress *progress)
+namespace
 {
-    const auto step = [&](SavedResultProgress::Step s) {
+    void step(SavedResultProgress *progress, SavedResultProgress::Step s)
+    {
         if (progress)
             progress->set(s);
-    };
-    step(SavedResultProgress::Trajectory);
-    SavedResult result;
-    result.name = folder.filename().string();
+    }
 
-    // the trajectory: required
-    const std::vector<ResultChunk> chunks = read_result_chunks(folder);
-    result.trajectory = place_chunks(chunks);
-    if (result.trajectory.empty())
-        throw std::runtime_error(folder.string() + ": the saved trajectory has no node");
-
-    // the record: its windows, verdicts and readings
+    // the record: its windows, verdicts and readings; without one, why
+    void read_record(const fs::path &folder, SavedResult &result)
     {
         fs::path record_folder;
         std::string why;
@@ -152,7 +144,8 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
                 result.windows.push_back(SavedWindow{static_cast<int>(row.window) + 1, row.first_time_s, row.last_time_s, row.verdict, row.readings});
     }
 
-    // the run's settings
+    // the run's settings: the last dMapper_params_*.toml
+    void read_run_settings(const fs::path &folder, SavedResult &result)
     {
         std::vector<fs::path> params;
         std::error_code ec;
@@ -163,17 +156,17 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
                 params.push_back(e.path());
         }
         std::sort(params.begin(), params.end());
-        if (!params.empty())
-        {
-            RunPaths paths;
-            GuiPreferences gui;
-            TomlConfigRepository repository;
-            result.settings_read = repository.load(params.back().string(), result.settings, paths, gui);
-        }
+        if (params.empty())
+            return;
+        RunPaths paths;
+        GuiPreferences gui;
+        TomlConfigRepository repository;
+        result.settings_read = repository.load(params.back().string(), result.settings, paths, gui);
     }
 
-    // the places to check as the user left them (per-term-probes 10.3b); a file that can't be used is named and left
-    // as it is, the found places shown
+    // the places to check as the user left them (per-term-probes 10.3b); a file that can't be used is named and left as
+    // it is, the found places shown
+    void read_notes(const fs::path &folder, SavedResult &result, Logger &logger)
     {
         PlaceNotesRead read = read_place_notes(folder);
         result.place_notes = std::move(read.notes);
@@ -182,19 +175,13 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
             log_warning(logger) << "result view: " << read.error << "; the found places are shown";
     }
 
-    // the clouds: the overview saved in the result when it was built with these values from these files; otherwise
-    // each chunk's file placed by its pose and thinned on a thread of its own, the chunks in order on one grid (the
-    // same points as one pass in order), the overview by shape, and saved for the next opening
-    const auto file_of = [&](std::size_t c) { return folder / ("scan_lio_" + std::to_string(c) + ".laz"); };
-    OverviewKey key;
-    key.rule_version = overview_rule_version;
-    key.finest_m = options.finest_m;
-    key.coarsest_m = options.coarsest_m;
-    key.max_points = options.max_points;
-    key.rule = overview_rule_values();
-    // each chunk cloud, and the chunks' poses that place its points (master review of 9f5c0945: a result whose poses
-    // alone were rewritten would otherwise show the old placement)
-    const auto source_of = [](const fs::path &file) {
+    fs::path chunk_file(const fs::path &folder, std::size_t c)
+    {
+        return folder / ("scan_lio_" + std::to_string(c) + ".laz");
+    }
+
+    OverviewSource source_of(const fs::path &file)
+    {
         OverviewSource s;
         s.file = file.filename().string();
         std::error_code ec;
@@ -205,80 +192,105 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
             s.modified = static_cast<std::int64_t>(fs::last_write_time(file, ec).time_since_epoch().count());
         }
         return s;
-    };
-    for (std::size_t c = 0; c < chunks.size(); c++)
-        key.sources.push_back(source_of(file_of(c)));
-    key.sources.push_back(source_of(folder / "session_poses.mrp"));
-    const fs::path saved_file = overview_file_path(folder);
-    std::string why_built;
-    std::optional<SavedOverview> overview;
-    if (progress)
-        progress->chunks = chunks.size();
-    if (options.keep_overview)
-    {
-        step(SavedResultProgress::SavedOverview);
-        overview = read_overview_file(saved_file, key, why_built);
     }
-    else
-        why_built = "the saved overview not used (asked)";
-    result.overview_reused = overview.has_value();
-    TbbExecutor parallel;
-    if (!overview)
-    {
-        SavedOverview built;
-        std::vector<SavedPoint> fine;
-        step(SavedResultProgress::ChunkClouds);
-        {
-            std::vector<ChunkCloud> clouds(chunks.size());
-            parallel.for_each_index(chunks.size(), [&](std::size_t c) {
-                const fs::path file = file_of(c);
-                if (!fs::is_regular_file(file))
-                    clouds[c].missing = true; // counted as done (master review of d9b8cb4c)
-                else
-                {
-                    VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
-                    read_chunk_cloud(file, chunks[c].pose, thin, clouds[c], cancel);
-                }
-                if (progress)
-                {
-                    progress->chunks_done++;
-                    if (progress->changed)
-                        progress->changed();
-                }
-            });
-            // its set of voxels is freed before the shape pass (master review: it outweighs the cloud itself)
-            VoxelThinning thin(options.finest_m, std::numeric_limits<std::size_t>::max());
-            for (std::size_t c = 0; c < chunks.size(); c++)
-            {
-                if (cancel && cancel->load())
-                    throw std::runtime_error("reading the result was cancelled");
-                const ResultChunk &chunk = chunks[c];
-                const fs::path file = file_of(c);
-                const double nodes_first = chunk.nodes.empty() ? 0.0 : chunk.nodes.front().time_s;
-                const double nodes_last = chunk.nodes.empty() ? 0.0 : chunk.nodes.back().time_s;
-                const double t0 = result.trajectory.front().time_s;
-                ChunkCloud &cloud = clouds[c];
-                if (cloud.missing)
-                {
-                    built.coverage.push_back(file.filename().string() + " is missing: no points from " + seconds(nodes_first - t0) +
-                                             " s to " + seconds(nodes_last - t0) + " s");
-                    continue;
-                }
-                if (cloud.first_s <= cloud.last_s && !chunk.nodes.empty() &&
-                    !cloud_times_fit(cloud.first_s, cloud.last_s, nodes_first, nodes_last))
-                    throw std::runtime_error(file.string() + ": its points' times (" + seconds(cloud.first_s) + " to " + seconds(cloud.last_s) +
-                                             " s) are not on its trajectory's clock (" + seconds(nodes_first) + " to " +
-                                             seconds(nodes_last) + " s): other time units, or a file of another result");
-                built.points_read += cloud.read;
-                for (const SavedPoint &p : cloud.points)
-                    thin.add(p, fine);
-                std::vector<SavedPoint>().swap(cloud.points);
-            }
-        }
 
-        // the overview by shape
-        step(SavedResultProgress::Shape);
-        OverviewThinned thinned = thin_by_shape(fine, OverviewGrids{options.finest_m, options.coarsest_m}, options.max_points, parallel, cancel);
+    // what the saved overview was built with: the values, each chunk cloud, and the chunks' poses that place its points
+    // (master review of 9f5c0945: a result whose poses alone were rewritten would otherwise show the old placement)
+    OverviewKey overview_key(const fs::path &folder, std::size_t chunks, const SavedResultOptions &options)
+    {
+        OverviewKey key;
+        key.rule_version = overview_rule_version;
+        key.finest_m = options.finest_m;
+        key.coarsest_m = options.coarsest_m;
+        key.max_points = options.max_points;
+        key.rule = overview_rule_values();
+        for (std::size_t c = 0; c < chunks; c++)
+            key.sources.push_back(source_of(chunk_file(folder, c)));
+        key.sources.push_back(source_of(folder / "session_poses.mrp"));
+        return key;
+    }
+
+    struct OverviewInputs
+    {
+        const fs::path &folder;
+        const std::vector<ResultChunk> &chunks;
+        double t0 = 0.0; // the trajectory's first time
+        const SavedResultOptions &options;
+        const std::atomic<bool> *cancel = nullptr;
+        SavedResultProgress *progress = nullptr;
+    };
+
+    // each chunk's file placed by its pose and thinned on a thread of its own
+    std::vector<ChunkCloud> read_chunk_clouds(const OverviewInputs &in, TbbExecutor &parallel)
+    {
+        std::vector<ChunkCloud> clouds(in.chunks.size());
+        parallel.for_each_index(in.chunks.size(), [&](std::size_t c) {
+            const fs::path file = chunk_file(in.folder, c);
+            if (!fs::is_regular_file(file))
+                clouds[c].missing = true; // counted as done (master review of d9b8cb4c)
+            else
+            {
+                VoxelThinning thin(in.options.finest_m, std::numeric_limits<std::size_t>::max());
+                read_chunk_cloud(file, in.chunks[c].pose, thin, clouds[c], in.cancel);
+            }
+            if (in.progress)
+            {
+                in.progress->chunks_done++;
+                if (in.progress->changed)
+                    in.progress->changed();
+            }
+        });
+        return clouds;
+    }
+
+    // the chunks in order on one grid (the same points as one pass in order); a missing chunk named with the time it
+    // leaves without points, points off the trajectory's clock refused
+    std::vector<SavedPoint> join_chunk_clouds(const OverviewInputs &in, std::vector<ChunkCloud> &clouds, SavedOverview &built)
+    {
+        std::vector<SavedPoint> fine;
+        // its set of voxels is freed before the shape pass (master review: it outweighs the cloud itself)
+        VoxelThinning thin(in.options.finest_m, std::numeric_limits<std::size_t>::max());
+        for (std::size_t c = 0; c < in.chunks.size(); c++)
+        {
+            if (in.cancel && in.cancel->load())
+                throw std::runtime_error("reading the result was cancelled");
+            const ResultChunk &chunk = in.chunks[c];
+            const fs::path file = chunk_file(in.folder, c);
+            const double nodes_first = chunk.nodes.empty() ? 0.0 : chunk.nodes.front().time_s;
+            const double nodes_last = chunk.nodes.empty() ? 0.0 : chunk.nodes.back().time_s;
+            ChunkCloud &cloud = clouds[c];
+            if (cloud.missing)
+            {
+                built.coverage.push_back(file.filename().string() + " is missing: no points from " + seconds(nodes_first - in.t0) + " s to " +
+                                         seconds(nodes_last - in.t0) + " s");
+                continue;
+            }
+            if (cloud.first_s <= cloud.last_s && !chunk.nodes.empty() && !cloud_times_fit(cloud.first_s, cloud.last_s, nodes_first, nodes_last))
+                throw std::runtime_error(file.string() + ": its points' times (" + seconds(cloud.first_s) + " to " + seconds(cloud.last_s) +
+                                         " s) are not on its trajectory's clock (" + seconds(nodes_first) + " to " + seconds(nodes_last) +
+                                         " s): other time units, or a file of another result");
+            built.points_read += cloud.read;
+            for (const SavedPoint &p : cloud.points)
+                thin.add(p, fine);
+            std::vector<SavedPoint>().swap(cloud.points);
+        }
+        return fine;
+    }
+
+    std::string grids_text(const std::array<double, 3> &grids_m, const std::array<std::size_t, 3> &cells, const std::array<std::size_t, 3> &kept)
+    {
+        std::ostringstream grids;
+        for (int k = 0; k < 3; k++)
+            grids << (k ? ", " : "") << cell_kind_name(static_cast<CellKind>(k)) << " " << grids_m[k] << " m (" << cells[k] << " cells, " << kept[k]
+                  << " points)";
+        return grids.str();
+    }
+
+    // the overview by shape, from the points on the finest grid
+    void shape_overview(std::vector<SavedPoint> &fine, const OverviewInputs &in, TbbExecutor &parallel, SavedOverview &built)
+    {
+        const SavedResultOptions &options = in.options;
+        OverviewThinned thinned = thin_by_shape(fine, OverviewGrids{options.finest_m, options.coarsest_m}, options.max_points, parallel, in.cancel);
         built.fine_points = fine.size();
         std::vector<SavedPoint>().swap(fine);
         built.cloud = std::move(thinned.points);
@@ -288,54 +300,110 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
         built.capped = thinned.raised;
         built.shape = describe_overview(thinned);
         if (built.capped)
-        {
-            std::ostringstream grids;
-            for (int k = 0; k < 3; k++)
-                grids << (k ? ", " : "") << cell_kind_name(static_cast<CellKind>(k)) << " " << built.grids_m[k] << " m (" << built.cells[k]
-                      << " cells, " << built.kept[k] << " points)";
             built.coverage.push_back("the overview is coarser than asked (finest " + std::to_string(options.finest_m) + " m, coarsest " +
                                      std::to_string(options.coarsest_m) + " m), over the whole walk, to stay within " +
-                                     std::to_string(options.max_points) + " points: " + grids.str());
-        }
-        result.overview_note = why_built + ": built";
-        if (options.keep_overview)
-        {
-            step(SavedResultProgress::Saving);
-            std::string why_not;
-            if (write_overview_file(saved_file, key, built, why_not))
-                result.overview_note += " and saved in " + saved_file.string();
-            else
-            {
-                result.overview_note += ", not saved (" + why_not + ")";
-                log_warning(logger) << "result view: the overview is not saved: " << why_not;
-            }
-        }
-        overview = std::move(built);
+                                     std::to_string(options.max_points) + " points: " + grids_text(built.grids_m, built.cells, built.kept));
     }
 
-    result.cloud = std::move(overview->cloud);
-    step(SavedResultProgress::Levels);
-    const auto levels_start = std::chrono::steady_clock::now();
-    result.cloud_levels = coarser_levels(result.cloud, options.finest_m);
-    const double levels_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - levels_start).count();
-    result.points_read = overview->points_read;
-    result.cloud_grids_m = overview->grids_m;
-    result.cells_by_kind = overview->cells;
-    result.points_by_kind = overview->kept;
-    result.cloud_capped = overview->capped;
-    result.overview_shape = overview->shape;
-    result.coverage.insert(result.coverage.end(), overview->coverage.begin(), overview->coverage.end());
-    std::ostringstream grids;
-    for (int k = 0; k < 3; k++)
-        grids << (k ? ", " : "") << cell_kind_name(static_cast<CellKind>(k)) << " " << result.cloud_grids_m[k] << " m ("
-              << result.cells_by_kind[k] << " cells, " << result.points_by_kind[k] << " points)";
+    SavedOverview build_overview(const OverviewInputs &in, TbbExecutor &parallel)
+    {
+        SavedOverview built;
+        step(in.progress, SavedResultProgress::ChunkClouds);
+        std::vector<SavedPoint> fine;
+        {
+            std::vector<ChunkCloud> clouds = read_chunk_clouds(in, parallel);
+            fine = join_chunk_clouds(in, clouds, built);
+        }
+        step(in.progress, SavedResultProgress::Shape);
+        shape_overview(fine, in, parallel, built);
+        return built;
+    }
+
+    // saved for the next opening; the note says whether it was
+    void save_overview(const fs::path &file, const OverviewKey &key, const SavedOverview &built, SavedResult &result, Logger &logger)
+    {
+        std::string why_not;
+        if (write_overview_file(file, key, built, why_not))
+            result.overview_note += " and saved in " + file.string();
+        else
+        {
+            result.overview_note += ", not saved (" + why_not + ")";
+            log_warning(logger) << "result view: the overview is not saved: " << why_not;
+        }
+    }
+
+    // the overview saved in the result when it was built with these values from these files; otherwise built and saved
+    SavedOverview overview_of(const OverviewInputs &in, SavedResult &result, Logger &logger)
+    {
+        const OverviewKey key = overview_key(in.folder, in.chunks.size(), in.options);
+        const fs::path saved_file = overview_file_path(in.folder);
+        std::string why_built = "the saved overview not used (asked)";
+        if (in.progress)
+            in.progress->chunks = in.chunks.size();
+        std::optional<SavedOverview> overview;
+        if (in.options.keep_overview)
+        {
+            step(in.progress, SavedResultProgress::SavedOverview);
+            overview = read_overview_file(saved_file, key, why_built);
+        }
+        result.overview_reused = overview.has_value();
+        if (overview)
+            return std::move(*overview);
+        TbbExecutor parallel;
+        SavedOverview built = build_overview(in, parallel);
+        result.overview_note = why_built + ": built";
+        if (in.options.keep_overview)
+        {
+            step(in.progress, SavedResultProgress::Saving);
+            save_overview(saved_file, key, built, result, logger);
+        }
+        return built;
+    }
+
+    // the overview into the result, with its coarser levels
+    double take_overview(SavedOverview &overview, const SavedResultOptions &options, SavedResult &result)
+    {
+        result.cloud = std::move(overview.cloud);
+        const auto levels_start = std::chrono::steady_clock::now();
+        result.cloud_levels = coarser_levels(result.cloud, options.finest_m);
+        const double levels_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - levels_start).count();
+        result.points_read = overview.points_read;
+        result.cloud_grids_m = overview.grids_m;
+        result.cells_by_kind = overview.cells;
+        result.points_by_kind = overview.kept;
+        result.cloud_capped = overview.capped;
+        result.overview_shape = overview.shape;
+        result.coverage.insert(result.coverage.end(), overview.coverage.begin(), overview.coverage.end());
+        return levels_s;
+    }
+}
+
+SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &options, const std::atomic<bool> *cancel, Logger &logger,
+                              SavedResultProgress *progress)
+{
+    step(progress, SavedResultProgress::Trajectory);
+    SavedResult result;
+    result.name = folder.filename().string();
+    // the trajectory: required
+    const std::vector<ResultChunk> chunks = read_result_chunks(folder);
+    result.trajectory = place_chunks(chunks);
+    if (result.trajectory.empty())
+        throw std::runtime_error(folder.string() + ": the saved trajectory has no node");
+    read_record(folder, result);
+    read_run_settings(folder, result);
+    read_notes(folder, result, logger);
+
+    SavedOverview overview = overview_of(OverviewInputs{folder, chunks, result.trajectory.front().time_s, options, cancel, progress}, result, logger);
+    step(progress, SavedResultProgress::Levels);
+    const double levels_s = take_overview(overview, options, result);
     log_info(logger) << "result view: overview by shape: " << result.overview_shape;
-    log_info(logger) << "result view: " << result.name << ": " << result.trajectory.size() << " nodes, " << result.windows.size()
-                     << " windows" << (result.record_note.empty() ? std::string() : " (" + result.record_note + ")") << ", "
-                     << (result.overview_reused ? "the saved overview read, " : result.overview_note + ", ") << result.points_read
-                     << " points read, " << overview->fine_points << " on the finest grid, " << result.cloud.size() << " shown: " << grids.str()
+    log_info(logger) << "result view: " << result.name << ": " << result.trajectory.size() << " nodes, " << result.windows.size() << " windows"
+                     << (result.record_note.empty() ? std::string() : " (" + result.record_note + ")") << ", "
+                     << (result.overview_reused ? "the saved overview read, " : result.overview_note + ", ") << result.points_read << " points read, "
+                     << overview.fine_points << " on the finest grid, " << result.cloud.size()
+                     << " shown: " << grids_text(result.cloud_grids_m, result.cells_by_kind, result.points_by_kind)
                      << (result.cloud_capped ? " (coarser than asked: over the cap)" : "") << "; its coarser levels in " << levels_s << " s";
-    step(SavedResultProgress::Done);
+    step(progress, SavedResultProgress::Done);
     return result;
 }
 

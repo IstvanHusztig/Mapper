@@ -1,0 +1,211 @@
+// The places to check of the shown result as the user's notes (per-term-probes 10.3, 10.3b, the user 2026-12-16): each in
+// a box that opens and closes, with its number (a click moves the view there), a delete button, its title, what was seen
+// and a note, wrapped and editable; and the map's menu of marks (10.4). What the user asks goes back as a PlaceRequest,
+// applied by PlaceMarks.
+#include "panels.h"
+
+#include <place_notes.h>
+
+#include <algorithm>
+
+namespace
+{
+    // what each choice of "What did you see?" means, for someone who doesn't know the terms (the user, 2026-12-16)
+    const char *symptom_explanation(const std::string &symptom)
+    {
+        if (symptom == "pose error")
+            return "The path is in the wrong place or turned here: it jumps or steps sideways, or the cloud around it sits offset from the rest of the map";
+        if (symptom == "doubled wall")
+            return "One wall shows twice, side by side or crossing at a small angle: two passes over the same place were put slightly apart";
+        if (symptom == "bent passage")
+            return "A straight passage or wall comes out curved or kinked in the map";
+        if (symptom == "blurred or missing surface")
+            return "A surface is thick and fuzzy instead of a thin sheet, or a part you walked past is missing or full of holes";
+        if (symptom == "other")
+            return "Anything else: say what in your note";
+        return "";
+    }
+
+    const char *kind_of(const ScenePlace &p)
+    {
+        return p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run";
+    }
+
+    // the header: the arrow opens and closes the box (closed at first), the target button and the number go to the
+    // place, the bin deletes it
+    void box_header(const Look &look, const ScenePlace &p, std::size_t k, bool selected, bool &open, PlaceRequest &request)
+    {
+        const Theme &t = look.theme;
+        if (ImGui::ArrowButton("##open", open ? ImGuiDir_Down : ImGuiDir_Right))
+            open = !open;
+        tooltip(open ? "Close the box" : "Open the box: the title, what you saw and your note");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!p.located);
+        if (icon_only_button(t, "##go", Icon::Target))
+            request.go_to_place = k;
+        ImGui::EndDisabled();
+        tooltip(p.located ? "Show it in the view" : "Its windows have no node in the trajectory: it can't be shown");
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::PushStyleColor(ImGuiCol_Text, vec4(selected ? t.accent : t.muted));
+        const float width = ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x;
+        if (ImGui::Selectable((std::to_string(k + 1) + kind_of(p)).c_str(), false, ImGuiSelectableFlags_None, ImVec2(width, 0.0f)) && p.located)
+            request.go_to_place = k;
+        ImGui::PopStyleColor();
+        ImGui::SameLine();
+        if (icon_only_button(t, "##delete", Icon::Trash, true))
+            request.delete_place = k;
+        tooltip("Delete this place (saved with the result)");
+    }
+
+    // closed: the title alone, wrapped; a click on it opens the box
+    void closed_title(const Look &look, const ScenePlace &p, bool &open)
+    {
+        ImGui::PushFont(look.fonts.strong, text_size);
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
+        ImGui::TextUnformatted(p.title.empty() ? "(no title)" : p.title.c_str());
+        ImGui::PopTextWrapPos();
+        ImGui::PopFont();
+        if (ImGui::IsItemClicked())
+            open = true;
+        tooltip("Click to open the box");
+    }
+
+    // the height of a wrapped text field of this width, with room for extra lines
+    float field_height(const std::string &text, float width, float extra_lines)
+    {
+        const ImGuiStyle &style = ImGui::GetStyle();
+        const float wrap = std::max(width - 2.0f * style.FramePadding.x - style.ScrollbarSize, 1.0f);
+        return ImGui::CalcTextSize(text.empty() ? " " : text.c_str(), nullptr, false, wrap).y + 2.0f * style.FramePadding.y +
+               extra_lines * ImGui::GetTextLineHeight();
+    }
+
+    // what the user saw there (10.4); true when it changed
+    bool symptom_choice(ScenePlace &p, float width)
+    {
+        bool changed = false;
+        ImGui::SetNextItemWidth(width);
+        if (ImGui::BeginCombo("##symptom", p.symptom.empty() ? "What did you see?  -" : p.symptom.c_str()))
+        {
+            if (ImGui::Selectable("-", p.symptom.empty()) && !p.symptom.empty())
+            {
+                p.symptom.clear();
+                changed = true;
+            }
+            tooltip("Nothing chosen yet");
+            for (const std::string &symptom : place_symptoms())
+            {
+                if (ImGui::Selectable(symptom.c_str(), p.symptom == symptom) && p.symptom != symptom)
+                {
+                    p.symptom = symptom;
+                    changed = true;
+                }
+                tooltip(symptom_explanation(symptom));
+            }
+            ImGui::EndCombo();
+        }
+        tooltip(p.symptom.empty() ? "What you saw at this place" : symptom_explanation(p.symptom));
+        return changed;
+    }
+
+    // open: the title, what was seen and the note, each wrapped in the box and editable; true when one changed
+    bool open_fields(const Look &look, ScenePlace &p)
+    {
+        const float width = ImGui::GetContentRegionAvail().x;
+        ImGui::PushFont(look.fonts.strong, text_size);
+        text_field_multiline("##title", p.title, ImVec2(width, field_height(p.title, width, 0.0f)));
+        ImGui::PopFont();
+        bool changed = ImGui::IsItemDeactivatedAfterEdit();
+        tooltip("The place's title: type to change it; it is saved when you leave the field");
+        changed |= symptom_choice(p, width);
+        text_field_multiline("##words", p.words, ImVec2(width, field_height(p.words, width, 1.0f)));
+        if (p.words.empty() && !ImGui::IsItemActive())
+        {
+            const ImVec2 padding = ImGui::GetStyle().FramePadding;
+            ImGui::GetWindowDrawList()->AddText(ImVec2(ImGui::GetItemRectMin().x + padding.x, ImGui::GetItemRectMin().y + padding.y), u32(look.theme.muted),
+                                                "Your note...");
+        }
+        changed |= ImGui::IsItemDeactivatedAfterEdit();
+        tooltip("Your note: type to change it; it is saved when you leave the field");
+        return changed;
+    }
+
+    void place_box(const Look &look, ScenePlace &p, std::size_t k, bool selected, PlaceRequest &request)
+    {
+        ImGui::PushID(p.id.c_str());
+        ImGui::PushStyleColor(ImGuiCol_Border, vec4(selected ? look.theme.accent : look.theme.muted));
+        if (ImGui::BeginChild("##box", ImVec2(-1.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
+        {
+            bool &open = *ImGui::GetStateStorage()->GetBoolRef(ImGui::GetID("##open"), false);
+            box_header(look, p, k, selected, open, request);
+            if (!open)
+                closed_title(look, p, open);
+            else if (open_fields(look, p))
+                request.places_changed = true;
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+        ImGui::PopID();
+    }
+
+    // under the boxes: how to mark, a section being marked, the found places to bring back, a save error
+    void list_footer(const Look &look, const PlacesView &places, PlaceRequest &request)
+    {
+        const Theme &t = look.theme;
+        if (!places.section_from_s)
+            small_text(look.fonts, t.muted, "Right-click a node of the trajectory to mark a place or a section; right-click a marked section to delete it.");
+        else
+        {
+            small_text(look.fonts, t.accent, "Section from " + clock_text(*places.section_from_s) + ": right-click its last node on the trajectory, \"End the section here\".");
+            if (icon_button(t, "Cancel the section", Icon::None, ImGui::GetContentRegionAvail().x))
+                request.cancel_section = true;
+        }
+        if (places.found_missing > 0)
+        {
+            ImGui::PushFont(look.fonts.text, small_text_size);
+            if (ImGui::SmallButton(("Add the found places again (" + std::to_string(places.found_missing) + ")").c_str()))
+                request.restore_found_places = true;
+            ImGui::PopFont();
+            tooltip("The places the run's readings gave that are no longer in the list, at its end");
+        }
+        if (!places.save_error.empty())
+            small_text(look.fonts, t.error, "Not saved: " + utf8(places.save_error));
+        small_text(look.fonts, t.muted, "Places to check are investigation triggers from the run's own readings, not a verdict on the map; the list and your notes are saved in the result folder.");
+    }
+}
+
+// the boxes are in the run panel itself, which scrolls (the user, 2026-12-16: a list of its own scrolled even for one box)
+void places_list(const Look &look, Session &shown, const PlacesView &places, PlaceRequest &request)
+{
+    ImGui::TextUnformatted(("Places to check (" + std::to_string(shown.places.size()) + ")").c_str());
+    if (shown.places.empty() && !shown.places_note.empty())
+        small_text(look.fonts, look.theme.muted, shown.places_note);
+    for (std::size_t k = 0; k < shown.places.size(); k++)
+        place_box(look, shown.places[k], k, places.selected == k, request);
+    list_footer(look, places, request);
+}
+
+PlaceRequest marks_menu_popup(const MarksMenu &menu)
+{
+    PlaceRequest chosen;
+    if (!ImGui::BeginPopup(marks_menu_id))
+        return chosen;
+    if (menu.start)
+    {
+        chosen.add_place = ImGui::MenuItem("Mark a place here");
+        chosen.start_section = ImGui::MenuItem("Start a section here");
+    }
+    if (menu.finish)
+    {
+        chosen.end_section = ImGui::MenuItem("End the section here", nullptr, false, menu.end_allowed);
+        chosen.cancel_section = ImGui::MenuItem("Cancel the section");
+    }
+    if (menu.delete_section)
+    {
+        ImGui::Separator();
+        if (ImGui::MenuItem(("Delete section " + std::to_string(*menu.delete_section + 1)).c_str()))
+            chosen.delete_place = menu.delete_section;
+    }
+    ImGui::EndPopup();
+    return chosen;
+}

@@ -7,6 +7,8 @@
 #include "place_notes.h"
 #include "place_notes_file.h"
 #include "result_places.h"
+#include "gui_view_model.h"
+#include "place_marks.h"
 #include "run_view.h"
 
 #include <filesystem>
@@ -276,4 +278,63 @@ TEST_CASE("place notes: a section marked from one node to another gives exactly 
 
     // the symptoms the box offers
     CHECK(place_symptoms() == std::vector<std::string>{"pose error", "doubled wall", "bent passage", "blurred or missing surface", "other"});
+}
+
+TEST_CASE("place marks: the map's menu offers what fits the node: a mark or a start, an end not on the first node, a delete on a section")
+{
+    Session session = ten_windows(100.0);
+    REQUIRE(add_section(session, 4, 9, "a section"));
+    const MarksMenu idle = marks_menu(session, std::nullopt, 2);
+    CHECK(idle.start);
+    CHECK_FALSE(idle.finish);
+    CHECK_FALSE(idle.delete_section);
+    CHECK(marks_menu(session, std::nullopt, 5).delete_section == std::optional<std::size_t>(0));
+    const MarksMenu on_first = marks_menu(session, 3, 3);
+    CHECK_FALSE(on_first.start);
+    CHECK(on_first.finish);
+    CHECK_FALSE(on_first.end_allowed);
+    CHECK(marks_menu(session, 3, 12).end_allowed);
+}
+
+TEST_CASE("place marks: a section started and ended at picked nodes, a place added, the selection follows a delete, another result forgets")
+{
+    GuiViewModel model; // no result shown: every save names why it was not saved
+    PlaceMarks marks;
+    Session session = ten_windows(100.0);
+    PlaceRequest start;
+    start.start_section = true;
+    CHECK(marks.apply(start, session, std::nullopt, model) == true); // a frame, but nothing started without a node
+    CHECK_FALSE(marks.section_from());
+    CHECK(marks.apply(start, session, 4, model));
+    CHECK(marks.section_from() == std::optional<std::size_t>(4));
+    CHECK(marks.view(session, true).section_from_s == session.nodes()[4].time_s);
+    PlaceRequest end;
+    end.end_section = true;
+    CHECK(marks.apply(end, session, 9, model));
+    REQUIRE(session.places.size() == 1);
+    CHECK(session.places[0].end_time_s);
+    CHECK(session.places[0].first_node == 4);
+    CHECK(session.places[0].last_node == 9);
+    CHECK(marks.selected() == std::optional<std::size_t>(0));
+    CHECK_FALSE(marks.section_from());
+    CHECK_FALSE(marks.view(session, true).save_error.empty());
+
+    PlaceRequest add;
+    add.add_place = true;
+    CHECK_FALSE(marks.apply(add, session, std::nullopt, model)); // no picked node: nothing
+    CHECK(marks.apply(add, session, 1, model));
+    REQUIRE(session.places.size() == 2);
+    CHECK(session.places[1].title.rfind("Place at ", 0) == 0);
+    CHECK(marks.selected() == std::optional<std::size_t>(1));
+    PlaceRequest remove;
+    remove.delete_place = 0;
+    CHECK(marks.apply(remove, session, std::nullopt, model));
+    CHECK(session.places.size() == 1);
+    CHECK(marks.selected() == std::optional<std::size_t>(0)); // the same place, one up
+
+    CHECK(marks.apply(start, session, 2, model));
+    marks.forget();
+    CHECK_FALSE(marks.section_from());
+    CHECK_FALSE(marks.selected());
+    CHECK(marks.view(session, true).save_error.empty());
 }

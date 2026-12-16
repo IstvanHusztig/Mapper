@@ -97,48 +97,57 @@ namespace
     const std::pair<const char *, ColourMode> colour_modes[] = {{"height", ColourMode::Height}, {"x", ColourMode::X}, {"y", ColourMode::Y},
                                                                 {"reflectivity", ColourMode::Reflectivity}, {"time", ColourMode::Time}, {"distance", ColourMode::Distance}};
 
+    bool read_bool(const toml::node &node, bool &on)
+    {
+        if (!node.is_boolean())
+            return false;
+        on = *node.value<bool>();
+        return true;
+    }
+
+    // clamped to the setting's range
+    bool read_number(const toml::node &node, const Number &number)
+    {
+        const std::optional<double> value = node.is_number() ? node.value<double>() : std::nullopt;
+        if (!value || !std::isfinite(*value))
+            return false;
+        *number.value = static_cast<float>(std::clamp(*value, static_cast<double>(number.low), static_cast<double>(number.high)));
+        return true;
+    }
+
+    // a value given as text: a colour, a shortcut or a colour mode
+    bool read_text(const std::string &text, const Entry &entry)
+    {
+        if (std::array<float, 3> *const *colour = std::get_if<std::array<float, 3> *>(&entry.value))
+        {
+            const std::optional<std::array<float, 3>> read = parse_colour(text);
+            if (read)
+                **colour = *read;
+            return read.has_value();
+        }
+        if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry.value))
+        {
+            const std::optional<Shortcut> read = parse_shortcut(text);
+            if (read)
+                **shortcut = *read;
+            return read.has_value();
+        }
+        const auto mode = std::find_if(std::begin(colour_modes), std::end(colour_modes), [&](const auto &m) { return text == m.first; });
+        if (mode == std::end(colour_modes))
+            return false;
+        *std::get<ColourMode *>(entry.value) = mode->second;
+        return true;
+    }
+
     // false if the node isn't a value of this setting
     bool read(const toml::node &node, const Entry &entry)
     {
         if (bool *const *on = std::get_if<bool *>(&entry.value))
-        {
-            if (!node.is_boolean())
-                return false;
-            **on = *node.value<bool>();
-            return true;
-        }
+            return read_bool(node, **on);
         if (const Number *number = std::get_if<Number>(&entry.value))
-        {
-            const std::optional<double> value = node.is_number() ? node.value<double>() : std::nullopt;
-            if (!value || !std::isfinite(*value))
-                return false;
-            *number->value = static_cast<float>(std::clamp(*value, static_cast<double>(number->low), static_cast<double>(number->high)));
-            return true;
-        }
-        const std::optional<std::string> name = node.value<std::string>();
-        if (std::array<float, 3> *const *colour = std::get_if<std::array<float, 3> *>(&entry.value))
-        {
-            const std::optional<std::array<float, 3>> read = name ? parse_colour(*name) : std::nullopt;
-            if (!read)
-                return false;
-            **colour = *read;
-            return true;
-        }
-        if (Shortcut *const *shortcut = std::get_if<Shortcut *>(&entry.value))
-        {
-            const std::optional<Shortcut> read = name ? parse_shortcut(*name) : std::nullopt;
-            if (!read)
-                return false;
-            **shortcut = *read;
-            return true;
-        }
-        for (const auto &[mode_name, mode] : colour_modes)
-            if (name && *name == mode_name)
-            {
-                *std::get<ColourMode *>(entry.value) = mode;
-                return true;
-            }
-        return false;
+            return read_number(node, *number);
+        const std::optional<std::string> text = node.value<std::string>();
+        return text && read_text(*text, entry);
     }
 }
 

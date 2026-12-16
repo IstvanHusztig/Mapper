@@ -71,37 +71,58 @@ std::optional<Eigen::Vector2f> ViewInput::take_rotation_click()
     return click;
 }
 
+namespace
+{
+    // a press and release of the button without a drag (within ImGui's drag threshold) and without Ctrl
+    bool released_without_drag(ImGuiMouseButton button, bool pressed_in_view)
+    {
+        const ImVec2 dragged = ImGui::GetMouseDragDelta(button);
+        return pressed_in_view && ImGui::IsMouseReleased(button) && !ImGui::GetIO().KeyCtrl && dragged.x == 0.0f && dragged.y == 0.0f;
+    }
+
+    Eigen::Vector2f in_view(const ViewArea &area)
+    {
+        const ImVec2 at = ImGui::GetIO().MousePos;
+        return Eigen::Vector2f(at.x - area.x, at.y - area.y);
+    }
+}
+
 void ViewInput::handle_mouse(Camera &camera, const ViewArea &area)
 {
-    const ImGuiIO &io = ImGui::GetIO();
+    take_clicks(area);
+    for (const ImGuiMouseButton button : {ImGuiMouseButton_Left, ImGuiMouseButton_Right})
+        drag(camera, button);
+}
 
+// Ctrl + the right or middle button: the rotation point; a left click: a pick; a right click: the marks menu
+void ViewInput::take_clicks(const ViewArea &area)
+{
+    const ImGuiIO &io = ImGui::GetIO();
     for (const ImGuiMouseButton button : {ImGuiMouseButton_Right, ImGuiMouseButton_Middle})
         if (ImGui::IsMouseClicked(button) && io.KeyCtrl && !io.WantCaptureMouse)
-            rotation_click_ = Eigen::Vector2f(io.MousePos.x - area.x, io.MousePos.y - area.y);
+            rotation_click_ = in_view(area);
+    if (released_without_drag(ImGuiMouseButton_Left, dragging_[ImGuiMouseButton_Left]))
+        click_ = in_view(area);
+    if (released_without_drag(ImGuiMouseButton_Right, dragging_[ImGuiMouseButton_Right]))
+        menu_click_ = in_view(area);
+}
 
-    // no drag: the mouse stayed within ImGui's drag threshold
-    const ImVec2 dragged = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
-    if (dragging_[ImGuiMouseButton_Left] && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !io.KeyCtrl && dragged.x == 0.0f && dragged.y == 0.0f)
-        click_ = Eigen::Vector2f(io.MousePos.x - area.x, io.MousePos.y - area.y);
-    const ImVec2 dragged_right = ImGui::GetMouseDragDelta(ImGuiMouseButton_Right);
-    if (dragging_[ImGuiMouseButton_Right] && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && !io.KeyCtrl && dragged_right.x == 0.0f && dragged_right.y == 0.0f)
-        menu_click_ = Eigen::Vector2f(io.MousePos.x - area.x, io.MousePos.y - area.y);
-
-    for (const ImGuiMouseButton button : {ImGuiMouseButton_Left, ImGuiMouseButton_Right})
-    {
-        const bool clicked = ImGui::IsMouseClicked(button);
-        if (clicked && !io.WantCaptureMouse)
-            dragging_[button] = true;
-        if (!io.MouseDown[button])
-            dragging_[button] = false;
-        // in the click's own frame the mouse may still have moved before the click
-        if (!dragging_[button] || clicked || io.WantCaptureMouse || (io.MouseDelta.x == 0.0f && io.MouseDelta.y == 0.0f))
-            continue;
-        if (button == ImGuiMouseButton_Left)
-            camera.drag_rotate(io.MouseDelta.x, io.MouseDelta.y);
-        else
-            camera.drag_shift(io.MouseDelta.x, io.MouseDelta.y);
-    }
+// a drag that began in the view: the left button turns the view, the right one shifts it
+void ViewInput::drag(Camera &camera, ImGuiMouseButton button)
+{
+    const ImGuiIO &io = ImGui::GetIO();
+    const bool clicked = ImGui::IsMouseClicked(button);
+    if (clicked && !io.WantCaptureMouse)
+        dragging_[button] = true;
+    if (!io.MouseDown[button])
+        dragging_[button] = false;
+    // in the click's own frame the mouse may still have moved before the click
+    if (!dragging_[button] || clicked || io.WantCaptureMouse || (io.MouseDelta.x == 0.0f && io.MouseDelta.y == 0.0f))
+        return;
+    if (button == ImGuiMouseButton_Left)
+        camera.drag_rotate(io.MouseDelta.x, io.MouseDelta.y);
+    else
+        camera.drag_shift(io.MouseDelta.x, io.MouseDelta.y);
 }
 
 void ViewInput::handle_wheel(Camera &camera, float steps)

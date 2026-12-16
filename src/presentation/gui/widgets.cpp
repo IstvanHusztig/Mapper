@@ -119,17 +119,6 @@ std::string short_name(const std::string &path)
     return p.has_filename() && p.has_parent_path() ? p.filename().string() : path;
 }
 
-std::string clock_text(double seconds)
-{
-    const long long s = seconds > 0.0 ? static_cast<long long>(seconds) : 0;
-    char text[32];
-    if (s >= 3600)
-        snprintf(text, sizeof(text), "%lld:%02lld:%02lld", s / 3600, s / 60 % 60, s % 60);
-    else
-        snprintf(text, sizeof(text), "%lld:%02lld", s / 60, s % 60);
-    return text;
-}
-
 void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour)
 {
     ImDrawList *const d = ImGui::GetWindowDrawList();

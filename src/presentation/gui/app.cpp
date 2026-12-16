@@ -81,21 +81,55 @@ namespace
         int frames_drawn() const { return frames_drawn_; }
 
     private:
+        // the run panel on the left, the toolbar above the view, the log panel and the status bar below
+        struct FrameLayout
+        {
+            float width = 0.0f, height = 0.0f, panel = 0.0f, tools = 0.0f, status = 0.0f, log = 0.0f;
+            ViewArea view;
+        };
+
         void draw_frame();
+        void begin_imgui_frame(const Theme &colours);
+        FrameLayout frame_layout(int width, int height) const;
+        // the run panel, the toolbar, the Settings window, the window's buttons, the log
+        void draw_panels(const Look &look, const FrameLayout &layout, Request &request);
+        // the shown result's trajectory node within reach of a click, if the trajectory is shown
+        std::optional<NodePick> trajectory_node_at(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at);
+        // a left click picks a node, a right click opens the marks menu, Ctrl + right or middle sets the rotation point
+        void view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
+        void open_marks_menu(const std::optional<NodePick> &node);
+        // the places' requests, from the list or the map's menu (per-term-probes 10.3b, 10.4)
+        void apply_marks(const PlaceRequest &request);
+        void go_to_place(const PlaceRequest &request);
+        // over the view: the marks, the picked node, the legends, the cube; the status bar
+        void draw_view_overlays(const Look &look, const FrameLayout &layout, const Eigen::Matrix4f &map_to_clip);
+        void draw_marks(const Look &look, const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
+        std::optional<NodeFacts> picked_node_card(const Look &look, const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
+        void draw_legends(const Look &look, const ViewArea &view);
+        void modal_dialogs(const Look &look, const Request &request);
+        // frames the next moments need though nothing is pressed
+        void request_timed_frames(double now);
+        // the requests that act after the frame: file dialogs, a run, the panels, the theme
+        void act_on(const Request &request, bool was_dark);
+        void window_requests(const Request &request);
         // what differs from the file; now: also within a second of the last time
         void save_settings(bool now);
         // in the view's area
         void draw_map(const ViewArea &area, int window_height);
         // the shown sessions' point clouds
         void draw_clouds(const Scene &scene);
+        void draw_trajectory(const Session &session, std::vector<Vertex> &lines);
+        // the chunks whose points changed, uploaded again
+        void upload_chunks(const Scene &scene);
+        // the overview's level for this frame: coarser while marked sections are loaded
+        std::size_t overview_level_now(const Scene &scene) const;
+        void draw_sections(const Scene &scene);
         std::vector<Vertex> map_axes() const;
         // the file dialogs: they handle the window's messages while they are open, so never within a frame
         void open_dialog();
         void load_parameters_file();
         void pick_recording();
         void pick_saved_result();
-        // the places to check changed in the list (per-term-probes 10.3b): applied to the session and saved with the result
-        void apply_place_changes(const Request &request, Session &session);
         void start_run();
         void open_result() const;
 
@@ -138,10 +172,7 @@ namespace
         VertexBuffer lines_buffer_;
 
         FrameSchedule schedule_;
-        std::optional<std::size_t> selected_place_; // the place to check last clicked in the list
-        std::string places_save_error_;             // why the places list was not saved; empty: saved
-        std::optional<std::size_t> section_from_;   // a section being marked (10.4): its first node in the shown session
-        std::size_t menu_node_ = 0;                 // the node the marks menu was opened on
+        PlaceMarks marks_; // the places to check and the marked sections of the shown result
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
         enum class Dialog { None, Parameters, Recording, SavedResult } dialog_ = Dialog::None;
@@ -262,6 +293,36 @@ namespace
         frames_drawn_++;
 
         const Theme &colours = theme(options_.dark);
+        begin_imgui_frame(colours);
+        const FrameLayout layout = frame_layout(width, height);
+        view_input_.pause_keys(settings_capturing_key());
+        view_input_.handle(camera_, options_, layout.view, settings_.shortcuts);
+
+        Request request;
+        const bool was_dark = options_.dark;
+        const Look look{colours, fonts_};
+        draw_panels(look, layout, request);
+        const Eigen::Matrix4f map_to_clip = camera_.projection(layout.view.width, layout.view.height) * camera_.view();
+        view_clicks(layout.view, map_to_clip);
+        if (ImGui::IsPopupOpen(marks_menu_id))
+            apply_marks(marks_menu_popup(marks_.menu(run_view_.shown_session())));
+        go_to_place(request.places);
+        draw_view_overlays(look, layout, map_to_clip);
+        modal_dialogs(look, request);
+        request_timed_frames(now);
+        act_on(request, was_dark);
+        save_settings(false);
+
+        ImGui::Render();
+        draw_map(layout.view, height);
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        glfwSwapBuffers(window_);
+        busy_ = false;
+        window_requests(request);
+    }
+
+    void App::begin_imgui_frame(const Theme &colours)
+    {
         if (style_outdated_)
         {
             apply_style(colours, scale_);
@@ -277,170 +338,187 @@ namespace
                 ImGui::ClosePopupsOverWindow(nullptr, false);
             close_menus_ = false;
         }
+    }
 
-        // the layout: the run panel on the left, the toolbar above the view, the log panel and the status bar below
-        const float w = static_cast<float>(width), h = static_cast<float>(height);
-        const float panel = run_panel_open_ ? std::min(px(320.0f), w * 0.6f) : 0.0f, tools = px(54.0f), status = px(28.0f);
-        const float log = log_open_ ? std::min(px(log_panel_.height()), (h - tools - status) * 0.6f) : 0.0f;
-        const ViewArea view{panel, tools, std::max(w - panel, 1.0f), std::max(h - tools - status - log, 1.0f)};
+    App::FrameLayout App::frame_layout(int width, int height) const
+    {
+        FrameLayout l;
+        l.width = static_cast<float>(width);
+        l.height = static_cast<float>(height);
+        l.panel = run_panel_open_ ? std::min(px(320.0f), l.width * 0.6f) : 0.0f;
+        l.tools = px(54.0f);
+        l.status = px(28.0f);
+        l.log = log_open_ ? std::min(px(log_panel_.height()), (l.height - l.tools - l.status) * 0.6f) : 0.0f;
+        l.view = {l.panel, l.tools, std::max(l.width - l.panel, 1.0f), std::max(l.height - l.tools - l.status - l.log, 1.0f)};
+        return l;
+    }
 
-        view_input_.pause_keys(settings_capturing_key());
-        view_input_.handle(camera_, options_, view, settings_.shortcuts);
-
-        Request request;
-        const bool dark = options_.dark;
-        const Look look{colours, fonts_};
-        // the places to check as notes (per-term-probes 10.3b): what the list needs beside the session
+    void App::draw_panels(const Look &look, const FrameLayout &layout, Request &request)
+    {
         Session &places_session = run_view_.shown_session();
-        PlacesView places_view;
-        places_view.result_shown = view_model_.shown_result().result != nullptr;
-        places_view.node_picked = run_view_.scene().picked_session() == &places_session;
-        places_view.found_missing = missing_found_places(places_session);
-        places_view.save_error = places_save_error_;
-        if (section_from_ && *section_from_ >= places_session.nodes().size())
-            section_from_.reset(); // another result
-        if (section_from_)
-            places_view.section_from_s = places_session.nodes()[*section_from_].time_s;
-        places_view.section_end_ok = section_from_ && places_view.node_picked && run_view_.scene().pick->node != *section_from_;
+        const bool result_shown = view_model_.shown_result().result != nullptr;
+        const PlacesView places = marks_.view(places_session, result_shown);
         if (run_panel_open_)
-            run_panel(look, {0.0f, 0.0f, panel, h - status}, view_model_, settings_.shortcuts, places_session, places_view, selected_place_, request);
-        apply_place_changes(request, places_session);
-        // the full density of every marked section of the shown result, asked for once: a new mark, and the saved ones
-        // when the result opens (design D28; the user, 2026-12-16)
-        if (places_view.result_shown)
-            for (ScenePlace &p : places_session.places)
-                if (p.end_time_s && p.time_s && !p.full_density_asked)
-                {
-                    p.full_density_asked = true;
-                    p.full_density = view_model_.load_section(*p.time_s, *p.end_time_s);
-                }
+            run_panel(look, {0.0f, 0.0f, layout.panel, layout.height - layout.status}, view_model_, settings_.shortcuts, places_session, places, request);
+        apply_marks(request.places);
+        if (result_shown)
+            PlaceMarks::ask_full_density(places_session, view_model_);
+
         const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
-        drag_areas_[0] = {0.0f, 0.0f, panel, px(36.0f)};
-        drag_areas_[1] = toolbar(look, {panel, 0.0f, std::max(w - panel - buttons, 1.0f), tools}, camera_, options_, settings_.analysis, settings_.shortcuts, view_model_.running(),
-                                 run_panel_open_, log_open_, request);
+        drag_areas_[0] = {0.0f, 0.0f, layout.panel, px(36.0f)};
+        drag_areas_[1] = toolbar(look, {layout.panel, 0.0f, std::max(layout.width - layout.panel - buttons, 1.0f), layout.tools}, camera_, options_, settings_.analysis,
+                                 settings_.shortcuts, view_model_.running(), run_panel_open_, log_open_, request);
         settings_window_open_ = settings_window_open_ || request.app_settings;
         settings_window_area_ = settings_window(look, settings_window_open_, settings_, view_model_.running());
         view_model_.set_analysis(settings_.analysis);
         view_model_.set_result_view(settings_.result_view);
         if (own_window_buttons_)
-            window_buttons(look, {w - buttons, 0.0f, buttons, tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
-        if (log_open_ && log_panel_.draw(look, {panel, h - status - log, std::max(w - panel, 1.0f), log}, view_model_.log_buffer()))
+            window_buttons(look, {layout.width - buttons, 0.0f, buttons, layout.tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
+        const ViewArea log{layout.panel, layout.height - layout.status - layout.log, std::max(layout.width - layout.panel, 1.0f), layout.log};
+        if (log_open_ && log_panel_.draw(look, log, view_model_.log_buffer()))
             schedule_.request_frame();
-        const Scene &scene = run_view_.scene();
-        const Eigen::Matrix4f map_to_clip = camera_.projection(view.width, view.height) * camera_.view();
+    }
+
+    std::optional<NodePick> App::trajectory_node_at(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at)
+    {
+        if (!options_.trajectory)
+            return std::nullopt;
+        return pick_node(run_view_.scene(), map_to_clip, view.width, view.height, at, px(10.0f));
+    }
+
+    void App::view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
+    {
         if (const auto click = view_input_.take_click())
-            run_view_.pick(options_.trajectory ? pick_node(scene, map_to_clip, view.width, view.height, *click, px(10.0f)) : std::nullopt);
-        // the marks from the map (per-term-probes 10.4, the user 2026-12-16): a right click on a node of the shown result's
-        // trajectory picks it and opens the menu of its marks
+            run_view_.pick(trajectory_node_at(view, map_to_clip, *click));
+        // the marks from the map (per-term-probes 10.4, the user 2026-12-16)
         if (const auto at = view_input_.take_menu_click())
-        {
-            const std::optional<NodePick> node = options_.trajectory ? pick_node(scene, map_to_clip, view.width, view.height, *at, px(10.0f)) : std::nullopt;
-            if (node && places_view.result_shown && &scene.sessions[node->session] == &places_session)
-            {
-                run_view_.pick(node);
-                menu_node_ = node->node;
-                ImGui::OpenPopup("##marks");
-                schedule_.request_frame();
-            }
-        }
-        if (ImGui::BeginPopup("##marks"))
-        {
-            Request marks;
-            if (!section_from_)
-            {
-                if (ImGui::MenuItem("Mark a place here"))
-                    marks.add_place = true;
-                if (ImGui::MenuItem("Start a section here"))
-                    marks.start_section = true;
-            }
-            else
-            {
-                if (ImGui::MenuItem("End the section here", nullptr, false, menu_node_ != *section_from_))
-                    marks.end_section = true;
-                if (ImGui::MenuItem("Cancel the section"))
-                    marks.cancel_section = true;
-            }
-            if (const std::optional<std::size_t> section = section_at_node(places_session, menu_node_))
-            {
-                ImGui::Separator();
-                if (ImGui::MenuItem(("Delete section " + std::to_string(*section + 1)).c_str()))
-                    marks.delete_place = section;
-            }
-            ImGui::EndPopup();
-            apply_place_changes(marks, places_session);
-        }
-        // the places to check (per-term-probes 10.3): a click in the list moves the view there
-        const Session &shown = scene.sessions.front();
-        if (selected_place_ && *selected_place_ >= shown.places.size())
-            selected_place_.reset(); // another result
-        if (request.go_to_place && *request.go_to_place < shown.places.size())
-        {
-            const ScenePlace &place = shown.places[*request.go_to_place];
-            selected_place_ = request.go_to_place;
-            camera_.focus(shown.placement * place.centre, std::max(3.0f * place.radius_m, 20.0f));
-            schedule_.request_frame();
-        }
-        if (options_.trajectory)
-        {
-            place_markers(look, view, map_to_clip, shown, selected_place_, settings_.result_view.place_marker_colour, settings_.result_view.section_colour);
-            // a section being marked (10.4): its first node stays marked while the last is picked
-            if (section_from_ && *section_from_ < shown.nodes().size())
-                if (const auto at = pixel_of(shown.placement * shown.nodes()[*section_from_].position, map_to_clip, view.width, view.height))
-                    node_marker(look, view, *at);
-        }
-        // the rotation point (the user, 2026-12-15): Ctrl + the right or middle button on the trajectory node nearest the
-        // cursor, else on the ground under it
+            open_marks_menu(trajectory_node_at(view, map_to_clip, *at));
+        // the rotation point (the user, 2026-12-15): the trajectory node nearest the cursor, else the ground under it
         if (const auto at = view_input_.take_rotation_click())
         {
-            const std::optional<NodePick> node = options_.trajectory ? pick_node(scene, map_to_clip, view.width, view.height, *at, px(10.0f)) : std::nullopt;
+            const Scene &scene = run_view_.scene();
+            const std::optional<NodePick> node = trajectory_node_at(view, map_to_clip, *at);
             camera_.set_rotation_center(node ? Eigen::Vector3f(scene.sessions[node->session].placement * scene.sessions[node->session].nodes()[node->node].position)
                                              : camera_.ground_point(at->x(), at->y(), view.width, view.height));
         }
-        std::optional<NodeFacts> picked;
-        if (const Session *session = options_.trajectory ? scene.picked_session() : nullptr)
+    }
+
+    // a right click on a node of the shown result's trajectory picks it and opens the menu of its marks
+    void App::open_marks_menu(const std::optional<NodePick> &node)
+    {
+        if (!node || !view_model_.shown_result().result || &run_view_.scene().sessions[node->session] != &run_view_.shown_session())
+            return;
+        run_view_.pick(node);
+        marks_.open_menu(node->node);
+        ImGui::OpenPopup(marks_menu_id);
+        schedule_.request_frame();
+    }
+
+    void App::apply_marks(const PlaceRequest &request)
+    {
+        Session &session = run_view_.shown_session();
+        const Scene &scene = run_view_.scene();
+        const std::optional<std::size_t> picked = scene.picked_session() == &session ? std::optional<std::size_t>(scene.pick->node) : std::nullopt;
+        if (marks_.apply(request, session, picked, view_model_))
+            schedule_.request_frame();
+    }
+
+    // a click in the list moves the view there (per-term-probes 10.3)
+    void App::go_to_place(const PlaceRequest &request)
+    {
+        const Session &shown = run_view_.scene().sessions.front();
+        if (!request.go_to_place || *request.go_to_place >= shown.places.size())
+            return;
+        const ScenePlace &place = shown.places[*request.go_to_place];
+        marks_.select(request.go_to_place);
+        camera_.focus(shown.placement * place.centre, std::max(3.0f * place.radius_m, 20.0f));
+        schedule_.request_frame();
+    }
+
+    void App::draw_view_overlays(const Look &look, const FrameLayout &layout, const Eigen::Matrix4f &map_to_clip)
+    {
+        const Scene &scene = run_view_.scene();
+        if (options_.trajectory)
+            draw_marks(look, layout.view, map_to_clip);
+        const std::optional<NodeFacts> picked = picked_node_card(look, layout.view, map_to_clip);
+        status_bar(look, {0.0f, layout.height - layout.status, layout.width, layout.status}, view_model_, scene.points(), picked ? &*picked : nullptr);
+        draw_legends(look, layout.view);
+        if (options_.view_cube)
         {
-            const TrajectoryNode &node = scene.picked_node();
-            picked = node_facts(*session, node);
-            if (view_input_.take(Action::RotateAroundPickedNode))
-                camera_.set_rotation_center(session->placement * node.position);
-            if (const auto at = pixel_of(session->placement * node.position, map_to_clip, view.width, view.height))
-                node_marker(look, view, *at);
-            node_card(look, view, *picked);
+            view_cube(look, layout.view, camera_);
+            if (camera_.orthographic())
+                scale_bar(look, layout.view, camera_);
         }
-        status_bar(look, {0.0f, h - status, w, status}, view_model_, scene.points(), picked ? &*picked : nullptr);
+    }
+
+    void App::draw_marks(const Look &look, const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
+    {
+        const Session &shown = run_view_.scene().sessions.front();
+        place_markers(look, view, map_to_clip, shown, marks_.selected(), settings_.result_view.place_marker_colour, settings_.result_view.section_colour);
+        // a section being marked (10.4): its first node stays marked while the last is picked
+        const std::optional<std::size_t> from = marks_.section_from();
+        if (from && *from < shown.nodes().size())
+            if (const auto at = pixel_of(shown.placement * shown.nodes()[*from].position, map_to_clip, view.width, view.height))
+                node_marker(look, view, *at);
+    }
+
+    std::optional<NodeFacts> App::picked_node_card(const Look &look, const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
+    {
+        const Scene &scene = run_view_.scene();
+        const Session *session = options_.trajectory ? scene.picked_session() : nullptr;
+        if (!session)
+            return std::nullopt;
+        const TrajectoryNode &node = scene.picked_node();
+        const NodeFacts facts = node_facts(*session, node);
+        if (view_input_.take(Action::RotateAroundPickedNode))
+            camera_.set_rotation_center(session->placement * node.position);
+        if (const auto at = pixel_of(session->placement * node.position, map_to_clip, view.width, view.height))
+            node_marker(look, view, *at);
+        node_card(look, view, facts);
+        return facts;
+    }
+
+    void App::draw_legends(const Look &look, const ViewArea &view)
+    {
+        const Scene &scene = run_view_.scene();
         float legends = view.y + view.height - px(16.0f); // the next one's lower end
         if (options_.point_cloud && scene.points() > 0)
             legends = colour_legend(look, view, legends, options_.colour_mode, scene.range(options_.colour_mode)) - px(8.0f);
         if (options_.trajectory && options_.trajectory_by_window && !scene.sessions.front().nodes().empty())
             window_legend(look, view, legends, scene.sessions.front());
-        if (options_.view_cube)
-        {
-            view_cube(look, view, camera_);
-            if (camera_.orthographic())
-                scale_bar(look, view, camera_);
-        }
+    }
+
+    void App::modal_dialogs(const Look &look, const Request &request)
+    {
+        rotation_center_dialog(camera_, view_input_.take(Action::RotationPointDialog));
+        view_input_.take(Action::RotateAroundPickedNode); // without a picked node: nothing
+        settings_editor_.draw(look, view_model_, request.edit_settings);
+    }
+
+    void App::request_timed_frames(double now)
+    {
         if (camera_.in_transition()) // started by a button, or by the cube
             schedule_.request_frame();
         // a result being opened: its progress is in the run panel only (the user, 2026-12-16), whose time and blinking bar
         // need a frame every half second
         if (!view_model_.loading_progress().step.empty())
             schedule_.request_frame_at(glfwGetTime() + 0.5);
-        rotation_center_dialog(camera_, view_input_.take(Action::RotationPointDialog));
-        view_input_.take(Action::RotateAroundPickedNode); // without a picked node: nothing
-        settings_editor_.draw(look, view_model_, request.edit_settings);
         if (view_input_.scroll_hint_shown())
         {
             scroll_hint();
             schedule_.request_frame_at(now + 1.0);
         }
+    }
 
-        if (view_input_.take(Action::LoadRecording))
-            request.load_recording = true;
-        if (request.load_parameters && !view_model_.running())
+    void App::act_on(const Request &request, bool was_dark)
+    {
+        const bool idle = !view_model_.running();
+        const bool load_recording = view_input_.take(Action::LoadRecording) || request.load_recording;
+        if (request.load_parameters && idle)
             dialog_ = Dialog::Parameters;
-        if (request.load_recording && !view_model_.running())
+        if (load_recording && idle)
             dialog_ = Dialog::Recording;
-        if (request.open_saved_result && !view_model_.running())
+        if (request.open_saved_result && idle)
             dialog_ = Dialog::SavedResult;
         if (request.start)
             start_run();
@@ -450,29 +528,21 @@ namespace
             run_panel_open_ = !run_panel_open_;
         if (request.toggle_log)
             log_open_ = !log_open_;
-        if (options_.dark != dark)
+        if (options_.dark != was_dark)
         {
             style_outdated_ = true;
             schedule_.request_frame();
         }
+    }
 
-        save_settings(false);
-
-        ImGui::Render();
-        draw_map(view, height);
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        glfwSwapBuffers(window_);
-        busy_ = false;
-
+    void App::window_requests(const Request &request)
+    {
         if (request.minimize)
             glfwIconifyWindow(window_);
-        if (request.maximize)
-        {
-            if (glfwGetWindowAttrib(window_, GLFW_MAXIMIZED))
-                glfwRestoreWindow(window_);
-            else
-                glfwMaximizeWindow(window_);
-        }
+        if (request.maximize && glfwGetWindowAttrib(window_, GLFW_MAXIMIZED))
+            glfwRestoreWindow(window_);
+        else if (request.maximize)
+            glfwMaximizeWindow(window_);
         if (request.close)
             glfwSetWindowShouldClose(window_, GLFW_TRUE);
     }
@@ -496,38 +566,72 @@ namespace
             if (options_.point_cloud && scene.points() > 0)
                 draw_clouds(scene);
 
-            for (const Session &session : scene.sessions)
-            {
-                if (!options_.trajectory || !session.shown || session.nodes().empty())
-                    continue;
-                std::vector<Vertex> trajectory, bad;
-                trajectory.reserve(session.nodes().size());
-                for (const TrajectoryNode &node : session.nodes())
-                {
-                    const WindowState state = window_state(session.window(node.window));
-                    trajectory.push_back({node.position, rgb(options_.trajectory_by_window ? window_colour(colours, state) : colours.trajectory)});
-                    if (options_.trajectory_by_window && state == WindowState::Bad)
-                        bad.push_back(trajectory.back());
-                }
-                trajectory_buffer_.set(trajectory);
-                renderer_.draw_points(trajectory_buffer_, 3.0f, session.placement);
-                // larger: a single window is short
-                bad_buffer_.set(bad);
-                renderer_.draw_points(bad_buffer_, 7.0f, session.placement);
-                const Eigen::Vector3f last = session.placement * session.nodes().back().position;
-                for (int axis = 0; axis < 3; axis++)
-                    for (const float end : {-1.0f, 1.0f})
-                        lines.push_back({last + end * Eigen::Vector3f::Unit(axis), rgb(colours.error)});
-            }
+            if (options_.trajectory)
+                for (const Session &session : scene.sessions)
+                    draw_trajectory(session, lines);
         }
 
         lines_buffer_.set(lines);
         renderer_.draw_lines(lines_buffer_);
     }
 
+    // a session's trajectory, coloured by its windows' state, with a cross at its last pose
+    void App::draw_trajectory(const Session &session, std::vector<Vertex> &lines)
+    {
+        if (!session.shown || session.nodes().empty())
+            return;
+        const Theme &colours = theme(options_.dark);
+        const auto rgb = [](const Colour &c) { return Eigen::Vector3f(c.r, c.g, c.b); };
+        std::vector<Vertex> trajectory, bad;
+        trajectory.reserve(session.nodes().size());
+        for (const TrajectoryNode &node : session.nodes())
+        {
+            const WindowState state = window_state(session.window(node.window));
+            trajectory.push_back({node.position, rgb(options_.trajectory_by_window ? window_colour(colours, state) : colours.trajectory)});
+            if (options_.trajectory_by_window && state == WindowState::Bad)
+                bad.push_back(trajectory.back());
+        }
+        trajectory_buffer_.set(trajectory);
+        renderer_.draw_points(trajectory_buffer_, 3.0f, session.placement);
+        // larger: a single window is short
+        bad_buffer_.set(bad);
+        renderer_.draw_points(bad_buffer_, 7.0f, session.placement);
+        const Eigen::Vector3f last = session.placement * session.nodes().back().position;
+        for (int axis = 0; axis < 3; axis++)
+            for (const float end : {-1.0f, 1.0f})
+                lines.push_back({last + end * Eigen::Vector3f::Unit(axis), rgb(colours.error)});
+    }
+
     void App::draw_clouds(const Scene &scene)
     {
         renderer_.begin_cloud(options_.colour_mode, scene.range(options_.colour_mode), options_.edge_shading);
+        upload_chunks(scene);
+        const std::size_t level = overview_level_now(scene);
+        for (std::size_t n = 0; n < scene.sessions.size(); n++)
+            for (std::size_t k = 0; scene.sessions[n].shown && k < scene.sessions[n].cloud().size(); k++)
+                renderer_.draw_cloud(cloud_[n][k]->buffer, scene.sessions[n].placement, options_.point_size_px,
+                                     static_cast<int>(cloud_[n][k]->at[level]));
+        draw_sections(scene);
+        renderer_.end_cloud();
+    }
+
+    namespace
+    {
+        // a chunk's points in the order of their coarser level, most kept first, so a level is the buffer's start;
+        // at[l]: how many are of level l
+        std::vector<CloudPoint> ordered_by_level(const CloudChunk &chunk, std::array<std::size_t, coarser_grid_levels + 1> &at)
+        {
+            std::vector<CloudPoint> ordered = chunk.points;
+            std::stable_sort(ordered.begin(), ordered.end(), [](const CloudPoint &a, const CloudPoint &b) { return a.coarser > b.coarser; });
+            for (int l = 0; l <= coarser_grid_levels; l++)
+                at[static_cast<std::size_t>(l)] =
+                    static_cast<std::size_t>(std::count_if(ordered.begin(), ordered.end(), [&](const CloudPoint &p) { return p.coarser >= l; }));
+            return ordered;
+        }
+    }
+
+    void App::upload_chunks(const Scene &scene)
+    {
         cloud_.resize(scene.sessions.size());
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
         {
@@ -535,54 +639,48 @@ namespace
             cloud_[n].resize(session.cloud().size());
             for (std::size_t k = 0; session.shown && k < session.cloud().size(); k++)
             {
-                const CloudChunk &chunk = session.cloud()[k];
                 std::unique_ptr<DrawnChunk> &drawn = cloud_[n][k];
                 if (!drawn)
                     drawn = std::make_unique<DrawnChunk>();
-                if (drawn->revision != chunk.revision)
-                {
-                    // in the order of their coarser level, most kept first, so a level is the buffer's start
-                    std::vector<CloudPoint> ordered = chunk.points;
-                    std::stable_sort(ordered.begin(), ordered.end(), [](const CloudPoint &a, const CloudPoint &b) { return a.coarser > b.coarser; });
-                    for (int l = 0; l <= coarser_grid_levels; l++)
-                        drawn->at[static_cast<std::size_t>(l)] = static_cast<std::size_t>(
-                            std::count_if(ordered.begin(), ordered.end(), [&](const CloudPoint &p) { return p.coarser >= l; }));
-                    drawn->buffer.set(ordered);
-                    drawn->revision = chunk.revision;
-                }
+                if (drawn->revision == session.cloud()[k].revision)
+                    continue;
+                drawn->buffer.set(ordered_by_level(session.cloud()[k], drawn->at));
+                drawn->revision = session.cloud()[k].revision;
             }
         }
-        // while marked sections are loaded, the overview on a coarser grid (the user, 2026-12-15, option 2), so that it
-        // and the sections draw within a frame's 33 ms
+    }
+
+    // while marked sections are loaded, the overview on a coarser grid (the user, 2026-12-15, option 2), so that it and
+    // the sections draw within a frame's 33 ms
+    std::size_t App::overview_level_now(const Scene &scene) const
+    {
         std::array<std::size_t, coarser_grid_levels + 1> shown_at{};
         std::size_t section_points = 0;
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
-            if (scene.sessions[n].shown)
-            {
-                section_points += scene.sessions[n].section_points();
-                for (std::size_t k = 0; k < scene.sessions[n].cloud().size(); k++)
-                    for (std::size_t l = 0; l < shown_at.size(); l++)
-                        shown_at[l] += cloud_[n][k]->at[l];
-            }
-        const std::size_t level = static_cast<std::size_t>(overview_level(shown_at, section_points, options_.point_size_px));
-        for (std::size_t n = 0; n < scene.sessions.size(); n++)
-            for (std::size_t k = 0; scene.sessions[n].shown && k < scene.sessions[n].cloud().size(); k++)
-                renderer_.draw_cloud(cloud_[n][k]->buffer, scene.sessions[n].placement, options_.point_size_px,
-                                     static_cast<int>(cloud_[n][k]->at[level]));
-        // the marked sections at full density, whole in every frame (the user, 2026-12-15: nothing disappears while the
-        // view moves); uploaded once, a buffer per section
+        {
+            if (!scene.sessions[n].shown)
+                continue;
+            section_points += scene.sessions[n].section_points();
+            for (std::size_t k = 0; k < scene.sessions[n].cloud().size(); k++)
+                for (std::size_t l = 0; l < shown_at.size(); l++)
+                    shown_at[l] += cloud_[n][k]->at[l];
+        }
+        return static_cast<std::size_t>(overview_level(shown_at, section_points, options_.point_size_px));
+    }
+
+    // the marked sections at full density, whole in every frame (the user, 2026-12-15: nothing disappears while the view
+    // moves); uploaded once, a buffer per section; a section gone from the scene gives its buffer up
+    void App::draw_sections(const Scene &scene)
+    {
         for (auto it = sections_.begin(); it != sections_.end();)
         {
             const std::size_t n = it->first.first;
-            const bool kept = n < scene.sessions.size() &&
-                              std::any_of(scene.sessions[n].sections().begin(), scene.sessions[n].sections().end(),
-                                          [&](const SectionCloud &s) { return s.id == it->first.second; });
+            const bool kept = n < scene.sessions.size() && std::any_of(scene.sessions[n].sections().begin(), scene.sessions[n].sections().end(),
+                                                                       [&](const SectionCloud &s) { return s.id == it->first.second; });
             it = kept ? std::next(it) : sections_.erase(it);
         }
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
-        {
-            const Session &session = scene.sessions[n];
-            for (const SectionCloud &section : session.sections())
+            for (const SectionCloud &section : scene.sessions[n].sections())
             {
                 std::unique_ptr<DrawnChunk> &buffer = sections_[{n, section.id}];
                 if (!buffer)
@@ -590,11 +688,9 @@ namespace
                     buffer = std::make_unique<DrawnChunk>();
                     buffer->buffer.set(section.points);
                 }
-                if (session.shown)
-                    renderer_.draw_cloud(buffer->buffer, session.placement, options_.point_size_px);
+                if (scene.sessions[n].shown)
+                    renderer_.draw_cloud(buffer->buffer, scene.sessions[n].placement, options_.point_size_px);
             }
-        }
-        renderer_.end_cloud();
     }
 
     // the map's axes from its origin, and a cross at the rotation centre
@@ -655,59 +751,9 @@ namespace
         const std::string folder = mandeye::fd::SelectFolder("Open a saved result (a lio_result_<n> or the CLI's output folder)");
         if (!folder.empty())
         {
-            places_save_error_.clear();
-            section_from_.reset();
+            marks_.forget();
             view_model_.open_result(folder);
         }
-    }
-
-    void App::apply_place_changes(const Request &request, Session &session)
-    {
-        bool changed = request.places_changed;
-        if (request.delete_place && *request.delete_place < session.places.size())
-        {
-            const std::size_t k = *request.delete_place;
-            view_model_.drop_section(session.places[k].full_density); // its full density goes with it
-            session.places.erase(session.places.begin() + static_cast<std::ptrdiff_t>(k));
-            if (selected_place_ && *selected_place_ == k)
-                selected_place_.reset();
-            else if (selected_place_ && *selected_place_ > k)
-                *selected_place_ -= 1;
-            changed = true;
-        }
-        if (request.add_place && run_view_.scene().picked_session() == &session)
-        {
-            const std::size_t node = run_view_.scene().pick->node;
-            if (add_place_at(session, node, "Place at " + clock_text(session.nodes()[node].time_s)))
-            {
-                selected_place_ = session.places.size() - 1;
-                changed = true;
-            }
-        }
-        if (request.restore_found_places && restore_found_places(session) > 0)
-            changed = true;
-        // a section (10.4): its first node kept until its last is picked
-        const bool picked_here = run_view_.scene().picked_session() == &session;
-        if (request.start_section && picked_here)
-            section_from_ = run_view_.scene().pick->node;
-        if (request.cancel_section)
-            section_from_.reset();
-        if (request.end_section && section_from_ && picked_here)
-        {
-            const std::size_t a = std::min(*section_from_, run_view_.scene().pick->node), b = std::max(*section_from_, run_view_.scene().pick->node);
-            if (add_section(session, a, b, "Section " + clock_text(session.nodes()[a].time_s) + " to " + clock_text(session.nodes()[b].time_s)))
-            {
-                selected_place_ = session.places.size() - 1;
-                section_from_.reset();
-                changed = true;
-            }
-        }
-        if (request.start_section || request.cancel_section)
-            schedule_.request_frame();
-        if (!changed)
-            return;
-        places_save_error_ = view_model_.save_place_notes(place_notes_of(session));
-        schedule_.request_frame();
     }
 
     void App::start_run()

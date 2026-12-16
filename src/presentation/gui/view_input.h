@@ -58,6 +58,8 @@ public:
 
 private:
     void handle_mouse(Camera &camera, const ViewArea &area);
+    void take_clicks(const ViewArea &area);
+    void drag(Camera &camera, int button); // an ImGuiMouseButton
     void handle_wheel(Camera &camera, float steps);
     void handle_keys(Camera &camera, ViewOptions &options, const Shortcuts &shortcuts);
 

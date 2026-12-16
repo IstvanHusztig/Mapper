@@ -294,6 +294,8 @@ target_include_directories(lo_infrastructure PRIVATE ${CMAKE_BINARY_DIR}/generat
 add_library(lo_gui_view_model STATIC
   src/presentation/gui/gui_view_model.cpp
   src/presentation/gui/app_settings.cpp
+  src/presentation/gui/clock_text.cpp
+  src/presentation/gui/place_marks.cpp
   src/presentation/gui/shortcuts.cpp
   src/presentation/gui/log_buffer.cpp
   src/presentation/gui/camera.cpp
@@ -335,6 +337,7 @@ set(SOURCES
   src/presentation/gui/panels/settings_editor.cpp
   src/presentation/gui/panels/settings_editor.h
   src/presentation/gui/panels/panels.h
+  src/presentation/gui/panels/places_list.cpp
   src/presentation/gui/panels/run_panel.cpp
   src/presentation/gui/panels/stage_list.cpp
   src/presentation/gui/panels/toolbar.cpp

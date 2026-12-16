@@ -3,6 +3,7 @@
 // What the panels are built of (presentation layer): the fonts and the theme applied to Dear ImGui, the icons and the
 // buttons. Except load_fonts and apply_style every function is called within an ImGui frame.
 
+#include "clock_text.h"
 #include "theme.h"
 
 #include <imgui.h>
@@ -33,8 +34,6 @@ float px(float design_pixels);
 std::string utf8(const std::string &text);
 // the folder's or file's last name ("built-in defaults" stays as it is)
 std::string short_name(const std::string &path);
-// 3:07, 1:02:15
-std::string clock_text(double seconds);
 
 enum class Icon
 {

@@ -5,6 +5,7 @@
 
 #include "gui_view_model.h"
 #include "node_facts.h"
+#include "place_marks.h"
 #include "view_input.h"
 #include "widgets.h"
 
@@ -31,33 +32,17 @@ struct Request
     bool toggle_run_panel = false;
     bool toggle_log = false;
     bool app_settings = false; // the Settings window, from the menu
-    std::optional<std::size_t> go_to_place; // a place to check clicked in the list (Session::places)
-    // the places to check as notes (per-term-probes 10.3b): one deleted, one added at the picked node, the found ones
-    // brought back, a note edited (the field left after a change)
-    std::optional<std::size_t> delete_place;
-    bool add_place = false;
-    bool restore_found_places = false;
-    bool places_changed = false;
-    // a section marked on the trajectory (10.4): started at the picked node, ended at another, or given up
-    bool start_section = false;
-    bool end_section = false;
-    bool cancel_section = false;
+    PlaceRequest places; // the places to check and the marked sections (per-term-probes 10.3b, 10.4)
     bool minimize = false, maximize = false, close = false; // the window
 };
 
-// what the places list needs beside the session (per-term-probes 10.3b)
-struct PlacesView
-{
-    bool result_shown = false; // a saved result is in the view
-    bool node_picked = false;  // a node of it is picked: a place can be added there
-    int found_missing = 0;     // found places no longer in the list
-    std::optional<double> section_from_s; // a section being marked: the time of its first node (from the walk's start)
-    bool section_end_ok = false;          // a node other than the first is picked: the section can end there
-    std::string save_error;    // why the last change was not saved; empty: saved
-};
-
 void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Session &shown, const PlacesView &places,
-               std::optional<std::size_t> selected_place, Request &request);
+               Request &request);
+// within the run panel: the places to check of the shown result, each in a box that opens and closes
+void places_list(const Look &look, Session &shown, const PlacesView &places, PlaceRequest &request);
+// the map's menu of marks on a right-clicked node (open: ImGui::OpenPopup(marks_menu_id)); what the user chose
+inline constexpr const char *marks_menu_id = "##marks";
+PlaceRequest marks_menu_popup(const MarksMenu &menu);
 // each located place of the session as a ring with its number, the selected one stronger
 void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
                    std::optional<std::size_t> selected, const std::array<float, 3> &place_colour, const std::array<float, 3> &section_colour);

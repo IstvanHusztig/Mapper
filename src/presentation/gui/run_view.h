@@ -115,6 +115,12 @@ public:
 
 private:
     Session &session() { return scene_.sessions.front(); }
+    // the parts of update
+    void run_ended(GuiViewModel &view_model);
+    void take_saved_result(GuiViewModel &view_model);
+    void take_sections(GuiViewModel &view_model);
+    bool add_finished_windows(GuiViewModel &view_model);
+    bool add_final_preview(GuiViewModel &view_model);
 
     Scene scene_;
     PreviewCloud cloud_;

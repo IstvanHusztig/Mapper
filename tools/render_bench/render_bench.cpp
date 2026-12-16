@@ -209,32 +209,82 @@ namespace
         return window;
     }
 
-    int marked_bench(const fs::path &folder, double million, const std::vector<std::string> &sizes, int frames)
+    // a camera path: once around centre at this distance and height, looking at it
+    struct Orbit
     {
-        ConsoleReporter console;
+        const char *name;
+        Eigen::Vector3f centre;
+        float distance_m, height_m;
+    };
+
+    // the frame times of one orbit, each from the start of the drawing to glFinish (5 frames to warm up, not counted)
+    template <typename Draw>
+    std::vector<double> orbit_ms(GLFWwindow *window, const Orbit &orbit, int frames, const Draw &draw)
+    {
+        std::vector<double> ms;
+        for (int f = -5; f < frames; f++)
+        {
+            glfwPollEvents();
+            const float a = 2.0f * 3.14159265f * static_cast<float>(std::max(f, 0)) / static_cast<float>(frames);
+            const Eigen::Vector3f eye = orbit.centre + Eigen::Vector3f(orbit.distance_m * std::cos(a), orbit.distance_m * std::sin(a), orbit.height_m);
+            const Eigen::Matrix4f view = look_at(eye, orbit.centre, Eigen::Vector3f::UnitZ());
+            const Clock::time_point t0 = Clock::now(); // the drawing only, as before the split
+            draw(view);
+            glFinish();
+            if (f >= 0)
+                ms.push_back(1000.0 * seconds_since(t0));
+            glfwSwapBuffers(window);
+        }
+        return ms;
+    }
+
+    // the window's drawing set up as the GUI's: its size, the renderer, the camera's projection
+    struct Drawing
+    {
+        GLFWwindow *window = nullptr;
+        int width = 0, height = 0;
+        Eigen::Matrix4f projection;
+    };
+
+    Drawing drawing_in(GLFWwindow *window)
+    {
+        Drawing d;
+        d.window = window;
+        glfwGetFramebufferSize(window, &d.width, &d.height);
+        d.projection = Camera().projection(static_cast<float>(d.width), static_cast<float>(d.height));
+        return d;
+    }
+
+    // the overview and the walk's middle 120 s at full density (at most million points), as the GUI reads them
+    struct MarkedInput
+    {
         SavedResult result;
         std::vector<SavedPoint> section;
-        try
+    };
+
+    MarkedInput read_marked(const fs::path &folder, double million)
+    {
+        ConsoleReporter console;
+        MarkedInput in;
+        in.result = read_saved_result(folder, SavedResultOptions{}, nullptr, console);
+        if (in.result.trajectory.empty())
+            throw std::runtime_error("no trajectory");
+        const double mid = 0.5 * (in.result.trajectory.front().time_s + in.result.trajectory.back().time_s);
+        const double from = mid - 60.0, to = mid + 60.0;
+        FullDensityReader reader(folder);
+        std::vector<SavedPoint> all;
+        for (const std::size_t c : chunks_covering(reader.times(), from, to))
         {
-            result = read_saved_result(folder, SavedResultOptions{}, nullptr, console);
-            if (result.trajectory.empty())
-                throw std::runtime_error("no trajectory");
-            const double mid = 0.5 * (result.trajectory.front().time_s + result.trajectory.back().time_s);
-            const double from = mid - 60.0, to = mid + 60.0;
-            FullDensityReader reader(folder);
-            std::vector<SavedPoint> all;
-            for (const std::size_t c : chunks_covering(reader.times(), from, to))
-            {
-                std::vector<SavedPoint> part = reader.read(c, nullptr);
-                all.insert(all.end(), part.begin(), part.end());
-            }
-            section = section_points(all, from, to, static_cast<std::size_t>(std::llround(million * 1e6)));
+            std::vector<SavedPoint> part = reader.read(c, nullptr);
+            all.insert(all.end(), part.begin(), part.end());
         }
-        catch (const std::exception &e)
-        {
-            std::fprintf(stderr, "marked: %s\n", e.what());
-            return 1;
-        }
+        in.section = section_points(all, from, to, static_cast<std::size_t>(std::llround(million * 1e6)));
+        return in;
+    }
+
+    // the overview's points, most kept first, as the view uploads them; at[l]: how many are of coarser level l
+    std::vector<CloudPoint> overview_by_level(const SavedResult &result, std::array<std::size_t, coarser_grid_levels + 1> &at)
+    {
         const double start = result.trajectory.front().time_s;
         std::vector<CloudPoint> overview;
         overview.reserve(result.cloud.size());
@@ -242,112 +292,119 @@ namespace
             overview.push_back({result.cloud[i].position, result.cloud[i].reflectivity, static_cast<float>(result.cloud[i].time_s - start), 0.0f,
                                 i < result.cloud_levels.size() ? result.cloud_levels[i] : std::uint8_t{255}});
         std::stable_sort(overview.begin(), overview.end(), [](const CloudPoint &a, const CloudPoint &b) { return a.coarser > b.coarser; });
-        std::array<std::size_t, coarser_grid_levels + 1> at{};
         for (int l = 0; l <= coarser_grid_levels; l++)
-            at[static_cast<std::size_t>(l)] = static_cast<std::size_t>(
-                std::count_if(overview.begin(), overview.end(), [&](const CloudPoint &p) { return p.coarser >= l; }));
+            at[static_cast<std::size_t>(l)] =
+                static_cast<std::size_t>(std::count_if(overview.begin(), overview.end(), [&](const CloudPoint &p) { return p.coarser >= l; }));
+        return overview;
+    }
+
+    std::vector<CloudPoint> section_cloud(const std::vector<SavedPoint> &section, double start, Eigen::Vector3f &centre)
+    {
         std::vector<CloudPoint> marked;
-        Eigen::Vector3f section_centre = Eigen::Vector3f::Zero();
+        centre = Eigen::Vector3f::Zero();
         for (const SavedPoint &p : section)
         {
             marked.push_back({p.position, p.reflectivity, static_cast<float>(p.time_s - start), 0.0f});
-            section_centre += p.position;
+            centre += p.position;
         }
         if (!marked.empty())
-            section_centre /= static_cast<float>(marked.size());
-        std::printf("overview %zu points, by coarser level:", overview.size());
-        for (int l = 0; l <= coarser_grid_levels; l++)
-            std::printf(" %d: %zu (%.3f m)", l, at[static_cast<std::size_t>(l)], l == 0 ? 0.0 : coarser_grid_m(SavedResultOptions{}.finest_m, l));
-        std::printf("\nsection: the walk's middle 120 s, %zu points; peak memory %.2f GB\n", marked.size(), peak_memory_gb());
+            centre /= static_cast<float>(marked.size());
+        return marked;
+    }
 
-        const int width = 1920, height = 1080;
-        GLFWwindow *window = open_window(width, height);
-        if (!window)
-            return 1;
-        std::printf("graphics: %s\n", reinterpret_cast<const char *>(glGetString(GL_RENDERER)));
-        int fb_width = 0, fb_height = 0;
-        glfwGetFramebufferSize(window, &fb_width, &fb_height);
-        Renderer renderer;
-        while (glGetError() != GL_NO_ERROR)
-        {
-        }
-        CloudBuffer overview_buffer, section_buffer;
-        overview_buffer.set(overview);
-        section_buffer.set(marked);
-        glFinish();
+    struct MarkedScene
+    {
+        CloudBuffer overview, section;
+        std::array<std::size_t, coarser_grid_levels + 1> at{};
+        std::size_t section_points = 0;
+        ValueRange range;
+        Orbit orbits[2];
+    };
+
+    // per point size: the overview whole, on the level the view chooses, and on the coarsest, along both paths
+    void marked_size(const Drawing &d, Renderer &renderer, const MarkedScene &scene, float size, int frames)
+    {
+        std::vector<int> levels{0};
+        for (const int l : {overview_level(scene.at, scene.section_points, size), coarser_grid_levels})
+            if (l != levels.back())
+                levels.push_back(l);
+        for (const int level : levels)
+            for (const Orbit &orbit : scene.orbits)
+            {
+                const std::size_t drawn = scene.at[static_cast<std::size_t>(level)];
+                const Stats st = stats_of(orbit_ms(d.window, orbit, frames, [&](const Eigen::Matrix4f &view) {
+                    renderer.begin(0, 0, d.width, d.height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view, d.projection);
+                    renderer.begin_cloud(ColourMode::Height, scene.range, 0.25f);
+                    renderer.draw_cloud(scene.overview, Eigen::Affine3f::Identity(), size, static_cast<int>(drawn));
+                    renderer.draw_cloud(scene.section, Eigen::Affine3f::Identity(), size);
+                    renderer.end_cloud();
+                }));
+                std::printf("%6.1f %-9s %5d %10zu %10zu %10.1f %8.1f %8.1f\n", size, orbit.name, level, drawn, scene.section_points, st.median_ms,
+                            st.p95_ms, st.max_ms);
+            }
+    }
+
+    // the overview's extent: the orbit over the whole map and the height range
+    void frame_overview(const std::vector<CloudPoint> &overview, const Eigen::Vector3f &section_centre, MarkedScene &scene)
+    {
         Eigen::Vector3f low = Eigen::Vector3f::Constant(1e30f), high = Eigen::Vector3f::Constant(-1e30f);
         for (const CloudPoint &p : overview)
         {
             low = low.cwiseMin(p.position);
             high = high.cwiseMax(p.position);
         }
-        Camera camera;
-        const Eigen::Matrix4f projection = camera.projection(static_cast<float>(fb_width), static_cast<float>(fb_height));
-        const Eigen::Vector3f centre = 0.5f * (low + high);
         const float radius = 0.5f * (high - low).head<2>().norm();
-        const ValueRange range{low.z(), high.z()};
-        struct Path
+        scene.range = ValueRange{low.z(), high.z()};
+        scene.orbits[0] = {"overview", 0.5f * (low + high), 1.3f * radius / std::tan(0.5f * 1.0f), 0.6f * radius};
+        scene.orbits[1] = {"section", section_centre, 8.0f, 2.0f};
+    }
+
+    int marked_bench(const fs::path &folder, double million, const std::vector<std::string> &sizes, int frames)
+    {
+        MarkedInput in;
+        try
         {
-            const char *name;
-            Eigen::Vector3f centre;
-            float distance_m, height_m;
-        };
-        const Path paths[] = {{"overview", centre, 1.3f * radius / std::tan(0.5f * 1.0f), 0.6f * radius}, {"section", section_centre, 8.0f, 2.0f}};
+            in = read_marked(folder, million);
+        }
+        catch (const std::exception &e)
+        {
+            std::fprintf(stderr, "marked: %s\n", e.what());
+            return 1;
+        }
+        MarkedScene scene;
+        const std::vector<CloudPoint> overview = overview_by_level(in.result, scene.at);
+        Eigen::Vector3f section_centre;
+        const std::vector<CloudPoint> marked = section_cloud(in.section, in.result.trajectory.front().time_s, section_centre);
+        scene.section_points = marked.size();
+        std::printf("overview %zu points, by coarser level:", overview.size());
+        for (int l = 0; l <= coarser_grid_levels; l++)
+            std::printf(" %d: %zu (%.3f m)", l, scene.at[static_cast<std::size_t>(l)], l == 0 ? 0.0 : coarser_grid_m(SavedResultOptions{}.finest_m, l));
+        std::printf("\nsection: the walk's middle 120 s, %zu points; peak memory %.2f GB\n", marked.size(), peak_memory_gb());
+
+        GLFWwindow *window = open_window(1920, 1080);
+        if (!window)
+            return 1;
+        std::printf("graphics: %s\n", reinterpret_cast<const char *>(glGetString(GL_RENDERER)));
+        const Drawing d = drawing_in(window);
+        Renderer renderer;
+        while (glGetError() != GL_NO_ERROR)
+        {
+        }
+        scene.overview.set(overview);
+        scene.section.set(marked);
+        glFinish();
+        frame_overview(overview, section_centre, scene);
         std::printf("%6s %-9s %5s %10s %10s %10s %8s %8s\n", "px", "path", "level", "overview", "section", "median_ms", "p95_ms", "max_ms");
         for (const std::string &text : sizes)
-        {
-            const float size = std::stof(text);
-            const int chosen = overview_level(at, marked.size(), size);
-            std::vector<int> levels{0};
-            for (const int l : {chosen, coarser_grid_levels})
-                if (l != levels.back())
-                    levels.push_back(l);
-            for (const int level : levels)
-            {
-                for (const Path &path : paths)
-                {
-                    std::vector<double> ms;
-                    for (int f = -5; f < frames; f++)
-                    {
-                        glfwPollEvents();
-                        const float a = 2.0f * 3.14159265f * static_cast<float>(std::max(f, 0)) / static_cast<float>(frames);
-                        const Eigen::Vector3f eye = path.centre + Eigen::Vector3f(path.distance_m * std::cos(a), path.distance_m * std::sin(a), path.height_m);
-                        const Eigen::Matrix4f view = look_at(eye, path.centre, Eigen::Vector3f::UnitZ());
-                        const Clock::time_point t0 = Clock::now();
-                        renderer.begin(0, 0, fb_width, fb_height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view, projection);
-                        renderer.begin_cloud(ColourMode::Height, range, 0.25f);
-                        renderer.draw_cloud(overview_buffer, Eigen::Affine3f::Identity(), size, static_cast<int>(at[static_cast<std::size_t>(level)]));
-                        renderer.draw_cloud(section_buffer, Eigen::Affine3f::Identity(), size);
-                        renderer.end_cloud();
-                        glFinish();
-                        if (f >= 0)
-                            ms.push_back(1000.0 * seconds_since(t0));
-                        glfwSwapBuffers(window);
-                    }
-                    const Stats st = stats_of(ms);
-                    std::printf("%6.1f %-9s %5d %10zu %10zu %10.1f %8.1f %8.1f\n", size, path.name, level, at[static_cast<std::size_t>(level)],
-                                marked.size(), st.median_ms, st.p95_ms, st.max_ms);
-                }
-            }
-        }
+            marked_size(d, renderer, scene, std::stof(text), frames);
         glfwDestroyWindow(window);
         glfwTerminate();
         return 0;
     }
-}
 
-int main(int argc, char **argv)
-{
-    if (argc < 2)
-    {
-        std::cerr << "usage: render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080] "
-                     "[--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--layers n] [--csv <file>]\n";
-        return 2;
-    }
-    fs::path input = argv[1];
     // --loader: only the result view's loader on a result folder (per-term-probes 10.2): its time and peak memory, no
     // window, nothing drawn
-    if (argc >= 3 && std::string(argv[2]) == "--loader")
+    int loader_bench(const fs::path &input, int argc, char **argv)
     {
         ConsoleReporter console;
         const auto start = std::chrono::steady_clock::now();
@@ -380,181 +437,184 @@ int main(int argc, char **argv)
             return 1;
         }
     }
-    if (argc >= 5 && std::string(argv[2]) == "--marked")
-        return marked_bench(input, std::stod(argv[3]), split(argv[4], ','), argc >= 7 && std::string(argv[5]) == "--frames" ? std::stoi(argv[6]) : 120);
-    std::string budgets_text = "1,3,10,all";
-    int frames = 120, width = 1920, height = 1080;
-    float edge = 0.25f, point_size = 1.4f;
-    std::string csv;
-    int layers = 1;
-    bool shuffled = false; // --order shuffled: the subset's points in a random order, as a prefix of a shuffled chunk is
-    if ((argc - 2) % 2 != 0)
+
+    // the budget bench's options
+    struct BudgetOptions
     {
-        std::cerr << "an option without its value: " << argv[argc - 1] << "\n";
-        return 2;
-    }
-    for (int i = 2; i + 1 < argc; i += 2)
+        std::string budgets = "1,3,10,all";
+        int frames = 120, width = 1920, height = 1080;
+        float edge = 0.25f, point_size = 1.4f;
+        std::string csv;
+        int layers = 1;       // --layers: the subset laid out as this many layers, each in time order (point i in layer i mod n)
+        bool shuffled = false; // --order shuffled: the subset's points in a random order, as a prefix of a shuffled chunk is
+    };
+
+    // one option and its value; false for an unknown one or a bad value
+    bool read_option(const std::string &key, const std::string &value, BudgetOptions &o)
     {
-        const std::string key = argv[i], value = argv[i + 1];
         if (key == "--budgets")
-            budgets_text = value;
+            o.budgets = value;
         else if (key == "--frames")
-            frames = std::stoi(value);
+            o.frames = std::stoi(value);
         else if (key == "--size")
         {
             const std::vector<std::string> wh = split(value, 'x');
             if (wh.size() != 2)
-                return 2;
-            width = std::stoi(wh[0]);
-            height = std::stoi(wh[1]);
+                return false;
+            o.width = std::stoi(wh[0]);
+            o.height = std::stoi(wh[1]);
         }
         else if (key == "--edge")
-            edge = std::stof(value);
+            o.edge = std::stof(value);
         else if (key == "--point-size")
-            point_size = std::stof(value);
+            o.point_size = std::stof(value);
         else if (key == "--csv")
-            csv = value;
+            o.csv = value;
         else if (key == "--order" && (value == "time" || value == "shuffled"))
-            shuffled = value == "shuffled";
-        else if (key == "--layers") // the subset laid out as this many layers, each in time order (point i in layer i mod n)
-            layers = std::stoi(value);
+            o.shuffled = value == "shuffled";
+        else if (key == "--layers")
+            o.layers = std::stoi(value);
         else
         {
             std::cerr << "unknown option " << key << "\n";
-            return 2;
+            return false;
         }
+        return true;
     }
-    if (fs::is_directory(input))
-        input /= "scan_lio_merged.laz";
 
-    Loaded cloud;
-    std::string why;
-    if (!load_laz(input, cloud, why))
+    // the subset as it is drawn: shuffled, or laid out in layers
+    void arrange(std::vector<CloudPoint> &drawn, const BudgetOptions &o)
     {
-        std::cerr << why << "\n";
-        return 1;
-    }
-    const double file_mb = static_cast<double>(fs::file_size(input)) / 1e6;
-    std::printf("cloud: %s, %.1f MB, %zu points, %.1f MB in memory as the GUI keeps them\n", input.string().c_str(), file_mb,
-                cloud.points.size(), static_cast<double>(cloud.points.size() * sizeof(CloudPoint)) / 1e6);
-    std::printf("load (LASzip, one thread): %.2f s; peak memory after load %.2f GB\n", cloud.seconds, peak_memory_gb());
-
-    if (!glfwInit())
-        return 1;
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
-    GLFWwindow *window = glfwCreateWindow(width, height, "render_bench", nullptr, nullptr);
-    if (!window)
-    {
-        std::cerr << "no OpenGL 3.3 window\n";
-        glfwTerminate();
-        return 1;
-    }
-    glfwMakeContextCurrent(window);
-    if (!gladLoadGL(glfwGetProcAddress))
-        return 1;
-    glfwSwapInterval(0);
-    std::printf("graphics: %s (%s)\n", reinterpret_cast<const char *>(glGetString(GL_RENDERER)), reinterpret_cast<const char *>(glGetString(GL_VERSION)));
-    int fb_width = 0, fb_height = 0;
-    glfwGetFramebufferSize(window, &fb_width, &fb_height);
-    std::printf("view: %d x %d pixels, point size %.2f px, edge shading %.2f\n", fb_width, fb_height, point_size, edge);
-
-    Renderer renderer;
-    while (glGetError() != GL_NO_ERROR)
-    {
-    } // an error left from making the renderer is not the first upload's (master review)
-    Camera camera;
-    const Eigen::Matrix4f projection = camera.projection(static_cast<float>(fb_width), static_cast<float>(fb_height));
-    const Eigen::Vector3f centre = 0.5f * (cloud.low + cloud.high);
-    const Eigen::Vector3f extent = cloud.high - cloud.low;
-    const float radius = 0.5f * extent.head<2>().norm();
-    ValueRange range{cloud.low.z(), cloud.high.z()};
-
-    struct Path
-    {
-        const char *name;
-        float distance_m, height_m;
-    };
-    // the whole map in view; and close inside it, as when looking at a wall
-    const Path paths[] = {{"overview", 1.3f * radius / std::tan(0.5f * 1.0f), 0.6f * radius}, {"inside", 8.0f, 2.0f}};
-
-    std::ofstream out;
-    if (!csv.empty())
-    {
-        out.open(csv);
-        out << "budget_points,path,order,layers,point_size_px,edge_shading,frames,upload_s,median_ms,p95_ms,max_ms\n";
-    }
-    std::printf("%12s %-9s %9s %10s %8s %8s\n", "points", "path", "upload_s", "median_ms", "p95_ms", "max_ms");
-    for (const std::string &b : split(budgets_text, ','))
-    {
-        const std::size_t budget = b == "all" ? cloud.points.size() : static_cast<std::size_t>(std::stod(b) * 1e6);
-        std::vector<CloudPoint> drawn = subset(cloud.points, budget);
-        if (shuffled)
+        if (o.shuffled)
         {
             const Clock::time_point t_shuffle = Clock::now();
             std::mt19937_64 rng(7);
             std::shuffle(drawn.begin(), drawn.end(), rng);
             std::printf("shuffled %zu points in %.2f s\n", drawn.size(), seconds_since(t_shuffle));
         }
-        if (layers > 1)
-        {
-            std::vector<CloudPoint> laid;
-            laid.reserve(drawn.size());
-            for (int layer = 0; layer < layers; layer++)
-                for (std::size_t i = static_cast<std::size_t>(layer); i < drawn.size(); i += static_cast<std::size_t>(layers))
-                    laid.push_back(drawn[i]);
-            drawn.swap(laid);
-        }
+        if (o.layers <= 1)
+            return;
+        std::vector<CloudPoint> laid;
+        laid.reserve(drawn.size());
+        for (int layer = 0; layer < o.layers; layer++)
+            for (std::size_t i = static_cast<std::size_t>(layer); i < drawn.size(); i += static_cast<std::size_t>(o.layers))
+                laid.push_back(drawn[i]);
+        drawn.swap(laid);
+    }
+
+    // one budget: uploaded, then drawn along both paths
+    void budget_run(const Drawing &d, Renderer &renderer, const std::vector<CloudPoint> &drawn, const BudgetOptions &o, const Orbit (&orbits)[2],
+                    const ValueRange &range, std::ofstream &out)
+    {
         CloudBuffer buffer;
         const Clock::time_point t_up = Clock::now();
         buffer.set(drawn);
         glFinish();
         const double upload_s = seconds_since(t_up);
-        const GLenum error = glGetError();
-        if (error != GL_NO_ERROR)
+        if (const GLenum error = glGetError(); error != GL_NO_ERROR)
         {
             std::printf("%12zu upload failed: OpenGL error 0x%x (graphics memory?)\n", drawn.size(), error);
-            continue;
+            return;
         }
-        for (const Path &path : paths)
+        for (const Orbit &orbit : orbits)
         {
-            std::vector<double> ms;
-            for (int f = -5; f < frames; f++) // 5 frames to warm up, not counted
-            {
-                glfwPollEvents();
-                const float a = 2.0f * 3.14159265f * static_cast<float>(std::max(f, 0)) / static_cast<float>(frames);
-                const Eigen::Vector3f eye = centre + Eigen::Vector3f(path.distance_m * std::cos(a), path.distance_m * std::sin(a), path.height_m);
-                const Eigen::Matrix4f view = look_at(eye, centre, Eigen::Vector3f::UnitZ());
-                const Clock::time_point t0 = Clock::now();
-                renderer.begin(0, 0, fb_width, fb_height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view, projection);
-                renderer.begin_cloud(ColourMode::Height, range, edge);
-                renderer.draw_cloud(buffer, Eigen::Affine3f::Identity(), point_size);
+            const std::vector<double> ms = orbit_ms(d.window, orbit, o.frames, [&](const Eigen::Matrix4f &view) {
+                renderer.begin(0, 0, d.width, d.height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view, d.projection);
+                renderer.begin_cloud(ColourMode::Height, range, o.edge);
+                renderer.draw_cloud(buffer, Eigen::Affine3f::Identity(), o.point_size);
                 renderer.end_cloud();
-                glFinish();
-                if (f >= 0)
-                    ms.push_back(1000.0 * seconds_since(t0));
-                glfwSwapBuffers(window);
-            }
-            const GLenum draw_error = glGetError(); // a driver that runs out of memory at the first draw (master review)
-            if (draw_error != GL_NO_ERROR)
+            });
+            if (const GLenum draw_error = glGetError(); draw_error != GL_NO_ERROR) // a driver that runs out of memory at the first draw (master review)
             {
                 while (glGetError() != GL_NO_ERROR)
                 {
                 } // every flag, so that the next orbit starts clean
-                std::printf("%12zu %-9s drawing failed: OpenGL error 0x%x\n", drawn.size(), path.name, draw_error);
+                std::printf("%12zu %-9s drawing failed: OpenGL error 0x%x\n", drawn.size(), orbit.name, draw_error);
                 continue;
             }
             const Stats s = stats_of(ms);
-            std::printf("%12zu %-9s %9.2f %10.1f %8.1f %8.1f\n", drawn.size(), path.name, upload_s, s.median_ms, s.p95_ms, s.max_ms);
+            std::printf("%12zu %-9s %9.2f %10.1f %8.1f %8.1f\n", drawn.size(), orbit.name, upload_s, s.median_ms, s.p95_ms, s.max_ms);
             if (out)
-                out << drawn.size() << "," << path.name << "," << (shuffled ? "shuffled" : "time") << "," << layers << "," << point_size << ","
-                    << edge << "," << frames << "," << upload_s << "," << s.median_ms << "," << s.p95_ms << "," << s.max_ms << "\n";
+                out << drawn.size() << "," << orbit.name << "," << (o.shuffled ? "shuffled" : "time") << "," << o.layers << "," << o.point_size << ","
+                    << o.edge << "," << o.frames << "," << upload_s << "," << s.median_ms << "," << s.p95_ms << "," << s.max_ms << "\n";
         }
     }
-    std::printf("peak memory: %.2f GB\n", peak_memory_gb());
-    glfwDestroyWindow(window);
-    glfwTerminate();
-    return 0;
+
+    int budget_bench(fs::path input, const BudgetOptions &o)
+    {
+        if (fs::is_directory(input))
+            input /= "scan_lio_merged.laz";
+        Loaded cloud;
+        std::string why;
+        if (!load_laz(input, cloud, why))
+        {
+            std::cerr << why << "\n";
+            return 1;
+        }
+        const double file_mb = static_cast<double>(fs::file_size(input)) / 1e6;
+        std::printf("cloud: %s, %.1f MB, %zu points, %.1f MB in memory as the GUI keeps them\n", input.string().c_str(), file_mb, cloud.points.size(),
+                    static_cast<double>(cloud.points.size() * sizeof(CloudPoint)) / 1e6);
+        std::printf("load (LASzip, one thread): %.2f s; peak memory after load %.2f GB\n", cloud.seconds, peak_memory_gb());
+
+        GLFWwindow *window = open_window(o.width, o.height);
+        if (!window)
+        {
+            std::cerr << "no OpenGL 3.3 window\n";
+            glfwTerminate();
+            return 1;
+        }
+        std::printf("graphics: %s (%s)\n", reinterpret_cast<const char *>(glGetString(GL_RENDERER)), reinterpret_cast<const char *>(glGetString(GL_VERSION)));
+        const Drawing d = drawing_in(window);
+        std::printf("view: %d x %d pixels, point size %.2f px, edge shading %.2f\n", d.width, d.height, o.point_size, o.edge);
+        Renderer renderer;
+        while (glGetError() != GL_NO_ERROR)
+        {
+        } // an error left from making the renderer is not the first upload's (master review)
+        const Eigen::Vector3f centre = 0.5f * (cloud.low + cloud.high);
+        const float radius = 0.5f * (cloud.high - cloud.low).head<2>().norm();
+        // the whole map in view; and close inside it, as when looking at a wall
+        const Orbit orbits[2] = {{"overview", centre, 1.3f * radius / std::tan(0.5f * 1.0f), 0.6f * radius}, {"inside", centre, 8.0f, 2.0f}};
+        std::ofstream out;
+        if (!o.csv.empty())
+        {
+            out.open(o.csv);
+            out << "budget_points,path,order,layers,point_size_px,edge_shading,frames,upload_s,median_ms,p95_ms,max_ms\n";
+        }
+        std::printf("%12s %-9s %9s %10s %8s %8s\n", "points", "path", "upload_s", "median_ms", "p95_ms", "max_ms");
+        for (const std::string &b : split(o.budgets, ','))
+        {
+            std::vector<CloudPoint> drawn = subset(cloud.points, b == "all" ? cloud.points.size() : static_cast<std::size_t>(std::stod(b) * 1e6));
+            arrange(drawn, o);
+            budget_run(d, renderer, drawn, o, orbits, ValueRange{cloud.low.z(), cloud.high.z()}, out);
+        }
+        std::printf("peak memory: %.2f GB\n", peak_memory_gb());
+        glfwDestroyWindow(window);
+        glfwTerminate();
+        return 0;
+    }
+}
+
+int main(int argc, char **argv)
+{
+    if (argc < 2)
+    {
+        std::cerr << "usage: render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080] "
+                     "[--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--layers n] [--csv <file>]\n";
+        return 2;
+    }
+    const fs::path input = argv[1];
+    if (argc >= 3 && std::string(argv[2]) == "--loader")
+        return loader_bench(input, argc, argv);
+    if (argc >= 5 && std::string(argv[2]) == "--marked")
+        return marked_bench(input, std::stod(argv[3]), split(argv[4], ','), argc >= 7 && std::string(argv[5]) == "--frames" ? std::stoi(argv[6]) : 120);
+    if ((argc - 2) % 2 != 0)
+    {
+        std::cerr << "an option without its value: " << argv[argc - 1] << "\n";
+        return 2;
+    }
+    BudgetOptions options;
+    for (int i = 2; i + 1 < argc; i += 2)
+        if (!read_option(argv[i], argv[i + 1], options))
+            return 2;
+    return budget_bench(input, options);
 }
