@@ -527,6 +527,12 @@ density only for the marked sections, and the camera moves smoothly over it with
       Verify: tests: two points at one screen position and different depths give the nearer one; an empty pixel and
       a hidden layer give nothing; picking a node works as before; a trajectory section gives exactly its nodes'
       windows; a mark with no place nearby keeps "no automatic warning here"; the user's look.
+      Proposed 2026-12-16 (after 10.3b, waits for the user's go): a mark is a place of the same list, not a second
+      list: "Add place" takes a section too (the picked node, then a second node: the nodes between them and their
+      windows), the symptom is a choice in the place's box above its note, and the list's file (places_to_check.json,
+      schema 2) keeps the section's two node times and the symptom; a found place and a mark then share the box, the
+      ring, the card (10.6) and the saving (10.7's marks part, done by 10.3b). The cloud-point way (a hit on a visible
+      point) and the passes (10.5) build on it.
 - [ ] 10.5 The passes over a mark from the saved cloud's point times: the returns inside the region, grouped into
       passes, the region widened by the person.
       Verify: tests on made-up results: a wall seen in two passes and one seen in three; a wall the path passed behind
