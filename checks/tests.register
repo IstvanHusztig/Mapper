@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 638 cases (7 should_fail, 40 skip), 4586 assertions, 691 python tests
-# assertions by macro: CHECK 3419, CHECK_FALSE 318, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 2, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 788, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 270 calls of helpers, 2155 values, 990 loop lines, 2623 number lines; 80 built files; 2233 python assertions
-# python lines by kind: assert 2255, call 117, conditional 2, default 103, guarded 106, loop 153, number 2021, value 75
+# totals: 638 cases (7 should_fail, 40 skip), 4586 assertions, 695 python tests
+# assertions by macro: CHECK 3419, CHECK_FALSE 318, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 2, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 788, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 270 calls of helpers, 2155 values, 990 loop lines, 2623 number lines; 80 built files; 2247 python assertions
+# python lines by kind: assert 2269, call 117, conditional 2, default 103, guarded 106, loop 153, number 2030, value 77
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -11696,6 +11696,45 @@
 [case] tests/test_check_register.py :: RealTreeTest.test_the_real_register_parses_back_to_itself
   markers: -
   assert: self.assertEqual(cr.render_register(cr.parse_register(text)), text)
+
+[file] tests/test_complexity_check.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  value: LIMITS = {'ccn': 3, 'nloc': 100, 'params': 8}
+  number: names() :: return [row[0] for row in rows]
+
+[case] tests/test_complexity_check.py :: ComplexityCheck.test_measures_complexity
+  markers: -
+  number: m = cc.measure('a.cpp', function('f', 4))
+  assert: self.assertEqual(len(m), 1)
+  assert: self.assertEqual(next(iter(m.values()))['ccn'], 5)
+
+[case] tests/test_complexity_check.py :: ComplexityCheck.test_new_function_over_the_limit_fails_within_passes
+  markers: -
+  number: after = cc.measure('a.cpp', function('small', 1) + function('big', 5))
+  assert: self.assertEqual(len(failures), 1)
+  assert: self.assertIn('big', failures[0][0])
+  assert: self.assertIn('new', failures[0][2])
+  assert: self.assertEqual(kept, [])
+
+[case] tests/test_complexity_check.py :: ComplexityCheck.test_old_function_over_the_limit_fails_only_when_made_worse
+  markers: -
+  number: before = cc.measure('a.cpp', function('big', 5))
+  number: same = cc.compare(before, cc.measure('a.cpp', function('big', 5)), LIMITS)
+  assert: self.assertEqual(same[0], [])
+  assert: self.assertEqual(len(same[1]), 1)
+  number: worse = cc.compare(before, cc.measure('a.cpp', function('big', 6)), LIMITS)
+  assert: self.assertEqual(len(worse[0]), 1)
+  assert: self.assertIn('complexity 6 -> 7', worse[0][0][2])
+  number: better = cc.compare(before, cc.measure('a.cpp', function('big', 4)), LIMITS)
+  assert: self.assertEqual(better[0], [])
+  number: within = cc.compare(before, cc.measure('a.cpp', function('big', 1)), LIMITS)
+  assert: self.assertEqual((within[0], within[1], len(within[2])), ([], [], 1))
+
+[case] tests/test_complexity_check.py :: ComplexityCheck.test_too_many_parameters
+  markers: -
+  assert: self.assertEqual(len(failures), 1)
+  assert: self.assertIn('parameters 9 > 8', failures[0][2])
 
 [file] tests/test_gait.py
   value: ROOT = Path(__file__).resolve().parents[1]
