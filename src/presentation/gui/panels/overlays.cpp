@@ -317,7 +317,7 @@ void loading_overlay(const Look &look, const ViewArea &view, const GuiViewModel:
     if (ImGui::Begin("##loading", nullptr, flags))
     {
         char line[200];
-        std::snprintf(line, sizeof(line), "Opening %s, %d s", std::filesystem::path(loading.folder).filename().string().c_str(),
+        std::snprintf(line, sizeof(line), "Opening %s, %d s", utf8(std::filesystem::path(loading.folder).filename().string()).c_str(),
                       static_cast<int>(loading.elapsed_s));
         ImGui::TextUnformatted(line);
         if (loading.counting_chunks)

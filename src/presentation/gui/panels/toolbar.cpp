@@ -196,6 +196,7 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
     const ViewArea area{ImGui::GetWindowPos().x, ImGui::GetWindowPos().y, ImGui::GetWindowSize().x, ImGui::GetWindowSize().y};
     if (!shown)
     {
+        capturing = std::nullopt; // the keys go to the view again (master review of d9b8cb4c)
         ImGui::End();
         return area;
     }

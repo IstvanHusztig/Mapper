@@ -178,6 +178,16 @@ AppSettings load_app_settings(const fs::path &file, Logger &logger)
         log_warning(logger) << "App settings: '" << file.string() << "' can't be read: " << e.what() << " (using the defaults)";
         return {};
     }
+    // one key, one action (master review of d9b8cb4c: a file edited by hand, or one from before an action was added)
+    for (std::size_t a = 0; a < action_count; a++)
+        for (std::size_t b = 0; b < a; b++)
+            if (!settings.shortcuts.keys[a].key.empty() && settings.shortcuts.keys[a] == settings.shortcuts.keys[b])
+            {
+                log_warning(logger) << "App settings: " << shortcut_text(settings.shortcuts.keys[a]) << " is the shortcut of both '"
+                                    << action_name(static_cast<Action>(b)) << "' and '" << action_name(static_cast<Action>(a))
+                                    << "': kept for the first, the second has none";
+                settings.shortcuts.keys[a] = Shortcut{};
+            }
     return settings;
 }
 

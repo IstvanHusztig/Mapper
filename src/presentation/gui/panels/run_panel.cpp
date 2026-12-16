@@ -129,7 +129,7 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
     tooltip(running ? "A run is going" : "Show a saved result (a lio_result_<n> or the CLI's output folder) without processing; the recording is not needed");
     if (const GuiViewModel::LoadingProgress loading = view_model.loading_progress(); !loading.step.empty())
     {
-        ImGui::TextUnformatted(("Opening " + std::filesystem::path(loading.folder).filename().string()).c_str());
+        ImGui::TextUnformatted(("Opening " + utf8(std::filesystem::path(loading.folder).filename().string())).c_str());
         const float share = loading.counting_chunks && loading.chunks ? static_cast<float>(loading.chunks_done) / static_cast<float>(loading.chunks) : -1.0f;
         char line[160];
         if (loading.counting_chunks)

@@ -173,3 +173,19 @@ TEST_CASE("gui app settings: the shortcuts as text, a key taken from another act
     CHECK(read.shortcuts.of(Action::MapAxes) == Shortcut{"A", false, true});
     CHECK(log.name("reset_view"));
 }
+
+TEST_CASE("gui app settings: one key given to two actions in the file is kept for the first, the second has none")
+{
+    // master review of d9b8cb4c: a file edited by hand, or one from before an action was added
+    const File file;
+    Messages log;
+    file.write("[shortcuts]\nreset_view = \"O\"\n");
+    const AppSettings read = load_app_settings(file.path, log);
+    // reset_view comes before orthographic in the actions' order
+    CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{"O"});
+    CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{});
+    CHECK(log.name("orthographic"));
+    for (std::size_t a = 0; a < action_count; a++)
+        for (std::size_t b = 0; b < a; b++)
+            CHECK((read.shortcuts.keys[a].key.empty() || !(read.shortcuts.keys[a] == read.shortcuts.keys[b])));
+}
