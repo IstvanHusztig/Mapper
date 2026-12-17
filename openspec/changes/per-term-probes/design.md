@@ -1247,6 +1247,64 @@ task.
 **Changes to 10.4's text** (for the user): "schema 2" there is wrong (the file is schema 1, kept); "the confirmation"
 becomes undo; "a mark with no place nearby" is read as no found place in the mark's windows or passes.
 
+### D36. The surface under the cursor, and the placing mode (task 10.4b, revised 2026-12-17)
+
+The user: a spot and a rotation point are hard to place, as the mouse moves in 2D; a small crosshair should lie on the
+nearest surface like the cursor's shadow, and the next click places it. Started from the right-click menu.
+
+**Why today's pick misses.** `pick_point` takes a drawn point within the drawn square plus 2 px of the cursor (3 px at
+the default size). Flat walls are thinned to 10 cm (D28): from 3 m, at 1080 px of height (60 degrees), that is 31 px
+between points, so a click on that wall lands within 3 px of a point in about 3 % of the cases; otherwise it takes
+nothing, or a point of something behind. The first plan's narrow cone has the same fault.
+
+**The points, sorted by where they are on the screen.** While placing, the camera stands still when the user aims. Once
+per stop of the camera (and per change of what is drawn) every drawn point is put into a tile of the screen with its
+depth, the tiles laid out one after the other; a lookup reads only the tiles near the cursor. No thread of its own, no
+index kept beside the cloud, and only the points drawn now count. Not the depth buffer: it holds no second surface,
+shows the wall behind through the gaps above, and its step at 200 m is about 24 cm (24 bits, near plane 1 cm).
+
+**The rule**, in metres, so that it does not depend on the distance or the zoom. For a place h on the line of sight
+(tried from near to far, at the depths where the cloud has points within R_max of the line): R is the distance to the
+16th nearest point, at least 0.10 m. h is on a surface when
+- R is at most R_max, three times the spacing of flat surfaces as drawn now (fewer points: stray ones);
+- no hole: a point within R/2 of h (with 16 points evenly over the patch none is there in 1 % of the cases);
+- not beside an edge: the points' centroid within 0.42 R of h (half a disc, the line exactly on the edge: 0.424 R).
+h itself is moved along the line onto the plane fitted to the patch (where the patch is flat: its thickness at most 0.3
+of its middle spread), else to the depth of its centroid, and judged there. Roughness decides only the tilt (a rough
+patch faces the viewer), never whether it is a surface: a cave's rock is rough. Two places nearer to each other than
+R/2 across the surface are one; so a wall doubled by less than about 10 cm is one surface in the thinned overview (to
+be measured). The mark's time is that of the measured point nearest to h.
+
+**The limits, set before the first measurement.** A lookup at most 2 ms (95 %); the sorting at most 100 ms (the click
+budget of D35); a wrong surface (more than 0.3 m off, across the surface) in at most 5 % of the lines of sight and in
+at most half as many as `pick_point`'s. Reference: the whole walk's raw points (never thinned), those within 3 cm of the
+line of sight: the first five within 15 cm along it are the first surface; a line without such five, or with three or
+more scattered points in front of them, is counted as undecided, not judged. Views from 3, 8 and 25 m around places of
+the walk and over the whole map. Lines without an answer
+are counted on their own. The rule is tuned on Livox 4 only and then read once on Livox 3. **Stop here**: the numbers go
+to the user.
+
+**Measured 2026-12-17** (`render_bench <result> --surface 5`, 78 views x 24 cursors, the overview alone and with a 120 s
+section at full density; tables in `experiments/surface_pick/`):
+
+| | Livox 4 (tuned on) | Livox 3 (read once) |
+|---|---|---|
+| wrong surface, the rule / `pick_point` | 7.9 % / 50.6 %; with a section 9.5 % / 45.6 % | 6.1 % / 44.8 %; 5.5 % / 39.8 % |
+| no answer, the rule / `pick_point` | 0.2 % / 8.5 %; 0.2 % / 9.3 % | 0.1 % / 14.2 %; 0.1 % / 8.3 % |
+| lookup of the first surface, 95 % (largest) | 1.6 (4.3) ms; 2.2 (5.7) ms | 1.9 (4.9) ms; 3.3 (9.3) ms |
+| lookup of two surfaces (Tab), 95 % | 2.2 ms; 3.5 ms | 2.5 ms; 4.1 ms |
+| sorting, 95 % (largest) | 73 (80) ms; 99 (113) ms | 40 (43) ms; 90 (101) ms |
+
+The limits of 5 % wrong and 2 ms missed; between a fifth and a third of the wrong lines are views whose eye stands in or
+at a surface. **The user's decision of 2026-12-17: the measured values are the limits**: wrong at most 10 % and at most
+a quarter of `pick_point`'s, a lookup at most 4 ms (95 %), the sorting at most 115 ms.
+
+**The mode** (step 2, after the user's go): menu, crosshair, Tab / Shift+Tab to the next surface and back (the layer is
+followed while the mouse moves, by its depth, not its number), Esc or a right click to cancel; a drag or the wheel
+still moves the view, the crosshair hidden until it stops. Fixed keys (the shortcut list holds letters, digits and
+function keys only); ImGui's keyboard navigation, which uses Tab and Esc, is off while placing. In the result view
+only, so it never slows a run. It replaces "Mark this spot".
+
 ## Risks / Trade-offs
 
 - **[A probe slows a run]** → probes are off by default except today's tables. Only the chosen range is computed, and

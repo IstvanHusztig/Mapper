@@ -586,6 +586,17 @@ density only for the marked sections, and the camera moves smoothly over it with
       (`file_section`); (T4) a section given up while read is logged as loaded; (T5) a section that cannot be read is
       shown nowhere but the log; (T6) the per-term tables are closed after the run reports it has finished. Step
       stops before the crosshair (the user).
+      Revised with the user on 2026-12-17 (design D36; go for step 1 only):
+      - [x] step 1, the pick without any change of the window (`surface_pick.{h,cpp}`): the drawn points sorted into
+            screen tiles, the surface rule in metres, the surfaces along the line of sight; tests on clouds with a known
+            answer (a near wall with wide gaps, a floor at a low angle, rough rock, a railing before a wall, a lone
+            point, a wall's edge, a doubled wall); `render_bench <result> --surface`: times and wrong surfaces against
+            the raw points, beside `pick_point`'s. Limits: lookup 2 ms (95 %), sorting 100 ms, wrong at most 5 % and at
+            most half of `pick_point`'s; tuned on Livox 4, read once on Livox 3. STOP: the numbers to the user.
+            Measured (design D36): wrong 5.5-9.5 % against `pick_point`'s 40-51 %, lookup 1.6-3.3 ms (95 %), sorting
+            up to 113 ms; the user, 2026-12-17: these are the limits (10 %, 4 ms, 115 ms).
+      - [ ] step 2, the placing mode: menu, crosshair, Tab, Esc, the distance; replaces "Mark this spot".
+      - [ ] step 3, docs, review, step checks, the user's look.
 - [ ] 10.4c Two dMapper windows each keep their own log file (master review, 2026-12-17: the second truncates the
       first one's live `gui_log.txt`, and a path changed A -> B -> A moves the session's own first part over the
       previous session's; a new path that can't be opened closes the old file too). Low, later: a spot's measured pass may overlap the next pass (`spot_passes`, points

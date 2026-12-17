@@ -4,6 +4,7 @@
 //                [--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--layers n] [--csv <file>]
 //   render_bench <result folder> --marked <million> <point sizes, e.g. 1.4,4,6>
 //   render_bench <result folder> --pick <million>
+//   render_bench <result folder> --surface <million> [<csv> | times]   (times: without the slow raw points)
 //
 // Loads the merged cloud (scan_lio_merged.laz) with LASzip, uploads it to the graphics card with the GUI's own
 // Renderer and Camera, and draws it along two fixed camera paths (an orbit that shows the whole map, one close inside
@@ -25,6 +26,9 @@
 #include "renderer.h"
 #include "saved_result_folder.h"
 #include "scene.h"
+#include "surface_pick.h"
+#include "surface_reference.h"
+#include "tbb_executor.h"
 
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
@@ -42,6 +46,8 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <map>
+#include <optional>
 #include <random>
 #include <sstream>
 #include <stdexcept>
@@ -473,6 +479,211 @@ namespace
         return 0;
     }
 
+    // --surface (per-term-probes 10.4b, design D36): the surface rule and pick_point against the first surface of the
+    // raw points, on the overview alone and with a section at full density; the times of the sorting and of a lookup
+    struct Sights
+    {
+        const char *from;
+        Eigen::Matrix4f m;
+        std::vector<Eigen::Vector2f> cursors;
+        std::vector<SightReference> references;
+    };
+
+    constexpr float bench_width = 1920.0f, bench_height = 1080.0f;
+
+    // around eight places of the walk from 3, 8 and 25 m, and over the whole map; 24 cursors each
+    std::vector<Sights> bench_sights(const SavedResult &result, const Orbit &whole_map)
+    {
+        std::vector<Sights> sights;
+        const Eigen::Matrix4f projection = Camera().projection(bench_width, bench_height);
+        std::mt19937 dice(36);
+        const auto part = [&] { return static_cast<float>(dice()) / 4294967296.0f; };
+        const auto add = [&](const char *from, const Eigen::Vector3f &centre, float angle, float away, float up) {
+            const Eigen::Vector3f eye = centre + Eigen::Vector3f(away * std::cos(angle), away * std::sin(angle), up);
+            Sights s{from, projection * look_at(eye, centre, Eigen::Vector3f::UnitZ()), {}, {}};
+            for (int k = 0; k < 24; k++)
+                s.cursors.emplace_back(bench_width * (0.1f + 0.8f * part()), bench_height * (0.1f + 0.8f * part()));
+            sights.push_back(std::move(s));
+        };
+        constexpr int places = 8;
+        for (int p = 0; p < places; p++)
+        {
+            const std::size_t node = result.trajectory.size() * static_cast<std::size_t>(2 * p + 1) / (2 * places);
+            const Eigen::Vector3f centre = result.trajectory[node].pose.translation().cast<float>();
+            for (int a = 0; a < 3; a++)
+            {
+                const float angle = 6.2831853f * (static_cast<float>(a) + part()) / 3.0f;
+                add("3 m", centre, angle, 3.0f, 0.5f);
+                add("8 m", centre, angle, 8.0f, 3.0f);
+                add("25 m", centre, angle, 25.0f, 12.0f);
+            }
+        }
+        for (int a = 0; a < 6; a++)
+            add("whole map", whole_map.centre, 6.2831853f * static_cast<float>(a) / 6.0f, whole_map.distance_m, whole_map.height_m);
+        return sights;
+    }
+
+    SightLine line_through(const Eigen::Matrix4f &m, const Eigen::Vector2f &cursor)
+    {
+        const Eigen::Matrix4d back = m.cast<double>().inverse();
+        const auto at = [&](double z) {
+            const Eigen::Vector4d p = back * Eigen::Vector4d(2.0 * cursor.x() / bench_width - 1.0, 1.0 - 2.0 * cursor.y() / bench_height, z, 1.0);
+            return Eigen::Vector3d(p.head<3>() / p.w());
+        };
+        const Eigen::Vector3d start = at(-1.0);
+        return {start.cast<float>(), (at(1.0) - start).normalized().cast<float>()};
+    }
+
+    struct Answers
+    {
+        int decided = 0, none = 0, wrong = 0;
+        void count(const SightReference &reference, const std::optional<Eigen::Vector3f> &answer)
+        {
+            if (!reference.decided)
+                return;
+            decided++;
+            none += !answer;
+            wrong += answer && reference.off_m(*answer) > 0.3f;
+        }
+    };
+
+    struct SurfaceBench
+    {
+        const std::vector<Sights> &sights;
+        const std::vector<Eigen::Vector3f> &raw;
+        std::FILE *csv;
+        TbbExecutor parallel;
+    };
+
+    // what the raw points say where the rule's answer differs (slow: only those lines, and only with a table written)
+    std::vector<RawAt> raw_where_differs(SurfaceBench &bench, const Sights &s, const std::vector<std::vector<SurfaceHit>> &found)
+    {
+        std::vector<std::size_t> differs;
+        std::vector<SightLine> lines;
+        std::vector<float> along;
+        for (std::size_t k = 0; k < found.size() && bench.csv; k++)
+            if (s.references[k].decided && !found[k].empty() && s.references[k].off_m(found[k][0].position) > 0.3f)
+            {
+                differs.push_back(k);
+                lines.push_back(line_through(s.m, s.cursors[k]));
+                along.push_back(found[k][0].distance_m);
+            }
+        std::vector<RawAt> raw(found.size());
+        const std::vector<RawAt> there = raw_at(bench.raw, lines, along, bench.parallel);
+        for (std::size_t n = 0; n < differs.size(); n++)
+            raw[differs[n]] = there[n];
+        return raw;
+    }
+
+    void surface_case(SurfaceBench &bench, const char *name, const Scene &scene, std::size_t level, const SurfaceRule &rule)
+    {
+        std::vector<double> build_ms, lookup_ms, first_ms; // a lookup of two surfaces, of the first only
+        std::map<std::string, std::array<Answers, 2>> by_distance; // the surface rule, pick_point
+        SurfacePicker picker; // one, as in the window: its memory is kept between two stops of the camera
+        for (std::size_t v = 0; v < bench.sights.size(); v++)
+        {
+            const Sights &s = bench.sights[v];
+            const Clock::time_point t0 = Clock::now();
+            picker.build(scene, DrawnCloud{level, true}, s.m, bench_width, bench_height, bench.parallel);
+            build_ms.push_back(1000.0 * seconds_since(t0));
+            std::vector<std::vector<SurfaceHit>> found;
+            for (const Eigen::Vector2f &cursor : s.cursors)
+            {
+                const Clock::time_point t1 = Clock::now();
+                found.push_back(picker.surfaces_at(cursor, rule, 2));
+                lookup_ms.push_back(1000.0 * seconds_since(t1));
+                const Clock::time_point t2 = Clock::now();
+                picker.surfaces_at(cursor, rule, 1);
+                first_ms.push_back(1000.0 * seconds_since(t2));
+            }
+            const std::vector<RawAt> raw = raw_where_differs(bench, s, found);
+            for (std::size_t k = 0; k < s.cursors.size(); k++)
+            {
+                const std::vector<SurfaceHit> &hits = found[k];
+                const auto point = pick_point(scene, DrawnCloud{level, true}, s.m, bench_width, bench_height, s.cursors[k], 2.7f);
+                const SightReference &reference = s.references[k];
+                const std::optional<Eigen::Vector3f> surface = hits.empty() ? std::nullopt : std::optional(hits[0].position);
+                const std::optional<Eigen::Vector3f> picked = point ? std::optional(point->position) : std::nullopt;
+                for (const char *group : {s.from, "all"})
+                {
+                    by_distance[group][0].count(reference, surface);
+                    by_distance[group][1].count(reference, picked);
+                }
+                if (bench.csv)
+                    std::fprintf(bench.csv, "%s,%s,%zu,%zu,%.1f,%.1f,%d,%d,%.3f,%.3f,%.3f,%.3f,%d,%.3f,%zu,%.3f\n", name, s.from, v, k, s.cursors[k].x(), s.cursors[k].y(),
+                                 reference.decided, reference.normal.has_value(), (reference.position - line_through(s.m, s.cursors[k]).origin).norm(),
+                                 hits.empty() ? -1.0f : hits[0].distance_m, surface ? reference.off_m(*surface) : -1.0f,
+                                 picked ? reference.off_m(*picked) : -1.0f, hits.empty() ? -1 : hits[0].flat, hits.empty() ? -1.0f : hits[0].radius_m, raw[k].on_line, raw[k].nearest_m);
+            }
+        }
+        const Stats build = stats_of(build_ms), lookup = stats_of(lookup_ms), first = stats_of(first_ms);
+        std::printf("\n%s: sorting median %.0f, 95%% %.0f, max %.0f ms; lookup median %.2f, 95%% %.2f, max %.2f ms; of the first surface only median %.2f, 95%% %.2f, max %.2f ms\n", name, build.median_ms, build.p95_ms, build.max_ms,
+                    lookup.median_ms, lookup.p95_ms, lookup.max_ms, first.median_ms, first.p95_ms, first.max_ms);
+        std::printf("  %-10s %8s | %-8s %7s %7s | %-8s %7s %7s\n", "from", "decided", "surface", "wrong", "none", "point", "wrong", "none");
+        for (const auto &[from, a] : by_distance)
+        {
+            const double n = std::max(1, a[0].decided) / 100.0;
+            std::printf("  %-10s %8d | %-8s %6.1f%% %6.1f%% | %-8s %6.1f%% %6.1f%%\n", from.c_str(), a[0].decided, "", a[0].wrong / n, a[0].none / n, "", a[1].wrong / n,
+                        a[1].none / n);
+        }
+    }
+
+    int surface_bench(const fs::path &folder, double million, const char *csv_file)
+    {
+        std::setvbuf(stdout, nullptr, _IONBF, 0);
+        const MarkedInput in = read_marked(folder, million);
+        Framing framing;
+        const std::vector<CloudPoint> overview = overview_by_level(in.result, framing.at);
+        Eigen::Vector3f section_centre;
+        SectionCloud section;
+        section.points = section_cloud(in.section, in.result.trajectory.front().time_s, section_centre);
+        frame_overview(overview, section_centre, framing);
+        std::vector<Eigen::Vector3f> raw;
+        const FullDensityReader reader(folder);
+        const bool times_only = csv_file && std::string(csv_file) == "times";
+        for (std::size_t c = 0; c < reader.chunks() && !times_only; c++)
+            for (const SavedPoint &p : reader.read(c, nullptr))
+                raw.push_back(p.position);
+        std::vector<Sights> sights = bench_sights(in.result, framing.orbits[0]);
+        SurfaceBench bench{sights, raw, csv_file && !times_only ? std::fopen(csv_file, "w") : nullptr, {}};
+        std::size_t lines = 0, decided = 0;
+        for (Sights &s : sights)
+        {
+            std::vector<SightLine> through;
+            for (const Eigen::Vector2f &c : s.cursors)
+                through.push_back(line_through(s.m, c));
+            s.references = first_surfaces(raw, through, bench.parallel);
+            lines += through.size();
+            decided += static_cast<std::size_t>(std::count_if(s.references.begin(), s.references.end(), [](const SightReference &r) { return r.decided; }));
+        }
+        std::printf("overview %zu points, section %zu, raw %zu; %zu views, %zu lines, %zu decided by the raw points\n", overview.size(), section.points.size(), raw.size(),
+                    sights.size(), lines, decided);
+        if (bench.csv)
+            std::fprintf(bench.csv, "case,from,view,cursor,x,y,decided,reference_flat,reference_m,surface_m,surface_off_m,point_off_m,flat,radius_m,raw_on_line,raw_nearest_m\n");
+        Scene scene;
+        scene.sessions.resize(1);
+        for (const CloudPoint &p : overview)
+            scene.sessions[0].add_point(p);
+        const double finest = *std::min_element(in.result.cloud_grids_m.begin(), in.result.cloud_grids_m.end()), flat = in.result.cloud_grids_m[0];
+        const auto rule_at = [&](std::size_t level) {
+            SurfaceRule rule;
+            rule.spacing_m = level == 0 ? flat : std::max(flat, coarser_grid_m(finest, static_cast<int>(level)));
+            return rule;
+        };
+        std::printf("grids: flat %.3f, finest %.3f m\n", flat, finest);
+        surface_case(bench, "overview", scene, 0, rule_at(0));
+        const std::size_t level = static_cast<std::size_t>(overview_level(framing.at, section.points.size(), 1.4f));
+        section.id = 1;
+        section.from_s = section.points.empty() ? 0.0f : section.points.front().time_s;
+        section.to_s = section.points.empty() ? 0.0f : section.points.back().time_s;
+        scene.sessions[0].add_section(std::move(section));
+        surface_case(bench, ("with a section; overview level " + std::to_string(level)).c_str(), scene, level, rule_at(level));
+        if (bench.csv)
+            std::fclose(bench.csv);
+        std::printf("peak memory %.1f GB\n", peak_memory_gb());
+        return 0;
+    }
+
     // --loader: only the result view's loader on a result folder (per-term-probes 10.2): its time and peak memory, no
     // window, nothing drawn
     int loader_bench(const fs::path &input, int argc, char **argv)
@@ -665,6 +876,21 @@ namespace
     }
 }
 
+// the benches other than the budgets', by their option; none for the budgets
+std::optional<int> special_bench(const fs::path &input, int argc, char **argv)
+{
+    const std::string option = argc >= 3 ? argv[2] : "";
+    if (option == "--loader")
+        return loader_bench(input, argc, argv);
+    if (argc >= 4 && option == "--pick")
+        return pick_bench(input, std::stod(argv[3]));
+    if (argc >= 4 && option == "--surface")
+        return surface_bench(input, std::stod(argv[3]), argc >= 5 ? argv[4] : nullptr);
+    if (argc >= 5 && option == "--marked")
+        return marked_bench(input, std::stod(argv[3]), split(argv[4], ','), argc >= 7 && std::string(argv[5]) == "--frames" ? std::stoi(argv[6]) : 120);
+    return std::nullopt;
+}
+
 int main(int argc, char **argv)
 {
     if (argc < 2)
@@ -674,12 +900,8 @@ int main(int argc, char **argv)
         return 2;
     }
     const fs::path input = argv[1];
-    if (argc >= 3 && std::string(argv[2]) == "--loader")
-        return loader_bench(input, argc, argv);
-    if (argc >= 4 && std::string(argv[2]) == "--pick")
-        return pick_bench(input, std::stod(argv[3]));
-    if (argc >= 5 && std::string(argv[2]) == "--marked")
-        return marked_bench(input, std::stod(argv[3]), split(argv[4], ','), argc >= 7 && std::string(argv[5]) == "--frames" ? std::stoi(argv[6]) : 120);
+    if (const std::optional<int> done = special_bench(input, argc, argv))
+        return *done;
     if ((argc - 2) % 2 != 0)
     {
         std::cerr << "an option without its value: " << argv[argc - 1] << "\n";
