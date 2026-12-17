@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 664 cases (7 should_fail, 40 skip), 4934 assertions, 695 python tests
-# assertions by macro: CHECK 3673, CHECK_FALSE 360, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 3, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 839, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 279 calls of helpers, 2194 values, 1008 loop lines, 2693 number lines; 83 built files; 2247 python assertions
+# totals: 678 cases (7 should_fail, 40 skip), 5128 assertions, 695 python tests
+# assertions by macro: CHECK 3779, CHECK_FALSE 378, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 3, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 909, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 286 calls of helpers, 2214 values, 1018 loop lines, 2746 number lines; 83 built files; 2247 python assertions
 # python lines by kind: assert 2269, call 117, conditional 2, default 103, guarded 106, loop 153, number 2030, value 77
 
 [file] tests/CMakeLists.txt
@@ -558,26 +558,48 @@
   assert: CHECK(section_points(points, 2.0, 3.0, 0).empty())
   assert: CHECK(section_points(points, 20.0, 30.0, 100).empty())
 
-[case] tests/full_density_test.cpp :: full density: over the marked limit the least recently used section goes, never the one just added
+[case] tests/full_density_test.cpp :: full density: within the limit a section joins; over it only with the user's consent and within the room; nothing goes on its own
   markers: -
-  value: LoadedSections s(100)
-  assert: CHECK(s.add(1, 40).empty())
-  assert: CHECK(s.add(2, 40).empty())
-  number: s.use(1)
-  assert: CHECK(s.add(3, 40) == std::vector<std::uint64_t>{2})
+  assert: CHECK(section_fit(60, 40, 100, 0, false) == SectionFit::Fits)
+  assert: CHECK(section_fit(61, 40, 100, 150, false) == SectionFit::NeedsConsent)
+  assert: CHECK(section_fit(61, 40, 100, 150, true) == SectionFit::Fits)
+  assert: CHECK(section_fit(111, 40, 100, 150, true) == SectionFit::NoRoom)
+  assert: CHECK(section_fit(111, 40, 100, 150, false) == SectionFit::NoRoom)
+  assert: CHECK(section_fit(61, 40, 100, 0, true) == SectionFit::NoRoom)
+  number: s.add(1, 40)
+  number: s.add(2, 90)
+  assert: CHECK(s.points() == 130)
+  number: s.add(1, 40)
+  assert: CHECK(s.points() == 130)
   assert: CHECK(s.holds(1))
+  assert: CHECK(s.remove(2))
+  assert: CHECK(s.points() == 40)
   assert: CHECK_FALSE(s.holds(2))
-  assert: CHECK(s.holds(3))
-  assert: CHECK(s.points() == 80)
-  assert: CHECK(s.add(1, 40).empty())
-  assert: CHECK(s.points() == 80)
-  assert: CHECK(s.add(4, 90) == std::vector<std::uint64_t>{3, 1})
-  assert: CHECK(s.add(5, 100) == std::vector<std::uint64_t>{4})
-  assert: CHECK(s.points() == 100)
-  assert: CHECK(s.remove(5))
-  assert: CHECK(s.points() == 0)
-  assert: CHECK_FALSE(s.holds(5))
-  assert: CHECK_FALSE(s.remove(5))
+  assert: CHECK_FALSE(s.remove(2))
+  number: std::array<std::size_t, coarser_grid_levels + 1> shown_at{}
+  number: shown_at.fill(1000000)
+  assert: CHECK(section_room(shown_at, 4.0f) == static_cast<std::size_t>(points_within_frame(4.0f)) - 1000000)
+  number: shown_at.back() = 50000000
+  assert: CHECK(section_room(shown_at, 4.0f) == 0)
+
+[case] tests/full_density_test.cpp :: full density: a spot's pass keeps only the points within its ball, and only those of the overview give way
+  markers: -
+  loop: for (int i = 0; i < 100; i++)
+  number: points.push_back({Eigen::Vector3f(0.1f * static_cast<float>(i), 0.0f, 0.0f), 1.0f, 0.01 * i})
+  value: const SectionBall ball{Eigen::Vector3f(5.0f, 0.0f, 0.0f), 1.5f}
+  value: const std::vector<SavedPoint> kept = section_points(points, 0.0, 1.0, 1000, ball)
+  assert: REQUIRE(kept.size() == 31)
+  assert: CHECK(ball.holds(p.position))
+  assert: CHECK(section_points(points, 0.0, 1.0, 1000).size() == 100)
+  loop: for (int i = 0; i < 100; i++)
+  number: session.add_point({Eigen::Vector3f(0.1f * static_cast<float>(i), 0.0f, 0.0f), 1.0f, 0.01f * static_cast<float>(i), 0.0f})
+  number: pass.id = 3
+  number: pass.from_s = 0.0f
+  number: pass.to_s = 1.0f
+  number: pass.points.assign(31, CloudPoint{Eigen::Vector3f(5.0f, 0.0f, 0.0f), 1.0f, 0.5f, 0.0f})
+  assert: CHECK(session.shown_cloud_points() == 100 - 31)
+  number: session.drop_section(3)
+  assert: CHECK(session.shown_cloud_points() == 100)
 
 [case] tests/full_density_test.cpp :: full density: a section takes the place of the overview's own points in its range; they come back when it goes
   markers: -
@@ -769,6 +791,11 @@
   assert: CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{"Q"})
   assert: CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{})
 
+[case] tests/gui_app_settings_test.cpp :: gui app settings: the log file is the one set, else gui_log.txt beside the app settings
+  markers: -
+  assert: CHECK(log_file_path(s) == app_settings_file().parent_path() / "gui_log.txt")
+  assert: CHECK(log_file_path(s) == std::filesystem::path("D:/logs/x.txt"))
+
 [file] tests/gui_camera_test.cpp
   loop: finish() :: for (int frame = 0; frame < 1000 && camera.in_transition(); frame++)
   number: finish() :: camera.update(0.016f)
@@ -836,19 +863,44 @@
   call: looking(CameraView::Front)
   assert: CHECK(level.ground_point(400.0f, 300.0f, 800.0f, 600.0f).allFinite())
 
-[case] tests/gui_camera_test.cpp :: gui camera: a place to check clicked in the list moves the view to it, from the distance asked
+[case] tests/gui_camera_test.cpp :: gui camera: a place gone to becomes the rotation centre at the distance kept, the view moved as little as possible
   markers: -
+  loop: for (const bool orthographic : {false, true})
   call: looking(CameraView::Top)
-  value: const Eigen::Vector3f place(120.0f, -40.0f, 3.0f)
-  number: camera.focus(place, 35.0f)
+  value: const Eigen::Vector4f clip = camera.projection(800.0f, 600.0f) * camera.view() * p.homogeneous()
+  value: const Eigen::Vector3f near_place(5.0f, 3.0f, 0.0f)
+  assert: REQUIRE(before.cwiseAbs().maxCoeff() < 0.8f)
+  number: camera.go_to(near_place, 800.0f, 600.0f)
   call: finish(camera)
-  assert: CHECK((camera.pose().rotation_center - place).norm() < 0.02f)
-  assert: CHECK(camera.pose().translation.z() == doctest::Approx(-35.0f).epsilon(0.001))
+  assert: CHECK((camera.pose().rotation_center - near_place).norm() < 0.02f)
+  assert: CHECK(distance_to_centre() == doctest::Approx(distance).epsilon(0.001))
+  assert: CHECK((on_screen(near_place) - before).norm() < 0.01f)
   assert: CHECK(camera.pose().rotate_x_deg == doctest::Approx(rotate_x))
   assert: CHECK(camera.pose().rotate_y_deg == doctest::Approx(rotate_y))
-  value: const Eigen::Vector4f clip = camera.projection(800.0f, 600.0f) * camera.view() * place.homogeneous()
-  assert: CHECK(std::abs(clip.x() / clip.w()) < 0.01f)
-  assert: CHECK(std::abs(clip.y() / clip.w()) < 0.01f)
+  value: const Eigen::Vector3f far_place(500.0f, 3.0f, 0.0f)
+  assert: REQUIRE(outside.cwiseAbs().maxCoeff() > 1.0f)
+  number: camera.go_to(far_place, 800.0f, 600.0f)
+  call: finish(camera)
+  assert: CHECK(now.cwiseAbs().maxCoeff() == doctest::Approx(0.8f).epsilon(0.01))
+  assert: CHECK(now.dot(outside) > 0.0f)
+  assert: CHECK(distance_to_centre() == doctest::Approx(distance).epsilon(0.001))
+
+[case] tests/gui_camera_test.cpp :: gui camera: a new rotation point keeps the picture where it is, and the view then turns around it
+  markers: -
+  number: camera.drag_rotate(40.0f, -15.0f)
+  number: camera.drag_shift(30.0f, 12.0f)
+  value: const Eigen::Vector3f pivot(7.0f, -2.0f, 3.0f)
+  number: [eye] return Eigen::Vector3f((camera.view() * p.homogeneous()).head<3>())
+  value: const std::array<Eigen::Vector3f, 3> points{Eigen::Vector3f(0.0f, 0.0f, 0.0f), Eigen::Vector3f(10.0f, 5.0f, -1.0f), pivot}
+  number: std::array<Eigen::Vector3f, 3> before
+  loop: for (std::size_t k = 0; k < points.size(); k++)
+  assert: CHECK_FALSE(camera.in_transition())
+  assert: CHECK(camera.pose().rotation_center == pivot)
+  loop: for (std::size_t k = 0; k < points.size(); k++)
+  assert: CHECK((eye(points[k]) - before[k]).norm() < 1e-4f)
+  number: camera.drag_rotate(25.0f, 10.0f)
+  assert: CHECK((eye(pivot) - before[2]).norm() < 1e-4f)
+  assert: CHECK((eye(points[1]) - before[1]).norm() > 0.1f)
 
 [file] tests/gui_colour_test.cpp
 
@@ -1023,6 +1075,7 @@
   assert: from_above() :: REQUIRE(!camera.in_transition())
   number: scene_of() :: scene.sessions.resize(1)
   number: scene_of() :: scene.sessions[0].add_node({p, 0})
+  default: cloud_point() :: defaults of (const Eigen::Vector3f &p, float time_s, std::uint8_t coarser = 255)
 
 [case] tests/gui_picking_test.cpp :: gui picking: the nearer of two near nodes, and none beyond the radius
   markers: -
@@ -1067,6 +1120,51 @@
   number: scene.sessions[1].shown = false
   assert: CHECK(!pick_node(scene, m, width, height, *aside, 10.0f))
   assert: CHECK(scene.picked_session() == nullptr)
+
+[case] tests/gui_picking_test.cpp :: gui picking: a cloud point, the nearer of two at one pixel; nothing on an empty pixel or a hidden cloud
+  markers: -
+  call: from_above()
+  number: scene.sessions.resize(1)
+  value: Session &session = scene.sessions[0]
+  number: session.add_point(cloud_point({0.0f, 0.0f, 0.0f}, 1.0f))
+  number: session.add_point(cloud_point({0.0f, 0.0f, 2.0f}, 2.0f))
+  number: session.add_point(cloud_point({0.0f, 0.0f, -3.0f}, 3.0f))
+  value: const auto at = pixel_of({0.0f, 0.0f, 0.0f}, m, width, height)
+  assert: REQUIRE(at)
+  value: const auto hit = pick_point(scene, drawn, m, width, height, *at, 4.0f)
+  assert: REQUIRE(hit)
+  assert: CHECK(hit->time_s == 2.0f)
+  assert: CHECK(hit->position.z() == doctest::Approx(2.0f))
+  assert: CHECK(hit->session == 0)
+  assert: CHECK_FALSE(pick_point(scene, drawn, m, width, height, *at + Eigen::Vector2f(40.0f, 0.0f), 4.0f))
+  assert: CHECK_FALSE(pick_point(scene, DrawnCloud{0, false}, m, width, height, *at, 4.0f))
+  assert: CHECK_FALSE(pick_point(scene, drawn, m, width, height, *at, 4.0f))
+  number: session.placement = Eigen::Translation3f(5.0f, 0.0f, 0.0f) * Eigen::Affine3f::Identity()
+  value: const auto moved = pixel_of({5.0f, 0.0f, 0.0f}, m, width, height)
+  assert: REQUIRE(moved)
+  value: const auto there = pick_point(scene, drawn, m, width, height, *moved, 4.0f)
+  assert: REQUIRE(there)
+  assert: CHECK(there->position.x() == doctest::Approx(5.0f))
+  assert: CHECK_FALSE(pick_point(scene, drawn, m, width, height, *at, 4.0f))
+
+[case] tests/gui_picking_test.cpp :: gui picking: only the points drawn: the overview's level, a loaded section and the overview's points it replaces
+  markers: -
+  call: from_above()
+  number: scene.sessions.resize(1)
+  value: Session &session = scene.sessions[0]
+  number: session.add_point(cloud_point({0.0f, 0.0f, 1.0f}, 1.0f, 0))
+  number: session.add_point(cloud_point({0.0f, 0.0f, 0.0f}, 5.0f, 2))
+  value: const auto at = pixel_of({0.0f, 0.0f, 0.0f}, m, width, height)
+  assert: REQUIRE(at)
+  assert: CHECK(pick_point(scene, DrawnCloud{0, true}, m, width, height, *at, 4.0f)->time_s == 1.0f)
+  assert: CHECK(pick_point(scene, DrawnCloud{1, true}, m, width, height, *at, 4.0f)->time_s == 5.0f)
+  assert: CHECK_FALSE(pick_point(scene, DrawnCloud{3, true}, m, width, height, *at, 4.0f))
+  number: section.id = 1
+  number: section.from_s = 0.5f
+  number: section.to_s = 1.5f
+  number: section.points.push_back(cloud_point({0.0f, 0.0f, 0.5f}, 1.2f, 0))
+  assert: CHECK(pick_point(scene, DrawnCloud{0, true}, m, width, height, *at, 4.0f)->time_s == 1.2f)
+  assert: CHECK(pick_point(scene, DrawnCloud{3, true}, m, width, height, *at, 4.0f)->time_s == 1.2f)
 
 [file] tests/gui_scene_test.cpp
   number: session_of() :: session.add_point({{1.0f, 2.0f, z}, 10.0f, 0.0f})
@@ -1563,6 +1661,20 @@
   number: s = model.stages(99.0)
   assert: [an error stops the stage it came in; a new plan starts afresh] REQUIRE(s.size() == 1)
   assert: [an error stops the stage it came in; a new plan starts afresh] CHECK(s[0].state == State::ToCome)
+
+[case] tests/gui_view_model_test.cpp :: gui view model: the session's log also goes to a file, flushed at once; the session before kept beside it
+  markers: -
+  assert: REQUIRE(model.write_log_to(file))
+  assert: CHECK(text(file).find("first session") != std::string::npos)
+  assert: CHECK(text(file).find("before the file") != std::string::npos)
+  assert: REQUIRE(model.write_log_to(dir / "moved.txt"))
+  assert: CHECK(text(dir / "moved.txt").find("after the move") != std::string::npos)
+  assert: CHECK(text(dir / "moved.txt").find("before the file") == std::string::npos)
+  assert: CHECK(text(file).find("after the move") == std::string::npos)
+  assert: REQUIRE(model.write_log_to(file))
+  assert: CHECK(text(file).find("second session") != std::string::npos)
+  assert: CHECK(text(file).find("first session") == std::string::npos)
+  assert: CHECK(text(dir / "gui_log.previous.txt").find("WARNING first session") != std::string::npos)
 
 [file] tests/holdout_test.cpp
 
@@ -6627,11 +6739,163 @@
   markers: -
   value: Session session = ten_windows(100.0)
   assert: REQUIRE(add_section(session, 4, 9, "a section"))
-  assert: CHECK(session.places[0].full_density == 0)
-  number: session.places[0].full_density = 42
+  assert: CHECK(session.places[0].full_density == std::vector<std::uint64_t>{0})
+  number: session.places[0].full_density = {42}
   number: marks.go_to(0, session, model)
   assert: CHECK(marks.selected() == std::optional<std::size_t>(0))
-  assert: CHECK(session.places[0].full_density == 0)
+  assert: CHECK(session.places[0].full_density == std::vector<std::uint64_t>{0})
+
+[case] tests/place_notes_test.cpp :: place notes: a walk's passes near a spot, runs joined across a short gap, apart across a long one
+  markers: -
+  loop: for (int k = 0; k < 10; k++)
+  number: positions.emplace_back(static_cast<float>(k), 0.0f, 0.0f)
+  loop: for (int k = 9; k >= 0; k--)
+  number: positions.emplace_back(static_cast<float>(k), 0.0f, 0.0f)
+  loop: for (int k = 0; k < 20; k++)
+  number: times.push_back(1000.0 + k)
+  value: std::vector<std::array<double, 2>> passes = passes_near(positions, times, Eigen::Vector3f::Zero(), 2.5, 2.0)
+  assert: REQUIRE(passes.size() == 2)
+  assert: CHECK(passes[0] == std::array<double, 2>{1000.0, 1002.0})
+  assert: CHECK(passes[1] == std::array<double, 2>{1017.0, 1019.0})
+  assert: CHECK(passes_near(positions, times, Eigen::Vector3f(50.0f, 0.0f, 0.0f), 2.5, 2.0).empty())
+  value: const std::vector<Eigen::Vector3f> blink{Eigen::Vector3f::Zero(), Eigen::Vector3f(9.0f, 0.0f, 0.0f), Eigen::Vector3f::Zero()}
+  assert: CHECK(passes_near(blink, {0.0, 0.5, 1.0}, Eigen::Vector3f::Zero(), 2.5, 2.0).size() == 1)
+  assert: CHECK(passes_near(blink, {0.0, 1.0, 2.0}, Eigen::Vector3f::Zero(), 2.5, 2.0).size() == 2)
+
+[case] tests/place_notes_test.cpp :: place notes: a spot gets the window that measured it and its passes; the measuring window is a pass even from farther
+  markers: -
+  value: Session session = ten_windows(100.0)
+  assert: REQUIRE(node_at_time(session, 103.4) == std::optional<std::size_t>(3))
+  assert: REQUIRE(node_at_time(session, 50.0) == std::optional<std::size_t>(0))
+  assert: REQUIRE(node_at_time(session, 500.0) == std::optional<std::size_t>(19))
+  assert: REQUIRE(add_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "a spot", 6.0))
+  assert: CHECK(spot.spot)
+  assert: CHECK(spot.located)
+  assert: CHECK(spot.first_window == 1)
+  assert: CHECK(spot.last_window == 1)
+  assert: CHECK(spot.first_number == 2)
+  assert: CHECK(spot.centre.isApprox(Eigen::Vector3f(3.4f, 5.0f, 0.0f)))
+  assert: REQUIRE(spot.passes.size() == 1)
+  assert: CHECK(spot.passes[0] == std::array<double, 2>{101.0, 106.0})
+  assert: CHECK(section_ranges(spot) == spot.passes)
+  assert: REQUIRE(add_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "a far spot", 4.0))
+  assert: REQUIRE(session.places.back().passes.size() == 1)
+  assert: CHECK(session.places.back().passes[0] == std::array<double, 2>{102.0, 103.0})
+  value: const ScenePlace &first = session.places[0]
+  assert: REQUIRE(notes.places[0].spot)
+  assert: CHECK((*notes.places[0].spot)[0] == doctest::Approx(3.4))
+  assert: CHECK(notes.places[0].passes == first.passes)
+  assert: REQUIRE(again.size() == 2)
+  assert: CHECK(again[0].spot)
+  assert: CHECK(again[0].first_window == 1)
+  assert: CHECK(again[0].passes == first.passes)
+  assert: CHECK(again[0].centre.isApprox(first.centre))
+
+[case] tests/place_notes_test.cpp :: place marks: a mark says what the run found there: nothing, the found places it overlaps, or not judged
+  markers: -
+  value: Session session = ten_windows(100.0)
+  number: found.first_window = 4
+  number: found.last_window = 5
+  assert: REQUIRE(add_section(session, 0, 3, "early"))
+  assert: REQUIRE(add_section(session, 9, 12, "overlaps"))
+  assert: REQUIRE(add_place_at(session, 2, "a place"))
+  assert: CHECK(found_at_mark(session, 0).empty())
+  assert: CHECK(found_at_mark(session, 1) == "No automatic warning here")
+  assert: CHECK(found_at_mark(session, 2) == "Found here too: place 1")
+  assert: CHECK(found_at_mark(session, 3).empty())
+  assert: CHECK(found_at_mark(session, 1) == "Found here too: \"Weak run\" (deleted from the list)")
+  assert: REQUIRE(add_spot_at(session, Eigen::Vector3f(9.0f, 1.0f, 0.0f), 109.0, "a spot", 3.0))
+  assert: CHECK(found_at_mark(session, 3) == "Found here too: \"Weak run\" (deleted from the list)")
+  assert: CHECK(found_at_mark(session, 0) == "Not judged: the result has no window record")
+
+[case] tests/place_notes_test.cpp :: place marks: undo and redo of the list's changes, typing in one field one step, at most 100 steps, emptied by forget
+  markers: -
+  value: Session session = ten_windows(100.0)
+  number: session.result_number = 7
+  value: int n = 0
+  assert: CHECK_FALSE(marks.view(session, true).can_undo)
+  assert: REQUIRE(marks.apply(add, session, 2, model))
+  assert: REQUIRE(marks.apply(add, session, 4, model))
+  number: remove.delete_place = 0
+  assert: REQUIRE(marks.apply(remove, session, std::nullopt, model))
+  assert: CHECK(marks.view(session, true).deleted == "Place 1 deleted")
+  assert: REQUIRE(session.places.size() == 1)
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: CHECK(session.places.size() == 2)
+  assert: CHECK(marks.view(session, true).deleted.empty())
+  assert: CHECK(marks.view(session, true).can_redo)
+  assert: REQUIRE(marks.apply(redo, session, std::nullopt, model))
+  assert: CHECK(session.places.size() == 1)
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  number: typed.edited_field = session.places[0].id + ":note"
+  loop: for (const char *text : {"a", "ab", "abc"})
+  number: session.places[0].words = text
+  assert: REQUIRE(marks.apply(typed, session, std::nullopt, model))
+  number: typed.edited_field = session.places[0].id + ":title"
+  number: session.places[0].title = "renamed"
+  assert: REQUIRE(marks.apply(typed, session, std::nullopt, model))
+  number: session.places[0].symptom = "doubled wall"
+  assert: REQUIRE(marks.apply(symptom, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: CHECK(session.places[0].symptom.empty())
+  assert: CHECK(session.places[0].title == "renamed")
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: CHECK(session.places[0].title != "renamed")
+  assert: CHECK(session.places[0].words == "abc")
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: CHECK(session.places[0].words.empty())
+  assert: CHECK(undos_left() == 2)
+  assert: CHECK(session.places.empty())
+  assert: REQUIRE(marks.apply(add, session, 2, model))
+  assert: CHECK_FALSE(marks.view(session, true).can_redo)
+  loop: for (int k = 0; k < 110; k++)
+  assert: REQUIRE(marks.apply(add, session, 3, model))
+  assert: CHECK(undos_left() == static_cast<int>(PlaceMarks::undo_steps))
+  assert: REQUIRE(marks.apply(add, session, 3, model))
+  assert: CHECK_FALSE(marks.view(session, true).can_undo)
+  number: session.result_number = 8
+  assert: CHECK_FALSE(marks.view(session, true).can_undo)
+  assert: REQUIRE(marks.apply(add, session, 3, model))
+  assert: CHECK(marks.view(session, true).can_undo)
+  number: session.result_number = 9
+  assert: CHECK_FALSE(marks.view(session, true).can_undo)
+
+[case] tests/place_notes_test.cpp :: place marks: an undo keeps a place's loaded ranges while it is there, and one brought back asks again
+  markers: -
+  value: Session session = ten_windows(100.0)
+  number: session.result_number = 3
+  assert: CHECK_FALSE(marks.view(session, true).can_undo)
+  assert: REQUIRE(marks.apply(start, session, 2, model))
+  assert: REQUIRE(marks.apply(end, session, 6, model))
+  number: session.places[0].full_density = {11}
+  assert: REQUIRE(marks.apply(add, session, 8, model))
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: REQUIRE(session.places.size() == 1)
+  assert: CHECK(session.places[0].full_density == std::vector<std::uint64_t>{11})
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: CHECK(session.places.empty())
+  assert: REQUIRE(marks.apply(redo, session, std::nullopt, model))
+  assert: REQUIRE(session.places.size() == 1)
+  assert: CHECK(session.places[0].full_density.empty())
+
+[case] tests/place_notes_test.cpp :: place notes: a spot's position and passes saved and read back exactly; a malformed one left out, the place kept
+  markers: -
+  number: spot.first_window = spot.last_window = 7
+  number: spot.time_s = 1234.5678901234
+  number: spot.spot = std::array<double, 3>{12.345678, -3.25, 0.125}
+  number: spot.passes = {{1230.25, 1240.5}, {1500.0, 1512.75}}
+  assert: REQUIRE(write_place_notes(folder.path, notes).empty())
+  assert: REQUIRE(read.notes)
+  assert: REQUIRE(read.notes->places.size() == 1)
+  value: const PlaceNote &back = read.notes->places[0]
+  assert: CHECK(back.spot == spot.spot)
+  assert: CHECK(back.passes == spot.passes)
+  assert: CHECK(back.time_s == spot.time_s)
+  assert: CHECK_FALSE(back.end_time_s)
+  assert: REQUIRE(odd.notes)
+  assert: REQUIRE(odd.notes->places.size() == 1)
+  assert: CHECK_FALSE(odd.notes->places[0].spot)
+  assert: CHECK(odd.notes->places[0].passes == std::vector<std::array<double, 2>>{{1.0, 2.0}})
 
 [file] tests/recording_files_test.cpp
 
@@ -8508,11 +8772,12 @@
   assert: CHECK_THROWS(reader.read(0, &cancel))
   assert: CHECK(reader.read(1, nullptr).empty())
 
-[case] tests/saved_result_test.cpp :: saved result: a marked section loads at full density from its own chunks only; the oldest goes at the limit
+[case] tests/saved_result_test.cpp :: saved result: a marked section loads at full density from its own chunks only; over the limit it waits for consent
   markers: -
   call: made_up_result("gui_sections")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
   number: options.marked_million_points = 10e-6f
+  number: model.set_section_room(20)
   assert: CHECK(model.load_section(1.0, 2.0, 1) == 0)
   assert: REQUIRE(number != 0)
   assert: REQUIRE(overview < 40)
@@ -8525,15 +8790,27 @@
   assert: CHECK(model.section_state().find("7 points") != std::string::npos)
   value: const std::uint64_t b = model.load_section(1.2, 1.3, number)
   assert: REQUIRE(session.sections().size() == 1)
-  assert: CHECK(session.sections()[0].id == b)
-  assert: CHECK(session.section_points() == 6)
+  assert: CHECK(session.sections()[0].id == a)
+  assert: CHECK(model.section_wanted(b))
+  assert: CHECK(state.loaded_points == 7)
+  assert: CHECK(state.limit == 10)
+  assert: CHECK(state.waiting == 1)
+  assert: CHECK(state.waiting_points == 6)
+  assert: CHECK_FALSE(state.over_limit)
+  assert: CHECK(session.sections().size() == 2)
+  assert: CHECK(session.section_points() == 13)
+  assert: CHECK(state.over_limit)
+  assert: CHECK(state.waiting == 0)
   value: const std::uint64_t c = model.load_section(0.0, 5.0, number)
-  assert: REQUIRE(session.sections().size() == 1)
-  assert: CHECK(session.sections()[0].id == c)
-  assert: CHECK(session.section_points() == 10)
-  assert: CHECK(session.shown_cloud_points() + 1 <= overview)
+  assert: CHECK(session.sections().size() == 2)
+  assert: CHECK(model.full_density_state().no_room == 1)
+  assert: CHECK(session.sections().size() == 1)
+  assert: CHECK_FALSE(state.over_limit)
+  assert: CHECK(state.waiting == 1)
+  assert: CHECK(state.no_room == 0)
   assert: CHECK(model.take_sections(number).added.empty())
   assert: CHECK(model.load_section(1.0, 1.1, number + 1) == 0)
+  assert: CHECK(model.full_density_state().waiting == 0)
   assert: CHECK(session.sections().empty())
   assert: CHECK(session.shown_cloud_points() == overview)
   assert: CHECK(model.section_state().find(" 0 points") != std::string::npos)
@@ -8572,7 +8849,7 @@
   assert: CHECK(model.save_place_notes(notes, again).empty())
   assert: CHECK(fs::exists(file))
 
-[case] tests/saved_result_test.cpp :: saved result: a section dropped or given up while it is read is never shown; one gone at the limit is no longer wanted
+[case] tests/saved_result_test.cpp :: saved result: a section dropped or given up while it is read is never shown; one over the limit stays wanted
   markers: -
   value: std::atomic<std::uint64_t> held{0}
   call: made_up_result("gui_sections_held")
@@ -8588,8 +8865,9 @@
   assert: CHECK_FALSE(model.section_wanted(b))
   value: const std::uint64_t c = model.load_section(1.0, 1.1, again)
   value: const std::uint64_t d = model.load_section(1.2, 1.3, again)
-  assert: CHECK_FALSE(model.section_wanted(c))
+  assert: CHECK(model.section_wanted(c))
   assert: CHECK(model.section_wanted(d))
+  assert: CHECK(model.full_density_state().loaded_points == 7)
 
 [case] tests/saved_result_test.cpp :: saved result: a save that failed is tried again until the file is free; another window's change is never written over
   markers: -
@@ -8604,7 +8882,8 @@
   assert: CHECK(marks.retry_save(session, model, 11.0))
   assert: CHECK_FALSE(marks.retry_save(session, model, 12.5))
   assert: CHECK(marks.view(session, true).save_error.empty())
-  assert: CHECK(read_place_notes(dir).notes->places.size() == session.places.size())
+  assert: REQUIRE(saved.notes)
+  assert: CHECK(saved.notes->places.size() == session.places.size())
   assert: CHECK(marks.view(session, true).save_error.empty())
   assert: REQUIRE(hold != nullptr)
   assert: CHECK_FALSE(marks.view(session, true).save_error.empty())
@@ -8623,11 +8902,59 @@
   markers: -
   call: made_up_result("gui_notes_leave")
   assert: REQUIRE(number != 0)
+  assert: REQUIRE(before > 0)
   assert: REQUIRE(hold != nullptr)
   assert: CHECK_FALSE(marks.view(session, true).save_error.empty())
-  assert: REQUIRE(read_place_notes(dir).notes->places.size() == before)
-  assert: CHECK(read_place_notes(dir).notes->places.size() == before - 1)
+  assert: [saved_places] REQUIRE(saved.notes)
+  assert: REQUIRE(saved_places() == before)
+  call: saved_places()
+  assert: CHECK(saved_places() == before - 1)
+  call: saved_places()
   assert: CHECK_FALSE(marks.retry_save(session, model, 100.0))
+
+[case] tests/saved_result_test.cpp :: saved result: a last try that fails says the changes are lost; while another result is read the list can't change
+  markers: -
+  call: made_up_result("gui_notes_lost")
+  assert: REQUIRE(model.open_result(dir.string()) != 0)
+  assert: REQUIRE(hold != nullptr)
+  assert: REQUIRE(!session.places.empty())
+  assert: CHECK(lost.find("the changes since the last save are lost") != std::string::npos)
+  assert: CHECK(marks.last_try(session, model).empty())
+  assert: CHECK(marks.view(session, true, true).opening)
+  assert: CHECK_FALSE(marks.apply(add, session, 0, model))
+  assert: CHECK(session.places.size() == places)
+  assert: CHECK_FALSE(marks.view(session, true, false).opening)
+  assert: CHECK(marks.apply(add, session, 0, model))
+  assert: CHECK(session.places.size() == places + 1)
+
+[case] tests/saved_result_test.cpp :: saved result: an undo or redo of the places takes back what they show: the line, the ring and the full density
+  markers: -
+  call: made_up_result("gui_sections_undo")
+  number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
+  assert: REQUIRE(number != 0)
+  assert: REQUIRE(frame(start, 1))
+  assert: REQUIRE(frame(end, 5))
+  assert: REQUIRE(marked())
+  assert: CHECK(marked()->located)
+  assert: CHECK(sections_shown() == 1)
+  assert: REQUIRE(frame(undo, std::nullopt))
+  assert: CHECK(session.places.size() == found)
+  assert: CHECK_FALSE(marked())
+  assert: CHECK(sections_shown() == 0)
+  assert: REQUIRE(frame(redo, std::nullopt))
+  assert: REQUIRE(marked())
+  assert: CHECK(marked()->located)
+  assert: CHECK(sections_shown() == 1)
+  number: bin.delete_place = session.places.size() - 1
+  assert: REQUIRE(frame(bin, std::nullopt))
+  assert: CHECK_FALSE(marked())
+  assert: CHECK(sections_shown() == 0)
+  assert: REQUIRE(frame(undo, std::nullopt))
+  assert: REQUIRE(marked())
+  assert: CHECK(marked()->located)
+  assert: CHECK(marked()->first_node == 1)
+  assert: CHECK(marked()->last_node == 5)
+  assert: CHECK(sections_shown() == 1)
 
 [file] tests/scan_to_map_test.cpp
   default: room() :: defaults of (const Eigen::Vector3d &offset = grid_offset)
