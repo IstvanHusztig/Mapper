@@ -419,3 +419,79 @@ void rotation_center_dialog(Camera &camera, bool open)
         ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
+
+namespace
+{
+    // a ring of this many pixels' radius lying in the surface, with its cross; drawn dark wide, then light over it
+    void surface_ring(ImDrawList *d, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const SurfaceHit &hit, ImU32 light, ImU32 dark)
+    {
+        const Eigen::Vector3f n = hit.normal.normalized(), u = n.unitOrthogonal(), v = n.cross(u);
+        const auto screen = [&](const Eigen::Vector3f &p) -> std::optional<ImVec2> {
+            const auto at = pixel_of(p, map_to_clip, area.width, area.height);
+            return at ? std::optional<ImVec2>(ImVec2(area.x + at->x(), area.y + at->y())) : std::nullopt;
+        };
+        const auto centre = screen(hit.position);
+        if (!centre)
+            return;
+        // the radius in metres that is about 12 pixels across the surface, wherever it faces
+        float pixels_per_metre = 0.0f;
+        for (const Eigen::Vector3f &along : {u, v})
+            if (const auto p = screen(hit.position + 0.01f * hit.distance_m * along))
+                pixels_per_metre = std::max(pixels_per_metre, std::hypot(p->x - centre->x, p->y - centre->y) / (0.01f * hit.distance_m));
+        if (pixels_per_metre <= 0.0f)
+            return;
+        const float r = px(12.0f) / pixels_per_metre;
+        std::vector<ImVec2> ring;
+        for (int k = 0; k <= 32; k++)
+        {
+            const float a = 2.0f * 3.14159265f * static_cast<float>(k) / 32.0f;
+            if (const auto p = screen(hit.position + r * (std::cos(a) * u + std::sin(a) * v)))
+                ring.push_back(*p);
+        }
+        const std::array<std::array<Eigen::Vector3f, 2>, 2> cross{{{hit.position - 1.6f * r * u, hit.position + 1.6f * r * u},
+                                                                   {hit.position - 1.6f * r * v, hit.position + 1.6f * r * v}}};
+        for (const auto &[colour, width] : {std::pair(dark, px(4.0f)), std::pair(light, px(1.8f))})
+        {
+            d->AddPolyline(ring.data(), static_cast<int>(ring.size()), colour, ImDrawFlags_None, width);
+            for (const auto &line : cross)
+                if (const auto a = screen(line[0]), b = screen(line[1]); a && b)
+                    d->AddLine(*a, *b, colour, width);
+        }
+        d->AddCircleFilled(*centre, px(2.5f), dark);
+    }
+
+    void label_at(const Look &look, ImDrawList *d, ImVec2 at, const std::string &text)
+    {
+        const float size = ImGui::GetFontSize();
+        const ImVec2 extent = look.fonts.text->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str());
+        const ImVec2 pad(px(5.0f), px(3.0f));
+        d->AddRectFilled(ImVec2(at.x - pad.x, at.y - pad.y), ImVec2(at.x + extent.x + pad.x, at.y + extent.y + pad.y), (u32(look.theme.view) & 0x00FFFFFFu) | (217u << IM_COL32_A_SHIFT), px(4.0f));
+        d->AddText(look.fonts.text, size, at, u32(look.theme.overlay_text), text.c_str());
+    }
+}
+
+void placing_crosshair(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const SurfacePlacing &placing)
+{
+    const std::optional<Eigen::Vector2f> &cursor = placing.cursor();
+    if (!placing.active() || !cursor)
+        return;
+    ImDrawList *const d = ImGui::GetBackgroundDrawList();
+    d->PushClipRect(ImVec2(area.x, area.y), ImVec2(area.x + area.width, area.y + area.height));
+    const ImVec2 at(area.x + cursor->x() + px(18.0f), area.y + cursor->y() + px(14.0f));
+    const std::string what = placing.purpose() == PlacingFor::Spot ? "Spot" : "Rotation point";
+    if (const std::optional<SurfaceHit> &hit = placing.shown())
+    {
+        surface_ring(d, area, map_to_clip, *hit, IM_COL32(248, 246, 242, 255), IM_COL32(30, 30, 34, 255));
+        std::string text = what + " - click to place";
+        if (placing.layer() > 0)
+        {
+            char behind[64];
+            std::snprintf(behind, sizeof behind, " (surface %zu, %.1f m behind the first)", placing.layer() + 1, placing.behind_first_m());
+            text += behind;
+        }
+        label_at(look, d, at, text + "\nTab: next surface behind, Shift+Tab: back, Esc: cancel");
+    }
+    else
+        label_at(look, d, at, what + (placing.waiting() ? ": hold the view still" : ": no surface here") + "\nEsc: cancel");
+    d->PopClipRect();
+}

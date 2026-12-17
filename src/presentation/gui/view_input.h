@@ -49,9 +49,6 @@ public:
     // the shortcut of this action was pressed since the last call (the actions the app carries out: the rotation point
     // dialog, the picked node as the rotation point, picking a recording)
     bool take(Action action);
-    // where Ctrl + the right or middle button was clicked, since the last call: the rotation point goes there (the
-    // trajectory node nearest the cursor, else the ground under it)
-    std::optional<Eigen::Vector2f> take_rotation_click();
     // where the right button was clicked without Ctrl and without a move, since the last call: the menu of the
     // trajectory's marks opens there (per-term-probes 10.4, the user 2026-12-16)
     std::optional<Eigen::Vector2f> take_menu_click();
@@ -65,7 +62,7 @@ private:
 
     std::array<bool, action_count> requested_{};
     bool keys_paused_ = false;
-    std::optional<Eigen::Vector2f> click_, rotation_click_, menu_click_;
+    std::optional<Eigen::Vector2f> click_, menu_click_;
     bool dragging_[2] = {false, false}; // left, right: pressed in the view
 
     bool scroll_hint_enabled_ = true;

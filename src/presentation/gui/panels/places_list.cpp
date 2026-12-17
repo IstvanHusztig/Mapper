@@ -291,24 +291,30 @@ void places_list(const Look &look, Session &shown, const PlacesView &places, Pla
     ImGui::EndDisabled();
 }
 
-PlaceRequest marks_menu_popup(const MarksMenu &menu)
+MarksMenuChoice marks_menu_popup(const MarksMenu &menu)
 {
-    PlaceRequest chosen;
+    MarksMenuChoice choice;
+    PlaceRequest &chosen = choice.marks;
     if (!ImGui::BeginPopup(marks_menu_id))
-        return chosen;
-    if (menu.spot)
-        chosen.add_spot = ImGui::MenuItem("Mark this spot");
+        return choice;
+    if (menu.on_cloud && ImGui::MenuItem("Mark a spot..."))
+        choice.placing = PlacingFor::Spot;
     if (menu.start)
     {
-        chosen.add_place = ImGui::MenuItem("Mark a place here");
+        // no "Mark a place here" (the user, 2026-12-17): a spot or a section marks it with its full density
         chosen.start_section = ImGui::MenuItem("Start a section here");
     }
     if (menu.finish)
     {
-        if (!menu.spot)
+        if (!menu.on_cloud)
             chosen.end_section = ImGui::MenuItem("End the section here", nullptr, false, menu.end_allowed);
         chosen.cancel_section = ImGui::MenuItem("Cancel the section");
     }
+    ImGui::Separator();
+    if (!menu.on_cloud)
+        choice.rotation_at_node = ImGui::MenuItem("Rotation point here");
+    else if (ImGui::MenuItem("Place the rotation point..."))
+        choice.placing = PlacingFor::RotationPoint;
     if (menu.delete_section)
     {
         ImGui::Separator();
@@ -316,5 +322,5 @@ PlaceRequest marks_menu_popup(const MarksMenu &menu)
             chosen.delete_place = menu.delete_section;
     }
     ImGui::EndPopup();
-    return chosen;
+    return choice;
 }

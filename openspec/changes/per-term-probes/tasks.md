@@ -595,8 +595,18 @@ density only for the marked sections, and the camera moves smoothly over it with
             most half of `pick_point`'s; tuned on Livox 4, read once on Livox 3. STOP: the numbers to the user.
             Measured (design D36): wrong 5.5-9.5 % against `pick_point`'s 40-51 %, lookup 1.6-3.3 ms (95 %), sorting
             up to 113 ms; the user, 2026-12-17: these are the limits (10 %, 4 ms, 115 ms).
-      - [ ] step 2, the placing mode: menu, crosshair, Tab, Esc, the distance; replaces "Mark this spot".
+      - [x] step 2, the placing mode: menu, crosshair, Tab, Esc, the distance; replaces "Mark this spot". After the
+            user's look (2026-12-17): the node's menu has "Rotation point here" (at once, no crosshair); Ctrl + right and
+            Ctrl + middle click no longer set the rotation point (and the ground-point fallback went with them).
       - [ ] step 3, docs, review, step checks, the user's look.
+      - [ ] when 10.4b closes: delete `pick_point` (the old click rule, kept only as the comparison of
+            `render_bench --surface`), `render_bench --pick` and their test cases (the "no dead code" rule); and the
+            review's point 7 of step 2: the ring's geometry out of overlays.cpp into a testable function.
+      - [x] "Mark a place here" out of the node's menu (the user, 2026-12-17: a spot or a section marks a place with its
+            full density; a place at a node was only a note). The found places keep their kind.
+      - [ ] with it: `PlaceRequest::add_place` and `PlaceMarks::add_place` are no longer asked for by the window; delete
+            them and move the four test cases that use them as "a change" (place_notes_test, saved_result_test) to a
+            spot or a section (changed checks: to the user with the register).
 - [ ] 10.4c Two dMapper windows each keep their own log file (master review, 2026-12-17: the second truncates the
       first one's live `gui_log.txt`, and a path changed A -> B -> A moves the session's own first part over the
       previous session's; a new path that can't be opened closes the old file too). Low, later: a spot's measured pass may overlap the next pass (`spot_passes`, points
@@ -651,6 +661,16 @@ density only for the marked sections, and the camera moves smoothly over it with
       stopped at the time limit in the run says so); nothing replayed before the request; an older app settings file
       loads and keeps its record value; the run panel shows the record and the stage timing and no option a replay
       gives; the user's look.
+- [ ] 10.6e PROPOSED, waits for the user's go (the user's look at 10.4b, 2026-12-17: "thinning on flat surfaces is a bit
+      too extreme"): the overview's density in the run panel's Result block, under the result's path; the same two app
+      settings as Settings -> result view (one value, two places):
+      - flat surfaces: a slider of the spacing, 2.5 cm (as fine as edges and rails) to 10 cm (the default);
+      - most points: 1 to 20 million, default 5 M; red above the default, its tooltip naming the cost (memory, frame
+        time; 10 M measured within D28's limits, above not measured);
+      - "Rebuild overview" applies them (no rebuild while dragging: the overview is built from the chunk clouds, about
+        40 s on Livox 4), naming that cost first; the new overview saved as now. The two go together: at 2.5 cm the flat
+        cells alone would add about 3.2 M points on Livox 4 and push it over 5 M, where the cap coarsens it again.
+        The crosshair follows by itself (its spacing comes from the overview's grids, D36).
 - [ ] 10.6d PROPOSED, waits for the user's go (the user's idea after the look at 10.4, 2026-12-17): workspaces and
       tabs, as FreeCAD's workbenches. A Processing workspace (parameters with what they switch on, recording, Start,
       the stages, the log) and a Result workspace (the result's path, the places to check, their cards, the Analysis

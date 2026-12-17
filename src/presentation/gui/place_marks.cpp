@@ -21,10 +21,10 @@ MarksMenu marks_menu(const Session &session, std::optional<std::size_t> section_
 
 MarksMenu PlaceMarks::menu(const Session &session) const
 {
-    if (!menu_spot_)
+    if (!menu_on_cloud_)
         return marks_menu(session, section_from_, menu_node_);
     MarksMenu m;
-    m.spot = true;
+    m.on_cloud = true;
     m.finish = section_from_.has_value(); // only Cancel: a section ends on a node
     return m;
 }
@@ -93,7 +93,7 @@ namespace
 
 void PlaceMarks::forget()
 {
-    menu_spot_.reset();
+    menu_on_cloud_ = false;
     undo_.clear();
     redo_.clear();
     before_.clear();
@@ -154,7 +154,7 @@ bool PlaceMarks::apply(const PlaceRequest &request, Session &session, std::optio
     if (request.add_place)
         changed |= add_place(session, picked);
     if (request.add_spot)
-        changed |= add_spot(session);
+        changed |= add_spot(session, *request.add_spot);
     if (request.restore_found_places)
         changed |= restore_found_places(session) > 0;
     changed |= section(request, session, picked);
@@ -235,13 +235,11 @@ bool PlaceMarks::add_place(Session &session, std::optional<std::size_t> picked)
     return true;
 }
 
-bool PlaceMarks::add_spot(Session &session)
+bool PlaceMarks::add_spot(Session &session, const SpotAt &spot)
 {
-    if (!menu_spot_ ||
-        !add_spot_at(session, menu_spot_->position, menu_spot_->time_s, "Spot at " + clock_text(menu_spot_->time_s - session.start_s), spot_near_m_))
+    if (!add_spot_at(session, spot.position, spot.time_s, "Spot at " + clock_text(spot.time_s - session.start_s), spot_near_m_))
         return false;
     selected_ = session.places.size() - 1;
-    menu_spot_.reset();
     return true;
 }
 

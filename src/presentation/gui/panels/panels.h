@@ -6,6 +6,7 @@
 #include "gui_view_model.h"
 #include "node_facts.h"
 #include "place_marks.h"
+#include "surface_placing.h"
 #include "view_input.h"
 #include "widgets.h"
 
@@ -42,10 +43,21 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
 void places_list(const Look &look, Session &shown, const PlacesView &places, PlaceRequest &request);
 // the map's menu of marks on a right-clicked node (open: ImGui::OpenPopup(marks_menu_id)); what the user chose
 inline constexpr const char *marks_menu_id = "##marks";
-PlaceRequest marks_menu_popup(const MarksMenu &menu);
+// what the map's menu asked for: a mark, or the crosshair started (10.4b, D36)
+struct MarksMenuChoice
+{
+    PlaceRequest marks;
+    std::optional<PlacingFor> placing; // the crosshair (opened on the cloud)
+    bool rotation_at_node = false;     // the rotation point at the node the menu was opened on
+};
+MarksMenuChoice marks_menu_popup(const MarksMenu &menu);
 // each located place of the session as a ring with its number, the selected one stronger
 void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
                    std::optional<std::size_t> selected, const std::array<float, 3> &place_colour, const std::array<float, 3> &section_colour);
+// the crosshair while a spot or the rotation point is placed (10.4b, D36): lying on the surface under the cursor (tilted
+// with it where it is flat), with what is placed and, behind the first surface, how far behind; at the cursor what to do
+// when there is no surface or the points are being sorted
+void placing_crosshair(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const SurfacePlacing &placing);
 // within the run panel: the stages with their times, the progress and the estimate
 void stage_list(const Look &look, GuiViewModel &view_model);
 // returns its empty part, by which the window is moved

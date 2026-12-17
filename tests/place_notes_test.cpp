@@ -595,3 +595,31 @@ TEST_CASE("place notes: a spot's position and passes saved and read back exactly
     CHECK_FALSE(odd.notes->places[0].spot);
     CHECK(odd.notes->places[0].passes == std::vector<std::array<double, 2>>{{1.0, 2.0}});
 }
+
+TEST_CASE("place marks: the map's menu without a node starts the crosshair; the spot it places is one undo step")
+{
+    PlaceMarks marks;
+    GuiViewModel model; // no result shown: the saves fail, the list changes
+    Session session = ten_windows(100.0);
+    marks.open_cloud_menu();
+    const MarksMenu cloud = marks.menu(session);
+    CHECK(cloud.on_cloud);
+    CHECK_FALSE(cloud.start);
+    marks.open_menu(3);
+    const MarksMenu node = marks.menu(session);
+    CHECK_FALSE(node.on_cloud);
+    CHECK(node.start);
+
+    marks.set_spot_near_m(6.0);
+    PlaceRequest spot;
+    spot.add_spot = SpotAt{Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4};
+    CHECK(marks.apply(spot, session, std::nullopt, model));
+    REQUIRE(session.places.size() == 1);
+    CHECK(session.places[0].spot);
+    CHECK(session.places[0].first_window == 1);
+    CHECK(marks.selected() == std::optional<std::size_t>(0));
+    PlaceRequest undo;
+    undo.undo = true;
+    CHECK(marks.apply(undo, session, std::nullopt, model));
+    CHECK(session.places.empty());
+}

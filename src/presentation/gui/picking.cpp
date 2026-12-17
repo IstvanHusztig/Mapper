@@ -8,11 +8,7 @@ namespace
     // x and y in pixels, z the depth
     std::optional<Eigen::Vector3f> project(const Eigen::Vector3f &point, const Eigen::Matrix4f &map_to_clip, float width, float height)
     {
-        const Eigen::Vector4f clip = map_to_clip * Eigen::Vector4f(point.x(), point.y(), point.z(), 1.0f);
-        if (clip.w() <= 0.0f || std::abs(clip.z()) > clip.w())
-            return std::nullopt;
-        const Eigen::Vector3f p = clip.head<3>() / clip.w();
-        return Eigen::Vector3f((p.x() + 1.0f) * 0.5f * width, (1.0f - p.y()) * 0.5f * height, p.z());
+        return clip_to_pixel(map_to_clip * Eigen::Vector4f(point.x(), point.y(), point.z(), 1.0f), width, height);
     }
 }
 
@@ -77,15 +73,13 @@ namespace
         {
             if (point.coarser < level)
                 continue;
-            const Eigen::Vector4f clip = q.m * Eigen::Vector4f(point.position.x(), point.position.y(), point.position.z(), 1.0f);
-            if (clip.w() <= 0.0f || std::abs(clip.z()) > clip.w())
+            const auto pixel = clip_to_pixel(q.m * Eigen::Vector4f(point.position.x(), point.position.y(), point.position.z(), 1.0f), q.width, q.height);
+            if (!pixel)
                 continue;
-            const float x = (clip.x() / clip.w() + 1.0f) * 0.5f * q.width - q.cursor.x();
-            const float y = (1.0f - clip.y() / clip.w()) * 0.5f * q.height - q.cursor.y();
-            const float distance2 = x * x + y * y;
+            const float distance2 = (pixel->head<2>() - q.cursor).squaredNorm();
             if (distance2 > q.radius2)
                 continue;
-            const float depth = clip.z() / clip.w();
+            const float depth = pixel->z();
             if (hit.pick && (depth > hit.depth || (depth == hit.depth && distance2 >= hit.distance)))
                 continue;
             hit.pick = PointPick{q.session, q.placement * point.position, point.time_s};
@@ -99,18 +93,26 @@ std::optional<PointPick> pick_point(const Scene &scene, const DrawnCloud &drawn,
                                     const Eigen::Vector2f &cursor, float radius_px)
 {
     Hit hit;
+    for_each_drawn_cloud(scene, drawn, [&](std::size_t s, const std::vector<CloudPoint> &points, std::size_t level) {
+        const Session &session = scene.sessions[s];
+        hit_points(points, level, {s, map_to_clip * session.placement.matrix(), session.placement, width, height, cursor, radius_px * radius_px}, hit);
+    });
+    return hit.pick;
+}
+
+void for_each_drawn_cloud(const Scene &scene, const DrawnCloud &drawn,
+                          const std::function<void(std::size_t session, const std::vector<CloudPoint> &points, std::size_t level)> &visit)
+{
     if (!drawn.shown)
-        return std::nullopt;
+        return;
     for (std::size_t s = 0; s < scene.sessions.size(); s++)
     {
         const Session &session = scene.sessions[s];
         if (!session.shown)
             continue;
-        const PointQuery q{s, map_to_clip * session.placement.matrix(), session.placement, width, height, cursor, radius_px * radius_px};
         for (const CloudChunk &chunk : session.cloud())
-            hit_points(chunk.points, drawn.overview_level, q, hit);
+            visit(s, chunk.points, drawn.overview_level);
         for (const SectionCloud &section : session.sections())
-            hit_points(section.points, 0, q, hit);
+            visit(s, section.points, 0);
     }
-    return hit.pick;
 }

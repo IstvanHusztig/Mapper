@@ -57,24 +57,15 @@ void SurfacePicker::take_sources(const Scene &scene, const DrawnCloud &drawn)
 {
     sources_.clear();
     placements_.clear();
-    std::uint32_t total = 0;
-    for (std::size_t s = 0; s < scene.sessions.size(); s++)
-    {
-        const Session &session = scene.sessions[s];
+    for (const Session &session : scene.sessions)
         placements_.push_back(session.placement);
-        if (!drawn.shown || !session.shown)
-            continue;
-        const auto add = [&](const std::vector<CloudPoint> &points, std::size_t level) {
-            if (points.empty())
-                return;
-            sources_.push_back({&points, s, total, level});
-            total += static_cast<std::uint32_t>(points.size());
-        };
-        for (const CloudChunk &chunk : session.cloud())
-            add(chunk.points, drawn.overview_level);
-        for (const SectionCloud &section : session.sections())
-            add(section.points, 0);
-    }
+    std::uint32_t total = 0;
+    for_each_drawn_cloud(scene, drawn, [&](std::size_t s, const std::vector<CloudPoint> &points, std::size_t level) {
+        if (points.empty())
+            return;
+        sources_.push_back({&points, s, total, level});
+        total += static_cast<std::uint32_t>(points.size());
+    });
 }
 
 void SurfacePicker::project(Piece &piece, const Eigen::Matrix4f &map_to_clip, std::size_t tiles) const
@@ -92,9 +83,10 @@ void SurfacePicker::project(Piece &piece, const Eigen::Matrix4f &map_to_clip, st
         if (point.coarser < source.level)
             continue;
         const Eigen::Vector4f clip = m * Eigen::Vector4f(point.position.x(), point.position.y(), point.position.z(), 1.0f);
-        if (clip.w() <= 0.0f || std::abs(clip.z()) > clip.w())
+        const auto pixel = clip_to_pixel(clip, width_, height_);
+        if (!pixel)
             continue;
-        const float x = (clip.x() / clip.w() + 1.0f) * 0.5f * width_, y = (1.0f - clip.y() / clip.w()) * 0.5f * height_;
+        const float x = pixel->x(), y = pixel->y();
         if (!(x >= 0.0f && x < width_ && y >= 0.0f && y < height_))
             continue;
         const std::uint32_t tile = static_cast<std::uint32_t>(static_cast<int>(y) / tile_px * columns_ + static_cast<int>(x) / tile_px);

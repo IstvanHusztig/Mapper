@@ -64,13 +64,6 @@ bool ViewInput::take(Action action)
     return requested;
 }
 
-std::optional<Eigen::Vector2f> ViewInput::take_rotation_click()
-{
-    const std::optional<Eigen::Vector2f> click = rotation_click_;
-    rotation_click_.reset();
-    return click;
-}
-
 namespace
 {
     // a press and release of the button without a drag (within ImGui's drag threshold) and without Ctrl
@@ -94,13 +87,9 @@ void ViewInput::handle_mouse(Camera &camera, const ViewArea &area)
         drag(camera, button);
 }
 
-// Ctrl + the right or middle button: the rotation point; a left click: a pick; a right click: the marks menu
+// a left click: a pick; a right click: the marks menu (also the rotation point, from its menus; the user 2026-12-17)
 void ViewInput::take_clicks(const ViewArea &area)
 {
-    const ImGuiIO &io = ImGui::GetIO();
-    for (const ImGuiMouseButton button : {ImGuiMouseButton_Right, ImGuiMouseButton_Middle})
-        if (ImGui::IsMouseClicked(button) && io.KeyCtrl && !io.WantCaptureMouse)
-            rotation_click_ = in_view(area);
     if (released_without_drag(ImGuiMouseButton_Left, dragging_[ImGuiMouseButton_Left]))
         click_ = in_view(area);
     if (released_without_drag(ImGuiMouseButton_Right, dragging_[ImGuiMouseButton_Right]))

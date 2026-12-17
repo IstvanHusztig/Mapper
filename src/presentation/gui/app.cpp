@@ -14,6 +14,7 @@
 
 #include "file_dialogs.h"
 #include "full_density.h"
+#include "overview_thinning.h"
 #include "frame_schedule.h"
 #include "gui_view_model.h"
 #include "panels/log_panel.h"
@@ -22,6 +23,8 @@
 #include "picking.h"
 #include "renderer.h"
 #include "run_view.h"
+#include "surface_placing.h"
+#include "tbb_executor.h"
 #include "view_input.h"
 #include "widgets.h"
 #include "window_frame.h"
@@ -96,9 +99,21 @@ namespace
         void draw_panels(const Look &look, const FrameLayout &layout, Request &request);
         // the shown result's trajectory node within reach of a click, if the trajectory is shown
         std::optional<NodePick> trajectory_node_at(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at);
-        // a left click picks a node, a right click opens the marks menu, Ctrl + right or middle sets the rotation point
+        // a left click picks a node, a right click opens the marks menu (the rotation point is set from its menus, the user
+        // 2026-12-17: no Ctrl + click any more)
         void view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
         void open_marks_menu(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at);
+        // the crosshair (10.4b, D36): its keys, the cursor, the surface under it; a click places, a right click cancels
+        void placing_frame(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
+        // Esc ends the placing, Tab and Shift+Tab step through the surfaces; true while it goes on
+        bool placing_keys();
+        bool placing_clicks();
+        void placed(const Placed &placed);
+        // the crosshair started from the map's menu; Tab and Esc are its own while it lasts, not ImGui's navigation
+        void start_placing(PlacingFor purpose);
+        // the node's menu: the rotation point there (the user, 2026-12-17: in place of Ctrl + right click)
+        void rotation_at_picked_node();
+        void end_placing();
         // the places' requests, from the list or the map's menu (per-term-probes 10.3b, 10.4)
         void apply_marks(PlaceRequest request);
         void go_to_place(const PlaceRequest &request, const ViewArea &view);
@@ -177,6 +192,9 @@ namespace
         FrameSchedule schedule_;
         fs::path log_file_; // the file the log goes to now
         PlaceMarks marks_; // the places to check and the marked sections of the shown result
+        SurfacePlacing placing_; // a spot or the rotation point being placed with the crosshair
+        std::optional<bool> navigation_before_;         // while placing: ImGui's keyboard navigation before it
+        TbbExecutor placing_threads_;                   // the crosshair's points sorted on all cores
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
         enum class Dialog { None, Parameters, Recording, SavedResult } dialog_ = Dialog::None;
@@ -323,9 +341,17 @@ namespace
         const Look look{colours, fonts_};
         draw_panels(look, layout, request);
         const Eigen::Matrix4f map_to_clip = camera_.projection(layout.view.width, layout.view.height) * camera_.view();
+        placing_frame(layout.view, map_to_clip);
         view_clicks(layout.view, map_to_clip);
         if (ImGui::IsPopupOpen(marks_menu_id))
-            apply_marks(marks_menu_popup(marks_.menu(run_view_.shown_session())));
+        {
+            const MarksMenuChoice choice = marks_menu_popup(marks_.menu(run_view_.shown_session()));
+            if (choice.placing)
+                start_placing(*choice.placing);
+            if (choice.rotation_at_node)
+                rotation_at_picked_node();
+            apply_marks(choice.marks);
+        }
         go_to_place(request.places, layout.view);
         draw_view_overlays(look, layout, map_to_clip);
         modal_dialogs(look, request);
@@ -414,23 +440,119 @@ namespace
 
     void App::view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
     {
-        if (const auto click = view_input_.take_click())
-            run_view_.pick(trajectory_node_at(view, map_to_clip, *click));
-        // the marks from the map (per-term-probes 10.4, the user 2026-12-16)
-        if (const auto at = view_input_.take_menu_click())
-            open_marks_menu(view, map_to_clip, *at);
-        // the rotation point (the user, 2026-12-15): the trajectory node nearest the cursor, else the ground under it
-        if (const auto at = view_input_.take_rotation_click())
+        if (!placing_clicks())
         {
-            const Scene &scene = run_view_.scene();
-            const std::optional<NodePick> node = trajectory_node_at(view, map_to_clip, *at);
-            camera_.pivot_at(node ? Eigen::Vector3f(scene.sessions[node->session].placement * scene.sessions[node->session].nodes()[node->node].position)
-                                             : camera_.ground_point(at->x(), at->y(), view.width, view.height));
+            if (const auto click = view_input_.take_click())
+                run_view_.pick(trajectory_node_at(view, map_to_clip, *click));
+            // the marks from the map (per-term-probes 10.4, the user 2026-12-16)
+            if (const auto at = view_input_.take_menu_click())
+                open_marks_menu(view, map_to_clip, *at);
         }
     }
 
-    // a right click on a node of the shown result's trajectory picks it and opens the menu of its marks; one on a point
-    // of its cloud with no node under the cursor opens the spot's menu (per-term-probes 10.4, design D35)
+    void App::placing_frame(const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
+    {
+        if (!placing_.active())
+            return;
+        const std::shared_ptr<const SavedResult> result = view_model_.shown_result().result;
+        if (!result)
+        {
+            end_placing(); // the result went (another opened, a run started)
+            return;
+        }
+        if (!placing_keys())
+            return;
+        const ImGuiIO &io = ImGui::GetIO();
+        const Eigen::Vector2f at(io.MousePos.x - view.x, io.MousePos.y - view.y);
+        std::optional<Eigen::Vector2f> cursor;
+        if (!io.WantCaptureMouse && at.x() >= 0.0f && at.y() >= 0.0f && at.x() < view.width && at.y() < view.height)
+            cursor = at;
+        const Scene &scene = run_view_.scene();
+        const std::size_t level = overview_level_now(scene);
+        const PlacingFrame frame{&scene,  DrawnCloud{level, options_.point_cloud}, map_to_clip, view.width, view.height,
+                                 cursor, !camera_.in_transition() && !ImGui::IsAnyMouseDown(), surface_rule_for(result->cloud_grids_m, level)};
+        if (placing_.update(frame, placing_threads_))
+            schedule_.request_frame(); // the points are sorted once the view stands still
+    }
+
+    bool App::placing_keys()
+    {
+        const ImGuiIO &io = ImGui::GetIO();
+        if (!placing_.active() || io.WantTextInput)
+            return placing_.active();
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        {
+            end_placing();
+            return false;
+        }
+        if (ImGui::IsKeyPressed(ImGuiKey_Tab, false))
+            io.KeyShift ? placing_.previous_surface() : placing_.next_surface();
+        return true;
+    }
+
+    // while placing, a click places and a right click cancels; true when the clicks were the crosshair's
+    bool App::placing_clicks()
+    {
+        if (!placing_.active())
+            return false;
+        if (view_input_.take_click())
+            if (const std::optional<Placed> p = placing_.place())
+            {
+                end_placing();
+                placed(*p);
+            }
+        if (view_input_.take_menu_click())
+            end_placing();
+        schedule_.request_frame();
+        return true;
+    }
+
+    void App::placed(const Placed &p)
+    {
+        if (p.purpose == PlacingFor::RotationPoint)
+        {
+            camera_.pivot_at(p.hit.position);
+            return;
+        }
+        PlaceRequest request;
+        request.add_spot = spot_at(p.hit, run_view_.scene(), run_view_.shown_session());
+        if (!request.add_spot)
+            return;
+        marks_.set_spot_near_m(settings_.result_view.spot_near_m);
+        apply_marks(request);
+    }
+
+    void App::rotation_at_picked_node()
+    {
+        const Scene &scene = run_view_.scene();
+        const Session *session = scene.picked_session();
+        if (!session || scene.pick->node >= session->nodes().size())
+            return;
+        camera_.pivot_at(session->placement * session->nodes()[scene.pick->node].position);
+        schedule_.request_frame();
+    }
+
+    void App::start_placing(PlacingFor purpose)
+    {
+        ImGuiIO &io = ImGui::GetIO();
+        if (!navigation_before_)
+            navigation_before_ = (io.ConfigFlags & ImGuiConfigFlags_NavEnableKeyboard) != 0;
+        io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+        placing_.start(purpose);
+        schedule_.request_frame();
+    }
+
+    void App::end_placing()
+    {
+        if (navigation_before_ && *navigation_before_)
+            ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        navigation_before_.reset();
+        placing_.cancel();
+        schedule_.request_frame();
+    }
+
+    // a right click on a node of the shown result's trajectory picks it and opens the menu of its marks; one with no node
+    // under the cursor opens the menu that starts the crosshair (per-term-probes 10.4, design D35; 10.4b, D36)
     void App::open_marks_menu(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at)
     {
         if (!view_model_.shown_result().result)
@@ -445,14 +567,7 @@ namespace
             marks_.open_menu(node->node);
         }
         else
-        {
-            const float radius = 0.5f * options_.point_size_px + px(2.0f);
-            const auto point = pick_point(scene, DrawnCloud{overview_level_now(scene), options_.point_cloud}, map_to_clip, view.width, view.height, at, radius);
-            if (!point || &scene.sessions[point->session] != &shown)
-                return;
-            marks_.set_spot_near_m(settings_.result_view.spot_near_m);
-            marks_.open_spot_menu(shown.placement.inverse() * point->position, shown.start_s + static_cast<double>(point->time_s));
-        }
+            marks_.open_cloud_menu();
         ImGui::OpenPopup(marks_menu_id);
         schedule_.request_frame();
     }
@@ -499,6 +614,7 @@ namespace
         if (options_.trajectory)
             draw_marks(look, layout.view, map_to_clip);
         const std::optional<NodeFacts> picked = picked_node_card(look, layout.view, map_to_clip);
+        placing_crosshair(look, layout.view, map_to_clip, placing_);
         status_bar(look, {0.0f, layout.height - layout.status, layout.width, layout.status}, view_model_, scene.points(), picked ? &*picked : nullptr);
         draw_legends(look, layout.view);
         if (options_.view_cube)

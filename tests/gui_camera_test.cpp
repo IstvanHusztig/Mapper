@@ -137,23 +137,6 @@ TEST_CASE("gui camera: Lock Z keeps the map's z axis vertical on the screen")
     CHECK((camera.rotation() * Eigen::Vector3f::UnitZ() - Eigen::Vector3f::UnitY()).norm() < 1e-5f);
 }
 
-TEST_CASE("gui camera: the point on the ground under a pixel")
-{
-    Camera camera;
-    for (const bool orthographic : {false, true})
-    {
-        CAPTURE(orthographic);
-        if (orthographic)
-            camera.toggle_orthographic();
-        const Eigen::Vector3f point(2.0f, 1.0f, 0.0f);
-        const Eigen::Vector2f p = pixel(camera, point);
-        CHECK((camera.ground_point(p.x(), p.y(), 800.0f, 600.0f) - point).norm() < (orthographic ? 0.05f : 0.01f));
-    }
-    // a level line of sight never meets the ground: some finite point all the same
-    const Camera level = looking(CameraView::Front);
-    CHECK(level.ground_point(400.0f, 300.0f, 800.0f, 600.0f).allFinite());
-}
-
 TEST_CASE("gui camera: a place gone to becomes the rotation centre at the distance kept, the view moved as little as possible")
 {
     // the user, 2026-12-17: going to a place jumped the view; keep the distance, move only as far as needed

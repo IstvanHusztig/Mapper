@@ -5,6 +5,8 @@
 
 #include "scene.h"
 
+#include <Eigen/Core>
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +16,13 @@
 
 class GuiViewModel;
 
+// a spot placed with the crosshair (10.4b, D36): where (the session's coordinates) and when (the recording's clock)
+struct SpotAt
+{
+    Eigen::Vector3f position = Eigen::Vector3f::Zero();
+    double time_s = 0.0;
+};
+
 // what the user asked of the places, in the list or in the map's menu
 struct PlaceRequest
 {
@@ -21,7 +30,7 @@ struct PlaceRequest
     std::optional<std::array<std::size_t, 2>> go_to_pass; // a spot's pass clicked in its box: the place, the pass
     std::optional<std::size_t> delete_place;
     bool add_place = false;                   // at the picked node
-    bool add_spot = false;                    // at the point of the cloud the menu was opened on (10.4, D35)
+    std::optional<SpotAt> add_spot;           // placed with the crosshair (10.4, D35; 10.4b, D36)
     bool restore_found_places = false;        // the found places deleted before, back at the list's end
     bool places_changed = false;              // a title, symptom or note edited
     bool start_section = false, end_section = false, cancel_section = false; // a section, at the picked node
@@ -48,11 +57,11 @@ struct PlacesView
 // the map's menu on a right-clicked node: what it offers
 struct MarksMenu
 {
-    bool start = false;      // Mark a place here, Start a section here (no section started)
+    bool start = false;      // Start a section here (no section started)
     bool finish = false;     // End the section here, Cancel the section (a section started)
     bool end_allowed = false; // the node is not the section's first
     std::optional<std::size_t> delete_section; // a marked section holds the node
-    bool spot = false;        // opened on a point of the cloud, no node under the cursor: Mark this spot (and Cancel the section)
+    bool on_cloud = false;    // opened with no node under the cursor: Mark a spot... (and Cancel the section)
 };
 MarksMenu marks_menu(const Session &session, std::optional<std::size_t> section_from, std::size_t node);
 
@@ -94,10 +103,10 @@ public:
     void open_menu(std::size_t node)
     {
         menu_node_ = node;
-        menu_spot_.reset();
+        menu_on_cloud_ = false;
     }
-    // the menu on a point of the cloud (10.4, D35): where (the session's coordinates) and when (the recording's clock)
-    void open_spot_menu(const Eigen::Vector3f &position, double time_s) { menu_spot_ = SpotAt{position, time_s}; }
+    // the menu with no node under the cursor: the crosshair places the spot (10.4b, D36)
+    void open_cloud_menu() { menu_on_cloud_ = true; }
     MarksMenu menu(const Session &session) const;
     // how near the walk must come to a spot for a pass (the app setting spot_near_m)
     void set_spot_near_m(double near_m) { spot_near_m_ = near_m; }
@@ -108,7 +117,7 @@ public:
 private:
     bool delete_place(std::size_t k, Session &session, GuiViewModel &view_model);
     bool add_place(Session &session, std::optional<std::size_t> picked);
-    bool add_spot(Session &session);
+    bool add_spot(Session &session, const SpotAt &spot);
     // the list before the change applied now goes on the undo stack, except while one field is typed in (one step)
     void record_step(const std::string &field, const Session &session);
     // the list as it was: a place still there keeps its loaded ranges, one that went drops them, one that came back asks
@@ -119,12 +128,7 @@ private:
     std::optional<std::size_t> selected_;
     std::optional<std::size_t> section_from_; // a section being marked: its first node
     std::size_t menu_node_ = 0;               // the node the menu was opened on
-    struct SpotAt
-    {
-        Eigen::Vector3f position;
-        double time_s = 0.0;
-    };
-    std::optional<SpotAt> menu_spot_; // the menu was opened on this point of the cloud
+    bool menu_on_cloud_ = false;              // the menu was opened with no node under the cursor
     double spot_near_m_ = 10.0;
     void save_now(Session &session, GuiViewModel &view_model);
 

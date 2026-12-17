@@ -66,9 +66,6 @@ public:
     void update(float seconds);
     bool in_transition() const { return in_transition_; }
 
-    // the point of the map's z = 0 plane under a pixel (the pixel's own place on the near plane if the line of sight
-    // runs along the plane)
-    Eigen::Vector3f ground_point(float x, float y, float width, float height) const;
 
     void toggle_orthographic() { orthographic_ = !orthographic_; }
     bool orthographic() const { return orthographic_; }

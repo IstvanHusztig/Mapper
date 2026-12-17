@@ -250,16 +250,3 @@ void Camera::update(float seconds)
     }
 }
 
-Eigen::Vector3f Camera::ground_point(float x, float y, float width, float height) const
-{
-    const Eigen::Matrix4d unproject = (projection(width, height) * view()).cast<double>().inverse();
-    const auto at_depth = [&](double z) {
-        const Eigen::Vector4d p = unproject * Eigen::Vector4d(2.0 * x / width - 1.0, 1.0 - 2.0 * y / height, z, 1.0);
-        return Eigen::Vector3d(p.head<3>() / p.w());
-    };
-    const Eigen::Vector3d near_point = at_depth(-1.0);
-    const Eigen::Vector3d direction = at_depth(1.0) - near_point;
-    if (std::abs(direction.z()) < 1e-4 * direction.norm())
-        return near_point.cast<float>();
-    return (near_point - direction * (near_point.z() / direction.z())).cast<float>();
-}

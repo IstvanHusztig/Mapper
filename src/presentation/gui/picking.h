@@ -6,7 +6,11 @@
 
 #include <Eigen/Core>
 
+#include <cmath>
+
+#include <functional>
 #include <optional>
+#include <vector>
 
 // where a point of the scene is in a view of this size, in pixels from its upper left corner; none if it is not in front
 // of the camera. map_to_clip: the camera's projection times its view.
@@ -32,7 +36,24 @@ struct DrawnCloud
     bool shown = true;
 };
 
-// of the points drawn in this frame (shown sessions; the overview's points of the level drawn; every loaded section's
+// every cloud drawn in this frame, with its session and the level its points are drawn from (points with coarser >= level):
+// the shown sessions' overview chunks at the overview's level, and every loaded section's points whole. One rule for
+// all who ask what is drawn (SurfacePicker; pick_point).
+void for_each_drawn_cloud(const Scene &scene, const DrawnCloud &drawn,
+                          const std::function<void(std::size_t session, const std::vector<CloudPoint> &points, std::size_t level)> &visit);
+
+// a point in clip space as a pixel of a view of this size (x, y from its upper left corner) and its depth in clip space
+// over w; none if it is behind the camera or beyond the near or far plane
+inline std::optional<Eigen::Vector3f> clip_to_pixel(const Eigen::Vector4f &clip, float width, float height)
+{
+    if (clip.w() <= 0.0f || std::abs(clip.z()) > clip.w())
+        return std::nullopt;
+    return Eigen::Vector3f((clip.x() / clip.w() + 1.0f) * 0.5f * width, (1.0f - clip.y() / clip.w()) * 0.5f * height, clip.z() / clip.w());
+}
+
+// The old click rule (10.4, D35): the app uses the crosshair's surface rule instead (10.4b, D36); kept as the
+// comparison of render_bench --surface and its tests, and deleted when 10.4b closes.
+// Of the points drawn in this frame (shown sessions; the overview's points of the level drawn; every loaded section's
 // points), those within radius_px of the cursor; of them the one nearest to the camera, ties to the one nearest to the
 // cursor. A point cloud has no surfaces: "nearest within the radius" stands for the depth buffer.
 std::optional<PointPick> pick_point(const Scene &scene, const DrawnCloud &drawn, const Eigen::Matrix4f &map_to_clip, float width, float height,
