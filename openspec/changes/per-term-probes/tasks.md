@@ -589,7 +589,9 @@ density only for the marked sections, and the camera moves smoothly over it with
 - [ ] 10.4c Two dMapper windows each keep their own log file (master review, 2026-12-17: the second truncates the
       first one's live `gui_log.txt`, and a path changed A -> B -> A moves the session's own first part over the
       previous session's; a new path that can't be opened closes the old file too). Low, later: a spot's measured pass may overlap the next pass (`spot_passes`, points
-      counted twice against the limit); `Camera::go_to` during a view transition freezes its angles midway; two
+      counted twice against the limit; the fix: `spot_passes` merges passes that overlap or touch after the measuring
+      window is added, test in `tests/place_notes_test.cpp`: a spot measured by a window that reaches into a pass beside
+      it has one pass, not two; the user, 2026-12-17: in 10.4c, not now); `Camera::go_to` during a view transition freezes its angles midway; two
       separate edits of one field merge into one undo step (`record_step`).
       Verify: tests: the surface pick on synthetic clouds (a wall behind a sparse railing, a lone point in front of a
       wall, a gap through which the far wall shows): the nearest dense surface, its plane, the step to the next surface;
