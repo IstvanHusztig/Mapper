@@ -593,6 +593,13 @@ density only for the marked sections, and the camera moves smoothly over it with
       window is added, test in `tests/place_notes_test.cpp`: a spot measured by a window that reaches into a pass beside
       it has one pass, not two; the user, 2026-12-17: in 10.4c, not now); `Camera::go_to` during a view transition freezes its angles midway; two
       separate edits of one field merge into one undo step (`record_step`).
+      Master review of c0b020c1 (2026-12-17, all low): a section being read when the marked points or the detail
+      around a spot change is filed with the old values (`SectionBook::set_budget` / `file`: mark it stale, read it
+      again); an error out of the window just as a run ends frees the view-model under the run's last notification
+      (`end_run` sets running before `run_changed_`; join instead of detach once not running); `clear_point_store`
+      logs the cache path the run's thread may be writing at its start; a section given up or of a result no longer
+      shown still reads all its chunk clouds (a cancel per read; at a run's start it competes for the disk); the room
+      is known only while the cloud is drawn.
       Verify: tests: the surface pick on synthetic clouds (a wall behind a sparse railing, a lone point in front of a
       wall, a gap through which the far wall shows): the nearest dense surface, its plane, the step to the next surface;
       the mode's states (start from the menu, place, cancel); the time per frame of the hover pick on Livox 4 within the
