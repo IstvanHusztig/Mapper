@@ -773,7 +773,11 @@ TEST_CASE("saved result: a save that failed is tried again until the file is fre
     }
     CHECK_FALSE(marks.retry_save(session, model, 12.5)); // the file free: saved
     CHECK(marks.view(session, true).save_error.empty());
-    CHECK(read_place_notes(dir).notes->places.size() == session.places.size());
+    {
+        const PlaceNotesRead saved = read_place_notes(dir);
+        REQUIRE(saved.notes);
+        CHECK(saved.notes->places.size() == session.places.size());
+    }
     marks.apply(edited, session, std::nullopt, model); // this window's own writes go on after the retry's
     CHECK(marks.view(session, true).save_error.empty());
     {
@@ -830,6 +834,7 @@ TEST_CASE("saved result: a save still pending gets its last try when the list le
     edited.places_changed = true;
     marks.apply(edited, session, std::nullopt, model);
     const std::size_t before = session.places.size();
+    REQUIRE(before > 0);
     {
         std::FILE *hold = _wfsopen(file.wstring().c_str(), L"rb", _SH_DENYRW);
         REQUIRE(hold != nullptr);
@@ -838,8 +843,52 @@ TEST_CASE("saved result: a save still pending gets its last try when the list le
         CHECK_FALSE(marks.view(session, true).save_error.empty());
         std::fclose(hold);
     }
-    REQUIRE(read_place_notes(dir).notes->places.size() == before);
+    const auto saved_places = [&] {
+        const PlaceNotesRead saved = read_place_notes(dir);
+        REQUIRE(saved.notes);
+        return saved.notes->places.size();
+    };
+    REQUIRE(saved_places() == before);
     marks.leave(session, model); // another result opened, or a run started
-    CHECK(read_place_notes(dir).notes->places.size() == before - 1);
+    CHECK(saved_places() == before - 1);
     CHECK_FALSE(marks.retry_save(session, model, 100.0)); // forgotten: nothing pending
+}
+
+TEST_CASE("saved result: a last try that fails says the changes are lost; while another result is read the list can't change")
+{
+    const fs::path dir = made_up_result("gui_notes_lost");
+    const fs::path file = dir / "places_to_check.json";
+    GuiViewModel model;
+    REQUIRE(model.open_result(dir.string()) != 0);
+    model.wait_for_result();
+    RunView view;
+    view.update(model);
+    Session session = view.scene().sessions.front();
+    PlaceMarks marks;
+    PlaceRequest edited;
+    edited.places_changed = true;
+    marks.apply(edited, session, std::nullopt, model);
+    {
+        std::FILE *hold = _wfsopen(file.wstring().c_str(), L"rb", _SH_DENYRW);
+        REQUIRE(hold != nullptr);
+        REQUIRE(!session.places.empty());
+        session.places.pop_back();
+        marks.apply(edited, session, std::nullopt, model);
+        const std::string lost = marks.last_try(session, model); // still held: the last try fails
+        CHECK(lost.find("the changes since the last save are lost") != std::string::npos);
+        std::fclose(hold);
+    }
+    marks.forget();
+    CHECK(marks.last_try(session, model).empty()); // nothing pending any more
+
+    // another result being read: the list shows it and refuses changes; once shown (or the open failed) they go again
+    const std::size_t places = session.places.size();
+    CHECK(marks.view(session, true, true).opening);
+    PlaceRequest add;
+    add.add_place = true;
+    CHECK_FALSE(marks.apply(add, session, 0, model));
+    CHECK(session.places.size() == places);
+    CHECK_FALSE(marks.view(session, true, false).opening);
+    CHECK(marks.apply(add, session, 0, model));
+    CHECK(session.places.size() == places + 1);
 }

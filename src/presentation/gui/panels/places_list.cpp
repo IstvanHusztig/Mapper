@@ -6,6 +6,8 @@
 
 #include <place_notes.h>
 
+#include "run_view.h"
+
 #include <algorithm>
 
 namespace
@@ -28,7 +30,7 @@ namespace
 
     const char *kind_of(const ScenePlace &p)
     {
-        return p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run";
+        return p.spot ? "   spot, marked by you" : p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run";
     }
 
     // the header: the arrow opens and closes the box (closed at first), the target button and the number go to the
@@ -108,8 +110,9 @@ namespace
         return changed;
     }
 
-    // open: the title, what was seen and the note, each wrapped in the box and editable; true when one changed
-    bool open_fields(const Look &look, ScenePlace &p)
+    // open: the title, what was seen and the note, each wrapped in the box and editable; true when one changed, with the
+    // field typed in (an undo step per field, D35) in field
+    bool open_fields(const Look &look, ScenePlace &p, std::string &field)
     {
         const float width = ImGui::GetContentRegionAvail().x;
         ImGui::PushFont(look.fonts.strong, text_size);
@@ -117,6 +120,8 @@ namespace
         ImGui::PopFont();
         // saved as it is typed (master review of 606386d4: a field that disappears while active is never left)
         bool changed = ImGui::IsItemEdited();
+        if (changed)
+            field = p.id + ":title";
         tooltip("The place's title: type to change it; it is saved as you type");
         changed |= symptom_choice(p, width);
         text_field_multiline("##words", p.words, ImVec2(width, field_height(p.words, width, 1.0f)));
@@ -126,12 +131,43 @@ namespace
             ImGui::GetWindowDrawList()->AddText(ImVec2(ImGui::GetItemRectMin().x + padding.x, ImGui::GetItemRectMin().y + padding.y), u32(look.theme.muted),
                                                 "Your note...");
         }
-        changed |= ImGui::IsItemEdited();
+        if (ImGui::IsItemEdited())
+        {
+            changed = true;
+            field = p.id + ":note";
+        }
         tooltip("Your note: type to change it; it is saved as you type");
         return changed;
     }
 
-    void place_box(const Look &look, ScenePlace &p, std::size_t k, bool selected, PlaceRequest &request)
+    // a spot's passes (10.4, D35): each its times, the one that measured the spot named; a click goes there
+    void spot_passes_list(const Look &look, const Session &session, const ScenePlace &p, std::size_t k, double near_m, PlaceRequest &request)
+    {
+        small_text(look.fonts, look.theme.muted, "Passed within " + std::to_string(static_cast<int>(near_m + 0.5)) + " m (from the trajectory alone):");
+        for (std::size_t n = 0; n < p.passes.size(); n++)
+        {
+            const std::array<double, 2> &pass = p.passes[n];
+            const bool measured = p.time_s && *p.time_s >= pass[0] && *p.time_s <= pass[1];
+            const std::string text = clock_text(pass[0] - session.start_s) + " to " + clock_text(pass[1] - session.start_s) + (measured ? "   measured it" : "");
+            ImGui::PushID(static_cast<int>(n));
+            if (ImGui::Selectable(text.c_str()))
+                request.go_to_pass = std::array<std::size_t, 2>{k, n};
+            ImGui::PopID();
+            tooltip(measured ? "The pass whose window measured the point you clicked: show it in the view" : "Show this pass in the view");
+        }
+    }
+
+    // what the run found where the user marked, and a spot's passes
+    void mark_neighbourhood(const Look &look, const Session &session, const ScenePlace &p, std::size_t k, double near_m, PlaceRequest &request)
+    {
+        const std::string found = found_at_mark(session, k);
+        if (!found.empty())
+            small_text(look.fonts, look.theme.muted, found);
+        if (p.spot)
+            spot_passes_list(look, session, p, k, near_m, request);
+    }
+
+    void place_box(const Look &look, const Session &session, ScenePlace &p, std::size_t k, bool selected, double near_m, PlaceRequest &request)
     {
         ImGui::PushID(p.id.c_str());
         ImGui::PushStyleColor(ImGuiCol_Border, vec4(selected ? look.theme.accent : look.theme.muted));
@@ -141,12 +177,39 @@ namespace
             box_header(look, p, k, selected, open, request);
             if (!open)
                 closed_title(look, p, open);
-            else if (open_fields(look, p))
-                request.places_changed = true;
+            else
+            {
+                if (open_fields(look, p, request.edited_field))
+                    request.places_changed = true;
+                mark_neighbourhood(look, session, p, k, near_m, request);
+            }
         }
         ImGui::EndChild();
         ImGui::PopStyleColor();
         ImGui::PopID();
+    }
+
+    // a deletion's line, and undo and redo (10.4, D35: undo instead of a confirmation)
+    void undo_line(const Look &look, const PlacesView &places, PlaceRequest &request)
+    {
+        if (!places.deleted.empty())
+        {
+            small_text(look.fonts, look.theme.accent, places.deleted + ".");
+            ImGui::SameLine();
+        }
+        ImGui::PushFont(look.fonts.text, small_text_size);
+        ImGui::BeginDisabled(!places.can_undo);
+        if (ImGui::SmallButton("Undo"))
+            request.undo = true;
+        ImGui::EndDisabled();
+        tooltip("Take back the last change of the places (Ctrl+Z, outside a text field; the keys can be changed in Settings)");
+        ImGui::SameLine();
+        ImGui::BeginDisabled(!places.can_redo);
+        if (ImGui::SmallButton("Redo"))
+            request.redo = true;
+        ImGui::EndDisabled();
+        tooltip("Do again what was taken back (Ctrl+Y)");
+        ImGui::PopFont();
     }
 
     // under the boxes: how to mark, a section being marked, the found places to bring back, a save error
@@ -154,7 +217,7 @@ namespace
     {
         const Theme &t = look.theme;
         if (!places.section_from_s)
-            small_text(look.fonts, t.muted, "Right-click a node of the trajectory to mark a place or a section; right-click a marked section to delete it.");
+            small_text(look.fonts, t.muted, "Right-click a node of the trajectory to mark a place or a section, or a point of the cloud to mark a spot; right-click a marked section to delete it.");
         else
         {
             small_text(look.fonts, t.accent, "Section from " + clock_text(*places.section_from_s) + ": right-click its last node on the trajectory, \"End the section here\".");
@@ -169,6 +232,7 @@ namespace
             ImGui::PopFont();
             tooltip("The places the run's readings gave that are no longer in the list, at its end");
         }
+        undo_line(look, places, request);
         if (!places.save_error.empty())
             small_text(look.fonts, t.error, "Not saved: " + utf8(places.save_error));
         small_text(look.fonts, t.muted, "Places to check are investigation triggers from the run's own readings, not a verdict on the map; the list and your notes are saved in the result folder.");
@@ -181,9 +245,13 @@ void places_list(const Look &look, Session &shown, const PlacesView &places, Pla
     ImGui::TextUnformatted(("Places to check (" + std::to_string(shown.places.size()) + ")").c_str());
     if (shown.places.empty() && !shown.places_note.empty())
         small_text(look.fonts, look.theme.muted, shown.places_note);
+    if (places.opening)
+        small_text(look.fonts, look.theme.accent, "Another result is being opened: this list can't be changed meanwhile.");
+    ImGui::BeginDisabled(places.opening);
     for (std::size_t k = 0; k < shown.places.size(); k++)
-        place_box(look, shown.places[k], k, places.selected == k, request);
+        place_box(look, shown, shown.places[k], k, places.selected == k, places.spot_near_m, request);
     list_footer(look, places, request);
+    ImGui::EndDisabled();
 }
 
 PlaceRequest marks_menu_popup(const MarksMenu &menu)
@@ -191,6 +259,8 @@ PlaceRequest marks_menu_popup(const MarksMenu &menu)
     PlaceRequest chosen;
     if (!ImGui::BeginPopup(marks_menu_id))
         return chosen;
+    if (menu.spot)
+        chosen.add_spot = ImGui::MenuItem("Mark this spot");
     if (menu.start)
     {
         chosen.add_place = ImGui::MenuItem("Mark a place here");
@@ -198,7 +268,8 @@ PlaceRequest marks_menu_popup(const MarksMenu &menu)
     }
     if (menu.finish)
     {
-        chosen.end_section = ImGui::MenuItem("End the section here", nullptr, false, menu.end_allowed);
+        if (!menu.spot)
+            chosen.end_section = ImGui::MenuItem("End the section here", nullptr, false, menu.end_allowed);
         chosen.cancel_section = ImGui::MenuItem("Cancel the section");
     }
     if (menu.delete_section)

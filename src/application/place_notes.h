@@ -7,6 +7,9 @@
 
 struct ResultPlaces; // result_places.h
 
+#include <Eigen/Core>
+
+#include <array>
 #include <optional>
 #include <string>
 #include <vector>
@@ -21,6 +24,8 @@ struct PlaceNote
     std::optional<double> end_time_s;      // a section the user marked (10.4): its last node's time; empty: one node
     std::string symptom;                   // what the user saw there (place_symptoms); empty: not said
     bool added = false;                    // added by the user, not found
+    std::optional<std::array<double, 3>> spot; // a spot of the cloud the user marked (10.4, design D35): its position in the result's map
+    std::vector<std::array<double, 2>> passes; // a spot: the walk's passes near it, from and to on the recording's clock
 };
 
 struct PlaceNotes
@@ -31,6 +36,12 @@ struct PlaceNotes
 // what the user can say they saw at a place (10.4): pose error, doubled wall, bent passage, blurred or missing surface,
 // other
 const std::vector<std::string> &place_symptoms();
+
+// the passes of a walk near a spot (design D35): the nodes within near_m of it, in their order, form runs; runs whose
+// gap in time (the last node of one to the first of the next) is under join_s are one pass; each pass is from its first
+// node's time to its last's. positions and times: one per node, times on any clock (the passes are on it)
+std::vector<std::array<double, 2>> passes_near(const std::vector<Eigen::Vector3f> &positions, const std::vector<double> &times, const Eigen::Vector3f &spot,
+                                               double near_m, double join_s);
 
 // the found places as notes, their text the plain words
 PlaceNotes place_notes_from_found(const ResultPlaces &found);

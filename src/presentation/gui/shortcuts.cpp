@@ -37,6 +37,10 @@ const char *action_name(Action action)
         return "lock_z";
     case Action::LoadRecording:
         return "load_recording";
+    case Action::UndoMark:
+        return "undo_mark";
+    case Action::RedoMark:
+        return "redo_mark";
     }
     return "";
 }
@@ -61,6 +65,10 @@ const char *action_words(Action action)
         return "Lock Z";
     case Action::LoadRecording:
         return "Pick a recording";
+    case Action::UndoMark:
+        return "Undo the last change of the places";
+    case Action::RedoMark:
+        return "Redo a change of the places";
     }
     return "";
 }

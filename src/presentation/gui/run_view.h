@@ -90,7 +90,22 @@ bool add_place_at(Session &session, std::size_t node, const std::string &title);
 // a section the user marks (per-term-probes 10.4): the nodes from one to the other (either order) and their windows, at
 // the end of the list (id A<n>); false: no such node, or the same one twice
 bool add_section(Session &session, std::size_t from_node, std::size_t to_node, const std::string &title);
-// the node nearest a time on the recording's clock; empty: no nodes
+// a spot of the cloud the user marks (per-term-probes 10.4, design D35): at position (the session's coordinates), its
+// time on the recording's clock (the point's), the window that measured it and the walk's passes within near_m of it, at
+// the end of the list (id A<n>); false: the session has no nodes
+bool add_spot_at(Session &session, const Eigen::Vector3f &position, double time_s, const std::string &title, double near_m);
+// a spot's passes (D35, passes_near with 2 s): the walk's nodes within near_m; the window that measured it is one of them
+// even when its node was farther
+std::vector<std::array<double, 2>> spot_passes(const Session &session, const Eigen::Vector3f &position, double time_s, double near_m);
+// what of a place is loaded at full density: a section its time range, a spot each of its passes, others nothing
+std::vector<std::array<double, 2>> section_ranges(const ScenePlace &place);
+// the node whose time is the last at or before a time on the recording's clock (the first node before it); empty: no nodes.
+// For a point's time: a point belongs to the node before it (points are stamped after their node), unlike nearest_node
+std::optional<std::size_t> node_at_time(const Session &session, double time_s);
+// the nodes between two times on the recording's clock: their mean and the largest distance from it; false: none
+bool locate_range(const Session &session, double from_s, double to_s, Eigen::Vector3f &centre, float &radius_m);
+// the node nearest a time on the recording's clock; empty: no nodes. For a node's own time (a picked node, a section's
+// ends), where both rules give that node; a point's time takes node_at_time
 std::optional<std::size_t> nearest_node(const Session &session, double time_s);
 // a place on the nodes a..b (indices, inclusive): their mean, the largest distance from it, their windows
 void locate_section(const Session &session, std::size_t a, std::size_t b, ScenePlace &place);

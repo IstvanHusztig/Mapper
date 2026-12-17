@@ -2,6 +2,10 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <thread>
 #include <fstream>
 #include <iterator>
 #include <functional>
@@ -26,6 +30,38 @@ namespace
 
 namespace
 {
+    // a spot (10.4, design D35): its position and passes, optional keys an older build ignores; a malformed one is left out
+    void read_spot(const nlohmann::json &p, PlaceNote &note)
+    {
+        const auto numbers = [](const nlohmann::json &a, std::size_t n) {
+            return a.is_array() && a.size() == n && std::all_of(a.begin(), a.end(), [](const nlohmann::json &v) { return v.is_number(); });
+        };
+        if (p.contains("spot") && numbers(p["spot"], 3))
+            note.spot = std::array<double, 3>{p["spot"][0].get<double>(), p["spot"][1].get<double>(), p["spot"][2].get<double>()};
+        if (p.contains("passes") && p["passes"].is_array())
+            for (const nlohmann::json &pass : p["passes"])
+                if (numbers(pass, 2))
+                    note.passes.push_back({pass[0].get<double>(), pass[1].get<double>()});
+    }
+
+    // one place as the file keeps it
+    nlohmann::json json_of(const PlaceNote &note)
+    {
+        nlohmann::json p = {{"id", note.id}, {"title", note.title}, {"text", note.text}, {"first_window", note.first_window},
+                            {"last_window", note.last_window}, {"added", note.added}};
+        if (!note.symptom.empty())
+            p["symptom"] = note.symptom;
+        if (note.end_time_s)
+            p["end_time_s"] = *note.end_time_s;
+        if (note.time_s)
+            p["time_s"] = *note.time_s;
+        if (note.spot)
+            p["spot"] = *note.spot;
+        if (!note.passes.empty())
+            p["passes"] = note.passes;
+        return p;
+    }
+
     // one place of the file
     PlaceNote note_of(const nlohmann::json &p)
     {
@@ -45,6 +81,7 @@ namespace
             note.end_time_s = p["end_time_s"].get<double>();
         if (p.contains("time_s") && p["time_s"].is_number())
             note.time_s = p["time_s"].get<double>();
+        read_spot(p, note);
         return note;
     }
 
@@ -74,9 +111,15 @@ PlaceNotesRead read_place_notes(const fs::path &folder)
         // read once: the fingerprint is that of the bytes parsed (master review of 8a6793d2: read apart, a moment's hold
         // gave a fingerprint of 0 for a list that is there, and the first save was refused for good)
         std::ifstream in(file, std::ios::binary);
+        for (int attempt = 0; !in && attempt < 10; attempt++) // another program holding it for a moment (master review of 15fc9e81)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            in.clear();
+            in.open(file, std::ios::binary);
+        }
         if (!in)
         {
-            out.error = shown(file) + " can't be opened";
+            out.error = shown(file) + " can't be opened (another program may hold it; open the result again later)";
             return out;
         }
         const std::string bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -133,17 +176,7 @@ std::string write_place_notes(const fs::path &folder, const PlaceNotes &notes, s
                                                        "(changes here are not saved)";
     nlohmann::json places = nlohmann::json::array();
     for (const PlaceNote &note : notes.places)
-    {
-        nlohmann::json p = {{"id", note.id}, {"title", note.title}, {"text", note.text}, {"first_window", note.first_window},
-                            {"last_window", note.last_window}, {"added", note.added}};
-        if (!note.symptom.empty())
-            p["symptom"] = note.symptom;
-        if (note.end_time_s)
-            p["end_time_s"] = *note.end_time_s;
-        if (note.time_s)
-            p["time_s"] = *note.time_s;
-        places.push_back(std::move(p));
-    }
+        places.push_back(json_of(note));
     const nlohmann::json j = {{"schema", schema}, {"places", places}};
     const fs::path file = folder / place_notes_file_name;
     // a name of its own per write, so that two windows on one result never write into one temporary file

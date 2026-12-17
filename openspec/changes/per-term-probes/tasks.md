@@ -546,6 +546,18 @@ density only for the marked sections, and the camera moves smoothly over it with
       trajectory as a thicker line with its ring and number in its own colour (blue by default, an app setting like
       the places' colour, with a light outline so it reads on a blue cloud). A right click without a drag opens the
       menu; a right drag still moves the view sideways, and Ctrl + right still sets the rotation point.
+      Designed 2026-12-17 on the user's go (design D35, checked against the code by the conclusion reviewer): a spot of
+      the cloud as a third kind of place (a right click on a drawn point with no node under the cursor, "Mark this
+      spot"; the window that measured the point; its passes within spot_near_m, each loaded at full density), "No
+      automatic warning here" / "Found here too" / "Not judged" in a mark's box, undo and redo in place of a
+      confirmation (Ctrl+Z / Ctrl+Y, the "Place 3 deleted. Undo" line). The list's file stays schema 1 (the "schema 2"
+      above was wrong): a spot is an optional key an older build ignores.
+      Built 2026-12-17 (branch gui/2026-12-17-mark-spot): pick_point, the spot with its passes, "Mark this spot",
+      found_at_mark, undo/redo (Ctrl+Z / Ctrl+Y, 100 steps, one step per field edit), the spot in the list file; tests
+      on made-up scenes and results; planted faults (the depth comparison reversed, the one-step-per-field rule
+      removed) fail them. A click's pick measured on the largest result at hand (Livox 4: 4.9 M overview points, a
+      120 s section of 4.5 M points drawn whole; `render_bench <result> --pick 5`, 24 angles x 2 cursors per path):
+      median 33-41 ms, largest 53 ms, within the 100 ms budget. Waits for the user's look before it is ticked.
 - [ ] 10.5 The passes over a mark from the saved cloud's point times: the returns inside the region, grouped into
       passes, the region widened by the person.
       Verify: tests on made-up results: a wall seen in two passes and one seen in three; a wall the path passed behind

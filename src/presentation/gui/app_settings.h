@@ -43,6 +43,8 @@ struct ResultViewOptions
     // full density for the sections marked for analysis (the user, 2026-12-15), at most this many points in all; drawn
     // whole in every frame with the overview
     bool marked_full_density = true;
+    // a spot's passes (10.4, D35): the walk within this distance of it
+    float spot_near_m = 10.0f;
     float marked_million_points = 5.0f;
     // the places' rings and numbers on the map (the user, 2026-12-16: dark red), red, green and blue in [0, 1]
     std::array<float, 3> place_marker_colour{140.0f / 255.0f, 0.0f, 0.0f}; // #8C0000, whole bytes: the file keeps it exactly

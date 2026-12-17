@@ -19,8 +19,10 @@ enum class Action
     MapAxes,
     LockZ,
     LoadRecording,
+    UndoMark, // the places list's last change taken back (10.4, D35)
+    RedoMark,
 };
-constexpr std::size_t action_count = 8;
+constexpr std::size_t action_count = 10;
 
 // a key with its modifiers; key: "A".."Z", "0".."9", "F1".."F12"; empty: none
 struct Shortcut
@@ -42,6 +44,8 @@ struct Shortcuts
         Shortcut{"X"},              // MapAxes
         Shortcut{"Z", false, true}, // LockZ: Shift+Z
         Shortcut{"O", true},        // LoadRecording: Ctrl+O
+        Shortcut{"Z", true},        // UndoMark: Ctrl+Z
+        Shortcut{"Y", true},        // RedoMark: Ctrl+Y
     };
 
     const Shortcut &of(Action action) const { return keys[static_cast<std::size_t>(action)]; }

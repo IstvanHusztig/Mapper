@@ -3,6 +3,7 @@
 //   render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080]
 //                [--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--layers n] [--csv <file>]
 //   render_bench <result folder> --marked <million> <point sizes, e.g. 1.4,4,6>
+//   render_bench <result folder> --pick <million>
 //
 // Loads the merged cloud (scan_lio_merged.laz) with LASzip, uploads it to the graphics card with the GUI's own
 // Renderer and Camera, and draws it along two fixed camera paths (an orbit that shows the whole map, one close inside
@@ -19,6 +20,7 @@
 #include "camera.h"
 #include "console_reporting.h"
 #include "full_density.h"
+#include "picking.h"
 #include "colour.h"
 #include "renderer.h"
 #include "saved_result_folder.h"
@@ -312,13 +314,18 @@ namespace
         return marked;
     }
 
-    struct MarkedScene
+    // where the camera goes, without the GL buffers (the pick bench opens no window)
+    struct Framing
     {
-        CloudBuffer overview, section;
         std::array<std::size_t, coarser_grid_levels + 1> at{};
-        std::size_t section_points = 0;
         ValueRange range;
         Orbit orbits[2];
+    };
+
+    struct MarkedScene : Framing
+    {
+        CloudBuffer overview, section;
+        std::size_t section_points = 0;
     };
 
     // per point size: the overview whole, on the level the view chooses, and on the coarsest, along both paths
@@ -345,7 +352,7 @@ namespace
     }
 
     // the overview's extent: the orbit over the whole map and the height range
-    void frame_overview(const std::vector<CloudPoint> &overview, const Eigen::Vector3f &section_centre, MarkedScene &scene)
+    void frame_overview(const std::vector<CloudPoint> &overview, const Eigen::Vector3f &section_centre, Framing &scene)
     {
         Eigen::Vector3f low = Eigen::Vector3f::Constant(1e30f), high = Eigen::Vector3f::Constant(-1e30f);
         for (const CloudPoint &p : overview)
@@ -399,6 +406,70 @@ namespace
             marked_size(d, renderer, scene, std::stof(text), frames);
         glfwDestroyWindow(window);
         glfwTerminate();
+        return 0;
+    }
+
+
+    // --pick (per-term-probes 10.4, design D35): a click's pick_point on the result view's scene as drawn with a marked
+    // section: the overview at full level and on the level the view chooses, the section whole; along both paths, at the
+    // window's middle and 200 px off it; no window, the CPU only
+    int pick_bench(const fs::path &folder, double million)
+    {
+        std::setvbuf(stdout, nullptr, _IONBF, 0); // the table so far, should a step stop the bench
+        MarkedInput in;
+        try
+        {
+            in = read_marked(folder, million);
+        }
+        catch (const std::exception &e)
+        {
+            std::fprintf(stderr, "pick: %s\n", e.what());
+            return 1;
+        }
+        std::printf("read: %zu overview points, %zu section points\n", in.result.cloud.size(), in.section.size());
+        Framing marked;
+        const std::vector<CloudPoint> overview = overview_by_level(in.result, marked.at);
+        Eigen::Vector3f section_centre;
+        const std::vector<CloudPoint> section_points = section_cloud(in.section, in.result.trajectory.front().time_s, section_centre);
+        frame_overview(overview, section_centre, marked);
+        std::printf("framed\n");
+        Scene scene;
+        scene.sessions.resize(1);
+        Session &session = scene.sessions[0];
+        for (const CloudPoint &p : overview)
+            session.add_point(p);
+        SectionCloud section;
+        section.id = 1;
+        section.from_s = section_points.empty() ? 0.0f : section_points.front().time_s;
+        section.to_s = section_points.empty() ? 0.0f : section_points.back().time_s;
+        section.points = section_points;
+        session.add_section(std::move(section));
+        std::printf("overview %zu points (drawn chunks %zu points), section %zu points\n", overview.size(), session.shown_cloud_points(), section_points.size());
+        const float width = 1920.0f, height = 1080.0f;
+        const Eigen::Matrix4f projection = Camera().projection(width, height);
+        const int view_level = overview_level(marked.at, section_points.size(), 1.4f);
+        std::printf("%-9s %5s %8s %10s %10s %10s\n", "path", "level", "clicks", "hits", "median_ms", "max_ms");
+        for (const Orbit &orbit : marked.orbits)
+            for (const int level : {0, view_level})
+            {
+                std::vector<double> ms;
+                int hits = 0;
+                for (int k = 0; k < 24; k++)
+                {
+                    const float a = 2.0f * 3.14159265f * static_cast<float>(k) / 24.0f;
+                    const Eigen::Vector3f eye = orbit.centre + Eigen::Vector3f(orbit.distance_m * std::cos(a), orbit.distance_m * std::sin(a), orbit.height_m);
+                    const Eigen::Matrix4f m = projection * look_at(eye, orbit.centre, Eigen::Vector3f::UnitZ());
+                    for (const Eigen::Vector2f cursor : {Eigen::Vector2f(width / 2, height / 2), Eigen::Vector2f(width / 2 + 200.0f, height / 2)})
+                    {
+                        const Clock::time_point t0 = Clock::now();
+                        const auto hit = pick_point(scene, DrawnCloud{static_cast<std::size_t>(level), true}, m, width, height, cursor, 2.7f);
+                        ms.push_back(1000.0 * seconds_since(t0));
+                        hits += hit ? 1 : 0;
+                    }
+                }
+                const Stats st = stats_of(ms);
+                std::printf("%-9s %5d %8zu %10d %10.1f %10.1f\n", orbit.name, level, ms.size(), hits, st.median_ms, st.max_ms);
+            }
         return 0;
     }
 
@@ -605,6 +676,8 @@ int main(int argc, char **argv)
     const fs::path input = argv[1];
     if (argc >= 3 && std::string(argv[2]) == "--loader")
         return loader_bench(input, argc, argv);
+    if (argc >= 4 && std::string(argv[2]) == "--pick")
+        return pick_bench(input, std::stod(argv[3]));
     if (argc >= 5 && std::string(argv[2]) == "--marked")
         return marked_bench(input, std::stod(argv[3]), split(argv[4], ','), argc >= 7 && std::string(argv[5]) == "--frames" ? std::stoi(argv[6]) : 120);
     if ((argc - 2) % 2 != 0)

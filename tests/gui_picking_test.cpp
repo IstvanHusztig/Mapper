@@ -81,3 +81,76 @@ TEST_CASE("gui picking: where a session is placed, and not in a hidden one")
     CHECK(!pick_node(scene, m, width, height, *aside, 10.0f));
     CHECK(scene.picked_session() == nullptr);
 }
+
+namespace
+{
+    CloudPoint cloud_point(const Eigen::Vector3f &p, float time_s, std::uint8_t coarser = 255)
+    {
+        CloudPoint point{};
+        point.position = p;
+        point.time_s = time_s;
+        point.coarser = coarser;
+        return point;
+    }
+}
+
+TEST_CASE("gui picking: a cloud point, the nearer of two at one pixel; nothing on an empty pixel or a hidden cloud")
+{
+    const Eigen::Matrix4f m = from_above(); // looking down: a higher point is nearer to the camera
+    Scene scene;
+    scene.sessions.resize(1);
+    Session &session = scene.sessions[0];
+    session.add_point(cloud_point({0.0f, 0.0f, 0.0f}, 1.0f));
+    session.add_point(cloud_point({0.0f, 0.0f, 2.0f}, 2.0f)); // above the first: the same pixel, nearer
+    session.add_point(cloud_point({0.0f, 0.0f, -3.0f}, 3.0f));
+    const auto at = pixel_of({0.0f, 0.0f, 0.0f}, m, width, height);
+    REQUIRE(at);
+    const DrawnCloud drawn;
+    const auto hit = pick_point(scene, drawn, m, width, height, *at, 4.0f);
+    REQUIRE(hit);
+    CHECK(hit->time_s == 2.0f);
+    CHECK(hit->position.z() == doctest::Approx(2.0f));
+    CHECK(hit->session == 0);
+
+    // an empty pixel
+    CHECK_FALSE(pick_point(scene, drawn, m, width, height, *at + Eigen::Vector2f(40.0f, 0.0f), 4.0f));
+    // the toolbar's Cloud off, or the session hidden
+    CHECK_FALSE(pick_point(scene, DrawnCloud{0, false}, m, width, height, *at, 4.0f));
+    session.shown = false;
+    CHECK_FALSE(pick_point(scene, drawn, m, width, height, *at, 4.0f));
+    session.shown = true;
+
+    // the session's placement applies: moved 5 m east, the hit is there, and its position is the drawn one
+    session.placement = Eigen::Translation3f(5.0f, 0.0f, 0.0f) * Eigen::Affine3f::Identity();
+    const auto moved = pixel_of({5.0f, 0.0f, 0.0f}, m, width, height);
+    REQUIRE(moved);
+    const auto there = pick_point(scene, drawn, m, width, height, *moved, 4.0f);
+    REQUIRE(there);
+    CHECK(there->position.x() == doctest::Approx(5.0f));
+    CHECK_FALSE(pick_point(scene, drawn, m, width, height, *at, 4.0f));
+}
+
+TEST_CASE("gui picking: only the points drawn: the overview's level, a loaded section and the overview's points it replaces")
+{
+    const Eigen::Matrix4f m = from_above();
+    Scene scene;
+    scene.sessions.resize(1);
+    Session &session = scene.sessions[0];
+    session.add_point(cloud_point({0.0f, 0.0f, 1.0f}, 1.0f, 0)); // on the finest level only
+    session.add_point(cloud_point({0.0f, 0.0f, 0.0f}, 5.0f, 2));
+    const auto at = pixel_of({0.0f, 0.0f, 0.0f}, m, width, height);
+    REQUIRE(at);
+    CHECK(pick_point(scene, DrawnCloud{0, true}, m, width, height, *at, 4.0f)->time_s == 1.0f);
+    CHECK(pick_point(scene, DrawnCloud{1, true}, m, width, height, *at, 4.0f)->time_s == 5.0f); // the finer one not drawn
+    CHECK_FALSE(pick_point(scene, DrawnCloud{3, true}, m, width, height, *at, 4.0f));
+
+    // a section loaded over 0.5-1.5 s: the overview's point at 1 s gives way to it, the section's point is hit
+    SectionCloud section;
+    section.id = 1;
+    section.from_s = 0.5f;
+    section.to_s = 1.5f;
+    section.points.push_back(cloud_point({0.0f, 0.0f, 0.5f}, 1.2f, 0));
+    session.add_section(std::move(section));
+    CHECK(pick_point(scene, DrawnCloud{0, true}, m, width, height, *at, 4.0f)->time_s == 1.2f);
+    CHECK(pick_point(scene, DrawnCloud{3, true}, m, width, height, *at, 4.0f)->time_s == 1.2f); // a section is drawn whole
+}

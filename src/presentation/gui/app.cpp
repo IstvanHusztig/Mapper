@@ -97,9 +97,9 @@ namespace
         std::optional<NodePick> trajectory_node_at(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at);
         // a left click picks a node, a right click opens the marks menu, Ctrl + right or middle sets the rotation point
         void view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
-        void open_marks_menu(const std::optional<NodePick> &node);
+        void open_marks_menu(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at);
         // the places' requests, from the list or the map's menu (per-term-probes 10.3b, 10.4)
-        void apply_marks(const PlaceRequest &request);
+        void apply_marks(PlaceRequest request);
         void go_to_place(const PlaceRequest &request);
         // over the view: the marks, the picked node, the legends, the cube; the status bar
         void draw_view_overlays(const Look &look, const FrameLayout &layout, const Eigen::Matrix4f &map_to_clip);
@@ -361,7 +361,7 @@ namespace
     {
         Session &places_session = run_view_.shown_session();
         const bool result_shown = view_model_.shown_result().result != nullptr;
-        const PlacesView places = marks_.view(places_session, result_shown);
+        const PlacesView places = marks_.view(places_session, result_shown, !view_model_.result_loading().empty());
         if (run_panel_open_)
             run_panel(look, {0.0f, 0.0f, layout.panel, layout.height - layout.status}, view_model_, settings_.shortcuts, places_session, places, request);
         apply_marks(request.places);
@@ -396,7 +396,7 @@ namespace
             run_view_.pick(trajectory_node_at(view, map_to_clip, *click));
         // the marks from the map (per-term-probes 10.4, the user 2026-12-16)
         if (const auto at = view_input_.take_menu_click())
-            open_marks_menu(trajectory_node_at(view, map_to_clip, *at));
+            open_marks_menu(view, map_to_clip, *at);
         // the rotation point (the user, 2026-12-15): the trajectory node nearest the cursor, else the ground under it
         if (const auto at = view_input_.take_rotation_click())
         {
@@ -407,19 +407,38 @@ namespace
         }
     }
 
-    // a right click on a node of the shown result's trajectory picks it and opens the menu of its marks
-    void App::open_marks_menu(const std::optional<NodePick> &node)
+    // a right click on a node of the shown result's trajectory picks it and opens the menu of its marks; one on a point
+    // of its cloud with no node under the cursor opens the spot's menu (per-term-probes 10.4, design D35)
+    void App::open_marks_menu(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at)
     {
-        if (!node || !view_model_.shown_result().result || &run_view_.scene().sessions[node->session] != &run_view_.shown_session())
+        if (!view_model_.shown_result().result)
             return;
-        run_view_.pick(node);
-        marks_.open_menu(node->node);
+        const Scene &scene = run_view_.scene();
+        Session &shown = run_view_.shown_session();
+        if (const std::optional<NodePick> node = trajectory_node_at(view, map_to_clip, at))
+        {
+            if (&scene.sessions[node->session] != &shown)
+                return;
+            run_view_.pick(node);
+            marks_.open_menu(node->node);
+        }
+        else
+        {
+            const float radius = 0.5f * options_.point_size_px + px(2.0f);
+            const auto point = pick_point(scene, DrawnCloud{overview_level_now(scene), options_.point_cloud}, map_to_clip, view.width, view.height, at, radius);
+            if (!point || &scene.sessions[point->session] != &shown)
+                return;
+            marks_.set_spot_near_m(settings_.result_view.spot_near_m);
+            marks_.open_spot_menu(shown.placement.inverse() * point->position, shown.start_s + static_cast<double>(point->time_s));
+        }
         ImGui::OpenPopup(marks_menu_id);
         schedule_.request_frame();
     }
 
-    void App::apply_marks(const PlaceRequest &request)
+    void App::apply_marks(PlaceRequest request)
     {
+        request.undo = request.undo || view_input_.take(Action::UndoMark);
+        request.redo = request.redo || view_input_.take(Action::RedoMark);
         Session &session = run_view_.shown_session();
         const Scene &scene = run_view_.scene();
         const std::optional<std::size_t> picked = scene.picked_session() == &session ? std::optional<std::size_t>(scene.pick->node) : std::nullopt;
@@ -431,6 +450,19 @@ namespace
     void App::go_to_place(const PlaceRequest &request)
     {
         Session &shown = run_view_.shown_session();
+        if (request.go_to_pass && (*request.go_to_pass)[0] < shown.places.size())
+        {
+            const ScenePlace &place = shown.places[(*request.go_to_pass)[0]];
+            Eigen::Vector3f centre;
+            float radius = 0.0f;
+            if ((*request.go_to_pass)[1] < place.passes.size() &&
+                locate_range(shown, place.passes[(*request.go_to_pass)[1]][0], place.passes[(*request.go_to_pass)[1]][1], centre, radius))
+            {
+                camera_.focus(shown.placement * centre, std::max(3.0f * radius, 20.0f));
+                schedule_.request_frame();
+            }
+            return;
+        }
         if (!request.go_to_place || *request.go_to_place >= shown.places.size())
             return;
         marks_.go_to(*request.go_to_place, shown, view_model_);
@@ -764,9 +796,11 @@ namespace
     {
         // the shown result's list: a save still pending gets its last try before the run takes the view (master review
         // of 8a6793d2); a refused start leaves it as it is
-        marks_.flush_save(run_view_.shown_session(), view_model_);
+        const std::string lost = marks_.last_try(run_view_.shown_session(), view_model_);
         if (view_model_.start_run())
         {
+            if (!lost.empty())
+                log_warning(view_model_.log()) << lost; // after the run's start cleared the log
             marks_.forget();
             run_view_.clear(view_model_.recording());
         }

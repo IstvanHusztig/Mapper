@@ -87,6 +87,7 @@ namespace
                 {"result_view", "overview_million_points", Number{&s.result_view.overview_million_points, 0.5f, 20.0f}},
                 {"result_view", "marked_full_density", &s.result_view.marked_full_density},
                 {"result_view", "marked_million_points", Number{&s.result_view.marked_million_points, 0.5f, 20.0f}},
+                {"result_view", "spot_near_m", Number{&s.result_view.spot_near_m, 1.0f, 100.0f}},
                 {"result_view", "place_marker_colour", &s.result_view.place_marker_colour},
                 {"result_view", "section_colour", &s.result_view.section_colour}};
         for (std::size_t a = 0; a < action_count; a++)

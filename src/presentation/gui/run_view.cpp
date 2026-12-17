@@ -189,7 +189,22 @@ namespace
         place.time_s = note.time_s;
         place.end_time_s = note.end_time_s;
         place.symptom = note.symptom;
+        if (note.spot)
+            place.spot = Eigen::Vector3f(static_cast<float>((*note.spot)[0]), static_cast<float>((*note.spot)[1]), static_cast<float>((*note.spot)[2]));
+        place.passes = note.passes;
         return place;
+    }
+
+    // a spot (10.4): at its position, on the node and window that measured it
+    void locate_spot(const Session &session, std::size_t node, ScenePlace &place)
+    {
+        const TrajectoryNode &n = session.nodes()[node];
+        place.located = true;
+        place.centre = *place.spot;
+        place.radius_m = added_place_radius_m;
+        place.first_node = place.last_node = node;
+        place.first_window = place.last_window = n.window;
+        place.first_number = place.last_number = n.window < session.window_numbers.size() ? session.window_numbers[n.window] : static_cast<int>(n.window) + 1;
     }
 
     // an added place: at the node nearest its time
@@ -203,10 +218,9 @@ namespace
         place.radius_m = added_place_radius_m;
     }
 
-    // a found place: the middle of its windows' nodes, wide enough to hold them
-    void locate_windows(const Session &session, ScenePlace &place)
+    // the nodes a test picks: their mean and the largest distance from it; false: none
+    template <typename Inside> bool centre_and_radius(const Session &session, Inside inside, Eigen::Vector3f &centre, float &radius_m)
     {
-        const auto inside = [&](const TrajectoryNode &n) { return n.window >= place.first_window && n.window <= place.last_window; };
         Eigen::Vector3f sum = Eigen::Vector3f::Zero();
         std::size_t count = 0;
         for (const TrajectoryNode &n : session.nodes())
@@ -216,12 +230,20 @@ namespace
                 count++;
             }
         if (count == 0)
-            return;
-        place.located = true;
-        place.centre = sum / static_cast<float>(count);
+            return false;
+        centre = sum / static_cast<float>(count);
+        radius_m = 0.0f;
         for (const TrajectoryNode &n : session.nodes())
             if (inside(n))
-                place.radius_m = std::max(place.radius_m, (n.position - place.centre).norm());
+                radius_m = std::max(radius_m, (n.position - centre).norm());
+        return true;
+    }
+
+    // a found place: the middle of its windows' nodes, wide enough to hold them
+    void locate_windows(const Session &session, ScenePlace &place)
+    {
+        const auto inside = [&](const TrajectoryNode &n) { return n.window >= place.first_window && n.window <= place.last_window; };
+        place.located = centre_and_radius(session, inside, place.centre, place.radius_m) || place.located;
     }
 
     // a section the user marked (10.4): the nodes from the one nearest its first time to the one nearest its last
@@ -249,7 +271,14 @@ std::vector<ScenePlace> scene_places(const Session &session, const PlaceNotes &n
             place.first_window = first->second;
             place.last_window = last->second;
         }
-        if (note.time_s && note.end_time_s)
+        if (place.spot && note.time_s)
+        {
+            const std::optional<std::size_t> node = node_at_time(session, *note.time_s);
+            if (!node)
+                continue;
+            locate_spot(session, *node, place);
+        }
+        else if (note.time_s && note.end_time_s)
             locate_marked_section(session, *note.time_s, *note.end_time_s, place);
         else if (note.time_s)
             locate_added(session, *note.time_s, place);
@@ -277,6 +306,9 @@ PlaceNotes place_notes_of(const Session &session)
         note.time_s = place.time_s;
         note.end_time_s = place.end_time_s;
         note.symptom = place.symptom;
+        if (place.spot)
+            note.spot = std::array<double, 3>{place.spot->x(), place.spot->y(), place.spot->z()};
+        note.passes = place.passes;
         notes.places.push_back(std::move(note));
     }
     return notes;
@@ -320,6 +352,79 @@ bool add_place_at(Session &session, std::size_t node, const std::string &title)
     place.radius_m = added_place_radius_m;
     session.places.push_back(std::move(place));
     return true;
+}
+
+std::optional<std::size_t> node_at_time(const Session &session, double time_s)
+{
+    const std::vector<TrajectoryNode> &nodes = session.nodes();
+    if (nodes.empty())
+        return std::nullopt;
+    const double t = time_s - session.start_s;
+    const auto after = std::upper_bound(nodes.begin(), nodes.end(), t, [](double v, const TrajectoryNode &n) { return v < static_cast<double>(n.time_s); });
+    return after == nodes.begin() ? 0 : static_cast<std::size_t>(after - nodes.begin()) - 1;
+}
+
+std::vector<std::array<double, 2>> spot_passes(const Session &session, const Eigen::Vector3f &position, double time_s, double near_m)
+{
+    const std::vector<TrajectoryNode> &nodes = session.nodes();
+    std::vector<Eigen::Vector3f> positions;
+    std::vector<double> times;
+    positions.reserve(nodes.size());
+    times.reserve(nodes.size());
+    for (const TrajectoryNode &n : nodes)
+    {
+        positions.push_back(n.position);
+        times.push_back(session.start_s + static_cast<double>(n.time_s));
+    }
+    std::vector<std::array<double, 2>> passes = passes_near(positions, times, position, near_m, 2.0);
+    const std::optional<std::size_t> node = node_at_time(session, time_s);
+    if (!node || std::any_of(passes.begin(), passes.end(), [&](const std::array<double, 2> &p) { return time_s >= p[0] && time_s <= p[1]; }))
+        return passes;
+    // the window that measured it, from farther than near_m: its nodes' times
+    std::array<double, 2> measured{times[*node], times[*node]};
+    for (std::size_t k = 0; k < nodes.size(); k++)
+        if (nodes[k].window == nodes[*node].window)
+        {
+            measured[0] = std::min(measured[0], times[k]);
+            measured[1] = std::max(measured[1], times[k]);
+        }
+    passes.insert(std::upper_bound(passes.begin(), passes.end(), measured, [](const auto &a, const auto &b) { return a[0] < b[0]; }), measured);
+    return passes;
+}
+
+bool add_spot_at(Session &session, const Eigen::Vector3f &position, double time_s, const std::string &title, double near_m)
+{
+    const std::optional<std::size_t> node = node_at_time(session, time_s);
+    if (!node)
+        return false;
+    ScenePlace place;
+    place.id = next_added_id(place_notes_of(session));
+    place.title = title;
+    place.added = true;
+    place.time_s = time_s;
+    place.spot = position;
+    place.passes = spot_passes(session, position, time_s, near_m);
+    locate_spot(session, *node, place);
+    session.places.push_back(std::move(place));
+    return true;
+}
+
+bool locate_range(const Session &session, double from_s, double to_s, Eigen::Vector3f &centre, float &radius_m)
+{
+    const auto inside = [&](const TrajectoryNode &n) {
+        const double t = session.start_s + static_cast<double>(n.time_s);
+        return t >= from_s && t <= to_s;
+    };
+    return centre_and_radius(session, inside, centre, radius_m);
+}
+
+std::vector<std::array<double, 2>> section_ranges(const ScenePlace &place)
+{
+    if (place.spot)
+        return place.passes;
+    if (place.time_s && place.end_time_s)
+        return {{*place.time_s, *place.end_time_s}};
+    return {};
 }
 
 bool add_section(Session &session, std::size_t from_node, std::size_t to_node, const std::string &title)

@@ -67,3 +67,24 @@ const std::vector<std::string> &place_symptoms()
     static const std::vector<std::string> symptoms = {"pose error", "doubled wall", "bent passage", "blurred or missing surface", "other"};
     return symptoms;
 }
+
+std::vector<std::array<double, 2>> passes_near(const std::vector<Eigen::Vector3f> &positions, const std::vector<double> &times, const Eigen::Vector3f &spot,
+                                               double near_m, double join_s)
+{
+    std::vector<std::array<double, 2>> passes;
+    const std::size_t n = std::min(positions.size(), times.size());
+    bool inside = false; // the node before was near and belongs to passes.back()
+    for (std::size_t k = 0; k < n; k++)
+    {
+        if (static_cast<double>((positions[k] - spot).norm()) > near_m)
+        {
+            inside = false;
+            continue;
+        }
+        if (!inside && (passes.empty() || times[k] - passes.back()[1] >= join_s))
+            passes.push_back({times[k], times[k]});
+        inside = true;
+        passes.back()[1] = times[k];
+    }
+    return passes;
+}

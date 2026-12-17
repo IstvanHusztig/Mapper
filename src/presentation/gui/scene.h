@@ -10,6 +10,7 @@
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -71,7 +72,9 @@ struct ScenePlace
     std::optional<double> end_time_s;              // a section the user marked (10.4): its last node's time
     std::string symptom;                           // what the user saw there (place_symptoms); empty: not said
     std::size_t first_node = 0, last_node = 0;     // a located section: its nodes, indices into the session's trajectory
-    std::uint64_t full_density = 0;                // the full density's number for it; 0: none loaded
+    std::optional<Eigen::Vector3f> spot;           // a spot of the cloud the user marked (10.4, D35): where, in the session's coordinates
+    std::vector<std::array<double, 2>> passes;     // a spot: the walk's passes near it, on the recording's clock
+    std::vector<std::uint64_t> full_density;       // the full density's number of each of its ranges (section_ranges); 0: none loaded
     bool located = false;                          // it has nodes: centre and radius hold
     Eigen::Vector3f centre = Eigen::Vector3f::Zero(); // the mean of its nodes (an added place: its node)
     float radius_m = 0.0f;                            // the largest distance of a node from the centre

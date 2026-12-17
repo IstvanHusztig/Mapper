@@ -169,7 +169,7 @@ void ViewInput::handle_keys(Camera &camera, ViewOptions &options, const Shortcut
     }
 
     // the fixed directions are the view cube's only (the user, 2026-12-15); every key here is a shortcut of the settings
-    for (const Action action : {Action::RotateAroundPickedNode, Action::RotationPointDialog, Action::LoadRecording})
+    for (const Action action : {Action::RotateAroundPickedNode, Action::RotationPointDialog, Action::LoadRecording, Action::UndoMark, Action::RedoMark})
         if (pressed(shortcuts.of(action)))
             requested_[static_cast<std::size_t>(action)] = true;
     if (pressed(shortcuts.of(Action::LockZ)) && !camera.orthographic())

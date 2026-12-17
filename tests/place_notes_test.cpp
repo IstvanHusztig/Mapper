@@ -14,7 +14,10 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <array>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -346,9 +349,249 @@ TEST_CASE("place marks: a section gone to whose full density went at the limit i
     Session session = ten_windows(100.0);
     REQUIRE(add_section(session, 4, 9, "a section"));
     PlaceMarks::ask_full_density(session, model);
-    CHECK(session.places[0].full_density == 0);
-    session.places[0].full_density = 42; // a number the view-model no longer holds
+    CHECK(session.places[0].full_density == std::vector<std::uint64_t>{0}); // one range, no number
+    session.places[0].full_density = {42}; // a number the view-model no longer holds
     marks.go_to(0, session, model);
     CHECK(marks.selected() == std::optional<std::size_t>(0));
-    CHECK(session.places[0].full_density == 0); // asked again by ask_full_density
+    CHECK(session.places[0].full_density == std::vector<std::uint64_t>{0}); // asked again by ask_full_density
+}
+
+TEST_CASE("place notes: a walk's passes near a spot, runs joined across a short gap, apart across a long one")
+{
+    std::vector<Eigen::Vector3f> positions;
+    std::vector<double> times;
+    // out along x and back: near the origin at the start and at the end
+    for (int k = 0; k < 10; k++)
+        positions.emplace_back(static_cast<float>(k), 0.0f, 0.0f);
+    for (int k = 9; k >= 0; k--)
+        positions.emplace_back(static_cast<float>(k), 0.0f, 0.0f);
+    for (int k = 0; k < 20; k++)
+        times.push_back(1000.0 + k);
+    std::vector<std::array<double, 2>> passes = passes_near(positions, times, Eigen::Vector3f::Zero(), 2.5, 2.0);
+    REQUIRE(passes.size() == 2);
+    CHECK(passes[0] == std::array<double, 2>{1000.0, 1002.0});
+    CHECK(passes[1] == std::array<double, 2>{1017.0, 1019.0});
+    CHECK(passes_near(positions, times, Eigen::Vector3f(50.0f, 0.0f, 0.0f), 2.5, 2.0).empty());
+
+    // a node out of reach for 1 s joins the runs around it (gap under 2 s); for 2 s it does not
+    const std::vector<Eigen::Vector3f> blink{Eigen::Vector3f::Zero(), Eigen::Vector3f(9.0f, 0.0f, 0.0f), Eigen::Vector3f::Zero()};
+    CHECK(passes_near(blink, {0.0, 0.5, 1.0}, Eigen::Vector3f::Zero(), 2.5, 2.0).size() == 1);
+    CHECK(passes_near(blink, {0.0, 1.0, 2.0}, Eigen::Vector3f::Zero(), 2.5, 2.0).size() == 2);
+}
+
+TEST_CASE("place notes: a spot gets the window that measured it and its passes; the measuring window is a pass even from farther")
+{
+    Session session = ten_windows(100.0); // nodes at x = 0..19 m, a node a second, two nodes a window
+    REQUIRE(node_at_time(session, 103.4) == std::optional<std::size_t>(3));
+    REQUIRE(node_at_time(session, 50.0) == std::optional<std::size_t>(0));
+    REQUIRE(node_at_time(session, 500.0) == std::optional<std::size_t>(19));
+
+    // 5 m beside the walk at x = 3.4, measured at 103.4 s: within 6 m are the nodes at x = 1..6
+    REQUIRE(add_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "a spot", 6.0));
+    ScenePlace &spot = session.places.back();
+    CHECK(spot.spot);
+    CHECK(spot.located);
+    CHECK(spot.first_window == 1); // node 3's window: the one that measured it
+    CHECK(spot.last_window == 1);
+    CHECK(spot.first_number == 2);
+    CHECK(spot.centre.isApprox(Eigen::Vector3f(3.4f, 5.0f, 0.0f)));
+    REQUIRE(spot.passes.size() == 1);
+    CHECK(spot.passes[0] == std::array<double, 2>{101.0, 106.0});
+    CHECK(section_ranges(spot) == spot.passes); // each pass loaded at full density
+
+    // within 4 m nothing of the walk: the measuring window's own time is its pass
+    REQUIRE(add_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "a far spot", 4.0));
+    REQUIRE(session.places.back().passes.size() == 1);
+    CHECK(session.places.back().passes[0] == std::array<double, 2>{102.0, 103.0}); // window 1: nodes 2 and 3
+
+    // saved and located again as it was (the first spot: the list has grown since)
+    const ScenePlace &first = session.places[0];
+    const PlaceNotes notes = place_notes_of(session);
+    REQUIRE(notes.places[0].spot);
+    CHECK((*notes.places[0].spot)[0] == doctest::Approx(3.4));
+    CHECK(notes.places[0].passes == first.passes);
+    const std::vector<ScenePlace> again = scene_places(session, notes);
+    REQUIRE(again.size() == 2);
+    CHECK(again[0].spot);
+    CHECK(again[0].first_window == 1);
+    CHECK(again[0].passes == first.passes);
+    CHECK(again[0].centre.isApprox(first.centre));
+}
+
+TEST_CASE("place marks: a mark says what the run found there: nothing, the found places it overlaps, or not judged")
+{
+    Session session = ten_windows(100.0);
+    ScenePlace found;
+    found.id = "P5-6";
+    found.title = "Weak run";
+    found.first_window = 4; // nodes 8..11
+    found.last_window = 5;
+    session.found_places.push_back(found);
+    session.places.push_back(found);
+    REQUIRE(add_section(session, 0, 3, "early"));    // windows 0..1
+    REQUIRE(add_section(session, 9, 12, "overlaps")); // windows 4..6
+    REQUIRE(add_place_at(session, 2, "a place"));
+    CHECK(found_at_mark(session, 0).empty()); // a found place says nothing of itself
+    CHECK(found_at_mark(session, 1) == "No automatic warning here");
+    CHECK(found_at_mark(session, 2) == "Found here too: place 1");
+    CHECK(found_at_mark(session, 3).empty()); // a node place is no mark
+    session.places.erase(session.places.begin());
+    CHECK(found_at_mark(session, 1) == "Found here too: \"Weak run\" (deleted from the list)");
+    REQUIRE(add_spot_at(session, Eigen::Vector3f(9.0f, 1.0f, 0.0f), 109.0, "a spot", 3.0)); // passes over nodes 7..11
+    CHECK(found_at_mark(session, 3) == "Found here too: \"Weak run\" (deleted from the list)");
+
+    session.found_places.clear();
+    session.places_note = "the result has no window record";
+    CHECK(found_at_mark(session, 0) == "Not judged: the result has no window record");
+}
+
+TEST_CASE("place marks: undo and redo of the list's changes, typing in one field one step, at most 100 steps, emptied by forget")
+{
+    GuiViewModel model; // no result shown: the saves are refused, the list changes all the same
+    PlaceMarks marks;
+    Session session = ten_windows(100.0);
+    session.result_number = 7;
+    const auto undos_left = [&] {
+        int n = 0;
+        PlaceRequest undo;
+        undo.undo = true;
+        while (marks.view(session, true).can_undo && marks.apply(undo, session, std::nullopt, model))
+            n++;
+        return n;
+    };
+    CHECK_FALSE(marks.view(session, true).can_undo);
+    PlaceRequest add;
+    add.add_place = true;
+    REQUIRE(marks.apply(add, session, 2, model));
+    REQUIRE(marks.apply(add, session, 4, model));
+    PlaceRequest remove;
+    remove.delete_place = 0;
+    REQUIRE(marks.apply(remove, session, std::nullopt, model));
+    CHECK(marks.view(session, true).deleted == "Place 1 deleted");
+    REQUIRE(session.places.size() == 1);
+
+    PlaceRequest undo;
+    undo.undo = true;
+    REQUIRE(marks.apply(undo, session, std::nullopt, model));
+    CHECK(session.places.size() == 2);
+    CHECK(marks.view(session, true).deleted.empty());
+    CHECK(marks.view(session, true).can_redo);
+    PlaceRequest redo;
+    redo.redo = true;
+    REQUIRE(marks.apply(redo, session, std::nullopt, model));
+    CHECK(session.places.size() == 1);
+    REQUIRE(marks.apply(undo, session, std::nullopt, model));
+
+    // typing in one note is one step; the title then another; a symptom one more
+    PlaceRequest typed;
+    typed.places_changed = true;
+    typed.edited_field = session.places[0].id + ":note";
+    for (const char *text : {"a", "ab", "abc"})
+    {
+        session.places[0].words = text;
+        REQUIRE(marks.apply(typed, session, std::nullopt, model));
+    }
+    typed.edited_field = session.places[0].id + ":title";
+    session.places[0].title = "renamed";
+    REQUIRE(marks.apply(typed, session, std::nullopt, model));
+    PlaceRequest symptom;
+    symptom.places_changed = true;
+    session.places[0].symptom = "doubled wall";
+    REQUIRE(marks.apply(symptom, session, std::nullopt, model));
+    REQUIRE(marks.apply(undo, session, std::nullopt, model));
+    CHECK(session.places[0].symptom.empty());
+    CHECK(session.places[0].title == "renamed");
+    REQUIRE(marks.apply(undo, session, std::nullopt, model));
+    CHECK(session.places[0].title != "renamed");
+    CHECK(session.places[0].words == "abc");
+    REQUIRE(marks.apply(undo, session, std::nullopt, model));
+    CHECK(session.places[0].words.empty()); // the three keystrokes at once
+    CHECK(undos_left() == 2);                // the two adds
+    CHECK(session.places.empty());
+
+    // a change after an undo ends the redo
+    REQUIRE(marks.apply(add, session, 2, model));
+    CHECK_FALSE(marks.view(session, true).can_redo);
+
+    // at most 100 steps
+    for (int k = 0; k < 110; k++)
+        REQUIRE(marks.apply(add, session, 3, model));
+    CHECK(undos_left() == static_cast<int>(PlaceMarks::undo_steps));
+
+    // another result: no steps
+    REQUIRE(marks.apply(add, session, 3, model));
+    marks.forget();
+    CHECK_FALSE(marks.view(session, true).can_undo);
+    session.result_number = 8; // the view of another result starts again too
+    CHECK_FALSE(marks.view(session, true).can_undo);
+    REQUIRE(marks.apply(add, session, 3, model));
+    CHECK(marks.view(session, true).can_undo);
+    session.result_number = 9;
+    CHECK_FALSE(marks.view(session, true).can_undo);
+}
+
+TEST_CASE("place marks: an undo keeps a place's loaded ranges while it is there, and one brought back asks again")
+{
+    GuiViewModel model;
+    PlaceMarks marks;
+    Session session = ten_windows(100.0);
+    session.result_number = 3;
+    CHECK_FALSE(marks.view(session, true).can_undo);
+    PlaceRequest start, end;
+    start.start_section = true;
+    end.end_section = true;
+    REQUIRE(marks.apply(start, session, 2, model));
+    REQUIRE(marks.apply(end, session, 6, model));
+    session.places[0].full_density = {11}; // as loaded
+    PlaceRequest add;
+    add.add_place = true;
+    REQUIRE(marks.apply(add, session, 8, model));
+    PlaceRequest undo;
+    undo.undo = true;
+    REQUIRE(marks.apply(undo, session, std::nullopt, model)); // the place goes, the section stays
+    REQUIRE(session.places.size() == 1);
+    CHECK(session.places[0].full_density == std::vector<std::uint64_t>{11});
+    REQUIRE(marks.apply(undo, session, std::nullopt, model)); // the section goes (its range dropped)
+    CHECK(session.places.empty());
+    PlaceRequest redo;
+    redo.redo = true;
+    REQUIRE(marks.apply(redo, session, std::nullopt, model)); // back, without a number: asked again
+    REQUIRE(session.places.size() == 1);
+    CHECK(session.places[0].full_density.empty());
+}
+
+TEST_CASE("place notes: a spot's position and passes saved and read back exactly; a malformed one left out, the place kept")
+{
+    const Folder folder;
+    PlaceNotes notes;
+    PlaceNote spot;
+    spot.id = "A1";
+    spot.title = "Spot at 1:02";
+    spot.first_window = spot.last_window = 7;
+    spot.added = true;
+    spot.time_s = 1234.5678901234;
+    spot.spot = std::array<double, 3>{12.345678, -3.25, 0.125};
+    spot.passes = {{1230.25, 1240.5}, {1500.0, 1512.75}};
+    notes.places.push_back(spot);
+    REQUIRE(write_place_notes(folder.path, notes).empty());
+    const PlaceNotesRead read = read_place_notes(folder.path);
+    REQUIRE(read.notes);
+    REQUIRE(read.notes->places.size() == 1);
+    const PlaceNote &back = read.notes->places[0];
+    CHECK(back.spot == spot.spot);
+    CHECK(back.passes == spot.passes);
+    CHECK(back.time_s == spot.time_s);
+    CHECK_FALSE(back.end_time_s); // not a section
+
+    // written by hand or by a newer build: a spot that is not three numbers, a pass that is not two
+    {
+        std::ofstream out(folder.path / "places_to_check.json", std::ios::binary | std::ios::trunc);
+        out << R"({"schema": 1, "places": [{"id": "A1", "title": "t", "text": "", "first_window": 1, "last_window": 1, "added": true,
+                    "time_s": 5.0, "spot": [1, 2], "passes": [[1, 2], [3], "x"]}]})";
+    }
+    const PlaceNotesRead odd = read_place_notes(folder.path);
+    REQUIRE(odd.notes);
+    REQUIRE(odd.notes->places.size() == 1);
+    CHECK_FALSE(odd.notes->places[0].spot);
+    CHECK(odd.notes->places[0].passes == std::vector<std::array<double, 2>>{{1.0, 2.0}});
 }

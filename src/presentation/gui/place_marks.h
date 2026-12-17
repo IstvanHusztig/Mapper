@@ -5,7 +5,10 @@
 
 #include "scene.h"
 
+#include <array>
 #include <cstddef>
+#include <cstdint>
+#include <vector>
 #include <optional>
 #include <string>
 
@@ -15,11 +18,15 @@ class GuiViewModel;
 struct PlaceRequest
 {
     std::optional<std::size_t> go_to_place;   // a place clicked in the list (Session::places)
+    std::optional<std::array<std::size_t, 2>> go_to_pass; // a spot's pass clicked in its box: the place, the pass
     std::optional<std::size_t> delete_place;
     bool add_place = false;                   // at the picked node
+    bool add_spot = false;                    // at the point of the cloud the menu was opened on (10.4, D35)
     bool restore_found_places = false;        // the found places deleted before, back at the list's end
     bool places_changed = false;              // a title, symptom or note edited
     bool start_section = false, end_section = false, cancel_section = false; // a section, at the picked node
+    std::string edited_field;                 // the field typed in this frame: "<place id>:title" or ":note"; empty: none
+    bool undo = false, redo = false;          // the list's last change taken back, or done again (10.4, D35)
 };
 
 // what the places list needs beside the session
@@ -30,6 +37,10 @@ struct PlacesView
     std::optional<std::size_t> selected;  // the place last clicked
     std::optional<double> section_from_s; // a section being marked: the time of its first node (from the walk's start)
     std::string save_error;               // why the last change was not saved; empty: saved
+    double spot_near_m = 10.0;            // a spot's passes: the walk within this distance
+    std::string deleted;                  // "Place 3 deleted", until the next change; empty: none
+    bool can_undo = false, can_redo = false;
+    bool opening = false; // another result is being read: the list can't change until it is shown
 };
 
 // the map's menu on a right-clicked node: what it offers
@@ -39,8 +50,13 @@ struct MarksMenu
     bool finish = false;     // End the section here, Cancel the section (a section started)
     bool end_allowed = false; // the node is not the section's first
     std::optional<std::size_t> delete_section; // a marked section holds the node
+    bool spot = false;        // opened on a point of the cloud, no node under the cursor: Mark this spot (and Cancel the section)
 };
 MarksMenu marks_menu(const Session &session, std::optional<std::size_t> section_from, std::size_t node);
+
+// what the run found where the user marked (10.4, D35), for a section's or a spot's box: "No automatic warning here",
+// "Found here too: place 2, ...", or "Not judged: <why>" for a result without its readings; empty for any other place
+std::string found_at_mark(const Session &session, std::size_t k);
 
 class PlaceMarks
 {
@@ -50,8 +66,14 @@ public:
     // the list leaves the view for another result: a save that failed gets its last try, then forget (a run's start does
     // the two apart: a refused start keeps the list)
     void leave(Session &session, GuiViewModel &view_model);
+    // a save that failed gets its last try; if that fails too, why the changes since the last save are lost (logged by
+    // leave; the run's start logs it after the log is cleared); empty: nothing was lost
+    std::string last_try(Session &session, GuiViewModel &view_model);
+    static constexpr std::size_t undo_steps = 100;
     // what the list shows; a selection or a started section that the session no longer holds is dropped first
-    PlacesView view(const Session &session, bool result_shown);
+    // opening: another result is being read (its last try was made when it was asked for): nothing changes until it is
+    // shown, or until the open fails and this list stays (master review of 15fc9e81)
+    PlacesView view(const Session &session, bool result_shown, bool opening = false);
     // the requests applied to the session (picked: its picked node, if any) and the list saved when it changed; true
     // when the view must be drawn again
     bool apply(const PlaceRequest &request, Session &session, std::optional<std::size_t> picked, GuiViewModel &view_model);
@@ -66,8 +88,16 @@ public:
     // at exit: one more try of a save that failed
     void flush_save(Session &session, GuiViewModel &view_model);
 
-    void open_menu(std::size_t node) { menu_node_ = node; }
-    MarksMenu menu(const Session &session) const { return marks_menu(session, section_from_, menu_node_); }
+    void open_menu(std::size_t node)
+    {
+        menu_node_ = node;
+        menu_spot_.reset();
+    }
+    // the menu on a point of the cloud (10.4, D35): where (the session's coordinates) and when (the recording's clock)
+    void open_spot_menu(const Eigen::Vector3f &position, double time_s) { menu_spot_ = SpotAt{position, time_s}; }
+    MarksMenu menu(const Session &session) const;
+    // how near the walk must come to a spot for a pass (the app setting spot_near_m)
+    void set_spot_near_m(double near_m) { spot_near_m_ = near_m; }
     std::optional<std::size_t> section_from() const { return section_from_; }
     void select(std::optional<std::size_t> place) { selected_ = place; }
     std::optional<std::size_t> selected() const { return selected_; }
@@ -75,12 +105,32 @@ public:
 private:
     bool delete_place(std::size_t k, Session &session, GuiViewModel &view_model);
     bool add_place(Session &session, std::optional<std::size_t> picked);
+    bool add_spot(Session &session);
+    // the list before the change applied now goes on the undo stack, except while one field is typed in (one step)
+    void record_step(const std::string &field, const Session &session);
+    // the list as it was: a place still there keeps its loaded ranges, one that went drops them, one that came back asks
+    void restore(std::vector<ScenePlace> places, Session &session, GuiViewModel &view_model);
+    bool undo_redo(const PlaceRequest &request, Session &session, GuiViewModel &view_model);
     bool section(const PlaceRequest &request, Session &session, std::optional<std::size_t> picked);
 
     std::optional<std::size_t> selected_;
     std::optional<std::size_t> section_from_; // a section being marked: its first node
     std::size_t menu_node_ = 0;               // the node the menu was opened on
+    struct SpotAt
+    {
+        Eigen::Vector3f position;
+        double time_s = 0.0;
+    };
+    std::optional<SpotAt> menu_spot_; // the menu was opened on this point of the cloud
+    double spot_near_m_ = 10.0;
     void save_now(Session &session, GuiViewModel &view_model);
+
+    std::vector<std::vector<ScenePlace>> undo_, redo_; // the list before each change, without loaded ranges
+    std::vector<ScenePlace> before_;                    // the list after the last change applied (or as the result opened)
+    std::uint64_t tracked_result_ = 0;                  // the result before_ belongs to
+    std::string last_field_;                            // the field the last step typed in
+    std::string deleted_;
+    bool opening_ = false;
 
     std::string save_error_;
     bool unsaved_ = false;     // the last save failed and may succeed later

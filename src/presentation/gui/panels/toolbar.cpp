@@ -240,7 +240,11 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
         tooltip("At most this many points in all marked sections, drawn whole with the overview in every frame; above it the "
                 "section used longest ago goes, and a larger section is thinned evenly");
         ImGui::EndDisabled();
-        small_text(look.fonts, look.theme.muted, "For the next result opened and the next section marked.");
+        ImGui::SetNextItemWidth(px(220.0f));
+        ImGui::SliderFloat("Passes near a spot##marked", &settings.result_view.spot_near_m, 1.0f, 100.0f, "within %.0f m", ImGuiSliderFlags_AlwaysClamp);
+        tooltip("A spot marked on the cloud lists the parts of the walk that came this near it, from the trajectory alone, and "
+                "loads each at full density");
+        small_text(look.fonts, look.theme.muted, "For the next result opened and the next section or spot marked.");
         ImGui::ColorEdit3("Places on the map##places", settings.result_view.place_marker_colour.data(), ImGuiColorEditFlags_NoInputs);
         tooltip("The colour of the places' rings and numbers in the view");
         ImGui::ColorEdit3("Sections on the map##sections", settings.result_view.section_colour.data(), ImGuiColorEditFlags_NoInputs);

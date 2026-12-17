@@ -1166,6 +1166,87 @@ those; nothing is tuned on a real result.
     and bias settle within that);
   - five per ranking, for display only (membership and ids never depend on it).
 
+### D35. Marking a spot of the cloud, undo, and what a mark says about its neighbourhood (task 10.4, 2026-12-16)
+
+What 10.4 still owes after the trajectory way (right-click menu on a node: a place, a section): the cloud-point way,
+undo, the confirmation, "no automatic warning here", and the path sections that passed nearby. Decided here; the
+trajectory way, the boxes, the symptom choice and the saving (`places_to_check.json`) stay as built. In the result view
+only: during a run (the live preview) nothing is marked, as today.
+
+**A spot is a place of the same list.** A right click without a drag on the cloud opens the menu with "Mark this spot"
+when no trajectory node is within 10 px (a node keeps the priority it has today; with the toolbar's Trajectory off no
+node is hit, so a spot under a dense trajectory is marked with the trajectory hidden) and a drawn point is hit. While
+a section is started the menu also offers "Cancel the section"; "Start a section here" and "End the section here" stay
+node-only. The mark is a place like the others (one box, one ring, one card, one file), a third kind beside a node
+place and a section: it holds the point's position (map coordinates, as drawn) and its time on the recording's clock
+(`Session::start_s + CloudPoint::time_s`; the point's time is a float from the first node, about 0.5 ms apart at two
+hours, enough to find its window). Its ring is drawn at the spot. Its windows (`first_window = last_window`) are the
+window whose nodes span the point's time: the one that measured it, so on a doubled wall the click says which copy.
+The file keeps schema 1 and gains an optional `spot: [x, y, z]` (and `passes`, below); an older build reads such a
+place as an added place at its time and, if it saves the list, drops the spot's position (a schema change would make
+every older build refuse the whole list, so the loss on an old build's save is the smaller harm).
+
+**Which point is hit.** `pick_point` (`picking.{h,cpp}`, beside `pick_node`, in `lo_gui_view_model`, without OpenGL),
+given the scene, the overview level drawn now (the App passes it: the level is chosen from its own buffers) and the
+toolbar's Cloud: of the points drawn in this frame (shown sessions; the overview's points with `coarser >= level`,
+the ones inside a loaded section are already out of the chunks; every loaded section's points), those whose pixel lies
+within the drawn square (half the point size) plus 2 px of the cursor; of them the one nearest the camera (clip depth),
+ties to the one nearest the cursor. A point cloud has no surfaces, so "nearest within the radius" stands for the depth
+buffer; a stray return in front of a wall wins over the wall: the ring then shows the spot taken, and undo takes it
+back. Not the depth buffer itself: the CPU pick is tested without a window, gives the point's time and position, and
+costs nothing per frame. One pass over the drawn points on a click, timed first with `render_bench` on the largest
+result at hand (Livox 4: 5 M overview points and a full section limit); budget 100 ms a click; if it is slower, each
+chunk's bounding box (kept beside the chunk when it is built) is tested first.
+
+**The passes near a spot, and its full density** (D28: every pass over the spot is loaded, never only the nearest).
+The spot's passes are the parts of the walk whose nodes come within `spot_near_m` (an app setting, 10 m) of it: the
+nodes within it, in node order, form runs; two runs whose gap in time (the last node of one to the first of the next)
+is under 2 s are one pass. Each pass is its time range. The box lists them under the note, "Passed within 10 m:" with
+their times, the one that measured the point marked; a click on one moves the view there. Full density is asked for
+every pass, each as a section (`load_section`, under the one limit), so a place has a list of loaded ranges
+(`ScenePlace::full_density` becomes a list: one for a section, one per pass for a spot; `go_to` asks again for any
+that went). The file keeps the passes' times, so a reopened result loads the same ranges. From the trajectory alone the
+list says "within 10 m" and nothing more: a wall the walk passed behind is listed too; which passes saw the spot (the
+returns inside the region) is 10.5's, which narrows this list and keeps its place.
+
+**No automatic warning here.** A box of a section or a spot whose windows (a spot: those of its passes) overlap no
+found place says "No automatic warning here" under its title; one that overlaps names them ("Found here too: place 2").
+A result that was not judged (no record, or a record before schema 3: `places_note` set, `found_places` empty) says
+"Not judged: <why>" instead. A mark is kept whatever the report says.
+
+**Undo and redo instead of a confirmation.** 10.4 asks for "the confirmation"; the window has no message boxes (the
+GUI's rule), so nothing is asked before a change and every change can be taken back: a mark is confirmed by its ring
+and its box appearing, a deletion by the line "Place 3 deleted. Undo" under the list until the next change.
+`PlaceMarks` keeps `before_`, the list as it was after the last change it applied, and a stack of such lists (at most
+100), redo until the next change. A change that is not a field edit pushes `before_`; a field edit (the panel reports
+which place's title or note, `PlaceRequest::edited_field`) pushes it only when the field differs from the last one
+edited, so typing into one field is one step, without relying on ImGui's activation and deactivation (typing inside a
+field keeps ImGui's own undo while it is active). The symptom choice is one step. The lists on the stack hold no
+loaded ranges: after an undo or redo, a place still there (same id) keeps its ranges, the ranges of a place that went
+are dropped, and a place that came back asks again; the selection and a started section are cleared. Ctrl+Z / Ctrl+Y
+when no text field takes the keys (`WantTextInput`), two more actions in the Shortcuts list (changeable, under the
+rule that a key goes to one action). Every undo and redo saves the list as any change does (the same retry and
+refusals). The stack belongs to one result: `PlaceMarks::forget` empties it when another result is opened and, newly,
+when a run starts.
+
+**Bound to its result** (D28): already so: the list is the result folder's file, saved only for the result the
+session holds (`Session::result_number`).
+
+**Tests** (without a window): two points at one pixel and different depths give the nearer; an empty pixel, a hidden
+session and Cloud off give nothing; a point of a coarser level than drawn is not hit, a loaded section's point is, the
+overview's point inside a loaded section is not; nodes are picked as before (the existing cases); a spot gets the
+window whose span holds its time, its passes from a made-up trajectory (two passes, a gap under 2 s joined, one over
+not), each pass asked for at full density, and is saved and read back with its position and passes, and an older
+reader's view of it (an added place at its time); a trajectory section gives exactly its nodes' windows; a mark with
+no found place says "No automatic warning here", one in a result not judged says "Not judged"; undo and redo of add,
+delete, the found places again, a symptom and a note (typing in one field one step, another field a new step), ranges
+kept, dropped and asked again as above, the stack emptied by `forget`, at most 100 steps. Planted faults: the depth
+comparison reversed fails the first case; the field rule removed fails the typing case. The user's look closes the
+task.
+
+**Changes to 10.4's text** (for the user): "schema 2" there is wrong (the file is schema 1, kept); "the confirmation"
+becomes undo; "a mark with no place nearby" is read as no found place in the mark's windows or passes.
+
 ## Risks / Trade-offs
 
 - **[A probe slows a run]** → probes are off by default except today's tables. Only the chosen range is computed, and
