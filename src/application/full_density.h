@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <vector>
 
 // a chunk's time on the recording's clock: its first and last node
@@ -59,6 +60,7 @@ struct FullDensityState
     std::size_t waiting_points = 0;
     std::size_t no_room = 0;        // over the room a frame leaves even with the overview at its coarsest
     bool over_limit = false;        // the user agreed to go over the limit for this result
+    std::string read_error;         // why the last section that could not be read failed ("" when none did since)
 };
 
 // The loaded sections and their points. Nothing goes on its own: a section goes when its mark is deleted or changed.
@@ -97,3 +99,91 @@ int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown
 // the points the marked sections may have in all with the overview at its coarsest level, within a frame (0 if not even
 // that fits); over the limit the sections may grow up to it (section_fit)
 std::size_t section_room(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, float size_px);
+
+// a marked section to read (SectionBook::next): the limit and the spot's radius as they are when it is read
+struct SectionRead
+{
+    std::uint64_t id = 0, result = 0;
+    double from_s = 0.0, to_s = 0.0;
+    std::size_t limit = 0;
+    std::optional<SectionBall> ball;
+};
+
+// what became of a section read (SectionBook::file)
+enum class SectionFiled
+{
+    Loaded,      // joins the loaded ones: the view adds it
+    Waits,       // over the limit: waits for the user's consent
+    NoRoom,      // over the room even with the overview at its coarsest: waits until room is made
+    GivenUp,     // its mark was deleted while it was read
+    OtherResult, // asked for a result no longer shown
+    Failed       // could not be read (FullDensityState::read_error)
+};
+
+// The full density's book of one shown result (the threading check of 2026-12-17: these decisions out of the window's
+// view-model, testable without a thread; the caller holds a lock around every call): the sections asked, the one being
+// read, those loaded and those waiting over the limit, the user's consent and the room. A waiting section keeps only
+// its count of points; it is read again when it may join. Nothing goes on its own (the user, 2026-12-17).
+class SectionBook
+{
+public:
+    // the sections belong to this result from now on (0: none shown); those of another are given up, the one being
+    // read too. The budget and the room stay: they are the window's.
+    void belong_to(std::uint64_t result);
+    std::uint64_t result() const { return result_; }
+    // the marked points and the detail around a spot (app settings): a change reads the waiting sections again, their
+    // counts being of the old values. True when there is something to read.
+    bool set_budget(std::size_t limit, float spot_radius_m);
+    // the room a frame leaves the sections (section_room), unknown until set: unknown, no section is judged to have no
+    // room. A change judges the waiting ones again. True when there is something to read.
+    bool set_room(std::size_t room);
+    // a section of the result `result`, a spot's pass if `spot` is given: its number, or 0 when the book belongs to
+    // another result
+    std::uint64_t ask(std::uint64_t result, double from_s, double to_s, const std::optional<Eigen::Vector3f> &spot);
+    // the next section to read, now marked as being read; none when nothing is asked
+    std::optional<SectionRead> next();
+    bool has_requests() const { return !requests_.empty(); }
+    bool reading() const { return reading_ != 0; }
+    // the section read (`points` of them, or the error that stopped the read): where it goes
+    SectionFiled file(const SectionRead &read, std::size_t points, const std::string &error);
+    // its mark deleted or changed: out of every list (one being read is given up); true when a loaded one went, which
+    // frees room: back within the limit the consent goes, the waiting ones are judged again
+    bool drop(std::uint64_t section);
+    // the user agreed to go over the limit: the waiting sections that fit the room are read again. True when there is
+    // something to read.
+    bool consent();
+    // asked, being read (not given up), waiting or loaded
+    bool wanted(std::uint64_t section) const;
+    std::size_t loaded_points() const { return loaded_.points(); }
+    FullDensityState state() const;
+
+private:
+    struct Ask
+    {
+        std::uint64_t id = 0;
+        double from_s = 0.0, to_s = 0.0;
+        std::optional<Eigen::Vector3f> spot;
+    };
+    struct Waiting
+    {
+        Ask ask;
+        std::size_t points = 0;
+    };
+    std::size_t room() const;
+    // the waiting sections that may join now go back to be read (in their order, each counted for the next)
+    bool judge_waiting();
+
+    std::uint64_t result_ = 0;
+    std::uint64_t next_id_ = 0; // over the book's life: a number is never given twice
+    std::size_t limit_ = 0;
+    float radius_m_ = 0.0f;
+    std::optional<std::size_t> room_;
+    bool consent_ = false;
+    std::vector<Ask> requests_;
+    std::uint64_t reading_ = 0;
+    std::optional<Ask> being_read_;
+    bool reading_given_up_ = false;
+    std::vector<Waiting> waiting_;
+    LoadedSections loaded_;
+    std::string read_error_;
+};

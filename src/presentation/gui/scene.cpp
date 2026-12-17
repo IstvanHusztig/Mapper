@@ -40,7 +40,7 @@ void Session::add_point(const CloudPoint &point)
         return;
     bool hidden = false;
     for (const SectionCloud &s : sections_)
-        hidden = hidden || (point.time_s >= s.from_s && point.time_s <= s.to_s);
+        hidden = hidden || s.covers(point); // in the ball too, as hide_inside (master review of eee39258)
     if (hidden)
         hidden_.push_back(point);
     else

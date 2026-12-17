@@ -579,9 +579,16 @@ density only for the marked sections, and the camera moves smoothly over it with
       asked again); (2) a waiting section is asked again with the present detail radius and limit, and one with no
       room is judged again when the room grows; (5) `Session::add_point` hides an overview point only inside a
       section's ball (`covers`), as `hide_inside` does.
+      And the threading check of the view-model (Fable, 2026-12-17; no data race in use): (T1) an exception out of the
+      window during a run destroys the view-model under the run's thread (and the exit removes the point store under
+      a run); (T2) the room is set only while the cloud is drawn, so a section over the limit is judged "no room" on a
+      room of 0 and stays so; (T3) a section read for an older result can reset the newer result's sections
+      (`file_section`); (T4) a section given up while read is logged as loaded; (T5) a section that cannot be read is
+      shown nowhere but the log; (T6) the per-term tables are closed after the run reports it has finished. Step
+      stops before the crosshair (the user).
 - [ ] 10.4c Two dMapper windows each keep their own log file (master review, 2026-12-17: the second truncates the
       first one's live `gui_log.txt`, and a path changed A -> B -> A moves the session's own first part over the
-      previous session's). Low, later: a spot's measured pass may overlap the next pass (`spot_passes`, points
+      previous session's; a new path that can't be opened closes the old file too). Low, later: a spot's measured pass may overlap the next pass (`spot_passes`, points
       counted twice against the limit); `Camera::go_to` during a view transition freezes its angles midway; two
       separate edits of one field merge into one undo step (`record_step`).
       Verify: tests: the surface pick on synthetic clouds (a wall behind a sparse railing, a lone point in front of a

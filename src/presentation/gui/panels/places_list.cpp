@@ -242,7 +242,10 @@ namespace
         if (state.no_room > 0)
             small_text(look.fonts, t.error, std::to_string(state.no_room) + (state.no_room == 1 ? " marked section is" : " marked sections are") +
                                                 " not loaded: no room left even with the rest of the cloud at its coarsest. Remove a "
-                                                "marked section or lower the detail around spots in Settings.");
+                                                "marked section, or lower the detail around spots or the marked points in Settings (the "
+                                                "waiting ones are then read again).");
+        if (!state.read_error.empty()) // the threading check of 2026-12-17: shown only in the log before
+            small_text(look.fonts, t.error, "A marked section could not be read: " + utf8(state.read_error));
     }
 
     // under the boxes: how to mark, a section being marked, the found places to bring back, a save error

@@ -770,6 +770,63 @@ TEST_CASE("saved result: a section dropped or given up while it is read is never
     model.set_section_read_hook(nullptr);
 }
 
+TEST_CASE("saved result: a refused run start or an open that fails leaves the shown result's marked sections")
+{
+    // master review of eee39258: both emptied the sections' queue while the result stayed shown, and its places kept
+    // numbers never asked again
+    std::atomic<std::uint64_t> held{0};
+    std::atomic<bool> release{false};
+    const fs::path dir = made_up_result("gui_sections_kept");
+    const fs::path empty = fs::temp_directory_path() / "dmapper_saved_result_not_a_result";
+    fs::remove_all(empty);
+    fs::create_directories(empty);
+    GuiViewModel model;
+    ResultViewOptions options;
+    options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
+    model.set_result_view(options);
+    const std::uint64_t number = model.open_result(dir.string());
+    REQUIRE(number != 0);
+    model.wait_for_result();
+    RunView view;
+    view.update(model);
+    const Session &session = view.scene().sessions.front();
+    model.set_section_read_hook([&](std::uint64_t id) {
+        held = id;
+        while (!release.load())
+            std::this_thread::yield();
+    });
+    const std::uint64_t a = model.load_section(1.0, 1.1, number); // held while it is read
+    while (held.load() != a)
+        std::this_thread::yield();
+    const std::uint64_t b = model.load_section(1.2, 1.3, number); // asked, waiting its turn
+
+    // a run refused by its settings: the result stays shown, and so do its sections
+    OdometryConfig refused = model.config();
+    refused.use_passage_fit = true;
+    refused.use_loop_closure = false;
+    REQUIRE(model.edit_settings(refused));
+    REQUIRE(model.pick_recording(dir.string()));
+    CHECK_FALSE(model.start_run());
+    CHECK(model.status().state == RunState::Refused);
+    CHECK(model.shown_result().number == number);
+    CHECK(model.section_wanted(a));
+    CHECK(model.section_wanted(b));
+    // an open that fails: the same
+    model.open_result(empty.string());
+    model.wait_for_result();
+    CHECK_FALSE(model.result_error().empty());
+    CHECK(model.shown_result().number == number);
+    CHECK(model.section_wanted(a));
+    CHECK(model.section_wanted(b));
+
+    release = true;
+    model.wait_for_sections();
+    view.update(model);
+    CHECK(session.sections().size() == 2);
+    model.set_section_read_hook(nullptr);
+    fs::remove_all(empty);
+}
+
 TEST_CASE("saved result: a save that failed is tried again until the file is free; another window's change is never written over")
 {
     const fs::path dir = made_up_result("gui_notes_retry");

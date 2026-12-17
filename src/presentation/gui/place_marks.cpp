@@ -264,18 +264,19 @@ bool PlaceMarks::section(const PlaceRequest &request, Session &session, std::opt
 
 namespace
 {
-    // a spot's passes: only the points around the spot (the user, 2026-12-17); other places their whole time
-    std::optional<SectionBall> ball_of(const ScenePlace &p, float detail_m)
+    // a spot's passes: only the points around the spot (the user, 2026-12-17; the radius the app setting's when read);
+    // other places their whole time
+    std::optional<Eigen::Vector3f> spot_of(const ScenePlace &p)
     {
         if (!p.spot)
             return std::nullopt;
-        return SectionBall{p.centre, detail_m};
+        return p.centre;
     }
 }
 
 // a new mark, and the saved ones when the result opens (design D28; the user, 2026-12-16); one asked while full density
 // was off or a run went, which got no number, is asked again until it gets one
-void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model, float spot_detail_m)
+void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model)
 {
     for (ScenePlace &p : session.places)
     {
@@ -283,7 +284,7 @@ void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model, fl
         p.full_density.resize(ranges.size(), 0);
         for (std::size_t k = 0; k < ranges.size(); k++)
             if (p.full_density[k] == 0)
-                p.full_density[k] = view_model.load_section(ranges[k][0], ranges[k][1], session.result_number, ball_of(p, spot_detail_m));
+                p.full_density[k] = view_model.load_section(ranges[k][0], ranges[k][1], session.result_number, spot_of(p));
     }
 }
 

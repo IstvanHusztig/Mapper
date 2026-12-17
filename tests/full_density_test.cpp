@@ -92,6 +92,140 @@ TEST_CASE("full density: within the limit a section joins; over it only with the
     CHECK(section_room(shown_at, 4.0f) == 0);
 }
 
+namespace
+{
+    // the book's next section read and filed with this many points
+    SectionFiled read_and_file(SectionBook &book, std::size_t points, const std::string &error = "")
+    {
+        const std::optional<SectionRead> read = book.next();
+        REQUIRE(read);
+        return book.file(*read, points, error);
+    }
+}
+
+TEST_CASE("section book: a section over the limit waits for consent, one beyond the room until room is made; nothing goes on its own")
+{
+    SectionBook book;
+    book.set_budget(10, 1.5f);
+    CHECK(book.ask(1, 0.0, 1.0, std::nullopt) == 0); // not the shown result's
+    book.belong_to(1);
+    const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt);
+    const std::uint64_t b = book.ask(1, 2.0, 3.0, std::nullopt);
+    REQUIRE(a != 0);
+    REQUIRE(b != a);
+    // the room is not known yet (the cloud not drawn): over the limit a section waits for the user, never "no room"
+    // (the threading check of 2026-12-17: a room of 0 judged it "no room" for good)
+    CHECK(read_and_file(book, 7) == SectionFiled::Loaded);
+    CHECK(read_and_file(book, 6) == SectionFiled::Waits);
+    FullDensityState state = book.state();
+    CHECK(state.loaded_points == 7);
+    CHECK(state.waiting == 1);
+    CHECK(state.waiting_points == 6);
+    CHECK(state.no_room == 0);
+    CHECK(book.wanted(a));
+    CHECK(book.wanted(b));
+    CHECK_FALSE(book.has_requests());
+
+    // the room known, small: b no longer fits even with consent
+    CHECK_FALSE(book.set_room(12));
+    CHECK(book.state().no_room == 1);
+    CHECK_FALSE(book.consent()); // nothing to read: it stays
+    // the room grows (a smaller point size): judged again, read again with the consent given
+    CHECK(book.set_room(20));
+    CHECK(read_and_file(book, 6) == SectionFiled::Loaded);
+    CHECK(book.state().loaded_points == 13);
+    CHECK(book.state().over_limit);
+
+    // a section beyond the room waits; a's mark deleted frees room and takes the loaded ones back within the limit:
+    // the consent goes, so c (over the limit again) waits for the user, not read until then
+    const std::uint64_t c = book.ask(1, 4.0, 5.0, std::nullopt);
+    CHECK(read_and_file(book, 10) == SectionFiled::NoRoom);
+    CHECK(book.drop(a));
+    CHECK_FALSE(book.state().over_limit);
+    CHECK_FALSE(book.has_requests());
+    CHECK(book.state().waiting == 1);
+    CHECK(book.state().no_room == 0);
+    CHECK(book.consent());
+    CHECK(read_and_file(book, 10) == SectionFiled::Loaded);
+    CHECK(book.state().loaded_points == 16);
+    // a loaded one deleted while still over the limit keeps the consent; back within it the consent goes
+    const std::uint64_t d = book.ask(1, 6.0, 7.0, std::nullopt);
+    CHECK(read_and_file(book, 2) == SectionFiled::Loaded);
+    CHECK(book.drop(d));
+    CHECK(book.state().over_limit);
+    CHECK(book.drop(c));
+    CHECK_FALSE(book.state().over_limit);
+    CHECK_FALSE(book.drop(c)); // not there any more
+}
+
+TEST_CASE("section book: a new limit or detail around a spot reads the waiting sections again, with the values of now")
+{
+    // master review of eee39258: a waiting section was read again with the ball and limit it was asked with
+    SectionBook book;
+    book.set_budget(10, 1.5f);
+    book.set_room(1000);
+    book.belong_to(4);
+    book.ask(4, 0.0, 1.0, std::nullopt);
+    const std::uint64_t spot = book.ask(4, 0.0, 1.0, Eigen::Vector3f(1.0f, 2.0f, 3.0f));
+    CHECK(read_and_file(book, 9) == SectionFiled::Loaded);
+    std::optional<SectionRead> read = book.next();
+    REQUIRE(read);
+    REQUIRE(read->ball);
+    CHECK(read->ball->radius_m == 1.5f);
+    CHECK(read->limit == 10);
+    CHECK(book.file(*read, 8, "") == SectionFiled::Waits);
+    CHECK_FALSE(book.set_budget(10, 1.5f)); // the same: nothing
+    CHECK(book.set_budget(10, 0.5f));       // the detail lowered: the waiting spot read again, its ball of now
+    read = book.next();
+    REQUIRE(read);
+    CHECK(read->id == spot);
+    REQUIRE(read->ball);
+    CHECK(read->ball->radius_m == 0.5f);
+    CHECK(read->ball->centre == Eigen::Vector3f(1.0f, 2.0f, 3.0f));
+    CHECK(book.file(*read, 1, "") == SectionFiled::Loaded);
+    CHECK(book.state().waiting == 0);
+}
+
+TEST_CASE("section book: a read ends given up, for a result no longer shown, or failed, and says which")
+{
+    SectionBook book;
+    book.set_budget(100, 1.5f);
+    book.belong_to(1);
+    // its mark deleted while it was read (the threading check of 2026-12-17: it was logged as loaded)
+    const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt);
+    std::optional<SectionRead> read = book.next();
+    REQUIRE(read);
+    CHECK(book.reading());
+    CHECK(book.wanted(a));
+    CHECK_FALSE(book.drop(a));
+    CHECK_FALSE(book.wanted(a));
+    CHECK(book.file(*read, 5, "") == SectionFiled::GivenUp);
+    CHECK_FALSE(book.reading());
+    CHECK(book.loaded_points() == 0);
+
+    // read for result 1 while result 2 is shown and has its own: never touches 2's (the threading check: a late read
+    // reset the newer result's sections)
+    book.ask(1, 0.0, 1.0, std::nullopt);
+    const std::optional<SectionRead> old = book.next();
+    REQUIRE(old);
+    book.belong_to(2);
+    CHECK_FALSE(book.wanted(old->id));
+    const std::uint64_t b = book.ask(2, 0.0, 1.0, std::nullopt);
+    REQUIRE(b != 0);
+    CHECK(book.file(*old, 5, "") == SectionFiled::OtherResult);
+    CHECK(read_and_file(book, 7) == SectionFiled::Loaded);
+    CHECK(book.loaded_points() == 7);
+    CHECK(book.wanted(b));
+
+    // a read that failed is said where the list shows it, until a section loads (the threading check: only in the log)
+    book.ask(2, 0.0, 1.0, std::nullopt);
+    CHECK(read_and_file(book, 0, "scan_lio_3.laz is damaged") == SectionFiled::Failed);
+    CHECK(book.state().read_error == "scan_lio_3.laz is damaged");
+    book.ask(2, 0.0, 1.0, std::nullopt);
+    CHECK(read_and_file(book, 3) == SectionFiled::Loaded);
+    CHECK(book.state().read_error.empty());
+}
+
 TEST_CASE("full density: a spot's pass keeps only the points within its ball, and only those of the overview give way")
 {
     // the user, 2026-12-17: a pass's time holds everything the sensor saw, tens of metres around; 1.5 m around the spot
@@ -116,8 +250,14 @@ TEST_CASE("full density: a spot's pass keeps only the points within its ball, an
     pass.points.assign(31, CloudPoint{Eigen::Vector3f(5.0f, 0.0f, 0.0f), 1.0f, 0.5f, 0.0f});
     session.add_section(pass);
     CHECK(session.shown_cloud_points() == 100 - 31); // the overview outside the ball stays, in the pass's time too
+    // a point added later in the pass's time: kept aside only inside the ball (master review of eee39258: by time alone,
+    // tens of metres of the overview went)
+    session.add_point({Eigen::Vector3f(9.0f, 0.0f, 0.0f), 1.0f, 0.5f, 0.0f}); // outside the ball
+    CHECK(session.shown_cloud_points() == 100 - 31 + 1);
+    session.add_point({Eigen::Vector3f(5.0f, 0.0f, 0.0f), 1.0f, 0.5f, 0.0f}); // inside it
+    CHECK(session.shown_cloud_points() == 100 - 31 + 1);
     session.drop_section(3);
-    CHECK(session.shown_cloud_points() == 100);
+    CHECK(session.shown_cloud_points() == 102);
 }
 
 TEST_CASE("full density: a section takes the place of the overview's own points in its range; they come back when it goes")

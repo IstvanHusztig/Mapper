@@ -79,9 +79,9 @@ public:
     // the requests applied to the session (picked: its picked node, if any) and the list saved when it changed; true
     // when the view must be drawn again
     bool apply(const PlaceRequest &request, Session &session, std::optional<std::size_t> picked, GuiViewModel &view_model);
-    // the full density of every marked section of the shown result, asked for once each; a spot's passes only within
-    // spot_detail_m of it (app setting)
-    static void ask_full_density(Session &session, GuiViewModel &view_model, float spot_detail_m = 1.5f);
+    // the full density of every marked section of the shown result, asked for once each; a spot's passes only around
+    // it (the detail around a spot, app setting)
+    static void ask_full_density(Session &session, GuiViewModel &view_model);
     // place k gone to from the list: selected, and a section's full density kept or, if it went at the limit, asked again
     void go_to(std::size_t k, Session &session, GuiViewModel &view_model);
     // a save that failed (the file held by another program, a full disk) tried again every 2 s, from the frame at now

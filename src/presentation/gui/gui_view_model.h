@@ -81,7 +81,7 @@ public:
     // what the next run also computes; as it was if a run is going
     void set_analysis(const AnalysisOptions &analysis);
     // how the next opened result is thinned
-    void set_result_view(const ResultViewOptions &options) { result_view_ = options; }
+    void set_result_view(const ResultViewOptions &options);
     const GuiPreferences &preferences() const { return preferences_; }
     // where the current settings came from ("built-in defaults" or a file)
     const std::string &active_parameters() const { return active_parameters_; }
@@ -118,7 +118,7 @@ public:
     const OdometryPipeline &run() const { return pipeline_; }
     // its settings: those loaded when it started, with the analysis options
     const OdometryConfig &run_config() const { return run_config_; }
-    // removes the run's stored points (at exit)
+    // removes the run's stored points (at exit); left while a run is still going
     void clear_point_store();
     // where every message goes: the console and the log panel
     Logger &log() { return log_; }
@@ -150,12 +150,14 @@ public:
     bool place_notes_refused() const;
     // ---- full density for marked sections (design D28; the user, 2026-12-15) ----
     // Loads a section of the shown result's walk, [from_s, to_s] on the recording's clock, at full density on a thread
-    // of its own: only the chunk clouds covering it are read, and only its points kept (in the ball, if given: a spot's
-    // pass; at most the marked points, app setting; more thinned evenly). A section that would take the marked
-    // sections over the marked points waits for the user's consent (load_over_limit; the user, 2026-12-17: nothing is
-    // swapped out); one with no room even then waits for good. Returns the section's number, or 0 when the option is
-    // off, no result is shown or a run is going. A newer open drops them all.
-    std::uint64_t load_section(double from_s, double to_s, std::uint64_t result_number, const std::optional<SectionBall> &ball = std::nullopt);
+    // of its own: only the chunk clouds covering it are read, and only its points kept (a spot's pass: those within the
+    // detail around a spot of it, app setting, as it is when read; at most the marked points, app setting; more thinned
+    // evenly). The decisions are SectionBook's (full_density.h): over the marked points a section waits for the user's
+    // consent (load_over_limit; the user, 2026-12-17: nothing is swapped out), one with no room even then waits until
+    // room is made. Returns the section's number, or 0 when the option is off, no result is shown or a run is going.
+    // The sections belong to the result shown: another one shown (a newer open read, or a run started) drops them;
+    // a refused start or an open that fails leaves them.
+    std::uint64_t load_section(double from_s, double to_s, std::uint64_t result_number, const std::optional<Eigen::Vector3f> &spot = std::nullopt);
     struct LoadedSection
     {
         std::uint64_t id = 0;
@@ -275,51 +277,32 @@ private:
     std::shared_ptr<std::atomic<bool>> result_cancel_;
     std::string shown_folder_; // the shown result's folder
 
-    // the marked sections' loader: one thread, the requests in order
-    struct SectionRequest
-    {
-        std::uint64_t id, result_number;
-        std::string folder;
-        double from_s, to_s;
-        std::size_t limit;
-        std::optional<SectionBall> ball;
-    };
-    struct WaitingSection
-    {
-        SectionRequest request;
-        std::size_t points;
-        bool no_room;
-    };
+    // the marked sections' loader: one thread, reading what the book asks in order; the book decides (section_mutex_)
     void section_worker_loop();
-    // with section_mutex_ held: the worker started if it isn't running; true when the caller must start it
+    // reads one section's points from its chunk clouds (no lock held); the error that stopped it, or ""
+    std::string read_section(const std::string &folder, const SectionRead &read, LoadedSection &section, std::size_t &chunks_read) const;
+    // with section_mutex_ held: the worker started if it isn't running and there is something to read; true when the
+    // caller must start it (after the lock)
     bool section_worker_needed();
     void start_section_worker();
-    // with section_mutex_ held: the section read joins the loaded ones, or waits (section_fit)
-    // with section_mutex_ held: the section out of every list (asked, waiting, loaded, being read); true only when a
-    // loaded one went, so room was freed
-    bool remove_section(std::uint64_t section);
-    SectionFit file_section(const SectionRequest &request, const std::shared_ptr<LoadedSection> &section);
+    // with section_mutex_ held: the sections belong to this result (and its folder) from now on
+    void sections_belong_to(std::uint64_t result, const std::string &folder);
+    // with section_mutex_ held: the line of section_state()
+    void note_sections();
     mutable std::mutex section_mutex_;
-    std::vector<SectionRequest> section_requests_;
+    SectionBook sections_;
+    std::string sections_folder_;
     bool section_worker_busy_ = false;
     std::atomic<bool> sections_cancel_{false}; // at exit
     std::thread section_worker_;
-    std::uint64_t next_section_ = 0;
-    std::uint64_t sections_result_ = 0; // the result number the loaded sections belong to
-    std::unique_ptr<LoadedSections> loaded_sections_;
-    std::vector<WaitingSection> sections_waiting_; // read but over the limit (section_fit), for sections_result_
-    bool sections_over_limit_ = false;             // the user agreed, for sections_result_
-    std::size_t section_room_ = 0;
     SectionChanges section_changes_;
     std::function<void(std::uint64_t)> section_read_hook_;
-    std::uint64_t section_reading_ = 0; // the section the worker reads now; 0: none
     // the fingerprint of the shown result's list file as last read or written here (result_mutex_)
     std::int64_t place_notes_stamp_ = 0;
     // refused until the result is opened again (result_mutex_)
     bool place_notes_lasting_ = false;
     // the last save's reason, logged once; save_place_notes is called on the main thread only
     std::string last_save_error_;
-    std::vector<std::uint64_t> sections_given_up_; // dropped while being read: not added when the read ends
     std::string section_state_;
     std::thread result_worker_;
 };

@@ -388,7 +388,7 @@ namespace
         if (request.places.load_over_limit)
             view_model_.load_over_limit();
         if (result_shown)
-            PlaceMarks::ask_full_density(places_session, view_model_, settings_.result_view.spot_detail_m);
+            PlaceMarks::ask_full_density(places_session, view_model_);
 
         const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
         drag_areas_[0] = {0.0f, 0.0f, layout.panel, px(36.0f)};
@@ -884,22 +884,36 @@ int run_gui()
         return 1;
     }
 
-    std::atomic<bool> run_changed{false};
-    GuiViewModel view_model([&run_changed] {
-        run_changed = true;
-        glfwPostEmptyEvent(); // wakes the frame loop
-    });
+    // The view-model and the flag its callback sets outlive this function whenever a run may still be going: the run's
+    // thread works on them, and closing the window doesn't wait for it. The program ends here (std::exit) instead of
+    // taking them down under it; an error out of the window during a run leaves them too (the threading check of
+    // 2026-12-17: it destroyed the view-model under the run, a crash instead of the message).
+    struct Lasting
+    {
+        std::atomic<bool> run_changed{false};
+        GuiViewModel view_model{[this] {
+            run_changed = true;
+            glfwPostEmptyEvent(); // wakes the frame loop
+        }};
+    };
+    auto lasting = std::make_unique<Lasting>();
+    GuiViewModel &view_model = lasting->view_model;
     // GUI defaults: default_settings.toml next to the exe, independent of the working directory
     view_model.load_default_parameters(exe_folder() / "default_settings.toml");
 
+    try
     {
-        App app(view_model, window, run_changed, app_settings_file());
+        App app(view_model, window, lasting->run_changed, app_settings_file());
         app.run();
         log_info(view_model.log()) << "window closed after " << app.frames_drawn() << " frames";
     }
+    catch (...)
+    {
+        if (view_model.running())
+            lasting.release(); // the run's thread still uses it: never destroyed
+        throw;
+    }
     glfwDestroyWindow(window);
     view_model.clear_point_store();
-    // Closing the window doesn't wait for a run: its thread may still be working on the view-model, so the program ends
-    // here instead of taking the view-model down under it.
     std::exit(0);
 }
