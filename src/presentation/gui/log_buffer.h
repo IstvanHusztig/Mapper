@@ -8,6 +8,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <filesystem>
+#include <fstream>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -46,6 +48,24 @@ private:
     std::deque<LogEntry> entries_;
     std::uint64_t next_ = 0;
     std::uint64_t dropped_ = 0;
+};
+
+// Every message also in a file (the user, 2026-12-17: the window's log must be readable after it is closed): one line
+// each as one_line gives it, flushed at once, from any thread. The file of the session before is kept beside it as
+// "<name>.previous<ext>". What comes before the first open is kept (up to 1000 lines) and written at it; open again
+// moves to another file.
+class LogFile : public Logger
+{
+public:
+    // false, and nothing written, when the file can't be made
+    bool open(const std::filesystem::path &file);
+    void write(LogLevel level, std::string_view message) override;
+
+private:
+    std::mutex mutex_;
+    std::ofstream out_;
+    std::vector<std::string> before_open_;
+    bool opened_ = false;
 };
 
 enum class LogFilter

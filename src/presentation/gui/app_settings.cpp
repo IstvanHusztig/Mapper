@@ -55,7 +55,7 @@ namespace
     struct Entry
     {
         const char *section, *name;
-        std::variant<bool *, Number, ColourMode *, Shortcut *, std::array<float, 3> *> value;
+        std::variant<bool *, Number, ColourMode *, Shortcut *, std::array<float, 3> *, std::string *> value;
     };
 
     // every app setting as the file names it
@@ -75,6 +75,7 @@ namespace
                 {"panels", "run_panel_open", &s.run_panel_open},
                 {"panels", "log_open", &s.log_open},
                 {"panels", "log_height", Number{&s.log_height, 80.0f, 600.0f}},
+                {"files", "log_file", &s.log_file},
                 {"analysis", "window_terms", &a.window_terms},
                 {"analysis", "window_record", &a.window_record},
                 {"analysis", "window_verdicts", &a.window_verdicts},
@@ -88,6 +89,7 @@ namespace
                 {"result_view", "marked_full_density", &s.result_view.marked_full_density},
                 {"result_view", "marked_million_points", Number{&s.result_view.marked_million_points, 0.5f, 20.0f}},
                 {"result_view", "spot_near_m", Number{&s.result_view.spot_near_m, 1.0f, 100.0f}},
+                {"result_view", "spot_detail_m", Number{&s.result_view.spot_detail_m, 0.5f, 20.0f}},
                 {"result_view", "place_marker_colour", &s.result_view.place_marker_colour},
                 {"result_view", "section_colour", &s.result_view.section_colour}};
         for (std::size_t a = 0; a < action_count; a++)
@@ -119,6 +121,11 @@ namespace
     // a value given as text: a colour, a shortcut or a colour mode
     bool read_text(const std::string &text, const Entry &entry)
     {
+        if (std::string *const *words = std::get_if<std::string *>(&entry.value))
+        {
+            **words = text;
+            return true;
+        }
         if (std::array<float, 3> *const *colour = std::get_if<std::array<float, 3> *>(&entry.value))
         {
             const std::optional<std::array<float, 3>> read = parse_colour(text);
@@ -188,6 +195,14 @@ fs::path app_settings_file()
     const char *const home = std::getenv("HOME");
     return home && *home ? fs::path(home) / ".config" / "dMapper" / "app_settings.toml" : fs::path();
 #endif
+}
+
+fs::path log_file_path(const AppSettings &settings)
+{
+    if (!settings.log_file.empty())
+        return fs::path(std::u8string(settings.log_file.begin(), settings.log_file.end()));
+    const fs::path folder = app_settings_file();
+    return folder.empty() ? fs::path() : folder.parent_path() / "gui_log.txt";
 }
 
 namespace
@@ -291,6 +306,8 @@ bool save_app_settings(const fs::path &file, const AppSettings &settings, Logger
             section.insert(entry.name, shortcut_text(**shortcut));
         else if (std::array<float, 3> *const *colour = std::get_if<std::array<float, 3> *>(&entry.value))
             section.insert(entry.name, colour_text(**colour));
+        else if (std::string *const *words = std::get_if<std::string *>(&entry.value))
+            section.insert(entry.name, **words);
         else
             for (const auto &[name, mode] : colour_modes)
                 if (mode == *std::get<ColourMode *>(entry.value))

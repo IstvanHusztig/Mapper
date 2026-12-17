@@ -27,6 +27,7 @@ struct PlaceRequest
     bool start_section = false, end_section = false, cancel_section = false; // a section, at the picked node
     std::string edited_field;                 // the field typed in this frame: "<place id>:title" or ":note"; empty: none
     bool undo = false, redo = false;          // the list's last change taken back, or done again (10.4, D35)
+    bool load_over_limit = false;             // the user agreed to thin the rest of the cloud for more full density
 };
 
 // what the places list needs beside the session
@@ -41,6 +42,7 @@ struct PlacesView
     std::string deleted;                  // "Place 3 deleted", until the next change; empty: none
     bool can_undo = false, can_redo = false;
     bool opening = false; // another result is being read: the list can't change until it is shown
+    FullDensityState full_density; // set by the window from the view-model
 };
 
 // the map's menu on a right-clicked node: what it offers
@@ -77,8 +79,9 @@ public:
     // the requests applied to the session (picked: its picked node, if any) and the list saved when it changed; true
     // when the view must be drawn again
     bool apply(const PlaceRequest &request, Session &session, std::optional<std::size_t> picked, GuiViewModel &view_model);
-    // the full density of every marked section of the shown result, asked for once each
-    static void ask_full_density(Session &session, GuiViewModel &view_model);
+    // the full density of every marked section of the shown result, asked for once each; a spot's passes only within
+    // spot_detail_m of it (app setting)
+    static void ask_full_density(Session &session, GuiViewModel &view_model, float spot_detail_m = 1.5f);
     // place k gone to from the list: selected, and a section's full density kept or, if it went at the limit, asked again
     void go_to(std::size_t k, Session &session, GuiViewModel &view_model);
     // a save that failed (the file held by another program, a full disk) tried again every 2 s, from the frame at now

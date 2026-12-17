@@ -66,7 +66,7 @@ void Session::hide_inside(const SectionCloud &section)
 {
     for (CloudChunk &chunk : chunks_)
     {
-        const auto inside = [&](const CloudPoint &p) { return p.time_s >= section.from_s && p.time_s <= section.to_s; };
+        const auto inside = [&](const CloudPoint &p) { return section.covers(p); };
         const auto first = std::stable_partition(chunk.points.begin(), chunk.points.end(), [&](const CloudPoint &p) { return !inside(p); });
         if (first == chunk.points.end())
             continue;
@@ -83,7 +83,7 @@ void Session::restore_outside_sections()
     {
         bool inside = false;
         for (const SectionCloud &s : sections_)
-            inside = inside || (p.time_s >= s.from_s && p.time_s <= s.to_s);
+            inside = inside || s.covers(p);
         if (inside)
             still.push_back(p);
         else

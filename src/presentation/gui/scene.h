@@ -5,6 +5,7 @@
 
 #include "colour.h"
 
+#include <full_density.h>
 #include <window_verdict.h>
 
 #include <Eigen/Core>
@@ -39,7 +40,9 @@ struct SectionCloud
 {
     std::uint64_t id = 0;
     float from_s = 0.0f, to_s = 0.0f;
+    std::optional<SectionBall> ball; // a spot's pass: only the overview's points in it give way
     std::vector<CloudPoint> points;
+    bool covers(const CloudPoint &p) const { return p.time_s >= from_s && p.time_s <= to_s && (!ball || ball->holds(p.position)); }
 };
 
 struct TrajectoryNode

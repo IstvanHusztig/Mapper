@@ -81,3 +81,46 @@ std::string one_line(const LogEntry &entry)
             line += c == '\n' ? ' ' : c;
     return line;
 }
+
+bool LogFile::open(const std::filesystem::path &file)
+{
+    std::error_code error;
+    std::filesystem::create_directories(file.parent_path(), error);
+    if (std::filesystem::exists(file, error))
+    {
+        std::filesystem::path previous = file;
+        previous.replace_extension(".previous" + file.extension().string());
+        std::filesystem::rename(file, previous, error);
+    }
+    const std::lock_guard<std::mutex> lock(mutex_);
+    if (out_.is_open())
+        out_.close();
+    out_.open(file, std::ios::binary | std::ios::trunc);
+    if (!out_.is_open())
+        return false;
+    if (!opened_)
+        for (const std::string &line : before_open_)
+            out_ << line << '\n';
+    before_open_.clear();
+    opened_ = true;
+    out_.flush();
+    return true;
+}
+
+void LogFile::write(LogLevel level, std::string_view message)
+{
+    LogEntry entry;
+    entry.level = level;
+    entry.time = std::chrono::system_clock::now();
+    entry.text = message;
+    const std::string line = one_line(entry);
+    const std::lock_guard<std::mutex> lock(mutex_);
+    if (!out_.is_open())
+    {
+        if (!opened_ && before_open_.size() < 1000)
+            before_open_.push_back(line);
+        return;
+    }
+    out_ << line << '\n';
+    out_.flush();
+}

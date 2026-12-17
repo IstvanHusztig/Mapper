@@ -51,9 +51,17 @@ public:
     void look(CameraView view);
     // as look, seen from this direction (in the map's axes), upright
     void look_from(const Eigen::Vector3f &direction);
+    // a typed rotation point (Shift+R): the view moves to it, the point in the middle of the screen, smoothly; for a
+    // point that may be off the screen (a pick on the screen uses pivot_at, which keeps the picture)
     void set_rotation_center(const Eigen::Vector3f &center);
-    // the view moves to `center` (the rotation centre) from `distance` along its present direction, smoothly
-    void focus(const Eigen::Vector3f &center, float distance);
+    // the view turns around `center` from now on, and the picture stays where it is (the user, 2026-12-17: picking a
+    // rotation point moved the map away); a transition under way goes on to its own target, turned around it too
+    void pivot_at(const Eigen::Vector3f &center);
+    // a place gone to (the user, 2026-12-17): it becomes the rotation centre, the view's direction and its distance from
+    // the rotation centre are kept, and the view moves as little as possible: the place keeps its spot on the screen if
+    // it is within `margin` of the middle (in clip units of a width x height view), else it goes to the nearest spot
+    // that is; smoothly
+    void go_to(const Eigen::Vector3f &point, float width, float height, float margin = 0.8f);
     // moves on by the seconds since the last frame
     void update(float seconds);
     bool in_transition() const { return in_transition_; }

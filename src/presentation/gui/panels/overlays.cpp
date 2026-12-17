@@ -282,6 +282,45 @@ void node_marker(const Look &look, const ViewArea &area, const Eigen::Vector2f &
     d->PopClipRect();
 }
 
+namespace
+{
+    // segments with round joints, not one polyline: a thick polyline's mitred joint shoots out as a spike where the line
+    // turns sharply on the screen (the user, 2026-12-17: a star at some angles)
+    void round_joined_line(ImDrawList *d, const std::vector<ImVec2> &line, ImU32 colour, float width)
+    {
+        for (std::size_t i = 1; i < line.size(); i++)
+            d->AddLine(line[i - 1], line[i], colour, width);
+        for (const ImVec2 &at : line)
+            d->AddCircleFilled(at, 0.5f * width, colour, 8);
+    }
+
+    // a section the user marked (10.4, the user 2026-12-16): its part of the trajectory as a thicker line in the section
+    // colour over a light outline, so that it reads on a cloud of the same colour; broken where a node is behind the eye
+    void section_strokes(ImDrawList *d, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
+                         const ScenePlace &p, ImU32 colour)
+    {
+        const std::vector<TrajectoryNode> &nodes = session.nodes();
+        std::vector<ImVec2> line;
+        const auto stroke = [&] {
+            if (line.size() >= 2)
+            {
+                round_joined_line(d, line, IM_COL32(248, 246, 242, 255), px(7.0f));
+                round_joined_line(d, line, colour, px(4.0f));
+            }
+            line.clear();
+        };
+        for (std::size_t n = p.first_node; n <= p.last_node && n < nodes.size(); n++)
+        {
+            const auto at = pixel_of(session.placement * nodes[n].position, map_to_clip, area.width, area.height);
+            if (!at)
+                stroke();
+            else
+                line.emplace_back(area.x + at->x(), area.y + at->y());
+        }
+        stroke();
+    }
+}
+
 void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
                    std::optional<std::size_t> selected, const std::array<float, 3> &place_colour, const std::array<float, 3> &section_colour)
 {
@@ -290,35 +329,9 @@ void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f
     const auto u32_of = [](const std::array<float, 3> &c) {
         return IM_COL32(static_cast<int>(c[0] * 255.0f + 0.5f), static_cast<int>(c[1] * 255.0f + 0.5f), static_cast<int>(c[2] * 255.0f + 0.5f), 255);
     };
-    // the sections the user marked (10.4, the user 2026-12-16): their part of the trajectory as a thicker line in the
-    // section colour over a light outline, so that it reads on a cloud of the same colour; broken where a node is
-    // behind the eye
-    const std::vector<TrajectoryNode> &nodes = session.nodes();
     for (const ScenePlace &p : session.places)
-    {
-        if (!p.end_time_s || !p.located || p.last_node >= nodes.size())
-            continue;
-        std::vector<ImVec2> line;
-        const auto stroke = [&] {
-            if (line.size() >= 2)
-            {
-                d->AddPolyline(line.data(), static_cast<int>(line.size()), IM_COL32(248, 246, 242, 220), ImDrawFlags_None, px(7.0f));
-                d->AddPolyline(line.data(), static_cast<int>(line.size()), u32_of(section_colour), ImDrawFlags_None, px(4.0f));
-            }
-            line.clear();
-        };
-        for (std::size_t n = p.first_node; n <= p.last_node; n++)
-        {
-            const auto at = pixel_of(session.placement * nodes[n].position, map_to_clip, area.width, area.height);
-            if (!at)
-            {
-                stroke();
-                continue;
-            }
-            line.emplace_back(area.x + at->x(), area.y + at->y());
-        }
-        stroke();
-    }
+        if (p.end_time_s && p.located)
+            section_strokes(d, area, map_to_clip, session, p, u32_of(section_colour));
     for (std::size_t k = 0; k < session.places.size(); k++)
     {
         const ScenePlace &p = session.places[k];

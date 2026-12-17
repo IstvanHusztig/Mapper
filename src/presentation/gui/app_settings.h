@@ -45,6 +45,8 @@ struct ResultViewOptions
     bool marked_full_density = true;
     // a spot's passes (10.4, D35): the walk within this distance of it
     float spot_near_m = 10.0f;
+    // and of each pass only the points within this distance of the spot at full density (the user, 2026-12-17: 1.5 m)
+    float spot_detail_m = 1.5f;
     float marked_million_points = 5.0f;
     // the places' rings and numbers on the map (the user, 2026-12-16: dark red), red, green and blue in [0, 1]
     std::array<float, 3> place_marker_colour{140.0f / 255.0f, 0.0f, 0.0f}; // #8C0000, whole bytes: the file keeps it exactly
@@ -63,12 +65,16 @@ struct AppSettings
     bool run_panel_open = true;
     bool log_open = true;
     float log_height = 170.0f; // at a screen's scale of 1
+    // the window's log as a file (the user, 2026-12-17), UTF-8; empty: gui_log.txt beside the app settings
+    std::string log_file;
 
     bool operator==(const AppSettings &) const = default;
 };
 
 // app_settings.toml in the user's application-data folder; empty if there is none
 std::filesystem::path app_settings_file();
+// the file the window's log goes to: the setting's, else gui_log.txt beside the app settings; empty if neither
+std::filesystem::path log_file_path(const AppSettings &settings);
 // The defaults, with what the file gives. Nothing is wrong with a missing file; anything else it can't use is logged.
 AppSettings load_app_settings(const std::filesystem::path &file, Logger &logger);
 // false, with a log message, if it couldn't be written

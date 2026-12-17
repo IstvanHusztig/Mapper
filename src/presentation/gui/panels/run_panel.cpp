@@ -161,7 +161,6 @@ namespace
         switch (status.state)
         {
         case RunState::NothingLoaded:
-            small_text(look.fonts, look.theme.muted, "Load a parameter file if you want other settings, pick a recording folder, then start processing.");
             break;
         case RunState::Ready:
             small_text(look.fonts, look.theme.muted, "Ready to process.");

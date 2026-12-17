@@ -17,12 +17,28 @@ namespace
     constexpr float radians(float degrees) { return degrees * 3.14159265358979f / 180.0f; }
 }
 
+namespace
+{
+    Eigen::Matrix3f rotation_of(const Camera::Pose &pose, bool lock_z)
+    {
+        const float about_x = lock_z ? -90.0f : pose.rotate_x_deg;
+        return (Eigen::AngleAxisf(radians(about_x), Eigen::Vector3f::UnitX()) *
+                Eigen::AngleAxisf(radians(pose.rotate_y_deg), Eigen::Vector3f::UnitZ()))
+            .toRotationMatrix();
+    }
+
+    // the same view (c + t + R (p - c) for every point p) around another centre: t' = t + (I - R) (c - c')
+    void move_center(Camera::Pose &pose, const Eigen::Vector3f &center, bool lock_z)
+    {
+        const Eigen::Vector3f shift = pose.rotation_center - center;
+        pose.translation += shift - rotation_of(pose, lock_z) * shift;
+        pose.rotation_center = center;
+    }
+}
+
 Eigen::Matrix3f Camera::rotation() const
 {
-    const float about_x = lock_z_ ? -90.0f : pose_.rotate_x_deg;
-    return (Eigen::AngleAxisf(radians(about_x), Eigen::Vector3f::UnitX()) *
-            Eigen::AngleAxisf(radians(pose_.rotate_y_deg), Eigen::Vector3f::UnitZ()))
-        .toRotationMatrix();
+    return rotation_of(pose_, lock_z_);
 }
 
 Eigen::Matrix4f Camera::view() const
@@ -176,10 +192,31 @@ void Camera::set_rotation_center(const Eigen::Vector3f &center)
     in_transition_ = true;
 }
 
-void Camera::focus(const Eigen::Vector3f &center, float distance)
+void Camera::pivot_at(const Eigen::Vector3f &center)
 {
-    set_rotation_center(center);
-    target_.translation.z() = -std::max(distance, 1.0f);
+    move_center(pose_, center, lock_z_);
+    move_center(target_, center, lock_z_);
+}
+
+void Camera::go_to(const Eigen::Vector3f &point, float width, float height, float margin)
+{
+    const Eigen::Matrix4f view_now = view();
+    const Eigen::Matrix4f projection_now = projection(width, height);
+    const float distance = std::max(-(view_now * pose_.rotation_center.homogeneous()).z(), 1.0f);
+    const Eigen::Vector4f eye = view_now * point.homogeneous();
+    // where it is on the screen now; one behind the eye goes to the middle
+    Eigen::Vector2f at = Eigen::Vector2f::Zero();
+    const Eigen::Vector4f clip = projection_now * eye;
+    if (clip.w() > 0.0f)
+        at = Eigen::Vector2f(clip.x(), clip.y()) / clip.w();
+    at = at.cwiseMax(-margin).cwiseMin(margin);
+    // that spot at the kept distance: perspective scales with the depth, orthographic does not
+    const float depth = orthographic_ ? 1.0f : distance;
+    const Eigen::Vector3f wanted(at.x() * depth / projection_now(0, 0), at.y() * depth / projection_now(1, 1), -distance);
+    target_ = pose_;
+    target_.rotation_center = point;
+    target_.translation = wanted - point; // the eye sees p at c + t + R (p - c), here p = c
+    in_transition_ = true;
 }
 
 void Camera::update(float seconds)

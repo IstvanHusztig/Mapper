@@ -61,27 +61,63 @@ TEST_CASE("full density: a section keeps its points in time order, within the li
     CHECK(section_points(points, 20.0, 30.0, 100).empty());
 }
 
-TEST_CASE("full density: over the marked limit the least recently used section goes, never the one just added")
+TEST_CASE("full density: within the limit a section joins; over it only with the user's consent and within the room; nothing goes on its own")
 {
-    LoadedSections s(100);
-    CHECK(s.add(1, 40).empty());
-    CHECK(s.add(2, 40).empty());
-    s.use(1); // 2 is now the oldest use
-    CHECK(s.add(3, 40) == std::vector<std::uint64_t>{2});
+    // the user, 2026-12-17: sections were swapped out silently at the limit
+    CHECK(section_fit(60, 40, 100, 0, false) == SectionFit::Fits);           // at the limit
+    CHECK(section_fit(61, 40, 100, 150, false) == SectionFit::NeedsConsent); // over it: asked first
+    CHECK(section_fit(61, 40, 100, 150, true) == SectionFit::Fits);          // agreed, within the room
+    CHECK(section_fit(111, 40, 100, 150, true) == SectionFit::NoRoom);       // beyond the room: never
+    CHECK(section_fit(111, 40, 100, 150, false) == SectionFit::NoRoom);      // not asked for what can't be done
+    CHECK(section_fit(61, 40, 100, 0, true) == SectionFit::NoRoom);          // no room at all: the limit is all
+
+    LoadedSections s;
+    s.add(1, 40);
+    s.add(2, 90);
+    CHECK(s.points() == 130); // over any limit: the set doesn't drop, the caller decided
+    s.add(1, 40);             // there already: not counted twice
+    CHECK(s.points() == 130);
     CHECK(s.holds(1));
-    CHECK_FALSE(s.holds(2));
-    CHECK(s.holds(3));
-    CHECK(s.points() == 80);
-    CHECK(s.add(1, 40).empty()); // there already: used again, not counted twice
-    CHECK(s.points() == 80);
-    CHECK(s.add(4, 90) == std::vector<std::uint64_t>{3, 1}); // oldest first, until within the limit
-    CHECK(s.add(5, 100) == std::vector<std::uint64_t>{4});
-    CHECK(s.points() == 100);
     // the user deleted the mark: its points go at once, a second time nothing
-    CHECK(s.remove(5));
-    CHECK(s.points() == 0);
-    CHECK_FALSE(s.holds(5));
-    CHECK_FALSE(s.remove(5));
+    CHECK(s.remove(2));
+    CHECK(s.points() == 40);
+    CHECK_FALSE(s.holds(2));
+    CHECK_FALSE(s.remove(2));
+
+    // the room: what a frame leaves the sections with the overview at its coarsest
+    std::array<std::size_t, coarser_grid_levels + 1> shown_at{};
+    shown_at.fill(1000000);
+    CHECK(section_room(shown_at, 4.0f) == static_cast<std::size_t>(points_within_frame(4.0f)) - 1000000);
+    shown_at.back() = 50000000;
+    CHECK(section_room(shown_at, 4.0f) == 0);
+}
+
+TEST_CASE("full density: a spot's pass keeps only the points within its ball, and only those of the overview give way")
+{
+    // the user, 2026-12-17: a pass's time holds everything the sensor saw, tens of metres around; 1.5 m around the spot
+    std::vector<SavedPoint> points;
+    for (int i = 0; i < 100; i++) // along x, 0.1 m apart, 0.01 s apart
+        points.push_back({Eigen::Vector3f(0.1f * static_cast<float>(i), 0.0f, 0.0f), 1.0f, 0.01 * i});
+    const SectionBall ball{Eigen::Vector3f(5.0f, 0.0f, 0.0f), 1.5f};
+    const std::vector<SavedPoint> kept = section_points(points, 0.0, 1.0, 1000, ball);
+    REQUIRE(kept.size() == 31); // x = 3.5 .. 6.5
+    for (const SavedPoint &p : kept)
+        CHECK(ball.holds(p.position));
+    CHECK(section_points(points, 0.0, 1.0, 1000).size() == 100); // no ball: the whole time
+
+    Session session;
+    for (int i = 0; i < 100; i++)
+        session.add_point({Eigen::Vector3f(0.1f * static_cast<float>(i), 0.0f, 0.0f), 1.0f, 0.01f * static_cast<float>(i), 0.0f});
+    SectionCloud pass;
+    pass.id = 3;
+    pass.from_s = 0.0f;
+    pass.to_s = 1.0f;
+    pass.ball = ball;
+    pass.points.assign(31, CloudPoint{Eigen::Vector3f(5.0f, 0.0f, 0.0f), 1.0f, 0.5f, 0.0f});
+    session.add_section(pass);
+    CHECK(session.shown_cloud_points() == 100 - 31); // the overview outside the ball stays, in the pass's time too
+    session.drop_section(3);
+    CHECK(session.shown_cloud_points() == 100);
 }
 
 TEST_CASE("full density: a section takes the place of the overview's own points in its range; they come back when it goes")

@@ -58,6 +58,7 @@ TEST_CASE("gui app settings: every one is saved and read again")
     s.result_view.overview_million_points = 12.0f;
     s.result_view.place_marker_colour = {1.0f, 128.0f / 255.0f, 0.0f};
     s.result_view.section_colour = {0.0f, 1.0f, 64.0f / 255.0f};
+    s.log_file = "D:/logs/d\xC3\xA9mapper log.txt"; // UTF-8, with a space
     REQUIRE(save_app_settings(file.path, s, log));
     CHECK(load_app_settings(file.path, log) == s);
     // over the file that is there
@@ -224,4 +225,13 @@ TEST_CASE("gui app settings: a key the file gives an action is kept for it, the 
         CHECK(read.shortcuts.of(Action::ResetView) == Shortcut{"Q"});
         CHECK(read.shortcuts.of(Action::Orthographic) == Shortcut{});
     }
+}
+
+TEST_CASE("gui app settings: the log file is the one set, else gui_log.txt beside the app settings")
+{
+    AppSettings s;
+    if (!app_settings_file().empty())
+        CHECK(log_file_path(s) == app_settings_file().parent_path() / "gui_log.txt");
+    s.log_file = "D:/logs/x.txt";
+    CHECK(log_file_path(s) == std::filesystem::path("D:/logs/x.txt"));
 }

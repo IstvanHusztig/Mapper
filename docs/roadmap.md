@@ -156,6 +156,13 @@ Also for 2027, each its own change: stopping a run from the UI, measuring, secti
 quality report, georeferencing as a module, level of detail for very long recordings, the tools' shared code as a
 library, the learned tuner, a fly-through render.
 
+**Last: the cloud in a VR headset** (the user's wish, 2026-12-17; at the end because it is the most expensive step,
+in money and in work). A headset with tracked controllers (e.g. a Quest 3 through OpenXR): walking through the cave's
+cloud at its true scale, and pointing at a wall in 3D to mark a spot or a section, where the mouse moves in 2D. It
+needs stereo rendering at the headset's frame rate (much more than the 33 ms of today's view), the overview and the
+full density within that budget, and the places, notes and marks usable from the controllers. The desktop's own way
+to pick in 3D comes first (10.4b: the crosshair on the nearest surface); the VR pick would reuse its surface pick.
+
 ## Waiting and parked
 
 - **The passage fit on by default** (A.5): waits for a second passage recording (a cave, or a passage that is not

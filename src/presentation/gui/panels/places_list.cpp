@@ -4,6 +4,8 @@
 // applied by PlaceMarks.
 #include "panels.h"
 
+#include <cstdio>
+
 #include <place_notes.h>
 
 #include "run_view.h"
@@ -212,6 +214,37 @@ namespace
         ImGui::PopFont();
     }
 
+    std::string million(std::size_t points)
+    {
+        char text[32];
+        std::snprintf(text, sizeof(text), "%.1f M", static_cast<double>(points) / 1e6);
+        return text;
+    }
+
+    // the full density over its limit (the user, 2026-12-17): said before anything is thinned, loaded only when agreed
+    void full_density_line(const Look &look, const FullDensityState &state, PlaceRequest &request)
+    {
+        const Theme &t = look.theme;
+        if (state.waiting > 0)
+        {
+            small_text(look.fonts, t.warning,
+                       std::to_string(state.waiting) + (state.waiting == 1 ? " marked section waits" : " marked sections wait") + " (" +
+                           million(state.waiting_points) + " points): with them the full density goes over its limit of " +
+                           million(state.limit) + ". Loading them draws the rest of the cloud thinner until sections are removed.");
+            if (icon_button(t, "Load them, thin the rest", Icon::None, ImGui::GetContentRegionAvail().x))
+                request.load_over_limit = true;
+            tooltip("The overview gets coarser so that it and the marked sections still draw smoothly; it comes back to its "
+                    "density when the marked sections are back within the limit (Settings, Marked points)");
+        }
+        else if (state.over_limit && state.loaded_points > state.limit)
+            small_text(look.fonts, t.muted, "Full density over its limit (" + million(state.loaded_points) + " of " + million(state.limit) +
+                                                " points): the rest of the cloud is drawn thinner until sections are removed.");
+        if (state.no_room > 0)
+            small_text(look.fonts, t.error, std::to_string(state.no_room) + (state.no_room == 1 ? " marked section is" : " marked sections are") +
+                                                " not loaded: no room left even with the rest of the cloud at its coarsest. Remove a "
+                                                "marked section or lower the detail around spots in Settings.");
+    }
+
     // under the boxes: how to mark, a section being marked, the found places to bring back, a save error
     void list_footer(const Look &look, const PlacesView &places, PlaceRequest &request)
     {
@@ -232,6 +265,7 @@ namespace
             ImGui::PopFont();
             tooltip("The places the run's readings gave that are no longer in the list, at its end");
         }
+        full_density_line(look, places.full_density, request);
         undo_line(look, places, request);
         if (!places.save_error.empty())
             small_text(look.fonts, t.error, "Not saved: " + utf8(places.save_error));

@@ -154,20 +154,66 @@ TEST_CASE("gui camera: the point on the ground under a pixel")
     CHECK(level.ground_point(400.0f, 300.0f, 800.0f, 600.0f).allFinite());
 }
 
-TEST_CASE("gui camera: a place to check clicked in the list moves the view to it, from the distance asked")
+TEST_CASE("gui camera: a place gone to becomes the rotation centre at the distance kept, the view moved as little as possible")
 {
-    // per-term-probes 10.3: the view goes to the place, its direction kept
-    Camera camera = looking(CameraView::Top);
-    const float rotate_x = camera.pose().rotate_x_deg, rotate_y = camera.pose().rotate_y_deg;
-    const Eigen::Vector3f place(120.0f, -40.0f, 3.0f);
-    camera.focus(place, 35.0f);
-    finish(camera);
-    CHECK((camera.pose().rotation_center - place).norm() < 0.02f);
-    CHECK(camera.pose().translation.z() == doctest::Approx(-35.0f).epsilon(0.001));
-    CHECK(camera.pose().rotate_x_deg == doctest::Approx(rotate_x));
-    CHECK(camera.pose().rotate_y_deg == doctest::Approx(rotate_y));
-    // the place's centre is in the middle of the view
-    const Eigen::Vector4f clip = camera.projection(800.0f, 600.0f) * camera.view() * place.homogeneous();
-    CHECK(std::abs(clip.x() / clip.w()) < 0.01f);
-    CHECK(std::abs(clip.y() / clip.w()) < 0.01f);
+    // the user, 2026-12-17: going to a place jumped the view; keep the distance, move only as far as needed
+    for (const bool orthographic : {false, true})
+    {
+        CAPTURE(orthographic);
+        Camera camera = looking(CameraView::Top);
+        if (orthographic)
+            camera.toggle_orthographic();
+        const float rotate_x = camera.pose().rotate_x_deg, rotate_y = camera.pose().rotate_y_deg;
+        const auto distance_to_centre = [&] { return -(camera.view() * camera.pose().rotation_center.homogeneous()).z(); };
+        const auto on_screen = [&](const Eigen::Vector3f &p) {
+            const Eigen::Vector4f clip = camera.projection(800.0f, 600.0f) * camera.view() * p.homogeneous();
+            return Eigen::Vector2f(clip.x(), clip.y()) / clip.w();
+        };
+        const float distance = distance_to_centre();
+
+        // in view: it keeps its spot on the screen
+        const Eigen::Vector3f near_place(5.0f, 3.0f, 0.0f);
+        const Eigen::Vector2f before = on_screen(near_place);
+        REQUIRE(before.cwiseAbs().maxCoeff() < 0.8f);
+        camera.go_to(near_place, 800.0f, 600.0f);
+        finish(camera);
+        CHECK((camera.pose().rotation_center - near_place).norm() < 0.02f);
+        CHECK(distance_to_centre() == doctest::Approx(distance).epsilon(0.001));
+        CHECK((on_screen(near_place) - before).norm() < 0.01f);
+        CHECK(camera.pose().rotate_x_deg == doctest::Approx(rotate_x));
+        CHECK(camera.pose().rotate_y_deg == doctest::Approx(rotate_y));
+
+        // far out of view: to the nearest spot just inside the margin, on its side, the distance kept
+        const Eigen::Vector3f far_place(500.0f, 3.0f, 0.0f);
+        const Eigen::Vector2f outside = on_screen(far_place);
+        REQUIRE(outside.cwiseAbs().maxCoeff() > 1.0f);
+        camera.go_to(far_place, 800.0f, 600.0f);
+        finish(camera);
+        const Eigen::Vector2f now = on_screen(far_place);
+        CHECK(now.cwiseAbs().maxCoeff() == doctest::Approx(0.8f).epsilon(0.01));
+        CHECK(now.dot(outside) > 0.0f); // on the side it was
+        CHECK(distance_to_centre() == doctest::Approx(distance).epsilon(0.001));
+    }
+}
+
+TEST_CASE("gui camera: a new rotation point keeps the picture where it is, and the view then turns around it")
+{
+    // the user, 2026-12-17: picking a rotation point moved the map away
+    Camera camera;
+    camera.drag_rotate(40.0f, -15.0f);
+    camera.drag_shift(30.0f, 12.0f);
+    const Eigen::Vector3f pivot(7.0f, -2.0f, 3.0f);
+    const auto eye = [&](const Eigen::Vector3f &p) { return Eigen::Vector3f((camera.view() * p.homogeneous()).head<3>()); };
+    const std::array<Eigen::Vector3f, 3> points{Eigen::Vector3f(0.0f, 0.0f, 0.0f), Eigen::Vector3f(10.0f, 5.0f, -1.0f), pivot};
+    std::array<Eigen::Vector3f, 3> before;
+    for (std::size_t k = 0; k < points.size(); k++)
+        before[k] = eye(points[k]);
+    camera.pivot_at(pivot);
+    CHECK_FALSE(camera.in_transition());
+    CHECK(camera.pose().rotation_center == pivot);
+    for (std::size_t k = 0; k < points.size(); k++)
+        CHECK((eye(points[k]) - before[k]).norm() < 1e-4f);
+    camera.drag_rotate(25.0f, 10.0f);
+    CHECK((eye(pivot) - before[2]).norm() < 1e-4f); // the point turned around stays put
+    CHECK((eye(points[1]) - before[1]).norm() > 0.1f);
 }

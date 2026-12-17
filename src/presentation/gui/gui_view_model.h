@@ -124,6 +124,9 @@ public:
     Logger &log() { return log_; }
     // the messages since the last run's start, for the log panel
     const LogBuffer &log_buffer() const { return log_buffer_; }
+    // every message from now on also in this file (the window's session log; the one before kept beside it); false when
+    // it can't be made
+    bool write_log_to(const std::filesystem::path &file) { return log_file_.open(file); }
 
     // ---- a saved result (the result view, per-term-probes 10.2) ----
     // Opens a saved result's folder on a thread of its own, from the folder alone (no recording, no cache). A newer open
@@ -147,16 +150,25 @@ public:
     bool place_notes_refused() const;
     // ---- full density for marked sections (design D28; the user, 2026-12-15) ----
     // Loads a section of the shown result's walk, [from_s, to_s] on the recording's clock, at full density on a thread
-    // of its own: only the chunk clouds covering it are read, and only its points kept (at most the marked points, app
-    // setting; more thinned evenly). Over the marked points in all, the least recently used sections go. Returns the
-    // section's number, or 0 when the option is off, no result is shown or a run is going. A newer open drops them all.
-    std::uint64_t load_section(double from_s, double to_s, std::uint64_t result_number);
+    // of its own: only the chunk clouds covering it are read, and only its points kept (in the ball, if given: a spot's
+    // pass; at most the marked points, app setting; more thinned evenly). A section that would take the marked
+    // sections over the marked points waits for the user's consent (load_over_limit; the user, 2026-12-17: nothing is
+    // swapped out); one with no room even then waits for good. Returns the section's number, or 0 when the option is
+    // off, no result is shown or a run is going. A newer open drops them all.
+    std::uint64_t load_section(double from_s, double to_s, std::uint64_t result_number, const std::optional<SectionBall> &ball = std::nullopt);
     struct LoadedSection
     {
         std::uint64_t id = 0;
         double from_s = 0.0, to_s = 0.0;
+        std::optional<SectionBall> ball;
         std::vector<SavedPoint> points;
     };
+    FullDensityState full_density_state() const;
+    // the user agreed, told that the rest of the cloud gets thinner until sections are removed: the waiting sections
+    // are loaded, and later ones over the limit too, within the room (for the shown result only)
+    void load_over_limit();
+    // the points the sections may have in all with the overview at its coarsest (section_room), set by the window
+    void set_section_room(std::size_t points);
     struct SectionChanges
     {
         std::vector<std::shared_ptr<const LoadedSection>> added;
@@ -166,9 +178,7 @@ public:
     SectionChanges take_sections(std::uint64_t result_number);
     // a marked section deleted (per-term-probes 10.4): its points go at once, or it is not loaded if still waiting
     void drop_section(std::uint64_t section);
-    // a marked section looked at: the last to go at the limit
-    void use_section(std::uint64_t section);
-    // the section waits, is read or is loaded; false once it went at the limit or was dropped
+    // the section is asked for, read, waits over the limit or is loaded; false once it was dropped or given up
     bool section_wanted(std::uint64_t section) const;
     // tests: called on the reader's thread with the section's number before it is read, so a test can hold it there;
     // set only while no section loads (before the first load_section, or after wait_for_sections)
@@ -202,7 +212,10 @@ private:
     class RunLog : public Logger
     {
     public:
-        RunLog(Logger &console, LogBuffer &buffer, const std::function<void()> &changed) : console_(&console), buffer_(&buffer), changed_(&changed) {}
+        RunLog(Logger &console, LogBuffer &buffer, LogFile &file, const std::function<void()> &changed)
+            : console_(&console), buffer_(&buffer), file_(&file), changed_(&changed)
+        {
+        }
         void write(LogLevel level, std::string_view message) override;
         void clear();
         std::string last_error() const;
@@ -210,6 +223,7 @@ private:
     private:
         Logger *console_;
         LogBuffer *buffer_;
+        LogFile *file_;
         const std::function<void()> *changed_;
         mutable std::mutex mutex_;
         std::string last_error_;
@@ -225,7 +239,8 @@ private:
     // declared in this order: the log, the progress and the pipeline report to the console, the pipeline reads the run's config
     ConsoleReporter console_;
     LogBuffer log_buffer_;
-    RunLog log_{console_, log_buffer_, run_changed_};
+    LogFile log_file_;
+    RunLog log_{console_, log_buffer_, log_file_, run_changed_};
     GuiProgress progress_{console_, run_changed_};
     OdometryConfig config_;
     AnalysisOptions analysis_;
@@ -267,8 +282,23 @@ private:
         std::string folder;
         double from_s, to_s;
         std::size_t limit;
+        std::optional<SectionBall> ball;
+    };
+    struct WaitingSection
+    {
+        SectionRequest request;
+        std::size_t points;
+        bool no_room;
     };
     void section_worker_loop();
+    // with section_mutex_ held: the worker started if it isn't running; true when the caller must start it
+    bool section_worker_needed();
+    void start_section_worker();
+    // with section_mutex_ held: the section read joins the loaded ones, or waits (section_fit)
+    // with section_mutex_ held: the section out of every list (asked, waiting, loaded, being read); true only when a
+    // loaded one went, so room was freed
+    bool remove_section(std::uint64_t section);
+    SectionFit file_section(const SectionRequest &request, const std::shared_ptr<LoadedSection> &section);
     mutable std::mutex section_mutex_;
     std::vector<SectionRequest> section_requests_;
     bool section_worker_busy_ = false;
@@ -277,6 +307,9 @@ private:
     std::uint64_t next_section_ = 0;
     std::uint64_t sections_result_ = 0; // the result number the loaded sections belong to
     std::unique_ptr<LoadedSections> loaded_sections_;
+    std::vector<WaitingSection> sections_waiting_; // read but over the limit (section_fit), for sections_result_
+    bool sections_over_limit_ = false;             // the user agreed, for sections_result_
+    std::size_t section_room_ = 0;
     SectionChanges section_changes_;
     std::function<void(std::uint64_t)> section_read_hook_;
     std::uint64_t section_reading_ = 0; // the section the worker reads now; 0: none

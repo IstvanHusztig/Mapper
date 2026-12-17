@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <iomanip>
 #include <optional>
 #include <utility>
 #include <vector>
@@ -139,7 +140,7 @@ std::uint64_t GuiViewModel::open_result(const std::string &folder)
     return number;
 }
 
-std::uint64_t GuiViewModel::load_section(double from_s, double to_s, std::uint64_t result_number)
+std::uint64_t GuiViewModel::load_section(double from_s, double to_s, std::uint64_t result_number, const std::optional<SectionBall> &ball)
 {
     if (running() || !result_view_.marked_full_density)
         return 0;
@@ -156,27 +157,107 @@ std::uint64_t GuiViewModel::load_section(double from_s, double to_s, std::uint64
     {
         std::lock_guard<std::mutex> lock(section_mutex_);
         id = ++next_section_;
-        section_requests_.push_back({id, result_number, folder, std::min(from_s, to_s), std::max(from_s, to_s), limit});
-        if (section_worker_busy_)
+        section_requests_.push_back({id, result_number, folder, std::min(from_s, to_s), std::max(from_s, to_s), limit, ball});
+        log_debug(log_) << std::fixed << std::setprecision(3) << "result view: section " << id << " asked, " << std::min(from_s, to_s)
+                        << " to " << std::max(from_s, to_s) << " s" << (ball ? ", within " + std::to_string(ball->radius_m) + " m of a spot" : "");
+        if (!section_worker_needed())
             return id;
-        section_worker_busy_ = true;
     }
+    start_section_worker();
+    return id;
+}
+
+bool GuiViewModel::section_worker_needed()
+{
+    if (section_worker_busy_ || section_requests_.empty())
+        return false;
+    section_worker_busy_ = true;
+    return true;
+}
+
+void GuiViewModel::start_section_worker()
+{
     if (section_worker_.joinable())
         section_worker_.join(); // it has ended: busy was false
     section_worker_ = std::thread([this] { section_worker_loop(); });
-    return id;
+}
+
+FullDensityState GuiViewModel::full_density_state() const
+{
+    std::lock_guard<std::mutex> lock(section_mutex_);
+    FullDensityState state;
+    state.limit = static_cast<std::size_t>(std::llround(result_view_.marked_million_points * 1e6));
+    state.loaded_points = loaded_sections_ ? loaded_sections_->points() : 0;
+    state.over_limit = sections_over_limit_;
+    for (const WaitingSection &w : sections_waiting_)
+    {
+        (w.no_room ? state.no_room : state.waiting) += 1;
+        if (!w.no_room)
+            state.waiting_points += w.points;
+    }
+    return state;
+}
+
+void GuiViewModel::load_over_limit()
+{
+    {
+        std::lock_guard<std::mutex> lock(section_mutex_);
+        sections_over_limit_ = true;
+        for (auto it = sections_waiting_.begin(); it != sections_waiting_.end();)
+            if (it->no_room)
+                ++it;
+            else
+            {
+                section_requests_.push_back(it->request); // read again: a waiting section keeps no points
+                it = sections_waiting_.erase(it);
+            }
+        log_info(log_) << "result view: full density over the limit agreed; the rest of the cloud is drawn thinner until sections are removed";
+        if (!section_worker_needed())
+            return;
+    }
+    start_section_worker();
+}
+
+void GuiViewModel::set_section_room(std::size_t points)
+{
+    std::lock_guard<std::mutex> lock(section_mutex_);
+    section_room_ = points;
 }
 
 void GuiViewModel::drop_section(std::uint64_t section)
 {
     if (section == 0)
         return;
-    std::lock_guard<std::mutex> lock(section_mutex_);
-    const auto waiting = std::find_if(section_requests_.begin(), section_requests_.end(), [&](const SectionRequest &r) { return r.id == section; });
-    if (waiting != section_requests_.end())
+    log_debug(log_) << "result view: section " << section << " dropped (its mark deleted or changed)";
     {
-        section_requests_.erase(waiting);
-        return;
+        std::lock_guard<std::mutex> lock(section_mutex_);
+        if (!remove_section(section))
+            return;
+        // room freed: back under the limit the next section over it asks again; the waiting ones are judged again
+        if (loaded_sections_->points() <= static_cast<std::size_t>(std::llround(result_view_.marked_million_points * 1e6)))
+            sections_over_limit_ = false;
+        for (const WaitingSection &w : sections_waiting_)
+            section_requests_.push_back(w.request);
+        sections_waiting_.clear();
+        if (!section_worker_needed())
+            return;
+    }
+    start_section_worker();
+}
+
+bool GuiViewModel::remove_section(std::uint64_t section)
+{
+    const auto asked = std::find_if(section_requests_.begin(), section_requests_.end(), [&](const SectionRequest &r) { return r.id == section; });
+    if (asked != section_requests_.end())
+    {
+        section_requests_.erase(asked);
+        return false;
+    }
+    const auto waiting = std::find_if(sections_waiting_.begin(), sections_waiting_.end(), [&](const WaitingSection &w) { return w.request.id == section; });
+    if (waiting != sections_waiting_.end())
+    {
+        sections_waiting_.erase(waiting);
+        return false;
     }
     const auto added = std::find_if(section_changes_.added.begin(), section_changes_.added.end(), [&](const auto &s) { return s->id == section; });
     if (added != section_changes_.added.end())
@@ -185,10 +266,12 @@ void GuiViewModel::drop_section(std::uint64_t section)
     {
         section_changes_.dropped.push_back(section);
         section_state_ = "full density: " + std::to_string(loaded_sections_->points()) + " points in the marked sections";
+        return true;
     }
-    else if (added == section_changes_.added.end() && section_reading_ == section &&
-             std::find(sections_given_up_.begin(), sections_given_up_.end(), section) == sections_given_up_.end())
+    if (added == section_changes_.added.end() && section_reading_ == section &&
+        std::find(sections_given_up_.begin(), sections_given_up_.end(), section) == sections_given_up_.end())
         sections_given_up_.push_back(section); // being read now
+    return false;
 }
 
 void GuiViewModel::section_worker_loop()
@@ -216,6 +299,8 @@ void GuiViewModel::section_worker_loop()
         section->to_s = request.to_s;
         std::string error;
         std::size_t chunks_read = 0;
+        SectionFit fit = SectionFit::Fits;
+        std::size_t points_now = 0, room_now = 0; // read under the lock, logged after it
         try
         {
             const FullDensityReader reader{std::filesystem::path(request.folder)};
@@ -226,7 +311,8 @@ void GuiViewModel::section_worker_loop()
                 points.insert(points.end(), chunk.begin(), chunk.end());
                 chunks_read++;
             }
-            section->points = section_points(points, request.from_s, request.to_s, request.limit);
+            section->ball = request.ball;
+            section->points = section_points(points, request.from_s, request.to_s, request.limit, request.ball);
         }
         catch (const std::exception &e)
         {
@@ -242,23 +328,9 @@ void GuiViewModel::section_worker_loop()
                 section_state_ = "full density: a marked section cannot be read: " + error;
             else
             {
-                if (request.result_number != sections_result_ || !loaded_sections_)
-                {
-                    // the first section of this result: the sections of another result went with its cloud
-                    sections_result_ = request.result_number;
-                    loaded_sections_ = std::make_unique<LoadedSections>(request.limit);
-                    section_changes_ = SectionChanges();
-                }
-                for (const std::uint64_t dropped : loaded_sections_->add(section->id, section->points.size()))
-                {
-                    section_changes_.dropped.push_back(dropped);
-                    const auto waiting = std::find_if(section_changes_.added.begin(), section_changes_.added.end(),
-                                                      [&](const auto &s) { return s->id == dropped; });
-                    if (waiting != section_changes_.added.end())
-                        section_changes_.added.erase(waiting);
-                }
-                section_changes_.added.push_back(section);
-                section_state_ = "full density: " + std::to_string(loaded_sections_->points()) + " points in the marked sections";
+                fit = file_section(request, section);
+                points_now = loaded_sections_->points();
+                room_now = section_room_;
             }
         }
         if (sections_cancel_.load())
@@ -268,12 +340,41 @@ void GuiViewModel::section_worker_loop()
             return;
         }
         if (error.empty())
-            log_info(log_) << "result view: a marked section at full density, " << section->points.size() << " points from "
-                           << chunks_read << " chunk clouds";
+            log_info(log_) << std::fixed << std::setprecision(3) << "result view: section " << section->id << " (" << request.from_s << " to "
+                           << request.to_s << " s" << (request.ball ? ", a spot's pass" : "") << "), " << section->points.size()
+                           << " points from " << chunks_read << " chunk clouds: "
+                           << (fit == SectionFit::Fits           ? "loaded"
+                               : fit == SectionFit::NeedsConsent ? "waits, over the limit (the user's consent)"
+                                                                 : "not loaded, no room even with the rest of the cloud at its coarsest")
+                           << "; " << points_now << " points loaded in all, the limit " << request.limit << ", the room " << room_now;
         else
             log_error(log_) << "result view: a marked section cannot be read: " << error;
         run_changed_();
     }
+}
+
+SectionFit GuiViewModel::file_section(const SectionRequest &request, const std::shared_ptr<LoadedSection> &section)
+{
+    if (request.result_number != sections_result_ || !loaded_sections_)
+    {
+        // the first section of this result: the sections of another result went with its cloud
+        sections_result_ = request.result_number;
+        loaded_sections_ = std::make_unique<LoadedSections>();
+        section_changes_ = SectionChanges();
+        sections_waiting_.clear();
+        sections_over_limit_ = false;
+    }
+    const SectionFit fit = section_fit(loaded_sections_->points(), section->points.size(), request.limit, section_room_, sections_over_limit_);
+    if (fit == SectionFit::Fits)
+    {
+        loaded_sections_->add(section->id, section->points.size());
+        section_changes_.added.push_back(section);
+    }
+    else
+        sections_waiting_.push_back({request, section->points.size(), fit == SectionFit::NoRoom});
+    section_state_ = "full density: " + std::to_string(loaded_sections_->points()) + " points in the marked sections" +
+                     (sections_waiting_.empty() ? "" : ", " + std::to_string(sections_waiting_.size()) + " waiting over the limit");
+    return fit;
 }
 
 GuiViewModel::SectionChanges GuiViewModel::take_sections(std::uint64_t result_number)
@@ -318,6 +419,8 @@ void GuiViewModel::forget_result_loading()
     // 606386d4: it showed in the next run's view)
     std::lock_guard<std::mutex> sections(section_mutex_);
     section_requests_.clear();
+    sections_waiting_.clear();
+    sections_over_limit_ = false;
     if (section_reading_ != 0 && std::find(sections_given_up_.begin(), sections_given_up_.end(), section_reading_) == sections_given_up_.end())
         sections_given_up_.push_back(section_reading_);
 }
@@ -327,16 +430,10 @@ bool GuiViewModel::section_wanted(std::uint64_t section) const
     std::lock_guard<std::mutex> lock(section_mutex_);
     if (std::find(sections_given_up_.begin(), sections_given_up_.end(), section) != sections_given_up_.end())
         return false; // being read, but never shown
-    if (section == section_reading_ || std::any_of(section_requests_.begin(), section_requests_.end(), [&](const SectionRequest &r) { return r.id == section; }))
+    if (section == section_reading_ || std::any_of(section_requests_.begin(), section_requests_.end(), [&](const SectionRequest &r) { return r.id == section; }) ||
+        std::any_of(sections_waiting_.begin(), sections_waiting_.end(), [&](const WaitingSection &w) { return w.request.id == section; }))
         return true;
     return loaded_sections_ && loaded_sections_->holds(section);
-}
-
-void GuiViewModel::use_section(std::uint64_t section)
-{
-    std::lock_guard<std::mutex> lock(section_mutex_);
-    if (loaded_sections_ && section != 0)
-        loaded_sections_->use(section);
 }
 
 GuiViewModel::ShownResult GuiViewModel::shown_result() const
@@ -736,6 +833,7 @@ void GuiViewModel::RunLog::write(LogLevel level, std::string_view message)
     }
     console_->write(level, message);
     buffer_->write(level, message);
+    file_->write(level, message);
     (*changed_)();
 }
 

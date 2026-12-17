@@ -262,9 +262,20 @@ bool PlaceMarks::section(const PlaceRequest &request, Session &session, std::opt
     return true;
 }
 
+namespace
+{
+    // a spot's passes: only the points around the spot (the user, 2026-12-17); other places their whole time
+    std::optional<SectionBall> ball_of(const ScenePlace &p, float detail_m)
+    {
+        if (!p.spot)
+            return std::nullopt;
+        return SectionBall{p.centre, detail_m};
+    }
+}
+
 // a new mark, and the saved ones when the result opens (design D28; the user, 2026-12-16); one asked while full density
 // was off or a run went, which got no number, is asked again until it gets one
-void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model)
+void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model, float spot_detail_m)
 {
     for (ScenePlace &p : session.places)
     {
@@ -272,7 +283,7 @@ void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model)
         p.full_density.resize(ranges.size(), 0);
         for (std::size_t k = 0; k < ranges.size(); k++)
             if (p.full_density[k] == 0)
-                p.full_density[k] = view_model.load_section(ranges[k][0], ranges[k][1], session.result_number);
+                p.full_density[k] = view_model.load_section(ranges[k][0], ranges[k][1], session.result_number, ball_of(p, spot_detail_m));
     }
 }
 
@@ -325,10 +336,8 @@ void PlaceMarks::save_now(Session &session, GuiViewModel &view_model)
 void PlaceMarks::go_to(std::size_t k, Session &session, GuiViewModel &view_model)
 {
     selected_ = k;
-    // looked at: the last to go at the limit; one that went at the limit loads again (master review of 606386d4)
+    // one given up or never given a number loads again (master review of 606386d4); one waiting over the limit waits
     for (std::uint64_t &id : session.places[k].full_density)
-        if (id != 0 && view_model.section_wanted(id))
-            view_model.use_section(id);
-        else
+        if (id == 0 || !view_model.section_wanted(id))
             id = 0; // asked again by ask_full_density
 }

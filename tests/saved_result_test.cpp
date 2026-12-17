@@ -545,7 +545,7 @@ TEST_CASE("saved result: the full density is every point of each chunk, placed b
     fs::remove_all(dir);
 }
 
-TEST_CASE("saved result: a marked section loads at full density from its own chunks only; the oldest goes at the limit")
+TEST_CASE("saved result: a marked section loads at full density from its own chunks only; over the limit it waits for consent")
 {
     const fs::path dir = made_up_result("gui_sections");
     const auto before = result_files(dir);
@@ -554,6 +554,7 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     options.overview_finest_cm = options.overview_coarsest_cm = 10.0f; // the overview thins the 5 cm rows
     options.marked_million_points = 10e-6f;                             // 10 points in all
     model.set_result_view(options);
+    model.set_section_room(20); // with the overview at its coarsest, 20 points in all
     CHECK(model.load_section(1.0, 2.0, 1) == 0); // no result shown yet
     const std::uint64_t number = model.open_result(dir.string());
     REQUIRE(number != 0);
@@ -576,25 +577,49 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     CHECK(session.shown_cloud_points() < overview); // the overview's own points there give way
     CHECK(model.section_state().find("7 points") != std::string::npos);
 
-    // a second section of 7 points: over the 10 in all, the first goes, the overview comes back there
+    // a second section of 6 points: over the 10 in all, it waits for the user; the first stays (the user, 2026-12-17)
     const std::uint64_t b = model.load_section(1.2, 1.3, number);
     model.wait_for_sections();
     view.update(model);
     REQUIRE(session.sections().size() == 1);
-    CHECK(session.sections()[0].id == b);
-    CHECK(session.section_points() == 6); // 1.200 to 1.285 s
-    // a section larger than the limit: thinned evenly to it
+    CHECK(session.sections()[0].id == a);
+    CHECK(model.section_wanted(b)); // waiting: going to it doesn't ask again
+    FullDensityState state = model.full_density_state();
+    CHECK(state.loaded_points == 7);
+    CHECK(state.limit == 10);
+    CHECK(state.waiting == 1);
+    CHECK(state.waiting_points == 6);
+    CHECK_FALSE(state.over_limit);
+    // agreed: loaded, both shown
+    model.load_over_limit();
+    model.wait_for_sections();
+    view.update(model);
+    CHECK(session.sections().size() == 2);
+    CHECK(session.section_points() == 13);
+    state = model.full_density_state();
+    CHECK(state.over_limit);
+    CHECK(state.waiting == 0);
+    // a section larger than the limit is thinned to it (10 points); 23 in all is beyond the room: never loaded
     const std::uint64_t c = model.load_section(0.0, 5.0, number);
     model.wait_for_sections();
     view.update(model);
-    REQUIRE(session.sections().size() == 1);
-    CHECK(session.sections()[0].id == c);
-    CHECK(session.section_points() == 10);
-    CHECK(session.shown_cloud_points() + 1 <= overview);
+    CHECK(session.sections().size() == 2);
+    CHECK(model.full_density_state().no_room == 1);
+    // b deleted: back within the limit, the consent goes; c judged again: over the limit, it waits for the user again
+    model.drop_section(b);
+    model.wait_for_sections();
+    view.update(model);
+    CHECK(session.sections().size() == 1);
+    state = model.full_density_state();
+    CHECK_FALSE(state.over_limit);
+    CHECK(state.waiting == 1);
+    CHECK(state.no_room == 0);
     CHECK(model.take_sections(number).added.empty()); // taken once
     CHECK(model.load_section(1.0, 1.1, number + 1) == 0); // not for a result other than the one shown
-    // its mark deleted: the section goes at once, the overview comes back there
+    // their marks deleted: a loaded section goes at once, the overview comes back there; a waiting one is forgotten
     model.drop_section(c);
+    CHECK(model.full_density_state().waiting == 0);
+    model.drop_section(a);
     view.update(model);
     CHECK(session.sections().empty());
     CHECK(session.shown_cloud_points() == overview);
@@ -684,7 +709,7 @@ TEST_CASE("saved result: a places list that can't be read is never written over;
     CHECK(fs::exists(file));
 }
 
-TEST_CASE("saved result: a section dropped or given up while it is read is never shown; one gone at the limit is no longer wanted")
+TEST_CASE("saved result: a section dropped or given up while it is read is never shown; one over the limit stays wanted")
 {
     std::atomic<std::uint64_t> held{0};
     std::atomic<bool> release{false};
@@ -733,14 +758,15 @@ TEST_CASE("saved result: a section dropped or given up while it is read is never
     CHECK(model.take_sections(number).added.empty());
     CHECK_FALSE(model.section_wanted(b));
 
-    // at the limit the older one goes: no longer wanted, so going to it asks again (PlaceMarks::go_to)
+    // over the limit the older one stays and the newer waits: both wanted, so going to either asks nothing again
     view.update(model);
     const std::uint64_t c = model.load_section(1.0, 1.1, again); // 7 points
     model.wait_for_sections();
-    const std::uint64_t d = model.load_section(1.2, 1.3, again); // 6 points: over the 10, c goes
+    const std::uint64_t d = model.load_section(1.2, 1.3, again); // 6 points: over the 10, d waits
     model.wait_for_sections();
-    CHECK_FALSE(model.section_wanted(c));
+    CHECK(model.section_wanted(c));
     CHECK(model.section_wanted(d));
+    CHECK(model.full_density_state().loaded_points == 7);
     model.set_section_read_hook(nullptr);
 }
 

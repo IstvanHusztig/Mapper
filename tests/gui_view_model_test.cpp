@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <iterator>
 #include <string>
 #include <thread>
 #include <vector>
@@ -665,4 +666,39 @@ TEST_CASE("gui stage model: one stage after the other, with their times")
         REQUIRE(s.size() == 1);
         CHECK(s[0].state == State::ToCome);
     }
+}
+
+TEST_CASE("gui view model: the session's log also goes to a file, flushed at once; the session before kept beside it")
+{
+    // the user, 2026-12-17: the window's log must be readable after it is closed
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "dmapper_gui_log_test";
+    std::filesystem::remove_all(dir);
+    const std::filesystem::path file = dir / "gui_log.txt";
+    const auto text = [](const std::filesystem::path &f) {
+        std::ifstream in(f, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+    };
+    {
+        GuiViewModel model;
+        log_info(model.log()) << "before the file";
+        REQUIRE(model.write_log_to(file));
+        log_warning(model.log()) << "first session";
+        CHECK(text(file).find("first session") != std::string::npos); // readable while the window is open
+        CHECK(text(file).find("before the file") != std::string::npos); // kept until the file opened
+        // another path from the settings: the log goes on there
+        REQUIRE(model.write_log_to(dir / "moved.txt"));
+        log_info(model.log()) << "after the move";
+        CHECK(text(dir / "moved.txt").find("after the move") != std::string::npos);
+        CHECK(text(dir / "moved.txt").find("before the file") == std::string::npos);
+        CHECK(text(file).find("after the move") == std::string::npos);
+    }
+    {
+        GuiViewModel model;
+        REQUIRE(model.write_log_to(file));
+        log_info(model.log()) << "second session";
+        CHECK(text(file).find("second session") != std::string::npos);
+        CHECK(text(file).find("first session") == std::string::npos);
+        CHECK(text(dir / "gui_log.previous.txt").find("WARNING first session") != std::string::npos);
+    }
+    std::filesystem::remove_all(dir); // the file closed with its window
 }

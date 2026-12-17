@@ -558,6 +558,23 @@ density only for the marked sections, and the camera moves smoothly over it with
       removed) fail them. A click's pick measured on the largest result at hand (Livox 4: 4.9 M overview points, a
       120 s section of 4.5 M points drawn whole; `render_bench <result> --pick 5`, 24 angles x 2 cursors per path):
       median 33-41 ms, largest 53 ms, within the 100 ms budget. Waits for the user's look before it is ticked.
+- [ ] 10.4b PROPOSED, waits for the user's go (the user, 2026-12-17: picking a spot or a rotation point in the cloud
+      is hard, the mouse moves in 2D). A placing mode: a right click on the view opens the menu, "Place the rotation
+      point here" or "Mark a spot here" starts it; from then a small crosshair lies on the nearest surface under the
+      cursor like the cursor's shadow (flat on the surface, tilted with it, its distance shown), and the next left
+      click places it; Esc or a right click cancels. The surface: the points in a narrow cone around the line of sight
+      grouped by depth, the nearest group dense enough to be a surface (a lone point does not win), a small plane fitted
+      there and the crosshair on it. Tab (or Alt + wheel) steps to the next surface along the same line ("surface 2 at
+      7.9 m") and back. The same pick for both actions; Ctrl + right/middle click on a trajectory node keeps setting the
+      rotation point at once. Later, a step of its own: a slab or box that shows only part of the cloud (a plan view of a
+      cave). Hardware (3D mouse, VR) not part of it.
+      First step (clean-code reviewer, 2026-12-17): the full density's decisions (asked, waiting, loaded, over-limit
+      consent, room) out of GuiViewModel into an application class (`SectionBook` in `full_density`), tested without
+      a thread; the view-model keeps the worker and the lock.
+      Verify: tests: the surface pick on synthetic clouds (a wall behind a sparse railing, a lone point in front of a
+      wall, a gap through which the far wall shows): the nearest dense surface, its plane, the step to the next surface;
+      the mode's states (start from the menu, place, cancel); the time per frame of the hover pick on Livox 4 within the
+      frame budget; the user's look.
 - [ ] 10.5 The passes over a mark from the saved cloud's point times: the returns inside the region, grouped into
       passes, the region widened by the person.
       Verify: tests on made-up results: a wall seen in two passes and one seen in three; a wall the path passed behind

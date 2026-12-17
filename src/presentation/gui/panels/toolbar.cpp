@@ -1,6 +1,7 @@
 #include "panels.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -129,6 +130,27 @@ namespace
     }
 
     // every shortcut with a button: a click, then the new key; Esc keeps the old one, Backspace leaves it without a key
+    // where the window's log goes (the user, 2026-12-17): taken when the field is left or Enter is pressed
+    void log_file_control(const Look &look, AppSettings &settings)
+    {
+        static std::array<char, 1024> text{};
+        static bool editing = false;
+        if (!editing)
+        {
+            text.fill('\0');
+            settings.log_file.copy(text.data(), std::min(settings.log_file.size(), text.size() - 1));
+        }
+        const std::string default_file = log_file_path(AppSettings{}).string();
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::InputTextWithHint("##log_file", utf8(default_file).c_str(), text.data(), text.size());
+        editing = ImGui::IsItemActive();
+        if (ImGui::IsItemDeactivatedAfterEdit())
+            settings.log_file = text.data();
+        tooltip("The file every message of the window goes to, written at once, so it can be read while the window is open "
+                "and after it closed; the session before is kept beside it (.previous). Empty: the default shown in grey");
+        small_text(look.fonts, look.theme.muted, "Now: " + utf8(log_file_path(settings).string()));
+    }
+
     void shortcut_controls(const Look &look, Shortcuts &shortcuts)
     {
         small_text(look.fonts, look.theme.muted, "Click a shortcut, then press the new key with Ctrl, Shift or Alt as wanted (Esc: keep it, "
@@ -237,19 +259,26 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
         ImGui::SetNextItemWidth(px(220.0f));
         ImGui::SliderFloat("Marked points##marked", &settings.result_view.marked_million_points, 0.5f, 20.0f, "%.1f million",
                            ImGuiSliderFlags_AlwaysClamp);
-        tooltip("At most this many points in all marked sections, drawn whole with the overview in every frame; above it the "
-                "section used longest ago goes, and a larger section is thinned evenly");
+        tooltip("This many points in all marked sections load without asking, drawn whole with the overview in every frame. "
+                "More waits until you agree in the places list; the rest of the cloud is then drawn thinner until sections "
+                "are removed. One section larger than this is thinned evenly");
         ImGui::EndDisabled();
         ImGui::SetNextItemWidth(px(220.0f));
         ImGui::SliderFloat("Passes near a spot##marked", &settings.result_view.spot_near_m, 1.0f, 100.0f, "within %.0f m", ImGuiSliderFlags_AlwaysClamp);
-        tooltip("A spot marked on the cloud lists the parts of the walk that came this near it, from the trajectory alone, and "
-                "loads each at full density");
+        tooltip("A spot marked on the cloud lists the parts of the walk that came this near it (its passes), from the "
+                "trajectory alone");
+        ImGui::SetNextItemWidth(px(220.0f));
+        ImGui::SliderFloat("Detail around a spot##marked", &settings.result_view.spot_detail_m, 0.5f, 20.0f, "within %.1f m", ImGuiSliderFlags_AlwaysClamp);
+        tooltip("Of each pass, the points within this distance of the spot are loaded at full density, to compare the passes "
+                "there");
         small_text(look.fonts, look.theme.muted, "For the next result opened and the next section or spot marked.");
         ImGui::ColorEdit3("Places on the map##places", settings.result_view.place_marker_colour.data(), ImGuiColorEditFlags_NoInputs);
         tooltip("The colour of the places' rings and numbers in the view");
         ImGui::ColorEdit3("Sections on the map##sections", settings.result_view.section_colour.data(), ImGuiColorEditFlags_NoInputs);
         tooltip("The colour of the sections you marked: their part of the trajectory, ring and number");
     }
+    if (ImGui::CollapsingHeader("Log file", ImGuiTreeNodeFlags_DefaultOpen))
+        log_file_control(look, settings);
     if (ImGui::CollapsingHeader("Analysis", ImGuiTreeNodeFlags_DefaultOpen))
         analysis_controls(look, settings.analysis, running);
     if (ImGui::CollapsingHeader("Shortcuts", ImGuiTreeNodeFlags_DefaultOpen))

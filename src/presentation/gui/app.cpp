@@ -92,6 +92,7 @@ namespace
         void begin_imgui_frame(const Theme &colours);
         FrameLayout frame_layout(int width, int height) const;
         // the run panel, the toolbar, the Settings window, the window's buttons, the log
+        void follow_log_file();
         void draw_panels(const Look &look, const FrameLayout &layout, Request &request);
         // the shown result's trajectory node within reach of a click, if the trajectory is shown
         std::optional<NodePick> trajectory_node_at(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at);
@@ -100,7 +101,7 @@ namespace
         void open_marks_menu(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at);
         // the places' requests, from the list or the map's menu (per-term-probes 10.3b, 10.4)
         void apply_marks(PlaceRequest request);
-        void go_to_place(const PlaceRequest &request);
+        void go_to_place(const PlaceRequest &request, const ViewArea &view);
         // over the view: the marks, the picked node, the legends, the cube; the status bar
         void draw_view_overlays(const Look &look, const FrameLayout &layout, const Eigen::Matrix4f &map_to_clip);
         void draw_marks(const Look &look, const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
@@ -123,6 +124,8 @@ namespace
         void upload_chunks(const Scene &scene);
         // the overview's level for this frame: coarser while marked sections are loaded
         std::size_t overview_level_now(const Scene &scene) const;
+        // the overview's points drawn at each coarser level, over the shown sessions
+        std::array<std::size_t, coarser_grid_levels + 1> shown_at_now(const Scene &scene) const;
         void draw_sections(const Scene &scene);
         std::vector<Vertex> map_axes() const;
         // the file dialogs: they handle the window's messages while they are open, so never within a frame
@@ -172,6 +175,7 @@ namespace
         VertexBuffer lines_buffer_;
 
         FrameSchedule schedule_;
+        fs::path log_file_; // the file the log goes to now
         PlaceMarks marks_; // the places to check and the marked sections of the shown result
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
@@ -183,6 +187,7 @@ namespace
           settings_(load_app_settings(settings_file, view_model.log())), saved_settings_(settings_)
     {
         log_panel_.set_height(settings_.log_height);
+        follow_log_file(); // what was logged before is written at its start
         view_model_.set_analysis(settings_.analysis);
         view_model_.set_result_view(settings_.result_view);
 
@@ -228,6 +233,19 @@ namespace
                 close_menus_ = true; // a press on the title bar closes an open menu, as one anywhere else does
                 schedule_.input();
             });
+    }
+
+    // the session's log in the file the app settings name (the user, 2026-12-17); a new path moves it there
+    void App::follow_log_file()
+    {
+        const fs::path file = log_file_path(settings_);
+        if (file.empty() || file == log_file_)
+            return;
+        log_file_ = file;
+        if (view_model_.write_log_to(file))
+            log_info(view_model_.log()) << "dMapper " << dmapper_version() << ": this session's log in " << file.string();
+        else
+            log_warning(view_model_.log()) << "the log file " << file.string() << " cannot be written; the log stays in the window only";
     }
 
     void App::save_settings(bool now)
@@ -308,13 +326,14 @@ namespace
         view_clicks(layout.view, map_to_clip);
         if (ImGui::IsPopupOpen(marks_menu_id))
             apply_marks(marks_menu_popup(marks_.menu(run_view_.shown_session())));
-        go_to_place(request.places);
+        go_to_place(request.places, layout.view);
         draw_view_overlays(look, layout, map_to_clip);
         modal_dialogs(look, request);
         request_timed_frames(now);
         if (marks_.retry_save(run_view_.shown_session(), view_model_, now))
             schedule_.request_frame_at(marks_.retry_at());
         act_on(request, was_dark);
+        follow_log_file(); // a log file path changed in the Settings window
         save_settings(false);
 
         ImGui::Render();
@@ -361,12 +380,15 @@ namespace
     {
         Session &places_session = run_view_.shown_session();
         const bool result_shown = view_model_.shown_result().result != nullptr;
-        const PlacesView places = marks_.view(places_session, result_shown, !view_model_.result_loading().empty());
+        PlacesView places = marks_.view(places_session, result_shown, !view_model_.result_loading().empty());
+        places.full_density = view_model_.full_density_state();
         if (run_panel_open_)
             run_panel(look, {0.0f, 0.0f, layout.panel, layout.height - layout.status}, view_model_, settings_.shortcuts, places_session, places, request);
         apply_marks(request.places);
+        if (request.places.load_over_limit)
+            view_model_.load_over_limit();
         if (result_shown)
-            PlaceMarks::ask_full_density(places_session, view_model_);
+            PlaceMarks::ask_full_density(places_session, view_model_, settings_.result_view.spot_detail_m);
 
         const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
         drag_areas_[0] = {0.0f, 0.0f, layout.panel, px(36.0f)};
@@ -402,7 +424,7 @@ namespace
         {
             const Scene &scene = run_view_.scene();
             const std::optional<NodePick> node = trajectory_node_at(view, map_to_clip, *at);
-            camera_.set_rotation_center(node ? Eigen::Vector3f(scene.sessions[node->session].placement * scene.sessions[node->session].nodes()[node->node].position)
+            camera_.pivot_at(node ? Eigen::Vector3f(scene.sessions[node->session].placement * scene.sessions[node->session].nodes()[node->node].position)
                                              : camera_.ground_point(at->x(), at->y(), view.width, view.height));
         }
     }
@@ -447,7 +469,7 @@ namespace
     }
 
     // a click in the list moves the view there (per-term-probes 10.3)
-    void App::go_to_place(const PlaceRequest &request)
+    void App::go_to_place(const PlaceRequest &request, const ViewArea &view)
     {
         Session &shown = run_view_.shown_session();
         if (request.go_to_pass && (*request.go_to_pass)[0] < shown.places.size())
@@ -458,7 +480,7 @@ namespace
             if ((*request.go_to_pass)[1] < place.passes.size() &&
                 locate_range(shown, place.passes[(*request.go_to_pass)[1]][0], place.passes[(*request.go_to_pass)[1]][1], centre, radius))
             {
-                camera_.focus(shown.placement * centre, std::max(3.0f * radius, 20.0f));
+                camera_.go_to(shown.placement * centre, view.width, view.height);
                 schedule_.request_frame();
             }
             return;
@@ -467,7 +489,7 @@ namespace
             return;
         marks_.go_to(*request.go_to_place, shown, view_model_);
         const ScenePlace &place = shown.places[*request.go_to_place];
-        camera_.focus(shown.placement * place.centre, std::max(3.0f * place.radius_m, 20.0f));
+        camera_.go_to(shown.placement * place.centre, view.width, view.height);
         schedule_.request_frame();
     }
 
@@ -507,7 +529,7 @@ namespace
         const TrajectoryNode &node = scene.picked_node();
         const NodeFacts facts = node_facts(*session, node);
         if (view_input_.take(Action::RotateAroundPickedNode))
-            camera_.set_rotation_center(session->placement * node.position);
+            camera_.pivot_at(session->placement * node.position);
         if (const auto at = pixel_of(session->placement * node.position, map_to_clip, view.width, view.height))
             node_marker(look, view, *at);
         node_card(look, view, facts);
@@ -642,6 +664,8 @@ namespace
     {
         renderer_.begin_cloud(options_.colour_mode, scene.range(options_.colour_mode), options_.edge_shading);
         upload_chunks(scene);
+        // the room the sections may take over their limit, with the overview at its coarsest (the user, 2026-12-17)
+        view_model_.set_section_room(section_room(shown_at_now(scene), options_.point_size_px));
         const std::size_t level = overview_level_now(scene);
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
             for (std::size_t k = 0; scene.sessions[n].shown && k < scene.sessions[n].cloud().size(); k++)
@@ -688,20 +712,24 @@ namespace
 
     // while marked sections are loaded, the overview on a coarser grid (the user, 2026-12-15, option 2), so that it and
     // the sections draw within a frame's 33 ms
-    std::size_t App::overview_level_now(const Scene &scene) const
+    std::array<std::size_t, coarser_grid_levels + 1> App::shown_at_now(const Scene &scene) const
     {
         std::array<std::size_t, coarser_grid_levels + 1> shown_at{};
-        std::size_t section_points = 0;
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
-        {
-            if (!scene.sessions[n].shown)
-                continue;
-            section_points += scene.sessions[n].section_points();
-            for (std::size_t k = 0; k < scene.sessions[n].cloud().size(); k++)
-                for (std::size_t l = 0; l < shown_at.size(); l++)
-                    shown_at[l] += cloud_[n][k]->at[l];
-        }
-        return static_cast<std::size_t>(overview_level(shown_at, section_points, options_.point_size_px));
+            if (scene.sessions[n].shown)
+                for (std::size_t k = 0; k < scene.sessions[n].cloud().size(); k++)
+                    for (std::size_t l = 0; l < shown_at.size(); l++)
+                        shown_at[l] += cloud_[n][k]->at[l];
+        return shown_at;
+    }
+
+    std::size_t App::overview_level_now(const Scene &scene) const
+    {
+        std::size_t section_points = 0;
+        for (const Session &session : scene.sessions)
+            if (session.shown)
+                section_points += session.section_points();
+        return static_cast<std::size_t>(overview_level(shown_at_now(scene), section_points, options_.point_size_px));
     }
 
     // the marked sections at full density, whole in every frame (the user, 2026-12-15: nothing disappears while the view

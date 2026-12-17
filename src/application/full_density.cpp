@@ -11,11 +11,12 @@ std::vector<std::size_t> chunks_covering(const std::vector<ChunkTimes> &chunks, 
     return out;
 }
 
-std::vector<SavedPoint> section_points(const std::vector<SavedPoint> &points, double from_s, double to_s, std::size_t limit)
+std::vector<SavedPoint> section_points(const std::vector<SavedPoint> &points, double from_s, double to_s, std::size_t limit,
+                                       const std::optional<SectionBall> &ball)
 {
     std::vector<SavedPoint> inside;
     for (const SavedPoint &p : points)
-        if (p.time_s >= from_s && p.time_s <= to_s)
+        if (p.time_s >= from_s && p.time_s <= to_s && (!ball || ball->holds(p.position)))
             inside.push_back(p);
     std::stable_sort(inside.begin(), inside.end(), [](const SavedPoint &a, const SavedPoint &b) { return a.time_s < b.time_s; });
     if (inside.size() <= limit)
@@ -31,34 +32,22 @@ std::vector<SavedPoint> section_points(const std::vector<SavedPoint> &points, do
     return thinned;
 }
 
-std::vector<std::uint64_t> LoadedSections::add(std::uint64_t section, std::size_t points)
+SectionFit section_fit(std::size_t loaded, std::size_t added, std::size_t limit, std::size_t room, bool consent)
 {
-    const std::uint64_t now = ++clock_;
-    auto it = std::find_if(entries_.begin(), entries_.end(), [&](const Entry &e) { return e.section == section; });
-    if (it != entries_.end())
-    {
-        it->used = now;
-        return {};
-    }
-    entries_.push_back({section, points, now});
-    points_ += points;
-    std::vector<std::uint64_t> dropped;
-    while (points_ > limit_ && entries_.size() > 1)
-    {
-        // the just added one has the latest use, so it is never the oldest while another is there
-        auto oldest = std::min_element(entries_.begin(), entries_.end(), [](const Entry &a, const Entry &b) { return a.used < b.used; });
-        dropped.push_back(oldest->section);
-        points_ -= oldest->points;
-        entries_.erase(oldest);
-    }
-    return dropped;
+    const std::size_t total = loaded + added;
+    if (total <= limit)
+        return SectionFit::Fits;
+    if (total > std::max(limit, room))
+        return SectionFit::NoRoom;
+    return consent ? SectionFit::Fits : SectionFit::NeedsConsent;
 }
 
-void LoadedSections::use(std::uint64_t section)
+void LoadedSections::add(std::uint64_t section, std::size_t points)
 {
-    for (Entry &e : entries_)
-        if (e.section == section)
-            e.used = ++clock_;
+    if (holds(section))
+        return;
+    entries_.push_back({section, points});
+    points_ += points;
 }
 
 bool LoadedSections::holds(std::uint64_t section) const
@@ -88,6 +77,13 @@ int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown
         if (static_cast<double>(shown_at[static_cast<std::size_t>(l)] + section_points) <= within)
             return l;
     return coarser_grid_levels;
+}
+
+std::size_t section_room(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, float size_px)
+{
+    const double within = points_within_frame(size_px);
+    const auto coarsest = static_cast<double>(shown_at[static_cast<std::size_t>(coarser_grid_levels)]);
+    return within > coarsest ? static_cast<std::size_t>(within - coarsest) : 0;
 }
 
 bool LoadedSections::remove(std::uint64_t section)
