@@ -520,7 +520,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       places again" brings back the missing ones. After region-b's merge and the two programs (dMapper / dMapper-cmd).
       Verify: tests of the saved list read back (a text and a folder name with an umlaut), an unreadable file (the found
       places shown, the file untouched), bringing found places back; the user's look (edit, delete, add, reopen).
-- [ ] 10.4 Mark a section: the mark mode, in two ways (a hit on a visible cloud point; a section of the trajectory
+- [x] 10.4 Mark a section: the mark mode, in two ways (a hit on a visible cloud point; a section of the trajectory
       from one node to another), the symptom (pose error, doubled wall, bent passage, blurred or missing surface,
       other) and the note, undo, the confirmation; the mark bound to its result (design D28); the path sections that
       passed nearby, under that name.
@@ -557,7 +557,9 @@ density only for the marked sections, and the camera moves smoothly over it with
       on made-up scenes and results; planted faults (the depth comparison reversed, the one-step-per-field rule
       removed) fail them. A click's pick measured on the largest result at hand (Livox 4: 4.9 M overview points, a
       120 s section of 4.5 M points drawn whole; `render_bench <result> --pick 5`, 24 angles x 2 cursors per path):
-      median 33-41 ms, largest 53 ms, within the 100 ms budget. Waits for the user's look before it is ticked.
+      median 33-41 ms, largest 53 ms, within the 100 ms budget. Passed the user's look on 2026-12-17 after two rounds of
+      remarks (the result's path, the view kept still, the go-to, the section line, the log file, full density asking
+      before it thins, 1.5 m around a spot); merged d57e5510.
 - [ ] 10.4b PROPOSED, waits for the user's go (the user, 2026-12-17: picking a spot or a rotation point in the cloud
       is hard, the mouse moves in 2D). A placing mode: a right click on the view opens the menu, "Place the rotation
       point here" or "Mark a spot here" starts it; from then a small crosshair lies on the nearest surface under the
