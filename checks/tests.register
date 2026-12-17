@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 678 cases (7 should_fail, 40 skip), 5128 assertions, 695 python tests
-# assertions by macro: CHECK 3779, CHECK_FALSE 378, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 3, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 909, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 141 of them in asserting helpers; 286 calls of helpers, 2214 values, 1018 loop lines, 2746 number lines; 83 built files; 2247 python assertions
+# totals: 682 cases (7 should_fail, 40 skip), 5212 assertions, 695 python tests
+# assertions by macro: CHECK 3836, CHECK_FALSE 392, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 3, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 922, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 142 of them in asserting helpers; 297 calls of helpers, 2224 values, 1018 loop lines, 2761 number lines; 83 built files; 2247 python assertions
 # python lines by kind: assert 2269, call 117, conditional 2, default 103, guarded 106, loop 153, number 2030, value 77
 
 [file] tests/CMakeLists.txt
@@ -528,6 +528,8 @@
   default: timed_points() :: defaults of (std::size_t n, double t0 = 0.0, double step = 0.001)
   loop: timed_points() :: for (std::size_t i = 0; i < n; i++)
   number: timed_points() :: points[i].position = Eigen::Vector3f(static_cast<float>(i), 0.0f, 0.0f)
+  default: read_and_file() :: defaults of (SectionBook &book, std::size_t points, const std::string &error = "")
+  assert: read_and_file() :: REQUIRE(read)
 
 [case] tests/full_density_test.cpp :: full density: a section of the walk needs only the chunks covering its time range
   markers: -
@@ -582,6 +584,112 @@
   number: shown_at.back() = 50000000
   assert: CHECK(section_room(shown_at, 4.0f) == 0)
 
+[case] tests/full_density_test.cpp :: section book: a section over the limit waits for consent, one beyond the room until room is made; nothing goes on its own
+  markers: -
+  number: book.set_budget(10, 1.5f)
+  assert: CHECK(book.ask(1, 0.0, 1.0, std::nullopt) == 0)
+  number: book.belong_to(1)
+  value: const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt)
+  value: const std::uint64_t b = book.ask(1, 2.0, 3.0, std::nullopt)
+  assert: REQUIRE(a != 0)
+  assert: REQUIRE(b != a)
+  assert: CHECK(read_and_file(book, 7) == SectionFiled::Loaded)
+  call: read_and_file(book, 7)
+  assert: CHECK(read_and_file(book, 6) == SectionFiled::Waits)
+  call: read_and_file(book, 6)
+  assert: CHECK(state.loaded_points == 7)
+  assert: CHECK(state.waiting == 1)
+  assert: CHECK(state.waiting_points == 6)
+  assert: CHECK(state.no_room == 0)
+  assert: CHECK(book.wanted(a))
+  assert: CHECK(book.wanted(b))
+  assert: CHECK_FALSE(book.has_requests())
+  assert: CHECK_FALSE(book.set_room(12))
+  assert: CHECK(book.state().no_room == 1)
+  assert: CHECK_FALSE(book.consent())
+  assert: CHECK(book.set_room(20))
+  assert: CHECK(read_and_file(book, 6) == SectionFiled::Loaded)
+  call: read_and_file(book, 6)
+  assert: CHECK(book.state().loaded_points == 13)
+  assert: CHECK(book.state().over_limit)
+  value: const std::uint64_t c = book.ask(1, 4.0, 5.0, std::nullopt)
+  assert: CHECK(read_and_file(book, 10) == SectionFiled::NoRoom)
+  call: read_and_file(book, 10)
+  assert: CHECK(book.drop(a))
+  assert: CHECK_FALSE(book.state().over_limit)
+  assert: CHECK_FALSE(book.has_requests())
+  assert: CHECK(book.state().waiting == 1)
+  assert: CHECK(book.state().no_room == 0)
+  assert: CHECK(book.consent())
+  assert: CHECK(read_and_file(book, 10) == SectionFiled::Loaded)
+  call: read_and_file(book, 10)
+  assert: CHECK(book.state().loaded_points == 16)
+  value: const std::uint64_t d = book.ask(1, 6.0, 7.0, std::nullopt)
+  assert: CHECK(read_and_file(book, 2) == SectionFiled::Loaded)
+  call: read_and_file(book, 2)
+  assert: CHECK(book.drop(d))
+  assert: CHECK(book.state().over_limit)
+  assert: CHECK(book.drop(c))
+  assert: CHECK_FALSE(book.state().over_limit)
+  assert: CHECK_FALSE(book.drop(c))
+
+[case] tests/full_density_test.cpp :: section book: a new limit or detail around a spot reads the waiting sections again, with the values of now
+  markers: -
+  number: book.set_budget(10, 1.5f)
+  number: book.set_room(1000)
+  number: book.belong_to(4)
+  number: book.ask(4, 0.0, 1.0, std::nullopt)
+  value: const std::uint64_t spot = book.ask(4, 0.0, 1.0, Eigen::Vector3f(1.0f, 2.0f, 3.0f))
+  assert: CHECK(read_and_file(book, 9) == SectionFiled::Loaded)
+  call: read_and_file(book, 9)
+  assert: REQUIRE(read)
+  assert: REQUIRE(read->ball)
+  assert: CHECK(read->ball->radius_m == 1.5f)
+  assert: CHECK(read->limit == 10)
+  assert: CHECK(book.file(*read, 8, "") == SectionFiled::Waits)
+  assert: CHECK_FALSE(book.set_budget(10, 1.5f))
+  assert: CHECK(book.set_budget(10, 0.5f))
+  assert: REQUIRE(read)
+  assert: CHECK(read->id == spot)
+  assert: REQUIRE(read->ball)
+  assert: CHECK(read->ball->radius_m == 0.5f)
+  assert: CHECK(read->ball->centre == Eigen::Vector3f(1.0f, 2.0f, 3.0f))
+  assert: CHECK(book.file(*read, 1, "") == SectionFiled::Loaded)
+  assert: CHECK(book.state().waiting == 0)
+
+[case] tests/full_density_test.cpp :: section book: a read ends given up, for a result no longer shown, or failed, and says which
+  markers: -
+  number: book.set_budget(100, 1.5f)
+  number: book.belong_to(1)
+  value: const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt)
+  assert: REQUIRE(read)
+  assert: CHECK(book.reading())
+  assert: CHECK(book.wanted(a))
+  assert: CHECK_FALSE(book.drop(a))
+  assert: CHECK_FALSE(book.wanted(a))
+  assert: CHECK(book.file(*read, 5, "") == SectionFiled::GivenUp)
+  assert: CHECK_FALSE(book.reading())
+  assert: CHECK(book.loaded_points() == 0)
+  number: book.ask(1, 0.0, 1.0, std::nullopt)
+  assert: REQUIRE(old)
+  number: book.belong_to(2)
+  assert: CHECK_FALSE(book.wanted(old->id))
+  value: const std::uint64_t b = book.ask(2, 0.0, 1.0, std::nullopt)
+  assert: REQUIRE(b != 0)
+  assert: CHECK(book.file(*old, 5, "") == SectionFiled::OtherResult)
+  assert: CHECK(read_and_file(book, 7) == SectionFiled::Loaded)
+  call: read_and_file(book, 7)
+  assert: CHECK(book.loaded_points() == 7)
+  assert: CHECK(book.wanted(b))
+  number: book.ask(2, 0.0, 1.0, std::nullopt)
+  assert: CHECK(read_and_file(book, 0, "scan_lio_3.laz is damaged") == SectionFiled::Failed)
+  call: read_and_file(book, 0, "scan_lio_3.laz is damaged")
+  assert: CHECK(book.state().read_error == "scan_lio_3.laz is damaged")
+  number: book.ask(2, 0.0, 1.0, std::nullopt)
+  assert: CHECK(read_and_file(book, 3) == SectionFiled::Loaded)
+  call: read_and_file(book, 3)
+  assert: CHECK(book.state().read_error.empty())
+
 [case] tests/full_density_test.cpp :: full density: a spot's pass keeps only the points within its ball, and only those of the overview give way
   markers: -
   loop: for (int i = 0; i < 100; i++)
@@ -598,8 +706,12 @@
   number: pass.to_s = 1.0f
   number: pass.points.assign(31, CloudPoint{Eigen::Vector3f(5.0f, 0.0f, 0.0f), 1.0f, 0.5f, 0.0f})
   assert: CHECK(session.shown_cloud_points() == 100 - 31)
+  number: session.add_point({Eigen::Vector3f(9.0f, 0.0f, 0.0f), 1.0f, 0.5f, 0.0f})
+  assert: CHECK(session.shown_cloud_points() == 100 - 31 + 1)
+  number: session.add_point({Eigen::Vector3f(5.0f, 0.0f, 0.0f), 1.0f, 0.5f, 0.0f})
+  assert: CHECK(session.shown_cloud_points() == 100 - 31 + 1)
   number: session.drop_section(3)
-  assert: CHECK(session.shown_cloud_points() == 100)
+  assert: CHECK(session.shown_cloud_points() == 102)
 
 [case] tests/full_density_test.cpp :: full density: a section takes the place of the overview's own points in its range; they come back when it goes
   markers: -
@@ -8868,6 +8980,27 @@
   assert: CHECK(model.section_wanted(c))
   assert: CHECK(model.section_wanted(d))
   assert: CHECK(model.full_density_state().loaded_points == 7)
+
+[case] tests/saved_result_test.cpp :: saved result: a refused run start or an open that fails leaves the shown result's marked sections
+  markers: -
+  value: std::atomic<std::uint64_t> held{0}
+  call: made_up_result("gui_sections_kept")
+  number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
+  assert: REQUIRE(number != 0)
+  value: const std::uint64_t a = model.load_section(1.0, 1.1, number)
+  value: const std::uint64_t b = model.load_section(1.2, 1.3, number)
+  assert: REQUIRE(model.edit_settings(refused))
+  assert: REQUIRE(model.pick_recording(dir.string()))
+  assert: CHECK_FALSE(model.start_run())
+  assert: CHECK(model.status().state == RunState::Refused)
+  assert: CHECK(model.shown_result().number == number)
+  assert: CHECK(model.section_wanted(a))
+  assert: CHECK(model.section_wanted(b))
+  assert: CHECK_FALSE(model.result_error().empty())
+  assert: CHECK(model.shown_result().number == number)
+  assert: CHECK(model.section_wanted(a))
+  assert: CHECK(model.section_wanted(b))
+  assert: CHECK(session.sections().size() == 2)
 
 [case] tests/saved_result_test.cpp :: saved result: a save that failed is tried again until the file is free; another window's change is never written over
   markers: -
