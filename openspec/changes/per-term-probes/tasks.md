@@ -573,6 +573,17 @@ density only for the marked sections, and the camera moves smoothly over it with
       First step (clean-code reviewer, 2026-12-17): the full density's decisions (asked, waiting, loaded, over-limit
       consent, room) out of GuiViewModel into an application class (`SectionBook` in `full_density`), tested without
       a thread; the view-model keeps the worker and the lock.
+      With it, the master review of 15fc9e81..eee39258 (the user agreed, 2026-12-17), each with a test that fails
+      without its fix: (1) a refused run start or a failed open leaves the sections of the result still shown as
+      they were (today the queue, the waiting list and the consent are cleared and the places keep ids that are never
+      asked again); (2) a waiting section is asked again with the present detail radius and limit, and one with no
+      room is judged again when the room grows; (5) `Session::add_point` hides an overview point only inside a
+      section's ball (`covers`), as `hide_inside` does.
+- [ ] 10.4c Two dMapper windows each keep their own log file (master review, 2026-12-17: the second truncates the
+      first one's live `gui_log.txt`, and a path changed A -> B -> A moves the session's own first part over the
+      previous session's). Low, later: a spot's measured pass may overlap the next pass (`spot_passes`, points
+      counted twice against the limit); `Camera::go_to` during a view transition freezes its angles midway; two
+      separate edits of one field merge into one undo step (`record_step`).
       Verify: tests: the surface pick on synthetic clouds (a wall behind a sparse railing, a lone point in front of a
       wall, a gap through which the far wall shows): the nearest dense surface, its plane, the step to the next surface;
       the mode's states (start from the menu, place, cancel); the time per frame of the hover pick on Livox 4 within the
