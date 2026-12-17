@@ -225,6 +225,10 @@ namespace
     void full_density_line(const Look &look, const FullDensityState &state, PlaceRequest &request)
     {
         const Theme &t = look.theme;
+        // the sections' limit is what the graphics card draws within a frame, measured while the cloud is drawn (10.6e)
+        if (!state.measured)
+            small_text(look.fonts, t.muted, "Marked sections load once the view has measured what this computer draws within a frame: "
+                                            "that needs the cloud shown (Cloud in the toolbar).");
         if (state.waiting > 0)
         {
             small_text(look.fonts, t.warning,
@@ -234,7 +238,8 @@ namespace
             if (icon_button(t, "Load them, thin the rest", Icon::None, ImGui::GetContentRegionAvail().x))
                 request.load_over_limit = true;
             tooltip("The overview gets coarser so that it and the marked sections still draw smoothly; it comes back to its "
-                    "density when the marked sections are back within the limit (Settings, Marked points)");
+                    "density when the marked sections are back within the limit (what this computer draws within a frame "
+                    "with the whole overview, measured)");
         }
         else if (state.over_limit && state.loaded_points > state.limit)
             small_text(look.fonts, t.muted, "Full density over its limit (" + million(state.loaded_points) + " of " + million(state.limit) +

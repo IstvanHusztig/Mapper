@@ -39,15 +39,14 @@ struct ResultViewOptions
     // the overview's grids, thinned by shape (D28; provisional until the user's look); equal: a uniform grid
     float overview_finest_cm = 2.5f;      // lines, small objects, creases, rims
     float overview_coarsest_cm = 10.0f;   // the inside of large flat surfaces
-    float overview_million_points = 5.0f; // at most; above it the whole walk on a coarser grid
-    // full density for the sections marked for analysis (the user, 2026-12-15), at most this many points in all; drawn
-    // whole in every frame with the overview
+    // the overview's most points and the marked sections' limit are this machine's, measured (free memory, the frame's
+    // time; the user, 2026-12-17), not settings
+    // full density for the sections marked for analysis (the user, 2026-12-15), drawn whole in every frame with the overview
     bool marked_full_density = true;
     // a spot's passes (10.4, D35): the walk within this distance of it
     float spot_near_m = 10.0f;
     // and of each pass only the points within this distance of the spot at full density (the user, 2026-12-17: 1.5 m)
     float spot_detail_m = 1.5f;
-    float marked_million_points = 5.0f;
     // the places' rings and numbers on the map (the user, 2026-12-16: dark red), red, green and blue in [0, 1]
     std::array<float, 3> place_marker_colour{140.0f / 255.0f, 0.0f, 0.0f}; // #8C0000, whole bytes: the file keeps it exactly
     // the sections the user marked: their part of the trajectory, ring and number (the user, 2026-12-16: blue)

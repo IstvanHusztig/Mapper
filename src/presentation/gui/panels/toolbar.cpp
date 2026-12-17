@@ -247,22 +247,13 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
         ImGui::SliderFloat("Coarsest grid##overview", &settings.result_view.overview_coarsest_cm, 2.0f, 20.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
         tooltip("For the inside of large flat walls, floors and ceilings; rough faces get the grid halfway. Equal to the finest: "
                 "one even grid everywhere");
-        ImGui::SetNextItemWidth(px(220.0f));
-        ImGui::SliderFloat("Most points##overview", &settings.result_view.overview_million_points, 0.5f, 20.0f, "%.1f million",
-                           ImGuiSliderFlags_AlwaysClamp);
-        tooltip("Above it the whole walk is thinned on a coarser grid, evenly; more points can make moving the view slower");
+        small_text(look.fonts, look.theme.muted, "How many points are kept and drawn is measured on this computer: the "
+                                                 "overview keeps at most what a quarter of the free memory holds, and the "
+                                                 "view draws what the graphics card manages within a frame.");
         heading(look.theme, look.fonts, "MARKED SECTIONS");
         ImGui::Checkbox("Full density for marked sections##marked", &settings.result_view.marked_full_density);
         tooltip("A section marked for analysis is loaded with all its points, read only from the chunk files that cover it; "
                 "the overview's own points there give way to it");
-        ImGui::BeginDisabled(!settings.result_view.marked_full_density);
-        ImGui::SetNextItemWidth(px(220.0f));
-        ImGui::SliderFloat("Marked points##marked", &settings.result_view.marked_million_points, 0.5f, 20.0f, "%.1f million",
-                           ImGuiSliderFlags_AlwaysClamp);
-        tooltip("This many points in all marked sections load without asking, drawn whole with the overview in every frame. "
-                "More waits until you agree in the places list; the rest of the cloud is then drawn thinner until sections "
-                "are removed. One section larger than this is thinned evenly");
-        ImGui::EndDisabled();
         ImGui::SetNextItemWidth(px(220.0f));
         ImGui::SliderFloat("Passes near a spot##marked", &settings.result_view.spot_near_m, 1.0f, 100.0f, "within %.0f m", ImGuiSliderFlags_AlwaysClamp);
         tooltip("A spot marked on the cloud lists the parts of the walk that came this near it (its passes), from the "

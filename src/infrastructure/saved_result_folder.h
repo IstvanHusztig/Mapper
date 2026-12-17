@@ -22,7 +22,9 @@ struct SavedResultOptions
     // the overview's grids (design D28; provisional until the user's look, 2026-12-15); equal: a uniform grid
     double finest_m = 0.025;
     double coarsest_m = 0.10;
-    std::size_t max_points = 5000000; // points kept at most; above, coarser grids over the whole walk
+    // points kept at most; above, coarser grids over the whole walk. 0: from this machine's free memory
+    // (overview_points_for_memory in memory_budget.h; the user, 2026-12-17: no fixed limit)
+    std::size_t max_points = 0;
     // the overview saved in the result (overview/overview.bin): read when it was built with these values from these
     // chunk clouds, otherwise built and saved; false: built and not saved
     bool keep_overview = true;

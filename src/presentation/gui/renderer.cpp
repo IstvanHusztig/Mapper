@@ -198,6 +198,7 @@ Renderer::Renderer()
     : program_(link(vertex_shader, fragment_shader)), cloud_program_(link(cloud_vertex_shader, fragment_shader)), edge_program_(link(edge_vertex_shader, edge_fragment_shader))
 {
     glGenVertexArrays(1, &no_vertices_);
+    glGenQueries(timings, queries_);
     glGenTextures(1, &ramp_);
     glGenTextures(1, &target_colour_);
     glGenTextures(1, &target_depth_);
@@ -218,6 +219,7 @@ Renderer::~Renderer()
     for (const GLuint texture : {ramp_, target_colour_, target_depth_})
         glDeleteTextures(1, &texture);
     glDeleteVertexArrays(1, &no_vertices_);
+    glDeleteQueries(timings, queries_);
     for (const GLuint program : {program_, cloud_program_, edge_program_})
         glDeleteProgram(program);
 }
@@ -254,6 +256,11 @@ void Renderer::prepare_target()
 
 void Renderer::begin_cloud(ColourMode mode, const ValueRange &range, float edge_shading)
 {
+    // the clouds timed, unless the query of this slot still waits for its answer (a slow card: that frame is not timed)
+    timing_ = !query_pending_[next_query_];
+    frame_points_ = 0;
+    if (timing_)
+        glBeginQuery(GL_TIME_ELAPSED, queries_[next_query_]);
     glActiveTexture(GL_TEXTURE0);
     edge_shading_ = edge_shading;
     if (edge_shading_ > 0.0f)
@@ -291,11 +298,40 @@ void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &plac
     set_uniform(cloud_program_, "placement", placement.matrix());
     glPointSize(size_px);
     glBindVertexArray(points.array_);
-    glDrawArrays(GL_POINTS, 0, count < 0 ? points.size_ : std::min(count, points.size_));
+    const int drawn = count < 0 ? points.size_ : std::min(count, points.size_);
+    glDrawArrays(GL_POINTS, 0, drawn);
+    frame_points_ += static_cast<std::size_t>(std::max(drawn, 0));
+}
+
+std::optional<Renderer::CloudTiming> Renderer::take_cloud_timing()
+{
+    for (int k = 0; k < timings; k++)
+    {
+        const int slot = (next_query_ + k) % timings; // the oldest first: next_query_ is the slot begun longest ago
+        if (!query_pending_[slot])
+            continue;
+        GLint ready = 0;
+        glGetQueryObjectiv(queries_[slot], GL_QUERY_RESULT_AVAILABLE, &ready);
+        if (!ready)
+            continue;
+        GLuint64 ns = 0;
+        glGetQueryObjectui64v(queries_[slot], GL_QUERY_RESULT, &ns);
+        query_pending_[slot] = false;
+        return CloudTiming{query_points_[slot], static_cast<double>(ns) / 1e6};
+    }
+    return std::nullopt;
 }
 
 void Renderer::end_cloud()
 {
+    if (timing_)
+    {
+        glEndQuery(GL_TIME_ELAPSED);
+        query_points_[next_query_] = frame_points_;
+        query_pending_[next_query_] = true;
+        next_query_ = (next_query_ + 1) % timings;
+        timing_ = false;
+    }
     if (edge_shading_ <= 0.0f)
         return;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);

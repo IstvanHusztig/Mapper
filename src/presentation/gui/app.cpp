@@ -39,6 +39,7 @@
 #include <portable-file-dialogs.h>
 
 #include <algorithm>
+#include <iomanip>
 #include <array>
 #include <map>
 #include <atomic>
@@ -138,9 +139,11 @@ namespace
         // the chunks whose points changed, uploaded again
         void upload_chunks(const Scene &scene);
         // the overview's level for this frame: coarser while marked sections are loaded
-        std::size_t overview_level_now(const Scene &scene) const;
+        std::size_t overview_level_now(const Scene &scene, const std::array<std::size_t, coarser_grid_levels + 1> &shown_at) const;
         // the overview's points drawn at each coarser level, over the shown sessions
         std::array<std::size_t, coarser_grid_levels + 1> shown_at_now(const Scene &scene) const;
+        // the card's times of earlier frames into capacity_
+        void measure_frames();
         void draw_sections(const Scene &scene);
         std::vector<Vertex> map_axes() const;
         // the file dialogs: they handle the window's messages while they are open, so never within a frame
@@ -150,6 +153,8 @@ namespace
         void pick_saved_result();
         void start_run();
         void open_result() const;
+        // the shown result opened again with the overview's density as set now (10.6e)
+        void rebuild_overview();
 
         GuiViewModel &view_model_;
         GLFWwindow *window_;
@@ -184,6 +189,8 @@ namespace
             std::array<std::size_t, coarser_grid_levels + 1> at{};
         };
         std::vector<std::vector<std::unique_ptr<DrawnChunk>>> cloud_; // by session and chunk
+        // what this computer's graphics card draws within a frame, from the card's time for earlier frames (10.6e)
+        FrameCapacity capacity_;
         std::map<std::pair<std::size_t, std::uint64_t>, std::unique_ptr<DrawnChunk>> sections_; // by session and section id
         VertexBuffer trajectory_buffer_;
         VertexBuffer bad_buffer_;
@@ -409,7 +416,8 @@ namespace
         PlacesView places = marks_.view(places_session, result_shown, !view_model_.result_loading().empty());
         places.full_density = view_model_.full_density_state();
         if (run_panel_open_)
-            run_panel(look, {0.0f, 0.0f, layout.panel, layout.height - layout.status}, view_model_, settings_.shortcuts, places_session, places, request);
+            run_panel(look, {0.0f, 0.0f, layout.panel, layout.height - layout.status}, view_model_, settings_.shortcuts, places_session, places,
+                      settings_.result_view, request);
         apply_marks(request.places);
         if (request.places.load_over_limit)
             view_model_.load_over_limit();
@@ -468,7 +476,7 @@ namespace
         if (!io.WantCaptureMouse && at.x() >= 0.0f && at.y() >= 0.0f && at.x() < view.width && at.y() < view.height)
             cursor = at;
         const Scene &scene = run_view_.scene();
-        const std::size_t level = overview_level_now(scene);
+        const std::size_t level = overview_level_now(scene, shown_at_now(scene));
         const PlacingFrame frame{&scene,  DrawnCloud{level, options_.point_cloud}, map_to_clip, view.width, view.height,
                                  cursor, !camera_.in_transition() && !ImGui::IsAnyMouseDown(), surface_rule_for(result->cloud_grids_m, level)};
         if (placing_.update(frame, placing_threads_))
@@ -684,6 +692,15 @@ namespace
         }
     }
 
+    void App::rebuild_overview()
+    {
+        const std::string folder = view_model_.shown_result_folder();
+        if (folder.empty())
+            return;
+        view_model_.set_result_view(settings_.result_view); // the values just set, before the open reads them
+        view_model_.open_result(folder);
+    }
+
     void App::act_on(const Request &request, bool was_dark)
     {
         const bool idle = !view_model_.running();
@@ -694,6 +711,8 @@ namespace
             dialog_ = Dialog::Recording;
         if (request.open_saved_result && idle)
             dialog_ = Dialog::SavedResult;
+        if (request.rebuild_overview && idle)
+            rebuild_overview();
         if (request.start)
             start_run();
         if (request.open_result)
@@ -778,11 +797,14 @@ namespace
 
     void App::draw_clouds(const Scene &scene)
     {
+        measure_frames();
         renderer_.begin_cloud(options_.colour_mode, scene.range(options_.colour_mode), options_.edge_shading);
         upload_chunks(scene);
-        // the room the sections may take over their limit, with the overview at its coarsest (the user, 2026-12-17)
-        view_model_.set_section_room(section_room(shown_at_now(scene), options_.point_size_px));
-        const std::size_t level = overview_level_now(scene);
+        // the sections' limit with the overview whole and their room with it at its coarsest (the user, 2026-12-17)
+        const std::array<std::size_t, coarser_grid_levels + 1> shown_at = shown_at_now(scene);
+        if (const std::optional<std::size_t> within = capacity_.points())
+            view_model_.set_section_frame(section_limit(shown_at, *within), section_room(shown_at, *within));
+        const std::size_t level = overview_level_now(scene, shown_at);
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
             for (std::size_t k = 0; scene.sessions[n].shown && k < scene.sessions[n].cloud().size(); k++)
                 renderer_.draw_cloud(cloud_[n][k]->buffer, scene.sessions[n].placement, options_.point_size_px,
@@ -839,13 +861,26 @@ namespace
         return shown_at;
     }
 
-    std::size_t App::overview_level_now(const Scene &scene) const
+    std::size_t App::overview_level_now(const Scene &scene, const std::array<std::size_t, coarser_grid_levels + 1> &shown_at) const
     {
         std::size_t section_points = 0;
         for (const Session &session : scene.sessions)
             if (session.shown)
                 section_points += session.section_points();
-        return static_cast<std::size_t>(overview_level(shown_at_now(scene), section_points, options_.point_size_px));
+        return static_cast<std::size_t>(overview_level(shown_at, section_points, capacity_.points()));
+    }
+    void App::measure_frames()
+    {
+        while (const std::optional<Renderer::CloudTiming> timing = renderer_.take_cloud_timing())
+            if (capacity_.measured(timing->points, timing->ms))
+            {
+                const double million = static_cast<double>(*capacity_.points()) / 1e6;
+                log_info(view_model_.log()) << "result view: this computer draws about " << std::fixed << std::setprecision(1) << million
+                                               << " million points within " << FrameCapacity::frame_ms << " ms";
+            }
+        // until it is known: a few more frames, which also give the marked sections their limit
+        if (!capacity_.points())
+            schedule_.request_frame();
     }
 
     // the marked sections at full density, whole in every frame (the user, 2026-12-15: nothing disappears while the view

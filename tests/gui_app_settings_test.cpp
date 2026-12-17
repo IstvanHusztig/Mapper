@@ -55,7 +55,7 @@ TEST_CASE("gui app settings: every one is saved and read again")
     s.analysis = {true, true, true, true, true, true};
     s.result_view.overview_finest_cm = 3.0f;
     s.result_view.overview_coarsest_cm = 12.5f;
-    s.result_view.overview_million_points = 12.0f;
+    s.result_view.spot_detail_m = 3.0f;
     s.result_view.place_marker_colour = {1.0f, 128.0f / 255.0f, 0.0f};
     s.result_view.section_colour = {0.0f, 1.0f, 64.0f / 255.0f};
     s.log_file = "D:/logs/d\xC3\xA9mapper log.txt"; // UTF-8, with a space

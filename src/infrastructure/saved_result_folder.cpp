@@ -1,5 +1,6 @@
 #include "saved_result_folder.h"
 
+#include "memory_budget.h"
 #include "overview_file.h"
 #include "overview_thinning.h"
 #include "place_notes_file.h"
@@ -394,9 +395,15 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
     read_run_settings(folder, result);
     read_notes(folder, result, logger);
 
-    SavedOverview overview = overview_of(OverviewInputs{folder, chunks, result.trajectory.front().time_s, options, cancel, progress}, result, logger);
+    SavedResultOptions sized = options;
+    if (sized.max_points == 0)
+    {
+        sized.max_points = overview_points_for_memory(free_memory_bytes());
+        log_info(logger) << "result view: the overview keeps at most " << sized.max_points << " points (a quarter of the free memory)";
+    }
+    SavedOverview overview = overview_of(OverviewInputs{folder, chunks, result.trajectory.front().time_s, sized, cancel, progress}, result, logger);
     step(progress, SavedResultProgress::Levels);
-    const double levels_s = take_overview(overview, options, result);
+    const double levels_s = take_overview(overview, sized, result);
     log_info(logger) << "result view: overview by shape: " << result.overview_shape;
     log_info(logger) << "result view: " << result.name << ": " << result.trajectory.size() << " nodes, " << result.windows.size() << " windows"
                      << (result.record_note.empty() ? std::string() : " (" + result.record_note + ")") << ", "

@@ -57,35 +57,44 @@ bool LoadedSections::holds(std::uint64_t section) const
     return std::any_of(entries_.begin(), entries_.end(), [&](const Entry &e) { return e.section == section; });
 }
 
-double points_within_frame(float size_px)
+bool FrameCapacity::measured(std::size_t points, double ms)
 {
-    // measured at these sizes (million points)
-    constexpr float size[] = {1.4f, 4.0f, 6.0f};
-    constexpr double million[] = {6.6, 5.9, 5.9};
-    if (size_px <= size[0])
-        return million[0] * 1e6;
-    if (size_px >= size[2])
-        return million[2] * 1e6;
-    const int k = size_px <= size[1] ? 0 : 1;
-    return 1e6 * (million[k] + (million[k + 1] - million[k]) * (size_px - size[k]) / (size[k + 1] - size[k]));
+    if (points == 0 || !(ms > 0.0))
+        return false;
+    per_point_ms_.push_back(ms / static_cast<double>(std::max(points, least_points)));
+    if (per_point_ms_.size() > frames)
+        per_point_ms_.pop_front();
+    if (per_point_ms_.size() < first_frames)
+        return false;
+    std::vector<double> sorted(per_point_ms_.begin(), per_point_ms_.end());
+    std::sort(sorted.begin(), sorted.end());
+    const double slow = sorted[(sorted.size() - 1) * 9 / 10];
+    const auto estimate = static_cast<std::size_t>(frame_ms / slow);
+    if (points_ && std::abs(static_cast<double>(estimate) - static_cast<double>(*points_)) <= 0.25 * static_cast<double>(*points_))
+        return false;
+    points_ = estimate;
+    return true;
 }
 
-int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t section_points, float size_px)
+int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t section_points, std::optional<std::size_t> within)
 {
-    if (section_points == 0)
+    if (!within)
         return 0;
-    const double within = points_within_frame(size_px);
     for (int l = 0; l <= coarser_grid_levels; l++)
-        if (static_cast<double>(shown_at[static_cast<std::size_t>(l)] + section_points) <= within)
+        if (shown_at[static_cast<std::size_t>(l)] + section_points <= *within)
             return l;
     return coarser_grid_levels;
 }
 
-std::size_t section_room(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, float size_px)
+std::size_t section_limit(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t within)
 {
-    const double within = points_within_frame(size_px);
-    const auto coarsest = static_cast<double>(shown_at[static_cast<std::size_t>(coarser_grid_levels)]);
-    return within > coarsest ? static_cast<std::size_t>(within - coarsest) : 0;
+    return within > shown_at[0] ? within - shown_at[0] : 0;
+}
+
+std::size_t section_room(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t within)
+{
+    const std::size_t coarsest = shown_at[static_cast<std::size_t>(coarser_grid_levels)];
+    return within > coarsest ? within - coarsest : 0;
 }
 
 bool LoadedSections::remove(std::uint64_t section)
@@ -113,8 +122,9 @@ void SectionBook::belong_to(std::uint64_t result)
 
 bool SectionBook::set_budget(std::size_t limit, float spot_radius_m)
 {
-    if (limit == limit_ && spot_radius_m == radius_m_)
+    if (budget_set_ && limit == limit_ && spot_radius_m == radius_m_)
         return false;
+    budget_set_ = true;
     limit_ = limit;
     radius_m_ = spot_radius_m;
     for (const Waiting &w : waiting_)
@@ -146,14 +156,15 @@ std::uint64_t SectionBook::ask(std::uint64_t result, double from_s, double to_s,
 
 std::optional<SectionRead> SectionBook::next()
 {
-    if (requests_.empty())
+    if (!has_requests())
         return std::nullopt;
     const Ask a = requests_.front();
     requests_.erase(requests_.begin());
     reading_ = a.id;
     being_read_ = a;
     reading_given_up_ = false;
-    SectionRead read{a.id, result_, a.from_s, a.to_s, limit_, std::nullopt};
+    // one section larger than the limit is thinned to it; to the room when the whole overview alone fills the frame
+    SectionRead read{a.id, result_, a.from_s, a.to_s, limit_ > 0 ? limit_ : room(), std::nullopt};
     if (a.spot)
         read.ball = SectionBall{*a.spot, radius_m_};
     return read;
@@ -249,6 +260,7 @@ FullDensityState SectionBook::state() const
     FullDensityState s;
     s.loaded_points = loaded_.points();
     s.limit = limit_;
+    s.measured = budget_set_;
     s.over_limit = consent_;
     s.read_error = read_error_;
     // judged as if the user had agreed: what would still not fit has no room; the rest waits for the consent (or, once

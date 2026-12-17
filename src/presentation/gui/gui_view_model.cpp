@@ -97,7 +97,7 @@ std::uint64_t GuiViewModel::open_result(const std::string &folder)
     // a coarsest grid below the finest is the finest: a uniform grid
     const double finest_m = result_view_.overview_finest_cm / 100.0;
     const double coarsest_m = std::max(finest_m, result_view_.overview_coarsest_cm / 100.0);
-    const SavedResultOptions options{finest_m, coarsest_m, static_cast<std::size_t>(result_view_.overview_million_points * 1e6)};
+    const SavedResultOptions options{finest_m, coarsest_m, 0}; // most points: from the free memory
     std::shared_ptr<SavedResultProgress> progress;
     {
         std::lock_guard<std::mutex> lock(result_mutex_);
@@ -174,8 +174,7 @@ void GuiViewModel::set_result_view(const ResultViewOptions &options)
     result_view_ = options;
     {
         std::lock_guard<std::mutex> lock(section_mutex_);
-        const auto limit = static_cast<std::size_t>(std::llround(options.marked_million_points * 1e6));
-        if (!sections_.set_budget(limit, options.spot_detail_m) || !section_worker_needed())
+        if (!section_limit_ || !sections_.set_budget(*section_limit_, options.spot_detail_m) || !section_worker_needed())
             return;
     }
     start_section_worker();
@@ -222,11 +221,14 @@ void GuiViewModel::load_over_limit()
     start_section_worker();
 }
 
-void GuiViewModel::set_section_room(std::size_t points)
+void GuiViewModel::set_section_frame(std::size_t limit, std::size_t room)
 {
     {
         std::lock_guard<std::mutex> lock(section_mutex_);
-        if (!sections_.set_room(points) || !section_worker_needed())
+        section_limit_ = limit;
+        const bool budget = sections_.set_budget(limit, result_view_.spot_detail_m);
+        const bool judged = sections_.set_room(room);
+        if (!(budget || judged) || !section_worker_needed())
             return;
     }
     start_section_worker();

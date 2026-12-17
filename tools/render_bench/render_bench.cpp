@@ -61,6 +61,9 @@
 #include <psapi.h>
 #endif
 
+// the points this workstation drew within 33 ms (design D28, 1.4 px); the window measures its own (FrameCapacity)
+constexpr std::size_t bench_within = 6600000;
+
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 
@@ -338,7 +341,7 @@ namespace
     void marked_size(const Drawing &d, Renderer &renderer, const MarkedScene &scene, float size, int frames)
     {
         std::vector<int> levels{0};
-        for (const int l : {overview_level(scene.at, scene.section_points, size), coarser_grid_levels})
+        for (const int l : {overview_level(scene.at, scene.section_points, bench_within), coarser_grid_levels})
             if (l != levels.back())
                 levels.push_back(l);
         for (const int level : levels)
@@ -453,7 +456,7 @@ namespace
         std::printf("overview %zu points (drawn chunks %zu points), section %zu points\n", overview.size(), session.shown_cloud_points(), section_points.size());
         const float width = 1920.0f, height = 1080.0f;
         const Eigen::Matrix4f projection = Camera().projection(width, height);
-        const int view_level = overview_level(marked.at, section_points.size(), 1.4f);
+        const int view_level = overview_level(marked.at, section_points.size(), bench_within);
         std::printf("%-9s %5s %8s %10s %10s %10s\n", "path", "level", "clicks", "hits", "median_ms", "max_ms");
         for (const Orbit &orbit : marked.orbits)
             for (const int level : {0, view_level})
@@ -672,7 +675,7 @@ namespace
         };
         std::printf("grids: flat %.3f, finest %.3f m\n", flat, finest);
         surface_case(bench, "overview", scene, 0, rule_at(0));
-        const std::size_t level = static_cast<std::size_t>(overview_level(framing.at, section.points.size(), 1.4f));
+        const std::size_t level = static_cast<std::size_t>(overview_level(framing.at, section.points.size(), bench_within));
         section.id = 1;
         section.from_s = section.points.empty() ? 0.0f : section.points.front().time_s;
         section.to_s = section.points.empty() ? 0.0f : section.points.back().time_s;

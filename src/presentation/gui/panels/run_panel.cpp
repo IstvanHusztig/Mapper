@@ -154,6 +154,28 @@ namespace
         small_text(look.fonts, look.theme.muted, std::to_string(static_cast<int>(loading.elapsed_s)) + " s. A large result takes minutes the first time; its overview is saved for the next opening.");
     }
 
+    // the overview's density under the shown result (per-term-probes 10.6e, the user 2026-12-17: flat surfaces thinned
+    // too much): the Settings window's coarsest grid, applied by opening the result again
+    void overview_density(const Look &look, const GuiViewModel &view_model, ResultViewOptions &result_view, Request &request)
+    {
+        if (!ImGui::TreeNode("Overview density"))
+            return;
+        ImGui::SetNextItemWidth(px(170.0f));
+        ImGui::SliderFloat("Flat surfaces##density", &result_view.overview_coarsest_cm, 2.0f, 20.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
+        tooltip("One point kept per cube of this size on the inside of large flat walls, floors and ceilings (the Settings "
+                "window's coarsest grid; default 10 cm). Smaller shows them denser and adds points; at the finest grid "
+                "(2.5 cm) every surface is kept as finely as edges and rails");
+        const bool idle = !view_model.running() && view_model.loading_progress().step.empty();
+        ImGui::BeginDisabled(!idle);
+        if (ImGui::SmallButton("Rebuild overview"))
+            request.rebuild_overview = true;
+        ImGui::EndDisabled();
+        tooltip("Opens the result again with these values: every chunk file is read again (about 40 s for a large result); "
+                "the new overview is saved for the next opening. Your marks stay. How many points the view draws is measured on "
+                "this computer");
+        ImGui::TreePop();
+    }
+
     // how the run stands: what to do next, its stages, its result or why it failed
     void run_state(const Look &look, GuiViewModel &view_model, Request &request)
     {
@@ -187,7 +209,7 @@ namespace
 }
 
 void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Session &shown, const PlacesView &places,
-               Request &request)
+               ResultViewOptions &result_view, Request &request)
 {
     begin_panel("Run", area, look.theme.panel);
     // the text runs out of the panel in a very low window: it scrolls
@@ -195,6 +217,8 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
     heading(look.theme, look.fonts, "RUN");
     run_inputs(look, view_model, shortcuts, request);
     opening_result(look, view_model);
+    if (places.result_shown && !view_model.running())
+        overview_density(look, view_model, result_view, request);
     // the places to check of the result shown (per-term-probes 10.3, 10.3b, 10.4)
     if (places.result_shown && !view_model.running())
     {

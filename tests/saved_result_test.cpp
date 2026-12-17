@@ -1,6 +1,7 @@
 // per-term-probes 10.2: the result loader of the result view, on made-up results (no recording, no cache).
 
 #include <atomic>
+#include <limits>
 #include <doctest/doctest.h>
 
 #include "gui_view_model.h"
@@ -552,9 +553,9 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     GuiViewModel model;
     ResultViewOptions options;
     options.overview_finest_cm = options.overview_coarsest_cm = 10.0f; // the overview thins the 5 cm rows
-    options.marked_million_points = 10e-6f;                             // 10 points in all
     model.set_result_view(options);
-    model.set_section_room(20); // with the overview at its coarsest, 20 points in all
+    // as the window measures it: 10 points in all with the overview whole, 20 with it at its coarsest
+    model.set_section_frame(10, 20);
     CHECK(model.load_section(1.0, 2.0, 1) == 0); // no result shown yet
     const std::uint64_t number = model.open_result(dir.string());
     REQUIRE(number != 0);
@@ -717,8 +718,8 @@ TEST_CASE("saved result: a section dropped or given up while it is read is never
     GuiViewModel model;
     ResultViewOptions options;
     options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
-    options.marked_million_points = 10e-6f; // 10 points in all
     model.set_result_view(options);
+    model.set_section_frame(10, std::numeric_limits<std::size_t>::max()); // 10 points in all, room not measured
     const std::uint64_t number = model.open_result(dir.string());
     REQUIRE(number != 0);
     model.wait_for_result();
@@ -784,6 +785,7 @@ TEST_CASE("saved result: a refused run start or an open that fails leaves the sh
     ResultViewOptions options;
     options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
     model.set_result_view(options);
+    model.set_section_frame(1000000, 1000000); // as the window measures it
     const std::uint64_t number = model.open_result(dir.string());
     REQUIRE(number != 0);
     model.wait_for_result();
@@ -985,6 +987,7 @@ TEST_CASE("saved result: an undo or redo of the places takes back what they show
     ResultViewOptions options;
     options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
     model.set_result_view(options);
+    model.set_section_frame(1000000, 1000000); // as the window measures it
     const std::uint64_t number = model.open_result(dir.string());
     REQUIRE(number != 0);
     model.wait_for_result();

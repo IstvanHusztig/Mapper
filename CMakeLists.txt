@@ -257,6 +257,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/run_result_folder.cpp
   src/infrastructure/overview_file.cpp
   src/infrastructure/saved_result_folder.cpp
+  src/infrastructure/memory_budget.cpp
   src/infrastructure/place_notes_file.cpp
   src/infrastructure/replay_poses_csv.cpp
   src/infrastructure/window_record_file.cpp

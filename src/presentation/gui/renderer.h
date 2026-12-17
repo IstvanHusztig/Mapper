@@ -8,6 +8,7 @@
 #include <Eigen/Core>
 #include <Eigen/Geometry>
 
+#include <cstddef>
 #include <optional>
 #include <vector>
 
@@ -67,12 +68,20 @@ public:
     // pixels; placed by view and projection
     void begin(int x, int y, int width, int height, const Eigen::Vector3f &background, const Eigen::Matrix4f &view, const Eigen::Matrix4f &projection);
 
-    // The point cloud: draw_cloud between these two. edge_shading, 0 (none) to 1: darkens the pixels that lie behind their
+    // The point cloud: draw_cloud between these two, always as a pair (a timer query runs between them). edge_shading, 0 (none) to 1: darkens the pixels that lie behind their
     // neighbours (eye-dome lighting), so it comes before everything else that is drawn.
     void begin_cloud(ColourMode mode, const ValueRange &range, float edge_shading);
     // the first `count` points only (all: -1)
     void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, int count = -1);
     void end_cloud();
+    // the graphics card's time for the clouds of a frame drawn earlier (between begin_cloud and the edge shading, read
+    // without waiting) and the points it drew; none while no earlier frame's time is ready
+    struct CloudTiming
+    {
+        std::size_t points = 0;
+        double ms = 0.0;
+    };
+    std::optional<CloudTiming> take_cloud_timing();
 
     void draw_points(const VertexBuffer &vertices, float size_px, const Eigen::Affine3f &placement = Eigen::Affine3f::Identity());
     // every two vertices are a line
@@ -97,4 +106,13 @@ private:
     Eigen::Vector3f background_ = Eigen::Vector3f::Zero();
     Eigen::Matrix4f projection_ = Eigen::Matrix4f::Identity(), map_to_clip_ = Eigen::Matrix4f::Identity();
     float edge_shading_ = 0.0f;
+
+    // a few frames' timer queries in turn: one is read once the card has its answer
+    static constexpr int timings = 4;
+    unsigned int queries_[timings] = {};
+    std::size_t query_points_[timings] = {};
+    bool query_pending_[timings] = {};
+    int next_query_ = 0;
+    bool timing_ = false; // a query is running in this frame
+    std::size_t frame_points_ = 0;
 };

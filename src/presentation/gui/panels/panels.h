@@ -30,6 +30,7 @@ struct Request
     bool start = false;
     bool open_result = false;       // in Windows Explorer
     bool open_saved_result = false; // into the result view
+    bool rebuild_overview = false;  // the shown result opened again with the overview's density as set now (10.6e)
     bool toggle_run_panel = false;
     bool toggle_log = false;
     bool app_settings = false; // the Settings window, from the menu
@@ -38,7 +39,7 @@ struct Request
 };
 
 void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Session &shown, const PlacesView &places,
-               Request &request);
+               ResultViewOptions &result_view, Request &request);
 // within the run panel: the places to check of the shown result, each in a box that opens and closes
 void places_list(const Look &look, Session &shown, const PlacesView &places, PlaceRequest &request);
 // the map's menu of marks on a right-clicked node (open: ImGui::OpenPopup(marks_menu_id)); what the user chose

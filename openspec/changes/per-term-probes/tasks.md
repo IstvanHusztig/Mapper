@@ -661,12 +661,16 @@ density only for the marked sections, and the camera moves smoothly over it with
       stopped at the time limit in the run says so); nothing replayed before the request; an older app settings file
       loads and keeps its record value; the run panel shows the record and the stage timing and no option a replay
       gives; the user's look.
-- [ ] 10.6e PROPOSED, waits for the user's go (the user's look at 10.4b, 2026-12-17: "thinning on flat surfaces is a bit
-      too extreme"): the overview's density in the run panel's Result block, under the result's path; the same two app
-      settings as Settings -> result view (one value, two places):
+- [x] 10.6e (the user's go, 2026-12-17; the user's look at 10.4b: "thinning on flat surfaces is a bit too extreme"):
+      the overview's density in the run panel's Result block, under the result's path ("Overview density"); the same
+      app setting as Settings -> result view (one value, two places):
       - flat surfaces: a slider of the spacing, 2.5 cm (as fine as edges and rails) to 10 cm (the default);
-      - most points: 1 to 20 million, default 5 M; red above the default, its tooltip naming the cost (memory, frame
-        time; 10 M measured within D28's limits, above not measured);
+      - most points: NOT a setting (the user, 2026-12-17: "what should someone do with that default who has a 10 times
+        stronger graphics card"; "if you can measure the max limit dynamically the setting makes no sense"): the
+        overview's cap from the free memory (a quarter, 64 bytes a point, a power of two of millions), the level drawn
+        and the marked sections' limit and room from the card's measured time for the clouds (FrameCapacity, timer
+        queries); `overview_million_points` and `marked_million_points` removed from the app settings (an older file
+        still loads; the keys are ignored);
       - "Rebuild overview" applies them (no rebuild while dragging: the overview is built from the chunk clouds, about
         40 s on Livox 4), naming that cost first; the new overview saved as now. The two go together: at 2.5 cm the flat
         cells alone would add about 3.2 M points on Livox 4 and push it over 5 M, where the cap coarsens it again.

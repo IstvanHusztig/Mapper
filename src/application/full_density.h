@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <string>
 #include <vector>
@@ -55,7 +56,8 @@ SectionFit section_fit(std::size_t loaded, std::size_t added, std::size_t limit,
 struct FullDensityState
 {
     std::size_t loaded_points = 0;
-    std::size_t limit = 0;          // the marked points (app setting)
+    std::size_t limit = 0;          // the sections' points within a frame with the overview whole (measured)
+    bool measured = false;          // the limit is known: before, no section is read
     std::size_t waiting = 0;        // read, but over the limit: they wait for the user's consent
     std::size_t waiting_points = 0;
     std::size_t no_room = 0;        // over the room a frame leaves even with the overview at its coarsest
@@ -85,20 +87,39 @@ private:
 
 // What the overview is drawn on while marked sections are loaded (the user, 2026-12-15: option 2, its estimate from the
 // camera close to the section): the overview thinned harder (coarser_levels), so that it and the sections stay within
-// the points that draw within a frame's 33 ms.
+// the points this machine draws within a frame's 33 ms (FrameCapacity; the user, 2026-12-17: measured, no fixed limit).
 
-// the points drawn within 33 ms in 95 % of frames at this point size, the worse of two cameras (the whole map in view,
-// close to a marked section), measured on Livox 4 with a section of 4.5 M points at 1920 x 1080 (design D28): 6.6 M at
-// 1.4 px, 5.9 M at 4 and at 6 px; linear between them, the nearest beyond
-double points_within_frame(float size_px);
+// What this machine's graphics card draws within a frame (the user, 2026-12-17: "what should someone do with that
+// default who has a 10 times stronger graphics card"): from the card's own time for the clouds of recent frames. It
+// changes only by more than a quarter, so that the level drawn and the sections' limits do not follow every frame.
+class FrameCapacity
+{
+public:
+    static constexpr double frame_ms = 33.0;             // a frame while the view moves (design D28)
+    // a frame of fewer points is counted as this many: its time is mostly the frame's fixed cost, not its points
+    static constexpr std::size_t least_points = 50000;
+    static constexpr std::size_t frames = 30;             // the recent frames judged
+    static constexpr std::size_t first_frames = 5;        // before so many, nothing is known
+    // one frame's clouds: the points drawn and the card's time for them [ms]; true when points() changed
+    bool measured(std::size_t points, double ms);
+    // the points drawn within frame_ms by the slower frames (the 90th percentile of the time per point); none until
+    // measured on first_frames frames
+    std::optional<std::size_t> points() const { return points_; }
 
-// The coarser level to draw the overview at: 0 without sections (the overview whole, as without marks) or when all
-// fits; otherwise the first level at which the overview's points and the sections' stay within points_within_frame;
-// the coarsest when none does. shown_at[l]: the overview's points drawn at level l (shown_at[0] all of them).
-int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t section_points, float size_px);
-// the points the marked sections may have in all with the overview at its coarsest level, within a frame (0 if not even
-// that fits); over the limit the sections may grow up to it (section_fit)
-std::size_t section_room(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, float size_px);
+private:
+    std::deque<double> per_point_ms_;
+    std::optional<std::size_t> points_;
+};
+
+// The coarser level to draw the overview at (the user, 2026-12-17: the finest the measured frame allows): 0 while nothing
+// is measured or when all fits; otherwise the first level at which the overview's points and the sections' stay
+// within `within` (FrameCapacity::points); the coarsest when none does. shown_at[l]: the overview's points drawn at
+// level l (shown_at[0] all of them).
+int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t section_points, std::optional<std::size_t> within);
+// the points the marked sections may have in all with the overview whole (their limit: beyond it the overview is drawn
+// thinner, after the user agreed), and with the overview at its coarsest (their room); 0 where not even that fits
+std::size_t section_limit(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t within);
+std::size_t section_room(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t within);
 
 // a marked section to read (SectionBook::next): the limit and the spot's radius as they are when it is read
 struct SectionRead
@@ -131,8 +152,9 @@ public:
     // read too. The budget and the room stay: they are the window's.
     void belong_to(std::uint64_t result);
     std::uint64_t result() const { return result_; }
-    // the marked points and the detail around a spot (app settings): a change reads the waiting sections again, their
-    // counts being of the old values. True when there is something to read.
+    // the sections' limit (section_limit, from the measured frame) and the detail around a spot (app setting): a change
+    // reads the waiting sections again, their counts being of the old values. Nothing is read before the first: no
+    // section is judged against a limit not yet measured. True when there is something to read.
     bool set_budget(std::size_t limit, float spot_radius_m);
     // the room a frame leaves the sections (section_room), unknown until set: unknown, no section is judged to have no
     // room. A change judges the waiting ones again. True when there is something to read.
@@ -142,7 +164,7 @@ public:
     std::uint64_t ask(std::uint64_t result, double from_s, double to_s, const std::optional<Eigen::Vector3f> &spot);
     // the next section to read, now marked as being read; none when nothing is asked
     std::optional<SectionRead> next();
-    bool has_requests() const { return !requests_.empty(); }
+    bool has_requests() const { return budget_set_ && !requests_.empty(); } // none read before the first budget
     bool reading() const { return reading_ != 0; }
     // the section read (`points` of them, or the error that stopped the read): where it goes
     SectionFiled file(const SectionRead &read, std::size_t points, const std::string &error);
@@ -176,6 +198,7 @@ private:
     std::uint64_t result_ = 0;
     std::uint64_t next_id_ = 0; // over the book's life: a number is never given twice
     std::size_t limit_ = 0;
+    bool budget_set_ = false;
     float radius_m_ = 0.0f;
     std::optional<std::size_t> room_;
     bool consent_ = false;

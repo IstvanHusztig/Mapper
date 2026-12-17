@@ -5,6 +5,7 @@
 #include <doctest/doctest.h>
 
 #include "full_density.h"
+#include "memory_budget.h"
 #include "scene.h"
 
 #include <algorithm>
@@ -87,9 +88,14 @@ TEST_CASE("full density: within the limit a section joins; over it only with the
     // the room: what a frame leaves the sections with the overview at its coarsest
     std::array<std::size_t, coarser_grid_levels + 1> shown_at{};
     shown_at.fill(1000000);
-    CHECK(section_room(shown_at, 4.0f) == static_cast<std::size_t>(points_within_frame(4.0f)) - 1000000);
+    CHECK(section_room(shown_at, 6000000) == 5000000);
     shown_at.back() = 50000000;
-    CHECK(section_room(shown_at, 4.0f) == 0);
+    CHECK(section_room(shown_at, 6000000) == 0);
+    // the limit: what a frame leaves them with the overview whole
+    shown_at.fill(1000000);
+    shown_at.front() = 4000000;
+    CHECK(section_limit(shown_at, 6000000) == 2000000);
+    CHECK(section_limit(shown_at, 3000000) == 0);
 }
 
 namespace
@@ -363,28 +369,78 @@ TEST_CASE("full density: the overview's coarser levels keep one point per voxel 
     CHECK(level[0] == coarser_grid_levels);
 }
 
-TEST_CASE("full density: the points drawn within a frame at each point size, as measured")
+TEST_CASE("full density: the points drawn within a frame, measured from the card's time of recent frames")
 {
-    CHECK(points_within_frame(1.0f) == doctest::Approx(6.6e6));
-    CHECK(points_within_frame(1.4f) == doctest::Approx(6.6e6));
-    CHECK(points_within_frame(2.7f) == doctest::Approx(6.25e6));
-    CHECK(points_within_frame(4.0f) == doctest::Approx(5.9e6));
-    CHECK(points_within_frame(6.0f) == doctest::Approx(5.9e6));
-    CHECK(points_within_frame(9.0f) == doctest::Approx(5.9e6));
+    FrameCapacity c;
+    // nothing known before five frames
+    for (int k = 0; k < 4; k++)
+        CHECK_FALSE(c.measured(3000000, 15.0));
+    CHECK_FALSE(c.points().has_value());
+    // 3 M in 15 ms: 6.6 M in 33 ms
+    CHECK(c.measured(3000000, 15.0));
+    REQUIRE(c.points().has_value());
+    CHECK(static_cast<double>(*c.points()) == doctest::Approx(6600000.0));
+    // a card 10 times faster gives 10 times as many, once its frames are the slower ones' 90 %
+    FrameCapacity fast;
+    for (int k = 0; k < 5; k++)
+        fast.measured(3000000, 1.5);
+    CHECK(static_cast<double>(*fast.points()) == doctest::Approx(66000000.0));
+    // a change within a quarter does not move it (the level drawn would follow every frame)
+    for (int k = 0; k < FrameCapacity::frames; k++)
+        c.measured(3000000, 17.0);
+    CHECK(static_cast<double>(*c.points()) == doctest::Approx(6600000.0));
+    // a slower card or larger points: it follows
+    for (int k = 0; k < FrameCapacity::frames; k++)
+        c.measured(3000000, 30.0);
+    CHECK(static_cast<double>(*c.points()) == doctest::Approx(3300000.0));
+    // an empty frame says nothing; a small one is counted as least_points, its time being mostly the frame's own
+    FrameCapacity small;
+    for (int k = 0; k < 5; k++)
+    {
+        CHECK_FALSE(small.measured(0, 1.0));
+        small.measured(1000, 0.5);
+    }
+    CHECK(static_cast<double>(*small.points()) == doctest::Approx(FrameCapacity::frame_ms / (0.5 / FrameCapacity::least_points)));
 }
 
-TEST_CASE("full density: with sections loaded the overview is drawn coarser to stay within a frame, whole without them")
+TEST_CASE("full density: the overview is drawn at the finest level the measured frame allows, with the sections")
 {
     // the overview's points at each level, 5 M at level 0
     const std::array<std::size_t, coarser_grid_levels + 1> shown_at{5000000, 4600000, 4000000, 3200000, 2400000, 1700000, 1100000, 700000};
-    // no sections: the overview whole at any size
-    CHECK(overview_level(shown_at, 0, 6.0f) == 0);
-    // a small section beside the whole overview fits at 1.4 px (6.6 M)
-    CHECK(overview_level(shown_at, 1000000, 1.4f) == 0);
-    // 4.5 M of a section at 1.4 px leave 2.1 M: level 5
-    CHECK(overview_level(shown_at, 4500000, 1.4f) == 5);
-    // 5 M at 4 px leave 0.9 M: level 7
-    CHECK(overview_level(shown_at, 5000000, 4.0f) == 7);
+    // nothing measured yet: whole
+    CHECK(overview_level(shown_at, 4500000, std::nullopt) == 0);
+    // no sections, a card that draws 6.6 M: whole; one that draws 3 M: level 4, without any section
+    CHECK(overview_level(shown_at, 0, 6600000) == 0);
+    CHECK(overview_level(shown_at, 0, 3000000) == 4);
+    // a small section beside the whole overview fits within 6.6 M
+    CHECK(overview_level(shown_at, 1000000, 6600000) == 0);
+    // 4.5 M of a section leave 2.1 M: level 5
+    CHECK(overview_level(shown_at, 4500000, 6600000) == 5);
+    // 5 M within 5.9 M leave 0.9 M: level 7
+    CHECK(overview_level(shown_at, 5000000, 5900000) == 7);
     // more than fits beside any level: the coarsest
-    CHECK(overview_level(shown_at, 6000000, 6.0f) == coarser_grid_levels);
+    CHECK(overview_level(shown_at, 6000000, 5900000) == coarser_grid_levels);
+    // a card 10 times stronger: the whole overview beside 45 M of sections
+    CHECK(overview_level(shown_at, 45000000, 66000000) == 0);
+}
+
+TEST_CASE("full density: the overview's most points from the free memory, in steps that keep the saved overview's key")
+{
+    // a quarter at 64 bytes a point, a power of two of millions
+    CHECK(overview_points_for_memory(std::uint64_t{16} << 30) == 64000000);
+    CHECK(overview_points_for_memory(std::uint64_t{15} << 30) == 32000000);
+    CHECK(overview_points_for_memory(0) == 1000000);
+}
+
+TEST_CASE("full density: no section is read before the window has measured its frame")
+{
+    SectionBook book;
+    book.belong_to(1);
+    REQUIRE(book.ask(1, 0.0, 1.0, std::nullopt) != 0);
+    CHECK_FALSE(book.has_requests());
+    CHECK_FALSE(book.next().has_value());
+    CHECK_FALSE(book.state().measured);
+    CHECK(book.set_budget(1000, 1.5f));
+    CHECK(book.state().measured);
+    CHECK(book.next().has_value());
 }

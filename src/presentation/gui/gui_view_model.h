@@ -169,8 +169,9 @@ public:
     // the user agreed, told that the rest of the cloud gets thinner until sections are removed: the waiting sections
     // are loaded, and later ones over the limit too, within the room (for the shown result only)
     void load_over_limit();
-    // the points the sections may have in all with the overview at its coarsest (section_room), set by the window
-    void set_section_room(std::size_t points);
+    // the points the sections may have in all with the overview whole (their limit, section_limit) and at its coarsest
+    // (their room, section_room), measured by the window; no section is read before the first
+    void set_section_frame(std::size_t limit, std::size_t room);
     struct SectionChanges
     {
         std::vector<std::shared_ptr<const LoadedSection>> added;
@@ -247,6 +248,7 @@ private:
     OdometryConfig config_;
     AnalysisOptions analysis_;
     ResultViewOptions result_view_;
+    std::optional<std::size_t> section_limit_; // under section_mutex_
     OdometryConfig run_config_;
     GuiPreferences preferences_;
     OdometryPipeline pipeline_{run_config_, log_, progress_};
