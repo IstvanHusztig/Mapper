@@ -594,6 +594,18 @@ density only for the marked sections, and the camera moves smoothly over it with
       stopped at the time limit in the run says so); nothing replayed before the request; an older app settings file
       loads and keeps its record value; the run panel shows the record and the stage timing and no option a replay
       gives; the user's look.
+- [ ] 10.6d PROPOSED, waits for the user's go (the user's idea after the look at 10.4, 2026-12-17): workspaces and
+      tabs, as FreeCAD's workbenches. A Processing workspace (parameters with what they switch on, recording, Start,
+      the stages, the log) and a Result workspace (the result's path, the places to check, their cards, the Analysis
+      options of 10.6c); a result opens in a tab of its own, which keeps its view (camera, colour mode, the sections
+      loaded); a finished run's result opens as a new tab. One 3D view and one renderer shared by the tabs (the scene
+      already holds a list of sessions); a tab not shown keeps its overview and drops its full-density sections at
+      the point limit first. No general mode framework: two concrete workspaces, a third added when one is needed.
+      Comparing two results (two tabs side by side or one over the other) is the step it prepares, not part of it.
+      Opinion given 2026-12-17: worth doing, best before 10.6 and 10.6c, which would otherwise be built into the run
+      panel and moved again.
+      Verify: tests on the view-model: two results open in two tabs keep their places, notes and undo apart; closing a
+      tab leaves the other's file untouched; a run's start does not touch an open result's tab; the user's look.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the

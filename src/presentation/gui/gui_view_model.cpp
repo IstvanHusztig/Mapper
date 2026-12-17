@@ -345,6 +345,12 @@ GuiViewModel::ShownResult GuiViewModel::shown_result() const
     return shown_;
 }
 
+std::string GuiViewModel::shown_result_folder() const
+{
+    std::lock_guard<std::mutex> lock(result_mutex_);
+    return shown_.result ? shown_folder_ : std::string();
+}
+
 std::string GuiViewModel::save_place_notes(const PlaceNotes &notes, std::uint64_t result_number)
 {
     std::string folder, unusable;

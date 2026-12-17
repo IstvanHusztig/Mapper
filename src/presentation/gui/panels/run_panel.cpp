@@ -93,7 +93,8 @@ void begin_panel(const char *name, const ViewArea &area, const Colour &backgroun
 
 namespace
 {
-    // the parameter file and the recording; Start processing; Open result
+    // the parameter file with what it switches on, the recording, Start processing; the result shown, like the recording
+    // (the user, 2026-12-17)
     void run_inputs(const Look &look, GuiViewModel &view_model, const Shortcuts &shortcuts, Request &request)
     {
         const Theme &t = look.theme;
@@ -104,6 +105,9 @@ namespace
         if (path_field(t, look.fonts, "parameters", Icon::File, running ? view_model.run_parameters() : view_model.active_parameters(), "",
                        "Load processing settings from a TOML file", &request.edit_settings))
             request.load_parameters = true;
+        ImGui::EndDisabled();
+        settings_summary(look, view_model);
+        ImGui::BeginDisabled(running);
         small_text(look.fonts, t.muted, "Recording");
         if (path_field(t, look.fonts, "recording", Icon::Folder, view_model.recording(), "none picked",
                        ("Pick a folder with lidar*.laz and imu*.csv files (" + shortcut_text(shortcuts.of(Action::LoadRecording)) + ")").c_str()))
@@ -120,9 +124,12 @@ namespace
         tooltip(running ? "A run is going" : view_model.can_start() ? "Load the recording, process it and save the result (lio_result_<n>) in its folder" : "Pick a recording first");
 
         // a saved result into the view, from its folder alone (per-term-probes 10.2)
-        if (icon_button(t, "Open result", Icon::Folder, ImGui::GetContentRegionAvail().x, false, !running))
+        ImGui::BeginDisabled(running);
+        small_text(look.fonts, t.muted, "Result");
+        if (path_field(t, look.fonts, "result", Icon::Folder, view_model.shown_result_folder(), "none opened",
+                       "Show a saved result (a lio_result_<n> or the CLI's output folder) without processing; the recording is not needed"))
             request.open_saved_result = true;
-        tooltip(running ? "A run is going" : "Show a saved result (a lio_result_<n> or the CLI's output folder) without processing; the recording is not needed");
+        ImGui::EndDisabled();
     }
 
     // a result being opened: its step and progress; else why the last one was not shown
@@ -195,9 +202,6 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
         separator();
         places_list(look, shown, places, request.places);
     }
-    separator();
-    heading(look.theme, look.fonts, "SETTINGS");
-    settings_summary(look, view_model);
     separator();
     run_state(look, view_model, request);
     ImGui::EndChild();

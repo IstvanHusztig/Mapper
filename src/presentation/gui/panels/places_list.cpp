@@ -87,9 +87,9 @@ namespace
     {
         bool changed = false;
         ImGui::SetNextItemWidth(width);
-        if (ImGui::BeginCombo("##symptom", p.symptom.empty() ? "What did you see?  -" : p.symptom.c_str()))
+        if (ImGui::BeginCombo("##symptom", p.symptom.empty() ? "What did you see?" : p.symptom.c_str()))
         {
-            if (ImGui::Selectable("-", p.symptom.empty()) && !p.symptom.empty())
+            if (ImGui::Selectable("Not chosen", p.symptom.empty()) && !p.symptom.empty())
             {
                 p.symptom.clear();
                 changed = true;

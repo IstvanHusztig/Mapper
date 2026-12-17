@@ -137,6 +137,8 @@ public:
         std::uint64_t number = 0;
     };
     ShownResult shown_result() const;
+    // the shown result's folder (the run panel's Result field); empty when none is shown
+    std::string shown_result_folder() const;
     // writes the shown result's places to check as the user left them into its folder (places_to_check.json,
     // per-term-probes 10.3b; the user's notes); empty on success, else why (also logged)
     std::string save_place_notes(const PlaceNotes &notes, std::uint64_t result_number);

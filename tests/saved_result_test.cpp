@@ -892,3 +892,71 @@ TEST_CASE("saved result: a last try that fails says the changes are lost; while 
     CHECK(marks.apply(add, session, 0, model));
     CHECK(session.places.size() == places + 1);
 }
+
+TEST_CASE("saved result: an undo or redo of the places takes back what they show: the line, the ring and the full density")
+{
+    // the user, 2026-12-17: Ctrl+Z on a new section took its ring away but left its line and its cloud; a section deleted
+    // with the bin and brought back by Ctrl+Z came back without them
+    const fs::path dir = made_up_result("gui_sections_undo");
+    GuiViewModel model;
+    ResultViewOptions options;
+    options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
+    model.set_result_view(options);
+    const std::uint64_t number = model.open_result(dir.string());
+    REQUIRE(number != 0);
+    model.wait_for_result();
+    RunView view;
+    view.update(model);
+    Session &session = view.shown_session();
+    PlaceMarks marks;
+    // one frame as App::draw_panels and RunView::update do it
+    const auto frame = [&](const PlaceRequest &request, std::optional<std::size_t> picked) {
+        marks.view(session, true);
+        const bool changed = marks.apply(request, session, picked, model);
+        PlaceMarks::ask_full_density(session, model);
+        model.wait_for_sections();
+        view.update(model);
+        return changed;
+    };
+    const std::size_t found = session.places.size();
+    const auto sections_shown = [&] { return session.sections().size(); };
+    const auto marked = [&]() -> const ScenePlace * {
+        for (const ScenePlace &p : session.places)
+            if (p.end_time_s)
+                return &p;
+        return nullptr;
+    };
+
+    PlaceRequest start, end, undo, redo;
+    start.start_section = true;
+    end.end_section = true;
+    undo.undo = true;
+    redo.redo = true;
+    REQUIRE(frame(start, 1));
+    REQUIRE(frame(end, 5));
+    REQUIRE(marked());
+    CHECK(marked()->located);
+    CHECK(sections_shown() == 1);
+
+    REQUIRE(frame(undo, std::nullopt)); // the section goes, with its cloud
+    CHECK(session.places.size() == found);
+    CHECK_FALSE(marked());
+    CHECK(sections_shown() == 0);
+    REQUIRE(frame(redo, std::nullopt)); // back, with its line and its cloud
+    REQUIRE(marked());
+    CHECK(marked()->located);
+    CHECK(sections_shown() == 1);
+
+    PlaceRequest bin;
+    bin.delete_place = session.places.size() - 1;
+    REQUIRE(frame(bin, std::nullopt));
+    CHECK_FALSE(marked());
+    CHECK(sections_shown() == 0);
+    REQUIRE(frame(undo, std::nullopt));
+    REQUIRE(marked());
+    CHECK(marked()->located);
+    CHECK(marked()->first_node == 1);
+    CHECK(marked()->last_node == 5);
+    CHECK(sections_shown() == 1);
+    fs::remove_all(dir);
+}
