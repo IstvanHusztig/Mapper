@@ -49,7 +49,7 @@ a stable normal, raw above 0 and below the saturation value; pieces with at leas
 ### D3. The estimator
 Weighted least squares over all bins at once. The pieces' levels are eliminated piece by piece, which leaves one small
 system (about 150 unknowns) whatever the number of points. Robust by reweighting (Huber at 1.5 times the residuals'
-median spread, 5 rounds). Solved relative to the reference: range 2-2.5 m, angle 0-5°.
+median spread, 10 rounds). Solved relative to the reference: range 2-2.5 m, angle 0-5°.
 
 - The system is solved by its eigenvectors (about 180 unknowns), which also says what the data do not determine. Each
   bin's standard error is taken against the block's **anchor**: the reference bin with the most points of the fit (range:
@@ -57,7 +57,8 @@ median spread, 5 rounds). Solved relative to the reference: range 2-2.5 m, angle
   points of the fit and a standard error of at most 5 %; a bin no piece connects to the anchor has none and is not
   measured. The others take the nearest measured bin's factor (the lower bin when two are as near). The range factor is
   then set to 1 on average over the measured bins within 2-2.5 m.
-- Rounds: the first with equal weights, four with the Huber weights; the spread is 1.4826 times the median absolute
+- Rounds: 10, the first with equal weights, nine with the Huber weights (measured on the forest result, task 1.2: the
+  largest move of a bin was 4.5 % in round 5, 0.7 % in round 8, 0.5 % in round 10, only in the bins at the jump); the spread is 1.4826 times the median absolute
   residual. The log says how far the last round still moved the table. The errors take points as independent, which they are not: they sort bins, they are
   no claim of accuracy.
 - A reference without data: the nearest measured range bin is the reference, and the log names it.

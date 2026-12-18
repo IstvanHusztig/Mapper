@@ -12,8 +12,8 @@ reference of change `reflectivity-fitted-response` (design D1-D6) for dMapper's 
       line through the centres' values (continued straight to 0 and to 80 deg, held beyond 80): the angle's law is smooth
       and changes by a quarter within one bin near 75 deg, and a value per bin would leave that slope to the range bins
       wherever range and angle go together (a floor seen from a constant height).
-  D3  the estimator: least squares over all bins at once, the pieces' levels eliminated; 5 rounds, the first with
-      equal weights, the others with Huber weights at 1.5 times the residuals' spread (1.4826 x the median absolute
+  D3  the estimator: least squares over all bins at once, the pieces' levels eliminated; 10 rounds (on the forest
+      result the table still moved by 4.5 % in round 5, by 0.5 % in round 10), the first with equal weights, the others with Huber weights at 1.5 times the residuals' spread (1.4826 x the median absolute
       residual). A bin is *measured* with at least 2000 points of the fit and a standard error of at most 5 % against
       the block's anchor (the reference bin with the most points; without one the nearest bin with 2000 points); a bin
       no piece connects to the anchor has no standard error and is not measured. The others take the nearest measured
@@ -36,7 +36,7 @@ MIN_PIECE_POINTS = 6
 RANGE_FROM_M, RANGE_FINE_TO_M, RANGE_FINE_BIN_M, RANGE_GROWTH, RANGE_TO_M = 0.3, 3.0, 0.025, 1.1, 60.0
 ANGLE_BIN_DEG, ANGLE_TO_DEG = 5.0, 80.0
 REFERENCE_RANGE_M = (2.0, 2.5)
-ROUNDS = 5
+ROUNDS = 10
 HUBER = 1.5
 MIN_BIN_POINTS = 2000
 MAX_STANDARD_ERROR = 0.05

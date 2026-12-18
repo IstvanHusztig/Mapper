@@ -27,6 +27,33 @@ The model and effort a group needs are named in its title. Runs and merges each 
         x1.547, new x1.507; (median) x1.414, x1.614, x1.312, x1.303;
       - the last of the 5 rounds still moved the table by up to 4.5 %.
       STOP: the new look is for Fable (why the two differ, which is right, whether the rounds suffice) before group 2.
+      The look (Fable, 2026-12-18; scripts and outputs in `experiments\reflectivity\forest_response\`: `why_A.out`,
+      `why_BCD.out`, `why_EFGH.out`, `step_shape.out`, `range_check.out`, `regime_by_direction.out`,
+      `regime_by_signal.out`, `raw_range.out`, `raw_fields.out`; one forest walk, one sensor unit):
+      - **The rounds:** the largest move of a bin 4.5 % in round 5, 0.7 % in round 8, 0.5 % in round 10, 0.1 % in round
+        40, and only in the bins at the jump. `ROUNDS` is 10 now.
+      - **The prototype's table was not finished:** its own alternation, run on in its own bins, goes to the new table
+        (0.3-0.6 m: 0.55 after 8 rounds, 0.28 after 30, 0.15 after 120, new 0.13; 1.2-1.3 m: 0.24, 0.19, 0.17, new
+        0.17; angle at 47.5 deg: 0.97, 0.82, 0.76, new 0.77).
+      - **Where the forest's points lie:** 82 % of the fit's points are within 0.25 m of one distance of the sensor from
+        the surface's plane (1.25 m: the ground under the carried sensor), where range and angle go together. There the
+        angle's law changes nothing in one piece's scatter (range alone x1.529, range and angle x1.526); the two tables
+        agree on how the ground changes from near to far and differ in its level against the other surfaces.
+      - **The other 18 %** (1.04 M points, range and angle not tied), fitted alone: near factor 0.155-0.157 at
+        1.1-1.45 m (all points 0.17, prototype 0.22-0.25), angle factor 0.73 at 47.5 deg (all 0.77, prototype 0.98).
+        They support the new table. A normal's error flattens the angle's law, so the true one is rather steeper.
+      - **With the new table** the ground comes out 29-39 % brighter against surfaces seen at 2-2.5 m straight on than in
+        the copy the user looked at (the tables' ratio along the ground at 1.3, 2.25 and 5 m).
+      - **The jump is two regimes, not a slope:** between 1.40 and 1.70 m a point reads either about 0.17 or about 1 of
+        its surface's level, nothing between (`step_shape.out`), and which of the two is not told by anything
+        recorded: the written range is the sensor's own to 0.1 mm; by the beam's direction the half-way range stays
+        1.53-1.57 m; one threshold on the range tells 83 % right, on the return's strength fewer; of the raw file's
+        fields only the place in the packet shows anything (one laser of four 39 % bright against 55-57 %). About a
+        fifth of the forest's points lie in that band. A table by range alone gives them a factor between the two, so
+        each is off by up to a factor of 2.5 either way: a known flaw of this change, the prototype's copy had it too.
+        Not built: telling a point's regime from its piece's other views or from its neighbours (an own decision).
+      - New copy for the user's look: `raw data\livox\erdő\lio_result_0_refl_fitted` (all 36 chunks, no merged cloud),
+        beside the prototype's `lio_result_0_refl_test`.
 - [ ] 1.3 A second recording (the user names it; a result with the extra fields, no new run): does the step show there
       too, and where.
       Verify: its table beside the forest's, to the user.
