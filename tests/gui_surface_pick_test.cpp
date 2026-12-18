@@ -87,7 +87,7 @@ TEST_CASE("surface pick: a near wall with wide gaps between its points is the su
     add_wall(scene.sessions[0], 3.0f, dice);
     add_wall(scene.sessions[0], 6.0f, dice, 0.03f);
     const View view(scene, view_from(Eigen::Vector3f::Zero(), Eigen::Vector3f::UnitX()));
-    int near_wall = 0, behind = 0, point_on_near = 0, lines = 0;
+    int near_wall = 0, behind = 0, lines = 0;
     for (float y = -1.5f; y <= 1.5f; y += 0.13f)
         for (float z = -1.0f; z <= 1.0f; z += 0.11f)
         {
@@ -98,12 +98,9 @@ TEST_CASE("surface pick: a near wall with wide gaps between its points is the su
                 continue;
             near_wall += (hits[0].position - place).norm() < 0.01f && hits[0].flat && hits[0].normal.x() < -0.99f;
             behind += hits.size() == 2 && std::abs(hits[1].position.x() - 6.0f) < 0.01f;
-            const auto point = pick_point(scene, DrawnCloud{}, view.m, width, height, *pixel_of(place, view.m, width, height), 3.0f);
-            point_on_near += point && std::abs(point->position.x() - 3.0f) < 0.01f;
         }
     CHECK(near_wall == lines);
     CHECK(behind == lines); // the next surface, for Tab
-    CHECK(point_on_near < lines / 10); // what the click took until now
 }
 
 TEST_CASE("surface pick: a floor seen at a low angle is one surface, met where the line of sight meets it")
@@ -273,7 +270,7 @@ TEST_CASE("surface pick: a wall far away, thinned by its distance, is still foun
         const Eigen::Matrix4f m = view_from(Eigen::Vector3f::Zero(), Eigen::Vector3f::UnitX(), orthographic);
         SurfacePicker all, thinned;
         all.build(scene, DrawnCloud{}, m, width, height, serial);
-        thinned.build(scene, DrawnCloud{0, true, cloud_spacing_px}, m, width, height, serial);
+        thinned.build(scene, DrawnCloud{true, cloud_spacing_px}, m, width, height, serial);
         if (!orthographic)
             CHECK(thinned.points() < all.points() / 4);
         const SurfaceRule rule = surface_rule_for({0.05, 0.05, 0.05}, CubeView(m, height, cloud_spacing_px));

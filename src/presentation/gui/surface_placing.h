@@ -40,9 +40,7 @@ struct Placed
 };
 
 // the rule with the spacing of flat surfaces as drawn: the overview's flat grid (grids_m by CellKind, as
-// SavedResult::cloud_grids_m), at a coarser level its grid if that is coarser; the default spacing without grids
-SurfaceRule surface_rule_for(const std::array<double, 3> &grids_m, std::size_t overview_level);
-// the same for an overview thinned by its distance (DrawnCloud::spacing_px): the spacing grows with it
+// SavedResult::cloud_grids_m), the default without grids, growing with the distance the cloud is thinned by in this view
 SurfaceRule surface_rule_for(const std::array<double, 3> &grids_m, const CubeView &view);
 
 // the spot a placed hit marks on the shown session: its coordinates and the recording's clock; none for a hit on another
@@ -85,7 +83,6 @@ private:
     {
         Eigen::Matrix4f map_to_clip = Eigen::Matrix4f::Zero();
         float width = 0.0f, height = 0.0f;
-        std::size_t level = 0;
         float spacing_px = 0.0f;
         bool shown = false;
         std::vector<std::uint64_t> clouds; // per session: shown, then each chunk's revision and each section's id and size

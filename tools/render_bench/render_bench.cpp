@@ -2,8 +2,7 @@
 //
 //   render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--size 1920x1080]
 //                [--edge 0.25] [--point-size 1.4] [--order time|shuffled] [--layers n] [--csv <file>]
-//   render_bench <result folder> --marked <million> <point sizes, e.g. 1.4,4,6>
-//   render_bench <result folder> --pick <million>
+//   render_bench <result folder> --loader [<finest cm> <coarsest cm>]
 //   render_bench <result folder> --surface <million> [<csv> | times]   (times: without the slow raw points)
 //   render_bench <result folder> --card [<csv>] | --tiles [<csv>]   (tile_bench.h)
 //
@@ -13,11 +12,6 @@
 // what a level-of-detail view would draw while the camera moves. Each frame is timed from the start of the drawing to
 // glFinish, without waiting for the screen (swap interval 0). Prints the load and upload times, the peak memory, the
 // graphics card's name and, per budget and path, the median, 95th percentile and largest frame time. Changes nothing.
-//
-// --marked (per-term-probes 10.2b): the result view as it draws with a marked section loaded: the overview read as the
-// GUI reads it, a section of the walk's middle at full density (at most <million> points, from its own chunk clouds),
-// and per point size the overview whole and on the coarser level the view chooses (overview_level), along the path over
-// the whole map and one around the section.
 
 #include "bench_common.h"
 #include "camera.h"
@@ -60,8 +54,6 @@
 #include <string>
 #include <vector>
 
-// the points this workstation drew within 33 ms (design D28, 1.4 px); the window draws by cubes instead (design D37)
-constexpr std::size_t bench_within = 6600000;
 
 namespace fs = std::filesystem;
 
@@ -213,196 +205,25 @@ namespace
         return in;
     }
 
-    // the overview's points, most kept first, as the view uploads them; at[l]: how many are of coarser level l
-    std::vector<CloudPoint> overview_by_level(const SavedResult &result, std::array<std::size_t, coarser_grid_levels + 1> &at)
-    {
-        const double start = result.trajectory.front().time_s;
-        std::vector<CloudPoint> overview;
-        overview.reserve(result.cloud.size());
-        for (std::size_t i = 0; i < result.cloud.size(); i++)
-            overview.push_back({result.cloud[i].position, static_cast<float>(result.cloud[i].reflectivity), static_cast<float>(result.cloud[i].time_s - start), 0.0f,
-                                i < result.cloud_levels.size() ? result.cloud_levels[i] : std::uint8_t{255}});
-        std::stable_sort(overview.begin(), overview.end(), [](const CloudPoint &a, const CloudPoint &b) { return a.coarser > b.coarser; });
-        for (int l = 0; l <= coarser_grid_levels; l++)
-            at[static_cast<std::size_t>(l)] =
-                static_cast<std::size_t>(std::count_if(overview.begin(), overview.end(), [&](const CloudPoint &p) { return p.coarser >= l; }));
-        return overview;
-    }
-
-    std::vector<CloudPoint> section_cloud(const std::vector<SavedPoint> &section, double start, Eigen::Vector3f &centre)
+    std::vector<CloudPoint> section_cloud(const std::vector<SavedPoint> &section, double start)
     {
         std::vector<CloudPoint> marked;
-        centre = Eigen::Vector3f::Zero();
         for (const SavedPoint &p : section)
-        {
             marked.push_back({p.position, static_cast<float>(p.reflectivity), static_cast<float>(p.time_s - start), 0.0f});
-            centre += p.position;
-        }
-        if (!marked.empty())
-            centre /= static_cast<float>(marked.size());
         return marked;
     }
 
-    // where the camera goes, without the GL buffers (the pick bench opens no window)
-    struct Framing
+    // the orbit over the whole map
+    Orbit whole_map(const std::vector<SavedPoint> &cloud)
     {
-        std::array<std::size_t, coarser_grid_levels + 1> at{};
-        ValueRange range;
-        Orbit orbits[2];
-    };
-
-    struct MarkedScene : Framing
-    {
-        CloudBuffer overview, section;
-        std::size_t section_points = 0;
-    };
-
-    // per point size: the overview whole, on the level the view chooses, and on the coarsest, along both paths
-    void marked_size(const Drawing &d, Renderer &renderer, const MarkedScene &scene, float size, int frames)
-    {
-        std::vector<int> levels{0};
-        for (const int l : {overview_level(scene.at, scene.section_points, bench_within), coarser_grid_levels})
-            if (l != levels.back())
-                levels.push_back(l);
-        for (const int level : levels)
-            for (const Orbit &orbit : scene.orbits)
-            {
-                const std::size_t drawn = scene.at[static_cast<std::size_t>(level)];
-                const Stats st = stats_of(orbit_ms(d.window, orbit, frames, [&](const Eigen::Matrix4f &view) {
-                    renderer.begin(0, 0, d.width, d.height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view, d.projection);
-                    renderer.begin_cloud(ColourMode::Height, scene.range, 0.25f);
-                    renderer.draw_cloud(scene.overview, Eigen::Affine3f::Identity(), size, static_cast<int>(drawn));
-                    renderer.draw_cloud(scene.section, Eigen::Affine3f::Identity(), size);
-                    renderer.end_cloud();
-                }));
-                std::printf("%6.1f %-9s %5d %10zu %10zu %10.1f %8.1f %8.1f\n", size, orbit.name, level, drawn, scene.section_points, st.median_ms,
-                            st.p95_ms, st.max_ms);
-            }
+        Eigen::AlignedBox3f box;
+        for (const SavedPoint &p : cloud)
+            box.extend(p.position);
+        const float radius = 0.5f * box.sizes().head<2>().norm();
+        return {"overview", box.center(), 1.3f * radius / std::tan(0.5f * 1.0f), 0.6f * radius};
     }
 
-    // the overview's extent: the orbit over the whole map and the height range
-    void frame_overview(const std::vector<CloudPoint> &overview, const Eigen::Vector3f &section_centre, Framing &scene)
-    {
-        Eigen::Vector3f low = Eigen::Vector3f::Constant(1e30f), high = Eigen::Vector3f::Constant(-1e30f);
-        for (const CloudPoint &p : overview)
-        {
-            low = low.cwiseMin(p.position);
-            high = high.cwiseMax(p.position);
-        }
-        const float radius = 0.5f * (high - low).head<2>().norm();
-        scene.range = ValueRange{low.z(), high.z()};
-        scene.orbits[0] = {"overview", 0.5f * (low + high), 1.3f * radius / std::tan(0.5f * 1.0f), 0.6f * radius};
-        scene.orbits[1] = {"section", section_centre, 8.0f, 2.0f};
-    }
-
-    int marked_bench(const fs::path &folder, double million, const std::vector<std::string> &sizes, int frames)
-    {
-        MarkedInput in;
-        try
-        {
-            in = read_marked(folder, million);
-        }
-        catch (const std::exception &e)
-        {
-            std::fprintf(stderr, "marked: %s\n", e.what());
-            return 1;
-        }
-        MarkedScene scene;
-        const std::vector<CloudPoint> overview = overview_by_level(in.result, scene.at);
-        Eigen::Vector3f section_centre;
-        const std::vector<CloudPoint> marked = section_cloud(in.section, in.result.trajectory.front().time_s, section_centre);
-        scene.section_points = marked.size();
-        std::printf("overview %zu points, by coarser level:", overview.size());
-        for (int l = 0; l <= coarser_grid_levels; l++)
-            std::printf(" %d: %zu (%.3f m)", l, scene.at[static_cast<std::size_t>(l)], l == 0 ? 0.0 : coarser_grid_m(SavedResultOptions{}.finest_m, l));
-        std::printf("\nsection: the walk's middle 120 s, %zu points; peak memory %.2f GB\n", marked.size(), peak_memory_gb());
-
-        GLFWwindow *window = open_window(1920, 1080);
-        if (!window)
-            return 1;
-        std::printf("graphics: %s\n", reinterpret_cast<const char *>(glGetString(GL_RENDERER)));
-        const Drawing d = drawing_in(window);
-        Renderer renderer;
-        while (glGetError() != GL_NO_ERROR)
-        {
-        }
-        scene.overview.set(overview);
-        scene.section.set(marked);
-        glFinish();
-        frame_overview(overview, section_centre, scene);
-        std::printf("%6s %-9s %5s %10s %10s %10s %8s %8s\n", "px", "path", "level", "overview", "section", "median_ms", "p95_ms", "max_ms");
-        for (const std::string &text : sizes)
-            marked_size(d, renderer, scene, std::stof(text), frames);
-        glfwDestroyWindow(window);
-        glfwTerminate();
-        return 0;
-    }
-
-
-    // --pick (per-term-probes 10.4, design D35): a click's pick_point on the result view's scene as drawn with a marked
-    // section: the overview at full level and on the level the view chooses, the section whole; along both paths, at the
-    // window's middle and 200 px off it; no window, the CPU only
-    int pick_bench(const fs::path &folder, double million)
-    {
-        std::setvbuf(stdout, nullptr, _IONBF, 0); // the table so far, should a step stop the bench
-        MarkedInput in;
-        try
-        {
-            in = read_marked(folder, million);
-        }
-        catch (const std::exception &e)
-        {
-            std::fprintf(stderr, "pick: %s\n", e.what());
-            return 1;
-        }
-        std::printf("read: %zu overview points, %zu section points\n", in.result.cloud.size(), in.section.size());
-        Framing marked;
-        const std::vector<CloudPoint> overview = overview_by_level(in.result, marked.at);
-        Eigen::Vector3f section_centre;
-        const std::vector<CloudPoint> section_points = section_cloud(in.section, in.result.trajectory.front().time_s, section_centre);
-        frame_overview(overview, section_centre, marked);
-        std::printf("framed\n");
-        Scene scene;
-        scene.sessions.resize(1);
-        Session &session = scene.sessions[0];
-        for (const CloudPoint &p : overview)
-            session.add_point(p);
-        SectionCloud section;
-        section.id = 1;
-        section.from_s = section_points.empty() ? 0.0f : section_points.front().time_s;
-        section.to_s = section_points.empty() ? 0.0f : section_points.back().time_s;
-        section.points = section_points;
-        session.add_section(std::move(section));
-        std::printf("overview %zu points (drawn chunks %zu points), section %zu points\n", overview.size(), session.shown_cloud_points(), section_points.size());
-        const float width = 1920.0f, height = 1080.0f;
-        const Eigen::Matrix4f projection = Camera().projection(width, height);
-        const int view_level = overview_level(marked.at, section_points.size(), bench_within);
-        std::printf("%-9s %5s %8s %10s %10s %10s\n", "path", "level", "clicks", "hits", "median_ms", "max_ms");
-        for (const Orbit &orbit : marked.orbits)
-            for (const int level : {0, view_level})
-            {
-                std::vector<double> ms;
-                int hits = 0;
-                for (int k = 0; k < 24; k++)
-                {
-                    const float a = 2.0f * 3.14159265f * static_cast<float>(k) / 24.0f;
-                    const Eigen::Vector3f eye = orbit.centre + Eigen::Vector3f(orbit.distance_m * std::cos(a), orbit.distance_m * std::sin(a), orbit.height_m);
-                    const Eigen::Matrix4f m = projection * look_at(eye, orbit.centre, Eigen::Vector3f::UnitZ());
-                    for (const Eigen::Vector2f cursor : {Eigen::Vector2f(width / 2, height / 2), Eigen::Vector2f(width / 2 + 200.0f, height / 2)})
-                    {
-                        const Clock::time_point t0 = Clock::now();
-                        const auto hit = pick_point(scene, DrawnCloud{static_cast<std::size_t>(level), true}, m, width, height, cursor, 2.7f);
-                        ms.push_back(1000.0 * seconds_since(t0));
-                        hits += hit ? 1 : 0;
-                    }
-                }
-                const Stats st = stats_of(ms);
-                std::printf("%-9s %5d %8zu %10d %10.1f %10.1f\n", orbit.name, level, ms.size(), hits, st.median_ms, st.max_ms);
-            }
-        return 0;
-    }
-
-    // --surface (per-term-probes 10.4b, design D36): the surface rule and pick_point against the first surface of the
+    // --surface (per-term-probes 10.4b, design D36): the surface rule against the first surface of the
     // raw points, on the overview alone and with a section at full density; the times of the sorting and of a lookup
     struct Sights
     {
@@ -415,7 +236,7 @@ namespace
     constexpr float bench_width = 1920.0f, bench_height = 1080.0f;
 
     // around eight places of the walk from 3, 8 and 25 m, and over the whole map; 24 cursors each
-    std::vector<Sights> bench_sights(const SavedResult &result, const Orbit &whole_map)
+    std::vector<Sights> bench_sights(const SavedResult &result, const Orbit &map)
     {
         std::vector<Sights> sights;
         const Eigen::Matrix4f projection = Camera().projection(bench_width, bench_height);
@@ -442,7 +263,7 @@ namespace
             }
         }
         for (int a = 0; a < 6; a++)
-            add("whole map", whole_map.centre, 6.2831853f * static_cast<float>(a) / 6.0f, whole_map.distance_m, whole_map.height_m);
+            add("whole map", map.centre, 6.2831853f * static_cast<float>(a) / 6.0f, map.distance_m, map.height_m);
         return sights;
     }
 
@@ -501,9 +322,9 @@ namespace
     // the overview thinned by its distance, as the window draws it
     void surface_case(SurfaceBench &bench, const char *name, const Scene &scene, const std::array<double, 3> &grids_m)
     {
-        const DrawnCloud drawn{0, true, cloud_spacing_px};
+        const DrawnCloud drawn{true, cloud_spacing_px};
         std::vector<double> build_ms, lookup_ms, first_ms; // a lookup of two surfaces, of the first only
-        std::map<std::string, std::array<Answers, 2>> by_distance; // the surface rule, pick_point
+        std::map<std::string, Answers> by_distance;
         SurfacePicker picker; // one, as in the window: its memory is kept between two stops of the camera
         for (std::size_t v = 0; v < bench.sights.size(); v++)
         {
@@ -526,31 +347,25 @@ namespace
             for (std::size_t k = 0; k < s.cursors.size(); k++)
             {
                 const std::vector<SurfaceHit> &hits = found[k];
-                const auto point = pick_point(scene, drawn, s.m, bench_width, bench_height, s.cursors[k], 2.7f);
                 const SightReference &reference = s.references[k];
                 const std::optional<Eigen::Vector3f> surface = hits.empty() ? std::nullopt : std::optional(hits[0].position);
-                const std::optional<Eigen::Vector3f> picked = point ? std::optional(point->position) : std::nullopt;
                 for (const char *group : {s.from, "all"})
-                {
-                    by_distance[group][0].count(reference, surface);
-                    by_distance[group][1].count(reference, picked);
-                }
+                    by_distance[group].count(reference, surface);
                 if (bench.csv)
-                    std::fprintf(bench.csv, "%s,%s,%zu,%zu,%.1f,%.1f,%d,%d,%.3f,%.3f,%.3f,%.3f,%d,%.3f,%zu,%.3f\n", name, s.from, v, k, s.cursors[k].x(), s.cursors[k].y(),
+                    std::fprintf(bench.csv, "%s,%s,%zu,%zu,%.1f,%.1f,%d,%d,%.3f,%.3f,%.3f,%d,%.3f,%zu,%.3f\n", name, s.from, v, k, s.cursors[k].x(), s.cursors[k].y(),
                                  reference.decided, reference.normal.has_value(), (reference.position - line_through(s.m, s.cursors[k]).origin).norm(),
                                  hits.empty() ? -1.0f : hits[0].distance_m, surface ? reference.off_m(*surface) : -1.0f,
-                                 picked ? reference.off_m(*picked) : -1.0f, hits.empty() ? -1 : hits[0].flat, hits.empty() ? -1.0f : hits[0].radius_m, raw[k].on_line, raw[k].nearest_m);
+                                 hits.empty() ? -1 : hits[0].flat, hits.empty() ? -1.0f : hits[0].radius_m, raw[k].on_line, raw[k].nearest_m);
             }
         }
         const Stats build = stats_of(build_ms), lookup = stats_of(lookup_ms), first = stats_of(first_ms);
         std::printf("\n%s: sorting median %.0f, 95%% %.0f, max %.0f ms; lookup median %.2f, 95%% %.2f, max %.2f ms; of the first surface only median %.2f, 95%% %.2f, max %.2f ms\n", name, build.median_ms, build.p95_ms, build.max_ms,
                     lookup.median_ms, lookup.p95_ms, lookup.max_ms, first.median_ms, first.p95_ms, first.max_ms);
-        std::printf("  %-10s %8s | %-8s %7s %7s | %-8s %7s %7s\n", "from", "decided", "surface", "wrong", "none", "point", "wrong", "none");
+        std::printf("  %-10s %8s %7s %7s\n", "from", "decided", "wrong", "none");
         for (const auto &[from, a] : by_distance)
         {
-            const double n = std::max(1, a[0].decided) / 100.0;
-            std::printf("  %-10s %8d | %-8s %6.1f%% %6.1f%% | %-8s %6.1f%% %6.1f%%\n", from.c_str(), a[0].decided, "", a[0].wrong / n, a[0].none / n, "", a[1].wrong / n,
-                        a[1].none / n);
+            const double n = std::max(1, a.decided) / 100.0;
+            std::printf("  %-10s %8d %6.1f%% %6.1f%%\n", from.c_str(), a.decided, a.wrong / n, a.none / n);
         }
     }
 
@@ -558,19 +373,15 @@ namespace
     {
         std::setvbuf(stdout, nullptr, _IONBF, 0);
         const MarkedInput in = read_marked(folder, million);
-        Framing framing;
-        const std::vector<CloudPoint> overview = overview_by_level(in.result, framing.at);
-        Eigen::Vector3f section_centre;
         SectionCloud section;
-        section.points = section_cloud(in.section, in.result.trajectory.front().time_s, section_centre);
-        frame_overview(overview, section_centre, framing);
+        section.points = section_cloud(in.section, in.result.trajectory.front().time_s);
         std::vector<Eigen::Vector3f> raw;
         const FullDensityReader reader(folder);
         const bool times_only = csv_file && std::string(csv_file) == "times";
         for (std::size_t c = 0; c < reader.chunks() && !times_only; c++)
             for (const SavedPoint &p : reader.read(c, nullptr))
                 raw.push_back(p.position);
-        std::vector<Sights> sights = bench_sights(in.result, framing.orbits[0]);
+        std::vector<Sights> sights = bench_sights(in.result, whole_map(in.result.cloud));
         SurfaceBench bench{sights, raw, csv_file && !times_only ? std::fopen(csv_file, "w") : nullptr, {}};
         std::size_t lines = 0, decided = 0;
         for (Sights &s : sights)
@@ -582,10 +393,10 @@ namespace
             lines += through.size();
             decided += static_cast<std::size_t>(std::count_if(s.references.begin(), s.references.end(), [](const SightReference &r) { return r.decided; }));
         }
-        std::printf("overview %zu points, section %zu, raw %zu; %zu views, %zu lines, %zu decided by the raw points\n", overview.size(), section.points.size(), raw.size(),
+        std::printf("overview %zu points, section %zu, raw %zu; %zu views, %zu lines, %zu decided by the raw points\n", in.result.cloud.size(), section.points.size(), raw.size(),
                     sights.size(), lines, decided);
         if (bench.csv)
-            std::fprintf(bench.csv, "case,from,view,cursor,x,y,decided,reference_flat,reference_m,surface_m,surface_off_m,point_off_m,flat,radius_m,raw_on_line,raw_nearest_m\n");
+            std::fprintf(bench.csv, "case,from,view,cursor,x,y,decided,reference_flat,reference_m,surface_m,surface_off_m,flat,radius_m,raw_on_line,raw_nearest_m\n");
         Scene scene;
         scene.sessions.resize(1);
         show_saved_result(scene.sessions[0], in.result);
@@ -810,12 +621,7 @@ std::optional<int> special_bench(const fs::path &input, int argc, char **argv)
         {"--loader", 3, [&] { return loader_bench(input, argc, argv); }},
         {"--card", 3, [&] { return card_bench(input, given(3)); }},
         {"--tiles", 3, [&] { return tile_bench(input, given(3)); }},
-        {"--pick", 4, [&] { return pick_bench(input, std::stod(argv[3])); }},
         {"--surface", 4, [&] { return surface_bench(input, std::stod(argv[3]), given(4)); }},
-        {"--marked", 5, [&] {
-             const int frames = argc >= 7 && std::string(argv[5]) == "--frames" ? std::stoi(argv[6]) : 120;
-             return marked_bench(input, std::stod(argv[3]), split(argv[4], ','), frames);
-         }},
     };
     for (const Special &bench : benches)
         if (argc >= bench.arguments && std::string(argv[2]) == bench.option)

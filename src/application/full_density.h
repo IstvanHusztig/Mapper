@@ -6,7 +6,6 @@
 #include "overview_thinning.h"
 #include "saved_result.h"
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -75,10 +74,6 @@ private:
     std::vector<Entry> entries_;
 };
 
-// The first coarser level at which the overview's points and the sections' stay within `within`, the coarsest when none
-// does; 0 without `within`. shown_at[l]: the overview's points at level l (shown_at[0] all of them). Only render_bench
-// compares such levels; the window draws by cubes (design D37).
-int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t section_points, std::optional<std::size_t> within);
 // a marked section to read (SectionBook::next): the spot's radius and the points the memory holds when it is read
 struct SectionRead
 {

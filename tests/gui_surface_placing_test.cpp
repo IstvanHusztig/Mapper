@@ -157,14 +157,15 @@ TEST_CASE("surface placing: a moved camera or changed points hide the crosshair 
     CHECK_FALSE(placing.place());
 }
 
-TEST_CASE("surface placing: the rule's spacing from the overview's grids and its level; the default without grids")
+TEST_CASE("surface placing: the rule's spacing from the overview's flat grid, growing with the view's; the default without grids")
 {
-    const std::array<double, 3> grids{0.10, 0.05, 0.025}; // flat, rough, detail
-    CHECK(surface_rule_for(grids, 0).spacing_m == 0.10);
-    CHECK(surface_rule_for(grids, 2).spacing_m == 0.10);                                   // 0.025 x 1.5^2 is finer than flat
-    CHECK(surface_rule_for(grids, 5).spacing_m == doctest::Approx(0.025 * std::pow(1.5, 5))); // coarser than flat
-    CHECK(surface_rule_for({0.0, 0.0, 0.0}, 3).spacing_m == SurfaceRule{}.spacing_m);
-    CHECK(surface_rule_for({0.10, 0.05, -1.0}, 0).spacing_m == SurfaceRule{}.spacing_m);
+    const CubeView view(looking_along_x(), 1080.0f, cloud_spacing_px);
+    REQUIRE(view.spacing_per_m() > 0.0);
+    const SurfaceRule rule = surface_rule_for({0.10, 0.05, 0.025}, view); // flat, rough, detail
+    CHECK(rule.spacing_m == 0.10);
+    CHECK(rule.spacing_per_m == doctest::Approx(view.spacing_per_m()));
+    CHECK(surface_rule_for({0.0, 0.0, 0.0}, view).spacing_m == SurfaceRule{}.spacing_m);
+    CHECK(surface_rule_for({0.10, 0.05, -1.0}, view).spacing_m == SurfaceRule{}.spacing_m);
 }
 
 TEST_CASE("surface placing: a placed hit is a spot in the shown session's coordinates and on the recording's clock")

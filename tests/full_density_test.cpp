@@ -327,27 +327,6 @@ TEST_CASE("full density: the overview's coarser levels keep one point per voxel 
     CHECK(level[0] == coarser_grid_levels);
 }
 
-TEST_CASE("full density: the overview is drawn at the finest level the measured frame allows, with the sections")
-{
-    // the overview's points at each level, 5 M at level 0
-    const std::array<std::size_t, coarser_grid_levels + 1> shown_at{5000000, 4600000, 4000000, 3200000, 2400000, 1700000, 1100000, 700000};
-    // nothing measured yet: whole
-    CHECK(overview_level(shown_at, 4500000, std::nullopt) == 0);
-    // no sections, a card that draws 6.6 M: whole; one that draws 3 M: level 4, without any section
-    CHECK(overview_level(shown_at, 0, 6600000) == 0);
-    CHECK(overview_level(shown_at, 0, 3000000) == 4);
-    // a small section beside the whole overview fits within 6.6 M
-    CHECK(overview_level(shown_at, 1000000, 6600000) == 0);
-    // 4.5 M of a section leave 2.1 M: level 5
-    CHECK(overview_level(shown_at, 4500000, 6600000) == 5);
-    // 5 M within 5.9 M leave 0.9 M: level 7
-    CHECK(overview_level(shown_at, 5000000, 5900000) == 7);
-    // more than fits beside any level: the coarsest
-    CHECK(overview_level(shown_at, 6000000, 5900000) == coarser_grid_levels);
-    // a card 10 times stronger: the whole overview beside 45 M of sections
-    CHECK(overview_level(shown_at, 45000000, 66000000) == 0);
-}
-
 TEST_CASE("full density: the overview's most points from the free memory, in steps that keep the saved overview's key")
 {
     // a quarter at 64 bytes a point, a power of two of millions

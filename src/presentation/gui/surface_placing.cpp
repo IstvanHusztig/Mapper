@@ -1,6 +1,5 @@
 #include "surface_placing.h"
 
-#include "overview_thinning.h"
 
 #include <algorithm>
 #include <cmath>
@@ -10,19 +9,11 @@ namespace
     constexpr std::size_t most_surfaces = 8; // Tab goes no deeper
 }
 
-SurfaceRule surface_rule_for(const std::array<double, 3> &grids_m, std::size_t overview_level)
-{
-    SurfaceRule rule;
-    const double finest = *std::min_element(grids_m.begin(), grids_m.end()), flat = grids_m[0];
-    if (finest <= 0.0 || flat <= 0.0)
-        return rule;
-    rule.spacing_m = overview_level == 0 ? flat : std::max(flat, coarser_grid_m(finest, static_cast<int>(overview_level)));
-    return rule;
-}
-
 SurfaceRule surface_rule_for(const std::array<double, 3> &grids_m, const CubeView &view)
 {
-    SurfaceRule rule = surface_rule_for(grids_m, std::size_t{0});
+    SurfaceRule rule;
+    if (*std::min_element(grids_m.begin(), grids_m.end()) > 0.0)
+        rule.spacing_m = grids_m[0];
     if (view.perspective())
         rule.spacing_per_m = view.spacing_per_m();
     else
@@ -56,7 +47,7 @@ void SurfacePlacing::cancel()
 
 SurfacePlacing::Stamp SurfacePlacing::stamp_of(const PlacingFrame &frame)
 {
-    Stamp s{frame.map_to_clip, frame.width, frame.height, frame.drawn.overview_level, frame.drawn.spacing_px, frame.drawn.shown, {}};
+    Stamp s{frame.map_to_clip, frame.width, frame.height, frame.drawn.spacing_px, frame.drawn.shown, {}};
     for (const Session &session : frame.scene->sessions)
     {
         s.clouds.push_back(session.shown ? 1 : 0);

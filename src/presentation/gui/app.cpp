@@ -141,7 +141,7 @@ namespace
         // the chunks whose points changed, uploaded again
         void upload_chunks(const Scene &scene);
         // the main cloud as drawn now: its cubes by their distance (design D37)
-        DrawnCloud drawn_cloud() const { return {0, options_.point_cloud, drawn_spacing_px_}; }
+        DrawnCloud drawn_cloud() const { return {options_.point_cloud, drawn_spacing_px_}; }
         // the spacing of this frame: at rest cloud_spacing_px, while the view moves as the graphics card keeps up
         void choose_spacing(const Eigen::Matrix4f &map_to_clip);
         // the marked sections into the card (those whose marks went out)

@@ -1345,3 +1345,17 @@ render_bench <result folder or .laz> [--budgets 1,3,10,all] [--frames 120] [--si
 - `render_bench <result folder> --loader` runs only the result view's loader (`read_saved_result`, per-term-probes 10.2) on
   the folder: its time, the peak memory, the nodes and windows (judged), the points read and shown, and what the saved
   clouds do not cover. No window opens.
+
+The other modes, each alone on the command line after the result folder:
+
+| Mode | What it measures | Window |
+|---|---|---|
+| `--loader [<finest cm> <coarsest cm>]` | the opening of a result: time, peak memory, points | no |
+| `--card [<csv>]` | the card: its time for a cloud against the points sent, where they are, their size on the screen, their size in memory and their order in the buffer (what the cubes of design D37 rest on) | yes |
+| `--tiles [<csv>]` | the view as dMapper draws it: the overview and the walk's middle 120 s at full density, cut into cubes of 2, 3, 4 and 6 m, with a spacing of 0 (every point), 1 and 2 pixels; whole map, near and inside; the points in view and drawn, the time to choose them and the frame. dMapper uses the rows 3 m, 1 px | yes |
+| `--surface <million> [<csv> \| times]` | the crosshair: its first surface against the first surface of all recorded points, along the same lines of sight, without and with a section of at most so many million points; wrong is more than 0.3 m off. `times` leaves the comparison out | no |
+
+- **Run it alone on an idle computer, dMapper closed.** Another program on the card or the processor changes every time.
+- A section, "near" and "inside" are taken from the walk of the result given, so compare a change on the same result only.
+- The times are this computer's. What carries over is the comparison of two rows of one run.
+- Its measurements for design D37: `render_bench/2026-12-18_card_and_tiles/` in the experiments folder beside the recordings, not in the repository.

@@ -65,16 +65,6 @@ bool LoadedSections::holds(std::uint64_t section) const
     return std::any_of(entries_.begin(), entries_.end(), [&](const Entry &e) { return e.section == section; });
 }
 
-int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t section_points, std::optional<std::size_t> within)
-{
-    if (!within)
-        return 0;
-    for (int l = 0; l <= coarser_grid_levels; l++)
-        if (shown_at[static_cast<std::size_t>(l)] + section_points <= *within)
-            return l;
-    return coarser_grid_levels;
-}
-
 bool LoadedSections::remove(std::uint64_t section)
 {
     const auto at = std::find_if(entries_.begin(), entries_.end(), [&](const Entry &e) { return e.section == section; });

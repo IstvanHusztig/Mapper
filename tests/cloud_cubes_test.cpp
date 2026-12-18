@@ -262,7 +262,7 @@ TEST_CASE("cloud cubes: a section's saved points are laid in cubes, none lost, a
     scene.sessions[0].add_section(section);
     const auto drawn_from = [&](float x, bool cloud_shown) {
         std::size_t n = 0;
-        for_each_drawn_run(scene, DrawnCloud{0, cloud_shown, 1.0f}, looking_along_x({x, 0.0f, 0.0f}), height, [&](const DrawnPart &part) {
+        for_each_drawn_run(scene, DrawnCloud{cloud_shown, 1.0f}, looking_along_x({x, 0.0f, 0.0f}), height, [&](const DrawnPart &part) {
             CHECK(part.section != nullptr);
             for (const PointRun &run : part.runs)
                 n += run.count;
