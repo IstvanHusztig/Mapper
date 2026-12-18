@@ -733,6 +733,13 @@ density only for the marked sections, and the camera moves smoothly over it with
       of the normalized reflectivity make sense? Start from the archived change `2026-12-04-reflectivity-normalization`
       (levels B and C of its proposal, the user's decision of task 2.2) and its readings `range.out` and `views.out`.
       An own change if it goes ahead: it alters the saved intensity, not this view.
+      First reading 2026-12-18 (one forest walk, Mid-360; `experiments\reflectivity\forest_response\response.out`,
+      `check.out`; reviewed): the same 5 cm voxel reads 4-6 times darker under about 1.5 m than at 2-3 m (measured at
+      40-70 deg only; cause unknown; 31 % of the points lie there); the value falls with the angle less than the cosine
+      on these rough surfaces (0.80-0.86 at 35-50 deg, cosine 0.75; beyond 50 deg not settled); the cosine makes the
+      views of a voxel agree no better (scatter x1.385 -> x1.417); a fitted range and angle correction x1.30. No number
+      shows a gain in contrast: the spread between surfaces contains the artefact. Next, on the user's go: the near
+      step on a second recording, with near-normal views.
 - [ ] 10.6h After 10.6g step B (the user's wish and go, 2026-12-18; a place only, not the whole map): export a place to check as a cloud for
       CloudCompare or another viewer:
       - a small export button in each box of a section or a spot, and the same in the box's right-click menu;
