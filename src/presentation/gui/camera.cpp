@@ -91,12 +91,20 @@ void Camera::drag_rotate(float dx, float dy)
     end_transition();
 }
 
-void Camera::drag_shift(float dx, float dy)
+float Camera::distance_of_depth(float depth)
+{
+    const float z = 2.0f * depth - 1.0f;
+    return 2.0f * far_m * near_m / (far_m + near_m - z * (far_m - near_m));
+}
+
+void Camera::drag_shift(float dx, float dy, float view_height)
 {
     if (orthographic_)
         return;
-    pose_.translation.x() += dx * 0.1f * mouse_sensitivity_;
-    pose_.translation.y() -= dy * 0.1f * mouse_sensitivity_;
+    const float distance_m = grabbed_m_.value_or(std::max(std::abs(pose_.translation.z()), least_grab_m));
+    const float metres_per_pixel = 2.0f * std::tan(radians(field_of_view_deg) / 2.0f) * distance_m / std::max(view_height, 1.0f);
+    pose_.translation.x() += dx * metres_per_pixel;
+    pose_.translation.y() -= dy * metres_per_pixel;
     end_transition();
 }
 
@@ -119,7 +127,12 @@ void Camera::zoom(float steps, bool fast)
     if (orthographic_)
         ortho_half_width_m_ = std::max(ortho_half_width_m_ * std::pow(steps > 0.0f ? 0.9f : 1.1f, std::abs(steps)), 0.1f);
     else
-        pose_.translation.z() += steps * (fast ? 5.0f : 1.0f);
+    {
+        const float nearer_m = steps * (fast ? 5.0f : 1.0f);
+        pose_.translation.z() += nearer_m;
+        if (grabbed_m_) // the wheel turned within a drag
+            grabbed_m_ = std::max(*grabbed_m_ - nearer_m, near_m);
+    }
 
     mouse_sensitivity_ = std::abs(pose_.translation.z()) / 100.0f;
     in_transition_ = false;

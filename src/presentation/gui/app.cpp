@@ -40,7 +40,6 @@
 
 #include <algorithm>
 #include <iomanip>
-#include <limits>
 #include <array>
 #include <map>
 #include <atomic>
@@ -136,15 +135,17 @@ namespace
         void draw_map(const ViewArea &area, int window_height);
         // the shown sessions' point clouds
         void draw_clouds(const Scene &scene, const ViewArea &area);
+        // the right button pressed in this frame: how far away what is drawn there is (Camera::grab); after the clouds
+        void grab_under_mouse();
         void draw_trajectory(const Session &session, std::vector<Vertex> &lines);
         // the chunks whose points changed, uploaded again
         void upload_chunks(const Scene &scene);
         // the main cloud as drawn now: its cubes by their distance (design D37)
-        DrawnCloud drawn_cloud() const { return {0, options_.point_cloud, cloud_spacing_px}; }
-        void draw_overview(const Scene &scene, const Eigen::Matrix4f &map_to_clip, float height);
-        // the marked sections into the card (those whose marks went out) and drawn
+        DrawnCloud drawn_cloud() const { return {0, options_.point_cloud, drawn_spacing_px_}; }
+        // the spacing of this frame: at rest cloud_spacing_px, while the view moves as the graphics card keeps up
+        void choose_spacing(const Eigen::Matrix4f &map_to_clip);
+        // the marked sections into the card (those whose marks went out)
         void upload_sections(const Scene &scene);
-        void draw_sections(const Scene &scene);
         std::vector<Vertex> map_axes() const;
         // the file dialogs: they handle the window's messages while they are open, so never within a frame
         void open_dialog();
@@ -180,6 +181,10 @@ namespace
         ViewArea drag_areas_[2];          // where the mouse moves the window: above the run panel's fields, in the toolbar
         RunView run_view_;
         Renderer renderer_;
+        MovingSpacing moving_spacing_;
+        float drawn_spacing_px_ = cloud_spacing_px;
+        Eigen::Matrix4f drawn_from_ = Eigen::Matrix4f::Zero(); // the last frame's view
+        double moved_at_ = -1.0;                               // when it last changed
         // the scene's clouds and trajectories as they are on the graphics card
         struct DrawnChunk
         {
@@ -344,6 +349,7 @@ namespace
         const Look look{colours, fonts_};
         draw_panels(look, layout, request);
         const Eigen::Matrix4f map_to_clip = camera_.projection(layout.view.width, layout.view.height) * camera_.view();
+        choose_spacing(map_to_clip); // before the crosshair, which waits for a full frame
         placing_frame(layout.view, map_to_clip);
         view_clicks(layout.view, map_to_clip);
         if (ImGui::IsPopupOpen(marks_menu_id))
@@ -418,8 +424,6 @@ namespace
                       settings_.result_view, request);
         apply_marks(request.places);
         PlaceMarks::density(request.places, places_session, view_model_);
-        if (request.places.load_over_limit)
-            view_model_.load_over_limit();
         if (result_shown)
             PlaceMarks::ask_full_density(places_session, view_model_);
 
@@ -475,9 +479,9 @@ namespace
         if (!io.WantCaptureMouse && at.x() >= 0.0f && at.y() >= 0.0f && at.x() < view.width && at.y() < view.height)
             cursor = at;
         const Scene &scene = run_view_.scene();
-        const CubeView thinned(map_to_clip, view.height, cloud_spacing_px);
+        const CubeView thinned(map_to_clip, view.height, drawn_spacing_px_);
         const PlacingFrame frame{&scene, drawn_cloud(), map_to_clip, view.width, view.height,
-                                 cursor, !camera_.in_transition() && !ImGui::IsAnyMouseDown(), surface_rule_for(result->cloud_grids_m, thinned)};
+                                 cursor, !camera_.in_transition() && !ImGui::IsAnyMouseDown() && drawn_spacing_px_ == cloud_spacing_px, surface_rule_for(result->cloud_grids_m, thinned)};
         if (placing_.update(frame, placing_threads_))
             schedule_.request_frame(); // the points are sorted once the view stands still
     }
@@ -760,6 +764,7 @@ namespace
             const bool sections_shown = std::any_of(scene.sessions.begin(), scene.sessions.end(), [](const Session &s) { return s.section_points() > 0; });
             if ((options_.point_cloud && scene.points() > 0) || sections_shown)
                 draw_clouds(scene, area);
+            grab_under_mouse();
 
             if (options_.trajectory)
                 for (const Session &session : scene.sessions)
@@ -797,39 +802,46 @@ namespace
                 lines.push_back({last + end * Eigen::Vector3f::Unit(axis), rgb(colours.error)});
     }
 
+    void App::grab_under_mouse()
+    {
+        const auto at = view_input_.take_grab();
+        if (!at || camera_.orthographic())
+            return;
+        const std::optional<float> depth = renderer_.depth_at(*at);
+        camera_.grab(depth ? std::optional(Camera::distance_of_depth(*depth)) : std::nullopt);
+    }
+
     void App::draw_clouds(const Scene &scene, const ViewArea &area)
     {
         // the uploads before the card's timer starts: a frame that uploads is not slower per point drawn (master review)
         upload_chunks(scene);
         upload_sections(scene);
+        const Eigen::Matrix4f map_to_clip = camera_.projection(area.width, area.height) * camera_.view();
         renderer_.begin_cloud(options_.colour_mode, scene.range(options_.colour_mode), options_.edge_shading);
-        // the sections have no limit by the card any more: the cubes keep the frame short (step B takes the rest out)
-        constexpr std::size_t no_limit = std::numeric_limits<std::uint32_t>::max();
-        view_model_.set_section_frame(no_limit, no_limit);
-        if (options_.point_cloud)
-            draw_overview(scene, camera_.projection(area.width, area.height) * camera_.view(), area.height);
-        draw_sections(scene);
-        renderer_.end_cloud();
+        CloudRuns runs;
+        for_each_drawn_run(scene, drawn_cloud(), map_to_clip, area.height, [&](const DrawnPart &part) {
+            runs.clear();
+            for (const PointRun &run : part.runs)
+                runs.add(run.first, run.count);
+            const DrawnChunk &drawn = part.section ? *sections_.at({part.session, part.section->id}) : *cloud_[part.session][part.chunk];
+            renderer_.draw_cloud(drawn.buffer, scene.sessions[part.session].placement, options_.point_size_px, runs);
+        });
+        renderer_.end_cloud(drawn_spacing_px_);
     }
 
-    // the main cloud: of each cube in view as many points as its distance can show (design D37)
-    void App::draw_overview(const Scene &scene, const Eigen::Matrix4f &map_to_clip, float height)
+    void App::choose_spacing(const Eigen::Matrix4f &map_to_clip)
     {
-        std::vector<PointRun> drawn;
-        CloudRuns runs;
-        for (std::size_t n = 0; n < scene.sessions.size(); n++)
-        {
-            const Session &session = scene.sessions[n];
-            const CubeView view(map_to_clip * session.placement.matrix(), height, cloud_spacing_px);
-            for (std::size_t k = 0; session.shown && k < session.cloud().size(); k++)
-            {
-                drawn_runs(session.cloud()[k], view, session.cloud_finest_m, drawn);
-                runs.clear();
-                for (const PointRun &run : drawn)
-                    runs.add(run.first, run.count);
-                renderer_.draw_cloud(cloud_[n][k]->buffer, session.placement, options_.point_size_px, runs);
-            }
-        }
+        constexpr double rest_s = 0.2; // a pause in a drag shorter than this is no rest: the density would flicker
+        while (const auto timing = renderer_.take_cloud_timing())
+            moving_spacing_.measured(timing->ms, timing->spacing_px);
+        const double now = glfwGetTime();
+        if (map_to_clip != drawn_from_)
+            moved_at_ = now;
+        drawn_from_ = map_to_clip;
+        const bool moving = now - moved_at_ < rest_s;
+        drawn_spacing_px_ = moving ? moving_spacing_.px() : cloud_spacing_px;
+        if (moving && drawn_spacing_px_ > cloud_spacing_px)
+            schedule_.request_frame_at(moved_at_ + rest_s); // the full frame once the view rests
     }
 
     void App::upload_chunks(const Scene &scene)
@@ -852,8 +864,7 @@ namespace
         }
     }
 
-    // the marked sections at full density, whole in every frame (the user, 2026-12-15: nothing disappears while the view
-    // moves); uploaded once, a buffer per section; a section gone from the scene gives its buffer up
+    // the marked sections at full density: uploaded whole once, a buffer per section; a section gone from the scene gives its buffer up
     void App::upload_sections(const Scene &scene)
     {
         for (auto it = sections_.begin(); it != sections_.end();)
@@ -876,14 +887,6 @@ namespace
                 }
             }
     }
-    void App::draw_sections(const Scene &scene)
-    {
-        for (std::size_t n = 0; n < scene.sessions.size(); n++)
-            for (const SectionCloud &section : scene.sessions[n].sections())
-                if (const auto it = sections_.find({n, section.id}); it != sections_.end() && scene.sessions[n].shown && section.shown)
-                    renderer_.draw_cloud(it->second->buffer, scene.sessions[n].placement, options_.point_size_px);
-    }
-
     // the map's axes from its origin, and a cross at the rotation centre
     std::vector<Vertex> App::map_axes() const
     {

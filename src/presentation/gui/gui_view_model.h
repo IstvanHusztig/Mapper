@@ -10,7 +10,9 @@
 #include "log_buffer.h"
 #include "odometry_config.h"
 #include "odometry_pipeline.h"
+#include "cloud_cubes.h"
 #include "full_density.h"
+#include "memory_budget.h"
 #include "saved_result.h"
 
 #include <atomic>
@@ -151,10 +153,9 @@ public:
     // ---- full density for marked sections (design D28; the user, 2026-12-15) ----
     // Loads a section of the shown result's walk, [from_s, to_s] on the recording's clock, at full density on a thread
     // of its own: only the chunk clouds covering it are read, and only its points kept (a spot's pass: those within the
-    // detail around a spot of it, app setting, as it is when read; at most the marked points, app setting; more thinned
-    // evenly). The decisions are SectionBook's (full_density.h): over the marked points a section waits for the user's
-    // consent (load_over_limit; the user, 2026-12-17: nothing is swapped out), one with no room even then waits until
-    // room is made. Returns the section's number, or 0 when the option is off, no result is shown or a run is going.
+    // detail around a spot of it, app setting, as it is when read). The decisions are SectionBook's (full_density.h): a section is loaded with every point, or not at all
+    // when the free memory does not hold it (the log says so, its box offers to try again). Returns the section's
+    // number, or 0 when the option is off, no result is shown or a run is going.
     // The sections belong to the result shown: another one shown (a newer open read, or a run started) drops them;
     // a refused start or an open that fails leaves them.
     std::uint64_t load_section(double from_s, double to_s, std::uint64_t result_number, const std::optional<Eigen::Vector3f> &spot = std::nullopt);
@@ -163,15 +164,12 @@ public:
         std::uint64_t id = 0;
         double from_s = 0.0, to_s = 0.0;
         std::optional<SectionBall> ball;
-        std::vector<SavedPoint> points;
+        std::vector<SavedPoint> points; // in the order of their cubes
+        std::vector<CloudCube> cubes;
     };
     FullDensityState full_density_state() const;
-    // the user agreed, told that the rest of the cloud gets thinner until sections are removed: the waiting sections
-    // are loaded, and later ones over the limit too, within the room (for the shown result only)
-    void load_over_limit();
-    // the points the sections may have in all with the overview whole (their limit, section_limit) and at its coarsest
-    // (their room, section_room), measured by the window; no section is read before the first
-    void set_section_frame(std::size_t limit, std::size_t room);
+    // tests: the points the memory holds for one more section (section_points_for_memory of the free memory)
+    void set_section_memory(std::function<std::size_t()> points) { section_memory_ = std::move(points); }
     struct SectionChanges
     {
         std::vector<std::shared_ptr<const LoadedSection>> added;
@@ -179,13 +177,12 @@ public:
     };
     // the sections loaded and dropped since the last call, for the result of this number (others' are dropped)
     SectionChanges take_sections(std::uint64_t result_number);
-    // a marked section deleted (per-term-probes 10.4): its points go at once, or it is not loaded if still waiting
+    // a marked section deleted (per-term-probes 10.4): its points go at once, or it is not loaded if only asked
     void drop_section(std::uint64_t section);
-    // the section is asked for, read, waits over the limit or is loaded; false once it was dropped or given up
+    // the section is asked for, read, was tried or is loaded; false once it was dropped or given up
     bool section_wanted(std::uint64_t section) const;
-    // a loaded section shown or hidden (10.4d): hidden, it is not drawn and not counted; shown again, Fits when it is
-    // shown now, else why not (the user's consent, or no room). The window shows or hides it in the scene by the answer.
-    SectionFit show_section(std::uint64_t section, bool shown);
+    // a section shown or hidden (10.4d): hidden, it stays in memory and is not drawn
+    void show_section(std::uint64_t section, bool shown);
     SectionStatus section_status(std::uint64_t section) const;
     // tests: called on the reader's thread with the section's number before it is read, so a test can hold it there;
     // set only while no section loads (before the first load_section, or after wait_for_sections)
@@ -252,7 +249,6 @@ private:
     OdometryConfig config_;
     AnalysisOptions analysis_;
     ResultViewOptions result_view_;
-    std::optional<std::size_t> section_limit_; // under section_mutex_
     OdometryConfig run_config_;
     GuiPreferences preferences_;
     OdometryPipeline pipeline_{run_config_, log_, progress_};
@@ -299,6 +295,7 @@ private:
     void note_sections();
     mutable std::mutex section_mutex_;
     SectionBook sections_;
+    std::function<std::size_t()> section_memory_ = [] { return section_points_for_memory(free_memory_bytes()); };
     std::string sections_folder_;
     bool section_worker_busy_ = false;
     std::atomic<bool> sections_cancel_{false}; // at exit

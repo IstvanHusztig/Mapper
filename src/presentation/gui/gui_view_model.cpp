@@ -172,12 +172,8 @@ std::uint64_t GuiViewModel::load_section(double from_s, double to_s, std::uint64
 void GuiViewModel::set_result_view(const ResultViewOptions &options)
 {
     result_view_ = options;
-    {
-        std::lock_guard<std::mutex> lock(section_mutex_);
-        if (!section_limit_ || !sections_.set_budget(*section_limit_, options.spot_detail_m) || !section_worker_needed())
-            return;
-    }
-    start_section_worker();
+    std::lock_guard<std::mutex> lock(section_mutex_);
+    sections_.set_spot_radius(options.spot_detail_m);
 }
 
 bool GuiViewModel::section_worker_needed()
@@ -210,27 +206,16 @@ FullDensityState GuiViewModel::full_density_state() const
     FullDensityState s = sections_.state();
     if (sections_.reading())
     {
-        s.reading = 1;
         s.chunks_done = reading_chunks_done_;
         s.chunks = reading_chunks_;
     }
     return s;
 }
 
-SectionFit GuiViewModel::show_section(std::uint64_t section, bool shown)
+void GuiViewModel::show_section(std::uint64_t section, bool shown)
 {
-    if (shown)
-    {
-        std::lock_guard<std::mutex> lock(section_mutex_);
-        return sections_.show(section);
-    }
-    {
-        std::lock_guard<std::mutex> lock(section_mutex_);
-        if (!sections_.hide(section) || !section_worker_needed())
-            return SectionFit::Fits;
-    }
-    start_section_worker(); // the room it freed reads waiting sections
-    return SectionFit::Fits;
+    std::lock_guard<std::mutex> lock(section_mutex_);
+    sections_.set_shown(section, shown);
 }
 
 SectionStatus GuiViewModel::section_status(std::uint64_t section) const
@@ -239,60 +224,26 @@ SectionStatus GuiViewModel::section_status(std::uint64_t section) const
     return sections_.status(section);
 }
 
-void GuiViewModel::load_over_limit()
-{
-    log_info(log_) << "result view: full density over the limit agreed; the rest of the cloud is drawn thinner until sections are removed";
-    {
-        std::lock_guard<std::mutex> lock(section_mutex_);
-        if (!sections_.consent() || !section_worker_needed())
-            return;
-    }
-    start_section_worker();
-}
-
-void GuiViewModel::set_section_frame(std::size_t limit, std::size_t room)
-{
-    {
-        std::lock_guard<std::mutex> lock(section_mutex_);
-        section_limit_ = limit;
-        const bool budget = sections_.set_budget(limit, result_view_.spot_detail_m);
-        const bool judged = sections_.set_room(room);
-        if (!(budget || judged) || !section_worker_needed())
-            return;
-    }
-    start_section_worker();
-}
-
 void GuiViewModel::drop_section(std::uint64_t section)
 {
     if (section == 0)
         return;
     log_debug(log_) << "result view: section " << section << " dropped (its mark deleted or changed)";
+    std::lock_guard<std::mutex> lock(section_mutex_);
+    std::erase_if(section_changes_.added, [&](const auto &s) { return s->id == section; }); // not yet taken by the view
+    if (sections_.drop(section))
     {
-        std::lock_guard<std::mutex> lock(section_mutex_);
-        const auto added = std::find_if(section_changes_.added.begin(), section_changes_.added.end(), [&](const auto &s) { return s->id == section; });
-        if (added != section_changes_.added.end())
-            section_changes_.added.erase(added); // not yet taken by the view
-        if (sections_.drop(section))
-        {
-            section_changes_.dropped.push_back(section);
-            note_sections();
-        }
-        if (!section_worker_needed())
-            return;
+        section_changes_.dropped.push_back(section);
+        note_sections();
     }
-    start_section_worker();
 }
 
 void GuiViewModel::note_sections()
 {
-    const FullDensityState state = sections_.state();
-    section_state_ = "full density: " + std::to_string(state.loaded_points) + " points in the marked sections" +
-                     (state.waiting + state.no_room == 0 ? "" : ", " + std::to_string(state.waiting + state.no_room) + " waiting over the limit");
+    section_state_ = "full density: " + std::to_string(sections_.state().loaded_points) + " points in the marked sections";
 }
 
-// thinned to the limit of the moment it is read (read.limit); file() then judges it against the book's limit of now. A
-// section already loaded keeps its thinning when the limit changes later.
+// every point of it, chunk by chunk, laid in cubes for the view; stopped once it has more than the memory holds
 std::string GuiViewModel::read_section(const std::string &folder, const SectionRead &read, LoadedSection &section, std::size_t &chunks_read)
 {
     const auto count = [&](std::size_t done, std::size_t of) {
@@ -306,16 +257,18 @@ std::string GuiViewModel::read_section(const std::string &folder, const SectionR
     try
     {
         const FullDensityReader reader{std::filesystem::path(folder)};
-        std::vector<SavedPoint> points;
         const std::vector<std::size_t> chunks = chunks_covering(reader.times(), read.from_s, read.to_s);
         count(0, chunks.size());
         for (const std::size_t c : chunks)
         {
-            const std::vector<SavedPoint> chunk = reader.read(c, &sections_cancel_);
-            points.insert(points.end(), chunk.begin(), chunk.end());
+            const std::vector<SavedPoint> inside =
+                section_points(reader.read(c, &sections_cancel_), read.from_s, read.to_s, read.ball);
+            section.points.insert(section.points.end(), inside.begin(), inside.end());
             count(++chunks_read, chunks.size());
+            if (section.points.size() > read.most_points)
+                return {};
         }
-        section.points = section_points(points, read.from_s, read.to_s, read.limit, read.ball);
+        section.cubes = lay_in_cubes(section.points, section_finest_m);
     }
     catch (const std::exception &e)
     {
@@ -331,8 +284,7 @@ namespace
         switch (filed)
         {
         case SectionFiled::Loaded: return "loaded";
-        case SectionFiled::Waits: return "waits, over the limit (the user's consent)";
-        case SectionFiled::NoRoom: return "waits, no room even with the rest of the cloud at its coarsest";
+        case SectionFiled::NoMemory: return "not loaded, more points than the free memory holds: unload or delete another section, then try again in its box";
         case SectionFiled::GivenUp: return "not loaded, its mark deleted while it was read";
         case SectionFiled::OtherResult: return "not loaded, another result is shown now";
         case SectionFiled::Failed: return "cannot be read";
@@ -349,7 +301,7 @@ void GuiViewModel::section_worker_loop()
         std::string folder;
         {
             std::lock_guard<std::mutex> lock(section_mutex_);
-            const std::optional<SectionRead> next = sections_.next();
+            const std::optional<SectionRead> next = sections_.next(section_memory_());
             if (!next || sections_cancel_.load())
             {
                 section_worker_busy_ = false;
@@ -386,11 +338,13 @@ void GuiViewModel::section_worker_loop()
             log_error(log_) << "result view: section " << read.id << " cannot be read: " << error;
         else if (filed == SectionFiled::GivenUp || filed == SectionFiled::OtherResult)
             log_debug(log_) << "result view: section " << read.id << " " << filed_words(filed);
+        else if (filed == SectionFiled::NoMemory)
+            log_warning(log_) << "result view: section " << read.id << " (over " << read.most_points << " points) " << filed_words(filed);
         else
             log_info(log_) << std::fixed << std::setprecision(3) << "result view: section " << read.id << " (" << read.from_s << " to " << read.to_s
                            << " s" << (read.ball ? ", a spot's pass within " + std::to_string(read.ball->radius_m) + " m" : "") << "), "
                            << section->points.size() << " points from " << chunks_read << " chunk clouds: " << filed_words(filed) << "; "
-                           << after.loaded_points << " points loaded in all, the limit " << after.limit;
+                           << after.loaded_points << " points loaded in all";
         run_changed_();
     }
 }

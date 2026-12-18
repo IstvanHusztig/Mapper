@@ -60,7 +60,7 @@
 #include <string>
 #include <vector>
 
-// the points this workstation drew within 33 ms (design D28, 1.4 px); the window measures its own (FrameCapacity)
+// the points this workstation drew within 33 ms (design D28, 1.4 px); the window draws by cubes instead (design D37)
 constexpr std::size_t bench_within = 6600000;
 
 namespace fs = std::filesystem;
@@ -205,7 +205,11 @@ namespace
             std::vector<SavedPoint> part = reader.read(c, nullptr);
             all.insert(all.end(), part.begin(), part.end());
         }
-        in.section = section_points(all, from, to, static_cast<std::size_t>(std::llround(million * 1e6)));
+        const std::vector<SavedPoint> inside = section_points(all, from, to);
+        const auto most = static_cast<std::size_t>(std::llround(million * 1e6));
+        const std::size_t step = most == 0 ? 1 : std::max<std::size_t>(1, (inside.size() + most - 1) / most); // evenly in time
+        for (std::size_t i = 0; i < inside.size(); i += step)
+            in.section.push_back(inside[i]);
         return in;
     }
 

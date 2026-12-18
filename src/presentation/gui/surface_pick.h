@@ -67,8 +67,7 @@ private:
         const std::vector<CloudPoint> *points = nullptr;
         std::size_t session = 0;
         std::uint32_t first = 0; // the number of its first point among all sources'
-        std::size_t level = 0;   // points with coarser >= level are drawn,
-        std::vector<PointRun> runs; // and only those in these runs
+        std::vector<PointRun> runs; // the points drawn
     };
     struct Entry
     {

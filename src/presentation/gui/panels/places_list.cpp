@@ -227,25 +227,16 @@ namespace
             small_text(look.fonts, t.accent, "Loading at full density" + (d.ranges > 1 ? ": " + std::to_string(d.shown + d.hidden) + " of " +
                                                                                            std::to_string(d.ranges) + " passes done" : std::string()) +
                                                  "...");
-        else if (p.show_refused == SectionFit::NeedsConsent || d.waiting > 0)
+        else if (d.no_memory + d.failed > 0)
         {
-            small_text(look.fonts, t.warning, "Waits: with it the full density goes over what this computer draws smoothly.");
-            if (ImGui::SmallButton("Show it, thin the rest"))
-            {
-                request.show_anyway = true;
-                if (p.hidden)
-                    request.show_place = k;
-                else
-                    request.load_over_limit = true;
-            }
-            tooltip("The rest of the cloud is drawn thinner while it is shown, and comes back when sections are hidden or removed");
+            small_text(look.fonts, t.muted, d.no_memory > 0 ? "Not loaded: not enough free memory (see the log)." : "Could not be read (see the log).");
+            if (ImGui::SmallButton("Try again"))
+                request.reload_place = k;
         }
-        else if (p.show_refused == SectionFit::NoRoom || d.no_room > 0)
-            small_text(look.fonts, t.warning, "No room even with the rest of the cloud at its coarsest: hide or remove another section.");
         else if (d.hidden > 0 && d.hidden == d.ranges)
             small_text(look.fonts, t.muted, "Hidden: " + million(loaded_points(session, p)) + " points in memory, not drawn.");
         else if (d.ranges > 0 && d.shown + d.hidden == d.ranges)
-            small_text(look.fonts, t.ok, "Loaded: " + million(loaded_points(session, p)) + " points at full density.");
+            small_text(look.fonts, t.muted, "Loaded: " + million(loaded_points(session, p)) + " points at full density.");
     }
 
     // the box's right-click menu (10.4d): show or hide, unload or load again
@@ -312,16 +303,10 @@ namespace
         return text;
     }
 
-    // the full density over its limit (the user, 2026-12-17): said before anything is thinned, loaded only when agreed
-    void full_density_line(const Look &look, const FullDensityState &state, PlaceRequest &request)
+    // the section being read, its chunk files with a bar (10.4d), and what is hidden; what goes wrong is in the log
+    void full_density_line(const Look &look, const FullDensityState &state)
     {
-        const Theme &t = look.theme;
-        // the sections' limit is what the graphics card draws within a frame, measured while the cloud is drawn (10.6e)
-        if (!state.measured)
-            small_text(look.fonts, t.muted, "Marked sections load once the view has measured what this computer draws within a frame: "
-                                            "that needs the cloud shown (Cloud in the toolbar).");
-        // a section being read (10.4d): its chunk files with a bar
-        if (state.reading != 0)
+        if (state.reading)
         {
             const float share = state.chunks ? static_cast<float>(state.chunks_done) / static_cast<float>(state.chunks) : -1.0f;
             const std::string line = "Loading at full density: chunk file " + std::to_string(std::min(state.chunks_done + 1, state.chunks)) +
@@ -329,30 +314,8 @@ namespace
             progress_bar(share, line.c_str());
         }
         if (state.hidden > 0)
-            small_text(look.fonts, t.muted, std::to_string(state.hidden) + (state.hidden == 1 ? " section hidden" : " sections hidden") + " (" +
-                                                million(state.hidden_points) + " points in memory, not drawn).");
-        if (state.waiting > 0)
-        {
-            small_text(look.fonts, t.warning,
-                       std::to_string(state.waiting) + (state.waiting == 1 ? " marked section waits" : " marked sections wait") + " (" +
-                           million(state.waiting_points) + " points): with them the full density goes over its limit of " +
-                           million(state.limit) + ". Loading them draws the rest of the cloud thinner until sections are removed.");
-            if (icon_button(t, "Load them, thin the rest", Icon::None, ImGui::GetContentRegionAvail().x))
-                request.load_over_limit = true;
-            tooltip("The overview gets coarser so that it and the marked sections still draw smoothly; it comes back to its "
-                    "density when the marked sections are back within the limit (what this computer draws within a frame "
-                    "with the whole overview, measured)");
-        }
-        else if (state.over_limit && state.loaded_points > state.limit)
-            small_text(look.fonts, t.muted, "Full density over its limit (" + million(state.loaded_points) + " of " + million(state.limit) +
-                                                " points): the rest of the cloud is drawn thinner until sections are removed.");
-        if (state.no_room > 0)
-            small_text(look.fonts, t.error, std::to_string(state.no_room) + (state.no_room == 1 ? " marked section is" : " marked sections are") +
-                                                " not loaded: no room left even with the rest of the cloud at its coarsest. Remove a "
-                                                "marked section, or lower the detail around spots or the marked points in Settings (the "
-                                                "waiting ones are then read again).");
-        if (!state.read_error.empty()) // the threading check of 2026-12-17: shown only in the log before
-            small_text(look.fonts, t.error, "A marked section could not be read: " + utf8(state.read_error));
+            small_text(look.fonts, look.theme.muted, std::to_string(state.hidden) + (state.hidden == 1 ? " section hidden" : " sections hidden") + " (" +
+                                                         million(state.hidden_points) + " points in memory, not drawn).");
     }
 
     // under the boxes: how to mark, a section being marked, the found places to bring back, a save error
@@ -375,7 +338,7 @@ namespace
             ImGui::PopFont();
             tooltip("The places the run's readings gave that are no longer in the list, at its end");
         }
-        full_density_line(look, places.full_density, request);
+        full_density_line(look, places.full_density);
         undo_line(look, places, request);
         if (!places.save_error.empty())
             small_text(look.fonts, t.error, "Not saved: " + utf8(places.save_error));

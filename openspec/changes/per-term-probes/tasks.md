@@ -726,6 +726,16 @@ density only for the marked sections, and the camera moves smoothly over it with
       - [ ] C. close-out: docs (`render_bench` in `tools/README.md`), the removed checks to the user, step checks, merge.
       Verify: no hole and no jump (tests on the order and the counts); the crosshair within D36's limits
       (`render_bench --surface`); every view of the forest's overview under 33 ms; the user's look.
+- [ ] 10.6h After 10.6g step B (the user's wish and go, 2026-12-18; a place only, not the whole map): export a place to check as a cloud for
+      CloudCompare or another viewer:
+      - a small export button in each box of a section or a spot, and the same in the box's right-click menu;
+      - every recorded point of it, read from the chunk clouds as a section is loaded (nothing thinned; whether it is
+        loaded or shown does not matter): a section its time range, a spot its passes within the detail around a spot;
+      - one LAZ file in the map's coordinates (it lies on the result's other clouds in CloudCompare), with intensity,
+        time and, for a spot, the number of the pass; a save dialog that proposes the result folder and the place's name;
+      - on a thread of its own with the list's bar; done or failed in the log, with the file's path.
+      Verify: the exported points are those of the section at full density, at the same coordinates (test on the made-up
+      result); the user opens one in CloudCompare beside the result's cloud.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the

@@ -591,7 +591,7 @@ void main() { pixel = vec4(shade, 1.0); }
             const std::vector<SavedPoint> part = reader.read(c, nullptr);
             read.insert(read.end(), part.begin(), part.end());
         }
-        return section_points(read, from_s, to_s, std::max<std::size_t>(read.size(), 1));
+        return section_points(read, from_s, to_s);
     }
 
     int run_tiles(const fs::path &folder, const char *csv)
@@ -599,7 +599,6 @@ void main() { pixel = vec4(shade, 1.0); }
         const SavedResult result = read_result(folder);
         const double from = result.trajectory.front().time_s, to = result.trajectory.back().time_s, mid = 0.5 * (from + to);
         const std::vector<SavedPoint> section = read_section(folder, mid - 60.0, mid + 60.0);
-        constexpr double section_finest_m = 0.004;
         const std::vector<std::uint8_t> section_levels = coarser_levels(section, section_finest_m);
 
         Window window;

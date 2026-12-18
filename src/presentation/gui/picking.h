@@ -44,18 +44,29 @@ struct PointRun
     std::uint32_t first = 0, count = 0;
 };
 
-// the runs of a chunk's points drawn in this view (CubeView, of the chunk's session): the parts of its cubes, or all of
-// it while it is not cut
-void drawn_runs(const CloudChunk &chunk, const CubeView &view, double finest_m, std::vector<PointRun> &runs);
+// the runs of these points drawn in this view (CubeView, of their session): the parts of its cubes, or all of them
+// while they are not cut
+void drawn_runs(const CubedPoints &points, const CubeView &view, double finest_m, std::vector<PointRun> &runs);
 
 // every cloud drawn in this frame, with its session and the level its points are drawn from (points with coarser >= level):
 // the shown sessions' overview chunks at the overview's level, and every loaded section's points whole. One rule for
 // all who ask what is drawn (SurfacePicker; pick_point).
 void for_each_drawn_cloud(const Scene &scene, const DrawnCloud &drawn,
                           const std::function<void(std::size_t session, const std::vector<CloudPoint> &points, std::size_t level)> &visit);
-// the same with the runs drawn in a view (its height in pixels); empty runs are left out
+
+// what is drawn of one chunk of a session's cloud, or of one of its sections
+struct DrawnPart
+{
+    std::size_t session = 0;
+    std::size_t chunk = 0;                 // Session::cloud's, when it is no section
+    const SectionCloud *section = nullptr;
+    const CubedPoints &points;
+    const std::vector<PointRun> &runs;     // never empty
+};
+// Everything drawn in a view (its height in pixels): of the shown sessions the cloud's chunks (if it is shown) and the
+// shown sections, all thinned by their distance. The window draws these and the crosshair finds its surfaces on them.
 void for_each_drawn_run(const Scene &scene, const DrawnCloud &drawn, const Eigen::Matrix4f &map_to_clip, float height,
-                        const std::function<void(std::size_t session, const std::vector<CloudPoint> &points, std::size_t level, std::vector<PointRun> runs)> &visit);
+                        const std::function<void(const DrawnPart &part)> &visit);
 
 // a point in clip space as a pixel of a view of this size (x, y from its upper left corner) and its depth in clip space
 // over w; none if it is behind the camera or beyond the near or far plane

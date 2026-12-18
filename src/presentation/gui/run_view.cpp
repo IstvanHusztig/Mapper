@@ -551,6 +551,7 @@ void RunView::take_sections(GuiViewModel &view_model)
         section.points.reserve(loaded->points.size());
         for (const SavedPoint &p : loaded->points)
             section.points.push_back({p.position, p.reflectivity, static_cast<float>(p.time_s - shown_start_s_), 0.0f});
+        section.set_cubes(loaded->cubes);
         session().add_section(std::move(section));
     }
 }

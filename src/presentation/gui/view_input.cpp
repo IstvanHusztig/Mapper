@@ -84,7 +84,7 @@ void ViewInput::handle_mouse(Camera &camera, const ViewArea &area)
 {
     take_clicks(area);
     for (const ImGuiMouseButton button : {ImGuiMouseButton_Left, ImGuiMouseButton_Right})
-        drag(camera, button);
+        drag(camera, area, button);
 }
 
 // a left click: a pick; a right click: the marks menu (also the rotation point, from its menus; the user 2026-12-17)
@@ -97,12 +97,19 @@ void ViewInput::take_clicks(const ViewArea &area)
 }
 
 // a drag that began in the view: the left button turns the view, the right one shifts it
-void ViewInput::drag(Camera &camera, ImGuiMouseButton button)
+void ViewInput::drag(Camera &camera, const ViewArea &area, ImGuiMouseButton button)
 {
     const ImGuiIO &io = ImGui::GetIO();
     const bool clicked = ImGui::IsMouseClicked(button);
     if (clicked && !io.WantCaptureMouse)
+    {
         dragging_[button] = true;
+        if (button == ImGuiMouseButton_Right)
+        {
+            camera.grab(std::nullopt); // not the last drag's, should this frame draw no cloud
+            grab_ = in_view(area);
+        }
+    }
     if (!io.MouseDown[button])
         dragging_[button] = false;
     // in the click's own frame the mouse may still have moved before the click
@@ -111,7 +118,7 @@ void ViewInput::drag(Camera &camera, ImGuiMouseButton button)
     if (button == ImGuiMouseButton_Left)
         camera.drag_rotate(io.MouseDelta.x, io.MouseDelta.y);
     else
-        camera.drag_shift(io.MouseDelta.x, io.MouseDelta.y);
+        camera.drag_shift(io.MouseDelta.x, io.MouseDelta.y, area.height);
 }
 
 void ViewInput::handle_wheel(Camera &camera, float steps)

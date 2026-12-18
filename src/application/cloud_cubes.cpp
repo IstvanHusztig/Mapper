@@ -161,3 +161,30 @@ std::uint32_t points_at_spacing(const CloudCube &cube, double finest_m, double s
     const double fine = cube.at[static_cast<std::size_t>(below)], coarse = cube.at[static_cast<std::size_t>(below) + 1];
     return fine == 0.0 ? 0u : static_cast<std::uint32_t>(std::ceil(fine * std::pow(std::max(coarse, 1.0) / fine, level - below)));
 }
+
+std::vector<CloudCube> lay_in_cubes(std::vector<SavedPoint> &points, double finest_m)
+{
+    std::vector<Eigen::Vector3f> positions;
+    positions.reserve(points.size());
+    for (const SavedPoint &p : points)
+        positions.push_back(p.position);
+    CutCloud cut = cut_into_cubes(positions, coarser_levels(points, finest_m));
+    std::vector<SavedPoint> laid;
+    laid.reserve(points.size());
+    for (const std::uint32_t k : cut.order)
+        laid.push_back(points[k]);
+    points.swap(laid);
+    return std::move(cut.cubes);
+}
+
+void MovingSpacing::measured(double ms, float spacing_px)
+{
+    if (!(ms > 0.0) || !(spacing_px > 0.0f))
+        return;
+    // the points drawn, and with them the time, go with one over the spacing squared
+    const float needed = spacing_px * static_cast<float>(std::sqrt(ms / frame_ms));
+    if (ms > frame_ms)
+        px_ = std::clamp(std::max(px_, std::min(needed, most_at_once * spacing_px)), cloud_spacing_px, widest_px);
+    else if (needed < 0.9f * px_) // a margin, so that it does not swing around the limit
+        px_ = std::max(cloud_spacing_px, 0.97f * px_);
+}

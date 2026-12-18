@@ -29,26 +29,30 @@ struct CloudPoint
     std::uint8_t coarser = 255; // the overview's: on how many coarser grids it is kept (coarser_levels); 255: on all
 };
 
-// a part of a cloud that goes to the graphics card as one
-struct CloudChunk
+// points that go to the graphics card as one, cut into cubes (design D37)
+struct CubedPoints
 {
     std::vector<CloudPoint> points;
+    std::vector<CloudCube> cubes; // of the points in the order they stand; empty: not cut (yet), drawn whole
+    Eigen::AlignedBox3f box;      // of all cubes
+    bool is_cut() const { return !cubes.empty(); }
+    void set_cubes(std::vector<CloudCube> of_points);
+    void cut(); // lays the points in their cubes' order, their levels from CloudPoint::coarser
+};
+
+// a part of the session's cloud
+struct CloudChunk : CubedPoints
+{
     std::uint64_t revision = 0; // another one after every change, never the same twice in a session
-    // the points as cut into cubes (Session::cut_cloud), in the order they stand in then; of another revision: not cut
-    std::vector<CloudCube> cubes;
-    Eigen::AlignedBox3f box; // of all cubes
-    std::uint64_t cut_revision = 0;
-    bool is_cut() const { return cut_revision == revision && revision != 0; }
 };
 
 // a section of the walk at full density, marked for analysis (per-term-probes 10.2b): its points and its time range
-// (as CloudPoint::time_s); drawn whole in every frame, in place of the overview's own points in that range
-struct SectionCloud
+// (as CloudPoint::time_s), in place of the overview's own points in that range; its cubes' levels from section_finest_m
+struct SectionCloud : CubedPoints
 {
     std::uint64_t id = 0;
     float from_s = 0.0f, to_s = 0.0f;
     std::optional<SectionBall> ball; // a spot's pass: only the overview's points in it give way
-    std::vector<CloudPoint> points;
     bool shown = true; // hidden by the user (10.4d): not drawn, the cloud's own points back where it lies
     bool covers(const CloudPoint &p) const { return p.time_s >= from_s && p.time_s <= to_s && (!ball || ball->holds(p.position)); }
 };
@@ -89,7 +93,6 @@ struct ScenePlace
     // the user's choice for its full density (10.4d), the window's only (not saved): hidden, its points stay in memory
     // and are not drawn; unloaded, they are not asked for at all until loaded again
     bool hidden = false, unloaded = false;
-    SectionFit show_refused = SectionFit::Fits; // why the last "show" did not show it: the user's consent, or no room
     bool located = false;                          // it has nodes: centre and radius hold
     Eigen::Vector3f centre = Eigen::Vector3f::Zero(); // the mean of its nodes (an added place: its node)
     float radius_m = 0.0f;                            // the largest distance of a node from the centre
@@ -136,7 +139,8 @@ public:
     // 2026-12-15: a coarser grid instead of stopping)
     void thin_cloud(float grid_m);
     const std::vector<CloudChunk> &cloud() const { return chunks_; }
-    // every chunk that changed cut into cubes, its points laid in their order (design D37); call before drawing
+    // every chunk that changed cut into cubes, its points laid in their order (design D37); the revision stays, so call
+    // it before the points go to the graphics card
     void cut_cloud(ParallelExecutor &parallel);
     // the grid the points' coarser levels start from; a cloud thinned evenly onto one grid (the live preview) has that
     // grid as its coarsest

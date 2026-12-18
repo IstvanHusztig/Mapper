@@ -94,7 +94,6 @@ namespace
         {
             p.full_density.clear();
             p.hidden = p.unloaded = false; // the window's choice, not the list's
-            p.show_refused = SectionFit::Fits;
         }
         return places;
     }
@@ -319,8 +318,8 @@ std::vector<PlaceDensity> place_density(const Session &session, const GuiViewMod
             {
             case SectionStatus::Asked: d.asked++; break;
             case SectionStatus::Reading: d.reading++; break;
-            case SectionStatus::Waiting: d.waiting++; break;
-            case SectionStatus::NoRoom: d.no_room++; break;
+            case SectionStatus::NoMemory: d.no_memory++; break;
+            case SectionStatus::Failed: d.failed++; break;
             case SectionStatus::Shown: d.shown++; break;
             case SectionStatus::Hidden: d.hidden++; break;
             case SectionStatus::None: break;
@@ -337,34 +336,15 @@ void PlaceMarks::hide_place(ScenePlace &p, Session &session, GuiViewModel &view_
         session.set_section_shown(id, false);
     }
     p.hidden = true;
-    p.show_refused = SectionFit::Fits;
 }
 
-void PlaceMarks::show_place(ScenePlace &p, bool anyway, Session &session, GuiViewModel &view_model)
+void PlaceMarks::show_place(ScenePlace &p, Session &session, GuiViewModel &view_model)
 {
-    if (anyway)
-        view_model.load_over_limit();
-    // all its ranges or none (a spot's passes): the ones shown go back when a later one is refused
-    p.show_refused = SectionFit::Fits;
-    std::vector<std::uint64_t> shown;
     for (const std::uint64_t id : p.full_density)
     {
-        const SectionFit fit = view_model.show_section(id, true);
-        if (fit != SectionFit::Fits)
-        {
-            p.show_refused = fit;
-            break;
-        }
-        shown.push_back(id);
-    }
-    if (p.show_refused != SectionFit::Fits)
-    {
-        for (const std::uint64_t id : shown)
-            view_model.show_section(id, false);
-        return;
-    }
-    for (const std::uint64_t id : shown)
+        view_model.show_section(id, true);
         session.set_section_shown(id, true);
+    }
     p.hidden = false;
 }
 
@@ -375,7 +355,6 @@ void PlaceMarks::unload_place(ScenePlace &p, GuiViewModel &view_model)
     p.full_density.clear();
     p.unloaded = true;
     p.hidden = false;
-    p.show_refused = SectionFit::Fits;
 }
 
 void PlaceMarks::density(const PlaceRequest &request, Session &session, GuiViewModel &view_model)
@@ -384,11 +363,14 @@ void PlaceMarks::density(const PlaceRequest &request, Session &session, GuiViewM
     if (ScenePlace *p = place(request.hide_place))
         hide_place(*p, session, view_model);
     if (ScenePlace *p = place(request.show_place))
-        show_place(*p, request.show_anyway, session, view_model);
+        show_place(*p, session, view_model);
     if (ScenePlace *p = place(request.unload_place))
         unload_place(*p, view_model);
-    if (ScenePlace *p = place(request.reload_place))
+    if (ScenePlace *p = place(request.reload_place)) // unloaded before, or one that could not be loaded
+    {
+        unload_place(*p, view_model);
         p->unloaded = false; // asked again by ask_full_density
+    }
 }
 
 bool PlaceMarks::retry_save(Session &session, GuiViewModel &view_model, double now)
@@ -440,7 +422,8 @@ void PlaceMarks::save_now(Session &session, GuiViewModel &view_model)
 void PlaceMarks::go_to(std::size_t k, Session &session, GuiViewModel &view_model)
 {
     selected_ = k;
-    // one given up or never given a number loads again (master review of 606386d4); one waiting over the limit waits
+    // one given up or never given a number loads again (master review of 606386d4); one that could not be loaded
+    // waits for its box's "Try again"
     for (std::uint64_t &id : session.places[k].full_density)
         if (id == 0 || !view_model.section_wanted(id))
             id = 0; // asked again by ask_full_density

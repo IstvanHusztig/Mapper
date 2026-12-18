@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <numeric>
 #include <stdexcept>
 #include <string>
 
@@ -259,7 +258,6 @@ void Renderer::begin_cloud(ColourMode mode, const ValueRange &range, float edge_
 {
     // the clouds timed, unless the query of this slot still waits for its answer (a slow card: that frame is not timed)
     timing_ = !query_pending_[next_query_];
-    frame_points_ = 0;
     if (timing_)
         glBeginQuery(GL_TIME_ELAPSED, queries_[next_query_]);
     glActiveTexture(GL_TEXTURE0);
@@ -301,7 +299,6 @@ void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &plac
     glBindVertexArray(points.array_);
     const int drawn = count < 0 ? points.size_ : std::min(count, points.size_);
     glDrawArrays(GL_POINTS, 0, drawn);
-    frame_points_ += static_cast<std::size_t>(std::max(drawn, 0));
 }
 
 void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, const CloudRuns &runs)
@@ -312,7 +309,20 @@ void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &plac
     glPointSize(size_px);
     glBindVertexArray(points.array_);
     glMultiDrawArrays(GL_POINTS, runs.first.data(), runs.count.data(), static_cast<GLsizei>(runs.first.size()));
-    frame_points_ += std::accumulate(runs.count.begin(), runs.count.end(), std::size_t{0});
+}
+
+std::optional<float> Renderer::depth_at(const Eigen::Vector2f &at) const
+{
+    constexpr int reach = 6;
+    const int x = static_cast<int>(at.x()), y = height_ - 1 - static_cast<int>(at.y());
+    const int left = std::max(x - reach, 0), right = std::min(x + reach, width_ - 1);
+    const int low = std::max(y - reach, 0), high = std::min(y + reach, height_ - 1);
+    if (left > right || low > high)
+        return std::nullopt;
+    std::vector<float> depths(static_cast<std::size_t>(right - left + 1) * static_cast<std::size_t>(high - low + 1), 1.0f);
+    glReadPixels(x_ + left, y_ + low, right - left + 1, high - low + 1, GL_DEPTH_COMPONENT, GL_FLOAT, depths.data());
+    const float nearest = *std::min_element(depths.begin(), depths.end());
+    return nearest < 1.0f ? std::optional(nearest) : std::nullopt;
 }
 
 std::optional<Renderer::CloudTiming> Renderer::take_cloud_timing()
@@ -329,17 +339,17 @@ std::optional<Renderer::CloudTiming> Renderer::take_cloud_timing()
         GLuint64 ns = 0;
         glGetQueryObjectui64v(queries_[slot], GL_QUERY_RESULT, &ns);
         query_pending_[slot] = false;
-        return CloudTiming{query_points_[slot], static_cast<double>(ns) / 1e6};
+        return CloudTiming{query_spacing_[slot], static_cast<double>(ns) / 1e6};
     }
     return std::nullopt;
 }
 
-void Renderer::end_cloud()
+void Renderer::end_cloud(float spacing_px)
 {
     if (timing_)
     {
         glEndQuery(GL_TIME_ELAPSED);
-        query_points_[next_query_] = frame_points_;
+        query_spacing_[next_query_] = spacing_px;
         query_pending_[next_query_] = true;
         next_query_ = (next_query_ + 1) % timings;
         timing_ = false;

@@ -36,17 +36,15 @@ struct PlaceRequest
     bool start_section = false, end_section = false, cancel_section = false; // a section, at the picked node
     std::string edited_field;                 // the field typed in this frame: "<place id>:title" or ":note"; empty: none
     bool undo = false, redo = false;          // the list's last change taken back, or done again (10.4, D35)
-    bool load_over_limit = false;             // the user agreed to thin the rest of the cloud for more full density
-    // its full density (10.4d): shown, hidden, unloaded (the note stays) or loaded again; show with the consent to
-    // thin the rest of the cloud
+    // its full density (10.4d): shown, hidden, unloaded (the note stays) or loaded again (also
+    // one that could not be loaded)
     std::optional<std::size_t> show_place, hide_place, unload_place, reload_place;
-    bool show_anyway = false;
 };
 
 // where a place's full density stands, for its box (10.4d): its ranges by status
 struct PlaceDensity
 {
-    std::size_t ranges = 0, asked = 0, reading = 0, waiting = 0, no_room = 0, shown = 0, hidden = 0;
+    std::size_t ranges = 0, asked = 0, reading = 0, no_memory = 0, failed = 0, shown = 0, hidden = 0;
 };
 std::vector<PlaceDensity> place_density(const Session &session, const GuiViewModel &view_model);
 
@@ -107,10 +105,9 @@ public:
     // the full density's show, hide, unload and load again from a box or the map's menu (10.4d); no change of the list
     static void density(const PlaceRequest &request, Session &session, GuiViewModel &view_model);
     static void hide_place(ScenePlace &p, Session &session, GuiViewModel &view_model);
-    // all its ranges or none; anyway: with the user's consent to thin the rest of the cloud
-    static void show_place(ScenePlace &p, bool anyway, Session &session, GuiViewModel &view_model);
+    static void show_place(ScenePlace &p, Session &session, GuiViewModel &view_model);
     static void unload_place(ScenePlace &p, GuiViewModel &view_model);
-    // place k gone to from the list: selected, and a section's full density kept or, if it went at the limit, asked again
+    // place k gone to from the list: selected, and a section's full density asked again if it was given up
     void go_to(std::size_t k, Session &session, GuiViewModel &view_model);
     // a save that failed (the file held by another program, a full disk) tried again every 2 s, from the frame at now
     // (seconds); true while it waits, with the time of the next try in retry_at

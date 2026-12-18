@@ -234,3 +234,67 @@ TEST_CASE("cloud cubes: an evenly thinned cloud keeps its own grid until the dis
     CHECK(points_at_spacing(cube, session.cloud_finest_m, 0.099) == cube.at[0]);
     CHECK(points_at_spacing(cube, session.cloud_finest_m, 0.20) == doctest::Approx(0.25 * cube.at[0]).epsilon(0.05));
 }
+
+TEST_CASE("cloud cubes: a section's saved points are laid in cubes, none lost, and drawn by their distance beside the cloud")
+{
+    std::vector<SavedPoint> points;
+    for (int y = 0; y < 300; y++)
+        for (int z = 0; z < 300; z++) // a wall 3 m square, a point every 1 cm
+            points.push_back({{20.0f, 0.01f * static_cast<float>(y) - 1.5f, 0.01f * static_cast<float>(z) - 1.5f}, static_cast<float>(300 * y + z), 1.0});
+    SectionCloud section;
+    section.id = 7;
+    section.to_s = 2.0f;
+    std::vector<CloudCube> cubes = lay_in_cubes(points, section_finest_m);
+    std::vector<bool> seen(90000, false);
+    for (const SavedPoint &p : points)
+    {
+        seen[static_cast<std::size_t>(p.reflectivity)] = true;
+        section.points.push_back({p.position, 0.0f, 1.0f});
+    }
+    CHECK(std::all_of(seen.begin(), seen.end(), [](bool s) { return s; }));
+    section.set_cubes(std::move(cubes));
+    Scene scene;
+    scene.sessions.resize(1);
+    scene.sessions[0].add_section(section);
+    const auto drawn_from = [&](float x, bool cloud_shown) {
+        std::size_t n = 0;
+        for_each_drawn_run(scene, DrawnCloud{0, cloud_shown, 1.0f}, looking_along_x({x, 0.0f, 0.0f}), height, [&](const DrawnPart &part) {
+            CHECK(part.section != nullptr);
+            for (const PointRun &run : part.runs)
+                n += run.count;
+        });
+        return n;
+    };
+    CHECK(drawn_from(18.0f, true) == 90000);  // 2 m away: every point
+    CHECK(drawn_from(18.0f, false) == 90000); // the main cloud hidden: the section alone
+    const std::size_t far = drawn_from(-60.0f, true);
+    CHECK(far > 0);
+    CHECK(far < 45000); // 80 m away
+    CHECK(drawn_from(30.0f, true) == 0); // behind the camera
+}
+
+TEST_CASE("cloud cubes: while the view moves the spacing widens at once when the card is late, and comes back slowly")
+{
+    MovingSpacing s;
+    s.measured(20.0, 1.0f); // in time: as at rest
+    CHECK(s.px() == cloud_spacing_px);
+    s.measured(132.0, 1.0f); // four times too slow: twice the spacing, but one late frame moves it by half at most
+    CHECK(s.px() == doctest::Approx(1.5f));
+    s.measured(132.0, 1.0f); // a frame drawn before the change says nothing new
+    CHECK(s.px() == doctest::Approx(1.5f));
+    s.measured(132.0 / 2.25, 1.5f); // the next one, still late: now the rest
+    CHECK(s.px() == doctest::Approx(2.0f));
+    s.measured(30.0, 2.0f); // just in time: kept
+    CHECK(s.px() == doctest::Approx(2.0f));
+    s.measured(15.0, 2.0f); // time left: a little back
+    CHECK(s.px() < 2.0f);
+    CHECK(s.px() > 1.9f);
+    for (int k = 0; k < 100; k++)
+        s.measured(5.0, s.px());
+    CHECK(s.px() == cloud_spacing_px); // never denser than at rest
+    for (int k = 0; k < 10; k++)
+        s.measured(1000.0, s.px()); // a time that more spacing does not help: it ends at the widest
+    CHECK(s.px() == MovingSpacing::widest_px);
+    s.measured(0.0, 1.0f); // no time: nothing
+    CHECK(s.px() == MovingSpacing::widest_px);
+}

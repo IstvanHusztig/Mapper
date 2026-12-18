@@ -10,6 +10,7 @@
 
 #include <array>
 #include <optional>
+#include <utility>
 
 // what the view shows
 struct ViewOptions
@@ -52,17 +53,20 @@ public:
     // where the right button was clicked without Ctrl and without a move, since the last call: the menu of the
     // trajectory's marks opens there (per-term-probes 10.4, the user 2026-12-16)
     std::optional<Eigen::Vector2f> take_menu_click();
+    // where the right button was pressed in the view since the last call: what is there goes with the mouse (Camera::grab)
+    std::optional<Eigen::Vector2f> take_grab() { return std::exchange(grab_, std::nullopt); }
 
 private:
     void handle_mouse(Camera &camera, const ViewArea &area);
     void take_clicks(const ViewArea &area);
-    void drag(Camera &camera, int button); // an ImGuiMouseButton
+    void drag(Camera &camera, const ViewArea &area, int button); // an ImGuiMouseButton
     void handle_wheel(Camera &camera, float steps);
     void handle_keys(Camera &camera, ViewOptions &options, const Shortcuts &shortcuts);
 
     std::array<bool, action_count> requested_{};
     bool keys_paused_ = false;
     std::optional<Eigen::Vector2f> click_, menu_click_;
+    std::optional<Eigen::Vector2f> grab_;
     bool dragging_[2] = {false, false}; // left, right: pressed in the view
 
     bool scroll_hint_enabled_ = true;

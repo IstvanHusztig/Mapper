@@ -38,14 +38,14 @@ namespace
     }
 
     // one point per square of the spacing over [0, a) x [0, b), where `at` puts it
-    void add_sheet(Session &session, float a, float b, float spacing, Dice &dice, const std::function<Eigen::Vector3f(float, float)> &at, std::uint8_t coarser = 255)
+    void add_sheet(Session &session, float a, float b, float spacing, Dice &dice, const std::function<Eigen::Vector3f(float, float)> &at)
     {
         const auto squares = [&](float length) { return static_cast<int>(std::lround(length / spacing)); };
         for (int u = 0; u < squares(a); u++)
             for (int v = 0; v < squares(b); v++)
             {
                 const float du = dice(), dv = dice();
-                session.add_point({at(spacing * (static_cast<float>(u) + du), spacing * (static_cast<float>(v) + dv)), 1.0f, 1.0f, 0.0f, coarser});
+                session.add_point({at(spacing * (static_cast<float>(u) + du), spacing * (static_cast<float>(v) + dv)), 1.0f, 1.0f, 0.0f});
             }
     }
     // a wall across x, 8 m wide and 5 m high around y = 0, z = 0
@@ -65,10 +65,10 @@ namespace
     {
         Eigen::Matrix4f m;
         SurfacePicker picker;
-        View(const Scene &scene, const Eigen::Matrix4f &map_to_clip, std::size_t level = 0) : m(map_to_clip)
+        View(const Scene &scene, const Eigen::Matrix4f &map_to_clip) : m(map_to_clip)
         {
             SerialExecutor serial;
-            picker.build(scene, DrawnCloud{level, true}, m, width, height, serial);
+            picker.build(scene, DrawnCloud{}, m, width, height, serial);
         }
         std::vector<SurfaceHit> through(const Eigen::Vector3f &place, std::size_t most = 8, const SurfaceRule &rule = {}) const
         {
@@ -218,20 +218,30 @@ TEST_CASE("surface pick: a wall measured twice is two surfaces when its copies s
     CHECK(both == lines);
 }
 
-TEST_CASE("surface pick: only what is drawn counts: the level, a hidden cloud, where a session is placed; orthographic too")
+TEST_CASE("surface pick: only what is drawn counts: a hidden cloud, a hidden section, where a session is placed; orthographic too")
 {
     Dice dice;
     Scene scene = empty_scene();
     const auto wall = [](float x) { return [x](float u, float v) { return Eigen::Vector3f(x, u - 4.0f, v - 2.5f); }; };
-    add_sheet(scene.sessions[0], 8.0f, 5.0f, 0.10f, dice, wall(3.0f), 0); // on the finest level only
-    add_sheet(scene.sessions[0], 8.0f, 5.0f, 0.10f, dice, wall(6.0f), 3);
+    add_sheet(scene.sessions[0], 8.0f, 5.0f, 0.10f, dice, wall(3.0f));
+    add_sheet(scene.sessions[0], 8.0f, 5.0f, 0.10f, dice, wall(6.0f));
     const Eigen::Matrix4f m = view_from(Eigen::Vector3f::Zero(), Eigen::Vector3f::UnitX());
     const Eigen::Vector3f place(3.0f, 0.2f, 0.1f);
-    CHECK(View(scene, m, 0).through(place).size() == 2);
-    const std::vector<SurfaceHit> coarser = View(scene, m, 3).through(place);
-    REQUIRE(coarser.size() == 1);
-    CHECK(coarser[0].position.x() == doctest::Approx(6.0f).epsilon(0.01));
-    CHECK(View(scene, m, 4).through(place).empty());
+    CHECK(View(scene, m).through(place).size() == 2);
+    // a section at full density nearer than both: the first surface, until it is hidden
+    Scene marked = scene;
+    Session nearer;
+    add_sheet(nearer, 8.0f, 5.0f, 0.05f, dice, wall(2.0f));
+    SectionCloud section;
+    section.id = 1;
+    section.from_s = section.to_s = -1.0f; // none of the cloud's own points
+    section.points = nearer.cloud()[0].points;
+    marked.sessions[0].add_section(section);
+    const std::vector<SurfaceHit> with_section = View(marked, m).through(place);
+    REQUIRE(with_section.size() == 3);
+    CHECK(with_section[0].position.x() == doctest::Approx(2.0f).epsilon(0.01));
+    marked.sessions[0].set_section_shown(1, false);
+    CHECK(View(marked, m).through(place).size() == 2);
 
     const View orthographic(scene, view_from(Eigen::Vector3f::Zero(), Eigen::Vector3f::UnitX(), true));
     const std::vector<SurfaceHit> flat_view = orthographic.through(place);

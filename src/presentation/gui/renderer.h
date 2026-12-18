@@ -92,12 +92,16 @@ public:
     void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, int count = -1);
     // only these runs of its points
     void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, const CloudRuns &runs);
-    void end_cloud();
+    // spacing_px: what the cloud was drawn at, given back with the frame's time
+    void end_cloud(float spacing_px = 0.0f);
+    // The depth (0 to 1) of the nearest thing drawn within a few pixels of this place of the view (from its upper left
+    // corner); none where nothing is. Within the frame, after end_cloud: waits for the card, so only on a click.
+    std::optional<float> depth_at(const Eigen::Vector2f &at) const;
     // the graphics card's time for the clouds of a frame drawn earlier (between begin_cloud and the edge shading, read
-    // without waiting) and the points it drew; none while no earlier frame's time is ready
+    // without waiting) and the spacing it was drawn at; none while no earlier frame's time is ready
     struct CloudTiming
     {
-        std::size_t points = 0;
+        float spacing_px = 0.0f;
         double ms = 0.0;
     };
     std::optional<CloudTiming> take_cloud_timing();
@@ -129,9 +133,8 @@ private:
     // a few frames' timer queries in turn: one is read once the card has its answer
     static constexpr int timings = 4;
     unsigned int queries_[timings] = {};
-    std::size_t query_points_[timings] = {};
+    float query_spacing_[timings] = {};
     bool query_pending_[timings] = {};
     int next_query_ = 0;
     bool timing_ = false; // a query is running in this frame
-    std::size_t frame_points_ = 0;
 };

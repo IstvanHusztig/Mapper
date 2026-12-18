@@ -5,6 +5,8 @@
 
 #include <Eigen/Core>
 
+#include <optional>
+
 // the fixed views
 enum class CameraView
 {
@@ -40,7 +42,15 @@ public:
     // ---- the user's moves; each ends a transition ----
     // pixels the mouse was dragged; in orthographic projection dragging does nothing
     void drag_rotate(float dx, float dy);
-    void drag_shift(float dx, float dy);
+    // The right button pressed on something this far away along the camera's axis (none: nothing there): the drag that
+    // follows moves it with the mouse, pixel by pixel (the user, 2026-12-18: near the rotation point the view moved
+    // slower than the mouse). Without one the rotation point's distance counts, at least least_grab_m.
+    static constexpr float least_grab_m = 5.0f;
+    void grab(std::optional<float> distance_m) { grabbed_m_ = distance_m; }
+    // in a view of this height, in the mouse's pixels
+    void drag_shift(float dx, float dy, float view_height);
+    // the distance along the camera's axis of a depth of the drawn picture, 0 to 1 (perspective)
+    static float distance_of_depth(float depth);
     // steps of the arrow keys, right and up positive
     void key_shift(float right, float up);
     void key_rotate(float right, float up);
@@ -88,4 +98,5 @@ private:
     bool lock_z_ = false;
     float ortho_half_width_m_ = 10.0f;
     float mouse_sensitivity_ = 1.0f;
+    std::optional<float> grabbed_m_;
 };

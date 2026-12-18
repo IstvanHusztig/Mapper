@@ -39,6 +39,11 @@ struct CutCloud
 // the cube and neighbours still stand near each other in memory (even_passes).
 CutCloud cut_into_cubes(const std::vector<Eigen::Vector3f> &positions, const std::vector<std::uint8_t> &levels, float side_m = cloud_cube_m);
 
+// The grid the coarser levels of a section at full density start from: its points stand about so far apart.
+constexpr double section_finest_m = 0.004;
+// the same for saved points: they are laid in the order of their cubes, the levels counted from this grid
+std::vector<CloudCube> lay_in_cubes(std::vector<SavedPoint> &points, double finest_m);
+
 // The numbers 0 to n-1 in passes: each pass goes through all of them in wide steps, the next ones fill the gaps. With
 // the points in the order of their place, any first part of the passes is an even, thinner picture of them.
 std::vector<std::uint32_t> even_passes(std::uint32_t n);
@@ -74,3 +79,20 @@ private:
 
 // the first points of the cube that stand this far apart
 std::uint32_t points_at_spacing(const CloudCube &cube, double finest_m, double spacing_m);
+
+// The spacing of the points while the view moves (the user, 2026-12-18: full detail at rest, a frame in time while
+// moving): as at rest while the graphics card keeps a frame's time; over it wider at once, as much as it is over; back
+// slowly. At rest every frame is drawn at cloud_spacing_px, whatever its time.
+class MovingSpacing
+{
+public:
+    static constexpr double frame_ms = 33.0;
+    static constexpr float widest_px = 8.0f;
+    static constexpr float most_at_once = 1.5f; // a single late frame must not thin the view for seconds
+    // the card's time [ms] for a frame drawn at this spacing, a full one at rest too
+    void measured(double ms, float spacing_px);
+    float px() const { return px_; }
+
+private:
+    float px_ = cloud_spacing_px;
+};

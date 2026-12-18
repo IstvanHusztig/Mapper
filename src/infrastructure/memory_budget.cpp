@@ -29,3 +29,8 @@ std::size_t overview_points_for_memory(std::uint64_t free_bytes)
         cap *= 2;
     return static_cast<std::size_t>(cap);
 }
+
+std::size_t section_points_for_memory(std::uint64_t free_bytes)
+{
+    return static_cast<std::size_t>(free_bytes / 2 / 96);
+}

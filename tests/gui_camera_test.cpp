@@ -184,7 +184,7 @@ TEST_CASE("gui camera: a new rotation point keeps the picture where it is, and t
     // the user, 2026-12-17: picking a rotation point moved the map away
     Camera camera;
     camera.drag_rotate(40.0f, -15.0f);
-    camera.drag_shift(30.0f, 12.0f);
+    camera.drag_shift(30.0f, 12.0f, 1080.0f);
     const Eigen::Vector3f pivot(7.0f, -2.0f, 3.0f);
     const auto eye = [&](const Eigen::Vector3f &p) { return Eigen::Vector3f((camera.view() * p.homogeneous()).head<3>()); };
     const std::array<Eigen::Vector3f, 3> points{Eigen::Vector3f(0.0f, 0.0f, 0.0f), Eigen::Vector3f(10.0f, 5.0f, -1.0f), pivot};
@@ -199,4 +199,43 @@ TEST_CASE("gui camera: a new rotation point keeps the picture where it is, and t
     camera.drag_rotate(25.0f, 10.0f);
     CHECK((eye(pivot) - before[2]).norm() < 1e-4f); // the point turned around stays put
     CHECK((eye(points[1]) - before[1]).norm() > 0.1f);
+}
+
+TEST_CASE("gui camera: what the right button grabs stays under the mouse, however near the rotation point is")
+{
+    // the user, 2026-12-18: "the view moves slower than I drag the mouse"
+    constexpr float width = 1920.0f, height = 1080.0f;
+    Camera camera;
+    camera.zoom(-camera.pose().translation.z() - 1.0f, false); // 1 m from the rotation point
+    REQUIRE(camera.pose().translation.z() == doctest::Approx(-1.0f));
+    const auto seen = [&](const Eigen::Vector3f &p) {
+        const Eigen::Vector4f clip = camera.projection(width, height) * camera.view() * p.homogeneous();
+        return Eigen::Vector3f(0.5f * width * (1.0f + clip.x() / clip.w()), 0.5f * height * (1.0f - clip.y() / clip.w()), 0.5f * (1.0f + clip.z() / clip.w()));
+    };
+    for (const float away_m : {0.5f, 20.0f, 150.0f})
+    {
+        CAPTURE(away_m);
+        const Eigen::Vector3f place = (camera.view().inverse() * Eigen::Vector4f(0.1f * away_m, -0.2f * away_m, -away_m, 1.0f)).head<3>();
+        const Eigen::Vector3f before = seen(place);
+        CHECK(Camera::distance_of_depth(before.z()) == doctest::Approx(away_m).epsilon(0.02)); // as the drawn depth gives it
+        camera.grab(away_m);
+        camera.drag_shift(40.0f, -25.0f, height);
+        CHECK(seen(place).x() - before.x() == doctest::Approx(40.0f).epsilon(0.01));
+        CHECK(seen(place).y() - before.y() == doctest::Approx(-25.0f).epsilon(0.01));
+    }
+    // the wheel turned within the drag: 3 m nearer, it still stays under the mouse
+    {
+        const Eigen::Vector3f place = (camera.view().inverse() * Eigen::Vector4f(1.0f, 1.0f, -20.0f, 1.0f)).head<3>();
+        camera.grab(20.0f);
+        camera.zoom(3.0f, false);
+        const float before = seen(place).x();
+        camera.drag_shift(40.0f, 0.0f, height);
+        CHECK(seen(place).x() - before == doctest::Approx(40.0f).epsilon(0.01));
+        camera.zoom(-3.0f, false); // back to 1 m from the rotation point
+    }
+    // nothing under the mouse: never slower than 5 m away from the rotation point
+    camera.grab(std::nullopt);
+    const float x = camera.pose().translation.x();
+    camera.drag_shift(height, 0.0f, height);
+    CHECK(camera.pose().translation.x() - x == doctest::Approx(2.0f * std::tan(0.5235988f) * Camera::least_grab_m).epsilon(0.01));
 }

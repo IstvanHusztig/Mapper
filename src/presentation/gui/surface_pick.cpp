@@ -60,9 +60,9 @@ void SurfacePicker::take_sources(const Scene &scene, const DrawnCloud &drawn, co
     for (const Session &session : scene.sessions)
         placements_.push_back(session.placement);
     std::uint32_t total = 0;
-    for_each_drawn_run(scene, drawn, map_to_clip, height_, [&](std::size_t s, const std::vector<CloudPoint> &points, std::size_t level, std::vector<PointRun> runs) {
-        sources_.push_back({&points, s, total, level, std::move(runs)});
-        total += static_cast<std::uint32_t>(points.size());
+    for_each_drawn_run(scene, drawn, map_to_clip, height_, [&](const DrawnPart &part) {
+        sources_.push_back({&part.points.points, part.session, total, part.runs});
+        total += static_cast<std::uint32_t>(part.points.points.size());
     });
 }
 
@@ -84,8 +84,6 @@ void SurfacePicker::project_run(Piece &piece, const Source &source, const Eigen:
     for (std::size_t i = from; i < to; i++)
     {
         const CloudPoint &point = (*source.points)[i];
-        if (point.coarser < source.level)
-            continue;
         const Eigen::Vector4f clip = to_clip * Eigen::Vector4f(point.position.x(), point.position.y(), point.position.z(), 1.0f);
         const auto pixel = clip_to_pixel(clip, width_, height_);
         if (!pixel)
