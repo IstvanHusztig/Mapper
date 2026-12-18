@@ -677,7 +677,10 @@ namespace
         const Scene &scene = run_view_.scene();
         float legends = view.y + view.height - px(16.0f); // the next one's lower end
         if (options_.point_cloud && scene.points() > 0)
-            legends = colour_legend(look, view, legends, options_.colour_mode, scene.range(options_.colour_mode)) - px(8.0f);
+        {
+            const ColourMode mode = scene.shown_mode(options_.colour_mode);
+            legends = colour_legend(look, view, legends, mode, scene.range(mode)) - px(8.0f);
+        }
         if (options_.trajectory && options_.trajectory_by_window && !scene.sessions.front().nodes().empty())
             window_legend(look, view, legends, scene.sessions.front());
     }
@@ -826,7 +829,8 @@ namespace
         upload_chunks(scene);
         upload_sections(scene);
         const Eigen::Matrix4f map_to_clip = camera_.projection(area.width, area.height) * camera_.view();
-        renderer_.begin_cloud(options_.colour_mode, scene.range(options_.colour_mode), options_.edge_shading);
+        const ColourMode mode = scene.shown_mode(options_.colour_mode);
+        renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading);
         CloudRuns runs;
         for_each_drawn_run(scene, drawn_cloud(), map_to_clip, area.height, [&](const DrawnPart &part) {
             runs.clear();

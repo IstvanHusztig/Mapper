@@ -192,6 +192,10 @@ float colour_legend(const Look &look, const ViewArea &area, float bottom, Colour
         title = "Reflectivity, as recorded";
         number("%.0f");
         break;
+    case ColourMode::NormalizedReflectivity:
+        title = "Reflectivity, normalized";
+        number("%.0f");
+        break;
     case ColourMode::Time:
         title = "Recording time [min:s]";
         snprintf(low, sizeof(low), "%s", clock_text(range.low).c_str());

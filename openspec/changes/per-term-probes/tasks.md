@@ -726,6 +726,13 @@ density only for the marked sections, and the camera moves smoothly over it with
       - [ ] C. close-out: docs (`render_bench` in `tools/README.md`), the removed checks to the user, step checks, merge.
       Verify: no hole and no jump (tests on the order and the counts); the crosshair within D36's limits
       (`render_bench --surface`); every view of the forest's overview under 33 ms; the user's look.
+- [x] 10.6i The user's look at step B (2026-12-18): "Not chosen" out of "What did you see?" (the chosen one clicked again takes it
+      back); the View menu colours by the normalized reflectivity too, and "as recorded" shows the recorded value (it
+      showed a saved result's normalized one). The saved overview holds both (format 2; an older one is built again once).
+- [ ] 10.6j PROPOSED (the user's question, 2026-12-18; the analysis with Fable, nothing decided): would a better calculation
+      of the normalized reflectivity make sense? Start from the archived change `2026-12-04-reflectivity-normalization`
+      (levels B and C of its proposal, the user's decision of task 2.2) and its readings `range.out` and `views.out`.
+      An own change if it goes ahead: it alters the saved intensity, not this view.
 - [ ] 10.6h After 10.6g step B (the user's wish and go, 2026-12-18; a place only, not the whole map): export a place to check as a cloud for
       CloudCompare or another viewer:
       - a small export button in each box of a section or a spot, and the same in the box's right-click menu;

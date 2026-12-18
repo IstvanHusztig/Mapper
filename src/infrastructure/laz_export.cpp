@@ -66,6 +66,28 @@ void set_reflectivity_extra_bytes(laszip_point *point, const ReflectivityFields 
     std::memcpy(b + 10, &fields.mark[i], 1);
 }
 
+bool has_raw_intensity(const laszip_header &header)
+{
+    for (laszip_U32 i = 0; i < header.number_of_variable_length_records; i++)
+    {
+        const laszip_vlr_struct &vlr = header.vlrs[i];
+        if (std::strncmp(vlr.user_id, "LASF_Spec", sizeof(vlr.user_id)) != 0 || vlr.record_id != 4 ||
+            vlr.record_length_after_header < sizeof(ExtraBytesDescriptor))
+            continue;
+        ExtraBytesDescriptor first;
+        std::memcpy(&first, vlr.data, sizeof(first));
+        return std::strncmp(first.name, REFLECTIVITY_EXTRA_BYTES[0].name, sizeof(first.name)) == 0;
+    }
+    return false;
+}
+
+unsigned short raw_intensity_of(const laszip_point &point)
+{
+    unsigned short raw = 0;
+    std::memcpy(&raw, point.extra_bytes, sizeof(raw)); // the first of the extra fields
+    return raw;
+}
+
 bool exportLaz(const std::string &filename,
                       const std::vector<Eigen::Vector3d> &pointcloud,
                       const std::vector<unsigned short> &intensity,

@@ -96,7 +96,8 @@ namespace
     }
 
     const std::pair<const char *, ColourMode> colour_modes[] = {{"height", ColourMode::Height}, {"x", ColourMode::X}, {"y", ColourMode::Y},
-                                                                {"reflectivity", ColourMode::Reflectivity}, {"time", ColourMode::Time}, {"distance", ColourMode::Distance}};
+                                                                {"reflectivity", ColourMode::Reflectivity}, {"time", ColourMode::Time}, {"distance", ColourMode::Distance},
+                                                                {"normalized reflectivity", ColourMode::NormalizedReflectivity}};
 
     bool read_bool(const toml::node &node, bool &on)
     {

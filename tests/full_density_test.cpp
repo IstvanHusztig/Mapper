@@ -187,7 +187,7 @@ TEST_CASE("full density: a spot's pass keeps only the points within its ball, an
     // the user, 2026-12-17: a pass's time holds everything the sensor saw, tens of metres around; 1.5 m around the spot
     std::vector<SavedPoint> points;
     for (int i = 0; i < 100; i++) // along x, 0.1 m apart, 0.01 s apart
-        points.push_back({Eigen::Vector3f(0.1f * static_cast<float>(i), 0.0f, 0.0f), 1.0f, 0.01 * i});
+        points.push_back({Eigen::Vector3f(0.1f * static_cast<float>(i), 0.0f, 0.0f), 1, 1, 0.01 * i});
     const SectionBall ball{Eigen::Vector3f(5.0f, 0.0f, 0.0f), 1.5f};
     const std::vector<SavedPoint> kept = section_points(points, 0.0, 1.0, ball);
     REQUIRE(kept.size() == 31); // x = 3.5 .. 6.5

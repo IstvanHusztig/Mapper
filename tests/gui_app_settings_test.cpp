@@ -61,6 +61,9 @@ TEST_CASE("gui app settings: every one is saved and read again")
     s.log_file = "D:/logs/d\xC3\xA9mapper log.txt"; // UTF-8, with a space
     REQUIRE(save_app_settings(file.path, s, log));
     CHECK(load_app_settings(file.path, log) == s);
+    s.view.colour_mode = ColourMode::NormalizedReflectivity;
+    REQUIRE(save_app_settings(file.path, s, log));
+    CHECK(load_app_settings(file.path, log) == s);
     // over the file that is there
     REQUIRE(save_app_settings(file.path, AppSettings(), log));
     CHECK(load_app_settings(file.path, log) == AppSettings());

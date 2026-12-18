@@ -1,6 +1,7 @@
 #include "saved_result_folder.h"
 
 #include "cloud_cubes.h"
+#include "laz_export.h"
 #include "memory_budget.h"
 #include "overview_file.h"
 #include "overview_thinning.h"
@@ -65,6 +66,7 @@ namespace
             throw std::runtime_error(file.string() + ": cannot be read");
         const laszip_U64 count = header->extended_number_of_point_records ? header->extended_number_of_point_records
                                                                           : header->number_of_point_records;
+        const bool recorded_too = has_raw_intensity(*header) && point->num_extra_bytes >= 2;
         first_s = std::numeric_limits<double>::infinity();
         last_s = -std::numeric_limits<double>::infinity();
         for (laszip_U64 i = 0; i < count; i++)
@@ -76,7 +78,8 @@ namespace
                 throw std::runtime_error(file.string() + ": ends after " + std::to_string(i) + " of " + std::to_string(count) + " points");
             SavedPoint p;
             p.position = (pose * Eigen::Vector3d(xyz[0], xyz[1], xyz[2])).cast<float>();
-            p.reflectivity = static_cast<float>(point->intensity);
+            p.normalized = point->intensity;
+            p.reflectivity = recorded_too ? raw_intensity_of(*point) : point->intensity;
             p.time_s = point->gps_time * 1e-9; // the saved clouds hold nanoseconds (folder_result_sink, laz_export)
             first_s = std::min(first_s, p.time_s);
             last_s = std::max(last_s, p.time_s);
@@ -387,6 +390,7 @@ namespace
     {
         result.cloud = std::move(overview.cloud);
         order_by_cube(result.cloud);
+        result.normalized_reflectivity = std::any_of(result.cloud.begin(), result.cloud.end(), [](const SavedPoint &p) { return p.normalized != p.reflectivity; });
         result.cloud_finest_m = options.finest_m;
         const auto levels_start = std::chrono::steady_clock::now();
         result.cloud_levels = coarser_levels(result.cloud, options.finest_m);

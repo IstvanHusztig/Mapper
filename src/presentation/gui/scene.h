@@ -27,6 +27,7 @@ struct CloudPoint
     float time_s;       // since the recording's start
     float distance_m = 0.0f; // from the sensor when it was measured
     std::uint8_t coarser = 255; // the overview's: on how many coarser grids it is kept (coarser_levels); 255: on all
+    std::uint16_t normalized = 0; // the normalized reflectivity, where the session has it (in what was padding)
 };
 
 // points that go to the graphics card as one, cut into cubes (design D37)
@@ -145,6 +146,7 @@ public:
     // the grid the points' coarser levels start from; a cloud thinned evenly onto one grid (the live preview) has that
     // grid as its coarsest
     double cloud_finest_m = 0.025;
+    bool normalized_reflectivity = false; // its points have CloudPoint::normalized; a cleared cloud has none
     void set_even_grid(double grid_m) { cloud_finest_m = grid_m / coarser_grid_m(1.0, coarser_grid_levels); }
     // A section at full density: the cloud's own points in its time range are taken out of the cloud (kept aside) and
     // come back when the last section covering them goes. Both cleared with the cloud. A section of an id already there
@@ -182,6 +184,7 @@ private:
     std::size_t points_ = 0;
     ValueRange times_;
     std::vector<std::uint32_t> reflectivities_; // points by reflectivity
+    std::vector<std::uint32_t> normalized_;     // and by the normalized one
     std::vector<std::uint32_t> places_[3];      // points by x, y and z (place_step_m in scene.cpp)
     std::vector<std::uint32_t> distances_;      // points by distance, per 0.1 m
     std::vector<TrajectoryNode> nodes_;
@@ -206,6 +209,9 @@ struct Scene
     // of the shown sessions
     std::size_t points() const;
     ValueRange range(ColourMode mode) const;
+    // what is drawn for the mode chosen: a cloud without normalized values (a running recording, a run that saved none)
+    // shows the reflectivity as recorded
+    ColourMode shown_mode(ColourMode chosen) const;
     // where they are in the scene
     std::vector<Eigen::Vector3f> shown_points() const;
     std::vector<Eigen::Vector3f> shown_nodes() const;

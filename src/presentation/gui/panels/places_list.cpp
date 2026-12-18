@@ -136,17 +136,11 @@ namespace
         ImGui::SetNextItemWidth(width);
         if (ImGui::BeginCombo("##symptom", p.symptom.empty() ? "What did you see?" : p.symptom.c_str()))
         {
-            if (ImGui::Selectable("Not chosen", p.symptom.empty()) && !p.symptom.empty())
-            {
-                p.symptom.clear();
-                changed = true;
-            }
-            tooltip("Nothing chosen yet");
             for (const std::string &symptom : place_symptoms())
             {
-                if (ImGui::Selectable(symptom.c_str(), p.symptom == symptom) && p.symptom != symptom)
+                if (ImGui::Selectable(symptom.c_str(), p.symptom == symptom))
                 {
-                    p.symptom = symptom;
+                    p.symptom = p.symptom == symptom ? std::string() : symptom; // the chosen one again takes it back
                     changed = true;
                 }
                 tooltip(symptom_explanation(symptom));

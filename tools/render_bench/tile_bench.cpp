@@ -111,7 +111,8 @@ void main() { pixel = vec4(shade, 1.0); }
                 else
                 {
                     std::copy_n(reinterpret_cast<const std::uint8_t *>(p.position.data()), 12, at);
-                    std::copy_n(reinterpret_cast<const std::uint8_t *>(&p.reflectivity), 4, at + 12);
+                    const float reflectivity = p.reflectivity;
+                    std::copy_n(reinterpret_cast<const std::uint8_t *>(&reflectivity), 4, at + 12);
                 }
             }
             glGenVertexArrays(1, &array_);
@@ -452,7 +453,7 @@ void main() { pixel = vec4(shade, 1.0); }
             CutCloud cut = cut_into_cubes(positions, level, side_m);
             std::vector<CloudPoint> ordered;
             for (const std::uint32_t k : cut.order)
-                ordered.push_back({positions[k], points[at[from + k].second].reflectivity, 0.0f, 0.0f, level[k]});
+                ordered.push_back({positions[k], static_cast<float>(points[at[from + k].second].reflectivity), 0.0f, 0.0f, level[k]});
             cloud.chunks.push_back(std::make_unique<CubeChunk>());
             CubeChunk &chunk = *cloud.chunks.back();
             chunk.buffer.set(ordered);

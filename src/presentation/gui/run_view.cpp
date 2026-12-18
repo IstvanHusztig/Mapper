@@ -117,9 +117,10 @@ void show_saved_result(Session &session, const SavedResult &result)
     for (std::size_t i = 0; i < result.cloud.size(); i++)
     {
         const SavedPoint &p = result.cloud[i];
-        session.add_point({p.position, p.reflectivity, static_cast<float>(p.time_s - start), 0.0f,
-                           i < result.cloud_levels.size() ? result.cloud_levels[i] : std::uint8_t{255}});
+        session.add_point({p.position, static_cast<float>(p.reflectivity), static_cast<float>(p.time_s - start), 0.0f,
+                           i < result.cloud_levels.size() ? result.cloud_levels[i] : std::uint8_t{255}, p.normalized});
     }
+    session.normalized_reflectivity = result.normalized_reflectivity;
     if (result.cloud_finest_m > 0.0)
         session.cloud_finest_m = result.cloud_finest_m;
     const std::vector<std::size_t> of = windows_of_nodes(result.trajectory, result.windows);
@@ -550,7 +551,7 @@ void RunView::take_sections(GuiViewModel &view_model)
         section.shown = view_model.section_status(loaded->id) != SectionStatus::Hidden; // its place hidden meanwhile (10.4d)
         section.points.reserve(loaded->points.size());
         for (const SavedPoint &p : loaded->points)
-            section.points.push_back({p.position, p.reflectivity, static_cast<float>(p.time_s - shown_start_s_), 0.0f});
+            section.points.push_back({p.position, static_cast<float>(p.reflectivity), static_cast<float>(p.time_s - shown_start_s_), 0.0f, std::uint8_t{255}, p.normalized});
         section.set_cubes(loaded->cubes);
         session().add_section(std::move(section));
     }

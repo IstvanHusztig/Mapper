@@ -35,7 +35,7 @@ namespace
     {
         std::vector<SavedPoint> saved;
         for (const Eigen::Vector3f &p : points)
-            saved.push_back({p, 0.0f, 0.0});
+            saved.push_back({p, 0, 0, 0.0});
         return coarser_levels(saved, finest);
     }
 
@@ -240,7 +240,11 @@ TEST_CASE("cloud cubes: a section's saved points are laid in cubes, none lost, a
     std::vector<SavedPoint> points;
     for (int y = 0; y < 300; y++)
         for (int z = 0; z < 300; z++) // a wall 3 m square, a point every 1 cm
-            points.push_back({{20.0f, 0.01f * static_cast<float>(y) - 1.5f, 0.01f * static_cast<float>(z) - 1.5f}, static_cast<float>(300 * y + z), 1.0});
+        {
+            const int number = 300 * y + z; // of the point, in its two 16-bit values
+            points.push_back({{20.0f, 0.01f * static_cast<float>(y) - 1.5f, 0.01f * static_cast<float>(z) - 1.5f},
+                              static_cast<std::uint16_t>(number & 0xFFFF), static_cast<std::uint16_t>(number >> 16), 1.0});
+        }
     SectionCloud section;
     section.id = 7;
     section.to_s = 2.0f;
@@ -248,7 +252,7 @@ TEST_CASE("cloud cubes: a section's saved points are laid in cubes, none lost, a
     std::vector<bool> seen(90000, false);
     for (const SavedPoint &p : points)
     {
-        seen[static_cast<std::size_t>(p.reflectivity)] = true;
+        seen[static_cast<std::size_t>(p.reflectivity) + (static_cast<std::size_t>(p.normalized) << 16)] = true;
         section.points.push_back({p.position, 0.0f, 1.0f});
     }
     CHECK(std::all_of(seen.begin(), seen.end(), [](bool s) { return s; }));

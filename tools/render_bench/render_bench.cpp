@@ -220,7 +220,7 @@ namespace
         std::vector<CloudPoint> overview;
         overview.reserve(result.cloud.size());
         for (std::size_t i = 0; i < result.cloud.size(); i++)
-            overview.push_back({result.cloud[i].position, result.cloud[i].reflectivity, static_cast<float>(result.cloud[i].time_s - start), 0.0f,
+            overview.push_back({result.cloud[i].position, static_cast<float>(result.cloud[i].reflectivity), static_cast<float>(result.cloud[i].time_s - start), 0.0f,
                                 i < result.cloud_levels.size() ? result.cloud_levels[i] : std::uint8_t{255}});
         std::stable_sort(overview.begin(), overview.end(), [](const CloudPoint &a, const CloudPoint &b) { return a.coarser > b.coarser; });
         for (int l = 0; l <= coarser_grid_levels; l++)
@@ -235,7 +235,7 @@ namespace
         centre = Eigen::Vector3f::Zero();
         for (const SavedPoint &p : section)
         {
-            marked.push_back({p.position, p.reflectivity, static_cast<float>(p.time_s - start), 0.0f});
+            marked.push_back({p.position, static_cast<float>(p.reflectivity), static_cast<float>(p.time_s - start), 0.0f});
             centre += p.position;
         }
         if (!marked.empty())

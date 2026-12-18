@@ -1226,3 +1226,47 @@ TEST_CASE("saved result: a place is exported with every recorded point, where th
     CHECK(changes > 3);
     CHECK(las_points(place->file).size() == 11);
 }
+
+TEST_CASE("saved result: the reflectivity as recorded and normalized, each from its own field, kept by the saved overview")
+{
+    const fs::path dir = made_up_result("reflectivity");
+    NullLogger logger;
+    const SavedResultOptions options{0.01, 0.01, 1000};
+    CHECK_FALSE(read_saved_result(dir, options, nullptr, logger).normalized_reflectivity); // saved as recorded
+
+    // chunk 0 as a run with normalize_reflectivity writes it
+    std::vector<Eigen::Vector3d> points;
+    std::vector<unsigned short> intensity;
+    std::vector<double> times;
+    ReflectivityFields fields;
+    for (int k = 0; k < 20; k++)
+    {
+        points.emplace_back(0.05 * k, 1.0, 0.5);
+        intensity.push_back(static_cast<unsigned short>(200 + k));
+        times.push_back(kChunkStart[0] + 0.015 * k);
+        fields.raw_intensity.push_back(static_cast<std::uint16_t>(50 + k));
+        fields.range_m.push_back(1.0f);
+        fields.incidence_deg.push_back(10.0f);
+        fields.mark.push_back(0);
+    }
+    REQUIRE(exportLaz((dir / "scan_lio_0.laz").string(), points, intensity, times, 0.0, 0.0, 0.0, &fields));
+    for (const bool reused : {false, true})
+    {
+        const SavedResult r = read_saved_result(dir, options, nullptr, logger);
+        CHECK(r.overview_reused == reused);
+        CHECK(r.normalized_reflectivity);
+        int both = 0, alone = 0;
+        for (const SavedPoint &p : r.cloud)
+        {
+            both += p.normalized == p.reflectivity + 150 ? 1 : 0;
+            alone += p.normalized == p.reflectivity ? 1 : 0; // chunk 1 has the recorded one only
+        }
+        CHECK(both == 20);
+        CHECK(alone == 20);
+        Session session;
+        show_saved_result(session, r);
+        CHECK(session.normalized_reflectivity);
+        CHECK(session.range(ColourMode::NormalizedReflectivity).high > 200.0f);
+        CHECK(session.range(ColourMode::Reflectivity).high < 100.0f);
+    }
+}

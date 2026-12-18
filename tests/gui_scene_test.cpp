@@ -46,6 +46,24 @@ TEST_CASE("gui scene: a point without a place is left out")
     CHECK(session.points() == 2);
 }
 
+TEST_CASE("gui scene: the normalized reflectivity is a colour of its own, and a cloud without it is drawn as recorded")
+{
+    Scene scene;
+    scene.sessions.resize(1);
+    Session &session = scene.sessions.front();
+    for (int k = 0; k < 10; k++)
+        session.add_point({{0.0f, 0.0f, 0.0f}, 10.0f + k, 0.0f, 0.0f, 255, static_cast<std::uint16_t>(100 + k)});
+    CHECK(scene.shown_mode(ColourMode::NormalizedReflectivity) == ColourMode::Reflectivity);
+    session.normalized_reflectivity = true;
+    CHECK(scene.shown_mode(ColourMode::NormalizedReflectivity) == ColourMode::NormalizedReflectivity);
+    CHECK(scene.shown_mode(ColourMode::Height) == ColourMode::Height);
+    CHECK(scene.range(ColourMode::Reflectivity).high == doctest::Approx(19.0f));
+    CHECK(scene.range(ColourMode::NormalizedReflectivity).low == doctest::Approx(100.0f));
+    CHECK(scene.range(ColourMode::NormalizedReflectivity).high == doctest::Approx(109.0f));
+    session.clear_cloud();
+    CHECK_FALSE(session.normalized_reflectivity);
+}
+
 TEST_CASE("gui scene: the ends of the colour ramps, over the shown sessions")
 {
     Scene scene;

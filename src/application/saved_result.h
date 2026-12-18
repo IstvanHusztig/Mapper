@@ -26,7 +26,9 @@
 struct SavedPoint
 {
     Eigen::Vector3f position;
-    float reflectivity = 0.0f; // the saved intensity
+    std::uint16_t reflectivity = 0; // as recorded
+    std::uint16_t normalized = 0;   // the saved intensity: normalized for the angle of incidence (reflectivity-normalization);
+                                    // equal to reflectivity where the run saved it as recorded
     double time_s = 0.0;       // on the recording's clock, as the trajectory's nodes
 };
 
@@ -51,6 +53,7 @@ struct SavedResult
     std::vector<SavedPoint> cloud;       // the overview, thinned by shape (overview_thinning.h), at most the cap
     std::vector<std::uint8_t> cloud_levels; // per cloud point: on how many coarser grids it is kept (coarser_levels)
     double cloud_finest_m = 0.0;         // the grid those levels start from
+    bool normalized_reflectivity = false; // the run normalized it: the points' two values differ
     std::size_t points_read = 0;         // in the saved clouds
     // by the kind of cell, flat inside a surface, rough, detail (CellKind): the grid each was thinned on (the asked
     // ones, or coarser where the cap needed it), its cells and the points kept

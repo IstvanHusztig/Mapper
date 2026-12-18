@@ -28,7 +28,7 @@ struct PlaceExported
     std::size_t empty_chunks = 0; // chunk clouds of its time that gave no point at all (missing files)
 };
 
-// The file's points carry the recorded intensity, the time, and as LAS "point source ID" the number of the range they
+// The file's points carry the result's intensity (normalized, where the run normalized it), the time, and as LAS "point source ID" the number of the range they
 // belong to (a spot's pass, from 1). Put in the file's place when complete, so a failed export
 // leaves an older file as it was. progress: chunk clouds read and to read. Throws std::runtime_error with the reason:
 // cancelled, more than most_points, no point there, one of the result's own clouds as the file, a write that failed.

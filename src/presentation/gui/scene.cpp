@@ -50,6 +50,7 @@ void Session::add_point(const CloudPoint &point)
     for (int axis = 0; axis < 3; axis++)
         count(places_[axis], (point.position[axis] - place_start_m) / place_step_m);
     count(reflectivities_, point.reflectivity);
+    count(normalized_, point.normalized);
     count(distances_, point.distance_m / distance_step_m);
     points_++;
 }
@@ -197,6 +198,8 @@ void Session::clear_cloud()
     for (std::vector<std::uint32_t> &places : places_)
         places.clear();
     reflectivities_.clear();
+    normalized_.clear();
+    normalized_reflectivity = false;
     distances_.clear();
 }
 
@@ -226,6 +229,9 @@ ValueRange Session::range(ColourMode mode) const
     }
     case ColourMode::Reflectivity:
         range = middle(reflectivities_, points_);
+        break;
+    case ColourMode::NormalizedReflectivity:
+        range = middle(normalized_, points_);
         break;
     case ColourMode::Distance:
         range = middle(distances_, points_);
@@ -291,6 +297,14 @@ ValueRange Scene::range(ColourMode mode) const
         first = false;
     }
     return all;
+}
+
+ColourMode Scene::shown_mode(ColourMode chosen) const
+{
+    const auto without = [](const Session &s) { return s.shown && s.points() > 0 && !s.normalized_reflectivity; };
+    if (chosen == ColourMode::NormalizedReflectivity && std::any_of(sessions.begin(), sessions.end(), without))
+        return ColourMode::Reflectivity;
+    return chosen;
 }
 
 std::vector<Eigen::Vector3f> Scene::shown_points() const

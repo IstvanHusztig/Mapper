@@ -14,7 +14,7 @@ namespace fs = std::filesystem;
 namespace
 {
     constexpr char MAGIC[8] = {'D', 'M', 'O', 'V', 'I', 'E', 'W', '1'};
-    constexpr std::uint32_t FORMAT_VERSION = 1;
+    constexpr std::uint32_t FORMAT_VERSION = 2; // 2: both reflectivities, as recorded and normalized
     // one point on disk: x, y, z, reflectivity (float), time (double)
     constexpr std::size_t POINT_BYTES = 4 * sizeof(float) + sizeof(double);
 
@@ -152,10 +152,12 @@ bool write_overview_file(const fs::path &file, const OverviewKey &key, const Sav
         for (std::size_t i = 0; i < v.cloud.size(); i++)
         {
             const SavedPoint &p = v.cloud[i];
-            const float f[4] = {p.position.x(), p.position.y(), p.position.z(), p.reflectivity};
+            const float f[3] = {p.position.x(), p.position.y(), p.position.z()};
+            const std::uint16_t r[2] = {p.reflectivity, p.normalized};
             char *b = block.data() + i * POINT_BYTES;
             std::memcpy(b, f, sizeof(f));
-            std::memcpy(b + sizeof(f), &p.time_s, sizeof(double));
+            std::memcpy(b + sizeof(f), r, sizeof(r));
+            std::memcpy(b + sizeof(f) + sizeof(r), &p.time_s, sizeof(double));
         }
         s.write(block.data(), static_cast<std::streamsize>(block.size()));
         s.flush();
@@ -239,11 +241,14 @@ std::optional<SavedOverview> read_overview_file(const fs::path &file, const Over
         for (std::size_t i = 0; i < v.cloud.size(); i++)
         {
             const char *b = block.data() + i * POINT_BYTES;
-            float f[4];
+            float f[3];
+            std::uint16_t r[2];
             std::memcpy(f, b, sizeof(f));
+            std::memcpy(r, b + sizeof(f), sizeof(r));
             v.cloud[i].position = Eigen::Vector3f(f[0], f[1], f[2]);
-            v.cloud[i].reflectivity = f[3];
-            std::memcpy(&v.cloud[i].time_s, b + sizeof(f), sizeof(double));
+            v.cloud[i].reflectivity = r[0];
+            v.cloud[i].normalized = r[1];
+            std::memcpy(&v.cloud[i].time_s, b + sizeof(f) + sizeof(r), sizeof(double));
         }
         if (in.left != 0)
             throw std::runtime_error("bytes after its end");

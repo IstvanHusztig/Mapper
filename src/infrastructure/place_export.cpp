@@ -24,7 +24,7 @@ namespace
         void add(const SavedPoint &p, std::size_t pass)
         {
             positions.push_back(p.position.cast<double>());
-            intensities.push_back(static_cast<unsigned short>(std::clamp(std::lround(p.reflectivity), 0L, 65535L)));
+            intensities.push_back(p.normalized);
             times.push_back(p.time_s);
             passes.push_back(static_cast<unsigned short>(std::min<std::size_t>(pass, 65535)));
         }

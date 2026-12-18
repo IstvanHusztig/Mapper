@@ -11,7 +11,8 @@ enum class ColourMode
     Y,
     Reflectivity, // as recorded
     Time,         // since the recording's start
-    Distance      // from the sensor when it was measured
+    Distance,     // from the sensor when it was measured
+    NormalizedReflectivity // for the angle of incidence, as the result's intensity (change reflectivity-normalization)
 };
 
 // the values at a ramp's ends

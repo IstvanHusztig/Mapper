@@ -31,10 +31,11 @@ void main()
 }
 )";
 
-    // the quantity, in ColourMode's order: the height, x or y where the point is placed, or one of the point's own three
+    // the quantity, in ColourMode's order: the height, x or y where the point is placed, or one of the point's own four
     const char *const cloud_vertex_shader = R"(#version 330 core
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 reflectivity_time_distance;
+layout(location = 2) in float normalized_reflectivity;
 uniform mat4 map_to_clip;
 uniform mat4 placement;
 uniform int mode;
@@ -46,7 +47,8 @@ void main()
     vec4 placed = placement * vec4(position, 1.0);
     gl_Position = map_to_clip * placed;
     float value = mode == 0 ? placed.z : mode == 1 ? placed.x : mode == 2 ? placed.y :
-                  mode == 3 ? reflectivity_time_distance.x : mode == 4 ? reflectivity_time_distance.y : reflectivity_time_distance.z;
+                  mode == 3 ? reflectivity_time_distance.x : mode == 4 ? reflectivity_time_distance.y :
+                  mode == 5 ? reflectivity_time_distance.z : normalized_reflectivity;
     float at = clamp((value - range.x) / (range.y - range.x), 0.0, 1.0);
     vertex_colour = textureLod(ramp, vec2((at * 255.0 + 0.5) / 256.0, 0.5), 0.0).rgb;
 }
@@ -178,6 +180,9 @@ CloudBuffer::CloudBuffer()
     static_assert(offsetof(CloudPoint, time_s) == offsetof(CloudPoint, reflectivity) + sizeof(float));
     static_assert(offsetof(CloudPoint, distance_m) == offsetof(CloudPoint, time_s) + sizeof(float));
     glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(CloudPoint), reinterpret_cast<const void *>(offsetof(CloudPoint, reflectivity)));
+    glEnableVertexAttribArray(2);
+    glVertexAttribPointer(2, 1, GL_UNSIGNED_SHORT, GL_FALSE, sizeof(CloudPoint), reinterpret_cast<const void *>(offsetof(CloudPoint, normalized)));
+    static_assert(sizeof(CloudPoint) == 28); // a point more in size is a slower view
     glBindVertexArray(0);
 }
 

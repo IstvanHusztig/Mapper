@@ -33,6 +33,7 @@ Colour ramp_colour(ColourMode mode, float position)
     switch (mode)
     {
     case ColourMode::Reflectivity:
+    case ColourMode::NormalizedReflectivity:
     case ColourMode::Distance: return through(reflectivity, t);
     case ColourMode::Time: return through(time, t);
     case ColourMode::Height:

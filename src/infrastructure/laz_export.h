@@ -12,6 +12,10 @@
 #include <string>
 #include <vector>
 
+// reading the extra fields back: whether the file has the recorded reflectivity beside the intensity, and a point's
+bool has_raw_intensity(const laszip_header &header);
+unsigned short raw_intensity_of(const laszip_point &point);
+
 // points (with offset_x/y/alt added), their intensity and timestamps, LASzip-compressed into filename; with fields, the
 // reflectivity's extra fields too (without them the file is written exactly as before they existed)
 bool exportLaz(const std::string &filename,
