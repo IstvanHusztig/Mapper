@@ -21,6 +21,8 @@ The model and effort a group needs are named in its title. Runs and merges each 
 - [ ] 1.3 A second recording (the user names it; a result with the extra fields, no new run): does the step show there
       too, and where.
       Verify: its table beside the forest's, to the user.
+      The user, 2026-12-18: not Livox 9 (no saved result at hand); the recording they make in an underground car park
+      that evening is the second one. It needs a run with `normalize_reflectivity` first (the user's go).
 - [x] 1.4 `tools/README.md`: the option, the converter, what the table says and does not say; `build_docs_index.py`.
       Verify: `python tools/build_docs_index.py --check`.
       Done 2026-12-18: the section "The measured response" under `reflectivity.py`; the check passes (38 pages).
