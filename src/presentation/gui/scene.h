@@ -42,6 +42,7 @@ struct SectionCloud
     float from_s = 0.0f, to_s = 0.0f;
     std::optional<SectionBall> ball; // a spot's pass: only the overview's points in it give way
     std::vector<CloudPoint> points;
+    bool shown = true; // hidden by the user (10.4d): not drawn, the cloud's own points back where it lies
     bool covers(const CloudPoint &p) const { return p.time_s >= from_s && p.time_s <= to_s && (!ball || ball->holds(p.position)); }
 };
 
@@ -78,6 +79,10 @@ struct ScenePlace
     std::optional<Eigen::Vector3f> spot;           // a spot of the cloud the user marked (10.4, D35): where, in the session's coordinates
     std::vector<std::array<double, 2>> passes;     // a spot: the walk's passes near it, on the recording's clock
     std::vector<std::uint64_t> full_density;       // the full density's number of each of its ranges (section_ranges); 0: none loaded
+    // the user's choice for its full density (10.4d), the window's only (not saved): hidden, its points stay in memory
+    // and are not drawn; unloaded, they are not asked for at all until loaded again
+    bool hidden = false, unloaded = false;
+    SectionFit show_refused = SectionFit::Fits; // why the last "show" did not show it: the user's consent, or no room
     bool located = false;                          // it has nodes: centre and radius hold
     Eigen::Vector3f centre = Eigen::Vector3f::Zero(); // the mean of its nodes (an added place: its node)
     float radius_m = 0.0f;                            // the largest distance of a node from the centre
@@ -129,7 +134,10 @@ public:
     // replaces it.
     void add_section(SectionCloud section);
     void drop_section(std::uint64_t id);
+    // shown or hidden (10.4d); hidden, the cloud's points in it come back, unless a shown section covers them
+    void set_section_shown(std::uint64_t id, bool shown);
     const std::vector<SectionCloud> &sections() const { return sections_; }
+    // the shown sections' points
     std::size_t section_points() const;
     // the cloud's points drawn now: all of it but those inside a section
     std::size_t shown_cloud_points() const;

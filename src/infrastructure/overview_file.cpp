@@ -207,9 +207,12 @@ std::optional<SavedOverview> read_overview_file(const fs::path &file, const Over
             why = "the saved overview is of another format";
             return std::nullopt;
         }
-        if (!(read_key(in) == key))
+        const OverviewKey saved_key = read_key(in);
+        OverviewKey without_cap = saved_key;
+        without_cap.max_points = key.max_points;
+        if (!(without_cap == key))
         {
-            why = "the saved overview was built with other grids, cap or rule, or from other chunk clouds";
+            why = "the saved overview was built with other grids or rule, or from other chunk clouds";
             return std::nullopt;
         }
         SavedOverview v;
@@ -244,6 +247,12 @@ std::optional<SavedOverview> read_overview_file(const fs::path &file, const Over
         }
         if (in.left != 0)
             throw std::runtime_error("bytes after its end");
+        if (!overview_serves(saved_key, v.cloud.size(), v.capped, key))
+        {
+            why = "the saved overview was built for another most points (" + std::to_string(saved_key.max_points) + ", now " +
+                  std::to_string(key.max_points) + ")";
+            return std::nullopt;
+        }
         return v;
     }
     catch (const std::exception &e)

@@ -52,6 +52,44 @@ void LoadedSections::add(std::uint64_t section, std::size_t points)
     points_ += points;
 }
 
+std::optional<std::size_t> LoadedSections::points_of(std::uint64_t section) const
+{
+    for (const Entry &e : entries_)
+        if (e.section == section)
+            return e.points;
+    return std::nullopt;
+}
+
+bool LoadedSections::shown(std::uint64_t section) const
+{
+    return std::any_of(entries_.begin(), entries_.end(), [&](const Entry &e) { return e.section == section && e.shown; });
+}
+
+bool LoadedSections::set_shown(std::uint64_t section, bool shown)
+{
+    for (Entry &e : entries_)
+        if (e.section == section && e.shown != shown)
+        {
+            e.shown = shown;
+            points_ = shown ? points_ + e.points : points_ - e.points;
+            return true;
+        }
+    return false;
+}
+
+std::size_t LoadedSections::hidden() const
+{
+    return static_cast<std::size_t>(std::count_if(entries_.begin(), entries_.end(), [](const Entry &e) { return !e.shown; }));
+}
+
+std::size_t LoadedSections::hidden_points() const
+{
+    std::size_t n = 0;
+    for (const Entry &e : entries_)
+        n += e.shown ? 0 : e.points;
+    return n;
+}
+
 bool LoadedSections::holds(std::uint64_t section) const
 {
     return std::any_of(entries_.begin(), entries_.end(), [&](const Entry &e) { return e.section == section; });
@@ -88,7 +126,8 @@ int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown
 
 std::size_t section_limit(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t within)
 {
-    return within > shown_at[0] ? within - shown_at[0] : 0;
+    const std::size_t drawn = shown_at[static_cast<std::size_t>(overview_level(shown_at, 0, within))];
+    return within > drawn ? within - drawn : 0;
 }
 
 std::size_t section_room(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t within)
@@ -102,7 +141,8 @@ bool LoadedSections::remove(std::uint64_t section)
     const auto at = std::find_if(entries_.begin(), entries_.end(), [&](const Entry &e) { return e.section == section; });
     if (at == entries_.end())
         return false;
-    points_ -= at->points;
+    if (at->shown)
+        points_ -= at->points;
     entries_.erase(at);
     return true;
 }
@@ -112,6 +152,7 @@ void SectionBook::belong_to(std::uint64_t result)
     if (result == result_)
         return;
     result_ = result;
+    hide_on_load_.clear();
     requests_.clear();
     waiting_.clear();
     loaded_ = LoadedSections();
@@ -124,13 +165,28 @@ bool SectionBook::set_budget(std::size_t limit, float spot_radius_m)
 {
     if (budget_set_ && limit == limit_ && spot_radius_m == radius_m_)
         return false;
+    const bool radius_changed = spot_radius_m != radius_m_;
     budget_set_ = true;
     limit_ = limit;
     radius_m_ = spot_radius_m;
-    for (const Waiting &w : waiting_)
-        requests_.push_back(w.ask);
-    waiting_.clear();
-    return has_requests();
+    return read_waiting_again(radius_changed);
+}
+
+bool SectionBook::read_waiting_again(bool radius_changed)
+{
+    // read again only what the new values can change (master review of 12e81a05: the limit moves with every section
+    // loaded): a spot's points when its ball changed; the others are judged by their counts, read again only once they
+    // fit (a section thinned when it was read has at least its count: it is read again, with the limit of now, once
+    // even that fits)
+    for (auto it = waiting_.begin(); it != waiting_.end();)
+        if (radius_changed && it->ask.spot)
+        {
+            requests_.push_back(it->ask);
+            it = waiting_.erase(it);
+        }
+        else
+            ++it;
+    return judge_waiting();
 }
 
 bool SectionBook::set_room(std::size_t room)
@@ -138,7 +194,12 @@ bool SectionBook::set_room(std::size_t room)
     if (room_ && *room_ == room)
         return false;
     room_ = room;
-    return judge_waiting();
+    return read_waiting_again(false);
+}
+
+std::size_t SectionBook::read_limit() const
+{
+    return limit_ > 0 ? limit_ : room();
 }
 
 std::size_t SectionBook::room() const
@@ -163,8 +224,7 @@ std::optional<SectionRead> SectionBook::next()
     reading_ = a.id;
     being_read_ = a;
     reading_given_up_ = false;
-    // one section larger than the limit is thinned to it; to the room when the whole overview alone fills the frame
-    SectionRead read{a.id, result_, a.from_s, a.to_s, limit_ > 0 ? limit_ : room(), std::nullopt};
+    SectionRead read{a.id, result_, a.from_s, a.to_s, read_limit(), std::nullopt};
     if (a.spot)
         read.ball = SectionBall{*a.spot, radius_m_};
     return read;
@@ -187,6 +247,21 @@ SectionFiled SectionBook::file(const SectionRead &read, std::size_t points, cons
         return SectionFiled::Failed;
     }
     read_error_.clear();
+    // hidden before it came: loaded hidden, not judged (not drawn, not counted)
+    if (std::find(hide_on_load_.begin(), hide_on_load_.end(), read.id) != hide_on_load_.end())
+    {
+        std::erase(hide_on_load_, read.id);
+        loaded_.add(read.id, points);
+        loaded_.set_shown(read.id, false);
+        return SectionFiled::Loaded;
+    }
+    // read with nothing to keep (the overview at its coarsest fills the frame, master review of 12e81a05): its points
+    // are not known, never loaded empty (it would hide the overview there); it waits for room, counted as one point
+    if (read.limit == 0)
+    {
+        waiting_.push_back({*ask, 1});
+        return SectionFiled::NoRoom;
+    }
     const SectionFit fit = section_fit(loaded_.points(), points, limit_, room(), consent_);
     if (fit == SectionFit::Fits)
     {
@@ -199,6 +274,7 @@ SectionFiled SectionBook::file(const SectionRead &read, std::size_t points, cons
 
 bool SectionBook::drop(std::uint64_t section)
 {
+    std::erase(hide_on_load_, section);
     const auto asked = std::find_if(requests_.begin(), requests_.end(), [&](const Ask &a) { return a.id == section; });
     if (asked != requests_.end())
     {
@@ -222,6 +298,57 @@ bool SectionBook::drop(std::uint64_t section)
         consent_ = false; // back within the limit: the next one over it asks again
     judge_waiting();
     return true;
+}
+
+SectionFit SectionBook::show(std::uint64_t section)
+{
+    std::erase(hide_on_load_, section);
+    const std::optional<std::size_t> points = loaded_.points_of(section);
+    if (!points || loaded_.shown(section))
+        return SectionFit::Fits;
+    const SectionFit fit = section_fit(loaded_.points(), *points, limit_, room(), consent_);
+    if (fit == SectionFit::Fits)
+        loaded_.set_shown(section, true);
+    return fit;
+}
+
+bool SectionBook::hide(std::uint64_t section)
+{
+    if (!loaded_.holds(section))
+    {
+        if (!wanted(section) || std::find(hide_on_load_.begin(), hide_on_load_.end(), section) != hide_on_load_.end())
+            return false;
+        hide_on_load_.push_back(section);
+        // one waiting over the limit no longer waits for the user's consent: read again, it joins hidden
+        const auto waiting = std::find_if(waiting_.begin(), waiting_.end(), [&](const Waiting &w) { return w.ask.id == section; });
+        if (waiting == waiting_.end())
+            return false;
+        requests_.push_back(waiting->ask);
+        waiting_.erase(waiting);
+        return has_requests();
+    }
+    if (!loaded_.set_shown(section, false))
+        return false;
+    if (loaded_.points() <= limit_)
+        consent_ = false; // back within the limit: the next one over it asks again
+    return judge_waiting();
+}
+
+SectionStatus SectionBook::status(std::uint64_t section) const
+{
+    if (section == 0)
+        return SectionStatus::None;
+    if (loaded_.holds(section))
+        return loaded_.shown(section) ? SectionStatus::Shown : SectionStatus::Hidden;
+    if (section == reading_)
+        return reading_given_up_ ? SectionStatus::None : SectionStatus::Reading;
+    if (std::any_of(requests_.begin(), requests_.end(), [&](const Ask &a) { return a.id == section; }))
+        return SectionStatus::Asked;
+    for (const Waiting &w : waiting_)
+        if (w.ask.id == section)
+            return section_fit(loaded_.points(), w.points, limit_, room(), true) == SectionFit::NoRoom ? SectionStatus::NoRoom
+                                                                                                    : SectionStatus::Waiting;
+    return SectionStatus::None;
 }
 
 bool SectionBook::consent()
@@ -263,6 +390,8 @@ FullDensityState SectionBook::state() const
     s.measured = budget_set_;
     s.over_limit = consent_;
     s.read_error = read_error_;
+    s.hidden = loaded_.hidden();
+    s.hidden_points = loaded_.hidden_points();
     // judged as if the user had agreed: what would still not fit has no room; the rest waits for the consent (or, once
     // given, only until judge_waiting reads it again)
     for (const Waiting &w : waiting_)

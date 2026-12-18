@@ -477,7 +477,8 @@ TEST_CASE("saved result: another grid, cap or chunk cloud, a damaged file or non
     {
         const SavedResult r = read_saved_result(dir, other, nullptr, logger);
         CHECK_FALSE(r.overview_reused);
-        CHECK(r.overview_note.find("other grids, cap or rule") != std::string::npos);
+        // the grids or rule, or another most points (master review of 12e81a05: its own words)
+        CHECK(r.overview_note.find("the saved overview was built") != std::string::npos);
         CHECK(read_saved_result(dir, other, nullptr, logger).overview_reused);
     }
 
@@ -1045,4 +1046,76 @@ TEST_CASE("saved result: an undo or redo of the places takes back what they show
     CHECK(marked()->last_node == 5);
     CHECK(sections_shown() == 1);
     fs::remove_all(dir);
+}
+
+TEST_CASE("saved result: a section's points hidden, shown, unloaded and loaded again from its box")
+{
+    // 10.4d (the user, 2026-12-18): hidden sections are not drawn so the view stays fast; unloaded, the note stays
+    const fs::path dir = made_up_result("gui_sections_eye");
+    GuiViewModel model;
+    ResultViewOptions options;
+    options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
+    model.set_result_view(options);
+    model.set_section_frame(1000000, 1000000);
+    const std::uint64_t number = model.open_result(dir.string());
+    REQUIRE(number != 0);
+    model.wait_for_result();
+    RunView view;
+    view.update(model);
+    Session &session = view.shown_session();
+    PlaceMarks marks;
+    const auto frame = [&](const PlaceRequest &request, std::optional<std::size_t> picked) {
+        marks.view(session, true);
+        marks.apply(request, session, picked, model);
+        PlaceMarks::density(request, session, model);
+        PlaceMarks::ask_full_density(session, model);
+        model.wait_for_sections();
+        view.update(model);
+    };
+    PlaceRequest start, end;
+    start.start_section = true;
+    end.end_section = true;
+    frame(start, 1);
+    frame(end, 5);
+    std::size_t k = session.places.size();
+    for (std::size_t i = 0; i < session.places.size(); i++)
+        if (session.places[i].end_time_s)
+            k = i;
+    REQUIRE(k < session.places.size());
+    REQUIRE(session.sections().size() == 1);
+    const std::size_t points = session.section_points();
+    CHECK(points > 0);
+    const std::uint64_t id = session.places[k].full_density.front();
+    CHECK(model.section_status(id) == SectionStatus::Shown);
+    CHECK(place_density(session, model)[k].shown == 1);
+
+    PlaceRequest hide, show, unload, reload;
+    hide.hide_place = show.show_place = unload.unload_place = reload.reload_place = k;
+    frame(hide, std::nullopt);
+    CHECK(session.places[k].hidden);
+    CHECK(model.section_status(id) == SectionStatus::Hidden);
+    CHECK(session.section_points() == 0);     // not drawn
+    CHECK(session.sections().size() == 1);    // in memory
+    CHECK(model.full_density_state().loaded_points == 0); // not counted
+    frame(PlaceRequest{}, std::nullopt);      // a frame later: still hidden
+    CHECK(model.section_status(id) == SectionStatus::Hidden);
+
+    frame(show, std::nullopt);
+    CHECK_FALSE(session.places[k].hidden);
+    CHECK(session.section_points() == points);
+
+    frame(unload, std::nullopt);
+    CHECK(session.places[k].unloaded);
+    CHECK(session.sections().empty());
+    const auto none_asked = [&] {
+        return std::all_of(session.places[k].full_density.begin(), session.places[k].full_density.end(), [](std::uint64_t n) { return n == 0; });
+    };
+    CHECK(none_asked());
+    frame(PlaceRequest{}, std::nullopt); // not asked again on its own
+    CHECK(none_asked());
+    CHECK(session.sections().empty());
+
+    frame(reload, std::nullopt);
+    CHECK_FALSE(session.places[k].unloaded);
+    CHECK(session.section_points() == points);
 }

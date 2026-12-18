@@ -102,6 +102,12 @@ struct OverviewKey
     bool operator==(const OverviewKey &) const = default;
 };
 
+// Whether a saved overview serves the one asked (master review of 12e81a05: the cap follows the free memory, which
+// moves): every value but the cap equal; it holds no more points than the cap asked; and one that was cut at its cap
+// was cut at a cap at least as high (the raised grids stop at the same step), while one never cut serves any cap that
+// holds it.
+bool overview_serves(const OverviewKey &saved, std::size_t saved_points, bool saved_capped, const OverviewKey &asked);
+
 // The voxel of a position on a grid, on one lattice from the map's origin: 21 bits a coordinate (+-1048576 voxels,
 // +-26 km at 0.025 m) around it.
 std::uint64_t voxel_key(const Eigen::Vector3f &p, double grid_m);

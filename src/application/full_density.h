@@ -61,11 +61,17 @@ struct FullDensityState
     std::size_t waiting = 0;        // read, but over the limit: they wait for the user's consent
     std::size_t waiting_points = 0;
     std::size_t no_room = 0;        // over the room a frame leaves even with the overview at its coarsest
+    std::size_t hidden = 0, hidden_points = 0; // loaded but hidden by the user: not drawn, not counted (10.4d)
+    // the section being read (10.4d: the user saw nothing while it loaded): its chunk files read and to read
+    std::uint64_t reading = 0;
+    std::size_t chunks_done = 0, chunks = 0;
     bool over_limit = false;        // the user agreed to go over the limit for this result
     std::string read_error;         // why the last section that could not be read failed ("" when none did since)
 };
 
 // The loaded sections and their points. Nothing goes on its own: a section goes when its mark is deleted or changed.
+// A hidden one (the user, 2026-12-18: "not each of them should be visible so they are not redrawn") stays in memory
+// and is not counted: points() are the shown ones'.
 class LoadedSections
 {
 public:
@@ -74,12 +80,20 @@ public:
     bool holds(std::uint64_t section) const;
     // takes a section out (the user deleted its mark); false if it is not held
     bool remove(std::uint64_t section);
+    // its points, if it is held; whether it is shown
+    std::optional<std::size_t> points_of(std::uint64_t section) const;
+    bool shown(std::uint64_t section) const;
+    // shown or hidden; false if it is not held or already so
+    bool set_shown(std::uint64_t section, bool shown);
+    std::size_t hidden() const;
+    std::size_t hidden_points() const;
 
 private:
     struct Entry
     {
         std::uint64_t section;
         std::size_t points;
+        bool shown = true;
     };
     std::size_t points_ = 0;
     std::vector<Entry> entries_;
@@ -116,8 +130,10 @@ private:
 // within `within` (FrameCapacity::points); the coarsest when none does. shown_at[l]: the overview's points drawn at
 // level l (shown_at[0] all of them).
 int overview_level(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t section_points, std::optional<std::size_t> within);
-// the points the marked sections may have in all with the overview whole (their limit: beyond it the overview is drawn
-// thinner, after the user agreed), and with the overview at its coarsest (their room); 0 where not even that fits
+// the points the marked sections may have in all with the overview as it is drawn without them (their limit: beyond it
+// the overview is drawn thinner, after the user agreed; master review of 12e81a05: not the whole overview, which a
+// large result's overview may exceed alone), and with the overview at its coarsest (their room); 0 where not even
+// that fits
 std::size_t section_limit(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t within);
 std::size_t section_room(const std::array<std::size_t, coarser_grid_levels + 1> &shown_at, std::size_t within);
 
@@ -128,6 +144,18 @@ struct SectionRead
     double from_s = 0.0, to_s = 0.0;
     std::size_t limit = 0;
     std::optional<SectionBall> ball;
+};
+
+// where a section stands (SectionBook::status)
+enum class SectionStatus
+{
+    None,    // not asked (unloaded, or of another result)
+    Asked,   // waiting its turn to be read
+    Reading,
+    Waiting, // read, over the limit: waits for the user's consent
+    NoRoom,  // read, over the room even with the overview at its coarsest
+    Shown,
+    Hidden
 };
 
 // what became of a section read (SectionBook::file)
@@ -176,6 +204,14 @@ public:
     bool consent();
     // asked, being read (not given up), waiting or loaded
     bool wanted(std::uint64_t section) const;
+    // a loaded section shown again (10.4d): within the limit it is; over it only with the consent, within the room
+    // (as a new one); Fits when it is shown now (or was, or is not loaded)
+    SectionFit show(std::uint64_t section);
+    // hidden: not drawn and not counted; the room it frees judges the waiting ones again (true: something to read). One
+    // not loaded yet is loaded hidden when it comes (its place hidden; never drawn or judged meanwhile).
+    bool hide(std::uint64_t section);
+    // where one section stands, for its box
+    SectionStatus status(std::uint64_t section) const;
     std::size_t loaded_points() const { return loaded_.points(); }
     FullDensityState state() const;
 
@@ -192,6 +228,10 @@ private:
         std::size_t points = 0;
     };
     std::size_t room() const;
+    // one section larger than the limit is thinned to it; to the room when the overview alone fills the frame
+    std::size_t read_limit() const;
+    // the waiting sections whose counts the new values can change go back to be read, the others are judged again
+    bool read_waiting_again(bool radius_changed);
     // the waiting sections that may join now go back to be read (in their order, each counted for the next)
     bool judge_waiting();
 
@@ -208,5 +248,6 @@ private:
     bool reading_given_up_ = false;
     std::vector<Waiting> waiting_;
     LoadedSections loaded_;
+    std::vector<std::uint64_t> hide_on_load_; // hidden before they were loaded
     std::string read_error_;
 };

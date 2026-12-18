@@ -144,6 +144,8 @@ namespace
         std::array<std::size_t, coarser_grid_levels + 1> shown_at_now(const Scene &scene) const;
         // the card's times of earlier frames into capacity_
         void measure_frames();
+        // the marked sections into the card (those whose marks went out) and drawn
+        void upload_sections(const Scene &scene);
         void draw_sections(const Scene &scene);
         std::vector<Vertex> map_axes() const;
         // the file dialogs: they handle the window's messages while they are open, so never within a frame
@@ -358,6 +360,7 @@ namespace
             if (choice.rotation_at_node)
                 rotation_at_picked_node();
             apply_marks(choice.marks);
+            PlaceMarks::density(choice.marks, run_view_.shown_session(), view_model_);
         }
         go_to_place(request.places, layout.view);
         draw_view_overlays(look, layout, map_to_clip);
@@ -415,10 +418,12 @@ namespace
         const bool result_shown = view_model_.shown_result().result != nullptr;
         PlacesView places = marks_.view(places_session, result_shown, !view_model_.result_loading().empty());
         places.full_density = view_model_.full_density_state();
+        places.density = place_density(places_session, view_model_);
         if (run_panel_open_)
             run_panel(look, {0.0f, 0.0f, layout.panel, layout.height - layout.status}, view_model_, settings_.shortcuts, places_session, places,
                       settings_.result_view, request);
         apply_marks(request.places);
+        PlaceMarks::density(request.places, places_session, view_model_);
         if (request.places.load_over_limit)
             view_model_.load_over_limit();
         if (result_shown)
@@ -756,7 +761,9 @@ namespace
                 schedule_.request_frame();
 
             const Scene &scene = run_view_.scene();
-            if (options_.point_cloud && scene.points() > 0)
+            // the marked sections are drawn with the main cloud hidden too (10.4d: a section looked at alone)
+            const bool sections_shown = std::any_of(scene.sessions.begin(), scene.sessions.end(), [](const Session &s) { return s.section_points() > 0; });
+            if ((options_.point_cloud && scene.points() > 0) || sections_shown)
                 draw_clouds(scene);
 
             if (options_.trajectory)
@@ -798,14 +805,16 @@ namespace
     void App::draw_clouds(const Scene &scene)
     {
         measure_frames();
-        renderer_.begin_cloud(options_.colour_mode, scene.range(options_.colour_mode), options_.edge_shading);
+        // the uploads before the card's timer starts: a frame that uploads is not slower per point drawn (master review)
         upload_chunks(scene);
+        upload_sections(scene);
+        renderer_.begin_cloud(options_.colour_mode, scene.range(options_.colour_mode), options_.edge_shading);
         // the sections' limit with the overview whole and their room with it at its coarsest (the user, 2026-12-17)
         const std::array<std::size_t, coarser_grid_levels + 1> shown_at = shown_at_now(scene);
         if (const std::optional<std::size_t> within = capacity_.points())
             view_model_.set_section_frame(section_limit(shown_at, *within), section_room(shown_at, *within));
         const std::size_t level = overview_level_now(scene, shown_at);
-        for (std::size_t n = 0; n < scene.sessions.size(); n++)
+        for (std::size_t n = 0; options_.point_cloud && n < scene.sessions.size(); n++)
             for (std::size_t k = 0; scene.sessions[n].shown && k < scene.sessions[n].cloud().size(); k++)
                 renderer_.draw_cloud(cloud_[n][k]->buffer, scene.sessions[n].placement, options_.point_size_px,
                                      static_cast<int>(cloud_[n][k]->at[level]));
@@ -855,9 +864,11 @@ namespace
         std::array<std::size_t, coarser_grid_levels + 1> shown_at{};
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
             if (scene.sessions[n].shown)
-                for (std::size_t k = 0; k < scene.sessions[n].cloud().size(); k++)
-                    for (std::size_t l = 0; l < shown_at.size(); l++)
-                        shown_at[l] += cloud_[n][k]->at[l];
+                // the chunks drawn so far: the scene may have changed while the cloud was hidden (master review of 12e81a05)
+                for (std::size_t k = 0; n < cloud_.size() && k < scene.sessions[n].cloud().size() && k < cloud_[n].size(); k++)
+                    if (cloud_[n][k])
+                        for (std::size_t l = 0; l < shown_at.size(); l++)
+                            shown_at[l] += cloud_[n][k]->at[l];
         return shown_at;
     }
 
@@ -885,27 +896,34 @@ namespace
 
     // the marked sections at full density, whole in every frame (the user, 2026-12-15: nothing disappears while the view
     // moves); uploaded once, a buffer per section; a section gone from the scene gives its buffer up
-    void App::draw_sections(const Scene &scene)
+    void App::upload_sections(const Scene &scene)
     {
         for (auto it = sections_.begin(); it != sections_.end();)
         {
             const std::size_t n = it->first.first;
             const bool kept = n < scene.sessions.size() && std::any_of(scene.sessions[n].sections().begin(), scene.sessions[n].sections().end(),
-                                                                       [&](const SectionCloud &s) { return s.id == it->first.second; });
+                                                                       [&](const SectionCloud &s) { return s.id == it->first.second && s.shown; });
             it = kept ? std::next(it) : sections_.erase(it);
         }
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
             for (const SectionCloud &section : scene.sessions[n].sections())
             {
+                if (!section.shown)
+                    continue; // hidden: not on the graphics card either (10.4d)
                 std::unique_ptr<DrawnChunk> &buffer = sections_[{n, section.id}];
                 if (!buffer)
                 {
                     buffer = std::make_unique<DrawnChunk>();
                     buffer->buffer.set(section.points);
                 }
-                if (scene.sessions[n].shown)
-                    renderer_.draw_cloud(buffer->buffer, scene.sessions[n].placement, options_.point_size_px);
             }
+    }
+    void App::draw_sections(const Scene &scene)
+    {
+        for (std::size_t n = 0; n < scene.sessions.size(); n++)
+            for (const SectionCloud &section : scene.sessions[n].sections())
+                if (const auto it = sections_.find({n, section.id}); it != sections_.end() && scene.sessions[n].shown && section.shown)
+                    renderer_.draw_cloud(it->second->buffer, scene.sessions[n].placement, options_.point_size_px);
     }
 
     // the map's axes from its origin, and a cross at the rotation centre

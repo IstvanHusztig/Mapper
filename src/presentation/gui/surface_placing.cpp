@@ -56,6 +56,7 @@ SurfacePlacing::Stamp SurfacePlacing::stamp_of(const PlacingFrame &frame)
         {
             s.clouds.push_back(section.id);
             s.clouds.push_back(section.points.size());
+            s.clouds.push_back(section.shown ? 1 : 0);
         }
     }
     return s;

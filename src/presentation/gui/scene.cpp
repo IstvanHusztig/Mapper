@@ -83,7 +83,7 @@ void Session::restore_outside_sections()
     {
         bool inside = false;
         for (const SectionCloud &s : sections_)
-            inside = inside || s.covers(p);
+            inside = inside || (s.shown && s.covers(p));
         if (inside)
             still.push_back(p);
         else
@@ -95,8 +95,21 @@ void Session::restore_outside_sections()
 void Session::add_section(SectionCloud section)
 {
     drop_section(section.id);
-    hide_inside(section);
+    if (section.shown)
+        hide_inside(section);
     sections_.push_back(std::move(section));
+}
+
+void Session::set_section_shown(std::uint64_t id, bool shown)
+{
+    const auto it = std::find_if(sections_.begin(), sections_.end(), [&](const SectionCloud &s) { return s.id == id; });
+    if (it == sections_.end() || it->shown == shown)
+        return;
+    it->shown = shown;
+    if (shown)
+        hide_inside(*it);
+    else
+        restore_outside_sections();
 }
 
 void Session::drop_section(std::uint64_t id)
@@ -112,7 +125,7 @@ std::size_t Session::section_points() const
 {
     std::size_t n = 0;
     for (const SectionCloud &s : sections_)
-        n += s.points.size();
+        n += s.shown ? s.points.size() : 0;
     return n;
 }
 

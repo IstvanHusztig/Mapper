@@ -47,7 +47,9 @@ enum class Icon
     Moon,
     Menu,  // three lines
     Target, // a ring with a cross: go to a place
-    Trash   // a bin: delete
+    Trash,  // a bin: delete
+    Eye,    // shown: hide it
+    EyeShut // hidden: show it
 };
 // in a square of this size from its upper left corner
 void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour);

@@ -119,11 +119,65 @@ std::string short_name(const std::string &path)
     return p.has_filename() && p.has_parent_path() ? p.filename().string() : path;
 }
 
+namespace
+{
+    // an almond of two arcs, the pupil inside; shut: a slash across it (10.4d)
+    void draw_eye(ImDrawList *d, ImVec2 at, float u, float thick, ImU32 colour, bool shut)
+    {
+        const auto p = [&](float x, float y) { return ImVec2(at.x + x * u, at.y + y * u); };
+        d->PathArcTo(p(12, 20), 11.0f * u, -2.36f, -0.785f);
+        d->PathStroke(colour, 0, thick);
+        d->PathArcTo(p(12, 4), 11.0f * u, 0.785f, 2.36f);
+        d->PathStroke(colour, 0, thick);
+        if (shut)
+            d->AddLine(p(4, 20), p(20, 4), colour, thick);
+        else
+            d->AddCircleFilled(p(12, 12), 2.6f * u, colour);
+    }
+    // the places list's icons: go to, delete, show or hide (10.3b, 10.4d)
+    bool is_place_icon(Icon icon)
+    {
+        return icon == Icon::Target || icon == Icon::Trash || icon == Icon::Eye || icon == Icon::EyeShut;
+    }
+    void draw_place_icon(ImDrawList *d, Icon icon, ImVec2 at, float u, float thick, ImU32 colour)
+    {
+        const auto p = [&](float x, float y) { return ImVec2(at.x + x * u, at.y + y * u); };
+        switch (icon)
+        {
+        case Icon::Eye:
+        case Icon::EyeShut:
+            draw_eye(d, at, u, thick, colour, icon == Icon::EyeShut);
+            break;
+        case Icon::Target:
+            d->AddCircle(p(12, 12), 6.5f * u, colour, 0, thick);
+            d->AddCircleFilled(p(12, 12), 1.8f * u, colour);
+            for (const auto &[a, b] : {std::pair{p(12, 2), p(12, 6)}, std::pair{p(12, 18), p(12, 22)}, std::pair{p(2, 12), p(6, 12)}, std::pair{p(18, 12), p(22, 12)}})
+                d->AddLine(a, b, colour, thick);
+            break;
+        case Icon::Trash:
+        {
+            d->AddLine(p(4, 6.5f), p(20, 6.5f), colour, thick);
+            const ImVec2 handle[] = {p(9, 6.5f), p(9.5f, 3.5f), p(14.5f, 3.5f), p(15, 6.5f)};
+            d->AddPolyline(handle, 4, colour, 0, thick);
+            const ImVec2 bin[] = {p(6, 6.5f), p(7.2f, 20.5f), p(16.8f, 20.5f), p(18, 6.5f)};
+            d->AddPolyline(bin, 4, colour, 0, thick);
+            d->AddLine(p(10, 10), p(10.3f, 17), colour, thick);
+            d->AddLine(p(14, 10), p(13.7f, 17), colour, thick);
+            break;
+        }
+        default:
+            break;
+        }
+    }
+}
+
 void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour)
 {
     ImDrawList *const d = ImGui::GetWindowDrawList();
     const float u = size / 24.0f, thick = std::max(1.0f, 2.0f * u);
     const auto p = [&](float x, float y) { return ImVec2(at.x + x * u, at.y + y * u); };
+    if (is_place_icon(icon))
+        return draw_place_icon(d, icon, at, u, thick, colour);
     switch (icon)
     {
     case Icon::None:
@@ -174,23 +228,8 @@ void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour)
         for (const float y : {6.0f, 12.0f, 18.0f})
             d->AddLine(p(4, y), p(20, y), colour, thick);
         break;
-    case Icon::Target:
-        d->AddCircle(p(12, 12), 6.5f * u, colour, 0, thick);
-        d->AddCircleFilled(p(12, 12), 1.8f * u, colour);
-        for (const auto &[a, b] : {std::pair{p(12, 2), p(12, 6)}, std::pair{p(12, 18), p(12, 22)}, std::pair{p(2, 12), p(6, 12)}, std::pair{p(18, 12), p(22, 12)}})
-            d->AddLine(a, b, colour, thick);
+    default:
         break;
-    case Icon::Trash:
-    {
-        d->AddLine(p(4, 6.5f), p(20, 6.5f), colour, thick);
-        const ImVec2 handle[] = {p(9, 6.5f), p(9.5f, 3.5f), p(14.5f, 3.5f), p(15, 6.5f)};
-        d->AddPolyline(handle, 4, colour, 0, thick);
-        const ImVec2 bin[] = {p(6, 6.5f), p(7.2f, 20.5f), p(16.8f, 20.5f), p(18, 6.5f)};
-        d->AddPolyline(bin, 4, colour, 0, thick);
-        d->AddLine(p(10, 10), p(10.3f, 17), colour, thick);
-        d->AddLine(p(14, 10), p(13.7f, 17), colour, thick);
-        break;
-    }
     }
 }
 

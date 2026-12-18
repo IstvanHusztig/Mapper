@@ -45,3 +45,12 @@ bool cloud_times_fit(double cloud_first_s, double cloud_last_s, double nodes_fir
 {
     return cloud_first_s >= nodes_first_s - margin_s && cloud_last_s <= nodes_last_s + margin_s;
 }
+
+bool overview_serves(const OverviewKey &saved, std::size_t saved_points, bool saved_capped, const OverviewKey &asked)
+{
+    OverviewKey same_cap = saved;
+    same_cap.max_points = asked.max_points;
+    if (!(same_cap == asked) || saved_points > asked.max_points)
+        return false;
+    return !saved_capped || saved.max_points >= asked.max_points;
+}

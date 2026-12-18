@@ -607,6 +607,18 @@ density only for the marked sections, and the camera moves smoothly over it with
       - [ ] with it: `PlaceRequest::add_place` and `PlaceMarks::add_place` are no longer asked for by the window; delete
             them and move the four test cases that use them as "a change" (place_notes_test, saved_result_test) to a
             spot or a section (changed checks: to the user with the register).
+- [x] 10.4d (the user's go, 2026-12-18; built with the master review's fixes of 12e81a05 on gui/2026-12-18-review-fixes; later, from the clean-code review: one status lock per frame for all ids (place_density), the draw gate's sum into Scene, after their look at master 12e81a05): what the full density is doing, and
+      sections shown or hidden.
+      - a line with a bar in the places list while a section is read ("Loading section 2 at full density: chunk 3 of
+        7") and while the rest of the cloud is drawn thinner; when done one line that stays ("Section 2 loaded: 1.8 M
+        points"); each box says waiting, loading, loaded or hidden;
+      - an eye in each spot's and section's box: hidden, it is not drawn and not counted in the frame (the user: "not
+        each of them should be visible so they are not redrawn and making view slower"); the overview's own points
+        come back where it lies and the overview returns to the finer level the shown sections allow; shown again
+        at once from memory, asking first when it would thin the rest ("Show them, thin the rest");
+      - "Unload the points" in the box's right-click menu and in the menu of its ring on the map (the note stays, the
+        memory goes; the eye loads it again);
+      - the main cloud's eye is the toolbar's Cloud; hidden, the sections stay drawn and the frame is still measured.
 - [ ] 10.4c Two dMapper windows each keep their own log file (master review, 2026-12-17: the second truncates the
       first one's live `gui_log.txt`, and a path changed A -> B -> A moves the session's own first part over the
       previous session's; a new path that can't be opened closes the old file too). Low, later: a spot's measured pass may overlap the next pass (`spot_passes`, points

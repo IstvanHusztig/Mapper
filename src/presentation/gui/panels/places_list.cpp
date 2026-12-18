@@ -35,8 +35,41 @@ namespace
         return p.spot ? "   spot, marked by you" : p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run";
     }
 
+    std::string million(std::size_t points); // below
+
+    // a spot's or a section's full density in a menu (10.4d): show or hide, unload or load again
+    void density_items(bool hidden, bool unloaded, std::size_t k, PlaceRequest &request)
+    {
+        if (!unloaded && ImGui::MenuItem(hidden ? "Show the points" : "Hide the points"))
+            (hidden ? request.show_place : request.hide_place) = k;
+        if (ImGui::MenuItem(unloaded ? "Load the points" : "Unload the points"))
+            (unloaded ? request.reload_place : request.unload_place) = k;
+    }
+
+
+    // the eye of a spot's or a section's full density (10.4d): hide it (not drawn, not counted in the frame), show it,
+    // or load it again after it was unloaded
+    void density_eye(const Look &look, const ScenePlace &p, std::size_t k, PlaceRequest &request)
+    {
+        const bool shown = !p.hidden && !p.unloaded;
+        if (icon_only_button(look.theme, "##eye", shown ? Icon::Eye : Icon::EyeShut))
+        {
+            if (p.unloaded)
+                request.reload_place = k;
+            else if (p.hidden)
+                request.show_place = k;
+            else
+                request.hide_place = k;
+        }
+        tooltip(p.unloaded ? "Its points are unloaded: load them again at full density"
+                : p.hidden ? "Hidden: its points stay in memory and are not drawn. Show them again"
+                           : "Hide its points: they stay in memory, are not drawn and make the view no slower; the rest of "
+                             "the cloud comes back where they lie. Right-click the box to unload them");
+        ImGui::SameLine();
+    }
+
     // the header: the arrow opens and closes the box (closed at first), the target button and the number go to the
-    // place, the bin deletes it
+    // place, the eye shows or hides its full density, the bin deletes it
     void box_header(const Look &look, const ScenePlace &p, std::size_t k, bool selected, bool &open, PlaceRequest &request)
     {
         const Theme &t = look.theme;
@@ -52,11 +85,15 @@ namespace
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::PushStyleColor(ImGuiCol_Text, vec4(selected ? t.accent : t.muted));
-        const float width = ImGui::GetContentRegionAvail().x - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x;
+        const bool dense = p.spot || p.end_time_s;
+        const float icons = dense ? 2.0f : 1.0f;
+        const float width = ImGui::GetContentRegionAvail().x - icons * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x);
         if (ImGui::Selectable((std::to_string(k + 1) + kind_of(p)).c_str(), false, ImGuiSelectableFlags_None, ImVec2(width, 0.0f)) && p.located)
             request.go_to_place = k;
         ImGui::PopStyleColor();
         ImGui::SameLine();
+        if (dense)
+            density_eye(look, p, k, request);
         if (icon_only_button(t, "##delete", Icon::Trash, true))
             request.delete_place = k;
         tooltip("Delete this place (saved with the result)");
@@ -169,7 +206,59 @@ namespace
             spot_passes_list(look, session, p, k, near_m, request);
     }
 
-    void place_box(const Look &look, const Session &session, ScenePlace &p, std::size_t k, bool selected, double near_m, PlaceRequest &request)
+    // the points of a place's ranges loaded in the scene
+    std::size_t loaded_points(const Session &session, const ScenePlace &p)
+    {
+        std::size_t n = 0;
+        for (const SectionCloud &s : session.sections())
+            if (std::find(p.full_density.begin(), p.full_density.end(), s.id) != p.full_density.end())
+                n += s.points.size();
+        return n;
+    }
+
+    // what its full density is doing (10.4d, the user: "i'm not even sure if it was done")
+    void density_line(const Look &look, const Session &session, const ScenePlace &p, const PlaceDensity &d, std::size_t k, PlaceRequest &request)
+    {
+        const Theme &t = look.theme;
+        const char *what = p.spot ? "Its passes" : "Its points";
+        if (p.unloaded)
+            small_text(look.fonts, t.muted, std::string(what) + " are unloaded (the eye loads them again).");
+        else if (d.reading + d.asked > 0)
+            small_text(look.fonts, t.accent, "Loading at full density" + (d.ranges > 1 ? ": " + std::to_string(d.shown + d.hidden) + " of " +
+                                                                                           std::to_string(d.ranges) + " passes done" : std::string()) +
+                                                 "...");
+        else if (p.show_refused == SectionFit::NeedsConsent || d.waiting > 0)
+        {
+            small_text(look.fonts, t.warning, "Waits: with it the full density goes over what this computer draws smoothly.");
+            if (ImGui::SmallButton("Show it, thin the rest"))
+            {
+                request.show_anyway = true;
+                if (p.hidden)
+                    request.show_place = k;
+                else
+                    request.load_over_limit = true;
+            }
+            tooltip("The rest of the cloud is drawn thinner while it is shown, and comes back when sections are hidden or removed");
+        }
+        else if (p.show_refused == SectionFit::NoRoom || d.no_room > 0)
+            small_text(look.fonts, t.warning, "No room even with the rest of the cloud at its coarsest: hide or remove another section.");
+        else if (d.hidden > 0 && d.hidden == d.ranges)
+            small_text(look.fonts, t.muted, "Hidden: " + million(loaded_points(session, p)) + " points in memory, not drawn.");
+        else if (d.ranges > 0 && d.shown + d.hidden == d.ranges)
+            small_text(look.fonts, t.ok, "Loaded: " + million(loaded_points(session, p)) + " points at full density.");
+    }
+
+    // the box's right-click menu (10.4d): show or hide, unload or load again
+    void density_menu(const ScenePlace &p, std::size_t k, PlaceRequest &request)
+    {
+        if (!(p.spot || p.end_time_s) || !ImGui::BeginPopupContextWindow("##density"))
+            return;
+        density_items(p.hidden, p.unloaded, k, request);
+        ImGui::EndPopup();
+    }
+
+    void place_box(const Look &look, const Session &session, ScenePlace &p, const PlaceDensity &d, std::size_t k, bool selected,
+                   double near_m, PlaceRequest &request)
     {
         ImGui::PushID(p.id.c_str());
         ImGui::PushStyleColor(ImGuiCol_Border, vec4(selected ? look.theme.accent : look.theme.muted));
@@ -185,6 +274,8 @@ namespace
                     request.places_changed = true;
                 mark_neighbourhood(look, session, p, k, near_m, request);
             }
+            density_line(look, session, p, d, k, request);
+            density_menu(p, k, request);
         }
         ImGui::EndChild();
         ImGui::PopStyleColor();
@@ -229,6 +320,17 @@ namespace
         if (!state.measured)
             small_text(look.fonts, t.muted, "Marked sections load once the view has measured what this computer draws within a frame: "
                                             "that needs the cloud shown (Cloud in the toolbar).");
+        // a section being read (10.4d): its chunk files with a bar
+        if (state.reading != 0)
+        {
+            const float share = state.chunks ? static_cast<float>(state.chunks_done) / static_cast<float>(state.chunks) : -1.0f;
+            const std::string line = "Loading at full density: chunk file " + std::to_string(std::min(state.chunks_done + 1, state.chunks)) +
+                                     " of " + std::to_string(state.chunks);
+            progress_bar(share, line.c_str());
+        }
+        if (state.hidden > 0)
+            small_text(look.fonts, t.muted, std::to_string(state.hidden) + (state.hidden == 1 ? " section hidden" : " sections hidden") + " (" +
+                                                million(state.hidden_points) + " points in memory, not drawn).");
         if (state.waiting > 0)
         {
             small_text(look.fonts, t.warning,
@@ -291,7 +393,8 @@ void places_list(const Look &look, Session &shown, const PlacesView &places, Pla
         small_text(look.fonts, look.theme.accent, "Another result is being opened: this list can't be changed meanwhile.");
     ImGui::BeginDisabled(places.opening);
     for (std::size_t k = 0; k < shown.places.size(); k++)
-        place_box(look, shown, shown.places[k], k, places.selected == k, places.spot_near_m, request);
+        place_box(look, shown, shown.places[k], k < places.density.size() ? places.density[k] : PlaceDensity{}, k, places.selected == k,
+                      places.spot_near_m, request);
     list_footer(look, places, request);
     ImGui::EndDisabled();
 }
@@ -323,6 +426,7 @@ MarksMenuChoice marks_menu_popup(const MarksMenu &menu)
     if (menu.delete_section)
     {
         ImGui::Separator();
+        density_items(menu.section_hidden, menu.section_unloaded, *menu.delete_section, chosen); // as from its box
         if (ImGui::MenuItem(("Delete section " + std::to_string(*menu.delete_section + 1)).c_str()))
             chosen.delete_place = menu.delete_section;
     }

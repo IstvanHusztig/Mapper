@@ -16,6 +16,11 @@ MarksMenu marks_menu(const Session &session, std::optional<std::size_t> section_
     menu.finish = section_from.has_value();
     menu.end_allowed = section_from && *section_from != node;
     menu.delete_section = section_at_node(session, node);
+    if (menu.delete_section)
+    {
+        menu.section_hidden = session.places[*menu.delete_section].hidden;
+        menu.section_unloaded = session.places[*menu.delete_section].unloaded;
+    }
     return menu;
 }
 
@@ -86,7 +91,11 @@ namespace
     std::vector<ScenePlace> without_ranges(std::vector<ScenePlace> places)
     {
         for (ScenePlace &p : places)
+        {
             p.full_density.clear();
+            p.hidden = p.unloaded = false; // the window's choice, not the list's
+            p.show_refused = SectionFit::Fits;
+        }
         return places;
     }
 }
@@ -200,7 +209,11 @@ void PlaceMarks::restore(std::vector<ScenePlace> places, Session &session, GuiVi
     {
         const auto now = std::find_if(session.places.begin(), session.places.end(), [&](const ScenePlace &q) { return q.id == p.id; });
         if (now != session.places.end() && section_ranges(*now) == section_ranges(p))
-            p.full_density = std::exchange(now->full_density, {}); // still there: its loaded ranges stay
+        {
+            p.full_density = std::exchange(now->full_density, {}); // still there: its loaded ranges stay, as shown
+            p.hidden = now->hidden;
+            p.unloaded = now->unloaded;
+        }
     }
     for (const ScenePlace &q : session.places)
         for (const std::uint64_t id : q.full_density)
@@ -280,10 +293,102 @@ void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model)
     {
         const std::vector<std::array<double, 2>> ranges = section_ranges(p);
         p.full_density.resize(ranges.size(), 0);
-        for (std::size_t k = 0; k < ranges.size(); k++)
+        for (std::size_t k = 0; !p.unloaded && k < ranges.size(); k++)
             if (p.full_density[k] == 0)
                 p.full_density[k] = view_model.load_section(ranges[k][0], ranges[k][1], session.result_number, spot_of(p));
+        // a range asked while its place is hidden joins hidden (10.4d: never drawn or judged meanwhile)
+        for (const std::uint64_t id : p.full_density)
+            if (p.hidden && id != 0)
+            {
+                const SectionStatus status = view_model.section_status(id);
+                if (status != SectionStatus::Hidden && status != SectionStatus::None)
+                    view_model.show_section(id, false);
+            }
     }
+}
+
+std::vector<PlaceDensity> place_density(const Session &session, const GuiViewModel &view_model)
+{
+    std::vector<PlaceDensity> all(session.places.size());
+    for (std::size_t k = 0; k < session.places.size(); k++)
+        for (const std::uint64_t id : session.places[k].full_density)
+        {
+            PlaceDensity &d = all[k];
+            d.ranges++;
+            switch (view_model.section_status(id))
+            {
+            case SectionStatus::Asked: d.asked++; break;
+            case SectionStatus::Reading: d.reading++; break;
+            case SectionStatus::Waiting: d.waiting++; break;
+            case SectionStatus::NoRoom: d.no_room++; break;
+            case SectionStatus::Shown: d.shown++; break;
+            case SectionStatus::Hidden: d.hidden++; break;
+            case SectionStatus::None: break;
+            }
+        }
+    return all;
+}
+
+void PlaceMarks::hide_place(ScenePlace &p, Session &session, GuiViewModel &view_model)
+{
+    for (const std::uint64_t id : p.full_density)
+    {
+        view_model.show_section(id, false);
+        session.set_section_shown(id, false);
+    }
+    p.hidden = true;
+    p.show_refused = SectionFit::Fits;
+}
+
+void PlaceMarks::show_place(ScenePlace &p, bool anyway, Session &session, GuiViewModel &view_model)
+{
+    if (anyway)
+        view_model.load_over_limit();
+    // all its ranges or none (a spot's passes): the ones shown go back when a later one is refused
+    p.show_refused = SectionFit::Fits;
+    std::vector<std::uint64_t> shown;
+    for (const std::uint64_t id : p.full_density)
+    {
+        const SectionFit fit = view_model.show_section(id, true);
+        if (fit != SectionFit::Fits)
+        {
+            p.show_refused = fit;
+            break;
+        }
+        shown.push_back(id);
+    }
+    if (p.show_refused != SectionFit::Fits)
+    {
+        for (const std::uint64_t id : shown)
+            view_model.show_section(id, false);
+        return;
+    }
+    for (const std::uint64_t id : shown)
+        session.set_section_shown(id, true);
+    p.hidden = false;
+}
+
+void PlaceMarks::unload_place(ScenePlace &p, GuiViewModel &view_model)
+{
+    for (const std::uint64_t id : p.full_density)
+        view_model.drop_section(id); // the scene drops it with the view-model's next changes
+    p.full_density.clear();
+    p.unloaded = true;
+    p.hidden = false;
+    p.show_refused = SectionFit::Fits;
+}
+
+void PlaceMarks::density(const PlaceRequest &request, Session &session, GuiViewModel &view_model)
+{
+    const auto place = [&](const std::optional<std::size_t> &k) { return k && *k < session.places.size() ? &session.places[*k] : nullptr; };
+    if (ScenePlace *p = place(request.hide_place))
+        hide_place(*p, session, view_model);
+    if (ScenePlace *p = place(request.show_place))
+        show_place(*p, request.show_anyway, session, view_model);
+    if (ScenePlace *p = place(request.unload_place))
+        unload_place(*p, view_model);
+    if (ScenePlace *p = place(request.reload_place))
+        p->unloaded = false; // asked again by ask_full_density
 }
 
 bool PlaceMarks::retry_save(Session &session, GuiViewModel &view_model, double now)

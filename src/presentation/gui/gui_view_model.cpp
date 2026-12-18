@@ -207,7 +207,36 @@ void GuiViewModel::sections_belong_to(std::uint64_t result, const std::string &f
 FullDensityState GuiViewModel::full_density_state() const
 {
     std::lock_guard<std::mutex> lock(section_mutex_);
-    return sections_.state();
+    FullDensityState s = sections_.state();
+    if (sections_.reading())
+    {
+        s.reading = 1;
+        s.chunks_done = reading_chunks_done_;
+        s.chunks = reading_chunks_;
+    }
+    return s;
+}
+
+SectionFit GuiViewModel::show_section(std::uint64_t section, bool shown)
+{
+    if (shown)
+    {
+        std::lock_guard<std::mutex> lock(section_mutex_);
+        return sections_.show(section);
+    }
+    {
+        std::lock_guard<std::mutex> lock(section_mutex_);
+        if (!sections_.hide(section) || !section_worker_needed())
+            return SectionFit::Fits;
+    }
+    start_section_worker(); // the room it freed reads waiting sections
+    return SectionFit::Fits;
+}
+
+SectionStatus GuiViewModel::section_status(std::uint64_t section) const
+{
+    std::lock_guard<std::mutex> lock(section_mutex_);
+    return sections_.status(section);
 }
 
 void GuiViewModel::load_over_limit()
@@ -264,17 +293,27 @@ void GuiViewModel::note_sections()
 
 // thinned to the limit of the moment it is read (read.limit); file() then judges it against the book's limit of now. A
 // section already loaded keeps its thinning when the limit changes later.
-std::string GuiViewModel::read_section(const std::string &folder, const SectionRead &read, LoadedSection &section, std::size_t &chunks_read) const
+std::string GuiViewModel::read_section(const std::string &folder, const SectionRead &read, LoadedSection &section, std::size_t &chunks_read)
 {
+    const auto count = [&](std::size_t done, std::size_t of) {
+        {
+            std::lock_guard<std::mutex> lock(section_mutex_);
+            reading_chunks_done_ = done;
+            reading_chunks_ = of;
+        }
+        run_changed_(); // the places list's bar
+    };
     try
     {
         const FullDensityReader reader{std::filesystem::path(folder)};
         std::vector<SavedPoint> points;
-        for (const std::size_t c : chunks_covering(reader.times(), read.from_s, read.to_s))
+        const std::vector<std::size_t> chunks = chunks_covering(reader.times(), read.from_s, read.to_s);
+        count(0, chunks.size());
+        for (const std::size_t c : chunks)
         {
             const std::vector<SavedPoint> chunk = reader.read(c, &sections_cancel_);
             points.insert(points.end(), chunk.begin(), chunk.end());
-            chunks_read++;
+            count(++chunks_read, chunks.size());
         }
         section.points = section_points(points, read.from_s, read.to_s, read.limit, read.ball);
     }
@@ -318,6 +357,7 @@ void GuiViewModel::section_worker_loop()
             }
             read = *next;
             folder = sections_folder_;
+            reading_chunks_done_ = reading_chunks_ = 0; // not the last section's bar
             section_state_ = "full density: loading a marked section";
         }
         if (section_read_hook_)

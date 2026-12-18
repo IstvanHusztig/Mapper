@@ -544,6 +544,7 @@ void RunView::take_sections(GuiViewModel &view_model)
         section.from_s = static_cast<float>(loaded->from_s - shown_start_s_);
         section.to_s = static_cast<float>(loaded->to_s - shown_start_s_);
         section.ball = loaded->ball;
+        section.shown = view_model.section_status(loaded->id) != SectionStatus::Hidden; // its place hidden meanwhile (10.4d)
         section.points.reserve(loaded->points.size());
         for (const SavedPoint &p : loaded->points)
             section.points.push_back({p.position, p.reflectivity, static_cast<float>(p.time_s - shown_start_s_), 0.0f});

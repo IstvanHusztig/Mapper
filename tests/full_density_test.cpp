@@ -95,6 +95,10 @@ TEST_CASE("full density: within the limit a section joins; over it only with the
     shown_at.fill(1000000);
     shown_at.front() = 4000000;
     CHECK(section_limit(shown_at, 6000000) == 2000000);
+    // master review of 12e81a05: against the overview as drawn without them; here at level 1 (1 M), not the whole 4 M
+    CHECK(section_limit(shown_at, 3000000) == 2000000);
+    // not even its coarsest fits: nothing
+    shown_at.fill(5000000);
     CHECK(section_limit(shown_at, 3000000) == 0);
 }
 
@@ -311,6 +315,14 @@ TEST_CASE("full density: a section takes the place of the overview's own points 
     CHECK(cloud_inside(50.0f, 139.99f) > 0);
     CHECK(cloud_inside(140.0f, 200.0f) == 0);
     CHECK(session.sections().size() == 1);
+    // hidden (10.4d): not counted, the overview's points come back where only it lies; shown: aside again
+    session.set_section_shown(8, false);
+    CHECK(session.section_points() == 0);
+    CHECK(cloud_inside(140.0f, 200.0f) > 0);
+    CHECK(session.sections().size() == 1); // in memory still
+    session.set_section_shown(8, true);
+    CHECK(session.section_points() == 1234);
+    CHECK(cloud_inside(140.0f, 200.0f) == 0);
     session.drop_section(8);
     CHECK(cloud_points() == 300000);
     CHECK(session.sections().empty());
@@ -443,4 +455,157 @@ TEST_CASE("full density: no section is read before the window has measured its f
     CHECK(book.set_budget(1000, 1.5f));
     CHECK(book.state().measured);
     CHECK(book.next().has_value());
+}
+
+TEST_CASE("full density: read with nothing to keep, a section waits for room and is never loaded empty")
+{
+    // master review of 12e81a05: the overview at its coarsest fills the frame; an empty section would hide it
+    SectionBook book;
+    book.belong_to(1);
+    book.set_budget(0, 1.5f);
+    book.set_room(0);
+    book.ask(1, 0.0, 1.0, std::nullopt);
+    std::optional<SectionRead> read = book.next();
+    REQUIRE(read.has_value());
+    CHECK(read->limit == 0);
+    CHECK(book.file(*read, 0, "") == SectionFiled::NoRoom);
+    CHECK(book.loaded_points() == 0);
+    CHECK(book.state().waiting == 0);
+    CHECK(book.state().no_room == 1);
+    // room made: beyond the limit 0 it waits for the user's consent; given, read again with the room as its limit
+    CHECK_FALSE(book.set_room(500));
+    CHECK(book.state().waiting == 1);
+    CHECK(book.consent());
+    read = book.next();
+    REQUIRE(read.has_value());
+    CHECK(read->limit == 500);
+    CHECK(book.file(*read, 300, "") == SectionFiled::Loaded);
+}
+
+TEST_CASE("full density: a new limit reads again only the waiting sections it can change")
+{
+    // master review of 12e81a05: the limit moves with every section loaded; each change read every waiting one again
+    SectionBook book;
+    book.belong_to(1);
+    book.set_budget(100, 1.5f);
+    book.set_room(1000);
+    const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt);
+    std::optional<SectionRead> read = book.next();
+    CHECK(book.file(*read, 80, "") == SectionFiled::Loaded);
+    book.ask(1, 1.0, 2.0, std::nullopt); // 60 points: over the 100 with a
+    read = book.next();
+    CHECK(book.file(*read, 60, "") == SectionFiled::Waits);
+    book.ask(1, 2.0, 3.0, std::nullopt); // thinned to the 100 it was read with
+    read = book.next();
+    CHECK(book.file(*read, 100, "") == SectionFiled::Waits);
+    // the limit moves by a point: neither can join; nothing is read
+    CHECK_FALSE(book.set_budget(101, 1.5f));
+    CHECK(book.state().waiting == 2);
+    // 150: the 60 fit beside a and are read again; the thinned one has at least 100: it waits, not read
+    CHECK(book.set_budget(150, 1.5f));
+    read = book.next();
+    REQUIRE(read.has_value());
+    CHECK(read->from_s == 1.0);
+    CHECK_FALSE(book.next().has_value());
+    CHECK(book.file(*read, 60, "") == SectionFiled::Loaded);
+    // 250: its 100 fit beside the 140 loaded: read again, with the limit of now
+    CHECK(book.set_budget(250, 1.5f));
+    read = book.next();
+    REQUIRE(read.has_value());
+    CHECK(read->from_s == 2.0);
+    CHECK(read->limit == 250);
+    CHECK(book.drop(a));
+}
+
+TEST_CASE("full density: a saved overview serves another most points when it holds them and was not cut by a lower cap")
+{
+    // master review of 12e81a05: the cap follows the free memory; every move rebuilt every saved overview
+    OverviewKey asked;
+    asked.finest_m = 0.025;
+    asked.coarsest_m = 0.10;
+    asked.max_points = 64000000;
+    OverviewKey saved = asked;
+    saved.max_points = 5000000;
+    CHECK(overview_serves(saved, 2740000, false, asked));      // never cut: the same at any cap that holds it
+    CHECK_FALSE(overview_serves(saved, 5000000, true, asked)); // cut at 5 M: 64 M would keep more
+    saved.max_points = 64000000;
+    asked.max_points = 32000000;
+    CHECK(overview_serves(saved, 30000000, true, asked));       // cut at 64 M to 30 M: 32 M stops at the same step
+    CHECK_FALSE(overview_serves(saved, 40000000, true, asked)); // more than 32 M
+    saved.coarsest_m = 0.05;
+    CHECK_FALSE(overview_serves(saved, 1000, false, asked)); // other grids
+}
+
+TEST_CASE("full density: a hidden section is not counted, frees its room, and shows again within the limit or with consent")
+{
+    // the user, 2026-12-18: "not each of them should be visible so they are not redrawn and making view slower"
+    SectionBook book;
+    book.belong_to(1);
+    book.set_budget(100, 1.5f);
+    book.set_room(1000);
+    const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt);
+    std::optional<SectionRead> read = book.next();
+    CHECK(book.status(a) == SectionStatus::Reading);
+    CHECK(book.file(*read, 80, "") == SectionFiled::Loaded);
+    CHECK(book.status(a) == SectionStatus::Shown);
+    const std::uint64_t b = book.ask(1, 1.0, 2.0, std::nullopt);
+    CHECK(book.status(b) == SectionStatus::Asked);
+    read = book.next();
+    CHECK(book.file(*read, 60, "") == SectionFiled::Waits); // 140 over the 100
+    CHECK(book.status(b) == SectionStatus::Waiting);
+    // a hidden: its 80 leave the count, b fits and is read again
+    CHECK(book.hide(a));
+    CHECK(book.status(a) == SectionStatus::Hidden);
+    CHECK(book.loaded_points() == 0);
+    CHECK(book.state().hidden == 1);
+    CHECK(book.state().hidden_points == 80);
+    read = book.next();
+    REQUIRE(read.has_value());
+    CHECK(book.file(*read, 60, "") == SectionFiled::Loaded);
+    // a shown again: 140 over the limit, the user's consent first; given, shown
+    CHECK(book.show(a) == SectionFit::NeedsConsent);
+    CHECK(book.status(a) == SectionStatus::Hidden);
+    book.consent();
+    CHECK(book.show(a) == SectionFit::Fits);
+    CHECK(book.loaded_points() == 140);
+    // beyond the room even with consent: refused, stays hidden
+    book.hide(a); // nothing waits: nothing to read
+    CHECK(book.status(a) == SectionStatus::Hidden);
+    book.set_room(100);
+    CHECK(book.show(a) == SectionFit::NoRoom);
+    CHECK(book.status(a) == SectionStatus::Hidden);
+    // dropped while hidden: gone from the count of the hidden too
+    CHECK(book.drop(a));
+    CHECK(book.state().hidden == 0);
+    CHECK(book.status(a) == SectionStatus::None);
+}
+
+TEST_CASE("full density: a section hidden before it is loaded joins hidden, never judged; one waiting stops waiting")
+{
+    // clean-code review of 10.4d: a range of a hidden place was first shown, then hidden after the fact
+    SectionBook book;
+    book.belong_to(1);
+    book.set_budget(100, 1.5f);
+    book.set_room(1000);
+    const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt);
+    CHECK_FALSE(book.hide(a)); // asked, not loaded: remembered
+    std::optional<SectionRead> read = book.next();
+    CHECK(book.file(*read, 500, "") == SectionFiled::Loaded); // over the limit, but hidden: not judged
+    CHECK(book.status(a) == SectionStatus::Hidden);
+    CHECK(book.loaded_points() == 0);
+    // one waiting for the consent, hidden: read again and joins hidden
+    const std::uint64_t b = book.ask(1, 1.0, 2.0, std::nullopt);
+    const std::uint64_t c = book.ask(1, 2.0, 3.0, std::nullopt);
+    read = book.next();
+    CHECK(book.file(*read, 80, "") == SectionFiled::Loaded);
+    read = book.next();
+    CHECK(book.file(*read, 60, "") == SectionFiled::Waits);
+    CHECK(book.hide(c));
+    CHECK(book.state().waiting == 0);
+    read = book.next();
+    REQUIRE(read.has_value());
+    CHECK(book.file(*read, 60, "") == SectionFiled::Loaded);
+    CHECK(book.status(c) == SectionStatus::Hidden);
+    CHECK(book.loaded_points() == 80);
+    CHECK(book.status(b) == SectionStatus::Shown);
 }

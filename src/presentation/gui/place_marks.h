@@ -37,7 +37,18 @@ struct PlaceRequest
     std::string edited_field;                 // the field typed in this frame: "<place id>:title" or ":note"; empty: none
     bool undo = false, redo = false;          // the list's last change taken back, or done again (10.4, D35)
     bool load_over_limit = false;             // the user agreed to thin the rest of the cloud for more full density
+    // its full density (10.4d): shown, hidden, unloaded (the note stays) or loaded again; show with the consent to
+    // thin the rest of the cloud
+    std::optional<std::size_t> show_place, hide_place, unload_place, reload_place;
+    bool show_anyway = false;
 };
+
+// where a place's full density stands, for its box (10.4d): its ranges by status
+struct PlaceDensity
+{
+    std::size_t ranges = 0, asked = 0, reading = 0, waiting = 0, no_room = 0, shown = 0, hidden = 0;
+};
+std::vector<PlaceDensity> place_density(const Session &session, const GuiViewModel &view_model);
 
 // what the places list needs beside the session
 struct PlacesView
@@ -52,6 +63,7 @@ struct PlacesView
     bool can_undo = false, can_redo = false;
     bool opening = false; // another result is being read: the list can't change until it is shown
     FullDensityState full_density; // set by the window from the view-model
+    std::vector<PlaceDensity> density; // per place, set by the window (place_density)
 };
 
 // the map's menu on a right-clicked node: what it offers
@@ -61,6 +73,7 @@ struct MarksMenu
     bool finish = false;     // End the section here, Cancel the section (a section started)
     bool end_allowed = false; // the node is not the section's first
     std::optional<std::size_t> delete_section; // a marked section holds the node
+    bool section_hidden = false, section_unloaded = false; // its full density (10.4d)
     bool on_cloud = false;    // opened with no node under the cursor: Mark a spot... (and Cancel the section)
 };
 MarksMenu marks_menu(const Session &session, std::optional<std::size_t> section_from, std::size_t node);
@@ -91,6 +104,12 @@ public:
     // the full density of every marked section of the shown result, asked for once each; a spot's passes only around
     // it (the detail around a spot, app setting)
     static void ask_full_density(Session &session, GuiViewModel &view_model);
+    // the full density's show, hide, unload and load again from a box or the map's menu (10.4d); no change of the list
+    static void density(const PlaceRequest &request, Session &session, GuiViewModel &view_model);
+    static void hide_place(ScenePlace &p, Session &session, GuiViewModel &view_model);
+    // all its ranges or none; anyway: with the user's consent to thin the rest of the cloud
+    static void show_place(ScenePlace &p, bool anyway, Session &session, GuiViewModel &view_model);
+    static void unload_place(ScenePlace &p, GuiViewModel &view_model);
     // place k gone to from the list: selected, and a section's full density kept or, if it went at the limit, asked again
     void go_to(std::size_t k, Session &session, GuiViewModel &view_model);
     // a save that failed (the file held by another program, a full disk) tried again every 2 s, from the frame at now

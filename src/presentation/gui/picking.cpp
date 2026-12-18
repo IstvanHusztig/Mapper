@@ -113,6 +113,7 @@ void for_each_drawn_cloud(const Scene &scene, const DrawnCloud &drawn,
         for (const CloudChunk &chunk : session.cloud())
             visit(s, chunk.points, drawn.overview_level);
         for (const SectionCloud &section : session.sections())
-            visit(s, section.points, 0);
+            if (section.shown)
+                visit(s, section.points, 0);
     }
 }

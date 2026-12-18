@@ -183,6 +183,10 @@ public:
     void drop_section(std::uint64_t section);
     // the section is asked for, read, waits over the limit or is loaded; false once it was dropped or given up
     bool section_wanted(std::uint64_t section) const;
+    // a loaded section shown or hidden (10.4d): hidden, it is not drawn and not counted; shown again, Fits when it is
+    // shown now, else why not (the user's consent, or no room). The window shows or hides it in the scene by the answer.
+    SectionFit show_section(std::uint64_t section, bool shown);
+    SectionStatus section_status(std::uint64_t section) const;
     // tests: called on the reader's thread with the section's number before it is read, so a test can hold it there;
     // set only while no section loads (before the first load_section, or after wait_for_sections)
     void set_section_read_hook(std::function<void(std::uint64_t)> hook) { section_read_hook_ = std::move(hook); }
@@ -282,7 +286,9 @@ private:
     // the marked sections' loader: one thread, reading what the book asks in order; the book decides (section_mutex_)
     void section_worker_loop();
     // reads one section's points from its chunk clouds (no lock held); the error that stopped it, or ""
-    std::string read_section(const std::string &folder, const SectionRead &read, LoadedSection &section, std::size_t &chunks_read) const;
+    // reads it, counting the chunk files into reading_chunks_ (under section_mutex_)
+    std::string read_section(const std::string &folder, const SectionRead &read, LoadedSection &section, std::size_t &chunks_read);
+    std::size_t reading_chunks_done_ = 0, reading_chunks_ = 0; // under section_mutex_
     // with section_mutex_ held: the worker started if it isn't running and there is something to read; true when the
     // caller must start it (after the lock)
     bool section_worker_needed();
