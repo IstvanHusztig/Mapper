@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 713 cases (7 should_fail, 40 skip), 5424 assertions, 695 python tests
-# assertions by macro: CHECK 3974, CHECK_FALSE 413, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 967, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 145 of them in asserting helpers; 323 calls of helpers, 2291 values, 1065 loop lines, 2886 number lines; 86 built files; 2247 python assertions
+# totals: 714 cases (7 should_fail, 40 skip), 5431 assertions, 695 python tests
+# assertions by macro: CHECK 3981, CHECK_FALSE 413, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 967, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 145 of them in asserting helpers; 324 calls of helpers, 2291 values, 1065 loop lines, 2887 number lines; 86 built files; 2247 python assertions
 # python lines by kind: assert 2269, call 117, conditional 2, default 103, guarded 106, loop 153, number 2030, value 77
 
 [file] tests/CMakeLists.txt
@@ -9623,6 +9623,7 @@
   value: std::atomic<int> changes{0}
   number: exporter.start(*export_of(session, 0, 1.5f, dir))
   assert: CHECK_FALSE(exporter.progress().running)
+  assert: CHECK(exporter.files().empty())
   assert: CHECK(changes > 3)
   assert: CHECK(las_points(place->file).size() == 11)
   call: las_points(place->file)
@@ -9638,6 +9639,17 @@
   assert: CHECK(export_file_for(dir / "wall") == dir / "wall (3).laz")
   assert: CHECK(export_file_for(dir / "wall.laz") == dir / "wall.laz")
   assert: CHECK(export_file_for(dir / "spot 1.5 m") == dir / "spot 1.5 m (2).laz")
+  assert: CHECK(export_file_for(dir / "new", waiting) == dir / "new (3).laz")
+  assert: CHECK(export_file_for(dir / "NEW.laz", waiting) == dir / "NEW (3).laz")
+  assert: CHECK(export_file_for(dir / "flat.las", waiting) == dir / "flat (2).las")
+  assert: CHECK(export_file_for(dir / "other.laz", waiting) == dir / "other.laz")
+
+[case] tests/saved_result_test.cpp :: saved result: the exporter names the files it has not finished
+  markers: -
+  call: made_up_result("export files")
+  number: a.ranges = {{kChunkStart[0], kChunkStart[0] + 1.0}}
+  assert: CHECK(files == std::vector<fs::path>{a.file, b.file})
+  assert: CHECK(exporter.files().empty())
 
 [case] tests/saved_result_test.cpp :: saved result: exports still waiting when the window closes are named in the log
   markers: -
