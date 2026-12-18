@@ -792,6 +792,9 @@ density only for the marked sections, and the camera moves smoothly over it with
       - Step 2, if step 1 is not enough: discs turned into the surface, from normals computed once with the overview.
       - The user's rules for the discs (2026-12-18): "disc should be only as large to halfway close distance to neighbor
         and points on the margin have no discs".
+      - An option in the View menu, not always on (the user, 2026-12-18: "this should be an option in View dropdown not
+        always on as its costly"): saved with the other view choices in the app settings, off by default. Off, nothing
+        of it is computed, kept in memory or drawn: the view and its frame time are as before.
       - Found while reading the code (2026-12-18), open for the design:
         - the cube's grid alone does not give a point's gap: the overview mixes grids (2.5 cm on detail, up to 10 cm
           on flat walls) and a point does not say which one it was thinned on. A neighbour distance per point would
