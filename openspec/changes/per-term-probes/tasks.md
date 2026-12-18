@@ -699,16 +699,23 @@ density only for the marked sections, and the camera moves smoothly over it with
       panel and moved again.
       Verify: tests on the view-model: two results open in two tabs keep their places, notes and undo apart; closing a
       tab leaves the other's file untouched; a run's start does not touch an open result's tab; the user's look.
-- [ ] 10.6f PROPOSED, waits for the user's go (the user's idea, 2026-12-18, after https://github.com/Noniv/abyssal-garden):
-      a fly mode in the result view, after the drawing by tiles (which makes a view from inside affordable):
-      - "Dive in here" in a trajectory node's menu puts the camera at the sensor's place, looking along the walk; a
-        second camera mode beside the rotation point, left with Esc;
-      - mouse look, W A S D, E / Q up and down, Shift faster; no collision;
+- [ ] 10.6f PROPOSED, waits for the user's go to build (the user's idea, 2026-12-18, after
+      https://github.com/Noniv/abyssal-garden; the form below agreed with the user the same day): a fly mode of the
+      result view, not a view of its own (the same cloud, trajectory and places), after 10.6g (the cubes make a view
+      from inside affordable):
+      - entered by "Dive in here" in a trajectory node's menu (at the sensor's place, looking along the walk) or a
+        toolbar button; the cloud fills the window, the panels and the toolbar hidden, one small line with the keys and
+        the speed;
+      - the mouse only looks around (no cursor, no menus); W A S D, E / Q up and down, Shift faster; no collision;
+      - a crosshair fixed in the middle of the screen: the ring on the surface there once the view stands still (the
+        surface rule of 10.4b with the middle in place of the cursor); a left click marks the spot, its note is written
+        in the places list afterwards. Spots only: no section is marked while flying (the user);
+      - Esc leaves: the cursor, the panels and the view from before come back;
       - points near the camera drawn larger, so that a near surface does not fall apart into dots;
       - optional: "Follow the walk", the camera moving along the smoothed trajectory (the fly-through video planned on
         2026-10-16, live in the window).
-      Verify: tests on the camera (the moves; entering and leaving keep the rotation point's view); the frame time
-      along the walk measured with `render_bench --tiles` ("inside"); the user's look.
+      Verify: tests on the camera (the moves; entering and leaving keep the rotation point's view) and on the mark from
+      the screen's middle; the frame time along the walk measured with `render_bench --tiles` ("inside"); the user's look.
 - [ ] 10.6g The cloud drawn by cubes (design D37; the user's go, 2026-12-18, after a research of games and point cloud
       viewers; it replaces the measured point limits of 10.6e):
       - [x] measured: the card and the rule (`render_bench --card`, `--tiles`), the cubes' side fixed at 3 m;
