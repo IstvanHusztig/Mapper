@@ -9,6 +9,7 @@
 #include <Eigen/Geometry>
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <vector>
 
@@ -55,6 +56,22 @@ private:
     int size_ = 0;
 };
 
+// runs of a cloud's points: where each starts, and how many points
+struct CloudRuns
+{
+    std::vector<int> first, count;
+    void clear()
+    {
+        first.clear();
+        count.clear();
+    }
+    void add(std::uint32_t from, std::uint32_t points)
+    {
+        first.push_back(static_cast<int>(from));
+        count.push_back(static_cast<int>(points));
+    }
+};
+
 class Renderer
 {
 public:
@@ -73,6 +90,8 @@ public:
     void begin_cloud(ColourMode mode, const ValueRange &range, float edge_shading);
     // the first `count` points only (all: -1)
     void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, int count = -1);
+    // only these runs of its points
+    void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, const CloudRuns &runs);
     void end_cloud();
     // the graphics card's time for the clouds of a frame drawn earlier (between begin_cloud and the edge shading, read
     // without waiting) and the points it drew; none while no earlier frame's time is ready

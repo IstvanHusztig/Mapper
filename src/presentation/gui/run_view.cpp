@@ -52,6 +52,7 @@ void PreviewCloud::add_windows(Session &session, const OdometryPipeline &run, st
     limit = std::min(limit, run.windows.size());
     for (std::size_t n = 0; n < windows_per_frame && next_window_ < limit; n++)
         add_window(session, run, next_window_++, sensor, logger);
+    session.set_even_grid(voxel_m_);
 }
 
 void PreviewCloud::add_window(Session &session, const OdometryPipeline &run, std::size_t window, const Eigen::Vector3d &sensor, Logger &logger)
@@ -119,6 +120,8 @@ void show_saved_result(Session &session, const SavedResult &result)
         session.add_point({p.position, p.reflectivity, static_cast<float>(p.time_s - start), 0.0f,
                            i < result.cloud_levels.size() ? result.cloud_levels[i] : std::uint8_t{255}});
     }
+    if (result.cloud_finest_m > 0.0)
+        session.cloud_finest_m = result.cloud_finest_m;
     const std::vector<std::size_t> of = windows_of_nodes(result.trajectory, result.windows);
     for (std::size_t n = 0; n < result.trajectory.size(); n++)
         session.add_node({result.trajectory[n].pose.translation().cast<float>(), of[n], static_cast<float>(result.trajectory[n].time_s - start)});

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 
@@ -301,6 +302,17 @@ void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &plac
     const int drawn = count < 0 ? points.size_ : std::min(count, points.size_);
     glDrawArrays(GL_POINTS, 0, drawn);
     frame_points_ += static_cast<std::size_t>(std::max(drawn, 0));
+}
+
+void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, const CloudRuns &runs)
+{
+    if (runs.first.empty())
+        return;
+    set_uniform(cloud_program_, "placement", placement.matrix());
+    glPointSize(size_px);
+    glBindVertexArray(points.array_);
+    glMultiDrawArrays(GL_POINTS, runs.first.data(), runs.count.data(), static_cast<GLsizei>(runs.first.size()));
+    frame_points_ += std::accumulate(runs.count.begin(), runs.count.end(), std::size_t{0});
 }
 
 std::optional<Renderer::CloudTiming> Renderer::take_cloud_timing()

@@ -699,6 +699,26 @@ density only for the marked sections, and the camera moves smoothly over it with
       panel and moved again.
       Verify: tests on the view-model: two results open in two tabs keep their places, notes and undo apart; closing a
       tab leaves the other's file untouched; a run's start does not touch an open result's tab; the user's look.
+- [ ] 10.6f PROPOSED, waits for the user's go (the user's idea, 2026-12-18, after https://github.com/Noniv/abyssal-garden):
+      a fly mode in the result view, after the drawing by tiles (which makes a view from inside affordable):
+      - "Dive in here" in a trajectory node's menu puts the camera at the sensor's place, looking along the walk; a
+        second camera mode beside the rotation point, left with Esc;
+      - mouse look, W A S D, E / Q up and down, Shift faster; no collision;
+      - points near the camera drawn larger, so that a near surface does not fall apart into dots;
+      - optional: "Follow the walk", the camera moving along the smoothed trajectory (the fly-through video planned on
+        2026-10-16, live in the window).
+      Verify: tests on the camera (the moves; entering and leaving keep the rotation point's view); the frame time
+      along the walk measured with `render_bench --tiles` ("inside"); the user's look.
+- [ ] 10.6g The cloud drawn by cubes (design D37; the user's go, 2026-12-18, after a research of games and point cloud
+      viewers; it replaces the measured point limits of 10.6e):
+      - [x] measured: the card and the rule (`render_bench --card`, `--tiles`), the cubes' side fixed at 3 m;
+      - [ ] A. the overview by cubes, the crosshair on the same points; the user's look;
+      - [ ] B. the sections by cubes, limited by memory only (limit, consent and "no room" removed); the regulator on the
+        card's time; messages to the log panel (warning yellow, error red), the box with a short grey state; the user's
+        look;
+      - [ ] C. close-out: docs (`render_bench` in `tools/README.md`), the removed checks to the user, step checks, merge.
+      Verify: no hole and no jump (tests on the order and the counts); the crosshair within D36's limits
+      (`render_bench --surface`); every view of the forest's overview under 33 ms; the user's look.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the

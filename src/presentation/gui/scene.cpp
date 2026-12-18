@@ -62,6 +62,42 @@ void Session::append_to_chunks(const CloudPoint &point)
     chunks_.back().revision = ++revision_;
 }
 
+namespace
+{
+    void cut(CloudChunk &chunk)
+    {
+        std::vector<Eigen::Vector3f> positions;
+        std::vector<std::uint8_t> levels;
+        positions.reserve(chunk.points.size());
+        levels.reserve(chunk.points.size());
+        for (const CloudPoint &p : chunk.points)
+        {
+            positions.push_back(p.position);
+            levels.push_back(p.coarser);
+        }
+        CutCloud cut = cut_into_cubes(positions, levels);
+        std::vector<CloudPoint> ordered;
+        ordered.reserve(chunk.points.size());
+        for (const std::uint32_t k : cut.order)
+            ordered.push_back(chunk.points[k]);
+        chunk.points.swap(ordered);
+        chunk.cubes = std::move(cut.cubes);
+        chunk.box.setEmpty();
+        for (const CloudCube &cube : chunk.cubes)
+            chunk.box.extend(cube.box);
+        chunk.cut_revision = chunk.revision;
+    }
+}
+
+void Session::cut_cloud(ParallelExecutor &parallel)
+{
+    std::vector<CloudChunk *> changed;
+    for (CloudChunk &chunk : chunks_)
+        if (!chunk.is_cut())
+            changed.push_back(&chunk);
+    parallel.for_each_index(changed.size(), [&](std::size_t k) { cut(*changed[k]); });
+}
+
 void Session::hide_inside(const SectionCloud &section)
 {
     for (CloudChunk &chunk : chunks_)

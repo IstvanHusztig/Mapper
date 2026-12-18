@@ -28,19 +28,34 @@ struct PointPick
     float time_s = 0.0f;      // as CloudPoint::time_s: since the session's first node
 };
 
-// what pick_point takes as drawn: the overview's level drawn now (points with coarser >= level are drawn) and the
-// toolbar's Cloud
+// What is drawn of the clouds now: the toolbar's Cloud, and how the overview is thinned (design D37): one point every
+// spacing_px pixels at each cube's distance; 0: every point. (overview_level: one level for all of it, points with
+// coarser >= level; the benches' and pick_point's only.)
 struct DrawnCloud
 {
     std::size_t overview_level = 0;
     bool shown = true;
+    float spacing_px = 0.0f;
 };
+
+// a run of a cloud's points
+struct PointRun
+{
+    std::uint32_t first = 0, count = 0;
+};
+
+// the runs of a chunk's points drawn in this view (CubeView, of the chunk's session): the parts of its cubes, or all of
+// it while it is not cut
+void drawn_runs(const CloudChunk &chunk, const CubeView &view, double finest_m, std::vector<PointRun> &runs);
 
 // every cloud drawn in this frame, with its session and the level its points are drawn from (points with coarser >= level):
 // the shown sessions' overview chunks at the overview's level, and every loaded section's points whole. One rule for
 // all who ask what is drawn (SurfacePicker; pick_point).
 void for_each_drawn_cloud(const Scene &scene, const DrawnCloud &drawn,
                           const std::function<void(std::size_t session, const std::vector<CloudPoint> &points, std::size_t level)> &visit);
+// the same with the runs drawn in a view (its height in pixels); empty runs are left out
+void for_each_drawn_run(const Scene &scene, const DrawnCloud &drawn, const Eigen::Matrix4f &map_to_clip, float height,
+                        const std::function<void(std::size_t session, const std::vector<CloudPoint> &points, std::size_t level, std::vector<PointRun> runs)> &visit);
 
 // a point in clip space as a pixel of a view of this size (x, y from its upper left corner) and its depth in clip space
 // over w; none if it is behind the camera or beyond the near or far plane

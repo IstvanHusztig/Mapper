@@ -50,6 +50,7 @@ struct SavedResult
     OdometryConfig settings;
     std::vector<SavedPoint> cloud;       // the overview, thinned by shape (overview_thinning.h), at most the cap
     std::vector<std::uint8_t> cloud_levels; // per cloud point: on how many coarser grids it is kept (coarser_levels)
+    double cloud_finest_m = 0.0;         // the grid those levels start from
     std::size_t points_read = 0;         // in the saved clouds
     // by the kind of cell, flat inside a surface, rough, detail (CellKind): the grid each was thinned on (the asked
     // ones, or coarser where the cap needed it), its cells and the points kept

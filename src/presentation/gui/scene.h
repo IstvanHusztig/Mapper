@@ -5,7 +5,9 @@
 
 #include "colour.h"
 
+#include <cloud_cubes.h>
 #include <full_density.h>
+#include <service_ports.h>
 #include <window_verdict.h>
 
 #include <Eigen/Core>
@@ -32,6 +34,11 @@ struct CloudChunk
 {
     std::vector<CloudPoint> points;
     std::uint64_t revision = 0; // another one after every change, never the same twice in a session
+    // the points as cut into cubes (Session::cut_cloud), in the order they stand in then; of another revision: not cut
+    std::vector<CloudCube> cubes;
+    Eigen::AlignedBox3f box; // of all cubes
+    std::uint64_t cut_revision = 0;
+    bool is_cut() const { return cut_revision == revision && revision != 0; }
 };
 
 // a section of the walk at full density, marked for analysis (per-term-probes 10.2b): its points and its time range
@@ -129,6 +136,12 @@ public:
     // 2026-12-15: a coarser grid instead of stopping)
     void thin_cloud(float grid_m);
     const std::vector<CloudChunk> &cloud() const { return chunks_; }
+    // every chunk that changed cut into cubes, its points laid in their order (design D37); call before drawing
+    void cut_cloud(ParallelExecutor &parallel);
+    // the grid the points' coarser levels start from; a cloud thinned evenly onto one grid (the live preview) has that
+    // grid as its coarsest
+    double cloud_finest_m = 0.025;
+    void set_even_grid(double grid_m) { cloud_finest_m = grid_m / coarser_grid_m(1.0, coarser_grid_levels); }
     // A section at full density: the cloud's own points in its time range are taken out of the cloud (kept aside) and
     // come back when the last section covering them goes. Both cleared with the cloud. A section of an id already there
     // replaces it.

@@ -53,17 +53,15 @@ struct SurfacePicker::Piece
     std::vector<std::uint32_t> count; // per tile; then where its next point of the tile goes
 };
 
-void SurfacePicker::take_sources(const Scene &scene, const DrawnCloud &drawn)
+void SurfacePicker::take_sources(const Scene &scene, const DrawnCloud &drawn, const Eigen::Matrix4f &map_to_clip)
 {
     sources_.clear();
     placements_.clear();
     for (const Session &session : scene.sessions)
         placements_.push_back(session.placement);
     std::uint32_t total = 0;
-    for_each_drawn_cloud(scene, drawn, [&](std::size_t s, const std::vector<CloudPoint> &points, std::size_t level) {
-        if (points.empty())
-            return;
-        sources_.push_back({&points, s, total, level});
+    for_each_drawn_run(scene, drawn, map_to_clip, height_, [&](std::size_t s, const std::vector<CloudPoint> &points, std::size_t level, std::vector<PointRun> runs) {
+        sources_.push_back({&points, s, total, level, std::move(runs)});
         total += static_cast<std::uint32_t>(points.size());
     });
 }
@@ -71,18 +69,24 @@ void SurfacePicker::take_sources(const Scene &scene, const DrawnCloud &drawn)
 void SurfacePicker::project(Piece &piece, const Eigen::Matrix4f &map_to_clip, std::size_t tiles) const
 {
     // the depth along the camera's axis: clip w in perspective; in orthographic projection clip z over its scale
-    const double depth_scale = perspective_ ? 1.0 : 1.0 / map_to_clip.row(2).head<3>().norm();
+    const float depth_scale = perspective_ ? 1.0f : 1.0f / map_to_clip.row(2).head<3>().norm();
     const Source &source = sources_[piece.source];
     const Eigen::Matrix4f m = map_to_clip * placements_[source.session].matrix();
     piece.tile.assign(piece.end - piece.begin, not_in_view);
     piece.depth.resize(piece.end - piece.begin);
     piece.count.assign(tiles, 0);
-    for (std::size_t i = piece.begin; i < piece.end; i++)
+    for (const PointRun &run : source.runs)
+        project_run(piece, source, m, depth_scale, std::max<std::size_t>(piece.begin, run.first), std::min<std::size_t>(piece.end, run.first + run.count));
+}
+
+void SurfacePicker::project_run(Piece &piece, const Source &source, const Eigen::Matrix4f &to_clip, float depth_scale, std::size_t from, std::size_t to) const
+{
+    for (std::size_t i = from; i < to; i++)
     {
         const CloudPoint &point = (*source.points)[i];
         if (point.coarser < source.level)
             continue;
-        const Eigen::Vector4f clip = m * Eigen::Vector4f(point.position.x(), point.position.y(), point.position.z(), 1.0f);
+        const Eigen::Vector4f clip = to_clip * Eigen::Vector4f(point.position.x(), point.position.y(), point.position.z(), 1.0f);
         const auto pixel = clip_to_pixel(clip, width_, height_);
         if (!pixel)
             continue;
@@ -91,7 +95,7 @@ void SurfacePicker::project(Piece &piece, const Eigen::Matrix4f &map_to_clip, st
             continue;
         const std::uint32_t tile = static_cast<std::uint32_t>(static_cast<int>(y) / tile_px * columns_ + static_cast<int>(x) / tile_px);
         piece.tile[i - piece.begin] = tile;
-        piece.depth[i - piece.begin] = perspective_ ? clip.w() : static_cast<float>((clip.z() + 1.0) * depth_scale);
+        piece.depth[i - piece.begin] = perspective_ ? clip.w() : (clip.z() + 1.0f) * depth_scale;
         piece.count[tile]++;
     }
 }
@@ -164,7 +168,7 @@ void SurfacePicker::build(const Scene &scene, const DrawnCloud &drawn, const Eig
     clip_to_map_ = map_to_clip.cast<double>().inverse();
     const std::size_t tiles = static_cast<std::size_t>(columns_) * static_cast<std::size_t>(rows_);
     tile_start_.assign(tiles + 1, 0);
-    take_sources(scene, drawn);
+    take_sources(scene, drawn, map_to_clip);
 
     constexpr std::size_t piece_points = 500000;
     std::vector<Piece> pieces;
@@ -192,26 +196,38 @@ SurfacePicker::Ray SurfacePicker::ray_through(const Eigen::Vector2f &cursor) con
     return {start, (at(1.0) - start).normalized()};
 }
 
+namespace
+{
+    // how far a tile of this size is from the cursor on the screen, squared; 0 within `free_px` of it
+    double tile_away2(const Eigen::Vector2f &cursor, int column, int row, double size, double free_px)
+    {
+        const auto gap = [size](double px, int tile) { return std::max({0.0, tile * size - px, px - (tile + 1) * size}); };
+        const double dx = gap(cursor.x(), column), dy = gap(cursor.y(), row), away2 = dx * dx + dy * dy;
+        return away2 <= free_px * free_px ? 0.0 : away2;
+    }
+}
+
 // the points within the largest patch's radius of the line of sight, by their place along it
 std::vector<SurfacePicker::Near> SurfacePicker::near_line(const Eigen::Vector2f &cursor, const Ray &ray, const SurfaceRule &rule, double farthest) const
 {
     std::vector<Near> near_points;
-    const double reach = rule.max_radius_m();
+    const double reach = rule.max_radius_at(0.0);
     // off the view's middle a metre across the line of sight takes more pixels: at most by this factor
     double stretch = 1.0;
     if (perspective_)
         stretch += (cursor - Eigen::Vector2f(width_ / 2.0f, height_ / 2.0f)).cast<double>().squaredNorm() / (pixels_ * pixels_);
     const double metre_px = pixels_ * stretch; // at depth 1
     const double limit_px = perspective_ ? rule.max_pixels : std::min(rule.max_pixels, metre_px * reach);
+    // this near to the cursor on the screen a point is within reach at any depth: the spacing grows with it
+    const double any_depth_px = perspective_ ? metre_px * rule.max_spacings * rule.spacing_per_m : 0.0;
     const auto tile_of = [](double px, int count) { return std::clamp(static_cast<int>(std::floor(px / tile_px)), 0, count - 1); };
     const int column0 = tile_of(cursor.x() - limit_px, columns_), column1 = tile_of(cursor.x() + limit_px, columns_);
     const int row0 = tile_of(cursor.y() - limit_px, rows_), row1 = tile_of(cursor.y() + limit_px, rows_);
-    const auto gap = [](double px, int tile) { return std::max({0.0, tile * static_cast<double>(tile_px) - px, px - (tile + 1) * static_cast<double>(tile_px)}); };
     for (int row = row0; row <= row1; row++)
         for (int column = column0; column <= column1; column++)
         {
             const std::size_t tile = static_cast<std::size_t>(row) * static_cast<std::size_t>(columns_) + static_cast<std::size_t>(column);
-            const double dx = gap(cursor.x(), column), dy = gap(cursor.y(), row), away2_px = dx * dx + dy * dy, nearest = tile_nearest_[tile];
+            const double away2_px = tile_away2(cursor, column, row, tile_px, any_depth_px), nearest = tile_nearest_[tile];
             // a point of the tile is within reach of the line only where its depth times its distance on the screen is small
             if (nearest > farthest || away2_px > limit_px * limit_px || (perspective_ && away2_px * nearest * nearest > metre_px * metre_px * reach * reach))
                 continue;
@@ -222,7 +238,7 @@ std::vector<SurfacePicker::Near> SurfacePicker::near_line(const Eigen::Vector2f 
                     break;
                 const Eigen::Vector3d position = entries_[e].position.cast<double>();
                 const double along = (position - ray.origin).dot(ray.direction);
-                if (const double away2 = (position - ray.origin - along * ray.direction).squaredNorm(); away2 <= reach * reach)
+                if (const double away2 = (position - ray.origin - along * ray.direction).squaredNorm(), within = rule.max_radius_at(along); away2 <= within * within)
                     near_points.push_back({entries_[e].position, static_cast<float>(along), static_cast<float>(away2), entries_[e].point});
             }
         }
@@ -279,10 +295,10 @@ std::vector<SurfaceHit> SurfacePicker::surfaces_at(const Eigen::Vector2f &cursor
         return {};
     // from near to far, four times as deep each time, until the surfaces asked for are found: a place tried lies within
     // the reach of the last one, moves by at most the reach and reads the points within the reach of where it comes to
-    const double beyond = 3.0 * rule.max_radius_m() + 0.1;
+    const auto beyond = [&](double distance_m) { return 3.0 * rule.max_radius_at(distance_m) + 0.1; };
     for (double farthest = 4.0; farthest < deepest_; farthest *= 4.0)
         if (std::vector<SurfaceHit> hits = surfaces_within(cursor, rule, max_surfaces, farthest);
-            hits.size() == max_surfaces && hits.back().distance_m + beyond <= farthest)
+            hits.size() == max_surfaces && hits.back().distance_m + beyond(hits.back().distance_m) <= farthest)
             return hits;
     return surfaces_within(cursor, rule, max_surfaces, std::numeric_limits<double>::max());
 }
@@ -292,12 +308,11 @@ class SurfacePicker::Search
 {
 public:
     Search(const SurfacePicker &picker, const Eigen::Vector2f &cursor, const SurfaceRule &rule, double farthest)
-        : picker_(picker), rule_(rule), ray_(picker.ray_through(cursor)), points_(picker.near_line(cursor, ray_, rule, farthest)),
-          reach_(rule.max_radius_m()), core_reach_(std::min(reach_, std::max(rule.min_radius_m, rule.around_spacings * rule.spacing_m)))
+        : picker_(picker), rule_(rule), ray_(picker.ray_through(cursor)), points_(picker.near_line(cursor, ray_, rule, farthest))
     {
         // the points nearer to the line; where they already fill a patch the rest need not be read
         for (const Near &p : points_)
-            if (p.away2 <= core_reach_ * core_reach_)
+            if (const double within = core_reach(p.along); p.away2 <= within * within)
                 core_.push_back(p);
     }
 
@@ -308,11 +323,12 @@ public:
         for (const Near &seed : core_) // a surface has a point this near to the line of sight
         {
             // a place every sixth of the reach is enough: each is moved onto the surface beside it
-            if (seed.along < tried + reach_ / 6.0)
+            const double reach = rule_.max_radius_at(seed.along);
+            if (seed.along < tried + reach / 6.0)
                 continue;
             tried = seed.along;
             // all surfaces nearer than this one are known: a place moves by at most the reach
-            if (hits.size() >= max_surfaces && seed.along > hits[max_surfaces - 1].distance_m + reach_)
+            if (hits.size() >= max_surfaces && seed.along > hits[max_surfaces - 1].distance_m + reach)
                 break;
             double along = seed.along;
             const std::optional<Patch> patch = settled_patch(along);
@@ -327,6 +343,12 @@ public:
     }
 
 private:
+    // the radius that a patch usually keeps to, this far along the line
+    double core_reach(double along) const
+    {
+        return std::min(rule_.max_radius_at(along), std::max(rule_.min_radius_m, rule_.around_spacings * rule_.spacing_at(along)));
+    }
+
     // the points within the radius of the place this far along the line, with their squared distances
     void gather(const std::vector<Near> &from, double along, const Eigen::Vector3d &place, double radius)
     {
@@ -341,9 +363,9 @@ private:
     std::optional<Patch> patch_at(double along)
     {
         const Eigen::Vector3d place = ray_.origin + along * ray_.direction;
-        gather(core_, along, place, core_reach_);
+        gather(core_, along, place, core_reach(along));
         if (around_.size() < rule_.neighbours)
-            gather(points_, along, place, reach_);
+            gather(points_, along, place, rule_.max_radius_at(along));
         if (around_.size() < rule_.neighbours)
             return std::nullopt;
         const auto by_distance = [](const auto &a, const auto &b) { return a.first < b.first; };
@@ -375,7 +397,7 @@ private:
                                           : (patch->centroid - ray_.origin).dot(ray_.direction);
             const bool settled = std::abs(to - along) < 0.005;
             along = to;
-            if (std::abs(along - seed) > reach_)
+            if (std::abs(along - seed) > rule_.max_radius_at(seed))
                 return std::nullopt; // a place farther along the surface finds it
             if (settled)
                 break;
@@ -402,10 +424,10 @@ private:
     bool on_surface(const Patch &patch, double along) const
     {
         const Eigen::Vector3d place = ray_.origin + along * ray_.direction;
-        if (patch.nearest > std::max(rule_.hole * patch.radius, rule_.spacing_m))
+        if (patch.nearest > std::max(rule_.hole * patch.radius, rule_.spacing_at(along)))
             return false;
         const bool centred = patch.nearest <= rule_.hole * patch.radius && (patch.centroid - place).norm() <= rule_.edge * patch.radius;
-        return centred || surrounded(within(place, std::max(patch.radius, rule_.around_spacings * rule_.spacing_m)), place,
+        return centred || surrounded(within(place, std::max(patch.radius, rule_.around_spacings * rule_.spacing_at(along))), place,
                                      patch.flat ? patch.normal : ray_.direction, rule_.widest_gap_deg);
     }
 
@@ -433,7 +455,6 @@ private:
     const SurfaceRule &rule_;
     const Ray ray_;
     const std::vector<Near> points_;
-    const double reach_, core_reach_;
     std::vector<Near> core_;
     std::vector<std::pair<double, const Near *>> around_;
     std::vector<Eigen::Vector3d> positions_;

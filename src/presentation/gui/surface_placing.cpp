@@ -20,6 +20,16 @@ SurfaceRule surface_rule_for(const std::array<double, 3> &grids_m, std::size_t o
     return rule;
 }
 
+SurfaceRule surface_rule_for(const std::array<double, 3> &grids_m, const CubeView &view)
+{
+    SurfaceRule rule = surface_rule_for(grids_m, std::size_t{0});
+    if (view.perspective())
+        rule.spacing_per_m = view.spacing_per_m();
+    else
+        rule.spacing_m = std::max(rule.spacing_m, view.spacing_per_m());
+    return rule;
+}
+
 std::optional<SpotAt> spot_at(const SurfaceHit &hit, const Scene &scene, const Session &shown)
 {
     if (hit.session >= scene.sessions.size() || &scene.sessions[hit.session] != &shown)
@@ -46,12 +56,15 @@ void SurfacePlacing::cancel()
 
 SurfacePlacing::Stamp SurfacePlacing::stamp_of(const PlacingFrame &frame)
 {
-    Stamp s{frame.map_to_clip, frame.width, frame.height, frame.drawn.overview_level, frame.drawn.shown, {}};
+    Stamp s{frame.map_to_clip, frame.width, frame.height, frame.drawn.overview_level, frame.drawn.spacing_px, frame.drawn.shown, {}};
     for (const Session &session : frame.scene->sessions)
     {
         s.clouds.push_back(session.shown ? 1 : 0);
         for (const CloudChunk &chunk : session.cloud())
+        {
             s.clouds.push_back(chunk.revision);
+            s.clouds.push_back(chunk.is_cut() ? 1 : 0); // cutting it lays its points anew
+        }
         for (const SectionCloud &section : session.sections())
         {
             s.clouds.push_back(section.id);

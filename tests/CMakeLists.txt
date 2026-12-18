@@ -16,6 +16,7 @@ add_executable(lidar_odometry_tests
   window_terms_test.cpp
   term_queries_test.cpp
   run_result_test.cpp
+  cloud_cubes_test.cpp
   full_density_test.cpp
   overview_thinning_test.cpp
   saved_result_test.cpp

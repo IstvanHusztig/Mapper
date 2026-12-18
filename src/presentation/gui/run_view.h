@@ -123,6 +123,13 @@ public:
     // than one frame takes.
     bool update(GuiViewModel &view_model);
 
+    // what changed of the clouds cut into cubes (Session::cut_cloud): once a frame, before they are drawn
+    void cut_clouds(ParallelExecutor &parallel)
+    {
+        for (Session &s : scene_.sessions)
+            s.cut_cloud(parallel);
+    }
+
     const Scene &scene() const { return scene_; }
     void pick(const std::optional<NodePick> &node) { scene_.pick = node; }
     // the session the result view shows, for the places the user changes (per-term-probes 10.3b)

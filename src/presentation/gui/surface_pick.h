@@ -11,6 +11,7 @@
 
 #include <Eigen/Core>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -30,7 +31,9 @@ struct SurfaceRule
     double flat = 0.3;            // the patch's thickness at most this part of its middle spread: tilted with it
     std::size_t fitted = 200;     // at most this many of a patch's points are fitted, evenly taken (full density)
     double max_pixels = 400.0;    // points farther from the cursor on the screen are not read
-    double max_radius_m() const { return max_spacings * spacing_m; }
+    double spacing_per_m = 0.0;   // the overview thinned by its distance (design D37): the spacing grows by this per metre
+    double spacing_at(double distance_m) const { return std::max(spacing_m, spacing_per_m * distance_m); }
+    double max_radius_at(double distance_m) const { return max_spacings * spacing_at(distance_m); }
 };
 
 struct SurfaceHit
@@ -64,7 +67,8 @@ private:
         const std::vector<CloudPoint> *points = nullptr;
         std::size_t session = 0;
         std::uint32_t first = 0; // the number of its first point among all sources'
-        std::size_t level = 0;   // points with coarser >= level are drawn
+        std::size_t level = 0;   // points with coarser >= level are drawn,
+        std::vector<PointRun> runs; // and only those in these runs
     };
     struct Entry
     {
@@ -81,7 +85,8 @@ private:
     struct Piece;
     class Search;
 
-    void take_sources(const Scene &scene, const DrawnCloud &drawn);
+    void take_sources(const Scene &scene, const DrawnCloud &drawn, const Eigen::Matrix4f &map_to_clip);
+    void project_run(Piece &piece, const Source &source, const Eigen::Matrix4f &to_clip, float depth_scale, std::size_t from, std::size_t to) const;
     void project(Piece &piece, const Eigen::Matrix4f &map_to_clip, std::size_t tiles) const;
     void place(std::vector<Piece> &pieces, std::size_t tiles, ParallelExecutor &parallel);
     void sort_tiles(std::size_t tiles, ParallelExecutor &parallel);

@@ -100,6 +100,49 @@ std::optional<PointPick> pick_point(const Scene &scene, const DrawnCloud &drawn,
     return hit.pick;
 }
 
+void drawn_runs(const CloudChunk &chunk, const CubeView &view, double finest_m, std::vector<PointRun> &runs)
+{
+    runs.clear();
+    if (!chunk.is_cut())
+    {
+        if (!chunk.points.empty())
+            runs.push_back({0, static_cast<std::uint32_t>(chunk.points.size())});
+        return;
+    }
+    if (!view.sees(chunk.box))
+        return;
+    for (const CloudCube &cube : chunk.cubes)
+        if (const std::uint32_t n = view.points_of(cube, finest_m))
+            runs.push_back({cube.first, n});
+}
+
+void for_each_drawn_run(const Scene &scene, const DrawnCloud &drawn, const Eigen::Matrix4f &map_to_clip, float height,
+                        const std::function<void(std::size_t session, const std::vector<CloudPoint> &points, std::size_t level, std::vector<PointRun> runs)> &visit)
+{
+    const auto whole = [](const std::vector<CloudPoint> &points) { return std::vector<PointRun>{{0, static_cast<std::uint32_t>(points.size())}}; };
+    for (std::size_t s = 0; s < scene.sessions.size(); s++)
+    {
+        const Session &session = scene.sessions[s];
+        if (!session.shown)
+            continue;
+        const CubeView view(map_to_clip * session.placement.matrix(), height, drawn.spacing_px);
+        std::vector<PointRun> runs;
+        for (std::size_t k = 0; drawn.shown && k < session.cloud().size(); k++)
+        {
+            const CloudChunk &chunk = session.cloud()[k];
+            if (drawn.spacing_px > 0.0f)
+                drawn_runs(chunk, view, session.cloud_finest_m, runs);
+            else
+                runs = whole(chunk.points);
+            if (!runs.empty() && !chunk.points.empty())
+                visit(s, chunk.points, drawn.overview_level, runs);
+        }
+        for (const SectionCloud &section : session.sections())
+            if (section.shown && !section.points.empty())
+                visit(s, section.points, 0, whole(section.points));
+    }
+}
+
 void for_each_drawn_cloud(const Scene &scene, const DrawnCloud &drawn,
                           const std::function<void(std::size_t session, const std::vector<CloudPoint> &points, std::size_t level)> &visit)
 {

@@ -214,6 +214,7 @@ add_library(lo_application STATIC
   src/application/probe_registry.cpp
   src/application/run_result.cpp
   src/application/full_density.cpp
+  src/application/cloud_cubes.cpp
   src/application/overview_thinning.cpp
   src/application/saved_result.cpp
   src/application/report_places.cpp
@@ -465,7 +466,7 @@ add_subdirectory(tests)
 
 # tools/render_bench: how fast the GUI's renderer draws a saved result's cloud at several point budgets (per-term-probes
 # 10.0); needs a display
-add_executable(render_bench tools/render_bench/render_bench.cpp tools/render_bench/surface_reference.cpp src/presentation/gui/renderer.cpp)
+add_executable(render_bench tools/render_bench/render_bench.cpp tools/render_bench/surface_reference.cpp tools/render_bench/tile_bench.cpp src/presentation/gui/renderer.cpp)
 target_include_directories(render_bench PRIVATE src/presentation/gui ${EIGEN3_INCLUDE_DIR} ${LASZIP_INCLUDE_DIR}/LASzip/include)
 target_link_libraries(render_bench PRIVATE lo_gui_view_model ${OPENGL_gl_LIBRARY} ${PLATFORM_LASZIP_LIB} glfw glad)
 if(WIN32)

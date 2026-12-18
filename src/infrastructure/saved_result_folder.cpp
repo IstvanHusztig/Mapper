@@ -1,5 +1,6 @@
 #include "saved_result_folder.h"
 
+#include "cloud_cubes.h"
 #include "memory_budget.h"
 #include "overview_file.h"
 #include "overview_thinning.h"
@@ -18,6 +19,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -334,6 +336,23 @@ namespace
         }
     }
 
+    // the points that lie together next to each other (design D37): the view cuts them into cubes chunk by chunk. An
+    // overview saved in this order is left as it is.
+    void order_by_cube(std::vector<SavedPoint> &cloud)
+    {
+        std::vector<std::pair<std::uint64_t, std::uint32_t>> at(cloud.size());
+        for (std::size_t i = 0; i < cloud.size(); i++)
+            at[i] = {cloud_cube_key(cloud[i].position), static_cast<std::uint32_t>(i)};
+        if (std::is_sorted(at.begin(), at.end()))
+            return;
+        std::sort(at.begin(), at.end());
+        std::vector<SavedPoint> ordered;
+        ordered.reserve(cloud.size());
+        for (const auto &[key, i] : at)
+            ordered.push_back(cloud[i]);
+        cloud.swap(ordered);
+    }
+
     // the overview saved in the result when it was built with these values from these files; otherwise built and saved
     SavedOverview overview_of(const OverviewInputs &in, SavedResult &result, Logger &logger)
     {
@@ -353,6 +372,7 @@ namespace
             return std::move(*overview);
         TbbExecutor parallel;
         SavedOverview built = build_overview(in, parallel);
+        order_by_cube(built.cloud);
         result.overview_note = why_built + ": built";
         if (in.options.keep_overview)
         {
@@ -366,6 +386,8 @@ namespace
     double take_overview(SavedOverview &overview, const SavedResultOptions &options, SavedResult &result)
     {
         result.cloud = std::move(overview.cloud);
+        order_by_cube(result.cloud);
+        result.cloud_finest_m = options.finest_m;
         const auto levels_start = std::chrono::steady_clock::now();
         result.cloud_levels = coarser_levels(result.cloud, options.finest_m);
         const double levels_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - levels_start).count();

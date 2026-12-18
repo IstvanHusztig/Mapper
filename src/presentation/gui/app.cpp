@@ -40,6 +40,7 @@
 
 #include <algorithm>
 #include <iomanip>
+#include <limits>
 #include <array>
 #include <map>
 #include <atomic>
@@ -134,16 +135,13 @@ namespace
         // in the view's area
         void draw_map(const ViewArea &area, int window_height);
         // the shown sessions' point clouds
-        void draw_clouds(const Scene &scene);
+        void draw_clouds(const Scene &scene, const ViewArea &area);
         void draw_trajectory(const Session &session, std::vector<Vertex> &lines);
         // the chunks whose points changed, uploaded again
         void upload_chunks(const Scene &scene);
-        // the overview's level for this frame: coarser while marked sections are loaded
-        std::size_t overview_level_now(const Scene &scene, const std::array<std::size_t, coarser_grid_levels + 1> &shown_at) const;
-        // the overview's points drawn at each coarser level, over the shown sessions
-        std::array<std::size_t, coarser_grid_levels + 1> shown_at_now(const Scene &scene) const;
-        // the card's times of earlier frames into capacity_
-        void measure_frames();
+        // the main cloud as drawn now: its cubes by their distance (design D37)
+        DrawnCloud drawn_cloud() const { return {0, options_.point_cloud, cloud_spacing_px}; }
+        void draw_overview(const Scene &scene, const Eigen::Matrix4f &map_to_clip, float height);
         // the marked sections into the card (those whose marks went out) and drawn
         void upload_sections(const Scene &scene);
         void draw_sections(const Scene &scene);
@@ -187,12 +185,8 @@ namespace
         {
             CloudBuffer buffer;
             std::uint64_t revision = 0;
-            // the overview's points by coarser level, most kept first: at[l] of them are those of level l
-            std::array<std::size_t, coarser_grid_levels + 1> at{};
         };
         std::vector<std::vector<std::unique_ptr<DrawnChunk>>> cloud_; // by session and chunk
-        // what this computer's graphics card draws within a frame, from the card's time for earlier frames (10.6e)
-        FrameCapacity capacity_;
         std::map<std::pair<std::size_t, std::uint64_t>, std::unique_ptr<DrawnChunk>> sections_; // by session and section id
         VertexBuffer trajectory_buffer_;
         VertexBuffer bad_buffer_;
@@ -481,9 +475,9 @@ namespace
         if (!io.WantCaptureMouse && at.x() >= 0.0f && at.y() >= 0.0f && at.x() < view.width && at.y() < view.height)
             cursor = at;
         const Scene &scene = run_view_.scene();
-        const std::size_t level = overview_level_now(scene, shown_at_now(scene));
-        const PlacingFrame frame{&scene,  DrawnCloud{level, options_.point_cloud}, map_to_clip, view.width, view.height,
-                                 cursor, !camera_.in_transition() && !ImGui::IsAnyMouseDown(), surface_rule_for(result->cloud_grids_m, level)};
+        const CubeView thinned(map_to_clip, view.height, cloud_spacing_px);
+        const PlacingFrame frame{&scene, drawn_cloud(), map_to_clip, view.width, view.height,
+                                 cursor, !camera_.in_transition() && !ImGui::IsAnyMouseDown(), surface_rule_for(result->cloud_grids_m, thinned)};
         if (placing_.update(frame, placing_threads_))
             schedule_.request_frame(); // the points are sorted once the view stands still
     }
@@ -759,12 +753,13 @@ namespace
         {
             if (run_view_.update(view_model_))
                 schedule_.request_frame();
+            run_view_.cut_clouds(placing_threads_);
 
             const Scene &scene = run_view_.scene();
             // the marked sections are drawn with the main cloud hidden too (10.4d: a section looked at alone)
             const bool sections_shown = std::any_of(scene.sessions.begin(), scene.sessions.end(), [](const Session &s) { return s.section_points() > 0; });
             if ((options_.point_cloud && scene.points() > 0) || sections_shown)
-                draw_clouds(scene);
+                draw_clouds(scene, area);
 
             if (options_.trajectory)
                 for (const Session &session : scene.sessions)
@@ -802,38 +797,38 @@ namespace
                 lines.push_back({last + end * Eigen::Vector3f::Unit(axis), rgb(colours.error)});
     }
 
-    void App::draw_clouds(const Scene &scene)
+    void App::draw_clouds(const Scene &scene, const ViewArea &area)
     {
-        measure_frames();
         // the uploads before the card's timer starts: a frame that uploads is not slower per point drawn (master review)
         upload_chunks(scene);
         upload_sections(scene);
         renderer_.begin_cloud(options_.colour_mode, scene.range(options_.colour_mode), options_.edge_shading);
-        // the sections' limit with the overview whole and their room with it at its coarsest (the user, 2026-12-17)
-        const std::array<std::size_t, coarser_grid_levels + 1> shown_at = shown_at_now(scene);
-        if (const std::optional<std::size_t> within = capacity_.points())
-            view_model_.set_section_frame(section_limit(shown_at, *within), section_room(shown_at, *within));
-        const std::size_t level = overview_level_now(scene, shown_at);
-        for (std::size_t n = 0; options_.point_cloud && n < scene.sessions.size(); n++)
-            for (std::size_t k = 0; scene.sessions[n].shown && k < scene.sessions[n].cloud().size(); k++)
-                renderer_.draw_cloud(cloud_[n][k]->buffer, scene.sessions[n].placement, options_.point_size_px,
-                                     static_cast<int>(cloud_[n][k]->at[level]));
+        // the sections have no limit by the card any more: the cubes keep the frame short (step B takes the rest out)
+        constexpr std::size_t no_limit = std::numeric_limits<std::uint32_t>::max();
+        view_model_.set_section_frame(no_limit, no_limit);
+        if (options_.point_cloud)
+            draw_overview(scene, camera_.projection(area.width, area.height) * camera_.view(), area.height);
         draw_sections(scene);
         renderer_.end_cloud();
     }
 
-    namespace
+    // the main cloud: of each cube in view as many points as its distance can show (design D37)
+    void App::draw_overview(const Scene &scene, const Eigen::Matrix4f &map_to_clip, float height)
     {
-        // a chunk's points in the order of their coarser level, most kept first, so a level is the buffer's start;
-        // at[l]: how many are of level l
-        std::vector<CloudPoint> ordered_by_level(const CloudChunk &chunk, std::array<std::size_t, coarser_grid_levels + 1> &at)
+        std::vector<PointRun> drawn;
+        CloudRuns runs;
+        for (std::size_t n = 0; n < scene.sessions.size(); n++)
         {
-            std::vector<CloudPoint> ordered = chunk.points;
-            std::stable_sort(ordered.begin(), ordered.end(), [](const CloudPoint &a, const CloudPoint &b) { return a.coarser > b.coarser; });
-            for (int l = 0; l <= coarser_grid_levels; l++)
-                at[static_cast<std::size_t>(l)] =
-                    static_cast<std::size_t>(std::count_if(ordered.begin(), ordered.end(), [&](const CloudPoint &p) { return p.coarser >= l; }));
-            return ordered;
+            const Session &session = scene.sessions[n];
+            const CubeView view(map_to_clip * session.placement.matrix(), height, cloud_spacing_px);
+            for (std::size_t k = 0; session.shown && k < session.cloud().size(); k++)
+            {
+                drawn_runs(session.cloud()[k], view, session.cloud_finest_m, drawn);
+                runs.clear();
+                for (const PointRun &run : drawn)
+                    runs.add(run.first, run.count);
+                renderer_.draw_cloud(cloud_[n][k]->buffer, session.placement, options_.point_size_px, runs);
+            }
         }
     }
 
@@ -851,47 +846,10 @@ namespace
                     drawn = std::make_unique<DrawnChunk>();
                 if (drawn->revision == session.cloud()[k].revision)
                     continue;
-                drawn->buffer.set(ordered_by_level(session.cloud()[k], drawn->at));
+                drawn->buffer.set(session.cloud()[k].points);
                 drawn->revision = session.cloud()[k].revision;
             }
         }
-    }
-
-    // while marked sections are loaded, the overview on a coarser grid (the user, 2026-12-15, option 2), so that it and
-    // the sections draw within a frame's 33 ms
-    std::array<std::size_t, coarser_grid_levels + 1> App::shown_at_now(const Scene &scene) const
-    {
-        std::array<std::size_t, coarser_grid_levels + 1> shown_at{};
-        for (std::size_t n = 0; n < scene.sessions.size(); n++)
-            if (scene.sessions[n].shown)
-                // the chunks drawn so far: the scene may have changed while the cloud was hidden (master review of 12e81a05)
-                for (std::size_t k = 0; n < cloud_.size() && k < scene.sessions[n].cloud().size() && k < cloud_[n].size(); k++)
-                    if (cloud_[n][k])
-                        for (std::size_t l = 0; l < shown_at.size(); l++)
-                            shown_at[l] += cloud_[n][k]->at[l];
-        return shown_at;
-    }
-
-    std::size_t App::overview_level_now(const Scene &scene, const std::array<std::size_t, coarser_grid_levels + 1> &shown_at) const
-    {
-        std::size_t section_points = 0;
-        for (const Session &session : scene.sessions)
-            if (session.shown)
-                section_points += session.section_points();
-        return static_cast<std::size_t>(overview_level(shown_at, section_points, capacity_.points()));
-    }
-    void App::measure_frames()
-    {
-        while (const std::optional<Renderer::CloudTiming> timing = renderer_.take_cloud_timing())
-            if (capacity_.measured(timing->points, timing->ms))
-            {
-                const double million = static_cast<double>(*capacity_.points()) / 1e6;
-                log_info(view_model_.log()) << "result view: this computer draws about " << std::fixed << std::setprecision(1) << million
-                                               << " million points within " << FrameCapacity::frame_ms << " ms";
-            }
-        // until it is known: a few more frames, which also give the marked sections their limit
-        if (!capacity_.points())
-            schedule_.request_frame();
     }
 
     // the marked sections at full density, whole in every frame (the user, 2026-12-15: nothing disappears while the view

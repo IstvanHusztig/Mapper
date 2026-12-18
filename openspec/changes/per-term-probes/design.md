@@ -1305,6 +1305,38 @@ still moves the view, the crosshair hidden until it stops. Fixed keys (the short
 function keys only); ImGui's keyboard navigation, which uses Tab and Esc, is off while placing. In the result view
 only, so it never slows a run. It replaces "Mark this spot".
 
+### D37. The cloud drawn by cubes, as densely as its distance can show (task 10.6g, 2026-12-18)
+
+**Why the measured point limit (10.6e) fails.** "Points a card draws within 33 ms" is not one number. Measured on this
+workstation (`render_bench --card`, tables in `experiments/render_bench/2026-12-18_card_and_tiles/`): about 2 ms a frame
+whatever is drawn, 1 ms per million points sent even when none is on the screen, 1.4 to 3.6 ms per million on it,
+by the scene and the points' order in memory. The estimate followed the view and the level drawn, the level followed the
+estimate: 80 changes between 2.0 and 10.8 million in 12 minutes, a section of 2.84 M points loaded with 0.71 M.
+
+**What games and point cloud viewers do** (Unreal's Nanite and dynamic resolution, Potree, Schuetz et al. 2019 to 2021):
+detail by what a pixel can show, nothing outside the view, a regulator on the measured frame time, full detail at rest,
+no jumps of the density.
+
+**Decided (the user's go, 2026-12-18):**
+- The cloud's points lie in cubes of 3 m; a chunk of 100,000 points holds whole neighbouring cubes (the loader orders the
+  overview by cube, the saved overview too). In a cube the points kept on the coarsest grids stand first, within a level
+  in even passes: any first part is an even, thinner picture, and neighbours stay near each other in memory.
+- A cube outside the view is not drawn. Of the others the first points are drawn that give one point per pixel at the
+  cube's nearest place; between two grids in proportion, beyond the coarsest a part of it: no jump anywhere.
+- The crosshair reads the same points (one rule, `for_each_drawn_run`), its spacing growing with the distance.
+- Step B: the regulator (while the view moves and the card's time is over 33 ms, wider spacing at once, back slowly; at
+  rest always one point per pixel), the sections in cubes too, limited by memory only, the messages in the log.
+
+**Measured with the window's own renderer and edge shading, one point per pixel** (median / worst view, ms):
+
+| | forest, 40.7 M | building, 4.9 M |
+|---|---|---|
+| whole map, 2 / 3 / 4 / 6 m cubes | 14 / 8 / 7 / 4 | 4 / 3 / 3 / 3 |
+| inside, worst view, 2 / 3 / 4 / 6 m | 29 / 29 / 30 / 32 | 14 / 15 / 17 / 19 |
+| inside, median, 3 m | 20 | 8 |
+
+3 m: as fast inside as 2 m, half its cost over the whole map.
+
 ## Risks / Trade-offs
 
 - **[A probe slows a run]** → probes are off by default except today's tables. Only the chosen range is computed, and

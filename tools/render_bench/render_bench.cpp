@@ -5,6 +5,7 @@
 //   render_bench <result folder> --marked <million> <point sizes, e.g. 1.4,4,6>
 //   render_bench <result folder> --pick <million>
 //   render_bench <result folder> --surface <million> [<csv> | times]   (times: without the slow raw points)
+//   render_bench <result folder> --card [<csv>] | --tiles [<csv>]   (tile_bench.h)
 //
 // Loads the merged cloud (scan_lio_merged.laz) with LASzip, uploads it to the graphics card with the GUI's own
 // Renderer and Camera, and draws it along two fixed camera paths (an orbit that shows the whole map, one close inside
@@ -18,6 +19,7 @@
 // and per point size the overview whole and on the coarser level the view chooses (overview_level), along the path over
 // the whole map and one around the section.
 
+#include "bench_common.h"
 #include "camera.h"
 #include "console_reporting.h"
 #include "full_density.h"
@@ -26,9 +28,12 @@
 #include "renderer.h"
 #include "saved_result_folder.h"
 #include "scene.h"
+#include "run_view.h"
 #include "surface_pick.h"
+#include "surface_placing.h"
 #include "surface_reference.h"
 #include "tbb_executor.h"
+#include "tile_bench.h"
 
 #include <glad/gl.h>
 #include <GLFW/glfw3.h>
@@ -44,6 +49,7 @@
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <map>
@@ -54,36 +60,13 @@
 #include <string>
 #include <vector>
 
-#ifdef _WIN32
-#define NOMINMAX
-#undef APIENTRY
-#include <windows.h>
-#include <psapi.h>
-#endif
-
 // the points this workstation drew within 33 ms (design D28, 1.4 px); the window measures its own (FrameCapacity)
 constexpr std::size_t bench_within = 6600000;
 
 namespace fs = std::filesystem;
-using Clock = std::chrono::steady_clock;
 
 namespace
 {
-    double seconds_since(Clock::time_point t0)
-    {
-        return std::chrono::duration<double>(Clock::now() - t0).count();
-    }
-
-    double peak_memory_gb()
-    {
-#ifdef _WIN32
-        PROCESS_MEMORY_COUNTERS c{};
-        if (GetProcessMemoryInfo(GetCurrentProcess(), &c, sizeof(c)))
-            return static_cast<double>(c.PeakWorkingSetSize) / (1024.0 * 1024.0 * 1024.0);
-#endif
-        return -1.0;
-    }
-
     struct Loaded
     {
         std::vector<CloudPoint> points;
@@ -160,38 +143,6 @@ namespace
         return kept;
     }
 
-    Eigen::Matrix4f look_at(const Eigen::Vector3f &eye, const Eigen::Vector3f &target, const Eigen::Vector3f &up)
-    {
-        const Eigen::Vector3f f = (target - eye).normalized();
-        const Eigen::Vector3f s = f.cross(up).normalized();
-        const Eigen::Vector3f u = s.cross(f);
-        Eigen::Matrix4f m = Eigen::Matrix4f::Identity();
-        m.block<1, 3>(0, 0) = s.transpose();
-        m.block<1, 3>(1, 0) = u.transpose();
-        m.block<1, 3>(2, 0) = -f.transpose();
-        m(0, 3) = -s.dot(eye);
-        m(1, 3) = -u.dot(eye);
-        m(2, 3) = f.dot(eye);
-        return m;
-    }
-
-    struct Stats
-    {
-        double median_ms = 0, p95_ms = 0, max_ms = 0;
-    };
-
-    Stats stats_of(std::vector<double> ms)
-    {
-        Stats s;
-        if (ms.empty())
-            return s;
-        std::sort(ms.begin(), ms.end());
-        s.median_ms = ms[ms.size() / 2];
-        s.p95_ms = ms[std::min(ms.size() - 1, static_cast<std::size_t>(std::ceil(0.95 * static_cast<double>(ms.size()))) - 1)];
-        s.max_ms = ms.back();
-        return s;
-    }
-
     std::vector<std::string> split(const std::string &text, char by)
     {
         std::vector<std::string> parts;
@@ -200,24 +151,6 @@ namespace
         while (std::getline(in, part, by))
             parts.push_back(part);
         return parts;
-    }
-
-    GLFWwindow *open_window(int width, int height)
-    {
-        if (!glfwInit())
-            return nullptr;
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
-        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
-        glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
-        GLFWwindow *window = glfwCreateWindow(width, height, "render_bench", nullptr, nullptr);
-        if (!window)
-            return nullptr;
-        glfwMakeContextCurrent(window);
-        if (!gladLoadGL(glfwGetProcAddress))
-            return nullptr;
-        glfwSwapInterval(0);
-        return window;
     }
 
     // a camera path: once around centre at this distance and height, looking at it
@@ -247,23 +180,6 @@ namespace
             glfwSwapBuffers(window);
         }
         return ms;
-    }
-
-    // the window's drawing set up as the GUI's: its size, the renderer, the camera's projection
-    struct Drawing
-    {
-        GLFWwindow *window = nullptr;
-        int width = 0, height = 0;
-        Eigen::Matrix4f projection;
-    };
-
-    Drawing drawing_in(GLFWwindow *window)
-    {
-        Drawing d;
-        d.window = window;
-        glfwGetFramebufferSize(window, &d.width, &d.height);
-        d.projection = Camera().projection(static_cast<float>(d.width), static_cast<float>(d.height));
-        return d;
     }
 
     // the overview and the walk's middle 120 s at full density (at most million points), as the GUI reads them
@@ -578,16 +494,19 @@ namespace
         return raw;
     }
 
-    void surface_case(SurfaceBench &bench, const char *name, const Scene &scene, std::size_t level, const SurfaceRule &rule)
+    // the overview thinned by its distance, as the window draws it
+    void surface_case(SurfaceBench &bench, const char *name, const Scene &scene, const std::array<double, 3> &grids_m)
     {
+        const DrawnCloud drawn{0, true, cloud_spacing_px};
         std::vector<double> build_ms, lookup_ms, first_ms; // a lookup of two surfaces, of the first only
         std::map<std::string, std::array<Answers, 2>> by_distance; // the surface rule, pick_point
         SurfacePicker picker; // one, as in the window: its memory is kept between two stops of the camera
         for (std::size_t v = 0; v < bench.sights.size(); v++)
         {
             const Sights &s = bench.sights[v];
+            const SurfaceRule rule = surface_rule_for(grids_m, CubeView(s.m, bench_height, cloud_spacing_px));
             const Clock::time_point t0 = Clock::now();
-            picker.build(scene, DrawnCloud{level, true}, s.m, bench_width, bench_height, bench.parallel);
+            picker.build(scene, drawn, s.m, bench_width, bench_height, bench.parallel);
             build_ms.push_back(1000.0 * seconds_since(t0));
             std::vector<std::vector<SurfaceHit>> found;
             for (const Eigen::Vector2f &cursor : s.cursors)
@@ -603,7 +522,7 @@ namespace
             for (std::size_t k = 0; k < s.cursors.size(); k++)
             {
                 const std::vector<SurfaceHit> &hits = found[k];
-                const auto point = pick_point(scene, DrawnCloud{level, true}, s.m, bench_width, bench_height, s.cursors[k], 2.7f);
+                const auto point = pick_point(scene, drawn, s.m, bench_width, bench_height, s.cursors[k], 2.7f);
                 const SightReference &reference = s.references[k];
                 const std::optional<Eigen::Vector3f> surface = hits.empty() ? std::nullopt : std::optional(hits[0].position);
                 const std::optional<Eigen::Vector3f> picked = point ? std::optional(point->position) : std::nullopt;
@@ -665,22 +584,16 @@ namespace
             std::fprintf(bench.csv, "case,from,view,cursor,x,y,decided,reference_flat,reference_m,surface_m,surface_off_m,point_off_m,flat,radius_m,raw_on_line,raw_nearest_m\n");
         Scene scene;
         scene.sessions.resize(1);
-        for (const CloudPoint &p : overview)
-            scene.sessions[0].add_point(p);
-        const double finest = *std::min_element(in.result.cloud_grids_m.begin(), in.result.cloud_grids_m.end()), flat = in.result.cloud_grids_m[0];
-        const auto rule_at = [&](std::size_t level) {
-            SurfaceRule rule;
-            rule.spacing_m = level == 0 ? flat : std::max(flat, coarser_grid_m(finest, static_cast<int>(level)));
-            return rule;
-        };
-        std::printf("grids: flat %.3f, finest %.3f m\n", flat, finest);
-        surface_case(bench, "overview", scene, 0, rule_at(0));
-        const std::size_t level = static_cast<std::size_t>(overview_level(framing.at, section.points.size(), bench_within));
+        show_saved_result(scene.sessions[0], in.result);
+        scene.sessions[0].cut_cloud(bench.parallel);
+        std::printf("grids: flat %.3f m\n", in.result.cloud_grids_m[0]);
+        surface_case(bench, "overview", scene, in.result.cloud_grids_m);
         section.id = 1;
         section.from_s = section.points.empty() ? 0.0f : section.points.front().time_s;
         section.to_s = section.points.empty() ? 0.0f : section.points.back().time_s;
         scene.sessions[0].add_section(std::move(section));
-        surface_case(bench, ("with a section; overview level " + std::to_string(level)).c_str(), scene, level, rule_at(level));
+        scene.sessions[0].cut_cloud(bench.parallel);
+        surface_case(bench, "with a section", scene, in.result.cloud_grids_m);
         if (bench.csv)
             std::fclose(bench.csv);
         std::printf("peak memory %.1f GB\n", peak_memory_gb());
@@ -882,15 +795,27 @@ namespace
 // the benches other than the budgets', by their option; none for the budgets
 std::optional<int> special_bench(const fs::path &input, int argc, char **argv)
 {
-    const std::string option = argc >= 3 ? argv[2] : "";
-    if (option == "--loader")
-        return loader_bench(input, argc, argv);
-    if (argc >= 4 && option == "--pick")
-        return pick_bench(input, std::stod(argv[3]));
-    if (argc >= 4 && option == "--surface")
-        return surface_bench(input, std::stod(argv[3]), argc >= 5 ? argv[4] : nullptr);
-    if (argc >= 5 && option == "--marked")
-        return marked_bench(input, std::stod(argv[3]), split(argv[4], ','), argc >= 7 && std::string(argv[5]) == "--frames" ? std::stoi(argv[6]) : 120);
+    const auto given = [&](int k) { return argc > k ? argv[k] : nullptr; };
+    struct Special
+    {
+        const char *option;
+        int arguments; // at least so many, the program's name and the result included
+        std::function<int()> run;
+    };
+    const Special benches[] = {
+        {"--loader", 3, [&] { return loader_bench(input, argc, argv); }},
+        {"--card", 3, [&] { return card_bench(input, given(3)); }},
+        {"--tiles", 3, [&] { return tile_bench(input, given(3)); }},
+        {"--pick", 4, [&] { return pick_bench(input, std::stod(argv[3])); }},
+        {"--surface", 4, [&] { return surface_bench(input, std::stod(argv[3]), given(4)); }},
+        {"--marked", 5, [&] {
+             const int frames = argc >= 7 && std::string(argv[5]) == "--frames" ? std::stoi(argv[6]) : 120;
+             return marked_bench(input, std::stod(argv[3]), split(argv[4], ','), frames);
+         }},
+    };
+    for (const Special &bench : benches)
+        if (argc >= bench.arguments && std::string(argv[2]) == bench.option)
+            return bench.run();
     return std::nullopt;
 }
 

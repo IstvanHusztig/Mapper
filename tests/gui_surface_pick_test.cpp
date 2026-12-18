@@ -6,6 +6,7 @@
 #include "camera.h"
 #include "serial_executor.h"
 #include "surface_pick.h"
+#include "surface_placing.h"
 
 #include <cmath>
 #include <functional>
@@ -245,4 +246,35 @@ TEST_CASE("surface pick: only what is drawn counts: the level, a hidden cloud, w
     CHECK(View(scene, m).through(place).empty());
     SurfacePicker none;
     CHECK(none.surfaces_at(Eigen::Vector2f(10.0f, 10.0f), SurfaceRule{}, 1).empty());
+}
+
+TEST_CASE("surface pick: a wall far away, thinned by its distance, is still found where it is, and a nearer one before it")
+{
+    Dice dice;
+    Scene scene = empty_scene();
+    for (const float x : {150.0f, 250.0f}) // 24 m wide and 16 m high: at 250 m a pixel is 0.32 m
+        add_sheet(scene.sessions[0], 24.0f, 16.0f, 0.05f, dice, [&](float u, float v) { return Eigen::Vector3f(x, u - 12.0f, v - 8.0f); });
+    scene.sessions[0].set_even_grid(0.05);
+    SerialExecutor serial;
+    scene.sessions[0].cut_cloud(serial);
+    for (const bool orthographic : {false, true})
+    {
+        CAPTURE(orthographic);
+        const Eigen::Matrix4f m = view_from(Eigen::Vector3f::Zero(), Eigen::Vector3f::UnitX(), orthographic);
+        SurfacePicker all, thinned;
+        all.build(scene, DrawnCloud{}, m, width, height, serial);
+        thinned.build(scene, DrawnCloud{0, true, cloud_spacing_px}, m, width, height, serial);
+        if (!orthographic)
+            CHECK(thinned.points() < all.points() / 4);
+        const SurfaceRule rule = surface_rule_for({0.05, 0.05, 0.05}, CubeView(m, height, cloud_spacing_px));
+        for (float y = -2.0f; y <= 2.0f; y += 0.37f)
+            for (float z = -1.2f; z <= 1.2f; z += 0.31f)
+            {
+                const Eigen::Vector3f place(150.0f, y, z);
+                const std::vector<SurfaceHit> hits = thinned.surfaces_at(*pixel_of(place, m, width, height), rule, 2);
+                REQUIRE(hits.size() == 2);
+                CHECK((hits[0].position - place).norm() < 0.05f);
+                CHECK(std::abs(hits[1].position.x() - 250.0f) < 0.05f);
+            }
+    }
 }
