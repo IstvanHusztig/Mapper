@@ -59,7 +59,10 @@ The model and effort a group needs are named in its title. Runs and merges each 
         four 39 % bright against 55-57 %). A quarter of the fit's points lie in the band (25.5 %). A table by range alone
         gives them a factor between the two, so a point is off by a factor of up to 4-5 at the band's ends: a known
         flaw of this change, the prototype's copy had it too.
-        Not built: telling a point's regime from its piece's other views or from its neighbours (an own decision).
+        Not built, and not to be built for this sensor alone (the user, 2026-12-18: "If the issue is specific for my
+        sensor and cant be generalized leave it"): telling a point's regime from its piece's other views or from its
+        neighbours. One sensor unit cannot show whether the band is the unit's, the model's or general; the table stays
+        one by range and angle measured on each recording, with no number of a sensor in the code.
       - New copy for the user's look: `raw data\livox\erdő\lio_result_0_refl_fitted` (all 36 chunks, no merged cloud),
         beside the prototype's `lio_result_0_refl_test`. Written 2026-12-18 in 110 s (the fit 77 s): 91,472,886 points;
         the fit on 5,607,654 points in 229,973 pieces (share drawn 0.219), 139 of 164 range bins and 16 of 16 angle bins
