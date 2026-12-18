@@ -45,6 +45,11 @@ Eigen::Vector3f surface_normal(const SurfacePoint &point);
 // surface however unevenly the points stand (measured on a 2.5 cm overview: 98 %; half of it 84 %).
 std::uint8_t surface_spacing_code(double spacing_m);
 float surface_spacing_m(std::uint8_t code);
+// The spacing over the distance from a point to its neighbour (one over the root of the points per square metre).
+constexpr float surface_spacing_per_neighbour = 1.38f;
+// a disc's radius as a share of the spacing, from its radius as a share of the distance to the neighbour (0.5: the
+// discs of two neighbours just touch; the user, 2026-12-18)
+inline float disc_share(float of_neighbour_distance) { return of_neighbour_distance / surface_spacing_per_neighbour; }
 // whether a point is drawn as a disc of this share of its spacing: on a surface, and no nearer to its end than the
 // disc is large (the cloud's shader has the same rule)
 bool has_disc(const SurfacePoint &point, float share);

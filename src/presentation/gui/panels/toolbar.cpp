@@ -55,14 +55,26 @@ namespace
         heading(look.theme, look.fonts, "POINT SIZE");
         ImGui::SetNextItemWidth(px(220.0f));
         ImGui::SliderFloat("##size", &options.point_size_px, 1.0f, 10.0f, "%.1f px", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::Checkbox("Web between points", &options.point_web);
+        tooltip("A saved result's neighbouring points are joined by thin lines, so a wall is not looked through; no point is covered or moved.\n"
+                "Slower frames; found once in some seconds. A very large cloud gets a wider web.");
+        if (options.point_web)
+        {
+            ImGui::SetNextItemWidth(px(220.0f));
+            ImGui::SliderFloat("##web_reach", &options.web_reach, web_reach_least, web_reach_most, "lines up to %.2f grid steps", ImGuiSliderFlags_AlwaysClamp);
+            tooltip("Two points farther apart than this are not joined. Smaller: only the nearest neighbours are joined, and more gaps stay open.");
+            ImGui::SetNextItemWidth(px(220.0f));
+            ImGui::SliderFloat("##web_width", &options.web_width_px, 1.0f, web_width_most_px, "lines %.1f px wide", ImGuiSliderFlags_AlwaysClamp);
+            tooltip("Wider lines fill more of a wall and take longer to draw.");
+        }
         ImGui::Checkbox("Discs on surfaces", &options.surface_discs);
         tooltip("A saved result's points that stand on a surface are drawn as small discs lying in it, so a wall looks closed.\n"
                 "Trees, rails, edges and the rim of a surface stay points. It costs drawing time and, once, a few seconds to find the surfaces.");
         if (options.surface_discs)
         {
             ImGui::SetNextItemWidth(px(220.0f));
-            ImGui::SliderFloat("##disc", &options.disc_size, disc_size_least, disc_size_most, "disc %.2f of the spacing", ImGuiSliderFlags_AlwaysClamp);
-            tooltip("0.50: each disc reaches halfway to its neighbours (gaps stay where the points stand unevenly).\n0.71: a surface is closed. Larger: closed more surely, drawn more slowly.");
+            ImGui::SliderFloat("##disc", &options.disc_size, disc_size_least, disc_size_most, "radius %.2f of the way to the neighbour", ImGuiSliderFlags_AlwaysClamp);
+            tooltip("0.50: each disc reaches halfway to its neighbour, so two discs just touch and none covers another point.\nLarger: the surface closes more, and the discs cover their neighbours.");
         }
         ImGui::Separator();
         heading(look.theme, look.fonts, "TRAJECTORY");
@@ -258,7 +270,7 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
         tooltip("For rails, cables, small objects, edges and creases: one point kept per cube of this size; smaller shows more detail "
                 "and takes more memory and time to open");
         ImGui::SetNextItemWidth(px(220.0f));
-        ImGui::SliderFloat("Coarsest grid##overview", &settings.result_view.overview_coarsest_cm, 2.0f, 20.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat("Coarsest grid##overview", &settings.result_view.overview_coarsest_cm, 0.0f, 20.0f, settings.result_view.overview_coarsest_cm < 0.05f ? "0: full density" : "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
         tooltip("For the inside of large flat walls, floors and ceilings; rough faces get the grid halfway. Equal to the finest: "
                 "one even grid everywhere");
         small_text(look.fonts, look.theme.muted, "How many points are kept and drawn is measured on this computer: the "

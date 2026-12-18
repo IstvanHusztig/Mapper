@@ -38,7 +38,7 @@ struct ResultViewOptions
 {
     // the overview's grids, thinned by shape (D28; provisional until the user's look); equal: a uniform grid
     float overview_finest_cm = 2.5f;      // lines, small objects, creases, rims
-    float overview_coarsest_cm = 10.0f;   // the inside of large flat surfaces
+    float overview_coarsest_cm = 2.0f;    // the inside of large flat surfaces (the user, 2026-12-18); 0: full density
     // the overview's most points and the marked sections' limit are this machine's, measured (free memory, the frame's
     // time; the user, 2026-12-17), not settings
     // full density for the sections marked for analysis (the user, 2026-12-15), drawn whole in every frame with the overview
@@ -54,6 +54,13 @@ struct ResultViewOptions
 
     bool operator==(const ResultViewOptions &) const = default;
 };
+// The grids an overview is built with. The coarsest one is the density the user sets: below the finest it takes the
+// finest along, and 0 is full density (one point per millimetre, finer than the sensor measures).
+struct OverviewDensity
+{
+    double finest_m = 0.0, coarsest_m = 0.0;
+};
+OverviewDensity overview_density_of(const ResultViewOptions &options);
 
 struct AppSettings
 {

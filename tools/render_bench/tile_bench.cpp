@@ -6,12 +6,15 @@
 #include "console_reporting.h"
 #include "full_density.h"
 #include "overview_thinning.h"
+#include "point_web.h"
 #include "renderer.h"
 #include "saved_result_folder.h"
 #include "scene.h"
 #include "tbb_executor.h"
+#include "web_finder.h"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -756,6 +759,107 @@ void main() { pixel = vec4(shade, 1.0); }
         return 0;
     }
 
+    struct WebCase
+    {
+        const char *name;
+        float disc_share;
+        float reach = 0.0f; // the longest line in grid steps; 0: no web
+        float width_px = 1.0f;
+    };
+
+    struct WebOnCard
+    {
+        std::shared_ptr<const FoundWeb> found;
+        CloudWeb card;
+        std::vector<WebBlock> blocks; // of the lines on the card
+    };
+
+    Drawn draw_web_view(const Drawing &d, Renderer &renderer, const CubedCloud &cloud, const View &view, const WebCase &c, const WebOnCard &web, const fs::path &picture)
+    {
+        Drawn drawn;
+        std::vector<CloudRuns> runs(cloud.chunks.size());
+        std::vector<double> ms;
+        for (int f = -2; f < 7; f++)
+        {
+            glfwPollEvents();
+            const Clock::time_point t0 = Clock::now();
+            drawn = choose(cloud, d.projection * view.matrix, static_cast<float>(d.height), 1.0f, runs);
+            renderer.begin(0, 0, d.width, d.height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view.matrix, d.projection);
+            renderer.begin_cloud(ColourMode::Height, cloud.heights, 0.25f, {c.disc_share, 1.0f});
+            for (std::size_t k = 0; k < runs.size(); k++)
+                renderer.draw_cloud(cloud.chunks[k]->buffer, Eigen::Affine3f::Identity(), 1.0f, runs[k]);
+            if (c.reach > 0.0f)
+                renderer.draw_cloud_web(web.card, Eigen::Affine3f::Identity(), c.width_px, web_runs(web.blocks, CubeView(d.projection * view.matrix, static_cast<float>(d.height), 1.0f), web.found->grid_m));
+            renderer.end_cloud();
+            glFinish();
+            if (f >= 0)
+                ms.push_back(1000.0 * seconds_since(t0));
+            if (f == 6)
+            {
+                drawn.filled = filled_share(d);
+                if (!picture.empty())
+                    save_picture(d, picture);
+            }
+            glfwSwapBuffers(d.window);
+        }
+        if (const GLenum error = glGetError(); error != GL_NO_ERROR)
+            throw std::runtime_error("drawing failed, OpenGL error " + std::to_string(error));
+        drawn.ms = stats_of(ms).median_ms;
+        return drawn;
+    }
+
+    int run_web(const fs::path &folder, const char *pictures, const SavedResultOptions &options)
+    {
+        const SavedResult result = read_result(folder, options);
+        Window window;
+        const Drawing d = drawing_in(window.handle);
+        Renderer renderer;
+        CubedCloud cloud = cubed(result.cloud, result.cloud_levels, options.finest_m, cloud_cube_m);
+        WebOnCard web;
+        {
+            std::vector<CloudPoint> points;
+            for (std::size_t k = 0; k < result.cloud.size(); k++)
+                points.push_back({result.cloud[k].position, static_cast<float>(result.cloud[k].reflectivity), 0.0f, 0.0f, result.cloud_levels[k]});
+            TbbExecutor parallel;
+            const std::atomic<bool> stop{false};
+            const Clock::time_point t0 = Clock::now();
+            web.found = make_web(points, options.finest_m, 0.0, WebFinder::most_points, parallel, stop);
+            std::printf("web: %zu lines between %zu points, grid %.1f cm, found in %.2f s\n", web.found->lengths.size(), web.found->points.size(), 100.0 * web.found->grid_m, seconds_since(t0));
+            if (!web.card.set(web.found->points, web.found->lines))
+                throw std::runtime_error("no memory on the graphics card for the web");
+        }
+        const double from = result.trajectory.front().time_s, to = result.trajectory.back().time_s;
+        const std::vector<View> views = walk_views(result.trajectory, from, to, 6);
+        const WebCase cases[] = {{"points", 0.0f}, {"web 1.0", 0.0f, 1.0f}, {"web 1.5", 0.0f, 1.5f}, {"web 1.0 3px", 0.0f, 1.0f, 3.0f}};
+        std::printf("\n%-8s %-20s %-16s %-16s\n", "view", "drawn as", "frame [ms]", "filled [%]");
+        for (const char *name : {"near", "inside"})
+            for (const WebCase &c : cases)
+            {
+                const Clock::time_point t0 = Clock::now();
+                if (c.reach > 0.0f)
+                {
+                    const std::vector<std::uint32_t> lines = web_lines_up_to(web.found->lines, web.found->lengths, c.reach);
+                    web.blocks = web_blocks(*web.found, lines);
+                    if (!web.card.set_lines(lines))
+                        throw std::runtime_error("no memory on the graphics card for the web's lines");
+                }
+                const double lines_ms = 1000.0 * seconds_since(t0);
+                std::vector<Drawn> all;
+                for (std::size_t v = 0; v < views.size(); v++)
+                {
+                    if (views[v].name != name)
+                        continue;
+                    std::string file = std::string(name) + "_" + std::to_string(v) + "_" + c.name + ".ppm";
+                    std::replace(file.begin(), file.end(), ' ', '_');
+                    all.push_back(draw_web_view(d, renderer, cloud, views[v], c, web, pictures && v < 8 ? fs::path(pictures) / file : fs::path()));
+                }
+                std::printf("%-8s %-20s %s %s  lines chosen in %.0f ms\n", name, c.name, middle_and_most(all, [](const Drawn &a) { return a.ms; }).c_str(),
+                            middle_and_most(all, [](const Drawn &a) { return 100.0 * a.filled; }).c_str(), lines_ms);
+                std::fflush(stdout);
+            }
+        return 0;
+    }
+
     int named(const char *name, int (*run)(const fs::path &, const char *), const fs::path &folder, const char *csv)
     {
         try
@@ -772,6 +876,21 @@ void main() { pixel = vec4(shade, 1.0); }
 
 int card_bench(const fs::path &folder, const char *csv) { return named("card", run_card, folder, csv); }
 int tile_bench(const fs::path &folder, const char *csv) { return named("tiles", run_tiles, folder, csv); }
+int web_bench(const fs::path &folder, const char *pictures, double finest_cm)
+{
+    try
+    {
+        SavedResultOptions options;
+        options.finest_m = options.coarsest_m = finest_cm / 100.0;
+        return run_web(folder, pictures, options);
+    }
+    catch (const std::exception &e)
+    {
+        std::fprintf(stderr, "web: %s\n", e.what());
+        return 1;
+    }
+}
+
 int disc_bench(const fs::path &folder, const char *pictures, double finest_cm, double coarsest_cm)
 {
     try

@@ -150,6 +150,12 @@ TEST_CASE("cloud surfaces: a direction in two bytes and a spacing in one come ba
     CHECK(surface_spacing_code(0.0) == 0);
     CHECK(surface_spacing_m(0) == 0.0f);
     CHECK(surface_spacing_code(1e-9) == 1); // never "no surface" for one that has a spacing
+    // the numbers the cloud's disc shader reads the codes with (renderer.cpp): 0.001 * exp2((code - 1) / 20), 0.002, 255
+    CHECK(surface_spacing_m(1) == doctest::Approx(0.001));
+    CHECK(surface_spacing_m(21) == doctest::Approx(0.002));
+    CHECK(surface_spacing_m(255) == doctest::Approx(0.001 * std::exp2(254.0 / 20.0)));
+    CHECK(surface_end_step_m == 0.002f);
+    CHECK(surface_no_end == 255);
 
     // a disc only on a surface, and only where it does not reach beyond the surface's end
     SurfacePoint p;

@@ -17,3 +17,6 @@ int tile_bench(const std::filesystem::path &folder, const char *csv);
 // the first views' pictures (.ppm). The overview's two grids as the window's settings have them (2.5 and 10 without):
 // an overview saved in the result with other grids is built again and saved, as by an opening in the window.
 int disc_bench(const std::filesystem::path &folder, const char *pictures, double finest_cm = 2.5, double coarsest_cm = 10.0);
+// A test: a web of lines between neighbouring points (the Gabriel graph on the overview's one grid), beside points
+// and discs of half the distance to the neighbour: frame time, picture filled, the first views' pictures.
+int web_bench(const std::filesystem::path &folder, const char *pictures, double grid_cm = 2.5);

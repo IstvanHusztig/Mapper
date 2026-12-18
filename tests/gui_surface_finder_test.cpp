@@ -7,6 +7,7 @@
 #include <doctest/doctest.h>
 
 #include <atomic>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -157,6 +158,84 @@ TEST_CASE("surface finder: a cloud with other points is found again, one that on
     session.clear_cloud();
     finder.update(scene, true);
     CHECK(finder.of({0, 0}).number == 0);
+}
+
+TEST_CASE("surface finder: what a part of the cloud sends to the graphics card, frame by frame")
+{
+    SerialExecutor serial;
+    Scene scene = result_scene();
+    auto surfaces = std::make_shared<CloudSurfaces>();
+    for (const Eigen::Vector3f &p : scene.sessions[0].cloud_positions())
+        surfaces->add(p);
+    surfaces->judge(serial);
+    const std::vector<CloudPoint> &points = scene.sessions[0].cloud()[0].points;
+    const FoundSurfaces none, first{surfaces, 1}, second{surfaces, 2}, third{surfaces, 3};
+    using Step = DiscUpload::Step;
+
+    DiscUpload upload;
+    std::size_t budget = 1000;
+    CHECK(upload.advance(none, points, budget, serial) == Step::Nothing); // none found, none on the card
+    CHECK(budget == 1000);
+    CHECK(upload.advance(first, points, budget, serial) == Step::Later); // 1000 of 1600 points looked up
+    CHECK(budget == 0);
+    CHECK(upload.advance(first, points, budget, serial) == Step::Later); // the frame's budget is used up
+    budget = 1000;
+    CHECK(upload.advance(first, points, budget, serial) == Step::Upload);
+    CHECK(budget == 400);
+    REQUIRE(upload.surfaces().size() == points.size());
+    CHECK(upload.surfaces()[800] == surfaces->of(points[800].position));
+    upload.sent();
+    CHECK(upload.surfaces().empty());
+    CHECK(upload.advance(first, points, budget, serial) == Step::Nothing); // the card has them
+    CHECK(budget == 400);
+
+    // another finding while one is looked up: from the start again
+    budget = 1000;
+    CHECK(upload.advance(second, points, budget, serial) == Step::Later);
+    budget = 5000;
+    CHECK(upload.advance(first, points, budget, serial) == Step::Nothing); // back to what the card has
+    CHECK(budget == 5000);
+    budget = 300;
+    CHECK(upload.advance(second, points, budget, serial) == Step::Later); // 1300 looked up
+    budget = 5000;
+    CHECK(upload.advance(third, points, budget, serial) == Step::Upload);
+    CHECK(budget == 3400); // all 1600 again, not the 600 left of the other finding
+    upload.sent();
+
+    // not wanted any more: cleared once
+    CHECK(upload.advance(third, points, budget, serial) == Step::Nothing);
+    CHECK(upload.advance(none, points, budget, serial) == Step::Clear);
+    CHECK(upload.advance(none, points, budget, serial) == Step::Nothing);
+
+    // other points on the card: its surfaces are gone with them, and looked up again
+    budget = 5000;
+    CHECK(upload.advance(first, points, budget, serial) == Step::Upload);
+    upload.sent();
+    upload.points_changed();
+    CHECK(upload.advance(first, points, budget, serial) == Step::Upload);
+    upload.sent();
+
+    // a part without points has nothing to send
+    DiscUpload empty;
+    CHECK(empty.advance(first, {}, budget, serial) == Step::Clear);
+    CHECK(empty.advance(first, {}, budget, serial) == Step::Nothing);
+}
+
+TEST_CASE("surface finder: a finding not wanted any more is stopped and its answer thrown away")
+{
+    SerialExecutor serial;
+    Lines log;
+    SurfaceFinder finder(serial, log, [] {});
+    const Scene scene = result_scene();
+    finder.update(scene, true);
+    finder.update(scene, true);
+    CHECK(finder.finding());
+    finder.update(scene, false); // while it runs
+    finder.wait();
+    finder.update(scene, false);
+    CHECK_FALSE(finder.finding());
+    CHECK(finder.of({0, 0}).number == 0);
+    CHECK(log.errors.empty()); // stopped is no failure
 }
 
 TEST_CASE("surface finder: a cloud's points are looked up a part at a time")

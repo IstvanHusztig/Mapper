@@ -13,7 +13,8 @@
 #include <utility>
 
 // the ends of ViewOptions::disc_size
-constexpr float disc_size_least = 0.5f, disc_size_most = 1.0f;
+constexpr float web_reach_least = 0.5f, web_reach_most = 2.0f, web_width_most_px = 4.0f; // ViewOptions::web_reach, web_width_px
+constexpr float disc_size_least = 0.25f, disc_size_most = 1.0f; // a disc's radius over the distance to the neighbour
 
 // what the view shows
 struct ViewOptions
@@ -30,7 +31,12 @@ struct ViewOptions
     // of it is computed or kept. disc_size: the disc's radius as a share of the points' spacing there; 0.5 reaches
     // halfway to the neighbours, 0.71 closes a surface whose points stand unevenly.
     bool surface_discs = false;
-    float disc_size = 0.71f;
+    // A web of lines between a saved result's neighbouring points (10.6l, a test round): a wall is not looked through,
+    // every point stays as it is. Off: nothing of it is computed or kept.
+    bool point_web = false;
+    float web_reach = 1.5f;    // the longest line drawn, in steps of the cloud's grid
+    float web_width_px = 1.0f; // the lines' width
+    float disc_size = 0.5f;
     bool dark = true;        // the theme
 
     bool operator==(const ViewOptions &) const = default;

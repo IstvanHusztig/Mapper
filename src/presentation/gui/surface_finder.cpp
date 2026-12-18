@@ -7,13 +7,6 @@
 
 namespace
 {
-    // every n-th position of these points
-    void take_positions(const std::vector<CloudPoint> &points, std::size_t n, std::vector<Eigen::Vector3f> &positions)
-    {
-        for (std::size_t k = 0; k < points.size(); k += n)
-            positions.push_back(points[k].position);
-    }
-
     std::size_t one_in(std::size_t points) { return std::max<std::size_t>(1, (points + SurfaceFinder::most_points - 1) / SurfaceFinder::most_points); }
 }
 
@@ -30,11 +23,42 @@ void look_up(const CloudSurfaces &surfaces, const std::vector<CloudPoint> &point
     lookup.done = to;
 }
 
+DiscUpload::Step DiscUpload::advance(const FoundSurfaces &found, const std::vector<CloudPoint> &points, std::size_t &budget, ParallelExecutor &parallel)
+{
+    if (on_card_ == found.number)
+        return Step::Nothing;
+    if (found.number == 0 || !found.surfaces || points.empty())
+    {
+        *this = DiscUpload();
+        on_card_ = found.number;
+        return Step::Clear;
+    }
+    if (looked_up_from_ != found.number)
+    {
+        lookup_ = SurfaceLookup();
+        looked_up_from_ = found.number;
+    }
+    look_up(*found.surfaces, points, lookup_, budget, parallel);
+    if (!lookup_.complete(points))
+        return Step::Later;
+    on_card_ = found.number;
+    return Step::Upload;
+}
+
 SurfaceFinder::SurfaceFinder(ParallelExecutor &parallel, Logger &logger, std::function<void()> found) : parallel_(parallel), logger_(logger), found_(std::move(found)) {}
 
 SurfaceFinder::~SurfaceFinder()
 {
+    drop_job();
     wait();
+}
+
+void SurfaceFinder::drop_job()
+{
+    if (!job_)
+        return;
+    job_->dropped = true;
+    job_->stop->store(true);
 }
 
 void SurfaceFinder::wait()
@@ -84,7 +108,7 @@ void SurfaceFinder::start(const DiscCloud &cloud, std::uint64_t content, std::ve
     job_.emplace();
     job_->cloud = cloud;
     job_->content = content;
-    job_->thread = std::thread([this, positions = std::move(positions), each_stands_for] {
+    job_->thread = std::thread([this, positions = std::move(positions), each_stands_for, stop = job_->stop]() mutable {
         Answer answer;
         answer.points = positions.size();
         answer.each_stands_for = each_stands_for;
@@ -92,10 +116,16 @@ void SurfaceFinder::start(const DiscCloud &cloud, std::uint64_t content, std::ve
         try
         {
             auto surfaces = std::make_shared<CloudSurfaces>(CloudSurfaceRule(), static_cast<double>(each_stands_for));
-            for (const Eigen::Vector3f &p : positions)
-                surfaces->add(p);
-            surfaces->judge(parallel_);
-            answer.surfaces = std::move(surfaces);
+            constexpr std::size_t step = 65536; // points between two looks at whether it is still wanted
+            for (std::size_t k = 0; k < positions.size() && !(k % step == 0 && stop->load()); k++)
+                surfaces->add(positions[k]);
+            if (!stop->load())
+            {
+                surfaces->judge(parallel_);
+                answer.surfaces = std::move(surfaces);
+            }
+            else
+                answer.failure = "not wanted any more";
         }
         catch (const std::exception &e)
         {
@@ -145,7 +175,7 @@ void SurfaceFinder::update(const Scene &scene, bool wanted)
     };
     std::erase_if(known_, [&](const auto &known) { return !still_wanted(known.first, known.second.content); });
     if (job_ && !still_wanted(job_->cloud, job_->content))
-        job_->dropped = true;
+        drop_job();
     start_next(scene, clouds);
 }
 
@@ -173,7 +203,7 @@ void SurfaceFinder::start_next(const Scene &scene, const Wanted &clouds)
         {
             const auto section = std::find_if(session.sections().begin(), session.sections().end(), [&](const SectionCloud &s) { return s.id == cloud.section; });
             n = one_in(section->points.size());
-            take_positions(section->points, n, positions);
+            positions = positions_of(section->points, n);
         }
         start(cloud, content, std::move(positions), n);
     }

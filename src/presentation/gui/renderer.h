@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <utility>
 #include <vector>
 
 struct Vertex
@@ -65,6 +66,31 @@ private:
     int size_ = 0;
 };
 
+// A web of lines between a cloud's points (10.6l, a test round; point_web.h): the cloud's points once more, in the
+// order the lines count them, and two of them a line.
+class CloudWeb
+{
+public:
+    CloudWeb() = default;
+    ~CloudWeb();
+    CloudWeb(const CloudWeb &) = delete;
+    CloudWeb &operator=(const CloudWeb &) = delete;
+
+    // false: the graphics card has no memory for it; it is then empty and draws nothing
+    bool set(const std::vector<CloudPoint> &points, const std::vector<std::uint32_t> &lines);
+    // other lines between the same points
+    bool set_lines(const std::vector<std::uint32_t> &lines);
+    void clear();
+    // false: nothing on the card (not set, cleared, or it had no memory): set() is needed, not set_lines()
+    bool loaded() const { return lines_ != 0; }
+
+private:
+    friend class Renderer;
+    CloudBuffer points_;
+    unsigned int lines_ = 0; // the element buffer; 0: none
+    int indices_ = 0;
+};
+
 // The points on a surface drawn as discs lying in it (10.6l). share: the disc's radius as a share of the points' spacing
 // on the surface (0: no discs, every point as it is without them); spacing_px: the spacing the cloud is drawn at
 // (CubeView), which the discs of a cloud drawn thinner than it is grow to.
@@ -113,6 +139,9 @@ public:
     void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, int count = -1);
     // only these runs of its points
     void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, const CloudRuns &runs);
+    // the web's lines, coloured as its points are; between begin_cloud and end_cloud
+    // width_px: over 1, each line is a strip; runs: which lines (first and count, in lines)
+    void draw_cloud_web(const CloudWeb &web, const Eigen::Affine3f &placement, float width_px, const std::vector<std::pair<std::uint32_t, std::uint32_t>> &runs);
     // spacing_px: what the cloud was drawn at, given back with the frame's time
     void end_cloud(float spacing_px = 0.0f);
     // The depth (0 to 1) of the nearest thing drawn within a few pixels of this place of the view (from its upper left
@@ -136,10 +165,12 @@ private:
     void prepare_target();
     // the program a buffer's points are drawn with, its uniforms set; the buffer bound
     void prepare_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px);
+    void set_disc_uniforms();
 
     unsigned int program_ = 0;       // placed vertices with a colour each
     unsigned int cloud_program_ = 0; // placed points, coloured through the ramp
     unsigned int disc_program_ = 0;  // the same, those on a surface as discs
+    unsigned int web_program_ = 0;   // lines between placed points as strips of a width
     CloudDiscs discs_;
     float most_point_px_ = 64.0f; // the largest point the graphics card draws
     unsigned int edge_program_ = 0;  // the off-screen picture, its edges darkened

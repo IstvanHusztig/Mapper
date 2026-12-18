@@ -56,18 +56,41 @@ void Session::add_point(const CloudPoint &point)
     content_++;
 }
 
+namespace
+{
+    void add_positions(const std::vector<CloudPoint> &points, std::size_t n, std::vector<Eigen::Vector3f> &positions)
+    {
+        for (std::size_t k = 0; k < points.size(); k += std::max<std::size_t>(n, 1))
+            positions.push_back(points[k].position);
+    }
+}
+
+std::vector<Eigen::Vector3f> positions_of(const std::vector<CloudPoint> &points, std::size_t n)
+{
+    std::vector<Eigen::Vector3f> positions;
+    positions.reserve(points.size() / std::max<std::size_t>(n, 1) + 1);
+    add_positions(points, n, positions);
+    return positions;
+}
+
 std::vector<Eigen::Vector3f> Session::cloud_positions(std::size_t n) const
 {
     std::vector<Eigen::Vector3f> positions;
     positions.reserve(points_ / std::max<std::size_t>(n, 1) + chunks_.size() + 1);
-    const auto take = [&](const std::vector<CloudPoint> &points) {
-        for (std::size_t k = 0; k < points.size(); k += std::max<std::size_t>(n, 1))
-            positions.push_back(points[k].position);
-    };
     for (const CloudChunk &chunk : chunks_)
-        take(chunk.points);
-    take(hidden_);
+        add_positions(chunk.points, n, positions);
+    add_positions(hidden_, n, positions);
     return positions;
+}
+
+std::vector<CloudPoint> Session::cloud_points() const
+{
+    std::vector<CloudPoint> points;
+    points.reserve(points_);
+    for (const CloudChunk &chunk : chunks_)
+        points.insert(points.end(), chunk.points.begin(), chunk.points.end());
+    points.insert(points.end(), hidden_.begin(), hidden_.end());
+    return points;
 }
 
 void Session::append_to_chunks(const CloudPoint &point)

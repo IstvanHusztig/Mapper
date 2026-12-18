@@ -72,7 +72,10 @@ namespace
                 {"view", "trajectory_by_window", &v.trajectory_by_window},
                 {"view", "point_size_px", Number{&v.point_size_px, 1.0f, 10.0f}},
                 {"view", "surface_discs", &v.surface_discs},
-                {"view", "disc_size", Number{&v.disc_size, disc_size_least, disc_size_most}},
+                {"view", "point_web", &v.point_web},
+                {"view", "web_reach", Number{&v.web_reach, web_reach_least, web_reach_most}},
+                {"view", "web_width_px", Number{&v.web_width_px, 1.0f, web_width_most_px}},
+                {"view", "disc_radius", Number{&v.disc_size, disc_size_least, disc_size_most}},
                 {"view", "edge_shading", Number{&v.edge_shading, 0.0f, 1.0f}},
                 {"panels", "run_panel_open", &s.run_panel_open},
                 {"panels", "log_open", &s.log_open},
@@ -86,7 +89,7 @@ namespace
                 {"analysis", "iteration_convergence", &a.iteration_convergence},
                 {"analysis", "stage_timing", &a.stage_timing},
                 {"result_view", "overview_finest_cm", Number{&s.result_view.overview_finest_cm, 2.0f, 20.0f}},
-                {"result_view", "overview_coarsest_cm", Number{&s.result_view.overview_coarsest_cm, 2.0f, 20.0f}},
+                {"result_view", "overview_coarsest_cm", Number{&s.result_view.overview_coarsest_cm, 0.0f, 20.0f}},
                 {"result_view", "marked_full_density", &s.result_view.marked_full_density},
                 {"result_view", "spot_near_m", Number{&s.result_view.spot_near_m, 1.0f, 100.0f}},
                 {"result_view", "spot_detail_m", Number{&s.result_view.spot_detail_m, 0.5f, 20.0f}},
@@ -335,4 +338,11 @@ bool save_app_settings(const fs::path &file, const AppSettings &settings, Logger
         return false;
     }
     return true;
+}
+
+OverviewDensity overview_density_of(const ResultViewOptions &options)
+{
+    constexpr double full_m = 0.001;
+    const double coarsest_m = std::max(full_m, options.overview_coarsest_cm / 100.0);
+    return {std::min(coarsest_m, options.overview_finest_cm / 100.0), coarsest_m};
 }

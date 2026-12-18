@@ -240,3 +240,19 @@ TEST_CASE("gui app settings: the log file is the one set, else gui_log.txt besid
     s.log_file = "D:/logs/x.txt";
     CHECK(log_file_path(s) == std::filesystem::path("D:/logs/x.txt"));
 }
+
+TEST_CASE("gui app settings: the overview's density, down to full density at 0")
+{
+    ResultViewOptions options;
+    CHECK(overview_density_of(options).finest_m == doctest::Approx(0.02)); // the default: one even grid of 2 cm
+    CHECK(overview_density_of(options).coarsest_m == doctest::Approx(0.02));
+    options.overview_coarsest_cm = 10.0f;
+    CHECK(overview_density_of(options).finest_m == doctest::Approx(0.025));
+    CHECK(overview_density_of(options).coarsest_m == doctest::Approx(0.10));
+    options.overview_coarsest_cm = 1.0f; // below the finest: it takes it along
+    CHECK(overview_density_of(options).finest_m == doctest::Approx(0.01));
+    CHECK(overview_density_of(options).coarsest_m == doctest::Approx(0.01));
+    options.overview_coarsest_cm = 0.0f;
+    CHECK(overview_density_of(options).finest_m == doctest::Approx(0.001));
+    CHECK(overview_density_of(options).finest_m == overview_density_of(options).coarsest_m);
+}

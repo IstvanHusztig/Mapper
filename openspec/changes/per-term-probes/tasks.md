@@ -870,6 +870,20 @@ density only for the marked sections, and the camera moves smoothly over it with
           centre leaves the view vanishes whole (a ragged rim of at most a disc at the view's edge); the early depth
           test is lost for the whole cloud while the option is on (an extension, conservative depth, could give a part
           of it back).
+      - [x] The user's look (2026-12-18): the discs at 0.71 of the spacing hide details; now a disc's radius is half the
+        distance to the neighbour (`disc_share`, slider 0.25-1.00, 0.50 to start). The user took the **web** instead.
+      - [x] Web between points (View menu, off by default; app settings `[view] point_web`, `web_reach`, `web_width_px`):
+        the Gabriel graph of neighbouring points (`src/application/point_web.{h,cpp}`), found by `WebFinder`
+        (`src/presentation/gui/web_finder.{h,cpp}`) on a thread of its own, one web for the cloud (of all its points, so
+        a section that comes or goes only changes which lines are drawn) and one for each section or spot (a point per
+        cm). Sliders: the longest line in grid steps (0.50-2.00, 1.50 to start) and the width (1-4 px). Only the part in
+        view whose grid is a pixel or wider is drawn. A cloud over 24 million points gets a wider grid. Off with the
+        main cloud, like its points. Livox 3, all lines drawn, from inside: 38 ms a frame against 15 ms with points
+        alone, picture filled 86 / 28 % (2.5 cm grid, lines up to 2.0 steps). The user: keep it as it is; slow on the forest,
+        accepted. Not measured: the forest's frame time and the time to find its web at 24 million points (89 s at 12).
+      - [x] Overview density down to 0 (full density: one point per mm, as the memory allows), default 2 cm
+        (`overview_density_of`); below the finest grid it takes the finest along. Opening a result at 0: done by the
+        user's window only, not measured.
       Verify: the frame time with `render_bench` before and after; the user's look at Livox 3, the forest and a place
         with a doubled wall, after each step.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made

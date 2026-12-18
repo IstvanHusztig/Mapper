@@ -41,6 +41,9 @@ struct CubedPoints
     void cut(); // lays the points in their cubes' order, their levels from CloudPoint::coarser
 };
 
+// where every n-th of these points is
+std::vector<Eigen::Vector3f> positions_of(const std::vector<CloudPoint> &points, std::size_t n = 1);
+
 // a part of the session's cloud
 struct CloudChunk : CubedPoints
 {
@@ -166,6 +169,8 @@ public:
     std::uint64_t cloud_content() const { return content_; }
     // every n-th of the cloud's own points, those a section hides too: where they are
     std::vector<Eigen::Vector3f> cloud_positions(std::size_t n = 1) const;
+    // all of them, those a section hides too
+    std::vector<CloudPoint> cloud_points() const;
     // the ends of a mode's ramp: the time from the lowest to the highest, all others without the lowest and the
     // highest 2 % of the points (a few stray ones would take most of the colours); a place is the one in the scene
     ValueRange range(ColourMode mode) const;
