@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 682 cases (7 should_fail, 40 skip), 5212 assertions, 695 python tests
-# assertions by macro: CHECK 3836, CHECK_FALSE 392, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 3, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 922, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 142 of them in asserting helpers; 297 calls of helpers, 2224 values, 1018 loop lines, 2761 number lines; 83 built files; 2247 python assertions
+# totals: 696 cases (7 should_fail, 40 skip), 5326 assertions, 695 python tests
+# assertions by macro: CHECK 3905, CHECK_FALSE 414, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 3, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 945, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 143 of them in asserting helpers; 313 calls of helpers, 2253 values, 1041 loop lines, 2828 number lines; 85 built files; 2247 python assertions
 # python lines by kind: assert 2269, call 117, conditional 2, default 103, guarded 106, loop 153, number 2030, value 77
 
 [file] tests/CMakeLists.txt
@@ -77,6 +77,8 @@
   built: gui_colour_test.cpp
   built: gui_scene_test.cpp
   built: gui_picking_test.cpp
+  built: gui_surface_pick_test.cpp
+  built: gui_surface_placing_test.cpp
   built: gui_node_facts_test.cpp
   built: gui_view_cube_test.cpp
   built: reflectivity_test.cpp
@@ -580,9 +582,13 @@
   assert: CHECK_FALSE(s.remove(2))
   number: std::array<std::size_t, coarser_grid_levels + 1> shown_at{}
   number: shown_at.fill(1000000)
-  assert: CHECK(section_room(shown_at, 4.0f) == static_cast<std::size_t>(points_within_frame(4.0f)) - 1000000)
+  assert: CHECK(section_room(shown_at, 6000000) == 5000000)
   number: shown_at.back() = 50000000
-  assert: CHECK(section_room(shown_at, 4.0f) == 0)
+  assert: CHECK(section_room(shown_at, 6000000) == 0)
+  number: shown_at.fill(1000000)
+  number: shown_at.front() = 4000000
+  assert: CHECK(section_limit(shown_at, 6000000) == 2000000)
+  assert: CHECK(section_limit(shown_at, 3000000) == 0)
 
 [case] tests/full_density_test.cpp :: section book: a section over the limit waits for consent, one beyond the room until room is made; nothing goes on its own
   markers: -
@@ -767,23 +773,56 @@
   assert: CHECK(held.size() < before)
   assert: CHECK(level[0] == coarser_grid_levels)
 
-[case] tests/full_density_test.cpp :: full density: the points drawn within a frame at each point size, as measured
+[case] tests/full_density_test.cpp :: full density: the points drawn within a frame, measured from the card's time of recent frames
   markers: -
-  assert: CHECK(points_within_frame(1.0f) == doctest::Approx(6.6e6))
-  assert: CHECK(points_within_frame(1.4f) == doctest::Approx(6.6e6))
-  assert: CHECK(points_within_frame(2.7f) == doctest::Approx(6.25e6))
-  assert: CHECK(points_within_frame(4.0f) == doctest::Approx(5.9e6))
-  assert: CHECK(points_within_frame(6.0f) == doctest::Approx(5.9e6))
-  assert: CHECK(points_within_frame(9.0f) == doctest::Approx(5.9e6))
+  loop: for (int k = 0; k < 4; k++)
+  assert: CHECK_FALSE(c.measured(3000000, 15.0))
+  assert: CHECK_FALSE(c.points().has_value())
+  assert: CHECK(c.measured(3000000, 15.0))
+  assert: REQUIRE(c.points().has_value())
+  assert: CHECK(static_cast<double>(*c.points()) == doctest::Approx(6600000.0))
+  loop: for (int k = 0; k < 5; k++)
+  number: fast.measured(3000000, 1.5)
+  assert: CHECK(static_cast<double>(*fast.points()) == doctest::Approx(66000000.0))
+  loop: for (int k = 0; k < FrameCapacity::frames; k++)
+  number: c.measured(3000000, 17.0)
+  assert: CHECK(static_cast<double>(*c.points()) == doctest::Approx(6600000.0))
+  loop: for (int k = 0; k < FrameCapacity::frames; k++)
+  number: c.measured(3000000, 30.0)
+  assert: CHECK(static_cast<double>(*c.points()) == doctest::Approx(3300000.0))
+  loop: for (int k = 0; k < 5; k++)
+  assert: CHECK_FALSE(small.measured(0, 1.0))
+  number: small.measured(1000, 0.5)
+  assert: CHECK(static_cast<double>(*small.points()) == doctest::Approx(FrameCapacity::frame_ms / (0.5 / FrameCapacity::least_points)))
 
-[case] tests/full_density_test.cpp :: full density: with sections loaded the overview is drawn coarser to stay within a frame, whole without them
+[case] tests/full_density_test.cpp :: full density: the overview is drawn at the finest level the measured frame allows, with the sections
   markers: -
   value: const std::array<std::size_t, coarser_grid_levels + 1> shown_at{5000000, 4600000, 4000000, 3200000, 2400000, 1700000, 1100000, 700000}
-  assert: CHECK(overview_level(shown_at, 0, 6.0f) == 0)
-  assert: CHECK(overview_level(shown_at, 1000000, 1.4f) == 0)
-  assert: CHECK(overview_level(shown_at, 4500000, 1.4f) == 5)
-  assert: CHECK(overview_level(shown_at, 5000000, 4.0f) == 7)
-  assert: CHECK(overview_level(shown_at, 6000000, 6.0f) == coarser_grid_levels)
+  assert: CHECK(overview_level(shown_at, 4500000, std::nullopt) == 0)
+  assert: CHECK(overview_level(shown_at, 0, 6600000) == 0)
+  assert: CHECK(overview_level(shown_at, 0, 3000000) == 4)
+  assert: CHECK(overview_level(shown_at, 1000000, 6600000) == 0)
+  assert: CHECK(overview_level(shown_at, 4500000, 6600000) == 5)
+  assert: CHECK(overview_level(shown_at, 5000000, 5900000) == 7)
+  assert: CHECK(overview_level(shown_at, 6000000, 5900000) == coarser_grid_levels)
+  assert: CHECK(overview_level(shown_at, 45000000, 66000000) == 0)
+
+[case] tests/full_density_test.cpp :: full density: the overview's most points from the free memory, in steps that keep the saved overview's key
+  markers: -
+  assert: CHECK(overview_points_for_memory(std::uint64_t{16} << 30) == 64000000)
+  assert: CHECK(overview_points_for_memory(std::uint64_t{15} << 30) == 32000000)
+  assert: CHECK(overview_points_for_memory(0) == 1000000)
+
+[case] tests/full_density_test.cpp :: full density: no section is read before the window has measured its frame
+  markers: -
+  number: book.belong_to(1)
+  assert: REQUIRE(book.ask(1, 0.0, 1.0, std::nullopt) != 0)
+  assert: CHECK_FALSE(book.has_requests())
+  assert: CHECK_FALSE(book.next().has_value())
+  assert: CHECK_FALSE(book.state().measured)
+  assert: CHECK(book.set_budget(1000, 1.5f))
+  assert: CHECK(book.state().measured)
+  assert: CHECK(book.next().has_value())
 
 [file] tests/fusion_orientation_test.cpp
 
@@ -813,7 +852,7 @@
   number: s.log_height = 250.0f
   number: s.result_view.overview_finest_cm = 3.0f
   number: s.result_view.overview_coarsest_cm = 12.5f
-  number: s.result_view.overview_million_points = 12.0f
+  number: s.result_view.spot_detail_m = 3.0f
   number: s.result_view.place_marker_colour = {1.0f, 128.0f / 255.0f, 0.0f}
   number: s.result_view.section_colour = {0.0f, 1.0f, 64.0f / 255.0f}
   assert: REQUIRE(save_app_settings(file.path, s, log))
@@ -966,14 +1005,6 @@
   assert: CHECK((camera.rotation() * Eigen::Vector3f::UnitZ() - Eigen::Vector3f::UnitY()).norm() < 1e-5f)
   number: camera.drag_rotate(35.0f, 80.0f)
   assert: CHECK((camera.rotation() * Eigen::Vector3f::UnitZ() - Eigen::Vector3f::UnitY()).norm() < 1e-5f)
-
-[case] tests/gui_camera_test.cpp :: gui camera: the point on the ground under a pixel
-  markers: -
-  loop: for (const bool orthographic : {false, true})
-  value: const Eigen::Vector3f point(2.0f, 1.0f, 0.0f)
-  assert: CHECK((camera.ground_point(p.x(), p.y(), 800.0f, 600.0f) - point).norm() < (orthographic ? 0.05f : 0.01f))
-  call: looking(CameraView::Front)
-  assert: CHECK(level.ground_point(400.0f, 300.0f, 800.0f, 600.0f).allFinite())
 
 [case] tests/gui_camera_test.cpp :: gui camera: a place gone to becomes the rotation centre at the distance kept, the view moved as little as possible
   markers: -
@@ -1365,6 +1396,260 @@
   loop: for (std::size_t k = 0; k < times.size(); k++)
   assert: CHECK(times[k] == static_cast<float>(3 * k))
   assert: CHECK(session.range(ColourMode::Time).high == 39.0f)
+
+[file] tests/gui_surface_pick_test.cpp
+  value: constexpr float width = 1920.0f, height = 1080.0f
+  value: Dice :: std::mt19937 engine{7}
+  number: operator() :: return static_cast<float>(engine()) / 4294967296.0f
+  default: view_from() :: defaults of (const Eigen::Vector3f &eye, const Eigen::Vector3f &target, bool orthographic = false)
+  number: view_from() :: view.row(0).head<3>() = right
+  number: view_from() :: view.row(1).head<3>() = right.cross(forward)
+  number: view_from() :: view.row(2).head<3>() = -forward
+  number: view_from() :: view.topRightCorner<3, 1>() = -view.topLeftCorner<3, 3>() * eye
+  default: add_sheet() :: defaults of (Session &session, float a, float b, float spacing, Dice &dice, const std::function<Eigen::Vector3f(float, float)> &at, std::uint8_t coarser = 255)
+  loop: add_sheet() :: for (int u = 0; u < squares(a); u++)
+  loop: add_sheet() :: for (int v = 0; v < squares(b); v++)
+  number: add_sheet() :: session.add_point({at(spacing * (static_cast<float>(u) + du), spacing * (static_cast<float>(v) + dv)), 1.0f, 1.0f, 0.0f, coarser})
+  default: add_wall() :: defaults of (Session &session, float x, Dice &dice, float spacing = 0.10f)
+  number: add_wall() :: add_sheet(session, 8.0f, 5.0f, spacing, dice, [&](float u, float v) {...})
+  number: add_wall() :: return Eigen::Vector3f(x, u - 4.0f, v - 2.5f)
+  number: empty_scene() :: scene.sessions.resize(1)
+  default: View() :: defaults of (const Scene &scene, const Eigen::Matrix4f &map_to_clip, std::size_t level = 0)
+  default: through() :: defaults of (const Eigen::Vector3f &place, std::size_t most = 8, const SurfaceRule &rule = {})
+  assert: through() :: REQUIRE(pixel)
+
+[case] tests/gui_surface_pick_test.cpp :: surface pick: a near wall with wide gaps between its points is the surface everywhere, not the denser wall behind it
+  markers: -
+  number: add_wall(scene.sessions[0], 3.0f, dice)
+  number: add_wall(scene.sessions[0], 6.0f, dice, 0.03f)
+  value: int near_wall = 0, behind = 0, point_on_near = 0, lines = 0
+  loop: for (float y = -1.5f; y <= 1.5f; y += 0.13f)
+  loop: for (float z = -1.0f; z <= 1.0f; z += 0.11f)
+  value: const Eigen::Vector3f place(3.0f, y, z)
+  call: view.through(place)
+  number: near_wall += (hits[0].position - place).norm() < 0.01f && hits[0].flat && hits[0].normal.x() < -0.99f
+  number: behind += hits.size() == 2 && std::abs(hits[1].position.x() - 6.0f) < 0.01f
+  value: const auto point = pick_point(scene, DrawnCloud{}, view.m, width, height, *pixel_of(place, view.m, width, height), 3.0f)
+  number: point_on_near += point && std::abs(point->position.x() - 3.0f) < 0.01f
+  assert: CHECK(near_wall == lines)
+  assert: CHECK(behind == lines)
+  assert: CHECK(point_on_near < lines / 10)
+
+[case] tests/gui_surface_pick_test.cpp :: surface pick: a floor seen at a low angle is one surface, met where the line of sight meets it
+  markers: -
+  number: add_sheet(scene.sessions[0], 40.0f, 10.0f, 0.10f, dice, [](float u, float v) {...})
+  number: return Eigen::Vector3f(u, v - 5.0f, -1.6f)
+  loop: for (float x = 3.0f; x <= 25.0f; x += 1.1f)
+  value: const Eigen::Vector3f place(x, 0.3f, -1.6f)
+  call: view.through(place)
+  assert: REQUIRE(hits.size() == 1)
+  assert: CHECK((hits[0].position - place).norm() < 0.03f)
+  assert: CHECK(hits[0].normal.z() > 0.99f)
+
+[case] tests/gui_surface_pick_test.cpp :: surface pick: rough rock is a surface too; only its tilt is left out where it is not flat
+  markers: -
+  number: [rock] return 5.0f + 0.25f * std::sin(9.0f * y) * std::cos(9.0f * z)
+  number: add_sheet(scene.sessions[0], 8.0f, 5.0f, 0.10f, dice, [&](float u, float v) {...})
+  number: return Eigen::Vector3f(rock(u - 4.0f, v - 2.5f) + 0.1f * (dice() - 0.5f), u - 4.0f, v - 2.5f)
+  value: int found = 0, lines = 0
+  loop: for (float y = -1.5f; y <= 1.5f; y += 0.17f)
+  loop: for (float z = -1.0f; z <= 1.0f; z += 0.19f)
+  value: const std::vector<SurfaceHit> hits = view.through(Eigen::Vector3f(5.0f, y, z), 1)
+  call: view.through(Eigen::Vector3f(5.0f, y, z), 1)
+  number: found += !hits.empty() && std::abs(hits[0].position.x() - rock(hits[0].position.y(), hits[0].position.z())) < 0.2f
+  assert: CHECK(found >= lines * 95 / 100)
+
+[case] tests/gui_surface_pick_test.cpp :: surface pick: a railing's bar, then the wall behind it; between the bars the wall; stray points never
+  markers: -
+  value: Session &session = scene.sessions[0]
+  number: add_wall(session, 8.0f, dice)
+  loop: for (int bar = -4; bar <= 4; bar++)
+  loop: for (float z = -1.0f; z < 1.0f; z += 0.025f)
+  number: session.add_point({Eigen::Vector3f(4.0f + 0.02f * dice(), 0.6f * static_cast<float>(bar) + 0.02f * dice(), z), 1.0f, 2.0f, 0.0f})
+  loop: for (int k = 0; k < 10; k++)
+  number: session.add_point({Eigen::Vector3f(1.0f + 0.25f * static_cast<float>(k), 0.0f, 0.0f), 1.0f, 3.0f, 0.0f})
+  value: const std::vector<SurfaceHit> on_bar = view.through(Eigen::Vector3f(4.01f, 0.61f, 0.2f))
+  call: view.through(Eigen::Vector3f(4.01f, 0.61f, 0.2f))
+  assert: REQUIRE(on_bar.size() == 2)
+  assert: CHECK(std::abs(on_bar[0].position.x() - 4.0f) < 0.05f)
+  assert: CHECK(on_bar[0].time_s == 2.0f)
+  assert: CHECK(std::abs(on_bar[1].position.x() - 8.0f) < 0.02f)
+  assert: CHECK(on_bar[1].time_s == 1.0f)
+  loop: for (const float y : {-0.9f, 0.3f, 0.9f})
+  value: const std::vector<SurfaceHit> between = view.through(Eigen::Vector3f(4.0f, y, 0.2f))
+  call: view.through(Eigen::Vector3f(4.0f, y, 0.2f))
+  assert: REQUIRE(between.size() == 1)
+  assert: CHECK(std::abs(between[0].position.x() - 8.0f) < 0.02f)
+  value: const std::vector<SurfaceHit> stray = view.through(Eigen::Vector3f(4.0f, 0.0f, 0.0f), 1)
+  call: view.through(Eigen::Vector3f(4.0f, 0.0f, 0.0f), 1)
+  assert: REQUIRE(stray.size() == 1)
+  assert: CHECK(std::abs(stray[0].position.x() - 4.0f) < 0.1f)
+  loop: for (float y = -1.0f; y <= 1.0f; y += 0.05f)
+  value: const Eigen::Vector3f place(4.0f, y, 0.3f)
+  value: const std::vector<SurfaceHit> all = view.through(place), one = view.through(place, 1)
+  call: view.through(place)
+  call: view.through(place, 1)
+  assert: REQUIRE(!all.empty())
+  assert: REQUIRE(one.size() == 1)
+  assert: CHECK(one[0].position == all[0].position)
+  assert: CHECK(one[0].normal == all[0].normal)
+
+[case] tests/gui_surface_pick_test.cpp :: surface pick: beside a wall's edge the line of sight goes on to what is behind
+  markers: -
+  number: add_sheet(scene.sessions[0], 4.0f, 5.0f, 0.10f, dice, [](float u, float v) {...})
+  number: return Eigen::Vector3f(4.0f, u - 4.0f, v - 2.5f)
+  number: add_wall(scene.sessions[0], 8.0f, dice)
+  value: int inside = 0, outside = 0, lines = 0
+  loop: for (float z = -1.1f; z <= 1.1f; z += 0.1f)
+  value: const std::vector<SurfaceHit> in = view.through(Eigen::Vector3f(4.0f, -0.1f, z), 1), out = view.through(Eigen::Vector3f(4.0f, 0.1f, z), 1)
+  call: view.through(Eigen::Vector3f(4.0f, -0.1f, z), 1)
+  call: view.through(Eigen::Vector3f(4.0f, 0.1f, z), 1)
+  number: inside += !in.empty() && std::abs(in[0].position.x() - 4.0f) < 0.05f
+  number: outside += !out.empty() && std::abs(out[0].position.x() - 8.0f) < 0.05f
+  assert: CHECK(inside == lines)
+  assert: CHECK(outside == lines)
+
+[case] tests/gui_surface_pick_test.cpp :: surface pick: a wall measured twice is two surfaces when its copies stand apart
+  markers: -
+  number: add_wall(scene.sessions[0], 5.0f, dice)
+  number: add_wall(scene.sessions[0], 5.3f, dice)
+  value: int both = 0, lines = 0
+  loop: for (float y = -1.5f; y <= 1.5f; y += 0.13f)
+  value: const std::vector<SurfaceHit> hits = view.through(Eigen::Vector3f(5.0f, y, 0.1f))
+  call: view.through(Eigen::Vector3f(5.0f, y, 0.1f))
+  number: both += hits.size() == 2 && std::abs(hits[0].position.x() - 5.0f) < 0.05f && std::abs(hits[1].position.x() - 5.3f) < 0.05f
+  assert: CHECK(both == lines)
+
+[case] tests/gui_surface_pick_test.cpp :: surface pick: only what is drawn counts: the level, a hidden cloud, where a session is placed; orthographic too
+  markers: -
+  number: [wall] return Eigen::Vector3f(x, u - 4.0f, v - 2.5f)
+  number: add_sheet(scene.sessions[0], 8.0f, 5.0f, 0.10f, dice, wall(3.0f), 0)
+  number: add_sheet(scene.sessions[0], 8.0f, 5.0f, 0.10f, dice, wall(6.0f), 3)
+  value: const Eigen::Vector3f place(3.0f, 0.2f, 0.1f)
+  assert: CHECK(View(scene, m, 0).through(place).size() == 2)
+  call: View(scene, m, 0).through(place)
+  value: const std::vector<SurfaceHit> coarser = View(scene, m, 3).through(place)
+  call: View(scene, m, 3).through(place)
+  assert: REQUIRE(coarser.size() == 1)
+  assert: CHECK(coarser[0].position.x() == doctest::Approx(6.0f).epsilon(0.01))
+  assert: CHECK(View(scene, m, 4).through(place).empty())
+  call: View(scene, m, 4).through(place)
+  call: orthographic.through(place)
+  assert: REQUIRE(flat_view.size() == 2)
+  assert: CHECK((flat_view[0].position - place).norm() < 0.02f)
+  number: scene.sessions[0].placement.translate(Eigen::Vector3f(1.0f, 0.0f, 0.0f))
+  call: View(scene, m).through(place)
+  assert: REQUIRE(placed.size() == 2)
+  assert: CHECK(placed[0].position.x() == doctest::Approx(4.0f).epsilon(0.01))
+  number: scene.sessions[0].shown = false
+  assert: CHECK(View(scene, m).through(place).empty())
+  call: View(scene, m).through(place)
+  assert: CHECK(none.surfaces_at(Eigen::Vector2f(10.0f, 10.0f), SurfaceRule{}, 1).empty())
+
+[file] tests/gui_surface_placing_test.cpp
+  value: constexpr float width = 1280.0f, height = 720.0f
+  default: looking_along_x() :: defaults of (float from_x = 0.0f)
+  value: looking_along_x() :: const Eigen::Vector3f eye(from_x, 0.0f, 0.0f)
+  number: looking_along_x() :: view.row(0).head<3>() = Eigen::Vector3f(0.0f, -1.0f, 0.0f)
+  number: looking_along_x() :: view.row(1).head<3>() = Eigen::Vector3f::UnitZ()
+  number: looking_along_x() :: view.row(2).head<3>() = -Eigen::Vector3f::UnitX()
+  number: looking_along_x() :: view.topRightCorner<3, 1>() = -view.topLeftCorner<3, 3>() * eye
+  number: walls() :: scene.sessions.resize(1)
+  value: walls() :: std::mt19937 engine(3)
+  number: walls() :: [dice] return static_cast<float>(engine()) / 4294967296.0f
+  loop: walls() :: for (int u = 0; u < 80; u++)
+  loop: walls() :: for (int v = 0; v < 50; v++)
+  number: walls() :: scene.sessions[0].add_point({Eigen::Vector3f(x, 0.1f * (static_cast<float>(u) + du) - 4.0f, 0.1f * (static_cast<float>(v) + dv) - 2.5f), 1.0f, x, 0.0f})
+  default: frame_of() :: defaults of (const Scene &scene, const Eigen::Matrix4f &m, std::optional<Eigen::Vector2f> cursor, bool still = true)
+  value: const Eigen::Vector2f middle(width / 2.0f, height / 2.0f)
+
+[case] tests/gui_surface_placing_test.cpp :: surface placing: nothing until the view stands still, then the first surface; a click places it and the mode ends
+  markers: -
+  value: const Scene scene = walls({3.0f, 6.0f})
+  assert: CHECK_FALSE(placing.update(frame_of(scene, m, middle), serial))
+  assert: REQUIRE(placing.active())
+  assert: CHECK(placing.update(frame_of(scene, m, middle, false), serial))
+  assert: CHECK(placing.waiting())
+  assert: CHECK_FALSE(placing.shown())
+  assert: CHECK_FALSE(placing.place())
+  assert: CHECK(placing.active())
+  assert: CHECK_FALSE(placing.update(frame_of(scene, m, middle), serial))
+  assert: REQUIRE(placing.shown())
+  assert: CHECK(placing.shown()->position.x() == doctest::Approx(3.0f).epsilon(0.005))
+  assert: CHECK(placing.shown()->time_s == 3.0f)
+  assert: CHECK(placing.layer() == 0)
+  assert: REQUIRE(placed)
+  assert: CHECK(placed->purpose == PlacingFor::Spot)
+  assert: CHECK(placed->hit.position.x() == doctest::Approx(3.0f).epsilon(0.005))
+  assert: CHECK_FALSE(placing.active())
+  assert: CHECK_FALSE(placing.shown())
+
+[case] tests/gui_surface_placing_test.cpp :: surface placing: Tab goes to the surface behind and stays on it while the mouse moves; Shift+Tab comes back
+  markers: -
+  value: const Scene scene = walls({3.0f, 6.0f, 9.0f})
+  assert: REQUIRE(placing.shown())
+  assert: CHECK(placing.layer() == 1)
+  assert: CHECK(placing.shown()->position.x() == doctest::Approx(6.0f).epsilon(0.005))
+  assert: CHECK(placing.behind_first_m() == doctest::Approx(3.0f).epsilon(0.01))
+  loop: for (int k = 1; k <= 10; k++)
+  number: placing.update(frame_of(scene, m, middle + Eigen::Vector2f(12.0f * static_cast<float>(k), -7.0f * static_cast<float>(k))), serial)
+  assert: REQUIRE(placing.shown())
+  assert: CHECK(placing.shown()->time_s == 6.0f)
+  assert: CHECK(placing.shown()->time_s == 9.0f)
+  assert: CHECK(placing.shown()->time_s == 6.0f)
+  assert: CHECK(placing.shown()->time_s == 3.0f)
+  assert: CHECK(placing.layer() == 0)
+  assert: REQUIRE(placed)
+  assert: CHECK(placed->purpose == PlacingFor::RotationPoint)
+
+[case] tests/gui_surface_placing_test.cpp :: surface placing: a moved camera or changed points hide the crosshair until sorted again; no cursor, no surface; cancel
+  markers: -
+  value: Scene scene = walls({3.0f})
+  assert: REQUIRE(placing.shown())
+  assert: CHECK(placing.update(frame_of(scene, looking_along_x(1.0f), middle, false), serial))
+  assert: CHECK_FALSE(placing.shown())
+  assert: CHECK_FALSE(placing.update(frame_of(scene, looking_along_x(1.0f), middle), serial))
+  assert: REQUIRE(placing.shown())
+  assert: CHECK(placing.shown()->distance_m == doctest::Approx(2.0f).epsilon(0.01))
+  loop: for (int u = 0; u < 80; u++)
+  loop: for (int v = 0; v < 50; v++)
+  number: scene.sessions[0].add_point({Eigen::Vector3f(2.0f, 0.1f * static_cast<float>(u) - 4.0f + 0.05f, 0.1f * static_cast<float>(v) - 2.5f + 0.05f), 1.0f, 2.0f, 0.0f})
+  assert: CHECK(placing.update(frame_of(scene, looking_along_x(1.0f), middle, false), serial))
+  number: placing.update(frame_of(scene, looking_along_x(1.0f), middle), serial)
+  assert: REQUIRE(placing.shown())
+  assert: CHECK(placing.shown()->time_s == 2.0f)
+  number: placing.update(frame_of(scene, looking_along_x(1.0f), std::nullopt), serial)
+  assert: CHECK_FALSE(placing.shown())
+  number: placing.update(frame_of(scene, looking_along_x(1.0f), Eigen::Vector2f(5.0f, 5.0f)), serial)
+  assert: CHECK_FALSE(placing.shown())
+  assert: CHECK_FALSE(placing.active())
+  assert: CHECK_FALSE(placing.place())
+
+[case] tests/gui_surface_placing_test.cpp :: surface placing: the rule's spacing from the overview's grids and its level; the default without grids
+  markers: -
+  value: const std::array<double, 3> grids{0.10, 0.05, 0.025}
+  assert: CHECK(surface_rule_for(grids, 0).spacing_m == 0.10)
+  assert: CHECK(surface_rule_for(grids, 2).spacing_m == 0.10)
+  assert: CHECK(surface_rule_for(grids, 5).spacing_m == doctest::Approx(0.025 * std::pow(1.5, 5)))
+  assert: CHECK(surface_rule_for({0.0, 0.0, 0.0}, 3).spacing_m == SurfaceRule{}.spacing_m)
+  assert: CHECK(surface_rule_for({0.10, 0.05, -1.0}, 0).spacing_m == SurfaceRule{}.spacing_m)
+
+[case] tests/gui_surface_placing_test.cpp :: surface placing: a placed hit is a spot in the shown session's coordinates and on the recording's clock
+  markers: -
+  number: scene.sessions.resize(2)
+  value: Session &shown = scene.sessions[0]
+  number: shown.start_s = 1000.0
+  number: shown.placement = Eigen::Translation3f(10.0f, 0.0f, 0.0f) * Eigen::AngleAxisf(0.5f * 3.14159265f, Eigen::Vector3f::UnitZ())
+  number: hit.session = 0
+  number: hit.position = shown.placement * Eigen::Vector3f(1.0f, 2.0f, 3.0f)
+  number: hit.time_s = 12.5f
+  assert: REQUIRE(spot)
+  assert: CHECK(spot->position.isApprox(Eigen::Vector3f(1.0f, 2.0f, 3.0f), 1e-5f))
+  assert: CHECK(spot->time_s == 1012.5)
+  number: hit.session = 1
+  assert: CHECK_FALSE(spot_at(hit, scene, shown))
+  number: hit.session = 7
+  assert: CHECK_FALSE(spot_at(hit, scene, shown))
 
 [file] tests/gui_theme_test.cpp
 
@@ -7009,6 +7294,24 @@
   assert: CHECK_FALSE(odd.notes->places[0].spot)
   assert: CHECK(odd.notes->places[0].passes == std::vector<std::array<double, 2>>{{1.0, 2.0}})
 
+[case] tests/place_notes_test.cpp :: place marks: the map's menu without a node starts the crosshair; the spot it places is one undo step
+  markers: -
+  value: Session session = ten_windows(100.0)
+  assert: CHECK(cloud.on_cloud)
+  assert: CHECK_FALSE(cloud.start)
+  number: marks.open_menu(3)
+  assert: CHECK_FALSE(node.on_cloud)
+  assert: CHECK(node.start)
+  number: marks.set_spot_near_m(6.0)
+  number: spot.add_spot = SpotAt{Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4}
+  assert: CHECK(marks.apply(spot, session, std::nullopt, model))
+  assert: REQUIRE(session.places.size() == 1)
+  assert: CHECK(session.places[0].spot)
+  assert: CHECK(session.places[0].first_window == 1)
+  assert: CHECK(marks.selected() == std::optional<std::size_t>(0))
+  assert: CHECK(marks.apply(undo, session, std::nullopt, model))
+  assert: CHECK(session.places.empty())
+
 [file] tests/recording_files_test.cpp
 
 [case] tests/recording_files_test.cpp :: pair_recording_files pairs LiDAR and IMU chunks in sorted order
@@ -8888,8 +9191,7 @@
   markers: -
   call: made_up_result("gui_sections")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
-  number: options.marked_million_points = 10e-6f
-  number: model.set_section_room(20)
+  number: model.set_section_frame(10, 20)
   assert: CHECK(model.load_section(1.0, 2.0, 1) == 0)
   assert: REQUIRE(number != 0)
   assert: REQUIRE(overview < 40)
@@ -8966,7 +9268,7 @@
   value: std::atomic<std::uint64_t> held{0}
   call: made_up_result("gui_sections_held")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
-  number: options.marked_million_points = 10e-6f
+  number: model.set_section_frame(10, std::numeric_limits<std::size_t>::max())
   assert: REQUIRE(number != 0)
   value: const std::uint64_t a = model.load_section(1.0, 1.1, number)
   assert: CHECK(model.section_wanted(a))
@@ -8986,6 +9288,7 @@
   value: std::atomic<std::uint64_t> held{0}
   call: made_up_result("gui_sections_kept")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
+  number: model.set_section_frame(1000000, 1000000)
   assert: REQUIRE(number != 0)
   value: const std::uint64_t a = model.load_section(1.0, 1.1, number)
   value: const std::uint64_t b = model.load_section(1.2, 1.3, number)
@@ -9064,6 +9367,7 @@
   markers: -
   call: made_up_result("gui_sections_undo")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
+  number: model.set_section_frame(1000000, 1000000)
   assert: REQUIRE(number != 0)
   assert: REQUIRE(frame(start, 1))
   assert: REQUIRE(frame(end, 5))
