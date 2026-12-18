@@ -780,17 +780,36 @@ density only for the marked sections, and the camera moves smoothly over it with
         them, stops them (a section's read has no stop of its own yet), or the run panel says that one is under way.
       Verify: the export's test (`saved result: a place is exported*`) with the new checks; the user tries the map menu's
       export and a name typed without its ending.
-- [ ] 10.6l PROPOSED, waits for the user's go (the user's idea, 2026-12-18, on Livox 3: "hard to see something because
+- [ ] 10.6l The user's go 2026-12-18 for steps 1 and 2, to be done WITH FABLE (the user: "leave this for fable"; no code
+      yet, branch `gui/2026-12-18-point-size-by-distance`). The user's idea on Livox 3 ( "hard to see something because
       the walls are too transparent ... should we maybe compute a mesh like web"): walls that look closed.
+      The user tried a larger point size: it helps.
       Cause (from the code and the app settings, not measured): a point is drawn with one size in pixels whatever its
       distance (`point_size_px`, 1 in the user's settings); the closer the view, the more pixels lie between two
       neighbours of a wall (2.5 cm apart at 5 m: about 5 pixels), and what is behind shows through.
       - Step 1: each point drawn as large as the distance to its neighbours looks from there (the cube's grid over the
         depth, in the vertex shader, with a largest size), the View menu's size as a factor on it. No new data.
       - Step 2, if step 1 is not enough: discs turned into the surface, from normals computed once with the overview.
+      - The user's rules for the discs (2026-12-18): "disc should be only as large to halfway close distance to neighbor
+        and points on the margin have no discs".
+      - Found while reading the code (2026-12-18), open for the design:
+        - the cube's grid alone does not give a point's gap: the overview mixes grids (2.5 cm on detail, up to 10 cm
+          on flat walls) and a point does not say which one it was thinned on. A neighbour distance per point would
+          serve step 1 and the discs; `CloudPoint` is 28 bytes by a static_assert, its padding is used up;
+        - a frame draws only the first part of a cube's points, so the gap drawn is the larger of the point's own and
+          the cube's drawn spacing; a wider spacing while the view moves must widen the points too;
+        - round discs of half the distance to the nearest neighbour touch and leave gaps between them (on a square
+          grid they cover 78 %), and thinned points stand unevenly, so which neighbour the distance is taken to needs
+          a measured choice; neighbours across a cube's border must be found, or the border looks like a margin;
+        - the same for a section at full density (0.4 cm) and the live preview (not cut into cubes).
+      - Research (Sonnet, 2026-12-18): Potree sizes points by the spacing at their octree depth and the camera distance
+        (Schuetz 2016); oriented discs need a normal per point (2 bytes octahedral), gl_PointCoord and gl_FragDepth, all
+        in OpenGL 3.3; writing gl_FragDepth gives up the early depth test; published speeds are of 2005 hardware. Not
+        sourced: a disc seen from the side is thin, so it keeps the gap of a doubled wall a large round point hides.
       - Not proposed: a mesh of the whole result (it closes real openings, smooths over doubled walls, which the view
         is there to show, and takes long to compute).
-      Verify: the frame time with `render_bench` before and after; the user's look at Livox 3 and the forest.
+      Verify: the frame time with `render_bench` before and after; the user's look at Livox 3, the forest and a place
+        with a doubled wall, after each step.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the
