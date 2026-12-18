@@ -612,8 +612,17 @@ def parser():
     return ap
 
 
+def printable(stream):
+    """a folder name the console's or a log file's encoding lacks (a letter like o with a double acute) is written
+    escaped instead of stopping the tool"""
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(errors="backslashreplace")
+    return stream
+
+
 def main(argv=None):
     a = parser().parse_args(argv)
+    printable(sys.stdout), printable(sys.stderr)
     try:
         if a.response == "fitted" and Path(a.result).is_dir() and field_chunks(a.result):
             return 1 if convert(a.result, a.out, a)["response"].use_cosine else 0

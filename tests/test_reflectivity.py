@@ -370,6 +370,16 @@ class FittedResponseTests(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertFalse((self.src / "inside").exists())
 
+    def test_a_folder_name_the_log_s_encoding_lacks_does_not_stop_the_tool(self):
+        log = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+        with self.assertRaises(UnicodeEncodeError):
+            print("result C:\\erd\u0151\\lio_result_0", file=log)
+        log = rf.printable(io.TextIOWrapper(io.BytesIO(), encoding="cp1252"))
+        print("result C:\\erd\u0151\\lio_result_0", file=log)
+        log.flush()
+        self.assertIn(b"erd\\u0151", log.buffer.getvalue())
+        self.assertIs(rf.printable(io.StringIO()).__class__, io.StringIO)
+
     def test_too_little_overlap_writes_the_table_and_no_cloud(self):
         def one_range_each(rng, piece, level):
             b = rng.choice(np.flatnonzero((rr.RANGE_EDGES[:-1] >= 0.4) & (rr.RANGE_EDGES[1:] <= 8.0)), int(piece.max()) + 1)[piece]
