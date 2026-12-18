@@ -47,7 +47,8 @@ public:
     CloudBuffer(const CloudBuffer &) = delete;
     CloudBuffer &operator=(const CloudBuffer &) = delete;
 
-    void set(const std::vector<CloudPoint> &points);
+    // false: the graphics card has no memory for them; the buffer is then empty and draws nothing
+    bool set(const std::vector<CloudPoint> &points);
 
 private:
     friend class Renderer;

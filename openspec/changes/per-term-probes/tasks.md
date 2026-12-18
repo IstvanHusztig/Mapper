@@ -754,6 +754,27 @@ density only for the marked sections, and the camera moves smoothly over it with
       - on a thread of its own with the list's bar; done or failed in the log, with the file's path.
       Verify: the exported points are those of the section at full density, at the same coordinates (test on the made-up
       result); the user opens one in CloudCompare beside another one of the result.
+- [ ] 10.6k The master review of 12e81a05..bc66114a (2026-12-18; nothing to revert, six findings; branch
+      `gui/2026-12-18-master-review-fixes`):
+      - [x] "Export the points..." in the map's right-click menu did nothing: the menu's choice now reaches the export
+        as the list's does (`App::draw_frame`).
+      - [x] An export could replace a file without a question: the save dialog asks about the name as typed, and
+        ".laz" was added afterwards. The name is now completed by `export_file_for` (`place_export.{h,cpp}`): a name
+        without .laz or .las gets .laz ("spot 1.5 m" too, which was refused before), and where that file exists the
+        first free "name (2).laz" is taken and named in the log. `scan_lio_...` is refused in any folder, not only in
+        the result's own.
+      - [x] A cloud or a section the graphics card has no memory for: `CloudBuffer::set` reads the card's answer, leaves
+        the buffer empty (nothing is drawn from storage that is not there) and the log names it. Not testable without
+        a display; the sections are bounded by the main memory only, so this is the card's own limit.
+      - [x] For one frame after another result was read, an export could take the old list's place with the new
+        result's folder: `ask_export` asks nothing unless the list shown is the shown result's.
+      - [x] Exports still waiting when the window closes are named in the log ("was not exported: dMapper was closed
+        first") instead of dropped without a line.
+      - [ ] PROPOSED, waits for the user's go: an export or a section's read goes on when a run starts, and its load
+        can change the run through the time limit (`real_time_threshold_seconds`). To decide: a run's start waits for
+        them, stops them (a section's read has no stop of its own yet), or the run panel says that one is under way.
+      Verify: the export's test (`saved result: a place is exported*`) with the new checks; the user tries the map menu's
+      export and a name typed without its ending.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the

@@ -43,10 +43,9 @@ namespace
     {
         if (!uncompressed(place.file) && lower(place.file.extension().wstring()) != L".laz")
             throw std::runtime_error("the file's name must end in .laz or .las");
-        std::error_code ec;
-        const bool in_result = fs::equivalent(place.file.parent_path(), place.result_folder, ec);
-        if (in_result && lower(place.file.filename().wstring()).starts_with(L"scan_lio_"))
-            throw std::runtime_error("the result's own clouds are named scan_lio_...: choose another name");
+        // in any folder: another result's cloud is as little to be lost as this one's (master review of bc66114a)
+        if (lower(place.file.filename().wstring()).starts_with(L"scan_lio_"))
+            throw std::runtime_error("a result's own clouds are named scan_lio_...: choose another name");
     }
 
     // LASzip's writer, closed and given back whatever happens
@@ -148,6 +147,22 @@ namespace
         if (ec)
             throw std::runtime_error("the file cannot be written: " + ec.message());
     }
+}
+
+fs::path export_file_for(const fs::path &typed)
+{
+    const std::wstring ending = lower(typed.extension().wstring());
+    if (ending == L".laz" || ending == L".las")
+        return typed;
+    fs::path file = typed;
+    file += L".laz";
+    std::error_code ec;
+    for (int n = 2; fs::exists(file, ec) && n < 10000; n++)
+    {
+        file = typed;
+        file += L" (" + std::to_wstring(n) + L").laz";
+    }
+    return file;
 }
 
 PlaceExported export_place(const PlaceExport &place, std::size_t most_points, const std::atomic<bool> *cancel,

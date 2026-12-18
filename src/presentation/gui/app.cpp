@@ -367,6 +367,7 @@ namespace
             if (choice.rotation_at_node)
                 rotation_at_picked_node();
             apply_marks(choice.marks);
+            ask_export(choice.marks); // the map's menu too (master review of bc66114a)
             PlaceMarks::density(choice.marks, run_view_.shown_session(), view_model_);
         }
         go_to_place(request.places, layout.view);
@@ -871,7 +872,9 @@ namespace
                     drawn = std::make_unique<DrawnChunk>();
                 if (drawn->revision == session.cloud()[k].revision)
                     continue;
-                drawn->buffer.set(session.cloud()[k].points);
+                if (!drawn->buffer.set(session.cloud()[k].points))
+                    log_error(view_model_.log()) << "result view: the graphics card has no memory for " << session.cloud()[k].points.size()
+                                                 << " points of the cloud; that part is not drawn";
                 drawn->revision = session.cloud()[k].revision;
             }
         }
@@ -896,7 +899,9 @@ namespace
                 if (!buffer)
                 {
                     buffer = std::make_unique<DrawnChunk>();
-                    buffer->buffer.set(section.points);
+                    if (!buffer->buffer.set(section.points))
+                        log_error(view_model_.log()) << "result view: the graphics card has no memory for a marked section's " << section.points.size()
+                                                     << " points; it is not drawn (unload or hide other sections, then hide and show this one)";
                 }
             }
     }
@@ -969,6 +974,11 @@ namespace
     {
         if (!request.export_place)
             return;
+        // for a frame after another result was read the list is still the old one's: its place and the new folder
+        // must not meet (master review of bc66114a)
+        const auto shown = view_model_.shown_result();
+        if (!shown.result || shown.number != run_view_.shown_session().result_number)
+            return;
         const auto place = export_of(run_view_.shown_session(), *request.export_place, settings_.result_view.spot_detail_m, view_model_.shown_result_folder());
         if (!place)
             return;
@@ -980,10 +990,15 @@ namespace
     void App::save_exported_place()
     {
         const std::u8string proposed = to_export_.file.u8string();
-        const fs::path file = mandeye::fd::SaveFileDialog("Export " + to_export_.name, mandeye::fd::LAS_LAZ_filter, ".laz", std::string(proposed.begin(), proposed.end()));
-        if (file.empty())
+        const fs::path typed = mandeye::fd::SaveFileDialog("Export " + to_export_.name, mandeye::fd::LAS_LAZ_filter, "", std::string(proposed.begin(), proposed.end()));
+        if (typed.empty())
             return;
-        to_export_.file = file;
+        to_export_.file = export_file_for(typed);
+        if (to_export_.file.filename() != typed.filename())
+        {
+            const std::u8string name = to_export_.file.filename().u8string();
+            log_info(view_model_.log()) << "result view: " << to_export_.name << " is exported as " << std::string(name.begin(), name.end());
+        }
         exporter_.start(to_export_);
     }
 

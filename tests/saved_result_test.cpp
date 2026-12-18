@@ -1195,6 +1195,12 @@ TEST_CASE("saved result: a place is exported with every recorded point, where th
     CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains("scan_lio_"));
     own.file = dir / "places_to_check.json";
     CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains(".laz or .las"));
+    // another result's cloud is as little to be written over (master review of bc66114a)
+    fs::create_directories(dir / "other result");
+    own.file = dir / "other result" / "scan_lio_3.laz";
+    CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains("scan_lio_"));
+    fs::remove(dir / "other result");
+
     PlaceExport elsewhere = *place;
     elsewhere.file = dir / "no such folder" / "a.laz";
     CHECK_THROWS(export_place(elsewhere, 1000, nullptr, nothing));
@@ -1225,6 +1231,60 @@ TEST_CASE("saved result: a place is exported with every recorded point, where th
     CHECK_FALSE(exporter.progress().running);
     CHECK(changes > 3);
     CHECK(las_points(place->file).size() == 11);
+}
+
+// The save dialog asks about the name as typed. The ending added afterwards makes another name, which the dialog did
+// not ask about: a file of that name is not replaced (master review of bc66114a).
+TEST_CASE("saved result: an export's file name is completed, and never onto a file the dialog did not ask about")
+{
+    const fs::path dir = fs::temp_directory_path() / "dmapper_export_name_test";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    const auto make = [](const fs::path &file) { std::ofstream(file) << "x"; };
+
+    CHECK(export_file_for(dir / "wall.laz") == dir / "wall.laz");
+    CHECK(export_file_for(dir / "wall.LAS") == dir / "wall.LAS");
+    CHECK(export_file_for(dir / "wall") == dir / "wall.laz");
+    CHECK(export_file_for(dir / "spot 1.5 m") == dir / "spot 1.5 m.laz"); // a dot in the name is no ending
+    CHECK(export_file_for(dir / L"erd\u0151") == dir / L"erd\u0151.laz");
+
+    make(dir / "wall.laz");
+    CHECK(export_file_for(dir / "wall") == dir / "wall (2).laz");
+    make(dir / "wall (2).laz");
+    CHECK(export_file_for(dir / "wall") == dir / "wall (3).laz");
+    CHECK(export_file_for(dir / "wall.laz") == dir / "wall.laz"); // typed with its ending: the dialog asked
+    make(dir / "spot 1.5 m.laz");
+    CHECK(export_file_for(dir / "spot 1.5 m") == dir / "spot 1.5 m (2).laz");
+    fs::remove_all(dir);
+}
+
+// Closed with exports still waiting: each is written, refused as cancelled or named as not exported, one line each,
+// never dropped without one (master review of bc66114a).
+TEST_CASE("saved result: exports still waiting when the window closes are named in the log")
+{
+    const fs::path dir = made_up_result("export closing");
+    struct Lines : Logger
+    {
+        std::mutex mutex;
+        std::vector<std::string> texts;
+        void write(LogLevel, std::string_view message) override
+        {
+            const std::lock_guard<std::mutex> lock(mutex);
+            texts.emplace_back(message);
+        }
+    } lines;
+    PlaceExport waiting;
+    waiting.result_folder = dir;
+    waiting.name = "waiting place";
+    waiting.ranges = {{kChunkStart[0], kChunkStart[0] + 1.0}};
+    waiting.file = dir / "waiting.laz";
+    {
+        PlaceExporter closing(lines, [] {});
+        for (int n = 0; n < 3; n++)
+            closing.start(waiting);
+    }
+    CHECK(std::count_if(lines.texts.begin(), lines.texts.end(), [](const std::string &t) { return t.find("waiting place") != std::string::npos; }) == 3);
+    fs::remove_all(dir);
 }
 
 TEST_CASE("saved result: the reflectivity as recorded and normalized, each from its own field, kept by the saved overview")

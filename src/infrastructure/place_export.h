@@ -34,3 +34,9 @@ struct PlaceExported
 // cancelled, more than most_points, no point there, one of the result's own clouds as the file, a write that failed.
 PlaceExported export_place(const PlaceExport &place, std::size_t most_points, const std::atomic<bool> *cancel,
                            const std::function<void(std::size_t done, std::size_t of)> &progress);
+
+// The file an export goes to, from the name a save dialog gave. A name that does not end in .laz or .las gets .laz
+// ("wall", also "spot 1.5 m"). The dialog asked about the name as typed, not about that one, so a file that exists
+// under the completed name is not replaced: the first free "wall (2).laz", "wall (3).laz" ... is taken. A name typed
+// with its ending is returned as it is: the dialog asked.
+std::filesystem::path export_file_for(const std::filesystem::path &typed);

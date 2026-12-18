@@ -192,11 +192,22 @@ CloudBuffer::~CloudBuffer()
     glDeleteVertexArrays(1, &array_);
 }
 
-void CloudBuffer::set(const std::vector<CloudPoint> &points)
+bool CloudBuffer::set(const std::vector<CloudPoint> &points)
 {
     glBindBuffer(GL_ARRAY_BUFFER, buffer_);
+    for (int n = 0; n < 16 && glGetError() != GL_NO_ERROR; n++) // an older error is not this call's
+    {
+    }
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(points.size() * sizeof(CloudPoint)), points.data(), GL_DYNAMIC_DRAW);
+    if (glGetError() != GL_NO_ERROR)
+    {
+        // no storage: a draw from it would read what is not there (master review of bc66114a)
+        glBufferData(GL_ARRAY_BUFFER, 0, nullptr, GL_DYNAMIC_DRAW);
+        size_ = 0;
+        return false;
+    }
     size_ = static_cast<int>(points.size());
+    return true;
 }
 
 Renderer::Renderer()

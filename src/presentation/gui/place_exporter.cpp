@@ -39,6 +39,7 @@ PlaceExporter::Progress PlaceExporter::progress() const
 
 void PlaceExporter::work()
 {
+    std::deque<PlaceExport> dropped; // asked for and not written: only when the window closes
     for (;;)
     {
         PlaceExport place;
@@ -46,6 +47,7 @@ void PlaceExporter::work()
             std::lock_guard<std::mutex> lock(mutex_);
             if (asked_.empty() || cancel_)
             {
+                dropped.swap(asked_);
                 progress_ = Progress();
                 break;
             }
@@ -56,6 +58,8 @@ void PlaceExporter::work()
         changed_();
         export_one(place);
     }
+    for (const PlaceExport &place : dropped) // named, so the log says why the file is not there (master review of bc66114a)
+        log_warning(log_) << "result view: " << place.name << " was not exported: dMapper was closed first";
     changed_();
 }
 
