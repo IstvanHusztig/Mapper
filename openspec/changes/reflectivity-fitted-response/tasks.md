@@ -61,7 +61,14 @@ The model and effort a group needs are named in its title. Runs and merges each 
         flaw of this change, the prototype's copy had it too.
         Not built: telling a point's regime from its piece's other views or from its neighbours (an own decision).
       - New copy for the user's look: `raw data\livox\erdő\lio_result_0_refl_fitted` (all 36 chunks, no merged cloud),
-        beside the prototype's `lio_result_0_refl_test`.
+        beside the prototype's `lio_result_0_refl_test`. Written 2026-12-18 in 110 s (the fit 77 s): 91,472,886 points;
+        the fit on 5,607,654 points in 229,973 pieces (share drawn 0.219), 139 of 164 range bins and 16 of 16 angle bins
+        measured, 85.0 % of the points in measured range bins, the last of the 10 rounds moved the table by at most
+        0.73 %. Chunk 9: positions, times, recorded values and the extra fields identical with the source; the median by
+        range (recorded / prototype's copy / new copy): 1.0-1.4 m 7 / 29 / 43, 1.4-1.7 m 10 / 31 / 43, 1.7-2.5 m
+        39 / 39 / 48, 2.5-4 m 28 / 29 / 28, 4-8 m 14 / 18 / 17, beyond 8 m 8 / 13 / 10; no value clipped.
+      - Not known and not to be assumed (the user, 2026-12-18): how much of a cave lies between 1.40 and 1.70 m from the
+        sensor. It is counted on the cave recording when it is there.
 - [ ] 1.3 A second recording (the user names it; a result with the extra fields, no new run): does the step show there
       too, and where.
       Verify: its table beside the forest's, to the user.
