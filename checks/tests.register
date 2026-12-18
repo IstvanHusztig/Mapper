@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 711 cases (7 should_fail, 40 skip), 5413 assertions, 695 python tests
-# assertions by macro: CHECK 3964, CHECK_FALSE 413, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 12, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 967, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 145 of them in asserting helpers; 322 calls of helpers, 2291 values, 1064 loop lines, 2885 number lines; 86 built files; 2247 python assertions
+# totals: 713 cases (7 should_fail, 40 skip), 5424 assertions, 695 python tests
+# assertions by macro: CHECK 3974, CHECK_FALSE 413, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 967, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 145 of them in asserting helpers; 323 calls of helpers, 2291 values, 1065 loop lines, 2886 number lines; 86 built files; 2247 python assertions
 # python lines by kind: assert 2269, call 117, conditional 2, default 103, guarded 106, loop 153, number 2030, value 77
 
 [file] tests/CMakeLists.txt
@@ -9609,6 +9609,7 @@
   assert: CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains("scan_lio_"))
   assert: CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains("scan_lio_"))
   assert: CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains(".laz or .las"))
+  assert: CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains("scan_lio_"))
   assert: CHECK_THROWS(export_place(elsewhere, 1000, nullptr, nothing))
   number: empty.ranges = {{end + 100.0, end + 200.0}}
   assert: CHECK_THROWS_WITH(export_place(empty, 1000, nullptr, nothing), doctest::Contains("no recorded point"))
@@ -9625,6 +9626,25 @@
   assert: CHECK(changes > 3)
   assert: CHECK(las_points(place->file).size() == 11)
   call: las_points(place->file)
+
+[case] tests/saved_result_test.cpp :: saved result: an export's file name is completed, and never onto a file the dialog did not ask about
+  markers: -
+  assert: CHECK(export_file_for(dir / "wall.laz") == dir / "wall.laz")
+  assert: CHECK(export_file_for(dir / "wall.LAS") == dir / "wall.LAS")
+  assert: CHECK(export_file_for(dir / "wall") == dir / "wall.laz")
+  assert: CHECK(export_file_for(dir / "spot 1.5 m") == dir / "spot 1.5 m.laz")
+  assert: CHECK(export_file_for(dir / L"erd\u0151") == dir / L"erd\u0151.laz")
+  assert: CHECK(export_file_for(dir / "wall") == dir / "wall (2).laz")
+  assert: CHECK(export_file_for(dir / "wall") == dir / "wall (3).laz")
+  assert: CHECK(export_file_for(dir / "wall.laz") == dir / "wall.laz")
+  assert: CHECK(export_file_for(dir / "spot 1.5 m") == dir / "spot 1.5 m (2).laz")
+
+[case] tests/saved_result_test.cpp :: saved result: exports still waiting when the window closes are named in the log
+  markers: -
+  call: made_up_result("export closing")
+  number: waiting.ranges = {{kChunkStart[0], kChunkStart[0] + 1.0}}
+  loop: for (int n = 0; n < 3; n++)
+  assert: CHECK(std::count_if(lines.texts.begin(), lines.texts.end(), [](const std::string &t) { return t.find("waiting place") != std::string::npos; }) == 3)
 
 [case] tests/saved_result_test.cpp :: saved result: the reflectivity as recorded and normalized, each from its own field, kept by the saved overview
   markers: -
