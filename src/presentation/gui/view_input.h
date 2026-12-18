@@ -12,6 +12,9 @@
 #include <optional>
 #include <utility>
 
+// the ends of ViewOptions::disc_size
+constexpr float disc_size_least = 0.5f, disc_size_most = 1.0f;
+
 // what the view shows
 struct ViewOptions
 {
@@ -23,6 +26,11 @@ struct ViewOptions
     bool trajectory_by_window = true;            // the trajectory coloured by its windows' verdicts
     float edge_shading = 0.4f;                   // 0 (none) to 1
     float point_size_px = 2.0f;                  // the point cloud's
+    // The points on a surface drawn as discs lying in it, so a wall looks closed (per-term-probes 10.6l); off: nothing
+    // of it is computed or kept. disc_size: the disc's radius as a share of the points' spacing there; 0.5 reaches
+    // halfway to the neighbours, 0.71 closes a surface whose points stand unevenly.
+    bool surface_discs = false;
+    float disc_size = 0.71f;
     bool dark = true;        // the theme
 
     bool operator==(const ViewOptions &) const = default;

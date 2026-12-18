@@ -23,6 +23,7 @@
 #include "picking.h"
 #include "renderer.h"
 #include "run_view.h"
+#include "surface_finder.h"
 #include "surface_placing.h"
 #include "tbb_executor.h"
 #include "view_input.h"
@@ -197,7 +198,19 @@ namespace
         {
             CloudBuffer buffer;
             std::uint64_t revision = 0;
+            // the discs (10.6l): the finding its buffer's surfaces are from (FoundSurfaces::number; 0: it has none),
+            // and those being looked up for it, a part per frame
+            std::uint64_t surfaces = 0, looked_up_from = 0;
+            SurfaceLookup lookup;
+            void points_changed()
+            {
+                surfaces = looked_up_from = 0;
+                lookup = SurfaceLookup();
+            }
         };
+        void upload_surfaces(const Scene &scene);
+        // false: its surfaces are not all there yet
+        bool bring_surfaces(DrawnChunk &drawn, const std::vector<CloudPoint> &points, const DiscCloud &cloud, std::size_t &budget);
         std::vector<std::vector<std::unique_ptr<DrawnChunk>>> cloud_; // by session and chunk
         std::map<std::pair<std::size_t, std::uint64_t>, std::unique_ptr<DrawnChunk>> sections_; // by session and section id
         VertexBuffer trajectory_buffer_;
@@ -210,6 +223,11 @@ namespace
         SurfacePlacing placing_; // a spot or the rotation point being placed with the crosshair
         std::optional<bool> navigation_before_;         // while placing: ImGui's keyboard navigation before it
         TbbExecutor placing_threads_;                   // the crosshair's points sorted on all cores
+        // the surfaces for the discs (10.6l), found while the View menu's option is on
+        SurfaceFinder surfaces_{placing_threads_, view_model_.log(), [this] {
+                                    run_changed_ = true;
+                                    glfwPostEmptyEvent();
+                                }};
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
         enum class Dialog { None, Parameters, Recording, SavedResult, ExportPlace } dialog_ = Dialog::None;
@@ -829,9 +847,10 @@ namespace
         // the uploads before the card's timer starts: a frame that uploads is not slower per point drawn (master review)
         upload_chunks(scene);
         upload_sections(scene);
+        upload_surfaces(scene);
         const Eigen::Matrix4f map_to_clip = camera_.projection(area.width, area.height) * camera_.view();
         const ColourMode mode = scene.shown_mode(options_.colour_mode);
-        renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading);
+        renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading, {options_.surface_discs ? options_.disc_size : 0.0f, drawn_spacing_px_});
         CloudRuns runs;
         for_each_drawn_run(scene, drawn_cloud(), map_to_clip, area.height, [&](const DrawnPart &part) {
             runs.clear();
@@ -872,12 +891,61 @@ namespace
                     drawn = std::make_unique<DrawnChunk>();
                 if (drawn->revision == session.cloud()[k].revision)
                     continue;
+                drawn->points_changed();
                 if (!drawn->buffer.set(session.cloud()[k].points))
                     log_error(view_model_.log()) << "result view: the graphics card has no memory for " << session.cloud()[k].points.size()
                                                  << " points of the cloud; that part is not drawn";
                 drawn->revision = session.cloud()[k].revision;
             }
         }
+    }
+
+    // The discs (10.6l): the surfaces found for a cloud (SurfaceFinder) go to the graphics card with its points; none
+    // wanted or none found yet: none there. A frame looks up at most 1.6 million points' and asks for the next frame.
+    void App::upload_surfaces(const Scene &scene)
+    {
+        surfaces_.update(scene, options_.surface_discs);
+        std::size_t budget = 1'600'000;
+        bool all = true;
+        for (std::size_t n = 0; n < scene.sessions.size() && n < cloud_.size(); n++)
+        {
+            const Session &session = scene.sessions[n];
+            for (std::size_t k = 0; k < session.cloud().size() && k < cloud_[n].size(); k++)
+                if (cloud_[n][k] && cloud_[n][k]->revision == session.cloud()[k].revision)
+                    all = bring_surfaces(*cloud_[n][k], session.cloud()[k].points, {n, 0}, budget) && all;
+            for (const SectionCloud &section : session.sections())
+                if (const auto drawn = sections_.find({n, section.id}); drawn != sections_.end())
+                    all = bring_surfaces(*drawn->second, section.points, {n, section.id}, budget) && all;
+        }
+        if (!all || surfaces_.wants_frame())
+            schedule_.request_frame();
+    }
+
+    bool App::bring_surfaces(DrawnChunk &drawn, const std::vector<CloudPoint> &points, const DiscCloud &cloud, std::size_t &budget)
+    {
+        const FoundSurfaces found = surfaces_.of(cloud);
+        if (drawn.surfaces == found.number)
+            return true;
+        if (found.number == 0 || points.empty())
+        {
+            drawn.buffer.clear_surfaces();
+            drawn.points_changed();
+            drawn.surfaces = found.number;
+            return true;
+        }
+        if (drawn.looked_up_from != found.number)
+        {
+            drawn.lookup = SurfaceLookup();
+            drawn.looked_up_from = found.number;
+        }
+        look_up(*found.surfaces, points, drawn.lookup, budget, placing_threads_);
+        if (!drawn.lookup.complete(points))
+            return false;
+        if (!drawn.buffer.set_surfaces(drawn.lookup.found))
+            log_error(view_model_.log()) << "result view: the graphics card has no memory for the discs of " << points.size() << " points; they stay points";
+        drawn.surfaces = found.number;
+        drawn.lookup = SurfaceLookup();
+        return true;
     }
 
     // the marked sections at full density: uploaded whole once, a buffer per section; a section gone from the scene gives its buffer up

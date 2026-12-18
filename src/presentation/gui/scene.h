@@ -161,6 +161,11 @@ public:
     // the cloud's points drawn now: all of it but those inside a section
     std::size_t shown_cloud_points() const;
     std::size_t points() const { return points_; }
+    // Another number whenever the cloud's own points are others (a point more, cleared, thinned); the same while they
+    // only move between the cloud and what a section hides.
+    std::uint64_t cloud_content() const { return content_; }
+    // every n-th of the cloud's own points, those a section hides too: where they are
+    std::vector<Eigen::Vector3f> cloud_positions(std::size_t n = 1) const;
     // the ends of a mode's ramp: the time from the lowest to the highest, all others without the lowest and the
     // highest 2 % of the points (a few stray ones would take most of the colours); a place is the one in the scene
     ValueRange range(ColourMode mode) const;
@@ -181,6 +186,7 @@ private:
     void restore_outside_sections();
     void append_to_chunks(const CloudPoint &point);
     std::uint64_t revision_ = 0;
+    std::uint64_t content_ = 0;
     std::size_t points_ = 0;
     ValueRange times_;
     std::vector<std::uint32_t> reflectivities_; // points by reflectivity

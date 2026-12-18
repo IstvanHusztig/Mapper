@@ -71,6 +71,8 @@ namespace
                 {"view", "colour_mode", &v.colour_mode},
                 {"view", "trajectory_by_window", &v.trajectory_by_window},
                 {"view", "point_size_px", Number{&v.point_size_px, 1.0f, 10.0f}},
+                {"view", "surface_discs", &v.surface_discs},
+                {"view", "disc_size", Number{&v.disc_size, disc_size_least, disc_size_most}},
                 {"view", "edge_shading", Number{&v.edge_shading, 0.0f, 1.0f}},
                 {"panels", "run_panel_open", &s.run_panel_open},
                 {"panels", "log_open", &s.log_open},

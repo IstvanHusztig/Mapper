@@ -53,6 +53,21 @@ void Session::add_point(const CloudPoint &point)
     count(normalized_, point.normalized);
     count(distances_, point.distance_m / distance_step_m);
     points_++;
+    content_++;
+}
+
+std::vector<Eigen::Vector3f> Session::cloud_positions(std::size_t n) const
+{
+    std::vector<Eigen::Vector3f> positions;
+    positions.reserve(points_ / std::max<std::size_t>(n, 1) + chunks_.size() + 1);
+    const auto take = [&](const std::vector<CloudPoint> &points) {
+        for (std::size_t k = 0; k < points.size(); k += std::max<std::size_t>(n, 1))
+            positions.push_back(points[k].position);
+    };
+    for (const CloudChunk &chunk : chunks_)
+        take(chunk.points);
+    take(hidden_);
+    return positions;
 }
 
 void Session::append_to_chunks(const CloudPoint &point)
@@ -195,6 +210,7 @@ void Session::clear_cloud()
     sections_.clear();
     hidden_.clear();
     points_ = 0;
+    content_++;
     for (std::vector<std::uint32_t> &places : places_)
         places.clear();
     reflectivities_.clear();

@@ -2,12 +2,14 @@
 
 #include "bench_common.h"
 #include "cloud_cubes.h"
+#include "cloud_surfaces.h"
 #include "console_reporting.h"
 #include "full_density.h"
 #include "overview_thinning.h"
 #include "renderer.h"
 #include "saved_result_folder.h"
 #include "scene.h"
+#include "tbb_executor.h"
 
 #include <array>
 #include <cstdint>
@@ -289,10 +291,10 @@ void main() { pixel = vec4(shade, 1.0); }
         return stats_of(ms).median_ms;
     }
 
-    SavedResult read_result(const fs::path &folder)
+    SavedResult read_result(const fs::path &folder, const SavedResultOptions &options = {})
     {
         ConsoleReporter console;
-        SavedResult result = read_saved_result(folder, SavedResultOptions{}, nullptr, console);
+        SavedResult result = read_saved_result(folder, options, nullptr, console);
         if (result.trajectory.empty() || result.cloud.empty())
             throw std::runtime_error("no trajectory or no cloud");
         result.cloud_levels.resize(result.cloud.size(), std::uint8_t{0});
@@ -418,6 +420,7 @@ void main() { pixel = vec4(shade, 1.0); }
     struct CubeChunk
     {
         CloudBuffer buffer;
+        std::vector<Eigen::Vector3f> positions; // of the buffer's points
         std::vector<CloudCube> cubes;
         Eigen::AlignedBox3f box;
     };
@@ -457,6 +460,8 @@ void main() { pixel = vec4(shade, 1.0); }
             cloud.chunks.push_back(std::make_unique<CubeChunk>());
             CubeChunk &chunk = *cloud.chunks.back();
             chunk.buffer.set(ordered);
+            for (const CloudPoint &p : ordered)
+                chunk.positions.push_back(p.position);
             chunk.cubes = std::move(cut.cubes);
             for (const CloudCube &cube : chunk.cubes)
                 chunk.box.extend(cube.box);
@@ -471,7 +476,37 @@ void main() { pixel = vec4(shade, 1.0); }
     {
         std::size_t points = 0, in_view = 0, tiles = 0; // in_view: every point of the cubes in view
         double choose_ms = 0.0, ms = 0.0;
+        double filled = 0.0; // the share of the picture's pixels with something drawn
     };
+
+    // the picture just drawn, before it is shown: its rows from the lowest, three bytes a pixel
+    std::vector<unsigned char> picture_of(const Drawing &d)
+    {
+        std::vector<unsigned char> pixels(static_cast<std::size_t>(d.width) * d.height * 3);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadBuffer(GL_BACK);
+        glReadPixels(0, 0, d.width, d.height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+        return pixels;
+    }
+
+    // the share of the picture just drawn where something is: a depth nearer than the far end
+    double filled_share(const Drawing &d)
+    {
+        std::vector<float> depths(static_cast<std::size_t>(d.width) * d.height);
+        glPixelStorei(GL_PACK_ALIGNMENT, 1);
+        glReadBuffer(GL_BACK);
+        glReadPixels(0, 0, d.width, d.height, GL_DEPTH_COMPONENT, GL_FLOAT, depths.data());
+        return static_cast<double>(std::count_if(depths.begin(), depths.end(), [](float depth) { return depth < 1.0f; })) / static_cast<double>(depths.size());
+    }
+
+    void save_picture(const Drawing &d, const fs::path &file)
+    {
+        const std::vector<unsigned char> pixels = picture_of(d);
+        std::ofstream out(file, std::ios::binary);
+        out << "P6\n" << d.width << " " << d.height << "\n255\n";
+        for (int row = d.height - 1; row >= 0; row--)
+            out.write(reinterpret_cast<const char *>(pixels.data()) + static_cast<std::size_t>(row) * d.width * 3, static_cast<std::streamsize>(d.width) * 3);
+    }
 
     // the runs of each chunk's points to draw; spacing_px 0: every point of the cubes in view
     Drawn choose(const CubedCloud &cloud, const Eigen::Matrix4f &map_to_clip, float height, float spacing_px, std::vector<CloudRuns> &runs)
@@ -498,7 +533,7 @@ void main() { pixel = vec4(shade, 1.0); }
     }
 
     // a frame's median time as the window draws it, with its edge shading
-    Drawn draw_view(const Drawing &d, Renderer &renderer, const CubedCloud &cloud, const View &view, float spacing_px, float point_px)
+    Drawn draw_view(const Drawing &d, Renderer &renderer, const CubedCloud &cloud, const View &view, float spacing_px, float point_px, float disc_share = 0.0f)
     {
         Drawn drawn;
         std::vector<CloudRuns> runs(cloud.chunks.size());
@@ -509,13 +544,15 @@ void main() { pixel = vec4(shade, 1.0); }
             const Clock::time_point t0 = Clock::now();
             drawn = choose(cloud, d.projection * view.matrix, static_cast<float>(d.height), spacing_px, runs);
             renderer.begin(0, 0, d.width, d.height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view.matrix, d.projection);
-            renderer.begin_cloud(ColourMode::Height, cloud.heights, 0.25f);
+            renderer.begin_cloud(ColourMode::Height, cloud.heights, 0.25f, {disc_share, std::max(spacing_px, 1.0f)});
             for (std::size_t k = 0; k < runs.size(); k++)
                 renderer.draw_cloud(cloud.chunks[k]->buffer, Eigen::Affine3f::Identity(), point_px, runs[k]);
             renderer.end_cloud();
             glFinish();
             if (f >= 0)
                 ms.push_back(1000.0 * seconds_since(t0));
+            if (f == 6)
+                drawn.filled = filled_share(d);
             glfwSwapBuffers(d.window);
         }
         if (const GLenum error = glGetError(); error != GL_NO_ERROR)
@@ -620,6 +657,105 @@ void main() { pixel = vec4(shade, 1.0); }
         return 0;
     }
 
+    // ---- --discs (per-term-probes 10.6l) ----
+
+    // the cloud's surfaces found and sent to the graphics card with its points, as the window does it
+    void find_surfaces(const SavedResult &result, CubedCloud &cloud)
+    {
+        TbbExecutor parallel;
+        CloudSurfaces surfaces;
+        Clock::time_point t0 = Clock::now();
+        for (const SavedPoint &p : result.cloud)
+            surfaces.add(p.position);
+        const double add_s = seconds_since(t0);
+        t0 = Clock::now();
+        surfaces.judge(parallel);
+        const double judge_s = seconds_since(t0);
+        t0 = Clock::now();
+        std::vector<std::vector<SurfacePoint>> found(cloud.chunks.size());
+        parallel.for_each_index(cloud.chunks.size(), [&](std::size_t k) {
+            for (const Eigen::Vector3f &p : cloud.chunks[k]->positions)
+                found[k].push_back(surfaces.of(p));
+        });
+        const double look_s = seconds_since(t0);
+        std::size_t points = 0, on_surface = 0, discs = 0;
+        for (std::size_t k = 0; k < found.size(); k++)
+        {
+            if (!cloud.chunks[k]->buffer.set_surfaces(found[k]))
+                throw std::runtime_error("no memory on the graphics card for the surfaces");
+            for (const SurfacePoint &s : found[k])
+            {
+                points++;
+                on_surface += s.spacing != 0 ? 1 : 0;
+                discs += has_disc(s, 0.71f) ? 1 : 0;
+            }
+        }
+        std::printf("surfaces: the points' sums %.2f s, the cells judged %.2f s, looked up for %zu points %.2f s; %.0f MB kept\n", add_s, judge_s, points, look_s,
+                    static_cast<double>(surfaces.bytes()) / 1e6);
+        for (int level = 0; level < CloudSurfaceRule::levels; level++)
+        {
+            const CloudSurfaces::Counts c = surfaces.counts()[level];
+            std::printf("  cells of %2.0f cm: %8zu, judged %8zu, on a surface %8zu, of them with an end near %8zu\n", 5.0 * (1 << level), c.cells, c.judged, c.surface, c.margin);
+        }
+        std::printf("  points on a surface %.1f %%, with a disc of 0.71 %.1f %%\n", 100.0 * on_surface / points, 100.0 * discs / points);
+    }
+
+    // how a cloud is drawn in a row of the table
+    struct DiscCase
+    {
+        const char *name;
+        float point_px, disc_share, spacing_px;
+    };
+
+    int run_discs(const fs::path &folder, const char *pictures, const SavedResultOptions &options)
+    {
+        const SavedResult result = read_result(folder, options);
+        Window window;
+        const Drawing d = drawing_in(window.handle);
+        Renderer renderer;
+        CubedCloud cloud = cubed(result.cloud, result.cloud_levels, options.finest_m, cloud_cube_m);
+        find_surfaces(result, cloud);
+        const double from = result.trajectory.front().time_s, to = result.trajectory.back().time_s;
+        std::vector<View> views = walk_views(result.trajectory, from, to, 12);
+        for (const View &v : whole_views(box_of(result.cloud), 8))
+            views.push_back(v);
+        const DiscCase cases[] = {{"points 1 px", 1.0f, 0.0f, 1.0f},     {"points 2 px", 2.0f, 0.0f, 1.0f},     {"points 4 px", 4.0f, 0.0f, 1.0f},
+                                  {"discs 0.50", 1.0f, 0.5f, 1.0f},      {"discs 0.71", 1.0f, 0.71f, 1.0f},     {"discs 1.00", 1.0f, 1.0f, 1.0f},
+                                  {"points 1 px, moving", 1.0f, 0.0f, 3.0f}, {"discs 0.71, moving", 1.0f, 0.71f, 3.0f}};
+        std::printf("\n%-8s %-20s %-16s %-16s %-16s\n", "view", "drawn as", "drawn [M]", "frame [ms]", "filled [%]");
+        for (const char *name : {"whole", "near", "inside"})
+            for (const DiscCase &c : cases)
+            {
+                std::vector<Drawn> all;
+                for (std::size_t v = 0; v < views.size(); v++)
+                {
+                    if (views[v].name != name)
+                        continue;
+                    all.push_back(draw_view(d, renderer, cloud, views[v], c.spacing_px, c.point_px, c.disc_share));
+                    if (pictures && c.spacing_px == 1.0f && v < 8)
+                    {
+                        // the frame again: the one before is on the screen now
+                        std::vector<CloudRuns> runs(cloud.chunks.size());
+                        choose(cloud, d.projection * views[v].matrix, static_cast<float>(d.height), c.spacing_px, runs);
+                        renderer.begin(0, 0, d.width, d.height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), views[v].matrix, d.projection);
+                        renderer.begin_cloud(ColourMode::Height, cloud.heights, 0.25f, {c.disc_share, c.spacing_px});
+                        for (std::size_t k = 0; k < runs.size(); k++)
+                            renderer.draw_cloud(cloud.chunks[k]->buffer, Eigen::Affine3f::Identity(), c.point_px, runs[k]);
+                        renderer.end_cloud();
+                        glFinish();
+                        std::string file = std::string(name) + "_" + std::to_string(v) + "_" + c.name + ".ppm";
+                        std::replace(file.begin(), file.end(), ' ', '_');
+                        save_picture(d, fs::path(pictures) / file);
+                    }
+                }
+                std::printf("%-8s %-20s %s %s %s\n", name, c.name, middle_and_most(all, [](const Drawn &a) { return static_cast<double>(a.points) / 1e6; }).c_str(),
+                            middle_and_most(all, [](const Drawn &a) { return a.ms; }).c_str(), middle_and_most(all, [](const Drawn &a) { return 100.0 * a.filled; }).c_str());
+                std::fflush(stdout);
+            }
+        std::printf("peak memory %.2f GB\n", peak_memory_gb());
+        return 0;
+    }
+
     int named(const char *name, int (*run)(const fs::path &, const char *), const fs::path &folder, const char *csv)
     {
         try
@@ -636,3 +772,18 @@ void main() { pixel = vec4(shade, 1.0); }
 
 int card_bench(const fs::path &folder, const char *csv) { return named("card", run_card, folder, csv); }
 int tile_bench(const fs::path &folder, const char *csv) { return named("tiles", run_tiles, folder, csv); }
+int disc_bench(const fs::path &folder, const char *pictures, double finest_cm, double coarsest_cm)
+{
+    try
+    {
+        SavedResultOptions options;
+        options.finest_m = finest_cm / 100.0;
+        options.coarsest_m = std::max(finest_cm, coarsest_cm) / 100.0;
+        return run_discs(folder, pictures && std::string(pictures) != "-" ? pictures : nullptr, options);
+    }
+    catch (const std::exception &e)
+    {
+        std::fprintf(stderr, "discs: %s\n", e.what());
+        return 1;
+    }
+}

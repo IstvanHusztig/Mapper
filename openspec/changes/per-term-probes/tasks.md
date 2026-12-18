@@ -832,6 +832,44 @@ density only for the marked sections, and the camera moves smoothly over it with
         - Not measured: the frame time (only in the window), a forest, a doubled wall.
       - Not proposed: a mesh of the whole result (it closes real openings, smooths over doubled walls, which the view
         is there to show, and takes long to compute).
+      - The user's decisions on the measured options (2026-12-18): "disc per point with slider"; "and on trees and
+        fine structure leave just points", "as it is now". So: one disc per point that stands on a clear surface, its
+        size by a slider (0.50 to 1.00 of the spacing, 0.71 to start with); everything without a clear surface and the
+        points at a surface's end stay the points they are now. Step 1 as a mode of its own (every point round and
+        sized by distance) is dropped: it would fatten trees and fine structure.
+      - [x] Built (Fable, 2026-12-18, branch `gui/2026-12-18-point-size-by-distance`):
+        - `CloudSurfaces` (`src/application/cloud_surfaces.{h,cpp}`): the points' sums per cell of 5, 10 and 20 cm,
+          each cell judged from its 27-cell block (wide in two directions: the root of the middle eigenvalue at least
+          half a cell; thin in the third: at most 0.45 of it; at least 12 points, else the larger cells); the normal,
+          the spacing (1.38 over the root of the points per m2 seen from the front) and how far the surface's end is
+          (from where the block's centre of points lies) as 4 bytes per point. Verdicts kept as a sorted list (41 MB for
+          4.4 million points), the sums freed.
+        - `SurfaceFinder` (`src/presentation/gui/surface_finder.{h,cpp}`): on a thread of its own while the View
+          menu's option is on, one cloud after the other (the saved result's overview, each shown section from its own
+          points; over 8 million points from one in n); a cloud whose points are others is found again, one that only
+          gives points to a section is not (`Session::cloud_content`); off: everything given up.
+        - The renderer: a second vertex buffer of 4 bytes per point (`CloudBuffer::set_surfaces`, `CloudPoint` stays
+          28 bytes), filled at most 1.6 million points per frame; the disc shader (a square per point, the ray through
+          each pixel against the disc, `gl_FragDepth`). Added after the first pictures: the disc's depth falls back
+          towards its rim (overlapping discs meet without a step, so the edge shading draws no ring around each), and a
+          disc under 4 pixels or of a cloud drawn thinner is a plain square (far walls were most of the cost).
+        - View menu "Discs on surfaces" with the slider (0.50-1.00, 0.71 to start), app settings `[view]
+          surface_discs`, `disc_size`.
+        - Measured with `render_bench <result> --discs` on the Livox 3 overview (4.43 million points, one grid of
+          2.5 cm; this workstation's integrated graphics, 1920 x 1080; pictures and tables in
+          `experiments\gui\discs\bench3\`): 69 % of the points on a surface, 68 % with a disc of 0.71; surfaces
+          found in 2.9 s (sums 1.7, cells 1.2), looked up for all points in 0.1 s. Seen from inside (12 views, median /
+          most): picture filled 28 / 54 % with points of 1 pixel, 61 / 80 % with 2 pixels, 88 / 95 % with 4 pixels,
+          92 / 98 % with discs 0.50, 96 / 99.9 % with 0.71, 98 / 100 % with 1.00; a frame 11.5 / 19 ms with points of
+          1 pixel, 17.5 / 27 ms, 21 / 33 ms and 31 / 51 ms with those discs. From 8 m behind: 17 / 21 ms against 21 /
+          29, 27 / 36 and 39 / 50 ms. The whole map from afar: 2.3 ms either way.
+        - Seen in the pictures: at 0.71 small cracks stay where the points stand unevenly, and the edge shading turns
+          them black; at 1.00 they are gone. Where the cloud is thin (few points far from the walk) the discs are as
+          large as the points stand apart, tens of centimetres.
+        - Not done: a section's discs were not measured or looked at (built, tested without a display); a disc whose
+          centre leaves the view vanishes whole (a ragged rim of at most a disc at the view's edge); the early depth
+          test is lost for the whole cloud while the option is on (an extension, conservative depth, could give a part
+          of it back).
       Verify: the frame time with `render_bench` before and after; the user's look at Livox 3, the forest and a place
         with a doubled wall, after each step.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made

@@ -55,6 +55,15 @@ namespace
         heading(look.theme, look.fonts, "POINT SIZE");
         ImGui::SetNextItemWidth(px(220.0f));
         ImGui::SliderFloat("##size", &options.point_size_px, 1.0f, 10.0f, "%.1f px", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::Checkbox("Discs on surfaces", &options.surface_discs);
+        tooltip("A saved result's points that stand on a surface are drawn as small discs lying in it, so a wall looks closed.\n"
+                "Trees, rails, edges and the rim of a surface stay points. It costs drawing time and, once, a few seconds to find the surfaces.");
+        if (options.surface_discs)
+        {
+            ImGui::SetNextItemWidth(px(220.0f));
+            ImGui::SliderFloat("##disc", &options.disc_size, disc_size_least, disc_size_most, "disc %.2f of the spacing", ImGuiSliderFlags_AlwaysClamp);
+            tooltip("0.50: each disc reaches halfway to its neighbours (gaps stay where the points stand unevenly).\n0.71: a surface is closed. Larger: closed more surely, drawn more slowly.");
+        }
         ImGui::Separator();
         heading(look.theme, look.fonts, "TRAJECTORY");
         if (ImGui::RadioButton("One colour", !options.trajectory_by_window))
