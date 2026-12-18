@@ -18,6 +18,15 @@ The model and effort a group needs are named in its title. Runs and merges each 
       chunks not used for the fit against x1.30.
       Verify: both numbers here and to the user; a difference above 10 % in a bin with more than 1 % of the points
       means a new look before group 2.
+      Measured 2026-12-18 (`experiments\reflectivity\forest_response\new_tool_check.out`, 14 chunks), not interpreted:
+      - range factor, prototype -> new: 0.3-0.6 m 0.604 -> 0.129; 1.2-1.3 m 0.242 -> 0.169; 1.45-1.475 m 0.225 -> 0.180;
+        1.55-1.575 m 0.920 -> 0.656; 1.8-2 m 1.033 -> 0.964; 3-4 m 0.937 -> 1.038; 5-6 m 0.713 -> 0.815. Over 10 % in 15
+        bins with more than 1 % of the points;
+      - angle factor at 45-50 deg 0.984 -> 0.766, at 75-80 deg 0.968 -> 0.654;
+      - chunks not used for the fit, one piece's scatter within (pooled): recorded x1.723, cosine x1.900, prototype
+        x1.547, new x1.507; (median) x1.414, x1.614, x1.312, x1.303;
+      - the last of the 5 rounds still moved the table by up to 4.5 %.
+      STOP: the new look is for Fable (why the two differ, which is right, whether the rounds suffice) before group 2.
 - [ ] 1.3 A second recording (the user names it; a result with the extra fields, no new run): does the step show there
       too, and where.
       Verify: its table beside the forest's, to the user.
