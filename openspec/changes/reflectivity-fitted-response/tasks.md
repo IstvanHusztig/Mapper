@@ -67,8 +67,10 @@ The model and effort a group needs are named in its title. Runs and merges each 
         0.73 %. Chunk 9: positions, times, recorded values and the extra fields identical with the source; the median by
         range (recorded / prototype's copy / new copy): 1.0-1.4 m 7 / 29 / 43, 1.4-1.7 m 10 / 31 / 43, 1.7-2.5 m
         39 / 39 / 48, 2.5-4 m 28 / 29 / 28, 4-8 m 14 / 18 / 17, beyond 8 m 8 / 13 / 10; no value clipped.
-      - Not known and not to be assumed (the user, 2026-12-18): how much of a cave lies between 1.40 and 1.70 m from the
-        sensor. It is counted on the cave recording when it is there.
+      - Not to be assumed (the user, 2026-12-18): how much of a cave lies between 1.40 and 1.70 m from the sensor. Caves
+        have no standard size, and one cave recording tells nothing about the next. The band is a property of the
+        sensor and hits whatever is at that range, so the flaw is judged as one of every distance, not by how often a
+        surface might be there.
 - [ ] 1.3 A second recording (the user names it; a result with the extra fields, no new run): does the step show there
       too, and where.
       Verify: its table beside the forest's, to the user.
