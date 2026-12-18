@@ -723,7 +723,10 @@ density only for the marked sections, and the camera moves smoothly over it with
       - [ ] B. the sections by cubes, limited by memory only (limit, consent and "no room" removed); the regulator on the
         card's time; messages to the log panel (warning yellow, error red), the box with a short grey state; the user's
         look;
-      - [ ] C. close-out: docs (`render_bench` in `tools/README.md`), the removed checks to the user, step checks, merge.
+      - [x] C. close-out: docs (`render_bench` in `tools/README.md`), the removed checks to the user, step checks, merge.
+        Done 2026-12-18: the removed and changed checks agreed by the user; step checks on f211e6a9: 673 cases, 695 tool
+        tests, guards, replays and 44_short identical; a section of 19 M points 20 ms, 24 ms at most (forest). A and B are
+        built and merged; they stay open for the user's words on the sections and the sideways drag.
       Verify: no hole and no jump (tests on the order and the counts); the crosshair within D36's limits
       (`render_bench --surface`); every view of the forest's overview under 33 ms; the user's look.
 - [x] 10.6i The user's look at step B (2026-12-18): "Not chosen" out of "What did you see?" (the chosen one clicked again takes it
@@ -732,7 +735,8 @@ density only for the marked sections, and the camera moves smoothly over it with
 - [ ] 10.6j PROPOSED (the user's question, 2026-12-18; the analysis with Fable, nothing decided): would a better calculation
       of the normalized reflectivity make sense? Start from the archived change `2026-12-04-reflectivity-normalization`
       (levels B and C of its proposal, the user's decision of task 2.2) and its readings `range.out` and `views.out`.
-      An own change if it goes ahead: it alters the saved intensity, not this view.
+      An own change if it goes ahead: it alters the saved intensity, not this view. It went ahead (the user's go,
+      2026-12-18): change `reflectivity-fitted-response`.
       First reading 2026-12-18 (one forest walk, Mid-360; `experiments\reflectivity\forest_response\response.out`,
       `check.out`; reviewed): the same 5 cm voxel reads 4-6 times darker under about 1.5 m than at 2-3 m (measured at
       40-70 deg only; cause unknown; 31 % of the points lie there); the value falls with the angle less than the cosine

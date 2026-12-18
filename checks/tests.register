@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 696 cases (7 should_fail, 40 skip), 5326 assertions, 695 python tests
-# assertions by macro: CHECK 3905, CHECK_FALSE 414, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 3, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 7, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 945, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 143 of them in asserting helpers; 313 calls of helpers, 2253 values, 1041 loop lines, 2828 number lines; 85 built files; 2247 python assertions
+# totals: 711 cases (7 should_fail, 40 skip), 5413 assertions, 695 python tests
+# assertions by macro: CHECK 3964, CHECK_FALSE 413, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 12, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 967, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 145 of them in asserting helpers; 322 calls of helpers, 2291 values, 1064 loop lines, 2885 number lines; 86 built files; 2247 python assertions
 # python lines by kind: assert 2269, call 117, conditional 2, default 103, guarded 106, loop 153, number 2030, value 77
 
 [file] tests/CMakeLists.txt
@@ -25,6 +25,7 @@
   built: window_terms_test.cpp
   built: term_queries_test.cpp
   built: run_result_test.cpp
+  built: cloud_cubes_test.cpp
   built: full_density_test.cpp
   built: overview_thinning_test.cpp
   built: saved_result_test.cpp
@@ -432,6 +433,179 @@
   assert: REQUIRE(plain.ok())
   assert: CHECK(bytes.find("dmapper_snapshot_run_name_test/livox4") != std::string::npos)
 
+[file] tests/cloud_cubes_test.cpp
+  value: constexpr float width = 1600.0f, height = 900.0f
+  value: constexpr double finest = 0.025
+  loop: wall() :: for (float y = -half + spacing / 2; y < half; y += spacing)
+  loop: wall() :: for (float z = -half + spacing / 2; z < half; z += spacing)
+  number: wall_levels() :: saved.push_back({p, 0, 0, 0.0})
+  number: looking_along_x() :: view.row(0) << 0, -1, 0, eye.y()
+  number: looking_along_x() :: view.row(1) << 0, 0, 1, -eye.z()
+  number: looking_along_x() :: view.row(2) << -1, 0, 0, eye.x()
+  number: in_picture() :: return q.w() > 0 && std::abs(q.x()) <= q.w() && std::abs(q.y()) <= q.w()
+  number: points_of() :: return std::accumulate(runs.begin(), runs.end(), std::size_t{0}, [](std::size_t n, const PointRun &r) {...})
+
+[case] tests/cloud_cubes_test.cpp :: cloud cubes: the passes hold every number once, and any first part of them is spread evenly
+  markers: -
+  loop: for (const std::uint32_t n : {0u, 1u, 2u, 15u, 16u, 17u, 255u, 256u, 257u, 5000u})
+  assert: REQUIRE(order.size() == n)
+  loop: for (std::uint32_t k = 0; k < n; k++)
+  assert: REQUIRE(order[k] == k)
+  value: const std::vector<std::uint32_t> order = even_passes(5000)
+  loop: for (const std::size_t part : {20u, 100u, 700u, 3000u})
+  value: std::uint32_t widest = 5000 - first.back()
+  loop: for (std::size_t k = 1; k < first.size(); k++)
+  number: widest = std::max(widest, first[k] - first[k - 1])
+  assert: CHECK(widest <= 4.0 * 5000.0 / static_cast<double>(part))
+
+[case] tests/cloud_cubes_test.cpp :: cloud cubes: every point stands once, in its cube, the points kept on the coarsest grids first
+  markers: -
+  value: std::mt19937 rng(7)
+  value: std::uniform_real_distribution<float> at(-9.0f, 9.0f)
+  loop: for (int i = 0; i < 20000; i++)
+  number: points.emplace_back(at(rng), at(rng), 0.2f * at(rng))
+  number: levels.push_back(static_cast<std::uint8_t>(i % 10 == 9 ? 255 : i % 10))
+  assert: REQUIRE(cut.order.size() == points.size())
+  assert: CHECK(std::set<std::uint32_t>(cut.order.begin(), cut.order.end()).size() == points.size())
+  value: std::size_t next = 0
+  assert: REQUIRE(cube.first == next)
+  number: next += cube.at[0]
+  loop: for (std::uint32_t k = 0; k < cube.at[0]; k++)
+  assert: REQUIRE(cloud_cube_key(points[p]) == key)
+  assert: REQUIRE(cube.box.contains(points[p]))
+  assert: REQUIRE(k < cube.at[static_cast<std::size_t>(level)])
+  assert: REQUIRE(k >= cube.at[static_cast<std::size_t>(level) + 1])
+  assert: CHECK(next == points.size())
+
+[case] tests/cloud_cubes_test.cpp :: cloud cubes: a cube with a point in the picture is never left out, one behind or beside the view is
+  markers: -
+  value: const Eigen::Vector3f eye(1.0f, 2.0f, 3.0f)
+  value: const CubeView view(m, height, 1.0f)
+  value: std::mt19937 rng(11)
+  number: std::uniform_real_distribution<float> at(-40.0f, 40.0f), size(0.0f, 5.0f)
+  value: std::size_t seen = 0, left_out = 0
+  loop: for (int i = 0; i < 3000; i++)
+  loop: for (int k = 0; k < 60 && !inside; k++)
+  assert: REQUIRE(view.sees(box))
+  number: seen += view.sees(box) ? 1 : 0
+  number: left_out += view.sees(box) ? 0 : 1
+  assert: CHECK(seen > 100)
+  assert: CHECK(left_out > 1500)
+  assert: CHECK_FALSE(view.sees(Eigen::AlignedBox3f(eye - Eigen::Vector3f(9, 1, 1), eye - Eigen::Vector3f(5, -1, -1))))
+  assert: CHECK(view.sees(Eigen::AlignedBox3f(eye - Eigen::Vector3f(1, 1, 1), eye + Eigen::Vector3f(1, 1, 1))))
+
+[case] tests/cloud_cubes_test.cpp :: cloud cubes: two points at the wanted spacing are at most that many pixels apart anywhere in the picture
+  markers: -
+  value: const Eigen::Vector3f eye(0.0f, 0.0f, 0.0f)
+  value: const CubeView view(m, height, 1.5f)
+  value: std::mt19937 rng(5)
+  number: std::uniform_real_distribution<float> depth(5.0f, 80.0f), aside(-1.0f, 1.0f)
+  loop: for (int i = 0; i < 500; i++)
+  value: const Eigen::Vector3f low(x, aside(rng) * x, aside(rng) * 0.5f * x)
+  value: const Eigen::AlignedBox3f box(low, Eigen::Vector3f(low + Eigen::Vector3f::Constant(4.0f)))
+  assert: REQUIRE(spacing > 0.0f)
+  loop: for (int k = 0; k < 20; k++)
+  value: const auto a = pixel_of(p, m, width, height), b = pixel_of(p + Eigen::Vector3f(0, spacing, 0), m, width, height)
+  assert: REQUIRE(a)
+  assert: REQUIRE(b)
+  assert: CHECK((*b - *a).norm() <= 1.51f)
+
+[case] tests/cloud_cubes_test.cpp :: cloud cubes: the points drawn of a cube fall smoothly with the distance, all of them near the camera
+  markers: -
+  value: const std::vector<Eigen::Vector3f> points = wall(1.0f, 1.9f, 0.025f)
+  value: const CutCloud cut = cut_into_cubes(points, wall_levels(points), 8.0f)
+  assert: REQUIRE(!cut.cubes.empty())
+  assert: CHECK(points_at_spacing(cube, finest, 0.0) == cube.at[0])
+  assert: CHECK(points_at_spacing(cube, finest, finest) == cube.at[0])
+  assert: CHECK(points_at_spacing(cube, finest, coarser_grid_m(finest, 3)) == doctest::Approx(cube.at[3]).epsilon(0.01))
+  value: std::uint32_t before = cube.at[0]
+  loop: for (double spacing = finest; spacing < 3.0; spacing *= 1.02)
+  assert: REQUIRE(now >= 1)
+  assert: REQUIRE(now <= before)
+  assert: CHECK(static_cast<double>(before - now) <= 0.1 * before + 1.0)
+  assert: CHECK(before < cube.at[coarser_grid_levels])
+
+[case] tests/cloud_cubes_test.cpp :: cloud cubes: a chunk of the scene is drawn whole until it is cut, then by its distance; a change cuts it anew
+  markers: -
+  value: const std::vector<Eigen::Vector3f> points = wall(0.0f, 3.0f, 0.025f)
+  loop: for (std::size_t i = 0; i < points.size(); i++)
+  number: session.add_point({points[i], 1.0f, 0.0f, 0.0f, levels[i]})
+  assert: REQUIRE(session.cloud().size() == 1)
+  number: [drawn_from] drawn_runs(session.cloud()[0], CubeView(looking_along_x({x, 0.0f, 0.0f}), height, 1.0f), session.cloud_finest_m, runs)
+  assert: CHECK(drawn_from(-100.0f) == points.size())
+  value: const std::uint64_t revision = session.cloud()[0].revision
+  assert: CHECK(session.cloud()[0].is_cut())
+  assert: CHECK(session.cloud()[0].revision == revision)
+  assert: CHECK(session.cloud()[0].points.size() == points.size())
+  assert: CHECK(drawn_from(-8.0f) == points.size())
+  value: const double pixels = std::pow(6.0 / (2.0 * 100.0 * std::tan(0.5236) / height), 2.0)
+  assert: CHECK(static_cast<double>(drawn_from(-100.0f)) > 0.7 * pixels)
+  assert: CHECK(static_cast<double>(drawn_from(-100.0f)) < 2.5 * pixels)
+  assert: CHECK(drawn_from(5.0f) == 0)
+  number: session.add_point({Eigen::Vector3f::Zero(), 1.0f, 0.0f, 0.0f})
+  assert: CHECK_FALSE(session.cloud()[0].is_cut())
+
+[case] tests/cloud_cubes_test.cpp :: cloud cubes: an evenly thinned cloud keeps its own grid until the distance needs less
+  markers: -
+  number: session.set_even_grid(0.10)
+  assert: CHECK(coarser_grid_m(session.cloud_finest_m, coarser_grid_levels) == doctest::Approx(0.10))
+  value: const std::vector<Eigen::Vector3f> points = wall(0.0f, 1.9f, 0.10f)
+  value: const CutCloud cut = cut_into_cubes(points, std::vector<std::uint8_t>(points.size(), 255), 8.0f)
+  assert: CHECK(points_at_spacing(cube, session.cloud_finest_m, 0.099) == cube.at[0])
+  assert: CHECK(points_at_spacing(cube, session.cloud_finest_m, 0.20) == doctest::Approx(0.25 * cube.at[0]).epsilon(0.05))
+
+[case] tests/cloud_cubes_test.cpp :: cloud cubes: a section's saved points are laid in cubes, none lost, and drawn by their distance beside the cloud
+  markers: -
+  loop: for (int y = 0; y < 300; y++)
+  loop: for (int z = 0; z < 300; z++)
+  value: const int number = 300 * y + z
+  number: points.push_back({{20.0f, 0.01f * static_cast<float>(y) - 1.5f, 0.01f * static_cast<float>(z) - 1.5f}, static_cast<std::uint16_t>(number & 0xFFFF), static_cast<std::uint16_t>(number >> 16), 1.0})
+  number: section.id = 7
+  number: section.to_s = 2.0f
+  value: std::vector<bool> seen(90000, false)
+  number: seen[static_cast<std::size_t>(p.reflectivity) + (static_cast<std::size_t>(p.normalized) << 16)] = true
+  number: section.points.push_back({p.position, 0.0f, 1.0f})
+  assert: CHECK(std::all_of(seen.begin(), seen.end(), [](bool s) { return s; }))
+  number: scene.sessions.resize(1)
+  number: scene.sessions[0].add_section(section)
+  value: [drawn_from] std::size_t n = 0
+  number: [drawn_from] for_each_drawn_run(scene, DrawnCloud{cloud_shown, 1.0f}, looking_along_x({x, 0.0f, 0.0f}), height, [&](const DrawnPart &part) {...})
+  assert: [drawn_from/macro for_each_drawn_run] CHECK(part.section != nullptr)
+  assert: CHECK(drawn_from(18.0f, true) == 90000)
+  call: drawn_from(18.0f, true)
+  assert: CHECK(drawn_from(18.0f, false) == 90000)
+  call: drawn_from(18.0f, false)
+  value: const std::size_t far = drawn_from(-60.0f, true)
+  call: drawn_from(-60.0f, true)
+  assert: CHECK(far > 0)
+  assert: CHECK(far < 45000)
+  assert: CHECK(drawn_from(30.0f, true) == 0)
+  call: drawn_from(30.0f, true)
+
+[case] tests/cloud_cubes_test.cpp :: cloud cubes: while the view moves the spacing widens at once when the card is late, and comes back slowly
+  markers: -
+  number: s.measured(20.0, 1.0f)
+  assert: CHECK(s.px() == cloud_spacing_px)
+  number: s.measured(132.0, 1.0f)
+  assert: CHECK(s.px() == doctest::Approx(1.5f))
+  number: s.measured(132.0, 1.0f)
+  assert: CHECK(s.px() == doctest::Approx(1.5f))
+  number: s.measured(132.0 / 2.25, 1.5f)
+  assert: CHECK(s.px() == doctest::Approx(2.0f))
+  number: s.measured(30.0, 2.0f)
+  assert: CHECK(s.px() == doctest::Approx(2.0f))
+  number: s.measured(15.0, 2.0f)
+  assert: CHECK(s.px() < 2.0f)
+  assert: CHECK(s.px() > 1.9f)
+  loop: for (int k = 0; k < 100; k++)
+  number: s.measured(5.0, s.px())
+  assert: CHECK(s.px() == cloud_spacing_px)
+  loop: for (int k = 0; k < 10; k++)
+  number: s.measured(1000.0, s.px())
+  assert: CHECK(s.px() == MovingSpacing::widest_px)
+  number: s.measured(0.0, 1.0f)
+  assert: CHECK(s.px() == MovingSpacing::widest_px)
+
 [file] tests/consistency_test.cpp
   number: consistency_config() :: c.num_constistency_iter = 3
   number: consistency_config() :: c.in_out_params_indoor.resolution_X = c.in_out_params_indoor.resolution_Y = c.in_out_params_indoor.resolution_Z = 0.15
@@ -530,7 +704,8 @@
   default: timed_points() :: defaults of (std::size_t n, double t0 = 0.0, double step = 0.001)
   loop: timed_points() :: for (std::size_t i = 0; i < n; i++)
   number: timed_points() :: points[i].position = Eigen::Vector3f(static_cast<float>(i), 0.0f, 0.0f)
-  default: read_and_file() :: defaults of (SectionBook &book, std::size_t points, const std::string &error = "")
+  value: constexpr std::size_t plenty = 1000000000
+  default: read_and_file() :: defaults of (SectionBook &book, std::size_t points, const std::string &error = "", std::size_t memory = plenty)
   assert: read_and_file() :: REQUIRE(read)
 
 [case] tests/full_density_test.cpp :: full density: a section of the walk needs only the chunks covering its time range
@@ -543,33 +718,19 @@
   assert: CHECK(chunks_covering(chunks, -5.0, 100.0).size() == 4)
   assert: CHECK(chunks_covering(chunks, 50.0, 60.0).empty())
 
-[case] tests/full_density_test.cpp :: full density: a section keeps its points in time order, within the limit thinned evenly
+[case] tests/full_density_test.cpp :: full density: a section keeps every one of its points, in time order
   markers: -
   value: std::vector<SavedPoint> points = timed_points(1000, 0.0, 0.01)
-  value: const std::vector<SavedPoint> inside = section_points(points, 2.0, 3.0, 1000000)
+  value: const std::vector<SavedPoint> inside = section_points(points, 2.0, 3.0)
   assert: REQUIRE(inside.size() == 101)
   loop: for (std::size_t i = 1; i < inside.size(); i++)
   assert: CHECK(inside[i].time_s > inside[i - 1].time_s)
   assert: CHECK(inside.front().time_s == doctest::Approx(2.0))
   assert: CHECK(inside.back().time_s == doctest::Approx(3.0))
-  loop: for (const std::size_t limit : {std::size_t(1), std::size_t(10), std::size_t(50), std::size_t(100), std::size_t(101)})
-  value: const std::vector<SavedPoint> thinned = section_points(points, 2.0, 3.0, limit)
-  assert: CHECK(thinned.size() <= limit)
-  assert: CHECK(thinned.size() >= std::min<std::size_t>(limit, 101) / 2)
-  assert: CHECK(thinned.front().time_s == doctest::Approx(2.0))
-  number: if (thinned.size() > 1)
-  assert: CHECK(thinned.back().time_s > 2.9 - 1.0 / static_cast<double>(limit))
-  assert: CHECK(section_points(points, 2.0, 3.0, 0).empty())
-  assert: CHECK(section_points(points, 20.0, 30.0, 100).empty())
+  assert: CHECK(section_points(points, 20.0, 30.0).empty())
 
-[case] tests/full_density_test.cpp :: full density: within the limit a section joins; over it only with the user's consent and within the room; nothing goes on its own
+[case] tests/full_density_test.cpp :: full density: the loaded sections count what is shown, each once
   markers: -
-  assert: CHECK(section_fit(60, 40, 100, 0, false) == SectionFit::Fits)
-  assert: CHECK(section_fit(61, 40, 100, 150, false) == SectionFit::NeedsConsent)
-  assert: CHECK(section_fit(61, 40, 100, 150, true) == SectionFit::Fits)
-  assert: CHECK(section_fit(111, 40, 100, 150, true) == SectionFit::NoRoom)
-  assert: CHECK(section_fit(111, 40, 100, 150, false) == SectionFit::NoRoom)
-  assert: CHECK(section_fit(61, 40, 100, 0, true) == SectionFit::NoRoom)
   number: s.add(1, 40)
   number: s.add(2, 90)
   assert: CHECK(s.points() == 130)
@@ -580,92 +741,66 @@
   assert: CHECK(s.points() == 40)
   assert: CHECK_FALSE(s.holds(2))
   assert: CHECK_FALSE(s.remove(2))
-  number: std::array<std::size_t, coarser_grid_levels + 1> shown_at{}
-  number: shown_at.fill(1000000)
-  assert: CHECK(section_room(shown_at, 6000000) == 5000000)
-  number: shown_at.back() = 50000000
-  assert: CHECK(section_room(shown_at, 6000000) == 0)
-  number: shown_at.fill(1000000)
-  number: shown_at.front() = 4000000
-  assert: CHECK(section_limit(shown_at, 6000000) == 2000000)
-  assert: CHECK(section_limit(shown_at, 3000000) == 0)
 
-[case] tests/full_density_test.cpp :: section book: a section over the limit waits for consent, one beyond the room until room is made; nothing goes on its own
+[case] tests/full_density_test.cpp :: section book: a section is loaded with every point while the memory holds it, however many there are
   markers: -
-  number: book.set_budget(10, 1.5f)
   assert: CHECK(book.ask(1, 0.0, 1.0, std::nullopt) == 0)
   number: book.belong_to(1)
-  value: const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt)
-  value: const std::uint64_t b = book.ask(1, 2.0, 3.0, std::nullopt)
+  assert: CHECK_FALSE(book.has_requests())
+  value: const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt), b = book.ask(1, 3.0, 2.0, std::nullopt)
   assert: REQUIRE(a != 0)
   assert: REQUIRE(b != a)
-  assert: CHECK(read_and_file(book, 7) == SectionFiled::Loaded)
-  call: read_and_file(book, 7)
-  assert: CHECK(read_and_file(book, 6) == SectionFiled::Waits)
-  call: read_and_file(book, 6)
-  assert: CHECK(state.loaded_points == 7)
-  assert: CHECK(state.waiting == 1)
-  assert: CHECK(state.waiting_points == 6)
-  assert: CHECK(state.no_room == 0)
-  assert: CHECK(book.wanted(a))
-  assert: CHECK(book.wanted(b))
-  assert: CHECK_FALSE(book.has_requests())
-  assert: CHECK_FALSE(book.set_room(12))
-  assert: CHECK(book.state().no_room == 1)
-  assert: CHECK_FALSE(book.consent())
-  assert: CHECK(book.set_room(20))
-  assert: CHECK(read_and_file(book, 6) == SectionFiled::Loaded)
-  call: read_and_file(book, 6)
-  assert: CHECK(book.state().loaded_points == 13)
-  assert: CHECK(book.state().over_limit)
-  value: const std::uint64_t c = book.ask(1, 4.0, 5.0, std::nullopt)
-  assert: CHECK(read_and_file(book, 10) == SectionFiled::NoRoom)
-  call: read_and_file(book, 10)
+  assert: CHECK(book.status(a) == SectionStatus::Asked)
+  assert: CHECK(read_and_file(book, 40000000) == SectionFiled::Loaded)
+  call: read_and_file(book, 40000000)
+  value: const std::optional<SectionRead> read = book.next(30000000)
+  assert: REQUIRE(read)
+  assert: CHECK(read->from_s == 2.0)
+  assert: CHECK(read->most_points == 30000000)
+  assert: CHECK(book.status(b) == SectionStatus::Reading)
+  assert: CHECK(book.file(*read, 30000000, "") == SectionFiled::Loaded)
+  assert: CHECK(book.status(a) == SectionStatus::Shown)
+  assert: CHECK(book.status(b) == SectionStatus::Shown)
+  assert: CHECK(book.state().loaded_points == 70000000)
+  assert: CHECK_FALSE(book.next(plenty).has_value())
   assert: CHECK(book.drop(a))
-  assert: CHECK_FALSE(book.state().over_limit)
-  assert: CHECK_FALSE(book.has_requests())
-  assert: CHECK(book.state().waiting == 1)
-  assert: CHECK(book.state().no_room == 0)
-  assert: CHECK(book.consent())
-  assert: CHECK(read_and_file(book, 10) == SectionFiled::Loaded)
-  call: read_and_file(book, 10)
-  assert: CHECK(book.state().loaded_points == 16)
-  value: const std::uint64_t d = book.ask(1, 6.0, 7.0, std::nullopt)
-  assert: CHECK(read_and_file(book, 2) == SectionFiled::Loaded)
-  call: read_and_file(book, 2)
-  assert: CHECK(book.drop(d))
-  assert: CHECK(book.state().over_limit)
-  assert: CHECK(book.drop(c))
-  assert: CHECK_FALSE(book.state().over_limit)
-  assert: CHECK_FALSE(book.drop(c))
+  assert: CHECK_FALSE(book.drop(a))
+  assert: CHECK(book.state().loaded_points == 30000000)
 
-[case] tests/full_density_test.cpp :: section book: a new limit or detail around a spot reads the waiting sections again, with the values of now
+[case] tests/full_density_test.cpp :: section book: one the memory does not hold is not loaded, says so, and is asked again only by the user
   markers: -
-  number: book.set_budget(10, 1.5f)
-  number: book.set_room(1000)
+  number: book.belong_to(1)
+  value: const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt), b = book.ask(1, 1.0, 2.0, std::nullopt)
+  assert: CHECK(read_and_file(book, 60, "", 100) == SectionFiled::Loaded)
+  call: read_and_file(book, 60, "", 100)
+  assert: CHECK(read_and_file(book, 41, "", 40) == SectionFiled::NoMemory)
+  call: read_and_file(book, 41, "", 40)
+  assert: CHECK(book.status(b) == SectionStatus::NoMemory)
+  assert: CHECK(book.wanted(b))
+  assert: CHECK(book.state().loaded_points == 60)
+  assert: CHECK(book.drop(a))
+  assert: CHECK_FALSE(book.has_requests())
+  assert: CHECK_FALSE(book.drop(b))
+  assert: CHECK(book.status(b) == SectionStatus::None)
+  assert: CHECK_FALSE(book.wanted(b))
+  value: const std::uint64_t again = book.ask(1, 1.0, 2.0, std::nullopt)
+  assert: CHECK(read_and_file(book, 41, "", 100) == SectionFiled::Loaded)
+  call: read_and_file(book, 41, "", 100)
+  assert: CHECK(book.status(again) == SectionStatus::Shown)
+
+[case] tests/full_density_test.cpp :: section book: a spot's pass is read with the detail around a spot as it is then
+  markers: -
   number: book.belong_to(4)
-  number: book.ask(4, 0.0, 1.0, std::nullopt)
-  value: const std::uint64_t spot = book.ask(4, 0.0, 1.0, Eigen::Vector3f(1.0f, 2.0f, 3.0f))
-  assert: CHECK(read_and_file(book, 9) == SectionFiled::Loaded)
-  call: read_and_file(book, 9)
+  number: book.set_spot_radius(1.5f)
+  number: book.ask(4, 0.0, 1.0, Eigen::Vector3f(1.0f, 2.0f, 3.0f))
+  number: book.set_spot_radius(0.5f)
   assert: REQUIRE(read)
-  assert: REQUIRE(read->ball)
-  assert: CHECK(read->ball->radius_m == 1.5f)
-  assert: CHECK(read->limit == 10)
-  assert: CHECK(book.file(*read, 8, "") == SectionFiled::Waits)
-  assert: CHECK_FALSE(book.set_budget(10, 1.5f))
-  assert: CHECK(book.set_budget(10, 0.5f))
-  assert: REQUIRE(read)
-  assert: CHECK(read->id == spot)
   assert: REQUIRE(read->ball)
   assert: CHECK(read->ball->radius_m == 0.5f)
   assert: CHECK(read->ball->centre == Eigen::Vector3f(1.0f, 2.0f, 3.0f))
-  assert: CHECK(book.file(*read, 1, "") == SectionFiled::Loaded)
-  assert: CHECK(book.state().waiting == 0)
 
 [case] tests/full_density_test.cpp :: section book: a read ends given up, for a result no longer shown, or failed, and says which
   markers: -
-  number: book.set_budget(100, 1.5f)
   number: book.belong_to(1)
   value: const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt)
   assert: REQUIRE(read)
@@ -687,24 +822,23 @@
   call: read_and_file(book, 7)
   assert: CHECK(book.loaded_points() == 7)
   assert: CHECK(book.wanted(b))
-  number: book.ask(2, 0.0, 1.0, std::nullopt)
+  value: const std::uint64_t failed = book.ask(2, 0.0, 1.0, std::nullopt)
   assert: CHECK(read_and_file(book, 0, "scan_lio_3.laz is damaged") == SectionFiled::Failed)
   call: read_and_file(book, 0, "scan_lio_3.laz is damaged")
-  assert: CHECK(book.state().read_error == "scan_lio_3.laz is damaged")
-  number: book.ask(2, 0.0, 1.0, std::nullopt)
-  assert: CHECK(read_and_file(book, 3) == SectionFiled::Loaded)
-  call: read_and_file(book, 3)
-  assert: CHECK(book.state().read_error.empty())
+  assert: CHECK(book.status(failed) == SectionStatus::Failed)
+  assert: CHECK(book.wanted(failed))
+  number: book.belong_to(3)
+  assert: CHECK(book.status(failed) == SectionStatus::None)
 
 [case] tests/full_density_test.cpp :: full density: a spot's pass keeps only the points within its ball, and only those of the overview give way
   markers: -
   loop: for (int i = 0; i < 100; i++)
-  number: points.push_back({Eigen::Vector3f(0.1f * static_cast<float>(i), 0.0f, 0.0f), 1.0f, 0.01 * i})
+  number: points.push_back({Eigen::Vector3f(0.1f * static_cast<float>(i), 0.0f, 0.0f), 1, 1, 0.01 * i})
   value: const SectionBall ball{Eigen::Vector3f(5.0f, 0.0f, 0.0f), 1.5f}
-  value: const std::vector<SavedPoint> kept = section_points(points, 0.0, 1.0, 1000, ball)
+  value: const std::vector<SavedPoint> kept = section_points(points, 0.0, 1.0, ball)
   assert: REQUIRE(kept.size() == 31)
   assert: CHECK(ball.holds(p.position))
-  assert: CHECK(section_points(points, 0.0, 1.0, 1000).size() == 100)
+  assert: CHECK(section_points(points, 0.0, 1.0).size() == 100)
   loop: for (int i = 0; i < 100; i++)
   number: session.add_point({Eigen::Vector3f(0.1f * static_cast<float>(i), 0.0f, 0.0f), 1.0f, 0.01f * static_cast<float>(i), 0.0f})
   number: pass.id = 3
@@ -745,6 +879,13 @@
   assert: CHECK(cloud_inside(50.0f, 139.99f) > 0)
   assert: CHECK(cloud_inside(140.0f, 200.0f) == 0)
   assert: CHECK(session.sections().size() == 1)
+  number: session.set_section_shown(8, false)
+  assert: CHECK(session.section_points() == 0)
+  assert: CHECK(cloud_inside(140.0f, 200.0f) > 0)
+  assert: CHECK(session.sections().size() == 1)
+  number: session.set_section_shown(8, true)
+  assert: CHECK(session.section_points() == 1234)
+  assert: CHECK(cloud_inside(140.0f, 200.0f) == 0)
   number: session.drop_section(8)
   assert: CHECK(cloud_points() == 300000)
   assert: CHECK(session.sections().empty())
@@ -773,56 +914,63 @@
   assert: CHECK(held.size() < before)
   assert: CHECK(level[0] == coarser_grid_levels)
 
-[case] tests/full_density_test.cpp :: full density: the points drawn within a frame, measured from the card's time of recent frames
-  markers: -
-  loop: for (int k = 0; k < 4; k++)
-  assert: CHECK_FALSE(c.measured(3000000, 15.0))
-  assert: CHECK_FALSE(c.points().has_value())
-  assert: CHECK(c.measured(3000000, 15.0))
-  assert: REQUIRE(c.points().has_value())
-  assert: CHECK(static_cast<double>(*c.points()) == doctest::Approx(6600000.0))
-  loop: for (int k = 0; k < 5; k++)
-  number: fast.measured(3000000, 1.5)
-  assert: CHECK(static_cast<double>(*fast.points()) == doctest::Approx(66000000.0))
-  loop: for (int k = 0; k < FrameCapacity::frames; k++)
-  number: c.measured(3000000, 17.0)
-  assert: CHECK(static_cast<double>(*c.points()) == doctest::Approx(6600000.0))
-  loop: for (int k = 0; k < FrameCapacity::frames; k++)
-  number: c.measured(3000000, 30.0)
-  assert: CHECK(static_cast<double>(*c.points()) == doctest::Approx(3300000.0))
-  loop: for (int k = 0; k < 5; k++)
-  assert: CHECK_FALSE(small.measured(0, 1.0))
-  number: small.measured(1000, 0.5)
-  assert: CHECK(static_cast<double>(*small.points()) == doctest::Approx(FrameCapacity::frame_ms / (0.5 / FrameCapacity::least_points)))
-
-[case] tests/full_density_test.cpp :: full density: the overview is drawn at the finest level the measured frame allows, with the sections
-  markers: -
-  value: const std::array<std::size_t, coarser_grid_levels + 1> shown_at{5000000, 4600000, 4000000, 3200000, 2400000, 1700000, 1100000, 700000}
-  assert: CHECK(overview_level(shown_at, 4500000, std::nullopt) == 0)
-  assert: CHECK(overview_level(shown_at, 0, 6600000) == 0)
-  assert: CHECK(overview_level(shown_at, 0, 3000000) == 4)
-  assert: CHECK(overview_level(shown_at, 1000000, 6600000) == 0)
-  assert: CHECK(overview_level(shown_at, 4500000, 6600000) == 5)
-  assert: CHECK(overview_level(shown_at, 5000000, 5900000) == 7)
-  assert: CHECK(overview_level(shown_at, 6000000, 5900000) == coarser_grid_levels)
-  assert: CHECK(overview_level(shown_at, 45000000, 66000000) == 0)
-
 [case] tests/full_density_test.cpp :: full density: the overview's most points from the free memory, in steps that keep the saved overview's key
   markers: -
   assert: CHECK(overview_points_for_memory(std::uint64_t{16} << 30) == 64000000)
   assert: CHECK(overview_points_for_memory(std::uint64_t{15} << 30) == 32000000)
   assert: CHECK(overview_points_for_memory(0) == 1000000)
 
-[case] tests/full_density_test.cpp :: full density: no section is read before the window has measured its frame
+[case] tests/full_density_test.cpp :: full density: the most points of a section from the free memory
+  markers: -
+  assert: CHECK(section_points_for_memory(std::uint64_t{16} << 30) == 89478485)
+  assert: CHECK(section_points_for_memory(0) == 0)
+
+[case] tests/full_density_test.cpp :: full density: a saved overview serves another most points when it holds them and was not cut by a lower cap
+  markers: -
+  number: asked.finest_m = 0.025
+  number: asked.coarsest_m = 0.10
+  number: asked.max_points = 64000000
+  number: saved.max_points = 5000000
+  assert: CHECK(overview_serves(saved, 2740000, false, asked))
+  assert: CHECK_FALSE(overview_serves(saved, 5000000, true, asked))
+  number: saved.max_points = 64000000
+  number: asked.max_points = 32000000
+  assert: CHECK(overview_serves(saved, 30000000, true, asked))
+  assert: CHECK_FALSE(overview_serves(saved, 40000000, true, asked))
+  number: saved.coarsest_m = 0.05
+  assert: CHECK_FALSE(overview_serves(saved, 1000, false, asked))
+
+[case] tests/full_density_test.cpp :: full density: a hidden section stays in memory, is not counted as drawn, and shows again at once
   markers: -
   number: book.belong_to(1)
-  assert: REQUIRE(book.ask(1, 0.0, 1.0, std::nullopt) != 0)
-  assert: CHECK_FALSE(book.has_requests())
-  assert: CHECK_FALSE(book.next().has_value())
-  assert: CHECK_FALSE(book.state().measured)
-  assert: CHECK(book.set_budget(1000, 1.5f))
-  assert: CHECK(book.state().measured)
-  assert: CHECK(book.next().has_value())
+  value: const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt), b = book.ask(1, 1.0, 2.0, std::nullopt)
+  assert: CHECK(read_and_file(book, 80) == SectionFiled::Loaded)
+  call: read_and_file(book, 80)
+  assert: CHECK(read_and_file(book, 60) == SectionFiled::Loaded)
+  call: read_and_file(book, 60)
+  assert: CHECK(book.status(a) == SectionStatus::Hidden)
+  assert: CHECK(book.loaded_points() == 60)
+  assert: CHECK(book.state().hidden == 1)
+  assert: CHECK(book.state().hidden_points == 80)
+  assert: CHECK(book.status(a) == SectionStatus::Shown)
+  assert: CHECK(book.loaded_points() == 140)
+  assert: CHECK(book.drop(b))
+  assert: CHECK(book.state().hidden == 0)
+  assert: CHECK(book.status(b) == SectionStatus::None)
+
+[case] tests/full_density_test.cpp :: full density: a section hidden before it is loaded joins hidden; shown again before, it joins shown
+  markers: -
+  number: book.belong_to(1)
+  value: const std::uint64_t a = book.ask(1, 0.0, 1.0, std::nullopt), b = book.ask(1, 1.0, 2.0, std::nullopt)
+  assert: CHECK(read_and_file(book, 500) == SectionFiled::Loaded)
+  call: read_and_file(book, 500)
+  assert: CHECK(read_and_file(book, 60) == SectionFiled::Loaded)
+  call: read_and_file(book, 60)
+  assert: CHECK(book.status(a) == SectionStatus::Hidden)
+  assert: CHECK(book.status(b) == SectionStatus::Shown)
+  assert: CHECK(book.loaded_points() == 60)
+  number: book.set_shown(99, false)
+  assert: CHECK(book.status(99) == SectionStatus::None)
 
 [file] tests/fusion_orientation_test.cpp
 
@@ -855,6 +1003,8 @@
   number: s.result_view.spot_detail_m = 3.0f
   number: s.result_view.place_marker_colour = {1.0f, 128.0f / 255.0f, 0.0f}
   number: s.result_view.section_colour = {0.0f, 1.0f, 64.0f / 255.0f}
+  assert: REQUIRE(save_app_settings(file.path, s, log))
+  assert: CHECK(load_app_settings(file.path, log) == s)
   assert: REQUIRE(save_app_settings(file.path, s, log))
   assert: CHECK(load_app_settings(file.path, log) == s)
   assert: REQUIRE(save_app_settings(file.path, AppSettings(), log))
@@ -1031,7 +1181,7 @@
 [case] tests/gui_camera_test.cpp :: gui camera: a new rotation point keeps the picture where it is, and the view then turns around it
   markers: -
   number: camera.drag_rotate(40.0f, -15.0f)
-  number: camera.drag_shift(30.0f, 12.0f)
+  number: camera.drag_shift(30.0f, 12.0f, 1080.0f)
   value: const Eigen::Vector3f pivot(7.0f, -2.0f, 3.0f)
   number: [eye] return Eigen::Vector3f((camera.view() * p.homogeneous()).head<3>())
   value: const std::array<Eigen::Vector3f, 3> points{Eigen::Vector3f(0.0f, 0.0f, 0.0f), Eigen::Vector3f(10.0f, 5.0f, -1.0f), pivot}
@@ -1044,6 +1194,27 @@
   number: camera.drag_rotate(25.0f, 10.0f)
   assert: CHECK((eye(pivot) - before[2]).norm() < 1e-4f)
   assert: CHECK((eye(points[1]) - before[1]).norm() > 0.1f)
+
+[case] tests/gui_camera_test.cpp :: gui camera: what the right button grabs stays under the mouse, however near the rotation point is
+  markers: -
+  value: constexpr float width = 1920.0f, height = 1080.0f
+  number: camera.zoom(-camera.pose().translation.z() - 1.0f, false)
+  assert: REQUIRE(camera.pose().translation.z() == doctest::Approx(-1.0f))
+  number: [seen] return Eigen::Vector3f(0.5f * width * (1.0f + clip.x() / clip.w()), 0.5f * height * (1.0f - clip.y() / clip.w()), 0.5f * (1.0f + clip.z() / clip.w()))
+  loop: for (const float away_m : {0.5f, 20.0f, 150.0f})
+  value: const Eigen::Vector3f place = (camera.view().inverse() * Eigen::Vector4f(0.1f * away_m, -0.2f * away_m, -away_m, 1.0f)).head<3>()
+  assert: CHECK(Camera::distance_of_depth(before.z()) == doctest::Approx(away_m).epsilon(0.02))
+  number: camera.drag_shift(40.0f, -25.0f, height)
+  assert: CHECK(seen(place).x() - before.x() == doctest::Approx(40.0f).epsilon(0.01))
+  assert: CHECK(seen(place).y() - before.y() == doctest::Approx(-25.0f).epsilon(0.01))
+  value: const Eigen::Vector3f place = (camera.view().inverse() * Eigen::Vector4f(1.0f, 1.0f, -20.0f, 1.0f)).head<3>()
+  number: camera.grab(20.0f)
+  number: camera.zoom(3.0f, false)
+  number: camera.drag_shift(40.0f, 0.0f, height)
+  assert: CHECK(seen(place).x() - before == doctest::Approx(40.0f).epsilon(0.01))
+  number: camera.zoom(-3.0f, false)
+  number: camera.drag_shift(height, 0.0f, height)
+  assert: CHECK(camera.pose().translation.x() - x == doctest::Approx(2.0f * std::tan(0.5235988f) * Camera::least_grab_m).epsilon(0.01))
 
 [file] tests/gui_colour_test.cpp
 
@@ -1218,7 +1389,6 @@
   assert: from_above() :: REQUIRE(!camera.in_transition())
   number: scene_of() :: scene.sessions.resize(1)
   number: scene_of() :: scene.sessions[0].add_node({p, 0})
-  default: cloud_point() :: defaults of (const Eigen::Vector3f &p, float time_s, std::uint8_t coarser = 255)
 
 [case] tests/gui_picking_test.cpp :: gui picking: the nearer of two near nodes, and none beyond the radius
   markers: -
@@ -1264,51 +1434,6 @@
   assert: CHECK(!pick_node(scene, m, width, height, *aside, 10.0f))
   assert: CHECK(scene.picked_session() == nullptr)
 
-[case] tests/gui_picking_test.cpp :: gui picking: a cloud point, the nearer of two at one pixel; nothing on an empty pixel or a hidden cloud
-  markers: -
-  call: from_above()
-  number: scene.sessions.resize(1)
-  value: Session &session = scene.sessions[0]
-  number: session.add_point(cloud_point({0.0f, 0.0f, 0.0f}, 1.0f))
-  number: session.add_point(cloud_point({0.0f, 0.0f, 2.0f}, 2.0f))
-  number: session.add_point(cloud_point({0.0f, 0.0f, -3.0f}, 3.0f))
-  value: const auto at = pixel_of({0.0f, 0.0f, 0.0f}, m, width, height)
-  assert: REQUIRE(at)
-  value: const auto hit = pick_point(scene, drawn, m, width, height, *at, 4.0f)
-  assert: REQUIRE(hit)
-  assert: CHECK(hit->time_s == 2.0f)
-  assert: CHECK(hit->position.z() == doctest::Approx(2.0f))
-  assert: CHECK(hit->session == 0)
-  assert: CHECK_FALSE(pick_point(scene, drawn, m, width, height, *at + Eigen::Vector2f(40.0f, 0.0f), 4.0f))
-  assert: CHECK_FALSE(pick_point(scene, DrawnCloud{0, false}, m, width, height, *at, 4.0f))
-  assert: CHECK_FALSE(pick_point(scene, drawn, m, width, height, *at, 4.0f))
-  number: session.placement = Eigen::Translation3f(5.0f, 0.0f, 0.0f) * Eigen::Affine3f::Identity()
-  value: const auto moved = pixel_of({5.0f, 0.0f, 0.0f}, m, width, height)
-  assert: REQUIRE(moved)
-  value: const auto there = pick_point(scene, drawn, m, width, height, *moved, 4.0f)
-  assert: REQUIRE(there)
-  assert: CHECK(there->position.x() == doctest::Approx(5.0f))
-  assert: CHECK_FALSE(pick_point(scene, drawn, m, width, height, *at, 4.0f))
-
-[case] tests/gui_picking_test.cpp :: gui picking: only the points drawn: the overview's level, a loaded section and the overview's points it replaces
-  markers: -
-  call: from_above()
-  number: scene.sessions.resize(1)
-  value: Session &session = scene.sessions[0]
-  number: session.add_point(cloud_point({0.0f, 0.0f, 1.0f}, 1.0f, 0))
-  number: session.add_point(cloud_point({0.0f, 0.0f, 0.0f}, 5.0f, 2))
-  value: const auto at = pixel_of({0.0f, 0.0f, 0.0f}, m, width, height)
-  assert: REQUIRE(at)
-  assert: CHECK(pick_point(scene, DrawnCloud{0, true}, m, width, height, *at, 4.0f)->time_s == 1.0f)
-  assert: CHECK(pick_point(scene, DrawnCloud{1, true}, m, width, height, *at, 4.0f)->time_s == 5.0f)
-  assert: CHECK_FALSE(pick_point(scene, DrawnCloud{3, true}, m, width, height, *at, 4.0f))
-  number: section.id = 1
-  number: section.from_s = 0.5f
-  number: section.to_s = 1.5f
-  number: section.points.push_back(cloud_point({0.0f, 0.0f, 0.5f}, 1.2f, 0))
-  assert: CHECK(pick_point(scene, DrawnCloud{0, true}, m, width, height, *at, 4.0f)->time_s == 1.2f)
-  assert: CHECK(pick_point(scene, DrawnCloud{3, true}, m, width, height, *at, 4.0f)->time_s == 1.2f)
-
 [file] tests/gui_scene_test.cpp
   number: session_of() :: session.add_point({{1.0f, 2.0f, z}, 10.0f, 0.0f})
   number: session_of() :: session.add_point({{3.0f, 4.0f, z + 2.0f}, 20.0f, 5.0f})
@@ -1336,6 +1461,19 @@
   number: session.add_point({{0.0f, 0.0f, 0.0f}, 10.0f, 0.0f, nan})
   number: session.add_point({{0.0f, std::numeric_limits<float>::infinity(), 0.0f}, 10.0f, 0.0f})
   assert: CHECK(session.points() == 2)
+
+[case] tests/gui_scene_test.cpp :: gui scene: the normalized reflectivity is a colour of its own, and a cloud without it is drawn as recorded
+  markers: -
+  number: scene.sessions.resize(1)
+  loop: for (int k = 0; k < 10; k++)
+  number: session.add_point({{0.0f, 0.0f, 0.0f}, 10.0f + k, 0.0f, 0.0f, 255, static_cast<std::uint16_t>(100 + k)})
+  assert: CHECK(scene.shown_mode(ColourMode::NormalizedReflectivity) == ColourMode::Reflectivity)
+  assert: CHECK(scene.shown_mode(ColourMode::NormalizedReflectivity) == ColourMode::NormalizedReflectivity)
+  assert: CHECK(scene.shown_mode(ColourMode::Height) == ColourMode::Height)
+  assert: CHECK(scene.range(ColourMode::Reflectivity).high == doctest::Approx(19.0f))
+  assert: CHECK(scene.range(ColourMode::NormalizedReflectivity).low == doctest::Approx(100.0f))
+  assert: CHECK(scene.range(ColourMode::NormalizedReflectivity).high == doctest::Approx(109.0f))
+  assert: CHECK_FALSE(session.normalized_reflectivity)
 
 [case] tests/gui_scene_test.cpp :: gui scene: the ends of the colour ramps, over the shown sessions
   markers: -
@@ -1406,15 +1544,13 @@
   number: view_from() :: view.row(1).head<3>() = right.cross(forward)
   number: view_from() :: view.row(2).head<3>() = -forward
   number: view_from() :: view.topRightCorner<3, 1>() = -view.topLeftCorner<3, 3>() * eye
-  default: add_sheet() :: defaults of (Session &session, float a, float b, float spacing, Dice &dice, const std::function<Eigen::Vector3f(float, float)> &at, std::uint8_t coarser = 255)
   loop: add_sheet() :: for (int u = 0; u < squares(a); u++)
   loop: add_sheet() :: for (int v = 0; v < squares(b); v++)
-  number: add_sheet() :: session.add_point({at(spacing * (static_cast<float>(u) + du), spacing * (static_cast<float>(v) + dv)), 1.0f, 1.0f, 0.0f, coarser})
+  number: add_sheet() :: session.add_point({at(spacing * (static_cast<float>(u) + du), spacing * (static_cast<float>(v) + dv)), 1.0f, 1.0f, 0.0f})
   default: add_wall() :: defaults of (Session &session, float x, Dice &dice, float spacing = 0.10f)
   number: add_wall() :: add_sheet(session, 8.0f, 5.0f, spacing, dice, [&](float u, float v) {...})
   number: add_wall() :: return Eigen::Vector3f(x, u - 4.0f, v - 2.5f)
   number: empty_scene() :: scene.sessions.resize(1)
-  default: View() :: defaults of (const Scene &scene, const Eigen::Matrix4f &map_to_clip, std::size_t level = 0)
   default: through() :: defaults of (const Eigen::Vector3f &place, std::size_t most = 8, const SurfaceRule &rule = {})
   assert: through() :: REQUIRE(pixel)
 
@@ -1422,18 +1558,15 @@
   markers: -
   number: add_wall(scene.sessions[0], 3.0f, dice)
   number: add_wall(scene.sessions[0], 6.0f, dice, 0.03f)
-  value: int near_wall = 0, behind = 0, point_on_near = 0, lines = 0
+  value: int near_wall = 0, behind = 0, lines = 0
   loop: for (float y = -1.5f; y <= 1.5f; y += 0.13f)
   loop: for (float z = -1.0f; z <= 1.0f; z += 0.11f)
   value: const Eigen::Vector3f place(3.0f, y, z)
   call: view.through(place)
   number: near_wall += (hits[0].position - place).norm() < 0.01f && hits[0].flat && hits[0].normal.x() < -0.99f
   number: behind += hits.size() == 2 && std::abs(hits[1].position.x() - 6.0f) < 0.01f
-  value: const auto point = pick_point(scene, DrawnCloud{}, view.m, width, height, *pixel_of(place, view.m, width, height), 3.0f)
-  number: point_on_near += point && std::abs(point->position.x() - 3.0f) < 0.01f
   assert: CHECK(near_wall == lines)
   assert: CHECK(behind == lines)
-  assert: CHECK(point_on_near < lines / 10)
 
 [case] tests/gui_surface_pick_test.cpp :: surface pick: a floor seen at a low angle is one surface, met where the line of sight meets it
   markers: -
@@ -1520,20 +1653,25 @@
   number: both += hits.size() == 2 && std::abs(hits[0].position.x() - 5.0f) < 0.05f && std::abs(hits[1].position.x() - 5.3f) < 0.05f
   assert: CHECK(both == lines)
 
-[case] tests/gui_surface_pick_test.cpp :: surface pick: only what is drawn counts: the level, a hidden cloud, where a session is placed; orthographic too
+[case] tests/gui_surface_pick_test.cpp :: surface pick: only what is drawn counts: a hidden cloud, a hidden section, where a session is placed; orthographic too
   markers: -
   number: [wall] return Eigen::Vector3f(x, u - 4.0f, v - 2.5f)
-  number: add_sheet(scene.sessions[0], 8.0f, 5.0f, 0.10f, dice, wall(3.0f), 0)
-  number: add_sheet(scene.sessions[0], 8.0f, 5.0f, 0.10f, dice, wall(6.0f), 3)
+  number: add_sheet(scene.sessions[0], 8.0f, 5.0f, 0.10f, dice, wall(3.0f))
+  number: add_sheet(scene.sessions[0], 8.0f, 5.0f, 0.10f, dice, wall(6.0f))
   value: const Eigen::Vector3f place(3.0f, 0.2f, 0.1f)
-  assert: CHECK(View(scene, m, 0).through(place).size() == 2)
-  call: View(scene, m, 0).through(place)
-  value: const std::vector<SurfaceHit> coarser = View(scene, m, 3).through(place)
-  call: View(scene, m, 3).through(place)
-  assert: REQUIRE(coarser.size() == 1)
-  assert: CHECK(coarser[0].position.x() == doctest::Approx(6.0f).epsilon(0.01))
-  assert: CHECK(View(scene, m, 4).through(place).empty())
-  call: View(scene, m, 4).through(place)
+  assert: CHECK(View(scene, m).through(place).size() == 2)
+  call: View(scene, m).through(place)
+  number: add_sheet(nearer, 8.0f, 5.0f, 0.05f, dice, wall(2.0f))
+  number: section.id = 1
+  number: section.from_s = section.to_s = -1.0f
+  number: section.points = nearer.cloud()[0].points
+  number: marked.sessions[0].add_section(section)
+  call: View(marked, m).through(place)
+  assert: REQUIRE(with_section.size() == 3)
+  assert: CHECK(with_section[0].position.x() == doctest::Approx(2.0f).epsilon(0.01))
+  number: marked.sessions[0].set_section_shown(1, false)
+  assert: CHECK(View(marked, m).through(place).size() == 2)
+  call: View(marked, m).through(place)
   call: orthographic.through(place)
   assert: REQUIRE(flat_view.size() == 2)
   assert: CHECK((flat_view[0].position - place).norm() < 0.02f)
@@ -1545,6 +1683,24 @@
   assert: CHECK(View(scene, m).through(place).empty())
   call: View(scene, m).through(place)
   assert: CHECK(none.surfaces_at(Eigen::Vector2f(10.0f, 10.0f), SurfaceRule{}, 1).empty())
+
+[case] tests/gui_surface_pick_test.cpp :: surface pick: a wall far away, thinned by its distance, is still found where it is, and a nearer one before it
+  markers: -
+  loop: for (const float x : {150.0f, 250.0f})
+  number: add_sheet(scene.sessions[0], 24.0f, 16.0f, 0.05f, dice, [&](float u, float v) {...})
+  number: return Eigen::Vector3f(x, u - 12.0f, v - 8.0f)
+  number: scene.sessions[0].set_even_grid(0.05)
+  number: scene.sessions[0].cut_cloud(serial)
+  loop: for (const bool orthographic : {false, true})
+  assert: CHECK(thinned.points() < all.points() / 4)
+  value: const SurfaceRule rule = surface_rule_for({0.05, 0.05, 0.05}, CubeView(m, height, cloud_spacing_px))
+  loop: for (float y = -2.0f; y <= 2.0f; y += 0.37f)
+  loop: for (float z = -1.2f; z <= 1.2f; z += 0.31f)
+  value: const Eigen::Vector3f place(150.0f, y, z)
+  value: const std::vector<SurfaceHit> hits = thinned.surfaces_at(*pixel_of(place, m, width, height), rule, 2)
+  assert: REQUIRE(hits.size() == 2)
+  assert: CHECK((hits[0].position - place).norm() < 0.05f)
+  assert: CHECK(std::abs(hits[1].position.x() - 250.0f) < 0.05f)
 
 [file] tests/gui_surface_placing_test.cpp
   value: constexpr float width = 1280.0f, height = 720.0f
@@ -1625,14 +1781,15 @@
   assert: CHECK_FALSE(placing.active())
   assert: CHECK_FALSE(placing.place())
 
-[case] tests/gui_surface_placing_test.cpp :: surface placing: the rule's spacing from the overview's grids and its level; the default without grids
+[case] tests/gui_surface_placing_test.cpp :: surface placing: the rule's spacing from the overview's flat grid, growing with the view's; the default without grids
   markers: -
-  value: const std::array<double, 3> grids{0.10, 0.05, 0.025}
-  assert: CHECK(surface_rule_for(grids, 0).spacing_m == 0.10)
-  assert: CHECK(surface_rule_for(grids, 2).spacing_m == 0.10)
-  assert: CHECK(surface_rule_for(grids, 5).spacing_m == doctest::Approx(0.025 * std::pow(1.5, 5)))
-  assert: CHECK(surface_rule_for({0.0, 0.0, 0.0}, 3).spacing_m == SurfaceRule{}.spacing_m)
-  assert: CHECK(surface_rule_for({0.10, 0.05, -1.0}, 0).spacing_m == SurfaceRule{}.spacing_m)
+  value: const CubeView view(looking_along_x(), 1080.0f, cloud_spacing_px)
+  assert: REQUIRE(view.spacing_per_m() > 0.0)
+  value: const SurfaceRule rule = surface_rule_for({0.10, 0.05, 0.025}, view)
+  assert: CHECK(rule.spacing_m == 0.10)
+  assert: CHECK(rule.spacing_per_m == doctest::Approx(view.spacing_per_m()))
+  assert: CHECK(surface_rule_for({0.0, 0.0, 0.0}, view).spacing_m == SurfaceRule{}.spacing_m)
+  assert: CHECK(surface_rule_for({0.10, 0.05, -1.0}, view).spacing_m == SurfaceRule{}.spacing_m)
 
 [case] tests/gui_surface_placing_test.cpp :: surface placing: a placed hit is a spot in the shown session's coordinates and on the recording's clock
   markers: -
@@ -8958,6 +9115,11 @@
   call: made_up_result() :: write_chunk_cloud(dir, n)
   call: made_up_result() :: write_record(dir)
   loop: same_points() :: for (std::size_t i = 0; i < a.size(); i++)
+  value: LasPoint :: int intensity = 0, source = 0
+  value: LasPoint :: double time = 0.0
+  value: las_points() :: laszip_BOOL compressed = 0
+  assert: las_points() :: REQUIRE(laszip_create(&reader) == 0)
+  assert: las_points() :: REQUIRE(laszip_open_reader(reader, file.string().c_str(), &compressed) == 0)
 
 [case] tests/saved_result_test.cpp :: saved result: the loader thins by shape, a wall coarse and a rail in front of it fine
   markers: -
@@ -9150,7 +9312,7 @@
   assert: REQUIRE(read_saved_result(dir, options, nullptr, logger).overview_reused)
   loop: for (const SavedResultOptions other : {SavedResultOptions{0.05, 0.10, 1000}, SavedResultOptions{0.025, 0.10, 30}})
   assert: CHECK_FALSE(r.overview_reused)
-  assert: CHECK(r.overview_note.find("other grids, cap or rule") != std::string::npos)
+  assert: CHECK(r.overview_note.find("the saved overview was built") != std::string::npos)
   assert: CHECK(read_saved_result(dir, other, nullptr, logger).overview_reused)
   assert: REQUIRE(read_saved_result(dir, options, nullptr, logger).overview_reused)
   call: write_chunk_cloud(dir, 1)
@@ -9187,11 +9349,11 @@
   assert: CHECK_THROWS(reader.read(0, &cancel))
   assert: CHECK(reader.read(1, nullptr).empty())
 
-[case] tests/saved_result_test.cpp :: saved result: a marked section loads at full density from its own chunks only; over the limit it waits for consent
+[case] tests/saved_result_test.cpp :: saved result: a marked section loads at full density from its own chunks only; one the memory does not hold is not loaded
   markers: -
   call: made_up_result("gui_sections")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
-  number: model.set_section_frame(10, 20)
+  value: std::atomic<std::size_t> memory{1000000}
   assert: CHECK(model.load_section(1.0, 2.0, 1) == 0)
   assert: REQUIRE(number != 0)
   assert: REQUIRE(overview < 40)
@@ -9203,28 +9365,18 @@
   assert: CHECK(session.shown_cloud_points() < overview)
   assert: CHECK(model.section_state().find("7 points") != std::string::npos)
   value: const std::uint64_t b = model.load_section(1.2, 1.3, number)
-  assert: REQUIRE(session.sections().size() == 1)
-  assert: CHECK(session.sections()[0].id == a)
-  assert: CHECK(model.section_wanted(b))
-  assert: CHECK(state.loaded_points == 7)
-  assert: CHECK(state.limit == 10)
-  assert: CHECK(state.waiting == 1)
-  assert: CHECK(state.waiting_points == 6)
-  assert: CHECK_FALSE(state.over_limit)
   assert: CHECK(session.sections().size() == 2)
   assert: CHECK(session.section_points() == 13)
-  assert: CHECK(state.over_limit)
-  assert: CHECK(state.waiting == 0)
-  value: const std::uint64_t c = model.load_section(0.0, 5.0, number)
+  assert: CHECK(model.full_density_state().loaded_points == 13)
+  number: memory = 5
+  value: const std::uint64_t c = model.load_section(1.0, 1.1, number)
   assert: CHECK(session.sections().size() == 2)
-  assert: CHECK(model.full_density_state().no_room == 1)
-  assert: CHECK(session.sections().size() == 1)
-  assert: CHECK_FALSE(state.over_limit)
-  assert: CHECK(state.waiting == 1)
-  assert: CHECK(state.no_room == 0)
+  assert: CHECK(model.section_status(c) == SectionStatus::NoMemory)
+  assert: CHECK(model.section_wanted(c))
+  number: memory = 1000000
   assert: CHECK(model.take_sections(number).added.empty())
   assert: CHECK(model.load_section(1.0, 1.1, number + 1) == 0)
-  assert: CHECK(model.full_density_state().waiting == 0)
+  assert: CHECK_FALSE(model.section_wanted(c))
   assert: CHECK(session.sections().empty())
   assert: CHECK(session.shown_cloud_points() == overview)
   assert: CHECK(model.section_state().find(" 0 points") != std::string::npos)
@@ -9263,12 +9415,11 @@
   assert: CHECK(model.save_place_notes(notes, again).empty())
   assert: CHECK(fs::exists(file))
 
-[case] tests/saved_result_test.cpp :: saved result: a section dropped or given up while it is read is never shown; one over the limit stays wanted
+[case] tests/saved_result_test.cpp :: saved result: a section dropped or given up while it is read is never shown; loaded ones stay wanted
   markers: -
   value: std::atomic<std::uint64_t> held{0}
   call: made_up_result("gui_sections_held")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
-  number: model.set_section_frame(10, std::numeric_limits<std::size_t>::max())
   assert: REQUIRE(number != 0)
   value: const std::uint64_t a = model.load_section(1.0, 1.1, number)
   assert: CHECK(model.section_wanted(a))
@@ -9281,14 +9432,13 @@
   value: const std::uint64_t d = model.load_section(1.2, 1.3, again)
   assert: CHECK(model.section_wanted(c))
   assert: CHECK(model.section_wanted(d))
-  assert: CHECK(model.full_density_state().loaded_points == 7)
+  assert: CHECK(model.full_density_state().loaded_points == 13)
 
 [case] tests/saved_result_test.cpp :: saved result: a refused run start or an open that fails leaves the shown result's marked sections
   markers: -
   value: std::atomic<std::uint64_t> held{0}
   call: made_up_result("gui_sections_kept")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
-  number: model.set_section_frame(1000000, 1000000)
   assert: REQUIRE(number != 0)
   value: const std::uint64_t a = model.load_section(1.0, 1.1, number)
   value: const std::uint64_t b = model.load_section(1.2, 1.3, number)
@@ -9367,7 +9517,6 @@
   markers: -
   call: made_up_result("gui_sections_undo")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
-  number: model.set_section_frame(1000000, 1000000)
   assert: REQUIRE(number != 0)
   assert: REQUIRE(frame(start, 1))
   assert: REQUIRE(frame(end, 5))
@@ -9392,6 +9541,116 @@
   assert: CHECK(marked()->first_node == 1)
   assert: CHECK(marked()->last_node == 5)
   assert: CHECK(sections_shown() == 1)
+
+[case] tests/saved_result_test.cpp :: saved result: a section's points hidden, shown, unloaded and loaded again from its box
+  markers: -
+  call: made_up_result("gui_sections_eye")
+  number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
+  assert: REQUIRE(number != 0)
+  number: frame(start, 1)
+  number: frame(end, 5)
+  loop: for (std::size_t i = 0; i < session.places.size(); i++)
+  assert: REQUIRE(k < session.places.size())
+  assert: REQUIRE(session.sections().size() == 1)
+  assert: CHECK(points > 0)
+  assert: CHECK(model.section_status(id) == SectionStatus::Shown)
+  assert: CHECK(place_density(session, model)[k].shown == 1)
+  assert: CHECK(session.places[k].hidden)
+  assert: CHECK(model.section_status(id) == SectionStatus::Hidden)
+  assert: CHECK(session.section_points() == 0)
+  assert: CHECK(session.sections().size() == 1)
+  assert: CHECK(model.full_density_state().loaded_points == 0)
+  assert: CHECK(model.section_status(id) == SectionStatus::Hidden)
+  assert: CHECK_FALSE(session.places[k].hidden)
+  assert: CHECK(session.section_points() == points)
+  assert: CHECK(session.places[k].unloaded)
+  assert: CHECK(session.sections().empty())
+  number: [none_asked] return n == 0
+  assert: CHECK(none_asked())
+  assert: CHECK(none_asked())
+  assert: CHECK(session.sections().empty())
+  assert: CHECK_FALSE(session.places[k].unloaded)
+  assert: CHECK(session.section_points() == points)
+
+[case] tests/saved_result_test.cpp :: saved result: a place is exported with every recorded point, where the map has them, and its passes told apart
+  markers: -
+  call: made_up_result("export")
+  loop: for (const std::size_t c : {0, 1})
+  assert: REQUIRE(all.size() == 40)
+  number: spot.spot = spot.centre = all[5].position
+  number: spot.passes = {{all[0].time_s, all[9].time_s}, {all[10].time_s, all[19].time_s}}
+  assert: CHECK_FALSE(export_of(session, 1, 1.5f, dir))
+  assert: CHECK_FALSE(export_of(session, 3, 1.5f, dir))
+  value: std::optional<PlaceExport> place = export_of(session, 0, 1.5f, dir)
+  assert: REQUIRE(place)
+  assert: CHECK(place->file == dir / "place_1_wall_ north_south_.laz")
+  assert: CHECK_FALSE(place->ball)
+  value: std::size_t of = 0
+  value: const PlaceExported done = export_place(*place, 1000, nullptr, [&](std::size_t, std::size_t chunks) {...})
+  assert: CHECK(done.points == 40)
+  assert: CHECK(done.empty_chunks == 0)
+  assert: CHECK(of == 2)
+  call: las_points(place->file)
+  assert: REQUIRE(points.size() == 40)
+  loop: for (std::size_t i = 0; i < points.size(); i++)
+  assert: CHECK((points[i].at - all[i].position.cast<double>()).norm() < 2e-4)
+  assert: CHECK(points[i].intensity == static_cast<int>(all[i].reflectivity))
+  assert: CHECK(points[i].time == doctest::Approx(all[i].time_s * 1e9))
+  assert: CHECK(points[i].source == 1)
+  number: place = export_of(session, 2, 0.26f, dir)
+  assert: REQUIRE(place)
+  assert: REQUIRE(place->ball)
+  assert: CHECK(place->file.filename() == "place_3.laz")
+  assert: CHECK(export_place(*place, 1000, nullptr, [](std::size_t, std::size_t) {}).points == 11)
+  call: las_points(place->file)
+  assert: CHECK(std::count_if(points.begin(), points.end(), [](const LasPoint &p) { return p.source == 1; }) == 10)
+  assert: CHECK(std::count_if(points.begin(), points.end(), [](const LasPoint &p) { return p.source == 2; }) == 1)
+  assert: CHECK_THROWS_WITH(export_place(*place, 10, nullptr, nothing), doctest::Contains("free memory"))
+  assert: CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains("scan_lio_"))
+  assert: CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains("scan_lio_"))
+  assert: CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains(".laz or .las"))
+  assert: CHECK_THROWS(export_place(elsewhere, 1000, nullptr, nothing))
+  number: empty.ranges = {{end + 100.0, end + 200.0}}
+  assert: CHECK_THROWS_WITH(export_place(empty, 1000, nullptr, nothing), doctest::Contains("no recorded point"))
+  assert: CHECK_THROWS(export_place(*place, 1000, &cancelled, nothing))
+  assert: CHECK(las_points(place->file).size() == 11)
+  call: las_points(place->file)
+  assert: CHECK(result_files(dir).size() == files)
+  assert: CHECK(reader.read(0, nullptr).size() == 20)
+  assert: CHECK(export_place(accented, 1000, nullptr, nothing).points == 11)
+  assert: CHECK(fs::file_size(accented.file) == fs::file_size(place->file))
+  value: std::atomic<int> changes{0}
+  number: exporter.start(*export_of(session, 0, 1.5f, dir))
+  assert: CHECK_FALSE(exporter.progress().running)
+  assert: CHECK(changes > 3)
+  assert: CHECK(las_points(place->file).size() == 11)
+  call: las_points(place->file)
+
+[case] tests/saved_result_test.cpp :: saved result: the reflectivity as recorded and normalized, each from its own field, kept by the saved overview
+  markers: -
+  call: made_up_result("reflectivity")
+  value: const SavedResultOptions options{0.01, 0.01, 1000}
+  assert: CHECK_FALSE(read_saved_result(dir, options, nullptr, logger).normalized_reflectivity)
+  loop: for (int k = 0; k < 20; k++)
+  number: points.emplace_back(0.05 * k, 1.0, 0.5)
+  number: intensity.push_back(static_cast<unsigned short>(200 + k))
+  number: times.push_back(kChunkStart[0] + 0.015 * k)
+  number: fields.raw_intensity.push_back(static_cast<std::uint16_t>(50 + k))
+  number: fields.range_m.push_back(1.0f)
+  number: fields.incidence_deg.push_back(10.0f)
+  number: fields.mark.push_back(0)
+  assert: REQUIRE(exportLaz((dir / "scan_lio_0.laz").string(), points, intensity, times, 0.0, 0.0, 0.0, &fields))
+  loop: for (const bool reused : {false, true})
+  assert: CHECK(r.overview_reused == reused)
+  assert: CHECK(r.normalized_reflectivity)
+  value: int both = 0, alone = 0
+  number: both += p.normalized == p.reflectivity + 150 ? 1 : 0
+  number: alone += p.normalized == p.reflectivity ? 1 : 0
+  assert: CHECK(both == 20)
+  assert: CHECK(alone == 20)
+  assert: CHECK(session.normalized_reflectivity)
+  assert: CHECK(session.range(ColourMode::NormalizedReflectivity).high > 200.0f)
+  assert: CHECK(session.range(ColourMode::Reflectivity).high < 100.0f)
 
 [file] tests/scan_to_map_test.cpp
   default: room() :: defaults of (const Eigen::Vector3d &offset = grid_offset)
