@@ -809,6 +809,27 @@ density only for the marked sections, and the camera moves smoothly over it with
         (Schuetz 2016); oriented discs need a normal per point (2 bytes octahedral), gl_PointCoord and gl_FragDepth, all
         in OpenGL 3.3; writing gl_FragDepth gives up the early depth test; published speeds are of 2005 hardware. Not
         sourced: a disc seen from the side is thin, so it keeps the gap of a doubled wall a large round point hides.
+      - The disc options measured in Python on the Livox 3 overview (Fable, 2026-12-18; one even grid of 2.5 cm, 4.43 M
+        points; scripts, outputs and the pictures `3_view_35.png`, `3_view_62.png` in `experiments\gui\discs\`; one
+        recording, two views; checked by the conclusion reviewer):
+        - The points of a surface do not stand as an even sheet: seen from the front about 3000 per m2 against 1600 for
+          one layer on the grid (1900 to 3700), thickness 0.9 cm (clean walls) to 1.4 cm (all cells with a surface),
+          the nearest point 1.5 cm away (median). The cause (the surface's angle to the grid, passes, noise) was not
+          separated.
+        - The user's rule taken literally (radius = half the way to the nearest point) closes 19 to 47 % of a surface
+          seen from the front, by the way of probing; half the way to the 4th nearest 86 %, to the 6th 95 %.
+        - A radius from the grid: 0.5 of it 84 %, 0.71 (the cell's corner) 98 %, 0.87 99.8 %, with 1.5 / 3 / 4.5 discs
+          over a place (a disc of any point within 5 cm of the plane counts).
+        - A disc per 5 cm cell at the centre of its points closes the same with about 4 times fewer discs (700 against
+          3000 per m2) and an evener brightness, but draws the cell's centre: the surface's thickness, which is what
+          shows a blurred or doubled wall, is not drawn any more.
+        - With a surface test over about 10 cm, 69 % of the points get a disc (the result depends on the test: 9 to
+          69 %); of the cells with a surface 0.7 % stand on a margin (no neighbour over 150 deg around). The points
+          without a surface are the larger part of what stays points.
+        - In the pictures (share of the picture filled, which is not the same as a wall closed): 1 pixel 40 / 76 %,
+          4 pixels 94 / 99 %, the literal rule 77 / 95 %, step 1 (round, 0.71 of the grid, facing the viewer) 94 /
+          100 %, discs in the surface at 0.71 of the grid 88 / 97 %. A disc near the eye is large (1.8 cm at 25 cm).
+        - Not measured: the frame time (only in the window), a forest, a doubled wall.
       - Not proposed: a mesh of the whole result (it closes real openings, smooths over doubled walls, which the view
         is there to show, and takes long to compute).
       Verify: the frame time with `render_bench` before and after; the user's look at Livox 3, the forest and a place
