@@ -4,10 +4,16 @@ The model and effort a group needs are named in its title. Runs and merges each 
 
 ## 1. The reference tool (Fable, high)
 
-- [ ] 1.1 The response in `tools/reflectivity.py` (design D1-D6, D9: `--response fitted`, both sources), with tests in
+- [x] 1.1 The response in `tools/reflectivity.py` (design D1-D6, D9: `--response fitted`, both sources), with tests in
       `tests/test_reflectivity.py` on made-up data: the planted step, material against range, nothing to correct, a bin
       without data, too little overlap, the near and the saturated point.
       Verify: the tests pass, and the planted-step test fails with the range part switched off.
+      Done 2026-12-18: the fit is `tools/reflectivity_response.py` (tests `tests/test_reflectivity_response.py`, 13
+      cases), the tool's part in `tests/test_reflectivity.py` (`FittedResponseTests`, 7 cases); 29 cases pass in 41 s.
+      The planted step (0.22 below 1.5 m): every measured range factor within 0.7 % (limit 5 %), the angle within 1.1 %,
+      one surface from both sides 1.0015; with the range left out of the model (`fit(..., range_part=False)`, a case of
+      its own) the same reading is off by more than half. Found on the way and built in (design D2): the angle as a
+      line, not a value per bin.
 - [ ] 1.2 The forest result converted with it; its table against the prototype's `table.out`, bin by bin, and the scatter on
       chunks not used for the fit against x1.30.
       Verify: both numbers here and to the user; a difference above 10 % in a bin with more than 1 % of the points
@@ -15,8 +21,9 @@ The model and effort a group needs are named in its title. Runs and merges each 
 - [ ] 1.3 A second recording (the user names it; a result with the extra fields, no new run): does the step show there
       too, and where.
       Verify: its table beside the forest's, to the user.
-- [ ] 1.4 `tools/README.md`: the option, the converter, what the table says and does not say; `build_docs_index.py`.
+- [x] 1.4 `tools/README.md`: the option, the converter, what the table says and does not say; `build_docs_index.py`.
       Verify: `python tools/build_docs_index.py --check`.
+      Done 2026-12-18: the section "The measured response" under `reflectivity.py`; the check passes (38 pages).
 
 ## 2. dMapper (Opus, high)
 

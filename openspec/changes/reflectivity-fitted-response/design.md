@@ -39,15 +39,26 @@ a stable normal, raw above 0 and below the saturation value; pieces with at leas
   last, to 60 m.
 - **Angle:** 5° wide to 80°; above, the factor of 75-80° (only the brightest returns come back from there).
 - Between the bins' centres the logarithm of the factor is interpolated, so no ring shows at a bin's edge.
+- **The range is fitted as a value per bin** (the interpolation is the lookup's only): a jump then costs one bin, and
+  nothing rings beside it.
+- **The angle is fitted as the line through the centres' values itself** (continued straight to 0° and to 80°, held
+  beyond). Found with the reference tool (1.1): with a value per bin, the range bins took part of the angle's law
+  wherever range and angle go together. On a made-up floor seen from a constant height the angle factor at 62° came out
+  0.57 for 0.47; as a line 0.474 for 0.473. The angle's law is smooth and changes by a quarter within one bin near 75°.
 
 ### D3. The estimator
 Weighted least squares over all bins at once. The pieces' levels are eliminated piece by piece, which leaves one small
 system (about 150 unknowns) whatever the number of points. Robust by reweighting (Huber at 1.5 times the residuals'
 median spread, 5 rounds). Solved relative to the reference: range 2-2.5 m, angle 0-5°.
 
-- The system also gives each bin's standard error against the reference. A bin is **measured** with at least 2000 points
-  and a standard error of at most 5 %; a bin no piece connects to the rest has none and is not measured. The others take
-  the nearest measured bin's factor. The errors take points as independent, which they are not: they sort bins, they are
+- The system is solved by its eigenvectors (about 180 unknowns), which also says what the data do not determine. Each
+  bin's standard error is taken against the block's **anchor**: the reference bin with the most points of the fit (range:
+  within 2-2.5 m; angle: 0-5°), without one the nearest bin with 2000 points. A bin is **measured** with at least 2000
+  points of the fit and a standard error of at most 5 %; a bin no piece connects to the anchor has none and is not
+  measured. The others take the nearest measured bin's factor (the lower bin when two are as near). The range factor is
+  then set to 1 on average over the measured bins within 2-2.5 m.
+- Rounds: the first with equal weights, four with the Huber weights; the spread is 1.4826 times the median absolute
+  residual. The log says how far the last round still moved the table. The errors take points as independent, which they are not: they sort bins, they are
   no claim of accuracy.
 - A reference without data: the nearest measured range bin is the reference, and the log names it.
 - *Why not the prototype's alternation:* see Context. The planted cases of the spec decide; the new table is then
@@ -57,12 +68,15 @@ median spread, 5 rounds). Solved relative to the reference: range 2-2.5 m, angle
 At most 20 million points enter the fit. With more, pieces are drawn by a hash of their place, evenly over the whole walk
 (the same ones in every run), the share from the total number of points, known beforehand. Each chunk adds to the sums of
 D3 on its own; the sums are joined in the chunks' order, so the result does not depend on the threads. Reweighting
-needs the drawn points again: they are kept as piece number, logarithm and two bin numbers (12 bytes, at most
-240 MB).
+needs the drawn points again: they are kept as piece number, raw value, range bin and angle (12 bytes, at most
+240 MB). The draw is a number in [0, 1) from the piece's chunk and voxel alone (splitmix64's mixing, the same in the
+reference tool), below the share: the same pieces in any order of adding.
 
 ### D5. The written value
-`round(raw / exp(f(range) + g(angle)))`, clipped to 0-65535. No further scale: the reference is fixed, so two recordings
-of the same sensor are comparable. Without a normal `g` is 0. Marks as today; only mark 4 keeps the raw value.
+`floor(raw / exp(f(range) + g(angle)) + 0.5)`, clipped to 0-65535. No further scale: the reference is fixed, so two
+recordings of the same sensor are comparable. Without a normal `g` is 0. Marks as today. A raw value at or above the
+saturation value is kept, whatever the mark: a near point that is saturated is marked near (the marks' order), and would
+otherwise be multiplied by five.
 
 ### D6. The fallback
 Fewer than half of the points in measured range bins: the cosine, with its scale factor, and a warning. Half, so that a
@@ -84,7 +98,9 @@ that anyone needs to change them.
 ### D9. The reference tool
 `tools/reflectivity.py --response fitted` with two sources: a result whose clouds have the extra fields (range and angle
 read from them: the converter of older results, minutes) or one without (computed as today). With the fields it writes a
-whole result folder as `make_copy.py` did, so that dMapper opens it.
+whole result folder as `make_copy.py` did, so that dMapper opens it (the merged cloud too, unless `--no-merged`;
+`--response-only` writes the table alone). The table's columns: `kind, from, to, points, fit_points, factor,
+standard_error, measured | nearest, applied` (`fitted` or `cosine`).
 
 ## Risks / Trade-offs
 
