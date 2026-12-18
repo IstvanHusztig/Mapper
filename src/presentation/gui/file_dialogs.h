@@ -1,5 +1,6 @@
 // File dialogs of the GUI (presentation layer), from HDMapping core's pfd_wrapper (retire-core).
 #pragma once
+#include <filesystem>
 #include <vector>
 #include <string>
 namespace mandeye::fd{
@@ -28,7 +29,8 @@ namespace mandeye::fd{
 
     std::string OpenFileDialogOneFile(const std::string& title, const std::vector<std::string>&filter);
     std::vector<std::string> OpenFileDialog(const std::string& title, const std::vector<std::string>&filter, bool multiselect);
-    std::string SaveFileDialog(const std::string& title, const std::vector<std::string>& filter, const std::string& defaultExtension = "", const std::string& defaultFileName = "");
+    // defaultFileName: UTF-8, a name in the folder last used or a whole path
+    std::filesystem::path SaveFileDialog(const std::string& title, const std::vector<std::string>& filter, const std::string& defaultExtension = "", const std::string& defaultFileName = "");
     std::string SelectFolder(const std::string& title);
 
     void OutOfMemMessage();

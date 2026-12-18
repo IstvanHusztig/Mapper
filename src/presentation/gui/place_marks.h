@@ -3,6 +3,7 @@
 // here: the panels draw from it and hand the user's choices back, and the tests drive it without a window.
 #pragma once
 
+#include "place_exporter.h"
 #include "scene.h"
 
 #include <Eigen/Core>
@@ -10,6 +11,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <vector>
 #include <optional>
 #include <string>
@@ -39,6 +41,7 @@ struct PlaceRequest
     // its full density (10.4d): shown, hidden, unloaded (the note stays) or loaded again (also
     // one that could not be loaded)
     std::optional<std::size_t> show_place, hide_place, unload_place, reload_place;
+    std::optional<std::size_t> export_place;  // all its recorded points into a file (10.6h)
 };
 
 // where a place's full density stands, for its box (10.4d): its ranges by status
@@ -47,6 +50,10 @@ struct PlaceDensity
     std::size_t ranges = 0, asked = 0, reading = 0, no_memory = 0, failed = 0, shown = 0, hidden = 0;
 };
 std::vector<PlaceDensity> place_density(const Session &session, const GuiViewModel &view_model);
+
+// What to export of place k of the shown result (10.6h): its ranges, a spot's ball of this radius, and a file name made
+// of its number and title in the result's folder; none for a place without points of its own (a found one, a node).
+std::optional<PlaceExport> export_of(const Session &session, std::size_t k, float spot_radius_m, const std::filesystem::path &result_folder);
 
 // what the places list needs beside the session
 struct PlacesView
@@ -62,6 +69,7 @@ struct PlacesView
     bool opening = false; // another result is being read: the list can't change until it is shown
     FullDensityState full_density; // set by the window from the view-model
     std::vector<PlaceDensity> density; // per place, set by the window (place_density)
+    PlaceExporter::Progress exporting; // set by the window
 };
 
 // the map's menu on a right-clicked node: what it offers

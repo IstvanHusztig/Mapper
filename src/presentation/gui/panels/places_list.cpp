@@ -44,6 +44,8 @@ namespace
             (hidden ? request.show_place : request.hide_place) = k;
         if (ImGui::MenuItem(unloaded ? "Load the points" : "Unload the points"))
             (unloaded ? request.reload_place : request.unload_place) = k;
+        if (ImGui::MenuItem("Export the points..."))
+            request.export_place = k;
     }
 
 
@@ -86,14 +88,20 @@ namespace
         ImGui::AlignTextToFramePadding();
         ImGui::PushStyleColor(ImGuiCol_Text, vec4(selected ? t.accent : t.muted));
         const bool dense = p.spot || p.end_time_s;
-        const float icons = dense ? 2.0f : 1.0f;
+        const float icons = dense ? 3.0f : 1.0f;
         const float width = ImGui::GetContentRegionAvail().x - icons * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x);
         if (ImGui::Selectable((std::to_string(k + 1) + kind_of(p)).c_str(), false, ImGuiSelectableFlags_None, ImVec2(width, 0.0f)) && p.located)
             request.go_to_place = k;
         ImGui::PopStyleColor();
         ImGui::SameLine();
         if (dense)
+        {
             density_eye(look, p, k, request);
+            if (icon_only_button(t, "##export", Icon::Export))
+                request.export_place = k;
+            tooltip("Export all its recorded points into a LAZ file, for CloudCompare for example");
+            ImGui::SameLine();
+        }
         if (icon_only_button(t, "##delete", Icon::Trash, true))
             request.delete_place = k;
         tooltip("Delete this place (saved with the result)");
@@ -318,6 +326,17 @@ namespace
                                                          million(state.hidden_points) + " points in memory, not drawn).");
     }
 
+    // a place being exported (10.6h)
+    void export_line(const PlaceExporter::Progress &exporting)
+    {
+        if (!exporting.running)
+            return;
+        const bool writing = exporting.chunks > 0 && exporting.chunks_done == exporting.chunks;
+        const float share = exporting.chunks ? static_cast<float>(exporting.chunks_done) / static_cast<float>(exporting.chunks) : -1.0f;
+        const std::string line = "Exporting " + exporting.name + (writing ? ": writing the file" : ": chunk file " + std::to_string(exporting.chunks_done + 1) + " of " + std::to_string(exporting.chunks));
+        progress_bar(share, line.c_str());
+    }
+
     // under the boxes: how to mark, a section being marked, the found places to bring back, a save error
     void list_footer(const Look &look, const PlacesView &places, PlaceRequest &request)
     {
@@ -339,6 +358,7 @@ namespace
             tooltip("The places the run's readings gave that are no longer in the list, at its end");
         }
         full_density_line(look, places.full_density);
+        export_line(places.exporting);
         undo_line(look, places, request);
         if (!places.save_error.empty())
             small_text(look.fonts, t.error, "Not saved: " + utf8(places.save_error));

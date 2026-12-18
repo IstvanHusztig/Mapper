@@ -731,11 +731,11 @@ density only for the marked sections, and the camera moves smoothly over it with
       - a small export button in each box of a section or a spot, and the same in the box's right-click menu;
       - every recorded point of it, read from the chunk clouds as a section is loaded (nothing thinned; whether it is
         loaded or shown does not matter): a section its time range, a spot its passes within the detail around a spot;
-      - one LAZ file in the map's coordinates (it lies on the result's other clouds in CloudCompare), with intensity,
+      - one LAZ file in the map's coordinates (places lie on each other and on the merged cloud; a single chunk file has its own origin), with intensity,
         time and, for a spot, the number of the pass; a save dialog that proposes the result folder and the place's name;
       - on a thread of its own with the list's bar; done or failed in the log, with the file's path.
       Verify: the exported points are those of the section at full density, at the same coordinates (test on the made-up
-      result); the user opens one in CloudCompare beside the result's cloud.
+      result); the user opens one in CloudCompare beside another one of the result.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the

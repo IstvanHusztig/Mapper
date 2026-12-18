@@ -137,7 +137,7 @@ namespace
     // the places list's icons: go to, delete, show or hide (10.3b, 10.4d)
     bool is_place_icon(Icon icon)
     {
-        return icon == Icon::Target || icon == Icon::Trash || icon == Icon::Eye || icon == Icon::EyeShut;
+        return icon == Icon::Target || icon == Icon::Trash || icon == Icon::Eye || icon == Icon::EyeShut || icon == Icon::Export;
     }
     void draw_place_icon(ImDrawList *d, Icon icon, ImVec2 at, float u, float thick, ImU32 colour)
     {
@@ -154,6 +154,15 @@ namespace
             for (const auto &[a, b] : {std::pair{p(12, 2), p(12, 6)}, std::pair{p(12, 18), p(12, 22)}, std::pair{p(2, 12), p(6, 12)}, std::pair{p(18, 12), p(22, 12)}})
                 d->AddLine(a, b, colour, thick);
             break;
+        case Icon::Export:
+        {
+            d->AddLine(p(12, 4), p(12, 15), colour, thick);
+            const ImVec2 head[] = {p(7.5f, 8.5f), p(12, 4), p(16.5f, 8.5f)};
+            d->AddPolyline(head, 3, colour, 0, thick);
+            const ImVec2 tray[] = {p(4, 14), p(4, 20), p(20, 20), p(20, 14)};
+            d->AddPolyline(tray, 4, colour, 0, thick);
+            break;
+        }
         case Icon::Trash:
         {
             d->AddLine(p(4, 6.5f), p(20, 6.5f), colour, thick);

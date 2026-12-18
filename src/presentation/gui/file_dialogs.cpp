@@ -121,7 +121,7 @@ namespace mandeye::fd{
         return files;
     }
 
-  std::string SaveFileDialog(const std::string& title, const std::vector<std::string>& filter, const std::string& defaultExtension, const std::string& defaultFileName)
+  std::filesystem::path SaveFileDialog(const std::string& title, const std::vector<std::string>& filter, const std::string& defaultExtension, const std::string& defaultFileName)
   {
       std::string file;
       static std::shared_ptr<pfd::save_file> save_file;
@@ -129,13 +129,13 @@ namespace mandeye::fd{
       // build default path (directory + suggested filename)
       std::string defaultPath = internal::lastLocationHint;
       if (!defaultFileName.empty()) {
-          defaultPath = utf8_of(from_utf8(internal::lastLocationHint) / std::filesystem::path(defaultFileName));
+          defaultPath = utf8_of(from_utf8(internal::lastLocationHint) / from_utf8(defaultFileName));
       }
 
       file = pfd::save_file(title, defaultPath, filter).result();
 
       if (file.empty())
-		  return file;
+          return {};
 
       std::filesystem::path pfile = from_utf8(file);
       if (!pfile.has_extension())
@@ -143,9 +143,7 @@ namespace mandeye::fd{
 
       if (pfile.has_parent_path())
           internal::lastLocationHint = utf8_of(pfile.parent_path());
-      file = native(pfile);
-
-      return file;
+      return pfile; // not native(): a new file has no short name yet
   }
 
     std::string SelectFolder(const std::string& title)

@@ -8,6 +8,8 @@
 #include "place_marks.h"
 #include "place_notes_file.h"
 #include "laz_export.h"
+#include "place_export.h"
+#include "place_exporter.h"
 #include "run_view.h"
 #include "saved_result.h"
 #include "saved_result_folder.h"
@@ -1093,4 +1095,134 @@ TEST_CASE("saved result: a section's points hidden, shown, unloaded and loaded a
     frame(reload, std::nullopt);
     CHECK_FALSE(session.places[k].unloaded);
     CHECK(session.section_points() == points);
+}
+
+namespace
+{
+    struct LasPoint
+    {
+        Eigen::Vector3d at;
+        int intensity = 0, source = 0;
+        double time = 0.0;
+    };
+    std::vector<LasPoint> las_points(const fs::path &file)
+    {
+        laszip_POINTER reader = nullptr;
+        laszip_BOOL compressed = 0;
+        REQUIRE(laszip_create(&reader) == 0);
+        REQUIRE(laszip_open_reader(reader, file.string().c_str(), &compressed) == 0);
+        laszip_header *header = nullptr;
+        laszip_point *point = nullptr;
+        laszip_get_header_pointer(reader, &header);
+        laszip_get_point_pointer(reader, &point);
+        std::vector<LasPoint> points(header->number_of_point_records);
+        for (LasPoint &p : points)
+        {
+            laszip_read_point(reader);
+            laszip_get_coordinates(reader, p.at.data());
+            p.intensity = point->intensity;
+            p.source = point->point_source_ID;
+            p.time = point->gps_time;
+        }
+        laszip_close_reader(reader);
+        laszip_destroy(reader);
+        return points;
+    }
+}
+
+TEST_CASE("saved result: a place is exported with every recorded point, where the map has them, and its passes told apart")
+{
+    // the user, 2026-12-18: a place as a cloud for CloudCompare
+    const fs::path dir = made_up_result("export");
+    const FullDensityReader reader(dir);
+    std::vector<SavedPoint> all;
+    for (const std::size_t c : {0, 1})
+        for (const SavedPoint &p : reader.read(c, nullptr))
+            all.push_back(p);
+    REQUIRE(all.size() == 40);
+    const double start = all.front().time_s, end = all.back().time_s;
+
+    Session session;
+    ScenePlace section;
+    section.title = "wall: north/south?";
+    section.time_s = start;
+    section.end_time_s = end;
+    ScenePlace found; // of the run's readings: no points of its own
+    ScenePlace spot;
+    spot.spot = spot.centre = all[5].position;
+    spot.passes = {{all[0].time_s, all[9].time_s}, {all[10].time_s, all[19].time_s}};
+    session.places = {section, found, spot};
+    CHECK_FALSE(export_of(session, 1, 1.5f, dir));
+    CHECK_FALSE(export_of(session, 3, 1.5f, dir));
+    std::optional<PlaceExport> place = export_of(session, 0, 1.5f, dir);
+    REQUIRE(place);
+    CHECK(place->file == dir / "place_1_wall_ north_south_.laz");
+    CHECK_FALSE(place->ball);
+
+    std::size_t of = 0;
+    const PlaceExported done = export_place(*place, 1000, nullptr, [&](std::size_t, std::size_t chunks) { of = chunks; });
+    CHECK(done.points == 40);
+    CHECK(done.empty_chunks == 0);
+    CHECK(of == 2);
+    std::vector<LasPoint> points = las_points(place->file);
+    REQUIRE(points.size() == 40);
+    for (std::size_t i = 0; i < points.size(); i++)
+    {
+        CHECK((points[i].at - all[i].position.cast<double>()).norm() < 2e-4);
+        CHECK(points[i].intensity == static_cast<int>(all[i].reflectivity));
+        CHECK(points[i].time == doctest::Approx(all[i].time_s * 1e9));
+        CHECK(points[i].source == 1);
+    }
+
+    // a spot: only around it, each point with its pass
+    place = export_of(session, 2, 0.26f, dir);
+    REQUIRE(place);
+    REQUIRE(place->ball);
+    CHECK(place->file.filename() == "place_3.laz");
+    CHECK(export_place(*place, 1000, nullptr, [](std::size_t, std::size_t) {}).points == 11); // 5 cm apart, 5 on either side
+    points = las_points(place->file);
+    CHECK(std::count_if(points.begin(), points.end(), [](const LasPoint &p) { return p.source == 1; }) == 10);
+    CHECK(std::count_if(points.begin(), points.end(), [](const LasPoint &p) { return p.source == 2; }) == 1);
+
+    // refused: an older file stays as it was, nothing half written is left
+    const auto files = result_files(dir).size();
+    const auto nothing = [](std::size_t, std::size_t) {};
+    CHECK_THROWS_WITH(export_place(*place, 10, nullptr, nothing), doctest::Contains("free memory"));
+    PlaceExport own = *place;
+    own.file = dir / "scan_lio_0.laz";
+    CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains("scan_lio_"));
+    own.file = dir / "SCAN_LIO_0.LAZ";
+    CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains("scan_lio_"));
+    own.file = dir / "places_to_check.json";
+    CHECK_THROWS_WITH(export_place(own, 1000, nullptr, nothing), doctest::Contains(".laz or .las"));
+    PlaceExport elsewhere = *place;
+    elsewhere.file = dir / "no such folder" / "a.laz";
+    CHECK_THROWS(export_place(elsewhere, 1000, nullptr, nothing));
+    PlaceExport empty = *place;
+    empty.ranges = {{end + 100.0, end + 200.0}};
+    CHECK_THROWS_WITH(export_place(empty, 1000, nullptr, nothing), doctest::Contains("no recorded point"));
+    const std::atomic<bool> cancelled{true};
+    CHECK_THROWS(export_place(*place, 1000, &cancelled, nothing));
+    CHECK(las_points(place->file).size() == 11);
+    CHECK(result_files(dir).size() == files);
+    CHECK(reader.read(0, nullptr).size() == 20);
+
+    // a name the system's code page does not hold
+    PlaceExport accented = *place;
+    accented.file = dir / L"erd\u0151.laz";
+    CHECK(export_place(accented, 1000, nullptr, nothing).points == 11);
+    CHECK(fs::file_size(accented.file) == fs::file_size(place->file));
+
+    // through the window's exporter: one after the other, what failed in the log
+    NullLogger log;
+    std::atomic<int> changes{0};
+    PlaceExporter exporter(log, [&] { changes++; });
+    fs::remove(place->file);
+    exporter.start(*export_of(session, 0, 1.5f, dir));
+    exporter.start(empty);
+    exporter.start(*place);
+    exporter.wait();
+    CHECK_FALSE(exporter.progress().running);
+    CHECK(changes > 3);
+    CHECK(las_points(place->file).size() == 11);
 }

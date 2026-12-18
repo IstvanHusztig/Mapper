@@ -7,6 +7,7 @@
 #include <run_reporting.h>
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
 
 MarksMenu marks_menu(const Session &session, std::optional<std::size_t> section_from, std::size_t node)
@@ -326,6 +327,47 @@ std::vector<PlaceDensity> place_density(const Session &session, const GuiViewMod
             }
         }
     return all;
+}
+
+namespace
+{
+    // a title as a part of a file name: without what Windows refuses, not too long, whole UTF-8 characters only
+    std::string file_name_part(const std::string &title)
+    {
+        constexpr std::size_t longest = 60;
+        std::string name;
+        for (const char c : title)
+            name += static_cast<unsigned char>(c) < 32 || std::string_view("<>:\"/\\|?*").find(c) != std::string_view::npos ? '_' : c;
+        if (name.size() > longest)
+        {
+            std::size_t end = longest;
+            while (end > 0 && (static_cast<unsigned char>(name[end]) & 0xC0) == 0x80)
+                end--;
+            name.resize(end);
+        }
+        while (!name.empty() && (name.back() == ' ' || name.back() == '.'))
+            name.pop_back();
+        return name;
+    }
+}
+
+std::optional<PlaceExport> export_of(const Session &session, std::size_t k, float spot_radius_m, const std::filesystem::path &result_folder)
+{
+    if (k >= session.places.size() || result_folder.empty())
+        return std::nullopt;
+    const ScenePlace &p = session.places[k];
+    PlaceExport place;
+    place.ranges = section_ranges(p);
+    if (place.ranges.empty())
+        return std::nullopt;
+    if (const auto spot = spot_of(p))
+        place.ball = SectionBall{*spot, spot_radius_m};
+    place.result_folder = result_folder;
+    place.name = "place " + std::to_string(k + 1);
+    const std::string title = file_name_part(p.title);
+    const std::string name = "place_" + std::to_string(k + 1) + (title.empty() ? "" : "_" + title) + ".laz";
+    place.file = result_folder / std::filesystem::path(std::u8string(name.begin(), name.end()));
+    return place;
 }
 
 void PlaceMarks::hide_place(ScenePlace &p, Session &session, GuiViewModel &view_model)

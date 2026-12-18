@@ -49,7 +49,8 @@ enum class Icon
     Target, // a ring with a cross: go to a place
     Trash,  // a bin: delete
     Eye,    // shown: hide it
-    EyeShut // hidden: show it
+    EyeShut, // hidden: show it
+    Export  // an arrow out of a tray: into a file
 };
 // in a square of this size from its upper left corner
 void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour);

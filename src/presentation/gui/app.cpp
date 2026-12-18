@@ -152,6 +152,8 @@ namespace
         void load_parameters_file();
         void pick_recording();
         void pick_saved_result();
+        void ask_export(const PlaceRequest &request); // its save dialog opens after the frame
+        void save_exported_place();
         void start_run();
         void open_result() const;
         // the shown result opened again with the overview's density as set now (10.6e)
@@ -180,6 +182,11 @@ namespace
         bool own_window_buttons_ = false; // the system's title bar is gone
         ViewArea drag_areas_[2];          // where the mouse moves the window: above the run panel's fields, in the toolbar
         RunView run_view_;
+        PlaceExport to_export_; // the place whose save dialog opens
+        PlaceExporter exporter_{view_model_.log(), [this] {
+                                    run_changed_ = true;
+                                    glfwPostEmptyEvent();
+                                }};
         Renderer renderer_;
         MovingSpacing moving_spacing_;
         float drawn_spacing_px_ = cloud_spacing_px;
@@ -205,7 +212,7 @@ namespace
         TbbExecutor placing_threads_;                   // the crosshair's points sorted on all cores
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
-        enum class Dialog { None, Parameters, Recording, SavedResult } dialog_ = Dialog::None;
+        enum class Dialog { None, Parameters, Recording, SavedResult, ExportPlace } dialog_ = Dialog::None;
     };
 
     App::App(GuiViewModel &view_model, GLFWwindow *window, std::atomic<bool> &run_changed, const fs::path &settings_file)
@@ -418,11 +425,13 @@ namespace
         const bool result_shown = view_model_.shown_result().result != nullptr;
         PlacesView places = marks_.view(places_session, result_shown, !view_model_.result_loading().empty());
         places.full_density = view_model_.full_density_state();
+        places.exporting = exporter_.progress();
         places.density = place_density(places_session, view_model_);
         if (run_panel_open_)
             run_panel(look, {0.0f, 0.0f, layout.panel, layout.height - layout.status}, view_model_, settings_.shortcuts, places_session, places,
                       settings_.result_view, request);
         apply_marks(request.places);
+        ask_export(request.places);
         PlaceMarks::density(request.places, places_session, view_model_);
         if (result_shown)
             PlaceMarks::ask_full_density(places_session, view_model_);
@@ -914,6 +923,8 @@ namespace
             load_parameters_file();
         else if (dialog_ == Dialog::SavedResult)
             pick_saved_result();
+        else if (dialog_ == Dialog::ExportPlace)
+            save_exported_place();
         else
             pick_recording();
         dialog_ = Dialog::None;
@@ -948,6 +959,28 @@ namespace
             marks_.leave(run_view_.shown_session(), view_model_); // a save still pending gets its last try (master review of 8a6793d2)
             view_model_.open_result(folder);
         }
+    }
+
+    void App::ask_export(const PlaceRequest &request)
+    {
+        if (!request.export_place)
+            return;
+        const auto place = export_of(run_view_.shown_session(), *request.export_place, settings_.result_view.spot_detail_m, view_model_.shown_result_folder());
+        if (!place)
+            return;
+        to_export_ = *place;
+        dialog_ = Dialog::ExportPlace;
+    }
+
+    // where a place's points go (10.6h), then written by the exporter's thread
+    void App::save_exported_place()
+    {
+        const std::u8string proposed = to_export_.file.u8string();
+        const fs::path file = mandeye::fd::SaveFileDialog("Export " + to_export_.name, mandeye::fd::LAS_LAZ_filter, ".laz", std::string(proposed.begin(), proposed.end()));
+        if (file.empty())
+            return;
+        to_export_.file = file;
+        exporter_.start(to_export_);
     }
 
     void App::start_run()

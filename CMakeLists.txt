@@ -257,6 +257,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/probe_rows_csv.cpp
   src/infrastructure/run_result_folder.cpp
   src/infrastructure/overview_file.cpp
+  src/infrastructure/place_export.cpp
   src/infrastructure/saved_result_folder.cpp
   src/infrastructure/memory_budget.cpp
   src/infrastructure/place_notes_file.cpp
@@ -297,6 +298,7 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/gui_view_model.cpp
   src/presentation/gui/app_settings.cpp
   src/presentation/gui/clock_text.cpp
+  src/presentation/gui/place_exporter.cpp
   src/presentation/gui/place_marks.cpp
   src/presentation/gui/shortcuts.cpp
   src/presentation/gui/log_buffer.cpp
