@@ -1,13 +1,17 @@
 """How the recorded reflectivity answers to range and to the angle of incidence, measured on a recording itself: the
 reference of change `reflectivity-fitted-response` (design D1-D6) for dMapper's `src/domain/reflectivity_response`.
 
-  D1  the model: log(raw) = level(piece) + f(range bin) + g(angle bin). A piece is a 5 cm voxel of one output chunk: its
+  D1  the model: log(raw) = level(piece) + f(range bin) + g(angle). A piece is a 5 cm voxel of one output chunk: its
       points are one bit of surface seen from several places, so what differs between them is the response and noise.
       Used: points with an angle under 80 deg, a range of 0.3-60 m and a raw value above 0 and below the saturation
       value; pieces with at least 6 of them.
   D2  the bins: range 2.5 cm wide from 0.3 to 3 m (a jump is found wherever it lies), above each 10 % wider than the
-      last, to 60 m; angle 5 deg wide to 80 deg. Between the bins' centres the logarithm of the factor is interpolated;
-      beyond the first and the last centre it is held.
+      last, to 60 m; angle 5 deg wide to 80 deg. Between the bins' centres the logarithm of the factor is interpolated.
+      For the range that is the lookup only: the fit takes one value per bin, so a jump costs one bin and nothing
+      rings beside it, and beyond the first and the last centre the value is held. For the angle the fit itself is the
+      line through the centres' values (continued straight to 0 and to 80 deg, held beyond 80): the angle's law is smooth
+      and changes by a quarter within one bin near 75 deg, and a value per bin would leave that slope to the range bins
+      wherever range and angle go together (a floor seen from a constant height).
   D3  the estimator: least squares over all bins at once, the pieces' levels eliminated; 5 rounds, the first with
       equal weights, the others with Huber weights at 1.5 times the residuals' spread (1.4826 x the median absolute
       residual). A bin is *measured* with at least 2000 points of the fit and a standard error of at most 5 % against
@@ -69,6 +73,14 @@ def bins_of(values, edges):
     return np.where(np.isfinite(v) & (b >= 0) & (b < len(edges) - 1), b, -1)
 
 
+def angle_knots(incidence_deg):
+    """the two bin centres an angle lies between (the first of them) and its weight on the second; beyond the centres
+    the line goes on to 0 and to 80 deg (weights outside 0-1), beyond those it is held"""
+    u = (np.clip(np.asarray(incidence_deg, np.float64), 0.0, ANGLE_TO_DEG) - 0.5 * ANGLE_BIN_DEG) / ANGLE_BIN_DEG
+    first = np.clip(np.floor(u), 0, NA - 2).astype(np.int64)
+    return first, u - first
+
+
 def piece_keys(xyz):
     q = np.floor(np.asarray(xyz, np.float64) / PIECE_M).astype(np.int64) + KEY_HALF
     if q.size and (q.min() < 0 or q.max() >= 1 << KEY_BITS):
@@ -87,7 +99,7 @@ def drawn(chunk, keys, share):
     """which pieces (chunk, key) enter at this share: a number in [0, 1) from the piece alone, below the share"""
     if share >= 1.0:
         return np.ones(len(keys), bool)
-    c = (np.asarray(chunk, np.int64).astype(np.uint64) + np.uint64(1)) * np.uint64(0x9E3779B97F4A7C15)
+    c = (np.atleast_1d(np.asarray(chunk, np.int64)).astype(np.uint64) + np.uint64(1)) * np.uint64(0x9E3779B97F4A7C15)
     h = _mix(_mix(np.asarray(keys, np.int64).astype(np.uint64)) ^ c)
     return (h >> np.uint64(11)).astype(np.float64) * 2.0 ** -53 < share
 
@@ -115,13 +127,13 @@ class Samples:
         keys = piece_keys(np.asarray(xyz)[use])
         keep = drawn(chunk, keys, self.share)
         self.parts.append((chunk[keep], keys[keep], raw[use][keep].astype(np.uint16), rb[use][keep].astype(np.int16),
-                           ib[use][keep].astype(np.int16)))
+                           np.asarray(incidence_deg, np.float32)[use][keep]))
 
     def finish(self):
-        """the pieces with enough points: (piece number, log(raw), range bin, angle bin) per point, pieces in the order
-        of chunk and place"""
+        """the pieces with enough points: (piece number, log(raw), range bin, angle [deg]) per point, pieces in the
+        order of chunk and place"""
         chunk, key, raw, rb, ib = (np.concatenate([p[k] for p in self.parts]) if self.parts else np.zeros(0, t)
-                                   for k, t in enumerate((np.int32, np.int64, np.uint16, np.int16, np.int16)))
+                                   for k, t in enumerate((np.int32, np.int64, np.uint16, np.int16, np.float32)))
         self.parts = []
         o = np.lexsort((key, chunk))
         chunk, key, raw, rb, ib = chunk[o], key[o], raw[o], rb[o], ib[o]
@@ -131,20 +143,20 @@ class Samples:
         piece, raw, rb, ib = piece[enough], raw[enough], rb[enough], ib[enough]
         if len(piece):
             piece = np.cumsum(np.r_[True, piece[1:] != piece[:-1]]) - 1
-        return piece, np.log(raw.astype(np.float64)), rb.astype(np.int64), ib.astype(np.int64)
+        return piece, np.log(raw.astype(np.float64)), rb.astype(np.int64), ib.astype(np.float64)
 
 
-def _normal_equations(piece, y, cols, w, n_pieces, m):
-    """N and b of the least squares in the bins' unknowns, the pieces' levels eliminated. cols: (2, n) column per point
-    in the range block and in the angle block"""
-    N = np.zeros((m, m))
+def _normal_equations(piece, y, terms, w, n_pieces, m):
+    """N and b of the least squares in the table's unknowns, the pieces' levels eliminated. terms: per point's
+    non-zero entry of its row, (column, coefficient)"""
+    N = np.zeros(m * m)
     b = np.zeros(m)
-    for c in cols:
-        N[np.arange(m), np.arange(m)] += np.bincount(c, w, m)
-        b += np.bincount(c, w * y, m)
-    cross = np.bincount(cols[0] * m + cols[1], w, m * m).reshape(m, m)
-    N += cross + cross.T
-    M = sum(sparse.csr_matrix((w, (c, piece)), shape=(m, n_pieces)) for c in cols)   # sum of w per bin and piece
+    for ci, ai in terms:
+        b += np.bincount(ci, w * ai * y, m)
+        for cj, aj in terms:
+            N += np.bincount(ci * m + cj, w * ai * aj, m * m)
+    N = N.reshape(m, m)
+    M = sum(sparse.csr_matrix((w * a, (c, piece)), shape=(m, n_pieces)) for c, a in terms)   # sum per unknown and piece
     d = np.bincount(piece, w, n_pieces)
     Md = M @ sparse.diags(1.0 / d)
     N -= (Md @ M.T).toarray()
@@ -228,7 +240,8 @@ class Response:
         lf = np.interp(np.asarray(range_m, np.float64), (RANGE_EDGES[:-1] + RANGE_EDGES[1:]) / 2.0, self.f)
         inc = np.asarray(incidence_deg, np.float64)
         a = np.isfinite(inc)
-        lf[a] += np.interp(inc[a], (ANGLE_EDGES[:-1] + ANGLE_EDGES[1:]) / 2.0, self.g)
+        first, t = angle_knots(inc[a])
+        lf[a] += (1.0 - t) * self.g[first] + t * self.g[first + 1]
         return lf
 
     def corrected(self, raw, range_m, incidence_deg, saturation_value):
@@ -279,22 +292,27 @@ def fit(samples, range_part=True):
     r = Response()
     r.points, r.share = samples.points, samples.share
     r.range_points, r.angle_points = samples.range_points.copy(), samples.angle_points.copy()
-    piece, y, rb, ib = samples.finish()
+    piece, y, rb, angle = samples.finish()
     r.fit_points = len(piece)
     if not len(piece):
         r.reason = "no piece of surface with enough points"
         return r
     n_pieces = int(piece[-1]) + 1
     r.pieces = n_pieces
-    r.range_fit_points, r.angle_fit_points = np.bincount(rb, minlength=NR), np.bincount(ib, minlength=NA)
+    r.range_fit_points = np.bincount(rb, minlength=NR)
+    r.angle_fit_points = np.bincount(bins_of(angle, ANGLE_EDGES), minlength=NA)
     m = NR + NA
-    cols = np.stack([rb if range_part else np.zeros_like(rb), NR + ib])
+    first, t = angle_knots(angle)
+    terms = [(rb if range_part else np.zeros_like(rb), np.ones(len(y))), (NR + first, 1.0 - t), (NR + first + 1, t)]
+
+    def table_of(theta):
+        return sum(a * theta[c] for c, a in terms)
     w = np.ones(len(y))
     previous = None
     for _ in range(ROUNDS):
-        N, b = _normal_equations(piece, y, cols, w, n_pieces, m)
+        N, b = _normal_equations(piece, y, terms, w, n_pieces, m)
         theta, pinv, free, rank = _solve(N, b)
-        z = y - theta[cols[0]] - theta[cols[1]]
+        z = y - table_of(theta)
         res = z - (np.bincount(piece, w * z, n_pieces) / np.bincount(piece, w, n_pieces))[piece]
         sigma2 = float(np.sum(w * res * res) / max(len(y) - n_pieces - rank, 1))
         f, f_se, f_ok, f_anchor = _block(theta, pinv, free, sigma2, 0, NR, r.range_fit_points if range_part else np.zeros(NR), _reference_bins())
@@ -318,7 +336,7 @@ def fit(samples, range_part=True):
     r.g, r.g_se, r.angle_measured = held(g, g_ok), g_se, g_ok
     r.measured_share = float(r.range_points[f_ok].sum()) / max(r.points, 1)
     r.scatter_recorded = within_scatter(piece, y)
-    r.scatter_corrected = within_scatter(piece, y - r.f[rb] - r.g[ib])
+    r.scatter_corrected = within_scatter(piece, y - r.f[rb] - (1.0 - t) * r.g[first] - t * r.g[first + 1])
     r.use_cosine = r.measured_share < MIN_MEASURED_SHARE
     r.reason = (f"only {100.0 * r.measured_share:.1f} % of the points lie in measured range bins (at least "
                 f"{100.0 * MIN_MEASURED_SHARE:.0f} % needed): too few surfaces were seen from two ranges") if r.use_cosine else ""
