@@ -37,6 +37,17 @@ PlaceExporter::Progress PlaceExporter::progress() const
     return progress_;
 }
 
+std::vector<std::filesystem::path> PlaceExporter::files() const
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    std::vector<std::filesystem::path> files;
+    if (!writing_.empty())
+        files.push_back(writing_);
+    for (const PlaceExport &place : asked_)
+        files.push_back(place.file);
+    return files;
+}
+
 void PlaceExporter::work()
 {
     std::deque<PlaceExport> dropped; // asked for and not written: only when the window closes
@@ -49,11 +60,13 @@ void PlaceExporter::work()
             {
                 dropped.swap(asked_);
                 progress_ = Progress();
+                writing_.clear();
                 break;
             }
             place = std::move(asked_.front());
             asked_.pop_front();
             progress_ = {true, place.name, 0, 0};
+            writing_ = place.file;
         }
         changed_();
         export_one(place);

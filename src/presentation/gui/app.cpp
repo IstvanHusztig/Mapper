@@ -976,10 +976,12 @@ namespace
             return;
         // for a frame after another result was read the list is still the old one's: its place and the new folder
         // must not meet (master review of bc66114a)
+        // (the folder read first: a result read in between then has another number than the list)
+        const std::string folder = view_model_.shown_result_folder();
         const auto shown = view_model_.shown_result();
         if (!shown.result || shown.number != run_view_.shown_session().result_number)
             return;
-        const auto place = export_of(run_view_.shown_session(), *request.export_place, settings_.result_view.spot_detail_m, view_model_.shown_result_folder());
+        const auto place = export_of(run_view_.shown_session(), *request.export_place, settings_.result_view.spot_detail_m, folder);
         if (!place)
             return;
         to_export_ = *place;
@@ -990,10 +992,11 @@ namespace
     void App::save_exported_place()
     {
         const std::u8string proposed = to_export_.file.u8string();
+        const std::vector<fs::path> waiting = exporter_.files(); // before the dialog: one may be finished while it is open
         const fs::path typed = mandeye::fd::SaveFileDialog("Export " + to_export_.name, mandeye::fd::LAS_LAZ_filter, "", std::string(proposed.begin(), proposed.end()));
         if (typed.empty())
             return;
-        to_export_.file = export_file_for(typed);
+        to_export_.file = export_file_for(typed, waiting);
         if (to_export_.file.filename() != typed.filename())
         {
             const std::u8string name = to_export_.file.filename().u8string();

@@ -6,10 +6,12 @@
 
 #include <atomic>
 #include <deque>
+#include <filesystem>
 #include <functional>
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 class Logger;
 
@@ -32,6 +34,8 @@ public:
         std::size_t chunks_done = 0, chunks = 0;
     };
     Progress progress() const;
+    // where the exports not finished yet go: the one being written and those waiting
+    std::vector<std::filesystem::path> files() const;
     // waits until every one asked is done (tests)
     void wait();
 
@@ -44,6 +48,7 @@ private:
     std::atomic<bool> cancel_{false};
     mutable std::mutex mutex_; // of what follows
     std::deque<PlaceExport> asked_;
+    std::filesystem::path writing_; // the file of the one being exported; empty when none is
     Progress progress_;
     std::thread worker_; // the main thread's
 };

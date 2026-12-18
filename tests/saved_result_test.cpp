@@ -25,6 +25,7 @@
 #include <share.h>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iomanip>
 #include <iterator>
 #include <string>
@@ -1229,6 +1230,7 @@ TEST_CASE("saved result: a place is exported with every recorded point, where th
     exporter.start(*place);
     exporter.wait();
     CHECK_FALSE(exporter.progress().running);
+    CHECK(exporter.files().empty());
     CHECK(changes > 3);
     CHECK(las_points(place->file).size() == 11);
 }
@@ -1255,6 +1257,47 @@ TEST_CASE("saved result: an export's file name is completed, and never onto a fi
     CHECK(export_file_for(dir / "wall.laz") == dir / "wall.laz"); // typed with its ending: the dialog asked
     make(dir / "spot 1.5 m.laz");
     CHECK(export_file_for(dir / "spot 1.5 m") == dir / "spot 1.5 m (2).laz");
+
+    // asked for and not there yet: the dialog could not ask about it (master review of 5fe37ea7)
+    const std::vector<fs::path> waiting{dir / "new.laz", dir / "new (2).laz", dir / "flat.las"};
+    CHECK(export_file_for(dir / "new", waiting) == dir / "new (3).laz");
+    CHECK(export_file_for(dir / "NEW.laz", waiting) == dir / "NEW (3).laz");
+    CHECK(export_file_for(dir / "flat.las", waiting) == dir / "flat (2).las");
+    CHECK(export_file_for(dir / "other.laz", waiting) == dir / "other.laz");
+    fs::remove_all(dir);
+}
+
+// The exporter names the files of what it has not finished, the one being read included.
+TEST_CASE("saved result: the exporter names the files it has not finished")
+{
+    const fs::path dir = made_up_result("export files");
+    NullLogger log;
+    std::promise<void> seen, go_on;
+    std::shared_future<void> released = go_on.get_future().share();
+    std::atomic<bool> first{true};
+    // the exporter's thread is held at its first report: the first export taken, the second waiting
+    PlaceExporter exporter(log, [&] {
+        if (first.exchange(false))
+        {
+            seen.set_value();
+            released.wait();
+        }
+    });
+    PlaceExport a;
+    a.result_folder = dir;
+    a.name = "a";
+    a.ranges = {{kChunkStart[0], kChunkStart[0] + 1.0}};
+    a.file = dir / "a.laz";
+    PlaceExport b = a;
+    b.file = dir / "b.laz";
+    exporter.start(a);
+    seen.get_future().wait();
+    exporter.start(b);
+    const std::vector<fs::path> files = exporter.files();
+    go_on.set_value();
+    CHECK(files == std::vector<fs::path>{a.file, b.file});
+    exporter.wait();
+    CHECK(exporter.files().empty());
     fs::remove_all(dir);
 }
 

@@ -770,11 +770,27 @@ density only for the marked sections, and the camera moves smoothly over it with
         result's folder: `ask_export` asks nothing unless the list shown is the shown result's.
       - [x] Exports still waiting when the window closes are named in the log ("was not exported: dMapper was closed
         first") instead of dropped without a line.
+      - [x] The review of that push (5fe37ea7), three more: the cloud's draw by runs drew from the buffer left empty
+        after a failed upload (`Renderer::draw_cloud` now draws nothing from an empty one); two exports given the same
+        name before the first was written ended in one file (`PlaceExporter::files`, counted as existing by
+        `export_file_for`, also for a name typed with its ending); `ask_export` read the result and its folder in an
+        order that let another result come between them.
       - [ ] PROPOSED, waits for the user's go: an export or a section's read goes on when a run starts, and its load
         can change the run through the time limit (`real_time_threshold_seconds`). To decide: a run's start waits for
         them, stops them (a section's read has no stop of its own yet), or the run panel says that one is under way.
       Verify: the export's test (`saved result: a place is exported*`) with the new checks; the user tries the map menu's
       export and a name typed without its ending.
+- [ ] 10.6l PROPOSED, waits for the user's go (the user's idea, 2026-12-18, on Livox 3: "hard to see something because
+      the walls are too transparent ... should we maybe compute a mesh like web"): walls that look closed.
+      Cause (from the code and the app settings, not measured): a point is drawn with one size in pixels whatever its
+      distance (`point_size_px`, 1 in the user's settings); the closer the view, the more pixels lie between two
+      neighbours of a wall (2.5 cm apart at 5 m: about 5 pixels), and what is behind shows through.
+      - Step 1: each point drawn as large as the distance to its neighbours looks from there (the cube's grid over the
+        depth, in the vertex shader, with a largest size), the View menu's size as a factor on it. No new data.
+      - Step 2, if step 1 is not enough: discs turned into the surface, from normals computed once with the overview.
+      - Not proposed: a mesh of the whole result (it closes real openings, smooths over doubled walls, which the view
+        is there to show, and takes long to compute).
+      Verify: the frame time with `render_bench` before and after; the user's look at Livox 3 and the forest.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the

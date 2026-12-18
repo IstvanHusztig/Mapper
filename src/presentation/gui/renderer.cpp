@@ -319,7 +319,7 @@ void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &plac
 
 void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, const CloudRuns &runs)
 {
-    if (runs.first.empty())
+    if (runs.first.empty() || points.size_ == 0) // no points on the card: the runs are the main memory's (CloudBuffer::set)
         return;
     set_uniform(cloud_program_, "placement", placement.matrix());
     glPointSize(size_px);

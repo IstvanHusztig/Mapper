@@ -38,5 +38,7 @@ PlaceExported export_place(const PlaceExport &place, std::size_t most_points, co
 // The file an export goes to, from the name a save dialog gave. A name that does not end in .laz or .las gets .laz
 // ("wall", also "spot 1.5 m"). The dialog asked about the name as typed, not about that one, so a file that exists
 // under the completed name is not replaced: the first free "wall (2).laz", "wall (3).laz" ... is taken. A name typed
-// with its ending is returned as it is: the dialog asked.
-std::filesystem::path export_file_for(const std::filesystem::path &typed);
+// with its ending is returned as it is: the dialog asked. waiting: the files of exports not finished when the dialog
+// opened. They may not be there yet, so the dialog asks nothing about them: they count as existing, also for a name
+// typed with its ending.
+std::filesystem::path export_file_for(const std::filesystem::path &typed, const std::vector<std::filesystem::path> &waiting = {});

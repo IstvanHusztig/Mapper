@@ -149,18 +149,26 @@ namespace
     }
 }
 
-fs::path export_file_for(const fs::path &typed)
+fs::path export_file_for(const fs::path &typed, const std::vector<fs::path> &waiting)
 {
+    const auto awaited = [&](const fs::path &file) {
+        const std::wstring name = lower(file.lexically_normal().wstring());
+        return std::any_of(waiting.begin(), waiting.end(), [&](const fs::path &w) { return lower(w.lexically_normal().wstring()) == name; });
+    };
     const std::wstring ending = lower(typed.extension().wstring());
-    if (ending == L".laz" || ending == L".las")
+    const bool complete = ending == L".laz" || ending == L".las";
+    if (complete && !awaited(typed))
         return typed;
-    fs::path file = typed;
-    file += L".laz";
+    const fs::path extension = complete ? typed.extension() : fs::path(L".laz");
+    const fs::path base = complete ? typed.parent_path() / typed.stem() : typed;
+    fs::path file = base;
+    file += extension;
     std::error_code ec;
-    for (int n = 2; fs::exists(file, ec) && n < 10000; n++)
+    for (int n = 2; (fs::exists(file, ec) || awaited(file)) && n < 10000; n++)
     {
-        file = typed;
-        file += L" (" + std::to_wstring(n) + L").laz";
+        file = base;
+        file += L" (" + std::to_wstring(n) + L")";
+        file += extension;
     }
     return file;
 }
