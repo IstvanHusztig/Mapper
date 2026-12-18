@@ -14,7 +14,7 @@ The model and effort a group needs are named in its title. Runs and merges each 
       one surface from both sides 1.0015; with the range left out of the model (`fit(..., range_part=False)`, a case of
       its own) the same reading is off by more than half. Found on the way and built in (design D2): the angle as a
       line, not a value per bin.
-- [ ] 1.2 The forest result converted with it; its table against the prototype's `table.out`, bin by bin, and the scatter on
+- [x] 1.2 The forest result converted with it; its table against the prototype's `table.out`, bin by bin, and the scatter on
       chunks not used for the fit against x1.30.
       Verify: both numbers here and to the user; a difference above 10 % in a bin with more than 1 % of the points
       means a new look before group 2.
@@ -74,6 +74,8 @@ The model and effort a group needs are named in its title. Runs and merges each 
         have no standard size, and one cave recording tells nothing about the next. The band is a property of the
         sensor and hits whatever is at that range, so the flaw is judged as one of every distance, not by how often a
         surface might be there.
+      - The user's look at the two copies (2026-12-18): "I like the new reflection normalization better fitted, lets keep
+        it". Group 2 builds this table (10 rounds, the angle as a line) into dMapper.
 - [ ] 1.3 A second recording (the user names it; a result with the extra fields, no new run): does the step show there
       too, and where.
       Verify: its table beside the forest's, to the user.
