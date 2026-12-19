@@ -15,13 +15,13 @@
   recording: the distances match the poses, the last row is 0, the result is bit-identical with it on and off.
 - [x] 2.2 `tools/stop_rule_table.py`: per limit the figures of D5; verify with a Python test on a small made-up table with a known
   answer, one window creeping in one direction among them.
-- [ ] 2.3 Complexity check and clean-code review, then commit; verify: both window replays and 44_short bit-identical.
+- [x] 2.3 Complexity check and clean-code review, then commit; verify: both window replays and 44_short bit-identical.
 
 ## 3. Measure and choose the limit
 
-- [ ] 3.1 Recording 9, odometry only, 100 iterations with the table (about 8 min, nothing else running); verify: poses equal
+- [x] 3.1 Recording 9, odometry only, 100 iterations with the table (about 8 min, nothing else running); verify: poses equal
   `odometry_check/r9_iter100` bit for bit, no window at the time limit.
-- [ ] 3.2 Livox 3 the same way (about 12 min); verify: no window at the time limit. (No earlier run of it with today's
+- [x] 3.2 Livox 3 the same way (about 12 min); verify: no window at the time limit. (No earlier run of it with today's
   odometry settings kept its windows; that the table changes nothing is shown by 3.1 and the checks of 2.3.)
 - [ ] 3.3 The table of limits for both, shown to the user with a proposed limit; done when the user has chosen one or dropped the rule.
 
