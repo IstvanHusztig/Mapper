@@ -13,7 +13,7 @@ namespace
 
     ViewClick click_on(std::optional<NodePick> picked, bool menu = false)
     {
-        return {Eigen::Vector2f(100.0f, 50.0f), menu, picked};
+        return {Eigen::Vector2f(100.0f, 50.0f), menu, picked, {}};
     }
 } // namespace
 
@@ -63,6 +63,26 @@ TEST_CASE("click gate: a node a surface covers is not taken; the click itself is
     REQUIRE(answered);
     CHECK_FALSE(answered->node);
     CHECK_FALSE(answered->menu);
+}
+
+TEST_CASE("click gate: with the nearest node covered the click takes the next nearest in sight")
+{
+    ViewClick click = click_on(node, true);
+    click.others = {{0, 8}, {0, 6}, {0, 9}};
+    ClickGate gate;
+    CHECK_FALSE(gate.pass(click, true));
+    CHECK(gate.answer([](const NodePick &n) { return n.node >= 7 && n.node <= 8; }));
+    std::optional<ViewClick> answered = gate.take_answered();
+    REQUIRE(answered);
+    REQUIRE(answered->node);
+    CHECK(answered->node->node == 6);
+
+    // all covered: none, and the click is kept
+    CHECK_FALSE(gate.pass(click, true));
+    CHECK(gate.answer(covered));
+    answered = gate.take_answered();
+    REQUIRE(answered);
+    CHECK_FALSE(answered->node);
 }
 
 TEST_CASE("click gate: after a reset no click waits and none is acted on")

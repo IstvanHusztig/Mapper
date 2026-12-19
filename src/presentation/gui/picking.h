@@ -20,6 +20,10 @@ std::optional<Eigen::Vector2f> pixel_of(const Eigen::Vector3f &point, const Eige
 // camera. Also a node hidden behind the point cloud.
 std::optional<NodePick> pick_node(const Scene &scene, const Eigen::Matrix4f &map_to_clip, float width, float height, const Eigen::Vector2f &cursor, float radius_px);
 
+// every node at most radius_px from the cursor, in pick_node's order (the first is its node), one per pixel: for a click
+// that may only take a node in sight
+std::vector<NodePick> nodes_near(const Scene &scene, const Eigen::Matrix4f &map_to_clip, float width, float height, const Eigen::Vector2f &cursor, float radius_px);
+
 // What is drawn of the clouds now: the toolbar's Cloud, and how the overview is thinned (design D37): one point every
 // spacing_px pixels at each cube's distance; 0: every point.
 struct DrawnCloud

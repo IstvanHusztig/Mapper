@@ -101,7 +101,7 @@ namespace
         void follow_log_file();
         void draw_panels(const Look &look, const FrameLayout &layout, Request &request);
         // the shown result's trajectory node within reach of a click, if the trajectory is shown
-        std::optional<NodePick> trajectory_node_at(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at);
+        void find_trajectory_nodes(ViewClick &click, const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
         // a left click picks a node, a right click opens the marks menu (the rotation point is set from its menus, the user
         // 2026-12-17: no Ctrl + click any more)
         void view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
@@ -460,11 +460,16 @@ namespace
             schedule_.request_frame();
     }
 
-    std::optional<NodePick> App::trajectory_node_at(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at)
+    // the trajectory nodes within reach of a click, the nearest as its node
+    void App::find_trajectory_nodes(ViewClick &click, const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
     {
         if (!options_.trajectory)
-            return std::nullopt;
-        return pick_node(run_view_.scene(), map_to_clip, view.width, view.height, at, px(10.0f));
+            return;
+        click.others = nodes_near(run_view_.scene(), map_to_clip, view.width, view.height, click.at, px(10.0f));
+        if (click.others.empty())
+            return;
+        click.node = click.others.front();
+        click.others.erase(click.others.begin());
     }
 
     void App::view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
@@ -487,12 +492,12 @@ namespace
             return answered;
         std::optional<ViewClick> click;
         if (const auto at = view_input_.take_click())
-            click = ViewClick{*at, false, {}};
+            click = ViewClick{*at, false, {}, {}};
         else if (const auto menu_at = view_input_.take_menu_click())
-            click = ViewClick{*menu_at, true, {}};
+            click = ViewClick{*menu_at, true, {}, {}};
         if (!click)
             return std::nullopt;
-        click->node = trajectory_node_at(view, map_to_clip, click->at);
+        find_trajectory_nodes(*click, view, map_to_clip);
         return click_gate_.pass(*click, options_.hide_behind);
     }
 

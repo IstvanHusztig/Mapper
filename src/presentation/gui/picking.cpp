@@ -1,6 +1,8 @@
 #include "picking.h"
 
+#include <algorithm>
 #include <cmath>
+#include <map>
 #include <utility>
 
 namespace
@@ -20,10 +22,10 @@ std::optional<Eigen::Vector2f> pixel_of(const Eigen::Vector3f &point, const Eige
     return Eigen::Vector2f(p->x(), p->y());
 }
 
-std::optional<NodePick> pick_node(const Scene &scene, const Eigen::Matrix4f &map_to_clip, float width, float height, const Eigen::Vector2f &cursor, float radius_px)
+std::vector<NodePick> nodes_near(const Scene &scene, const Eigen::Matrix4f &map_to_clip, float width, float height, const Eigen::Vector2f &cursor, float radius_px)
 {
-    std::optional<NodePick> nearest;
-    std::pair<long, float> best; // whole pixels from the cursor, then the depth
+    using Rank = std::pair<long, float>; // whole pixels from the cursor, then the depth
+    std::map<std::pair<long, long>, std::pair<Rank, NodePick>> by_pixel;
     for (std::size_t s = 0; s < scene.sessions.size(); s++)
     {
         const Session &session = scene.sessions[s];
@@ -35,15 +37,28 @@ std::optional<NodePick> pick_node(const Scene &scene, const Eigen::Matrix4f &map
             if (!p)
                 continue;
             const float distance = (p->head<2>() - cursor).norm();
-            const std::pair<long, float> here(std::lround(distance), p->z());
-            if (distance <= radius_px && (!nearest || here < best))
-            {
-                nearest = NodePick{s, n};
-                best = here;
-            }
+            if (distance > radius_px)
+                continue;
+            const std::pair<Rank, NodePick> here{{std::lround(distance), p->z()}, {s, n}};
+            const auto [kept, added] = by_pixel.try_emplace({std::lround(p->x()), std::lround(p->y())}, here);
+            if (!added && here.first < kept->second.first)
+                kept->second = here;
         }
     }
-    return nearest;
+    std::vector<std::pair<Rank, NodePick>> ranked;
+    for (const auto &[pixel, node] : by_pixel)
+        ranked.push_back(node);
+    std::stable_sort(ranked.begin(), ranked.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    std::vector<NodePick> nodes;
+    for (const auto &[rank, node] : ranked)
+        nodes.push_back(node);
+    return nodes;
+}
+
+std::optional<NodePick> pick_node(const Scene &scene, const Eigen::Matrix4f &map_to_clip, float width, float height, const Eigen::Vector2f &cursor, float radius_px)
+{
+    const std::vector<NodePick> nodes = nodes_near(scene, map_to_clip, width, height, cursor, radius_px);
+    return nodes.empty() ? std::nullopt : std::optional<NodePick>(nodes.front());
 }
 
 void drawn_runs(const CubedPoints &points, const CubeView &view, double finest_m, std::vector<PointRun> &runs)
