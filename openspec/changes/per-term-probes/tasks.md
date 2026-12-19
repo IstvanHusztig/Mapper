@@ -775,6 +775,9 @@ density only for the marked sections, and the camera moves smoothly over it with
         name before the first was written ended in one file (`PlaceExporter::files`, counted as existing by
         `export_file_for`, also for a name typed with its ending); `ask_export` read the result and its folder in an
         order that let another result come between them.
+      - [x] The review of b30b9287, one more: "Replace" in the save dialog was not followed when an export still waiting
+        had the same file (an older file exported twice, or one finished while the dialog was open): the points went to
+        "name (2).laz". `export_file_for` now takes another name only for a waiting file that is not on the disk.
       - [ ] PROPOSED, waits for the user's go: an export or a section's read goes on when a run starts, and its load
         can change the run through the time limit (`real_time_threshold_seconds`). To decide: a run's start waits for
         them, stops them (a section's read has no stop of its own yet), or the run panel says that one is under way.

@@ -39,6 +39,7 @@ PlaceExported export_place(const PlaceExport &place, std::size_t most_points, co
 // ("wall", also "spot 1.5 m"). The dialog asked about the name as typed, not about that one, so a file that exists
 // under the completed name is not replaced: the first free "wall (2).laz", "wall (3).laz" ... is taken. A name typed
 // with its ending is returned as it is: the dialog asked. waiting: the files of exports not finished when the dialog
-// opened. They may not be there yet, so the dialog asks nothing about them: they count as existing, also for a name
-// typed with its ending.
+// opened. One that is not on the disk when the dialog has closed is one it could not ask about: it counts as existing,
+// also for a name typed with its ending. One that is there was asked about, and the answer "Replace" holds. (Only an
+// export finished in the moment between the click and this call is taken for one asked about.)
 std::filesystem::path export_file_for(const std::filesystem::path &typed, const std::vector<std::filesystem::path> &waiting = {});
