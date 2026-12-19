@@ -32,7 +32,8 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 | P11: iterations that adapt to the window | `experiments/odometry_check` | Livox 3 with 20 and 40 iterations: at most 1.5 cm from 100 | the timing (running), then recording 9 with 100 and 20 iterations |
 | Fitted reflectivity (`reflectivity-normalization`) | `reflectivity/2026-12-19-fitted-in-dmapper` | built; Livox 3 looks better (the user), the forest result is ready | the user's look at the forest, then on in the Livox settings, step checks, a new baseline |
 
-Waiting for the user's word: the legend's text for a result without a window record. To measure when the computer is
+Waiting for the user's word: the section and spot markers hidden behind surfaces and the rotation point never hidden
+(10.6p); the legend's text for a result without a window record. To measure when the computer is
 quiet: opening the forest result took 9 minutes (2026-12-19, with other jobs running).
 
 ## The calendar
