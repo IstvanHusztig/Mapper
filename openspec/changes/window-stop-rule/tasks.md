@@ -33,6 +33,10 @@
   Measured 2026-12-20 at 0.01 mm: recording 9 odometry 437.5 -> 50.3 s, map against 100 iterations median 2.0 / p95 6.3 / largest
   40 cm (repeat runs 0.7 / 2.6-5.1 / 11-36, whose raw odometry is identical, so they show the later stages' spread only), raw odometry up
   to 2.5 m away in the blind passage, 4 places off (repeat runs 1-3, accepted 4); Livox 3 largest 1.7 cm, wall pairs equal.
+  Cause traced 2026-12-20 by three replays of recording 9, windows 101-212 from the same start (`stop_rule/trace`): the rule drifts
+  1.80 m, starting damping 5.5 instead of 5.0 (100 iterations) 1.89 m, the same way, both breaking away at windows 175-176: each window there
+  travels 60 mm otherwise (information ratio 0.01-0.02, the LiDAR holding 81 % along). The drift is the odometry's own fragility in the
+  blind passage, not the rule's; 160-196 s was not traced.
 - [ ] 4.2 The user's decision to switch it on or not, recorded with the numbers in the tracker (C13), the roadmap (P11) and
   `docs/regions/solver.md`; switching on, with its baselines, only after it.
 - [ ] 4.3 Step checks on the branch, and the merge after the user's word; verify: everything identical with the rule off.
