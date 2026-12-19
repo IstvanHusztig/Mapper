@@ -471,6 +471,82 @@ void run_consistency(std::vector<Window> &windows, const OdometryConfig &params,
     }
 }
 
+namespace
+{
+ReflectivityParameters reflectivity_parameters(const OdometryConfig &params)
+{
+    ReflectivityParameters rp;
+    rp.min_range_m = params.reflectivity_min_range_m;
+    rp.max_incidence_deg = params.reflectivity_max_incidence_deg;
+    rp.normal_radius_m = params.reflectivity_normal_radius_m;
+    rp.normal_voxel_m = params.reflectivity_normal_voxel_m;
+    rp.flatness_max = params.reflectivity_flatness_max;
+    rp.saturation_value = params.reflectivity_saturation_value;
+    rp.range_k = params.reflectivity_range_k;
+    rp.range_ref_m = params.reflectivity_range_ref_m;
+    rp.fitted_response = params.reflectivity_response == "fitted";
+    return rp;
+}
+
+// The normalized reflectivity (reflectivity.h): the normals over the whole placed cloud, and the scale factor and the
+// measured response, take two passes over the chunks before they are written; the third pass is save_result's writing
+// loop, which places the same points the same way.
+std::unique_ptr<ReflectivityNormalizer> measure_reflectivity(std::vector<Window> &chunks, const OdometryConfig &params, PointStore &point_store, Logger &logger)
+{
+    const auto seconds_since = [](std::chrono::steady_clock::time_point t) { return std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count(); };
+    const auto t0 = std::chrono::steady_clock::now();
+    std::vector<double> node_times;
+    std::vector<Eigen::Affine3d> node_poses;
+    for (const auto &chunk : chunks)
+        for (size_t j = 0; j < chunk.poses.size(); j++)
+        {
+            node_times.push_back(chunk.timestamps[j].first);
+            node_poses.push_back(chunk.poses[j]);
+        }
+    auto reflectivity = std::make_unique<ReflectivityNormalizer>(reflectivity_parameters(params), SensorTrack(node_times, node_poses, get_lidar_imu_lever_arm(params)));
+
+    std::vector<Eigen::Vector3d> world;
+    std::vector<unsigned short> intensity;
+    std::vector<double> timestamps;
+    // a chunk's points in world coordinates, placed as in the writing loop
+    const auto place_chunk = [&](size_t i)
+    {
+        std::vector<Point3Di> points;
+        if (!point_store.load(PointSet::SessionChunk, i, points))
+            log_info(logger) << "problem with point store: session chunk " << i;
+        std::vector<Eigen::Vector3d> local;
+        intensity.clear();
+        timestamps.clear();
+        points_to_vector(points, chunks[i].poses, params.threshould_output_filter, nullptr, local, intensity, timestamps, true, false);
+        const Eigen::Affine3d &chunk_pose = chunks[i].poses[0];
+        world.resize(local.size());
+        for (size_t k = 0; k < local.size(); k++)
+            world[k] = chunk_pose * local[k];
+    };
+    for (size_t i = 0; i < chunks.size(); i++)
+    {
+        place_chunk(i);
+        reflectivity->add_to_grid(world);
+    }
+    reflectivity->finish_grid();
+    for (size_t i = 0; i < chunks.size(); i++)
+    {
+        place_chunk(i);
+        reflectivity->add_to_scale(world, intensity, timestamps);
+    }
+    reflectivity->finish_scale();
+    if (const auto &response = reflectivity->response())
+    {
+        for (const std::string &line : response->summary())
+            log_info(logger) << line;
+        if (response->use_cosine)
+            log_warning(logger) << "reflectivity response NOT USED, the cosine instead: " << response->reason;
+    }
+    log_info(logger) << "reflectivity: normals and scale factor " << std::fixed << std::setprecision(1) << seconds_since(t0) << " s";
+    return reflectivity;
+}
+} // namespace
+
 void save_result(std::vector<Window> &windows, const OdometryConfig &params, const OdometryState &state, const GuiPreferences &gui, double elapsed_time_s, ResultSink &sink, PointStore &point_store, Logger &logger)
 {
     sink.begin();
@@ -547,66 +623,9 @@ void save_result(std::vector<Window> &windows, const OdometryConfig &params, con
 
     sink.point_sizes(point_sizes_per_chunk);
 
-    // the normalized reflectivity (reflectivity.h, change reflectivity-normalization): the normals over the whole
-    // placed cloud and the scale factor take two passes over the chunks before they are written; the third pass is the
-    // writing loop below, which places the same points the same way
-    std::unique_ptr<ReflectivityNormalizer> reflectivity;
-    if (params.normalize_reflectivity)
-    {
-        const auto t0 = std::chrono::steady_clock::now();
-        std::vector<double> node_times;
-        std::vector<Eigen::Affine3d> node_poses;
-        for (const auto &chunk : chunks)
-            for (size_t j = 0; j < chunk.poses.size(); j++)
-            {
-                node_times.push_back(chunk.timestamps[j].first);
-                node_poses.push_back(chunk.poses[j]);
-            }
-        ReflectivityParameters rp;
-        rp.min_range_m = params.reflectivity_min_range_m;
-        rp.max_incidence_deg = params.reflectivity_max_incidence_deg;
-        rp.normal_radius_m = params.reflectivity_normal_radius_m;
-        rp.normal_voxel_m = params.reflectivity_normal_voxel_m;
-        rp.flatness_max = params.reflectivity_flatness_max;
-        rp.saturation_value = params.reflectivity_saturation_value;
-        rp.range_k = params.reflectivity_range_k;
-        rp.range_ref_m = params.reflectivity_range_ref_m;
-        reflectivity = std::make_unique<ReflectivityNormalizer>(rp, SensorTrack(node_times, node_poses, get_lidar_imu_lever_arm(params)));
-
-        // a chunk's points in world coordinates, placed as in the writing loop
-        const auto place_chunk = [&](size_t i, std::vector<Eigen::Vector3d> &world, std::vector<unsigned short> &intensity, std::vector<double> &timestamps)
-        {
-            std::vector<Point3Di> points;
-            if (!point_store.load(PointSet::SessionChunk, i, points))
-                log_info(logger) << "problem with point store: session chunk " << i;
-            std::vector<Eigen::Vector3d> local;
-            points_to_vector(points, chunks[i].poses, params.threshould_output_filter, nullptr, local, intensity, timestamps, true, false);
-            const Eigen::Affine3d &chunk_pose = chunks[i].poses[0];
-            world.resize(local.size());
-            for (size_t k = 0; k < local.size(); k++)
-                world[k] = chunk_pose * local[k];
-        };
-        for (size_t i = 0; i < chunks.size(); i++)
-        {
-            std::vector<Eigen::Vector3d> world;
-            std::vector<unsigned short> intensity;
-            std::vector<double> timestamps;
-            place_chunk(i, world, intensity, timestamps);
-            reflectivity->add_to_grid(world);
-        }
-        reflectivity->finish_grid();
-        for (size_t i = 0; i < chunks.size(); i++)
-        {
-            std::vector<Eigen::Vector3d> world;
-            std::vector<unsigned short> intensity;
-            std::vector<double> timestamps;
-            place_chunk(i, world, intensity, timestamps);
-            reflectivity->add_to_scale(world, intensity, timestamps);
-        }
-        reflectivity->finish_scale();
-        log_info(logger) << "reflectivity: normals and scale factor " << std::fixed << std::setprecision(1)
-                         << std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() << " s";
-    }
+    const std::unique_ptr<ReflectivityNormalizer> reflectivity = params.normalize_reflectivity ? measure_reflectivity(chunks, params, point_store, logger) : nullptr;
+    if (reflectivity && reflectivity->response())
+        sink.reflectivity_response(*reflectivity->response());
 
     std::vector<Eigen::Affine3d> m_poses;
     std::vector<std::vector<int>> index_poses;

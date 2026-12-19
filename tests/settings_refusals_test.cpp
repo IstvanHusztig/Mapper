@@ -151,6 +151,21 @@ TEST_CASE("settings refusals: the passage stage refuses each setting it has neve
     }
 }
 
+TEST_CASE("settings refusals: reflectivity_response takes two values, and 'fitted' no range factor of the cosine's")
+{
+    OdometryConfig c;
+    c.reflectivity_range_k = -0.5;
+    CHECK(settings_refusals(c).empty());
+    c.reflectivity_response = "fitted";
+    REQUIRE(settings_refusals(c).size() == 1);
+    CHECK(settings_refusals(c)[0].find("reflectivity_range_k") != std::string::npos);
+    c.reflectivity_range_k = 0.0;
+    CHECK(settings_refusals(c).empty());
+    c.reflectivity_response = "fited";
+    REQUIRE(settings_refusals(c).size() == 1);
+    CHECK(settings_refusals(c)[0].find("'cosine' or 'fitted'") != std::string::npos);
+}
+
 TEST_CASE("settings refusals: the [passage_fit] table and gyro_bias_from_rests are loaded and saved")
 {
     TomlConfigRepository repo;

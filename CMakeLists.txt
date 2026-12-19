@@ -187,6 +187,7 @@ add_library(lo_domain STATIC
   src/domain/window_verdict.cpp
   src/domain/window_noise_model.cpp
   src/domain/reflectivity.cpp
+  src/domain/reflectivity_response.cpp
   src/domain/settings_refusals.cpp
   src/domain/passage_rests.cpp)
 target_include_directories(lo_domain PUBLIC

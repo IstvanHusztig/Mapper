@@ -43,7 +43,7 @@ namespace
             const char *name;
             ColourMode mode;
             const char *note = nullptr;
-        } modes[] = {{"Height", ColourMode::Height}, {"X", ColourMode::X}, {"Y", ColourMode::Y}, {"Reflectivity, as recorded", ColourMode::Reflectivity}, {"Reflectivity, normalized", ColourMode::NormalizedReflectivity, "Corrected for the angle at which the beam met the surface. A running recording, or a result saved without it, is shown as recorded"}, {"Recording time", ColourMode::Time}, {"Distance from the sensor", ColourMode::Distance}};
+        } modes[] = {{"Height", ColourMode::Height}, {"X", ColourMode::X}, {"Y", ColourMode::Y}, {"Reflectivity, as recorded", ColourMode::Reflectivity}, {"Reflectivity, normalized", ColourMode::NormalizedReflectivity, "Corrected for the angle at which the beam met the surface, or for angle and distance as measured on the recording (setting reflectivity_response). A running recording, or a result saved without it, is shown as recorded"}, {"Recording time", ColourMode::Time}, {"Distance from the sensor", ColourMode::Distance}};
         for (const auto &m : modes)
         {
             if (ImGui::RadioButton(m.name, options.colour_mode == m.mode))

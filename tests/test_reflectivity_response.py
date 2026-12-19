@@ -106,7 +106,7 @@ class PlantedResponse(unittest.TestCase):
         self.assertLess(abs(both_sides(r, self.scene) - 1.0), 0.05)
         self.assertFalse(r.use_cosine)
         self.assertEqual(r.range_reference, "2-2.5 m")
-        self.assertEqual(r.angle_reference, "0-5 deg")
+        self.assertEqual(r.angle_reference, "0-2.5 deg")
         self.assertLess(r.scatter_corrected, r.scatter_recorded)
         self.assertLess(r.last_round_moved, 0.01)
 
@@ -147,7 +147,7 @@ class PlantedResponse(unittest.TestCase):
         value = s.level[s.piece] * np.cos(np.radians(s.incidence_deg)) * np.exp(0.15 * rng.standard_normal(len(s.piece)))
         s.raw = np.rint(value).astype(np.uint16)
         r = measure(s)
-        self.assertGreater(np.count_nonzero(r.angle_measured), 12)
+        self.assertGreater(np.count_nonzero(r.angle_measured), 24)
         self.assertLess(worst_angle_error(r, lambda a: np.cos(np.radians(a))), 0.03)
         self.assertGreater(np.count_nonzero(r.range_measured), 20)
         self.assertLess(np.max(np.abs(np.exp(r.f[r.range_measured]) - 1.0)), 0.03)
@@ -254,8 +254,8 @@ class Lookup(unittest.TestCase):
         self.assertEqual(r.log_factor(np.array([0.05]), nan)[0], r.f[0])
         self.assertEqual(r.log_factor(np.array([200.0]), nan)[0], r.f[-1])
         at = lambda deg: r.log_factor(np.array([2.25]), np.array([deg]))[0] - r.log_factor(np.array([2.25]), nan)[0]
-        self.assertAlmostEqual(at(77.5), r.g[-1])                           # a centre: its value
-        self.assertAlmostEqual(at(40.0), (r.g[7] + r.g[8]) / 2.0)           # between two centres: the line
+        self.assertAlmostEqual(at(78.75), r.g[-1])                          # a centre: its value
+        self.assertAlmostEqual(at(40.0), (r.g[15] + r.g[16]) / 2.0)         # between two centres: the line
         self.assertAlmostEqual(at(80.0), r.g[-1] + 0.5 * (r.g[-1] - r.g[-2]))   # the line goes on to 80 deg
         self.assertEqual(at(89.0), at(80.0))                                # and is held beyond
         self.assertAlmostEqual(at(0.0), r.g[0] - 0.5 * (r.g[1] - r.g[0]))

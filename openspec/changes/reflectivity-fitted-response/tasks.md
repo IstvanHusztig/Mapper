@@ -87,10 +87,14 @@ The model and effort a group needs are named in its title. Runs and merges each 
 
 ## 2. dMapper (Opus, high)
 
-- [ ] 2.1 `src/domain/reflectivity_response.{h,cpp}` (D1-D6) with doctest cases of the same made-up data and known answers as
+- [x] 2.1 `src/domain/reflectivity_response.{h,cpp}` (D1-D6) with doctest cases of the same made-up data and known answers as
       1.1, and one that 1 thread and many give the same bits.
       Verify: the cases pass; a planted fault (the reference bin shifted) makes one fail.
-- [ ] 2.2 The setting (D8): config, TOML tables, refusals, golden TOML files (own commit).
+      Done 2026-12-19: 12 cases pass (715 unit test cases in all, 0 failed, Release). The planted fault (reference range
+      3-3.5 m for 2-2.5 m) fails one check, the reference's name; no numeric check sees it, the planted step being the
+      same at both ranges. The floor case failed at first (worst range error 0.0316 against 0.03): the angle bins are now
+      2.5 deg wide, in the Python tool too (design, "The angle bins' width"); with them the case passes.
+- [x] 2.2 The setting (D8): config, TOML tables, refusals, golden TOML files (own commit).
       Verify: a round trip test; the two refusals tested; a snapshot accepted with the other value.
 - [ ] 2.3 `ReflectivityNormalizer` and `save_result` (D5-D7), the CSV through the `ResultSink`, the log's summary and the
       warning.
@@ -99,7 +103,7 @@ The model and effort a group needs are named in its title. Runs and merges each 
 - [ ] 2.4 The C++ against the reference tool on one Livox recording: 44_short's sensor has no usable values, so Livox 3 or
       the forest from its odometry snapshot (the user's go for the run).
       Verify: the spec's tolerances; the saving time before and after.
-- [ ] 2.5 The result view's words: the tooltip of "Reflectivity, normalized" names both ways. The guide and `CLAUDE.md`.
+- [x] 2.5 The result view's words: the tooltip of "Reflectivity, normalized" names both ways. The guide and `CLAUDE.md`.
       Verify: `python tools/build_docs_index.py --check`.
 
 ## 3. Switching it on

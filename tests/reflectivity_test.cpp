@@ -360,6 +360,7 @@ TEST_CASE("reflectivity: the [output] settings are loaded and saved")
     CHECK(defaults.reflectivity_saturation_value == 151);
     CHECK(defaults.reflectivity_range_k == 0.0);
     CHECK(defaults.reflectivity_range_ref_m == 10.0);
+    CHECK(defaults.reflectivity_response == "cosine");
 
     OdometryConfig c;
     c.normalize_reflectivity = false;
@@ -371,6 +372,7 @@ TEST_CASE("reflectivity: the [output] settings are loaded and saved")
     c.reflectivity_saturation_value = 255;
     c.reflectivity_range_k = -0.5;
     c.reflectivity_range_ref_m = 5.0;
+    c.reflectivity_response = "fitted";
     RunPaths paths;
     GuiPreferences gui;
     REQUIRE(repo.save(file, c, paths, gui));
@@ -385,5 +387,6 @@ TEST_CASE("reflectivity: the [output] settings are loaded and saved")
     CHECK(l.reflectivity_saturation_value == 255);
     CHECK(l.reflectivity_range_k == -0.5);
     CHECK(l.reflectivity_range_ref_m == 5.0);
+    CHECK(l.reflectivity_response == "fitted");
     std::filesystem::remove(file);
 }
