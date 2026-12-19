@@ -19,6 +19,22 @@ Now (2026-12-16): I3, the result view, is under way (day 2 of 7-8.5). On master:
 
 Now (2026-12-19): I3 goes on. Since the 16th on master: the places as notes, marked sections with their full density bounded by the memory only, the crosshair, the cloud drawn by cubes, the export of a place, the colour by normalized reflectivity, points behind surfaces hidden (View menu, Ctrl+H), the overview density down to full. Open in I3: the passes (10.5), the card and its "why" (10.6, 10.6b), the Analysis menu in the result view (10.6c), saving the marks and the report (10.7), the look at the whole and the docs (10.8, 10.9). Beside it, not planned here before: the reflectivity normalized by a response measured on the recording itself (`reflectivity-fitted-response`); its Python reference tool is on master, and dMapper's own version comes next (the user, 2026-12-19: the tool is a temporary solution).
 
+## In work now
+
+Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-12-19, evening.
+
+| Work | Branch or place | State | Next |
+|---|---|---|---|
+| Folder names with ő (paths in UTF-8) | `fix/2026-12-19-utf8-paths`, merged into the next | coded, tested | the step checks (running), then merge and push |
+| Silent failures reported, the covariance solved once per window (tracker R63, R67, R68) | `fix/2026-12-19-silent-failures` | coded, tested, both replays identical | the same step checks, merge and push |
+| A replay to the end writes a window record, and exits 1 when it stops early (R71) | `fix/2026-12-19-replay-record` | coded, reviewed, building | the tests, then a real replay |
+| A click on the trajectory takes the nearest node in sight, not one a leaf covers | the same branch | coded, building | the tests, then the user's look at the forest |
+| P11: iterations that adapt to the window | `experiments/odometry_check` | Livox 3 with 20 and 40 iterations: at most 1.5 cm from 100 | recording 9 with 100 and 20 iterations, queued after the step checks |
+| Fitted reflectivity (`reflectivity-normalization`) | `reflectivity/2026-12-19-fitted-in-dmapper` | built; Livox 3 looks better (the user), the forest result is ready | the user's look at the forest, then on in the Livox settings, step checks, a new baseline |
+
+Waiting for the user's word: the legend's text for a result without a window record. To measure when the computer is
+quiet: opening the forest result took 9 minutes (2026-12-19, with other jobs running).
+
 ## The calendar
 
 Rewritten 2026-12-12: 20 days are left (12 to 31 December; the user works every day). The UI's lane (U) is finished
