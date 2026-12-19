@@ -37,6 +37,9 @@
   1.80 m, starting damping 5.5 instead of 5.0 (100 iterations) 1.89 m, the same way, both breaking away at windows 175-176: each window there
   travels 60 mm otherwise (information ratio 0.01-0.02, the LiDAR holding 81 % along). The drift is the odometry's own fragility in the
   blind passage, not the rule's; 160-196 s was not traced.
+  With the fine grid (`ndt_indoor`) at 1 / 0.5 / 0.1 of its weight, damping 5.0 and 5.5 part by 1.89 / 1.08 / 0.23 m. Distance along, windows
+  101-212: finished maps 16.29-16.35 m (rule 16.29, 100 iterations 16.35); odometry 11.8 (base), 13.7 (5.5), 13.4 (rule), 13.1 / 14.2 (half),
+  10.1 / 10.4 (a tenth): less weight makes the answer steadier, not right. Every one falls short; the passage fit makes it good.
 - [ ] 4.2 The user's decision to switch it on or not, recorded with the numbers in the tracker (C13), the roadmap (P11) and
   `docs/regions/solver.md`; switching on, with its baselines, only after it.
 - [ ] 4.3 Step checks on the branch, and the merge after the user's word; verify: everything identical with the rule off.
