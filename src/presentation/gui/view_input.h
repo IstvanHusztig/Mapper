@@ -26,10 +26,12 @@ struct ViewOptions
     bool trajectory_by_window = true;            // the trajectory coloured by its windows' verdicts
     float edge_shading = 0.4f;                   // 0 (none) to 1
     float point_size_px = 2.0f;                  // the point cloud's
-    // Points behind a surface are not drawn (10.6m; CloudHiding in renderer.h): the surface is the plane between points in
-    // front at most hide_gap_m apart, and what lies at least hide_margin_m behind it is hidden.
+    // Points behind a surface are not drawn, and the trajectory behind it is covered (10.6m, 10.6n; CloudHiding in
+    // renderer.h): a surface is where points stand all around with no gap wider than hide_gap_m, and what lies at least
+    // hide_margin_m behind it is hidden. fill_surfaces: its empty pixels take its points' colours (only with the hiding).
     bool hide_behind = false;
-    float hide_gap_m = 0.04f, hide_margin_m = 0.10f;
+    float hide_gap_m = 0.06f, hide_margin_m = 0.10f;
+    bool fill_surfaces = false;
     bool dark = true;        // the theme
 
     bool operator==(const ViewOptions &) const = default;

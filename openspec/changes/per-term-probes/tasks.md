@@ -895,6 +895,19 @@ density only for the marked sections, and the camera moves smoothly over it with
       median frame, off -> gap 4 cm): near 24 -> 40 ms, inside 16 -> 34 ms, whole 2.7 -> 4.3 ms. Gaps of 8 and 16 cm hide little more
       and leave dark fringes beside openings. The user's look
       2026-12-19: "real cool, and helps the most"; the web and the discs (10.6l) removed.
+- [ ] 10.6n The user's asks (2026-12-19): surfaces that look closed ("points in the middle of objects are larger and thiner at
+      margins to have smooth surfaces"; built as a fill on the screen instead, the plan reviewed and started on the user's go), and
+      "trajectory should be hidden the same way, not to shine trough walls". **Fill surfaces** (View menu, under the hiding, off by
+      default, app setting `[view] fill_surfaces`): the empty pixels between a surface's points take the colour of the surface's
+      points around them; the rim, rails and branches stay points; no point is added. With the hiding on the trajectory and the
+      axes behind a surface are covered (with or without the fill), and a click on a covered trajectory node does not pick it.
+      The gap now means the widest empty circle that closes (reach = half the gap; before: 0.71 of it), default 6 cm.
+      The surfaces are found for 2 x 2 pixels at once (`find_surfaces`), each pixel's own point judged at full size after.
+      Known answer `render_bench - --hide-check` (a wall with a hole, a missing point, points behind it, a doubled wall seen
+      along it): all hold. Measured on Livox 3 (6.6 million points, 1920x1080, the integrated card, median frame; points ->
+      hiding 6 cm -> with fill): near 21.8 -> 29.6 -> 30.4 ms, inside 15.5 -> 25.9 -> 26.7 ms, whole 2.4 -> 5.5 -> 5.3 ms (the
+      hiding alone was 40 / 34 / 4.3 ms before); the picture's share with a colour, inside: 60 % -> 11 % -> 99 %.
+      Not compared: a fill by the nearest point's colour against the blend built. Waits for the user's look.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the

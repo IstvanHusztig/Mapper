@@ -38,19 +38,24 @@ namespace
     void hiding_controls(ViewOptions &options, const Shortcuts &shortcuts)
     {
         ImGui::Checkbox(("Hide points behind surfaces (" + shortcut_text(shortcuts.of(Action::HideBehind)) + ")").c_str(), &options.hide_behind);
-        tooltip("A wall is not looked through: a point is not drawn when nearer points stand all around it. Nothing is added to the picture.\n"
-                "From above or outside, the ceiling and the outer walls then hide what is inside: switch it off there.");
+        tooltip("A wall is not looked through: a point is not drawn when nearer points stand all around it, and the trajectory behind\n"
+                "a wall is covered. From above or outside, the ceiling and the outer walls then hide what is inside: switch it off there.");
         if (!options.hide_behind)
             return;
         float gap_cm = options.hide_gap_m * 100.0f, margin_cm = options.hide_margin_m * 100.0f;
         ImGui::SetNextItemWidth(px(220.0f));
         if (ImGui::SliderFloat("##hide_gap", &gap_cm, hide_gap_least_m * 100.0f, hide_gap_most_m * 100.0f, "across gaps up to %.0f cm", ImGuiSliderFlags_AlwaysClamp))
             options.hide_gap_m = gap_cm / 100.0f;
-        tooltip("How far apart a wall's points may stand for it to hide what is behind. Larger for a coarse overview;\ntoo large, and railings, branches and small openings close too.");
+        tooltip("The widest empty circle between a wall's points for it to hide what is behind. Larger for a coarse overview;\n"
+                "too large, and railings, branches and small openings close too.");
         ImGui::SetNextItemWidth(px(220.0f));
         if (ImGui::SliderFloat("##hide_margin", &margin_cm, hide_margin_least_m * 100.0f, hide_margin_most_m * 100.0f, "what is %.0f cm behind", ImGuiSliderFlags_AlwaysClamp))
             options.hide_margin_m = margin_cm / 100.0f;
         tooltip("Points less than this behind the surface stay, so both layers of a doubled wall are seen while they are closer together.");
+        ImGui::Checkbox("Fill surfaces", &options.fill_surfaces);
+        tooltip("The empty pixels between a surface's points take the colours of the points around them, so a wall looks closed.\n"
+                "The rim of a surface, rails and branches stay points. What is filled is not measured: a hole or a slit narrower than\n"
+                "the gap above closes, and so do the two layers of a doubled wall seen along it when they are closer together than that.");
     }
 
     // the View menu's controls, also in the Settings window

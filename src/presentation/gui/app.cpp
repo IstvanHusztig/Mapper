@@ -52,6 +52,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -103,7 +104,19 @@ namespace
         // a left click picks a node, a right click opens the marks menu (the rotation point is set from its menus, the user
         // 2026-12-17: no Ctrl + click any more)
         void view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
-        void open_marks_menu(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at);
+        void open_marks_menu(const std::optional<NodePick> &node);
+        // A click on the view with the trajectory node under it. While points behind surfaces are hidden (10.6n) a node
+        // a surface covers is not taken, which the frame's depths tell once the clouds are drawn: such a click waits for
+        // them and is acted on in the next frame.
+        struct ViewClick
+        {
+            Eigen::Vector2f at;
+            bool menu = false;
+            std::optional<NodePick> node;
+        };
+        std::optional<ViewClick> take_view_click(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
+        void answer_click();
+        std::optional<ViewClick> click_waiting_, click_answered_;
         // the crosshair (10.4b, D36): its keys, the cursor, the surface under it; a click places, a right click cancels
         void placing_frame(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
         // Esc ends the placing, Tab and Shift+Tab step through the surfaces; true while it goes on
@@ -462,14 +475,47 @@ namespace
 
     void App::view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
     {
-        if (!placing_clicks())
+        if (placing_clicks())
         {
-            if (const auto click = view_input_.take_click())
-                run_view_.pick(trajectory_node_at(view, map_to_clip, *click));
-            // the marks from the map (per-term-probes 10.4, the user 2026-12-16)
-            if (const auto at = view_input_.take_menu_click())
-                open_marks_menu(view, map_to_clip, *at);
+            click_waiting_.reset();
+            click_answered_.reset();
+            return;
         }
+        const std::optional<ViewClick> click = take_view_click(view, map_to_clip);
+        if (click && click->menu)
+            open_marks_menu(click->node); // the marks from the map (per-term-probes 10.4, the user 2026-12-16)
+        else if (click)
+            run_view_.pick(click->node);
+    }
+
+    std::optional<App::ViewClick> App::take_view_click(const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
+    {
+        if (click_answered_)
+            return std::exchange(click_answered_, std::nullopt);
+        std::optional<ViewClick> click;
+        if (const auto at = view_input_.take_click())
+            click = ViewClick{*at, false, {}};
+        else if (const auto menu_at = view_input_.take_menu_click())
+            click = ViewClick{*menu_at, true, {}};
+        if (!click)
+            return std::nullopt;
+        click->node = trajectory_node_at(view, map_to_clip, click->at);
+        if (!click->node || !options_.hide_behind)
+            return click;
+        click_waiting_ = click; // draw_map answers it
+        return std::nullopt;
+    }
+
+    // the waiting click loses its trajectory node if a surface drawn in this frame covers it
+    void App::answer_click()
+    {
+        if (!click_waiting_)
+            return;
+        const Session &session = run_view_.scene().sessions[click_waiting_->node->session];
+        if (renderer_.covered(session.placement * session.nodes()[click_waiting_->node->node].position))
+            click_waiting_->node.reset();
+        click_answered_ = std::exchange(click_waiting_, std::nullopt);
+        schedule_.request_frame();
     }
 
     void App::placing_frame(const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
@@ -575,13 +621,13 @@ namespace
 
     // a right click on a node of the shown result's trajectory picks it and opens the menu of its marks; one with no node
     // under the cursor opens the menu that starts the crosshair (per-term-probes 10.4, design D35; 10.4b, D36)
-    void App::open_marks_menu(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at)
+    void App::open_marks_menu(const std::optional<NodePick> &node)
     {
         if (!view_model_.shown_result().result)
             return;
         const Scene &scene = run_view_.scene();
         Session &shown = run_view_.shown_session();
-        if (const std::optional<NodePick> node = trajectory_node_at(view, map_to_clip, at))
+        if (node)
         {
             if (&scene.sessions[node->session] != &shown)
                 return;
@@ -783,6 +829,7 @@ namespace
             if (options_.trajectory)
                 for (const Session &session : scene.sessions)
                     draw_trajectory(session, lines);
+            answer_click();
         }
 
         lines_buffer_.set(lines);
@@ -832,7 +879,8 @@ namespace
         upload_sections(scene);
         const Eigen::Matrix4f map_to_clip = camera_.projection(area.width, area.height) * camera_.view();
         const ColourMode mode = scene.shown_mode(options_.colour_mode);
-        renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading, {options_.hide_behind, options_.hide_gap_m, options_.hide_margin_m, CloudHiding{}.least_gap_px * drawn_spacing_px_});
+        renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading, {options_.hide_behind, options_.hide_gap_m, options_.hide_margin_m, CloudHiding{}.least_reach_px * drawn_spacing_px_,
+                               options_.hide_behind && options_.fill_surfaces});
         CloudRuns runs;
         for_each_drawn_run(scene, drawn_cloud(), map_to_clip, area.height, [&](const DrawnPart &part) {
             runs.clear();

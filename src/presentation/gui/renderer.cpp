@@ -94,47 +94,104 @@ void main()
 }
 )";
 
-    // Eye-dome lighting (Boucheny and Ribes, 2011): the mean of how far the pixel lies behind each of its eight
-    // neighbours, relative to its distance (perspective: log2 of it) or to the view's width (orthographic).
-    // Before it the hiding (CloudHiding): the pixels around, then the blocks of 2, 4, 8 ... pixels around, each by its
-    // nearest point, so that a wall's points are found however far apart they stand on the screen. The directions of
-    // those in front are kept in 16 sectors; with no half turn free of them the pixel's point is hidden.
-    const char *const edge_fragment_shader = R"(#version 330 core
+    // The surfaces of the off-screen picture, for the hiding of the points behind them (CloudHiding): one answer for
+    // every 2 x 2 pixels, at their middle (the card's time is this shader's look-ups, and a quarter of them is enough:
+    // each pixel's own point is judged at full size afterwards). Around the middle the points are looked up: the 16
+    // pixels there, then the blocks of 2, 4, 8 ... pixels around by their nearest point, so a wall's points are found
+    // however far apart they stand on the screen; of each of 16 directions the nearest one within reach is kept. A
+    // layer of them (margin_m thick, from the nearest on) is a surface there when it and the points before it leave no
+    // half turn free; if the first layer does not close, the next two are tried.
+    // Out: the surface's colour (of its layer's points around, the nearer on the screen the more; alpha 0: no surface
+    // there), its depth, and how far its layer reaches [m].
+    const char *const surface_fragment_shader = R"(#version 330 core
 uniform sampler2D colours;
 uniform sampler2D depths;
-uniform mat4 projection;
-uniform vec2 corner; // the view's, in the window
-uniform float strength;
 uniform sampler2D nearest;
-uniform int levels;          // of nearest; 0: nothing is hidden
+uniform mat4 projection;
+uniform int levels; // of nearest
 uniform float margin_m;
-uniform float gap_at_1m_px;  // the gap on the screen at 1 m; orthographic: at every distance
-uniform float least_gap_px;
-out vec4 pixel_colour;
-float distance_of(float depth)
-{
-    float z = 2.0 * depth - 1.0;
-    if (projection[3][3] > 0.5)
-        return -z / projection[2][2] * projection[0][0];
-    return log2(projection[3][2] / (z + projection[2][2]));
-}
+uniform float reach_at_1m_px; // half the gap on the screen at 1 m; orthographic: at every distance
+uniform float least_reach_px;
+uniform bool fill;
+layout(location = 0) out vec4 surface_colour;
+layout(location = 1) out vec2 surface_depths;
+const float none = 1e30;
+float sector_m[16];   // the nearest point of each direction [m], with
+int sector_pixel[16]; // the pixel it is at, and
+float sector_px2[16]; // how far away on the screen, squared
 float metres_of(float depth)
 {
     float z = 2.0 * depth - 1.0;
     return projection[3][3] > 0.5 ? (z - projection[3][2]) / -projection[2][2] : projection[3][2] / (z + projection[2][2]);
 }
-// the sector of a point in front, as a bit; 0 for one that is not in front, or too far away on the screen
-uint sector_of(vec2 off, float depth, float own_m)
+float depth_of(float metres)
 {
-    if (depth >= 1.0 || off == vec2(0.0))
-        return 0u;
-    float m = metres_of(depth);
-    if (m > own_m - margin_m)
-        return 0u;
-    float reach = max(projection[3][3] > 0.5 ? gap_at_1m_px : gap_at_1m_px / m, least_gap_px) * 0.71; // from the middle of a square of points
-    if (dot(off, off) > reach * reach)
-        return 0u;
-    return 1u << uint(clamp(int((atan(off.y, off.x) / 6.2831853 + 0.5) * 16.0), 0, 15));
+    float z = projection[3][3] > 0.5 ? projection[3][2] - projection[2][2] * metres : projection[3][2] / metres - projection[2][2];
+    return 0.5 * z + 0.5;
+}
+float reach_px(float metres)
+{
+    return max(projection[3][3] > 0.5 ? reach_at_1m_px : reach_at_1m_px / metres, least_reach_px);
+}
+// a point at this pixel, `off` from the middle
+void look(vec2 off, float depth, int pixel)
+{
+    if (depth >= 1.0)
+        return;
+    float m = metres_of(depth), reach = reach_px(m), px2 = dot(off, off);
+    if (px2 > reach * reach)
+        return;
+    vec2 a = abs(off); // the direction, 16 to the turn, without an arc tangent
+    int k = a.y > a.x ? (a.y > 2.4142136 * a.x ? 3 : 2) : (a.x > 2.4142136 * a.y ? 0 : 1);
+    k = off.x >= 0.0 ? (off.y >= 0.0 ? k : 15 - k) : (off.y >= 0.0 ? 7 - k : 8 + k);
+    if (m < sector_m[k])
+    {
+        sector_m[k] = m;
+        sector_pixel[k] = pixel;
+        sector_px2[k] = px2;
+    }
+}
+// the coarsest level whose blocks can hold a point within reach: from the nearest point far around; -1: none there
+int levels_needed(ivec2 at)
+{
+    ivec2 blocks = textureSize(nearest, levels), block = min(at >> levels, blocks - 1);
+    float depth = 1.0;
+    for (int dy = -1; dy <= 1; dy++)
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            ivec2 b = block + ivec2(dx, dy);
+            if (all(greaterThanEqual(b, ivec2(0))) && all(lessThan(b, blocks)))
+                depth = min(depth, texelFetch(nearest, b, levels).r);
+        }
+    if (depth >= 1.0)
+        return -1;
+    return clamp(int(ceil(log2(reach_px(metres_of(depth))))), 1, levels);
+}
+// at: the lower left of the four pixels; the middle is one pixel up and right of its corner
+void look_around(ivec2 at, ivec2 size, int top)
+{
+    vec2 middle = vec2(at) + 1.0;
+    for (int dy = -1; dy <= 2; dy++)
+        for (int dx = -1; dx <= 2; dx++)
+        {
+            ivec2 b = at + ivec2(dx, dy);
+            if (all(greaterThanEqual(b, ivec2(0))) && all(lessThan(b, size)))
+                look(vec2(b) + 0.5 - middle, texelFetch(depths, b, 0).r, b.y * size.x + b.x);
+        }
+    for (int level = 1; level <= top; level++)
+    {
+        ivec2 blocks = textureSize(nearest, level), block = min(at >> level, blocks - 1);
+        for (int dy = -1; dy <= 1; dy++)
+            for (int dx = -1; dx <= 1; dx++)
+            {
+                ivec2 b = block + ivec2(dx, dy);
+                if (any(lessThan(b, ivec2(0))) || any(greaterThanEqual(b, blocks)))
+                    continue;
+                vec2 found = texelFetch(nearest, b, level).rg;
+                int pixel = int(found.y);
+                look(vec2(pixel % size.x, pixel / size.x) + 0.5 - middle, found.x, pixel);
+            }
+    }
 }
 bool surrounded(uint sectors)
 {
@@ -144,43 +201,129 @@ bool surrounded(uint sectors)
     free &= free >> 3; // bits left: seven free sectors in a row
     return free == 0u;
 }
-bool hidden(ivec2 at, float depth)
+void main()
 {
-    float own_m = metres_of(depth);
+    ivec2 at = 2 * ivec2(gl_FragCoord.xy);
     ivec2 size = textureSize(depths, 0);
-    uint sectors = 0u;
-    for (int level = 0; level <= levels; level++)
+    surface_colour = vec4(0.0);
+    surface_depths = vec2(1.0, 0.0);
+    int top = levels_needed(at);
+    if (top < 0)
+        return;
+    for (int k = 0; k < 16; k++)
+        sector_m[k] = none;
+    look_around(at, size, top);
+    float from = none, to = 0.0;
+    for (int k = 0; k < 16; k++)
+        from = min(from, sector_m[k]);
+    bool closed = false;
+    for (int layer = 0; layer < 3 && from < none && !closed; layer++)
     {
-        ivec2 block = level == 0 ? at : min(at >> level, textureSize(nearest, level) - 1);
-        ivec2 blocks = level == 0 ? size : textureSize(nearest, level);
-        for (int dy = -1; dy <= 1; dy++)
-            for (int dx = -1; dx <= 1; dx++)
-            {
-                ivec2 b = block + ivec2(dx, dy);
-                if (any(lessThan(b, ivec2(0))) || any(greaterThanEqual(b, blocks)))
-                    continue;
-                if (level == 0)
-                    sectors |= sector_of(vec2(dx, dy), texelFetch(depths, b, 0).r, own_m);
-                else
-                {
-                    vec2 found = texelFetch(nearest, b, level).rg;
-                    int pixel = int(found.y);
-                    sectors |= sector_of(vec2(ivec2(pixel % size.x, pixel / size.x) - at), found.x, own_m);
-                }
-            }
-        if (surrounded(sectors))
-            return true;
+        to = from + margin_m;
+        uint sectors = 0u;
+        float next = none;
+        for (int k = 0; k < 16; k++)
+            if (sector_m[k] <= to)
+                sectors |= 1u << uint(k);
+            else
+                next = min(next, sector_m[k]);
+        closed = surrounded(sectors);
+        if (!closed)
+            from = next;
     }
-    return false;
+    if (!closed)
+        return;
+    float weight = 0.0, metres = 0.0;
+    vec3 colour = vec3(0.0);
+    for (int k = 0; k < 16; k++)
+        if (sector_m[k] >= from && sector_m[k] <= to)
+        {
+            float w = 1.0 / sector_px2[k];
+            weight += w;
+            metres += w * sector_m[k];
+            if (fill)
+                colour += w * texelFetch(colours, ivec2(sector_pixel[k] % size.x, sector_pixel[k] / size.x), 0).rgb;
+        }
+    surface_colour = vec4(colour / weight, 1.0);
+    surface_depths = vec2(depth_of(metres / weight), to);
+}
+)";
+
+    // What each pixel shows once the points behind the surfaces are hidden: its own point when no surface is there or
+    // the point is of the surface's layer or before it; else, with fill, the surface's colour. Out: the colour (alpha
+    // 0: none), and two depths: the shown point's or filled pixel's (1: none; the edge shading reads it) and the
+    // window's (also where a surface only covers what is behind).
+    const char *const shown_fragment_shader = R"(#version 330 core
+uniform sampler2D colours;
+uniform sampler2D depths;
+uniform sampler2D surface_colours; // one for 2 x 2 pixels, as the surface shader wrote them
+uniform sampler2D surface_depths;
+uniform mat4 projection;
+uniform bool fill;
+layout(location = 0) out vec4 pixel_colour;
+layout(location = 1) out vec2 pixel_depths;
+float metres_of(float depth)
+{
+    float z = 2.0 * depth - 1.0;
+    return projection[3][3] > 0.5 ? (z - projection[3][2]) / -projection[2][2] : projection[3][2] / (z + projection[2][2]);
+}
+void main()
+{
+    ivec2 at = ivec2(gl_FragCoord.xy);
+    float depth = texelFetch(depths, at, 0).r;
+    vec4 surface = texelFetch(surface_colours, at >> 1, 0);
+    vec2 where = texelFetch(surface_depths, at >> 1, 0).rg; // the surface's depth, and how far its layer reaches [m]
+    bool closed = surface.a > 0.5;
+    if (depth < 1.0 && (!closed || metres_of(depth) <= where.g))
+    {
+        pixel_colour = vec4(texelFetch(colours, at, 0).rgb, 1.0);
+        pixel_depths = vec2(depth);
+    }
+    else if (closed)
+    {
+        pixel_colour = fill ? vec4(surface.rgb, 1.0) : vec4(0.0);
+        pixel_depths = vec2(fill ? where.r : 1.0, where.r);
+    }
+    else
+    {
+        pixel_colour = vec4(0.0);
+        pixel_depths = vec2(1.0);
+    }
+}
+)";
+
+    // Eye-dome lighting (Boucheny and Ribes, 2011): the mean of how far the pixel lies behind each of its eight
+    // neighbours, relative to its distance (perspective: log2 of it) or to the view's width (orthographic).
+    // depths: the off-screen picture's own, or with surfaces the two the shown shader wrote: a pixel a surface only
+    // covers gets the surface's depth and no colour (alpha 0: the pass is blended).
+    const char *const edge_fragment_shader = R"(#version 330 core
+uniform sampler2D colours;
+uniform sampler2D depths;
+uniform mat4 projection;
+uniform vec2 corner; // the view's, in the window
+uniform float strength;
+uniform bool surfaces;
+out vec4 pixel_colour;
+float distance_of(float depth)
+{
+    float z = 2.0 * depth - 1.0;
+    if (projection[3][3] > 0.5)
+        return -z / projection[2][2] * projection[0][0];
+    return log2(projection[3][2] / (z + projection[2][2]));
 }
 void main()
 {
     ivec2 at = ivec2(gl_FragCoord.xy - corner);
-    float depth = texelFetch(depths, at, 0).r;
+    vec2 both = texelFetch(depths, at, 0).rg;
+    float depth = both.r, covered = surfaces ? both.g : both.r;
+    if (covered >= 1.0)
+        discard; // nothing there
+    gl_FragDepth = covered;
     if (depth >= 1.0)
-        discard; // no point there
-    if (levels > 0 && hidden(at, depth))
-        discard;
+    {
+        pixel_colour = vec4(0.0);
+        return;
+    }
     float own = distance_of(depth), behind = 0.0;
     ivec2 last = textureSize(depths, 0) - 1;
     for (int dx = -1; dx <= 1; dx++)
@@ -191,7 +334,6 @@ void main()
                 behind += max(0.0, own - distance_of(other));
         }
     pixel_colour = vec4(texelFetch(colours, at, 0).rgb * exp(-behind / 8.0 * 100.0 * strength), 1.0);
-    gl_FragDepth = depth;
 }
 )";
 
@@ -241,6 +383,13 @@ void main()
         }
         glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(bytes), data, GL_DYNAMIC_DRAW);
         return glGetError() == GL_NO_ERROR;
+    }
+
+    // how far along the view's axis a depth of the picture is [m]; as the surface shader's
+    float metres_of(const Eigen::Matrix4f &projection, float depth)
+    {
+        const float z = 2.0f * depth - 1.0f;
+        return projection(3, 3) > 0.5f ? (z - projection(2, 3)) / -projection(2, 2) : projection(2, 3) / (z + projection(2, 2));
     }
 
     void set_uniform(GLuint program, const char *name, const Eigen::Matrix4f &value) { glUniformMatrix4fv(glGetUniformLocation(program, name), 1, GL_FALSE, value.data()); }
@@ -315,7 +464,8 @@ bool CloudBuffer::set(const std::vector<CloudPoint> &points)
 
 Renderer::Renderer()
     : program_(link(vertex_shader, fragment_shader)), cloud_program_(link(cloud_vertex_shader, fragment_shader)), edge_program_(link(edge_vertex_shader, edge_fragment_shader)),
-      nearest_program_(link(edge_vertex_shader, nearest_fragment_shader))
+      nearest_program_(link(edge_vertex_shader, nearest_fragment_shader)), surface_program_(link(edge_vertex_shader, surface_fragment_shader)),
+      shown_program_(link(edge_vertex_shader, shown_fragment_shader))
 {
     glGenVertexArrays(1, &no_vertices_);
     glGenQueries(timings, queries_);
@@ -325,7 +475,11 @@ Renderer::Renderer()
     glGenFramebuffers(1, &target_);
     glGenTextures(1, &nearest_);
     glGenFramebuffers(1, &nearest_target_);
-    for (const GLuint texture : {ramp_, target_colour_, target_depth_})
+    for (GLuint *texture : {&surface_colour_, &surface_depths_, &shown_colour_, &shown_depths_})
+        glGenTextures(1, texture);
+    glGenFramebuffers(1, &surface_target_);
+    glGenFramebuffers(1, &shown_target_);
+    for (const GLuint texture : {ramp_, target_colour_, target_depth_, surface_colour_, surface_depths_, shown_colour_, shown_depths_})
     {
         glBindTexture(GL_TEXTURE_2D, texture);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -339,11 +493,13 @@ Renderer::~Renderer()
 {
     glDeleteFramebuffers(1, &target_);
     glDeleteFramebuffers(1, &nearest_target_);
-    for (const GLuint texture : {ramp_, target_colour_, target_depth_, nearest_})
+    glDeleteFramebuffers(1, &surface_target_);
+    glDeleteFramebuffers(1, &shown_target_);
+    for (const GLuint texture : {ramp_, target_colour_, target_depth_, nearest_, surface_colour_, surface_depths_, shown_colour_, shown_depths_})
         glDeleteTextures(1, &texture);
     glDeleteVertexArrays(1, &no_vertices_);
     glDeleteQueries(timings, queries_);
-    for (const GLuint program : {program_, cloud_program_, edge_program_, nearest_program_})
+    for (const GLuint program : {program_, cloud_program_, edge_program_, nearest_program_, surface_program_, shown_program_})
         glDeleteProgram(program);
 }
 
@@ -369,6 +525,7 @@ void Renderer::prepare_target()
     target_width_ = width_;
     target_height_ = height_;
     nearest_levels_ = 0; // of the old size
+    surfaces_sized_ = false;
     glBindTexture(GL_TEXTURE_2D, target_colour_);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width_, height_, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glBindTexture(GL_TEXTURE_2D, target_depth_);
@@ -455,6 +612,21 @@ std::optional<float> Renderer::depth_at(const Eigen::Vector2f &at) const
     return nearest < 1.0f ? std::optional(nearest) : std::nullopt;
 }
 
+bool Renderer::covered(const Eigen::Vector3f &place) const
+{
+    constexpr float clear_m = 0.02f; // what is drawn at the place itself does not cover it
+    const Eigen::Vector4f clip = map_to_clip_ * place.homogeneous();
+    if (clip.w() <= 0.0f)
+        return true;
+    const Eigen::Vector3f at = clip.head<3>() / clip.w();
+    if (at.cwiseAbs().maxCoeff() >= 1.0f)
+        return true;
+    const int x = static_cast<int>((0.5f * at.x() + 0.5f) * static_cast<float>(width_)), y = static_cast<int>((0.5f * at.y() + 0.5f) * static_cast<float>(height_));
+    float depth = 1.0f;
+    glReadPixels(x_ + x, y_ + y, 1, 1, GL_DEPTH_COMPONENT, GL_FLOAT, &depth);
+    return metres_of(projection_, depth) < metres_of(projection_, 0.5f * at.z() + 0.5f) - clear_m;
+}
+
 std::optional<Renderer::CloudTiming> Renderer::take_cloud_timing()
 {
     for (int k = 0; k < timings; k++)
@@ -476,7 +648,7 @@ std::optional<Renderer::CloudTiming> Renderer::take_cloud_timing()
 
 void Renderer::find_nearest()
 {
-    constexpr int most_levels = 7; // blocks of 128 pixels: a gap of 8 cm half a metre from the eye
+    constexpr int most_levels = 8; // blocks of 256 pixels: a gap of 6 cm a tenth of a metre from the eye
     glActiveTexture(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, nearest_);
     if (nearest_levels_ == 0)
@@ -517,13 +689,68 @@ void Renderer::find_nearest()
     glActiveTexture(GL_TEXTURE0);
 }
 
-void Renderer::set_hiding_uniforms()
+void Renderer::size_surfaces()
 {
-    set_uniform(edge_program_, "nearest", 2);
-    set_uniform(edge_program_, "levels", hiding_.on ? nearest_levels_ : 0);
-    set_uniform(edge_program_, "margin_m", hiding_.margin_m);
-    set_uniform(edge_program_, "gap_at_1m_px", 0.5f * static_cast<float>(height_) * projection_(1, 1) * hiding_.gap_m);
-    set_uniform(edge_program_, "least_gap_px", hiding_.least_gap_px);
+    const auto sized = [](GLuint target, GLuint colour, GLuint depths, int width, int height) {
+        glBindTexture(GL_TEXTURE_2D, colour);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        glBindTexture(GL_TEXTURE_2D, depths);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RG32F, width, height, 0, GL_RG, GL_FLOAT, nullptr);
+        glBindFramebuffer(GL_FRAMEBUFFER, target);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, colour, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, depths, 0);
+        const GLenum both[2] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+        glDrawBuffers(2, both);
+    };
+    sized(surface_target_, surface_colour_, surface_depths_, (width_ + 1) / 2, (height_ + 1) / 2);
+    sized(shown_target_, shown_colour_, shown_depths_, width_, height_);
+    surfaces_sized_ = true;
+}
+
+void Renderer::find_surfaces()
+{
+    if (!surfaces_sized_)
+        size_surfaces();
+    glBindVertexArray(no_vertices_);
+    glDisable(GL_DEPTH_TEST);
+    // the surfaces, one for 2 x 2 pixels (every pixel of both pictures is written: nothing to clear)
+    glBindFramebuffer(GL_FRAMEBUFFER, surface_target_);
+    glViewport(0, 0, (width_ + 1) / 2, (height_ + 1) / 2);
+    glUseProgram(surface_program_);
+    set_uniform(surface_program_, "projection", projection_);
+    set_uniform(surface_program_, "colours", 0);
+    set_uniform(surface_program_, "depths", 1);
+    set_uniform(surface_program_, "nearest", 2);
+    set_uniform(surface_program_, "levels", nearest_levels_);
+    set_uniform(surface_program_, "margin_m", hiding_.margin_m);
+    // half the gap: no empty circle wider than the gap lies between a surface's points
+    set_uniform(surface_program_, "reach_at_1m_px", 0.25f * static_cast<float>(height_) * projection_(1, 1) * hiding_.gap_m);
+    set_uniform(surface_program_, "least_reach_px", hiding_.least_reach_px);
+    set_uniform(surface_program_, "fill", hiding_.fill ? 1 : 0);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, nearest_);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, target_depth_);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, target_colour_);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    // what each pixel shows
+    glBindFramebuffer(GL_FRAMEBUFFER, shown_target_);
+    glViewport(0, 0, width_, height_);
+    glUseProgram(shown_program_);
+    set_uniform(shown_program_, "projection", projection_);
+    set_uniform(shown_program_, "colours", 0);
+    set_uniform(shown_program_, "depths", 1);
+    set_uniform(shown_program_, "surface_colours", 2);
+    set_uniform(shown_program_, "surface_depths", 3);
+    set_uniform(shown_program_, "fill", hiding_.fill ? 1 : 0);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, surface_depths_);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, surface_colour_);
+    glActiveTexture(GL_TEXTURE0);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glEnable(GL_DEPTH_TEST);
 }
 
 void Renderer::end_cloud(float spacing_px)
@@ -539,7 +766,10 @@ void Renderer::end_cloud(float spacing_px)
     if (!off_screen_)
         return;
     if (hiding_.on)
+    {
         find_nearest();
+        find_surfaces();
+    }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(x_, y_, width_, height_);
     glUseProgram(edge_program_);
@@ -548,15 +778,18 @@ void Renderer::end_cloud(float spacing_px)
     set_uniform(edge_program_, "strength", edge_shading_);
     set_uniform(edge_program_, "colours", 0);
     set_uniform(edge_program_, "depths", 1);
-    set_hiding_uniforms();
+    set_uniform(edge_program_, "surfaces", hiding_.on ? 1 : 0);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, target_depth_);
+    glBindTexture(GL_TEXTURE_2D, hiding_.on ? shown_depths_ : target_depth_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, target_colour_);
+    glBindTexture(GL_TEXTURE_2D, hiding_.on ? shown_colour_ : target_colour_);
     glBindVertexArray(no_vertices_);
     // its depth goes into the window, for what is drawn afterwards
     glDepthFunc(GL_ALWAYS);
+    glEnable(GL_BLEND); // a pixel without a colour of its own keeps the window's
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    glDisable(GL_BLEND);
     glDepthFunc(GL_LESS);
 }
 

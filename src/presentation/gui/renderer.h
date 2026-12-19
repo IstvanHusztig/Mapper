@@ -57,14 +57,18 @@ private:
     int size_ = 0;
 };
 
-// Points behind a surface not drawn (per-term-probes 10.6m): a point is left out when points at least margin_m nearer to
-// the eye stand all around it on the screen, across a gap of at most gap_m at their distance (and at least least_gap_px).
-// Nothing is computed beforehand. A larger opening, and what is open to one side, is looked through as before.
+// Points behind a surface not drawn (per-term-probes 10.6m, 10.6n). A surface is at a place of the picture where points
+// stand all around it (no half turn free of them) with no empty circle between them wider than gap_m at their distance
+// (on the screen: at least twice least_reach_px): the nearest such layer of points, margin_m thick. A point more than
+// margin_m behind it is left out, and it covers what is drawn afterwards (the trajectory). fill: its empty pixels take
+// the colour of its points around them, so a wall looks closed; a surface's rim, a rail and a branch have a side free
+// and stay the points they are. Nothing is computed beforehand, and no point is moved or added to the cloud.
 struct CloudHiding
 {
     bool on = false;
-    float gap_m = 0.04f, margin_m = 0.10f;
-    float least_gap_px = 3.5f;
+    float gap_m = 0.06f, margin_m = 0.10f;
+    float least_reach_px = 2.5f;
+    bool fill = false;
 };
 
 // runs of a cloud's points: where each starts, and how many points
@@ -108,6 +112,9 @@ public:
     // The depth (0 to 1) of the nearest thing drawn within a few pixels of this place of the view (from its upper left
     // corner); none where nothing is. Within the frame, after end_cloud: waits for the card, so only on a click.
     std::optional<float> depth_at(const Eigen::Vector2f &at) const;
+    // Whether something drawn in this frame lies before this place of the map, or it is outside the view: a trajectory
+    // node behind a surface (CloudHiding). Within the frame, after the drawing; waits for the card, so only on a click.
+    bool covered(const Eigen::Vector3f &place) const;
     // the graphics card's time for the clouds of a frame drawn earlier (between begin_cloud and the edge shading, read
     // without waiting) and the spacing it was drawn at; none while no earlier frame's time is ready
     struct CloudTiming
@@ -128,7 +135,10 @@ private:
     void prepare_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px);
     // the off-screen picture's nearest points per block of 2, 4, 8 ... pixels, for the hiding
     void find_nearest();
-    void set_hiding_uniforms();
+    // the surfaces of the off-screen picture (one for 2 x 2 pixels), then what each pixel shows with the points
+    // behind them hidden and the surface's depth there, each into a picture of its own
+    void find_surfaces();
+    void size_surfaces();
 
     unsigned int program_ = 0;       // placed vertices with a colour each
     unsigned int cloud_program_ = 0; // placed points, coloured through the ramp
@@ -149,6 +159,9 @@ private:
     bool off_screen_ = false; // the clouds are drawn into the off-screen picture: the edge shading or the hiding is on
     unsigned int nearest_program_ = 0, nearest_ = 0, nearest_target_ = 0; // nearest_: a texture, a level per block size
     int nearest_levels_ = 0;
+    unsigned int surface_program_ = 0, surface_target_ = 0, surface_colour_ = 0, surface_depths_ = 0;
+    unsigned int shown_program_ = 0, shown_target_ = 0, shown_colour_ = 0, shown_depths_ = 0;
+    bool surfaces_sized_ = false; // their textures are of the view's size
 
     // a few frames' timer queries in turn: one is read once the card has its answer
     static constexpr int timings = 4;

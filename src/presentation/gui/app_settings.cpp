@@ -74,6 +74,7 @@ namespace
                 {"view", "hide_behind_surfaces", &v.hide_behind},
                 {"view", "hide_gap_m", Number{&v.hide_gap_m, hide_gap_least_m, hide_gap_most_m}},
                 {"view", "hide_margin_m", Number{&v.hide_margin_m, hide_margin_least_m, hide_margin_most_m}},
+                {"view", "fill_surfaces", &v.fill_surfaces},
                 {"view", "edge_shading", Number{&v.edge_shading, 0.0f, 1.0f}},
                 {"panels", "run_panel_open", &s.run_panel_open},
                 {"panels", "log_open", &s.log_open},
