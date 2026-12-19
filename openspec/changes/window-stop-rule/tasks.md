@@ -23,13 +23,16 @@
   `odometry_check/r9_iter100` bit for bit, no window at the time limit.
 - [x] 3.2 Livox 3 the same way (about 12 min); verify: no window at the time limit. (No earlier run of it with today's
   odometry settings kept its windows; that the table changes nothing is shown by 3.1 and the checks of 2.3.)
-- [ ] 3.3 The table of limits for both, shown to the user with a proposed limit; done when the user has chosen one or dropped the rule.
+- [x] 3.3 The table of limits for both, shown to the user with a proposed limit; done when the user has chosen one or dropped the rule.
 
 ## 4. Confirm
 
-- [ ] 4.1 One full run of recording 9 and of Livox 3 with the chosen limit (about 40 and 20 min); verify against 100 iterations: the
+- [x] 4.1 One full run of recording 9 and of Livox 3 with the chosen limit (about 40 and 20 min); verify against 100 iterations: the
   position difference per section beside the two repeat runs, the places off along the passage (repeat runs 1 and 2 of 231), the
   wall pairs of Livox 3, the iterations and the times.
+  Measured 2026-12-20 at 0.01 mm: recording 9 odometry 437.5 -> 50.3 s, map against 100 iterations median 2.0 / p95 6.3 / largest
+  40 cm (repeat runs 0.7 / 2.6-5.1 / 11-36, whose raw odometry is identical, so they show the later stages' spread only), raw odometry up
+  to 2.5 m away in the blind passage, 4 places off (repeat runs 1-3, accepted 4); Livox 3 largest 1.7 cm, wall pairs equal.
 - [ ] 4.2 The user's decision to switch it on or not, recorded with the numbers in the tracker (C13), the roadmap (P11) and
   `docs/regions/solver.md`; switching on, with its baselines, only after it.
 - [ ] 4.3 Step checks on the branch, and the merge after the user's word; verify: everything identical with the rule off.
