@@ -30,7 +30,7 @@ ImVec4 vec4(const Colour &c);
 ImU32 u32(const Colour &c);
 // so many pixels of the design on this screen
 float px(float design_pixels);
-// a path or message as ImGui shows it (UTF-8); Windows gives them in its own code page
+// a path or message as ImGui shows it (UTF-8); text that is not valid UTF-8 (a file's bytes) read in the code page
 std::string utf8(const std::string &text);
 // the folder's or file's last name ("built-in defaults" stays as it is)
 std::string short_name(const std::string &path);

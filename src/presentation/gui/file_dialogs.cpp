@@ -3,15 +3,11 @@
 #include <filesystem>
 #include <cassert>
 #include <string>
-#ifdef _WIN32
-#include <windows.h>
-#endif
 
 namespace
 {
-    // The dialogs (portable-file-dialogs) take and give paths in UTF-8; the rest of dMapper takes a path's narrow
-    // string in the system's code page, as std::filesystem::path(std::string) reads it (a folder with an umlaut was
-    // not found, the user 2026-12-15). A name the code page can't hold stays UTF-8 and is reported where it's opened.
+    // The dialogs (portable-file-dialogs) take and give paths in UTF-8, as the rest of dMapper does: UTF-8 is the
+    // programs' code page (src/presentation/utf8.manifest), so a path's narrow string is UTF-8 and holds every letter.
     std::filesystem::path from_utf8(const std::string &text)
     {
         return std::filesystem::path(std::u8string(reinterpret_cast<const char8_t *>(text.data()), text.size()));
@@ -28,69 +24,6 @@ namespace
         {
             return {}; // a name Windows allows but UTF-8 can't hold (an unpaired surrogate): as if nothing was picked
         }
-    }
-
-#ifdef _WIN32
-    // whether the code page holds every letter of this text
-    bool in_code_page(const std::wstring &text)
-    {
-        if (text.empty())
-            return true;
-        BOOL lost = FALSE;
-        const int n = WideCharToMultiByte(CP_ACP, WC_NO_BEST_FIT_CHARS, text.c_str(), static_cast<int>(text.size()), nullptr, 0, nullptr, &lost);
-        return n > 0 && !lost;
-    }
-
-    // the path with each part the code page can't hold replaced by Windows' short name for it (erdő: ERD~1); empty
-    // when a part has none
-    std::filesystem::path with_short_names(const std::filesystem::path &path)
-    {
-        std::filesystem::path out = path.root_path();
-        for (const std::filesystem::path &part : path.relative_path())
-        {
-            if (in_code_page(part.wstring()))
-            {
-                out /= part;
-                continue;
-            }
-            WIN32_FIND_DATAW found;
-            const HANDLE h = FindFirstFileW((out / part).wstring().c_str(), &found);
-            if (h == INVALID_HANDLE_VALUE)
-                return {};
-            FindClose(h);
-            if (found.cAlternateFileName[0] == L'\0')
-                return {};
-            out /= std::filesystem::path(found.cAlternateFileName);
-        }
-        return out;
-    }
-#endif
-
-    // A letter outside the code page (the user's folder erdő, 2026-12-15: ő is not in 1252): that part of the path
-    // is replaced by Windows' short name for it (ERD~1), plain ASCII; GetShortPathName keeps a part that is already
-    // short enough, so each part is looked up. Without a short name (switched off on the drive) the path stays UTF-8
-    // and is reported where it's opened.
-    std::string native(const std::filesystem::path &path)
-    {
-        try
-        {
-            return path.string();
-        }
-        catch (const std::exception &)
-        {
-        }
-#ifdef _WIN32
-        const std::filesystem::path shortened = with_short_names(path);
-        if (!shortened.empty())
-            try
-            {
-                return shortened.string();
-            }
-            catch (const std::exception &)
-            {
-            }
-#endif
-        return utf8_of(path);
     }
 }
 
@@ -116,7 +49,7 @@ namespace mandeye::fd{
             const std::filesystem::path pfile = from_utf8(f).lexically_normal();
             if (pfile.has_parent_path())
                 internal::lastLocationHint = utf8_of(pfile.parent_path());
-            f = native(pfile);
+            f = utf8_of(pfile);
         }
         return files;
     }
@@ -143,7 +76,7 @@ namespace mandeye::fd{
 
       if (pfile.has_parent_path())
           internal::lastLocationHint = utf8_of(pfile.parent_path());
-      return pfile; // not native(): a new file has no short name yet
+      return pfile;
   }
 
     std::string SelectFolder(const std::string& title)
@@ -154,7 +87,7 @@ namespace mandeye::fd{
       if (!output_folder_name.empty())
       {
           internal::lastLocationHint = output_folder_name;
-          output_folder_name = native(from_utf8(output_folder_name));
+          output_folder_name = utf8_of(from_utf8(output_folder_name));
       }
       std::cout << "folder: '" << output_folder_name << "'" << std::endl;
 

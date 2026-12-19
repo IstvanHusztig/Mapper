@@ -609,8 +609,7 @@ bool GuiViewModel::pick_recording(const std::string &folder)
         return false;
     if (!fs::is_directory(folder, error))
     {
-        recording_problem_ = "No folder " + folder +
-                             " (a name with a letter that Windows' code page for programs doesn't hold can't be opened yet: rename it)";
+        recording_problem_ = "No folder " + folder;
         return false;
     }
     recording_problem_.clear();

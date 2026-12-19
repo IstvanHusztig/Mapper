@@ -21,7 +21,7 @@ namespace fs = std::filesystem;
 
 namespace
 {
-    // a file's name in UTF-8 for the log: string() throws for a letter outside the code page (master review of 8166caf8)
+    // a file's name in UTF-8 for the log
     std::string shown(const fs::path &file)
     {
         const std::u8string name = file.u8string();

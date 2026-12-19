@@ -6,6 +6,7 @@ add_executable(lidar_odometry_tests
   solve_snapshot_file_test.cpp
   run_reporting_test.cpp
   recording_files_test.cpp
+  utf8_paths_test.cpp
   disk_point_store_test.cpp
   toml_config_repository_test.cpp
   optimizer_options_test.cpp
@@ -122,3 +123,5 @@ add_test(NAME lidar_odometry_tests COMMAND lidar_odometry_tests)
 if (MSVC)
   target_compile_options(lidar_odometry_tests PRIVATE /we4715)
 endif()
+
+dmapper_utf8(lidar_odometry_tests)

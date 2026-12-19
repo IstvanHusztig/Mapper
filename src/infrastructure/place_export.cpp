@@ -121,17 +121,16 @@ namespace
         }
     };
 
-    // LASzip opens a file by its name in the system's code page, which has no ő for example: written under a plain name
-    // in the temporary folder, copied beside the file, then put in its place
+    // written beside the file under a name of its own, then put in its place: a file being replaced stays whole until
+    // the new one is (LASzip takes the name as it is: UTF-8, the programs' code page)
     void write_whole(const ExportedPoints &points, const fs::path &file, const std::atomic<bool> *cancel)
     {
         static std::atomic<unsigned> number{0};
         const std::string own = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "_" + std::to_string(number++);
         const bool compress = !uncompressed(file);
-        const TemporaryFile plain{fs::temp_directory_path() / ("dmapper_export_" + own + (compress ? ".laz" : ".las"))};
         const TemporaryFile beside{file.parent_path() / ("dmapper_export_" + own + ".part")};
         {
-            LasWriter writer(points, plain.path.string(), compress);
+            LasWriter writer(points, beside.path.string(), compress);
             for (std::size_t i = 0; i < points.positions.size(); i++)
             {
                 if (i % 100000 == 0 && cancel && cancel->load())
@@ -141,9 +140,7 @@ namespace
             writer.close();
         }
         std::error_code ec;
-        fs::copy_file(plain.path, beside.path, ec);
-        if (!ec)
-            fs::rename(beside.path, file, ec);
+        fs::rename(beside.path, file, ec);
         if (ec)
             throw std::runtime_error("the file cannot be written: " + ec.message());
     }

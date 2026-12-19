@@ -89,7 +89,7 @@ void PlaceExporter::export_one(const PlaceExport &place)
     try
     {
         const PlaceExported done = export_place(place, section_points_for_memory(free_memory_bytes()), &cancel_, count);
-        const std::u8string file = place.file.u8string(); // a name the system's code page may not hold
+        const std::u8string file = place.file.u8string();
         log_info(log_) << "result view: " << place.name << " exported, " << done.points << " points: " << std::string(file.begin(), file.end());
         if (done.empty_chunks > 0)
             log_warning(log_) << "result view: " << place.name << ": " << done.empty_chunks
