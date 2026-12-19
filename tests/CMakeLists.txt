@@ -17,6 +17,8 @@ add_executable(lidar_odometry_tests
   term_queries_test.cpp
   run_result_test.cpp
   cloud_cubes_test.cpp
+  cloud_surfaces_test.cpp
+  point_web_test.cpp
   full_density_test.cpp
   overview_thinning_test.cpp
   saved_result_test.cpp
@@ -59,6 +61,8 @@ add_executable(lidar_odometry_tests
   orientation_test.cpp
   fusion_orientation_test.cpp
   gui_view_model_test.cpp
+  gui_surface_finder_test.cpp
+  gui_web_finder_test.cpp
   gui_app_settings_test.cpp
   gui_camera_test.cpp
   result_places_test.cpp

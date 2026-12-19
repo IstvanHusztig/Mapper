@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <stdexcept>
 #include <string>
 
@@ -32,25 +33,189 @@ void main()
 )";
 
     // the quantity, in ColourMode's order: the height, x or y where the point is placed, or one of the point's own four
-    const char *const cloud_vertex_shader = R"(#version 330 core
+    // the start of both cloud vertex shaders
+    const char *const cloud_point_glsl = R"(#version 330 core
 layout(location = 0) in vec3 position;
 layout(location = 1) in vec3 reflectivity_time_distance;
 layout(location = 2) in float normalized_reflectivity;
-uniform mat4 map_to_clip;
 uniform mat4 placement;
 uniform int mode;
 uniform vec2 range;
 uniform sampler2D ramp;
+vec3 colour_of(vec4 placed)
+{
+    float value = mode == 0 ? placed.z : mode == 1 ? placed.x : mode == 2 ? placed.y :
+                  mode == 3 ? reflectivity_time_distance.x : mode == 4 ? reflectivity_time_distance.y :
+                  mode == 5 ? reflectivity_time_distance.z : normalized_reflectivity;
+    float at = clamp((value - range.x) / (range.y - range.x), 0.0, 1.0);
+    return textureLod(ramp, vec2((at * 255.0 + 0.5) / 256.0, 0.5), 0.0).rgb;
+}
+)";
+
+    const char *const cloud_vertex_main = R"(
+uniform mat4 map_to_clip;
 out vec3 vertex_colour;
 void main()
 {
     vec4 placed = placement * vec4(position, 1.0);
     gl_Position = map_to_clip * placed;
-    float value = mode == 0 ? placed.z : mode == 1 ? placed.x : mode == 2 ? placed.y :
-                  mode == 3 ? reflectivity_time_distance.x : mode == 4 ? reflectivity_time_distance.y :
-                  mode == 5 ? reflectivity_time_distance.z : normalized_reflectivity;
-    float at = clamp((value - range.x) / (range.y - range.x), 0.0, 1.0);
-    vertex_colour = textureLod(ramp, vec2((at * 255.0 + 0.5) / 256.0, 0.5), 0.0).rgb;
+    vertex_colour = colour_of(placed);
+}
+)";
+
+    // The web's lines as strips of a width (10.6l, a test round): the line's two ends, each moved to both sides across
+    // the line on the screen. A line with an end behind the eye is left out (the lines are centimetres long).
+    const char *const web_vertex_main = R"(
+uniform mat4 map_to_clip;
+out vec3 end_colour;
+void main()
+{
+    vec4 placed = placement * vec4(position, 1.0);
+    gl_Position = map_to_clip * placed;
+    end_colour = colour_of(placed);
+}
+)";
+
+    const char *const web_geometry_shader = R"(#version 330 core
+layout(lines) in;
+layout(triangle_strip, max_vertices = 4) out;
+uniform vec2 picture_px;
+uniform float width_px;
+in vec3 end_colour[];
+out vec3 vertex_colour;
+void main()
+{
+    vec4 a = gl_in[0].gl_Position, b = gl_in[1].gl_Position;
+    if (a.w <= 0.0 || b.w <= 0.0)
+        return;
+    vec2 along = (b.xy / b.w - a.xy / a.w) * picture_px;
+    float length_px = length(along);
+    along = length_px > 0.0 ? along / length_px : vec2(1.0, 0.0);
+    vec2 across = vec2(-along.y, along.x) * width_px / picture_px;
+    vertex_colour = end_colour[0];
+    gl_Position = vec4(a.xy + across * a.w, a.zw);
+    EmitVertex();
+    gl_Position = vec4(a.xy - across * a.w, a.zw);
+    EmitVertex();
+    vertex_colour = end_colour[1];
+    gl_Position = vec4(b.xy + across * b.w, b.zw);
+    EmitVertex();
+    gl_Position = vec4(b.xy - across * b.w, b.zw);
+    EmitVertex();
+    EndPrimitive();
+}
+)";
+
+    // The points on a surface as discs lying in it (per-term-probes 10.6l). A point becomes a square on the screen large
+    // enough for its disc; the fragment shader keeps of it what a ray through the pixel hits of the disc, at the depth
+    // it is hit. Towards its rim a disc's depth falls back, by half its radius at the rim (a shallow bowl seen from
+    // behind): the points of a wall stand a centimetre before and behind each other, and flat discs would end in steps
+    // of depth that the edge shading draws as a ring around each. Bowls that overlap meet without a step, and each
+    // point shows around itself.
+    // The disc's radius: its share of the points' spacing there, or of the spacing the cloud is drawn at where that is
+    // wider (a cloud far away or moving is drawn thinner than it is; 1.38: the spacing of points one grid cell apart, as
+    // cloud_surfaces.h measures a spacing). A disc of a cloud drawn thinner, or one under 4 pixels across, is too small
+    // to show how it lies: it is the square the point is, of the disc's size, which costs a fraction of a disc (far
+    // walls are most of the points drawn). The codes are SurfacePoint's (surface_spacing_m, surface_end_m), and the
+    // rule of who gets a disc is has_disc's. The placement is taken as rigid, the projection as symmetric (Camera's).
+    const char *const disc_vertex_main = R"(
+layout(location = 3) in vec2 surface_normal;
+layout(location = 4) in vec2 surface_spacing_end;
+uniform mat4 view;
+uniform mat4 projection;
+uniform vec4 viewport; // of the picture drawn into: its corner and its size [px]
+uniform float disc_share;
+uniform float drawn_spacing_px;
+uniform float point_px;
+uniform float most_px;
+flat out vec3 vertex_colour;
+flat out vec3 disc_centre; // as the eye sees it
+flat out vec3 disc_normal;
+flat out float disc_radius; // 0: the point as it is
+flat out vec2 point_at;     // [px]
+void main()
+{
+    vec4 placed = placement * vec4(position, 1.0);
+    vec4 seen = view * placed;
+    gl_Position = projection * seen;
+    vertex_colour = colour_of(placed);
+    point_at = viewport.xy + (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * viewport.zw;
+    disc_centre = seen.xyz;
+    disc_normal = vec3(0.0, 0.0, 1.0);
+    disc_radius = 0.0;
+    gl_PointSize = point_px;
+    float spacing_code = surface_spacing_end.x, end_code = surface_spacing_end.y;
+    if (spacing_code < 0.5)
+        return;
+    float spacing = 0.001 * exp2((spacing_code - 1.0) / 20.0);
+    if (end_code < 254.5 && end_code * 0.002 < disc_share * spacing)
+        return;
+    bool orthographic = projection[3][3] > 0.5;
+    float away = max(-seen.z, 1e-6);
+    float px_per_m = 0.5 * viewport.w * projection[1][1] / (orthographic ? 1.0 : away);
+    float drawn_spacing = 1.38 * drawn_spacing_px / px_per_m;
+    float radius = disc_share * max(spacing, drawn_spacing);
+    float across = 2.0 * radius * px_per_m;
+    if (across <= point_px)
+        return;
+    if (drawn_spacing > spacing || across < 4.0)
+    {
+        gl_PointSize = min(across, most_px);
+        return;
+    }
+    // beside the view's axis a ball's picture is wider than at its middle
+    float size = across * (orthographic ? 1.0 : length(seen.xyz) / away) + 1.0;
+    vec2 n = surface_normal / 127.0;
+    vec3 normal = vec3(n, 1.0 - abs(n.x) - abs(n.y));
+    float fold = max(-normal.z, 0.0);
+    normal.x += normal.x >= 0.0 ? -fold : fold;
+    normal.y += normal.y >= 0.0 ? -fold : fold;
+    disc_normal = mat3(view) * (mat3(placement) * normalize(normal));
+    disc_radius = radius;
+    gl_PointSize = min(size, most_px);
+}
+)";
+
+    const char *const disc_fragment_shader = R"(#version 330 core
+uniform mat4 projection;
+uniform vec4 viewport;
+uniform float point_px;
+flat in vec3 vertex_colour;
+flat in vec3 disc_centre;
+flat in vec3 disc_normal;
+flat in float disc_radius;
+flat in vec2 point_at;
+out vec4 pixel_colour;
+void main()
+{
+    pixel_colour = vec4(vertex_colour, 1.0);
+    gl_FragDepth = gl_FragCoord.z;
+    if (disc_radius <= 0.0)
+        return;
+    // the ray through this pixel, as the eye sees it
+    vec2 at = (gl_FragCoord.xy - viewport.xy) / viewport.zw * 2.0 - 1.0;
+    vec2 aside = vec2(at.x / projection[0][0], at.y / projection[1][1]);
+    bool orthographic = projection[3][3] > 0.5;
+    vec3 from = orthographic ? vec3(aside, 0.0) : vec3(0.0);
+    vec3 ray = orthographic ? vec3(0.0, 0.0, -1.0) : vec3(aside, -1.0);
+    float facing = dot(ray, disc_normal);
+    if (abs(facing) > 1e-6)
+    {
+        float along = dot(disc_centre - from, disc_normal) / facing;
+        vec3 hit = from + along * ray;
+        vec3 off = hit - disc_centre;
+        float rim = dot(off, off) / (disc_radius * disc_radius); // 0 at the centre, 1 at the rim
+        if ((orthographic || along > 0.0) && rim <= 1.0)
+        {
+            vec4 clip = projection * vec4(hit + 0.5 * disc_radius * rim * normalize(ray), 1.0);
+            gl_FragDepth = clamp(0.5 * clip.z / clip.w + 0.5, 0.0, 1.0);
+            return;
+        }
+    }
+    // beside the disc: the point itself stays, as without discs (a disc seen from its edge is nothing)
+    vec2 beside = abs(gl_FragCoord.xy - point_at);
+    if (max(beside.x, beside.y) > 0.5 * point_px)
+        discard;
 }
 )";
 
@@ -114,16 +279,21 @@ void main()
         return shader;
     }
 
-    GLuint link(const char *vertex_source, const char *fragment_source)
+    GLuint link(const char *vertex_source, const char *fragment_source, const char *geometry_source = nullptr)
     {
         const GLuint vertex = compile(GL_VERTEX_SHADER, vertex_source);
         const GLuint fragment = compile(GL_FRAGMENT_SHADER, fragment_source);
+        const GLuint geometry = geometry_source ? compile(GL_GEOMETRY_SHADER, geometry_source) : 0;
         const GLuint program = glCreateProgram();
         glAttachShader(program, vertex);
         glAttachShader(program, fragment);
+        if (geometry != 0)
+            glAttachShader(program, geometry);
         glLinkProgram(program);
         glDeleteShader(vertex);
         glDeleteShader(fragment);
+        if (geometry != 0)
+            glDeleteShader(geometry);
         GLint ok = GL_FALSE;
         glGetProgramiv(program, GL_LINK_STATUS, &ok);
         if (!ok)
@@ -135,8 +305,20 @@ void main()
         return program;
     }
 
+    // false if the card had no memory for them
+    bool fill_buffer(GLuint buffer, const void *data, std::size_t bytes)
+    {
+        glBindBuffer(GL_ARRAY_BUFFER, buffer);
+        for (int n = 0; n < 16 && glGetError() != GL_NO_ERROR; n++) // an older error is not this call's
+        {
+        }
+        glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(bytes), data, GL_DYNAMIC_DRAW);
+        return glGetError() == GL_NO_ERROR;
+    }
+
     void set_uniform(GLuint program, const char *name, const Eigen::Matrix4f &value) { glUniformMatrix4fv(glGetUniformLocation(program, name), 1, GL_FALSE, value.data()); }
     void set_uniform(GLuint program, const char *name, float x, float y) { glUniform2f(glGetUniformLocation(program, name), x, y); }
+    void set_uniform4(GLuint program, const char *name, const Eigen::Vector4f &v) { glUniform4f(glGetUniformLocation(program, name), v.x(), v.y(), v.z(), v.w()); }
     void set_uniform(GLuint program, const char *name, float value) { glUniform1f(glGetUniformLocation(program, name), value); }
     void set_uniform(GLuint program, const char *name, int value) { glUniform1i(glGetUniformLocation(program, name), value); }
 }
@@ -188,18 +370,50 @@ CloudBuffer::CloudBuffer()
 
 CloudBuffer::~CloudBuffer()
 {
+    clear_surfaces();
     glDeleteBuffers(1, &buffer_);
     glDeleteVertexArrays(1, &array_);
 }
 
+bool CloudBuffer::set_surfaces(const std::vector<SurfacePoint> &surfaces)
+{
+    clear_surfaces();
+    if (size_ == 0 || surfaces.size() != static_cast<std::size_t>(size_))
+        return false;
+    glGenBuffers(1, &surface_buffer_);
+    if (!fill_buffer(surface_buffer_, surfaces.data(), surfaces.size() * sizeof(SurfacePoint)))
+    {
+        glDeleteBuffers(1, &surface_buffer_);
+        surface_buffer_ = 0;
+        return false;
+    }
+    // as numbers, not as shares of the largest: the shader reads the codes
+    static_assert(offsetof(SurfacePoint, end) == offsetof(SurfacePoint, spacing) + 1);
+    glBindVertexArray(array_);
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 2, GL_BYTE, GL_FALSE, sizeof(SurfacePoint), reinterpret_cast<const void *>(offsetof(SurfacePoint, normal)));
+    glEnableVertexAttribArray(4);
+    glVertexAttribPointer(4, 2, GL_UNSIGNED_BYTE, GL_FALSE, sizeof(SurfacePoint), reinterpret_cast<const void *>(offsetof(SurfacePoint, spacing)));
+    glBindVertexArray(0);
+    return true;
+}
+
+void CloudBuffer::clear_surfaces()
+{
+    if (surface_buffer_ == 0)
+        return;
+    glBindVertexArray(array_);
+    glDisableVertexAttribArray(3);
+    glDisableVertexAttribArray(4);
+    glBindVertexArray(0);
+    glDeleteBuffers(1, &surface_buffer_);
+    surface_buffer_ = 0;
+}
+
 bool CloudBuffer::set(const std::vector<CloudPoint> &points)
 {
-    glBindBuffer(GL_ARRAY_BUFFER, buffer_);
-    for (int n = 0; n < 16 && glGetError() != GL_NO_ERROR; n++) // an older error is not this call's
-    {
-    }
-    glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(points.size() * sizeof(CloudPoint)), points.data(), GL_DYNAMIC_DRAW);
-    if (glGetError() != GL_NO_ERROR)
+    clear_surfaces();
+    if (!fill_buffer(buffer_, points.data(), points.size() * sizeof(CloudPoint)))
     {
         // no storage: a draw from it would read what is not there (master review of bc66114a)
         glBufferData(GL_ARRAY_BUFFER, 0, nullptr, GL_DYNAMIC_DRAW);
@@ -210,9 +424,51 @@ bool CloudBuffer::set(const std::vector<CloudPoint> &points)
     return true;
 }
 
-Renderer::Renderer()
-    : program_(link(vertex_shader, fragment_shader)), cloud_program_(link(cloud_vertex_shader, fragment_shader)), edge_program_(link(edge_vertex_shader, edge_fragment_shader))
+CloudWeb::~CloudWeb()
 {
+    clear();
+}
+
+void CloudWeb::clear()
+{
+    if (lines_ == 0)
+        return;
+    glDeleteBuffers(1, &lines_);
+    lines_ = 0;
+    indices_ = 0;
+    points_.set({});
+}
+
+bool CloudWeb::set(const std::vector<CloudPoint> &points, const std::vector<std::uint32_t> &lines)
+{
+    clear();
+    if (!points_.set(points))
+        return false;
+    glGenBuffers(1, &lines_);
+    return set_lines(lines);
+}
+
+bool CloudWeb::set_lines(const std::vector<std::uint32_t> &lines)
+{
+    if (lines_ == 0)
+        return false;
+    if (lines.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()) || !fill_buffer(lines_, lines.data(), lines.size() * sizeof(std::uint32_t)))
+    {
+        clear();
+        return false;
+    }
+    indices_ = static_cast<int>(lines.size());
+    return true;
+}
+
+Renderer::Renderer()
+    : program_(link(vertex_shader, fragment_shader)), cloud_program_(link((std::string(cloud_point_glsl) + cloud_vertex_main).c_str(), fragment_shader)),
+      disc_program_(link((std::string(cloud_point_glsl) + disc_vertex_main).c_str(), disc_fragment_shader)),
+      web_program_(link((std::string(cloud_point_glsl) + web_vertex_main).c_str(), fragment_shader, web_geometry_shader)), edge_program_(link(edge_vertex_shader, edge_fragment_shader))
+{
+    GLfloat sizes[2] = {1.0f, 64.0f};
+    glGetFloatv(GL_POINT_SIZE_RANGE, sizes);
+    most_point_px_ = std::max(sizes[1], 1.0f);
     glGenVertexArrays(1, &no_vertices_);
     glGenQueries(timings, queries_);
     glGenTextures(1, &ramp_);
@@ -236,7 +492,7 @@ Renderer::~Renderer()
         glDeleteTextures(1, &texture);
     glDeleteVertexArrays(1, &no_vertices_);
     glDeleteQueries(timings, queries_);
-    for (const GLuint program : {program_, cloud_program_, edge_program_})
+    for (const GLuint program : {program_, cloud_program_, disc_program_, web_program_, edge_program_})
         glDeleteProgram(program);
 }
 
@@ -247,6 +503,7 @@ void Renderer::begin(int x, int y, int width, int height, const Eigen::Vector3f 
     width_ = std::max(width, 1);
     height_ = std::max(height, 1);
     background_ = background;
+    view_ = view;
     projection_ = projection;
     map_to_clip_ = projection * view;
     glViewport(x_, y_, width_, height_);
@@ -270,8 +527,9 @@ void Renderer::prepare_target()
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, target_depth_, 0);
 }
 
-void Renderer::begin_cloud(ColourMode mode, const ValueRange &range, float edge_shading)
+void Renderer::begin_cloud(ColourMode mode, const ValueRange &range, float edge_shading, const CloudDiscs &discs)
 {
+    discs_ = discs;
     // the clouds timed, unless the query of this slot still waits for its answer (a slow card: that frame is not timed)
     timing_ = !query_pending_[next_query_];
     if (timing_)
@@ -301,18 +559,58 @@ void Renderer::begin_cloud(ColourMode mode, const ValueRange &range, float edge_
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 256, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, colours);
         ramp_mode_ = mode;
     }
-    glUseProgram(cloud_program_);
+    glUseProgram(web_program_);
+    set_uniform(web_program_, "map_to_clip", map_to_clip_);
+    set_uniform(web_program_, "picture_px", static_cast<float>(width_), static_cast<float>(height_));
+    for (const GLuint program : {web_program_, disc_program_, cloud_program_})
+    {
+        if (program == disc_program_ && discs_.share <= 0.0f)
+            continue;
+        glUseProgram(program);
+        set_uniform(program, "mode", static_cast<int>(mode));
+        set_uniform(program, "range", range.low, range.high);
+        set_uniform(program, "ramp", 0);
+    }
     set_uniform(cloud_program_, "map_to_clip", map_to_clip_);
-    set_uniform(cloud_program_, "mode", static_cast<int>(mode));
-    set_uniform(cloud_program_, "range", range.low, range.high);
-    set_uniform(cloud_program_, "ramp", 0);
+    if (discs_.share > 0.0f)
+        set_disc_uniforms();
+}
+
+void Renderer::set_disc_uniforms()
+{
+    glUseProgram(disc_program_);
+    set_uniform(disc_program_, "view", view_);
+    set_uniform(disc_program_, "projection", projection_);
+    // the off-screen picture starts at its own corner
+    const Eigen::Vector2f corner = edge_shading_ > 0.0f ? Eigen::Vector2f::Zero() : Eigen::Vector2f(static_cast<float>(x_), static_cast<float>(y_));
+    set_uniform4(disc_program_, "viewport", Eigen::Vector4f(corner.x(), corner.y(), static_cast<float>(width_), static_cast<float>(height_)));
+    set_uniform(disc_program_, "disc_share", discs_.share);
+    set_uniform(disc_program_, "drawn_spacing_px", discs_.spacing_px);
+    set_uniform(disc_program_, "most_px", most_point_px_);
+}
+
+void Renderer::prepare_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px)
+{
+    const bool discs = discs_.share > 0.0f && points.has_surfaces();
+    const GLuint program = discs ? disc_program_ : cloud_program_;
+    glUseProgram(program);
+    set_uniform(program, "placement", placement.matrix());
+    if (discs)
+    {
+        glEnable(GL_PROGRAM_POINT_SIZE); // the shader's: a disc's size on the screen
+        set_uniform(program, "point_px", size_px);
+    }
+    else
+    {
+        glDisable(GL_PROGRAM_POINT_SIZE);
+        glPointSize(size_px);
+    }
+    glBindVertexArray(points.array_);
 }
 
 void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, int count)
 {
-    set_uniform(cloud_program_, "placement", placement.matrix());
-    glPointSize(size_px);
-    glBindVertexArray(points.array_);
+    prepare_cloud(points, placement, size_px);
     const int drawn = count < 0 ? points.size_ : std::min(count, points.size_);
     glDrawArrays(GL_POINTS, 0, drawn);
 }
@@ -321,10 +619,32 @@ void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &plac
 {
     if (runs.first.empty() || points.size_ == 0) // no points on the card: the runs are the main memory's (CloudBuffer::set)
         return;
-    set_uniform(cloud_program_, "placement", placement.matrix());
-    glPointSize(size_px);
-    glBindVertexArray(points.array_);
+    prepare_cloud(points, placement, size_px);
     glMultiDrawArrays(GL_POINTS, runs.first.data(), runs.count.data(), static_cast<GLsizei>(runs.first.size()));
+}
+
+void Renderer::draw_cloud_web(const CloudWeb &web, const Eigen::Affine3f &placement, float width_px, const std::vector<std::pair<std::uint32_t, std::uint32_t>> &runs)
+{
+    if (web.indices_ == 0 || web.points_.size_ == 0 || runs.empty())
+        return;
+    if (width_px > 1.0f)
+    {
+        glUseProgram(web_program_);
+        set_uniform(web_program_, "placement", placement.matrix());
+        set_uniform(web_program_, "width_px", width_px);
+        glBindVertexArray(web.points_.array_);
+    }
+    else
+        prepare_cloud(web.points_, placement, 1.0f);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, web.lines_); // the cloud's vertex array is bound: it keeps this
+    std::vector<const void *> from;
+    std::vector<GLsizei> indices;
+    for (const auto &[first, lines] : runs)
+    {
+        from.push_back(reinterpret_cast<const void *>(2 * static_cast<std::size_t>(first) * sizeof(std::uint32_t)));
+        indices.push_back(static_cast<GLsizei>(2 * lines));
+    }
+    glMultiDrawElements(GL_LINES, indices.data(), GL_UNSIGNED_INT, from.data(), static_cast<GLsizei>(runs.size()));
 }
 
 std::optional<float> Renderer::depth_at(const Eigen::Vector2f &at) const
@@ -362,6 +682,7 @@ std::optional<Renderer::CloudTiming> Renderer::take_cloud_timing()
 
 void Renderer::end_cloud(float spacing_px)
 {
+    glDisable(GL_PROGRAM_POINT_SIZE);
     if (timing_)
     {
         glEndQuery(GL_TIME_ELAPSED);

@@ -49,6 +49,8 @@ TEST_CASE("gui app settings: every one is saved and read again")
     s.view.point_cloud = s.view.trajectory = s.view.view_cube = s.view.map_axes = s.view.trajectory_by_window = s.view.dark = false;
     s.view.colour_mode = ColourMode::Distance;
     s.view.point_size_px = 4.5f;
+    s.view.surface_discs = true;
+    s.view.disc_size = 0.9f;
     s.view.edge_shading = 0.75f;
     s.run_panel_open = s.log_open = false;
     s.log_height = 250.0f;
@@ -237,4 +239,20 @@ TEST_CASE("gui app settings: the log file is the one set, else gui_log.txt besid
         CHECK(log_file_path(s) == app_settings_file().parent_path() / "gui_log.txt");
     s.log_file = "D:/logs/x.txt";
     CHECK(log_file_path(s) == std::filesystem::path("D:/logs/x.txt"));
+}
+
+TEST_CASE("gui app settings: the overview's density, down to full density at 0")
+{
+    ResultViewOptions options;
+    CHECK(overview_density_of(options).finest_m == doctest::Approx(0.02)); // the default: one even grid of 2 cm
+    CHECK(overview_density_of(options).coarsest_m == doctest::Approx(0.02));
+    options.overview_coarsest_cm = 10.0f;
+    CHECK(overview_density_of(options).finest_m == doctest::Approx(0.025));
+    CHECK(overview_density_of(options).coarsest_m == doctest::Approx(0.10));
+    options.overview_coarsest_cm = 1.0f; // below the finest: it takes it along
+    CHECK(overview_density_of(options).finest_m == doctest::Approx(0.01));
+    CHECK(overview_density_of(options).coarsest_m == doctest::Approx(0.01));
+    options.overview_coarsest_cm = 0.0f;
+    CHECK(overview_density_of(options).finest_m == doctest::Approx(0.001));
+    CHECK(overview_density_of(options).finest_m == overview_density_of(options).coarsest_m);
 }

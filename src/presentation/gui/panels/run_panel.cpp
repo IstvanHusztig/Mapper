@@ -161,10 +161,10 @@ namespace
         if (!ImGui::TreeNode("Overview density"))
             return;
         ImGui::SetNextItemWidth(px(170.0f));
-        ImGui::SliderFloat("Flat surfaces##density", &result_view.overview_coarsest_cm, 2.0f, 20.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat("Flat surfaces##density", &result_view.overview_coarsest_cm, 0.0f, 20.0f, result_view.overview_coarsest_cm < 0.05f ? "0: full density" : "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
         tooltip("One point kept per cube of this size on the inside of large flat walls, floors and ceilings (the Settings "
-                "window's coarsest grid; default 10 cm). Smaller shows them denser and adds points; at the finest grid "
-                "(2.5 cm) every surface is kept as finely as edges and rails");
+                "window's coarsest grid; default 2 cm). Smaller shows them denser and adds points. 0: full density, every "
+                "point the recording has (one per millimetre), as far as the free memory holds them; the first building takes longer and the saved overview is large");
         const bool idle = !view_model.running() && view_model.loading_progress().step.empty();
         ImGui::BeginDisabled(!idle);
         if (ImGui::SmallButton("Rebuild overview"))

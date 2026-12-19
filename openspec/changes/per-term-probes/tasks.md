@@ -783,17 +783,112 @@ density only for the marked sections, and the camera moves smoothly over it with
         them, stops them (a section's read has no stop of its own yet), or the run panel says that one is under way.
       Verify: the export's test (`saved result: a place is exported*`) with the new checks; the user tries the map menu's
       export and a name typed without its ending.
-- [ ] 10.6l PROPOSED, waits for the user's go (the user's idea, 2026-12-18, on Livox 3: "hard to see something because
+- [ ] 10.6l The user's go 2026-12-18 for steps 1 and 2, to be done WITH FABLE (the user: "leave this for fable"; no code
+      yet, branch `gui/2026-12-18-point-size-by-distance`). The user's idea on Livox 3 ( "hard to see something because
       the walls are too transparent ... should we maybe compute a mesh like web"): walls that look closed.
+      The user tried a larger point size: it helps.
       Cause (from the code and the app settings, not measured): a point is drawn with one size in pixels whatever its
       distance (`point_size_px`, 1 in the user's settings); the closer the view, the more pixels lie between two
       neighbours of a wall (2.5 cm apart at 5 m: about 5 pixels), and what is behind shows through.
       - Step 1: each point drawn as large as the distance to its neighbours looks from there (the cube's grid over the
         depth, in the vertex shader, with a largest size), the View menu's size as a factor on it. No new data.
       - Step 2, if step 1 is not enough: discs turned into the surface, from normals computed once with the overview.
+      - The user's rules for the discs (2026-12-18): "disc should be only as large to halfway close distance to neighbor
+        and points on the margin have no discs".
+      - An option in the View menu, not always on (the user, 2026-12-18: "this should be an option in View dropdown not
+        always on as its costly"): saved with the other view choices in the app settings, off by default. Off, nothing
+        of it is computed, kept in memory or drawn: the view and its frame time are as before.
+      - Found while reading the code (2026-12-18), open for the design:
+        - the cube's grid alone does not give a point's gap: the overview mixes grids (2.5 cm on detail, up to 10 cm
+          on flat walls) and a point does not say which one it was thinned on. A neighbour distance per point would
+          serve step 1 and the discs; `CloudPoint` is 28 bytes by a static_assert, its padding is used up;
+        - a frame draws only the first part of a cube's points, so the gap drawn is the larger of the point's own and
+          the cube's drawn spacing; a wider spacing while the view moves must widen the points too;
+        - round discs of half the distance to the nearest neighbour touch and leave gaps between them (on a square
+          grid they cover 78 %), and thinned points stand unevenly, so which neighbour the distance is taken to needs
+          a measured choice; neighbours across a cube's border must be found, or the border looks like a margin;
+        - the same for a section at full density (0.4 cm) and the live preview (not cut into cubes).
+      - Research (Sonnet, 2026-12-18): Potree sizes points by the spacing at their octree depth and the camera distance
+        (Schuetz 2016); oriented discs need a normal per point (2 bytes octahedral), gl_PointCoord and gl_FragDepth, all
+        in OpenGL 3.3; writing gl_FragDepth gives up the early depth test; published speeds are of 2005 hardware. Not
+        sourced: a disc seen from the side is thin, so it keeps the gap of a doubled wall a large round point hides.
+      - The disc options measured in Python on the Livox 3 overview (Fable, 2026-12-18; one even grid of 2.5 cm, 4.43 M
+        points; scripts, outputs and the pictures `3_view_35.png`, `3_view_62.png` in `experiments\gui\discs\`; one
+        recording, two views; checked by the conclusion reviewer):
+        - The points of a surface do not stand as an even sheet: seen from the front about 3000 per m2 against 1600 for
+          one layer on the grid (1900 to 3700), thickness 0.9 cm (clean walls) to 1.4 cm (all cells with a surface),
+          the nearest point 1.5 cm away (median). The cause (the surface's angle to the grid, passes, noise) was not
+          separated.
+        - The user's rule taken literally (radius = half the way to the nearest point) closes 19 to 47 % of a surface
+          seen from the front, by the way of probing; half the way to the 4th nearest 86 %, to the 6th 95 %.
+        - A radius from the grid: 0.5 of it 84 %, 0.71 (the cell's corner) 98 %, 0.87 99.8 %, with 1.5 / 3 / 4.5 discs
+          over a place (a disc of any point within 5 cm of the plane counts).
+        - A disc per 5 cm cell at the centre of its points closes the same with about 4 times fewer discs (700 against
+          3000 per m2) and an evener brightness, but draws the cell's centre: the surface's thickness, which is what
+          shows a blurred or doubled wall, is not drawn any more.
+        - With a surface test over about 10 cm, 69 % of the points get a disc (the result depends on the test: 9 to
+          69 %); of the cells with a surface 0.7 % stand on a margin (no neighbour over 150 deg around). The points
+          without a surface are the larger part of what stays points.
+        - In the pictures (share of the picture filled, which is not the same as a wall closed): 1 pixel 40 / 76 %,
+          4 pixels 94 / 99 %, the literal rule 77 / 95 %, step 1 (round, 0.71 of the grid, facing the viewer) 94 /
+          100 %, discs in the surface at 0.71 of the grid 88 / 97 %. A disc near the eye is large (1.8 cm at 25 cm).
+        - Not measured: the frame time (only in the window), a forest, a doubled wall.
       - Not proposed: a mesh of the whole result (it closes real openings, smooths over doubled walls, which the view
         is there to show, and takes long to compute).
-      Verify: the frame time with `render_bench` before and after; the user's look at Livox 3 and the forest.
+      - The user's decisions on the measured options (2026-12-18): "disc per point with slider"; "and on trees and
+        fine structure leave just points", "as it is now". So: one disc per point that stands on a clear surface, its
+        size by a slider (0.50 to 1.00 of the spacing, 0.71 to start with); everything without a clear surface and the
+        points at a surface's end stay the points they are now. Step 1 as a mode of its own (every point round and
+        sized by distance) is dropped: it would fatten trees and fine structure.
+      - [x] Built (Fable, 2026-12-18, branch `gui/2026-12-18-point-size-by-distance`):
+        - `CloudSurfaces` (`src/application/cloud_surfaces.{h,cpp}`): the points' sums per cell of 5, 10 and 20 cm,
+          each cell judged from its 27-cell block (wide in two directions: the root of the middle eigenvalue at least
+          half a cell; thin in the third: at most 0.45 of it; at least 12 points, else the larger cells); the normal,
+          the spacing (1.38 over the root of the points per m2 seen from the front) and how far the surface's end is
+          (from where the block's centre of points lies) as 4 bytes per point. Verdicts kept as a sorted list (41 MB for
+          4.4 million points), the sums freed.
+        - `SurfaceFinder` (`src/presentation/gui/surface_finder.{h,cpp}`): on a thread of its own while the View
+          menu's option is on, one cloud after the other (the saved result's overview, each shown section from its own
+          points; over 8 million points from one in n); a cloud whose points are others is found again, one that only
+          gives points to a section is not (`Session::cloud_content`); off: everything given up.
+        - The renderer: a second vertex buffer of 4 bytes per point (`CloudBuffer::set_surfaces`, `CloudPoint` stays
+          28 bytes), filled at most 1.6 million points per frame; the disc shader (a square per point, the ray through
+          each pixel against the disc, `gl_FragDepth`). Added after the first pictures: the disc's depth falls back
+          towards its rim (overlapping discs meet without a step, so the edge shading draws no ring around each), and a
+          disc under 4 pixels or of a cloud drawn thinner is a plain square (far walls were most of the cost).
+        - View menu "Discs on surfaces" with the slider (0.50-1.00, 0.71 to start), app settings `[view]
+          surface_discs`, `disc_size`.
+        - Measured with `render_bench <result> --discs` on the Livox 3 overview (4.43 million points, one grid of
+          2.5 cm; this workstation's integrated graphics, 1920 x 1080; pictures and tables in
+          `experiments\gui\discs\bench3\`): 69 % of the points on a surface, 68 % with a disc of 0.71; surfaces
+          found in 2.9 s (sums 1.7, cells 1.2), looked up for all points in 0.1 s. Seen from inside (12 views, median /
+          most): picture filled 28 / 54 % with points of 1 pixel, 61 / 80 % with 2 pixels, 88 / 95 % with 4 pixels,
+          92 / 98 % with discs 0.50, 96 / 99.9 % with 0.71, 98 / 100 % with 1.00; a frame 11.5 / 19 ms with points of
+          1 pixel, 17.5 / 27 ms, 21 / 33 ms and 31 / 51 ms with those discs. From 8 m behind: 17 / 21 ms against 21 /
+          29, 27 / 36 and 39 / 50 ms. The whole map from afar: 2.3 ms either way.
+        - Seen in the pictures: at 0.71 small cracks stay where the points stand unevenly, and the edge shading turns
+          them black; at 1.00 they are gone. Where the cloud is thin (few points far from the walk) the discs are as
+          large as the points stand apart, tens of centimetres.
+        - Not done: a section's discs were not measured or looked at (built, tested without a display); a disc whose
+          centre leaves the view vanishes whole (a ragged rim of at most a disc at the view's edge); the early depth
+          test is lost for the whole cloud while the option is on (an extension, conservative depth, could give a part
+          of it back).
+      - [x] The user's look (2026-12-18): the discs at 0.71 of the spacing hide details; now a disc's radius is half the
+        distance to the neighbour (`disc_share`, slider 0.25-1.00, 0.50 to start). The user took the **web** instead.
+      - [x] Web between points (View menu, off by default; app settings `[view] point_web`, `web_reach`, `web_width_px`):
+        the Gabriel graph of neighbouring points (`src/application/point_web.{h,cpp}`), found by `WebFinder`
+        (`src/presentation/gui/web_finder.{h,cpp}`) on a thread of its own, one web for the cloud (of all its points, so
+        a section that comes or goes only changes which lines are drawn) and one for each section or spot (a point per
+        cm). Sliders: the longest line in grid steps (0.50-2.00, 1.50 to start) and the width (1-4 px). Only the part in
+        view whose grid is a pixel or wider is drawn. A cloud over 24 million points gets a wider grid. Off with the
+        main cloud, like its points. Livox 3, all lines drawn, from inside: 38 ms a frame against 15 ms with points
+        alone, picture filled 86 / 28 % (2.5 cm grid, lines up to 2.0 steps). The user: keep it as it is; slow on the forest,
+        accepted. Not measured: the forest's frame time and the time to find its web at 24 million points (89 s at 12).
+      - [x] Overview density down to 0 (full density: one point per mm, as the memory allows), default 2 cm
+        (`overview_density_of`); below the finest grid it takes the finest along. Opening a result at 0: done by the
+        user's window only, not measured.
+      Verify: the frame time with `render_bench` before and after; the user's look at Livox 3, the forest and a place
+        with a doubled wall, after each step.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the

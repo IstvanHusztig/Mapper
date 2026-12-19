@@ -621,6 +621,8 @@ std::optional<int> special_bench(const fs::path &input, int argc, char **argv)
         {"--loader", 3, [&] { return loader_bench(input, argc, argv); }},
         {"--card", 3, [&] { return card_bench(input, given(3)); }},
         {"--tiles", 3, [&] { return tile_bench(input, given(3)); }},
+        {"--discs", 3, [&] { return argc > 5 ? disc_bench(input, given(3), std::stod(argv[4]), std::stod(argv[5])) : disc_bench(input, given(3)); }},
+        {"--web", 4, [&] { return web_bench(input, argv[3], argc > 4 ? std::stod(argv[4]) : 2.5); }},
         {"--surface", 4, [&] { return surface_bench(input, std::stod(argv[3]), given(4)); }},
     };
     for (const Special &bench : benches)

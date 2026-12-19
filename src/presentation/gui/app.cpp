@@ -23,6 +23,9 @@
 #include "picking.h"
 #include "renderer.h"
 #include "run_view.h"
+#include "surface_finder.h"
+#include "point_web.h"
+#include "web_finder.h"
 #include "surface_placing.h"
 #include "tbb_executor.h"
 #include "view_input.h"
@@ -197,7 +200,12 @@ namespace
         {
             CloudBuffer buffer;
             std::uint64_t revision = 0;
+            DiscUpload discs; // the discs (10.6l): what the buffer has of its points' surfaces
         };
+        void upload_surfaces(const Scene &scene);
+        void upload_web(const Scene &scene);
+        // false: its surfaces are not all there yet
+        bool bring_surfaces(DrawnChunk &drawn, const std::vector<CloudPoint> &points, const DiscCloud &cloud, std::size_t &budget);
         std::vector<std::vector<std::unique_ptr<DrawnChunk>>> cloud_; // by session and chunk
         std::map<std::pair<std::size_t, std::uint64_t>, std::unique_ptr<DrawnChunk>> sections_; // by session and section id
         VertexBuffer trajectory_buffer_;
@@ -210,6 +218,24 @@ namespace
         SurfacePlacing placing_; // a spot or the rotation point being placed with the crosshair
         std::optional<bool> navigation_before_;         // while placing: ImGui's keyboard navigation before it
         TbbExecutor placing_threads_;                   // the crosshair's points sorted on all cores
+        // the surfaces for the discs (10.6l), found while the View menu's option is on
+        SurfaceFinder surfaces_{placing_threads_, view_model_.log(), [this] {
+                                    run_changed_ = true;
+                                    glfwPostEmptyEvent();
+                                }};
+        // the web between the points (10.6l, a test round), found while the View menu's option is on
+        WebFinder web_finder_{placing_threads_, view_model_.log(), [this] {
+                                  run_changed_ = true;
+                                  glfwPostEmptyEvent();
+                              }};
+        struct DrawnWeb
+        {
+            std::shared_ptr<const FoundWeb> web;
+            WebChoice choice; // the lines on the card
+            CloudWeb card;
+            std::vector<WebBlock> blocks; // of the lines on the card
+        };
+        std::map<DiscCloud, DrawnWeb> webs_;
         int frames_drawn_ = 0;
         bool busy_ = false; // a frame is being drawn or a file dialog is open
         enum class Dialog { None, Parameters, Recording, SavedResult, ExportPlace } dialog_ = Dialog::None;
@@ -829,9 +855,11 @@ namespace
         // the uploads before the card's timer starts: a frame that uploads is not slower per point drawn (master review)
         upload_chunks(scene);
         upload_sections(scene);
+        upload_surfaces(scene);
+        upload_web(scene);
         const Eigen::Matrix4f map_to_clip = camera_.projection(area.width, area.height) * camera_.view();
         const ColourMode mode = scene.shown_mode(options_.colour_mode);
-        renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading);
+        renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading, {options_.surface_discs ? disc_share(options_.disc_size) : 0.0f, drawn_spacing_px_});
         CloudRuns runs;
         for_each_drawn_run(scene, drawn_cloud(), map_to_clip, area.height, [&](const DrawnPart &part) {
             runs.clear();
@@ -840,6 +868,13 @@ namespace
             const DrawnChunk &drawn = part.section ? *sections_.at({part.session, part.section->id}) : *cloud_[part.session][part.chunk];
             renderer_.draw_cloud(drawn.buffer, scene.sessions[part.session].placement, options_.point_size_px, runs);
         });
+        for (const auto &[cloud, drawn] : webs_)
+            if (web_drawn(scene, cloud, options_.point_cloud))
+            {
+                const Eigen::Affine3f &placement = scene.sessions[cloud.session].placement;
+                const CubeView view(map_to_clip * placement.matrix(), area.height, 1.0f);
+                renderer_.draw_cloud_web(drawn.card, placement, options_.web_width_px, web_runs(drawn.blocks, view, drawn.web->grid_m));
+            }
         renderer_.end_cloud(drawn_spacing_px_);
     }
 
@@ -872,12 +907,79 @@ namespace
                     drawn = std::make_unique<DrawnChunk>();
                 if (drawn->revision == session.cloud()[k].revision)
                     continue;
+                drawn->discs.points_changed();
                 if (!drawn->buffer.set(session.cloud()[k].points))
                     log_error(view_model_.log()) << "result view: the graphics card has no memory for " << session.cloud()[k].points.size()
                                                  << " points of the cloud; that part is not drawn";
                 drawn->revision = session.cloud()[k].revision;
             }
         }
+    }
+
+    // The webs (10.6l, a test round): what the finder found goes to the graphics card, and again when other lines of it
+    // are to be drawn (the length's slider, a section shown or gone). The grid is the overview's coarser one (the two
+    // equal: the one the points stand on).
+    void App::upload_web(const Scene &scene)
+    {
+        web_finder_.update(scene, options_.point_web, overview_density_of(settings_.result_view).coarsest_m);
+        std::erase_if(webs_, [&](const auto &drawn) { return web_finder_.of(drawn.first) != drawn.second.web; });
+        for (const DiscCloud &cloud : web_finder_.found())
+        {
+            const Session &session = scene.sessions[cloud.session];
+            DrawnWeb &drawn = webs_[cloud];
+            const WebChoice choice = web_choice(session, cloud, options_.web_reach);
+            if (drawn.web && drawn.choice == choice)
+                continue;
+            drawn.web = web_finder_.of(cloud);
+            drawn.choice = choice;
+            const std::vector<std::uint32_t> lines = web_lines_shown(*drawn.web, session, choice);
+            drawn.blocks = web_blocks(*drawn.web, lines);
+            if (!(drawn.card.loaded() ? drawn.card.set_lines(lines) : drawn.card.set(drawn.web->points, lines))) // once without memory: tried again with the next choice
+                log_error(view_model_.log()) << "result view: the graphics card has no memory for a web of " << lines.size() / 2 << " lines";
+        }
+        if (web_finder_.wants_frame())
+            schedule_.request_frame();
+    }
+
+    // The discs (10.6l): the surfaces found for a cloud (SurfaceFinder) go to the graphics card with its points; none
+    // wanted or none found yet: none there. A frame looks up at most 1.6 million points' and asks for the next frame.
+    void App::upload_surfaces(const Scene &scene)
+    {
+        surfaces_.update(scene, options_.surface_discs);
+        std::size_t budget = 1'600'000;
+        bool all = true;
+        for (std::size_t n = 0; n < scene.sessions.size() && n < cloud_.size(); n++)
+        {
+            const Session &session = scene.sessions[n];
+            for (std::size_t k = 0; k < session.cloud().size() && k < cloud_[n].size(); k++)
+                if (cloud_[n][k] && cloud_[n][k]->revision == session.cloud()[k].revision)
+                    all = bring_surfaces(*cloud_[n][k], session.cloud()[k].points, {n, 0}, budget) && all;
+            for (const SectionCloud &section : session.sections())
+                if (const auto drawn = sections_.find({n, section.id}); drawn != sections_.end())
+                    all = bring_surfaces(*drawn->second, section.points, {n, section.id}, budget) && all;
+        }
+        if (!all || surfaces_.wants_frame())
+            schedule_.request_frame();
+    }
+
+    bool App::bring_surfaces(DrawnChunk &drawn, const std::vector<CloudPoint> &points, const DiscCloud &cloud, std::size_t &budget)
+    {
+        switch (drawn.discs.advance(surfaces_.of(cloud), points, budget, placing_threads_))
+        {
+        case DiscUpload::Step::Clear:
+            drawn.buffer.clear_surfaces();
+            return true;
+        case DiscUpload::Step::Later:
+            return false;
+        case DiscUpload::Step::Upload:
+            if (!drawn.buffer.set_surfaces(drawn.discs.surfaces()))
+                log_error(view_model_.log()) << "result view: the graphics card has no memory for the discs of " << points.size() << " points; they stay points";
+            drawn.discs.sent();
+            return true;
+        case DiscUpload::Step::Nothing:
+            break;
+        }
+        return true;
     }
 
     // the marked sections at full density: uploaded whole once, a buffer per section; a section gone from the scene gives its buffer up

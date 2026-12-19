@@ -215,6 +215,8 @@ add_library(lo_application STATIC
   src/application/run_result.cpp
   src/application/full_density.cpp
   src/application/cloud_cubes.cpp
+  src/application/cloud_surfaces.cpp
+  src/application/point_web.cpp
   src/application/overview_thinning.cpp
   src/application/saved_result.cpp
   src/application/report_places.cpp
@@ -310,6 +312,8 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/picking.cpp
   src/presentation/gui/surface_pick.cpp
   src/presentation/gui/surface_placing.cpp
+  src/presentation/gui/surface_finder.cpp
+  src/presentation/gui/web_finder.cpp
   src/presentation/gui/node_facts.cpp
   src/presentation/gui/run_view.cpp)
 target_include_directories(lo_gui_view_model PUBLIC src/presentation/gui)
