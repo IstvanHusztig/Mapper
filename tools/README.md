@@ -230,6 +230,61 @@ map. Tests: `tests/test_reflectivity.py` (a Lambertian plane seen from several p
 at a factor of 2 within 2 %, a point at 80° marked grazing, a saturated value marked, the copy's points and fields with the
 source folder unchanged, missing inputs refused).
 
+### The measured response (`--response fitted`)
+
+Change `reflectivity-fitted-response`: instead of the cosine and the scale, the value is divided by the factors of range
+and of angle **measured on the result itself**. The fit is `tools/reflectivity_response.py`, the reference of dMapper's
+`reflectivity_response = 'fitted'`.
+
+- **What is compared:** the points of one piece of surface (a 5 cm voxel of one output chunk) seen from several places.
+  `log(raw) = level(piece) + f(range) + g(angle)`; the pieces' levels are eliminated, so a dark floor that is always near
+  is not taken for an effect of range.
+- **The table:** range in bins of 2.5 cm from 0.3 to 3 m and 10 % wider each above, to 60 m; angle in bins of 5° to 80°.
+  The range factor is 1 at 2-2.5 m, the angle factor 1 at 0-5°. Between the bins' centres the factor is interpolated; the
+  angle is fitted as that line itself.
+- **Measured or not:** a bin is measured with at least 2000 points of the fit and a standard error of at most 5 %; a bin
+  that no piece connects to the reference is not. The others take the nearest measured bin's factor. At most 20 million
+  points enter (whole pieces, drawn by a hash of their place: the same ones in every run).
+- **What is written:** `round(raw / (range factor × angle factor))`. Near and grazing points are corrected too, a point
+  without a normal for its range alone; only a raw value at or above the saturation value is kept. No scale: the
+  reference is fixed, so two results of one sensor are comparable.
+- **The fallback:** with fewer than half of all points in measured range bins the response is not used. The log says
+  `response NOT USED, the cosine instead` with the reason.
+
+Two kinds of result, told apart by the tool:
+
+| The result's chunk clouds | What the tool does | Output folder |
+|---|---|---|
+| carry `raw_intensity`, `range_m`, `incidence_deg`, `mark` (a run with `normalize_reflectivity`) | **the converter of older results:** reads those fields, computes nothing again; the saturation value from the result's settings file | a whole result folder dMapper opens: every chunk cloud and the merged cloud with the new `intensity`, every other file copied, the saved overview left out (dMapper builds it at the first opening) |
+| do not | the merged cloud as above (origins, normals, marks), each point's chunk from its time | the merged cloud's copy |
+
+```
+python tools/reflectivity.py <result folder> <new folder> --response fitted [--no-merged | --response-only]
+```
+
+- `--no-merged` leaves the merged cloud out of a converted result; `--response-only` measures and writes the table alone.
+- Both write `reflectivity_response.csv`: per bin `kind` (`range_m` or `incidence_deg`), `from`, `to`, `points` (all
+  points there), `fit_points`, `factor`, `standard_error` (empty: not connected), `measured` or `nearest`, and `applied`
+  (`fitted`, or `cosine` when the response was not used).
+- Exit 0 written, 1 measured but not used (the table is written, no cloud), 2 refused (also `--range-k` with it, and an
+  output folder that exists and is not empty).
+- The log's three `response:` lines: the points and pieces of the fit, the bins measured, the share of the points in
+  measured range bins; the references and how far the last round still moved the table; one piece's scatter as recorded
+  and corrected.
+
+**What the table says, and what not:** it says how this recording's values change with range and angle for the same
+surface. It does not say why (a jump may come from the sensor, its firmware or the recorder), and its standard errors
+take the points as independent, which they are not: they sort bins, they are no accuracy. The scatter in the log is
+that of the fit's own points; a smaller number there does not prove more contrast in the picture. A near point's value is
+rounded before the division: a raw 3 and 4 become 13 and 18 at a factor of 0.22, so dark, near places show coarse
+steps.
+
+Tests: `tests/test_reflectivity_response.py` (a planted step of 0.22 below 1.5 m found within 5 % on both sides, and
+missed with the range left out of the model; a dark material seen from near and a bright one from far kept apart;
+nothing to correct; range and angle going together; a bin no surface connects; no surface seen from two ranges; the
+draw of the cap; the lookup) and the `FittedResponseTests` of `tests/test_reflectivity.py` (the converter's copy, the
+near, grazing, normal-less and saturated points, the options, the refusals, the fallback).
+
 ## loop_graph.py
 
 dMapper's loop closure pose graph in Python, to prototype a rule in minutes before any C++. It reads a loop closure capture

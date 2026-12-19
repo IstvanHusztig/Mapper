@@ -31,11 +31,27 @@ The readings of design D8 (for task 2.1), each optional:
   --views-reading  per small voxel (5 cm) seen in two passes more than 20 s apart (reliable points only), the difference
                    of the two passes' medians, raw and normalized, absolute and relative to the voxel's level.
 
+The measured response (change `reflectivity-fitted-response`, design D9; the fit itself is `reflectivity_response.py`):
+  --response fitted   instead of the cosine and the scale, the value is divided by the factors of range and of angle
+                      measured on the result itself: the same piece of surface (a 5 cm voxel of one chunk) seen from
+                      several places. Only a raw value at or above the saturation value is kept; a near or grazing point
+                      is corrected too, and one without a normal for its range alone. The table goes to
+                      `reflectivity_response.csv` in the output folder. With too few surfaces seen from two ranges the
+                      response is not used: the log says so, and the cosine's values are written.
+  Two sources:
+    - a result whose chunk clouds (scan_lio_<n>.laz) already carry raw_intensity, range_m, incidence_deg and mark
+      (a run with normalize_reflectivity): these are read, nothing is computed again, and the output folder becomes a
+      whole result folder dMapper opens (the converter of older results): every chunk cloud and the merged cloud with
+      the new `intensity`, every other file copied, the saved overview left out (dMapper builds it at the first
+      opening). --no-merged leaves the merged cloud out; --response-only writes the table alone.
+    - any other result: the merged cloud as above, the points' chunk taken from their time.
+
 It is a reference and a reading, not a statement about the map. It changes nothing in dMapper's output."""
 import argparse
 import itertools
 import math
 import os
+import shutil
 import sys
 import time
 import tomllib
@@ -46,6 +62,8 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import reflectivity_response as response_model  # noqa: E402
+import trajectory_seams  # noqa: E402
 from map_quality_lib import trajectory  # noqa: E402
 
 MARK_NAMES = {0: "reliable", 1: "near", 2: "grazing", 3: "no stable normal", 4: "retroreflected or saturated"}
@@ -100,6 +118,53 @@ def read_lever_arm(params_file):
     if not all(k in found for k in keys):
         raise Refused(f"{params_file}: no {', '.join(k for k in keys if k not in found)}")
     return np.array([found[k] for k in keys])
+
+
+def read_setting(params_file, key):
+    """one key of a written settings file, wherever its table is; None when it is not there"""
+    try:
+        with open(params_file, "rb") as fh:
+            doc = tomllib.load(fh)
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        raise Refused(f"{params_file}: unreadable settings file ({e})")
+    stack = [doc]
+    while stack:
+        for k, v in stack.pop().items():
+            if isinstance(v, dict):
+                stack.append(v)
+            elif k == key:
+                return v
+    return None
+
+
+def chunk_clouds(folder):
+    """[(chunk cloud, 4x4 pose)] of session_poses.mrp, in its order; [] without the file"""
+    if not (Path(folder) / "session_poses.mrp").is_file():
+        return []
+    return [(Path(folder) / fn.replace("trajectory_lio_", "scan_lio_").replace(".csv", ".laz"), np.array(m, float))
+            for fn, m in trajectory_seams.chunk_poses(str(folder))]
+
+
+def has_fields(cloud):
+    with laspy.open(cloud) as rd:
+        return all(name in set(rd.header.point_format.dimension_names) for name, _ in EXTRA_FIELDS)
+
+
+def field_chunks(folder):
+    """the chunk clouds with their poses when every one is there and carries the extra fields; otherwise []"""
+    chunks = chunk_clouds(folder)
+    if not chunks or not all(c.is_file() for c, _ in chunks):
+        return []
+    with_fields = [has_fields(c) for c, _ in chunks]
+    if any(with_fields) and not all(with_fields):
+        raise Refused(f"{folder}: only some chunk clouds carry the extra fields")
+    return chunks if all(with_fields) else []
+
+
+def chunk_start_times(folder):
+    """the first node's time [s] of every chunk, in the chunks' order"""
+    return np.array([float(np.loadtxt(Path(folder) / fn, skiprows=1, usecols=0, max_rows=1)) * 1e-9
+                     for fn, _ in trajectory_seams.chunk_poses(str(folder))])
 
 
 def load_trajectory(folder):
@@ -318,9 +383,15 @@ def run(result, out_folder, p, say=print):
     out_file = out_dir / "scan_lio_merged.laz"
     if out_file.exists():
         raise Refused(f"{out_file} exists: choose a new output folder")
+    fitted = p.response == "fitted"
+    if fitted and p.range_k != 0.0:
+        raise Refused("--response fitted measures the range itself: it does not go with --range-k")
+    if p.response_only:
+        raise Refused("--response-only needs a result whose chunk clouds carry the extra fields")
     if lever is None:
         lever = read_lever_arm(params_file)
     T, R, P = load_trajectory(result)
+    starts = chunk_start_times(result) if fitted else None
     with laspy.open(cloud) as rd:
         dims = set(rd.header.point_format.dimension_names)
         total = rd.header.point_count
@@ -361,9 +432,12 @@ def run(result, out_folder, p, say=print):
     # pass 2: the scale factor
     t0 = time.perf_counter()
     nn_raw, nn_norm, outside = [], [], 0
+    samples = response_model.Samples(total, p.saturation_value) if fitted else None
     for block in chunks(cloud, p.chunk_points):
-        _, _, raw, out_n, rng, inc, mark, unscaled = terms(block)
+        xyz, t, raw, out_n, rng, inc, mark, unscaled = terms(block)
         outside += out_n
+        if fitted:
+            samples.add(np.clip(np.searchsorted(starts, t, "right") - 1, 0, None), xyz, raw, rng, inc)
         sel = (mark == 0) & (inc < p.near_normal_deg)
         nn_raw.append(raw[sel].astype(np.float64))
         nn_norm.append(unscaled[sel])
@@ -378,9 +452,19 @@ def run(result, out_folder, p, say=print):
     if outside:
         say(f"points before the first node or more than one node spacing after the last (placed with the first or last node): {outside}")
 
+    response = None
+    if fitted:
+        t0 = time.perf_counter()
+        response = response_model.fit(samples)
+        del samples
+        say("\n".join(response.summary()) + f"; {time.perf_counter() - t0:.1f} s")
+        fitted = not response.use_cosine
+
     # pass 3: the copy, the marks' shares and the readings
     t0 = time.perf_counter()
     out_dir.mkdir(parents=True, exist_ok=True)
+    if response is not None:
+        write_table(response, out_dir, say)
     marks = np.zeros(5, np.int64)
     rr, vr = [], []
     with laspy.open(cloud) as rd:
@@ -389,7 +473,7 @@ def run(result, out_folder, p, say=print):
     with laspy.open(out_file, mode="w", header=hdr) as wr:
         for block in chunks(cloud, p.chunk_points):
             xyz, t, raw, _, rng, inc, mark, unscaled = terms(block)
-            norm = written_values(raw, mark, unscaled, factor)
+            norm = response.corrected(raw, rng, inc, p.saturation_value) if fitted else written_values(raw, mark, unscaled, factor)
             rec = laspy.ScaleAwarePointRecord.zeros(len(raw), header=hdr)
             for name in names:
                 rec[name] = block[name]
@@ -413,7 +497,84 @@ def run(result, out_folder, p, say=print):
     if p.views_reading:
         say("\n".join(views_reading(*[np.concatenate(c) for c in zip(*vr)], p.views_gap_s, p.views_min_points)))
     say(f"total {time.perf_counter() - t_start:.1f} s")
-    return {"factor": factor, "marks": marks, "out": out_file}
+    return {"factor": factor, "marks": marks, "out": out_file, "response": response}
+
+
+def write_table(response, out_dir, say):
+    table = out_dir / "reflectivity_response.csv"
+    table.write_text("\n".join(response.csv_lines()) + "\n", encoding="utf-8")
+    say(f"written {table}")
+
+
+def measured_response(chunks, saturation, say):
+    """the response of a result's chunk clouds, from their own fields; the pieces in the map's frame"""
+    total = 0
+    for cloud, _ in chunks:
+        with laspy.open(cloud) as rd:
+            total += rd.header.point_count
+    samples = response_model.Samples(total, saturation)
+    for n, (cloud, pose) in enumerate(chunks):
+        las = laspy.read(cloud)
+        xyz = np.column_stack([np.asarray(las.x), np.asarray(las.y), np.asarray(las.z)]) @ pose[:3, :3].T + pose[:3, 3]
+        samples.add(n, xyz, np.asarray(las["raw_intensity"]), np.asarray(las["range_m"]), np.asarray(las["incidence_deg"]))
+    say(f"points {total} in {len(chunks)} chunk clouds")
+    return response_model.fit(samples)
+
+
+def convert(result, out_folder, p, say=print):
+    """the converter: a result with the extra fields written again with the measured response (see the top)"""
+    t_start = time.perf_counter()
+    result_dir, out_dir = Path(result).resolve(), Path(out_folder).resolve()
+    if out_dir == result_dir or result_dir in out_dir.parents:
+        raise Refused(f"the output folder {out_dir} is the result folder or inside it: choose another")
+    if out_dir.exists() and any(out_dir.iterdir()):
+        raise Refused(f"{out_dir} exists and is not empty: choose a new output folder")
+    chunks = field_chunks(result_dir)
+    params = sorted(result_dir.glob("dMapper_params_*.toml"))
+    saturation = read_setting(params[0], "reflectivity_saturation_value") if len(params) == 1 else None
+    source = f"from {params[0].name}" if saturation is not None else "from --saturation-value"
+    saturation = float(p.saturation_value if saturation is None else saturation)
+    say(f"result {result_dir}\noutput {out_dir}\nsaturation value {saturation:g} {source}")
+    response = measured_response(chunks, saturation, say)
+    say("\n".join(response.summary()) + f"; {time.perf_counter() - t_start:.1f} s")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    write_table(response, out_dir, say)
+    if response.use_cosine or p.response_only:
+        say("no cloud written" + (": the result's own values are the cosine's" if response.use_cosine else " (--response-only)"))
+        return {"response": response, "out": out_dir, "written": 0}
+
+    def corrected(points):
+        return response.corrected(np.asarray(points["raw_intensity"]), np.asarray(points["range_m"]),
+                                  np.asarray(points["incidence_deg"]), saturation)
+    merged = result_dir / "scan_lio_merged.laz"
+    left_out = []
+    for f in result_dir.iterdir():
+        if f.name == "overview" or f.name == "reflectivity_response.csv":
+            left_out.append(f.name)
+        elif f.is_dir():
+            shutil.copytree(f, out_dir / f.name)
+        elif not (f.name.startswith("scan_lio_") and f.suffix == ".laz"):
+            shutil.copy2(f, out_dir / f.name)
+    written = 0
+    for cloud, _ in chunks:
+        las = laspy.read(cloud)
+        las.intensity = corrected(las)
+        las.write(out_dir / cloud.name)
+        written += len(las.intensity)
+    say(f"written {len(chunks)} chunk clouds, {written} points; {time.perf_counter() - t_start:.1f} s")
+    if p.no_merged or not merged.is_file():
+        left_out.append(merged.name)
+    elif not has_fields(merged):
+        left_out.append(f"{merged.name} (it does not carry the extra fields)")
+    else:
+        with laspy.open(merged) as rd, laspy.open(out_dir / merged.name, mode="w", header=rd.header) as wr:
+            for block in rd.chunk_iterator(p.chunk_points):
+                block["intensity"] = corrected(block)
+                wr.write_points(block)
+        say(f"written {merged.name}; {time.perf_counter() - t_start:.1f} s")
+    say(f"not in the copy: {', '.join(left_out) if left_out else 'nothing'}")
+    say(f"total {time.perf_counter() - t_start:.1f} s")
+    return {"response": response, "out": out_dir, "written": written}
 
 
 def parser():
@@ -435,6 +596,12 @@ def parser():
                     help="incidence limit of the points the scale and the range reading use (default 30)")
     ap.add_argument("--lever-arm", type=float, nargs=3, metavar=("X", "Y", "Z"),
                     help="lever arm [m] instead of the result's settings file")
+    ap.add_argument("--response", choices=("cosine", "fitted"), default="cosine",
+                    help="cosine: the angle by the cosine, as dMapper's default; fitted: range and angle by the factors "
+                         "measured on the result itself (default cosine)")
+    ap.add_argument("--no-merged", action="store_true", help="with a result that has the extra fields: leave the merged cloud out")
+    ap.add_argument("--response-only", action="store_true",
+                    help="with a result that has the extra fields: measure and write the table, no cloud")
     ap.add_argument("--chunk-points", type=int, default=2_000_000, help="points read at a time (default 2000000)")
     ap.add_argument("--range-reading", action="store_true", help="D8 reading 1: medians per range bin")
     ap.add_argument("--range-bin-m", type=float, default=1.0, help="range bin (default 1.0)")
@@ -445,9 +612,20 @@ def parser():
     return ap
 
 
+def printable(stream):
+    """a folder name the console's or a log file's encoding lacks (a letter like o with a double acute) is written
+    escaped instead of stopping the tool"""
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(errors="backslashreplace")
+    return stream
+
+
 def main(argv=None):
     a = parser().parse_args(argv)
+    printable(sys.stdout), printable(sys.stderr)
     try:
+        if a.response == "fitted" and Path(a.result).is_dir() and field_chunks(a.result):
+            return 1 if convert(a.result, a.out, a)["response"].use_cosine else 0
         run(a.result, a.out, a)
     except Refused as e:
         print(f"refused: {e}", file=sys.stderr)
