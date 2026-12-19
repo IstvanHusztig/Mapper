@@ -75,27 +75,6 @@ namespace
         ImGui::SetNextItemWidth(px(220.0f));
         ImGui::SliderFloat("##size", &options.point_size_px, 1.0f, 10.0f, "%.1f px", ImGuiSliderFlags_AlwaysClamp);
         hiding_controls(options, shortcuts);
-        ImGui::Checkbox("Web between points", &options.point_web);
-        tooltip("A saved result's neighbouring points are joined by thin lines, so a wall is not looked through; no point is covered or moved.\n"
-                "Slower frames; found once in some seconds. A very large cloud gets a wider web.");
-        if (options.point_web)
-        {
-            ImGui::SetNextItemWidth(px(220.0f));
-            ImGui::SliderFloat("##web_reach", &options.web_reach, web_reach_least, web_reach_most, "lines up to %.2f grid steps", ImGuiSliderFlags_AlwaysClamp);
-            tooltip("Two points farther apart than this are not joined. Smaller: only the nearest neighbours are joined, and more gaps stay open.");
-            ImGui::SetNextItemWidth(px(220.0f));
-            ImGui::SliderFloat("##web_width", &options.web_width_px, 1.0f, web_width_most_px, "lines %.1f px wide", ImGuiSliderFlags_AlwaysClamp);
-            tooltip("Wider lines fill more of a wall and take longer to draw.");
-        }
-        ImGui::Checkbox("Discs on surfaces", &options.surface_discs);
-        tooltip("A saved result's points that stand on a surface are drawn as small discs lying in it, so a wall looks closed.\n"
-                "Trees, rails, edges and the rim of a surface stay points. It costs drawing time and, once, a few seconds to find the surfaces.");
-        if (options.surface_discs)
-        {
-            ImGui::SetNextItemWidth(px(220.0f));
-            ImGui::SliderFloat("##disc", &options.disc_size, disc_size_least, disc_size_most, "radius %.2f of the way to the neighbour", ImGuiSliderFlags_AlwaysClamp);
-            tooltip("0.50: each disc reaches halfway to its neighbour, so two discs just touch and none covers another point.\nLarger: the surface closes more, and the discs cover their neighbours.");
-        }
         ImGui::Separator();
         heading(look.theme, look.fonts, "TRAJECTORY");
         if (ImGui::RadioButton("One colour", !options.trajectory_by_window))

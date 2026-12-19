@@ -49,8 +49,6 @@ TEST_CASE("gui app settings: every one is saved and read again")
     s.view.point_cloud = s.view.trajectory = s.view.view_cube = s.view.map_axes = s.view.trajectory_by_window = s.view.dark = false;
     s.view.colour_mode = ColourMode::Distance;
     s.view.point_size_px = 4.5f;
-    s.view.surface_discs = true;
-    s.view.disc_size = 0.9f;
     s.view.edge_shading = 0.75f;
     s.view.hide_behind = true;
     s.view.hide_gap_m = 0.25f;

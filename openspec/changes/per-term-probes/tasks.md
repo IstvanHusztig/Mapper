@@ -783,7 +783,8 @@ density only for the marked sections, and the camera moves smoothly over it with
         them, stops them (a section's read has no stop of its own yet), or the run panel says that one is under way.
       Verify: the export's test (`saved result: a place is exported*`) with the new checks; the user tries the map menu's
       export and a name typed without its ending.
-- [ ] 10.6l The user's go 2026-12-18 for steps 1 and 2, to be done WITH FABLE (the user: "leave this for fable"; no code
+- [x] 10.6l REMOVED 2026-12-19 on the user's decision (the web and the discs; the hiding of 10.6m is preferred; the code is
+      in git, up to 629bb4e8). The user's go 2026-12-18 for steps 1 and 2, to be done WITH FABLE (the user: "leave this for fable"; no code
       yet, branch `gui/2026-12-18-point-size-by-distance`). The user's idea on Livox 3 ( "hard to see something because
       the walls are too transparent ... should we maybe compute a mesh like web"): walls that look closed.
       The user tried a larger point size: it helps.
@@ -892,7 +893,8 @@ density only for the marked sections, and the camera moves smoothly over it with
 - [ ] 10.6m The user's ask (2026-12-19): "make the hiding an option in the view dropdown and toggled by pressing ctrl+h". Points behind
       a surface are not drawn (`CloudHiding`), off by default. Measured on Livox 3 (6.6 million points, 1920x1080, the integrated card,
       median frame, off -> gap 4 cm): near 24 -> 40 ms, inside 16 -> 34 ms, whole 2.7 -> 4.3 ms. Gaps of 8 and 16 cm hide little more
-      and leave dark fringes beside openings. Open: the user's look; if it is preferred, the web and the discs (10.6l) are removed.
+      and leave dark fringes beside openings. The user's look
+      2026-12-19: "real cool, and helps the most"; the web and the discs (10.6l) removed.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the
