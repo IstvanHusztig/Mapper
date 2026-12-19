@@ -30,7 +30,7 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 | A replay to the end writes a window record, and exits 1 when it stops early (R71) | `fix/2026-12-19-replay-record` | committed, 692 tests passed | a real replay, after the stop rule's measuring runs |
 | A click on the trajectory takes the nearest node in sight, not one a leaf covers | the same branch | the user's look on recording 9: good | the step checks, the merge |
 | Section and spot markers hidden behind surfaces, the rotation point never (10.6p) | the same branch | the user's look on recording 9: good | the step checks, the merge |
-| P11: a window stops when it has settled (OpenSpec `window-stop-rule`) | `solver/2026-12-19-window-stop-rule` | built (off), results identical with it off; recording 9 and Livox 3 measured: a limit of 0.01 mm would need 9 iterations a window instead of 100 | the user chooses the limit, then one full run of each recording |
+| P11: a window stops when it has settled (OpenSpec `window-stop-rule`) | `solver/2026-12-19-window-stop-rule` | built (off); full runs at 0.01 mm: odometry 8 to 9 times faster; Livox 3 at most 1.7 cm from 100 iterations; recording 9 median 2.0 cm, 4 places off (repeat runs 1-3) | the user's look at recording 9 and the decision: on, off or a finer limit |
 | Fitted reflectivity (`reflectivity-normalization`) | `reflectivity/2026-12-19-fitted-in-dmapper` | built; Livox 3 looks better (the user), the forest result is ready | the user's look at the forest, then on in the Livox settings, step checks, a new baseline |
 
 Waiting for the user's word: the legend's text for a result without a window record. To measure when the computer is
