@@ -27,8 +27,8 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 |---|---|---|---|
 | Folder names with ő (paths in UTF-8) | `fix/2026-12-19-utf8-paths`, merged into the next | coded, tested | the step checks (running), then merge and push |
 | Silent failures reported, the covariance solved once per window (tracker R63, R67, R68) | `fix/2026-12-19-silent-failures` | coded, tested, both replays identical | the same step checks, merge and push |
-| A replay to the end writes a window record, and exits 1 when it stops early (R71) | `fix/2026-12-19-replay-record` | coded, reviewed, building | the tests, then a real replay |
-| A click on the trajectory takes the nearest node in sight, not one a leaf covers | the same branch | coded, building | the tests, then the user's look at the forest |
+| A replay to the end writes a window record, and exits 1 when it stops early (R71) | `fix/2026-12-19-replay-record` | committed, 692 tests passed | a real replay, after the recording 9 runs |
+| A click on the trajectory takes the nearest node in sight, not one a leaf covers | the same branch | committed, 692 tests passed | the user's look at the forest (program in region-a) |
 | P11: iterations that adapt to the window | `experiments/odometry_check` | Livox 3 with 20 and 40 iterations: at most 1.5 cm from 100 | recording 9 with 100 and 20 iterations, queued after the step checks |
 | Fitted reflectivity (`reflectivity-normalization`) | `reflectivity/2026-12-19-fitted-in-dmapper` | built; Livox 3 looks better (the user), the forest result is ready | the user's look at the forest, then on in the Livox settings, step checks, a new baseline |
 
