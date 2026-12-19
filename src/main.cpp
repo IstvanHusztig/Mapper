@@ -6,14 +6,30 @@
 
 #include "cli.h"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include <iostream>
 #include <new>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
+namespace
+{
+// the arguments and every path are UTF-8 (src/presentation/utf8.manifest): so is the log on the console
+void log_in_utf8()
+{
+#ifdef _WIN32
+    SetConsoleOutputCP(CP_UTF8);
+#endif
+}
+} // namespace
+
 int main(int argc, char *argv[])
 {
+    log_in_utf8();
     try
     {
         if (argc >= 2 && std::string(argv[1]) == "--probe")
