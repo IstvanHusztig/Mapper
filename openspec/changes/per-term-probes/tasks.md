@@ -783,7 +783,8 @@ density only for the marked sections, and the camera moves smoothly over it with
         them, stops them (a section's read has no stop of its own yet), or the run panel says that one is under way.
       Verify: the export's test (`saved result: a place is exported*`) with the new checks; the user tries the map menu's
       export and a name typed without its ending.
-- [ ] 10.6l The user's go 2026-12-18 for steps 1 and 2, to be done WITH FABLE (the user: "leave this for fable"; no code
+- [x] 10.6l REMOVED 2026-12-19 on the user's decision (the web and the discs; the hiding of 10.6m is preferred; the code is
+      in git, up to 629bb4e8). The user's go 2026-12-18 for steps 1 and 2, to be done WITH FABLE (the user: "leave this for fable"; no code
       yet, branch `gui/2026-12-18-point-size-by-distance`). The user's idea on Livox 3 ( "hard to see something because
       the walls are too transparent ... should we maybe compute a mesh like web"): walls that look closed.
       The user tried a larger point size: it helps.
@@ -889,6 +890,24 @@ density only for the marked sections, and the camera moves smoothly over it with
         user's window only, not measured.
       Verify: the frame time with `render_bench` before and after; the user's look at Livox 3, the forest and a place
         with a doubled wall, after each step.
+- [ ] 10.6m The user's ask (2026-12-19): "make the hiding an option in the view dropdown and toggled by pressing ctrl+h". Points behind
+      a surface are not drawn (`CloudHiding`), off by default. Measured on Livox 3 (6.6 million points, 1920x1080, the integrated card,
+      median frame, off -> gap 4 cm): near 24 -> 40 ms, inside 16 -> 34 ms, whole 2.7 -> 4.3 ms. Gaps of 8 and 16 cm hide little more
+      and leave dark fringes beside openings. The user's look
+      2026-12-19: "real cool, and helps the most"; the web and the discs (10.6l) removed.
+- [ ] 10.6n The user's asks (2026-12-19): surfaces that look closed ("points in the middle of objects are larger and thiner at
+      margins to have smooth surfaces"; built as a fill on the screen instead, the plan reviewed and started on the user's go), and
+      "trajectory should be hidden the same way, not to shine trough walls". **Fill surfaces** (View menu, under the hiding, off by
+      default, app setting `[view] fill_surfaces`): the empty pixels between a surface's points take the colour of the surface's
+      points around them; the rim, rails and branches stay points; no point is added. With the hiding on the trajectory and the
+      axes behind a surface are covered (with or without the fill), and a click on a covered trajectory node does not pick it.
+      The gap now means the widest empty circle that closes (reach = half the gap; before: 0.71 of it), default 6 cm.
+      The surfaces are found for 2 x 2 pixels at once (`find_surfaces`), each pixel's own point judged at full size after.
+      Known answer `render_bench - --hide-check` (a wall with a hole, a missing point, points behind it, a doubled wall seen
+      along it): all hold. Measured on Livox 3 (6.6 million points, 1920x1080, the integrated card, median frame; points ->
+      hiding 6 cm -> with fill): near 21.8 -> 29.6 -> 30.4 ms, inside 15.5 -> 25.9 -> 26.7 ms, whole 2.4 -> 5.5 -> 5.3 ms (the
+      hiding alone was 40 / 34 / 4.3 ms before); the picture's share with a colour, inside: 60 % -> 11 % -> 99 %.
+      Not compared: a fill by the nearest point's colour against the blend built. Waits for the user's look.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the

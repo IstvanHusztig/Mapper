@@ -21,8 +21,9 @@ enum class Action
     LoadRecording,
     UndoMark, // the places list's last change taken back (10.4, D35)
     RedoMark,
+    HideBehind, // points behind surfaces hidden or shown (10.6m)
 };
-constexpr std::size_t action_count = 10;
+constexpr std::size_t action_count = 11;
 
 // a key with its modifiers; key: "A".."Z", "0".."9", "F1".."F12"; empty: none
 struct Shortcut
@@ -46,6 +47,7 @@ struct Shortcuts
         Shortcut{"O", true},        // LoadRecording: Ctrl+O
         Shortcut{"Z", true},        // UndoMark: Ctrl+Z
         Shortcut{"Y", true},        // RedoMark: Ctrl+Y
+        Shortcut{"H", true},        // HideBehind: Ctrl+H
     };
 
     const Shortcut &of(Action action) const { return keys[static_cast<std::size_t>(action)]; }
