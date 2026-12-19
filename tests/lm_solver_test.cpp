@@ -68,6 +68,8 @@ namespace
         }
         void accept_snapshot() override { accepted = candidate; }
         void restore_accepted() override { x = accepted; }
+        bool settled() const override { return settled_after > 0 && apply_calls >= settled_after; }
+        int settled_after = 0; // 0: never
     };
 
     struct Caches
@@ -134,7 +136,7 @@ TEST_CASE("lm solver: without the step check the covariance is solved once, from
     Quadratic q;
     std::vector<Eigen::Vector2d> after;
     LmOptions o = no_stop(6);
-    o.after_iteration = [&](double) { after.push_back(q.x); };
+    o.after_iteration = [&](double, double) { after.push_back(q.x); };
     const LmResult r = lm_solve(q, o, c.workspace());
     CHECK(q.covariance_calls == 1);
     CHECK_FALSE(r.covariance_failed);
@@ -181,7 +183,7 @@ TEST_CASE("lm solver: the damping grows tenfold after iterations 10, 20, ... and
         std::vector<Eigen::Vector2d> after;
         LmOptions o = no_stop(4);
         o.factor_change = [&](double factor, double) { changed_from.push_back(factor); };
-        o.after_iteration = [&](double) { after.push_back(q.x); };
+        o.after_iteration = [&](double, double) { after.push_back(q.x); };
         lm_solve(q, o, c.workspace());
         REQUIRE(changed_from.size() == 1);
         CHECK(changed_from[0] == 5.0); // after iteration 2: 5 -> 50
@@ -203,6 +205,23 @@ TEST_CASE("lm solver: the iterations end at convergence, the iteration limit, a 
         CHECK(r.stop == LmStop::converged);
         CHECK(r.last_iteration < 5);
         CHECK(std::string(lm_stop_name(r.stop)) == "converged");
+    }
+    SUBCASE("settled: asked after every iteration, not in a replay")
+    {
+        Quadratic q;
+        LmOptions o = no_stop(99);
+        q.settled_after = 7;
+        LmResult r = lm_solve(q, o, c.workspace());
+        CHECK(r.stop == LmStop::converged);
+        CHECK(r.last_iteration == 6);
+        CHECK(q.apply_calls == 7);
+        Quadratic replayed;
+        replayed.settled_after = 7;
+        o.forced = true;
+        o.last_iteration = 9;
+        r = lm_solve(replayed, o, c.workspace());
+        CHECK(r.stop == LmStop::forced);
+        CHECK(r.last_iteration == 9);
     }
     SUBCASE("iteration limit")
     {

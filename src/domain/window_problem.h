@@ -18,6 +18,8 @@
 #include "window_verdict.h"
 #include <structures.h>
 
+#include "settled_steps.h"
+
 #include <Eigen/Dense>
 #include <vector>
 
@@ -42,6 +44,12 @@ public:
 
     // the cost of the present state as last linearized with the cost (or restored with it)
     const ScanToMapCost &cost() const { return cost_; }
+
+    // stop once two applied steps in a row were below this length (settled_steps.h); 0: never
+    void stop_when_settled(double limit_m);
+    bool settled() const override { return settled_steps_.settled(); }
+    // what the last step changed (settled_steps.h)
+    const NodeStep &last_step() const { return last_step_; }
 
     // what the honesty readings (window_verdict.h, design D10 of consistency-harness) need of the present state: the priors
     // the window was prepared with (from the noise model), the start velocity's and bias's results, their covariance as
@@ -85,6 +93,8 @@ private:
     ScanToMapWorkspace &workspace_;
     const WindowUnknowns &unknowns_; // noise_.unknowns
     ScanToMapCost cost_;
+    NodeStep last_step_;
+    SettledSteps settled_steps_;
     Eigen::Matrix3d start_velocity_cov_ = Eigen::Matrix3d::Zero();
     bool covariance_taken_ = false;
     Eigen::Matrix<double, 6, 1> step_since_covariance_ = Eigen::Matrix<double, 6, 1>::Zero(); // start velocity, bias

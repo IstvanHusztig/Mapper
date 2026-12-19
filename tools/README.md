@@ -59,6 +59,16 @@ It prints:
 
 The run's results are the same with the setting on or off; only the parameter file in the output records it.
 
+## stop_rule_table.py
+
+What `window_settled_step_m` would save and leave out, from one run with all iterations. Pure Python 3. A run or a replay with `log_iteration_convergence = true` writes `window_iterations.csv`; with `log_window_terms = true` also the `window_features.csv` that `--weak` reads:
+
+```
+python tools/stop_rule_table.py <result>/window_iterations.csv [--limits-mm 0.1,0.03,0.01] [--weak <result>/window_features.csv]
+```
+
+Per limit: the iterations (mean, p95), the windows that never settle, the error left per window (median, p95, largest) and the largest signed sum of it along the travel over a run of weak windows. Each window is judged from the run's own start, so what the following windows make of the difference is not in the numbers: a run with the limit shows that. Tests `tests/test_stop_rule_table.py`.
+
 ## fix_imu_timestamps.py
 
 Rebuilds a steady sample clock for an `imu*.csv` whose timestamps are arrival times (bursts of samples ~0.02 ms apart followed by gaps, or clock corrections applied as jumps). Pure Python 3.

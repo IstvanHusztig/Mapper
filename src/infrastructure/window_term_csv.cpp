@@ -266,3 +266,9 @@ void FolderWindowTermSink::write(const WindowTermRecord &r)
     rows_.flush();
     failed_ = !terms_ || !features_ || !rows_;
 }
+
+void warn_if_not_written(const FolderWindowTermSink &terms, Logger &logger)
+{
+    if (!terms.ok())
+        log_warning(logger) << "log_window_terms: " << terms.terms_file().string() << " could not be written";
+}

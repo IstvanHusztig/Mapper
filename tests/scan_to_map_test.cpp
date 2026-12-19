@@ -195,7 +195,7 @@ namespace
         options.convergence_delta_threshold = -1.0; // the update is never below it
         int iter = 0;
         if (after_iteration)
-            options.after_iteration = [&](double delta) { after_iteration({iter++, delta}, window); };
+            options.after_iteration = [&](double delta, double) { after_iteration({iter++, delta}, window); };
         return lm_solve(problem, options, LmWorkspace{cache.covariance, cache.damped}).delta;
     }
 

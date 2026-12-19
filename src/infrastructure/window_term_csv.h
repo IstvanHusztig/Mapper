@@ -8,6 +8,7 @@
 // keeps what it had.
 
 #include "probe_rows.h"
+#include "run_reporting.h"
 #include "window_term_sink.h"
 
 #include <filesystem>
@@ -39,3 +40,6 @@ private:
     ProbeRunInfo run_;
     bool failed_ = false;
 };
+
+// a warning when the tables were asked for and could not be written
+void warn_if_not_written(const FolderWindowTermSink &terms, Logger &logger);

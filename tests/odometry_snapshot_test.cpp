@@ -208,6 +208,13 @@ TEST_CASE("odometry snapshot: refused for other odometry settings, accepted for 
 // captures and loop closure captures store it and are refused when it differs, so a hash that moves by accident (a
 // setting removed without its place in removed_hashed, one added without its added_later entry) silently retires every
 // capture made with that file. A literal moves only together with the change that explains it.
+TEST_CASE("odometry snapshot: the stop rule's limit enters the settings hash only when it is on")
+{
+    OdometryConfig on;
+    on.window_settled_step_m = 1e-5;
+    CHECK(odometry_settings_hash(on) != odometry_settings_hash(OdometryConfig{})); // the default's hash is pinned below
+}
+
 TEST_CASE("odometry snapshot: the settings hash of the defaults and of the shipped settings files is pinned")
 {
     const auto pin = [](const char *what, std::uint64_t actual, std::uint64_t pinned)

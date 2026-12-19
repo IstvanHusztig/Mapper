@@ -17,7 +17,8 @@ window verdict. It knows no term's maths; it owns the order in which a window's 
   this fixed order: the NDT point terms (`sum_ndt_point_terms`, then `add_projected_ndt_blocks`; lidar-matching), the
   motion edges, gyro-bias prior and velocity continuity (`motion_model_terms`; inertial), the acceleration terms, velocity
   priors and acceleration-offset prior (`accelerometer_term`; inertial), then `fix_origin` (`window_solver.cpp`).
-- Settings: `nr_iter` (100), `lm_factor_initial` (5), `convergence_delta_threshold` (1e-12), `lm_step_check` (off in both
+- Settings: `nr_iter` (100), `lm_factor_initial` (5), `convergence_delta_threshold` (1e-12),
+  `window_settled_step_m` (0: off; change `window-stop-rule`, `settled_steps.h`), `lm_step_check` (off in both
   shipped settings), `real_time_threshold_seconds` (10 s per window).
 
 **Gives**

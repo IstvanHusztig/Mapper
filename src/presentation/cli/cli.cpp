@@ -10,6 +10,7 @@
 #include "odometry_pipeline.h"
 #include "odometry_snapshot_file.h"
 #include "run_services.h"
+#include "iteration_table_csv.h"
 #include "settings_refusals.h"
 #include "toml_config_repository.h"
 #include "window_capture_file.h"
@@ -148,8 +149,8 @@ int run_cli(int argc, char *argv[])
     else
     {
         odometry_complete = pipeline.run_odometry();
-        if (config.log_window_terms && !terms.ok())
-            log_warning(reporter) << "log_window_terms: " << terms.terms_file().string() << " could not be written";
+        save_iteration_table(argv[3], "", pipeline.state.window_iterations, reporter);
+        warn_if_not_written(terms, reporter);
         report_probe_snapshots(config, snapshots, reporter);
         if (config.save_odometry_snapshot)
         {
@@ -284,9 +285,9 @@ int run_replay(const std::vector<std::string> &args)
     const WindowReplayResult r =
         replay_window_capture(capture, config, same_settings, reporter, config.log_window_terms ? &terms : nullptr, &snapshots, options);
     report_probe_snapshots(config, snapshots, reporter);
+    save_iteration_table(folder, prefix, r.iterations, reporter);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    if (config.log_window_terms && !terms.ok())
-        log_warning(reporter) << "log_window_terms: " << terms.terms_file().string() << " could not be written";
+    warn_if_not_written(terms, reporter);
 
     // the windows' final poses beside the rows, for dMapper --probe diff (17 digits)
     std::vector<ReplayWindowPoses> poses;

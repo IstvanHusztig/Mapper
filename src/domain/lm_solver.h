@@ -38,6 +38,8 @@ public:
     virtual void snapshot() = 0;
     virtual void accept_snapshot() = 0;
     virtual void restore_accepted() = 0;
+    // whether the steps applied last were small enough to stop; asked after each accepted iteration
+    virtual bool settled() const { return false; }
 };
 
 // what the solver keeps from one call to the next: the symbolic analyses of its two factorizations (results are the same
@@ -71,7 +73,7 @@ LmIteration lm_iteration(LmProblem &problem, double lm_factor, bool apply_step, 
 // how lm_solve's iterations ended
 enum class LmStop
 {
-    converged,       // the update fell below convergence_delta_threshold
+    converged,       // the update fell below convergence_delta_threshold, or the problem had settled
     iteration_limit, // the last iteration ran
     time_limit,      // out_of_time said so
     forced           // a replay: the iterations ended where the captured run's did
@@ -86,7 +88,7 @@ struct LmOptions
     double convergence_delta_threshold = 1e-12;
     bool step_check = false;                   // lm_step_check
     std::function<bool()> out_of_time;         // asked after each counted iteration; null: no time limit
-    std::function<void(double delta)> after_iteration;           // after each accepted iteration, before the convergence test
+    std::function<void(double delta, double lm_factor)> after_iteration;           // after each accepted iteration, before the convergence test
     std::function<void(double factor, double delta)> factor_change; // when the damping factor is about to change
 };
 
@@ -101,8 +103,8 @@ struct LmResult
 };
 
 // The iterations of a window (formerly run_lm_iterations): the damping grows tenfold after iterations 10, 20, ... and at
-// once after a step that was not applied (next_lm_factor); they end when the update falls below the threshold, after the
-// last iteration, or when out_of_time says so. With step_check each call also gives the cost of the state it starts from;
+// once after a step that was not applied (next_lm_factor); they end when the update falls below the threshold or the problem has
+// settled (not in a replay), after the last iteration, or when out_of_time says so. With step_check each call also gives the cost of the state it starts from;
 // when that is higher than the accepted state's, the step that led there is taken back and the damping raised tenfold
 // (that iteration skips the convergence test, the scheduled factor update and the time check); after the loop a
 // cost-only call checks the last step, so the problem ends at the lowest-cost state it reached. The covariance of the
