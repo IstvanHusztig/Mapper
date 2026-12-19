@@ -925,7 +925,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       identical, the written values as a fresh run's; with the same settings every file but the parameters file
       byte-identical; (b) with the run's own settings the trajectory bit for bit as saved; a setting of the odometry
       refused with its name; the time against a full run; the user's look at the placement.
-- [ ] 10.6p PROPOSED, waits for the user's go (the user's remark on the tested build, 2026-12-19): with "Hide points
+- [ ] 10.6p Coded on `fix/2026-12-19-replay-record` (the user's go, 2026-12-19), the user's look owed: with "Hide points
   behind surfaces" on, a section's line and the numbered rings of sections and spots are hidden where a surface covers
   their place, as the trajectory is (today they are drawn over the picture and shine through); the cross of the current
   rotation point is never hidden (today it is drawn into the map with the axes, so walls cover it). The chosen place's
