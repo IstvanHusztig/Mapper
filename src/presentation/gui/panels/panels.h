@@ -14,6 +14,7 @@
 #include <Eigen/Core>
 
 #include <cstddef>
+#include <vector>
 
 struct Look
 {
@@ -52,9 +53,17 @@ struct MarksMenuChoice
     bool rotation_at_node = false;     // the rotation point at the node the menu was opened on
 };
 MarksMenuChoice marks_menu_popup(const MarksMenu &menu);
+// what place_markers draws: the app settings' colours; while points behind surfaces are hidden (10.6p) not the places
+// whose number is hidden (hidden_places) nor the sections' lines, which are drawn in the map then
+struct PlaceMarkers
+{
+    std::array<float, 3> place_colour, section_colour;
+    bool section_lines = true;
+    std::vector<bool> hidden;
+};
 // each located place of the session as a ring with its number, the selected one stronger
 void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
-                   std::optional<std::size_t> selected, const std::array<float, 3> &place_colour, const std::array<float, 3> &section_colour);
+                   std::optional<std::size_t> selected, const PlaceMarkers &markers);
 // the crosshair while a spot or the rotation point is placed (10.4b, D36): lying on the surface under the cursor (tilted
 // with it where it is flat), with what is placed and, behind the first surface, how far behind; at the cursor what to do
 // when there is no surface or the points are being sorted

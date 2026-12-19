@@ -308,6 +308,7 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/colour.cpp
   src/presentation/gui/scene.cpp
   src/presentation/gui/picking.cpp
+  src/presentation/gui/hidden_marks.cpp
   src/presentation/gui/surface_pick.cpp
   src/presentation/gui/surface_placing.cpp
   src/presentation/gui/node_facts.cpp

@@ -113,7 +113,8 @@ public:
     // corner); none where nothing is. Within the frame, after end_cloud: waits for the card, so only on a click.
     std::optional<float> depth_at(const Eigen::Vector2f &at) const;
     // Whether something drawn in this frame lies before this place of the map, or it is outside the view: a trajectory
-    // node behind a surface (CloudHiding). Within the frame, after the drawing; waits for the card, so only on a click.
+    // node behind a surface (CloudHiding). Within the frame, after end_cloud and before the trajectory's own points are
+    // drawn, which would cover each other; waits for the card, so for a click and the few places' numbers only.
     bool covered(const Eigen::Vector3f &place) const;
     // the graphics card's time for the clouds of a frame drawn earlier (between begin_cloud and the edge shading, read
     // without waiting) and the spacing it was drawn at; none while no earlier frame's time is ready
@@ -125,8 +126,11 @@ public:
     std::optional<CloudTiming> take_cloud_timing();
 
     void draw_points(const VertexBuffer &vertices, float size_px, const Eigen::Affine3f &placement = Eigen::Affine3f::Identity());
-    // every two vertices are a line
-    void draw_lines(const VertexBuffer &vertices);
+    // points that read as a line of two colours, the inner on the outer, both hidden by what is drawn before; what is
+    // drawn after them at the same places (the trajectory) does not show. raised: the same points a little nearer.
+    void draw_outlined(const VertexBuffer &outer, float outer_px, const VertexBuffer &inner, float inner_px, const VertexBuffer &raised);
+    // every two vertices are a line; on_top: whatever lies before it
+    void draw_lines(const VertexBuffer &vertices, bool on_top = false);
 
 private:
     // the off-screen picture, of the view's size
