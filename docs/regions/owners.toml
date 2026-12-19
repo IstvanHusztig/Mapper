@@ -81,7 +81,7 @@ planned = [
     "tests/passage_rests_test.cpp",
 ]
 functions = [
-    "src/application/run_odometry.cpp::load_and_predict",
+    "src/application/run_odometry.cpp::predict_from_previous",
     "src/application/run_odometry.cpp::prepare_acc_term",
     "src/application/run_odometry.cpp::window_at_rest",
     "src/application/run_odometry.cpp::prepare_velocity_state",
