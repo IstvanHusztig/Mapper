@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 740 cases (7 should_fail, 40 skip), 5629 assertions, 716 python tests
-# assertions by macro: CHECK 4145, CHECK_FALSE 433, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 981, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 148 of them in asserting helpers; 330 calls of helpers, 2356 values, 1099 loop lines, 2954 number lines; 90 built files; 2363 python assertions
+# totals: 720 cases (7 should_fail, 40 skip), 5473 assertions, 716 python tests
+# assertions by macro: CHECK 4001, CHECK_FALSE 429, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 973, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 145 of them in asserting helpers; 324 calls of helpers, 2292 values, 1065 loop lines, 2893 number lines; 87 built files; 2363 python assertions
 # python lines by kind: assert 2385, call 117, conditional 2, default 106, guarded 107, loop 154, number 2109, value 84
 
 [file] tests/CMakeLists.txt
@@ -26,8 +26,6 @@
   built: term_queries_test.cpp
   built: run_result_test.cpp
   built: cloud_cubes_test.cpp
-  built: cloud_surfaces_test.cpp
-  built: point_web_test.cpp
   built: full_density_test.cpp
   built: overview_thinning_test.cpp
   built: saved_result_test.cpp
@@ -70,8 +68,6 @@
   built: orientation_test.cpp
   built: fusion_orientation_test.cpp
   built: gui_view_model_test.cpp
-  built: gui_surface_finder_test.cpp
-  built: gui_web_finder_test.cpp
   built: gui_app_settings_test.cpp
   built: gui_camera_test.cpp
   built: result_places_test.cpp
@@ -84,6 +80,7 @@
   built: gui_picking_test.cpp
   built: gui_surface_pick_test.cpp
   built: gui_surface_placing_test.cpp
+  built: gui_click_gate_test.cpp
   built: gui_node_facts_test.cpp
   built: gui_view_cube_test.cpp
   built: reflectivity_test.cpp
@@ -610,132 +607,6 @@
   number: s.measured(0.0, 1.0f)
   assert: CHECK(s.px() == MovingSpacing::widest_px)
 
-[file] tests/cloud_surfaces_test.cpp
-  value: const float pi = 3.14159265f
-  value: Draw :: std::mt19937 engine{7}
-  number: uniform() :: return static_cast<float>(engine() / 4294967296.0)
-  number: normal() :: return std::sqrt(-2.0f * std::log(std::max(uniform(), 1e-7f))) * std::cos(2.0f * pi * uniform())
-  default: tilted() :: defaults of (float side, const Eigen::Vector3f &corner = Eigen::Vector3f(3.1f, -2.2f, 0.7f))
-  value: tilted() :: const Eigen::Vector3f n = Eigen::Vector3f(0.6f, 0.64f, 0.48f).normalized()
-  loop: grid_points() :: for (float a = spacing / 2; a < piece.side_u; a += spacing)
-  loop: grid_points() :: for (float b = spacing / 2; b < piece.side_v; b += spacing)
-  loop: scattered_points() :: for (int k = 0; k < n; k++)
-  number: angle_deg() :: return std::acos(std::min(1.0f, std::abs(a.normalized().dot(b.normalized())))) * 180.0f / pi
-  value: Found :: int points = 0, discs = 0
-  value: Found :: float worst_angle_deg = 0.0f, least_spacing_m = 1e9f, most_spacing_m = 0.0f
-  number: share() :: return points ? static_cast<double>(discs) / points : 0.0
-  value: const float share = 0.71f
-  loop: for_each_index() :: for (std::size_t i = n; i-- > 0;)
-
-[case] tests/cloud_surfaces_test.cpp :: cloud surfaces: a direction in two bytes and a spacing in one come back
-  markers: -
-  value: float worst = 0.0f
-  loop: for (int k = 0; k < 2000; k++)
-  number: worst = std::max(worst, std::acos(std::min(1.0f, surface_normal(p).dot(n))) * 180.0f / pi)
-  assert: CHECK(worst < 1.5f)
-  loop: for (const Eigen::Vector3f &axis : {Eigen::Vector3f(1, 0, 0), Eigen::Vector3f(0, -1, 0), Eigen::Vector3f(0, 0, 1), Eigen::Vector3f(0, 0, -1)})
-  assert: CHECK(surface_normal(p).dot(axis) > 0.999f)
-  loop: for (const double spacing : {0.002, 0.0138, 0.0345, 0.138, 1.0})
-  assert: CHECK(surface_spacing_m(surface_spacing_code(spacing)) == doctest::Approx(spacing).epsilon(0.02))
-  assert: CHECK(surface_spacing_code(0.0) == 0)
-  assert: CHECK(surface_spacing_m(0) == 0.0f)
-  assert: CHECK(surface_spacing_code(1e-9) == 1)
-  assert: CHECK(surface_spacing_m(1) == doctest::Approx(0.001))
-  assert: CHECK(surface_spacing_m(21) == doctest::Approx(0.002))
-  assert: CHECK(surface_spacing_m(255) == doctest::Approx(0.001 * std::exp2(254.0 / 20.0)))
-  assert: CHECK(surface_end_step_m == 0.002f)
-  assert: CHECK(surface_no_end == 255)
-  assert: CHECK_FALSE(has_disc(p, 0.71f))
-  number: p.spacing = surface_spacing_code(0.0345)
-  assert: CHECK(has_disc(p, 0.71f))
-  number: p.end = 10
-  assert: CHECK_FALSE(has_disc(p, 0.71f))
-  assert: CHECK(has_disc(p, 0.5f))
-
-[case] tests/cloud_surfaces_test.cpp :: cloud surfaces: a wall's points get discs in the wall, sized by their spacing, and none where it ends
-  markers: -
-  value: const Piece wall = tilted(1.0f)
-  value: const std::vector<Placed> points = grid_points(wall, 0.025f)
-  value: const Found inside = found(surfaces, points, wall.normal(), 0.06f, 1e9f)
-  assert: CHECK(inside.points > 1000)
-  assert: CHECK(inside.share() == 1.0)
-  assert: CHECK(inside.worst_angle_deg < 2.0f)
-  assert: CHECK(inside.least_spacing_m > 0.0345f * 0.85f)
-  assert: CHECK(inside.most_spacing_m < 0.0345f * 1.15f)
-  assert: CHECK(found(surfaces, points, wall.normal(), 0.0f, 0.0125f).share() < 0.05)
-  assert: CHECK(surfaces.counts()[0].margin > 0)
-  assert: CHECK(surfaces.counts()[0].surface > surfaces.counts()[0].margin)
-
-[case] tests/cloud_surfaces_test.cpp :: cloud surfaces: a wall as a recording gives it, a centimetre thick and unevenly filled
-  markers: -
-  value: const Piece wall = tilted(1.2f)
-  value: const std::vector<Placed> points = scattered_points(wall, 3000.0f, 0.01f, draw)
-  value: const Found inside = found(surfaces, points, wall.normal(), 0.10f, 1e9f)
-  assert: CHECK(inside.share() > 0.98)
-  assert: CHECK(inside.worst_angle_deg < 12.0f)
-  assert: CHECK(inside.least_spacing_m > 0.0252f * 0.7f)
-  assert: CHECK(inside.most_spacing_m < 0.0252f * 1.4f)
-
-[case] tests/cloud_surfaces_test.cpp :: cloud surfaces: scatter, a rail and a narrow strip stay points
-  markers: -
-  loop: for (int k = 0; k < 20000; k++)
-  number: scatter.push_back({Eigen::Vector3f(10.0f + draw.uniform(), draw.uniform(), draw.uniform()), 1.0f})
-  loop: for (float x = 0.0f; x < 2.0f; x += 0.01f)
-  number: rail.push_back({Eigen::Vector3f(x, 5.0f + 0.005f * draw.normal(), 1.0f + 0.005f * draw.normal()), 1.0f})
-  value: const std::vector<Placed> strip = grid_points({Eigen::Vector3f(0.0f, 8.0f, 0.0f), Eigen::Vector3f::UnitX(), Eigen::Vector3f::UnitZ(), 2.0f, 0.04f}, 0.01f)
-  assert: CHECK(found(surfaces, scatter, Eigen::Vector3f::UnitZ(), 0.0f, 1e9f).share() < 0.01)
-  assert: CHECK(found(surfaces, rail, Eigen::Vector3f::UnitZ(), 0.0f, 1e9f).discs == 0)
-  assert: CHECK(found(surfaces, strip, Eigen::Vector3f::UnitY(), 0.0f, 1e9f).discs == 0)
-
-[case] tests/cloud_surfaces_test.cpp :: cloud surfaces: a flat wall thinned to 10 cm is told from the larger cells
-  markers: -
-  value: const Piece wall = tilted(4.0f)
-  value: const std::vector<Placed> points = grid_points(wall, 0.10f)
-  assert: CHECK(surfaces.counts()[0].judged == 0)
-  value: const Found inside = found(surfaces, points, wall.normal(), 0.5f, 1e9f)
-  assert: CHECK(inside.points > 500)
-  assert: CHECK(inside.share() == 1.0)
-  assert: CHECK(inside.worst_angle_deg < 2.0f)
-  assert: CHECK(inside.least_spacing_m > 0.138f * 0.85f)
-  assert: CHECK(inside.most_spacing_m < 0.138f * 1.15f)
-
-[case] tests/cloud_surfaces_test.cpp :: cloud surfaces: two walls 3 cm apart both get discs along them, a corner's walls each their own
-  markers: -
-  value: Piece front = tilted(1.0f)
-  number: behind.corner += 0.03f * front.normal() + 0.011f * front.u + 0.007f * front.v
-  value: const std::vector<Placed> a = grid_points(front, 0.025f), b = grid_points(behind, 0.025f)
-  loop: for (const std::vector<Placed> *layer : {&a, &b})
-  value: const Found inside = found(doubled, *layer, front.normal(), 0.10f, 1e9f)
-  assert: CHECK(inside.share() == 1.0)
-  assert: CHECK(inside.worst_angle_deg < 6.0f)
-  value: const Piece floor{Eigen::Vector3f(20.0f, 0.0f, 0.0f), Eigen::Vector3f::UnitX(), Eigen::Vector3f::UnitY(), 1.0f, 1.0f}
-  value: const Piece side{Eigen::Vector3f(20.0f, 0.0f, 0.0f), Eigen::Vector3f::UnitX(), Eigen::Vector3f::UnitZ(), 1.0f, 1.0f}
-  value: const std::vector<Placed> on_floor = grid_points(floor, 0.025f), on_side = grid_points(side, 0.025f)
-  value: const Found f = found(corner, on_floor, Eigen::Vector3f::UnitZ(), 0.12f, 1e9f), s = found(corner, on_side, Eigen::Vector3f::UnitY(), 0.12f, 1e9f)
-  assert: CHECK(f.share() == 1.0)
-  assert: CHECK(s.share() == 1.0)
-  assert: CHECK(f.worst_angle_deg < 3.0f)
-  assert: CHECK(s.worst_angle_deg < 3.0f)
-
-[case] tests/cloud_surfaces_test.cpp :: cloud surfaces: a cloud judged from one point in four gives the whole cloud's spacing
-  markers: -
-  value: const Piece wall = tilted(1.0f)
-  value: const std::vector<Placed> points = grid_points(wall, 0.0125f)
-  value: CloudSurfaces surfaces(CloudSurfaceRule(), 4.0)
-  number: if (draw.uniform() < 0.25f)
-  value: const Found inside = found(surfaces, points, wall.normal(), 0.10f, 1e9f)
-  assert: CHECK(inside.share() > 0.98)
-  assert: CHECK(inside.least_spacing_m > 0.01725f * 0.7f)
-  assert: CHECK(inside.most_spacing_m < 0.01725f * 1.4f)
-  assert: CHECK(surfaces.bytes() > 0)
-
-[case] tests/cloud_surfaces_test.cpp :: cloud surfaces: the same whatever order the cells are judged in
-  markers: -
-  value: const std::vector<Placed> points = scattered_points(tilted(1.0f), 3000.0f, 0.01f, draw)
-  value: int different = 0
-  number: different += one.of(p.position) == other.of(p.position) ? 0 : 1
-  assert: CHECK(different == 0)
-
 [file] tests/consistency_test.cpp
   number: consistency_config() :: c.num_constistency_iter = 3
   number: consistency_config() :: c.in_out_params_indoor.resolution_X = c.in_out_params_indoor.resolution_Y = c.in_out_params_indoor.resolution_Z = 0.15
@@ -1126,8 +997,9 @@
 [case] tests/gui_app_settings_test.cpp :: gui app settings: every one is saved and read again
   markers: -
   number: s.view.point_size_px = 4.5f
-  number: s.view.disc_size = 0.9f
   number: s.view.edge_shading = 0.75f
+  number: s.view.hide_gap_m = 0.25f
+  number: s.view.hide_margin_m = 0.5f
   number: s.log_height = 250.0f
   number: s.result_view.overview_finest_cm = 3.0f
   number: s.result_view.overview_coarsest_cm = 12.5f
@@ -1190,6 +1062,7 @@
   loop: for (std::size_t a = 0; a < action_count; a++)
   assert: CHECK(parse_shortcut(shortcut_text(Shortcuts{}.keys[a])) == Shortcuts{}.keys[a])
   assert: CHECK(keys.of(Action::RotateAroundPickedNode) == Shortcut{"R"})
+  assert: CHECK(keys.of(Action::HideBehind) == Shortcut{"H", true})
   assert: REQUIRE(lost)
   assert: CHECK(*lost == Action::ResetView)
   assert: CHECK(keys.of(Action::ResetView) == Shortcut{})
@@ -1360,6 +1233,56 @@
   number: camera.zoom(-3.0f, false)
   number: camera.drag_shift(height, 0.0f, height)
   assert: CHECK(camera.pose().translation.x() - x == doctest::Approx(2.0f * std::tan(0.5235988f) * Camera::least_grab_m).epsilon(0.01))
+
+[file] tests/gui_click_gate_test.cpp
+  value: const NodePick node{0, 7}
+  default: click_on() :: defaults of (std::optional<NodePick> picked, bool menu = false)
+  number: click_on() :: return {Eigen::Vector2f(100.0f, 50.0f), menu, picked}
+
+[case] tests/gui_click_gate_test.cpp :: click gate: without the hiding a click passes at once, with its node
+  markers: -
+  assert: REQUIRE(passed)
+  assert: REQUIRE(passed->node)
+  assert: CHECK(passed->node->node == 7)
+  assert: CHECK_FALSE(gate.answer(covered))
+  assert: CHECK_FALSE(gate.take_answered())
+
+[case] tests/gui_click_gate_test.cpp :: click gate: a click beside the trajectory passes at once with the hiding on
+  markers: -
+  assert: REQUIRE(passed)
+  assert: CHECK(passed->menu)
+  assert: CHECK_FALSE(passed->node)
+  assert: CHECK_FALSE(gate.answer(covered))
+
+[case] tests/gui_click_gate_test.cpp :: click gate: with the hiding a click on a node waits for the frame and keeps a node in sight
+  markers: -
+  assert: CHECK_FALSE(gate.pass(click_on(node, true), true))
+  assert: CHECK_FALSE(gate.take_answered())
+  assert: CHECK(gate.answer(in_sight))
+  assert: REQUIRE(answered)
+  assert: CHECK(answered->menu)
+  assert: CHECK(answered->at.x() == 100.0f)
+  assert: REQUIRE(answered->node)
+  assert: CHECK(answered->node->node == 7)
+  assert: CHECK_FALSE(gate.take_answered())
+  assert: CHECK_FALSE(gate.answer(in_sight))
+
+[case] tests/gui_click_gate_test.cpp :: click gate: a node a surface covers is not taken; the click itself is kept
+  markers: -
+  assert: CHECK_FALSE(gate.pass(click_on(node), true))
+  assert: CHECK(gate.answer(covered))
+  assert: REQUIRE(answered)
+  assert: CHECK_FALSE(answered->node)
+  assert: CHECK_FALSE(answered->menu)
+
+[case] tests/gui_click_gate_test.cpp :: click gate: after a reset no click waits and none is acted on
+  markers: -
+  assert: CHECK_FALSE(waiting.pass(click_on(node), true))
+  assert: CHECK_FALSE(waiting.answer(in_sight))
+  assert: CHECK_FALSE(waiting.take_answered())
+  assert: CHECK_FALSE(answered.pass(click_on(node), true))
+  assert: CHECK(answered.answer(in_sight))
+  assert: CHECK_FALSE(answered.take_answered())
 
 [file] tests/gui_colour_test.cpp
 
@@ -1679,147 +1602,6 @@
   loop: for (std::size_t k = 0; k < times.size(); k++)
   assert: CHECK(times[k] == static_cast<float>(3 * k))
   assert: CHECK(session.range(ColourMode::Time).high == 39.0f)
-
-[file] tests/gui_surface_finder_test.cpp
-  default: at() :: defaults of (float x, float y, float z, float time_s = 0.0f)
-  number: at() :: return {Eigen::Vector3f(x, y, z), 10.0f, time_s, 1.0f, 0, 0}
-  loop: add_wall() :: for (int i = 0; i < 40; i++)
-  loop: add_wall() :: for (int k = 0; k < 40; k++)
-  number: add_wall() :: session.add_point(at(0.0125f + 0.025f * static_cast<float>(i), 2.0f, 0.0125f + 0.025f * static_cast<float>(k), from_s + (to_s - from_s) * static_cast<float>(i) / 40.0f))
-  number: result_scene() :: scene.sessions[0].result_number = 1
-  number: result_scene() :: add_wall(scene.sessions[0], 0.0f, 10.0f)
-  value: const Eigen::Vector3f middle(0.5f, 2.0f, 0.5f)
-
-[case] tests/gui_surface_finder_test.cpp :: surface finder: a saved result's cloud gets its surfaces while they are wanted, and gives them up when not
-  markers: -
-  value: std::atomic<int> found{0}
-  assert: CHECK_FALSE(finder.finding())
-  assert: CHECK(finder.of({0, 0}).number == 0)
-  assert: CHECK_FALSE(finder.finding())
-  assert: CHECK(finder.wants_frame())
-  assert: CHECK(finder.finding())
-  assert: CHECK_FALSE(finder.wants_frame())
-  assert: CHECK(finder.of({0, 0}).number == 0)
-  assert: CHECK(found == 1)
-  assert: CHECK_FALSE(finder.finding())
-  value: const FoundSurfaces surfaces = finder.of({0, 0})
-  assert: REQUIRE(surfaces.number != 0)
-  assert: REQUIRE(surfaces.surfaces)
-  assert: CHECK(has_disc(surfaces.surfaces->of(middle), 0.71f))
-  assert: CHECK(log.info.size() == 1)
-  assert: CHECK(log.errors.empty())
-  assert: CHECK_FALSE(finder.finding())
-  assert: CHECK(finder.of({0, 0}).number == surfaces.number)
-  assert: CHECK(finder.of({0, 0}).number == 0)
-  assert: CHECK_FALSE(finder.finding())
-  assert: CHECK(finder.of({0, 0}).number > surfaces.number)
-
-[case] tests/gui_surface_finder_test.cpp :: surface finder: a run's preview and a hidden session get none
-  markers: -
-  number: scene.sessions[0].result_number = 0
-  assert: CHECK(finder.of({0, 0}).number == 0)
-  number: scene.sessions[0].result_number = 1
-  number: scene.sessions[0].shown = false
-  assert: CHECK(finder.of({0, 0}).number == 0)
-  assert: CHECK(log.info.empty())
-
-[case] tests/gui_surface_finder_test.cpp :: surface finder: a cloud with other points is found again, one that only gives points to a section is not
-  markers: -
-  value: Session &session = scene.sessions[0]
-  value: const std::uint64_t first = finder.of({0, 0}).number
-  assert: REQUIRE(first != 0)
-  number: section.id = 5
-  number: section.from_s = 2.0f
-  number: section.to_s = 4.0f
-  loop: for (int i = 0; i < 80; i++)
-  loop: for (int k = 0; k < 80; k++)
-  number: section.points.push_back(at(0.2f + 0.00625f + 0.0125f * static_cast<float>(i), 2.0f, 0.00625f + 0.0125f * static_cast<float>(k), 3.0f))
-  assert: CHECK(session.cloud_content() == content)
-  assert: CHECK(session.shown_cloud_points() < session.points())
-  assert: CHECK(session.cloud_positions().size() == session.points())
-  assert: CHECK(session.cloud_positions(4).size() >= session.points() / 4)
-  assert: CHECK(session.cloud_positions(4).size() <= session.points() / 4 + session.cloud().size() + 1)
-  assert: CHECK(finder.of({0, 0}).number == first)
-  value: const FoundSurfaces of_section = finder.of({0, 5})
-  assert: REQUIRE(of_section.surfaces)
-  value: const SurfacePoint in_section = of_section.surfaces->of(Eigen::Vector3f(0.7f, 2.0f, 0.5f)), in_cloud = finder.of({0, 0}).surfaces->of(middle)
-  assert: REQUIRE(in_section.spacing != 0)
-  assert: CHECK(surface_spacing_m(in_section.spacing) < 0.6f * surface_spacing_m(in_cloud.spacing))
-  number: session.drop_section(5)
-  assert: CHECK(finder.of({0, 5}).number == 0)
-  assert: CHECK(finder.of({0, 0}).number == first)
-  number: session.add_point(at(5.0f, 5.0f, 5.0f))
-  assert: CHECK(session.cloud_content() != content)
-  assert: CHECK(finder.of({0, 0}).number == 0)
-  assert: CHECK(finder.of({0, 0}).number > first)
-  assert: CHECK(finder.of({0, 0}).number == 0)
-
-[case] tests/gui_surface_finder_test.cpp :: surface finder: what a part of the cloud sends to the graphics card, frame by frame
-  markers: -
-  loop: for (const Eigen::Vector3f &p : scene.sessions[0].cloud_positions())
-  value: const std::vector<CloudPoint> &points = scene.sessions[0].cloud()[0].points
-  number: const FoundSurfaces none, first{surfaces, 1}, second{surfaces, 2}, third{surfaces, 3}
-  value: std::size_t budget = 1000
-  assert: CHECK(upload.advance(none, points, budget, serial) == Step::Nothing)
-  assert: CHECK(budget == 1000)
-  assert: CHECK(upload.advance(first, points, budget, serial) == Step::Later)
-  assert: CHECK(budget == 0)
-  assert: CHECK(upload.advance(first, points, budget, serial) == Step::Later)
-  number: budget = 1000
-  assert: CHECK(upload.advance(first, points, budget, serial) == Step::Upload)
-  assert: CHECK(budget == 400)
-  assert: REQUIRE(upload.surfaces().size() == points.size())
-  assert: CHECK(upload.surfaces()[800] == surfaces->of(points[800].position))
-  assert: CHECK(upload.surfaces().empty())
-  assert: CHECK(upload.advance(first, points, budget, serial) == Step::Nothing)
-  assert: CHECK(budget == 400)
-  number: budget = 1000
-  assert: CHECK(upload.advance(second, points, budget, serial) == Step::Later)
-  number: budget = 5000
-  assert: CHECK(upload.advance(first, points, budget, serial) == Step::Nothing)
-  assert: CHECK(budget == 5000)
-  number: budget = 300
-  assert: CHECK(upload.advance(second, points, budget, serial) == Step::Later)
-  number: budget = 5000
-  assert: CHECK(upload.advance(third, points, budget, serial) == Step::Upload)
-  assert: CHECK(budget == 3400)
-  assert: CHECK(upload.advance(third, points, budget, serial) == Step::Nothing)
-  assert: CHECK(upload.advance(none, points, budget, serial) == Step::Clear)
-  assert: CHECK(upload.advance(none, points, budget, serial) == Step::Nothing)
-  number: budget = 5000
-  assert: CHECK(upload.advance(first, points, budget, serial) == Step::Upload)
-  assert: CHECK(upload.advance(first, points, budget, serial) == Step::Upload)
-  assert: CHECK(empty.advance(first, {}, budget, serial) == Step::Clear)
-  assert: CHECK(empty.advance(first, {}, budget, serial) == Step::Nothing)
-
-[case] tests/gui_surface_finder_test.cpp :: surface finder: a finding not wanted any more is stopped and its answer thrown away
-  markers: -
-  assert: CHECK(finder.finding())
-  assert: CHECK_FALSE(finder.finding())
-  assert: CHECK(finder.of({0, 0}).number == 0)
-  assert: CHECK(log.errors.empty())
-
-[case] tests/gui_surface_finder_test.cpp :: surface finder: a cloud's points are looked up a part at a time
-  markers: -
-  loop: for (const Eigen::Vector3f &p : scene.sessions[0].cloud_positions())
-  value: const std::vector<CloudPoint> &points = scene.sessions[0].cloud()[0].points
-  assert: REQUIRE(points.size() == 1600)
-  value: std::size_t budget = 1000
-  assert: CHECK(budget == 0)
-  assert: CHECK(lookup.done == 1000)
-  assert: CHECK_FALSE(lookup.complete(points))
-  assert: CHECK(lookup.done == 1000)
-  number: budget = 5000
-  assert: CHECK(budget == 4400)
-  assert: CHECK(lookup.complete(points))
-  assert: REQUIRE(lookup.found.size() == points.size())
-  value: int different = 0, discs = 0
-  loop: for (std::size_t k = 0; k < points.size(); k++)
-  number: different += lookup.found[k] == surfaces.of(points[k].position) ? 0 : 1
-  number: discs += has_disc(lookup.found[k], 0.71f) ? 1 : 0
-  assert: CHECK(different == 0)
-  assert: CHECK(discs > 1000)
-  assert: CHECK(discs < 1600)
 
 [file] tests/gui_surface_pick_test.cpp
   value: constexpr float width = 1920.0f, height = 1080.0f
@@ -2515,116 +2297,6 @@
   assert: CHECK(text(file).find("second session") != std::string::npos)
   assert: CHECK(text(file).find("first session") == std::string::npos)
   assert: CHECK(text(dir / "gui_log.previous.txt").find("WARNING first session") != std::string::npos)
-
-[file] tests/gui_web_finder_test.cpp
-  value: constexpr double grid_m = 0.025
-  number: at() :: return {Eigen::Vector3f(x, 2.0f, z), 10.0f, x, 1.0f}
-  number: result_scene() :: scene.sessions[0].result_number = 1
-  loop: result_scene() :: for (int i = 0; i < 40; i++)
-  loop: result_scene() :: for (int k = 0; k < 40; k++)
-  number: result_scene() :: scene.sessions[0].add_point(at(0.0125f + 0.025f * static_cast<float>(i), 0.0125f + 0.025f * static_cast<float>(k)))
-  number: dense_section() :: section.from_s = 0.4f
-  number: dense_section() :: section.to_s = 0.6f
-  loop: dense_section() :: for (int i = 0; i < 40; i++)
-  loop: dense_section() :: for (int k = 0; k < 200; k++)
-  number: dense_section() :: section.points.push_back(at(0.4025f + 0.005f * static_cast<float>(i), 0.0025f + 0.005f * static_cast<float>(k)))
-  loop: settle() :: for (int k = 0; k < 4; k++)
-  value: shown() :: const auto web = finder.of({0, 0})
-  assert: shown() :: REQUIRE(web)
-  number: shown() :: return web_lines_shown(*web, scene.sessions[0], web_choice(scene.sessions[0], {0, 0}, 2.0f))
-
-[case] tests/gui_web_finder_test.cpp :: web finder: a section gets its own web and takes the cloud's lines' place; gone or hidden, the cloud's web is whole
-  markers: -
-  value: Session &session = scene.sessions[0]
-  number: SUBCASE("the section comes after the cloud's web") {...} SUBCASE("the section is there before it") {...} if (loaded_first) session.add_section(dense_section(7))
-  number: session.add_section(dense_section(7))
-  value: const auto own = finder.of({0, 7})
-  assert: REQUIRE(own)
-  assert: CHECK_FALSE(own->lines.empty())
-  assert: CHECK(own->points.size() > 1500)
-  value: const auto web = finder.of({0, 0})
-  assert: REQUIRE(web)
-  assert: CHECK(web->points.size() == 1600)
-  call: shown(finder, scene)
-  assert: CHECK(beside.size() < web->lines.size())
-  number: clear = clear && !session.sections()[0].covers(web->points[k])
-  assert: CHECK(clear)
-  number: session.set_section_shown(7, false)
-  assert: CHECK(shown(finder, scene).size() == web->lines.size())
-  call: shown(finder, scene)
-  number: session.set_section_shown(7, true)
-  assert: CHECK(shown(finder, scene) == beside)
-  call: shown(finder, scene)
-  number: session.drop_section(7)
-  assert: CHECK_FALSE(finder.of({0, 7}))
-  assert: CHECK(shown(finder, scene).size() == web->lines.size())
-  call: shown(finder, scene)
-  assert: CHECK(finder.of({0, 0}) == web)
-  assert: CHECK(log.errors.empty())
-
-[case] tests/gui_web_finder_test.cpp :: web finder: a web is drawn when its points are
-  markers: -
-  number: scene.sessions[0].add_section(dense_section(7))
-  assert: CHECK(web_drawn(scene, {0, 0}, true))
-  assert: CHECK_FALSE(web_drawn(scene, {0, 0}, false))
-  assert: CHECK(web_drawn(scene, {0, 7}, false))
-  number: scene.sessions[0].set_section_shown(7, false)
-  assert: CHECK_FALSE(web_drawn(scene, {0, 7}, true))
-  assert: CHECK_FALSE(web_drawn(scene, {0, 8}, true))
-  number: scene.sessions[0].shown = false
-  assert: CHECK_FALSE(web_drawn(scene, {0, 0}, true))
-  assert: CHECK_FALSE(web_drawn(scene, {1, 0}, true))
-
-[case] tests/gui_web_finder_test.cpp :: web finder: not wanted, nothing is kept
-  markers: -
-  assert: CHECK(finder.found().size() == 1)
-  assert: CHECK(finder.found().empty())
-
-[case] tests/gui_web_finder_test.cpp :: web finder: a cloud at full density gets the web of one point per 2.5 cm
-  markers: -
-  number: scene.sessions[0].result_number = 1
-  value: const SectionCloud dense = dense_section(1)
-  number: scene.sessions[0].add_point(p)
-  loop: for (int k = 0; k < 3; k++)
-  number: finder.update(scene, true, 0.001)
-  value: const auto web = finder.of({0, 0})
-  assert: REQUIRE(web)
-  assert: CHECK(web->points.size() == 8 * 40)
-  assert: CHECK_FALSE(web->lines.empty())
-
-[case] tests/gui_web_finder_test.cpp :: web finder: a cloud of too many points gets a wider web, not none
-  markers: -
-  value: const std::vector<CloudPoint> points = result_scene().sessions[0].cloud_points()
-  value: const auto whole = make_web(points, grid_m, 0.0, 1600, serial, stop)
-  assert: CHECK(whole->points.size() == 1600)
-  assert: CHECK(whole->grid_m == grid_m)
-  value: const auto wider = make_web(points, grid_m, 0.0, 500, serial, stop)
-  assert: CHECK(wider->points.size() <= 500)
-  assert: CHECK(wider->points.size() > 100)
-  assert: CHECK(wider->grid_m > grid_m)
-  assert: CHECK(wider->lines.size() > wider->points.size())
-
-[case] tests/gui_web_finder_test.cpp :: web finder: the lines drawn are those in view and near enough to see
-  markers: -
-  loop: for (int i = 0; i < 400; i++)
-  loop: for (int k = 0; k < 100; k++)
-  number: points.push_back(at(0.0125f + 0.025f * static_cast<float>(i), 0.0125f + 0.025f * static_cast<float>(k)))
-  value: const auto web = make_web(points, grid_m, 0.0, points.size(), serial, stop)
-  assert: REQUIRE(blocks.size() > 4)
-  value: std::size_t lines = 0
-  assert: CHECK(b.first == lines)
-  assert: CHECK(lines == web->lines.size() / 2)
-  number: [drawn] to_clip(0, 0) = to_clip(1, 1) = 2.0f / wide
-  number: [drawn] to_clip(0, 3) = -2.0f * x / wide
-  number: [drawn] to_clip(1, 3) = -2.0f * 2.0f / wide
-  number: [drawn] to_clip(2, 2) = 0.01f
-  value: std::size_t n = 0
-  loop: for (const auto &[first, count] : web_runs(blocks, CubeView(to_clip, 1000.0f, 1.0f), web->grid_m))
-  assert: CHECK(drawn(5.0f, 20.0f) == lines)
-  assert: CHECK(drawn(0.0f, 1.0f) > 0)
-  assert: CHECK(drawn(0.0f, 1.0f) < lines)
-  assert: CHECK(drawn(100.0f, 1.0f) == 0)
-  assert: CHECK(drawn(5.0f, 100.0f) == 0)
 
 [file] tests/holdout_test.cpp
 
@@ -7864,69 +7536,6 @@
   assert: CHECK(marks.selected() == std::optional<std::size_t>(0))
   assert: CHECK(marks.apply(undo, session, std::nullopt, model))
   assert: CHECK(session.places.empty())
-
-[file] tests/point_web_test.cpp
-  assert: lines_of() :: REQUIRE(web.size() % 2 == 0)
-  loop: lines_of() :: for (std::size_t k = 0; k < web.size(); k += 2)
-  number: lines_of() :: lines.insert({std::min(web[k], web[k + 1]), std::max(web[k], web[k + 1])})
-  assert: lines_of() :: CHECK(lines.size() == web.size() / 2)
-
-[case] tests/point_web_test.cpp :: point web: neighbours are joined, not across a point between them or a gap wider than two steps
-  markers: -
-  value: const std::vector<Eigen::Vector3f> row = {{0.0f, 0.0f, 0.0f}, {0.02f, 0.0f, 0.0f}, {0.04f, 0.001f, 0.0f}, {0.12f, 0.0f, 0.0f}}
-  value: const auto lines = lines_of(row, 0.025)
-  call: lines_of(row, 0.025)
-  assert: CHECK(lines.contains({0, 1}))
-  assert: CHECK(lines.contains({1, 2}))
-  assert: CHECK_FALSE(lines.contains({0, 2}))
-  assert: CHECK(lines.size() == 2)
-
-[case] tests/point_web_test.cpp :: point web: a surface's points get a mesh of their nearest neighbours
-  markers: -
-  value: const float step = 0.025f
-  value: const Eigen::Vector3f a = Eigen::Vector3f(1.0f, 0.0f, 0.2f).normalized() * step, b = (Eigen::Vector3f(0.3f, 1.0f, 0.1f).normalized() * step)
-  value: const int n = 12
-  loop: for (int i = 0; i < n; i++)
-  loop: for (int j = 0; j < n; j++)
-  number: points.push_back(Eigen::Vector3f(1.0f, -2.0f, 0.5f) + static_cast<float>(i) * a + static_cast<float>(j) * b)
-  value: const auto lines = lines_of(points, 0.025)
-  call: lines_of(points, 0.025)
-  loop: for (int i = 1; i + 1 < n; i++)
-  loop: for (int j = 1; j + 1 < n; j++)
-  assert: CHECK(joined(at(i, j), at(i + 1, j)))
-  assert: CHECK(joined(at(i, j), at(i, j + 1)))
-  assert: CHECK(joined(at(i, j), at(i - 1, j + 1)))
-  assert: CHECK_FALSE(joined(at(i, j), at(i + 1, j + 1)))
-  assert: CHECK(lines.size() == static_cast<std::size_t>(2 * n * (n - 1) + (n - 1) * (n - 1)))
-  assert: CHECK((points[p] - points[q]).norm() <= 0.05f)
-
-[case] tests/point_web_test.cpp :: point web: stopped, it gives no lines
-  markers: -
-  loop: for (int i = 0; i < 100; i++)
-  number: points.push_back(Eigen::Vector3f(0.02f * static_cast<float>(i), 0.0f, 0.0f))
-  assert: CHECK(gabriel_web(points, 0.025, serial).size() == 2 * 99)
-  assert: CHECK(gabriel_web(points, 0.025, serial, [] { return true; }).empty())
-
-[case] tests/point_web_test.cpp :: point web: the lines up to a length, in their order
-  markers: -
-  value: const std::vector<Eigen::Vector3f> points = {{0.0f, 0.0f, 0.0f}, {0.037f, 0.0f, 0.0f}, {0.037f, 0.0125f, 0.0f}, {0.0f, 0.025f, 0.0f}}
-  value: const std::vector<std::uint32_t> lines = {0, 1, 1, 2, 0, 3}
-  value: const std::vector<std::uint8_t> lengths = web_line_lengths(points, lines, 0.025)
-  assert: CHECK(lengths == std::vector<std::uint8_t>{148, 50, 100})
-  assert: CHECK(web_lines_up_to(lines, lengths, 2.0) == lines)
-  assert: CHECK(web_lines_up_to(lines, lengths, 1.0) == std::vector<std::uint32_t>{1, 2, 0, 3})
-  assert: CHECK(web_lines_up_to(lines, lengths, 0.5) == std::vector<std::uint32_t>{1, 2})
-  assert: CHECK(web_lines_up_to(lines, lengths, 0.4).empty())
-
-[case] tests/point_web_test.cpp :: point web: the points in the grid's order, each once, near ones near each other
-  markers: -
-  loop: for (int k = 0; k < 8; k++)
-  number: points.push_back(Eigen::Vector3f((k % 2 == 0 ? -5.0f : 5.0f) + 0.025f * static_cast<float>(k / 2) + 0.01f, 0.01f, 0.01f))
-  value: const std::vector<std::uint32_t> order = web_point_order(points, 0.025)
-  assert: CHECK(sorted == std::vector<std::uint32_t>{0, 1, 2, 3, 4, 5, 6, 7})
-  loop: for (std::size_t k = 0; k < 4; k++)
-  assert: CHECK(order[k] % 2 == 0)
-  assert: CHECK(order[k + 4] % 2 == 1)
 
 [file] tests/recording_files_test.cpp
 
