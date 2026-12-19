@@ -9,6 +9,7 @@
 #include "window_noise_model.h"
 #include "window_solver.h"
 
+#include <limits>
 #include <cmath>
 #include <iomanip>
 #include <sstream>
@@ -106,6 +107,18 @@ TEST_CASE("unit case K7 marker: the fractional projection's own step at s = 0.5 
     const double step_in_g_over_k = (e.rhs(2, 0) / e.matrix(2, 2)) / (g / k);
     CAPTURE(step_in_g_over_k);
     CHECK(step_in_g_over_k <= 1.0 + 1e-9);
+}
+
+TEST_CASE("ndt cell: an inverse with an entry that is not a number is not usable")
+{
+    Eigen::Matrix3d inverse = Eigen::Matrix3d::Identity();
+    CHECK(ndt_inverse_usable(inverse));
+    inverse(1, 2) = std::numeric_limits<double>::quiet_NaN();
+    CHECK_FALSE(ndt_inverse_usable(inverse));
+    inverse(1, 2) = -100000.0; // the limit itself is usable
+    CHECK(ndt_inverse_usable(inverse));
+    inverse(1, 2) = -100001.0;
+    CHECK_FALSE(ndt_inverse_usable(inverse));
 }
 
 // K9 (the cell test, ndt_map.h ndt_inverse_usable): a cell is skipped when an entry of its inverse covariance exceeds

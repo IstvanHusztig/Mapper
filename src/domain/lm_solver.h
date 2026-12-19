@@ -27,7 +27,8 @@ public:
     virtual ~LmProblem() = default;
     // the normal equations at the present state; with_cost: also its cost
     virtual LmLinearization linearize(bool with_cost) = 0;
-    // the columns of the inverse of the undamped matrix for the extra unknowns (n x n_extra), when that solve succeeded
+    // the columns of the inverse of the undamped matrix for the extra unknowns (n x n_extra), when that solve succeeded:
+    // of the last linearized state, so a step applied since then is a step after the covariance
     virtual void take_covariance(const Eigen::MatrixXd &extra_columns) = 0;
     // applies a step (h_x, one entry per unknown; solved false: the solve failed), sets delta (the size of the update)
     // and returns whether the step was applied
@@ -59,6 +60,7 @@ struct LmIteration
 {
     bool applied = false;
     double cost = 0.0; // the cost at the state the iteration started from (with_cost)
+    bool covariance_failed = false; // the covariance of the extra unknowns could not be solved
 };
 
 // One iteration: linearize; the covariance of the extra unknowns from the undamped matrix; with snapshot, keep the state;
@@ -94,6 +96,7 @@ struct LmResult
     double delta = 100000.0;
     double lm_factor = 0.0; // the damping after the iterations
     int rejected_steps = 0;
+    bool covariance_failed = false; // the last covariance of the extra unknowns could not be solved
     LmStop stop = LmStop::iteration_limit;
 };
 
@@ -102,7 +105,9 @@ struct LmResult
 // last iteration, or when out_of_time says so. With step_check each call also gives the cost of the state it starts from;
 // when that is higher than the accepted state's, the step that led there is taken back and the damping raised tenfold
 // (that iteration skips the convergence test, the scheduled factor update and the time check); after the loop a
-// cost-only call checks the last step, so the problem ends at the lowest-cost state it reached.
+// cost-only call checks the last step, so the problem ends at the lowest-cost state it reached. The covariance of the
+// extra unknowns is taken from the last iteration's equations, once after the loop (no iteration reads it); with
+// step_check in every iteration, since a state taken back brings its covariance with it.
 LmResult lm_solve(LmProblem &problem, const LmOptions &options, LmWorkspace workspace, const LmTiming &timing = {});
 
 // Levenberg-Marquardt damping for the next iteration: x10 after iterations 10, 20, ..., and x10 at once after a step

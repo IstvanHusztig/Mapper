@@ -57,6 +57,15 @@ namespace
                                         : "no window starts in the range");
         }
     }
+
+    // the program's exit code once the result is saved: 1 when the odometry stopped early, as the result is then a part only
+    int exit_code_of_run(bool odometry_complete, Logger &logger)
+    {
+        if (odometry_complete)
+            return 0;
+        log_error(logger) << "the odometry stopped before the end of the recording (the reason is above); the result saved is not complete";
+        return 1;
+    }
 }
 
 int run_cli(int argc, char *argv[])
@@ -124,6 +133,7 @@ int run_cli(int argc, char *argv[])
     else if (config.write_window_record)
         log_info(reporter) << "write_window_record: no record, the odometry comes from the snapshot";
 
+    bool odometry_complete = true;
     if (argc == 6)
     {
         // the odometry from an earlier run's snapshot
@@ -137,7 +147,7 @@ int run_cli(int argc, char *argv[])
     }
     else
     {
-        pipeline.run_odometry();
+        odometry_complete = pipeline.run_odometry();
         if (config.log_window_terms && !terms.ok())
             log_warning(reporter) << "log_window_terms: " << terms.terms_file().string() << " could not be written";
         report_probe_snapshots(config, snapshots, reporter);
@@ -168,7 +178,7 @@ int run_cli(int argc, char *argv[])
     FolderResultSink sink(argv[3], config_repository, reporter);
     FolderPassageReport passage_report(argv[3]); // use_passage_fit: the stage's tables, passage_*.csv
     pipeline.save(sink, gui, elapsed_seconds.count(), &passage_report);
-    return 0;
+    return exit_code_of_run(odometry_complete, reporter);
 }
 
 int run_replay(const std::vector<std::string> &args)

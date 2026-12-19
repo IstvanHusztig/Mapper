@@ -30,28 +30,29 @@ const char *lm_stop_name(LmStop stop)
 namespace
 {
     // marginal covariance of the extra unknowns: their columns of the inverse of the undamped matrix, handed to the problem
-    // when the factorization and the solve succeed
-    void covariance_of_extra_unknowns(LmProblem &problem, const LmLinearization &lin, PatternCachedCholesky &cholesky)
+    // when the factorization and the solve succeed; false when they don't
+    bool covariance_of_extra_unknowns(LmProblem &problem, const LmLinearization &lin, PatternCachedCholesky &cholesky)
     {
         const int n = static_cast<int>(lin.AtPA.rows());
         const int n_extra = n - lin.damped;
         if (n_extra <= 0)
-            return;
+            return true;
         cholesky.compute(lin.AtPA);
         const PatternCachedCholesky::Solver &solver = cholesky.solver();
         if (solver.info() != Eigen::Success)
-            return;
+            return false;
         Eigen::MatrixXd unit = Eigen::MatrixXd::Zero(n, n_extra);
         for (int r = 0; r < n_extra; r++)
             unit(lin.damped + r, r) = 1.0;
         const Eigen::MatrixXd cols = solver.solve(unit);
         if (solver.info() != Eigen::Success)
-            return;
+            return false;
         problem.take_covariance(cols);
+        return true;
     }
 
     // the damped solve: lm_factor on the leading (damped) unknowns only; the step, one entry per unknown
-    std::vector<double> damped_step(LmLinearization &lin, double lm_factor, PatternCachedCholesky &cholesky, bool &solved)
+    std::vector<double> damped_step(const LmLinearization &lin, double lm_factor, PatternCachedCholesky &cholesky, bool &solved)
     {
         const int n = static_cast<int>(lin.AtPA.rows());
         Eigen::SparseMatrix<double> AtPA_I(n, n);
@@ -68,12 +69,23 @@ namespace
         else
             AtPA_I.setIdentity();
         AtPA_I *= lm_factor;
-        lin.AtPA += (AtPA_I);
+        const Eigen::SparseMatrix<double> damped = lin.AtPA + AtPA_I;
 
-        cholesky.compute(lin.AtPA);
+        cholesky.compute(damped);
         Eigen::SparseMatrix<double> x = cholesky.solver().solve(lin.AtPB);
         solved = cholesky.solver().info() == Eigen::Success;
         return solution_by_row(x, n);
+    }
+
+    // the damped step from the linearized state, applied; returns whether it was
+    bool take_step(LmProblem &problem, const LmLinearization &lin, double lm_factor, double &delta, LmWorkspace workspace, const LmTiming &timing)
+    {
+        PhaseTimer solve_timer(timing.solve);
+        bool solved = false;
+        const std::vector<double> h_x = damped_step(lin, lm_factor, workspace.damped, solved);
+        solve_timer.stop();
+        PhaseTimer update_timer(timing.update);
+        return problem.apply(h_x, solved, delta);
     }
 }
 
@@ -85,19 +97,14 @@ LmIteration lm_iteration(LmProblem &problem, double lm_factor, bool apply_step, 
     it.cost = lin.cost;
     {
         PhaseTimer covariance_timer(timing.covariance);
-        covariance_of_extra_unknowns(problem, lin, workspace.covariance);
+        it.covariance_failed = !covariance_of_extra_unknowns(problem, lin, workspace.covariance);
     }
     if (snapshot)
         problem.snapshot();
     if (!apply_step)
         return it;
 
-    PhaseTimer solve_timer(timing.solve);
-    bool solved = false;
-    const std::vector<double> h_x = damped_step(lin, lm_factor, workspace.damped, solved);
-    solve_timer.stop();
-    PhaseTimer update_timer(timing.update);
-    it.applied = problem.apply(h_x, solved, delta);
+    it.applied = take_step(problem, lin, lm_factor, delta, workspace, timing);
     return it;
 }
 
@@ -112,6 +119,7 @@ LmResult lm_solve(LmProblem &problem, const LmOptions &options, LmWorkspace work
     double accepted_cost = 0.0;
     bool have_accepted = false;
     int rejected_steps = 0;
+    LmLinearization last; // without the step check: the last iteration's equations, for the covariance after the loop
 
     for (int iter = 0; iter <= options.last_iteration; iter++)
     {
@@ -136,7 +144,10 @@ LmResult lm_solve(LmProblem &problem, const LmOptions &options, LmWorkspace work
             have_accepted = true;
         }
         else
-            applied = lm_iteration(problem, lm_factor, true, false, false, delta, workspace, timing).applied;
+        {
+            last = problem.linearize(false);
+            applied = take_step(problem, last, lm_factor, delta, workspace, timing);
+        }
         if (options.after_iteration)
             options.after_iteration(delta);
         if (delta < options.convergence_delta_threshold)
@@ -162,12 +173,18 @@ LmResult lm_solve(LmProblem &problem, const LmOptions &options, LmWorkspace work
         // the last step: keep it only if it lowered the cost
         const double last_delta = delta;
         const LmIteration it = lm_iteration(problem, lm_factor, false, true, false, delta, workspace, timing);
+        result.covariance_failed = it.covariance_failed;
         delta = last_delta;
         if (have_accepted && it.cost > accepted_cost)
         {
             problem.restore_accepted();
             rejected_steps++;
         }
+    }
+    else
+    {
+        PhaseTimer covariance_timer(timing.covariance);
+        result.covariance_failed = !covariance_of_extra_unknowns(problem, last, workspace.covariance);
     }
     result.rejected_steps = rejected_steps;
     result.last_iteration = iter_end;

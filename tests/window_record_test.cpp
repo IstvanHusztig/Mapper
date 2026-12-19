@@ -10,7 +10,9 @@
 #include "window_loop.h"
 #include "window_record_file.h"
 #include "window_replay.h"
+#include "window_steps.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
@@ -117,6 +119,20 @@ namespace
             *verdicts = l.state.window_verdicts;
         return l.windows;
     }
+
+    // a store that cannot read one window's points
+    class UnreadableWindow : public MemoryPointStore
+    {
+    public:
+        explicit UnreadableWindow(std::size_t window) : window_(window) {}
+        bool load(PointSet set, std::size_t index, std::vector<Point3Di> &points) override
+        {
+            return index != window_ && MemoryPointStore::load(set, index, points);
+        }
+
+    private:
+        std::size_t window_;
+    };
 
     bool same(const std::vector<Eigen::Affine3d> &a, const std::vector<Eigen::Affine3d> &b)
     {
@@ -808,4 +824,34 @@ TEST_CASE("replay from the record: the command line")
     CHECK(parse({"res", "rec", "p.toml", "--windows", "1-2", "--frobnicate"}) == 2);         // unknown option
     // --replay does not take the record's options
     CHECK(parse_replay_command({"cap", "p.toml", "--windows", "1-2"}, c, why) == 2);
+}
+
+TEST_CASE("window loop: a window whose points cannot be read stops the run, with the windows after it placed behind the last solved one")
+{
+    const Recording r = loop_recording(1);
+    const OdometryConfig c = record_config();
+    for (const std::size_t lost : {std::size_t(0), std::size_t(4)})
+    {
+        CAPTURE(lost);
+        Loaded l = load(r);
+        UnreadableWindow store(lost);
+        for (std::size_t w = 0; w < r.points.size(); w++)
+            store.save(PointSet::WindowIntermediate, w, r.points[w]);
+        NoPreview preview;
+        NoProgress progress;
+        NullLogger logger;
+        double ts_failure = 0.0;
+        KeepRecord record;
+        CHECK_FALSE(optimize_windows(l.windows, c, l.state, ts_failure, false, store, preview, logger, progress, nullptr, nullptr, nullptr, &record));
+        CHECK(record.kept.rows.size() == lost);
+        CHECK(record.kept.end == RecordEnd::cancelled);
+        // every window not solved starts where the one before it ends (place_window_after leaves it there)
+        for (std::size_t w = std::max<std::size_t>(lost, 1); w < l.windows.size(); w++)
+        {
+            Window again = l.windows[w];
+            place_window_after(again, l.windows[w - 1].poses.back());
+            CHECK((again.poses.front().matrix() - l.windows[w].poses.front().matrix()).cwiseAbs().maxCoeff() < 1e-9);
+            CHECK((again.poses.back().matrix() - l.windows[w].poses.back().matrix()).cwiseAbs().maxCoeff() < 1e-9);
+        }
+    }
 }

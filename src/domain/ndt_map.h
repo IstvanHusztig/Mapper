@@ -20,7 +20,7 @@ using NDTBucketMapType = std::unordered_map<uint64_t, NdtBucket>;
 inline bool ndt_inverse_usable(const Eigen::Matrix3d &infm)
 {
     const double threshold = 100000.0;
-    return !((infm.array() > threshold).any() || (infm.array() < -threshold).any());
+    return (infm.array().abs() <= threshold).all(); // an entry that is not a number is not usable either
 }
 
 inline void refresh_cell_inverse(NdtBucket &bucket)

@@ -34,13 +34,14 @@ window verdict. It knows no term's maths; it owns the order in which a window's 
 - Layout of the unknowns (`layout_window_unknowns`): `[pose_0 .. pose_n-1 | gyro bias (3) | acceleration offset (3) |
   v_start (3) | v_end (3)]`, 6 Tait-Bryan parameters per node; the extras exist only with bias estimation / the
   accelerometer term. The pose band is 17 parameters, wider with the accelerometer anchors; a write outside the band is
-  dropped and counted, and `linearize` asserts there is none.
+  dropped and counted (`ScanToMapWorkspace::dropped_writes`), and the window loop warns of it.
 - `BandedNormalMatrix` keeps every element in the order it is given, so its sums are the bits of a dense matrix; its
   sparse pattern is the set of elements written, not the nonzero ones, so `PatternCachedCholesky` reuses the symbolic
   analysis from one iteration to the next. Changing what a term writes changes the pattern, never the result.
-- One iteration (`lm_iteration`): linearize; covariance of the extras from the undamped matrix; with the step check a
-  snapshot; damping `lm_factor * I` on the pose parameters only (`damped_step`); sparse Cholesky solve
-  (`SimplicialCholesky`); `apply`.
+- One iteration: linearize; with the step check (`lm_iteration`) the covariance of the extras from the undamped matrix
+  and a snapshot; damping `lm_factor * I` on the pose parameters only (`damped_step`); sparse Cholesky solve
+  (`SimplicialCholesky`); `apply`. Without the step check the covariance is solved once, after the loop, from the last
+  iteration's undamped matrix (2026-12-19; no iteration reads it); a failed solve is warned of.
 - A step (`apply_window_step`): rejected whole when the solve failed or any node would end 1 m or more from its guess
   (`stepped_poses` against `Window::motion_model_poses`, "big jump"); otherwise poses, offset, velocities and bias
   (clamped at `gyro_bias_max_deg_s`) are updated. `delta` is the sum of `|h_x|` over all unknowns (1e6 when not applied).
