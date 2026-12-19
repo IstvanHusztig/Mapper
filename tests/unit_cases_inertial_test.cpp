@@ -125,6 +125,7 @@ namespace
     {
         LoopRun r;
         MemoryPointStore store;
+        store.save(PointSet::WindowIntermediate, 2, {}); // the solved window has no points: the inertial terms alone
         OdometryState state;
         NoPreview preview;
         NoProgress progress;

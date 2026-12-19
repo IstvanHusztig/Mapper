@@ -45,7 +45,7 @@ namespace
     };
 
     // 20 samples per window (2000 points each, so none is dropped), the first 100 points for the initial map, no decimation
-    void cut(Cut &c)
+    bool cut_into(Cut &c, PointStore &store)
     {
         OdometryConfig params;
         params.threshold_initial_points = 100;
@@ -68,9 +68,29 @@ namespace
         OdometryState state;
         NullLogger logger;
         SilentProgress progress;
-        REQUIRE(compute_step_1(points_per_file, params, state, trajectory, c.windows, c.store, logger, progress));
+        return compute_step_1(points_per_file, params, state, trajectory, c.windows, store, logger, progress);
+    }
+
+    void cut(Cut &c)
+    {
+        REQUIRE(cut_into(c, c.store));
         REQUIRE(c.windows.size() >= 5);
     }
+}
+
+TEST_CASE("window cut: a window whose points cannot be written ends the cut")
+{
+    class FullDisk : public MemoryPointStore
+    {
+    public:
+        bool save(PointSet set, std::size_t index, const std::vector<Point3Di> &points) override
+        {
+            return !(set == PointSet::WindowIntermediate && index == 2) && MemoryPointStore::save(set, index, points);
+        }
+    };
+    Cut c;
+    FullDisk store;
+    CHECK_FALSE(cut_into(c, store));
 }
 
 TEST_CASE("window hand-off: chained windows keep the rotation between one window's last sample and the next one's first")

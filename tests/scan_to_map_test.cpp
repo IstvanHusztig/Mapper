@@ -632,8 +632,7 @@ TEST_CASE("scan-to-map: reusing the Cholesky analyses changes nothing, bit for b
         CHECK(identical(without, with));
         CHECK(workspace.damped.calls() == 30);
         CHECK(workspace.damped.analyses() <= 3);
-        CHECK(workspace.covariance.calls() == 30);
-        CHECK(workspace.covariance.analyses() <= 3);
+        CHECK(workspace.covariance.calls() == 1); // once, after the iterations
     }
 }
 

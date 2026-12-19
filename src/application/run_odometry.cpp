@@ -977,16 +977,38 @@ namespace
             w.start_acceleration_mps2 = start_world_acceleration(window.poses, window.timestamps, window.imu_acc, carry.acc_gravity);
     }
 
-    // the window's points, the previous window's velocity and the guess continued from the previous window's end
-    void load_and_predict(LoopContext &c, WindowWork &w)
+    // a window's points as the odometry uses them, without the held-out ones (they stay out of the map as well)
+    bool read_window_points(PointStore &point_store, size_t window_index, const OdometryConfig &params, std::vector<Point3Di> &points,
+                            std::string &why)
+    {
+        if (!point_store.load(PointSet::WindowIntermediate, window_index, points))
+        {
+            why = "window " + std::to_string(window_index + 1) + ": its points cannot be read from " + point_store.location();
+            return false;
+        }
+        remove_held_out(points, params.holdout_block_s);
+        return true;
+    }
+
+    // the window's points from the point store. Without them the window would be placed by the IMU alone and leave a hole in
+    // the map, so the run stops there: the windows from this one on continue from the one before it.
+    bool load_window_points(LoopContext &c, size_t window_index, std::vector<Point3Di> &points)
+    {
+        PhaseTimer point_load_timer(c.timed(c.loop.carry.timing.point_load));
+        std::string why;
+        if (read_window_points(c.point_store, window_index, c.params, points, why))
+            return true;
+        log_error(c.logger) << why << "; the odometry stops here";
+        // the first window has none before it: it keeps its place, and the others follow it
+        place_windows_after(c.windows, std::max<size_t>(window_index, 1));
+        return false;
+    }
+
+    // the previous window's velocity and the guess continued from the previous window's end
+    void predict_from_previous(LoopContext &c, WindowWork &w)
     {
         OdometryRunSetup &setup = c.loop.setup;
         const int i = w.i;
-        PhaseTimer point_load_timer(c.timed(c.loop.carry.timing.point_load));
-        c.point_store.load(PointSet::WindowIntermediate, i, w.intermediate_points);
-        remove_held_out(w.intermediate_points, c.params.holdout_block_s); // also out of the map update below
-        point_load_timer.stop();
-
         c.progress.checkpoint();
 
         // final world-frame velocity of the previous window (for the velocity-continuity prior)
@@ -1014,9 +1036,17 @@ namespace
         }
     }
 
+    // gravity is the first window's mean accelerometer reading, so the sensor should rest there
+    void note_first_window_rest(LoopContext &c, bool at_rest)
+    {
+        c.loop.carry.first_window_at_rest = at_rest;
+        if (!at_rest)
+            log_warning(c.logger) << "the sensor does not rest in the first window: gravity is taken from it, so the start may be tilted";
+    }
+
     // step 1: everything the iterations start from: the points, the guess, the gyro-bias prior, this window's rotation
     // options, the accelerometer term and the velocity state; the window's motion model is the guess
-    WindowWork prepare_window(LoopContext &c, size_t window_index)
+    WindowWork prepare_window(LoopContext &c, size_t window_index, std::vector<Point3Di> points)
     {
         OdometryRunSetup &setup = c.loop.setup;
         WindowLoopCarry &carry = c.loop.carry;
@@ -1026,7 +1056,8 @@ namespace
         w.i = static_cast<int>(window_index);
         const int i = w.i;
         Window &window = c.windows[i];
-        load_and_predict(c, w);
+        w.intermediate_points = std::move(points);
+        predict_from_previous(c, w);
 
         // gyro bias: prior from the previous window, grown by the bias random walk over this window
         if (setup.rotation_options.estimate_bias)
@@ -1050,7 +1081,7 @@ namespace
             if (w.at_rest)
                 carry.rest_windows++;
             if (i == 0)
-                carry.first_window_at_rest = w.at_rest;
+                note_first_window_rest(c, w.at_rest);
             prepare_velocity_state(window, w.previous, w.at_rest, setup, carry, w.acc_term, params);
             // the guess (and so the motion model) follows the accelerometer from the start velocity prior; a window at rest
             // keeps its motionless guess
@@ -1077,6 +1108,17 @@ namespace
         return w;
     }
 
+    // faults that must never happen and would otherwise pass unseen (an assert does not exist in Release)
+    void warn_about_solver_faults(LoopContext &c, const WindowWork &w, long long dropped_writes)
+    {
+        if (dropped_writes > 0)
+            log_warning(c.logger) << "window " << w.i + 1 << ": " << dropped_writes
+                                  << " matrix entries outside the solver's band were dropped (a fault in dMapper)";
+        if (w.optimization.covariance_failed)
+            log_warning(c.logger) << "window " << w.i + 1
+                                  << ": no covariance of its velocity, bias and offset (the solve failed): what it hands to the next window keeps its uncertainty from before the solve";
+    }
+
     // step 2: the iterations, and the warnings about steps the solver could not take
     void solve_window(LoopContext &c, WindowWork &w)
     {
@@ -1085,6 +1127,7 @@ namespace
         PhaseTimer lm_timer(c.timed(carry.timing.lm_iterations));
         const int steps_skipped_before = workspace.steps_skipped;
         const int big_jump_nodes_before = workspace.big_jump_nodes;
+        const long long dropped_writes_before = workspace.dropped_writes;
         const int forced = c.range.forced_last_iteration ? (*c.range.forced_last_iteration)[w.window_index - c.first] : -1;
         w.optimization = run_lm_iterations(w.intermediate_points, c.windows[w.i], c.state, c.loop.setup, w.acc_term, w.rotation_options,
                                            w.noise, w.acc_offset, w.lidar_translation_information, c.params, c.debugMsg, c.logger,
@@ -1098,6 +1141,7 @@ namespace
         if (workspace.big_jump_nodes > big_jump_nodes_before)
             log_warning(c.logger) << "window " << w.i + 1 << ": " << workspace.big_jump_nodes - big_jump_nodes_before
                                   << " node(s) would have moved 1 m or more from their guess: those steps were not applied (big jump)";
+        warn_about_solver_faults(c, w, workspace.dropped_writes - dropped_writes_before);
     }
 
     // what the run knows about window w for its verdict (window_verdict.h); read before the tail is re-propagated. A reading
@@ -1379,7 +1423,10 @@ bool process_windows(WindowLoop &loop, std::vector<Window> &windows, size_t firs
     for (size_t window_index = first; window_index <= last; window_index++)
     {
         PhaseTimer window_timer(c.timed(loop.carry.timing.window_total));
-        WindowWork w = prepare_window(c, window_index);
+        std::vector<Point3Di> points;
+        if (!load_window_points(c, window_index, points))
+            return false;
+        WindowWork w = prepare_window(c, window_index, std::move(points));
         solve_window(c, w);
         report_window(c, w);
         if (!finish_window(c, w))
@@ -1388,26 +1435,37 @@ bool process_windows(WindowLoop &loop, std::vector<Window> &windows, size_t firs
     return true;
 }
 
+namespace
+{
+    // whether the record is of these windows and reaches the first one to run; if not, why
+    bool record_reaches(const WindowRecord &record, const std::vector<Window> &windows, std::size_t first, std::string &why)
+    {
+        if (windows.empty() || first >= windows.size())
+        {
+            why = "window " + std::to_string(first + 1) + " is not a window of the recording (" + std::to_string(windows.size()) + " windows)";
+            return false;
+        }
+        if (record.n_windows != windows.size())
+        {
+            why = "the record is of a run with " + std::to_string(record.n_windows) + " windows, the recording has " +
+                  std::to_string(windows.size()) + " (another recording or other settings of the cut into windows)";
+            return false;
+        }
+        if (record.rows.size() < first)
+        {
+            why = "the record ends at window " + std::to_string(record.rows.size()) + " (" + record_end_name(record.end) +
+                  "); it does not reach window " + std::to_string(first + 1);
+            return false;
+        }
+        return true;
+    }
+}
+
 bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::size_t first, const WindowRecord &record,
                          const OdometryConfig &params, OdometryState &state, PointStore &point_store, Logger &logger, std::string &why)
 {
-    if (windows.empty() || first >= windows.size())
-    {
-        why = "window " + std::to_string(first + 1) + " is not a window of the recording (" + std::to_string(windows.size()) + " windows)";
+    if (!record_reaches(record, windows, first, why))
         return false;
-    }
-    if (record.n_windows != windows.size())
-    {
-        why = "the record is of a run with " + std::to_string(record.n_windows) + " windows, the recording has " +
-              std::to_string(windows.size()) + " (another recording or other settings of the cut into windows)";
-        return false;
-    }
-    if (record.rows.size() < first)
-    {
-        why = "the record ends at window " + std::to_string(record.rows.size()) + " (" + record_end_name(record.end) +
-              "); it does not reach window " + std::to_string(first + 1);
-        return false;
-    }
     // as optimize_windows starts
     place_window_after(windows[0], state.m_g);
     windows[0].motion_model_poses = windows[0].poses;
@@ -1446,8 +1504,8 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
 
         // finish_window's distance, placement of the next window and map update, at the recorded poses
         std::vector<Point3Di> points;
-        point_store.load(PointSet::WindowIntermediate, i, points);
-        remove_held_out(points, params.holdout_block_s);
+        if (!read_window_points(point_store, i, params, points, why))
+            return false;
         double ts_failure = 0.0;
         if (!add_window_distance(window, window.poses, carry, ts_failure, logger))
             return differs(i, "the distance (not a number)");

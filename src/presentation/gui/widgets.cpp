@@ -99,7 +99,7 @@ namespace
 
 std::string utf8(const std::string &text)
 {
-    // already UTF-8 (a path the code page can't hold, master review of 2909cd64): as it is
+    // a path is UTF-8 (the programs' code page, src/presentation/utf8.manifest): as it is
     if (valid_utf8(text))
         return text;
     try

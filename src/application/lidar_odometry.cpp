@@ -250,6 +250,20 @@ void calculate_trajectory(
     }
 }
 
+namespace
+{
+    // A window that cannot be written would be read later as missing, or as what an earlier run left under its name, so
+    // the run ends with it.
+    bool save_window_points(PointStore &point_store, std::size_t window, const std::vector<Point3Di> &original,
+                            const std::vector<Point3Di> &intermediate, Logger &logger)
+    {
+        if (point_store.save(PointSet::WindowOriginal, window, original) && point_store.save(PointSet::WindowIntermediate, window, intermediate))
+            return true;
+        log_error(logger) << "the points of window " << window + 1 << " cannot be written to " << point_store.location() << " (is the disk full?)";
+        return false;
+    }
+}
+
 bool compute_step_1(
     std::vector<std::vector<Point3Di>>& pointsPerFile, const OdometryConfig &params, OdometryState& state, ImuTrajectory& trajectory, std::vector<Window>& windows, PointStore& point_store, Logger& logger, ProgressReporter& progress, const Imu* imu_data)
 {
@@ -414,12 +428,9 @@ bool compute_step_1(
 
             const std::size_t window = windows.size() - 1;
 
-            if (!point_store.save(PointSet::WindowOriginal, window, points))
-                log_info(logger) << "problem with point store: original points of window " << window;
-
             // ensure we always have intermediate points
-            if (!point_store.save(PointSet::WindowIntermediate, window, intermediate_points.size() > 0 ? intermediate_points : points))
-                log_info(logger) << "problem with point store: intermediate points of window " << window;
+            if (!save_window_points(point_store, window, points, intermediate_points.size() > 0 ? intermediate_points : points, logger))
+                return false;
         }
 
         progress.checkpoint();

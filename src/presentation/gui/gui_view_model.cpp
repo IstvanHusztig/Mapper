@@ -609,8 +609,7 @@ bool GuiViewModel::pick_recording(const std::string &folder)
         return false;
     if (!fs::is_directory(folder, error))
     {
-        recording_problem_ = "No folder " + folder +
-                             " (a name with a letter that Windows' code page for programs doesn't hold can't be opened yet: rename it)";
+        recording_problem_ = "No folder " + folder;
         return false;
     }
     recording_problem_.clear();
@@ -734,7 +733,7 @@ void GuiViewModel::process()
         if (!run_config_.write_window_record) // an app settings file saved before it was on by default keeps it off
             log_info(log_) << "Window record: off (Analysis menu); no section of this result can be replayed from it";
         const auto start = std::chrono::system_clock::now();
-        pipeline_.run_all();
+        const bool odometry_complete = pipeline_.run_all();
         const std::chrono::duration<double> elapsed_seconds = std::chrono::system_clock::now() - start;
 
         // writes the run to the next free lio_result_<n> in the recording's folder; every file closed before the run
@@ -763,6 +762,13 @@ void GuiViewModel::process()
                 log_warning(log_) << "The per-term table " << term_files.terms_file().string() << " could not be written";
         }
 
+        if (!odometry_complete)
+        {
+            const std::string reason = "The odometry stopped before the end of the recording (see the log); what it reached is saved in " + folder.string();
+            log_error(log_) << reason;
+            end_run({RunState::Failed, reason, summary(folder, elapsed_seconds.count())});
+            return;
+        }
         end_run({RunState::Finished, "", summary(folder, elapsed_seconds.count())});
     }
     catch (const std::exception &e)

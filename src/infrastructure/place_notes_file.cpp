@@ -20,7 +20,7 @@ namespace
 {
     constexpr int schema = 1;
 
-    // a path in words for a message, UTF-8 (string() throws for a letter outside the code page)
+    // a path in words for a message, UTF-8
     std::string shown(const fs::path &path)
     {
         const std::u8string name = path.u8string();

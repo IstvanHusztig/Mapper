@@ -4,8 +4,6 @@
 #include "ndt_term.h"
 #include "window_solver.h"
 
-#include <cassert>
-
 WindowProblem::WindowProblem(std::vector<Point3Di> &points, Window &window, NDTBucketMapType &buckets_indoor, NDTBucketMapType &buckets_outdoor,
                              const ScanToMapOptions &scan_to_map, const MotionModelOptions &motion_model,
                              const MotionModelRotationOptions &rotation_options, const MotionModelTranslationImuOptions &translation_imu_options,
@@ -22,6 +20,9 @@ WindowProblem::WindowProblem(std::vector<Point3Di> &points, Window &window, NDTB
 LmLinearization WindowProblem::linearize(bool with_cost)
 {
     const auto phase = [this](PhaseTime ScanToMapTiming::*p) { return timing_ ? &(timing_->*p) : nullptr; };
+    // a covariance now taken belongs to the present state
+    covariance_taken_ = false;
+    step_since_covariance_.setZero();
     PhaseTimer setup_timer(phase(&ScanToMapTiming::setup));
 
     WindowEquations equations(unknowns_);
@@ -64,7 +65,7 @@ LmLinearization WindowProblem::linearize(bool with_cost)
 
     fix_origin(equations, noise_);
 
-    assert(equations.matrix.dropped_writes() == 0); // a write outside the band would mean the band was chosen too narrow
+    workspace_.dropped_writes += equations.matrix.dropped_writes();
     LmLinearization lin;
     lin.AtPA = equations.matrix.to_sparse();
     lin.AtPB = equations.rhs.sparseView();
@@ -84,9 +85,7 @@ void WindowProblem::take_covariance(const Eigen::MatrixXd &cols)
         window_.velocity.end_covariance = cols.block<3, 3>(unknowns_.ie, unknowns_.ie - n_pose_params);
         start_velocity_cov_ = cols.block<3, 3>(unknowns_.iv, unknowns_.iv - n_pose_params);
     }
-    // the covariance now belongs to the present state
     covariance_taken_ = true;
-    step_since_covariance_.setZero();
 }
 
 bool WindowProblem::apply(const std::vector<double> &h_x, bool solved, double &delta)

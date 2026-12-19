@@ -369,11 +369,21 @@ if(WIN32)
     list(APPEND CMD_SOURCES src/presentation/gui/resource.rc)
 endif()
 
+# Every program of dMapper gets this: UTF-8 as its code page (src/presentation/utf8.manifest), so a path with any letter
+# reaches the files (the user, 2026-12-19: a folder named erdő was not found). Called for each add_executable.
+function(dmapper_utf8 target)
+    if(WIN32)
+        target_sources(${target} PRIVATE ${CMAKE_SOURCE_DIR}/src/presentation/utf8.manifest)
+    endif()
+endfunction()
+
 # two programs (the user, 2026-12-16): dMapper.exe is the window, without a console (WIN32 subsystem, main() kept as the
 # entry point); dMapper-cmd.exe is the command line, which never opens a window
 set(CMD_NAME ${APP_NAME}-cmd)
 add_executable(${APP_NAME} WIN32 ${SOURCES})
 add_executable(${CMD_NAME} ${CMD_SOURCES})
+dmapper_utf8(${APP_NAME})
+dmapper_utf8(${CMD_NAME})
 if (MSVC)
     target_link_options(${APP_NAME} PRIVATE /ENTRY:mainCRTStartup)
 endif()
@@ -469,6 +479,7 @@ add_subdirectory(tests)
 # tools/render_bench: how fast the GUI's renderer draws a saved result's cloud at several point budgets (per-term-probes
 # 10.0); needs a display
 add_executable(render_bench tools/render_bench/render_bench.cpp tools/render_bench/surface_reference.cpp tools/render_bench/tile_bench.cpp src/presentation/gui/renderer.cpp)
+dmapper_utf8(render_bench)
 target_include_directories(render_bench PRIVATE src/presentation/gui ${EIGEN3_INCLUDE_DIR} ${LASZIP_INCLUDE_DIR}/LASzip/include)
 target_link_libraries(render_bench PRIVATE lo_gui_view_model ${OPENGL_gl_LIBRARY} ${PLATFORM_LASZIP_LIB} glfw glad)
 if(WIN32)
@@ -482,6 +493,7 @@ endif()
 
 # tools/cut_recording: cuts a time range of a recording into a new input folder (LASzip only)
 add_executable(cut_recording tools/cut_recording/cut_recording.cpp)
+dmapper_utf8(cut_recording)
 target_include_directories(cut_recording PRIVATE ${LASZIP_INCLUDE_DIR}/LASzip/include)
 target_link_libraries(cut_recording PRIVATE ${PLATFORM_LASZIP_LIB})
 if(WIN32)

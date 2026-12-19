@@ -18,6 +18,9 @@ namespace
         Eigen::Vector2d target{1.0, -2.0};
         Eigen::Vector2d x{0.0, 0.0};
         Eigen::MatrixXd covariance;                 // what take_covariance received
+        int covariance_calls = 0;
+        Eigen::Vector2d covariance_at{0.0, 0.0};     // the state last linearized when it was received
+        Eigen::Vector2d linearized_at{0.0, 0.0};
         int apply_calls = 0;
         int refuse_call = -1;                        // this apply call is refused (step not applied)
         int bad_call = -1;                           // this apply call moves away from the target instead
@@ -30,6 +33,7 @@ namespace
 
         LmLinearization linearize(bool with_cost) override
         {
+            linearized_at = x;
             LmLinearization lin;
             lin.AtPA = A.sparseView();
             const Eigen::Vector2d g = A * (target - x);
@@ -38,7 +42,12 @@ namespace
             lin.cost = with_cost ? cost_at(x) : 0.0;
             return lin;
         }
-        void take_covariance(const Eigen::MatrixXd &extra_columns) override { covariance = extra_columns; }
+        void take_covariance(const Eigen::MatrixXd &extra_columns) override
+        {
+            covariance = extra_columns;
+            covariance_calls++;
+            covariance_at = linearized_at;
+        }
         bool apply(const std::vector<double> &h_x, bool solved, double &delta) override
         {
             const int call = apply_calls++;
@@ -116,6 +125,34 @@ TEST_CASE("lm solver: one iteration takes the damped step, and hands over the co
         CHECK(n.apply_calls == 0);
         CHECK(n.covariance.rows() == 2);
         CHECK(n.snapshots == 1);
+    }
+}
+
+TEST_CASE("lm solver: without the step check the covariance is solved once, from the last iteration's undamped matrix")
+{
+    Caches c;
+    Quadratic q;
+    std::vector<Eigen::Vector2d> after;
+    LmOptions o = no_stop(6);
+    o.after_iteration = [&](double) { after.push_back(q.x); };
+    const LmResult r = lm_solve(q, o, c.workspace());
+    CHECK(q.covariance_calls == 1);
+    CHECK_FALSE(r.covariance_failed);
+    REQUIRE(after.size() == 7);
+    CHECK(q.covariance_at == after[5]); // where the last iteration started, before its step
+    // bit for bit what one iteration hands over at that state
+    Quadratic single;
+    double delta = 0.0;
+    lm_iteration(single, 5.0, false, false, false, delta, c.workspace());
+    CHECK(q.covariance == single.covariance);
+
+    SUBCASE("a matrix that cannot be factorized is reported")
+    {
+        Quadratic bad;
+        bad.A << 1.0, 1.0, 1.0, 1.0; // singular
+        const LmResult failed = lm_solve(bad, no_stop(2), c.workspace());
+        CHECK(failed.covariance_failed);
+        CHECK(bad.covariance_calls == 0);
     }
 }
 
