@@ -908,6 +908,23 @@ density only for the marked sections, and the camera moves smoothly over it with
       hiding 6 cm -> with fill): near 21.8 -> 29.6 -> 30.4 ms, inside 15.5 -> 25.9 -> 26.7 ms, whole 2.4 -> 5.5 -> 5.3 ms (the
       hiding alone was 40 / 34 / 4.3 ms before); the picture's share with a colour, inside: 60 % -> 11 % -> 99 %.
       Not compared: a fill by the nearest point's colour against the blend built. The user's look 2026-12-19: "i like what i see"; merged.
+- [ ] 10.6o PROPOSED, waits for the user's go (the user's wish, 2026-12-19, after the forest recording was reprocessed for
+      its reflectivity alone): **save a result again** with other settings that do not move a pose, without the odometry.
+      Two ways in, both from what a result already holds:
+      (a) from the final trajectory and the placed chunk clouds: only the saving stage again (the reflectivity's way and
+          the output's other settings); minutes, like `tools/reflectivity.py` (2 min on the forest, 91 million points);
+      (b) from the window record (the odometry's poses): the later stages again (loop closure, passage fit,
+          consistency), then the saving; today only `dMapper-cmd --replay-from <result> ... --windows <last>-end --to-end`,
+          which also rebuilds the map and solves the last window (not needed for this).
+      The settings' reach table (`setting_reach.cpp`) decides which way a changed setting needs, and refuses one that
+      needs the odometry, naming it. The new result goes into a new folder; the result it came from stays as it was.
+      In the window: the user loads a result (or its record) and starts the saving again from there. **Where it goes in
+      the window is open** (the run panel's Result field, the result's menu, or the Processing workspace of 10.6d): to
+      be decided with the user before it is built.
+      Verify: (a) on a result saved with the cosine and saved again with 'fitted': positions, times and raw values
+      identical, the written values as a fresh run's; with the same settings every file but the parameters file
+      byte-identical; (b) with the run's own settings the trajectory bit for bit as saved; a setting of the odometry
+      refused with its name; the time against a full run; the user's look at the placement.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the
