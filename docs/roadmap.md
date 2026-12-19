@@ -25,11 +25,11 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 
 | Work | Branch or place | State | Next |
 |---|---|---|---|
-| Folder names with ő (paths in UTF-8) | `fix/2026-12-19-utf8-paths`, merged into the next | coded, tested | the step checks (running), then merge and push |
-| Silent failures reported, the covariance solved once per window (tracker R63, R67, R68) | `fix/2026-12-19-silent-failures` | coded, tested, both replays identical | the same step checks, merge and push |
+| Folder names with ő (paths in UTF-8) | `fix/2026-12-19-utf8-paths`, merged into the next | step checks: all identical | with the next |
+| Silent failures reported, the covariance solved once per window (tracker R63, R67, R68) | `fix/2026-12-19-silent-failures` | step checks: build, 689 + 716 tests, both guards, both replays, 44_short identical; the check register lists changed checks | the user's word on one removed check and a moved test helper, then merge and push |
 | A replay to the end writes a window record, and exits 1 when it stops early (R71) | `fix/2026-12-19-replay-record` | committed, 692 tests passed | a real replay, after the recording 9 runs |
 | A click on the trajectory takes the nearest node in sight, not one a leaf covers | the same branch | committed, 692 tests passed | the user's look at the forest (program in region-a) |
-| P11: iterations that adapt to the window | `experiments/odometry_check` | Livox 3 with 20 and 40 iterations: at most 1.5 cm from 100 | recording 9 with 100 and 20 iterations, queued after the step checks |
+| P11: iterations that adapt to the window | `experiments/odometry_check` | Livox 3 with 20 and 40 iterations: at most 1.5 cm from 100 | the timing (running), then recording 9 with 100 and 20 iterations |
 | Fitted reflectivity (`reflectivity-normalization`) | `reflectivity/2026-12-19-fitted-in-dmapper` | built; Livox 3 looks better (the user), the forest result is ready | the user's look at the forest, then on in the Livox settings, step checks, a new baseline |
 
 Waiting for the user's word: the legend's text for a result without a window record. To measure when the computer is
