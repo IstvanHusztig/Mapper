@@ -41,6 +41,8 @@ const char *action_name(Action action)
         return "undo_mark";
     case Action::RedoMark:
         return "redo_mark";
+    case Action::HideBehind:
+        return "hide_behind_surfaces";
     }
     return "";
 }
@@ -69,6 +71,8 @@ const char *action_words(Action action)
         return "Undo the last change of the places";
     case Action::RedoMark:
         return "Redo a change of the places";
+    case Action::HideBehind:
+        return "Hide points behind surfaces, on or off";
     }
     return "";
 }

@@ -12,9 +12,8 @@
 #include <optional>
 #include <utility>
 
-// the ends of ViewOptions::disc_size
-constexpr float web_reach_least = 0.5f, web_reach_most = 2.0f, web_width_most_px = 4.0f; // ViewOptions::web_reach, web_width_px
-constexpr float disc_size_least = 0.25f, disc_size_most = 1.0f; // a disc's radius over the distance to the neighbour
+// the ends of ViewOptions::hide_gap_m and hide_margin_m
+constexpr float hide_gap_least_m = 0.02f, hide_gap_most_m = 0.50f, hide_margin_least_m = 0.02f, hide_margin_most_m = 1.0f;
 
 // what the view shows
 struct ViewOptions
@@ -27,16 +26,12 @@ struct ViewOptions
     bool trajectory_by_window = true;            // the trajectory coloured by its windows' verdicts
     float edge_shading = 0.4f;                   // 0 (none) to 1
     float point_size_px = 2.0f;                  // the point cloud's
-    // The points on a surface drawn as discs lying in it, so a wall looks closed (per-term-probes 10.6l); off: nothing
-    // of it is computed or kept. disc_size: the disc's radius as a share of the points' spacing there; 0.5 reaches
-    // halfway to the neighbours, 0.71 closes a surface whose points stand unevenly.
-    bool surface_discs = false;
-    // A web of lines between a saved result's neighbouring points (10.6l, a test round): a wall is not looked through,
-    // every point stays as it is. Off: nothing of it is computed or kept.
-    bool point_web = false;
-    float web_reach = 1.5f;    // the longest line drawn, in steps of the cloud's grid
-    float web_width_px = 1.0f; // the lines' width
-    float disc_size = 0.5f;
+    // Points behind a surface are not drawn, and the trajectory behind it is covered (10.6m, 10.6n; CloudHiding in
+    // renderer.h): a surface is where points stand all around with no gap wider than hide_gap_m, and what lies at least
+    // hide_margin_m behind it is hidden. fill_surfaces: its empty pixels take its points' colours (only with the hiding).
+    bool hide_behind = false;
+    float hide_gap_m = 0.06f, hide_margin_m = 0.10f;
+    bool fill_surfaces = false;
     bool dark = true;        // the theme
 
     bool operator==(const ViewOptions &) const = default;

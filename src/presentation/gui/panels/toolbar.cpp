@@ -34,8 +34,32 @@ namespace
 
 namespace
 {
+    // points behind surfaces (10.6m)
+    void hiding_controls(ViewOptions &options, const Shortcuts &shortcuts)
+    {
+        ImGui::Checkbox(("Hide points behind surfaces (" + shortcut_text(shortcuts.of(Action::HideBehind)) + ")").c_str(), &options.hide_behind);
+        tooltip("A wall is not looked through: a point is not drawn when nearer points stand all around it, and the trajectory behind\n"
+                "a wall is covered. From above or outside, the ceiling and the outer walls then hide what is inside: switch it off there.");
+        if (!options.hide_behind)
+            return;
+        float gap_cm = options.hide_gap_m * 100.0f, margin_cm = options.hide_margin_m * 100.0f;
+        ImGui::SetNextItemWidth(px(220.0f));
+        if (ImGui::SliderFloat("##hide_gap", &gap_cm, hide_gap_least_m * 100.0f, hide_gap_most_m * 100.0f, "across gaps up to %.0f cm", ImGuiSliderFlags_AlwaysClamp))
+            options.hide_gap_m = gap_cm / 100.0f;
+        tooltip("The widest empty circle between a wall's points for it to hide what is behind. Larger for a coarse overview;\n"
+                "too large, and railings, branches and small openings close too.");
+        ImGui::SetNextItemWidth(px(220.0f));
+        if (ImGui::SliderFloat("##hide_margin", &margin_cm, hide_margin_least_m * 100.0f, hide_margin_most_m * 100.0f, "what is %.0f cm behind", ImGuiSliderFlags_AlwaysClamp))
+            options.hide_margin_m = margin_cm / 100.0f;
+        tooltip("Points less than this behind the surface stay, so both layers of a doubled wall are seen while they are closer together.");
+        ImGui::Checkbox("Fill surfaces", &options.fill_surfaces);
+        tooltip("The empty pixels between a surface's points take the colours of the points around them, so a wall looks closed.\n"
+                "The rim of a surface, rails and branches stay points. What is filled is not measured: a hole or a slit narrower than\n"
+                "the gap above closes, and so do the two layers of a doubled wall seen along it when they are closer together than that.");
+    }
+
     // the View menu's controls, also in the Settings window
-    void view_controls(const Look &look, ViewOptions &options)
+    void view_controls(const Look &look, ViewOptions &options, const Shortcuts &shortcuts)
     {
         heading(look.theme, look.fonts, "POINT CLOUD BY");
         const struct
@@ -55,27 +79,7 @@ namespace
         heading(look.theme, look.fonts, "POINT SIZE");
         ImGui::SetNextItemWidth(px(220.0f));
         ImGui::SliderFloat("##size", &options.point_size_px, 1.0f, 10.0f, "%.1f px", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::Checkbox("Web between points", &options.point_web);
-        tooltip("A saved result's neighbouring points are joined by thin lines, so a wall is not looked through; no point is covered or moved.\n"
-                "Slower frames; found once in some seconds. A very large cloud gets a wider web.");
-        if (options.point_web)
-        {
-            ImGui::SetNextItemWidth(px(220.0f));
-            ImGui::SliderFloat("##web_reach", &options.web_reach, web_reach_least, web_reach_most, "lines up to %.2f grid steps", ImGuiSliderFlags_AlwaysClamp);
-            tooltip("Two points farther apart than this are not joined. Smaller: only the nearest neighbours are joined, and more gaps stay open.");
-            ImGui::SetNextItemWidth(px(220.0f));
-            ImGui::SliderFloat("##web_width", &options.web_width_px, 1.0f, web_width_most_px, "lines %.1f px wide", ImGuiSliderFlags_AlwaysClamp);
-            tooltip("Wider lines fill more of a wall and take longer to draw.");
-        }
-        ImGui::Checkbox("Discs on surfaces", &options.surface_discs);
-        tooltip("A saved result's points that stand on a surface are drawn as small discs lying in it, so a wall looks closed.\n"
-                "Trees, rails, edges and the rim of a surface stay points. It costs drawing time and, once, a few seconds to find the surfaces.");
-        if (options.surface_discs)
-        {
-            ImGui::SetNextItemWidth(px(220.0f));
-            ImGui::SliderFloat("##disc", &options.disc_size, disc_size_least, disc_size_most, "radius %.2f of the way to the neighbour", ImGuiSliderFlags_AlwaysClamp);
-            tooltip("0.50: each disc reaches halfway to its neighbour, so two discs just touch and none covers another point.\nLarger: the surface closes more, and the discs cover their neighbours.");
-        }
+        hiding_controls(options, shortcuts);
         ImGui::Separator();
         heading(look.theme, look.fonts, "TRAJECTORY");
         if (ImGui::RadioButton("One colour", !options.trajectory_by_window))
@@ -92,11 +96,11 @@ namespace
         tooltip("Darkens the cloud where the depth jumps, so walls stand out");
     }
 
-    void view_menu(const Look &look, ViewOptions &options)
+    void view_menu(const Look &look, ViewOptions &options, const Shortcuts &shortcuts)
     {
         if (!ImGui::BeginPopup("view"))
             return;
-        view_controls(look, options);
+        view_controls(look, options, shortcuts);
         ImGui::EndPopup();
     }
 }
@@ -253,7 +257,7 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
     ImGui::Spacing();
     if (ImGui::CollapsingHeader("View", ImGuiTreeNodeFlags_DefaultOpen))
     {
-        view_controls(look, settings.view);
+        view_controls(look, settings.view, settings.shortcuts);
         ImGui::Separator();
         heading(look.theme, look.fonts, "THEME");
         if (ImGui::RadioButton("Dark", settings.view.dark))
@@ -357,7 +361,7 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     const ImVec2 below(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + px(4.0f));
     tooltip("The colours of the point cloud and the trajectory, the point size and the edge shading");
     ImGui::SetNextWindowPos(below);
-    view_menu(look, options);
+    view_menu(look, options, shortcuts);
     ImGui::SameLine();
     if (dropdown_button(t, "Analysis"))
         ImGui::OpenPopup("analysis");

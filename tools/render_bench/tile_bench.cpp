@@ -2,19 +2,15 @@
 
 #include "bench_common.h"
 #include "cloud_cubes.h"
-#include "cloud_surfaces.h"
 #include "console_reporting.h"
 #include "full_density.h"
 #include "overview_thinning.h"
-#include "point_web.h"
+#include "picking.h"
 #include "renderer.h"
 #include "saved_result_folder.h"
 #include "scene.h"
-#include "tbb_executor.h"
-#include "web_finder.h"
 
 #include <array>
-#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -423,7 +419,6 @@ void main() { pixel = vec4(shade, 1.0); }
     struct CubeChunk
     {
         CloudBuffer buffer;
-        std::vector<Eigen::Vector3f> positions; // of the buffer's points
         std::vector<CloudCube> cubes;
         Eigen::AlignedBox3f box;
     };
@@ -463,8 +458,6 @@ void main() { pixel = vec4(shade, 1.0); }
             cloud.chunks.push_back(std::make_unique<CubeChunk>());
             CubeChunk &chunk = *cloud.chunks.back();
             chunk.buffer.set(ordered);
-            for (const CloudPoint &p : ordered)
-                chunk.positions.push_back(p.position);
             chunk.cubes = std::move(cut.cubes);
             for (const CloudCube &cube : chunk.cubes)
                 chunk.box.extend(cube.box);
@@ -480,6 +473,7 @@ void main() { pixel = vec4(shade, 1.0); }
         std::size_t points = 0, in_view = 0, tiles = 0; // in_view: every point of the cubes in view
         double choose_ms = 0.0, ms = 0.0;
         double filled = 0.0; // the share of the picture's pixels with something drawn
+        double coloured = 0.0; // and of those not of the background's colour (the hiding's bench)
     };
 
     // the picture just drawn, before it is shown: its rows from the lowest, three bytes a pixel
@@ -490,6 +484,16 @@ void main() { pixel = vec4(shade, 1.0); }
         glReadBuffer(GL_BACK);
         glReadPixels(0, 0, d.width, d.height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
         return pixels;
+    }
+
+    // the share of the picture just drawn that is not of its first pixel's colour: the background's in a corner nothing is drawn in
+    double coloured_share(const Drawing &d)
+    {
+        const std::vector<unsigned char> pixels = picture_of(d);
+        std::size_t coloured = 0;
+        for (std::size_t p = 0; p < pixels.size(); p += 3)
+            coloured += std::equal(pixels.begin(), pixels.begin() + 3, pixels.begin() + static_cast<std::ptrdiff_t>(p)) ? 0 : 1;
+        return static_cast<double>(coloured) / static_cast<double>(pixels.size() / 3);
     }
 
     // the share of the picture just drawn where something is: a depth nearer than the far end
@@ -536,7 +540,7 @@ void main() { pixel = vec4(shade, 1.0); }
     }
 
     // a frame's median time as the window draws it, with its edge shading
-    Drawn draw_view(const Drawing &d, Renderer &renderer, const CubedCloud &cloud, const View &view, float spacing_px, float point_px, float disc_share = 0.0f)
+    Drawn draw_view(const Drawing &d, Renderer &renderer, const CubedCloud &cloud, const View &view, float spacing_px, float point_px)
     {
         Drawn drawn;
         std::vector<CloudRuns> runs(cloud.chunks.size());
@@ -547,7 +551,7 @@ void main() { pixel = vec4(shade, 1.0); }
             const Clock::time_point t0 = Clock::now();
             drawn = choose(cloud, d.projection * view.matrix, static_cast<float>(d.height), spacing_px, runs);
             renderer.begin(0, 0, d.width, d.height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view.matrix, d.projection);
-            renderer.begin_cloud(ColourMode::Height, cloud.heights, 0.25f, {disc_share, std::max(spacing_px, 1.0f)});
+            renderer.begin_cloud(ColourMode::Height, cloud.heights, 0.25f);
             for (std::size_t k = 0; k < runs.size(); k++)
                 renderer.draw_cloud(cloud.chunks[k]->buffer, Eigen::Affine3f::Identity(), point_px, runs[k]);
             renderer.end_cloud();
@@ -660,121 +664,17 @@ void main() { pixel = vec4(shade, 1.0); }
         return 0;
     }
 
-    // ---- --discs (per-term-probes 10.6l) ----
+    // ---- --hide (per-term-probes 10.6m) ----
 
-    // the cloud's surfaces found and sent to the graphics card with its points, as the window does it
-    void find_surfaces(const SavedResult &result, CubedCloud &cloud)
-    {
-        TbbExecutor parallel;
-        CloudSurfaces surfaces;
-        Clock::time_point t0 = Clock::now();
-        for (const SavedPoint &p : result.cloud)
-            surfaces.add(p.position);
-        const double add_s = seconds_since(t0);
-        t0 = Clock::now();
-        surfaces.judge(parallel);
-        const double judge_s = seconds_since(t0);
-        t0 = Clock::now();
-        std::vector<std::vector<SurfacePoint>> found(cloud.chunks.size());
-        parallel.for_each_index(cloud.chunks.size(), [&](std::size_t k) {
-            for (const Eigen::Vector3f &p : cloud.chunks[k]->positions)
-                found[k].push_back(surfaces.of(p));
-        });
-        const double look_s = seconds_since(t0);
-        std::size_t points = 0, on_surface = 0, discs = 0;
-        for (std::size_t k = 0; k < found.size(); k++)
-        {
-            if (!cloud.chunks[k]->buffer.set_surfaces(found[k]))
-                throw std::runtime_error("no memory on the graphics card for the surfaces");
-            for (const SurfacePoint &s : found[k])
-            {
-                points++;
-                on_surface += s.spacing != 0 ? 1 : 0;
-                discs += has_disc(s, 0.71f) ? 1 : 0;
-            }
-        }
-        std::printf("surfaces: the points' sums %.2f s, the cells judged %.2f s, looked up for %zu points %.2f s; %.0f MB kept\n", add_s, judge_s, points, look_s,
-                    static_cast<double>(surfaces.bytes()) / 1e6);
-        for (int level = 0; level < CloudSurfaceRule::levels; level++)
-        {
-            const CloudSurfaces::Counts c = surfaces.counts()[level];
-            std::printf("  cells of %2.0f cm: %8zu, judged %8zu, on a surface %8zu, of them with an end near %8zu\n", 5.0 * (1 << level), c.cells, c.judged, c.surface, c.margin);
-        }
-        std::printf("  points on a surface %.1f %%, with a disc of 0.71 %.1f %%\n", 100.0 * on_surface / points, 100.0 * discs / points);
-    }
+    constexpr float least_reach = CloudHiding{}.least_reach_px; // the window's, at a spacing of one pixel
 
-    // how a cloud is drawn in a row of the table
-    struct DiscCase
+    struct HidingCase
     {
         const char *name;
-        float point_px, disc_share, spacing_px;
+        CloudHiding hiding;
     };
 
-    int run_discs(const fs::path &folder, const char *pictures, const SavedResultOptions &options)
-    {
-        const SavedResult result = read_result(folder, options);
-        Window window;
-        const Drawing d = drawing_in(window.handle);
-        Renderer renderer;
-        CubedCloud cloud = cubed(result.cloud, result.cloud_levels, options.finest_m, cloud_cube_m);
-        find_surfaces(result, cloud);
-        const double from = result.trajectory.front().time_s, to = result.trajectory.back().time_s;
-        std::vector<View> views = walk_views(result.trajectory, from, to, 12);
-        for (const View &v : whole_views(box_of(result.cloud), 8))
-            views.push_back(v);
-        const DiscCase cases[] = {{"points 1 px", 1.0f, 0.0f, 1.0f},     {"points 2 px", 2.0f, 0.0f, 1.0f},     {"points 4 px", 4.0f, 0.0f, 1.0f},
-                                  {"discs 0.50", 1.0f, 0.5f, 1.0f},      {"discs 0.71", 1.0f, 0.71f, 1.0f},     {"discs 1.00", 1.0f, 1.0f, 1.0f},
-                                  {"points 1 px, moving", 1.0f, 0.0f, 3.0f}, {"discs 0.71, moving", 1.0f, 0.71f, 3.0f}};
-        std::printf("\n%-8s %-20s %-16s %-16s %-16s\n", "view", "drawn as", "drawn [M]", "frame [ms]", "filled [%]");
-        for (const char *name : {"whole", "near", "inside"})
-            for (const DiscCase &c : cases)
-            {
-                std::vector<Drawn> all;
-                for (std::size_t v = 0; v < views.size(); v++)
-                {
-                    if (views[v].name != name)
-                        continue;
-                    all.push_back(draw_view(d, renderer, cloud, views[v], c.spacing_px, c.point_px, c.disc_share));
-                    if (pictures && c.spacing_px == 1.0f && v < 8)
-                    {
-                        // the frame again: the one before is on the screen now
-                        std::vector<CloudRuns> runs(cloud.chunks.size());
-                        choose(cloud, d.projection * views[v].matrix, static_cast<float>(d.height), c.spacing_px, runs);
-                        renderer.begin(0, 0, d.width, d.height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), views[v].matrix, d.projection);
-                        renderer.begin_cloud(ColourMode::Height, cloud.heights, 0.25f, {c.disc_share, c.spacing_px});
-                        for (std::size_t k = 0; k < runs.size(); k++)
-                            renderer.draw_cloud(cloud.chunks[k]->buffer, Eigen::Affine3f::Identity(), c.point_px, runs[k]);
-                        renderer.end_cloud();
-                        glFinish();
-                        std::string file = std::string(name) + "_" + std::to_string(v) + "_" + c.name + ".ppm";
-                        std::replace(file.begin(), file.end(), ' ', '_');
-                        save_picture(d, fs::path(pictures) / file);
-                    }
-                }
-                std::printf("%-8s %-20s %s %s %s\n", name, c.name, middle_and_most(all, [](const Drawn &a) { return static_cast<double>(a.points) / 1e6; }).c_str(),
-                            middle_and_most(all, [](const Drawn &a) { return a.ms; }).c_str(), middle_and_most(all, [](const Drawn &a) { return 100.0 * a.filled; }).c_str());
-                std::fflush(stdout);
-            }
-        std::printf("peak memory %.2f GB\n", peak_memory_gb());
-        return 0;
-    }
-
-    struct WebCase
-    {
-        const char *name;
-        float disc_share;
-        float reach = 0.0f; // the longest line in grid steps; 0: no web
-        float width_px = 1.0f;
-    };
-
-    struct WebOnCard
-    {
-        std::shared_ptr<const FoundWeb> found;
-        CloudWeb card;
-        std::vector<WebBlock> blocks; // of the lines on the card
-    };
-
-    Drawn draw_web_view(const Drawing &d, Renderer &renderer, const CubedCloud &cloud, const View &view, const WebCase &c, const WebOnCard &web, const fs::path &picture)
+    Drawn draw_hiding_view(const Drawing &d, Renderer &renderer, const CubedCloud &cloud, const View &view, const CloudHiding &hiding, const fs::path &picture)
     {
         Drawn drawn;
         std::vector<CloudRuns> runs(cloud.chunks.size());
@@ -785,11 +685,9 @@ void main() { pixel = vec4(shade, 1.0); }
             const Clock::time_point t0 = Clock::now();
             drawn = choose(cloud, d.projection * view.matrix, static_cast<float>(d.height), 1.0f, runs);
             renderer.begin(0, 0, d.width, d.height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view.matrix, d.projection);
-            renderer.begin_cloud(ColourMode::Height, cloud.heights, 0.25f, {c.disc_share, 1.0f});
+            renderer.begin_cloud(ColourMode::Height, cloud.heights, 0.25f, hiding);
             for (std::size_t k = 0; k < runs.size(); k++)
-                renderer.draw_cloud(cloud.chunks[k]->buffer, Eigen::Affine3f::Identity(), 1.0f, runs[k]);
-            if (c.reach > 0.0f)
-                renderer.draw_cloud_web(web.card, Eigen::Affine3f::Identity(), c.width_px, web_runs(web.blocks, CubeView(d.projection * view.matrix, static_cast<float>(d.height), 1.0f), web.found->grid_m));
+                renderer.draw_cloud(cloud.chunks[k]->buffer, Eigen::Affine3f::Identity(), 2.0f, runs[k]);
             renderer.end_cloud();
             glFinish();
             if (f >= 0)
@@ -797,6 +695,7 @@ void main() { pixel = vec4(shade, 1.0); }
             if (f == 6)
             {
                 drawn.filled = filled_share(d);
+                drawn.coloured = coloured_share(d);
                 if (!picture.empty())
                     save_picture(d, picture);
             }
@@ -808,42 +707,27 @@ void main() { pixel = vec4(shade, 1.0); }
         return drawn;
     }
 
-    int run_web(const fs::path &folder, const char *pictures, const SavedResultOptions &options)
+    int run_hiding(const fs::path &folder, const char *pictures)
     {
+        SavedResultOptions options;
+        options.finest_m = options.coarsest_m = 0.02; // the window's own
         const SavedResult result = read_result(folder, options);
         Window window;
         const Drawing d = drawing_in(window.handle);
         Renderer renderer;
-        CubedCloud cloud = cubed(result.cloud, result.cloud_levels, options.finest_m, cloud_cube_m);
-        WebOnCard web;
-        {
-            std::vector<CloudPoint> points;
-            for (std::size_t k = 0; k < result.cloud.size(); k++)
-                points.push_back({result.cloud[k].position, static_cast<float>(result.cloud[k].reflectivity), 0.0f, 0.0f, result.cloud_levels[k]});
-            TbbExecutor parallel;
-            const std::atomic<bool> stop{false};
-            const Clock::time_point t0 = Clock::now();
-            web.found = make_web(points, options.finest_m, 0.0, WebFinder::most_points, parallel, stop);
-            std::printf("web: %zu lines between %zu points, grid %.1f cm, found in %.2f s\n", web.found->lengths.size(), web.found->points.size(), 100.0 * web.found->grid_m, seconds_since(t0));
-            if (!web.card.set(web.found->points, web.found->lines))
-                throw std::runtime_error("no memory on the graphics card for the web");
-        }
-        const double from = result.trajectory.front().time_s, to = result.trajectory.back().time_s;
-        const std::vector<View> views = walk_views(result.trajectory, from, to, 6);
-        const WebCase cases[] = {{"points", 0.0f}, {"web 1.0", 0.0f, 1.0f}, {"web 1.5", 0.0f, 1.5f}, {"web 1.0 3px", 0.0f, 1.0f, 3.0f}};
-        std::printf("\n%-8s %-20s %-16s %-16s\n", "view", "drawn as", "frame [ms]", "filled [%]");
-        for (const char *name : {"near", "inside"})
-            for (const WebCase &c : cases)
+        const CubedCloud cloud = cubed(result.cloud, result.cloud_levels, options.finest_m, cloud_cube_m);
+        std::vector<View> views = walk_views(result.trajectory, result.trajectory.front().time_s, result.trajectory.back().time_s, 6);
+        views.push_back(whole_views(box_of(result.cloud), 8)[1]);
+        const HidingCase cases[] = {{"points", {}},
+                                    {"hide 4", {true, 0.04f}},
+                                    {"fill 4", {true, 0.04f, 0.10f, least_reach, true}},
+                                    {"hide 6", {true, 0.06f}},
+                                    {"fill 6", {true, 0.06f, 0.10f, least_reach, true}},
+                                    {"fill 8", {true, 0.08f, 0.10f, least_reach, true}}};
+        std::printf("%zu points\n%-8s %-10s %-16s %-16s %-16s\n", result.cloud.size(), "view", "hiding", "frame [ms]", "coloured [%]", "covered [%]");
+        for (const char *name : {"near", "inside", "whole"})
+            for (const HidingCase &c : cases)
             {
-                const Clock::time_point t0 = Clock::now();
-                if (c.reach > 0.0f)
-                {
-                    const std::vector<std::uint32_t> lines = web_lines_up_to(web.found->lines, web.found->lengths, c.reach);
-                    web.blocks = web_blocks(*web.found, lines);
-                    if (!web.card.set_lines(lines))
-                        throw std::runtime_error("no memory on the graphics card for the web's lines");
-                }
-                const double lines_ms = 1000.0 * seconds_since(t0);
                 std::vector<Drawn> all;
                 for (std::size_t v = 0; v < views.size(); v++)
                 {
@@ -851,13 +735,185 @@ void main() { pixel = vec4(shade, 1.0); }
                         continue;
                     std::string file = std::string(name) + "_" + std::to_string(v) + "_" + c.name + ".ppm";
                     std::replace(file.begin(), file.end(), ' ', '_');
-                    all.push_back(draw_web_view(d, renderer, cloud, views[v], c, web, pictures && v < 8 ? fs::path(pictures) / file : fs::path()));
+                    all.push_back(draw_hiding_view(d, renderer, cloud, views[v], c.hiding, pictures ? fs::path(pictures) / file : fs::path()));
                 }
-                std::printf("%-8s %-20s %s %s  lines chosen in %.0f ms\n", name, c.name, middle_and_most(all, [](const Drawn &a) { return a.ms; }).c_str(),
-                            middle_and_most(all, [](const Drawn &a) { return 100.0 * a.filled; }).c_str(), lines_ms);
+                std::printf("%-8s %-10s %s %s %s\n", name, c.name, middle_and_most(all, [](const Drawn &a) { return a.ms; }).c_str(),
+                            middle_and_most(all, [](const Drawn &a) { return 100.0 * a.coloured; }).c_str(),
+                            middle_and_most(all, [](const Drawn &a) { return 100.0 * a.filled; }).c_str());
                 std::fflush(stdout);
             }
         return 0;
+    }
+
+    // ---- --hide-check (per-term-probes 10.6n): the hiding and the filling on made-up points with known answers ----
+
+    constexpr float check_grid_m = 0.015f;
+
+    CloudPoint check_point(const Eigen::Vector3f &at) { return {at, 0.0f, 0.0f, 0.0f}; }
+    // on the line of sight through the middle of the wall's cell (j, k), at `along` times the wall's distance
+    Eigen::Vector3f through_cell(int j, int k, float along)
+    {
+        return along * Eigen::Vector3f(2.0f, check_grid_m * (static_cast<float>(j) + 0.5f), check_grid_m * (static_cast<float>(k) + 0.5f));
+    }
+    bool in_hole(const Eigen::Vector3f &p, float grown_m) { return std::abs(p.y() + 0.5f) < 0.1f + grown_m && std::abs(p.z()) < 0.1f + grown_m; }
+
+    // A wall 2 m before the eye, 2 m by 1.2 m, its points 1.5 cm apart, with a hole of 20 cm and one point missing; a
+    // point 1 m behind it and one 5 cm behind it, both seen between its points.
+    const Eigen::Vector3f check_missing(2.0f, check_grid_m * 20, check_grid_m * 10), check_hole(2.0f, -0.5f, 0.0f);
+    const Eigen::Vector3f check_far = through_cell(30, -20, 1.5f), check_close = through_cell(-10, 15, 1.025f);
+    std::vector<CloudPoint> check_wall()
+    {
+        std::vector<CloudPoint> points;
+        for (int j = -66; j <= 66; j++)
+            for (int k = -40; k <= 40; k++)
+            {
+                const Eigen::Vector3f p(2.0f, check_grid_m * static_cast<float>(j), check_grid_m * static_cast<float>(k));
+                if (!in_hole(p, 0.0f) && p != check_missing)
+                    points.push_back(check_point(p));
+            }
+        points.push_back(check_point(check_far));
+        points.push_back(check_point(check_close));
+        return points;
+    }
+
+    // the middles of the wall's cells away from the hole and from the two points behind it
+    std::vector<Eigen::Vector3f> wall_cells()
+    {
+        std::vector<Eigen::Vector3f> places;
+        for (int j = -64; j < 64; j++)
+            for (int k = -38; k < 38; k++)
+                if (const Eigen::Vector3f p = through_cell(j, k, 1.0f); !in_hole(p, 0.03f) && !(j == 30 && k == -20) && !(j == -10 && k == 15))
+                    places.push_back(p);
+        return places;
+    }
+
+    // places in the wall's plane 3 to 10 cm beyond its rim, and inside the hole 3 cm from its rim
+    std::vector<Eigen::Vector3f> beside_wall()
+    {
+        std::vector<Eigen::Vector3f> places;
+        for (float y = -1.09f; y <= 1.09f; y += 0.005f)
+            for (float z = -0.70f; z <= 0.70f; z += 0.005f)
+            {
+                const Eigen::Vector3f p(2.0f, y, z);
+                const float beyond = std::max(std::abs(y) - 0.99f, std::abs(z) - 0.60f);
+                if ((beyond > 0.03f && beyond <= 0.10f) || in_hole(p, -0.03f))
+                    places.push_back(p);
+            }
+        return places;
+    }
+
+    // two walls 5 cm apart, seen along them, from 1.5 m to 3 m before the eye; and places in the middle between them
+    std::vector<CloudPoint> check_doubled_wall()
+    {
+        std::vector<CloudPoint> points;
+        for (int i = 0; i <= 100; i++)
+            for (int k = -20; k <= 20; k++)
+                for (const float side : {-0.025f, 0.025f})
+                    points.push_back(check_point({1.5f + check_grid_m * static_cast<float>(i), side, check_grid_m * static_cast<float>(k)}));
+        return points;
+    }
+    std::vector<Eigen::Vector3f> between_walls()
+    {
+        std::vector<Eigen::Vector3f> places;
+        for (float z = -0.2f; z <= 0.2f; z += 0.01f)
+            places.push_back({1.5f, 0.0f, z});
+        return places;
+    }
+
+    // a picture just drawn: what is at a place of the map
+    struct CheckPicture
+    {
+        Drawing d;
+        Eigen::Matrix4f map_to_clip;
+        std::vector<unsigned char> colours;
+        std::vector<float> depths;
+
+        std::size_t pixel(const Eigen::Vector3f &place) const
+        {
+            const std::optional<Eigen::Vector2f> at = pixel_of(place, map_to_clip, static_cast<float>(d.width), static_cast<float>(d.height));
+            if (!at || at->x() < 0.0f || at->y() < 0.0f || at->x() >= static_cast<float>(d.width) || at->y() >= static_cast<float>(d.height))
+                throw std::runtime_error("a place of the check is outside the picture");
+            return static_cast<std::size_t>(d.height - 1 - static_cast<int>(at->y())) * static_cast<std::size_t>(d.width) + static_cast<std::size_t>(at->x());
+        }
+        // something other than the background (the picture's first pixel, a corner nothing is drawn in)
+        bool drawn(const Eigen::Vector3f &place) const { return !std::equal(colours.begin(), colours.begin() + 3, colours.begin() + static_cast<std::ptrdiff_t>(3 * pixel(place))); }
+        // how far the window's depth is there [m]; 0: nothing
+        float metres(const Eigen::Vector3f &place) const
+        {
+            const float depth = depths[pixel(place)];
+            return depth < 1.0f ? Camera::distance_of_depth(depth) : 0.0f;
+        }
+        double drawn_share(const std::vector<Eigen::Vector3f> &places) const
+        {
+            return static_cast<double>(std::count_if(places.begin(), places.end(), [&](const Eigen::Vector3f &p) { return drawn(p); })) / static_cast<double>(places.size());
+        }
+    };
+
+    CheckPicture check_picture(const Drawing &d, Renderer &renderer, const CloudBuffer &points, const CloudHiding &hiding)
+    {
+        const View view = view_at("check", Eigen::Vector3f::Zero(), Eigen::Vector3f::UnitX());
+        renderer.begin(0, 0, d.width, d.height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view.matrix, d.projection);
+        renderer.begin_cloud(ColourMode::Height, {-1.0f, 1.0f}, 0.0f, hiding);
+        renderer.draw_cloud(points, Eigen::Affine3f::Identity(), 1.0f);
+        renderer.end_cloud();
+        glFinish();
+        CheckPicture picture{d, d.projection * view.matrix, picture_of(d), std::vector<float>(static_cast<std::size_t>(d.width) * d.height)};
+        glReadPixels(0, 0, d.width, d.height, GL_DEPTH_COMPONENT, GL_FLOAT, picture.depths.data());
+        glfwSwapBuffers(d.window);
+        if (const GLenum error = glGetError(); error != GL_NO_ERROR)
+            throw std::runtime_error("drawing failed, OpenGL error " + std::to_string(error));
+        return picture;
+    }
+
+    struct Checks
+    {
+        int failed = 0;
+        void operator()(const char *what, bool ok)
+        {
+            std::printf("%-7s %s\n", ok ? "ok" : "FAILED", what);
+            failed += ok ? 0 : 1;
+        }
+    };
+    bool about(float metres, float expected) { return std::abs(metres - expected) < 0.03f; }
+
+    void check_the_wall(const Drawing &d, Renderer &renderer, Checks &check)
+    {
+        CloudBuffer wall;
+        wall.set(check_wall());
+        const CloudHiding hiding{true}, filling{true, CloudHiding{}.gap_m, 0.10f, least_reach, true}; // the gap the window starts with: 6 cm
+        const CheckPicture plain = check_picture(d, renderer, wall, {}), hidden = check_picture(d, renderer, wall, hiding), filled = check_picture(d, renderer, wall, filling);
+        const std::vector<Eigen::Vector3f> cells = wall_cells();
+        check("without the hiding the point 1 m behind the wall is seen", plain.drawn(check_far) && about(plain.metres(check_far), 3.0f));
+        check("with it the point is not drawn, and the wall covers its place", !hidden.drawn(check_far) && about(hidden.metres(check_far), 2.0f));
+        check("the point 5 cm behind the wall stays", hidden.drawn(check_close) && about(hidden.metres(check_close), 2.05f));
+        check("without the filling the wall is its points: between them nothing is drawn", hidden.drawn_share(cells) == 0.0);
+        check("and what is behind is covered there", about(hidden.metres(check_missing), 2.0f) && about(hidden.metres(cells[cells.size() / 2]), 2.0f));
+        check("with the filling the wall is closed between its points", filled.drawn_share(cells) == 1.0);
+        check("the place of the missing point too, at the wall's distance", filled.drawn(check_missing) && about(filled.metres(check_missing), 2.0f));
+        check("the hole of 20 cm stays open", !filled.drawn(check_hole) && filled.metres(check_hole) == 0.0f);
+        check("nothing is filled beyond the wall's rim or inside the hole", filled.drawn_share(beside_wall()) == 0.0);
+        check("the hidden point stays hidden, the one 5 cm behind stays", about(filled.metres(check_far), 2.0f) && about(filled.metres(check_close), 2.05f));
+    }
+
+    void check_the_doubled_wall(const Drawing &d, Renderer &renderer, Checks &check)
+    {
+        CloudBuffer walls;
+        walls.set(check_doubled_wall());
+        const std::vector<Eigen::Vector3f> between = between_walls();
+        check("two walls 5 cm apart, seen along them, are not joined by a gap of 4 cm", check_picture(d, renderer, walls, {true, 0.04f, 0.10f, least_reach, true}).drawn_share(between) == 0.0);
+        check("they are joined by a gap of 8 cm", check_picture(d, renderer, walls, {true, 0.08f, 0.10f, least_reach, true}).drawn_share(between) > 0.9);
+    }
+
+    int run_hiding_check(const fs::path &, const char *)
+    {
+        Window window;
+        const Drawing d = drawing_in(window.handle);
+        Renderer renderer;
+        Checks check;
+        check_the_wall(d, renderer, check);
+        check_the_doubled_wall(d, renderer, check);
+        std::printf("%s\n", check.failed == 0 ? "the hiding's check: all hold" : "the hiding's check: FAILED");
+        return check.failed == 0 ? 0 : 1;
     }
 
     int named(const char *name, int (*run)(const fs::path &, const char *), const fs::path &folder, const char *csv)
@@ -876,33 +932,5 @@ void main() { pixel = vec4(shade, 1.0); }
 
 int card_bench(const fs::path &folder, const char *csv) { return named("card", run_card, folder, csv); }
 int tile_bench(const fs::path &folder, const char *csv) { return named("tiles", run_tiles, folder, csv); }
-int web_bench(const fs::path &folder, const char *pictures, double finest_cm)
-{
-    try
-    {
-        SavedResultOptions options;
-        options.finest_m = options.coarsest_m = finest_cm / 100.0;
-        return run_web(folder, pictures, options);
-    }
-    catch (const std::exception &e)
-    {
-        std::fprintf(stderr, "web: %s\n", e.what());
-        return 1;
-    }
-}
-
-int disc_bench(const fs::path &folder, const char *pictures, double finest_cm, double coarsest_cm)
-{
-    try
-    {
-        SavedResultOptions options;
-        options.finest_m = finest_cm / 100.0;
-        options.coarsest_m = std::max(finest_cm, coarsest_cm) / 100.0;
-        return run_discs(folder, pictures && std::string(pictures) != "-" ? pictures : nullptr, options);
-    }
-    catch (const std::exception &e)
-    {
-        std::fprintf(stderr, "discs: %s\n", e.what());
-        return 1;
-    }
-}
+int hiding_bench(const fs::path &folder, const char *pictures) { return named("hide", run_hiding, folder, pictures); }
+int hiding_check() { return named("hide-check", run_hiding_check, {}, nullptr); }

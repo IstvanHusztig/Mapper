@@ -49,9 +49,11 @@ TEST_CASE("gui app settings: every one is saved and read again")
     s.view.point_cloud = s.view.trajectory = s.view.view_cube = s.view.map_axes = s.view.trajectory_by_window = s.view.dark = false;
     s.view.colour_mode = ColourMode::Distance;
     s.view.point_size_px = 4.5f;
-    s.view.surface_discs = true;
-    s.view.disc_size = 0.9f;
     s.view.edge_shading = 0.75f;
+    s.view.hide_behind = true;
+    s.view.fill_surfaces = true;
+    s.view.hide_gap_m = 0.25f;
+    s.view.hide_margin_m = 0.5f;
     s.run_panel_open = s.log_open = false;
     s.log_height = 250.0f;
     s.analysis = {true, true, true, true, true, true};
@@ -157,6 +159,7 @@ TEST_CASE("gui app settings: the shortcuts as text, a key taken from another act
 
     Shortcuts keys;
     CHECK(keys.of(Action::RotateAroundPickedNode) == Shortcut{"R"});
+    CHECK(keys.of(Action::HideBehind) == Shortcut{"H", true});
     // Z taken by the axes: reset loses it
     const std::optional<Action> lost = keys.assign(Action::MapAxes, Shortcut{"Z"});
     REQUIRE(lost);
