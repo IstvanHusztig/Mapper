@@ -665,11 +665,35 @@ TEST_CASE("window record: the loop's state rebuilt from the record equals the ru
     std::vector<WindowOutcome> outcomes;
     range.outcomes = &outcomes;
     range.forced_last_iteration = &forced;
+    std::vector<WindowRecordRow> rows;
+    range.record = &rows;
     NoPreview preview;
     NoProgress progress;
     double ts_failure = 0.0;
     REQUIRE(process_windows(loop, l.windows, captured.first, l.windows.size() - 1, c, l.state, ts_failure, false, l.store, preview, logger,
                             progress, range));
+    // the record the replay to the end leaves: every window of the run in order, as the run's own (--to-end)
+    const WindowRecord continued = continued_record(record, captured.first, std::move(rows));
+    CHECK(continued.n_windows == record.n_windows);
+    CHECK(continued.end == RecordEnd::complete);
+    REQUIRE(continued.rows.size() == record.rows.size());
+    for (std::size_t i = 0; i < record.rows.size(); i++)
+    {
+        const WindowRecordRow &a = continued.rows[i], &b = record.rows[i];
+        CHECK(a.window == i);
+        CHECK(same(a.poses, b.poses));
+        CHECK(a.last_iteration == b.last_iteration);
+        CHECK(a.map_rebuilt == b.map_rebuilt);
+        CHECK(a.carry.acc_distance == b.carry.acc_distance);
+        CHECK(a.carry.map_rebuilds == b.carry.map_rebuilds);
+        CHECK(a.consecutive_distance == b.consecutive_distance);
+        // a replayed window says that its iterations were forced; everything else of the verdict is the run's
+        CHECK(a.stop == (i < captured.first ? b.stop : LmStop::forced));
+        REQUIRE(a.verdict);
+        std::optional<WindowVerdict> verdict = a.verdict;
+        verdict->evidence.stop = b.verdict->evidence.stop;
+        check_same_verdict(verdict, b.verdict);
+    }
     REQUIRE(outcomes.size() == l.windows.size() - captured.first);
     for (size_t k = 0; k < outcomes.size(); k++)
         CHECK(same(outcomes[k].poses, record.rows[captured.first + k].poses));
@@ -790,6 +814,17 @@ TEST_CASE("window record: a record that does not fit is refused by the rebuild, 
         CHECK_FALSE(rebuild_window_loop(loop, l.windows, 6, moved, c, l.state, l.store, logger, why));
         CHECK(why.find("differs from the record") != std::string::npos);
     }
+}
+
+TEST_CASE("window record: a replay to the end continues it only where its rows are one run's")
+{
+    CHECK(why_not_continued(5, true, 3, false).empty());
+    CHECK(why_not_continued(5, false, 3, false).find("settings") != std::string::npos);
+    CHECK(why_not_continued(5, true, 2, false).find("no verdicts") != std::string::npos);
+    CHECK(why_not_continued(5, true, 3, true).find("scaled") != std::string::npos);
+    // from the first window on every row is the replay's own
+    CHECK(why_not_continued(0, false, 2, false).empty());
+    CHECK_FALSE(why_not_continued(0, true, 3, true).empty());
 }
 
 TEST_CASE("replay from the record: the command line")

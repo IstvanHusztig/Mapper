@@ -1,5 +1,9 @@
 #include "window_record.h"
 
+#include <algorithm>
+#include <iterator>
+#include <utility>
+
 RecordedCarry recorded_carry(const WindowLoopCarry &c)
 {
     RecordedCarry r;
@@ -53,6 +57,28 @@ WindowRecordRow window_record_row(const Window &window, std::size_t w, const Win
     row.carry = recorded_carry(carry);
     row.consecutive_distance = consecutive_distance;
     return row;
+}
+
+WindowRecord continued_record(const WindowRecord &record, std::size_t first, std::vector<WindowRecordRow> rows)
+{
+    WindowRecord out;
+    out.n_windows = record.n_windows;
+    out.rows.assign(record.rows.begin(), record.rows.begin() + std::min(first, record.rows.size()));
+    out.rows.insert(out.rows.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
+    return out;
+}
+
+std::string why_not_continued(std::size_t first, bool same_settings, int record_schema, bool term_scaled)
+{
+    if (term_scaled)
+        return "a term was scaled";
+    if (first == 0)
+        return {};
+    if (!same_settings)
+        return "the odometry settings are not the record's";
+    if (record_schema < 3)
+        return "the record read has no verdicts (schema " + std::to_string(record_schema) + ")";
+    return {};
 }
 
 const char *record_end_name(RecordEnd end)

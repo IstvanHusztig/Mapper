@@ -30,9 +30,55 @@
 #include <iostream>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
+
+namespace
+{
+    // the windows whose steps could not be solved: all of them (the poses are the guess) or some
+    void log_unsolved_steps(const WindowReplayResult &r, std::size_t first, const ReplayCommand &cmd, Logger &logger)
+    {
+        std::string undetermined, some_failed;
+        for (std::size_t k = 0; k < r.outcomes.size(); k++)
+            if (r.outcomes[k].steps_not_applied > 0)
+                (window_undetermined(r.outcomes[k]) ? undetermined : some_failed) +=
+                    " " + std::to_string(first + k + 1) + " (" + std::to_string(r.outcomes[k].steps_not_applied) + " of " +
+                    std::to_string(r.outcomes[k].last_iteration + 1) + " steps)";
+        const std::string under = cmd.has_change() ? " under " + cmd.change_name() : std::string();
+        if (!undetermined.empty())
+            log_info(logger) << "replay: undetermined" << under << " (no step could be solved, the poses are the guess):" << undetermined;
+        if (!some_failed.empty())
+            log_info(logger) << "replay: steps not solved" << under << " (the window moved by the others):" << some_failed;
+    }
+
+    // The later stages and the result, as a run makes them; the result's window record too, or, when there is
+    // none to write (no_record says why), a warning: without it the result view cannot judge the windows. false: nothing is saved.
+    bool save_result_to_end(OdometryPipeline &pipeline, const std::string &out, const OdometryConfig &config, const GuiPreferences &gui,
+                            std::chrono::steady_clock::time_point start, const WindowRecord &record, const std::string &no_record, Logger &logger)
+    {
+        pipeline.post_process();
+        if (config.passage_fit_strict && pipeline.state.passage_fit.status == "failed")
+        {
+            log_error(logger) << "passage_fit_strict: the passage stage failed (" << pipeline.state.passage_fit.error << "); nothing is saved";
+            return false;
+        }
+        TomlConfigRepository config_repository;
+        FolderResultSink sink(out, config_repository, logger);
+        FolderPassageReport passage_report(out);
+        pipeline.save(sink, gui, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), &passage_report);
+        log_info(logger) << "replay from the record: the result saved to " << out;
+        FolderWindowRecordSink record_files(out, config);
+        std::string why;
+        if (!no_record.empty())
+            log_warning(logger) << "replay from the record: the result has no window record: " << no_record
+                                << "; the result view cannot judge its windows";
+        else if (!record_files.write(record, why))
+            log_warning(logger) << "replay from the record: the window record could not be written: " << why;
+        return true;
+    }
+}
 
 int run_replay_from(const std::vector<std::string> &args)
 {
@@ -86,8 +132,6 @@ int run_replay_from(const std::vector<std::string> &args)
         if (!refusals.empty())
             return 1;
     }
-    // the replay writes no record of its own
-    config.write_window_record = false;
 
     ConsoleReporter reporter;
     fs::path record_folder;
@@ -217,6 +261,8 @@ int run_replay_from(const std::vector<std::string> &args)
     WindowReplayResult r;
     WindowRange range;
     range.outcomes = &r.outcomes;
+    std::vector<WindowRecordRow> rows;
+    range.record = &rows; // for a replay to the end, whose result gets a record of its own
     range.terms = config.log_window_terms ? &terms : nullptr;
     range.snapshots = &snapshots;
     if (forcing)
@@ -261,31 +307,19 @@ int run_replay_from(const std::vector<std::string> &args)
     if (r.first_different_window >= 0)
         log_info(reporter) << "replay: first window that differs: " << r.first_different_window + 1;
     log_info(reporter) << "replay: the windows' poses: " << poses_file.string();
-    std::string undetermined, some_failed;
-    for (std::size_t k = 0; k < r.outcomes.size(); k++)
-        if (r.outcomes[k].steps_not_applied > 0)
-            (window_undetermined(r.outcomes[k]) ? undetermined : some_failed) +=
-                " " + std::to_string(first + k + 1) + " (" + std::to_string(r.outcomes[k].steps_not_applied) + " of " +
-                std::to_string(r.outcomes[k].last_iteration + 1) + " steps)";
-    const std::string under = cmd.has_change() ? " under " + cmd.change_name() : std::string();
-    if (!undetermined.empty())
-        log_info(reporter) << "replay: undetermined" << under << " (no step could be solved, the poses are the guess):" << undetermined;
-    if (!some_failed.empty())
-        log_info(reporter) << "replay: steps not solved" << under << " (the window moved by the others):" << some_failed;
+    log_unsolved_steps(r, first, cmd, reporter);
 
-    if (cmd.to_end && !r.cancelled)
+    if (cmd.to_end && r.cancelled)
     {
-        // the later stages and the result, as a run makes them
-        pipeline.post_process();
-        if (config.passage_fit_strict && pipeline.state.passage_fit.status == "failed")
-        {
-            log_error(reporter) << "passage_fit_strict: the passage stage failed (" << pipeline.state.passage_fit.error << "); nothing is saved";
+        log_error(reporter) << "replay from the record: the odometry stopped before the last window; nothing is saved";
+        return 1;
+    }
+    if (cmd.to_end)
+    {
+        const std::string no_record = !config.write_window_record ? "write_window_record is off"
+                                                                  : why_not_continued(first, same_settings, manifest.schema_version, !cmd.scale_source.empty());
+        if (!save_result_to_end(pipeline, cmd.out, config, gui, start, continued_record(record, first, std::move(rows)), no_record, reporter))
             return 1;
-        }
-        FolderResultSink sink(cmd.out, config_repository, reporter);
-        FolderPassageReport passage_report(cmd.out);
-        pipeline.save(sink, gui, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), &passage_report);
-        log_info(reporter) << "replay from the record: the result saved to " << cmd.out;
     }
     if (forcing && !cmd.has_change() && (r.identical != n || r.cancelled))
     {
