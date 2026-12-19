@@ -100,9 +100,17 @@ The model and effort a group needs are named in its title. Runs and merges each 
       warning.
       Verify: 44_short (cosine) IDENTICAL with its manifest but for the parameters file; complexity check and the
       clean-code review before the commit.
-- [ ] 2.4 The C++ against the reference tool on one Livox recording: 44_short's sensor has no usable values, so Livox 3 or
+- [x] 2.4 The C++ against the reference tool on one Livox recording: 44_short's sensor has no usable values, so Livox 3 or
       the forest from its odometry snapshot (the user's go for the run).
       Verify: the spec's tolerances; the saving time before and after.
+      Done 2026-12-19 on Livox 3 (`experiments/reflectivity/livox3_fitted`, `settings/livox-vertical.toml` with
+      `reflectivity_response = 'fitted'`, the branch's build): the fit on 12,875,508 points in 421,674 pieces (share drawn
+      0.514; the Python tool 12,875,442 in 421,718), 141 of 164 range bins and 32 of 32 angle bins measured in both,
+      99.5 % of the points in measured range bins, the last round moved the table by at most 0.90 %, one piece's scatter
+      x1.675 recorded, x1.377 corrected. The factors of the bins both call measured differ by at most 0.065 % (range,
+      at 9.1 m) and 0.013 % (angle), the medians 0.004 % and 0.006 %. The written values of all 38,912,317 points: equal
+      for 99.50 %, 1 apart for the rest, none further; positions, times and raw values identical. The saving stage 74.4 s
+      (the baseline of 2026-12-04 with the cosine, older code: 69.3 s); the Python tool's fit alone 70 s.
 - [x] 2.5 The result view's words: the tooltip of "Reflectivity, normalized" names both ways. The guide and `CLAUDE.md`.
       Verify: `python tools/build_docs_index.py --check`.
 
