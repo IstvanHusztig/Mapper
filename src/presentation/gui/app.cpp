@@ -12,6 +12,7 @@
 #include <shellapi.h>
 #endif
 
+#include "click_gate.h"
 #include "file_dialogs.h"
 #include "full_density.h"
 #include "overview_thinning.h"
@@ -105,18 +106,11 @@ namespace
         // 2026-12-17: no Ctrl + click any more)
         void view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
         void open_marks_menu(const std::optional<NodePick> &node);
-        // A click on the view with the trajectory node under it. While points behind surfaces are hidden (10.6n) a node
-        // a surface covers is not taken, which the frame's depths tell once the clouds are drawn: such a click waits for
-        // them and is acted on in the next frame.
-        struct ViewClick
-        {
-            Eigen::Vector2f at;
-            bool menu = false;
-            std::optional<NodePick> node;
-        };
+        // the click to act on in this frame: while points behind surfaces are hidden (10.6n) one on a trajectory node
+        // waits in the gate for the frame's depths, which draw_map answers once the clouds are drawn
         std::optional<ViewClick> take_view_click(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
         void answer_click();
-        std::optional<ViewClick> click_waiting_, click_answered_;
+        ClickGate click_gate_;
         // the crosshair (10.4b, D36): its keys, the cursor, the surface under it; a click places, a right click cancels
         void placing_frame(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
         // Esc ends the placing, Tab and Shift+Tab step through the surfaces; true while it goes on
@@ -477,8 +471,7 @@ namespace
     {
         if (placing_clicks())
         {
-            click_waiting_.reset();
-            click_answered_.reset();
+            click_gate_.reset();
             return;
         }
         const std::optional<ViewClick> click = take_view_click(view, map_to_clip);
@@ -488,10 +481,10 @@ namespace
             run_view_.pick(click->node);
     }
 
-    std::optional<App::ViewClick> App::take_view_click(const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
+    std::optional<ViewClick> App::take_view_click(const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
     {
-        if (click_answered_)
-            return std::exchange(click_answered_, std::nullopt);
+        if (const std::optional<ViewClick> answered = click_gate_.take_answered())
+            return answered;
         std::optional<ViewClick> click;
         if (const auto at = view_input_.take_click())
             click = ViewClick{*at, false, {}};
@@ -500,22 +493,18 @@ namespace
         if (!click)
             return std::nullopt;
         click->node = trajectory_node_at(view, map_to_clip, click->at);
-        if (!click->node || !options_.hide_behind)
-            return click;
-        click_waiting_ = click; // draw_map answers it
-        return std::nullopt;
+        return click_gate_.pass(*click, options_.hide_behind);
     }
 
     // the waiting click loses its trajectory node if a surface drawn in this frame covers it
     void App::answer_click()
     {
-        if (!click_waiting_)
-            return;
-        const Session &session = run_view_.scene().sessions[click_waiting_->node->session];
-        if (renderer_.covered(session.placement * session.nodes()[click_waiting_->node->node].position))
-            click_waiting_->node.reset();
-        click_answered_ = std::exchange(click_waiting_, std::nullopt);
-        schedule_.request_frame();
+        const auto covered = [this](const NodePick &node) {
+            const Session &session = run_view_.scene().sessions[node.session];
+            return renderer_.covered(session.placement * session.nodes()[node.node].position);
+        };
+        if (click_gate_.answer(covered))
+            schedule_.request_frame();
     }
 
     void App::placing_frame(const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
