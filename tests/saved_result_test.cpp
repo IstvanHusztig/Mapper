@@ -1264,6 +1264,13 @@ TEST_CASE("saved result: an export's file name is completed, and never onto a fi
     CHECK(export_file_for(dir / "NEW.laz", waiting) == dir / "NEW (3).laz");
     CHECK(export_file_for(dir / "flat.las", waiting) == dir / "flat (2).las");
     CHECK(export_file_for(dir / "other.laz", waiting) == dir / "other.laz");
+
+    // waiting too, but on the disk: the dialog asked, and "Replace" holds (review of b30b9287). An older file exported
+    // again, and one finished while the dialog was open
+    CHECK(export_file_for(dir / "wall.laz", {dir / "wall.laz"}) == dir / "wall.laz");
+    make(dir / "new.laz");
+    CHECK(export_file_for(dir / "new.laz", waiting) == dir / "new.laz");
+    CHECK(export_file_for(dir / "new", waiting) == dir / "new (3).laz"); // completed afterwards: still not asked about
     fs::remove_all(dir);
 }
 

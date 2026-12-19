@@ -157,13 +157,14 @@ fs::path export_file_for(const fs::path &typed, const std::vector<fs::path> &wai
     };
     const std::wstring ending = lower(typed.extension().wstring());
     const bool complete = ending == L".laz" || ending == L".las";
-    if (complete && !awaited(typed))
+    std::error_code ec;
+    // there by now: the dialog asked and the answer was to replace it, also when an export still waiting goes there
+    if (complete && (!awaited(typed) || fs::exists(typed, ec)))
         return typed;
     const fs::path extension = complete ? typed.extension() : fs::path(L".laz");
     const fs::path base = complete ? typed.parent_path() / typed.stem() : typed;
     fs::path file = base;
     file += extension;
-    std::error_code ec;
     for (int n = 2; (fs::exists(file, ec) || awaited(file)) && n < 10000; n++)
     {
         file = base;
