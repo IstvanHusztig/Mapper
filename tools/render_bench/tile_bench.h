@@ -20,3 +20,7 @@ int disc_bench(const std::filesystem::path &folder, const char *pictures, double
 // A test: a web of lines between neighbouring points (the Gabriel graph on the overview's one grid), beside points
 // and discs of half the distance to the neighbour: frame time, picture filled, the first views' pictures.
 int web_bench(const std::filesystem::path &folder, const char *pictures, double grid_cm = 2.5);
+
+// render_bench <result> --hide [<folder for pictures>]: the points behind surfaces hidden (10.6m) across gaps of 4, 8 and
+// 16 cm, against every point drawn (2 px): the frame's time, the share of the picture filled, the pictures (.ppm).
+int hiding_bench(const std::filesystem::path &folder, const char *pictures);

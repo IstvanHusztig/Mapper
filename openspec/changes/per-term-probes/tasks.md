@@ -889,6 +889,10 @@ density only for the marked sections, and the camera moves smoothly over it with
         user's window only, not measured.
       Verify: the frame time with `render_bench` before and after; the user's look at Livox 3, the forest and a place
         with a doubled wall, after each step.
+- [ ] 10.6m The user's ask (2026-12-19): "make the hiding an option in the view dropdown and toggled by pressing ctrl+h". Points behind
+      a surface are not drawn (`CloudHiding`), off by default. Measured on Livox 3 (6.6 million points, 1920x1080, the integrated card,
+      median frame, off -> gap 4 cm): near 24 -> 40 ms, inside 16 -> 34 ms, whole 2.7 -> 4.3 ms. Gaps of 8 and 16 cm hide little more
+      and leave dark fringes beside openings. Open: the user's look; if it is preferred, the web and the discs (10.6l) are removed.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the

@@ -765,6 +765,8 @@ void main() { pixel = vec4(shade, 1.0); }
         float disc_share;
         float reach = 0.0f; // the longest line in grid steps; 0: no web
         float width_px = 1.0f;
+        CloudHiding hiding = {};
+        float point_px = 1.0f;
     };
 
     struct WebOnCard
@@ -785,9 +787,9 @@ void main() { pixel = vec4(shade, 1.0); }
             const Clock::time_point t0 = Clock::now();
             drawn = choose(cloud, d.projection * view.matrix, static_cast<float>(d.height), 1.0f, runs);
             renderer.begin(0, 0, d.width, d.height, Eigen::Vector3f(0.1f, 0.1f, 0.1f), view.matrix, d.projection);
-            renderer.begin_cloud(ColourMode::Height, cloud.heights, 0.25f, {c.disc_share, 1.0f});
+            renderer.begin_cloud(ColourMode::Height, cloud.heights, 0.25f, {c.disc_share, 1.0f}, c.hiding);
             for (std::size_t k = 0; k < runs.size(); k++)
-                renderer.draw_cloud(cloud.chunks[k]->buffer, Eigen::Affine3f::Identity(), 1.0f, runs[k]);
+                renderer.draw_cloud(cloud.chunks[k]->buffer, Eigen::Affine3f::Identity(), c.point_px, runs[k]);
             if (c.reach > 0.0f)
                 renderer.draw_cloud_web(web.card, Eigen::Affine3f::Identity(), c.width_px, web_runs(web.blocks, CubeView(d.projection * view.matrix, static_cast<float>(d.height), 1.0f), web.found->grid_m));
             renderer.end_cloud();
@@ -860,6 +862,40 @@ void main() { pixel = vec4(shade, 1.0); }
         return 0;
     }
 
+    int run_hiding(const fs::path &folder, const char *pictures)
+    {
+        SavedResultOptions options;
+        options.finest_m = options.coarsest_m = 0.02; // the window's own
+        const SavedResult result = read_result(folder, options);
+        Window window;
+        const Drawing d = drawing_in(window.handle);
+        Renderer renderer;
+        const CubedCloud cloud = cubed(result.cloud, result.cloud_levels, options.finest_m, cloud_cube_m);
+        std::vector<View> views = walk_views(result.trajectory, result.trajectory.front().time_s, result.trajectory.back().time_s, 6);
+        views.push_back(whole_views(box_of(result.cloud), 8)[1]);
+        const WebOnCard no_web;
+        const auto with = [](const char *name, CloudHiding hiding) { return WebCase{name, 0.0f, 0.0f, 1.0f, hiding, 2.0f}; };
+        const WebCase cases[] = {with("points", {}), with("gap 4", {true, 0.04f}), with("gap 8", {true, 0.08f}), with("gap 16", {true, 0.16f})};
+        std::printf("%zu points\n%-8s %-10s %-16s %-16s\n", result.cloud.size(), "view", "hiding", "frame [ms]", "filled [%]");
+        for (const char *name : {"near", "inside", "whole"})
+            for (const WebCase &c : cases)
+            {
+                std::vector<Drawn> all;
+                for (std::size_t v = 0; v < views.size(); v++)
+                {
+                    if (views[v].name != name)
+                        continue;
+                    std::string file = std::string(name) + "_" + std::to_string(v) + "_" + c.name + ".ppm";
+                    std::replace(file.begin(), file.end(), ' ', '_');
+                    all.push_back(draw_web_view(d, renderer, cloud, views[v], c, no_web, pictures ? fs::path(pictures) / file : fs::path()));
+                }
+                std::printf("%-8s %-10s %s %s\n", name, c.name, middle_and_most(all, [](const Drawn &a) { return a.ms; }).c_str(),
+                            middle_and_most(all, [](const Drawn &a) { return 100.0 * a.filled; }).c_str());
+                std::fflush(stdout);
+            }
+        return 0;
+    }
+
     int named(const char *name, int (*run)(const fs::path &, const char *), const fs::path &folder, const char *csv)
     {
         try
@@ -876,6 +912,7 @@ void main() { pixel = vec4(shade, 1.0); }
 
 int card_bench(const fs::path &folder, const char *csv) { return named("card", run_card, folder, csv); }
 int tile_bench(const fs::path &folder, const char *csv) { return named("tiles", run_tiles, folder, csv); }
+int hiding_bench(const fs::path &folder, const char *pictures) { return named("hide", run_hiding, folder, pictures); }
 int web_bench(const fs::path &folder, const char *pictures, double finest_cm)
 {
     try

@@ -100,6 +100,16 @@ struct CloudDiscs
     float spacing_px = 1.0f;
 };
 
+// Points behind a surface not drawn (per-term-probes 10.6m): a point is left out when points at least margin_m nearer to
+// the eye stand all around it on the screen, across a gap of at most gap_m at their distance (and at least least_gap_px).
+// Nothing is computed beforehand. A larger opening, and what is open to one side, is looked through as before.
+struct CloudHiding
+{
+    bool on = false;
+    float gap_m = 0.04f, margin_m = 0.10f;
+    float least_gap_px = 3.5f;
+};
+
 // runs of a cloud's points: where each starts, and how many points
 struct CloudRuns
 {
@@ -134,7 +144,7 @@ public:
     // With discs, a buffer that has its points' surfaces draws those on a surface as discs: a disc is never smaller
     // than the point itself (size_px), and a point without a surface, or nearer to the surface's end than its disc is
     // large, is the point it is without them.
-    void begin_cloud(ColourMode mode, const ValueRange &range, float edge_shading, const CloudDiscs &discs = {});
+    void begin_cloud(ColourMode mode, const ValueRange &range, float edge_shading, const CloudDiscs &discs = {}, const CloudHiding &hiding = {});
     // the first `count` points only (all: -1)
     void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, int count = -1);
     // only these runs of its points
@@ -166,6 +176,9 @@ private:
     // the program a buffer's points are drawn with, its uniforms set; the buffer bound
     void prepare_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px);
     void set_disc_uniforms();
+    // the off-screen picture's nearest points per block of 2, 4, 8 ... pixels, for the hiding
+    void find_nearest();
+    void set_hiding_uniforms();
 
     unsigned int program_ = 0;       // placed vertices with a colour each
     unsigned int cloud_program_ = 0; // placed points, coloured through the ramp
@@ -186,6 +199,10 @@ private:
     Eigen::Vector3f background_ = Eigen::Vector3f::Zero();
     Eigen::Matrix4f view_ = Eigen::Matrix4f::Identity(), projection_ = Eigen::Matrix4f::Identity(), map_to_clip_ = Eigen::Matrix4f::Identity();
     float edge_shading_ = 0.0f;
+    CloudHiding hiding_;
+    bool off_screen_ = false; // the clouds are drawn into the off-screen picture: the edge shading or the hiding is on
+    unsigned int nearest_program_ = 0, nearest_ = 0, nearest_target_ = 0; // nearest_: a texture, a level per block size
+    int nearest_levels_ = 0;
 
     // a few frames' timer queries in turn: one is read once the card has its answer
     static constexpr int timings = 4;

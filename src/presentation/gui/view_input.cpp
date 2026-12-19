@@ -178,4 +178,6 @@ void ViewInput::handle_keys(Camera &camera, ViewOptions &options, const Shortcut
         camera.toggle_orthographic();
     if (pressed(shortcuts.of(Action::MapAxes)))
         options.map_axes = !options.map_axes;
+    if (pressed(shortcuts.of(Action::HideBehind)))
+        options.hide_behind = !options.hide_behind;
 }

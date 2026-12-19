@@ -859,7 +859,8 @@ namespace
         upload_web(scene);
         const Eigen::Matrix4f map_to_clip = camera_.projection(area.width, area.height) * camera_.view();
         const ColourMode mode = scene.shown_mode(options_.colour_mode);
-        renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading, {options_.surface_discs ? disc_share(options_.disc_size) : 0.0f, drawn_spacing_px_});
+        renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading, {options_.surface_discs ? disc_share(options_.disc_size) : 0.0f, drawn_spacing_px_},
+                              {options_.hide_behind, options_.hide_gap_m, options_.hide_margin_m, CloudHiding{}.least_gap_px * drawn_spacing_px_});
         CloudRuns runs;
         for_each_drawn_run(scene, drawn_cloud(), map_to_clip, area.height, [&](const DrawnPart &part) {
             runs.clear();

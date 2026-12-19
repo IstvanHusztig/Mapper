@@ -16,6 +16,9 @@
 constexpr float web_reach_least = 0.5f, web_reach_most = 2.0f, web_width_most_px = 4.0f; // ViewOptions::web_reach, web_width_px
 constexpr float disc_size_least = 0.25f, disc_size_most = 1.0f; // a disc's radius over the distance to the neighbour
 
+// the ends of ViewOptions::hide_gap_m and hide_margin_m
+constexpr float hide_gap_least_m = 0.02f, hide_gap_most_m = 0.50f, hide_margin_least_m = 0.02f, hide_margin_most_m = 1.0f;
+
 // what the view shows
 struct ViewOptions
 {
@@ -37,6 +40,10 @@ struct ViewOptions
     float web_reach = 1.5f;    // the longest line drawn, in steps of the cloud's grid
     float web_width_px = 1.0f; // the lines' width
     float disc_size = 0.5f;
+    // Points behind a surface are not drawn (10.6m; CloudHiding in renderer.h): the surface is the plane between points in
+    // front at most hide_gap_m apart, and what lies at least hide_margin_m behind it is hidden.
+    bool hide_behind = false;
+    float hide_gap_m = 0.04f, hide_margin_m = 0.10f;
     bool dark = true;        // the theme
 
     bool operator==(const ViewOptions &) const = default;
