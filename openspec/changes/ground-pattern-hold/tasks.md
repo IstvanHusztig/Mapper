@@ -23,6 +23,13 @@ medium. Branch `feature/2026-12-20-ground-pattern` (worktree region-a), based on
       `verify-run`; the result's folder for the user's look.
 - [ ] 2.3 **Stop: the numbers and the map to the user.**
 
+## 2b. Every surface (design D0, step 2; after 2.1 shows the floor works inside the odometry)
+
+- [ ] 2b.1 The picture as cells in space, every point within range; tests with a patterned wall and a patterned
+      ceiling (a known shift along them found), a bare wall (no answer); the floor's tests still pass.
+- [ ] 2b.2 The time per window measured; the forest's windows 60-230 again (must equal the floor's result within the
+      spread of 2.1).
+
 ## 3. How general
 
 - [ ] 3.1 Livox 3 once with the setting on: difference from its baseline, wall pairs.

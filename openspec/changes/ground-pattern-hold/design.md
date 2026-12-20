@@ -19,9 +19,20 @@ section's length or shape; no fix for one recording; handheld only.
 - Cheap: one match per window, no second round, no new unknown.
 
 **Non-Goals:**
-- Walls, ceilings, sloping or stepped floors as their own surfaces; the loop closure; a sensor not held above a floor.
+- The loop closure; the move up and down.
 
 ## Decisions
+
+### D0 Two steps: the floor first, then every surface (the user, 2026-12-20)
+
+Walls and a ceiling carry the same kind of pattern as the floor, and in a passage they run along the path as the floor
+does; measuring only the floor was the shortcut of the first step, not the goal. Step 1 (D1-D3 as written) is the floor,
+because a level floor becomes a picture without finding the surface first, and the forest's weak section has nothing
+else. Step 2, before the setting is switched on in any settings file: the picture is made of cells in space (the same
+cell size, each cell's value with the mean of the occupied cells around it taken off), so every surface within range
+takes part, and the window is matched over horizontal shifts as before; a shift across a surface finds few common cells
+and does not count. The match, the term, the loop and the setting stay. Up and down (a shaft) is not measured by either
+step and is named as a limit.
 
 ### D1 The picture: floor points, 10 cm cells, local mean removed
 
