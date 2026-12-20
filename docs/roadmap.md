@@ -50,7 +50,7 @@ at a time, long runs into the nights.
 | 13 | I10 cause tracing (done) | |
 | 13-14 | I11 light checkpoints (done; the record on by default) | the full 44 after I11 |
 | 15-24 | I3 the result view in the UI (7-8.5 days with the overview, the levels of detail and the Analysis menu in the result view); under way, see the I3 row | |
-| 25 | I4 or I5, the user's choice (the other in January) | the full 44 |
+| 25 | I4 (I5 is done inside P16, in January) | the full 44 |
 | 26-28 | V2 the year's freeze | the full verification |
 | 29-31 | D documentation | |
 
@@ -104,6 +104,7 @@ January behind them. Since the 13th (I10 and I11 placed before I3, design D33) o
 | P13 | Further speed-ups that keep every number: the sines and cosines once per node, one parallel pass for both grids, per-window precomputation. Measure the phases' shares on a Livox run first | new change | P8 | 1 day | proposed; January |
 | P14 | The rest test is made twice and can disagree in the first window after a stop (at most centimetres, not seen in a run) | tracker R66 | P8 | small | proposed, low priority; January |
 | P15 | Small ones: the map test that does not check what its comment says (tracker R69); `--replay-from ... --to-end` that stops early saves nothing and can still exit 0; `tools/reflectivity.py` takes the corrected intensity of a dMapper result as raw; the memory peak of the overview at full density, to measure with `render_bench --loader` | tracker R69 |  | small | proposed; January |
+| P16 | **The loop closure reviewed as a whole** (the user, 2026-12-20), with everything that touches the same code done in it once: (1) read the code and the loops of the saved recordings, the forest first: the floors by height on a slope and cross-floor tries outdoors, repeated places, the search range against large drift, what rejects a loop and whether the log names it, the fixed limits in the code, the rules made on one recording; a ranked list with evidence; (2) the two long functions split (`run_loop_closure`, `optimize_loop_pose_graph`) and, in the same pass, the probe points (all of **I5**, `per-term-probes` group 12), no number changed; (3) the fixes the user picks from the list, each screened by replay: candidates C24 (ties in the coarse search, a robust kernel), C25 (an edge pinned at its segment's first node), the rules not run again after an edge is taken out (the back-end file's open question); (4) the time per try, with the results kept. Not in it: the consistency stage's own flaws (C1, C35), the passage fit | new change; takes in I5, C24, C25 | V2 | set after (1) | January, before P4; its changed numbers get their baselines in V1 with P4's |
 
 ## Track U: the new UI (lane U)
 
@@ -140,7 +141,7 @@ the loop's state. Order: I2 (the "where", text and CSV) → I10 → I11 → I3 �
 | I3 | The result view in the UI: a loader for the end result, the trajectory coloured by trouble, places; mark a section first (a spot on the map and its passes, or a section of the trajectory), with or without a warning; its card holds everything the run recorded there, stage by stage, down to the final pose, and "why" from the per-term rows or a replay from the record on a click; no simple or advanced levels (revised with the user 2026-12-14, design D28); the Analysis menu in the result view (from the record, on by default since 2026-12-14); a large result opens as an overview, full density only for the marked sections, levels of detail while the camera moves (measured first); marks and findings saved with the result; save and open the report. The 2027 step M1 (open a finished result) comes with it | group 10 | I2, I11 | 7-8.5 days | **started** 2026-12-15: 10.0, 10.1, 10.2a, 10.3 done; 10.1b, 10.2 built (on master), awaiting the user's look; 10.3b (places as notes, the user's request 2026-12-16) done; 10.4-10.9 todo |
 | I12 | Save a result again (proposed 2026-12-19, the user's wish): from the final trajectory and the placed clouds (only the saving, minutes) or from the window record (the later stages and the saving), for settings that move no pose (the reflectivity); in the window the user loads a result or its record and saves again, the place in the window to be decided with the user | 10.6o | I11 | 1-2 days | proposed, waits for the user's go |
 | I4 | What a run saves for it: the later stages' evidence, the recording's content hash, the record in every run (its cost measured, the default the user's decision) | group 11 | I2 | 2 days | todo |
-| I5 | The loop closure's and the consistency stage's probe points, so a mark names the stage that moved a wall | group 12 (the old group 5) | I1; its 12.2 after I2 and I3 | 2 days | todo |
+| I5 | The loop closure's and the consistency stage's probe points, so a mark names the stage that moved a wall | group 12 (the old group 5) | I1; its 12.2 after I2 and I3 | 2 days | done inside P16, January (the user, 2026-12-20) |
 | I6 | Trying a fix: the capture for exact windows and the capture-only run, `--probe reproduce` (the checkpoint measurement moved to I11) | group 13 | I4, I11 | 1-2 days | todo, the user's decision |
 | I7 | One settings control for the diagnostics, old keys as aliases | group 14 | I1, I4 (14.6 needs 11.8) | 1-2 days | todo, the user's decision |
 | I8 | Stress: how far a section moves under small changes, on one run: a list of I10's `--set` replays with the spread on top | group 15 | I10 | 1 day | todo, the user's decision |
@@ -150,7 +151,7 @@ the loop's state. Order: I2 (the "where", text and CSV) → I10 → I11 → I3 �
 
 | ID | Step | Needs | Est. | Status |
 |---|---|---|---|---|
-| V1 | New baselines after P4 (manifests and baseline folders, the old ones kept with a date); map quality on the L2 recording's three inputs; the user's look at the clouds | P4b | 1 day | January, with P4 (the user, 2026-12-20) |
+| V1 | New baselines after P16 and P4 (manifests and baseline folders, the old ones kept with a date); map quality on the L2 recording's three inputs; the user's look at the clouds | P4b | 1 day | January, with P4 (the user, 2026-12-20) |
 | V2 | The year's freeze: every recording through the frozen code (the end runs, the passage recordings with the passage settings), the run and map checks, the one Debug build, the master review; the version raised to 0.2.0, since results changed (the user, 2026-12-08) | P2, P3, P5, U6; on the 26th only without P5 (the user's decision above) | 2-3 days | todo |
 
 ## Track D: documentation (last)

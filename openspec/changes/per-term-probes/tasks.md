@@ -1024,6 +1024,8 @@ density only for the marked sections, and the camera moves smoothly over it with
 
 ## 12. The later stages' probe points (design D30, P8; the earlier group 5; back-end agent)
 
+Done inside the roadmap's P16, the review of the loop closure, with the split of its functions (the user, 2026-12-20).
+
 - [ ] 12.1 Tasks 5.1 to 5.4 are done here, as written there.
 - [ ] 12.2 The report's part 5 and the card of a marked section (10.6) read those rows: for a mark's passes, which loop edges and which
       odometry steps carried the correction between them.
