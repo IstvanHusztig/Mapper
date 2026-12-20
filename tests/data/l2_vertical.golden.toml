@@ -26,6 +26,14 @@ filter_threshold_xy_outer = 25.0
 min_counter_concatenated_trajectory_nodes = 0
 threshould_output_filter = 0.4
 
+[ground_pattern]
+ground_pattern_cell_m = 0.1
+ground_pattern_max_range_m = 10.0
+ground_pattern_min_drop_m = 0.7
+ground_pattern_reference_windows = 8
+ground_pattern_sigma_m = 0.04
+use_ground_pattern = false
+
 [gyro_bias_estimation]
 gyro_bias_from_rests = false
 gyro_bias_initial_sigma_deg_s = 10.0
