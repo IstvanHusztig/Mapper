@@ -236,6 +236,10 @@ reflectivity_saturation_value = 151
 # the response to range and angle measured on the recording itself (the user, 2026-12-20; 'cosine': the cosine law)
 reflectivity_response = 'fitted'
 
+[ground_pattern]
+# the floor's reflectivity pattern measures how far the sensor moved where the scans' shape cannot (the user, 2026-12-20)
+use_ground_pattern = true
+
 [paths]
 current_output_dir = ''
 working_directory_preview = ''

@@ -415,3 +415,20 @@ bool capture_took_gyro_bias_from_rests(const WindowCapture &capture, std::uint64
     known = false;
     return false;
 }
+
+std::string capture_replay_refusal(const WindowCapture &capture, std::uint64_t hash, const OdometryConfig &config)
+{
+    if (config.use_ground_pattern)
+        return "replay: use_ground_pattern is on, and a window capture does not hold the floor of the windows before its range: "
+               "use --replay-from with the run's record";
+    bool rests_known = false;
+    const bool capture_rests = capture_took_gyro_bias_from_rests(capture, hash, config, rests_known);
+    if (rests_known ? config.gyro_bias_from_rests == capture_rests : !config.gyro_bias_from_rests)
+        return "";
+    const std::string made = !rests_known     ? "is of an older format that does not say whether it was on"
+                             : capture_rests ? "was made with it on"
+                                             : "was made with it off";
+    return std::string("replay: gyro_bias_from_rests is ") + (config.gyro_bias_from_rests ? "on" : "off") +
+           " in the given parameters, and the capture " + made +
+           ": a window capture is replayed with its own IMU values, so the setting cannot be changed in a replay (a full run is needed)";
+}

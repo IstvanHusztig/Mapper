@@ -1390,6 +1390,7 @@ namespace
         add("end_velocity_tie", u.acc_term && !noise.end_velocity_tied,
             [&](WindowEquations &e) { add_weak_end_velocity_tie(e, noise, w, noise.end_velocity_tied); });
         add("offset_prior", u.acc_term, [&](WindowEquations &e) { add_acceleration_offset_prior(e, noise, offset); });
+        add("ground_pattern", noise.ground_pattern_weight > 0.0, [&](WindowEquations &e) { add_ground_pattern_hold(e, noise, w); });
         add("origin_fix", true, [&](WindowEquations &e) { fix_origin(e, noise); });
         return out;
     }
@@ -1448,6 +1449,7 @@ namespace
     struct CompletenessCase
     {
         bool corridor = false, projection = false, bias = true, imu = true, at_rest = false, end_tied = true;
+        bool ground = false; // the floor pattern holds a node 5 cm off (ground_pattern.h)
         std::string scale_source; // --term-scale (per-term-probes D31): this source's weights times scale_k
         double scale_k = 1.0;
     };
@@ -1482,6 +1484,8 @@ namespace
         MotionModelRotationOptions rotation = o.rotation;
         rotation.estimate_bias = k.bias;
         WindowNoiseModel noise = build_window_noise_model(w, o.scan_to_map, o.motion_model, rotation, acc.imu, o.velocity_prior);
+        if (k.ground)
+            hold_ground_pattern(noise, static_cast<int>(w.poses.size() / 2), w.poses[w.poses.size() / 2].translation().head<2>() + Eigen::Vector2d(0.05, -0.03), 0.04);
         noise.at_rest = k.at_rest;
         if (k.at_rest)
             noise.zero_velocity_weight = 250.0;
@@ -1601,6 +1605,8 @@ TEST_CASE("term scale: every source scaled by k = 0.5 scales its own equations, 
     cases.back().k.end_tied = false;
     cases.push_back({"accelerometer and gyro bias off", {}});
     cases.back().k.imu = cases.back().k.bias = false;
+    cases.push_back({"the floor pattern's hold", {}});
+    cases.back().k.ground = true;
     std::set<std::string> covered;
     for (const Case &c : cases)
     {

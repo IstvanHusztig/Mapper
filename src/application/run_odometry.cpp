@@ -3,6 +3,7 @@
 #include "odometry_state.h"
 
 #include "angle_units.h"
+#include "ground_pattern_step.h"
 #include "holdout.h"
 #include "imu_kinematics.h"
 #include "optimizer_options.h"
@@ -33,6 +34,7 @@ namespace
         s.scan_to_map = get_scan_to_map_options(params);
         s.motion_model = get_motion_model_options(params);
         s.bias_rw_rad = params.gyro_bias_rw_deg_s_sqrt_s * DEG_TO_RAD;
+        s.ground_pattern = get_ground_pattern_options(params);
         s.bias_sigma0_rad = params.gyro_bias_initial_sigma_deg_s * DEG_TO_RAD;
 
         // IMU-aided translation prediction: raw accelerometer and AHRS orientation of every node are needed
@@ -891,6 +893,7 @@ namespace
             log_info(logger) << "accelerometer term: active in " << carry.acc_term_windows << " of " << windows.size() << " windows";
         if (setup.always_on)
             log_info(logger) << "accelerometer always on: " << carry.rest_windows << " of " << windows.size() << " windows at rest";
+        log_ground_pattern_summary(setup.ground_pattern, carry, windows.size(), logger);
         log_info(logger) << "silent events: map rebuilds " << carry.map_rebuilds << ", solver steps skipped " << workspace.steps_skipped
                          << ", big-jump nodes (their steps not applied) " << workspace.big_jump_nodes;
         if (params.log_iteration_convergence && !carry.convergence.empty())
@@ -969,6 +972,7 @@ namespace
         std::optional<double> rotation_rate_rad_s;
         std::optional<Eigen::Vector3d> start_acceleration_mps2;
         std::optional<WindowTermRecord> record;
+        std::optional<GroundPatternMatch> ground_match; // use_ground_pattern: the floor pattern's answer at the guess
     };
 
     // log_window_terms: what the window was prepared with (taken at the end of prepare_window, on its own row)
@@ -1120,6 +1124,7 @@ namespace
         if (params.log_window_terms || c.snapshots())
             w.guess = window;
         w.noise = build_window_noise_model(window, setup.scan_to_map, setup.motion_model, w.rotation_options, w.acc_term.options, w.velocity_prior);
+        w.ground_match = measure_ground_pattern(setup.ground_pattern, w.intermediate_points, window, w.at_rest, carry, w.noise);
         if (!c.range.scale_source.empty()) // a replay's --term-scale: where the weights are made, so the solve and the table see it
             scale_window_noise(w.noise, c.range.scale_source, c.range.scale_k);
         if (params.log_window_terms)
@@ -1410,6 +1415,8 @@ namespace
         if (i + 1 < windows.size())
             place_window_after(windows[i + 1], windows[i].poses[windows[i].poses.size() - 1]);
 
+        log_ground_pattern(i + 1, params, w.intermediate_points, windows[i], w.ground_match, carry, c.logger);
+        keep_ground_reference(c.loop.setup.ground_pattern, w.intermediate_points, windows[i], carry);
         PhaseTimer add_to_map_timer(c.timed(carry.timing.add_to_map));
         const bool map_rebuilt = add_window_to_map(w.intermediate_points, windows[i], carry, c.state, params);
         if (map_rebuilt)
@@ -1530,6 +1537,7 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
             return differs(i, "the distance (not a number)");
         if (i + 1 < windows.size())
             place_window_after(windows[i + 1], window.poses.back());
+        keep_ground_reference(loop.setup.ground_pattern, points, window, carry);
         const bool map_rebuilt = add_window_to_map(points, window, carry, state, params);
         if (i > 1)
             state.consecutive_distance += (windows[i - 1].poses[0].translation() - windows[i - 2].poses[0].translation()).norm();

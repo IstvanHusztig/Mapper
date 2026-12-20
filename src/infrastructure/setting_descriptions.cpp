@@ -74,6 +74,12 @@ const std::map<std::string, std::string> descriptions = {
     {"gyro_bias_initial_sigma_deg_s", "How uncertain the offset is at the start [deg/s]."},
     {"gyro_bias_max_deg_s", "The largest offset that is accepted, per axis [deg/s]."},
     {"gyro_bias_from_rests", "Takes the gyro's offset from standing still at the start and the end of the recording. One of the two is enough; without either the recording isn't processed. The passage fit needs it."},
+    {"use_ground_pattern", "Uses the floor's reflectivity pattern to measure how far the sensor moved where the scans' shape says nothing about it (flat ground, a smooth passage). Each window's floor is matched against the floor of the windows just before it."},
+    {"ground_pattern_sigma_m", "How exactly the floor pattern places a window [m]. Smaller: the pattern counts for more against the other terms."},
+    {"ground_pattern_cell_m", "The cells of the floor's reflectivity picture [m]."},
+    {"ground_pattern_min_drop_m", "A point counts as floor when it lies at least this far below the sensor [m]."},
+    {"ground_pattern_max_range_m", "Floor points farther than this from the sensor are not used [m]."},
+    {"ground_pattern_reference_windows", "How many windows before a window make up the floor it is matched against."},
     {"handoff_tail_nodes", "The last poses of a window, which see few points, are taken from the IMU before the next window starts from them: how many. 0: off."},
     {"handoff_tail_velocity_span_nr_samples", "Over how many IMU samples the speed for that is measured. 0: off."},
     // loop_closure

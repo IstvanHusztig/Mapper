@@ -313,11 +313,52 @@ void log_noise_budget(const OdometryConfig &p, Logger &logger)
                      << " " << v(p.lidar_odometry_motion_model_fix_origin_ka_1_sigma_deg) << " (used as radians, tracker C37)";
 }
 
+void hold_ground_pattern(WindowNoiseModel &noise, int node, const Eigen::Vector2d &target, double sigma_m)
+{
+    noise.ground_pattern_node = node;
+    noise.ground_pattern_target = target;
+    noise.ground_pattern_weight = sigma_m > 0.0 ? 1.0 / (sigma_m * sigma_m) : 0.0;
+}
+
+namespace
+{
+    // a source --term-scale can scale, and how its weights in the model are multiplied
+    struct ScalableSource
+    {
+        std::string name;
+        void (*scale)(WindowNoiseModel &noise, double k);
+    };
+
+    const std::vector<ScalableSource> &scalable_sources()
+    {
+        using M = WindowNoiseModel;
+        static const std::vector<ScalableSource> sources = {
+            {"ndt_indoor", [](M &n, double k) { n.ndt.indoor.scale *= k; }},
+            {"ndt_outdoor", [](M &n, double k) { n.ndt.outdoor.scale *= k; }},
+            {"edge_position", [](M &n, double k) { n.edges.x *= k; n.edges.y *= k; n.edges.z *= k; }},
+            {"edge_rotation", [](M &n, double k) { for (Eigen::Vector3d &r : n.edges.rotation) r *= k; }},
+            {"gyro_bias_prior", [](M &n, double k) { n.bias_prior_information *= k; }},
+            {"velocity_continuity", [](M &n, double k) { for (double &w : n.velocity_continuity_weights) w *= k; n.first_step_weight *= k; }},
+            {"accelerometer", [](M &n, double k) { for (AccelerometerTermSpan &t : n.accelerometer_terms) t.weight *= k; }},
+            {"velocity_prior", [](M &n, double k) { n.velocity_prior_information *= k; }},
+            {"zero_velocity", [](M &n, double k) { n.zero_velocity_weight *= k; }},
+            {"end_velocity_tie", [](M &n, double k) { n.end_velocity_tie_weight *= k; }},
+            {"offset_prior", [](M &n, double k) { n.offset_prior_information *= k; }},
+            {"origin_fix", [](M &n, double k) { for (double &w : n.origin) w *= k; }},
+            {"ground_pattern", [](M &n, double k) { n.ground_pattern_weight *= k; }}};
+        return sources;
+    }
+}
+
 const std::vector<std::string> &scalable_term_sources()
 {
-    static const std::vector<std::string> names = {"ndt_indoor",   "ndt_outdoor",   "edge_position", "edge_rotation",
-                                                   "gyro_bias_prior", "velocity_continuity", "accelerometer", "velocity_prior",
-                                                   "zero_velocity", "end_velocity_tie", "offset_prior", "origin_fix"};
+    static const std::vector<std::string> names = []
+    {
+        std::vector<std::string> out;
+        for (const ScalableSource &s : scalable_sources())
+            out.push_back(s.name);
+        return out;
+    }();
     return names;
 }
 
@@ -325,44 +366,12 @@ const std::vector<std::string> &scalable_term_sources()
 // values, so those readings describe the unscaled prior.
 bool scale_window_noise(WindowNoiseModel &noise, const std::string &source, double k)
 {
-    if (k == 1.0)
-        return std::find(scalable_term_sources().begin(), scalable_term_sources().end(), source) != scalable_term_sources().end();
-    if (source == "ndt_indoor")
-        noise.ndt.indoor.scale *= k;
-    else if (source == "ndt_outdoor")
-        noise.ndt.outdoor.scale *= k;
-    else if (source == "edge_position")
-    {
-        noise.edges.x *= k;
-        noise.edges.y *= k;
-        noise.edges.z *= k;
-    }
-    else if (source == "edge_rotation")
-        for (Eigen::Vector3d &r : noise.edges.rotation)
-            r *= k;
-    else if (source == "gyro_bias_prior")
-        noise.bias_prior_information *= k;
-    else if (source == "velocity_continuity")
-    {
-        for (double &w : noise.velocity_continuity_weights)
-            w *= k;
-        noise.first_step_weight *= k;
-    }
-    else if (source == "accelerometer")
-        for (AccelerometerTermSpan &t : noise.accelerometer_terms)
-            t.weight *= k;
-    else if (source == "velocity_prior")
-        noise.velocity_prior_information *= k;
-    else if (source == "zero_velocity")
-        noise.zero_velocity_weight *= k;
-    else if (source == "end_velocity_tie")
-        noise.end_velocity_tie_weight *= k;
-    else if (source == "offset_prior")
-        noise.offset_prior_information *= k;
-    else if (source == "origin_fix")
-        for (double &w : noise.origin)
-            w *= k;
-    else
-        return false;
-    return true;
+    for (const ScalableSource &s : scalable_sources())
+        if (s.name == source)
+        {
+            if (k != 1.0)
+                s.scale(noise, k);
+            return true;
+        }
+    return false;
 }

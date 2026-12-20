@@ -4,6 +4,7 @@
 // passes from one window to the next, and the accelerometer term of one window. In a header so that a window capture
 // (window_capture.h) can hold the loop's state and a replay can continue from it.
 
+#include "ground_pattern.h"
 #include "settled_steps.h"
 #include "input_ports.h"
 #include "odometry_config.h"
@@ -22,6 +23,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <deque>
 #include <vector>
 
 struct WindowRecordRow; // window_record.h
@@ -44,6 +46,7 @@ struct OdometryRunSetup
     bool use_acc_prior = false;               // velocity-continuity prior
     bool uses_previous_velocity = false;      // the acc prior, IMU translation or the accelerometer term need it
     PosePredictionOptions prediction;         // how the initial guess of a window is predicted
+    GroundPatternOptions ground_pattern;      // the floor pattern's measurement (use_ground_pattern)
 };
 
 // log_stage_timing: where the window loop spends its time, summed over all windows
@@ -79,6 +82,11 @@ struct WindowLoopCarry
     std::vector<IterationConvergence> convergence; // per window, with log_iteration_convergence
     std::vector<WindowIteration> iterations;       // the same: every iteration of every window (settled_steps.h)
     std::vector<WindowVerdict> verdicts;           // per window: the window verdict (not written to a capture)
+    // use_ground_pattern: the floor points of the last windows at their solved poses, the next window's reference (not
+    // written to a capture or the record: rebuild_window_loop fills it from the recorded poses), and the run's counts
+    std::deque<std::vector<GroundPoint>> ground_reference;
+    int ground_pattern_clear = 0;
+    int ground_pattern_not_clear = 0;
     OdometryTiming timing;                         // with log_stage_timing
 };
 
