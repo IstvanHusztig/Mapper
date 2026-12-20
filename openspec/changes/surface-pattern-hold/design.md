@@ -330,6 +330,12 @@ up to 0.6 m per axis; a second set planted 1.2 m off, outside the box). Forest 3
   the stations; stage D's limits still met.
 - **Livox 3:** difference from its baseline (`trajectory_seams.py`), wall pairs.
 
+**D-needed. Only where it is needed (the user, 2026-12-20).** The match is computed only in windows the scans' shape holds
+weakly: an information ratio at the guess below a limit. Every window's points still go into the reference, so the
+pattern is there when a weak section begins. The limit leaves room above the loop closure's 0.05: around 1:15 in the forest
+the windows lie at 0.04-0.06 and a limit there would switch from window to window. The measurement needs no limit of its
+own; this one only saves time, so always on is the reference it is checked against.
+
 ## Risks / Trade-offs
 
 - [A wrong answer with a small claimed sigma pulls a window, which then becomes reference] -> P1's tail, P2, the chain
