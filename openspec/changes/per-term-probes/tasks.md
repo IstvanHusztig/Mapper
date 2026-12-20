@@ -935,6 +935,13 @@ density only for the marked sections, and the camera moves smoothly over it with
       clicked node, which names its window and time, also names the distance walked to it and the straight distance from the start.
       Verify: a unit test on a route with a known answer; the user's look. (Built on `fix/2026-12-19-replay-record`.)
 
+- [ ] 10.6r (the user, 2026-12-20; built after the trial branch is merged): **the rotation point under the cursor in the live preview**.
+      While a run is shown live, the view turns about the surface point under the cursor, and the point follows the cursor when
+      it moves. The picture must not jump when the point changes (`Camera::pivot_at` keeps it still); where no point is drawn under
+      the cursor, the point still lies under it, at the depth of the nearest drawn surface on the screen; during a turn the point is held. Decided by the user: only the live preview, and automatic, with no crosshair,
+      menu or click; the result view stays as it is.
+      Verify: unit tests for the choice of the point (a surface, no point under the cursor, a turn going on); the redraw during a run stays
+      within its limit, so that the processing is not slowed; the user's look.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the
@@ -1016,6 +1023,8 @@ density only for the marked sections, and the camera moves smoothly over it with
 - [ ] 11.9 Docs as 9.8. Merge after the step checks; the full 44 on the user's go.
 
 ## 12. The later stages' probe points (design D30, P8; the earlier group 5; back-end agent)
+
+Done inside the roadmap's P16, the review of the loop closure, with the split of its functions (the user, 2026-12-20).
 
 - [ ] 12.1 Tasks 5.1 to 5.4 are done here, as written there.
 - [ ] 12.2 The report's part 5 and the card of a marked section (10.6) read those rows: for a mark's passes, which loop edges and which
