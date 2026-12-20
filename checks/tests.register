@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 720 cases (7 should_fail, 40 skip), 5473 assertions, 716 python tests
-# assertions by macro: CHECK 4001, CHECK_FALSE 429, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 973, REQUIRE_FALSE 12, REQUIRE_MESSAGE 10, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 145 of them in asserting helpers; 324 calls of helpers, 2292 values, 1065 loop lines, 2893 number lines; 87 built files; 2363 python assertions
-# python lines by kind: assert 2385, call 117, conditional 2, default 106, guarded 107, loop 154, number 2109, value 84
+# totals: 734 cases (7 should_fail, 40 skip), 5547 assertions, 721 python tests
+# assertions by macro: CHECK 4051, CHECK_FALSE 441, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 984, REQUIRE_FALSE 12, REQUIRE_MESSAGE 11, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 145 of them in asserting helpers; 327 calls of helpers, 2311 values, 1074 loop lines, 2920 number lines; 89 built files; 2376 python assertions
+# python lines by kind: assert 2398, call 117, conditional 2, default 106, guarded 107, loop 154, number 2115, value 84
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -15,6 +15,7 @@
   built: solve_snapshot_file_test.cpp
   built: run_reporting_test.cpp
   built: recording_files_test.cpp
+  built: utf8_paths_test.cpp
   built: disk_point_store_test.cpp
   built: toml_config_repository_test.cpp
   built: optimizer_options_test.cpp
@@ -34,6 +35,7 @@
   built: report_command_test.cpp
   built: cause_tracing_test.cpp
   built: lm_solver_test.cpp
+  built: settled_steps_test.cpp
   built: window_verdict_test.cpp
   built: window_noise_model_test.cpp
   built: window_cut_test.cpp
@@ -2535,6 +2537,9 @@
 [file] tests/lm_solver_test.cpp
   value: Quadratic :: Eigen::Vector2d target{1.0, -2.0}
   value: Quadratic :: Eigen::Vector2d x{0.0, 0.0}
+  value: Quadratic :: int covariance_calls = 0
+  value: Quadratic :: Eigen::Vector2d covariance_at{0.0, 0.0}
+  value: Quadratic :: Eigen::Vector2d linearized_at{0.0, 0.0}
   value: Quadratic :: int apply_calls = 0
   value: Quadratic :: int refuse_call = -1
   value: Quadratic :: int bad_call = -1
@@ -2546,6 +2551,8 @@
   number: apply() :: delta = 1000000.0
   value: apply() :: Eigen::Vector2d h(h_x[0], h_x[1])
   number: apply() :: h = Eigen::Vector2d(5.0, 5.0)
+  number: settled() :: return settled_after > 0 && apply_calls >= settled_after
+  value: Quadratic :: int settled_after = 0
   number: no_stop() :: o.initial_factor = 5.0
   number: no_stop() :: o.convergence_delta_threshold = -1.0
 
@@ -2576,6 +2583,21 @@
   assert: [without a step: the covariance, nothing else] CHECK(n.covariance.rows() == 2)
   assert: [without a step: the covariance, nothing else] CHECK(n.snapshots == 1)
 
+[case] tests/lm_solver_test.cpp :: lm solver: without the step check the covariance is solved once, from the last iteration's undamped matrix
+  markers: -
+  value: LmOptions o = no_stop(6)
+  assert: CHECK(q.covariance_calls == 1)
+  assert: CHECK_FALSE(r.covariance_failed)
+  assert: REQUIRE(after.size() == 7)
+  assert: CHECK(q.covariance_at == after[5])
+  value: double delta = 0.0
+  number: lm_iteration(single, 5.0, false, false, false, delta, c.workspace())
+  assert: CHECK(q.covariance == single.covariance)
+  number: bad.A << 1.0, 1.0, 1.0, 1.0
+  value: [a matrix that cannot be factorized is reported] const LmResult failed = lm_solve(bad, no_stop(2), c.workspace())
+  assert: [a matrix that cannot be factorized is reported] CHECK(failed.covariance_failed)
+  assert: [a matrix that cannot be factorized is reported] CHECK(bad.covariance_calls == 0)
+
 [case] tests/lm_solver_test.cpp :: lm solver: the damping grows tenfold after iterations 10, 20, ... and at once after a refused step
   markers: -
   value: [by schedule] LmOptions o = no_stop(20)
@@ -2600,6 +2622,15 @@
   assert: [converged] CHECK(r.stop == LmStop::converged)
   assert: [converged] CHECK(r.last_iteration < 5)
   assert: [converged] CHECK(std::string(lm_stop_name(r.stop)) == "converged")
+  value: [settled: asked after every iteration, not in a replay] LmOptions o = no_stop(99)
+  number: q.settled_after = 7
+  assert: [settled: asked after every iteration, not in a replay] CHECK(r.stop == LmStop::converged)
+  assert: [settled: asked after every iteration, not in a replay] CHECK(r.last_iteration == 6)
+  assert: [settled: asked after every iteration, not in a replay] CHECK(q.apply_calls == 7)
+  number: replayed.settled_after = 7
+  number: o.last_iteration = 9
+  assert: [settled: asked after every iteration, not in a replay] CHECK(r.stop == LmStop::forced)
+  assert: [settled: asked after every iteration, not in a replay] CHECK(r.last_iteration == 9)
   value: [iteration limit] const LmResult r = lm_solve(q, no_stop(3), c.workspace())
   assert: [iteration limit] CHECK(r.stop == LmStop::iteration_limit)
   assert: [iteration limit] CHECK(r.last_iteration == 3)
@@ -5121,6 +5152,11 @@
   number: output.reflectivity_range_k = -0.5
   assert: CHECK(read_odometry_snapshot(file.path, output, read, why))
 
+[case] tests/odometry_snapshot_test.cpp :: odometry snapshot: the stop rule's limit enters the settings hash only when it is on
+  markers: -
+  number: on.window_settled_step_m = 1e-5
+  assert: CHECK(odometry_settings_hash(on) != odometry_settings_hash(OdometryConfig{}))
+
 [case] tests/odometry_snapshot_test.cpp :: odometry snapshot: the settings hash of the defaults and of the shipped settings files is pinned
   markers: -
   assert: [pin] FAIL_CHECK(message.str())
@@ -5128,7 +5164,7 @@
   call: pin("the built-in defaults", odometry_settings_hash(OdometryConfig{}), 0x1ad4c1d5688ff94aull)
   call: pin("settings/l2-vertical.toml", file_hash("l2-vertical.toml"), 0xf86ccbfcd39e2f17ull)
   call: file_hash("l2-vertical.toml")
-  call: pin("settings/livox-vertical.toml", file_hash("livox-vertical.toml"), 0xf0a7bd2da34ca441ull)
+  call: pin("settings/livox-vertical.toml", file_hash("livox-vertical.toml"), 0x7673c05426372daeull)
   call: file_hash("livox-vertical.toml")
 
 [case] tests/odometry_snapshot_test.cpp :: odometry snapshot: a file that isn't a snapshot is refused
@@ -10005,8 +10041,7 @@
   assert: CHECK(identical(without, with))
   assert: CHECK(workspace.damped.calls() == 30)
   assert: CHECK(workspace.damped.analyses() <= 3)
-  assert: CHECK(workspace.covariance.calls() == 30)
-  assert: CHECK(workspace.covariance.analyses() <= 3)
+  assert: CHECK(workspace.covariance.calls() == 1)
 
 [case] tests/scan_to_map_test.cpp :: scan-to-map: stored cell inverses equal inverting on the spot, bit for bit
   markers: -
@@ -10412,6 +10447,14 @@
 
 [file] tests/settings_refusals_test.cpp
 
+[case] tests/settings_refusals_test.cpp :: settings refusals: a window's settled step is 0 or above
+  markers: -
+  loop: for (const double ok : {0.0, 1e-5})
+  assert: CHECK(settings_refusals(c).empty())
+  number: c.window_settled_step_m = -1e-5
+  assert: REQUIRE(settings_refusals(c).size() == 1)
+  assert: CHECK(settings_refusals(c)[0].find("window_settled_step_m") != std::string::npos)
+
 [case] tests/settings_refusals_test.cpp :: settings refusals: nothing is refused with the passage stage off, or with the settings it was accepted with
   markers: -
   assert: CHECK(settings_refusals(OdometryConfig{}).empty())
@@ -10525,6 +10568,62 @@
   assert: CHECK(settings_refusals(passages).empty())
   assert: CHECK(settings_refusals(passages, SettingsUse::PassageReplay).empty())
   assert: CHECK(settings_refusals(sensor).empty())
+
+[file] tests/settled_steps_test.cpp
+
+[case] tests/settled_steps_test.cpp :: settled steps: two small steps in a row, each of move, turn and velocity holding the window
+  markers: -
+  value: const double duration_s = 0.4
+  value: const NodeStep small{5e-6, 5e-7, 1e-5}
+  number: const NodeStep moved{2e-5, 5e-7, 1e-5}, turned{5e-6, 2e-6, 1e-5}, sped_up{5e-6, 5e-7, 5e-5}, not_applied{}
+  loop: for (const NodeStep &large : {moved, turned, sped_up, not_applied})
+  value: SettledSteps s(1e-5, duration_s)
+  assert: CHECK_FALSE(s.settled())
+  assert: CHECK_FALSE(s.settled())
+  assert: CHECK_FALSE(s.settled())
+  assert: CHECK(s.settled())
+  assert: CHECK_FALSE(s.settled())
+  value: SettledSteps taken_back(1e-5, duration_s)
+  assert: CHECK_FALSE(taken_back.settled())
+
+[case] tests/settled_steps_test.cpp :: settled steps: off at 0
+  markers: -
+  loop: for (SettledSteps s : {SettledSteps(), SettledSteps(0.0, 0.4)})
+  loop: for (int k = 0; k < 3; k++)
+  number: s.add(NodeStep{0.0, 0.0, 0.0})
+  assert: CHECK_FALSE(s.settled())
+
+[case] tests/settled_steps_test.cpp :: settled steps: the largest move and turn of any node, down to a millionth of a degree
+  markers: -
+  value: std::vector<Eigen::Affine3d> before(3, Eigen::Affine3d::Identity())
+  number: before[1].rotate(Eigen::AngleAxisd(0.7, Eigen::Vector3d(1.0, 2.0, 3.0).normalized()))
+  number: before[1].pretranslate(Eigen::Vector3d(100.0, -50.0, 3.0))
+  number: after[1].rotate(Eigen::AngleAxisd(2e-8, Eigen::Vector3d::UnitY()))
+  number: after[2].pretranslate(Eigen::Vector3d(0.0, 3e-6, 4e-6))
+  assert: CHECK(step.m == doctest::Approx(5e-6))
+  assert: CHECK(step.rad == doctest::Approx(2e-8).epsilon(1e-3))
+  assert: CHECK(largest_node_step(before, before).m == 0.0)
+
+[case] tests/settled_steps_test.cpp :: settled steps: the iteration table holds each step and the way to go, with its sign along the travel
+  markers: -
+  number: [at] s.poses.assign(2, Eigen::Affine3d::Identity())
+  number: [at] s.poses[1].translation() = Eigen::Vector3d(x, 0.1, 0.0)
+  number: [at] s.velocity_end = Eigen::Vector3d(v, 0.0, 0.0)
+  number: [at] s.step = {0.01, 0.0, 0.2}
+  number: [at] s.lm_factor = 5.0
+  value: const std::vector<WindowIteration> rows = window_iterations(12, 0.4, {at(1.0, 0.5), at(1.3, 0.8), at(1.2, 0.7)}, Eigen::Vector3d::UnitX())
+  assert: REQUIRE(rows.size() == 3)
+  assert: CHECK(rows[0].window == 12)
+  assert: CHECK(rows[2].iteration == 3)
+  assert: CHECK(rows[0].step.mps == 0.2)
+  assert: CHECK(rows[0].to_go.m == doctest::Approx(0.2))
+  assert: CHECK(rows[0].to_go.mps == doctest::Approx(0.2))
+  assert: CHECK(rows[0].to_go_along_m == doctest::Approx(0.2))
+  assert: CHECK(rows[1].to_go_along_m == doctest::Approx(-0.1))
+  assert: CHECK(rows[2].to_go.m == 0.0)
+  assert: CHECK(rows[2].to_go.rad == 0.0)
+  assert: CHECK(rows[2].to_go.mps == 0.0)
+  assert: CHECK(window_iterations(1, 0.4, {}, Eigen::Vector3d::UnitX()).empty())
 
 [file] tests/smoke_test.cpp
 
@@ -14508,6 +14607,8 @@
   number: got = {k: v for k, v in flat(tomllib.loads(pc.derive_settings(ROOT / 'settings' / 'livox-vertical.toml', role))).items() if k[0] != 'output'}
   number: want = {k: v for k, v in flat(fixture[role]['settings']).items() if k[0] != 'output'}
   assert: self.assertNotIn(('loop_closure', 'loop_closure_time_support_limit'), want)
+  assert: self.assertNotIn(('lidar_odometry_control', 'window_settled_step_m'), want)
+  number: want['lidar_odometry_control', 'window_settled_step_m'] = 1e-05
   assert: self.assertEqual(diff, [], f"{role} ({fixture[role]['file']})")
   assert: self.assertIs(type(got[k]), type(want[k]), f'{role} {k}')
 
@@ -18198,6 +18299,40 @@
   assert: self.assertEqual(len(f['pair_d']), len(f['pair_a']))
   assert: self.assertEqual(f['pair_a'].shape[1], 4)
 
+[file] tests/test_stop_rule_table.py
+  number: sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'tools'))
+
+[case] tests/test_stop_rule_table.py :: StopRuleTable.test_two_small_steps_in_a_row
+  markers: -
+  number: rows = [(s, 0, 0) for s in (1.0, 0.1, 1.0, 0.1, 0.1, 0.1)]
+  assert: self.assertEqual(t.stop_index(rows, 0.5), 4)
+  assert: self.assertIsNone(t.stop_index(rows, 0.1))
+
+[case] tests/test_stop_rule_table.py :: StopRuleTable.test_turn_velocity_and_a_step_not_applied_count
+  markers: -
+  assert: self.assertAlmostEqual(w[1][0][0], 0.02)
+  assert: self.assertAlmostEqual(w[1][0][1], 0.05)
+  assert: self.assertEqual(w[1][1], (float('inf'), 0.003, -0.002))
+
+[case] tests/test_stop_rule_table.py :: StopRuleTable.test_row_counts_and_signed_sum
+  markers: -
+  number: windows = {w: [(1e-06, 0.002, 0), (1e-06, 0.001, s * 0.001), (1e-06, 0, 0)] for w, s in ((1, 1), (2, 1), (3, -1))}
+  number: windows[4] = [(1.0, 1.0, 0), (1.0, 1.0, 0), (1.0, 0.0, 0)]
+  number: r = t.row_of(windows, 1e-05, [[1, 2], [3]])
+  assert: self.assertEqual((r['never'], r['p95'], r['mean']), (1, 3, 9 / 4))
+  assert: self.assertAlmostEqual(r['largest_mm'], 1.0)
+  assert: self.assertAlmostEqual(r['weak_mm'], 2.0)
+
+[case] tests/test_stop_rule_table.py :: StopRuleTable.test_weak_runs
+  markers: -
+  assert: self.assertEqual(t.weak_runs(path, 0.05), [[2, 3], [5]])
+
+[case] tests/test_stop_rule_table.py :: StopRuleTable.test_main
+  markers: -
+  assert: self.assertEqual(t.main([table]), 0)
+  assert: self.assertIn('NOT MEASURED', out.getvalue())
+  assert: self.assertEqual(t.main([self.file(HEADER)]), 1)
+
 [file] tests/test_term_probes.py
   value: ROOT = Path(__file__).resolve().parents[1]
   number: sys.path.insert(0, str(ROOT / 'tools'))
@@ -19862,6 +19997,7 @@
   number: make_chain() :: c.v_previous_end = v1 + a * (nodes - 1) * dt
   number: loop_config() :: c.nr_iter = 20
   number: loop_config() :: c.real_time_threshold_seconds = 1000.0
+  number: run_third_window() :: store.save(PointSet::WindowIntermediate, 2, {})
   value: run_third_window() :: double ts_failure = 0.0
   number: run_third_window() :: start_window_loop(loop, chain.windows[0], c, logger)
   number: run_third_window() :: r.carried_velocity = Eigen::Vector3d(chain.v_previous_end, 0.0, 0.0)
@@ -20017,6 +20153,16 @@
   value: const double step_in_g_over_k = (e.rhs(2, 0) / e.matrix(2, 2)) / (g / k)
   assert: CHECK(step_in_g_over_k <= 1.0 + 1e-9)
 
+[case] tests/unit_cases_ndt_test.cpp :: ndt cell: an inverse with an entry that is not a number is not usable
+  markers: -
+  assert: CHECK(ndt_inverse_usable(inverse))
+  number: inverse(1, 2) = std::numeric_limits<double>::quiet_NaN()
+  assert: CHECK_FALSE(ndt_inverse_usable(inverse))
+  number: inverse(1, 2) = -100000.0
+  assert: CHECK(ndt_inverse_usable(inverse))
+  number: inverse(1, 2) = -100001.0
+  assert: CHECK_FALSE(ndt_inverse_usable(inverse))
+
 [case] tests/unit_cases_ndt_test.cpp :: unit case K9: the cell test on the same plane, axis-aligned and turned 45 degrees
   markers: -
   value: const double sigma_n = 0.003
@@ -20053,6 +20199,38 @@
   value: const NdtBucket aligned = plane_cell(0.003, 0.0)
   value: const NdtBucket turned = plane_cell(0.003, 45.0)
   assert: CHECK(aligned.inverse_usable == turned.inverse_usable)
+
+[file] tests/utf8_paths_test.cpp
+  conditional: #ifdef _WIN32
+  conditional: #endif
+  conditional: #ifdef _WIN32
+  conditional: #endif
+
+[case] tests/utf8_paths_test.cpp :: utf8 paths: the program's code page is UTF-8
+  markers: -
+  conditional: #ifdef _WIN32
+  assert: CHECK(GetACP() == CP_UTF8)
+  conditional: #endif
+  assert: CHECK(fs::path(folder_name) == from_utf8(folder_name))
+
+[case] tests/utf8_paths_test.cpp :: utf8 paths: a cloud and the settings in a folder named erdő are written and read through the narrow string
+  markers: -
+  assert: CHECK(fs::is_directory(narrow))
+  assert: REQUIRE(exportLaz(cloud, {{1.0, 0.5, 0.2}}, {10}, {1.0}))
+  assert: CHECK(fs::exists(folder / "lidar0006.laz"))
+  assert: CHECK(load_point_cloud(cloud, false, 0.35, 25.0, Eigen::Vector3d::Zero(), logger).size() == 1)
+  assert: REQUIRE(repository.save(narrow + "/params.toml", config, paths, GuiPreferences{}))
+  assert: CHECK(fs::exists(folder / "params.toml"))
+  assert: REQUIRE(repository.load(narrow + "/params.toml", read_config, read_paths, read_gui))
+  assert: CHECK(read_paths.current_output_dir == narrow)
+
+[case] tests/utf8_paths_test.cpp :: utf8 paths: dMapper-cmd beside this program names a folder erdő as it is, not erdo
+  markers: -
+  assert: REQUIRE(GetModuleFileNameW(nullptr, own, MAX_PATH) > 0)
+  assert: REQUIRE(pipe != nullptr)
+  number: char buffer[512]
+  assert: CHECK(answer.find("lidar_odometry_tests_erd\xC5\x91") != std::string::npos)
+  assert: CHECK(answer.find("lidar_odometry_tests_erdo") == std::string::npos)
 
 [file] tests/window_capture_test.cpp
   number: capture_config() :: c.nr_iter = 5
@@ -20599,18 +20777,23 @@
   value: constexpr int n_samples = 130
   number: imu_pose() :: m.topLeftCorner<3, 3>() = Eigen::AngleAxisd(yaw_rate * t, Eigen::Vector3d::UnitZ()).toRotationMatrix()
   number: yaw_of() :: return std::atan2(m.linear()(1, 0), m.linear()(0, 0))
-  number: cut() :: params.threshold_initial_points = 100
-  number: cut() :: params.threshold_nr_poses = 20
-  number: cut() :: params.decimation = 0.0
-  loop: cut() :: for (int k = 0; k < n_samples; k++)
-  number: cut() :: trajectory[k * imu_dt] = {imu_pose(k * imu_dt), 1000.0 + k * imu_dt}
-  value: cut() :: std::vector<std::vector<Point3Di>> points_per_file(1)
-  loop: cut() :: for (int j = 0; (j + 0.5) * point_dt < n_samples * imu_dt; j++)
-  number: cut() :: p.point = Eigen::Vector3d(2.0, 0.0, 0.0)
-  number: cut() :: p.timestamp = (j + 0.5) * point_dt
-  number: cut() :: points_per_file[0].push_back(p)
-  assert: cut() :: REQUIRE(compute_step_1(points_per_file, params, state, trajectory, c.windows, c.store, logger, progress))
+  number: cut_into() :: params.threshold_initial_points = 100
+  number: cut_into() :: params.threshold_nr_poses = 20
+  number: cut_into() :: params.decimation = 0.0
+  loop: cut_into() :: for (int k = 0; k < n_samples; k++)
+  number: cut_into() :: trajectory[k * imu_dt] = {imu_pose(k * imu_dt), 1000.0 + k * imu_dt}
+  value: cut_into() :: std::vector<std::vector<Point3Di>> points_per_file(1)
+  loop: cut_into() :: for (int j = 0; (j + 0.5) * point_dt < n_samples * imu_dt; j++)
+  number: cut_into() :: p.point = Eigen::Vector3d(2.0, 0.0, 0.0)
+  number: cut_into() :: p.timestamp = (j + 0.5) * point_dt
+  number: cut_into() :: points_per_file[0].push_back(p)
+  assert: cut() :: REQUIRE(cut_into(c, c.store))
   assert: cut() :: REQUIRE(c.windows.size() >= 5)
+
+[case] tests/window_cut_test.cpp :: window cut: a window whose points cannot be written ends the cut
+  markers: -
+  number: return !(set == PointSet::WindowIntermediate && index == 2) && MemoryPointStore::save(set, index, points)
+  assert: CHECK_FALSE(cut_into(c, store))
 
 [case] tests/window_cut_test.cpp :: window hand-off: chained windows keep the rotation between one window's last sample and the next one's first
   markers: -
@@ -20950,6 +21133,31 @@
   call: check_same_row(back.rows[2], unjudged.rows[2])
   call: check_same_row(back.rows[4], unjudged.rows[4])
 
+[case] tests/window_record_test.cpp :: window stop rule: the iteration table changes nothing, a limit ends a settled window early, and its record replays
+  markers: -
+  value: const Recording r = loop_recording(1)
+  call: run(r, c, nullptr, nullptr)
+  value: [logged] double ts_failure = 0.0
+  assert: [logged] REQUIRE(optimize_windows(l.windows, c, l.state, ts_failure, false, l.store, preview, logger, progress, nullptr, nullptr, nullptr, record))
+  call: logged(nullptr)
+  assert: REQUIRE(full_rows.size() == c.nr_iter * plain.size())
+  assert: CHECK(full_rows.front().window == 1)
+  assert: CHECK(full_rows.back().window == static_cast<int>(plain.size()))
+  assert: CHECK(full_rows.front().to_go.m > 0.0)
+  assert: CHECK(full_rows.back().to_go.m == 0.0)
+  loop: for (size_t i = 0; i < plain.size(); i++)
+  assert: CHECK(same(full[i].poses, plain[i].poses))
+  number: c.window_settled_step_m = 1e-5
+  call: logged(&sink)
+  assert: CHECK(std::count_if(rows.begin(), rows.end(), [](const WindowIteration &row) { return row.window == 1; }) < c.nr_iter)
+  assert: CHECK_FALSE(same(stopped[0].poses, plain[0].poses))
+  assert: CHECK(largest_node_step(stopped[0].poses, plain[0].poses).m < 1e-5)
+  assert: REQUIRE_MESSAGE(rebuild_window_loop(loop, l.windows, 0, sink.kept, c, l.state, l.store, logger, why), why)
+  value: double ts_failure = 0.0
+  assert: REQUIRE(process_windows(loop, l.windows, 0, l.windows.size() - 1, c, l.state, ts_failure, false, l.store, preview, logger, progress, range))
+  loop: for (size_t i = 0; i < stopped.size(); i++)
+  assert: CHECK(same(l.windows[i].poses, stopped[i].poses))
+
 [case] tests/window_record_test.cpp :: window record: a record of schema 2 (without verdicts) still reads, its windows without a verdict
   markers: -
   value: const Recording r = loop_recording(1)
@@ -21133,6 +21341,20 @@
   assert: CHECK(parse({"res", "p.toml", "--windows", "1-2"}) == 2)
   assert: CHECK(parse({"res", "rec", "p.toml", "--windows", "1-2", "--frobnicate"}) == 2)
   assert: CHECK(parse_replay_command({"cap", "p.toml", "--windows", "1-2"}, c, why) == 2)
+
+[case] tests/window_record_test.cpp :: window loop: a window whose points cannot be read stops the run, with the windows after it placed behind the last solved one
+  markers: -
+  value: const Recording r = loop_recording(1)
+  loop: for (const std::size_t lost : {std::size_t(0), std::size_t(4)})
+  loop: for (std::size_t w = 0; w < r.points.size(); w++)
+  value: double ts_failure = 0.0
+  assert: CHECK_FALSE(optimize_windows(l.windows, c, l.state, ts_failure, false, store, preview, logger, progress, nullptr, nullptr, nullptr, &record))
+  assert: CHECK(record.kept.rows.size() == lost)
+  assert: CHECK(record.kept.end == RecordEnd::cancelled)
+  loop: for (std::size_t w = std::max<std::size_t>(lost, 1); w < l.windows.size(); w++)
+  number: place_window_after(again, l.windows[w - 1].poses.back())
+  assert: CHECK((again.poses.front().matrix() - l.windows[w].poses.front().matrix()).cwiseAbs().maxCoeff() < 1e-9)
+  assert: CHECK((again.poses.back().matrix() - l.windows[w].poses.back().matrix()).cwiseAbs().maxCoeff() < 1e-9)
 
 [file] tests/window_steps_test.cpp
   value: constexpr double dt = 0.01
