@@ -82,3 +82,5 @@ each with its basis.
       tracker R73, the docs index.
 - [ ] 6.4 The master reviewer after the push; archive (with a delta that removes `ground-pattern-hold`'s requirements
       if that change is archived by then).
+- [ ] 6.5 The pattern matching stays an option beside the consistency pass (shown in the run panel), **on by default**: the
+      user, 2026-12-20, who also accepted its time cost. A sensor it was not tried on says so in its settings file.
