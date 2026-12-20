@@ -935,11 +935,11 @@ density only for the marked sections, and the camera moves smoothly over it with
       clicked node, which names its window and time, also names the distance walked to it and the straight distance from the start.
       Verify: a unit test on a route with a known answer; the user's look. (Built on `fix/2026-12-19-replay-record`.)
 
-- [ ] 10.6r PROPOSED, waits for the user's go (the user, 2026-12-20): **the rotation point under the cursor in the live preview**.
+- [ ] 10.6r (the user, 2026-12-20; built after the trial branch is merged): **the rotation point under the cursor in the live preview**.
       While a run is shown live, the view turns about the surface point under the cursor, and the point follows the cursor when
       it moves. The picture must not jump when the point changes (`Camera::pivot_at` keeps it still); over empty space the last
-      point stays; during a turn the point is held. To settle with the user: only the live preview, or the result view too, where
-      a rotation point placed by hand would have to win.
+      point stays; during a turn the point is held. Decided by the user: only the live preview, and automatic, with no crosshair,
+      menu or click; the result view stays as it is.
       Verify: unit tests for the choice of the point (a surface, empty space, a turn going on); the redraw during a run stays
       within its limit, so that the processing is not slowed; the user's look.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
