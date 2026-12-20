@@ -802,10 +802,25 @@ void Renderer::draw_points(const VertexBuffer &vertices, float size_px, const Ei
     glDrawArrays(GL_POINTS, 0, vertices.size_);
 }
 
-void Renderer::draw_lines(const VertexBuffer &vertices)
+void Renderer::draw_outlined(const VertexBuffer &outer, float outer_px, const VertexBuffer &inner, float inner_px, const VertexBuffer &raised)
 {
+    glDepthMask(GL_FALSE); // the outer points of one place must not cover the inner ones of the next
+    draw_points(outer, outer_px);
+    draw_points(inner, inner_px);
+    glDepthMask(GL_TRUE);
+    glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+    draw_points(raised, outer_px);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+}
+
+void Renderer::draw_lines(const VertexBuffer &vertices, bool on_top)
+{
+    if (on_top)
+        glDisable(GL_DEPTH_TEST);
     glUseProgram(program_);
     set_uniform(program_, "map_to_clip", map_to_clip_);
     glBindVertexArray(vertices.array_);
     glDrawArrays(GL_LINES, 0, vertices.size_);
+    if (on_top)
+        glEnable(GL_DEPTH_TEST);
 }

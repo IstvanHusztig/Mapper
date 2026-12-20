@@ -21,6 +21,7 @@
 #include "panels/log_panel.h"
 #include "panels/panels.h"
 #include "panels/settings_editor.h"
+#include "hidden_marks.h"
 #include "picking.h"
 #include "renderer.h"
 #include "run_view.h"
@@ -101,7 +102,7 @@ namespace
         void follow_log_file();
         void draw_panels(const Look &look, const FrameLayout &layout, Request &request);
         // the shown result's trajectory node within reach of a click, if the trajectory is shown
-        std::optional<NodePick> trajectory_node_at(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at);
+        void find_trajectory_nodes(ViewClick &click, const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
         // a left click picks a node, a right click opens the marks menu (the rotation point is set from its menus, the user
         // 2026-12-17: no Ctrl + click any more)
         void view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
@@ -154,6 +155,10 @@ namespace
         // the marked sections into the card (those whose marks went out)
         void upload_sections(const Scene &scene);
         std::vector<Vertex> map_axes() const;
+        std::vector<Vertex> rotation_cross() const;
+        void hide_marks();
+        void draw_section_lines(const ViewArea &area);
+        std::vector<bool> hidden_places_; // whose number a surface covered in the last frame
         // the file dialogs: they handle the window's messages while they are open, so never within a frame
         void open_dialog();
         void load_parameters_file();
@@ -210,6 +215,7 @@ namespace
         std::map<std::pair<std::size_t, std::uint64_t>, std::unique_ptr<DrawnChunk>> sections_; // by session and section id
         VertexBuffer trajectory_buffer_;
         VertexBuffer bad_buffer_;
+        VertexBuffer section_outer_, section_inner_, section_raised_;
         VertexBuffer lines_buffer_;
 
         FrameSchedule schedule_;
@@ -460,11 +466,16 @@ namespace
             schedule_.request_frame();
     }
 
-    std::optional<NodePick> App::trajectory_node_at(const ViewArea &view, const Eigen::Matrix4f &map_to_clip, const Eigen::Vector2f &at)
+    // the trajectory nodes within reach of a click, the nearest as its node
+    void App::find_trajectory_nodes(ViewClick &click, const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
     {
         if (!options_.trajectory)
-            return std::nullopt;
-        return pick_node(run_view_.scene(), map_to_clip, view.width, view.height, at, px(10.0f));
+            return;
+        click.others = nodes_near(run_view_.scene(), map_to_clip, view.width, view.height, click.at, px(10.0f));
+        if (click.others.empty())
+            return;
+        click.node = click.others.front();
+        click.others.erase(click.others.begin());
     }
 
     void App::view_clicks(const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
@@ -487,12 +498,12 @@ namespace
             return answered;
         std::optional<ViewClick> click;
         if (const auto at = view_input_.take_click())
-            click = ViewClick{*at, false, {}};
+            click = ViewClick{*at, false, {}, {}};
         else if (const auto menu_at = view_input_.take_menu_click())
-            click = ViewClick{*menu_at, true, {}};
+            click = ViewClick{*menu_at, true, {}, {}};
         if (!click)
             return std::nullopt;
-        click->node = trajectory_node_at(view, map_to_clip, click->at);
+        find_trajectory_nodes(*click, view, map_to_clip);
         return click_gate_.pass(*click, options_.hide_behind);
     }
 
@@ -685,7 +696,8 @@ namespace
     void App::draw_marks(const Look &look, const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
     {
         const Session &shown = run_view_.scene().sessions.front();
-        place_markers(look, view, map_to_clip, shown, marks_.selected(), settings_.result_view.place_marker_colour, settings_.result_view.section_colour);
+        place_markers(look, view, map_to_clip, shown, marks_.selected(),
+                      {settings_.result_view.place_marker_colour, settings_.result_view.section_colour, !options_.hide_behind, hidden_places_});
         // a section being marked (10.4): its first node stays marked while the last is picked
         const std::optional<std::size_t> from = marks_.section_from();
         if (from && *from < shown.nodes().size())
@@ -814,15 +826,21 @@ namespace
             if ((options_.point_cloud && scene.points() > 0) || sections_shown)
                 draw_clouds(scene, area);
             grab_under_mouse();
+            // before the trajectory is drawn: seen at a slant its own points would cover each other
+            answer_click();
+            hide_marks();
+            if (options_.trajectory && options_.hide_behind)
+                draw_section_lines(area);
 
             if (options_.trajectory)
                 for (const Session &session : scene.sessions)
                     draw_trajectory(session, lines);
-            answer_click();
         }
 
         lines_buffer_.set(lines);
         renderer_.draw_lines(lines_buffer_);
+        lines_buffer_.set(rotation_cross());
+        renderer_.draw_lines(lines_buffer_, true); // never hidden (the user, 2026-12-19)
     }
 
     // a session's trajectory, coloured by its windows' state, with a cross at its last pose
@@ -949,18 +967,69 @@ namespace
         if (!options_.map_axes && !ImGui::GetIO().KeyCtrl)
             return {};
         const Theme &colours = theme(options_.dark);
-        const auto rgb = [](const Colour &c) { return Eigen::Vector3f(c.r, c.g, c.b); };
         std::vector<Vertex> lines;
-        const Eigen::Vector3f &center = camera_.pose().rotation_center;
         for (int axis = 0; axis < 3; axis++)
         {
-            const Eigen::Vector3f direction = Eigen::Vector3f::Unit(axis);
-            lines.push_back({center - direction, rgb(colours.overlay_text)});
-            lines.push_back({center + direction, rgb(colours.overlay_text)});
-            lines.push_back({Eigen::Vector3f::Zero(), rgb(colours.axis[axis])});
-            lines.push_back({direction * 100.0f, rgb(colours.axis[axis])});
+            const Eigen::Vector3f colour(colours.axis[axis].r, colours.axis[axis].g, colours.axis[axis].b);
+            lines.push_back({Eigen::Vector3f::Zero(), colour});
+            lines.push_back({Eigen::Vector3f::Unit(axis) * 100.0f, colour});
         }
         return lines;
+    }
+
+    // the current rotation point, shown with the axes
+    std::vector<Vertex> App::rotation_cross() const
+    {
+        if (!options_.map_axes && !ImGui::GetIO().KeyCtrl)
+            return {};
+        const Colour &text = theme(options_.dark).overlay_text;
+        const Eigen::Vector3f &centre = camera_.pose().rotation_center;
+        std::vector<Vertex> lines;
+        for (int axis = 0; axis < 3; axis++)
+            for (const float end : {-1.0f, 1.0f})
+                lines.push_back({centre + end * Eigen::Vector3f::Unit(axis), Eigen::Vector3f(text.r, text.g, text.b)});
+        return lines;
+    }
+
+    // which places' numbers a surface covers in this frame; the next frame draws the others (10.6p)
+    void App::hide_marks()
+    {
+        constexpr float clear_m = 0.15f; // a spot lies on its surface, which must not hide it
+        std::vector<bool> hidden;
+        if (options_.trajectory && options_.hide_behind)
+            hidden = hidden_places(run_view_.scene().sessions.front(), [this](const Eigen::Vector3f &place) {
+                return renderer_.covered(towards_eye(place, camera_.view(), camera_.orthographic(), clear_m));
+            });
+        if (hidden == hidden_places_)
+            return;
+        hidden_places_ = std::move(hidden);
+        schedule_.request_frame();
+    }
+
+    // the marked sections' lines in the map, hidden behind surfaces; without the hiding place_markers draws them
+    void App::draw_section_lines(const ViewArea &area)
+    {
+        const Session &session = run_view_.scene().sessions.front();
+        const std::array<float, 3> &c = settings_.result_view.section_colour;
+        const Eigen::Matrix4f map_to_clip = camera_.projection(area.width, area.height) * camera_.view();
+        std::vector<Vertex> outer, inner, raised;
+        for (const ScenePlace &place : session.places)
+        {
+            if (!place.end_time_s || !place.located)
+                continue;
+            for (const Eigen::Vector3f &at : section_line(session, place, map_to_clip, area.width, area.height, px(2.0f)))
+            {
+                outer.push_back({at, Eigen::Vector3f(248.0f, 246.0f, 242.0f) / 255.0f});
+                inner.push_back({at, Eigen::Vector3f(c[0], c[1], c[2])});
+                raised.push_back({towards_eye(at, camera_.view(), camera_.orthographic(), 0.02f), Eigen::Vector3f::Zero()});
+            }
+        }
+        if (outer.empty())
+            return;
+        section_outer_.set(outer);
+        section_inner_.set(inner);
+        section_raised_.set(raised);
+        renderer_.draw_outlined(section_outer_, px(7.0f), section_inner_, px(4.0f), section_raised_);
     }
 
     void App::open_dialog()

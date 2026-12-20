@@ -78,6 +78,21 @@ TEST_CASE("gui windows: the picked node's facts")
     CHECK(node_facts(session, {Eigen::Vector3f::Zero(), 1, 59.97f}).time == "1:00.0");
 }
 
+TEST_CASE("gui windows: a picked node's distances, walked and straight from the start")
+{
+    // 3 m out, 4 m to the side, then back to the start
+    Session session;
+    const std::vector<Eigen::Vector3f> corners = {{1.0f, 1.0f, 0.0f}, {4.0f, 1.0f, 0.0f}, {4.0f, 5.0f, 0.0f}, {1.0f, 1.0f, 0.0f}};
+    for (std::size_t i = 0; i < corners.size(); i++)
+        session.add_node({corners[i], 0, static_cast<float>(i)});
+    const auto at = [&](std::size_t i) { return node_facts(session, session.nodes()[i]); };
+    CHECK(reading(at(0), "Walked") == "0.0 m");
+    CHECK(reading(at(2), "Walked") == "7.0 m");
+    CHECK(reading(at(2), "From the start, straight") == "5.0 m");
+    CHECK(reading(at(3), "Walked") == "12.0 m");
+    CHECK(reading(at(3), "From the start, straight") == "0.0 m");
+}
+
 TEST_CASE("gui windows: a picked node whose window has no readings")
 {
     const NodeFacts facts = node_facts(Session(), {Eigen::Vector3f::Zero(), 7, 2.0f});
