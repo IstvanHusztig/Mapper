@@ -342,6 +342,9 @@ struct OdometryConfig
     int reflectivity_saturation_value = 151;        // raw values at or above are marked retroreflected or saturated (4)
     double reflectivity_range_k = 0.0;              // range factor exponent (0 = off; the value divides by (r / r_ref)^k)
     double reflectivity_range_ref_m = 10.0;         // range factor reference range
+    // "cosine": as above. "fitted": range and angle by the factors measured on the recording's own surfaces
+    // (reflectivity_response.h); settings_refusals.h refuses anything else, and "fitted" with a range_k
+    std::string reflectivity_response = "cosine";
 
     // [passage_fit] the passage stage (change passage-fit-stage): after the loop closure it places the blind stretches
     // along their passages and fits the portions of the walk that pass a place twice, as tools/passage_chain.py does.

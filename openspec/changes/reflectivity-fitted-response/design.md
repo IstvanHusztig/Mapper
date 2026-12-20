@@ -37,7 +37,7 @@ a stable normal, raw above 0 and below the saturation value; pieces with at leas
 ### D2. The bins
 - **Range:** 2.5 cm wide from 0.3 to 3 m, so that a jump is found wherever it lies; above, each bin 10 % wider in range than the
   last, to 60 m.
-- **Angle:** 5° wide to 80°; above, the factor of 75-80° (only the brightest returns come back from there).
+- **Angle:** 2.5° wide to 80° (5° at first; see "The angle bins' width" below); above, the factor at 80° (only the brightest returns come back from there).
 - Between the bins' centres the logarithm of the factor is interpolated, so no ring shows at a bin's edge.
 - **The range is fitted as a value per bin** (the interpolation is the lookup's only): a jump then costs one bin, and
   nothing rings beside it.
@@ -69,8 +69,8 @@ median spread, 10 rounds). Solved relative to the reference: range 2-2.5 m, angl
 At most 20 million points enter the fit. With more, pieces are drawn by a hash of their place, evenly over the whole walk
 (the same ones in every run), the share from the total number of points, known beforehand. Each chunk adds to the sums of
 D3 on its own; the sums are joined in the chunks' order, so the result does not depend on the threads. Reweighting
-needs the drawn points again: they are kept as piece number, raw value, range bin and angle (12 bytes, at most
-240 MB). The draw is a number in [0, 1) from the piece's chunk and voxel alone (splitmix64's mixing, the same in the
+needs the drawn points again: they are kept as raw value, range bin and angle, piece after piece, with the
+last round's residual (12 bytes, and 4 more while the median is taken: at most 320 MB). The draw is a number in [0, 1) from the piece's chunk and voxel alone (splitmix64's mixing, the same in the
 reference tool), below the share: the same pieces in any order of adding.
 
 ### D5. The written value
@@ -88,6 +88,7 @@ the fallback costs no further pass.
 - `src/domain/reflectivity_response.{h,cpp}`: bins, sums, solve, table, lookup. Pure maths, tested alone.
 - `ReflectivityNormalizer` takes the mode: the second pass feeds the response beside the scale factor, `apply` uses the
   one chosen.
+- What both use (the voxel key, the parallel loop, the median) moved to `reflectivity_detail.h`.
 - `save_result` hands the table to the `ResultSink`; `FolderResultSink` writes `reflectivity_response.csv`.
 - The block in `save_result` that sets the normalizer up moves into a function of its own (the function is long already).
 
@@ -116,6 +117,33 @@ standard_error, measured | nearest, applied` (`fitted` or `cosine`).
 - **[Contrast is not proven to rise]** → no number of the first reading shows it. The user's look decides.
 - **[A near point's value is rounded]** → a raw 3 and 4 become 13 and 18: coarse steps in dark, near places. Recorded
   in the docs.
+
+## The angle bins' width (decided 2026-12-19 on Fable, the user: "If its model bias let it for fable")
+
+With bins of 5 deg the test "range and angle going together are told apart on a floor seen from two heights" failed in
+C++ (worst range error 0.0316 against 0.03), and not by noise: over ten seeds the range factor was off by +0.017 at
+6.89 m and -0.020 at 9.43 m on average, 3 to 5 standard errors. Cause: the angle is a straight line between the bin
+centres; the cosine bends strongly near grazing, the line cuts that corner, and on a floor only the steepest angles reach
+the far ranges, so the range bins take the rest. The standard errors do not show it.
+
+Three tables were compared on that floor (60,000 pieces, 6 seeds, the range's law flat; the largest mean error of a range
+bin, whose noise is about 0.005; in brackets the worst angle knot):
+
+| planted angle law | 5 deg, straight | 5 deg, straight in log cos | 2.5 deg, straight |
+|---|---|---|---|
+| cosine | 0.021 (0.025) | 0.003 (0.013) | 0.005 (0.017) |
+| cosine^0.6 | 0.013 (0.020) | 0.003 (0.013) | 0.003 (0.015) |
+| the forest recording's measured table, as a smooth curve | 0.004 (0.016) | 0.006 (0.018) | 0.003 (0.013) |
+| a bright spot near the normal on cosine^0.5 | 0.010 (0.023) | 0.009 (0.084) | 0.003 (0.017) |
+
+- **Chosen: 2.5 deg, straight.** At the noise's level on all four laws.
+- **Rejected: straight in the logarithm of the cosine.** Exact for every power of the cosine, but the forest's measured
+  law is no such power (it is flat from 55 deg on), and a law that is steep near the normal comes out 8 % wrong at a knot.
+- **Not tried: finer bins only near grazing.** The bright spot's row shows the near-normal bins gain too.
+- **The cost:** 32 angle knots instead of 16, so each has half the points. On the forest result the 0-5 deg bin had 8614
+  points of the fit: its halves are near the 2000 a measured bin needs, and on a smaller recording the first bins will
+  be "not measured" and take the nearest measured bin's factor, the angle's reference then being that bin. A recording's
+  table of 2026-12-18 (16 angle rows) is not comparable row by row with a new one.
 
 ## Migration Plan
 

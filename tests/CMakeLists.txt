@@ -78,6 +78,7 @@ add_executable(lidar_odometry_tests
   gui_node_facts_test.cpp
   gui_view_cube_test.cpp
   reflectivity_test.cpp
+  reflectivity_response_test.cpp
   settings_refusals_test.cpp
   passage_frame_test.cpp
   passage_rests_test.cpp

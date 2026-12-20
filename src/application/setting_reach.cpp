@@ -104,7 +104,7 @@ namespace
             {"normalize_reflectivity", R::no_effect}, {"reflectivity_min_range_m", R::no_effect}, {"reflectivity_max_incidence_deg", R::no_effect},
             {"reflectivity_normal_radius_m", R::no_effect}, {"reflectivity_normal_voxel_m", R::no_effect},
             {"reflectivity_flatness_max", R::no_effect}, {"reflectivity_saturation_value", R::no_effect},
-            {"reflectivity_range_k", R::no_effect}, {"reflectivity_range_ref_m", R::no_effect},
+            {"reflectivity_range_k", R::no_effect}, {"reflectivity_range_ref_m", R::no_effect}, {"reflectivity_response", R::no_effect},
             // the NDT grids (in_out_params_indoor / _outdoor): the captured map's cells are the old size
             {"resolution_X", R::mixed}, {"resolution_Y", R::mixed}, {"resolution_Z", R::mixed}, {"bounding_box_extension", R::mixed},
         };
