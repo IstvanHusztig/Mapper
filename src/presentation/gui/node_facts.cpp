@@ -41,6 +41,7 @@ namespace
         {
         case LidarHold::Held: return "yes";
         case LidarHold::NotHeld: return "no";
+        case LidarHold::ByFloorPattern: return "by the floor pattern";
         case LidarHold::AtRest: return "at rest";
         case LidarHold::NotMeasured: break;
         }

@@ -235,7 +235,8 @@ GroundPatternMatch match_ground_pattern(const std::vector<GroundPoint> &window, 
     match.peak = search.best();
     match.second = second_best(search);
     match.common_cells = search.at(search.best_i, search.best_j).common_cells;
-    match.clear = !search.at_edge() && match.peak >= ground_pattern_min_peak && match.peak >= ground_pattern_clear_ratio * match.second;
     match.shift = refined_shift(search) * options.cell_m;
+    match.clear = !search.at_edge() && match.peak >= ground_pattern_min_peak && match.peak >= ground_pattern_clear_ratio * match.second &&
+                  match.shift.norm() < ground_pattern_max_shift_m;
     return match;
 }

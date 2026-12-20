@@ -96,12 +96,21 @@ void TrajectoryCopy::add_windows(Session &session, const OdometryPipeline &run, 
     }
 }
 
+static LidarHold lidar_hold(const WindowReadings &readings, const LoopOdometryRule &rule)
+{
+    if (readings.at_rest)
+        return LidarHold::AtRest;
+    if (!loop_window_weak(readings, rule))
+        return LidarHold::Held;
+    return readings.floor_measured ? LidarHold::ByFloorPattern : LidarHold::NotHeld;
+}
+
 std::vector<SessionWindow> found_windows(const std::vector<Window> &windows, const std::vector<WindowVerdict> &verdicts, const LoopOdometryRule &rule)
 {
     std::vector<SessionWindow> found(windows.size());
     for (std::size_t k = 0; k < windows.size(); k++)
         if (const auto &readings = windows[k].readings)
-            found[k].lidar = readings->at_rest ? LidarHold::AtRest : loop_window_weak(readings, rule) ? LidarHold::NotHeld : LidarHold::Held;
+            found[k].lidar = lidar_hold(*readings, rule);
     for (const WindowVerdict &verdict : verdicts)
         if (verdict.evidence.window >= 1 && static_cast<std::size_t>(verdict.evidence.window) <= found.size())
             found[static_cast<std::size_t>(verdict.evidence.window) - 1].verdict = verdict;
@@ -133,7 +142,7 @@ void show_saved_result(Session &session, const SavedResult &result)
         const SavedWindow &w = result.windows[k];
         session.windows[k].verdict = w.verdict;
         if (w.readings)
-            session.windows[k].lidar = w.readings->at_rest ? LidarHold::AtRest : loop_window_weak(w.readings, rule) ? LidarHold::NotHeld : LidarHold::Held;
+            session.windows[k].lidar = lidar_hold(*w.readings, rule);
     }
     // the places to check (per-term-probes 10.3), located on their nodes; the list as the user left it when the result
     // holds one (10.3b), else the found places

@@ -202,10 +202,13 @@ std::vector<LoopClosureEdge> revisit_slots(const std::vector<AcceptedRevisit> &a
 //     the run's first window's axis (sign ignored); one readable window between two such windows is bridged (it belongs to
 //     the run; its axis counts only if it is weak). Axis: the mean of the weak windows' axes (signs aligned with the first), unit,
 //     pointing along the run's placed travel; T: the sum of its windows' durations.
-//  3. sigma = sqrt(S1^2 + S2^2), S1 = 1/2 accelerometer_error T^2, S2 = sum over the run's windows of |v - v_ref| duration,
+//  3. sigma = sqrt(S1^2 + S2^2 + floor^2) (floor: below), S1 = 1/2 accelerometer_error T^2, S2 = sum over the run's windows of |v - v_ref| duration,
 //     v the placed speed along the axis, v_ref the line (by the window's mid time within the run) from the pace before the
 //     run to the pace after it; pace = median of |placed move| / duration over the 3 nearest readable non-weak windows on
 //     that side (one side missing: the other's; both: the run's mean v).
+//     Where the floor pattern measured windows of the run (WindowReadings::floor_measured; weak-means-unmeasured,
+//     2026-12-20) S1 and S2 are taken over each unbroken gap of windows it did not measure, the gaps added as squares, and
+//     floor_drift_share of the distance placed in the measured windows is added the same way.
 //  4. sigma^2 is shared among the steps by the run's time in each step's segment, and added along the axis, expressed in
 //     segment k's frame (the residual's translation frame), to sigma_m^2 I; rotation 1 / sigma_deg^2. The share in the last
 //     segment is covered by no step and is not added anywhere (share_after_last_step).
@@ -216,6 +219,7 @@ struct LoopOdometryRule
     double accelerometer_error_mps2 = 0.05;
     double sigma_m = 0.1;   // every step's base translation sigma, per direction
     double sigma_deg = 0.5; // every step's rotation sigma
+    double floor_drift_share = 0.05; // what the floor pattern may be off by, of the distance (forest: steps 49 m, result 52 m; not validated)
 };
 LoopOdometryRule loop_odometry_rule(const OdometryConfig &params);
 // its step 1: the LiDAR did not hold the window's travel
@@ -233,11 +237,16 @@ struct LoopOdometryRun
     double pace_after_mps = 0.0;
     double s1_m = 0.0;
     double s2_m = 0.0;
+    double floor_m = 0.0; // the floor pattern's part: floor_drift_share of the distance it measured
     double sigma_m = 0.0;
     std::vector<std::pair<int, double>> step_shares; // (step k, the share of T in segment k), steps in order
     double share_after_last_step = 0.0;              // the share of T in the last segment (no step covers it)
     double largest_axis_angle_deg = 0.0;             // the largest angle between a weak window's weak axis and the run's axis
 };
+
+// the floor pattern measured the run's travel: at least this share of its weak windows (forest, 2026-12-20; not validated)
+constexpr double floor_held_share = 0.8;
+bool held_by_floor(const LoopOdometryRun &run);
 
 struct LoopOdometryInformation
 {
