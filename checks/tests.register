@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 766 cases (7 should_fail, 40 skip), 5744 assertions, 721 python tests
-# assertions by macro: CHECK 4199, CHECK_FALSE 462, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 1011, REQUIRE_FALSE 12, REQUIRE_MESSAGE 12, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 147 of them in asserting helpers; 339 calls of helpers, 2381 values, 1107 loop lines, 3016 number lines; 93 built files; 2378 python assertions
+# totals: 767 cases (7 should_fail, 40 skip), 5761 assertions, 721 python tests
+# assertions by macro: CHECK 4213, CHECK_FALSE 465, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 1011, REQUIRE_FALSE 12, REQUIRE_MESSAGE 12, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 147 of them in asserting helpers; 339 calls of helpers, 2386 values, 1109 loop lines, 3021 number lines; 93 built files; 2378 python assertions
 # python lines by kind: assert 2400, call 117, conditional 2, default 106, guarded 107, loop 154, number 2116, value 84
 
 [file] tests/CMakeLists.txt
@@ -1016,7 +1016,7 @@
 [case] tests/ground_pattern_test.cpp :: ground pattern: a window placed off a patterned floor is measured back onto it
   markers: -
   value: const std::vector<GroundPoint> reference = seen(patterned, 3.0, -2.0, 7.0, 160000, Eigen::Vector2d::Zero(), 1, 6.0)
-  loop: for (const Eigen::Vector2d off : {Eigen::Vector2d(0.30, 0.0), Eigen::Vector2d(-0.27, 0.42), Eigen::Vector2d(0.0, 0.0), Eigen::Vector2d(0.88, -0.61)})
+  loop: for (const Eigen::Vector2d off : {Eigen::Vector2d(0.30, 0.0), Eigen::Vector2d(-0.27, 0.42), Eigen::Vector2d(0.0, 0.0), Eigen::Vector2d(0.62, -0.55)})
   value: const std::vector<GroundPoint> window = seen(patterned, 3.4, -1.7, 5.0, 20000, off, 2, 6.0)
   assert: CHECK(m.clear)
   assert: CHECK((m.shift + off).norm() < 0.03)
@@ -1035,6 +1035,10 @@
   value: const std::vector<GroundPoint> reference = seen(patterned, 0.0, 0.0, 7.0, 160000, Eigen::Vector2d::Zero(), 5, 6.0)
   assert: CHECK_FALSE(match_ground_pattern(seen(patterned, 0.0, 0.0, 1.0, 20000, Eigen::Vector2d(0.2, 0.0), 6, 6.0), reference, options).clear)
   assert: CHECK_FALSE(match_ground_pattern(seen(patterned, 0.0, 0.0, 4.0, 20000, Eigen::Vector2d(2.5, 0.0), 7, 6.0), reference, options).clear)
+  value: const GroundPatternMatch far = match_ground_pattern(seen(patterned, 3.4, -1.7, 5.0, 20000, Eigen::Vector2d(0.88, -0.61), 2, 6.0), reference, options)
+  assert: CHECK(far.peak > 0.5)
+  assert: CHECK((far.shift + Eigen::Vector2d(0.88, -0.61)).norm() < 0.03)
+  assert: CHECK_FALSE(far.clear)
   assert: CHECK_FALSE(match_ground_pattern({}, reference, options).clear)
   assert: CHECK_FALSE(match_ground_pattern(reference, {}, options).clear)
 
@@ -3489,6 +3493,33 @@
   value: const Eigen::Matrix3d extra2 = Eigen::Matrix3d(out.information[2].topLeftCorner<3, 3>().inverse()) - Eigen::Matrix3d::Identity() * base
   value: const Eigen::Vector3d along(std::cos(60.0 * deg), -std::sin(60.0 * deg), 0.0)
   assert: CHECK((extra2 - a.sigma_m * a.sigma_m * 0.5 * along * along.transpose()).norm() < 1e-9)
+
+[case] tests/loop_closure_test.cpp :: loop closure odometry steps: windows the floor pattern measured leave only the gaps and its drift
+  markers: -
+  value: std::vector<WindowReadings> rd(20, seen_window())
+  loop: for (int w = 4; w < 14; w++)
+  number: rd[w] = weak_window(Eigen::Vector3d::UnitX(), Eigen::Vector3d(0.1, 0.0, 0.0))
+  value: const std::vector<LoopClosureSegment> segments = segments_of_three(20)
+  value: const double pace_error = 0.75 * 0.4
+  value: LoopOdometryRun run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)
+  assert: CHECK(run.floor_m == 0.0)
+  assert: CHECK(run.sigma_m == std::hypot(run.s1_m, run.s2_m))
+  assert: CHECK(run.s1_m == 0.5 * rule.accelerometer_error_mps2 * run.duration_s * run.duration_s)
+  assert: CHECK_FALSE(held_by_floor(run))
+  loop: for (int w = 4; w < 14; w++)
+  number: run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)
+  assert: CHECK(run.s1_m == 0.0)
+  assert: CHECK(run.s2_m == 0.0)
+  assert: CHECK(run.sigma_m == doctest::Approx(0.05 * 10 * 0.1))
+  assert: CHECK(held_by_floor(run))
+  number: rd[6].floor_measured = rd[7].floor_measured = rd[10].floor_measured = false
+  number: run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)
+  assert: CHECK(run.s1_m == doctest::Approx(0.5 * 0.05 * std::hypot(0.8 * 0.8, 0.4 * 0.4)))
+  assert: CHECK(run.s2_m == doctest::Approx(std::hypot(2 * pace_error, pace_error)))
+  assert: CHECK(run.floor_m == doctest::Approx(0.05 * 7 * 0.1))
+  assert: CHECK_FALSE(held_by_floor(run))
+  number: rd[6].floor_measured = true
+  assert: CHECK(held_by_floor(loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)))
 
 [case] tests/loop_closure_test.cpp :: loop closure odometry steps: windows without readings are not read, the rule applies to the others
   markers: -
@@ -8698,6 +8729,7 @@
   number: p.sigma_m = 1.24
   number: p.fast = p.bias_high = 0
   assert: CHECK(place_words(p, 42.0, 61.0) == "Weak run, 0:42 to 1:01 (2 windows): the LiDAR held little along one direction, placed within +-1.2 m along it")
+  assert: CHECK(place_words(p, 42.0, 61.0) == "Held by the floor pattern, 0:42 to 1:01 (2 windows): little in the scans' shape along one direction, placed within +-1.2 m along it")
 
 [file] tests/revisit_fit_test.cpp
   value: constexpr double PI = 3.141592653589793
