@@ -50,6 +50,19 @@ namespace
     };
 } // namespace
 
+TEST_CASE("settings refusals: a window's settled step is 0 or above")
+{
+    OdometryConfig c;
+    for (const double ok : {0.0, 1e-5})
+    {
+        c.window_settled_step_m = ok;
+        CHECK(settings_refusals(c).empty());
+    }
+    c.window_settled_step_m = -1e-5;
+    REQUIRE(settings_refusals(c).size() == 1);
+    CHECK(settings_refusals(c)[0].find("window_settled_step_m") != std::string::npos);
+}
+
 TEST_CASE("settings refusals: nothing is refused with the passage stage off, or with the settings it was accepted with")
 {
     CHECK(settings_refusals(OdometryConfig{}).empty());

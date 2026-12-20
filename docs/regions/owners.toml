@@ -94,6 +94,10 @@ functions = [
 files = [
     "src/domain/lm_solver.h",
     "src/domain/lm_solver.cpp",
+    "src/domain/settled_steps.h",
+    "src/domain/settled_steps.cpp",
+    "src/infrastructure/iteration_table_csv.h",
+    "src/infrastructure/iteration_table_csv.cpp",
     "src/domain/window_problem.h",
     "src/domain/window_problem.cpp",
     "src/domain/window_solver.h",
@@ -107,6 +111,7 @@ files = [
     "src/domain/window_verdict.h",
     "src/domain/window_verdict.cpp",
     "tests/lm_solver_test.cpp",
+    "tests/settled_steps_test.cpp",
     "tests/normal_equations_test.cpp",
     "tests/window_verdict_test.cpp",
 ]

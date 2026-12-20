@@ -94,11 +94,26 @@ bool WindowProblem::apply(const std::vector<double> &h_x, bool solved, double &d
     step.solved = solved;
     step.h_x = h_x;
     const Eigen::Vector3d start_before = window_.velocity.start, bias_before = window_.gyro_bias.mean;
+    const std::vector<Eigen::Affine3d> poses_before = window_.poses;
+    const Eigen::Vector3d end_before = window_.velocity.end;
     const bool applied = apply_window_step(window_, step, unknowns_, rotation_options_, acc_offset_, delta, workspace_, logger_);
+    last_step_ = NodeStep{};
+    if (applied)
+    {
+        last_step_ = largest_node_step(poses_before, window_.poses);
+        last_step_.mps = (window_.velocity.end - end_before).norm();
+    }
+    settled_steps_.add(last_step_);
     // the change the step made (after the bias clamp), not the solution's entries
     step_since_covariance_.segment<3>(0) += window_.velocity.start - start_before;
     step_since_covariance_.segment<3>(3) += window_.gyro_bias.mean - bias_before;
     return applied;
+}
+
+void WindowProblem::stop_when_settled(double limit_m)
+{
+    const double duration_s = window_.timestamps.empty() ? 0.0 : window_.timestamps.back().first - window_.timestamps.front().first;
+    settled_steps_ = SettledSteps(limit_m, duration_s);
 }
 
 HonestyInputs WindowProblem::honesty_inputs() const
@@ -161,4 +176,8 @@ void WindowProblem::snapshot() { candidate_ = state(); }
 
 void WindowProblem::accept_snapshot() { accepted_ = std::move(candidate_); }
 
-void WindowProblem::restore_accepted() { set_state(accepted_); }
+void WindowProblem::restore_accepted()
+{
+    set_state(accepted_);
+    settled_steps_.start_again(); // the step taken back was no step
+}

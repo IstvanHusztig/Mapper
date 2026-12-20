@@ -183,6 +183,7 @@ add_library(lo_domain STATIC
   src/domain/window_term_table.cpp
   src/domain/window_solve_snapshot.cpp
   src/domain/lm_solver.cpp
+  src/domain/settled_steps.cpp
   src/domain/window_problem.cpp
   src/domain/window_verdict.cpp
   src/domain/window_noise_model.cpp
@@ -262,6 +263,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/memory_budget.cpp
   src/infrastructure/place_notes_file.cpp
   src/infrastructure/replay_poses_csv.cpp
+  src/infrastructure/iteration_table_csv.cpp
   src/infrastructure/window_record_file.cpp
   src/infrastructure/console_reporting.cpp)
 target_include_directories(lo_infrastructure

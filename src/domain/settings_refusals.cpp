@@ -3,6 +3,8 @@
 std::vector<std::string> settings_refusals(const OdometryConfig &config, SettingsUse use)
 {
     std::vector<std::string> out;
+    if (!(config.window_settled_step_m >= 0.0))
+        out.push_back("window_settled_step_m must be 0 (off) or above: a window stops once its steps are smaller");
     if (!config.use_passage_fit)
         return out;
 

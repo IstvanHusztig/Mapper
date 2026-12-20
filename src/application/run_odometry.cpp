@@ -189,6 +189,7 @@ namespace
     {
         ScanToMapCost cost;               // lm_step_check: the cost of the final state
         IterationConvergence convergence; // only with log_iteration_convergence
+        std::vector<WindowIteration> iterations; // the same; their window's number is set later
         HonestyInputs honesty;            // the window problem's part of the honesty readings, taken before it goes out of scope
     };
 
@@ -196,6 +197,22 @@ namespace
     constexpr double convergence_settle_position_m = 1e-4;
     constexpr double convergence_settle_rotation_deg = 0.001;
     constexpr double convergence_fast_delta = 1e-2;
+
+    // log_iteration_convergence: when the window settled, and the row of every iteration
+    void keep_convergence(WindowOptimization &result, const std::vector<IterationState> &after, const Window &window)
+    {
+        std::vector<std::vector<Eigen::Affine3d>> poses_after;
+        std::vector<double> deltas;
+        for (const IterationState &s : after)
+        {
+            poses_after.push_back(s.poses);
+            deltas.push_back(s.delta);
+        }
+        result.convergence = convergence_of(poses_after, deltas, convergence_settle_position_m, convergence_settle_rotation_deg * DEG_TO_RAD, convergence_fast_delta);
+        const double duration_s = window.timestamps.empty() ? 0.0 : window.timestamps.back().first - window.timestamps.front().first;
+        // a window that does not travel has no direction: its way to go along is 0
+        result.iterations = window_iterations(0, duration_s, after, window_travel_direction(window.poses, Eigen::Vector3d::Zero()));
+    }
 
     // The Levenberg-Marquardt iterations of a window: lm_solve (lm_solver.h) on the window's WindowProblem, with the run's
     // settings. forced_last_iteration >= 0 (a replay, window_replay.h): the iterations end after that one, as they did in
@@ -208,9 +225,8 @@ namespace
     {
         const std::chrono::time_point<std::chrono::system_clock> start = std::chrono::system_clock::now();
 
-        // log_iteration_convergence: the poses and delta after each iteration (only read, the iterations are unchanged)
-        std::vector<std::vector<Eigen::Affine3d>> poses_after;
-        std::vector<double> deltas;
+        // log_iteration_convergence: the window after each iteration (only read, the iterations are unchanged)
+        std::vector<IterationState> after;
 
         // the window's translation information, in every run (the window verdict's information ratio); it enters no matrix
         Eigen::Matrix3d *translation_information = &lidar_translation_information;
@@ -224,6 +240,7 @@ namespace
         options.initial_factor = params.lm_factor_initial;
         options.convergence_delta_threshold = params.convergence_delta_threshold;
         options.step_check = params.lm_step_check;
+        problem.stop_when_settled(params.window_settled_step_m);
         if (!clock_free) // clock-free (a replay's --clock-free): no time limit, the count or convergence ends the iterations
             options.out_of_time = [&]()
             {
@@ -231,11 +248,8 @@ namespace
                 return elapsed_seconds.count() > params.real_time_threshold_seconds;
             };
         if (params.log_iteration_convergence)
-            options.after_iteration = [&](double delta)
-            {
-                poses_after.push_back(window.poses);
-                deltas.push_back(delta);
-            };
+            options.after_iteration = [&](double delta, double lm_factor)
+            { after.push_back({window.poses, window.velocity.end, problem.last_step(), lm_factor, delta}); };
         if (debugMsg)
             options.factor_change = [&](double factor, double delta)
             { log_debug(logger) << "\nlm_factor " << factor << ", delta " << std::setprecision(10) << delta << "\n"; };
@@ -249,8 +263,7 @@ namespace
             result.cost = problem.cost();
         result.honesty = problem.honesty_inputs();
         if (params.log_iteration_convergence)
-            result.convergence = convergence_of(poses_after, deltas, convergence_settle_position_m,
-                                                convergence_settle_rotation_deg * DEG_TO_RAD, convergence_fast_delta);
+            keep_convergence(result, after, window);
         return result;
     }
 
@@ -268,7 +281,7 @@ namespace
             << std::fixed << std::setprecision(2) << elapsed_s
             << "[s], delta ";
         if (optimization.delta >= params.convergence_delta_threshold)
-            msg << std::setprecision(10) << optimization.delta << "!!!";
+            msg << std::setprecision(10) << optimization.delta << (optimization.stop == LmStop::converged ? " (settled)" : "!!!");
         else
             msg << "< " << std::setprecision(1) << std::scientific << params.convergence_delta_threshold;
     }
@@ -624,6 +637,11 @@ namespace
             return;
         const IterationConvergence &c = optimization.convergence;
         carry.convergence.push_back(c);
+        for (WindowIteration row : optimization.iterations)
+        {
+            row.window = i + 1;
+            carry.iterations.push_back(row);
+        }
         auto msg = log_info(logger);
         msg << "convergence window " << i + 1 << ": settled after " << c.settled_after << "/" << c.iterations << " iterations ("
             << convergence_settle_position_m * 1000.0 << " mm / " << convergence_settle_rotation_deg << " deg), delta < "
@@ -879,6 +897,7 @@ namespace
             log_convergence_summary(carry.convergence, logger);
         log_run_verdict(summarize_run(carry.verdicts, true), VerdictLimits{}, logger);
         state.window_verdicts = carry.verdicts;
+        state.window_iterations = carry.iterations;
         if (params.log_stage_timing)
         {
             log_odometry_timing(carry.timing, std::chrono::duration<double>(std::chrono::steady_clock::now() - carry.timing.start).count(), windows.size(), logger);
@@ -1659,6 +1678,7 @@ bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params
         {
             log_run_verdict(summarize_run(loop.carry.verdicts, false), VerdictLimits{}, logger);
             state.window_verdicts = loop.carry.verdicts;
+            state.window_iterations = loop.carry.iterations;
             write_record(RecordEnd::cancelled);
             return false;
         };

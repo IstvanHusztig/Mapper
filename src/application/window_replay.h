@@ -5,6 +5,7 @@
 // not checked), so every window must come out bit for bit as captured; with other settings the replay shows what they do
 // in that stretch, starting from the run's own map and state (a full run confirms).
 
+#include "settled_steps.h"
 #include "odometry_config.h"
 #include "run_reporting.h"
 #include "window_capture.h"
@@ -24,6 +25,7 @@ struct WindowReplayResult
     double largest_rotation_difference_deg = 0.0;
     int first_different_window = -1;        // index of the first window that differs; -1 if none
     std::vector<int> iteration_differences; // per window: replayed last iteration minus the captured one
+    std::vector<WindowIteration> iterations; // log_iteration_convergence: every iteration of every window
 };
 
 // how a replay differs from a plain one (per-term-probes D31): clock-free, and one term scaled

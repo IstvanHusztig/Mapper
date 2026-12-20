@@ -2,10 +2,9 @@
 
 #include <map>
 
-// what each run setting is for, in a sentence or two, for the settings editor
-std::string setting_description(const std::string &name)
+namespace
 {
-    static const std::map<std::string, std::string> descriptions = {
+    const std::map<std::string, std::string> descriptions = {
         // performance
         {"real_time_threshold_seconds", "The longest time one window may be solved for [s]. A window that reaches it stops early, so too low a value changes the map."},
         // filter_points
@@ -27,6 +26,7 @@ std::string setting_description(const std::string &name)
         {"use_motion_from_previous_step", "A window's first guess goes on with the speed of the window before. Off: it starts without motion."},
         {"nr_iter", "The most iterations for solving one window."},
         {"convergence_delta_threshold", "A window stops iterating when a step changes it by less than this. 1e-12 is practically never reached, so all iterations run; 0.01 is faster and slightly less sharp."},
+        {"window_settled_step_m", "A window stops iterating once two steps in a row were smaller than this [m], in position, turn and speed. 0 switches it off: all iterations run."},
         {"sliding_window_trajectory_length_threshold", "After this much path the map the odometry matches against is rebuilt from the newer half of its points [m]."},
         {"max_distance_lidar", "Points farther from the sensor than this are not used by the odometry and the loop closure [m]."},
         {"threshold_initial_points", "How many points at the start make the first map."},
@@ -162,6 +162,11 @@ std::string setting_description(const std::string &name)
         {"passage_fit_max_unknowns", "A passage whose fit has more unknowns than this is not fitted."},
         {"passage_fit_strict", "For tests on the command line: an error in the fit ends the run instead of keeping the loop closure's result."},
     };
+}
+
+// what each run setting is for, in a sentence or two, for the settings editor
+std::string setting_description(const std::string &name)
+{
     const auto it = descriptions.find(name);
     return it != descriptions.end() ? it->second : std::string();
 }

@@ -46,6 +46,9 @@ struct OdometryConfig
     // a window stops iterating once the sum of |parameter updates| of an LM step falls below this value
     // (1e-12 is practically never reached, so all nr_iter iterations run)
     double convergence_delta_threshold = 1e-12;
+    // a window stops iterating once two steps in a row were below this [m]: every node's move, its turn as the arc at 10 m,
+    // and the end velocity's change over the window's duration (settled_steps.h, change window-stop-rule); 0: off
+    double window_settled_step_m = 0.0;
     NdtGridParameters in_out_params_indoor{}; // value-initialized: NdtGridParameters has no default member values
     NdtGridParameters in_out_params_outdoor{};
     double sliding_window_trajectory_length_threshold = 5.0;

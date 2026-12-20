@@ -343,6 +343,59 @@ TEST_CASE("window record: the record leaves the run unchanged, holds every windo
     fs::remove_all(folder);
 }
 
+// Only window 1 is compared with the full iterations: from window 4 on this recording moves by centimetres to metres with
+// any change of the iteration count (59 against 60: 4.7 m at its end), so a difference there says nothing about the rule.
+TEST_CASE("window stop rule: the iteration table changes nothing, a limit ends a settled window early, and its record replays")
+{
+    const Recording r = loop_recording(1);
+    OdometryConfig c = record_config();
+    const std::vector<Window> plain = run(r, c, nullptr, nullptr);
+    const auto logged = [&](WindowRecordSink *record) {
+        Loaded l = load(r);
+        NoPreview preview;
+        NoProgress progress;
+        NullLogger logger;
+        double ts_failure = 0.0;
+        REQUIRE(optimize_windows(l.windows, c, l.state, ts_failure, false, l.store, preview, logger, progress, nullptr, nullptr, nullptr, record));
+        return std::make_pair(std::move(l.windows), l.state.window_iterations);
+    };
+    c.log_iteration_convergence = true;
+    const auto [full, full_rows] = logged(nullptr);
+    REQUIRE(full_rows.size() == c.nr_iter * plain.size());
+    CHECK(full_rows.front().window == 1);
+    CHECK(full_rows.back().window == static_cast<int>(plain.size()));
+    CHECK(full_rows.front().to_go.m > 0.0);
+    CHECK(full_rows.back().to_go.m == 0.0);
+    for (size_t i = 0; i < plain.size(); i++)
+        CHECK(same(full[i].poses, plain[i].poses));
+
+    c.window_settled_step_m = 1e-5;
+    c.write_window_record = true;
+    KeepRecord sink;
+    const auto [stopped, rows] = logged(&sink);
+    CHECK(std::count_if(rows.begin(), rows.end(), [](const WindowIteration &row) { return row.window == 1; }) < c.nr_iter);
+    CHECK_FALSE(same(stopped[0].poses, plain[0].poses)); // it stopped before the last iterations
+    CHECK(largest_node_step(stopped[0].poses, plain[0].poses).m < 1e-5);
+
+    // the record's counts are forced: every window again bit for bit, with the rule on
+    Loaded l = load(r);
+    WindowLoop loop;
+    NullLogger logger;
+    std::string why;
+    REQUIRE_MESSAGE(rebuild_window_loop(loop, l.windows, 0, sink.kept, c, l.state, l.store, logger, why), why);
+    std::vector<int> forced;
+    for (const WindowRecordRow &row : sink.kept.rows)
+        forced.push_back(row.last_iteration);
+    WindowRange range;
+    range.forced_last_iteration = &forced;
+    NoPreview preview;
+    NoProgress progress;
+    double ts_failure = 0.0;
+    REQUIRE(process_windows(loop, l.windows, 0, l.windows.size() - 1, c, l.state, ts_failure, false, l.store, preview, logger, progress, range));
+    for (size_t i = 0; i < stopped.size(); i++)
+        CHECK(same(l.windows[i].poses, stopped[i].poses));
+}
+
 TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, its windows without a verdict")
 {
     const Recording r = loop_recording(1);

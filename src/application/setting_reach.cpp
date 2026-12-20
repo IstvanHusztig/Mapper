@@ -26,6 +26,7 @@ namespace
             {"startup_gyro_bias_nr_samples", R::full_run}, {"startup_gyro_bias_max_variance_deg2_s2", R::full_run},
             // lidar_odometry_control
             {"use_motion_from_previous_step", R::replayable}, {"nr_iter", R::replayable}, {"convergence_delta_threshold", R::replayable},
+            {"window_settled_step_m", R::replayable},
             {"sliding_window_trajectory_length_threshold", R::mixed}, // the map's horizon: the captured map is the old one's
             {"max_distance_lidar", R::replayable}, {"min_distance_lidar", R::replayable}, {"min_distance_lidar_outdoor_grid", R::replayable},
             {"threshold_initial_points", R::full_run}, {"threshold_nr_poses", R::full_run}, // the first map, the window cut

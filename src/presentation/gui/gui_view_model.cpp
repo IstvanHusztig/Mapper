@@ -1,5 +1,7 @@
 #include "gui_view_model.h"
 
+#include "iteration_table_csv.h"
+
 #include "folder_inputs.h"
 #include "folder_passage_report.h"
 #include "folder_result_sink.h"
@@ -758,6 +760,7 @@ void GuiViewModel::process()
             FolderWindowTermSink term_files(folder, "", &run_config_); // window_terms.csv, window_features.csv, probe_rows.csv
             for (const WindowTermRecord &record : terms.records)
                 term_files.write(record);
+            save_iteration_table(folder, "", pipeline_.state.window_iterations, log_);
             if (!term_files.ok())
                 log_warning(log_) << "The per-term table " << term_files.terms_file().string() << " could not be written";
         }

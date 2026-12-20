@@ -161,6 +161,8 @@ max_distance_lidar = 100.0
 min_distance_lidar = 0.15
 min_distance_lidar_outdoor_grid = 1.0
 nr_iter = 100
+# a window stops after two steps in a row below this [m]; on since 2026-12-20 (the user, change window-stop-rule)
+window_settled_step_m = 0.00001
 lm_factor_initial = 5.0
 sliding_window_trajectory_length_threshold = 200.0
 threshold_initial_points = 60000

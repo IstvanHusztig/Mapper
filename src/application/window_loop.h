@@ -4,6 +4,7 @@
 // passes from one window to the next, and the accelerometer term of one window. In a header so that a window capture
 // (window_capture.h) can hold the loop's state and a replay can continue from it.
 
+#include "settled_steps.h"
 #include "input_ports.h"
 #include "odometry_config.h"
 #include "odometry_state.h"
@@ -76,6 +77,7 @@ struct WindowLoopCarry
     double velocity_time_s = 0.0;                                // ... at the previous window's last node
     bool first_window_at_rest = false;
     std::vector<IterationConvergence> convergence; // per window, with log_iteration_convergence
+    std::vector<WindowIteration> iterations;       // the same: every iteration of every window (settled_steps.h)
     std::vector<WindowVerdict> verdicts;           // per window: the window verdict (not written to a capture)
     OdometryTiming timing;                         // with log_stage_timing
 };

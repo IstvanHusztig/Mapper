@@ -548,6 +548,10 @@ class Settings(unittest.TestCase):
             # user's decision 2026-12-10
             self.assertNotIn(("loop_closure", "loop_closure_time_support_limit"), want)
             want[("loop_closure", "loop_closure_time_support_limit")] = False
+            # window_settled_step_m came after recording 9's files too (window-stop-rule) and is on in the sensor file, so
+            # the chain's runs use it; a file without it means off; the user's decision 2026-12-20
+            self.assertNotIn(("lidar_odometry_control", "window_settled_step_m"), want)
+            want[("lidar_odometry_control", "window_settled_step_m")] = 0.00001
             diff = sorted(str(k) for k in set(got) | set(want) if got.get(k, "<missing>") != want.get(k, "<missing>"))
             self.assertEqual(diff, [], f"{role} ({fixture[role]['file']})")
             for k in want:   # the types too (0.0001 a float, true a bool)

@@ -108,6 +108,12 @@ LmIteration lm_iteration(LmProblem &problem, double lm_factor, bool apply_step, 
     return it;
 }
 
+// after an accepted iteration; a replay runs its recorded count, settled or not
+static bool converged(const LmProblem &problem, const LmOptions &options, double delta)
+{
+    return delta < options.convergence_delta_threshold || (!options.forced && problem.settled());
+}
+
 LmResult lm_solve(LmProblem &problem, const LmOptions &options, LmWorkspace workspace, const LmTiming &timing)
 {
     LmResult result;
@@ -149,8 +155,8 @@ LmResult lm_solve(LmProblem &problem, const LmOptions &options, LmWorkspace work
             applied = take_step(problem, last, lm_factor, delta, workspace, timing);
         }
         if (options.after_iteration)
-            options.after_iteration(delta);
-        if (delta < options.convergence_delta_threshold)
+            options.after_iteration(delta, lm_factor);
+        if (converged(problem, options, delta))
         {
             result.stop = LmStop::converged;
             break;

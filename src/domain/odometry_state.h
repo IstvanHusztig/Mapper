@@ -4,6 +4,7 @@
 #include <Eigen/Dense>
 #include <vector>
 #include <structures.h>
+#include "settled_steps.h"
 #include "ndt_map.h"
 #include "odometry_config.h"
 #include "passage_fit_summary.h"
@@ -25,6 +26,7 @@ struct OdometryState
     RunPaths paths;
     std::vector<WindowVerdict> window_verdicts; // the odometry's, which its verdict summary in the log counts (in the windows'
                                                 // order; empty before the odometry's end or from a snapshot)
+    std::vector<WindowIteration> window_iterations; // log_iteration_convergence: every iteration of every window
     std::optional<int> loops_closed;            // the loop edges the loop closure applied (empty: it did not run)
     PassageFitSummary passage_fit; // what the passage stage did (ran = false: not asked for)
 };

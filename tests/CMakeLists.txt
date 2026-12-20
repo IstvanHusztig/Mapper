@@ -26,6 +26,7 @@ add_executable(lidar_odometry_tests
   report_command_test.cpp
   cause_tracing_test.cpp
   lm_solver_test.cpp
+  settled_steps_test.cpp
   window_verdict_test.cpp
   window_noise_model_test.cpp
   window_cut_test.cpp

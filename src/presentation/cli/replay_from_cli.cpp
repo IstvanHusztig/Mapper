@@ -14,6 +14,7 @@
 #include "run_services.h"
 #include "setting_list.h"
 #include "setting_reach.h"
+#include "iteration_table_csv.h"
 #include "settings_refusals.h"
 #include "solve_snapshot_file.h"
 #include "toml_config_repository.h"
@@ -230,9 +231,9 @@ int run_replay_from(const std::vector<std::string> &args)
     const auto replay_start = std::chrono::steady_clock::now();
     r.cancelled = !pipeline.replay_windows(loop, first, last, range);
     const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - replay_start).count();
+    save_iteration_table(folder, prefix, loop.carry.iterations, reporter);
     compare_replayed(r, recorded_outcomes(first, last), first);
-    if (config.log_window_terms && !terms.ok())
-        log_warning(reporter) << "log_window_terms: " << terms.terms_file().string() << " could not be written";
+    warn_if_not_written(terms, reporter);
 
     // the windows' final poses, for dMapper --probe diff (17 digits)
     std::vector<ReplayWindowPoses> poses;
