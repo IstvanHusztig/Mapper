@@ -402,6 +402,25 @@ std::vector<std::string> fine_time_apply_rule(std::vector<bool> &in_set,
     }
 }
 
+// the floor pattern measured the run: the odometry's placement stands (LoopFineTimeRule::max_floor_measured)
+static bool floor_measured_run(const LoopOdometryRun &run, const LoopFineTimeRule &rule)
+{
+    return run.weak_windows > 0 && static_cast<double>(run.floor_measured_windows) >= rule.max_floor_measured * run.weak_windows;
+}
+
+// rule 2: a run uncertain enough to be placed, unless the floor pattern measured it
+static bool eligible_run(const LoopOdometryRun &run, const LoopFineTimeRule &rule, Logger &logger)
+{
+    if (!(run.sigma_m >= rule.min_sigma_m))
+        return false;
+    if (!floor_measured_run(run, rule))
+        return true;
+    log_info(logger) << "loop closure fine time: run windows " << run.first_window << "-" << run.last_window
+                     << " left as the odometry placed it: the floor pattern measured " << run.floor_measured_windows << " of its " << run.weak_windows
+                     << " weak windows";
+    return false;
+}
+
 std::vector<FineTimeSupport> fine_time_supports(const std::vector<std::pair<int, int>> &runs, int windows, const LoopFineTimeRule &rule)
 {
     std::vector<FineTimeSupport> out;
@@ -787,7 +806,7 @@ bool loop_fine_time_step(std::vector<Window> &windows, const std::vector<std::ve
     std::vector<std::pair<int, int>> bounds;
     std::vector<int> eligible_runs;
     for (size_t r = 0; r < runs.size(); r++)
-        if (runs[r].sigma_m >= rule.min_sigma_m)
+        if (eligible_run(runs[r], rule, logger))
         {
             eligible_of[r] = static_cast<int>(eligible_runs.size());
             eligible_runs.push_back(static_cast<int>(r));

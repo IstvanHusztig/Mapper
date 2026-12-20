@@ -28,7 +28,8 @@
 // 2 (2026-12-14): the node file binary with the final pose only; a record of schema 1 is refused (made again by a run)
 // 3 (2026-12-14): each window's verdict (flags and the readings they were judged from); a record of schema 2 still
 // reads, its windows without a verdict
-constexpr int kWindowRecordSchemaVersion = 3;
+// 4 (2026-12-20): whether the floor pattern measured the window (floor_measured); older records read as not measured
+constexpr int kWindowRecordSchemaVersion = 4;
 constexpr int kWindowRecordOldestSchema = 2; // the oldest schema this build reads
 
 // writes the record into `folder` (created if missing); false with `why` if a file can't be written

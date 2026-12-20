@@ -198,7 +198,7 @@ def read_capture(path):
                 readings["present"][w] = True
                 readings["ratio"][w] = arr(1)[0]
                 readings["weak"][w] = arr(3)
-                readings["rest"][w] = bool(val("B")[0])
+                readings["rest"][w] = bool(val("B")[0] & 1)  # bit 2: the floor pattern measured the window
                 readings["move"][w] = arr(3)
                 readings["dur"][w] = arr(1)[0]
         if version >= 3:

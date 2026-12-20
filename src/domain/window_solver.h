@@ -18,6 +18,10 @@
 // previous window's end
 void fix_origin(WindowEquations &equations, const WindowNoiseModel &noise);
 
+// the floor pattern's hold (ground_pattern.h): the measured node's horizontal place against its target, with the weight
+// the noise model gives; nothing for a window without a measurement
+void add_ground_pattern_hold(WindowEquations &equations, const WindowNoiseModel &noise, const Window &window);
+
 // a solver step (lm_solver.h): one entry per unknown; solved false: the solve failed
 struct WindowStep
 {

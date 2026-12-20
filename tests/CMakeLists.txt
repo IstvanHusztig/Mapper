@@ -77,6 +77,8 @@ add_executable(lidar_odometry_tests
   gui_click_gate_test.cpp
   gui_node_facts_test.cpp
   gui_view_cube_test.cpp
+  ground_pattern_test.cpp
+  loop_height_drift_test.cpp
   reflectivity_test.cpp
   reflectivity_response_test.cpp
   settings_refusals_test.cpp

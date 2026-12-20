@@ -200,6 +200,7 @@ namespace
             CHECK(a.readings->at_rest == b.readings->at_rest);
             CHECK(a.readings->placed_move == b.readings->placed_move);
             CHECK(a.readings->duration_s == b.readings->duration_s);
+            CHECK(a.readings->floor_measured == b.readings->floor_measured);
         }
         const RecordedCarry &x = a.carry, &y = b.carry;
         CHECK(x.bias.mean == y.bias.mean);
@@ -396,6 +397,52 @@ TEST_CASE("window stop rule: the iteration table changes nothing, a limit ends a
         CHECK(same(l.windows[i].poses, stopped[i].poses));
 }
 
+TEST_CASE("window record: with the floor pattern on, the rebuild gives the floor the run matched against, and its replay repeats the run")
+{
+    const Recording r = loop_recording(1);
+    OdometryConfig c = record_config();
+    c.use_ground_pattern = true;
+    c.ground_pattern_min_drop_m = -100.0; // every point counts: the made-up scene's floor may lie anywhere
+    c.ground_pattern_reference_windows = 3;
+    c.write_window_record = true;
+    KeepRecord sink;
+    const std::vector<Window> full = run(r, c, nullptr, &sink);
+    const size_t first = 6;
+    REQUIRE(full.size() > first + 2);
+
+    NullLogger logger;
+    std::string why;
+    Loaded l = load(r);
+    WindowLoop loop;
+    REQUIRE_MESSAGE(rebuild_window_loop(loop, l.windows, first, sink.kept, c, l.state, l.store, logger, why), why);
+    // the floor of the three windows before `first`, at their solved poses
+    REQUIRE(loop.carry.ground_reference.size() == 3);
+    for (size_t k = 0; k < 3; k++)
+    {
+        std::vector<Point3Di> points;
+        REQUIRE(l.store.load(PointSet::WindowIntermediate, first - 3 + k, points));
+        const std::vector<GroundPoint> expected = ground_points(points, full[first - 3 + k].poses, loop.setup.ground_pattern);
+        const std::vector<GroundPoint> &kept = loop.carry.ground_reference[k];
+        REQUIRE(!expected.empty());
+        REQUIRE(kept.size() == expected.size());
+        bool equal = true;
+        for (size_t p = 0; p < kept.size(); p++)
+            equal = equal && kept[p].x == expected[p].x && kept[p].y == expected[p].y && kept[p].value == expected[p].value;
+        CHECK(equal);
+    }
+    std::vector<int> forced;
+    for (size_t i = first; i < sink.kept.rows.size(); i++)
+        forced.push_back(sink.kept.rows[i].last_iteration);
+    WindowRange range;
+    range.forced_last_iteration = &forced;
+    NoPreview preview;
+    NoProgress progress;
+    double ts_failure = 0.0;
+    REQUIRE(process_windows(loop, l.windows, first, l.windows.size() - 1, c, l.state, ts_failure, false, l.store, preview, logger, progress, range));
+    for (size_t i = first; i < full.size(); i++)
+        CHECK(same(l.windows[i].poses, full[i].poses));
+}
+
 TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, its windows without a verdict")
 {
     const Recording r = loop_recording(1);
@@ -407,11 +454,11 @@ TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, i
     std::string why;
     REQUIRE(write_window_record(folder, sink.kept, c, why));
 
-    // made into a schema-2 record as an earlier build wrote it: the verdict's columns out, schema 2 in the manifest and
+    // made into a schema-2 record as an earlier build wrote it: the verdict's columns and the floor flag out, schema 2 in the manifest and
     // the node file
     const std::vector<std::string> verdict_columns = {"verdict_bent", "verdict_bent_severely", "verdict_fast", "verdict_bias_high",
                                                       "heading_bend_deg", "roll_bend_deg", "pitch_bend_deg", "speed_mps",
-                                                      "max_bias_deg_s", "velocity_chi2", "verdict_information_ratio"};
+                                                      "max_bias_deg_s", "velocity_chi2", "verdict_information_ratio", "floor_measured"};
     const auto cells_of = [](const std::string &line)
     {
         std::vector<std::string> cells;
@@ -463,7 +510,7 @@ TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, i
         text << in.rdbuf();
         in.close();
         std::string m = text.str();
-        const std::string from = "\"schema_version\": 3";
+        const std::string from = "\"schema_version\": 4";
         const std::size_t at = m.find(from);
         REQUIRE(at != std::string::npos);
         m.replace(at, from.size(), "\"schema_version\": 2");
@@ -499,7 +546,7 @@ TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, i
         std::ofstream(folder / "run_manifest.json", std::ios::binary) << m;
     }
     CHECK_FALSE(read_window_record(folder, back, manifest, why));
-    CHECK(why.find("reads 2 to 3") != std::string::npos);
+    CHECK(why.find("reads 2 to 4") != std::string::npos);
     fs::remove_all(folder);
 }
 

@@ -61,6 +61,7 @@ namespace
             r.information_ratio = 0.5 + 0.5 * u(rng);
             r.weak_axis = Eigen::Vector3d(u(rng), u(rng), u(rng)).normalized();
             r.at_rest = u(rng) > 0.5;
+            r.floor_measured = u(rng) > 0.5;
             r.placed_move = Eigen::Vector3d(u(rng), u(rng), u(rng));
             r.duration_s = 0.4 + 0.01 * u(rng);
             w.readings = r;
@@ -78,7 +79,7 @@ namespace
     {
         if (a.has_value() != b.has_value())
             return false;
-        return !a || (a->information_ratio == b->information_ratio && a->weak_axis == b->weak_axis && a->at_rest == b->at_rest &&
+        return !a || (a->information_ratio == b->information_ratio && a->weak_axis == b->weak_axis && a->at_rest == b->at_rest && a->floor_measured == b->floor_measured &&
                       a->placed_move == b->placed_move && a->duration_s == b->duration_s);
     }
 
@@ -242,8 +243,9 @@ TEST_CASE("odometry snapshot: the settings hash of the defaults and of the shipp
     // computed on cd2ce5d (2026-11-25, openspec change check-register)
     pin("the built-in defaults", odometry_settings_hash(OdometryConfig{}), 0x1ad4c1d5688ff94aull);
     pin("settings/l2-vertical.toml", file_hash("l2-vertical.toml"), 0xf86ccbfcd39e2f17ull);
-    // window_settled_step_m on since 2026-12-20 (change window-stop-rule; 0xf0a7bd2da34ca441 before)
-    pin("settings/livox-vertical.toml", file_hash("livox-vertical.toml"), 0x7673c05426372daeull);
+    // window_settled_step_m on since 2026-12-20 (change window-stop-rule; 0xf0a7bd2da34ca441 before); use_ground_pattern on
+    // since 2026-12-20 (change ground-pattern-hold; 0x7673c05426372dae before)
+    pin("settings/livox-vertical.toml", file_hash("livox-vertical.toml"), 0xad6e03e9908e2513ull);
 }
 
 TEST_CASE("odometry snapshot: a file that isn't a snapshot is refused")

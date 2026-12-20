@@ -69,6 +69,8 @@ loop_closure_match_check = true
 # times its information comes from, is not used and the pose graph is solved again; needs the blind-stretch rule (on since
 # 2026-12-10, the user's decision on the Livox 3 noise-floor runs; validated on that one recording)
 loop_closure_time_support_limit = true
+# two passes of one place lifted apart by drift are joined, up to 3 m and 1 % of the path between them (forest, 2026-12-20)
+loop_closure_height_drift_max_m = 3.0
 # fine-time placement: a weak run with sigma >= 1 m is placed in time from the surfaces other visits saw across its axis;
 # a contradicted loop edge stops it (on since 2026-11-25, the user's decision on the Livox 4 maps)
 loop_closure_fine_time_placement = true
@@ -235,6 +237,10 @@ use_time_scaled_rotation_sigma = true
 reflectivity_saturation_value = 151
 # the response to range and angle measured on the recording itself (the user, 2026-12-20; 'cosine': the cosine law)
 reflectivity_response = 'fitted'
+
+[ground_pattern]
+# the floor's reflectivity pattern measures how far the sensor moved where the scans' shape cannot (the user, 2026-12-20)
+use_ground_pattern = true
 
 [paths]
 current_output_dir = ''

@@ -56,7 +56,9 @@ namespace
             // gyro_bias_estimation: switching the estimation changes what is carried; the rests' bias is taken out at load
             {"use_gyro_bias_estimation", R::mixed}, {"gyro_bias_rw_deg_s_sqrt_s", R::replayable},
             {"gyro_bias_initial_sigma_deg_s", R::full_run}, // the run's start state (start_window_loop); a capture carries its own
-            {"gyro_bias_max_deg_s", R::replayable}, {"gyro_bias_from_rests", R::full_run}, {"handoff_tail_nodes", R::replayable},
+            {"gyro_bias_max_deg_s", R::replayable}, {"gyro_bias_from_rests", R::full_run},
+            // ground_pattern: its reference is the floor of the windows before, as the run left them
+            {"use_ground_pattern", R::mixed}, {"ground_pattern_sigma_m", R::mixed}, {"ground_pattern_cell_m", R::mixed}, {"ground_pattern_min_drop_m", R::mixed}, {"ground_pattern_max_range_m", R::mixed}, {"ground_pattern_reference_windows", R::mixed}, {"handoff_tail_nodes", R::replayable},
             {"handoff_tail_velocity_span_nr_samples", R::replayable},
             // loop_closure, passage_fit: later stages (the loop closure's own capture and replay)
             {"use_loop_closure", R::later_stage}, {"loop_closure_segment_windows", R::later_stage}, {"loop_closure_min_path_m", R::later_stage},
@@ -67,7 +69,7 @@ namespace
             {"loop_closure_odometry_from_readings", R::later_stage}, {"loop_closure_odometry_weak_ratio", R::later_stage},
             {"loop_closure_odometry_axis_tolerance_deg", R::later_stage}, {"loop_closure_odometry_accelerometer_error_mps2", R::later_stage},
             {"loop_closure_match_check", R::later_stage}, {"loop_closure_match_check_quantile", R::later_stage},
-            {"loop_closure_skip_blind_edges", R::later_stage}, {"loop_closure_time_support_limit", R::later_stage},
+            {"loop_closure_skip_blind_edges", R::later_stage}, {"loop_closure_time_support_limit", R::later_stage}, {"loop_closure_height_drift_max_m", R::later_stage},
             {"loop_closure_fine_time_placement", R::later_stage}, {"loop_closure_fine_time_min_sigma_m", R::later_stage},
             {"loop_closure_edge_sigma_m", R::later_stage}, {"loop_closure_edge_sigma_deg", R::later_stage},
             {"loop_closure_candidates", R::later_stage}, {"loop_closure_max_residual_m", R::later_stage},
