@@ -925,11 +925,15 @@ density only for the marked sections, and the camera moves smoothly over it with
       identical, the written values as a fresh run's; with the same settings every file but the parameters file
       byte-identical; (b) with the run's own settings the trajectory bit for bit as saved; a setting of the odometry
       refused with its name; the time against a full run; the user's look at the placement.
-- [ ] 10.6p Coded on `fix/2026-12-19-replay-record` (the user's go, 2026-12-19), the user's look owed: with "Hide points
+- [x] 10.6p Coded on `fix/2026-12-19-replay-record` (the user's go, 2026-12-19), the user's look owed: with "Hide points
   behind surfaces" on, a section's line and the numbered rings of sections and spots are hidden where a surface covers
   their place, as the trajectory is (today they are drawn over the picture and shine through); the cross of the current
   rotation point is never hidden (today it is drawn into the map with the axes, so walls cover it). The chosen place's
   ring: hidden like the others. Without the hiding nothing changes.
+      Built on `fix/2026-12-19-replay-record`; the user's look on recording 9, 2026-12-19: "all good".
+- [ ] 10.6q **The distance of a trajectory node** (the user, 2026-12-20, looking for a section of recording 9 by its time): the card of a
+      clicked node, which names its window and time, also names the distance walked to it and the straight distance from the start.
+      Verify: a unit test on a route with a known answer; the user's look. (Built on `fix/2026-12-19-replay-record`.)
 
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a

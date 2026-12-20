@@ -27,10 +27,11 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 |---|---|---|---|
 | Folder names with ő (paths in UTF-8) | master (not pushed) | merged | with the next |
 | Silent failures reported, the covariance solved once per window (tracker R63, R67, R68) | master (not pushed) | merged; results identical, the changed checks accepted (the user) | after recording 9: the register recorded, the step checks on master, the push |
-| A replay to the end writes a window record, and exits 1 when it stops early (R71) | `fix/2026-12-19-replay-record` | committed, 692 tests passed | a real replay, after the recording 9 runs |
-| A click on the trajectory takes the nearest node in sight, not one a leaf covers | the same branch | second fix committed (the trajectory's own points covered each other), 695 tests passed | the user's look, after recording 9 |
-| Section and spot markers hidden behind surfaces, the rotation point never (10.6p) | `fix/2026-12-19-replay-record` | committed, 695 tests passed | the user's look, after recording 9 |
-| P11: iterations that adapt to the window | `experiments/odometry_check` | Livox 3 with 20 and 40 iterations: at most 1.5 cm from 100 | 20 is too few on recording 9: 19 cm along the passage at 50-76 s (two repeat runs: 1 cm), 14 places off instead of 2. Half the windows settle after 4 iterations, 8 % need more than 20, the most 66: the user's word on a stop rule per window |
+| A replay to the end writes a window record, and exits 1 when it stops early (R71) | `fix/2026-12-19-replay-record` | committed, 692 tests passed | a real replay, after the stop rule's measuring runs |
+| A click on the trajectory takes the nearest node in sight, not one a leaf covers | the same branch | the user's look on recording 9: good | the step checks, the merge |
+| Section and spot markers hidden behind surfaces, the rotation point never (10.6p) | the same branch | the user's look on recording 9: good | the step checks, the merge |
+| The card of a clicked trajectory node names the distance too, walked and straight (10.6q) | the same branch | built, tests passed | the structure review, the user's look |
+| P11: a window stops when it has settled (OpenSpec `window-stop-rule`) | `solver/2026-12-19-window-stop-rule` | built (off); full runs at 0.01 mm: odometry 9 to 11 times faster; Livox 3 at most 1.7 cm from 100 iterations; recording 9 median 2.0 cm. Traced: its raw odometry slides by metres in the blind passage with any tiny change, the rule is not the cause | the user's look at recording 9, then on in the two Livox settings files |
 | Fitted reflectivity (`reflectivity-normalization`) | `reflectivity/2026-12-19-fitted-in-dmapper` | built; Livox 3 looks better (the user), the forest result is ready | the user's look at the forest, then on in the Livox settings, step checks, a new baseline |
 
 Waiting for the user's word: the legend's text for a result without a window record. To measure when the computer is
