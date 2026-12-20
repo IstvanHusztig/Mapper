@@ -25,10 +25,11 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 
 | Work | Branch or place | State | Next |
 |---|---|---|---|
-| Master: folder names with ő, silent failures reported (R63, R67, R68), the stop rule (P11) | master | merged; step checks on master hold (2026-12-20), register recorded, new Livox 3 baseline; pushed | the master review; `window-stop-rule` archived |
-| Fitted reflectivity (`reflectivity-normalization`) | `reflectivity/2026-12-19-fitted-in-dmapper` | built; Livox 3 looks better (the user), the forest result is ready | the user's look at the forest, then on in the Livox settings, step checks, a new baseline |
-| The trial build: the replay record, the click, the hidden markers, the node card and the fitted reflectivity together with master | `trial/2026-12-20-all-together` (region-b) | built, 716 C++ tests passed, structure review good, the user's look at the card good | a real replay, the step checks, the user's word for the merge |
-| The forest's start section (tracker R73) | `experiments/odometry_check/stop_rule/forest` | the stop rule cleared, it stays on (the user, 2026-12-20) | diagnosed 2026-12-20 from the saved tables: nothing measures the pace there (the velocity prior holds 60-83 % of the stretch along travel); no threshold tried is right everywhere; a quick look showed the floor's reflectivity pattern measures the move there (two results 10 m apart per 10 s agree after it, and with the steps); change `ground-pattern-hold` proposed and being built on `feature/2026-12-20-ground-pattern` (off by default); `pace-from-steps` on hold as the independent check | build after the end runs, then the forest by replay and once whole, then the numbers to the user |
+| Floor pattern in the odometry (`ground-pattern-hold`, step 1) and the two loop closure rules (`loop-height-drift`); with master's merge of the trial build (replay record, node card, fitted reflectivity) | `feature/2026-12-20-ground-pattern` (region-a) | built, 728 C++ tests pass; forest `lio_result_2`: weak section 34 -> 52 m (steps 49), doubled floor 2.23 -> 0.21 m | Livox 3, merge, step checks on master, push (agreed by the user, 2026-12-20) |
+| Weak means held by nothing (`weak-means-unmeasured`) | not started | agreed by the user, 2026-12-20 | right after the push: the rule, replays of the forest and Livox 3 |
+| Every surface's pattern, up and down too (`surface-pattern-hold`) | proposal being written (Fable) | prototype on saved clouds: about 1 cm up and down on four recordings, least certain along recording 9's passage | the user reads the proposal; after the weak rule |
+| Pace from the steps (`pace-from-steps`) | on hold | the floor pattern solved its case; stays an outside check | - |
+| `window-stop-rule` | master | merged and pushed | archive |
 
 Waiting for the user's word: the legend's text for a result without a window record. To measure when the computer is
 quiet: opening the forest result took 9 minutes (2026-12-19, with other jobs running).

@@ -1,0 +1,13 @@
+## 1. The loop closure
+
+- [ ] 1.1 `weak_runs`: the sigma from the gaps and the drift share (D1, D2); tests: no measured window = today bit for bit, all measured, one gap
+- [ ] 1.2 Replays from saved captures, forest and Livox 3, before and after: accepted loops, the doubled floor at 9:55, the weak section's length
+
+## 2. What the user sees
+
+- [ ] 2.1 The places list and `--probe report` with the two names (D4); tests
+- [ ] 2.2 The user's look at the forest
+
+## 3. Close
+
+- [ ] 3.1 Clean-code review, step checks, knowledge file, guide, archive

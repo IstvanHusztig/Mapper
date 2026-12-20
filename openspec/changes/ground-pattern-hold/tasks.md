@@ -5,11 +5,11 @@ medium. Branch `feature/2026-12-20-ground-pattern` (worktree region-a), based on
 
 ## 1. The measurement and the term
 
-- [ ] 1.1 The picture and the match in `src/domain/ground_pattern.{h,cpp}` (design D1, D2), tests on made-up floors
+- [x] 1.1 The picture and the match in `src/domain/ground_pattern.{h,cpp}` (design D1, D2), tests on made-up floors
       (known shift, uniform floor, too few common cells, a shift at the edge).
-- [ ] 1.2 The term beside the origin fix, target and weight in `WindowNoiseModel`, the source `ground_pattern` in the
+- [x] 1.2 The term beside the origin fix, target and weight in `WindowNoiseModel`, the source `ground_pattern` in the
       per-term table and `--term-scale` (D3); tests of the term and of the table's sum.
-- [ ] 1.3 The loop: the reference in `WindowLoopCarry`, the measurement in `prepare_window`, the fill in
+- [x] 1.3 The loop: the reference in `WindowLoopCarry`, the measurement in `prepare_window`, the fill in
       `finish_window` and `rebuild_window_loop`, the capture's refusal (D6); settings, hash, `setting_reach`,
       descriptions; golden TOML files in their own commit.
 - [ ] 1.4 The reading (D5): feature columns, the record's columns, the summary line.
@@ -17,7 +17,7 @@ medium. Branch `feature/2026-12-20-ground-pattern` (worktree region-a), based on
 
 ## 2. The forest
 
-- [ ] 2.1 Windows 60-230 by replay from the record, setting on: distance per 10 s against the steps; four variants
+- [x] 2.1 Windows 60-230 by replay from the record, setting on: distance per 10 s against the steps; four variants
       (damping 5.0 / 5.5, stop rule on / off): ends apart (about 4 min each).
 - [ ] 2.2 The whole recording once (about 45 min): start-to-end before the loop closure, the loop closure's outcome,
       `verify-run`; the result's folder for the user's look.
