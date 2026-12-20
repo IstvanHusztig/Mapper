@@ -18,7 +18,7 @@ window verdict. It knows no term's maths; it owns the order in which a window's 
   motion edges, gyro-bias prior and velocity continuity (`motion_model_terms`; inertial), the acceleration terms, velocity
   priors and acceleration-offset prior (`accelerometer_term`; inertial), then `fix_origin` (`window_solver.cpp`).
 - Settings: `nr_iter` (100), `lm_factor_initial` (5), `convergence_delta_threshold` (1e-12),
-  `window_settled_step_m` (0: off; change `window-stop-rule`, `settled_steps.h`), `lm_step_check` (off in both
+  `window_settled_step_m` (0: off; 1e-5 in the Livox settings since 2026-12-20; change `window-stop-rule`, `settled_steps.h`), `lm_step_check` (off in both
   shipped settings), `real_time_threshold_seconds` (10 s per window).
 
 **Gives**
@@ -213,6 +213,11 @@ None (`python tools/function_sizes.py src --min 80`, 2026-11-18: no function of 
   `docs/code-split-and-region-agents-plan.md` (Progress).
 - **2026-11-17** Solver unit and window verdict (stage 4): every commit identical on the guards, replays and 44_short.
   `openspec/changes/archive/2026-11-17-solver-and-window-verdict/`.
+- **2026-12-20** `window_settled_step_m` = 1e-5: about 9 iterations a window instead of 100, odometry 437 -> 50 s (recording 9) and
+  705 -> 61 s (Livox 3). Livox 3's map at most 1.7 cm from 100 iterations; recording 9's median 2.0, largest 40 cm, 4 of 231 places
+  off (repeat runs 1-3). Recording 9's raw odometry slides by metres in the blind passage with any tiny change (starting damping
+  5.5: 1.89 m, the rule: 1.80 m, both from window 176); a lighter fine grid makes it steadier, not right (10.1-14.2 m travelled
+  of the finished map's 16.3). The passage fit makes it good. `openspec/changes/window-stop-rule/tasks.md`.
 - **2026-11-17** Livox 3 100-130 s, per-term table: all 84 windows ran 100 iterations, damping ends at 5e9; remaining step
   0.0000 m in all twelve motions (largest 0.009 mm). `docs/window-terms.html`.
 - **2026-10-18** C13 twin test on 44_short: each window solved twice from the same state with λ0 5 and 0.5 differs p50
