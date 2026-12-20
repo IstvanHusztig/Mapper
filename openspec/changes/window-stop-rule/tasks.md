@@ -45,3 +45,6 @@
   Decided 2026-12-20 (the user, after looking at recording 9: "map is good, switch the stop rule on"): on at 1e-5 m in the two
   Livox settings files; the L2 settings unchanged (not measured there).
 - [ ] 4.3 Step checks on the branch, and the merge after the user's word; verify: everything identical with the rule off.
+  Step checks 2026-12-20 (a6325398): guards, both replays, term table and 44_short identical, 696 C++ tests passed; open: one tool test
+  (`test_passage_chain.py`, derived settings against recording 9's) must name `window_settled_step_m` as a known difference, and the
+  user's word on it and on the pinned settings hash. Output: `experiments/odometry_check/stop_rule/step_checks.txt`.
