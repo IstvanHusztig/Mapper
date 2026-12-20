@@ -5,8 +5,8 @@
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
 # totals: 766 cases (7 should_fail, 40 skip), 5744 assertions, 721 python tests
-# assertions by macro: CHECK 4199, CHECK_FALSE 462, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 1011, REQUIRE_FALSE 12, REQUIRE_MESSAGE 12, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 147 of them in asserting helpers; 339 calls of helpers, 2381 values, 1107 loop lines, 3016 number lines; 93 built files; 2376 python assertions
-# python lines by kind: assert 2398, call 117, conditional 2, default 106, guarded 107, loop 154, number 2115, value 84
+# assertions by macro: CHECK 4199, CHECK_FALSE 462, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 1011, REQUIRE_FALSE 12, REQUIRE_MESSAGE 12, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 147 of them in asserting helpers; 339 calls of helpers, 2381 values, 1107 loop lines, 3016 number lines; 93 built files; 2378 python assertions
+# python lines by kind: assert 2400, call 117, conditional 2, default 106, guarded 107, loop 154, number 2116, value 84
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -15082,6 +15082,9 @@
   assert: self.assertNotIn(('loop_closure', 'loop_closure_time_support_limit'), want)
   assert: self.assertNotIn(('lidar_odometry_control', 'window_settled_step_m'), want)
   number: want['lidar_odometry_control', 'window_settled_step_m'] = 1e-05
+  assert: self.assertNotIn(('ground_pattern', 'use_ground_pattern'), want)
+  assert: self.assertNotIn(('loop_closure', 'loop_closure_height_drift_max_m'), want)
+  number: want['loop_closure', 'loop_closure_height_drift_max_m'] = 3.0
   assert: self.assertEqual(diff, [], f"{role} ({fixture[role]['file']})")
   assert: self.assertIs(type(got[k]), type(want[k]), f'{role} {k}')
 
