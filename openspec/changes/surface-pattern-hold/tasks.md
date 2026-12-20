@@ -84,3 +84,9 @@ each with its basis.
       if that change is archived by then).
 - [ ] 6.5 The pattern matching stays an option beside the consistency pass (shown in the run panel), **on by default**: the
       user, 2026-12-20, who also accepted its time cost. A sensor it was not tried on says so in its settings file.
+
+## 7. Only where the shape is weak (the user's question, 2026-12-20)
+
+- [ ] 7.1 Variant: the match is computed only in windows whose information ratio at the guess is below a limit set with room
+      (forest: 344 of 1826 windows below 0.1, 196 below 0.05); the reference is kept for every window. Compared with
+      always on: the forest's weak section, what switching on and off does, the time. Before the default is decided.
