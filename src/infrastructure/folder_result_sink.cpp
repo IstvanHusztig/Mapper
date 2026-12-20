@@ -168,6 +168,30 @@ void FolderResultSink::point_sizes(const std::vector<int> &sizes)
     }
 }
 
+// the columns of tools/reflectivity.py's table
+void FolderResultSink::reflectivity_response(const ReflectivityResponse &response)
+{
+    const fs::path path = outwd_ / "reflectivity_response.csv";
+    std::ofstream out(path);
+    out << "kind,from,to,points,fit_points,factor,standard_error,measured,applied\n";
+    const auto write = [&](const char *kind, const std::vector<double> &edges, const ResponseBins &bins)
+    {
+        for (std::size_t k = 0; k < bins.log_factor.size(); k++)
+        {
+            out << kind << "," << std::defaultfloat << std::setprecision(6) << edges[k] << "," << edges[k + 1] << "," << bins.points[k] << ","
+                << bins.fit_points[k] << "," << std::fixed << std::exp(bins.log_factor[k]) << ",";
+            if (!std::isnan(bins.standard_error[k]))
+                out << bins.standard_error[k];
+            out << (bins.measured[k] ? ",measured," : ",nearest,") << (response.use_cosine ? "cosine" : "fitted") << "\n";
+        }
+    };
+    write("range_m", reflectivity_response::range_edges(), response.range);
+    write("incidence_deg", reflectivity_response::angle_edges(), response.angle);
+    out.close();
+    if (!out)
+        log_error(*logger_) << "can not write " << path;
+}
+
 bool FolderResultSink::open_merged_cloud(bool reflectivity_fields)
 {
     merged_ = std::make_unique<MergedLazWriter>(*logger_);

@@ -214,6 +214,7 @@ reflectivity_normal_radius_m = 0.1
 reflectivity_normal_voxel_m = 0.02
 reflectivity_range_k = 0.0
 reflectivity_range_ref_m = 10.0
+reflectivity_response = 'cosine'
 reflectivity_saturation_value = 255
 
 [passage_fit]

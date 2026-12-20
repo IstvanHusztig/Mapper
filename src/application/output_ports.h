@@ -35,7 +35,7 @@ struct SessionSummary
     std::size_t chunk_count = 0;
 };
 
-// Receives a finished run in this order: begin, point_sizes, [open_merged_cloud], per chunk chunk_cloud,
+// Receives a finished run in this order: begin, point_sizes, [reflectivity_response], [open_merged_cloud], per chunk chunk_cloud,
 // [merged_cloud], chunk_trajectory, then [close_merged_cloud], chunk_poses, [index_poses], session, parameters,
 // processing_results.
 class ResultSink
@@ -45,6 +45,8 @@ public:
     virtual bool begin() = 0;
     // number of points of each window
     virtual void point_sizes(const std::vector<int> &sizes) = 0;
+    // the response the clouds' reflectivity is normalized with, or was to be (use_cosine); a sink need not keep it
+    virtual void reflectivity_response(const ReflectivityResponse &) {}
     // reflectivity_fields: the merged cloud carries the reflectivity's extra fields (every merged_cloud call gives them)
     virtual bool open_merged_cloud(bool reflectivity_fields) = 0;
     // a chunk's points relative to its first pose; fields: the reflectivity's extra fields, or none (null)

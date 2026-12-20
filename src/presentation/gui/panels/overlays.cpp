@@ -326,7 +326,7 @@ namespace
 }
 
 void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const Session &session,
-                   std::optional<std::size_t> selected, const std::array<float, 3> &place_colour, const std::array<float, 3> &section_colour)
+                   std::optional<std::size_t> selected, const PlaceMarkers &markers)
 {
     ImDrawList *const d = ImGui::GetBackgroundDrawList();
     d->PushClipRect(ImVec2(area.x, area.y), ImVec2(area.x + area.width, area.y + area.height));
@@ -334,14 +334,14 @@ void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f
         return IM_COL32(static_cast<int>(c[0] * 255.0f + 0.5f), static_cast<int>(c[1] * 255.0f + 0.5f), static_cast<int>(c[2] * 255.0f + 0.5f), 255);
     };
     for (const ScenePlace &p : session.places)
-        if (p.end_time_s && p.located)
-            section_strokes(d, area, map_to_clip, session, p, u32_of(section_colour));
+        if (markers.section_lines && p.end_time_s && p.located)
+            section_strokes(d, area, map_to_clip, session, p, u32_of(markers.section_colour));
     for (std::size_t k = 0; k < session.places.size(); k++)
     {
         const ScenePlace &p = session.places[k];
-        if (!p.located)
+        if (!p.located || (k < markers.hidden.size() && markers.hidden[k]))
             continue;
-        const std::array<float, 3> &colour = p.end_time_s ? section_colour : place_colour;
+        const std::array<float, 3> &colour = p.end_time_s ? markers.section_colour : markers.place_colour;
         const auto at = pixel_of(session.placement * p.centre, map_to_clip, area.width, area.height);
         if (!at)
             continue;

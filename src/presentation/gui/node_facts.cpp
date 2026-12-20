@@ -46,6 +46,22 @@ namespace
         }
         return not_measured;
     }
+
+    // along the trajectory from its first node to the last one not after time_s; empty without nodes
+    std::optional<double> walked_m(const std::vector<TrajectoryNode> &nodes, float time_s)
+    {
+        if (nodes.empty())
+            return std::nullopt;
+        double length = 0.0;
+        for (std::size_t i = 1; i < nodes.size() && nodes[i].time_s <= time_s; i++)
+            length += (nodes[i].position - nodes[i - 1].position).norm();
+        return length;
+    }
+
+    std::optional<double> from_start_m(const std::vector<TrajectoryNode> &nodes, const Eigen::Vector3f &position)
+    {
+        return nodes.empty() ? std::nullopt : std::optional<double>((position - nodes.front().position).norm());
+    }
 }
 
 NodeFacts node_facts(const Session &session, const TrajectoryNode &node)
@@ -59,7 +75,9 @@ NodeFacts node_facts(const Session &session, const TrajectoryNode &node)
     NodeFacts facts;
     facts.window = "Window " + std::to_string(node.window + 1);
     facts.time = time;
-    facts.readings = {{"Flags", flags(window.verdict)},
+    facts.readings = {{"Walked", number(walked_m(session.nodes(), node.time_s), "%.1f m")},
+                      {"From the start, straight", number(from_start_m(session.nodes(), node.position), "%.1f m")},
+                      {"Flags", flags(window.verdict)},
                       {"LiDAR held the travel", held(window.lidar)},
                       {"Information ratio", number(e.information_ratio, "%.3f")},
                       {"Heading bend", number(e.heading_bend_deg, "%.2f deg")},

@@ -6,19 +6,21 @@ reference of change `reflectivity-fitted-response` (design D1-D6) for dMapper's 
       Used: points with an angle under 80 deg, a range of 0.3-60 m and a raw value above 0 and below the saturation
       value; pieces with at least 6 of them.
   D2  the bins: range 2.5 cm wide from 0.3 to 3 m (a jump is found wherever it lies), above each 10 % wider than the
-      last, to 60 m; angle 5 deg wide to 80 deg. Between the bins' centres the logarithm of the factor is interpolated.
+      last, to 60 m; angle 2.5 deg wide to 80 deg. Between the bins' centres the logarithm of the factor is interpolated.
       For the range that is the lookup only: the fit takes one value per bin, so a jump costs one bin and nothing
       rings beside it, and beyond the first and the last centre the value is held. For the angle the fit itself is the
       line through the centres' values (continued straight to 0 and to 80 deg, held beyond 80): the angle's law is smooth
       and changes by a quarter within one bin near 75 deg, and a value per bin would leave that slope to the range bins
-      wherever range and angle go together (a floor seen from a constant height).
+      wherever range and angle go together (a floor seen from a constant height). The bins were 5 deg wide at first:
+      the line then cut the corner of a law that bends near grazing (the cosine), and on such a floor the range bins
+      took the rest, 2 % at 7-9 m; with 2.5 deg the error is at the noise's level (measured 2026-12-19).
   D3  the estimator: least squares over all bins at once, the pieces' levels eliminated; 10 rounds (on the forest
       result the table still moved by 4.5 % in round 5, by 0.5 % in round 10), the first with equal weights, the others with Huber weights at 1.5 times the residuals' spread (1.4826 x the median absolute
       residual). A bin is *measured* with at least 2000 points of the fit and a standard error of at most 5 % against
       the block's anchor (the reference bin with the most points; without one the nearest bin with 2000 points); a bin
       no piece connects to the anchor has no standard error and is not measured. The others take the nearest measured
       bin's factor. The range factor is 1 on average over the measured bins within 2-2.5 m, the angle factor 1 at
-      0-5 deg. The standard errors take the points as independent, which they are not: they sort bins, no more.
+      0-2.5 deg. The standard errors take the points as independent, which they are not: they sort bins, no more.
   D4  at most 20 million points enter: with more, whole pieces are drawn by a hash of their chunk and place, the share
       from the cloud's number of points, so the same pieces in every run and in any order of adding.
   D5  the written value: floor(raw / exp(f(range) + g(angle)) + 0.5), clipped to 0-65535; without an angle g = 0; a raw
@@ -34,7 +36,7 @@ from scipy import sparse
 PIECE_M = 0.05
 MIN_PIECE_POINTS = 6
 RANGE_FROM_M, RANGE_FINE_TO_M, RANGE_FINE_BIN_M, RANGE_GROWTH, RANGE_TO_M = 0.3, 3.0, 0.025, 1.1, 60.0
-ANGLE_BIN_DEG, ANGLE_TO_DEG = 5.0, 80.0
+ANGLE_BIN_DEG, ANGLE_TO_DEG = 2.5, 80.0
 REFERENCE_RANGE_M = (2.0, 2.5)
 ROUNDS = 10
 HUBER = 1.5

@@ -87,19 +87,31 @@ The model and effort a group needs are named in its title. Runs and merges each 
 
 ## 2. dMapper (Opus, high)
 
-- [ ] 2.1 `src/domain/reflectivity_response.{h,cpp}` (D1-D6) with doctest cases of the same made-up data and known answers as
+- [x] 2.1 `src/domain/reflectivity_response.{h,cpp}` (D1-D6) with doctest cases of the same made-up data and known answers as
       1.1, and one that 1 thread and many give the same bits.
       Verify: the cases pass; a planted fault (the reference bin shifted) makes one fail.
-- [ ] 2.2 The setting (D8): config, TOML tables, refusals, golden TOML files (own commit).
+      Done 2026-12-19: 12 cases pass (715 unit test cases in all, 0 failed, Release). The planted fault (reference range
+      3-3.5 m for 2-2.5 m) fails one check, the reference's name; no numeric check sees it, the planted step being the
+      same at both ranges. The floor case failed at first (worst range error 0.0316 against 0.03): the angle bins are now
+      2.5 deg wide, in the Python tool too (design, "The angle bins' width"); with them the case passes.
+- [x] 2.2 The setting (D8): config, TOML tables, refusals, golden TOML files (own commit).
       Verify: a round trip test; the two refusals tested; a snapshot accepted with the other value.
 - [ ] 2.3 `ReflectivityNormalizer` and `save_result` (D5-D7), the CSV through the `ResultSink`, the log's summary and the
       warning.
       Verify: 44_short (cosine) IDENTICAL with its manifest but for the parameters file; complexity check and the
       clean-code review before the commit.
-- [ ] 2.4 The C++ against the reference tool on one Livox recording: 44_short's sensor has no usable values, so Livox 3 or
+- [x] 2.4 The C++ against the reference tool on one Livox recording: 44_short's sensor has no usable values, so Livox 3 or
       the forest from its odometry snapshot (the user's go for the run).
       Verify: the spec's tolerances; the saving time before and after.
-- [ ] 2.5 The result view's words: the tooltip of "Reflectivity, normalized" names both ways. The guide and `CLAUDE.md`.
+      Done 2026-12-19 on Livox 3 (`experiments/reflectivity/livox3_fitted`, `settings/livox-vertical.toml` with
+      `reflectivity_response = 'fitted'`, the branch's build): the fit on 12,875,508 points in 421,674 pieces (share drawn
+      0.514; the Python tool 12,875,442 in 421,718), 141 of 164 range bins and 32 of 32 angle bins measured in both,
+      99.5 % of the points in measured range bins, the last round moved the table by at most 0.90 %, one piece's scatter
+      x1.675 recorded, x1.377 corrected. The factors of the bins both call measured differ by at most 0.065 % (range,
+      at 9.1 m) and 0.013 % (angle), the medians 0.004 % and 0.006 %. The written values of all 38,912,317 points: equal
+      for 99.50 %, 1 apart for the rest, none further; positions, times and raw values identical. The saving stage 74.4 s
+      (the baseline of 2026-12-04 with the cosine, older code: 69.3 s); the Python tool's fit alone 70 s.
+- [x] 2.5 The result view's words: the tooltip of "Reflectivity, normalized" names both ways. The guide and `CLAUDE.md`.
       Verify: `python tools/build_docs_index.py --check`.
 
 ## 3. Switching it on

@@ -1,5 +1,7 @@
 #include "reflectivity.h"
 
+#include "reflectivity_detail.h"
+
 #include <algorithm>
 #include <cmath>
 #include <execution>
@@ -9,42 +11,12 @@
 #include <sstream>
 #include <utility>
 
+using namespace reflectivity_detail;
+
 namespace
 {
-constexpr int KEY_BITS = 21;
-constexpr std::int64_t KEY_HALF = std::int64_t(1) << (KEY_BITS - 1);
-constexpr std::int64_t KEY_LIMIT = std::int64_t(1) << KEY_BITS;
 constexpr double PI = 3.14159265358979323846;
 const double NaN = std::numeric_limits<double>::quiet_NaN();
-
-// the cell (grid origin 0, edge `size`) of p, offset into [0, 2^21) per axis; false outside that range
-bool cell_of(const Eigen::Vector3d &p, double size, std::int64_t q[3])
-{
-    for (int a = 0; a < 3; a++)
-    {
-        const double f = std::floor(p[a] / size);
-        if (!(f >= -double(KEY_HALF) && f < double(KEY_HALF))) // also false for NaN
-            return false;
-        q[a] = std::int64_t(f) + KEY_HALF;
-    }
-    return true;
-}
-
-std::uint64_t pack(const std::int64_t q[3])
-{
-    return (std::uint64_t(q[0]) << (2 * KEY_BITS)) | (std::uint64_t(q[1]) << KEY_BITS) | std::uint64_t(q[2]);
-}
-
-// runs body(begin, end) over [0, n) in blocks, in parallel; every index is handled by exactly one call
-template <typename Body>
-void parallel_blocks(std::size_t n, std::size_t block, Body body)
-{
-    std::vector<std::size_t> starts;
-    for (std::size_t b = 0; b < n; b += block)
-        starts.push_back(b);
-    std::for_each(std::execution::par, starts.begin(), starts.end(),
-                  [&](std::size_t b) { body(b, std::min(n, b + block)); });
-}
 
 // a time as written and read back: through nanoseconds
 double via_ns(double t_s) { return (t_s * 1e9) * 1e-9; }
@@ -61,19 +33,6 @@ Eigen::Vector3d as_written(const Eigen::Vector3d &p, double quantum)
         q[a] = double(n >= 0.0 ? std::int64_t(n + 0.5) : std::int64_t(n - 0.5)) * quantum;
     }
     return q;
-}
-
-// np.median: the middle value, or the mean of the two middle values
-double median(std::vector<double> &v)
-{
-    const std::size_t n = v.size();
-    auto mid = v.begin() + n / 2;
-    std::nth_element(v.begin(), mid, v.end());
-    const double hi = *mid;
-    if (n % 2)
-        return hi;
-    const double lo = *std::max_element(v.begin(), mid);
-    return (lo + hi) / 2.0;
 }
 } // namespace
 
@@ -340,9 +299,15 @@ void ReflectivityNormalizer::add_to_grid(const std::vector<Eigen::Vector3d> &wor
     for (std::size_t i = 0; i < world_points.size(); i++)
         written[i] = as_written(world_points[i], params_.coordinate_quantum_m);
     grid_.add(written);
+    points_ += world_points.size();
 }
 
-void ReflectivityNormalizer::finish_grid() { grid_.finish(params_.normal_radius_m, params_.min_neighbours, params_.flatness_max); }
+void ReflectivityNormalizer::finish_grid()
+{
+    grid_.finish(params_.normal_radius_m, params_.min_neighbours, params_.flatness_max);
+    if (params_.fitted_response)
+        samples_.emplace(points_, params_.saturation_value);
+}
 
 std::vector<PointReflectivity> ReflectivityNormalizer::terms(const std::vector<Eigen::Vector3d> &world_points,
                                                              const std::vector<unsigned short> &intensity,
@@ -374,6 +339,23 @@ void ReflectivityNormalizer::add_to_scale(const std::vector<Eigen::Vector3d> &wo
             nn_unscaled_.push_back(t[i].unscaled);
         }
     }
+    if (samples_)
+        add_to_response(world_points, intensity, t);
+}
+
+// range and angle as the output's fields hold them, so that the reference tool reads the same from a saved result
+void ReflectivityNormalizer::add_to_response(const std::vector<Eigen::Vector3d> &world_points, const std::vector<unsigned short> &intensity,
+                                             const std::vector<PointReflectivity> &terms)
+{
+    std::vector<Eigen::Vector3d> written(world_points.size());
+    std::vector<float> range_m(terms.size()), incidence_deg(terms.size());
+    for (std::size_t i = 0; i < terms.size(); i++)
+    {
+        written[i] = as_written(world_points[i], params_.coordinate_quantum_m);
+        range_m[i] = float(terms[i].range_m);
+        incidence_deg[i] = float(terms[i].incidence_deg);
+    }
+    samples_->add_chunk(written, intensity, range_m, incidence_deg);
 }
 
 void ReflectivityNormalizer::finish_scale()
@@ -387,6 +369,9 @@ void ReflectivityNormalizer::finish_scale()
     factor_ = reflectivity_scale_factor(std::move(nn_raw_), std::move(nn_unscaled_), &factor_measured_);
     nn_raw_ = {};
     nn_unscaled_ = {};
+    if (samples_)
+        response_ = fit_reflectivity_response(*samples_);
+    samples_.reset();
 }
 
 void ReflectivityNormalizer::apply(const std::vector<Eigen::Vector3d> &world_points, std::vector<unsigned short> &intensity,
@@ -398,6 +383,7 @@ void ReflectivityNormalizer::apply(const std::vector<Eigen::Vector3d> &world_poi
     fields.range_m.resize(n);
     fields.incidence_deg.resize(n);
     fields.mark.resize(n);
+    const bool use_response = response_ && !response_->use_cosine;
     for (std::size_t i = 0; i < n; i++)
     {
         fields.raw_intensity[i] = intensity[i];
@@ -405,7 +391,8 @@ void ReflectivityNormalizer::apply(const std::vector<Eigen::Vector3d> &world_poi
         fields.incidence_deg[i] = float(t[i].incidence_deg);
         fields.mark[i] = std::uint8_t(t[i].mark);
         marks_[int(t[i].mark)]++;
-        intensity[i] = written_reflectivity(double(intensity[i]), t[i].mark, t[i].unscaled, factor_);
+        intensity[i] = use_response ? response_->written(intensity[i], fields.range_m[i], fields.incidence_deg[i], params_.saturation_value)
+                                    : written_reflectivity(double(intensity[i]), t[i].mark, t[i].unscaled, factor_);
     }
 }
 

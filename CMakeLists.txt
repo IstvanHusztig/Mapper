@@ -188,6 +188,7 @@ add_library(lo_domain STATIC
   src/domain/window_verdict.cpp
   src/domain/window_noise_model.cpp
   src/domain/reflectivity.cpp
+  src/domain/reflectivity_response.cpp
   src/domain/settings_refusals.cpp
   src/domain/passage_rests.cpp)
 target_include_directories(lo_domain PUBLIC
@@ -310,6 +311,7 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/colour.cpp
   src/presentation/gui/scene.cpp
   src/presentation/gui/picking.cpp
+  src/presentation/gui/hidden_marks.cpp
   src/presentation/gui/surface_pick.cpp
   src/presentation/gui/surface_placing.cpp
   src/presentation/gui/node_facts.cpp

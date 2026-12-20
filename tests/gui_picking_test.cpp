@@ -54,6 +54,21 @@ TEST_CASE("gui picking: the nearer of two near nodes, and none beyond the radius
     CHECK(!pick_node(scene, m, width, height, *a + 10.5f * away, 10.0f));
 }
 
+TEST_CASE("gui picking: the nodes near the cursor come nearest first, one per pixel, the first being the picked one")
+{
+    const Eigen::Matrix4f m = from_above();
+    // two nodes at one pixel (the higher one nearer to the camera), one beside them, one out of reach
+    const Scene scene = scene_of({{0.8f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 20.0f}, {30.0f, 0.0f, 0.0f}});
+    const Eigen::Vector2f middle(width / 2, height / 2);
+    const std::vector<NodePick> nodes = nodes_near(scene, m, width, height, middle, 10.0f);
+    REQUIRE(nodes.size() == 2);
+    CHECK(nodes[0].node == 2);
+    CHECK(nodes[1].node == 0);
+    const auto pick = pick_node(scene, m, width, height, middle, 10.0f);
+    REQUIRE(pick);
+    CHECK(pick->node == nodes[0].node);
+}
+
 TEST_CASE("gui picking: a node behind the camera is never picked; of two at one pixel the nearer to the camera is")
 {
     const Eigen::Matrix4f m = from_above();

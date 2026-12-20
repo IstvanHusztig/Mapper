@@ -245,6 +245,8 @@ use_time_scaled_rotation_sigma = true
 [output]
 # Livox reports 0-150 for diffuse targets and above 150 for retroreflectors
 reflectivity_saturation_value = 151
+# the response to range and angle measured on the recording itself (the user, 2026-12-20; 'cosine': the cosine law)
+reflectivity_response = 'fitted'
 
 [paths]
 current_output_dir = ''

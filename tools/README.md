@@ -249,8 +249,8 @@ and of angle **measured on the result itself**. The fit is `tools/reflectivity_r
 - **What is compared:** the points of one piece of surface (a 5 cm voxel of one output chunk) seen from several places.
   `log(raw) = level(piece) + f(range) + g(angle)`; the pieces' levels are eliminated, so a dark floor that is always near
   is not taken for an effect of range.
-- **The table:** range in bins of 2.5 cm from 0.3 to 3 m and 10 % wider each above, to 60 m; angle in bins of 5° to 80°.
-  The range factor is 1 at 2-2.5 m, the angle factor 1 at 0-5°. Between the bins' centres the factor is interpolated; the
+- **The table:** range in bins of 2.5 cm from 0.3 to 3 m and 10 % wider each above, to 60 m; angle in bins of 2.5° to 80°.
+  The range factor is 1 at 2-2.5 m, the angle factor 1 at 0-2.5°. Between the bins' centres the factor is interpolated; the
   angle is fitted as that line itself.
 - **Measured or not:** a bin is measured with at least 2000 points of the fit and a standard error of at most 5 %; a bin
   that no piece connects to the reference is not. The others take the nearest measured bin's factor. At most 20 million

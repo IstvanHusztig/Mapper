@@ -201,6 +201,7 @@ TEST_CASE("odometry snapshot: refused for other odometry settings, accepted for 
     output.reflectivity_saturation_value = 255;
     output.reflectivity_max_incidence_deg = 60.0;
     output.reflectivity_range_k = -0.5;
+    output.reflectivity_response = "fitted";
     CHECK(read_odometry_snapshot(file.path, output, read, why));
 }
 

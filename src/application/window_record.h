@@ -91,6 +91,13 @@ struct WindowRecord
     std::vector<WindowRecordRow> rows; // windows 0, 1, ... in order
 };
 
+// The record of a replay that ran from window `first` to the run's last window: the record's rows before it, whose poses
+// the replay took over, and its own rows after them.
+WindowRecord continued_record(const WindowRecord &record, std::size_t first, std::vector<WindowRecordRow> rows);
+// Why such a record must not be written, empty if it may: its rows have to be one run's, so from window 2 on the odometry
+// settings are the record's own and its rows hold verdicts (schema 3), and no term was scaled, which no settings file says.
+std::string why_not_continued(std::size_t first, bool same_settings, int record_schema, bool term_scaled);
+
 class WindowRecordSink
 {
 public:

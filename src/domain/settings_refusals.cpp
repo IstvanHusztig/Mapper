@@ -1,12 +1,20 @@
 #include "settings_refusals.h"
 
-std::vector<std::string> settings_refusals(const OdometryConfig &config, SettingsUse use)
+namespace
 {
-    std::vector<std::string> out;
-    if (!(config.window_settled_step_m >= 0.0))
-        out.push_back("window_settled_step_m must be 0 (off) or above: a window stops once its steps are smaller");
+void refuse_reflectivity(const OdometryConfig &config, std::vector<std::string> &out)
+{
+    const std::string &response = config.reflectivity_response;
+    if (response != "cosine" && response != "fitted")
+        out.push_back("reflectivity_response = '" + response + "': it must be 'cosine' or 'fitted'");
+    if (response == "fitted" && config.reflectivity_range_k != 0.0)
+        out.push_back("reflectivity_response = 'fitted' refuses a reflectivity_range_k other than 0: it measures the range's part itself");
+}
+
+void refuse_passage_fit(const OdometryConfig &config, SettingsUse use, std::vector<std::string> &out)
+{
     if (!config.use_passage_fit)
-        return out;
+        return;
 
     // the passage stage (use_passage_fit): the settings the accepted result of tools/passage_chain.py was made with
     if (!config.use_loop_closure)
@@ -37,5 +45,15 @@ std::vector<std::string> settings_refusals(const OdometryConfig &config, Setting
     schedule("passage_fit_updates_whole", config.passage_fit_updates_whole);
     schedule("passage_fit_updates_capped", config.passage_fit_updates_capped);
     schedule("passage_fit_updates_damped", config.passage_fit_updates_damped);
+}
+} // namespace
+
+std::vector<std::string> settings_refusals(const OdometryConfig &config, SettingsUse use)
+{
+    std::vector<std::string> out;
+    if (!(config.window_settled_step_m >= 0.0))
+        out.push_back("window_settled_step_m must be 0 (off) or above: a window stops once its steps are smaller");
+    refuse_reflectivity(config, out);
+    refuse_passage_fit(config, use, out);
     return out;
 }

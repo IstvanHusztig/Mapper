@@ -10,16 +10,21 @@
 //   D3  normalized = raw / max(cos(incidence), cos(max incidence)) / (range / range_ref)^k (k = 0: no range factor),
 //       scaled so that its median equals the raw median over the reliable points with incidence under near_normal_deg;
 //       written rounded (half to even) and clipped to 0-65535;
+//       With fitted_response the value is divided by the range and angle factors measured on the cloud itself instead
+//       (reflectivity_response.h), for every point that is not saturated; where they cannot be measured, as above;
 //   D4  marks: 0 reliable, 1 near, 2 grazing, 3 no stable normal, 4 retroreflected or saturated; the first that applies
-//       in this order wins; a marked point keeps its raw value.
+//       in this order wins; a marked point keeps its raw value (with fitted_response only a saturated one).
 // Every per-voxel and per-point result depends only on its own inputs, so the parallel loops give the same output for
 // any number of threads.
+
+#include "reflectivity_response.h"
 
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,6 +39,7 @@ struct ReflectivityParameters
     double saturation_value = 151.0;
     double range_k = 0.0;
     double range_ref_m = 10.0;
+    bool fitted_response = false;  // range and angle by the response measured on the cloud
     double near_normal_deg = 30.0; // incidence limit of the points the scale factor uses (not a setting)
     // positions and times as the merged LAZ stores them (coordinates quantized to this step with LASzip's rounding,
     // times through nanoseconds), so the computation sees the cloud as written, as the reference tool reads it; 0: as given
@@ -132,7 +138,8 @@ std::uint16_t written_reflectivity(double raw, ReflectivityMark mark, double uns
 double reflectivity_scale_factor(std::vector<double> raw, std::vector<double> unscaled, bool *measured = nullptr);
 
 // The whole computation over a cloud given chunk by chunk, in three passes over the same points in the same order:
-// add_to_grid (all chunks), finish_grid, add_to_scale (all chunks), finish_scale, apply (all chunks).
+// add_to_grid (all chunks), finish_grid, add_to_scale (all chunks), finish_scale, apply (all chunks). A call takes one
+// whole output chunk: the measured response compares points within a chunk.
 class ReflectivityNormalizer
 {
 public:
@@ -146,6 +153,8 @@ public:
     void apply(const std::vector<Eigen::Vector3d> &world_points, std::vector<unsigned short> &intensity,
                const std::vector<double> &timestamps_s, ReflectivityFields &fields);
     double factor() const { return factor_; }
+    // the measured response, after finish_scale; none without fitted_response
+    const std::optional<ReflectivityResponse> &response() const { return response_; }
     const std::vector<long long> &marks() const { return marks_; }
     // the log line: every parameter, the normals, the scale factor and the share of each mark
     std::string summary() const;
@@ -153,9 +162,14 @@ public:
 private:
     std::vector<PointReflectivity> terms(const std::vector<Eigen::Vector3d> &world_points, const std::vector<unsigned short> &intensity,
                                          const std::vector<double> &timestamps_s) const;
+    void add_to_response(const std::vector<Eigen::Vector3d> &world_points, const std::vector<unsigned short> &intensity,
+                         const std::vector<PointReflectivity> &terms);
     ReflectivityParameters params_;
     SensorTrack track_;
     NormalGrid grid_;
+    std::size_t points_ = 0;
+    std::optional<ResponseSamples> samples_; // while the response is collected
+    std::optional<ReflectivityResponse> response_;
     std::vector<double> nn_raw_, nn_unscaled_;
     double factor_ = 1.0;
     bool factor_measured_ = false;
