@@ -69,7 +69,7 @@ namespace
             {"loop_closure_odometry_from_readings", R::later_stage}, {"loop_closure_odometry_weak_ratio", R::later_stage},
             {"loop_closure_odometry_axis_tolerance_deg", R::later_stage}, {"loop_closure_odometry_accelerometer_error_mps2", R::later_stage},
             {"loop_closure_match_check", R::later_stage}, {"loop_closure_match_check_quantile", R::later_stage},
-            {"loop_closure_skip_blind_edges", R::later_stage}, {"loop_closure_time_support_limit", R::later_stage},
+            {"loop_closure_skip_blind_edges", R::later_stage}, {"loop_closure_time_support_limit", R::later_stage}, {"loop_closure_height_drift_max_m", R::later_stage},
             {"loop_closure_fine_time_placement", R::later_stage}, {"loop_closure_fine_time_min_sigma_m", R::later_stage},
             {"loop_closure_edge_sigma_m", R::later_stage}, {"loop_closure_edge_sigma_deg", R::later_stage},
             {"loop_closure_candidates", R::later_stage}, {"loop_closure_max_residual_m", R::later_stage},

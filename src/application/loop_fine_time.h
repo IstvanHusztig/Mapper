@@ -34,6 +34,7 @@
 struct LoopFineTimeRule
 {
     double min_sigma_m = 1.0;        // rule 2: eligible runs
+    double max_floor_measured = 0.8; // ... whose weak windows the floor pattern measured for less than this share (forest, 2026-12-20; not validated)
     int flank_windows = 6;           // rule 2: windows before and after a run in its support
     double separation_s = 12.0;      // rule 4: a reference window ends this long before the support or starts this long after
     int neighbours = 14;             // rule 3: a patch's neighbourhood, itself included

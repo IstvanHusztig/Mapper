@@ -68,6 +68,8 @@ struct LoopClosureTry
     std::vector<Eigen::Matrix3d> window_information;
 };
 
+// between floors a correction is no larger than the drift between floors can be
+inline constexpr double loop_cross_floor_max_shift_m = 1.0;
 // whether a registration passes the acceptance rule of its kind (loop_closure_min_fitness, ..._cross_floor_*)
 bool loop_try_accepted(const LoopClosureTry &t, const OdometryConfig &params);
 
@@ -224,6 +226,7 @@ struct LoopOdometryRun
     int first_window = 0; // inclusive, bridged windows included
     int last_window = 0;
     int weak_windows = 0;
+    int floor_measured_windows = 0;                  // weak windows whose travel the floor pattern measured (WindowReadings)
     double duration_s = 0.0;                         // T
     Eigen::Vector3d axis = Eigen::Vector3d::UnitX(); // world frame, unit
     double pace_before_mps = 0.0;

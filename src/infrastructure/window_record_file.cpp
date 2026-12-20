@@ -81,7 +81,54 @@ namespace
         return false;
     }
 
-    // the columns of a record of `schema` (2 or 3)
+    std::vector<Column> verdict_columns()
+    {
+        std::vector<Column> c;
+        // the verdict (the names of window_features.csv)
+        const auto check = [&](const std::string &name, Check WindowVerdict::*at)
+        {
+            c.push_back({name, [at](const WindowRecordRow &r) { return std::string(check_name((*r.verdict).*at)); },
+                         [at](WindowRecordRow &r, const std::string &t) { return parse_check(t, (*r.verdict).*at); }, false, true});
+        };
+        const auto optional = [&](const std::string &name, std::optional<double> WindowEvidence::*at)
+        {
+            c.push_back({name,
+                         [at](const WindowRecordRow &r)
+                         {
+                             const std::optional<double> &v = r.verdict->evidence.*at;
+                             return v ? number(*v) : std::string();
+                         },
+                         [at](WindowRecordRow &r, const std::string &t)
+                         {
+                             std::optional<double> &v = r.verdict->evidence.*at;
+                             if (t.empty())
+                             {
+                                 v.reset();
+                                 return true;
+                             }
+                             double d = 0.0;
+                             if (!parse(t, d))
+                                 return false;
+                             v = d;
+                             return true;
+                         },
+                         false, true});
+        };
+        check(kVerdictFlagColumn, &WindowVerdict::bent);
+        check("verdict_bent_severely", &WindowVerdict::bent_severely);
+        check("verdict_fast", &WindowVerdict::fast);
+        check("verdict_bias_high", &WindowVerdict::bias_high);
+        optional("heading_bend_deg", &WindowEvidence::heading_bend_deg);
+        optional("roll_bend_deg", &WindowEvidence::roll_bend_deg);
+        optional("pitch_bend_deg", &WindowEvidence::pitch_bend_deg);
+        optional("speed_mps", &WindowEvidence::speed_mps);
+        optional("max_bias_deg_s", &WindowEvidence::max_bias_deg_s);
+        optional("velocity_chi2", &WindowEvidence::velocity_chi2);
+        optional("verdict_information_ratio", &WindowEvidence::information_ratio);
+        return c;
+    }
+
+    // the columns up to schema 3
     std::vector<Column> columns(int schema = kWindowRecordSchemaVersion)
     {
         std::vector<Column> c;
@@ -170,49 +217,8 @@ namespace
         vec3("placed_move", [](WindowRecordRow &r) -> Eigen::Vector3d & { return r.readings->placed_move; }, true);
         dbl("duration_s", [](WindowRecordRow &r) -> double & { return r.readings->duration_s; }, true);
         if (schema >= 3)
-        {
-            // the verdict (the names of window_features.csv)
-            const auto check = [&](const std::string &name, Check WindowVerdict::*at)
-            {
-                c.push_back({name, [at](const WindowRecordRow &r) { return std::string(check_name((*r.verdict).*at)); },
-                             [at](WindowRecordRow &r, const std::string &t) { return parse_check(t, (*r.verdict).*at); }, false, true});
-            };
-            const auto optional = [&](const std::string &name, std::optional<double> WindowEvidence::*at)
-            {
-                c.push_back({name,
-                             [at](const WindowRecordRow &r)
-                             {
-                                 const std::optional<double> &v = r.verdict->evidence.*at;
-                                 return v ? number(*v) : std::string();
-                             },
-                             [at](WindowRecordRow &r, const std::string &t)
-                             {
-                                 std::optional<double> &v = r.verdict->evidence.*at;
-                                 if (t.empty())
-                                 {
-                                     v.reset();
-                                     return true;
-                                 }
-                                 double d = 0.0;
-                                 if (!parse(t, d))
-                                     return false;
-                                 v = d;
-                                 return true;
-                             },
-                             false, true});
-            };
-            check(kVerdictFlagColumn, &WindowVerdict::bent);
-            check("verdict_bent_severely", &WindowVerdict::bent_severely);
-            check("verdict_fast", &WindowVerdict::fast);
-            check("verdict_bias_high", &WindowVerdict::bias_high);
-            optional("heading_bend_deg", &WindowEvidence::heading_bend_deg);
-            optional("roll_bend_deg", &WindowEvidence::roll_bend_deg);
-            optional("pitch_bend_deg", &WindowEvidence::pitch_bend_deg);
-            optional("speed_mps", &WindowEvidence::speed_mps);
-            optional("max_bias_deg_s", &WindowEvidence::max_bias_deg_s);
-            optional("velocity_chi2", &WindowEvidence::velocity_chi2);
-            optional("verdict_information_ratio", &WindowEvidence::information_ratio);
-        }
+            for (Column &v : verdict_columns())
+                c.push_back(std::move(v));
         // what is handed on after the window
         vec3("carry_bias", [](WindowRecordRow &r) -> Eigen::Vector3d & { return r.carry.bias.mean; });
         mat3("carry_bias_cov", [](WindowRecordRow &r) -> Eigen::Matrix3d & { return r.carry.bias.covariance; });
@@ -229,6 +235,16 @@ namespace
         dbl("carry_velocity_time_s", [](WindowRecordRow &r) -> double & { return r.carry.velocity_time_s; });
         flag("carry_first_window_at_rest", [](WindowRecordRow &r) -> bool & { return r.carry.first_window_at_rest; });
         dbl("consecutive_distance", [](WindowRecordRow &r) -> double & { return r.consecutive_distance; });
+        return c;
+    }
+
+    // the columns of a record of `schema` (2 to 4)
+    std::vector<Column> record_columns(int schema = kWindowRecordSchemaVersion)
+    {
+        std::vector<Column> c = columns(schema);
+        if (schema >= 4)
+            c.push_back({"floor_measured", [](const WindowRecordRow &r) { return std::string(r.readings->floor_measured ? "1" : "0"); },
+                         [](WindowRecordRow &r, const std::string &t) { return parse_flag(t, r.readings->floor_measured); }, true});
         return c;
     }
 
@@ -273,7 +289,7 @@ bool write_window_record(const fs::path &folder, const WindowRecord &record, con
     fs::create_directories(folder, ec);
     // a manifest of an earlier write goes first: until the new one is written the folder is a partial record
     fs::remove(folder / kManifestFile, ec);
-    const std::vector<Column> cols = columns();
+    const std::vector<Column> cols = record_columns();
     {
         std::ofstream out(folder / kRowsFile, std::ios::binary);
         for (std::size_t k = 0; k < cols.size(); k++)
@@ -394,7 +410,7 @@ bool read_window_record(const fs::path &folder, WindowRecord &record, WindowReco
         return false;
     }
 
-    const std::vector<Column> cols = columns(manifest.schema_version);
+    const std::vector<Column> cols = record_columns(manifest.schema_version);
     std::ifstream in(folder / kRowsFile, std::ios::binary);
     std::string line;
     if (!in || !std::getline(in, line))

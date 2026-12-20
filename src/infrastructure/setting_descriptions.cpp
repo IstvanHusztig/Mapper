@@ -101,6 +101,7 @@ const std::map<std::string, std::string> descriptions = {
     {"loop_closure_match_check", "Tests every loop against all the others and drops the ones that contradict them."},
     {"loop_closure_match_check_quantile", "How sure that test must be before it drops a loop, between 0 and 1. Higher drops fewer."},
     {"loop_closure_skip_blind_edges", "Inside passages that the passage fit will place, loops are not used: along a tube they can be wrong by metres."},
+    {"loop_closure_height_drift_max_m", "Joins two passes of one place that the walk's drift lifted apart by up to this, when many scans agree on it [m]. 0 = off."},
     {"loop_closure_time_support_limit", "Drops a loop that is wrong along a passage, judged by the moments when its scans could see that."},
     {"loop_closure_fine_time_placement", "Places the stretches where the LiDAR saw nothing along the passage, from surfaces other visits saw. Not together with the passage fit."},
     {"loop_closure_fine_time_min_sigma_m", "Only stretches at least this uncertain are placed that way [m]."},

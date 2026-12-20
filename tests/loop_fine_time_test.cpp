@@ -612,6 +612,32 @@ TEST_CASE("loop fine time corridor: a right trajectory stays, bit for bit")
     CHECK(same_bits(windows, c.corrected));
 }
 
+TEST_CASE("loop fine time corridor: a stretch the floor pattern measured stays as the odometry placed it")
+{
+    Corridor c;
+    build_corridor(c, {3.0, 6.5, 9.0, 13.0, 17.0}, nullptr, bump);
+    std::vector<size_t> weak;
+    for (size_t w = 0; w < c.odometry.size(); w++)
+        if (c.odometry[w].readings->information_ratio < 0.05)
+            weak.push_back(w);
+    REQUIRE(weak.size() >= 10);
+    const auto measure_first = [&](size_t n)
+    {
+        for (size_t k = 0; k < weak.size(); k++)
+            c.odometry[weak[k]].readings->floor_measured = c.corrected[weak[k]].readings->floor_measured = k < n;
+        std::vector<std::optional<WindowReadings>> readings;
+        for (const Window &w : c.odometry)
+            readings.push_back(w.readings);
+        c.runs = loop_odometry_step_information(readings, c.segments, loop_odometry_rule(c.config)).runs;
+        std::vector<Window> windows = c.corrected;
+        const size_t runs = step(c, windows).runs.size();
+        return std::make_pair(runs, same_bits(windows, c.corrected));
+    };
+    CHECK(measure_first(weak.size()) == std::make_pair(size_t(0), true));
+    CHECK(measure_first(weak.size() * 9 / 10) == std::make_pair(size_t(0), true));
+    CHECK(measure_first(weak.size() / 2) == std::make_pair(size_t(1), false)); // too few: placed as before
+}
+
 TEST_CASE("loop fine time corridor: nothing across the passage: not timed, bit for bit unchanged")
 {
     Corridor c;

@@ -1,6 +1,7 @@
 #include "loop_closure.h"
 #include "passage_stations.h"
 #include "loop_closure_capture.h"
+#include "loop_height_drift.h"
 #include "holdout.h"
 #include "ndt_map.h"
 #include "chi_square.h"
@@ -13,6 +14,7 @@
 #include <deque>
 #include <map>
 #include <set>
+#include <functional>
 #include <optional>
 #include <tuple>
 #include <iomanip>
@@ -581,6 +583,7 @@ namespace
                 const double d = rd(j).weak_axis.dot(a0);
                 axis += rd(j).weak_axis * static_cast<double>((d > 0.0) - (d < 0.0));
                 r.weak_windows++;
+                r.floor_measured_windows += static_cast<int>(rd(j).floor_measured);
             }
             axis /= static_cast<double>(r.weak_windows);
             axis.normalize();
@@ -1367,10 +1370,9 @@ bool loop_try_accepted(const LoopClosureTry &t, const OdometryConfig &params)
         return false;
     // an already aligned revisit (no improvement possible) is a valid constraint as well. Between floors only the shaft is
     // shared: a lower overlap, and a correction no larger than the drift between floors can be
-    constexpr double cross_floor_max_shift_m = 1.0;
     // between floors the shared region may be a single wall (a facade), which fixes only the direction across it
     return t.cross_floor ? t.overlap_after >= params.loop_closure_cross_floor_min_fitness && t.overlap_after >= t.overlap_before - 0.02 &&
-                               t.shift_m <= cross_floor_max_shift_m && t.angle_deg <= params.loop_closure_cross_floor_max_angle_deg &&
+                               t.shift_m <= loop_cross_floor_max_shift_m && t.angle_deg <= params.loop_closure_cross_floor_max_angle_deg &&
                                t.information_ratio >= params.loop_closure_cross_floor_min_information_ratio
                          : t.overlap_after >= params.loop_closure_min_fitness && t.overlap_after >= t.overlap_before - 0.02 &&
                                t.shift_m <= params.loop_closure_max_correction_m + 1.0 && t.angle_deg <= 15.0;
@@ -1657,6 +1659,47 @@ namespace
         log_info(logger) << "loop closure time-support limit: " << rep.not_used_time_support.size() << " edge(s) not used";
         return true;
     }
+
+    void log_cross_floor_move(const LoopClosureEdge &e, const Eigen::Vector3d &centre, Logger &logger)
+    {
+        const Eigen::Vector3d move = e.correction * centre - centre;
+        log_info(logger) << "  cross-floor edge " << e.i << " -> " << e.j << ": shared region centre " << std::fixed << std::setprecision(2)
+                         << centre.x() << " " << centre.y() << " " << centre.z() << ", its move " << move.x() << " " << move.y() << " " << move.z()
+                         << " m";
+    }
+
+    // a cross-floor registration that is neither accepted nor named for rejection, kept for add_height_drift_edges
+    void collect_height_drift(const LoopClosureTry &t, bool accepted, bool named, const std::vector<LoopClosureSegment> &segments,
+                              const OdometryConfig &params, const LoopHeightDriftRule &rule, std::vector<LoopHeightDriftCandidate> &candidates)
+    {
+        if (!accepted && !named && loop_height_drift_candidate(t, segments[t.j].path_begin - segments[t.i].path_end, params, rule))
+            candidates.push_back(make_loop_height_drift_candidate(t));
+    }
+
+    // loop_closure_height_drift_max_m (loop_height_drift.h): the refused cross-floor registrations that agree become edges
+    void add_height_drift_edges(const std::vector<LoopHeightDriftCandidate> &candidates, const LoopHeightDriftRule &rule,
+                                const std::vector<LoopClosureSegment> &segments, const OdometryConfig &params,
+                                const std::function<bool(const LoopClosureEdge &)> &use_edge, Logger &logger, std::vector<LoopClosureEdge> &loops,
+                                EdgeTries &edge_tries)
+    {
+        if (!(rule.max_m > 0.0) || !params.loop_closure_cross_floor_only_near.empty()) // cross-floor edges of one place only
+            return;
+        const std::vector<LoopHeightDriftCandidate> agreeing = agreeing_height_drifts(candidates, rule);
+        log_info(logger) << "loop closure height drift: " << candidates.size() << " refused cross-floor registration(s) within the limits, "
+                         << agreeing.size() << " later segment(s) where they agree on the move";
+        for (const LoopHeightDriftCandidate &c : agreeing)
+        {
+            const std::optional<LoopClosureEdge> e = loop_height_drift_edge(c, segments, params);
+            const bool has_edge = std::any_of(loops.begin(), loops.end(), [&](const LoopClosureEdge &l) { return l.cross_floor && l.j == c.registration->j; });
+            if (!e || has_edge || !use_edge(*e)) // one cross-floor edge per segment, as in the search
+                continue;
+            log_info(logger) << "  height drift edge " << e->i << " -> " << e->j << " (overlap " << std::fixed << std::setprecision(2)
+                             << c.registration->overlap_before << " -> " << e->fitness << "), move " << c.move.x() << " " << c.move.y() << " " << c.move.z()
+                             << " m";
+            edge_tries[std::make_tuple(e->i, e->j, true)] = c.registration;
+            loops.push_back(*e);
+        }
+    }
 } // namespace
 
 int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegment> &segments, LoopClosureRegistrations &registrations,
@@ -1730,6 +1773,8 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
     std::sscanf(params.loop_closure_cross_floor_only_near.c_str(), "%lf %lf %lf", &near_x, &near_y, &near_r);
     int cross_floor_tries = 0;
     int cross_floor_accepted = 0;
+    const LoopHeightDriftRule drift_rule = loop_height_drift_rule(params);
+    std::vector<LoopHeightDriftCandidate> drift_candidates; // loop_closure_height_drift_max_m
     std::vector<RevisitSegment> revisit_segments;
     for (const auto &s : segments)
         revisit_segments.push_back({s.center, s.path_begin, s.path_end});
@@ -1822,6 +1867,7 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
                                  << " deg"
                                  << (cross_floor ? ", information ratio " + std::to_string(r.information_ratio) : path_note(segments[best_i], segments[j]))
                                  << (accepted ? " ACCEPTED" : named ? " rejected (named for rejection)" : " rejected");
+                collect_height_drift(r, accepted, named, segments, params, drift_rule, drift_candidates);
                 if (accepted)
                 {
                     edge_tries[std::make_tuple(best_i, j, cross_floor)] = registration;
@@ -1841,12 +1887,7 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
                         continue; // the next candidate, as after a rejected registration
                     }
                     if (cross_floor)
-                    {
-                        const Eigen::Vector3d move = e.correction * centre - centre;
-                        log_info(logger) << "  cross-floor edge " << best_i << " -> " << j << ": shared region centre " << std::fixed
-                                         << std::setprecision(2) << centre.x() << " " << centre.y() << " " << centre.z() << ", its move "
-                                         << move.x() << " " << move.y() << " " << move.z() << " m";
-                    }
+                        log_cross_floor_move(e, centre, logger);
                     if (!cross_floor)
                     {
                         // weighted by what the registration determines (height kept); a registration whose information is
@@ -1908,6 +1949,7 @@ int close_loops(std::vector<Window> &windows, const std::vector<LoopClosureSegme
                     }
         }
     }
+    add_height_drift_edges(drift_candidates, drift_rule, segments, params, use_edge, logger, loops, edge_tries);
     if (use_cross_floor)
         log_info(logger) << "loop closure: " << cross_floor_accepted << " of " << cross_floor_tries << " cross-floor registrations accepted";
     std::string not_used_note; // the summary's count (loop_closure_skip_blind_edges)

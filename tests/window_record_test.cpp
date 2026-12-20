@@ -200,6 +200,7 @@ namespace
             CHECK(a.readings->at_rest == b.readings->at_rest);
             CHECK(a.readings->placed_move == b.readings->placed_move);
             CHECK(a.readings->duration_s == b.readings->duration_s);
+            CHECK(a.readings->floor_measured == b.readings->floor_measured);
         }
         const RecordedCarry &x = a.carry, &y = b.carry;
         CHECK(x.bias.mean == y.bias.mean);
@@ -453,11 +454,11 @@ TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, i
     std::string why;
     REQUIRE(write_window_record(folder, sink.kept, c, why));
 
-    // made into a schema-2 record as an earlier build wrote it: the verdict's columns out, schema 2 in the manifest and
+    // made into a schema-2 record as an earlier build wrote it: the verdict's columns and the floor flag out, schema 2 in the manifest and
     // the node file
     const std::vector<std::string> verdict_columns = {"verdict_bent", "verdict_bent_severely", "verdict_fast", "verdict_bias_high",
                                                       "heading_bend_deg", "roll_bend_deg", "pitch_bend_deg", "speed_mps",
-                                                      "max_bias_deg_s", "velocity_chi2", "verdict_information_ratio"};
+                                                      "max_bias_deg_s", "velocity_chi2", "verdict_information_ratio", "floor_measured"};
     const auto cells_of = [](const std::string &line)
     {
         std::vector<std::string> cells;
@@ -509,7 +510,7 @@ TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, i
         text << in.rdbuf();
         in.close();
         std::string m = text.str();
-        const std::string from = "\"schema_version\": 3";
+        const std::string from = "\"schema_version\": 4";
         const std::size_t at = m.find(from);
         REQUIRE(at != std::string::npos);
         m.replace(at, from.size(), "\"schema_version\": 2");
@@ -545,7 +546,7 @@ TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, i
         std::ofstream(folder / "run_manifest.json", std::ios::binary) << m;
     }
     CHECK_FALSE(read_window_record(folder, back, manifest, why));
-    CHECK(why.find("reads 2 to 3") != std::string::npos);
+    CHECK(why.find("reads 2 to 4") != std::string::npos);
     fs::remove_all(folder);
 }
 

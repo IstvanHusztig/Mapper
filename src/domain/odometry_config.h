@@ -202,6 +202,10 @@ struct OdometryConfig
     // sigma_a * loop_closure_max_residual_m / loop_closure_edge_sigma_m (LoopTimeSupportRemoval in loop_closure.h): one edge
     // at a time, the pose graph solved and the edges read again. Needs loop_closure_odometry_from_readings (refused without it)
     bool loop_closure_time_support_limit = false;
+    // revisits the walk's drift lifted apart (loop_height_drift.h): cross-floor registrations refused for a correction above
+    // 1 m become loop edges, the height included, when those of at least five later segments ask for the same move, up to
+    // this size and 1 % of the path walked between the passes [m]; 0: off
+    double loop_closure_height_drift_max_m = 0.0;
     // after the node correction, each weak run of the readings rule whose sigma is at least
     // loop_closure_fine_time_min_sigma_m is placed along its axis from the scans (loop_fine_time_step in loop_closure.h:
     // a profile of offsets per window against the surfaces across the axis other visits saw, applied only when the held-out
