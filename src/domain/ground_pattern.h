@@ -33,6 +33,7 @@ constexpr int ground_pattern_search_cells = 15;      // every shift up to this m
 constexpr int ground_pattern_min_common_cells = 600; // a shift counts only with this many cells in both pictures
 constexpr double ground_pattern_min_peak = 0.15;     // a clear match's correlation
 constexpr double ground_pattern_clear_ratio = 1.5;   // and its ratio to the best one more than three cells away
+constexpr double ground_pattern_max_shift_m = 0.9;   // and its length: the solver applies no step of 1 m or more from the guess (master review 2026-12-20)
 
 // the floor points of a window's points (in their node's frame, index_pose their node) placed with these poses
 std::vector<GroundPoint> ground_points(const std::vector<Point3Di> &points, const std::vector<Eigen::Affine3d> &poses,

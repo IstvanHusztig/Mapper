@@ -39,6 +39,32 @@ namespace
     std::string place_id(int first, int last) { return "P" + std::to_string(first) + "-" + std::to_string(last); }
 }
 
+static ReportPlace weak_run_place(const LoopOdometryRun &r)
+{
+    ReportPlace p;
+    p.kind = PlaceKind::WeakRun;
+    p.first_window = r.first_window + 1;
+    p.last_window = r.last_window + 1;
+    p.weak_windows = r.weak_windows;
+    p.held_by_floor = held_by_floor(r);
+    p.sigma_m = r.sigma_m;
+    p.axis = r.axis;
+    p.duration_s = r.duration_s;
+    return p;
+}
+
+// ReportPlace::group, the order of the list
+static int place_group(const ReportPlace &p)
+{
+    if (p.bent_severely > 0)
+        return 1;
+    if (p.kind == PlaceKind::WeakRun && !p.held_by_floor)
+        return 2;
+    return p.flagged_windows > 0 ? 3 : 4;
+}
+
+static bool by_sigma(int group) { return group == 2 || group == 4; }
+
 std::vector<std::optional<WindowReadings>> table_readings(const std::vector<ResultWindow> &windows)
 {
     const int n = windows.empty() ? 0 : windows.back().window;
@@ -114,17 +140,7 @@ ReportPlaces find_report_places(const std::vector<ResultWindow> &windows, const 
     // places: each weak run (window numbers = index + 1), with the flag groups that overlap or touch it merged in
     std::vector<ReportPlace> places;
     for (const LoopOdometryRun &r : runs)
-    {
-        ReportPlace p;
-        p.kind = PlaceKind::WeakRun;
-        p.first_window = r.first_window + 1;
-        p.last_window = r.last_window + 1;
-        p.weak_windows = r.weak_windows;
-        p.sigma_m = r.sigma_m;
-        p.axis = r.axis;
-        p.duration_s = r.duration_s;
-        places.push_back(p);
-    }
+        places.push_back(weak_run_place(r));
     // A flag group is cut where weak runs lie (their windows are theirs); each piece outside every run merges into the run
     // it touches (the run before it first), else it is a flag place. So no two places share a window, also where two
     // weak runs touch (an axis turn) or a bridged group spans the gap between two runs.
@@ -190,7 +206,7 @@ ReportPlaces find_report_places(const std::vector<ResultWindow> &windows, const 
             if (const auto b = largest_bend(w))
                 p.largest_bend_deg = std::max(p.largest_bend_deg, *b);
         }
-        p.group = p.bent_severely > 0 ? 1 : (p.kind == PlaceKind::WeakRun ? 2 : 3);
+        p.group = place_group(p);
         p.id = place_id(p.first_window, p.last_window);
     }
     std::sort(places.begin(), places.end(),
@@ -198,7 +214,7 @@ ReportPlaces find_report_places(const std::vector<ResultWindow> &windows, const 
               {
                   if (a.group != b.group)
                       return a.group < b.group;
-                  if (a.group == 2)
+                  if (by_sigma(a.group))
                   {
                       if (a.sigma_m != b.sigma_m)
                           return a.sigma_m > b.sigma_m;

@@ -531,8 +531,46 @@ bool loop_window_weak(const std::optional<WindowReadings> &readings, const LoopO
     return readable_window(readings) && readings->information_ratio < rule.weak_ratio;
 }
 
+bool held_by_floor(const LoopOdometryRun &run)
+{
+    return run.weak_windows > 0 && static_cast<double>(run.floor_measured_windows) >= floor_held_share * run.weak_windows;
+}
+
 namespace
 {
+    // what a window of a run adds to its uncertainty
+    struct RunWindow
+    {
+        double duration_s = 0.0;
+        double pace_error_m = 0.0; // |placed pace - pace around the run| x duration
+        double placed_m = 0.0;
+        bool floor_measured = false;
+    };
+
+    // step 3's sigma: S1 and S2 over each gap the floor pattern left unmeasured, its drift over the rest
+    void set_run_sigma(LoopOdometryRun &r, const std::vector<RunWindow> &windows, const LoopOdometryRule &rule)
+    {
+        double measured_m = 0.0;
+        for (std::size_t j = 0; j < windows.size();)
+        {
+            if (windows[j].floor_measured)
+            {
+                measured_m += windows[j++].placed_m;
+                continue;
+            }
+            double gap_s = 0.0, pace_error_m = 0.0;
+            for (; j < windows.size() && !windows[j].floor_measured; j++)
+            {
+                gap_s += windows[j].duration_s;
+                pace_error_m += windows[j].pace_error_m;
+            }
+            r.s1_m = std::hypot(r.s1_m, 0.5 * rule.accelerometer_error_mps2 * gap_s * gap_s);
+            r.s2_m = std::hypot(r.s2_m, pace_error_m);
+        }
+        r.floor_m = rule.floor_drift_share * measured_m;
+        r.sigma_m = std::hypot(std::hypot(r.s1_m, r.s2_m), r.floor_m);
+    }
+
     // the weak runs of loop_odometry_step_information (its steps 1 to 3), without the steps' shares (only readable windows
     // are read below)
     std::vector<LoopOdometryRun> weak_runs(const std::vector<std::optional<WindowReadings>> &readings, const LoopOdometryRule &rule)
@@ -623,15 +661,15 @@ namespace
             r.pace_before_mps = vb;
             r.pace_after_mps = va;
             double elapsed = 0.0;
+            std::vector<RunWindow> parts(n);
             for (int j = 0; j < n; j++)
             {
                 const double dur = rd(k + j).duration_s;
                 elapsed += dur;
                 const double f = (elapsed - dur / 2.0) / r.duration_s;
-                r.s2_m += std::abs(v[j] - (vb + (va - vb) * f)) * dur;
+                parts[j] = {dur, std::abs(v[j] - (vb + (va - vb) * f)) * dur, rd(k + j).placed_move.norm(), rd(k + j).floor_measured};
             }
-            r.s1_m = 0.5 * rule.accelerometer_error_mps2 * r.duration_s * r.duration_s;
-            r.sigma_m = std::hypot(r.s1_m, r.s2_m);
+            set_run_sigma(r, parts, rule);
             runs.push_back(r);
             k = e + 1;
         }
@@ -699,7 +737,7 @@ namespace
                  << windows[r.first_window].timestamps.front().first - t0 << "-" << windows[r.last_window].timestamps.back().first - t0 << " s, T "
                  << r.duration_s << " s, " << r.weak_windows << " weak, axis " << r.axis.x() << " " << r.axis.y() << " " << r.axis.z()
                  << ", pace before " << r.pace_before_mps << " / after " << r.pace_after_mps << " m/s, S1 " << r.s1_m << " m, S2 " << r.s2_m
-                 << " m, sigma " << r.sigma_m << " m, steps";
+                 << " m, floor pattern " << r.floor_measured_windows << " weak window(s) " << r.floor_m << " m, sigma " << r.sigma_m << " m, steps";
             for (const auto &[k, share] : r.step_shares)
             {
                 line << " " << k << " " << share;

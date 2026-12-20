@@ -68,7 +68,7 @@ TEST_CASE("ground pattern: a window placed off a patterned floor is measured bac
 {
     const GroundPatternOptions options;
     const std::vector<GroundPoint> reference = seen(patterned, 3.0, -2.0, 7.0, 160000, Eigen::Vector2d::Zero(), 1, 6.0);
-    for (const Eigen::Vector2d off : {Eigen::Vector2d(0.30, 0.0), Eigen::Vector2d(-0.27, 0.42), Eigen::Vector2d(0.0, 0.0), Eigen::Vector2d(0.88, -0.61)})
+    for (const Eigen::Vector2d off : {Eigen::Vector2d(0.30, 0.0), Eigen::Vector2d(-0.27, 0.42), Eigen::Vector2d(0.0, 0.0), Eigen::Vector2d(0.62, -0.55)})
     {
         const std::vector<GroundPoint> window = seen(patterned, 3.4, -1.7, 5.0, 20000, off, 2, 6.0);
         const GroundPatternMatch m = match_ground_pattern(window, reference, options);
@@ -100,6 +100,11 @@ TEST_CASE("ground pattern: too few common cells, an offset beyond the search and
     CHECK_FALSE(match_ground_pattern(seen(patterned, 0.0, 0.0, 1.0, 20000, Eigen::Vector2d(0.2, 0.0), 6, 6.0), reference, options).clear);
     // 2.5 m off: beyond the 1.5 m searched
     CHECK_FALSE(match_ground_pattern(seen(patterned, 0.0, 0.0, 4.0, 20000, Eigen::Vector2d(2.5, 0.0), 7, 6.0), reference, options).clear);
+    // 1.07 m off: found, but further than the solver would move the window
+    const GroundPatternMatch far = match_ground_pattern(seen(patterned, 3.4, -1.7, 5.0, 20000, Eigen::Vector2d(0.88, -0.61), 2, 6.0), reference, options);
+    CHECK(far.peak > 0.5);
+    CHECK((far.shift + Eigen::Vector2d(0.88, -0.61)).norm() < 0.03);
+    CHECK_FALSE(far.clear);
     CHECK_FALSE(match_ground_pattern({}, reference, options).clear);
     CHECK_FALSE(match_ground_pattern(reference, {}, options).clear);
 }

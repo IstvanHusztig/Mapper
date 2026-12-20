@@ -151,4 +151,7 @@ TEST_CASE("result places: the words of a place")
     p.sigma_m = 1.24;
     p.fast = p.bias_high = 0;
     CHECK(place_words(p, 42.0, 61.0) == "Weak run, 0:42 to 1:01 (2 windows): the LiDAR held little along one direction, placed within +-1.2 m along it");
+    p.held_by_floor = true;
+    CHECK(place_words(p, 42.0, 61.0) ==
+          "Held by the floor pattern, 0:42 to 1:01 (2 windows): little in the scans' shape along one direction, placed within +-1.2 m along it");
 }

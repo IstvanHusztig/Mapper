@@ -22,9 +22,10 @@ struct ReportPlace
     std::string id; // P<first>-<last>
     PlaceKind kind = PlaceKind::Flags;
     int first_window = 0, last_window = 0; // window numbers, inclusive
-    int group = 0;                         // 1: a window bent severely; 2: the other weak runs; 3: the other flag places
+    int group = 0;                         // 1: a window bent severely; 2: the other weak runs; 3: the other flag places; 4: held by the floor pattern, no flag
     // the weak run's (E1)
     int weak_windows = 0;
+    bool held_by_floor = false; // the floor pattern measured its travel: a mark, not a fault
     double sigma_m = 0.0; // the run's uncertainty along its axis (the loop closure's sigma_m)
     Eigen::Vector3d axis = Eigen::Vector3d::UnitX();
     double duration_s = 0.0;

@@ -33,14 +33,17 @@ namespace
         return nullptr;
     }
 
-    std::string kind_name(PlaceKind k) { return k == PlaceKind::WeakRun ? "weak run" : "flagged windows"; }
+    std::string kind_name(const ReportPlace &p)
+    {
+        return p.kind != PlaceKind::WeakRun ? "flagged windows" : p.held_by_floor ? "held by the floor pattern" : "weak run";
+    }
 
     std::string place_line(const RunResult &r, const ReportPlace &p)
     {
         std::ostringstream s;
         const ResultWindow *a = window_of(r, p.first_window);
         const ResultWindow *b = window_of(r, p.last_window);
-        s << p.id << "  " << kind_name(p.kind) << ", windows " << p.first_window << "-" << p.last_window;
+        s << p.id << "  " << kind_name(p) << ", windows " << p.first_window << "-" << p.last_window;
         if (a && b)
             s << ", t " << fixed(a->time_s, 1) << "-" << fixed(b->time_s + b->duration_s, 1) << " s";
         if (p.group == 1)
@@ -298,7 +301,7 @@ void print_run_report_csv(const RunReport &rep, std::ostream &out)
     {
         const ReportPlace &pl = p.places[k];
         line(2, pl.id, "", "rank", std::to_string(k + 1), "");
-        line(2, pl.id, "", "kind", kind_name(pl.kind), "");
+        line(2, pl.id, "", "kind", kind_name(pl), "");
         line(2, pl.id, "", "first_window", std::to_string(pl.first_window), "");
         line(2, pl.id, "", "last_window", std::to_string(pl.last_window), "");
         line(2, pl.id, "", "group", std::to_string(pl.group), "");

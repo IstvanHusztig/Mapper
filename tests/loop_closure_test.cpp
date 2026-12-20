@@ -816,6 +816,39 @@ TEST_CASE("loop closure odometry steps: weak runs, their sigmas and their shares
     CHECK((extra2 - a.sigma_m * a.sigma_m * 0.5 * along * along.transpose()).norm() < 1e-9);
 }
 
+TEST_CASE("loop closure odometry steps: windows the floor pattern measured leave only the gaps and its drift")
+{
+    std::vector<WindowReadings> rd(20, seen_window());
+    for (int w = 4; w < 14; w++)
+        rd[w] = weak_window(Eigen::Vector3d::UnitX(), Eigen::Vector3d(0.1, 0.0, 0.0));
+    const std::vector<LoopClosureSegment> segments = segments_of_three(20);
+    const LoopOdometryRule rule;
+    const double pace_error = 0.75 * 0.4; // per window, as in the case above
+
+    LoopOdometryRun run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0);
+    CHECK(run.floor_m == 0.0);
+    CHECK(run.sigma_m == std::hypot(run.s1_m, run.s2_m)); // bit for bit without a measured window
+    CHECK(run.s1_m == 0.5 * rule.accelerometer_error_mps2 * run.duration_s * run.duration_s);
+    CHECK_FALSE(held_by_floor(run));
+
+    for (int w = 4; w < 14; w++)
+        rd[w].floor_measured = true;
+    run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0);
+    CHECK(run.s1_m == 0.0);
+    CHECK(run.s2_m == 0.0);
+    CHECK(run.sigma_m == doctest::Approx(0.05 * 10 * 0.1));
+    CHECK(held_by_floor(run));
+
+    rd[6].floor_measured = rd[7].floor_measured = rd[10].floor_measured = false; // gaps of two windows and of one
+    run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0);
+    CHECK(run.s1_m == doctest::Approx(0.5 * 0.05 * std::hypot(0.8 * 0.8, 0.4 * 0.4)));
+    CHECK(run.s2_m == doctest::Approx(std::hypot(2 * pace_error, pace_error)));
+    CHECK(run.floor_m == doctest::Approx(0.05 * 7 * 0.1));
+    CHECK_FALSE(held_by_floor(run)); // 7 of 10
+    rd[6].floor_measured = true;
+    CHECK(held_by_floor(loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0))); // 8 of 10
+}
+
 TEST_CASE("loop closure odometry steps: windows without readings are not read, the rule applies to the others")
 {
     // 30 windows, 10 segments: windows 4-9 weak and stalled (window 6 seen, bridged), window 19 weak; windows 20-29 not solved

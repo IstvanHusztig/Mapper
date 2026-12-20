@@ -74,6 +74,7 @@ enum class LidarHold
     NotMeasured,
     Held,
     NotHeld,
+    ByFloorPattern, // not by the scans' shape, by the floor's reflectivity
     AtRest
 };
 

@@ -85,15 +85,23 @@ std::vector<ResultWindow> result_windows_of(const std::vector<SavedWindow> &wind
     return out;
 }
 
+// what the place is and when, without its flags
+static std::string place_kind_words(const ReportPlace &p, const std::string &span)
+{
+    if (p.kind != PlaceKind::WeakRun)
+        return (p.flagged_windows == 1 ? "A flagged window, " : "Flagged windows, ") + span;
+    const std::string within = ", placed within +-" + fixed(p.sigma_m, 1) + " m along it";
+    if (p.held_by_floor)
+        return "Held by the floor pattern, " + span + ": little in the scans' shape along one direction" + within;
+    return "Weak run, " + span + ": the LiDAR held little along one direction" + within;
+}
+
 std::string place_words(const ReportPlace &p, double from_s, double to_s)
 {
     std::ostringstream s;
     const int windows = p.last_window - p.first_window + 1;
     const std::string span = clock(from_s) + " to " + clock(to_s) + " (" + std::to_string(windows) + (windows == 1 ? " window)" : " windows)");
-    if (p.kind == PlaceKind::WeakRun)
-        s << "Weak run, " << span << ": the LiDAR held little along one direction, placed within +-" << fixed(p.sigma_m, 1) << " m along it";
-    else
-        s << (p.flagged_windows == 1 ? "A flagged window, " : "Flagged windows, ") << span;
+    s << place_kind_words(p, span);
     std::vector<std::string> flags;
     if (p.bent > 0 || p.bent_severely > 0)
     {
