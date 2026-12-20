@@ -91,8 +91,7 @@ settings hash.
 1. **This change:** the floor, one match per window: milliseconds per window, no second round.
 2. **The reading as an instrument** (D5): the forest's stall would have been a place to check on the day; it also
    serves roadmap I13 items (1) and (2) without the steps.
-3. **Later, each its own decision:** the same match on the surfaces that run along a passage (walls, ceiling), which is
-   the cave's case; between two visits of a place as a loop edge along the path where the shape is ambiguous (the
+3. **Later, each its own decision:** the same match on the surfaces that run along a passage (walls, ceiling); between two visits of a place as a loop edge along the path where the shape is ambiguous (the
    forest's doubled floor, 175-198 s against 579-660 s); as the passage fit's term for a passage walked once.
 
 ### D8 How it is judged (frozen before a run with the term)
@@ -105,14 +104,15 @@ settings hash.
    marked places for the user's look.
 4. A recording without a weak section (Livox 3): how far it moves from its baseline (`tools/trajectory_seams.py`), and
    its wall pairs.
-5. A passage recording (recording 9): how many windows have a clear answer on a cave-like floor. This decides how
-   general it is, and the user decides what follows.
+5. A second, different floor (recording 9, a passage, not a cave): how many windows have a clear
+   answer. It shows whether the method holds beyond the forest's floor; it says nothing about a cave's floor, which
+   stays not measured until a cave recording exists.
 6. Setting off: every guard IDENTICAL.
 
 ## Risks / Trade-offs
 
-- [A floor without pattern: wet rock, even mud, water] → "not clear", no term; counted in the summary; task 3.5
-  measures it on a passage recording.
+- [A floor without pattern: wet rock, even mud, water] → "not clear", no term; counted in the summary. How often a
+  cave's floor has a pattern is not known and not assumed.
 - [A false clear peak pulls the path] → the clear test, the search limited to 1.5 m, a sigma that the other terms can
   outvote; the reading at the result shows a window the term fought.
 - [The floor is not level: a slope, steps, a boulder field] → the horizontal picture blurs and the answer becomes "not
