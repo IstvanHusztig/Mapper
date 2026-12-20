@@ -31,7 +31,7 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 | A click on the trajectory takes the nearest node in sight, not one a leaf covers | the same branch | the user's look on recording 9: good | the step checks, the merge |
 | Section and spot markers hidden behind surfaces, the rotation point never (10.6p) | the same branch | the user's look on recording 9: good | the step checks, the merge |
 | The card of a clicked trajectory node names the distance too, walked and straight (10.6q) | the same branch | built, tests passed | the structure review, the user's look |
-| P11: a window stops when it has settled (OpenSpec `window-stop-rule`) | `solver/2026-12-19-window-stop-rule` | on at 0.01 mm in the Livox settings (the user, after looking at recording 9, 2026-12-20); odometry 9 to 11 times faster; new Livox 3 baseline | the step checks (running), then the merge with the user's word |
+| P11: a window stops when it has settled (OpenSpec `window-stop-rule`) | `solver/2026-12-19-window-stop-rule` | on at 0.01 mm in the Livox settings (the user, after looking at recording 9, 2026-12-20); odometry 9 to 11 times faster; new Livox 3 baseline | step checks done, all results identical; one Python test to be told of the new setting, the user's word on it and on the changed settings hash, then the merge |
 | Fitted reflectivity (`reflectivity-normalization`) | `reflectivity/2026-12-19-fitted-in-dmapper` | built; Livox 3 looks better (the user), the forest result is ready | the user's look at the forest, then on in the Livox settings, step checks, a new baseline |
 
 Waiting for the user's word: the legend's text for a result without a window record. To measure when the computer is
