@@ -208,7 +208,10 @@ std::vector<LoopClosureEdge> revisit_slots(const std::vector<AcceptedRevisit> &a
 //     that side (one side missing: the other's; both: the run's mean v).
 //     Where the floor pattern measured windows of the run (WindowReadings::floor_measured; weak-means-unmeasured,
 //     2026-12-20) S1 and S2 are taken over each unbroken gap of windows it did not measure, the gaps added as squares, and
-//     floor_drift_share of the distance placed in the measured windows is added the same way.
+//     floor_drift_share of the distance placed in the measured windows is added the same way. The floor pattern holds only
+//     the horizontal: that is the axis's horizontal part h = |axis_xy|; its vertical part |axis_z| keeps S1 and S2 over the
+//     whole run, and S1 = hypot(h S1_gaps, |axis_z| S1_run), S2 likewise, floor h floor (master review 2026-12-21; with no
+//     measured window or a level axis the sigma above, bit for bit).
 //  4. sigma^2 is shared among the steps by the run's time in each step's segment, and added along the axis, expressed in
 //     segment k's frame (the residual's translation frame), to sigma_m^2 I; rotation 1 / sigma_deg^2. The share in the last
 //     segment is covered by no step and is not added anywhere (share_after_last_step).
@@ -246,6 +249,8 @@ struct LoopOdometryRun
 
 // the floor pattern measured the run's travel: at least this share of its weak windows (forest, 2026-12-20; not validated)
 constexpr double floor_held_share = 0.8;
+// and only a run whose axis is within this of level: the floor pattern does not measure height (master review 2026-12-21)
+constexpr double floor_held_max_slope_deg = 30.0;
 bool held_by_floor(const LoopOdometryRun &run);
 
 struct LoopOdometryInformation

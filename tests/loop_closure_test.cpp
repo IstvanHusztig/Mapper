@@ -849,6 +849,41 @@ TEST_CASE("loop closure odometry steps: windows the floor pattern measured leave
     CHECK(held_by_floor(loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0))); // 8 of 10
 }
 
+TEST_CASE("loop closure odometry steps: the floor pattern holds only the horizontal part of a run's axis")
+{
+    // master review 2026-12-21: a run along a stair or a shaft with a clear floor match is not held along its axis
+    const std::vector<LoopClosureSegment> segments = segments_of_three(20);
+    const LoopOdometryRule rule;
+    const auto run_along = [&](const Eigen::Vector3d &axis, bool measured) {
+        std::vector<WindowReadings> rd(20, seen_window());
+        for (int w = 4; w < 14; w++)
+        {
+            rd[w] = weak_window(axis, 0.1 * axis);
+            rd[w].floor_measured = measured;
+        }
+        return loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0);
+    };
+    const LoopOdometryRun shaft_open = run_along(Eigen::Vector3d::UnitZ(), false);
+    const LoopOdometryRun shaft = run_along(Eigen::Vector3d::UnitZ(), true);
+    CHECK(shaft.sigma_m == doctest::Approx(shaft_open.sigma_m)); // the floor measured nothing along a vertical axis
+    CHECK(shaft.floor_m == doctest::Approx(0.0));
+    CHECK_FALSE(held_by_floor(shaft));
+
+    const Eigen::Vector3d stair = Eigen::Vector3d(1.0, 0.0, 1.0).normalized(); // 45 degrees
+    const LoopOdometryRun stair_open = run_along(stair, false);
+    const LoopOdometryRun stair_run = run_along(stair, true);
+    const double h = std::sqrt(0.5);
+    CHECK(stair_run.s1_m == doctest::Approx(h * stair_open.s1_m));
+    CHECK(stair_run.s2_m == doctest::Approx(h * stair_open.s2_m));
+    CHECK(stair_run.floor_m == doctest::Approx(h * 0.05 * 10 * 0.1));
+    CHECK(stair_run.sigma_m < stair_open.sigma_m);
+    CHECK_FALSE(held_by_floor(stair_run)); // steeper than 30 degrees
+
+    const Eigen::Vector3d ramp = Eigen::Vector3d(1.0, 0.0, 0.2).normalized(); // about 11 degrees
+    CHECK(held_by_floor(run_along(ramp, true)));
+    CHECK(run_along(ramp, true).s1_m > 0.0); // its vertical part is still counted
+}
+
 TEST_CASE("loop closure odometry steps: windows without readings are not read, the rule applies to the others")
 {
     // 30 windows, 10 segments: windows 4-9 weak and stalled (window 6 seen, bridged), window 19 weak; windows 20-29 not solved
