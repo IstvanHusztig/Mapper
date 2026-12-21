@@ -694,8 +694,9 @@ density only for the marked sections, and the camera moves smoothly over it with
       is one more row. A tab keeps its type, camera, colour mode, pick and its content (setup and run, or result with
       places, undo and sections). Built before 10.6 and 10.6c. Comparing two results in one view is the step it
       prepares, not part of it. Branch `feature/2026-12-21-tabs`.
-  - [ ] 10.6d.0 The design to the user (D38) with its open questions (a tab's content at a type change; several
-        Processing tabs; where a finished run's result goes; tabs back at the next start) and the go to build.
+  - [x] 10.6d.0 The design to the user (D38). Decided 2026-12-21: only an empty tab changes its type; several
+        Processing tabs run as a batch, one after the other; a finished run's result opens in a new Results tab;
+        tabs not restored at the next start in this step.
   - [ ] 10.6d.1 `OpenResult` and `ProcessingSetup` out of `GuiViewModel`, still one of each. Nothing changes on
         screen.
         Verify: the view-model's tests pass with their meaning unchanged; the clean-code reviewer.
@@ -704,15 +705,18 @@ density only for the marked sections, and the camera moves smoothly over it with
         `panels/result_panel` out of the run panel; one tab of each type at a time.
         Verify: tests: "+" adds a Processing tab in front; the dropdown sets the front tab's type only; a type added
         to the table (a test's own) is offered, chosen and kept per tab; the last tab closed leaves a Processing tab.
-  - [ ] 10.6d.3 Several Results tabs: the list of `OpenResult`, one section reader serving the tab in front first, one
+  - [ ] 10.6d.3 Several Results tabs: the list of `OpenResult`, the load queue (front tab first, each load to its
+        end), the exporter's queue, one section reader serving the tab in front first, one
         section limit (a hidden tab's sections go first), the graphics card rule (the tab in front and the one before).
         Verify: tests: two results in two tabs keep their places, notes, undo, camera and colour mode apart; the same
         result loaded again brings its tab to the front; closing a tab leaves the other's file untouched and frees
         its sections; at the limit a hidden tab's sections go before the front tab's; `render_bench`: the time to
         switch to a tab whose buffers were freed.
-  - [ ] 10.6d.4 Several Processing tabs (each its own setup; one run at a time, a second Start refused naming the
-        running tab; a running tab cannot be closed); a finished run's result as the user decides (10.6d.0).
-        Verify: tests of these rules; step checks; the user's look.
+  - [ ] 10.6d.4 Several Processing tabs as a batch (`RunQueue`: each its own setup, Start while a run goes queues,
+        the next starts when one ends, a failed one does not stop the rest, a running tab cannot be closed); a
+        finished run's result in a new Results tab (in front only if its run's tab was).
+        Verify: tests of these rules with a fake run; a batch of two 44_short runs whose results equal the CLI's;
+        step checks; the user's look.
   - [ ] 10.6d.5 The guide (`docs/index.html`, `docs/result-overview.html`), CLAUDE.md, the docs index, the roadmap.
 - [ ] 10.6f PROPOSED, waits for the user's go to build (the user's idea, 2026-12-18, after
       https://github.com/Noniv/abyssal-garden; the form below agreed with the user the same day): a fly mode of the
