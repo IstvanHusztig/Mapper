@@ -687,18 +687,30 @@ density only for the marked sections, and the camera moves smoothly over it with
         40 s on Livox 4), naming that cost first; the new overview saved as now. The two go together: at 2.5 cm the flat
         cells alone would add about 3.2 M points on Livox 4 and push it over 5 M, where the cap coarsens it again.
         The crosshair follows by itself (its spacing comes from the overview's grids, D36).
-- [ ] 10.6d PROPOSED, waits for the user's go (the user's idea after the look at 10.4, 2026-12-17): workspaces and
-      tabs, as FreeCAD's workbenches. A Processing workspace (parameters with what they switch on, recording, Start,
-      the stages, the log) and a Result workspace (the result's path, the places to check, their cards, the Analysis
-      options of 10.6c); a result opens in a tab of its own, which keeps its view (camera, colour mode, the sections
-      loaded); a finished run's result opens as a new tab. One 3D view and one renderer shared by the tabs (the scene
-      already holds a list of sessions); a tab not shown keeps its overview and drops its full-density sections at
-      the point limit first. No general mode framework: two concrete workspaces, a third added when one is needed.
-      Comparing two results (two tabs side by side or one over the other) is the step it prepares, not part of it.
-      Opinion given 2026-12-17: worth doing, best before 10.6 and 10.6c, which would otherwise be built into the run
-      panel and moved again.
-      Verify: tests on the view-model: two results open in two tabs keep their places, notes and undo apart; closing a
-      tab leaves the other's file untouched; a run's start does not touch an open result's tab; the user's look.
+- [ ] 10.6d (the user's idea after the look at 10.4, 2026-12-17; the user's go 2026-12-21; design D38): tabs. A
+      Processing tab, always there, and one tab per opened result; the kind of the tab in front decides the left panel
+      (the run's controls, or that result's path, density, places and later the cards of 10.6 and the Analysis of
+      10.6c). A tab keeps its camera, colour mode, pick, places with undo, and full-density sections. Built before
+      10.6 and 10.6c, which go into the result's panel. Comparing two results in one view is the step it prepares,
+      not part of it. Branch `feature/2026-12-21-tabs`.
+  - [ ] 10.6d.0 The design to the user (D38): the two open questions (tabs back at the next start; where the
+        Analysis dropdown shows) and the go to build.
+  - [ ] 10.6d.1 `OpenResult` out of `GuiViewModel` (folder, loader, the saved result, the section book, the notes),
+        still one of them. Nothing changes on screen.
+        Verify: the view-model's tests pass with their meaning unchanged; the clean-code reviewer.
+  - [ ] 10.6d.2 `TabBook` and `Tab` in `lo_gui_view_model`; sessions by a number that never changes; the row of tabs
+        (`panels/tab_strip`), `panels/result_panel` out of the run panel: Processing and one result tab.
+        Verify: tests of the book (front, before, close; a tab's camera, colour mode, pick and marks its own).
+  - [ ] 10.6d.3 Several result tabs: the list of `OpenResult`, one section reader serving the tab in front first, one
+        section limit (a hidden tab's sections go first), the graphics card rule (the tab in front and the one before).
+        Verify: tests: two results in two tabs keep their places, notes and undo apart; the same folder opened again
+        brings its tab to the front; closing a tab leaves the other's file untouched and frees its sections; at the
+        limit a hidden tab's sections go before the front tab's; `render_bench`: the time to switch to a tab whose
+        buffers were freed.
+  - [ ] 10.6d.4 A finished run's result as a new tab (in front only if Processing was); the Processing tab gives up
+        the preview cloud; a run's start touches no result tab.
+        Verify: tests of both rules; step checks; the user's look.
+  - [ ] 10.6d.5 The guide (`docs/index.html`, `docs/result-overview.html`), CLAUDE.md, the docs index, the roadmap.
 - [ ] 10.6f PROPOSED, waits for the user's go to build (the user's idea, 2026-12-18, after
       https://github.com/Noniv/abyssal-garden; the form below agreed with the user the same day): a fly mode of the
       result view, not a view of its own (the same cloud, trajectory and places), after 10.6g (the cubes make a view

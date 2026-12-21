@@ -1337,6 +1337,96 @@ no jumps of the density.
 
 3 m: as fast inside as 2 m, half its cost over the whole map.
 
+### D38. Tabs: a Processing tab and one tab per opened result (task 10.6d, 2026-12-21)
+
+The user's idea (2026-12-17), go 2026-12-21. Today the window shows one thing: the run's preview, replaced by the one
+saved result open. A second result cannot be looked at without losing the first, and everything of 10.6 and 10.6c
+would be built into the run panel beside the controls of a run.
+
+**What a tab is.** A row of tabs under the toolbar. The first is **Processing**: always there, never closed. Every
+opened result is a tab of its own, named by its folder. There is no separate switch between "workspaces": the kind
+of the tab in front is the workspace.
+
+- *Processing in front:* the left panel is the run's: parameters with what they switch on, recording, Start, the
+  stages, Pause, the result card of the last run; the view shows the live preview.
+- *A result in front:* the left panel is that result's: its path, the overview density, the places to check with
+  their boxes (and, when built, the cards of 10.6 and the Analysis of 10.6c); the view shows that result.
+- The log panel and the status bar are the window's, the same in every tab.
+
+No general mode framework: two kinds of tab, drawn by two functions. A third kind is added when one is needed.
+
+**What a tab keeps as its own:** its camera (place, direction, rotation point, projection), its colour mode, its
+picked node, its places and notes with their undo history, its full-density sections and which of them are hidden.
+Changing tabs changes none of these in any other tab. **The window's, the same in all tabs:** point size, edge
+shading, hiding behind surfaces, the theme, the shortcuts, the result view's settings. A colour mode chosen in a tab
+is also what the next opened tab starts with (the app setting, as today).
+
+**Opening and closing.**
+- "+" at the end of the row, the Processing panel's Result field and the shortcut open a result in a new tab, in
+  front. A result that is already open is brought to the front, not opened twice (two tabs would write the same
+  `places_to_check.json`).
+- A tab appears at once with the loading bar; a failed open leaves the tab with the reason and a close button.
+- Closing a tab frees its points (memory and graphics card). Its notes are already saved (after every change, as
+  today); nothing is asked.
+- A finished run's result opens as a new tab. It comes to the front only if Processing was in front (the user was
+  watching the run); otherwise its tab is marked new and the user stays where they were. The Processing tab then
+  keeps the trajectory and the result card, and gives up the preview cloud once the result's tab shows its own.
+- A run's start touches no result tab. While a run is going a result can be opened and looked at, as today; full
+  density is not loaded during a run, as today (it would slow the run, whose time limit would change its result).
+- Not kept across a restart in this step: the window starts with Processing alone. (Open question below.)
+
+**Memory.** The limits stay measured on this computer, now shared:
+- An overview takes at most a quarter of the memory free when it opens, as today; with several tabs open each
+  later one gets a quarter of what is left, so the rule needs no change.
+- Full-density sections share one limit (half of the free memory). At the limit the sections of tabs not in front
+  go first, the longest unseen tab's first; the notes stay, and the box says "unloaded, memory". A section of the
+  tab in front is never dropped for one of a hidden tab.
+- Graphics card: the tab in front and the one before it keep their buffers (flipping between two results is
+  immediate); an older tab's are freed and sent again when it comes back. Measured with `render_bench` before the
+  rule is called right (the time to bring back a 5 million point overview).
+
+**In the code.** The pieces exist; what is single today becomes one per tab.
+- `Scene` already holds a list of sessions. It keeps all open ones: session 0 the run's preview, one more per
+  result. A tab shows its session (`Session::shown`), so everything that draws, picks or measures (`for_each_drawn_run`,
+  the crosshair, the legend's ranges) follows without change. Sessions get a number that never changes; tabs and
+  picks refer to it, not to the place in the list.
+- `GuiViewModel` holds one shown result with its loader thread, its `SectionBook` and its notes stamp. That part
+  moves out into `OpenResult` (one per result tab: folder, loader, the `SavedResult`, the section book, the notes);
+  the view-model keeps a list of them, the run, and the shared section reader thread (one disk, one reader: it serves
+  the tab in front first).
+- `TabBook` (new, in `lo_gui_view_model`, no ImGui): the tabs in order, which is in front and which was before,
+  and the rules above (open brings to front, the same folder twice, close, where a finished run's result goes, whose
+  sections go first). All of it tested without a window.
+- `Tab`: kind, title, session number, `Camera`, colour mode, `PlaceMarks`, the pick. `App` keeps a `TabBook` in
+  place of its single camera and marks; its frame functions take "the tab in front".
+- `RunView` keeps only the live preview (session 0). A `ResultView` per result tab does what `take_saved_result`
+  and `take_sections` do today, for its own session.
+- Panels: `panels/tab_strip` (the row), `run_panel` loses the Result field's result part to a new
+  `panels/result_panel` (path, density, the places list that is already a function of its own).
+
+**Order of the build** (each step leaves a working window):
+1. `OpenResult` out of `GuiViewModel`, still one of them: no change on screen; the existing view-model tests pass
+   unchanged in meaning.
+2. `TabBook`, `Tab`, sessions by number; the row of tabs with Processing and one result tab: the same abilities as
+   today, laid out as tabs.
+3. Several result tabs: the list of `OpenResult`, the shared reader and limit, the graphics card rule.
+4. The finished run's result as a new tab; the Processing tab's preview given up.
+
+**What it prepares and leaves out.** Two results in one view (side by side or one over the other) needs only a tab
+that shows two sessions; the scene and the drawing already allow it. It is not part of this step, and neither is
+aligning two results to each other.
+
+**Verify** (tests on `TabBook` and the view-model, no window): two results open in two tabs keep their places,
+notes, undo, camera and colour mode apart; the same folder opened again brings its tab to the front; closing a tab
+leaves the other's `places_to_check.json` untouched and frees its sections; a run's start changes no result tab; a
+finished run's result comes to the front only when Processing was in front; at the section limit a hidden tab's
+sections go before the front tab's. Then `render_bench` for the time to switch, and the user's look.
+
+**Open questions (the user's):**
+- Should the tabs that were open come back at the next start?
+- Where the Analysis dropdown of the toolbar belongs once 10.6c is built: its options are a run's, so it would show
+  only with Processing in front.
+
 ## Risks / Trade-offs
 
 - **[A probe slows a run]** → probes are off by default except today's tables. Only the chosen range is computed, and
