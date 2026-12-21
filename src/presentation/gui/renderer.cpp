@@ -598,32 +598,18 @@ void Renderer::draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &plac
     glMultiDrawArrays(GL_POINTS, runs.first.data(), runs.count.data(), static_cast<GLsizei>(runs.first.size()));
 }
 
-DepthBlock Renderer::depths_around(const Eigen::Vector2f &at, int reach) const
+std::optional<float> Renderer::depth_at(const Eigen::Vector2f &at) const
 {
-    DepthBlock block;
+    constexpr int reach = 6;
     const int x = static_cast<int>(at.x()), y = height_ - 1 - static_cast<int>(at.y());
     const int left = std::max(x - reach, 0), right = std::min(x + reach, width_ - 1);
     const int low = std::max(y - reach, 0), high = std::min(y + reach, height_ - 1);
     if (left > right || low > high)
-        return block;
-    block.left = left;
-    block.top = height_ - 1 - high;
-    block.width = right - left + 1;
-    block.height = high - low + 1;
-    std::vector<float> rows(static_cast<std::size_t>(block.width) * static_cast<std::size_t>(block.height), 1.0f);
-    glReadPixels(x_ + left, y_ + low, block.width, block.height, GL_DEPTH_COMPONENT, GL_FLOAT, rows.data());
-    // the card's rows run from the bottom
-    block.depths.resize(rows.size());
-    for (int r = 0; r < block.height; r++)
-        std::copy_n(rows.begin() + static_cast<std::ptrdiff_t>(block.height - 1 - r) * block.width, block.width,
-                    block.depths.begin() + static_cast<std::ptrdiff_t>(r) * block.width);
-    return block;
-}
-
-std::optional<float> Renderer::depth_at(const Eigen::Vector2f &at) const
-{
-    constexpr int reach = 6;
-    return cursor_depth(depths_around(at, reach), at, reach); // the whole block lies within reach: its nearest
+        return std::nullopt;
+    std::vector<float> depths(static_cast<std::size_t>(right - left + 1) * static_cast<std::size_t>(high - low + 1), 1.0f);
+    glReadPixels(x_ + left, y_ + low, right - left + 1, high - low + 1, GL_DEPTH_COMPONENT, GL_FLOAT, depths.data());
+    const float nearest = *std::min_element(depths.begin(), depths.end());
+    return nearest < 1.0f ? std::optional(nearest) : std::nullopt;
 }
 
 bool Renderer::covered(const Eigen::Vector3f &place) const

@@ -25,7 +25,7 @@
 #include "picking.h"
 #include "renderer.h"
 #include "run_view.h"
-#include "cursor_pivot.h"
+#include "live_pivot.h"
 #include "surface_placing.h"
 #include "tbb_executor.h"
 #include "view_input.h"
@@ -146,8 +146,8 @@ namespace
         void draw_clouds(const Scene &scene, const ViewArea &area);
         // the right button pressed in this frame: how far away what is drawn there is (Camera::grab); after the clouds
         void grab_under_mouse();
-        // while a run is shown live, the rotation point follows the surface under the cursor (10.6r); after the clouds
-        void follow_cursor(const ViewArea &area);
+        // while a run is shown live, the rotation point moves with the red cross, the run's last finished pose (10.6r)
+        void follow_red_cross(const Scene &scene);
         void draw_trajectory(const Session &session, std::vector<Vertex> &lines);
         // the chunks whose points changed, uploaded again
         void upload_chunks(const Scene &scene);
@@ -827,10 +827,8 @@ namespace
             // the marked sections are drawn with the main cloud hidden too (10.4d: a section looked at alone)
             const bool sections_shown = std::any_of(scene.sessions.begin(), scene.sessions.end(), [](const Session &s) { return s.section_points() > 0; });
             if ((options_.point_cloud && scene.points() > 0) || sections_shown)
-            {
                 draw_clouds(scene, area);
-                follow_cursor(area);
-            }
+            follow_red_cross(scene);
             grab_under_mouse();
             // before the trajectory is drawn: seen at a slant its own points would cover each other
             answer_click();
@@ -885,20 +883,18 @@ namespace
         camera_.grab(depth ? std::optional(Camera::distance_of_depth(*depth)) : std::nullopt);
     }
 
-    void App::follow_cursor(const ViewArea &area)
+    void App::follow_red_cross(const Scene &scene)
     {
-        const ImGuiIO &io = ImGui::GetIO();
-        CursorPivotFrame frame;
-        const Eigen::Vector2f at(io.MousePos.x - area.x, io.MousePos.y - area.y);
-        if (!io.WantCaptureMouse && at.x() >= 0.0f && at.y() >= 0.0f && at.x() < area.width && at.y() < area.height)
-            frame.cursor = at;
+        if (scene.sessions.empty())
+            return;
+        LivePivotFrame frame;
         frame.live = view_model_.running();
         frame.held = view_input_.dragging() || camera_.in_transition();
-        frame.orthographic = camera_.orthographic();
-        frame.map_to_clip = camera_.projection(area.width, area.height) * camera_.view();
-        frame.width = area.width;
-        frame.height = area.height;
-        if (const auto point = cursor_pivot(frame, [&](int reach) { return renderer_.depths_around(*frame.cursor, reach); }))
+        const Session &session = scene.sessions.front();
+        if (session.shown && !session.nodes().empty())
+            frame.red_cross = session.placement * session.nodes().back().position;
+        frame.rotation_center = camera_.pose().rotation_center;
+        if (const auto point = live_pivot(frame))
             camera_.pivot_at(*point);
     }
 

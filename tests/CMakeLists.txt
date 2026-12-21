@@ -63,7 +63,7 @@ add_executable(lidar_odometry_tests
   gui_view_model_test.cpp
   gui_app_settings_test.cpp
   gui_camera_test.cpp
-  gui_cursor_pivot_test.cpp
+  gui_live_pivot_test.cpp
   result_places_test.cpp
   place_notes_test.cpp
   gui_frame_schedule_test.cpp
