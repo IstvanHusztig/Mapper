@@ -23,6 +23,7 @@ struct AnalysisOptions
     bool window_verdicts = false;
     bool window_noise = false;
     bool window_diagnostics = false;
+    bool weak_axis_diagnostics = false; // slow: about 1 s per weak window
     bool iteration_convergence = false;
     bool stage_timing = false;
 

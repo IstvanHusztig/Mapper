@@ -124,6 +124,7 @@ namespace
         option("Window verdicts", "A line for each flagged window", analysis.window_verdicts);
         option("Window noise", "Each window's noise model", analysis.window_noise);
         option("Window diagnostics", "What each window did", analysis.window_diagnostics);
+        option("Weak-axis check", "What holds a weak window along its weak direction; slow, about 1 s per weak window", analysis.weak_axis_diagnostics);
         option("Iteration convergence", "After how many iterations each window's poses settled", analysis.iteration_convergence);
         option("Stage timing", "How long each step took", analysis.stage_timing);
         ImGui::EndDisabled();

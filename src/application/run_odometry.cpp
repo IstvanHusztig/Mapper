@@ -317,7 +317,7 @@ namespace
                              << ", end sigma " << std::setprecision(3) << std::sqrt(window.velocity.end_covariance.trace() / 3.0) << " m/s";
     }
 
-    // log_window_diagnostics, windows with an information ratio below 0.45: what holds the window along its weakest direction w.
+    // log_weak_axis_diagnostics, windows with an information ratio below 0.45: what holds the window along its weakest direction w.
     //  - prior: the start velocity's jump against its prior (the previous window's end velocity), its chi^2, and the prior's
     //    sigma along w;
     //  - stiffness against a velocity offset along w (node positions moved by d (t - t0) w): the NDT cost's second derivative
@@ -329,7 +329,7 @@ namespace
                                    const Eigen::Matrix3d &lidar_translation_information,
                                    const OdometryConfig &params, Logger &logger)
     {
-        if (!params.log_window_diagnostics || window.poses.size() < 2)
+        if (!params.log_weak_axis_diagnostics || window.poses.size() < 2)
             return;
         const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> eig(lidar_translation_information);
         const double largest = eig.eigenvalues().maxCoeff();

@@ -76,6 +76,9 @@ struct OdometryConfig
     // diagnostics only: one line per window with its time, iterations, displacement against the guess and the previous
     // velocity, and the state of the accelerometer term (results unchanged)
     bool log_window_diagnostics = false;
+    // the weak-axis check of a window with an information ratio below 0.45 (prior, stiffness, profile along the weak
+    // direction): about 84 NDT cost evaluations per such window, so slow; diagnostics only (the user, 2026-12-21)
+    bool log_weak_axis_diagnostics = false;
     // diagnostics only: per window and per term of the optimization its cost, and how strongly it holds the window and
     // where it pulls it for four motions (shift, stretch, curve, turn) along travel, sideways and vertical, at the guess and
     // at the result (window_term_table.h); one log line per window, window_terms.csv and window_features.csv in the output

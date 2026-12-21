@@ -85,6 +85,7 @@ namespace
                 {"analysis", "window_verdicts", &a.window_verdicts},
                 {"analysis", "window_noise", &a.window_noise},
                 {"analysis", "window_diagnostics", &a.window_diagnostics},
+                {"analysis", "weak_axis_diagnostics", &a.weak_axis_diagnostics},
                 {"analysis", "iteration_convergence", &a.iteration_convergence},
                 {"analysis", "stage_timing", &a.stage_timing},
                 {"result_view", "overview_finest_cm", Number{&s.result_view.overview_finest_cm, 2.0f, 20.0f}},
@@ -175,6 +176,7 @@ OdometryConfig with_analysis(const OdometryConfig &config, const AnalysisOptions
     set("log_window_verdict", run.log_window_verdict, analysis.window_verdicts);
     set("log_window_noise", run.log_window_noise, analysis.window_noise);
     set("log_window_diagnostics", run.log_window_diagnostics, analysis.window_diagnostics);
+    set("log_weak_axis_diagnostics", run.log_weak_axis_diagnostics, analysis.weak_axis_diagnostics);
     set("log_iteration_convergence", run.log_iteration_convergence, analysis.iteration_convergence);
     set("log_stage_timing", run.log_stage_timing, analysis.stage_timing);
     set("save_calibration_validation", run.save_calibration_validation, false);
