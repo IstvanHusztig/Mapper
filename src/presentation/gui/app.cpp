@@ -25,6 +25,7 @@
 #include "picking.h"
 #include "renderer.h"
 #include "run_view.h"
+#include "cursor_pivot.h"
 #include "surface_placing.h"
 #include "tbb_executor.h"
 #include "view_input.h"
@@ -145,6 +146,8 @@ namespace
         void draw_clouds(const Scene &scene, const ViewArea &area);
         // the right button pressed in this frame: how far away what is drawn there is (Camera::grab); after the clouds
         void grab_under_mouse();
+        // while a run is shown live, the rotation point follows the surface under the cursor (10.6r); after the clouds
+        void follow_cursor(const ViewArea &area);
         void draw_trajectory(const Session &session, std::vector<Vertex> &lines);
         // the chunks whose points changed, uploaded again
         void upload_chunks(const Scene &scene);
@@ -824,7 +827,10 @@ namespace
             // the marked sections are drawn with the main cloud hidden too (10.4d: a section looked at alone)
             const bool sections_shown = std::any_of(scene.sessions.begin(), scene.sessions.end(), [](const Session &s) { return s.section_points() > 0; });
             if ((options_.point_cloud && scene.points() > 0) || sections_shown)
+            {
                 draw_clouds(scene, area);
+                follow_cursor(area);
+            }
             grab_under_mouse();
             // before the trajectory is drawn: seen at a slant its own points would cover each other
             answer_click();
@@ -877,6 +883,23 @@ namespace
             return;
         const std::optional<float> depth = renderer_.depth_at(*at);
         camera_.grab(depth ? std::optional(Camera::distance_of_depth(*depth)) : std::nullopt);
+    }
+
+    void App::follow_cursor(const ViewArea &area)
+    {
+        const ImGuiIO &io = ImGui::GetIO();
+        CursorPivotFrame frame;
+        const Eigen::Vector2f at(io.MousePos.x - area.x, io.MousePos.y - area.y);
+        if (!io.WantCaptureMouse && at.x() >= 0.0f && at.y() >= 0.0f && at.x() < area.width && at.y() < area.height)
+            frame.cursor = at;
+        frame.live = view_model_.running();
+        frame.held = view_input_.dragging() || camera_.in_transition();
+        frame.orthographic = camera_.orthographic();
+        frame.map_to_clip = camera_.projection(area.width, area.height) * camera_.view();
+        frame.width = area.width;
+        frame.height = area.height;
+        if (const auto point = cursor_pivot(frame, [&](int reach) { return renderer_.depths_around(*frame.cursor, reach); }))
+            camera_.pivot_at(*point);
     }
 
     void App::draw_clouds(const Scene &scene, const ViewArea &area)

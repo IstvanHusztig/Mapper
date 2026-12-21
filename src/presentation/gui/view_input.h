@@ -64,6 +64,8 @@ public:
     std::optional<Eigen::Vector2f> take_menu_click();
     // where the right button was pressed in the view since the last call: what is there goes with the mouse (Camera::grab)
     std::optional<Eigen::Vector2f> take_grab() { return std::exchange(grab_, std::nullopt); }
+    // a button pressed in the view is still down: a turn or a shift goes on
+    bool dragging() const { return dragging_[0] || dragging_[1]; }
 
 private:
     void handle_mouse(Camera &camera, const ViewArea &area);

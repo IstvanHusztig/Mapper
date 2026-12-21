@@ -942,6 +942,10 @@ density only for the marked sections, and the camera moves smoothly over it with
       menu or click; the result view stays as it is.
       Verify: unit tests for the choice of the point (a surface, no point under the cursor, a turn going on); the redraw during a run stays
       within its limit, so that the processing is not slowed; the user's look.
+      Built 2026-12-21 on `feature/2026-12-21-cursor-pivot` (`cursor_pivot.{h,cpp}`, `Renderer::depths_around`,
+      `App::follow_cursor`; tests `tests/gui_cursor_pivot_test.cpp`): no frame is added (the point is taken in the frames the
+      schedule draws anyway, after the clouds); held while a button is down in the view or the camera moves on its own; off in
+      orthographic projection. The user's look owed.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the

@@ -3,6 +3,7 @@
 // Draws points and lines with OpenGL 3.3 (presentation layer). Everything here needs a current OpenGL context.
 
 #include "colour.h"
+#include "cursor_pivot.h"
 #include "scene.h"
 
 #include <Eigen/Core>
@@ -112,6 +113,9 @@ public:
     // The depth (0 to 1) of the nearest thing drawn within a few pixels of this place of the view (from its upper left
     // corner); none where nothing is. Within the frame, after end_cloud: waits for the card, so only on a click.
     std::optional<float> depth_at(const Eigen::Vector2f &at) const;
+    // The depths of the pixels within `reach` of this place of the view (a square, cut at the view's edges), as drawn so
+    // far in the frame: the live preview's rotation point (10.6r). Waits for the card, as depth_at.
+    DepthBlock depths_around(const Eigen::Vector2f &at, int reach) const;
     // Whether something drawn in this frame lies before this place of the map, or it is outside the view: a trajectory
     // node behind a surface (CloudHiding). Within the frame, after end_cloud and before the trajectory's own points are
     // drawn, which would cover each other; waits for the card, so for a click and the few places' numbers only.

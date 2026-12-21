@@ -309,6 +309,7 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/shortcuts.cpp
   src/presentation/gui/log_buffer.cpp
   src/presentation/gui/camera.cpp
+  src/presentation/gui/cursor_pivot.cpp
   src/presentation/gui/theme.cpp
   src/presentation/gui/view_cube.cpp
   src/presentation/gui/colour.cpp
