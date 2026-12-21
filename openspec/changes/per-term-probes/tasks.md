@@ -942,6 +942,10 @@ density only for the marked sections, and the camera moves smoothly over it with
       menu or click; the result view stays as it is.
       Verify: unit tests for the choice of the point (a surface, no point under the cursor, a turn going on); the redraw during a run stays
       within its limit, so that the processing is not slowed; the user's look.
+      Built 2026-12-21 on `feature/2026-12-21-cursor-pivot`. The user, 2026-12-21: the cursor is the red cross, the run's
+      last finished pose, not the mouse; first built following the mouse (b3a94fb6), then changed: the rotation point moves
+      with the red cross (`live_pivot.{h,cpp}`, `App::follow_red_cross`; tests `tests/gui_live_pivot_test.cpp`), held while a
+      button is down in the view or the camera moves on its own; no frame added.
 - [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
       from them included) saved with the result, so that they are there when it is opened again, by the person or in a
       session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the
