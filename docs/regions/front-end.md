@@ -119,6 +119,13 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
 
 ## Known flaws
 
+- **The L2 lever arm has the wrong sign** (found 2026-12-11, recorded as a weakness by the user's decision 2026-12-21, not
+  fixed). `load_data` adds `lidar_imu_lever_arm_*` to every point, so the setting must be the negative of the IMU's
+  position in the point frame; `settings/l2-vertical.toml` and the built-in default in `odometry_config.h` hold the
+  position itself, (0.00667, -0.014655, 0.007698) m, so L2 points are placed about 36 mm off. Every L2 baseline (44,
+  44_short) was made with it. The fix (the three signs flipped, the golden TOML files, new L2 baselines) was on the
+  deleted branch `feature/gui-review-fixes` (commit 97718495), never confirmed by a run of 44.
+
 - **Filter feedback under acceleration** (measured, `consistency-harness` 2026-11-21, synthetic, one seed each). With a
   noise-free IMU the orientation filter's accelerometer feedback (`ahrs_gain` 0.05) tilts the attitude by 0.3 to
   1.2 deg while the walked body accelerates (first loop fixture); the loop then lost R1 by 34.2 m (0.048 m with gain
