@@ -39,15 +39,7 @@ namespace
     // the name, and what the setting is for
     void description(const Look &look, const std::string &name)
     {
-        if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled) || !ImGui::BeginTooltip())
-            return;
-        ImGui::PushTextWrapPos(px(380.0f));
-        ImGui::PushFont(look.fonts.strong, text_size);
-        ImGui::TextUnformatted(name.c_str());
-        ImGui::PopFont();
-        ImGui::TextUnformatted(setting_description(name).c_str());
-        ImGui::PopTextWrapPos();
-        ImGui::EndTooltip();
+        name_tooltip(look.fonts, name.c_str(), setting_description(name).c_str());
     }
 
     bool differ(const Setting &a, const Setting &b)

@@ -453,6 +453,19 @@ bool path_field(const Theme &t, const Fonts &fonts, const char *id, Icon icon, c
     return pressed;
 }
 
+void name_tooltip(const Fonts &fonts, const char *name, const char *text)
+{
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled) || !ImGui::BeginTooltip())
+        return;
+    ImGui::PushTextWrapPos(px(380.0f));
+    ImGui::PushFont(fonts.strong, text_size);
+    ImGui::TextUnformatted(name);
+    ImGui::PopFont();
+    ImGui::TextUnformatted(text);
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+}
+
 void tooltip(const char *text)
 {
     if (!ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip | ImGuiHoveredFlags_AllowWhenDisabled))

@@ -81,3 +81,5 @@ bool dropdown_button(const Theme &theme, const char *label);
 bool path_field(const Theme &theme, const Fonts &fonts, const char *id, Icon icon, const std::string &path, const char *none, const char *load_tooltip, bool *edit = nullptr);
 // the tooltip of the last item, also when it is disabled
 void tooltip(const char *text);
+// on hover: a setting's name in bold, then what it does (the settings editor's list, the Settings window)
+void name_tooltip(const Fonts &fonts, const char *name, const char *text);

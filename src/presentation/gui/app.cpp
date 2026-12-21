@@ -459,7 +459,7 @@ namespace
         drag_areas_[1] = toolbar(look, {layout.panel, 0.0f, std::max(layout.width - layout.panel - buttons, 1.0f), layout.tools}, camera_, options_, settings_.analysis,
                                  settings_.shortcuts, view_model_.running(), run_panel_open_, log_open_, request);
         settings_window_open_ = settings_window_open_ || request.app_settings;
-        settings_window_area_ = settings_window(look, settings_window_open_, settings_, view_model_.running());
+        settings_window_area_ = settings_window(look, settings_window_open_, settings_);
         view_model_.set_analysis(settings_.analysis);
         view_model_.set_result_view(settings_.result_view);
         if (own_window_buttons_)
