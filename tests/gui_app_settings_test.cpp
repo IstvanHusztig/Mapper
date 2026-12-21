@@ -117,6 +117,20 @@ TEST_CASE("gui app settings: a GUI run's diagnostics come from the analysis opti
     CHECK_FALSE(with_analysis(file, analysis).write_window_record);
 }
 
+TEST_CASE("gui app settings: the weak-axis check is an option of its own, apart from the window diagnostics")
+{
+    AnalysisOptions analysis;
+    analysis.window_diagnostics = true;
+    OdometryConfig run = with_analysis(OdometryConfig{}, analysis);
+    CHECK(run.log_window_diagnostics);
+    CHECK_FALSE(run.log_weak_axis_diagnostics); // the slow check stays off (the user, 2026-12-21)
+    analysis.window_diagnostics = false;
+    analysis.weak_axis_diagnostics = true;
+    run = with_analysis(OdometryConfig{}, analysis);
+    CHECK_FALSE(run.log_window_diagnostics);
+    CHECK(run.log_weak_axis_diagnostics);
+}
+
 // separate-app-settings, design D1: a new section needs a decision
 TEST_CASE("gui app settings: the settings editor lists the run settings' sections and no other")
 {

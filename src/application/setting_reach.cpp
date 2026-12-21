@@ -37,7 +37,7 @@ namespace
             {"lidar_imu_lever_arm_x_m", R::full_run}, {"lidar_imu_lever_arm_y_m", R::full_run}, {"lidar_imu_lever_arm_z_m", R::full_run},
             // lidar_odometry_debug_info
             {"save_calibration_validation", R::no_effect}, {"calibration_validation_points", R::no_effect},
-            {"log_iteration_convergence", R::no_effect}, {"log_stage_timing", R::no_effect}, {"log_window_diagnostics", R::no_effect},
+            {"log_iteration_convergence", R::no_effect}, {"log_stage_timing", R::no_effect}, {"log_window_diagnostics", R::no_effect}, {"log_weak_axis_diagnostics", R::no_effect},
             {"log_window_terms", R::no_effect}, {"log_window_verdict", R::no_effect}, {"log_window_noise", R::no_effect},
             {"write_window_record", R::no_effect},
             {"save_odometry_snapshot", R::no_effect}, {"capture_windows_from_s", R::no_effect}, {"capture_windows_to_s", R::no_effect},

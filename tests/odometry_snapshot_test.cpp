@@ -187,6 +187,7 @@ TEST_CASE("odometry snapshot: refused for other odometry settings, accepted for 
     post.loop_closure_cross_floor_max_vertical_m = 6.0;
     post.use_consistency = !post.use_consistency;
     post.log_window_diagnostics = !post.log_window_diagnostics;
+    post.log_weak_axis_diagnostics = !post.log_weak_axis_diagnostics;
     post.save_odometry_snapshot = !post.save_odometry_snapshot;
     post.loop_closure_odometry_from_readings = !post.loop_closure_odometry_from_readings;
     post.loop_closure_odometry_weak_ratio = 0.1;
