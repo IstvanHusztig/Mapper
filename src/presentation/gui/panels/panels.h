@@ -75,7 +75,7 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
                  bool log_open, Request &request);
 // the app's own settings in one window (the menu's Settings...): view, theme, analysis, result view; saved as they change.
 // Returns where the window is (empty when closed): a press there must reach it, not move the program's window.
-ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bool running);
+ViewArea settings_window(const Look &look, bool &open, AppSettings &settings);
 // a shortcut is being changed in the Settings window: the keys pressed go there only
 bool settings_capturing_key();
 // minimize, maximize or restore, and close, in place of the system's title bar

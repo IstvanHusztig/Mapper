@@ -177,8 +177,10 @@ namespace
         editing = ImGui::IsItemActive();
         if (ImGui::IsItemDeactivatedAfterEdit())
             settings.log_file = text.data();
-        tooltip("The file every message of the window goes to, written at once, so it can be read while the window is open "
-                "and after it closed; the session before is kept beside it (.previous). Empty: the default shown in grey");
+        name_tooltip(look.fonts, "Log file",
+                "The file where the window writes every message as it happens, so you can read what it did, also after "
+                "it closed. The previous session's file is kept beside it, ending in .previous.\n\nLeave it empty to use "
+                "the default shown in grey.");
         small_text(look.fonts, look.theme.muted, "Now: " + utf8(log_file_path(settings).string()));
     }
 
@@ -233,14 +235,58 @@ namespace
     }
 }
 
-ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bool running)
+namespace
+{
+void result_view_controls(const Look &look, ResultViewOptions &r)
+{
+    heading(look.theme, look.fonts, "OVERVIEW OF AN OPENED RESULT");
+    ImGui::SetNextItemWidth(px(220.0f));
+    ImGui::SliderFloat("Finest grid##overview", &r.overview_finest_cm, 2.0f, 20.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
+    name_tooltip(look.fonts, "Finest grid",
+            "How much detail is kept of thin things when a result is opened: rails, cables, small objects, edges and corners. "
+            "One point is kept in each cube of this size.\n\nSmaller: more detail, but more memory and a slower opening. "
+            "Used from the next result you open.");
+    ImGui::SetNextItemWidth(px(220.0f));
+    ImGui::SliderFloat("Coarsest grid##overview", &r.overview_coarsest_cm, 0.0f, 20.0f, r.overview_coarsest_cm < 0.05f ? "0: full density" : "%.1f cm",
+                       ImGuiSliderFlags_AlwaysClamp);
+    name_tooltip(look.fonts, "Coarsest grid",
+            "How much is kept of large flat surfaces: the middle of walls, floors and ceilings, where few points are enough. "
+            "Rough surfaces get a size halfway between the two grids. 0 keeps every point; the same value as the finest grid "
+            "gives one even grid everywhere.\n\nThe same setting as \"Flat surfaces\" under Result in the run panel. If the "
+            "points would not fit in a quarter of the free memory, both grids are made coarser on their own.");
+    heading(look.theme, look.fonts, "MARKED SECTIONS");
+    ImGui::Checkbox("Full density for marked sections##marked", &r.marked_full_density);
+    name_tooltip(look.fonts, "Full density for marked sections",
+            "On: a section you mark for analysis is loaded with every recorded point, not only the thinned overview. Only "
+            "the files that cover that section are read.\n\nUsed for the next section you mark.");
+    ImGui::SetNextItemWidth(px(220.0f));
+    ImGui::SliderFloat("Passes near a spot##marked", &r.spot_near_m, 1.0f, 100.0f, "within %.0f m", ImGuiSliderFlags_AlwaysClamp);
+    name_tooltip(look.fonts, "Passes near a spot",
+            "When you mark a spot, every time the walk came within this distance of it counts as one pass, and the passes "
+            "are listed in the spot's box.\n\nUsed for the next spot you mark.");
+    ImGui::SetNextItemWidth(px(220.0f));
+    ImGui::SliderFloat("Detail around a spot##marked", &r.spot_detail_m, 0.5f, 20.0f, "within %.1f m", ImGuiSliderFlags_AlwaysClamp);
+    name_tooltip(look.fonts, "Detail around a spot",
+            "Of each pass, the points within this distance of the spot are loaded with every recorded point, so you can "
+            "compare what each pass saw there.\n\nUsed for the next spot you mark.");
+    ImGui::ColorEdit3("Places on the map##places", r.place_marker_colour.data(), ImGuiColorEditFlags_NoInputs);
+    name_tooltip(look.fonts, "Places on the map", "The colour of the numbered rings that show the places to check in the view.");
+    ImGui::ColorEdit3("Sections on the map##sections", r.section_colour.data(), ImGuiColorEditFlags_NoInputs);
+    name_tooltip(look.fonts, "Sections on the map", "The colour of the sections you marked: their part of the trajectory, their ring and number.");
+}
+
+} // namespace
+
+// the window's own settings that no menu holds: the result view, the log file, the shortcuts (the view and the analysis
+// options are in the toolbar's menus; the user, 2026-12-21)
+ViewArea settings_window(const Look &look, bool &open, AppSettings &settings)
 {
     if (!open)
     {
         capturing = std::nullopt;
         return {};
     }
-    ImGui::SetNextWindowSize(ImVec2(px(420.0f), px(620.0f)), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(px(420.0f), px(520.0f)), ImGuiCond_FirstUseEver);
     const ImGuiViewport *const screen = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(ImVec2(screen->WorkPos.x + screen->WorkSize.x * 0.5f, screen->WorkPos.y + screen->WorkSize.y * 0.5f),
                             ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
@@ -253,56 +299,12 @@ ViewArea settings_window(const Look &look, bool &open, AppSettings &settings, bo
         ImGui::End();
         return area;
     }
-    small_text(look.fonts, look.theme.muted, "The app's own settings, saved as they change. The settings of a run are the parameter file's, "
-                                             "behind the pencil in the run panel.");
+    small_text(look.fonts, look.theme.muted, "The window's own settings, saved as they change. Point at a setting to see what it does.");
     ImGui::Spacing();
-    if (ImGui::CollapsingHeader("View", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        view_controls(look, settings.view, settings.shortcuts);
-        ImGui::Separator();
-        heading(look.theme, look.fonts, "THEME");
-        if (ImGui::RadioButton("Dark", settings.view.dark))
-            settings.view.dark = true;
-        ImGui::SameLine();
-        if (ImGui::RadioButton("Light", !settings.view.dark))
-            settings.view.dark = false;
-    }
     if (ImGui::CollapsingHeader("Result view", ImGuiTreeNodeFlags_DefaultOpen))
-    {
-        heading(look.theme, look.fonts, "OVERVIEW OF AN OPENED RESULT");
-        ImGui::SetNextItemWidth(px(220.0f));
-        ImGui::SliderFloat("Finest grid##overview", &settings.result_view.overview_finest_cm, 2.0f, 20.0f, "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
-        tooltip("For rails, cables, small objects, edges and creases: one point kept per cube of this size; smaller shows more detail "
-                "and takes more memory and time to open");
-        ImGui::SetNextItemWidth(px(220.0f));
-        ImGui::SliderFloat("Coarsest grid##overview", &settings.result_view.overview_coarsest_cm, 0.0f, 20.0f, settings.result_view.overview_coarsest_cm < 0.05f ? "0: full density" : "%.1f cm", ImGuiSliderFlags_AlwaysClamp);
-        tooltip("For the inside of large flat walls, floors and ceilings; rough faces get the grid halfway. Equal to the finest: "
-                "one even grid everywhere");
-        small_text(look.fonts, look.theme.muted, "How many points are kept and drawn is measured on this computer: the "
-                                                 "overview keeps at most what a quarter of the free memory holds, and the "
-                                                 "view draws what the graphics card manages within a frame.");
-        heading(look.theme, look.fonts, "MARKED SECTIONS");
-        ImGui::Checkbox("Full density for marked sections##marked", &settings.result_view.marked_full_density);
-        tooltip("A section marked for analysis is loaded with all its points, read only from the chunk files that cover it; "
-                "the overview's own points there give way to it");
-        ImGui::SetNextItemWidth(px(220.0f));
-        ImGui::SliderFloat("Passes near a spot##marked", &settings.result_view.spot_near_m, 1.0f, 100.0f, "within %.0f m", ImGuiSliderFlags_AlwaysClamp);
-        tooltip("A spot marked on the cloud lists the parts of the walk that came this near it (its passes), from the "
-                "trajectory alone");
-        ImGui::SetNextItemWidth(px(220.0f));
-        ImGui::SliderFloat("Detail around a spot##marked", &settings.result_view.spot_detail_m, 0.5f, 20.0f, "within %.1f m", ImGuiSliderFlags_AlwaysClamp);
-        tooltip("Of each pass, the points within this distance of the spot are loaded at full density, to compare the passes "
-                "there");
-        small_text(look.fonts, look.theme.muted, "For the next result opened and the next section or spot marked.");
-        ImGui::ColorEdit3("Places on the map##places", settings.result_view.place_marker_colour.data(), ImGuiColorEditFlags_NoInputs);
-        tooltip("The colour of the places' rings and numbers in the view");
-        ImGui::ColorEdit3("Sections on the map##sections", settings.result_view.section_colour.data(), ImGuiColorEditFlags_NoInputs);
-        tooltip("The colour of the sections you marked: their part of the trajectory, ring and number");
-    }
+        result_view_controls(look, settings.result_view);
     if (ImGui::CollapsingHeader("Log file", ImGuiTreeNodeFlags_DefaultOpen))
         log_file_control(look, settings);
-    if (ImGui::CollapsingHeader("Analysis", ImGuiTreeNodeFlags_DefaultOpen))
-        analysis_controls(look, settings.analysis, running);
     if (ImGui::CollapsingHeader("Shortcuts", ImGuiTreeNodeFlags_DefaultOpen))
         shortcut_controls(look, settings.shortcuts);
     else
