@@ -465,12 +465,15 @@ void OpenResult::wait_for_result()
         result_worker_.join();
 }
 
-void OpenResult::clear_shown()
+void OpenResult::close()
 {
+    cancel_loading();
     std::lock_guard<std::mutex> lock(result_mutex_);
     shown_ = ShownResult{};
+    shown_folder_.clear();
+    result_error_.clear();
     place_notes_stamp_ = 0;
     place_notes_lasting_ = false;
     std::lock_guard<std::mutex> sections(section_mutex_);
-    sections_belong_to(0, ""); // the one being read is never shown in the run's view (master review of 606386d4)
+    sections_belong_to(0, "");
 }

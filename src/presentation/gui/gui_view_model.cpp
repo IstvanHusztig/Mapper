@@ -175,6 +175,16 @@ bool GuiViewModel::pick_recording(const std::string &folder)
     return true;
 }
 
+bool GuiViewModel::clear_recording()
+{
+    if (running())
+        return false;
+    recording_.clear();
+    recording_problem_.clear();
+    set_status({RunState::NothingLoaded});
+    return true;
+}
+
 bool GuiViewModel::start_run()
 {
     if (!can_start())
@@ -197,8 +207,7 @@ bool GuiViewModel::start_run()
         set_status({RunState::Refused, reason});
         return false;
     }
-    // the result shown goes only now: a refused start leaves it, editable (master review of aec82b41)
-    result_.clear_shown();
+    // the result shown stays, in its own tab: a run's start touches no Results tab (design D38)
 
     std::error_code error;
     std::vector<std::string> input_file_names;

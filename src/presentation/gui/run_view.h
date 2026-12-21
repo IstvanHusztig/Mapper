@@ -112,15 +112,20 @@ void locate_section(const Session &session, std::size_t a, std::size_t b, SceneP
 // the marked section whose nodes hold this node (the one marked last, drawn on top); empty: none
 std::optional<std::size_t> section_at_node(const Session &session, std::size_t node);
 
+// The scene's sessions as the tabs show them (design D38): the run's (its live preview and trajectory, the Processing
+// tab) and the opened result's (the Results tab). The view draws the one of the tab in front.
 class RunView
 {
 public:
-    RunView() { scene_.sessions.emplace_back(); }
+    static constexpr std::size_t run_index = 0, result_index = 1;
+
+    RunView();
 
     // a fresh run on this recording: the preview and the trajectory start empty
     void clear(const std::string &recording);
-    // Adds what is ready: finished windows during the odometry, all windows after the run. True if there is more to add
-    // than one frame takes.
+    // Adds what is ready: finished windows during the odometry, all windows after the run, the opened result and its
+    // sections (during a run nothing new is read for the result: open_result and load_section refuse then). True if
+    // there is more to add than one frame takes.
     bool update(GuiViewModel &view_model);
 
     // what changed of the clouds cut into cubes (Session::cut_cloud): once a frame, before they are drawn
@@ -132,11 +137,19 @@ public:
 
     const Scene &scene() const { return scene_; }
     void pick(const std::optional<NodePick> &node) { scene_.pick = node; }
-    // the session the result view shows, for the places the user changes (per-term-probes 10.3b)
-    Session &shown_session() { return session(); }
+    // the view shows this session (run_index or result_index: the tab in front) and only it
+    void show(std::size_t session);
+    // the session the view shows
+    const Session &front_session() const { return scene_.sessions[shown_]; }
+    // the opened result's session, for the places the user changes (per-term-probes 10.3b)
+    Session &result_session() { return scene_.sessions[result_index]; }
+    // the folder of the finished run's own result, once it is shown (each only once; empty otherwise): for its tab
+    std::string take_run_result_shown();
+    // the result's tab closed: its session emptied (the result itself is closed by OpenResult::close)
+    void clear_result();
 
 private:
-    Session &session() { return scene_.sessions.front(); }
+    Session &run_session() { return scene_.sessions[run_index]; }
     // the parts of update
     void run_ended(GuiViewModel &view_model);
     void take_saved_result(GuiViewModel &view_model);
@@ -145,11 +158,13 @@ private:
     bool add_final_preview(GuiViewModel &view_model);
 
     Scene scene_;
+    std::size_t shown_ = run_index;
     PreviewCloud cloud_;
     TrajectoryCopy trajectory_;
     bool was_running_ = false; // a run was going in the previous frame: its end triggers the final rebuild
     bool final_pending_ = false;
-    double shown_start_s_ = 0.0;     // its first node's time: the cloud's times count from it
-    std::uint64_t shown_result_ = 0; // the number of the saved result the session shows (OpenResult::shown_result)
+    double shown_start_s_ = 0.0;     // the result's first node's time: its cloud's times count from it
+    std::uint64_t shown_result_ = 0; // the number of the saved result the result's session shows (OpenResult::shown_result)
     std::uint64_t run_result_open_ = 0; // the open of the finished run's own result, until it is shown or fails
+    std::string run_result_shown_;      // its folder once shown, until taken
 };

@@ -700,7 +700,7 @@ density only for the marked sections, and the camera moves smoothly over it with
   - [x] 10.6d.1 `OpenResult` out of `GuiViewModel`, still one of it; `PlaceMarks` takes the `OpenResult`. Nothing
         changes on screen. (`ProcessingSetup` moved to 10.6d.4, where several Processing tabs first need it.)
         Verify: the view-model's tests pass with their meaning unchanged; the clean-code reviewer.
-  - [ ] 10.6d.2 `TabBook`, `Tab` and the type table in `lo_gui_view_model`; sessions by a number that never changes;
+  - [x] 10.6d.2 (coded 2026-12-21, the user's look owed; one tab per type in this step: `TabBook(..., one_per_type)`) `TabBook`, `Tab` and the type table in `lo_gui_view_model`; sessions by a number that never changes;
         the type dropdown (`panels/toolbar`), the row of tabs with "+" and close (`panels/tab_strip`),
         `panels/result_panel` out of the run panel; one tab of each type at a time.
         Verify: tests: "+" adds a Processing tab in front; the dropdown sets the front tab's type only; a type added

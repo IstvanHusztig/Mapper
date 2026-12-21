@@ -702,3 +702,14 @@ TEST_CASE("gui view model: the session's log also goes to a file, flushed at onc
     }
     std::filesystem::remove_all(dir); // the file closed with its window
 }
+
+TEST_CASE("gui view-model: closing the Processing tab clears its recording (10.6d)")
+{
+    TemporaryFolder folder;
+    GuiViewModel model;
+    REQUIRE(model.pick_recording(folder.path.string()));
+    CHECK(model.clear_recording());
+    CHECK(model.recording().empty());
+    CHECK(model.status().state == RunState::NothingLoaded);
+    CHECK_FALSE(model.can_start());
+}

@@ -1401,9 +1401,11 @@ result's tab shows its own. In a batch each run gives its own Results tab.
 - *Exports of a place:* one exporter, in a queue; each export writes into its own result's folder.
 - *Notes:* each tab its own `places_to_check.json`. A result already open in a tab is brought to the front when
   loaded in another, not opened twice (two tabs would write the same file).
-- *During a run or a batch:* results can be loaded and looked at, as today; full density is not loaded while a run
-  goes, as today (it would slow the run, whose time limit would change its result): a section asked for waits,
-  marked so in its box, and loads when the batch ends.
+- *During a run or a batch:* the results already open can be looked at, their notes edited and saved; nothing is
+  read from disk while a run goes, as today (`open_result` and `load_section` refuse then): reading an overview or a
+  section would slow the run, whose time limit would change its result. A load or a section asked for meanwhile
+  waits, marked so in its tab or box, and is read when the batch ends. (Corrected 2026-12-21: the first draft said a
+  result could be opened during a run "as today"; today it cannot.)
 
 **Other rules.**
 - Loading a result shows the loading bar in its tab at once; a failed load leaves the reason in the panel.

@@ -65,7 +65,7 @@ public:
     // detail around a spot of it, app setting, as it is when read). The decisions are SectionBook's (full_density.h): a
     // section is loaded with every point, or not at all when the free memory does not hold it (the log says so, its box
     // offers to try again). Returns the section's number, or 0 when the option is off, no result is shown or a run is
-    // going. The sections belong to the result shown: another one shown (a newer open read, or a run started) drops
+    // going. The sections belong to the result shown: another one shown (a newer open read) drops
     // them; a refused start or an open that fails leaves them.
     std::uint64_t load_section(double from_s, double to_s, std::uint64_t result_number, const std::optional<Eigen::Vector3f> &spot = std::nullopt);
     struct LoadedSection
@@ -122,10 +122,11 @@ public:
     // waits until the result being read is read (tests)
     void wait_for_result();
 
-    // a run is starting: the open being read is cancelled (it is never shown over the run); the result shown stays
+    // a run is starting: the open being read is cancelled (nothing is read from disk while a run goes); the result
+    // shown and its sections stay, in their own tab (design D38)
     void cancel_loading();
-    // the run has started: the result shown and its sections go (a refused start leaves them, editable)
-    void clear_shown();
+    // its tab closed: the open being read is cancelled, the result and its sections go (the notes are already saved)
+    void close();
 
 private:
     Logger &log_;

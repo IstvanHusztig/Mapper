@@ -89,6 +89,8 @@ public:
     // the recording to process; nothing starts. False if the folder doesn't exist or a run is going; a folder that
     // doesn't exist is named in recording_problem() until a folder is picked.
     bool pick_recording(const std::string &folder);
+    // its tab closed (design D38): no recording, nothing to start, the last run's card gone; false while a run is going
+    bool clear_recording();
     // the picked recording's folder (empty before one)
     const std::string &recording() const { return recording_; }
     // why the last folder picked wasn't taken (empty: it was, or none was picked)

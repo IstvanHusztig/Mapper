@@ -566,7 +566,7 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     model.result().wait_for_result();
     RunView view;
     view.update(model);
-    const Session &session = view.scene().sessions.front();
+    const Session &session = view.scene().sessions[RunView::result_index];
     const std::size_t overview = session.points();
     REQUIRE(overview < 40);
 
@@ -681,8 +681,8 @@ TEST_CASE("saved result: a places list that can't be read is never written over;
     // the session shown says so before any change
     RunView view;
     view.update(model);
-    CHECK_FALSE(view.scene().sessions.front().places_file_problem.empty());
-    CHECK(view.scene().sessions.front().result_number == number);
+    CHECK_FALSE(view.scene().sessions[RunView::result_index].places_file_problem.empty());
+    CHECK(view.scene().sessions[RunView::result_index].result_number == number);
 
     // a usable result: saved for its own number, refused for another (a newer open already read)
     fs::remove(file);
@@ -708,7 +708,7 @@ TEST_CASE("saved result: a section dropped or given up while it is read is never
     model.result().wait_for_result();
     RunView view;
     view.update(model);
-    const Session &session = view.scene().sessions.front();
+    const Session &session = view.scene().sessions[RunView::result_index];
     // the reader held at the start of each section until released
     model.result().set_section_read_hook([&](std::uint64_t id) {
         held = id;
@@ -772,7 +772,7 @@ TEST_CASE("saved result: a refused run start or an open that fails leaves the sh
     model.result().wait_for_result();
     RunView view;
     view.update(model);
-    const Session &session = view.scene().sessions.front();
+    const Session &session = view.scene().sessions[RunView::result_index];
     model.result().set_section_read_hook([&](std::uint64_t id) {
         held = id;
         while (!release.load())
@@ -820,7 +820,7 @@ TEST_CASE("saved result: a save that failed is tried again until the file is fre
     model.result().wait_for_result();
     RunView view;
     view.update(model);
-    Session session = view.scene().sessions.front();
+    Session session = view.scene().sessions[RunView::result_index];
     PlaceMarks marks;
     PlaceRequest edited;
     edited.places_changed = true;
@@ -894,7 +894,7 @@ TEST_CASE("saved result: a save still pending gets its last try when the list le
     model.result().wait_for_result();
     RunView view;
     view.update(model);
-    Session session = view.scene().sessions.front();
+    Session session = view.scene().sessions[RunView::result_index];
     PlaceMarks marks;
     PlaceRequest edited;
     edited.places_changed = true;
@@ -929,7 +929,7 @@ TEST_CASE("saved result: a last try that fails says the changes are lost; while 
     model.result().wait_for_result();
     RunView view;
     view.update(model);
-    Session session = view.scene().sessions.front();
+    Session session = view.scene().sessions[RunView::result_index];
     PlaceMarks marks;
     PlaceRequest edited;
     edited.places_changed = true;
@@ -973,7 +973,7 @@ TEST_CASE("saved result: an undo or redo of the places takes back what they show
     model.result().wait_for_result();
     RunView view;
     view.update(model);
-    Session &session = view.shown_session();
+    Session &session = view.result_session();
     PlaceMarks marks;
     // one frame as App::draw_panels and RunView::update do it
     const auto frame = [&](const PlaceRequest &request, std::optional<std::size_t> picked) {
@@ -1040,7 +1040,7 @@ TEST_CASE("saved result: a section's points hidden, shown, unloaded and loaded a
     model.result().wait_for_result();
     RunView view;
     view.update(model);
-    Session &session = view.shown_session();
+    Session &session = view.result_session();
     PlaceMarks marks;
     const auto frame = [&](const PlaceRequest &request, std::optional<std::size_t> picked) {
         marks.view(session, true);

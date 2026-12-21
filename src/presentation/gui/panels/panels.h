@@ -7,6 +7,7 @@
 #include "node_facts.h"
 #include "place_marks.h"
 #include "surface_placing.h"
+#include "tab_book.h"
 #include "view_input.h"
 #include "widgets.h"
 
@@ -14,6 +15,9 @@
 #include <Eigen/Core>
 
 #include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
 #include <vector>
 
 struct Look
@@ -36,12 +40,25 @@ struct Request
     bool toggle_log = false;
     bool app_settings = false; // the Settings window, from the menu
     PlaceRequest places; // the places to check and the marked sections (per-term-probes 10.3b, 10.4)
+    // the tabs (design D38)
+    std::optional<std::string> tab_type;  // the dropdown's choice for the tab in front
+    std::optional<std::uint64_t> tab_front; // a tab clicked
+    std::optional<std::uint64_t> tab_close; // its close button
+    bool tab_add = false;                   // "+"
     bool minimize = false, maximize = false, close = false; // the window
 };
 
-void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Session &shown, const PlacesView &places,
-               ResultViewOptions &result_view, Request &request);
-// within the run panel: the places to check of the shown result, each in a box that opens and closes
+// the Processing tab's left panel (design D38): parameters, recording, Start, the stages, the result card
+void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Request &request);
+// the Results tab's left panel: the result's folder, its loading, the overview density, the places to check
+void result_panel(const Look &look, const ViewArea &area, const GuiViewModel &view_model, Session &shown, const PlacesView &places,
+                  ResultViewOptions &result_view, Request &request);
+// the tabs (design D38): the type of the tab in front, in the upper left corner; empty: it can't be changed now
+void tab_type_dropdown(const Look &look, const ViewArea &area, const TabBook &tabs, Request &request);
+// the row of tabs under the toolbar, with a close button each and "+" at its end; returns its empty part, by which the
+// window is moved
+ViewArea tab_strip(const Look &look, const ViewArea &area, const TabBook &tabs, Request &request);
+// within the result panel: the places to check of the shown result, each in a box that opens and closes
 void places_list(const Look &look, Session &shown, const PlacesView &places, PlaceRequest &request);
 // the map's menu of marks on a right-clicked node (open: ImGui::OpenPopup(marks_menu_id)); what the user chose
 inline constexpr const char *marks_menu_id = "##marks";
@@ -70,9 +87,16 @@ void place_markers(const Look &look, const ViewArea &area, const Eigen::Matrix4f
 void placing_crosshair(const Look &look, const ViewArea &area, const Eigen::Matrix4f &map_to_clip, const SurfacePlacing &placing);
 // within the run panel: the stages with their times, the progress and the estimate
 void stage_list(const Look &look, GuiViewModel &view_model);
+// what the toolbar shows as on or off
+struct ToolbarState
+{
+    bool running = false;
+    bool panel_open = true, log_open = false;
+    bool analysis = true; // the Analysis menu (a run's options): only with a Processing tab in front (design D38)
+};
 // returns its empty part, by which the window is moved
-ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, const Shortcuts &shortcuts, bool running, bool run_panel_open,
-                 bool log_open, Request &request);
+ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, const Shortcuts &shortcuts,
+                 const ToolbarState &state, Request &request);
 // the app's own settings in one window (the menu's Settings...): view, theme, analysis, result view; saved as they change.
 // Returns where the window is (empty when closed): a press there must reach it, not move the program's window.
 ViewArea settings_window(const Look &look, bool &open, AppSettings &settings);
