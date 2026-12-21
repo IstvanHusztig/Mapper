@@ -687,34 +687,32 @@ density only for the marked sections, and the camera moves smoothly over it with
         40 s on Livox 4), naming that cost first; the new overview saved as now. The two go together: at 2.5 cm the flat
         cells alone would add about 3.2 M points on Livox 4 and push it over 5 M, where the cap coarsens it again.
         The crosshair follows by itself (its spacing comes from the overview's grids, D36).
-- [ ] 10.6d (the user's idea after the look at 10.4, 2026-12-17; the user's go 2026-12-21; design D38): workspaces
-      and tabs, as FreeCAD's workbenches. A Processing tab, always there, and one tab per opened result; a workspace
-      selector in the toolbar, the tab in front's workspace deciding the left panel (Processing: the run's controls;
-      Result: that result's path, density, places and later the cards of 10.6); more workspaces can follow (the
-      user, 2026-12-21), each one more row of the workspace table. A tab keeps its workspace, camera, colour mode,
-      pick, places with undo, and full-density sections. Built before 10.6 and 10.6c. Comparing two results in one view is the step it prepares,
-      not part of it. Branch `feature/2026-12-21-tabs`.
-  - [ ] 10.6d.0 The design to the user (D38): the open questions (tabs back at the next start; where the
-        Analysis dropdown shows; which workspaces are to follow) and the go to build. The user, 2026-12-21: the
-        workspace selector stays in (the first draft had left it out).
-  - [ ] 10.6d.1 `OpenResult` out of `GuiViewModel` (folder, loader, the saved result, the section book, the notes),
-        still one of them. Nothing changes on screen.
+- [ ] 10.6d (the user's idea after the look at 10.4, 2026-12-17; the user's go 2026-12-21; layout given by the user
+      2026-12-21; design D38): tab types and tabs. A type dropdown in the upper left corner (Processing, the default,
+      and Results now; Download later) sets the type of the tab in front; the row of tabs under the toolbar, "+" adds
+      a Processing tab. The tab's type decides the left panel and the view. A type is one row of a table, so Download
+      is one more row. A tab keeps its type, camera, colour mode, pick and its content (setup and run, or result with
+      places, undo and sections). Built before 10.6 and 10.6c. Comparing two results in one view is the step it
+      prepares, not part of it. Branch `feature/2026-12-21-tabs`.
+  - [ ] 10.6d.0 The design to the user (D38) with its open questions (a tab's content at a type change; several
+        Processing tabs; where a finished run's result goes; tabs back at the next start) and the go to build.
+  - [ ] 10.6d.1 `OpenResult` and `ProcessingSetup` out of `GuiViewModel`, still one of each. Nothing changes on
+        screen.
         Verify: the view-model's tests pass with their meaning unchanged; the clean-code reviewer.
-  - [ ] 10.6d.2 `TabBook`, `Tab` and the workspace table in `lo_gui_view_model`; sessions by a number that never
-        changes; the row of tabs (`panels/tab_strip`), the workspace selector in the toolbar, `panels/result_panel`
-        out of the run panel: Processing and one result tab, the left panel drawn by the tab's workspace.
-        Verify: tests of the book (front, before, close; a tab's workspace, camera, colour mode, pick and marks its
-        own) and of the table (a tab is offered only its kind's workspaces; one added for result tabs is offered,
-        chosen and remembered per tab).
-  - [ ] 10.6d.3 Several result tabs: the list of `OpenResult`, one section reader serving the tab in front first, one
+  - [ ] 10.6d.2 `TabBook`, `Tab` and the type table in `lo_gui_view_model`; sessions by a number that never changes;
+        the type dropdown (`panels/toolbar`), the row of tabs with "+" and close (`panels/tab_strip`),
+        `panels/result_panel` out of the run panel; one tab of each type at a time.
+        Verify: tests: "+" adds a Processing tab in front; the dropdown sets the front tab's type only; a type added
+        to the table (a test's own) is offered, chosen and kept per tab; the last tab closed leaves a Processing tab.
+  - [ ] 10.6d.3 Several Results tabs: the list of `OpenResult`, one section reader serving the tab in front first, one
         section limit (a hidden tab's sections go first), the graphics card rule (the tab in front and the one before).
-        Verify: tests: two results in two tabs keep their places, notes and undo apart; the same folder opened again
-        brings its tab to the front; closing a tab leaves the other's file untouched and frees its sections; at the
-        limit a hidden tab's sections go before the front tab's; `render_bench`: the time to switch to a tab whose
-        buffers were freed.
-  - [ ] 10.6d.4 A finished run's result as a new tab (in front only if Processing was); the Processing tab gives up
-        the preview cloud; a run's start touches no result tab.
-        Verify: tests of both rules; step checks; the user's look.
+        Verify: tests: two results in two tabs keep their places, notes, undo, camera and colour mode apart; the same
+        result loaded again brings its tab to the front; closing a tab leaves the other's file untouched and frees
+        its sections; at the limit a hidden tab's sections go before the front tab's; `render_bench`: the time to
+        switch to a tab whose buffers were freed.
+  - [ ] 10.6d.4 Several Processing tabs (each its own setup; one run at a time, a second Start refused naming the
+        running tab; a running tab cannot be closed); a finished run's result as the user decides (10.6d.0).
+        Verify: tests of these rules; step checks; the user's look.
   - [ ] 10.6d.5 The guide (`docs/index.html`, `docs/result-overview.html`), CLAUDE.md, the docs index, the roadmap.
 - [ ] 10.6f PROPOSED, waits for the user's go to build (the user's idea, 2026-12-18, after
       https://github.com/Noniv/abyssal-garden; the form below agreed with the user the same day): a fly mode of the

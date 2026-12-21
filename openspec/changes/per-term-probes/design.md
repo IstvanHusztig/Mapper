@@ -1337,51 +1337,54 @@ no jumps of the density.
 
 3 m: as fast inside as 2 m, half its cost over the whole map.
 
-### D38. Workspaces and tabs: a workspace selector, a Processing tab and one tab per opened result (task 10.6d, 2026-12-21)
+### D38. Tab types and tabs: a type dropdown, a row of tabs, "+" for a new tab (task 10.6d, 2026-12-21)
 
-The user's idea (2026-12-17), go 2026-12-21. Today the window shows one thing: the run's preview, replaced by the one
-saved result open. A second result cannot be looked at without losing the first, and everything of 10.6 and 10.6c
-would be built into the run panel beside the controls of a run.
+The user's idea (2026-12-17), go 2026-12-21, layout given by the user the same day. Today the window shows one thing:
+the run's preview, replaced by the one saved result open. A second result cannot be looked at without losing the
+first, and everything of 10.6 and 10.6c would be built into the run panel beside the controls of a run.
 
-**What a tab is.** A row of tabs under the toolbar. The first is **Processing**: always there, never closed. Every
-opened result is a tab of its own, named by its folder. A tab says *what* is looked at.
+**The layout (the user, 2026-12-21).**
+- **The type dropdown**, in the upper left corner of the window (the left end of the toolbar). It lists the tab
+  types: **Processing** and **Results** now, **Download** later. It shows the type of the tab in front; choosing
+  from it gives the tab in front that type.
+- **The row of tabs**, under the toolbar. **"+"** at its end adds a new tab of type Processing (the default) and
+  brings it to the front. The window starts with one Processing tab.
+- **The type of the tab in front decides the left panel and the view:**
+  - *Processing:* parameters with what they switch on, recording, Start, the stages, Pause, the result card of the
+    tab's last run; the view shows that run's live preview.
+  - *Results:* the result's path with Load..., the overview density, the places to check with their boxes, and the
+    cards of 10.6 when built; the view shows that result. A tab just set to Results shows Load... and an empty view.
+  - *Download:* later; added as one more type (below), not in the dropdown until it does something.
+- The log panel and the status bar are the window's, the same in every tab.
+- A tab is named by what it holds: a Processing tab by its recording folder ("Processing" before one is picked), a
+  Results tab by its result folder.
 
-**What a workspace is** (as FreeCAD's workbenches; the user, 2026-12-17 and 2026-12-21: more workspaces can follow).
-A workspace says *what is done* with the tab in front: it is the left panel, and later whatever else of the window
-belongs to that work. A selector in the toolbar names the workspace of the tab in front and lists the ones that tab
-can have; each tab remembers its own, so coming back to a tab brings back its workspace. Two workspaces to start with:
+**A type is a row of one table** (its name, what a tab of that type holds, the function that draws its left panel),
+so Download and any type after it is one more row and one more panel, with nothing else rebuilt. No more framework
+than that table.
 
-- *Processing* (the Processing tab): the left panel is the run's: parameters with what they switch on, recording,
-  Start, the stages, Pause, the result card of the last run; the view shows the live preview.
-- *Result* (a result tab): the left panel is that result's: its path, the overview density, the places to check
-  with their boxes, and the cards of 10.6 when built; the view shows that result.
-- The log panel and the status bar are the window's, the same in every tab and workspace.
+**What a tab keeps as its own:** its type, its camera (place, direction, rotation point, projection), its colour
+mode, its picked node, and per type its content: a Processing tab its parameters and recording (and its run, while
+one goes); a Results tab its result, places and notes with their undo history, its full-density sections and which
+of them are hidden. Changing tabs changes none of these in any other tab. **The window's, the same in all tabs:**
+point size, edge shading, hiding behind surfaces, the theme, the shortcuts, the result view's settings. A colour
+mode chosen in a tab is also what the next new tab starts with (the app setting, as today).
 
-With these two the selector has one entry per tab. It is built now so that a workspace that follows is one more
-entry and one more panel, with nothing else rebuilt: a workspace is a row of one table (its name, the kinds of tab
-it applies to, the function that draws its panel). No more framework than that table: no plug-ins, no workspace of
-its own toolbar or menus until one needs them. Whether the Analysis of 10.6c is a workspace of a result tab or a part
-of the Result panel is decided with the user when 10.6c is built.
-
-**What a tab keeps as its own:** its workspace, its camera (place, direction, rotation point, projection), its
-colour mode, its picked node, its places and notes with their undo history, its full-density sections and which of them are hidden.
-Changing tabs changes none of these in any other tab. **The window's, the same in all tabs:** point size, edge
-shading, hiding behind surfaces, the theme, the shortcuts, the result view's settings. A colour mode chosen in a tab
-is also what the next opened tab starts with (the app setting, as today).
-
-**Opening and closing.**
-- "+" at the end of the row, the Processing panel's Result field and the shortcut open a result in a new tab, in
-  front. A result that is already open is brought to the front, not opened twice (two tabs would write the same
-  `places_to_check.json`).
-- A tab appears at once with the loading bar; a failed open leaves the tab with the reason and a close button.
-- Closing a tab frees its points (memory and graphics card). Its notes are already saved (after every change, as
-  today); nothing is asked.
-- A finished run's result opens as a new tab. It comes to the front only if Processing was in front (the user was
-  watching the run); otherwise its tab is marked new and the user stays where they were. The Processing tab then
-  keeps the trajectory and the result card, and gives up the preview cloud once the result's tab shows its own.
-- A run's start touches no result tab. While a run is going a result can be opened and looked at, as today; full
-  density is not loaded during a run, as today (it would slow the run, whose time limit would change its result).
-- Not kept across a restart in this step: the window starts with Processing alone. (Open question below.)
+**Rules.**
+- One run at a time (one pipeline, and a second run would change the first's result through its time limit). A
+  Processing tab's Start is refused while another tab's run goes, naming that tab.
+- A result already open in a tab is brought to the front when loaded in another, not opened twice (two tabs would
+  write the same `places_to_check.json`).
+- Loading a result shows the loading bar in its tab at once; a failed load leaves the reason in the panel.
+- Every tab has a close button. Closing frees its points (memory and graphics card); a Results tab's notes are
+  already saved (after every change, as today), so nothing is asked. A tab whose run is going cannot be closed
+  (Pause or wait). Closing the last tab leaves a new Processing tab.
+- Changing a tab's type: see the open questions.
+- A finished run's result: see the open questions.
+- While a run goes a result can be opened and looked at in another tab, as today; full density is not loaded during
+  a run, as today (it would slow the run, whose time limit would change its result).
+- The toolbar's Analysis dropdown (the options for the next run) shows only with a Processing tab in front.
+- Not kept across a restart in this step: the window starts with one Processing tab.
 
 **Memory.** The limits stay measured on this computer, now shared:
 - An overview takes at most a quarter of the memory free when it opens, as today; with several tabs open each
@@ -1394,54 +1397,53 @@ is also what the next opened tab starts with (the app setting, as today).
   rule is called right (the time to bring back a 5 million point overview).
 
 **In the code.** The pieces exist; what is single today becomes one per tab.
-- `Scene` already holds a list of sessions. It keeps all open ones: session 0 the run's preview, one more per
-  result. A tab shows its session (`Session::shown`), so everything that draws, picks or measures (`for_each_drawn_run`,
-  the crosshair, the legend's ranges) follows without change. Sessions get a number that never changes; tabs and
-  picks refer to it, not to the place in the list.
-- `GuiViewModel` holds one shown result with its loader thread, its `SectionBook` and its notes stamp. That part
-  moves out into `OpenResult` (one per result tab: folder, loader, the `SavedResult`, the section book, the notes);
-  the view-model keeps a list of them, the run, and the shared section reader thread (one disk, one reader: it serves
-  the tab in front first).
-- `TabBook` (new, in `lo_gui_view_model`, no ImGui): the tabs in order, which is in front and which was before,
-  and the rules above (open brings to front, the same folder twice, close, where a finished run's result goes, whose
-  sections go first). All of it tested without a window.
-- `Tab`: kind, title, session number, workspace, `Camera`, colour mode, `PlaceMarks`, the pick. `App` keeps a
-  `TabBook` in place of its single camera and marks; its frame functions take "the tab in front".
-- `workspaces` (new, in `lo_gui_view_model`): the table of workspaces with the kinds of tab each applies to, and
-  the rules (the ones a tab can have, the one a new tab starts with, a choice the tab cannot have refused). The
-  panel functions are joined to it in `app` (a second table by workspace), so the view-model's part stays free of
-  ImGui. The selector is `panels/toolbar`'s.
-- `RunView` keeps only the live preview (session 0). A `ResultView` per result tab does what `take_saved_result`
-  and `take_sections` do today, for its own session.
-- Panels: `panels/tab_strip` (the row), `run_panel` loses the Result field's result part to a new
-  `panels/result_panel` (path, density, the places list that is already a function of its own).
+- `Scene` already holds a list of sessions. It keeps one per tab that shows something (a run's preview or a
+  result). A tab shows its session (`Session::shown`), so everything that draws, picks or measures
+  (`for_each_drawn_run`, the crosshair, the legend's ranges) follows without change. Sessions get a number that never
+  changes; tabs and picks refer to it, not to the place in the list.
+- `GuiViewModel` holds one shown result with its loader thread, its `SectionBook` and its notes stamp, and one set
+  of parameters and recording. The result part moves out into `OpenResult` (folder, loader, the `SavedResult`, the
+  section book, the notes), the run's setup into `ProcessingSetup` (parameters, their source, the recording); the
+  view-model keeps the tabs' contents, the one run, and the shared section reader thread (one disk, one reader: it
+  serves the tab in front first).
+- `TabBook` (new, in `lo_gui_view_model`, no ImGui): the tabs in order, which is in front and which was before, and
+  the rules above (new tab, type change, the same result twice, close, the last tab, one run at a time, where a
+  finished run's result goes, whose sections go first). All of it tested without a window.
+- `Tab`: type, title, session number, `Camera`, colour mode, `PlaceMarks`, the pick, its content per type.
+- `tab_types` (new, in `lo_gui_view_model`): the table of types; the panel functions are joined to it in `app` (a
+  second table by type), so the view-model's part stays free of ImGui. The dropdown is `panels/toolbar`'s, the row
+  `panels/tab_strip`'s; `run_panel` loses the result part to a new `panels/result_panel` (path, density, the places
+  list that is already a function of its own).
+- `RunView` keeps only the live preview of the running tab. A `ResultView` per Results tab does what
+  `take_saved_result` and `take_sections` do today, for its own session.
 
 **Order of the build** (each step leaves a working window):
-1. `OpenResult` out of `GuiViewModel`, still one of them: no change on screen; the existing view-model tests pass
-   unchanged in meaning.
-2. `TabBook`, `Tab`, sessions by number, the workspace table and the selector; the row of tabs with Processing and
-   one result tab, the left panel drawn by the tab's workspace: the same abilities as today, laid out as tabs.
-3. Several result tabs: the list of `OpenResult`, the shared reader and limit, the graphics card rule.
-4. The finished run's result as a new tab; the Processing tab's preview given up.
+1. `OpenResult` and `ProcessingSetup` out of `GuiViewModel`, still one of each: no change on screen; the existing
+   view-model tests pass unchanged in meaning.
+2. `TabBook`, `Tab`, sessions by number, the type table, the dropdown, the row of tabs with "+" and close: one tab
+   of each type at a time, the same abilities as today, laid out as tabs.
+3. Several Results tabs: the list of `OpenResult`, the shared reader and limit, the graphics card rule.
+4. Several Processing tabs (each its own setup, one run at a time); the finished run's result as the user decides.
 
 **What it prepares and leaves out.** Two results in one view (side by side or one over the other) needs only a tab
 that shows two sessions; the scene and the drawing already allow it. It is not part of this step, and neither is
-aligning two results to each other.
+aligning two results to each other, nor what Download does (decided when it is built).
 
-**Verify** (tests on `TabBook` and the view-model, no window): two results open in two tabs keep their places,
-notes, undo, camera, colour mode and workspace apart; the selector offers a tab only the workspaces of its kind, and
-a workspace added to the table for result tabs (a test's own) is offered, chosen and remembered per tab with no
-other change; the same folder opened again brings its tab to the front; closing a tab
-leaves the other's `places_to_check.json` untouched and frees its sections; a run's start changes no result tab; a
-finished run's result comes to the front only when Processing was in front; at the section limit a hidden tab's
-sections go before the front tab's. Then `render_bench` for the time to switch, and the user's look.
+**Verify** (tests on `TabBook` and the view-model, no window): "+" adds a Processing tab in front; the dropdown's
+choice sets the type of the tab in front only; a type added to the table (a test's own) is offered, chosen and kept
+per tab with no other change; two results in two tabs keep their places, notes, undo, camera and colour mode apart;
+the same result loaded again brings its tab to the front; closing a tab leaves the other's `places_to_check.json`
+untouched and frees its sections; the last tab closed leaves a Processing tab; a second Start while a run goes is
+refused; a run's tab cannot be closed; at the section limit a hidden tab's sections go before the front tab's. Then
+`render_bench` for the time to switch, and the user's look.
 
 **Open questions (the user's):**
+- Changing a tab's type: does the tab keep what it held under the other type (a Results tab set to Processing and
+  back shows its result again, nothing reloaded; freed only when the tab closes), or is it dropped at the change?
+- Several Processing tabs: each with its own parameters and recording, one run at a time?
+- A finished run's result: opens in a new Results tab (in front only if the run's tab was in front), or the run's
+  own tab turns into a Results tab showing it?
 - Should the tabs that were open come back at the next start?
-- Where the Analysis dropdown of the toolbar belongs: its options are a run's, so it would show only in the
-  Processing workspace.
-- Which workspaces are to follow (so the table's first entries are the right ones); the Analysis of 10.6c as a
-  workspace or as a part of the Result panel.
 
 ## Risks / Trade-offs
 
