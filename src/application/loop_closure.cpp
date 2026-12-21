@@ -10,6 +10,8 @@
 #include <python-scripts/constraints/relative_pose_tait_bryan_wc_jacobian.h>
 
 #include <algorithm>
+#include <array>
+#include <numbers>
 #include <cmath>
 #include <deque>
 #include <map>
@@ -533,7 +535,9 @@ bool loop_window_weak(const std::optional<WindowReadings> &readings, const LoopO
 
 bool held_by_floor(const LoopOdometryRun &run)
 {
-    return run.weak_windows > 0 && static_cast<double>(run.floor_measured_windows) >= floor_held_share * run.weak_windows;
+    const double max_vertical = std::sin(floor_held_max_slope_deg * std::numbers::pi / 180.0);
+    return run.weak_windows > 0 && static_cast<double>(run.floor_measured_windows) >= floor_held_share * run.weak_windows &&
+           std::abs(run.axis.z()) <= max_vertical;
 }
 
 namespace
@@ -547,7 +551,20 @@ namespace
         bool floor_measured = false;
     };
 
-    // step 3's sigma: S1 and S2 over each gap the floor pattern left unmeasured, its drift over the rest
+    // S1 and S2 over the whole run, as if the floor pattern had measured none of it
+    std::array<double, 2> unmeasured_run(const std::vector<RunWindow> &windows, const LoopOdometryRule &rule)
+    {
+        double t = 0.0, pace_error_m = 0.0;
+        for (const RunWindow &w : windows)
+        {
+            t += w.duration_s;
+            pace_error_m += w.pace_error_m;
+        }
+        return {0.5 * rule.accelerometer_error_mps2 * t * t, pace_error_m};
+    }
+
+    // step 3's sigma: S1 and S2 over each gap the floor pattern left unmeasured, its drift over the rest; the floor holds
+    // only the axis's horizontal part, its vertical part keeps S1 and S2 over the whole run
     void set_run_sigma(LoopOdometryRun &r, const std::vector<RunWindow> &windows, const LoopOdometryRule &rule)
     {
         double measured_m = 0.0;
@@ -568,6 +585,16 @@ namespace
             r.s2_m = std::hypot(r.s2_m, pace_error_m);
         }
         r.floor_m = rule.floor_drift_share * measured_m;
+        const double vertical = std::abs(r.axis.z());
+        const bool any_measured = std::any_of(windows.begin(), windows.end(), [](const RunWindow &w) { return w.floor_measured; });
+        if (any_measured && vertical > 0.0) // a bridged window the floor measured counts too
+        {
+            const double level = r.axis.head<2>().norm();
+            const auto [s1_run, s2_run] = unmeasured_run(windows, rule);
+            r.s1_m = std::hypot(level * r.s1_m, vertical * s1_run);
+            r.s2_m = std::hypot(level * r.s2_m, vertical * s2_run);
+            r.floor_m *= level;
+        }
         r.sigma_m = std::hypot(std::hypot(r.s1_m, r.s2_m), r.floor_m);
     }
 
