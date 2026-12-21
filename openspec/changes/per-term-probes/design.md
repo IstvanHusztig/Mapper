@@ -1448,13 +1448,13 @@ result's tab shows its own. In a batch each run gives its own Results tab.
   `take_saved_result` and `take_sections` do today, for its own session.
 
 **Order of the build** (each step leaves a working window):
-1. `OpenResult` and `ProcessingSetup` out of `GuiViewModel`, still one of each: no change on screen; the existing
-   view-model tests pass unchanged in meaning.
+1. `OpenResult` out of `GuiViewModel`, still one of it: no change on screen; the existing view-model tests pass
+   unchanged in meaning.
 2. `TabBook`, `Tab`, sessions by number, the type table, the dropdown, the row of tabs with "+" and close: one tab
    of each type at a time, the same abilities as today, laid out as tabs.
 3. Several Results tabs: the list of `OpenResult`, the load queue, the shared reader and limit, the exporter's
    queue, the graphics card rule.
-4. Several Processing tabs and the batch (`RunQueue`); the finished run's result in a new Results tab.
+4. `ProcessingSetup` out of `GuiViewModel`; several Processing tabs and the batch (`RunQueue`); the finished run's result in a new Results tab.
 
 **What it prepares and leaves out.** Two results in one view (side by side or one over the other) needs only a tab
 that shows two sessions; the scene and the drawing already allow it. It is not part of this step, and neither is

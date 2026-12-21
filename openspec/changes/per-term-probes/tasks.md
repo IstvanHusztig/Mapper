@@ -697,8 +697,8 @@ density only for the marked sections, and the camera moves smoothly over it with
   - [x] 10.6d.0 The design to the user (D38). Decided 2026-12-21: only an empty tab changes its type; several
         Processing tabs run as a batch, one after the other; a finished run's result opens in a new Results tab;
         tabs not restored at the next start in this step.
-  - [ ] 10.6d.1 `OpenResult` and `ProcessingSetup` out of `GuiViewModel`, still one of each. Nothing changes on
-        screen.
+  - [x] 10.6d.1 `OpenResult` out of `GuiViewModel`, still one of it; `PlaceMarks` takes the `OpenResult`. Nothing
+        changes on screen. (`ProcessingSetup` moved to 10.6d.4, where several Processing tabs first need it.)
         Verify: the view-model's tests pass with their meaning unchanged; the clean-code reviewer.
   - [ ] 10.6d.2 `TabBook`, `Tab` and the type table in `lo_gui_view_model`; sessions by a number that never changes;
         the type dropdown (`panels/toolbar`), the row of tabs with "+" and close (`panels/tab_strip`),
@@ -712,7 +712,7 @@ density only for the marked sections, and the camera moves smoothly over it with
         result loaded again brings its tab to the front; closing a tab leaves the other's file untouched and frees
         its sections; at the limit a hidden tab's sections go before the front tab's; `render_bench`: the time to
         switch to a tab whose buffers were freed.
-  - [ ] 10.6d.4 Several Processing tabs as a batch (`RunQueue`: each its own setup, Start while a run goes queues,
+  - [ ] 10.6d.4 `ProcessingSetup` out of `GuiViewModel`; several Processing tabs as a batch (`RunQueue`: each its own setup, Start while a run goes queues,
         the next starts when one ends, a failed one does not stop the rest, a running tab cannot be closed); a
         finished run's result in a new Results tab (in front only if its run's tab was).
         Verify: tests of these rules with a fake run; a batch of two 44_short runs whose results equal the CLI's;

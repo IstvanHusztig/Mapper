@@ -127,7 +127,7 @@ namespace
         // a saved result into the view, from its folder alone (per-term-probes 10.2)
         ImGui::BeginDisabled(running);
         small_text(look.fonts, t.muted, "Result");
-        if (path_field(t, look.fonts, "result", Icon::Folder, view_model.shown_result_folder(), "none opened",
+        if (path_field(t, look.fonts, "result", Icon::Folder, view_model.result().shown_result_folder(), "none opened",
                        "Show a saved result (a lio_result_<n> or the CLI's output folder) without processing; the recording is not needed"))
             request.open_saved_result = true;
         ImGui::EndDisabled();
@@ -136,10 +136,10 @@ namespace
     // a result being opened: its step and progress; else why the last one was not shown
     void opening_result(const Look &look, const GuiViewModel &view_model)
     {
-        const GuiViewModel::LoadingProgress loading = view_model.loading_progress();
+        const OpenResult::LoadingProgress loading = view_model.result().loading_progress();
         if (loading.step.empty())
         {
-            if (const std::string error = view_model.result_error(); !error.empty())
+            if (const std::string error = view_model.result().result_error(); !error.empty())
                 small_text(look.fonts, look.theme.error, "Not shown: " + error);
             return;
         }
@@ -166,7 +166,7 @@ namespace
         tooltip("One point kept per cube of this size on the inside of large flat walls, floors and ceilings (the Settings "
                 "window's coarsest grid; default 2 cm). Smaller shows them denser and adds points. 0: full density, every "
                 "point the recording has (one per millimetre), as far as the free memory holds them; the first building takes longer and the saved overview is large");
-        const bool idle = !view_model.running() && view_model.loading_progress().step.empty();
+        const bool idle = !view_model.running() && view_model.result().loading_progress().step.empty();
         ImGui::BeginDisabled(!idle);
         if (ImGui::SmallButton("Rebuild overview"))
             request.rebuild_overview = true;

@@ -506,7 +506,7 @@ void RunView::run_ended(GuiViewModel &view_model)
     // a saved run is then shown through the result loader, as when it is opened later (the preview stays until it is
     // read); a run that saved nothing rebuilds its preview from the point store
     const RunStatus status = view_model.status();
-    run_result_open_ = status.state == RunState::Finished && status.summary ? view_model.open_result(status.summary->folder) : 0;
+    run_result_open_ = status.state == RunState::Finished && status.summary ? view_model.result().open_result(status.summary->folder) : 0;
     if (run_result_open_ == 0)
     {
         cloud_.clear(session());
@@ -517,7 +517,7 @@ void RunView::run_ended(GuiViewModel &view_model)
 // a saved result read since the last frame: shown in place of what was there
 void RunView::take_saved_result(GuiViewModel &view_model)
 {
-    const GuiViewModel::ShownResult shown = view_model.shown_result();
+    const OpenResult::ShownResult shown = view_model.result().shown_result();
     if (shown.result && shown.number != shown_result_)
     {
         shown_result_ = shown.number;
@@ -534,7 +534,7 @@ void RunView::take_saved_result(GuiViewModel &view_model)
     // the run's own result will not come: it failed, or another open or a refused run overtook it and nothing took its
     // place. The preview is rebuilt from the final trajectory instead, so the cloud is never the odometry's under the
     // loop-closed trajectory (master reviews)
-    if (run_result_open_ != 0 && !view_model.result_pending(run_result_open_))
+    if (run_result_open_ != 0 && !view_model.result().result_pending(run_result_open_))
     {
         run_result_open_ = 0;
         cloud_.clear(session());
@@ -547,17 +547,17 @@ void RunView::take_sections(GuiViewModel &view_model)
 {
     if (shown_result_ == 0)
         return;
-    const GuiViewModel::SectionChanges changes = view_model.take_sections(shown_result_);
+    const OpenResult::SectionChanges changes = view_model.result().take_sections(shown_result_);
     for (const std::uint64_t id : changes.dropped)
         session().drop_section(id);
-    for (const std::shared_ptr<const GuiViewModel::LoadedSection> &loaded : changes.added)
+    for (const std::shared_ptr<const OpenResult::LoadedSection> &loaded : changes.added)
     {
         SectionCloud section;
         section.id = loaded->id;
         section.from_s = static_cast<float>(loaded->from_s - shown_start_s_);
         section.to_s = static_cast<float>(loaded->to_s - shown_start_s_);
         section.ball = loaded->ball;
-        section.shown = view_model.section_status(loaded->id) != SectionStatus::Hidden; // its place hidden meanwhile (10.4d)
+        section.shown = view_model.result().section_status(loaded->id) != SectionStatus::Hidden; // its place hidden meanwhile (10.4d)
         section.points.reserve(loaded->points.size());
         for (const SavedPoint &p : loaded->points)
             section.points.push_back({p.position, static_cast<float>(p.reflectivity), static_cast<float>(p.time_s - shown_start_s_), 0.0f, std::uint8_t{255}, p.normalized});

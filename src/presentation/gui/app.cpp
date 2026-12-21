@@ -239,7 +239,7 @@ namespace
         log_panel_.set_height(settings_.log_height);
         follow_log_file(); // what was logged before is written at its start
         view_model_.set_analysis(settings_.analysis);
-        view_model_.set_result_view(settings_.result_view);
+        view_model_.result().set_result_view(settings_.result_view);
 
         // every input asks for a frame; ImGui's own callbacks, installed after these, call them too
         glfwSetWindowUserPointer(window, this);
@@ -318,7 +318,7 @@ namespace
     {
         save_settings(true);
         // a list whose last save failed: one more try before the window goes
-        marks_.flush_save(run_view_.shown_session(), view_model_);
+        marks_.flush_save(run_view_.shown_session(), view_model_.result());
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
@@ -385,13 +385,13 @@ namespace
                 rotation_at_picked_node();
             apply_marks(choice.marks);
             ask_export(choice.marks); // the map's menu too (master review of bc66114a)
-            PlaceMarks::density(choice.marks, run_view_.shown_session(), view_model_);
+            PlaceMarks::density(choice.marks, run_view_.shown_session(), view_model_.result());
         }
         go_to_place(request.places, layout.view);
         draw_view_overlays(look, layout, map_to_clip);
         modal_dialogs(look, request);
         request_timed_frames(now);
-        if (marks_.retry_save(run_view_.shown_session(), view_model_, now))
+        if (marks_.retry_save(run_view_.shown_session(), view_model_.result(), now))
             schedule_.request_frame_at(marks_.retry_at());
         act_on(request, was_dark);
         follow_log_file(); // a log file path changed in the Settings window
@@ -440,19 +440,19 @@ namespace
     void App::draw_panels(const Look &look, const FrameLayout &layout, Request &request)
     {
         Session &places_session = run_view_.shown_session();
-        const bool result_shown = view_model_.shown_result().result != nullptr;
-        PlacesView places = marks_.view(places_session, result_shown, !view_model_.result_loading().empty());
-        places.full_density = view_model_.full_density_state();
+        const bool result_shown = view_model_.result().shown_result().result != nullptr;
+        PlacesView places = marks_.view(places_session, result_shown, !view_model_.result().result_loading().empty());
+        places.full_density = view_model_.result().full_density_state();
         places.exporting = exporter_.progress();
-        places.density = place_density(places_session, view_model_);
+        places.density = place_density(places_session, view_model_.result());
         if (run_panel_open_)
             run_panel(look, {0.0f, 0.0f, layout.panel, layout.height - layout.status}, view_model_, settings_.shortcuts, places_session, places,
                       settings_.result_view, request);
         apply_marks(request.places);
         ask_export(request.places);
-        PlaceMarks::density(request.places, places_session, view_model_);
+        PlaceMarks::density(request.places, places_session, view_model_.result());
         if (result_shown)
-            PlaceMarks::ask_full_density(places_session, view_model_);
+            PlaceMarks::ask_full_density(places_session, view_model_.result());
 
         const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
         drag_areas_[0] = {0.0f, 0.0f, layout.panel, px(36.0f)};
@@ -461,7 +461,7 @@ namespace
         settings_window_open_ = settings_window_open_ || request.app_settings;
         settings_window_area_ = settings_window(look, settings_window_open_, settings_);
         view_model_.set_analysis(settings_.analysis);
-        view_model_.set_result_view(settings_.result_view);
+        view_model_.result().set_result_view(settings_.result_view);
         if (own_window_buttons_)
             window_buttons(look, {layout.width - buttons, 0.0f, buttons, layout.tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
         const ViewArea log{layout.panel, layout.height - layout.status - layout.log, std::max(layout.width - layout.panel, 1.0f), layout.log};
@@ -525,7 +525,7 @@ namespace
     {
         if (!placing_.active())
             return;
-        const std::shared_ptr<const SavedResult> result = view_model_.shown_result().result;
+        const std::shared_ptr<const SavedResult> result = view_model_.result().shown_result().result;
         if (!result)
         {
             end_placing(); // the result went (another opened, a run started)
@@ -626,7 +626,7 @@ namespace
     // under the cursor opens the menu that starts the crosshair (per-term-probes 10.4, design D35; 10.4b, D36)
     void App::open_marks_menu(const std::optional<NodePick> &node)
     {
-        if (!view_model_.shown_result().result)
+        if (!view_model_.result().shown_result().result)
             return;
         const Scene &scene = run_view_.scene();
         Session &shown = run_view_.shown_session();
@@ -650,7 +650,7 @@ namespace
         Session &session = run_view_.shown_session();
         const Scene &scene = run_view_.scene();
         const std::optional<std::size_t> picked = scene.picked_session() == &session ? std::optional<std::size_t>(scene.pick->node) : std::nullopt;
-        if (marks_.apply(request, session, picked, view_model_))
+        if (marks_.apply(request, session, picked, view_model_.result()))
             schedule_.request_frame();
     }
 
@@ -673,7 +673,7 @@ namespace
         }
         if (!request.go_to_place || *request.go_to_place >= shown.places.size())
             return;
-        marks_.go_to(*request.go_to_place, shown, view_model_);
+        marks_.go_to(*request.go_to_place, shown, view_model_.result());
         const ScenePlace &place = shown.places[*request.go_to_place];
         camera_.go_to(shown.placement * place.centre, view.width, view.height);
         schedule_.request_frame();
@@ -750,7 +750,7 @@ namespace
             schedule_.request_frame();
         // a result being opened: its progress is in the run panel only (the user, 2026-12-16), whose time and blinking bar
         // need a frame every half second
-        if (!view_model_.loading_progress().step.empty())
+        if (!view_model_.result().loading_progress().step.empty())
             schedule_.request_frame_at(glfwGetTime() + 0.5);
         if (view_input_.scroll_hint_shown())
         {
@@ -761,11 +761,11 @@ namespace
 
     void App::rebuild_overview()
     {
-        const std::string folder = view_model_.shown_result_folder();
+        const std::string folder = view_model_.result().shown_result_folder();
         if (folder.empty())
             return;
-        view_model_.set_result_view(settings_.result_view); // the values just set, before the open reads them
-        view_model_.open_result(folder);
+        view_model_.result().set_result_view(settings_.result_view); // the values just set, before the open reads them
+        view_model_.result().open_result(folder);
     }
 
     void App::act_on(const Request &request, bool was_dark)
@@ -1091,8 +1091,8 @@ namespace
         const std::string folder = mandeye::fd::SelectFolder("Open a saved result (a lio_result_<n> or the CLI's output folder)");
         if (!folder.empty())
         {
-            marks_.leave(run_view_.shown_session(), view_model_); // a save still pending gets its last try (master review of 8a6793d2)
-            view_model_.open_result(folder);
+            marks_.leave(run_view_.shown_session(), view_model_.result()); // a save still pending gets its last try (master review of 8a6793d2)
+            view_model_.result().open_result(folder);
         }
     }
 
@@ -1103,8 +1103,8 @@ namespace
         // for a frame after another result was read the list is still the old one's: its place and the new folder
         // must not meet (master review of bc66114a)
         // (the folder read first: a result read in between then has another number than the list)
-        const std::string folder = view_model_.shown_result_folder();
-        const auto shown = view_model_.shown_result();
+        const std::string folder = view_model_.result().shown_result_folder();
+        const auto shown = view_model_.result().shown_result();
         if (!shown.result || shown.number != run_view_.shown_session().result_number)
             return;
         const auto place = export_of(run_view_.shown_session(), *request.export_place, settings_.result_view.spot_detail_m, folder);
@@ -1135,7 +1135,7 @@ namespace
     {
         // the shown result's list: a save still pending gets its last try before the run takes the view (master review
         // of 8a6793d2); a refused start leaves it as it is
-        const std::string lost = marks_.last_try(run_view_.shown_session(), view_model_);
+        const std::string lost = marks_.last_try(run_view_.shown_session(), view_model_.result());
         if (view_model_.start_run())
         {
             if (!lost.empty())
