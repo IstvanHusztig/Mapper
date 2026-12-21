@@ -21,15 +21,22 @@ Now (2026-12-19): I3 goes on. Since the 16th on master: the places as notes, mar
 
 ## In work now
 
-Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-12-20.
+Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-12-21.
 
 | Work | Branch or place | State | Next |
 |---|---|---|---|
-| Floor pattern in the odometry (`ground-pattern-hold`, step 1) and the two loop closure rules (`loop-height-drift`); with master's merge of the trial build (replay record, node card, fitted reflectivity) | `feature/2026-12-20-ground-pattern` (region-a) | built, 728 C++ tests pass; forest `lio_result_2`: weak section 34 -> 52 m (steps 49), doubled floor 2.23 -> 0.21 m | Livox 3, merge, step checks on master, push (agreed by the user, 2026-12-20) |
-| Weak means held by nothing (`weak-means-unmeasured`) | not started | agreed by the user, 2026-12-20 | right after the push: the rule, replays of the forest and Livox 3 |
-| Every surface's pattern, up and down too (`surface-pattern-hold`) | proposal being written (Fable) | prototype on saved clouds: about 1 cm up and down on four recordings, least certain along recording 9's passage | the user reads the proposal; after the weak rule |
+| The rotation point under the cursor in the live preview (`per-term-probes` 10.6r, part of I3) | not started | the user's go, 2026-12-21 | build it with its unit tests, then the user's look |
+| Weak means held by nothing (`weak-means-unmeasured`) | master (merged b5fad63a, pushed) | done 2026-12-20: a weak run's uncertainty counts what the floor pattern measured, the places name a section the pattern held; the forest's first weak run 57 m -> 2.6 m, its path and the Livox 3 baseline within 1 mm; the guide, the result view's page and the back-end file written 2026-12-21 | the user's look at the forest (task 2.2), then archive |
+| Floor pattern in the odometry (`ground-pattern-hold`, step 1) and the height-drift edges (`loop-height-drift`) | master (merged c1c73100, pushed) | on in the Livox settings, new Livox 3 baseline; the forest: weak section 34 -> 52 m (steps 49), doubled floor 2.23 -> 0.21 m | the two changes' task lists brought up to date, the region files (which region owns the new files), tracker R73, archive |
+| Master review of 91fc195a..b75719c8 (the weak rule and the register) | not started | owed since the push of 2026-12-20 | after 10.6r |
+| Every surface's pattern, up and down too (`surface-pattern-hold`) | proposal written; nothing built | prototype on saved clouds: about 1 cm up and down on four recordings, least certain along recording 9's passage; the user's go for the Python tests (group 1), 2026-12-20 | group 1's tests, then the stop with their numbers |
 | Pace from the steps (`pace-from-steps`) | on hold | the floor pattern solved its case; stays an outside check | - |
 | `window-stop-rule` | master | merged and pushed | archive |
+
+Found 2026-12-21, not proposed yet: with the Analysis option "Window diagnostics" on, the weak-axis check
+(`log_weak_axis_diagnostics`) takes about 1.1 s in every window with an information ratio below 0.45; on the forest
+that is 1726 of 1826 windows, about 30 of the odometry's 39 minutes. It changes no result. The timing was read from the
+run's log; no replay confirmed it yet.
 
 Waiting for the user's word: the legend's text for a result without a window record. To measure when the computer is
 quiet: opening the forest result took 9 minutes (2026-12-19, with other jobs running).

@@ -11,3 +11,5 @@
 ## 3. Close
 
 - [ ] 3.1 Clean-code review, step checks, knowledge file, guide, archive
+      Done: clean-code review, step checks, merge (b5fad63a); knowledge file, guide and the result view's page (2026-12-21).
+      Left: archive, after 2.2.

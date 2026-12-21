@@ -223,6 +223,20 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
+- **2026-12-20, weak means held by nothing, built, acts with the floor pattern on** (change `weak-means-unmeasured`,
+  merged b5fad63a). A weak run's sigma (`weak_runs` -> `set_run_sigma`, `loop_closure.cpp`) takes S1 and S2 over each
+  unbroken gap of windows the floor pattern did not measure (`WindowReadings::floor_measured`), the gaps added as
+  squares, plus `LoopOdometryRule::floor_drift_share` (5 %) of the distance placed in the measured windows; a run
+  without a measured window gives the old sigma bit for bit. `held_by_floor` (at least `floor_held_share` = 80 % of
+  the weak windows measured) is the one test, used by the fine-time step (a held run is left as placed), the places to
+  check and `--probe report` ("held by the floor pattern", ranked after the weak runs: with the flagged windows if it holds any, otherwise last;
+  `place_group` in `report_places.cpp`) and the
+  node card. Forest (`raw data/livox/erdő`, record of `lio_result_2`): the first weak run (0:22-1:09, 46 m) 57.1 ->
+  about 2.6 m; the path under 1 mm; Livox 3 within 1 mm (new baseline 56b6733e). The 5 % comes from the forest alone
+  (steps 49 m, result 52 m) and the 80 % too: not validated. Open: the user's look at the forest (task 2.2).
+  Registrations inside such a run are judged as before (`loop_closure_skip_blind_edges`, the time-support limit and the
+  passage stage read the shape, not the pattern; design D3).
+
 - **2026-12-10, time-support limit of a loop edge, built, on in `settings/livox-vertical.toml`**
   (`loop_closure_time_support_limit`, off by default, needs the readings rule; change `loop-edge-time-support-limit`,
   merged 80f011b1; prototype `tools/loop_time_support.py`). After the pruning and the match check every kept edge with
