@@ -586,7 +586,8 @@ namespace
         }
         r.floor_m = rule.floor_drift_share * measured_m;
         const double vertical = std::abs(r.axis.z());
-        if (r.floor_measured_windows > 0 && vertical > 0.0)
+        const bool any_measured = std::any_of(windows.begin(), windows.end(), [](const RunWindow &w) { return w.floor_measured; });
+        if (any_measured && vertical > 0.0) // a bridged window the floor measured counts too
         {
             const double level = r.axis.head<2>().norm();
             const auto [s1_run, s2_run] = unmeasured_run(windows, rule);
