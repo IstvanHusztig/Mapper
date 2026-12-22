@@ -248,3 +248,12 @@ real_time_threshold_seconds = 10.0
 gyro_scale_x = 1.0
 gyro_scale_y = 1.0
 gyro_scale_z = 1.004
+
+[surface_pattern]
+surface_pattern_cell_m = 0.1
+surface_pattern_floor_sigma_m = 0.015
+surface_pattern_max_range_m = 10.0
+surface_pattern_min_range_m = 1.7
+surface_pattern_reference_windows = 8
+surface_pattern_search_m = 0.8
+use_surface_pattern = false
