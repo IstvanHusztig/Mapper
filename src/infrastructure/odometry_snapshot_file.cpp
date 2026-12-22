@@ -69,7 +69,7 @@ void write_window_readings(Writer &w, const std::vector<Window> &windows)
                const WindowReadings &x = *win.readings;
                w.value(x.information_ratio);
                w.matrix(x.weak_axis);
-               w.value(static_cast<std::uint8_t>((x.at_rest ? 1 : 0) + (x.pattern_measured ? 2 : 0)));
+               w.value(static_cast<std::uint8_t>((x.at_rest ? 1 : 0) + (x.pattern_measured ? 2 : 0) + (x.place_found_again ? 4 : 0)));
                w.matrix(x.placed_move);
                w.value(x.duration_s);
            });
@@ -91,16 +91,17 @@ bool read_window_readings(Reader &r, std::vector<Window> &windows)
         if (!present)
             continue;
         WindowReadings x;
-        std::uint8_t flags = 0; // 1: at rest, 2: the pattern measured it
+        std::uint8_t flags = 0; // 1: at rest, 2: the pattern measured it, 4: the place was found again after it
         r.value(x.information_ratio);
         r.matrix(x.weak_axis);
         r.value(flags);
         r.matrix(x.placed_move);
         r.value(x.duration_s);
-        if (!r.ok() || flags > 3)
+        if (!r.ok() || flags > 7)
             return false;
         x.at_rest = (flags & 1) != 0;
         x.pattern_measured = (flags & 2) != 0;
+        x.place_found_again = (flags & 4) != 0;
         win.readings = x;
     }
     return true;

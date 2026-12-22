@@ -9,6 +9,10 @@ path to the place that fits, when that place is clearly better than where the pa
 - **WHEN** a made-up scene with irregular objects is left, the path slips by 0.5 m without hold, and the scene is seen again
 - **THEN** the windows after the section stand within 5 cm of their true place and the path has no step
 
+#### Scenario: The scans pull the path back by themselves
+- **WHEN** the window that sees the surroundings again starts off its place and ends at it
+- **THEN** the path is not moved
+
 #### Scenario: Equal pillars
 - **WHEN** the scene is a row of equal pillars and the shift by one pillar fits as well
 - **THEN** the path is not moved
@@ -24,6 +28,14 @@ as with the setting off.
 #### Scenario: A walk that is held throughout
 - **WHEN** a recording without a section without hold is processed with the setting on and off
 - **THEN** both results are identical bit for bit
+
+### Requirement: A replay does not mix moved and unmoved windows
+A replay from a record SHALL refuse to start, naming the window to start at, when the path was moved before its first
+window in the recorded run and not in the replay, or in the replay and not in the recorded run.
+
+#### Scenario: The setting is switched on for the replay
+- **WHEN** a record made with the setting off is replayed with it on from a window after a slip
+- **THEN** the replay is refused with the window before the slip as the start to use
 
 ### Requirement: Every answer is logged
 The system SHALL log for every such section the fit before and after, the next best place, the shift, and whether it was

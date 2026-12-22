@@ -62,14 +62,17 @@ namespace
         NullLogger logger;
 
         // the next window sees the posts, placed `off` their true place; hold: its information ratio is above the limit
-        std::optional<PlaceMove> step(const Posts &posts, const Eigen::Vector2d &off, bool hold)
+        std::optional<PlaceMove> step(const Posts &posts, const Eigen::Vector2d &off, bool hold) { return step(posts, off, off, hold); }
+        // the same with its first node `off` and its last `off_at_end`, most of the points at the first
+        std::optional<PlaceMove> step(const Posts &posts, const Eigen::Vector2d &off, const Eigen::Vector2d &off_at_end, bool hold)
         {
             const int i = static_cast<int>(windows.size());
             Window w;
             w.poses.assign(3, Eigen::Affine3d::Identity());
             for (int k = 0; k < 3; k++)
             {
-                w.poses[k].translation() = Eigen::Vector3d(off.x(), off.y(), 1.0);
+                const Eigen::Vector2d at = k == 0 ? off : off_at_end;
+                w.poses[k].translation() = Eigen::Vector3d(at.x(), at.y(), 1.0);
                 w.timestamps.emplace_back((i + k / 3.0) * window_s, 0.0);
             }
             w.readings = WindowReadings{};
@@ -80,7 +83,7 @@ namespace
             {
                 Point3Di q{};
                 q.point = p - Eigen::Vector3d(0.0, 0.0, 1.0);
-                q.index_pose = 1;
+                q.index_pose = points.size() < 3600 && points.size() % 4 == 3 ? 2 : 0; // six of the eight posts at the last node too
                 points.push_back(q);
             }
             return follow_lost_hold(points, windows, windows.size() - 1, carry, logger);
@@ -189,15 +192,42 @@ TEST_CASE("place after lost hold: a turn without hold, the slip found by the sec
     CHECK(largest == doctest::Approx(move->shift.norm() / 12.0));
     CHECK(last == doctest::Approx(move->shift.norm()));
     CHECK((walk.windows[9].poses[2].translation() - before[9].poses[2].translation()).norm() == 0.0);
-    CHECK_FALSE(walk.windows[9].readings->pattern_measured);
-    CHECK(walk.windows[12].readings->pattern_measured);
+    CHECK_FALSE(walk.windows[9].readings->place_found_again);
+    CHECK(walk.windows[12].readings->place_found_again);
     std::vector<WindowRecordRow> rows(2);
     rows[0].window = 9;
     rows[1].window = 12;
     rows[0].readings = rows[1].readings = WindowReadings{};
     mark_moved_sections(rows, walk.carry);
-    CHECK_FALSE(rows[0].readings->pattern_measured);
-    CHECK(rows[1].readings->pattern_measured);
+    CHECK_FALSE(rows[0].readings->place_found_again);
+    CHECK(rows[1].readings->place_found_again);
+}
+
+TEST_CASE("place after lost hold: a replay from a record whose run moved the path elsewhere is refused")
+{
+    // windows 0 to 5, one metre each; the recorded run moved the path at window 3, or did not
+    const Eigen::Vector2d shift(0.0, -0.5);
+    const auto recorded = [&](bool moved)
+    {
+        std::vector<WindowRecordRow> rows(6);
+        for (std::size_t i = 0; i < rows.size(); i++)
+        {
+            const Eigen::Vector2d off = moved && i > 3 ? shift : Eigen::Vector2d::Zero();
+            rows[i].window = i;
+            rows[i].poses = {Eigen::Affine3d(Eigen::Translation3d(i + 0.01 + off.x(), off.y(), 0.0)), Eigen::Affine3d(Eigen::Translation3d(i + 1.0 + off.x(), off.y(), 0.0))};
+            rows[i].readings = WindowReadings{};
+            rows[i].readings->place_found_again = moved && i >= 1 && i <= 3;
+        }
+        return rows;
+    };
+    const PlaceMove move{1, 2, 3, shift};
+    CHECK(why_moves_differ(recorded(true), 3, 6, move).empty());
+    CHECK(why_moves_differ(recorded(false), 3, 6, std::nullopt).empty());
+    CHECK(why_moves_differ(recorded(true), 2, 6, std::nullopt).empty()); // within the section
+    const std::string only_replay = why_moves_differ(recorded(false), 3, 6, move), only_record = why_moves_differ(recorded(true), 3, 6, std::nullopt);
+    CHECK(only_replay.find("window 2 or before") != std::string::npos);
+    CHECK(only_record.find("window 2 or before") != std::string::npos);
+    CHECK(why_moves_differ(recorded(false), 3, 4, move).empty()); // the last window before the replay's own: it continues from the moved end
 }
 
 TEST_CASE("place after lost hold: where the path stays")
@@ -250,6 +280,23 @@ TEST_CASE("place after lost hold: where the path stays")
     CHECK(progress.changes == 0);
     for (std::size_t w = 0; w < before.size(); w++)
         CHECK(walk.windows[w].poses[1].matrix() == before[w].poses[1].matrix());
+}
+
+TEST_CASE("place after lost hold: a window pulled back to its place by its own solve is not moved again")
+{
+    // small slips come right without the correction once the scans hold again: most of the window still lies off, its end does not
+    Walk walk;
+    walk.steps(10, trees, right, true);
+    walk.steps(4, nothing, slipped, false);
+    CHECK_FALSE(walk.step(trees, slipped, true));
+    CHECK_FALSE(walk.step(trees, slipped, right, true));
+    REQUIRE(walk.carry.lost_hold.section);
+    const PlaceAnswer whole = *walk.carry.lost_hold.section->last;
+    INFO(place_verdict_text(whole.verdict), ": stays ", whole.stays, ", fits ", whole.fits, ", next ", whole.next_place, ", shift ", whole.shift.x(), " ", whole.shift.y());
+    CHECK(whole.verdict == PlaceVerdict::counts); // the whole window alone would have moved the path
+    CHECK_FALSE(walk.steps(3, trees, right, true));
+    CHECK(walk.carry.lost_hold.moves.empty());
+    CHECK_FALSE(walk.carry.lost_hold.section);
 }
 
 TEST_CASE("place after lost hold: equal pillars move nothing")

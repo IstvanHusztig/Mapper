@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <iomanip>
+#include <iterator>
 #include <string>
 
 namespace
@@ -28,15 +29,19 @@ namespace
         msg << end;
     }
 
+    bool agree(const PlaceAnswer &a, const PlaceAnswer &b)
+    {
+        return a.verdict == PlaceVerdict::counts && b.verdict == PlaceVerdict::counts && (a.shift - b.shift).norm() <= lost_hold_agree_m;
+    }
+
     // the window's answer goes into the section; whether it and the one before count and agree
     bool agrees_with_last(const PlaceAnswer &answer, LostHold::Section &s)
     {
-        const bool agree = answer.verdict == PlaceVerdict::counts && s.last && s.last->verdict == PlaceVerdict::counts &&
-                           (answer.shift - s.last->shift).norm() <= lost_hold_agree_m;
+        const bool agrees = s.last && agree(answer, *s.last);
         s.last = answer;
         if (answer.verdict != PlaceVerdict::too_few_points || !s.told)
             s.told = answer;
-        return agree;
+        return agrees;
     }
 
     void note_hold(LostHold::Section &s, bool lost, double time_s)
@@ -58,7 +63,7 @@ namespace
         if (s.held_again_s.value_or(time_s) - s.from_s > lost_hold_longest_s)
             return "not moved: too long without a clear place";
         if (s.held_again_s && time_s - *s.held_again_s >= lost_hold_waits_s)
-            return "not moved: " + (s.told->verdict == PlaceVerdict::counts ? std::string("two windows in a row did not agree") : place_verdict_text(s.told->verdict));
+            return "not moved: " + (s.told->verdict == PlaceVerdict::counts ? std::string("two windows in a row, and the second one's end, did not agree") : place_verdict_text(s.told->verdict));
         return "";
     }
 
@@ -68,6 +73,16 @@ namespace
         for (const LostHold::Seen &s : state.seen)
             before.insert(before.end(), s.points.begin(), s.points.end());
         return compare_places(before, points_above_ground(points, window.poses));
+    }
+
+    // The same with what the window's second half saw. The path goes on from the window's end, and a window that is pulled
+    // back to its place by its own solve is off at its start and right at its end: moved, it would be off again.
+    PlaceAnswer ask_at_end(const std::vector<Point3Di> &points, const Window &window, const LostHold &state)
+    {
+        std::vector<Point3Di> second_half;
+        std::copy_if(points.begin(), points.end(), std::back_inserter(second_half),
+                     [&](const Point3Di &p) { return 2 * static_cast<std::size_t>(p.index_pose) >= window.poses.size() - 1; });
+        return ask(second_half, window, state);
     }
 
     template <typename Sets> void move_sets(Sets &sets, const PlaceMove &move, const std::vector<Window> &windows)
@@ -124,11 +139,13 @@ std::optional<PlaceMove> follow_lost_hold(const std::vector<Point3Di> &points, c
     if (s.given_up)
         return std::nullopt;
 
-    const std::optional<PlaceAnswer> before = s.last;
+    std::optional<PlaceAnswer> at_end;
     if (agrees_with_last(ask(points, window, state), s))
+        at_end = ask_at_end(points, window, state);
+    if (at_end && agree(*at_end, *s.last))
     {
-        const PlaceMove move{s.first, i - 1, i, 0.5 * (before->shift + s.last->shift)};
-        log_section(s, i, time_s, "the path is moved by " + std::to_string(move.shift.x()) + " " + std::to_string(move.shift.y()) + " m", logger);
+        const PlaceMove move{s.first, i - 1, i, at_end->shift};
+        log_section(s, i, time_s, "the path is moved by " + std::to_string(move.shift.x()) + " " + std::to_string(move.shift.y()) + " m, what the window's second half says", logger);
         state.moves.push_back(move);
         move_carry(move, windows, carry);
         state.section.reset();
@@ -165,10 +182,33 @@ const Window *window_before_previous(const std::vector<Window> &windows, std::si
 
 void mark_moved_sections(std::vector<WindowRecordRow> &rows, const WindowLoopCarry &carry)
 {
-    for (const PlaceMove &move : carry.lost_hold.moves)
-        for (WindowRecordRow &row : rows)
-            if (row.window >= move.first_lost && row.window <= move.last && row.readings)
-                row.readings->pattern_measured = true;
+    const std::vector<PlaceMove> &moves = carry.lost_hold.moves;
+    for (WindowRecordRow &row : rows)
+        if (row.readings)
+            row.readings->place_found_again = std::any_of(moves.begin(), moves.end(), [&](const PlaceMove &m) { return row.window >= m.first_lost && row.window <= m.last; });
+}
+
+std::string why_moves_differ(const std::vector<WindowRecordRow> &rows, std::size_t i, std::size_t first, const std::optional<PlaceMove> &move)
+{
+    // the run that wrote the record continued from the moved end if it moved the path at window i
+    const auto moved_in_record = [&](const Eigen::Vector2d &shift)
+    {
+        const Eigen::Vector2d step = (rows[i + 1].poses.front().translation() - rows[i].poses.back().translation()).head<2>();
+        return (step - shift).norm() < step.norm();
+    };
+    const auto start_at = [](std::size_t window) { return "start the replay at window " + std::to_string(window + 1) + " or before"; };
+    if (move && i + 1 < first && !moved_in_record(move->shift))
+        return "use_place_after_lost_hold moves the path at window " + std::to_string(i + 1) + ", and the recorded run did not: " + start_at(move->first_lost);
+    const bool ends_here = rows[i].readings && rows[i].readings->place_found_again &&
+                           (i + 1 == rows.size() || !rows[i + 1].readings || !rows[i + 1].readings->place_found_again);
+    if (!move && ends_here)
+    {
+        std::size_t from = i;
+        while (from > 0 && rows[from - 1].readings && rows[from - 1].readings->place_found_again)
+            from--;
+        return "the recorded run moved the path at window " + std::to_string(i + 1) + " (use_place_after_lost_hold), and this replay does not: " + start_at(from);
+    }
+    return "";
 }
 
 void apply_place_moves(std::vector<Window> &windows, const WindowLoopCarry &carry, ProgressReporter &progress)

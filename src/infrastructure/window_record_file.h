@@ -29,7 +29,8 @@
 // 3 (2026-12-14): each window's verdict (flags and the readings they were judged from); a record of schema 2 still
 // reads, its windows without a verdict
 // 4 (2026-12-20): whether the pattern measured the window (pattern_measured); older records read as not measured
-constexpr int kWindowRecordSchemaVersion = 4;
+// 5 (2026-12-22): whether the path was moved there (place_found_again); older records read as not moved
+constexpr int kWindowRecordSchemaVersion = 5;
 constexpr int kWindowRecordOldestSchema = 2; // the oldest schema this build reads
 
 // writes the record into `folder` (created if missing); false with `why` if a file can't be written

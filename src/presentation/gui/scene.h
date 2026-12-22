@@ -75,6 +75,7 @@ enum class LidarHold
     Held,
     NotHeld,
     ByPattern, // not by the scans' shape, by the surfaces' reflectivity
+    PlaceFoundAgain, // not at all, but the path was moved onto what was seen before
     AtRest
 };
 

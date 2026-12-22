@@ -62,6 +62,7 @@ namespace
             r.weak_axis = Eigen::Vector3d(u(rng), u(rng), u(rng)).normalized();
             r.at_rest = u(rng) > 0.5;
             r.pattern_measured = u(rng) > 0.5;
+            r.place_found_again = u(rng) > 0.5;
             r.placed_move = Eigen::Vector3d(u(rng), u(rng), u(rng));
             r.duration_s = 0.4 + 0.01 * u(rng);
             w.readings = r;
@@ -79,7 +80,7 @@ namespace
     {
         if (a.has_value() != b.has_value())
             return false;
-        return !a || (a->information_ratio == b->information_ratio && a->weak_axis == b->weak_axis && a->at_rest == b->at_rest && a->pattern_measured == b->pattern_measured &&
+        return !a || (a->information_ratio == b->information_ratio && a->weak_axis == b->weak_axis && a->at_rest == b->at_rest && a->pattern_measured == b->pattern_measured && a->place_found_again == b->place_found_again &&
                       a->placed_move == b->placed_move && a->duration_s == b->duration_s);
     }
 

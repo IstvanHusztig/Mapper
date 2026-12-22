@@ -238,13 +238,16 @@ namespace
         return c;
     }
 
-    // the columns of a record of `schema` (2 to 4)
+    // the columns of a record of `schema` (2 to 5)
     std::vector<Column> record_columns(int schema = kWindowRecordSchemaVersion)
     {
         std::vector<Column> c = columns(schema);
         if (schema >= 4) // the column keeps the name it had with the floor's pattern: records of schema 4 still read
             c.push_back({"floor_measured", [](const WindowRecordRow &r) { return std::string(r.readings->pattern_measured ? "1" : "0"); },
                          [](WindowRecordRow &r, const std::string &t) { return parse_flag(t, r.readings->pattern_measured); }, true});
+        if (schema >= 5)
+            c.push_back({"place_found_again", [](const WindowRecordRow &r) { return std::string(r.readings->place_found_again ? "1" : "0"); },
+                         [](WindowRecordRow &r, const std::string &t) { return parse_flag(t, r.readings->place_found_again); }, true});
         return c;
     }
 
