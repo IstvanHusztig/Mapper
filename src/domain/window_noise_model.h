@@ -131,12 +131,6 @@ struct WindowNoiseModel
     // the weak end-velocity tie's weight (weak_end_velocity_tie_weight; other only under a replay's --term-scale)
     double end_velocity_tie_weight = weak_end_velocity_tie_weight;
 
-    // the floor pattern's hold (ground_pattern.h; hold_ground_pattern): one node's horizontal place as the pattern
-    // measured it, world frame; weight 0: the window has no such measurement
-    int ground_pattern_node = 0;
-    Eigen::Vector2d ground_pattern_target = Eigen::Vector2d::Zero();
-    double ground_pattern_weight = 0.0;
-
     // the surface pattern's hold (surface_pattern.h; hold_surface_pattern): one node's place as the pattern measured it,
     // world frame, with what it claims in each direction; information 0: the window has no such measurement
     int surface_pattern_node = 0;
@@ -144,14 +138,12 @@ struct WindowNoiseModel
     Eigen::Matrix3d surface_pattern_information = Eigen::Matrix3d::Zero();
 };
 
-// the floor pattern's measurement of a window: `node` belongs at `target` (horizontal, world), sigma_m each axis
-void hold_ground_pattern(WindowNoiseModel &noise, int node, const Eigen::Vector2d &target, double sigma_m);
-// the surface pattern's: `node` belongs at `target` (world) with this information [1/m^2]
+// the surface pattern's measurement of a window: `node` belongs at `target` (world) with this information [1/m^2]
 void hold_surface_pattern(WindowNoiseModel &noise, int node, const Eigen::Vector3d &target, const Eigen::Matrix3d &information);
 
 // The sources a replay can scale (--term-scale <source>=<k>, per-term-probes D31), named as the per-term table names
 // them: ndt_indoor, ndt_outdoor, edge_position, edge_rotation, gyro_bias_prior, velocity_continuity, accelerometer,
-// velocity_prior, zero_velocity, end_velocity_tie, offset_prior, origin_fix, ground_pattern, surface_pattern.
+// velocity_prior, zero_velocity, end_velocity_tie, offset_prior, origin_fix, surface_pattern.
 const std::vector<std::string> &scalable_term_sources();
 // multiplies every weight of that source in the window's model by k >= 0 (k = 1 changes nothing, bit for bit); false for
 // a name that is not a scalable source

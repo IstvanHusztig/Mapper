@@ -46,7 +46,7 @@ static ReportPlace weak_run_place(const LoopOdometryRun &r)
     p.first_window = r.first_window + 1;
     p.last_window = r.last_window + 1;
     p.weak_windows = r.weak_windows;
-    p.held_by_floor = held_by_floor(r);
+    p.held_by_pattern = held_by_pattern(r);
     p.sigma_m = r.sigma_m;
     p.axis = r.axis;
     p.duration_s = r.duration_s;
@@ -58,7 +58,7 @@ static int place_group(const ReportPlace &p)
 {
     if (p.bent_severely > 0)
         return 1;
-    if (p.kind == PlaceKind::WeakRun && !p.held_by_floor)
+    if (p.kind == PlaceKind::WeakRun && !p.held_by_pattern)
         return 2;
     return p.flagged_windows > 0 ? 3 : 4;
 }

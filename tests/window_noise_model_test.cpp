@@ -115,7 +115,7 @@ TEST_CASE("window noise model: the motion edges' weights follow their formulas")
         }
         CHECK(noise.edges.x == 1.0 / (m.x_sigma_m * m.x_sigma_m)); // no accelerometer term: no position scale
     }
-    SUBCASE("the floor holds at zero dt")
+    SUBCASE("the pattern is counted on for at zero dt")
     {
         CHECK(time_scaled_rotation_sigma(4.0, 1e-4, 0.0, 2e-6) == 2e-6);
     }

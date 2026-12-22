@@ -85,7 +85,7 @@ a little of both. At the sign, with the section 113.8-115.8 s, the tool moves th
 - **G1, all surfaces: met.** Moved by 54 cm at windows 310-317. The pole at 113 s and at 117-121 s within 4 cm (before: 48 cm
   apart). A replay begun at window 308 instead of 300 gives the same.
 - **G1, floor version: missed by a little.** Moved by 70 cm at windows 310-319; the pole at 117 s is 8 cm off, from 118 s on
-  within 3 cm (before: 55 cm). Not looked into: all surfaces are to replace it.
+  within 3 cm (before: 55 cm). Not looked into: all surfaces replaced it the same day.
 - **G2: met.** Livox 4 and recording 9 whole, the comparison over every window as recorded: no move. Forest 30-82 s: none.
 - **G5:** not measured yet.
 

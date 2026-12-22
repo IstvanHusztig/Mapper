@@ -18,10 +18,6 @@
 // previous window's end
 void fix_origin(WindowEquations &equations, const WindowNoiseModel &noise);
 
-// the floor pattern's hold (ground_pattern.h): the measured node's horizontal place against its target, with the weight
-// the noise model gives; nothing for a window without a measurement
-void add_ground_pattern_hold(WindowEquations &equations, const WindowNoiseModel &noise, const Window &window);
-
 // the surface pattern's hold (surface_pattern.h): the measured node's place against its target, in all three directions
 // with the information the match claims there
 void add_surface_pattern_hold(WindowEquations &equations, const WindowNoiseModel &noise, const Window &window);

@@ -70,5 +70,5 @@ struct PlaceMove
 // the share of the move at time_s
 double moved_share(const PlaceMove &move, const std::vector<Window> &windows, double time_s);
 
-// the windows' nodes, and the section counts as measured for the loop closure (WindowReadings::floor_measured)
+// the windows' nodes, and the section counts as measured for the loop closure (WindowReadings::pattern_measured)
 void apply_place_move(std::vector<Window> &windows, const PlaceMove &move);

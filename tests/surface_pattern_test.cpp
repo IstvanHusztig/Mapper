@@ -318,7 +318,7 @@ TEST_CASE("surface pattern: the term holds the measured node at its target with 
     CHECK((noise.surface_pattern_information - 0.5 * claim).norm() < 1e-12);
 }
 
-TEST_CASE("surface pattern: refused with the floor version on or values that make no picture, and in a window capture's replay")
+TEST_CASE("surface pattern: refused with values that make no picture, and in a window capture's replay")
 {
     const auto refusals = [](const OdometryConfig &c) { return settings_refusals(c).size(); };
     OdometryConfig c;
@@ -326,9 +326,6 @@ TEST_CASE("surface pattern: refused with the floor version on or values that mak
     c.use_surface_pattern = true;
     CHECK(refusals(c) == before);
     CHECK(capture_replay_refusal(WindowCapture{}, odometry_settings_hash(c), c).find("--replay-from") != std::string::npos);
-    OdometryConfig both = c;
-    both.use_ground_pattern = true;
-    CHECK(refusals(both) == before + 1);
     OdometryConfig tiny = c;
     tiny.surface_pattern_cell_m = 0.001;
     CHECK(refusals(tiny) == before + 1);

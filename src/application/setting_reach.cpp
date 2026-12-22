@@ -57,9 +57,7 @@ namespace
             {"use_gyro_bias_estimation", R::mixed}, {"gyro_bias_rw_deg_s_sqrt_s", R::replayable},
             {"gyro_bias_initial_sigma_deg_s", R::full_run}, // the run's start state (start_window_loop); a capture carries its own
             {"gyro_bias_max_deg_s", R::replayable}, {"gyro_bias_from_rests", R::full_run},
-            // ground_pattern: its reference is the floor of the windows before, as the run left them
-            {"use_ground_pattern", R::mixed}, {"ground_pattern_sigma_m", R::mixed}, {"ground_pattern_cell_m", R::mixed}, {"ground_pattern_min_drop_m", R::mixed}, {"ground_pattern_max_range_m", R::mixed}, {"ground_pattern_reference_windows", R::mixed},
-            // surface_pattern: the same with all points of the windows before
+            // surface_pattern: its reference is the points of the windows before, as the run left them
             {"use_surface_pattern", R::mixed}, {"surface_pattern_cell_m", R::mixed}, {"surface_pattern_min_range_m", R::mixed}, {"surface_pattern_max_range_m", R::mixed}, {"surface_pattern_search_m", R::mixed}, {"surface_pattern_floor_sigma_m", R::mixed}, {"surface_pattern_reference_windows", R::mixed},
             // place_after_lost_hold: what was seen before the section is in no capture
             {"use_place_after_lost_hold", R::mixed},

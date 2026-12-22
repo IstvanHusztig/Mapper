@@ -177,7 +177,6 @@ add_library(lo_domain STATIC
   src/domain/scan_to_map.cpp
   src/domain/window_equations.cpp
   src/domain/window_solver.cpp
-  src/domain/ground_pattern.cpp
   src/domain/surface_pattern.cpp
   src/domain/place_after_lost_hold.cpp
   src/domain/motion_model_terms.cpp
@@ -207,7 +206,6 @@ add_library(lo_application STATIC
   src/application/planned_stages.cpp
   src/application/lidar_odometry.cpp
   src/application/run_odometry.cpp
-  src/application/ground_pattern_step.cpp
   src/application/surface_pattern_step.cpp
   src/application/lost_hold_step.cpp
   src/application/loop_height_drift.cpp

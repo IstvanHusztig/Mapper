@@ -76,7 +76,7 @@ each with its basis.
 
 ## 6. Close (after the user's yes in 4.5)
 
-- [ ] 6.1 The floor version removed: `ground_pattern.*`, `ground_pattern_step.*`, its term, source, reading, settings
+- [x] 6.1 (2026-12-22) The floor version removed: `ground_pattern.*`, `ground_pattern_step.*`, its term, source, reading, settings
       and tests; what a settings file with the removed keys does; golden TOML files in their own commit.
 - [ ] 6.2 The Livox settings switched, new baselines in their own commit; step checks and end runs (about 45 and
       50 min); the check register (changed checks go to the user).

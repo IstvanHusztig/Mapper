@@ -189,15 +189,15 @@ TEST_CASE("place after lost hold: a turn without hold, the slip found by the sec
     CHECK(largest == doctest::Approx(move->shift.norm() / 12.0));
     CHECK(last == doctest::Approx(move->shift.norm()));
     CHECK((walk.windows[9].poses[2].translation() - before[9].poses[2].translation()).norm() == 0.0);
-    CHECK_FALSE(walk.windows[9].readings->floor_measured);
-    CHECK(walk.windows[12].readings->floor_measured);
+    CHECK_FALSE(walk.windows[9].readings->pattern_measured);
+    CHECK(walk.windows[12].readings->pattern_measured);
     std::vector<WindowRecordRow> rows(2);
     rows[0].window = 9;
     rows[1].window = 12;
     rows[0].readings = rows[1].readings = WindowReadings{};
     mark_moved_sections(rows, walk.carry);
-    CHECK_FALSE(rows[0].readings->floor_measured);
-    CHECK(rows[1].readings->floor_measured);
+    CHECK_FALSE(rows[0].readings->pattern_measured);
+    CHECK(rows[1].readings->pattern_measured);
 }
 
 TEST_CASE("place after lost hold: where the path stays")

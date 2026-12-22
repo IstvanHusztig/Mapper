@@ -87,7 +87,6 @@ namespace
 
     void move_carry(const PlaceMove &move, const std::vector<Window> &windows, WindowLoopCarry &carry)
     {
-        move_sets(carry.ground_reference, move, windows);
         move_sets(carry.surface_reference, move, windows);
         // the speed carried through the section was wrong by about this much
         const double length_s = windows[move.first_found].timestamps.front().first - windows[move.first_lost].timestamps.front().first;
@@ -169,7 +168,7 @@ void mark_moved_sections(std::vector<WindowRecordRow> &rows, const WindowLoopCar
     for (const PlaceMove &move : carry.lost_hold.moves)
         for (WindowRecordRow &row : rows)
             if (row.window >= move.first_lost && row.window <= move.last && row.readings)
-                row.readings->floor_measured = true;
+                row.readings->pattern_measured = true;
 }
 
 void apply_place_moves(std::vector<Window> &windows, const WindowLoopCarry &carry, ProgressReporter &progress)

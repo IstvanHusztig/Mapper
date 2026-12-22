@@ -402,15 +402,15 @@ std::vector<std::string> fine_time_apply_rule(std::vector<bool> &in_set,
     }
 }
 
-// rule 2: a run uncertain enough to be placed, unless the floor pattern measured it
+// rule 2: a run uncertain enough to be placed, unless the surface pattern measured it
 static bool eligible_run(const LoopOdometryRun &run, const LoopFineTimeRule &rule, Logger &logger)
 {
     if (!(run.sigma_m >= rule.min_sigma_m))
         return false;
-    if (!held_by_floor(run))
+    if (!held_by_pattern(run))
         return true;
     log_info(logger) << "loop closure fine time: run windows " << run.first_window << "-" << run.last_window
-                     << " left as the odometry placed it: the floor pattern measured " << run.floor_measured_windows << " of its " << run.weak_windows
+                     << " left as the odometry placed it: the surface pattern measured " << run.pattern_measured_windows << " of its " << run.weak_windows
                      << " weak windows";
     return false;
 }

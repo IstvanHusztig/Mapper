@@ -102,7 +102,7 @@ static LidarHold lidar_hold(const WindowReadings &readings, const LoopOdometryRu
         return LidarHold::AtRest;
     if (!loop_window_weak(readings, rule))
         return LidarHold::Held;
-    return readings.floor_measured ? LidarHold::ByFloorPattern : LidarHold::NotHeld;
+    return readings.pattern_measured ? LidarHold::ByPattern : LidarHold::NotHeld;
 }
 
 std::vector<SessionWindow> found_windows(const std::vector<Window> &windows, const std::vector<WindowVerdict> &verdicts, const LoopOdometryRule &rule)

@@ -183,9 +183,17 @@ namespace
         // 1.7). Every parameters file a run wrote from 2026-11-25 on names the three at these defaults.
         {"use_standing_hold", 0.0},
         {"standing_velocity_sigma_mps", std::nullopt},
-        {"standing_reach_sigma_m", std::nullopt}};
+        {"standing_reach_sigma_m", std::nullopt},
+        // 2026-12-22: the floor's reflectivity pattern, replaced by that of all surfaces (use_surface_pattern; the user's
+        // decision). Any value: the results made with it stay readable; a run of such a file says that it is ignored.
+        {"use_ground_pattern", std::nullopt},
+        {"ground_pattern_sigma_m", std::nullopt},
+        {"ground_pattern_cell_m", std::nullopt},
+        {"ground_pattern_min_drop_m", std::nullopt},
+        {"ground_pattern_max_range_m", std::nullopt},
+        {"ground_pattern_reference_windows", std::nullopt}};
     // sections whose every key was retired
-    const std::set<std::string> RETIRED_SECTIONS = {"robust_lidar_odometry"};
+    const std::set<std::string> RETIRED_SECTIONS = {"robust_lidar_odometry", "ground_pattern"};
 
     // the shortest text that reads back as the same double (30, not 30.000000)
     std::string shortest_text(double value)

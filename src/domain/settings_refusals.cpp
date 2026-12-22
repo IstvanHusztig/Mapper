@@ -50,24 +50,11 @@ void refuse_passage_fit(const OdometryConfig &config, SettingsUse use, std::vect
 
 namespace
 {
-    // the floor pattern's values must make a picture and a weight (ground_pattern.h)
-    void refuse_ground_pattern(const OdometryConfig &config, std::vector<std::string> &out)
-    {
-        if (!config.use_ground_pattern)
-            return;
-        if (!(config.ground_pattern_sigma_m > 0.0) || !(config.ground_pattern_cell_m > 0.0) || !(config.ground_pattern_max_range_m > 0.0) ||
-            config.ground_pattern_reference_windows < 1)
-            out.push_back("use_ground_pattern needs ground_pattern_sigma_m, ground_pattern_cell_m and ground_pattern_max_range_m above 0 and "
-                          "ground_pattern_reference_windows of at least 1");
-    }
-
     // the surface pattern's values must make a picture that is not too large, and a box to search (surface_pattern.h)
     void refuse_surface_pattern(const OdometryConfig &config, std::vector<std::string> &out)
     {
         if (!config.use_surface_pattern)
             return;
-        if (config.use_ground_pattern)
-            out.push_back("use_surface_pattern and use_ground_pattern can't both be on: the pattern of all surfaces contains the floor's");
         if (!(config.surface_pattern_cell_m >= 0.05) || !(config.surface_pattern_search_m >= config.surface_pattern_cell_m) ||
             !(config.surface_pattern_search_m <= 2.0) || !(config.surface_pattern_floor_sigma_m > 0.0) || !(config.surface_pattern_min_range_m >= 0.0) ||
             !(config.surface_pattern_max_range_m > config.surface_pattern_min_range_m) || config.surface_pattern_reference_windows < 1)
@@ -83,7 +70,6 @@ std::vector<std::string> settings_refusals(const OdometryConfig &config, Setting
     if (!(config.window_settled_step_m >= 0.0))
         out.push_back("window_settled_step_m must be 0 (off) or above: a window stops once its steps are smaller");
     refuse_reflectivity(config, out);
-    refuse_ground_pattern(config, out);
     refuse_surface_pattern(config, out);
     refuse_passage_fit(config, use, out);
     return out;

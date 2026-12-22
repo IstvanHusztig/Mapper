@@ -12,7 +12,7 @@
 #include <vector>
 
 // a window whose travel the pattern claims this well along its weak axis counts as measured for the loop closure's
-// weak runs (WindowReadings::floor_measured, design D10)
+// weak runs (WindowReadings::pattern_measured, design D10)
 constexpr double surface_pattern_measured_sigma_m = 0.10;
 
 SurfacePatternOptions get_surface_pattern_options(const OdometryConfig &params);

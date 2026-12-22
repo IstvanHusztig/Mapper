@@ -256,18 +256,10 @@ struct OdometryConfig
     // gyro. Without a rest the load fails. The passage stage needs it, with the running estimate above off.
     bool gyro_bias_from_rests = false;
 
-    // The floor's reflectivity pattern as a measurement of where a window lies (ground_pattern.h, change
-    // ground-pattern-hold): each window's floor points, as a picture of cells, are matched against the floor of the windows
-    // just before it, and a clear match holds the window's middle node at the place it gives. Off: nothing is computed.
-    bool use_ground_pattern = false;
-    double ground_pattern_sigma_m = 0.04;       // the measured place's sigma, each horizontal axis
-    double ground_pattern_cell_m = 0.10;        // the picture's cells
-    double ground_pattern_min_drop_m = 0.7;     // a floor point lies at least this far below the node it was seen from
-    double ground_pattern_max_range_m = 10.0;   // and at most this far from it
-    int ground_pattern_reference_windows = 8;   // the windows before a window whose floor is its reference
-
-    // The same with the pattern of all surfaces, not only the floor's, in all three directions, each weighted by how sure
-    // the match is there (surface_pattern.h, change surface-pattern-hold). It takes the floor version's place: not both.
+    // The reflectivity pattern of all surfaces as a measurement of where a window lies (surface_pattern.h, change
+    // surface-pattern-hold): each window's points, as a picture of cells, are matched against those of the windows just
+    // before it, and the match holds the window's middle node in all three directions, each weighted by how sure it is
+    // there. Off: nothing is computed.
     bool use_surface_pattern = false;
     double surface_pattern_cell_m = 0.10;         // the picture's cells
     double surface_pattern_min_range_m = 1.7;     // nearer points are left out: the Mid-360S reports them far too dark

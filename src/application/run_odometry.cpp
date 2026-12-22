@@ -3,7 +3,6 @@
 #include "odometry_state.h"
 
 #include "angle_units.h"
-#include "ground_pattern_step.h"
 #include "surface_pattern_step.h"
 #include "lost_hold_step.h"
 #include "holdout.h"
@@ -36,7 +35,6 @@ namespace
         s.scan_to_map = get_scan_to_map_options(params);
         s.motion_model = get_motion_model_options(params);
         s.bias_rw_rad = params.gyro_bias_rw_deg_s_sqrt_s * DEG_TO_RAD;
-        s.ground_pattern = get_ground_pattern_options(params);
         s.surface_pattern = get_surface_pattern_options(params);
         s.bias_sigma0_rad = params.gyro_bias_initial_sigma_deg_s * DEG_TO_RAD;
 
@@ -737,7 +735,6 @@ namespace
     void continue_after(std::vector<Window> &windows, std::size_t i, const std::vector<Point3Di> &points, const OdometryRunSetup &setup,
                         WindowLoopCarry &carry, const OdometryConfig &params, Logger &logger)
     {
-        keep_ground_reference(setup.ground_pattern, points, windows[i], carry);
         keep_surface_reference(setup.surface_pattern, points, windows[i], carry);
         if (params.use_place_after_lost_hold)
             follow_lost_hold(points, windows, i, carry, logger);
@@ -911,7 +908,6 @@ namespace
             log_info(logger) << "accelerometer term: active in " << carry.acc_term_windows << " of " << windows.size() << " windows";
         if (setup.always_on)
             log_info(logger) << "accelerometer always on: " << carry.rest_windows << " of " << windows.size() << " windows at rest";
-        log_ground_pattern_summary(setup.ground_pattern, carry, windows.size(), logger);
         log_surface_pattern_summary(setup.surface_pattern, carry, windows.size(), logger);
         log_info(logger) << "silent events: map rebuilds " << carry.map_rebuilds << ", solver steps skipped " << workspace.steps_skipped
                          << ", big-jump nodes (their steps not applied) " << workspace.big_jump_nodes;
@@ -991,7 +987,6 @@ namespace
         std::optional<double> rotation_rate_rad_s;
         std::optional<Eigen::Vector3d> start_acceleration_mps2;
         std::optional<WindowTermRecord> record;
-        std::optional<GroundPatternMatch> ground_match; // use_ground_pattern: the floor pattern's answer at the guess
         std::optional<SurfacePatternMatch> surface_match; // use_surface_pattern: the surface pattern's
     };
 
@@ -1147,7 +1142,6 @@ namespace
         if (params.log_window_terms || c.snapshots())
             w.guess = window;
         w.noise = build_window_noise_model(window, setup.scan_to_map, setup.motion_model, w.rotation_options, w.acc_term.options, w.velocity_prior);
-        w.ground_match = measure_ground_pattern(setup.ground_pattern, w.intermediate_points, window, w.at_rest, carry, w.noise);
         w.surface_match = measure_surface_pattern(setup.surface_pattern, w.intermediate_points, window, w.at_rest, carry, w.noise);
         if (!c.range.scale_source.empty()) // a replay's --term-scale: where the weights are made, so the solve and the table see it
             scale_window_noise(w.noise, c.range.scale_source, c.range.scale_k);
@@ -1286,8 +1280,8 @@ namespace
         if (params.log_window_noise)
             log_window_noise(i + 1, window_noise_sigmas(w.noise), c.logger);
         c.windows[i].readings = window_readings(c.windows[i], w.lidar_translation_information, w.at_rest); // for the loop closure
-        c.windows[i].readings->floor_measured =
-            (w.ground_match && w.ground_match->clear) || surface_pattern_measured(w.surface_match, c.windows[i].readings->weak_axis);
+        c.windows[i].readings->pattern_measured =
+            surface_pattern_measured(w.surface_match, c.windows[i].readings->weak_axis);
         const WindowVerdict verdict = judge_window(window_evidence(c, w, record ? &*record : nullptr));
         carry.verdicts.push_back(verdict);
         if (params.log_window_verdict && verdict.any())
@@ -1436,7 +1430,6 @@ namespace
         if (c.range.outcomes)
             c.range.outcomes->push_back(WindowOutcome{w.optimization.last_iteration, windows[i].poses, w.optimization.rejected_steps, w.steps_not_applied});
 
-        log_ground_pattern(i + 1, params, w.intermediate_points, windows[i], w.ground_match, carry, c.logger);
         log_surface_pattern(i + 1, params, w.intermediate_points, windows[i], w.surface_match, carry, c.logger);
         continue_after(windows, i, w.intermediate_points, setup, carry, params, c.logger);
         PhaseTimer add_to_map_timer(c.timed(carry.timing.add_to_map));

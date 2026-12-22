@@ -149,6 +149,9 @@ TEST_CASE("a retired setting is ignored at the value the code kept and refused o
     // the standing hold (removed 2026-12-06): the three lines every parameters file of a run carried since 2026-11-25
     CHECK(loads("[imu_translation]\nuse_standing_hold = false\nstanding_velocity_sigma_mps = 0.2\nstanding_reach_sigma_m = 0.3\n"));
     CHECK_FALSE(loads("[imu_translation]\nuse_standing_hold = true\n"));
+    // the floor's pattern, replaced by that of all surfaces: a result made with it on stays readable
+    CHECK(loads("[ground_pattern]\nuse_ground_pattern = true\nground_pattern_sigma_m = 0.04\nground_pattern_reference_windows = 8\n"));
+    CHECK_FALSE(loads("[ground_pattern]\nno_such_key = 1\n"));
     CHECK_FALSE(loads("[robust_lidar_odometry]\nno_such_setting = 1.0\n")); // a retired section accepts only its retired keys
 
     // a retired parameter that the odometry settings hash still counts at one value (removed_hashed in

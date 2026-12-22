@@ -31,7 +31,7 @@ namespace
         const auto on_off = [&](const char *name, bool on) { row(look, name, on ? "on" : "off", on ? look.theme.text : look.theme.muted); };
         on_off("Loop closure", config.use_loop_closure);
         on_off("Passage fit", config.use_passage_fit);
-        on_off("Pattern matching", config.use_surface_pattern || config.use_ground_pattern);
+        on_off("Pattern matching", config.use_surface_pattern);
         on_off("Consistency", config.use_consistency);
         if (!view_model.parameters_warning().empty())
             small_text(look.fonts, look.theme.warning, utf8(view_model.parameters_warning()));
