@@ -1,7 +1,9 @@
 #include "tab_book.h"
 
 #include <algorithm>
+#include <filesystem>
 #include <stdexcept>
+#include <system_error>
 #include <utility>
 
 std::vector<std::string> default_tab_types()
@@ -9,10 +11,11 @@ std::vector<std::string> default_tab_types()
     return {"Processing", "Results"};
 }
 
-TabBook::TabBook(std::vector<std::string> types, bool one_per_type) : types_(std::move(types)), one_per_type_(one_per_type)
+TabBook::TabBook(std::vector<std::string> types) : types_(std::move(types))
 {
     if (types_.empty())
         throw std::invalid_argument("TabBook: no tab type");
+    chosen_type_ = types_.front();
     add();
 }
 
@@ -48,17 +51,23 @@ const Tab *TabBook::find(const std::string &type, const std::string &key) const
     return it != tabs_.end() ? &*it : nullptr;
 }
 
+const Tab *TabBook::find_folder(const std::string &type, const std::string &folder) const
+{
+    const auto it = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab &t) {
+        std::error_code none; // a folder that is gone is no other's
+        return t.type == type && !t.key.empty() && (t.key == folder || std::filesystem::equivalent(t.key, folder, none));
+    });
+    return it != tabs_.end() ? &*it : nullptr;
+}
+
 void TabBook::make_front(std::uint64_t id)
 {
     front_ = id;
     std::erase(seen_, id);
     seen_.push_back(id);
-    tabs_[index_of(id)].marked_new = false;
-}
-
-bool TabBook::type_taken(const std::string &type, std::uint64_t except) const
-{
-    return std::any_of(tabs_.begin(), tabs_.end(), [&](const Tab &t) { return t.id != except && t.type == type; });
+    Tab &tab = tabs_[index_of(id)];
+    tab.marked_new = false;
+    chosen_type_ = tab.type;
 }
 
 std::uint64_t TabBook::insert(const Tab &tab, std::size_t at)
@@ -69,13 +78,10 @@ std::uint64_t TabBook::insert(const Tab &tab, std::size_t at)
     return t.id;
 }
 
-std::optional<std::uint64_t> TabBook::add()
+std::uint64_t TabBook::add()
 {
-    const auto free = std::find_if(types_.begin(), types_.end(), [&](const std::string &type) { return !one_per_type_ || !type_taken(type, 0); });
-    if (free == types_.end())
-        return std::nullopt;
     Tab tab;
-    tab.type = *free;
+    tab.type = chosen_type_;
     tab.title = tab.type;
     const std::uint64_t id = insert(tab, tabs_.size());
     make_front(id);
@@ -90,13 +96,16 @@ bool TabBook::bring_to_front(std::uint64_t id)
     return true;
 }
 
-bool TabBook::set_type(const std::string &type)
+bool TabBook::choose_type(const std::string &type)
 {
-    Tab &tab = tabs_[index_of(front_)];
-    if (!tab.empty() || std::find(types_.begin(), types_.end(), type) == types_.end() || (one_per_type_ && type_taken(type, tab.id)))
+    if (std::find(types_.begin(), types_.end(), type) == types_.end())
         return false;
-    tab.type = type;
-    tab.title = type;
+    chosen_type_ = type;
+    if (Tab &tab = tabs_[index_of(front_)]; tab.empty())
+    {
+        tab.type = type;
+        tab.title = type;
+    }
     return true;
 }
 
@@ -125,6 +134,7 @@ bool TabBook::close(std::uint64_t id)
     std::erase(seen_, id);
     if (tabs_.empty())
     {
+        chosen_type_ = types_.front();
         add();
         return true;
     }
@@ -138,16 +148,9 @@ bool TabBook::close(std::uint64_t id)
 
 std::uint64_t TabBook::add_result_of(std::uint64_t run_tab, const std::string &type, const std::string &key, const std::string &title)
 {
-    const bool watching = front_ == run_tab;
     std::uint64_t id = 0;
-    const auto of_type = std::find_if(tabs_.begin(), tabs_.end(), [&](const Tab &t) { return t.type == type; });
     if (const Tab *open = find(type, key))
         id = open->id;
-    else if (one_per_type_ && of_type != tabs_.end())
-    {
-        id = of_type->id;
-        fill(id, key, title);
-    }
     else
     {
         Tab tab;
@@ -157,9 +160,15 @@ std::uint64_t TabBook::add_result_of(std::uint64_t run_tab, const std::string &t
         const std::size_t run = index_of(run_tab);
         id = insert(tab, run < tabs_.size() ? run + 1 : tabs_.size());
     }
-    if (watching)
-        make_front(id);
-    else if (id != front_) // the user is looking at it already: nothing to mark
+    if (id != front_) // the user is looking at it already: nothing to mark
         tabs_[index_of(id)].marked_new = true;
     return id;
+}
+
+bool TabBook::result_ready(std::uint64_t run_tab, std::uint64_t result_tab)
+{
+    if (front_ != run_tab || !find(result_tab))
+        return false;
+    make_front(result_tab);
+    return true;
 }

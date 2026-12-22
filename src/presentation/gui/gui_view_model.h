@@ -1,8 +1,9 @@
 #pragma once
 
 // The GUI's state and actions (presentation layer), without ImGui, GLFW, OpenGL or file dialogs: the settings and
-// where they came from, the recording, the current run (pipeline, progress, how it ended) and its worker thread. The
-// view (app.cpp) shows it, asks the user for paths and draws the run's data.
+// where they came from and the recording of each Processing tab, the one run (pipeline, progress, how it ended) with its
+// worker thread and the runs waiting for it, and the results opened. The view (app.cpp) shows it, asks the user for
+// paths and draws the run's data.
 
 #include "app_settings.h"
 #include "console_reporting.h"
@@ -10,13 +11,16 @@
 #include "log_buffer.h"
 #include "odometry_config.h"
 #include "odometry_pipeline.h"
-#include "open_result.h"
+#include "opened_results.h"
+#include "processing_setup.h"
+#include "run_queue.h"
 
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -24,35 +28,6 @@
 #include <string_view>
 #include <thread>
 #include <vector>
-
-enum class RunState
-{
-    NothingLoaded, // no recording picked
-    Ready,         // a recording is picked
-    Running,
-    Finished, // saved: RunStatus::summary
-    Failed,   // the recording couldn't be loaded or the run stopped with an error: RunStatus::reason; nothing was saved
-    Refused   // the settings refuse the run: RunStatus::reason
-};
-
-// a saved run, for the result card: what the run logged and saved
-struct RunSummary
-{
-    std::string folder; // the lio_result_<n>
-    double trajectory_length_m = 0.0;
-    double elapsed_seconds = 0.0;       // as in the results file
-    std::optional<int> loops_closed;    // empty: the loop closure was off
-    PassageFitSummary passage_fit;      // ran = false: it was off
-    std::optional<int> windows_flagged; // windows with a verdict flag; empty: no window was judged
-    int windows_judged = 0;
-};
-
-struct RunStatus
-{
-    RunState state = RunState::NothingLoaded;
-    std::string reason;
-    std::optional<RunSummary> summary;
-};
 
 class GuiViewModel
 {
@@ -63,46 +38,66 @@ public:
     GuiViewModel(const GuiViewModel &) = delete;
     GuiViewModel &operator=(const GuiViewModel &) = delete;
 
+    // ---- the Processing tabs' setups (design D38) ----
+    // The settings, the recording, Start and the status below are those of the tab selected; a new tab's setup starts as
+    // tab 0's (the defaults loaded at the start), which is no tab of the window.
+    void select_setup(std::uint64_t tab);
+    // its tab closed: taken off the queue, its setup gone. False while its run goes.
+    bool close_setup(std::uint64_t tab);
+    // a tab's recording folder (empty: none, or no such tab)
+    std::string recording_of(std::uint64_t tab) const;
+    RunStatus status_of(std::uint64_t tab) const;
+    // the tab whose run goes, or ran last; none before the first, or once it is closed
+    std::optional<std::uint64_t> run_tab() const { return run_tab_; }
+    // the run that goes, or went last, is the selected tab's: run(), progress() and elapsed_seconds() are about it
+    bool run_here() const { return run_tab_ == selected_setup_; }
+    // the selected tab's run goes or waits: its parameters and its recording are fixed
+    bool busy() const { return (running() && run_here()) || queue_.place(selected_setup_) > 0; }
+    // the selected tab's place in the queue (1: the next to run); 0: it doesn't wait
+    std::size_t queue_place() const { return queue_.place(selected_setup_); }
+    std::size_t runs_waiting() const { return queue_.size(); }
+    // the selected tab off the queue, ready again; false if it didn't wait
+    bool leave_queue();
+    // the next run of the queue, when no run goes: true if one was started (run_tab() is its tab). The window calls it
+    // once it has taken what it needs of the run before.
+    bool start_waiting_run();
+
     // ---- settings ----
     // the GUI's defaults: a missing file leaves the built-in defaults
     void load_default_parameters(const std::filesystem::path &file);
-    // the run panel's Load: the built-in defaults overlaid by a TOML file; true if it was loaded. Not while a run is
-    // going (it reads the settings).
+    // the run panel's Load: the built-in defaults overlaid by a TOML file; true if it was loaded. Not while the
+    // tab is busy (its run reads the settings).
     bool load_parameters(const std::string &file);
     // the settings editor's Apply: these settings from now on, and saved in the loaded file. If that fails, or
-    // none is loaded, active_parameters() ends in " (edited)". False while a run is going (it reads the settings).
+    // none is loaded, active_parameters() ends in " (edited)". False while the tab is busy (its run reads them).
     bool edit_settings(const OdometryConfig &settings);
     // edited settings that the loaded file does not have yet, as saving them failed: Apply tries again
     bool settings_unsaved() const;
-    const OdometryConfig &config() const { return config_; }
+    const OdometryConfig &config() const { return setup().config; }
     // what the next run also computes; as it was if a run is going
     void set_analysis(const AnalysisOptions &analysis);
-    const GuiPreferences &preferences() const { return preferences_; }
+    const GuiPreferences &preferences() const { return setup().preferences; }
     // where the current settings came from ("built-in defaults" or a file)
-    const std::string &active_parameters() const { return active_parameters_; }
-    // active_parameters() when the current run started
-    const std::string &run_parameters() const { return run_parameters_; }
+    const std::string &active_parameters() const { return setup().active_parameters; }
     // what is wrong with the settings: the last file that couldn't be loaded, or a version that doesn't fit; or empty
-    const std::string &parameters_warning() const { return parameters_warning_; }
+    const std::string &parameters_warning() const { return setup().parameters_warning; }
 
     // ---- a run ----
-    // the recording to process; nothing starts. False if the folder doesn't exist or a run is going; a folder that
+    // the recording to process; nothing starts. False if the folder doesn't exist or the tab is busy; a folder that
     // doesn't exist is named in recording_problem() until a folder is picked.
     bool pick_recording(const std::string &folder);
-    // its tab closed (design D38): no recording, nothing to start, the last run's card gone; false while a run is going
-    bool clear_recording();
     // the picked recording's folder (empty before one)
-    const std::string &recording() const { return recording_; }
+    const std::string &recording() const { return setup().recording; }
     // why the last folder picked wasn't taken (empty: it was, or none was picked)
-    const std::string &recording_problem() const { return recording_problem_; }
-    bool can_start() const { return !recording_.empty() && !running(); }
+    const std::string &recording_problem() const { return setup().recording_problem; }
+    bool can_start() const { return !setup().recording.empty() && !busy(); }
     // Starts a fresh run on the picked recording (nothing from a previous one carries over; the [paths] loaded with the
-    // settings do): loads, processes and saves it on a worker thread. False if none is picked, a run is going or the
-    // settings refuse it (status() then says why).
+    // settings do): loads, processes and saves it on a worker thread. While another tab's run goes it waits in the queue
+    // (status() Queued). False if none is picked, the tab is busy or the settings refuse it (status() then says why).
     bool start_run();
     // waits until the worker thread has finished (tests)
     void wait_for_run();
-    // a run is going
+    // a run is going, in any tab
     bool running() const { return running_.load(); }
     // how the run stands, or how the last one ended
     RunStatus status() const;
@@ -125,21 +120,27 @@ public:
     // it can't be made
     bool write_log_to(const std::filesystem::path &file) { return log_file_.open(file); }
 
-    // ---- the saved result opened (the result view, per-term-probes 10.2; one Results tab for now, design D38) ----
-    OpenResult &result() { return result_; }
-    const OpenResult &result() const { return result_; }
+    // ---- the saved results opened (the result view, per-term-probes 10.2; one per Results tab, design D38) ----
+    OpenedResults &results() { return results_; }
+    const OpenedResults &results() const { return results_; }
+    // the selected Results tab's
+    OpenResult &result() { return results_.front(); }
+    const OpenResult &result() const { return results_.front(); }
+    // the next result waiting to be read, unless a run goes or waits; true if a load was started
+    bool open_next_result() { return !running() && queue_.size() == 0 && results_.open_next(); }
 
 private:
     // the messages: to the console and the log panel, and the last error kept, to say why a recording couldn't be loaded
     class RunLog : public Logger
     {
     public:
-        RunLog(Logger &console, LogBuffer &buffer, LogFile &file, const std::function<void()> &changed)
-            : console_(&console), buffer_(&buffer), file_(&file), changed_(&changed)
+        RunLog(Logger &console, LogBuffer &buffer, LogFile &file, const std::function<void()> &changed, const std::atomic<bool> &running)
+            : console_(&console), buffer_(&buffer), file_(&file), changed_(&changed), running_(&running)
         {
         }
         void write(LogLevel level, std::string_view message) override;
         void clear();
+        // the run's last error: while it goes, one of the window's thread is another tab's (a refused Start there)
         std::string last_error() const;
 
     private:
@@ -147,13 +148,20 @@ private:
         LogBuffer *buffer_;
         LogFile *file_;
         const std::function<void()> *changed_;
+        const std::atomic<bool> *running_;
+        const std::thread::id window_thread_ = std::this_thread::get_id();
         mutable std::mutex mutex_;
         std::string last_error_;
     };
 
     void process();
     RunSummary summary(const std::filesystem::path &folder, double elapsed_seconds) const;
-    void set_status(RunStatus status);
+    ProcessingSetup &setup() { return *setups_.at(selected_setup_); }
+    const ProcessingSetup &setup() const { return *setups_.at(selected_setup_); }
+    void set_status(ProcessingSetup &setup, RunStatus status);
+    // a new recording or other settings: how the last run ended, or why it was refused, no longer counts
+    void ready_again();
+    void begin_run(std::uint64_t tab);
     // on the worker thread: the run is over
     void end_run(RunStatus status);
 
@@ -162,27 +170,22 @@ private:
     ConsoleReporter console_;
     LogBuffer log_buffer_;
     LogFile log_file_;
-    RunLog log_{console_, log_buffer_, log_file_, run_changed_};
+    std::atomic<bool> running_{false};
+    RunLog log_{console_, log_buffer_, log_file_, run_changed_, running_};
     GuiProgress progress_{console_, run_changed_};
-    OdometryConfig config_;
     AnalysisOptions analysis_;
     OdometryConfig run_config_;
-    GuiPreferences preferences_;
     OdometryPipeline pipeline_{run_config_, log_, progress_};
-    std::string active_parameters_ = "built-in defaults";
-    std::string parameters_file_;   // the loaded file, or empty
-    OdometryConfig file_config_;    // the settings as they are in it
-    std::string parameters_warning_;
-    std::string run_parameters_;
-    std::string recording_;
-    std::string recording_problem_;
+    std::map<std::uint64_t, std::unique_ptr<ProcessingSetup>> setups_; // by tab; 0: the defaults
+    std::uint64_t selected_setup_ = 0;
+    RunQueue queue_;
+    std::optional<std::uint64_t> run_tab_;
+    ProcessingSetup *run_setup_ = nullptr; // run_tab_'s, for the run's thread: it stays while the run goes
     std::string working_directory_;
-    std::atomic<bool> running_{false};
     mutable std::mutex status_mutex_;
-    RunStatus status_;
     std::chrono::time_point<std::chrono::system_clock> start_time_;
     std::thread worker_;
 
     // declared after the log and the running flag it reads; destroyed first, waiting for its threads
-    OpenResult result_{log_, run_changed_, [this] { return running(); }};
+    OpenedResults results_{log_, run_changed_, [this] { return running(); }};
 };

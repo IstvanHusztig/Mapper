@@ -1119,7 +1119,8 @@ See <a href="#fixes">Fixes and map sharpness</a> for measured effects.</div>
 </ul>
 <h3 id="processing">Processing</h3>
 <ul>
-<li>Use the Release build with the settings file of the sensor, from the command line or loaded in the GUI (Start → Load parameters); both run the same stages, including loop closure and the consistency pass, and give the same result.</li>
+<li>Use the Release build with the settings file of the sensor, from the command line or loaded in the GUI (a Processing tab's Parameters → Load…); both run the same stages, including loop closure and the consistency pass, and give the same result.</li>
+<li>To process several recordings in the GUI, give each a Processing tab of its own ("+" adds a tab of the type chosen in the upper left corner) and press Start in each: the runs go one after the other, and each result opens in a Results tab of its own.</li>
 <li>The IMU and LiDAR timestamps must agree within a few milliseconds. If the IMU lags the LiDAR, measure the offset with <code>tools/imu_time_offset.py</code> and correct it with <code>tools/restamp_imu.py</code> before processing (see <code>tools/README.md</code>).</li>
 <li>Check the result per floor: walls seen on different passes should overlap as one surface. If a room appears twice or a floor is rotated, see the <a href="#tuning">tuning cheat sheet</a>.</li>
 </ul>

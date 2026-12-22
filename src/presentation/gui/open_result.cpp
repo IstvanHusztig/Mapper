@@ -10,8 +10,8 @@
 
 namespace fs = std::filesystem;
 
-OpenResult::OpenResult(Logger &log, std::function<void()> changed, std::function<bool()> run_going)
-    : log_(log), changed_(std::move(changed)), run_going_(std::move(run_going))
+OpenResult::OpenResult(Logger &log, std::function<void()> changed, std::function<bool()> run_going, std::shared_ptr<ReadTurn> section_turn)
+    : log_(log), changed_(std::move(changed)), run_going_(std::move(run_going)), section_turn_(std::move(section_turn))
 {
 }
 
@@ -260,6 +260,8 @@ void OpenResult::section_worker_loop()
 {
     for (;;)
     {
+        // before the memory is measured; not got: cancelled, and the loop ends below
+        const ReadTurn::Hold turn(*section_turn_, sections_cancel_);
         SectionRead read;
         std::string folder;
         {
@@ -346,7 +348,7 @@ void OpenResult::cancel_loading()
 {
     // the open being read is cancelled; the marked sections stay with the result still shown (master review of
     // eee39258: a refused start or a failed open cleared them, and their places kept numbers never asked again). They
-    // go when another result is shown, or a run starts (sections_belong_to).
+    // go when another result is shown (sections_belong_to).
     std::lock_guard<std::mutex> lock(result_mutex_);
     if (result_cancel_)
         result_cancel_->store(true);
@@ -453,27 +455,8 @@ std::uint64_t OpenResult::result_failed() const
     return result_failed_;
 }
 
-bool OpenResult::result_pending(std::uint64_t number) const
-{
-    std::lock_guard<std::mutex> lock(result_mutex_);
-    return number != 0 && number == result_opened_ && !result_loading_.empty();
-}
-
 void OpenResult::wait_for_result()
 {
     if (result_worker_.joinable())
         result_worker_.join();
-}
-
-void OpenResult::close()
-{
-    cancel_loading();
-    std::lock_guard<std::mutex> lock(result_mutex_);
-    shown_ = ShownResult{};
-    shown_folder_.clear();
-    result_error_.clear();
-    place_notes_stamp_ = 0;
-    place_notes_lasting_ = false;
-    std::lock_guard<std::mutex> sections(section_mutex_);
-    sections_belong_to(0, "");
 }

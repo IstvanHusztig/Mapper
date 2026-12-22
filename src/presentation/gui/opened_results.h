@@ -1,0 +1,59 @@
+#pragma once
+
+// The Results tabs' contents (design D38): one OpenResult per tab, their loads one after the other (each is thinned to a
+// share of the memory free when it starts, so two at once would share the same memory out twice), the tab in front's
+// first, and none while a run goes. Main thread only, except what OpenResult does on its own.
+
+#include "open_result.h"
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+class OpenedResults
+{
+public:
+    OpenedResults(Logger &log, std::function<void()> changed, std::function<bool()> run_going);
+
+    // The tab whose result the panels and the view work on (made when it is new). 0: no Results tab is in front, an
+    // empty result that is always there.
+    void select(std::uint64_t tab);
+    std::uint64_t selected() const { return selected_; }
+    OpenResult &front() { return *results_.at(selected_); }
+    const OpenResult &front() const { return *results_.at(selected_); }
+    // a tab's result (made when it is new)
+    OpenResult &of(std::uint64_t tab);
+    // nullptr: no such tab
+    const OpenResult *find(std::uint64_t tab) const;
+    // its tab closed: the open being read is cancelled and waited for, its points go
+    void close(std::uint64_t tab);
+
+    // how the next opens are thinned, in every tab
+    void set_result_view(const ResultViewOptions &options);
+
+    // this folder into this tab as soon as nothing else is read (open_next); a load of the tab still going is overtaken
+    void ask(std::uint64_t tab, const std::string &folder);
+    // the folder a tab waits to load; empty: none
+    std::string waiting(std::uint64_t tab) const;
+    // the folder a tab stands for: waited for, being read or shown; empty: none
+    std::string folder(std::uint64_t tab) const;
+    // starts the next load, the selected tab's first, unless one is being read; true if one was started. Not to be called
+    // while a run goes or waits to start.
+    bool open_next();
+    // a run is starting: loads being read are cancelled and wait for its end
+    void hold();
+
+private:
+    Logger &log_;
+    std::function<void()> changed_;
+    std::function<bool()> run_going_;
+    ResultViewOptions view_;
+    std::shared_ptr<ReadTurn> section_turn_ = std::make_shared<ReadTurn>();
+    std::map<std::uint64_t, std::unique_ptr<OpenResult>> results_;
+    std::vector<std::pair<std::uint64_t, std::string>> waiting_; // tab, folder
+    std::uint64_t selected_ = 0;
+};

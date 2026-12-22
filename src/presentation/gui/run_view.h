@@ -11,12 +11,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <unordered_set>
 #include <string>
 #include <vector>
 
 class GuiViewModel;
+class OpenResult;
 struct LoopOdometryRule;
 
 // Live point cloud preview. Each finished window's stored (decimated) points are placed with that window's optimized
@@ -112,21 +114,39 @@ void locate_section(const Session &session, std::size_t a, std::size_t b, SceneP
 // the marked section whose nodes hold this node (the one marked last, drawn on top); empty: none
 std::optional<std::size_t> section_at_node(const Session &session, std::size_t node);
 
-// The scene's sessions as the tabs show them (design D38): the run's (its live preview and trajectory, the Processing
-// tab) and the opened result's (the Results tab). The view draws the one of the tab in front.
+// The scene's sessions as the tabs show them (design D38): one per Processing tab (its run's live preview and
+// trajectory) and one per Results tab (its opened result). The view draws the one of the tab in front. A session keeps
+// its place in the scene while its tab is open; a closed tab's place is emptied and used again.
 class RunView
 {
 public:
+    // the sessions of tab 0, which is no tab of the window: always there, for a view without tabs (the tests)
     static constexpr std::size_t run_index = 0, result_index = 1;
 
     RunView();
 
-    // a fresh run on this recording: the preview and the trajectory start empty
-    void clear(const std::string &recording);
-    // Adds what is ready: finished windows during the odometry, all windows after the run, the opened result and its
-    // sections (during a run nothing new is read for the result: open_result and load_section refuse then). True if
-    // there is more to add than one frame takes.
-    bool update(GuiViewModel &view_model);
+    // the view shows this tab's session and only it; its session is made when the tab is new. With a Processing tab
+    // shown result_session() is tab 0's, which is empty.
+    void show_run(std::uint64_t tab);
+    void show_result(std::uint64_t tab);
+    // a tab closed: its points and nodes go
+    void close(std::uint64_t tab);
+    // a fresh run on this recording in this tab: its preview and its trajectory start empty. A preview still being
+    // rebuilt from the run before, in any tab, ends as it is: that run's data is gone.
+    void run_started(std::uint64_t tab, const std::string &recording);
+    // The run of this tab (GuiViewModel::run) has ended: its final trajectory at once. rebuild_preview: its cloud too,
+    // from the final trajectory (update, a few windows per frame); otherwise the odometry's stays until its result is
+    // shown (drop_preview).
+    void run_ended(GuiViewModel &view_model, bool rebuild_preview);
+    void rebuild_preview(std::uint64_t tab);
+    // its result is shown in a tab of its own: the run's tab gives up its cloud
+    void drop_preview(std::uint64_t tab);
+    // a preview is being rebuilt from the last run's data: no other run may start yet
+    bool rebuilding() const;
+    // Adds what is ready: finished windows during the odometry, the rebuilt preview after the run, the opened results
+    // and their sections (during a run nothing new is read for them: open_result and load_section refuse then). True if
+    // there is more to add than one frame takes. run_loading: the run is reading its recording, its data is not touched.
+    bool update(GuiViewModel &view_model, bool run_loading = false);
 
     // what changed of the clouds cut into cubes (Session::cut_cloud): once a frame, before they are drawn
     void cut_clouds(ParallelExecutor &parallel)
@@ -137,34 +157,42 @@ public:
 
     const Scene &scene() const { return scene_; }
     void pick(const std::optional<NodePick> &node) { scene_.pick = node; }
-    // the view shows this session (run_index or result_index: the tab in front) and only it
-    void show(std::size_t session);
     // the session the view shows
     const Session &front_session() const { return scene_.sessions[shown_]; }
-    // the opened result's session, for the places the user changes (per-term-probes 10.3b)
-    Session &result_session() { return scene_.sessions[result_index]; }
-    // the folder of the finished run's own result, once it is shown (each only once; empty otherwise): for its tab
-    std::string take_run_result_shown();
-    // the result's tab closed: its session emptied (the result itself is closed by OpenResult::close)
-    void clear_result();
+    // the shown Results tab's session, for the places the user changes (per-term-probes 10.3b)
+    Session &result_session() { return result_session(result_tab_); }
+    Session &result_session(std::uint64_t tab) { return scene_.sessions[results_.at(tab).session]; }
+    // the scene's index of the session shown before this one (the tab in front before)
+    std::size_t shown_before() const { return shown_before_; }
 
 private:
-    Session &run_session() { return scene_.sessions[run_index]; }
+    struct RunPreview
+    {
+        std::size_t session = 0; // its place in the scene
+        PreviewCloud cloud;
+        TrajectoryCopy trajectory;
+        bool rebuild = false; // from the final trajectory, not finished yet
+    };
+    struct ShownResult
+    {
+        std::size_t session = 0;
+        double start_s = 0.0;     // its first node's time: its cloud's times count from it
+        std::uint64_t number = 0; // the result its session shows (OpenResult::shown_result); 0: none
+    };
+    Session &session_of_run(const RunPreview &run) { return scene_.sessions[run.session]; }
+    // a place in the scene for a new tab: a closed one's, or a new one
+    std::size_t take_session();
+    void show(std::size_t session);
     // the parts of update
-    void run_ended(GuiViewModel &view_model);
-    void take_saved_result(GuiViewModel &view_model);
-    void take_sections(GuiViewModel &view_model);
-    bool add_finished_windows(GuiViewModel &view_model);
-    bool add_final_preview(GuiViewModel &view_model);
+    void take_saved_result(OpenResult &opened, ShownResult &shown);
+    void take_sections(OpenResult &opened, ShownResult &shown);
+    bool add_finished_windows(GuiViewModel &view_model, RunPreview &run);
+    bool add_final_preview(GuiViewModel &view_model, RunPreview &run);
 
     Scene scene_;
-    std::size_t shown_ = run_index;
-    PreviewCloud cloud_;
-    TrajectoryCopy trajectory_;
-    bool was_running_ = false; // a run was going in the previous frame: its end triggers the final rebuild
-    bool final_pending_ = false;
-    double shown_start_s_ = 0.0;     // the result's first node's time: its cloud's times count from it
-    std::uint64_t shown_result_ = 0; // the number of the saved result the result's session shows (OpenResult::shown_result)
-    std::uint64_t run_result_open_ = 0; // the open of the finished run's own result, until it is shown or fails
-    std::string run_result_shown_;      // its folder once shown, until taken
+    std::size_t shown_ = run_index, shown_before_ = run_index;
+    std::uint64_t result_tab_ = 0;
+    std::map<std::uint64_t, RunPreview> runs_;     // by tab
+    std::map<std::uint64_t, ShownResult> results_; // by tab
+    std::vector<std::size_t> free_sessions_;       // closed tabs' places
 };

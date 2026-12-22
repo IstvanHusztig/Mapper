@@ -303,6 +303,8 @@ target_include_directories(lo_infrastructure PRIVATE ${CMAKE_BINARY_DIR}/generat
 add_library(lo_gui_view_model STATIC
   src/presentation/gui/gui_view_model.cpp
   src/presentation/gui/open_result.cpp
+  src/presentation/gui/opened_results.cpp
+  src/presentation/gui/run_follower.cpp
   src/presentation/gui/tab_book.cpp
   src/presentation/gui/app_settings.cpp
   src/presentation/gui/clock_text.cpp

@@ -33,6 +33,7 @@ struct Request
     bool edit_settings = false;
     bool load_recording = false;
     bool start = false;
+    bool leave_queue = false; // the tab in front's run doesn't wait any more
     bool open_result = false;       // in Windows Explorer
     bool open_saved_result = false; // into the result view
     bool rebuild_overview = false;  // the shown result opened again with the overview's density as set now (10.6e)
@@ -41,10 +42,10 @@ struct Request
     bool app_settings = false; // the Settings window, from the menu
     PlaceRequest places; // the places to check and the marked sections (per-term-probes 10.3b, 10.4)
     // the tabs (design D38)
-    std::optional<std::string> tab_type;  // the dropdown's choice for the tab in front
+    std::optional<std::string> tab_type;  // the dropdown's choice: what "+" adds, and an empty tab in front's type
     std::optional<std::uint64_t> tab_front; // a tab clicked
     std::optional<std::uint64_t> tab_close; // its close button
-    bool tab_add = false;                   // "+"
+    bool tab_add = false;                   // "+": a tab of the dropdown's type
     bool minimize = false, maximize = false, close = false; // the window
 };
 
@@ -53,7 +54,7 @@ void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model,
 // the Results tab's left panel: the result's folder, its loading, the overview density, the places to check
 void result_panel(const Look &look, const ViewArea &area, const GuiViewModel &view_model, Session &shown, const PlacesView &places,
                   ResultViewOptions &result_view, Request &request);
-// the tabs (design D38): the type of the tab in front, in the upper left corner; empty: it can't be changed now
+// the tabs (design D38): the type "+" adds, in the upper left corner
 void tab_type_dropdown(const Look &look, const ViewArea &area, const TabBook &tabs, Request &request);
 // the row of tabs under the toolbar, with a close button each and "+" at its end; returns its empty part, by which the
 // window is moved

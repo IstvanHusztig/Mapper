@@ -1344,6 +1344,9 @@ the run's preview, replaced by the one saved result open. A second result cannot
 first, and everything of 10.6 and 10.6c would be built into the run panel beside the controls of a run.
 
 **The layout (the user, 2026-12-21).**
+**Changed by the user on 2026-12-22, over the text below:** "+" adds a tab of the type the dropdown shows, and the
+dropdown can be used with any tab in front (it is not greyed). With an empty tab in front it also sets that tab's type.
+
 - **The type dropdown**, in the upper left corner of the window (the left end of the toolbar). It lists the tab
   types: **Processing** and **Results** now, **Download** later. It shows the type of the tab in front; choosing
   from it gives the tab in front that type.
@@ -1448,6 +1451,15 @@ result's tab shows its own. In a batch each run gives its own Results tab.
   list that is already a function of its own).
 - `RunView` keeps only the live preview of the running tab. A `ResultView` per Results tab does what
   `take_saved_result` and `take_sections` do today, for its own session.
+
+**As built (2026-12-22).** `ProcessingSetup` and `RunQueue` as above; the results are `OpenedResults` (one `OpenResult`
+per tab and the loads waiting, the front tab's first); one `ReadTurn` lets one tab read sections at a time;
+`RunFollower` (in `lo_gui_view_model`, called also while the window is minimized) starts the next run, gives an ended
+one its Results tab and brings it to the front if its run's tab still is. `RunView` keeps a session per tab, so there is
+no `ResultView`. The results of a batch are read when its last run has ended. **Left open:** at the memory limit the
+sections of hidden tabs do not go first yet (the limit is shared, a section that does not fit is named in the log);
+sections asked for in several tabs are read in the order asked, not the front tab's first; the time to switch to a tab
+whose buffers were freed is not measured.
 
 **Order of the build** (each step leaves a working window):
 1. `OpenResult` out of `GuiViewModel`, still one of it: no change on screen; the existing view-model tests pass

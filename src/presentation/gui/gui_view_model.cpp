@@ -47,14 +47,63 @@ namespace
     };
 }
 
-GuiViewModel::GuiViewModel(std::function<void()> run_changed) : run_changed_(std::move(run_changed)) {}
+GuiViewModel::GuiViewModel(std::function<void()> run_changed) : run_changed_(std::move(run_changed))
+{
+    setups_[0] = std::make_unique<ProcessingSetup>();
+}
 
 GuiViewModel::~GuiViewModel()
 {
     // as before: closing the program doesn't wait for a run
     if (worker_.joinable())
         worker_.detach();
-    // the open result's threads are cancelled and waited for by its own destructor
+    // the open results' threads are cancelled and waited for by their own destructors
+}
+
+void GuiViewModel::select_setup(std::uint64_t tab)
+{
+    std::unique_ptr<ProcessingSetup> &setup = setups_[tab];
+    if (!setup)
+        setup = std::make_unique<ProcessingSetup>(*setups_.at(0));
+    selected_setup_ = tab;
+}
+
+bool GuiViewModel::close_setup(std::uint64_t tab)
+{
+    if (tab == 0 || (running() && run_tab_ == tab))
+        return false;
+    queue_.take_out(tab);
+    if (run_tab_ == tab)
+    {
+        wait_for_run(); // it has ended; its thread's last lines may not have
+        run_tab_.reset();
+        run_setup_ = nullptr;
+    }
+    if (selected_setup_ == tab)
+        selected_setup_ = 0;
+    setups_.erase(tab);
+    return true;
+}
+
+std::string GuiViewModel::recording_of(std::uint64_t tab) const
+{
+    const auto it = setups_.find(tab);
+    return it == setups_.end() ? std::string() : it->second->recording;
+}
+
+RunStatus GuiViewModel::status_of(std::uint64_t tab) const
+{
+    const std::lock_guard<std::mutex> lock(status_mutex_);
+    const auto it = setups_.find(tab);
+    return it == setups_.end() ? RunStatus() : it->second->status;
+}
+
+bool GuiViewModel::leave_queue()
+{
+    if (!queue_.take_out(selected_setup_))
+        return false;
+    set_status(setup(), {RunState::Ready});
+    return true;
 }
 
 void GuiViewModel::load_default_parameters(const fs::path &file)
@@ -65,37 +114,35 @@ void GuiViewModel::load_default_parameters(const fs::path &file)
         return;
     }
     TomlConfigRepository config_repository;
-    if (config_repository.load(file.string(), config_, pipeline_.state.paths, preferences_))
+    if (config_repository.load(file.string(), setup().config, setup().paths, setup().preferences))
     {
-        active_parameters_ = parameters_file_ = file.string();
-        file_config_ = config_;
-        parameters_warning_ = config_repository.version_warning(file.string());
+        setup().active_parameters = setup().parameters_file = file.string();
+        setup().file_config = setup().config;
+        setup().parameters_warning = config_repository.version_warning(file.string());
         log_info(log_) << "Default settings loaded from: '" << file.string() << "'";
     }
 }
 
 bool GuiViewModel::load_parameters(const std::string &file)
 {
-    if (running())
+    if (busy())
         return false;
     bool loaded = false;
     try
     {
         // from the built-in defaults, as the CLI does: a setting the file doesn't name must not keep the value an earlier
-        // file gave it. Only the last run's point store location isn't a setting.
+        // file gave it.
         OdometryConfig config;
         GuiPreferences preferences;
         RunPaths paths;
-        paths.working_directory_cache = pipeline_.state.paths.working_directory_cache;
         TomlConfigRepository config_repository;
         if (config_repository.load(file, config, paths, preferences))
         {
-            config_ = config;
-            preferences_ = preferences;
-            pipeline_.state.paths = paths;
-            active_parameters_ = parameters_file_ = file;
-            file_config_ = config;
-            parameters_warning_ = config_repository.version_warning(file);
+            setup().config = setup().file_config = config;
+            setup().preferences = preferences;
+            setup().paths = paths;
+            setup().active_parameters = setup().parameters_file = file;
+            setup().parameters_warning = config_repository.version_warning(file);
             loaded = true;
             log_info(log_) << "Parameters loaded from: " << file;
         }
@@ -106,51 +153,54 @@ bool GuiViewModel::load_parameters(const std::string &file)
     }
     if (!loaded)
     {
-        parameters_warning_ = fs::path(file).filename().string() + " could not be loaded (the log says why); the settings are as before.";
+        setup().parameters_warning = fs::path(file).filename().string() + " could not be loaded (the log says why); the settings are as before.";
         return false;
     }
-    // the settings a run was refused for, or failed with, are gone
+    ready_again(); // the settings a run was refused for, or failed with, are gone
+    return true;
+}
+
+void GuiViewModel::ready_again()
+{
     const RunState state = status().state;
     if (state == RunState::Refused || state == RunState::Failed)
-        set_status({recording_.empty() ? RunState::NothingLoaded : RunState::Ready});
-    return true;
+        set_status(setup(), {setup().recording.empty() ? RunState::NothingLoaded : RunState::Ready});
 }
 
 bool GuiViewModel::edit_settings(const OdometryConfig &settings)
 {
-    if (running())
+    ProcessingSetup &tab = setup();
+    if (busy())
         return false;
     std::string names;
-    for (const std::string &name : changed_settings(config_, settings))
+    for (const std::string &name : changed_settings(tab.config, settings))
         names += (names.empty() ? "" : ", ") + name;
     if (names.empty() && !settings_unsaved())
         return true;
-    config_ = settings;
+    tab.config = settings;
     if (!names.empty())
         log_info(log_) << "Settings edited: " << names;
     std::string why = "no file is loaded";
-    if (!parameters_file_.empty() && save_changed_settings(parameters_file_, file_config_, settings, why))
+    if (!tab.parameters_file.empty() && save_changed_settings(tab.parameters_file, tab.file_config, settings, why))
     {
-        file_config_ = settings;
-        active_parameters_ = parameters_file_;
-        parameters_warning_ = TomlConfigRepository().version_warning(parameters_file_);
-        log_info(log_) << "Saved in " << parameters_file_;
+        tab.file_config = settings;
+        tab.active_parameters = tab.parameters_file;
+        tab.parameters_warning = TomlConfigRepository().version_warning(tab.parameters_file);
+        log_info(log_) << "Saved in " << tab.parameters_file;
     }
     else
     {
-        active_parameters_ = (parameters_file_.empty() ? "built-in defaults" : parameters_file_) + " (edited)";
-        parameters_warning_ = "The edited settings are not saved: " + why + ".";
-        log_warning(log_) << parameters_warning_;
+        tab.active_parameters = (tab.parameters_file.empty() ? "built-in defaults" : tab.parameters_file) + " (edited)";
+        tab.parameters_warning = "The edited settings are not saved: " + why + ".";
+        log_warning(log_) << tab.parameters_warning;
     }
-    const RunState state = status().state;
-    if (state == RunState::Refused || state == RunState::Failed)
-        set_status({recording_.empty() ? RunState::NothingLoaded : RunState::Ready});
+    ready_again();
     return true;
 }
 
 bool GuiViewModel::settings_unsaved() const
 {
-    return !parameters_file_.empty() && !changed_settings(file_config_, config_).empty();
+    return !setup().parameters_file.empty() && !changed_settings(setup().file_config, setup().config).empty();
 }
 
 void GuiViewModel::set_analysis(const AnalysisOptions &analysis)
@@ -162,26 +212,16 @@ void GuiViewModel::set_analysis(const AnalysisOptions &analysis)
 bool GuiViewModel::pick_recording(const std::string &folder)
 {
     std::error_code error;
-    if (running())
+    if (busy())
         return false;
     if (!fs::is_directory(folder, error))
     {
-        recording_problem_ = "No folder " + folder;
+        setup().recording_problem = "No folder " + folder;
         return false;
     }
-    recording_problem_.clear();
-    recording_ = folder;
-    set_status({RunState::Ready});
-    return true;
-}
-
-bool GuiViewModel::clear_recording()
-{
-    if (running())
-        return false;
-    recording_.clear();
-    recording_problem_.clear();
-    set_status({RunState::NothingLoaded});
+    setup().recording_problem.clear();
+    setup().recording = folder;
+    set_status(setup(), {RunState::Ready});
     return true;
 }
 
@@ -189,13 +229,13 @@ bool GuiViewModel::start_run()
 {
     if (!can_start())
         return false;
-    log_.clear();
-    // a result still being read, or read and not yet taken by the view, is not shown over the run (master review)
-    result_.cancel_loading();
-    log_info(log_) << "Selected folder: '" << recording_ << "'";
+    const bool wait = running() || queue_.size() > 0;
+    if (!wait)
+        log_.clear();
+    log_info(log_) << "Selected folder: '" << setup().recording << "'";
 
     // settings a stage has never run with: refused before anything is loaded, as the CLI does
-    const std::vector<std::string> refusals = settings_refusals(config_);
+    const std::vector<std::string> refusals = settings_refusals(setup().config);
     if (!refusals.empty())
     {
         std::string reason;
@@ -204,23 +244,52 @@ bool GuiViewModel::start_run()
             log_error(log_) << "Settings refused: " << refusal;
             reason += (reason.empty() ? "" : "\n") + refusal;
         }
-        set_status({RunState::Refused, reason});
+        set_status(setup(), {RunState::Refused, reason});
         return false;
     }
-    // the result shown stays, in its own tab: a run's start touches no Results tab (design D38)
+    if (wait)
+    {
+        queue_.add(selected_setup_);
+        set_status(setup(), {RunState::Queued});
+        log_info(log_) << "Queued: it runs after the " << (queue_.size() > 1 ? "runs" : "run") << " before it";
+        return true;
+    }
+    begin_run(selected_setup_);
+    return true;
+}
+
+bool GuiViewModel::start_waiting_run()
+{
+    if (running())
+        return false;
+    const std::optional<std::uint64_t> tab = queue_.next();
+    if (!tab)
+        return false;
+    log_.clear();
+    log_info(log_) << "Next in the queue: '" << recording_of(*tab) << "'";
+    begin_run(*tab);
+    return true;
+}
+
+void GuiViewModel::begin_run(std::uint64_t tab)
+{
+    // nothing is read for a result while a run goes; the results shown stay, in their own tabs (design D38)
+    results_.hold();
+    // the last run's thread has nothing left to do
+    wait_for_run();
+    run_tab_ = tab;
+    run_setup_ = setups_.at(tab).get();
 
     std::error_code error;
     std::vector<std::string> input_file_names;
-    for (const auto &entry : fs::directory_iterator(recording_, error))
+    for (const auto &entry : fs::directory_iterator(run_setup_->recording, error))
         if (entry.is_regular_file())
             input_file_names.push_back(entry.path().string());
     if (!input_file_names.empty())
         working_directory_ = fs::path(input_file_names[0]).parent_path().string();
 
-    // the last run's thread has nothing left to do
-    wait_for_run();
     std::vector<std::string> ignored;
-    run_config_ = with_analysis(config_, analysis_, &ignored);
+    run_config_ = with_analysis(run_setup_->config, analysis_, &ignored);
     if (!ignored.empty())
     {
         std::string names;
@@ -230,33 +299,31 @@ bool GuiViewModel::start_run()
     }
     progress_.reset(planned_stages(run_config_));
     pipeline_ = OdometryPipeline(run_config_, log_, progress_, make_folder_inputs(input_file_names, log_), make_run_services(),
-                                 pipeline_.state.paths);
+                                 run_setup_->paths);
 
     // loading runs on the worker thread too, so the window stays alive
     running_.store(true);
-    set_status({RunState::Running});
+    set_status(*run_setup_, {RunState::Running});
     start_time_ = std::chrono::system_clock::now();
-    run_parameters_ = active_parameters_;
     worker_ = std::thread([this]() { process(); });
-    return true;
 }
 
 RunStatus GuiViewModel::status() const
 {
     const std::lock_guard<std::mutex> lock(status_mutex_);
-    return status_;
+    return setup().status;
 }
 
-void GuiViewModel::set_status(RunStatus status)
+void GuiViewModel::set_status(ProcessingSetup &setup, RunStatus status)
 {
     const std::lock_guard<std::mutex> lock(status_mutex_);
-    status_ = std::move(status);
+    setup.status = std::move(status);
 }
 
 void GuiViewModel::end_run(RunStatus status)
 {
     progress_.finish(status.state == RunState::Finished);
-    set_status(std::move(status));
+    set_status(*run_setup_, std::move(status));
     running_ = false;
     run_changed_();
 }
@@ -277,7 +344,7 @@ void GuiViewModel::process()
                 return;
             }
             const std::string cause = log_.last_error();
-            const std::string reason = "The recording in '" + recording_ + "' could not be loaded: " +
+            const std::string reason = "The recording in '" + run_setup_->recording + "' could not be loaded: " +
                                        (cause.empty() ? "it needs lidar*.laz files, each with its imu*.csv." : cause);
             log_error(log_) << reason;
             end_run({RunState::Failed, reason});
@@ -302,7 +369,7 @@ void GuiViewModel::process()
             TomlConfigRepository config_repository;
             FolderResultSink sink(folder, config_repository, log_);
             FolderPassageReport passage_report(folder); // use_passage_fit: the stage's tables, passage_*.csv
-            pipeline_.save(sink, preferences_, elapsed_seconds.count(), &passage_report);
+            pipeline_.save(sink, run_setup_->preferences, elapsed_seconds.count(), &passage_report);
 
             pipeline_.set_window_record(nullptr);
             if (record.record)
@@ -357,7 +424,7 @@ RunSummary GuiViewModel::summary(const fs::path &folder, double elapsed_seconds)
 
 void GuiViewModel::RunLog::write(LogLevel level, std::string_view message)
 {
-    if (level == LogLevel::Error)
+    if (level == LogLevel::Error && !(running_->load() && std::this_thread::get_id() == window_thread_))
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         last_error_ = message;

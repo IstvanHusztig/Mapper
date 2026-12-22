@@ -4,6 +4,7 @@
 // a thread of its own, the result shown, the user's places to check saved into its folder, and the marked sections
 // loaded at full density (design D28). No ImGui, GLFW or OpenGL: the view shows it, the tests drive it.
 
+#include "read_turn.h"
 #include "app_settings.h"
 #include "cloud_cubes.h"
 #include "full_density.h"
@@ -28,8 +29,9 @@ class OpenResult
 {
 public:
     // changed is called, on any thread, whenever there is something new to show; run_going says whether a run is going
-    // (nothing is opened or loaded at full density then: it would slow the run, whose time limit changes its result)
-    OpenResult(Logger &log, std::function<void()> changed, std::function<bool()> run_going);
+    // (nothing is opened or loaded at full density then: it would slow the run, whose time limit changes its result);
+    // section_turn: shared by the results open side by side, whose sections are read one at a time
+    OpenResult(Logger &log, std::function<void()> changed, std::function<bool()> run_going, std::shared_ptr<ReadTurn> section_turn = std::make_shared<ReadTurn>());
     ~OpenResult();
     OpenResult(const OpenResult &) = delete;
     OpenResult &operator=(const OpenResult &) = delete;
@@ -116,22 +118,18 @@ public:
     std::string result_error() const;
     // the number of the last open that failed (0: none), so the view can tell its own open failed
     std::uint64_t result_failed() const;
-    // the open of this number is still being read: its answer can still come (false once it is shown, failed, or
-    // overtaken by a newer open or a run's start)
-    bool result_pending(std::uint64_t number) const;
     // waits until the result being read is read (tests)
     void wait_for_result();
 
     // a run is starting: the open being read is cancelled (nothing is read from disk while a run goes); the result
     // shown and its sections stay, in their own tab (design D38)
     void cancel_loading();
-    // its tab closed: the open being read is cancelled, the result and its sections go (the notes are already saved)
-    void close();
 
 private:
     Logger &log_;
     std::function<void()> changed_;
     std::function<bool()> run_going_;
+    std::shared_ptr<ReadTurn> section_turn_;
     ResultViewOptions result_view_;
 
     // the loader: one thread at a time; a newer open cancels the older one and drops its answer

@@ -1,5 +1,5 @@
-// The tabs (per-term-probes 10.6d, design D38; the user's layout, 2026-12-21): the type of the tab in front in the
-// upper left corner, the row of tabs under the toolbar with a close button each and "+" at its end.
+// The tabs (per-term-probes 10.6d, design D38; the user's layout, 2026-12-21): the type "+" adds in the upper
+// left corner, the row of tabs under the toolbar with a close button each and "+" at its end.
 
 #include "panels.h"
 
@@ -12,22 +12,15 @@ void tab_type_dropdown(const Look &look, const ViewArea &area, const TabBook &ta
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(12.0f), (area.height - ImGui::GetFrameHeight()) * 0.5f));
     begin_panel("Tab type", area, t.panel);
     ImGui::PopStyleVar();
-    const Tab &front = tabs.front();
-    // only an empty tab changes its type (the user, 2026-12-21): close it or add one with "+" for another
-    ImGui::BeginDisabled(!front.empty());
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-    if (ImGui::BeginCombo("##tab_type", front.type.c_str()))
+    if (ImGui::BeginCombo("##tab_type", tabs.chosen_type().c_str()))
     {
         for (const std::string &type : tabs.types())
-            if (ImGui::Selectable(type.c_str(), type == front.type) && type != front.type)
+            if (ImGui::Selectable(type.c_str(), type == tabs.chosen_type()))
                 request.tab_type = type;
         ImGui::EndCombo();
     }
-    ImGui::EndDisabled();
-    if (front.empty())
-        tooltip("What this tab is for: Processing (run a recording) or Results (look at a saved result)");
-    else
-        ImGui::SetItemTooltip("%s", "This tab holds something, so its type stays. For another type close it, or add a tab with +");
+    tooltip("What + opens: Processing (run a recording) or Results (look at a saved result). A tab still empty changes to it too");
     ImGui::GetWindowDrawList()->AddLine(ImVec2(area.x, area.y + area.height - 1.0f), ImVec2(area.x + area.width, area.y + area.height - 1.0f), u32(t.border));
     ImGui::End();
 }
@@ -45,6 +38,8 @@ namespace
         const ImVec2 at = ImGui::GetCursorScreenPos();
         ImDrawList *const d = ImGui::GetWindowDrawList();
         ImGui::PushID(static_cast<int>(tab.id));
+        // the close button lies on the tab: without this the tab takes its clicks
+        ImGui::SetNextItemAllowOverlap();
         if (ImGui::InvisibleButton("tab", ImVec2(width, height)))
             request.tab_front = tab.id;
         const bool hovered = ImGui::IsItemHovered();
@@ -86,7 +81,7 @@ ViewArea tab_strip(const Look &look, const ViewArea &area, const TabBook &tabs, 
     const ImVec2 at = ImGui::GetCursorScreenPos();
     if (ImGui::Button("+", ImVec2(height, height)))
         request.tab_add = true;
-    tooltip("A new tab (Processing; choose its type in the upper left corner)");
+    tooltip(("A new " + tabs.chosen_type() + " tab (the type chosen in the upper left corner)").c_str());
     const float empty_from = at.x + height + px(4.0f);
     ImGui::GetWindowDrawList()->AddLine(ImVec2(area.x, area.y + area.height - 1.0f), ImVec2(area.x + area.width, area.y + area.height - 1.0f), u32(t.border));
     ImGui::End();
