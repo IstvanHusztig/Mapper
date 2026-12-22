@@ -16,7 +16,8 @@ Less trust in the carried speed everywhere was tried and fails: the forest's 30-
   surroundings from just before the section. If they fit clearly better at one other place, the path is moved there.
 - The move is spread over the section without hold, so that no step appears in the path.
 - Everywhere else nothing is computed and nothing changes, bit for bit.
-- One setting group `[place_after_lost_hold]`, off by default until the user has decided, inside the odometry settings hash.
+- One setting group `[place_after_lost_hold]`, **on** in the Livox settings (the user, 2026-12-22), inside the odometry
+  settings hash; the key is there to change it for a recording.
 
 Not in this change: why the accelerometer slips in the turn; long sections without anything to compare (the forest's
 30-82 s: the surface pattern's task); the fine-time step's rule (its own change).

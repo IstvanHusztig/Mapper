@@ -149,6 +149,7 @@ public:
         {"surface_pattern_search_m", &OdometryConfig::surface_pattern_search_m},
         {"surface_pattern_floor_sigma_m", &OdometryConfig::surface_pattern_floor_sigma_m},
         {"surface_pattern_reference_windows", &OdometryConfig::surface_pattern_reference_windows},
+        {"use_place_after_lost_hold", &OdometryConfig::use_place_after_lost_hold},
         {"handoff_tail_nodes", &OdometryConfig::handoff_tail_nodes},
         {"handoff_tail_velocity_span_nr_samples", &OdometryConfig::handoff_tail_velocity_span_nr_samples},
         {"use_imu_translation_prediction", &OdometryConfig::use_imu_translation_prediction},
@@ -231,6 +232,7 @@ public:
         {"passage_fit", {"use_passage_fit", "passage_fit_margin_s", "passage_fit_updates_whole", "passage_fit_updates_capped", "passage_fit_updates_damped", "passage_fit_dense_max_unknowns", "passage_fit_max_unknowns", "passage_fit_strict"}},
         {"ground_pattern", {"use_ground_pattern", "ground_pattern_sigma_m", "ground_pattern_cell_m", "ground_pattern_min_drop_m", "ground_pattern_max_range_m", "ground_pattern_reference_windows"}},
         {"surface_pattern", {"use_surface_pattern", "surface_pattern_cell_m", "surface_pattern_min_range_m", "surface_pattern_max_range_m", "surface_pattern_search_m", "surface_pattern_floor_sigma_m", "surface_pattern_reference_windows"}},
+        {"place_after_lost_hold", {"use_place_after_lost_hold"}},
         {"paths", {"current_output_dir", "working_directory_preview"}},
         { "misc", {"clear_color"} } };
 

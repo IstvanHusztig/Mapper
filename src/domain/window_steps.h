@@ -55,9 +55,11 @@ struct PosePrediction
 // initial guess of window: its relative poses chained from previous's last node advanced by
 // window.imu_motion_from_previous; the translations come from IMU integration (or rest), else constant velocity, else the
 // mean shift between before_previous and previous (before_previous may be null); IMU integration and constant velocity
-// also over the time from previous's last node to window's first; poses and motion_model_poses are both set to the guess
+// also over the time from previous's last node to window's first; poses and motion_model_poses are both set to the guess.
+// start: where the window continues instead of previous's last node (the path was moved there), or null
 PosePrediction predict_window_poses(Window &window, const Window &previous, const Window *before_previous,
-                                    const Eigen::Vector3d &prev_velocity, const PosePredictionOptions &options);
+                                    const Eigen::Vector3d &prev_velocity, const PosePredictionOptions &options,
+                                    const Eigen::Affine3d *start = nullptr);
 
 // the steps of predict_window_poses. mean_shift_of: the mean shift per node between before_previous's and previous's last
 // nodes (zero without before_previous); above 1 m it is set to zero and dropped is set

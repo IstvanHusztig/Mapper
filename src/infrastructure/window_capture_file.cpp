@@ -424,6 +424,9 @@ std::string capture_replay_refusal(const WindowCapture &capture, std::uint64_t h
     if (config.use_surface_pattern)
         return "replay: use_surface_pattern is on, and a window capture does not hold the points of the windows before its range: "
                "use --replay-from with the run's record";
+    if (config.use_place_after_lost_hold)
+        return "replay: use_place_after_lost_hold is on, and a window capture does not hold what was seen before its range: "
+               "use --replay-from with the run's record";
     bool rests_known = false;
     const bool capture_rests = capture_took_gyro_bias_from_rests(capture, hash, config, rests_known);
     if (rests_known ? config.gyro_bias_from_rests == capture_rests : !config.gyro_bias_from_rests)

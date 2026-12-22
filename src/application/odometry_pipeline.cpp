@@ -2,6 +2,7 @@
 #include "run_odometry.h"
 
 #include "loop_closure.h"
+#include "lost_hold_step.h"
 #include "loop_closure_capture.h"
 #include "passage_stage.h"
 #include "passage_rests.h"
@@ -162,7 +163,9 @@ bool OdometryPipeline::replay_windows(WindowLoop &loop, std::size_t first, std::
                          *progress_, range))
         return false;
     if (last + 1 == windows.size())
-        finish_window_loop(loop, windows, first, state, *config_, *logger_);
+        finish_window_loop(loop, windows, first, state, *config_, *logger_, *progress_);
+    if (range.record)
+        mark_moved_sections(*range.record, loop.carry);
     return true;
 }
 

@@ -27,8 +27,10 @@ one within 8 cm. Fewer than 200 new points: no answer.
 
 ### D2 When
 A section without hold: at least 2 windows in a row with an information ratio under 0.02. The points of the last 4 s
-before it are kept as they were placed. The windows after it are compared until one gives an answer, at most 3 s long.
-A section longer than 10 s is left alone: the walker has moved on.
+before it are kept as they were placed. The windows are compared **from the section's second one on**, not only after it:
+at the sign the hold stays under the limit after the turn too, because the path stands in the wrong place in the map. The
+section ends with the move, with a held window for which the path stands right, or 3 s after hold is back. A section longer
+than 10 s is left alone: the walker has moved on.
 
 ### D3 When it counts
 All of: the fit is at least 15 points of a hundred better than where the path stands; at least 1.5 times the best fit at
@@ -38,7 +40,10 @@ agree within 10 cm**. Otherwise nothing happens. Level shift only: the heading i
 ### D4 What is moved
 The section's nodes by a share that grows evenly from 0 at its start to the whole shift at its end, the windows after it
 by the whole shift. The carried speed keeps its value, but for the one window after the move its claim is widened to
-shift / length of the section, since it was wrong by about that much.
+shift / length of the section, since it was wrong by about that much. The pictures the patterns are matched against move
+along. The solved windows keep their poses until the end of the odometry, since the window record replays from them; every
+step that continues from a window asks for the moved end (`end_to_continue_from`; the code review of 2026-12-22 found that
+the prediction did not).
 
 ### D5 The map
 The ground points written during the section stay as they are at first. Whether they pull the path back is read from the
@@ -74,5 +79,14 @@ Livox 3 left out by the user; the part before the known shift ends 1, 2 or 4 s e
 None wrong of 113 means at most about 3 in 100 (95 %). In Livox 4 most are not answered: another place fits nearly as well
 (34), the best lies at the edge (21). The planted shifts are level, with the right heading and height; a real slip can have
 a little of both. At the sign, with the section 113.8-115.8 s, the tool moves the path by 55 cm (the pole: 48).
+
+**G1 and G2 in the C++** (2026-12-22, replays, `experiments/surface_pattern/place/`):
+
+- **G1, all surfaces: met.** Moved by 54 cm at windows 310-317. The pole at 113 s and at 117-121 s within 4 cm (before: 48 cm
+  apart). A replay begun at window 308 instead of 300 gives the same.
+- **G1, floor version: missed by a little.** Moved by 70 cm at windows 310-319; the pole at 117 s is 8 cm off, from 118 s on
+  within 3 cm (before: 55 cm). Not looked into: all surfaces are to replace it.
+- **G2: met.** Livox 4 and recording 9 whole, the comparison over every window as recorded: no move. Forest 30-82 s: none.
+- **G5:** not measured yet.
 
 **What would show the idea wrong:** one counted answer in G2 or G3 that is wrong. Then it is not built in.

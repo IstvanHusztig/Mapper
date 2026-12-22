@@ -87,6 +87,7 @@ const std::map<std::string, std::string> descriptions = {
     {"surface_pattern_search_m", "How far off a window's first guess may be, in each direction [m]. Larger takes much longer."},
     {"surface_pattern_floor_sigma_m", "The most exact a match is taken to be [m]. Larger: the pattern counts for less against the other terms."},
     {"surface_pattern_reference_windows", "How many windows before a window it is matched against."},
+    {"use_place_after_lost_hold", "After a short time in which the scans held nothing (such as turning on the spot), compares what is seen above the ground with what was seen just before, and moves the path back if it slipped: only where one place fits clearly better than every other."},
     {"handoff_tail_nodes", "The last poses of a window, which see few points, are taken from the IMU before the next window starts from them: how many. 0: off."},
     {"handoff_tail_velocity_span_nr_samples", "Over how many IMU samples the speed for that is measured. 0: off."},
     // loop_closure

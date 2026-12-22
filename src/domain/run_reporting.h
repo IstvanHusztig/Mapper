@@ -4,6 +4,7 @@
 //   Logger           - whole console messages with a level
 //   ProgressReporter - the current stage, progress within it, and pause checkpoints
 
+#include <functional>
 #include <cstddef>
 #include <sstream>
 #include <string>
@@ -58,6 +59,8 @@ public:
     virtual void progress(std::size_t done, std::size_t total) = 0;
     // a safe point to pause: returns when the run may go on
     virtual void checkpoint() = 0;
+    // changes windows whose progress is already reported, during the stage that reported them (a view may be reading them)
+    virtual void change_finished_windows(const std::function<void()> &change) { change(); }
 };
 
 // Builds one message with stream syntax and writes it to the logger when it goes out of scope:

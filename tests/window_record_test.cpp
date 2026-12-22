@@ -457,6 +457,35 @@ TEST_CASE("window record: with a reflectivity pattern on, the rebuild gives the 
         CHECK(same(l.windows[i].poses, full[i].poses));
 }
 
+// place-after-lost-hold: the solved windows stay where they are, so every step that continues from one has to ask for the move
+TEST_CASE("window loop: after a move of the path the next window's guess starts at the moved end")
+{
+    const Recording r = loop_recording(1);
+    const OdometryConfig c = record_config();
+    NullLogger logger;
+    NoPreview preview;
+    NoProgress progress;
+    const auto guess_of_window_6 = [&](bool moved)
+    {
+        Loaded l = load(r);
+        WindowLoop loop;
+        std::string why;
+        double ts_failure = 0.0;
+        WindowRecord none;
+        none.n_windows = l.windows.size();
+        REQUIRE_MESSAGE(rebuild_window_loop(loop, l.windows, 0, none, c, l.state, l.store, logger, why), why);
+        REQUIRE(process_windows(loop, l.windows, 0, 5, c, l.state, ts_failure, false, l.store, preview, logger, progress));
+        if (moved)
+            loop.carry.lost_hold.moves.push_back(PlaceMove{3, 4, 5, Eigen::Vector2d(0.4, -0.3)});
+        REQUIRE(process_windows(loop, l.windows, 6, 6, c, l.state, ts_failure, false, l.store, preview, logger, progress));
+        return l.windows[6].motion_model_poses;
+    };
+    const std::vector<Eigen::Affine3d> plain = guess_of_window_6(false), moved = guess_of_window_6(true);
+    REQUIRE(plain.size() == moved.size());
+    for (size_t k = 0; k < plain.size(); k++)
+        CHECK((moved[k].translation() - plain[k].translation() - Eigen::Vector3d(0.4, -0.3, 0.0)).norm() < 1e-9);
+}
+
 TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, its windows without a verdict")
 {
     const Recording r = loop_recording(1);
@@ -811,7 +840,7 @@ TEST_CASE("window record: the loop's state rebuilt from the record equals the ru
     REQUIRE(outcomes.size() == l.windows.size() - captured.first);
     for (size_t k = 0; k < outcomes.size(); k++)
         CHECK(same(outcomes[k].poses, record.rows[captured.first + k].poses));
-    finish_window_loop(loop, l.windows, captured.first, l.state, c, logger);
+    finish_window_loop(loop, l.windows, captured.first, l.state, c, logger, progress);
     for (size_t i = 0; i < ran.size(); i++)
         CHECK(same(l.windows[i].poses, ran[i].poses));
 

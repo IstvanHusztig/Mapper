@@ -242,6 +242,9 @@ reflectivity_response = 'fitted'
 # the floor's reflectivity pattern measures how far the sensor moved where the scans' shape cannot (the user, 2026-12-20)
 use_ground_pattern = true
 
+[place_after_lost_hold]
+use_place_after_lost_hold = true
+
 [paths]
 current_output_dir = ''
 working_directory_preview = ''

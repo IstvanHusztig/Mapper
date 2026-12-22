@@ -112,7 +112,7 @@ void guess_window_translations(std::vector<Eigen::Affine3d> &poses, const std::v
 }
 
 PosePrediction predict_window_poses(Window &window, const Window &previous, const Window *before_previous,
-                                    const Eigen::Vector3d &prev_velocity, const PosePredictionOptions &options)
+                                    const Eigen::Vector3d &prev_velocity, const PosePredictionOptions &options, const Eigen::Affine3d *start)
 {
     PosePrediction r;
     const Eigen::Vector3d mean_shift = mean_shift_of(previous, before_previous, r.mean_shift_dropped);
@@ -121,7 +121,7 @@ PosePrediction predict_window_poses(Window &window, const Window &previous, cons
     // position follows the prediction over that time too. An empty window (never cut) gets one node there, as before.
     if (window.poses.empty())
         window.poses.resize(1, Eigen::Affine3d::Identity());
-    place_window_after(window, previous.poses[previous.poses.size() - 1]);
+    place_window_after(window, start ? *start : previous.poses[previous.poses.size() - 1]);
     const double gap_s = !window.timestamps.empty() && !previous.timestamps.empty()
                              ? std::max(window.timestamps[0].first - previous.timestamps.back().first, 0.0)
                              : 0.0;

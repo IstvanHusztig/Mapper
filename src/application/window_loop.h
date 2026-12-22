@@ -5,6 +5,7 @@
 // (window_capture.h) can hold the loop's state and a replay can continue from it.
 
 #include "ground_pattern.h"
+#include "lost_hold.h"
 #include "surface_pattern.h"
 #include "settled_steps.h"
 #include "input_ports.h"
@@ -93,6 +94,7 @@ struct WindowLoopCarry
     std::deque<std::vector<SurfacePoint>> surface_reference;
     int surface_pattern_windows = 0;
     int surface_pattern_held = 0;
+    LostHold lost_hold; // use_place_after_lost_hold: what was seen before a section without hold, and the run's moves (the same)
     OdometryTiming timing;                         // with log_stage_timing
 };
 
@@ -168,4 +170,4 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
 // summaries), for a replay that reaches the run's last window; the summaries and state.window_verdicts cover the windows
 // from first on (the record's verdicts are not taken back), and a log line says so when first > 0
 void finish_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::size_t first, OdometryState &state, const OdometryConfig &params,
-                        Logger &logger);
+                        Logger &logger, ProgressReporter &progress);

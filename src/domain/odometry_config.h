@@ -276,6 +276,11 @@ struct OdometryConfig
     double surface_pattern_floor_sigma_m = 0.015; // the best a claim can be, each axis
     int surface_pattern_reference_windows = 8;    // the windows before a window whose points are its reference
 
+    // After a short section in which the scans held nothing (the walker turns on the spot): the first windows that see
+    // the surroundings from before again are laid on them, and the path is moved there if one place fits clearly better
+    // than every other (place_after_lost_hold.h, change place-after-lost-hold)
+    bool use_place_after_lost_hold = false;
+
     // window hand-off: the last handoff_tail_nodes nodes of each window are re-propagated from the IMU
     // before they seed the next window (they carry almost no points); 0 = disabled
     int handoff_tail_nodes = 30;
