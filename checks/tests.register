@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 791 cases (7 should_fail, 40 skip), 5940 assertions, 729 python tests
-# assertions by macro: CHECK 4332, CHECK_FALSE 496, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1039, REQUIRE_FALSE 12, REQUIRE_MESSAGE 12, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 149 of them in asserting helpers; 353 calls of helpers, 2399 values, 1116 loop lines, 3057 number lines; 97 built files; 2396 python assertions
-# python lines by kind: assert 2418, call 117, conditional 2, default 107, guarded 107, loop 161, number 2135, skip 1, value 86
+# totals: 804 cases (7 should_fail, 41 skip), 6038 assertions, 744 python tests
+# assertions by macro: CHECK 4386, CHECK_FALSE 529, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1049, REQUIRE_FALSE 12, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 155 of them in asserting helpers; 359 calls of helpers, 2422 values, 1137 loop lines, 3097 number lines; 98 built files; 2414 python assertions
+# python lines by kind: assert 2436, call 117, conditional 2, default 110, guarded 107, loop 164, number 2178, skip 1, value 92
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -89,7 +89,8 @@
   built: gui_run_queue_test.cpp
   built: gui_node_facts_test.cpp
   built: gui_view_cube_test.cpp
-  built: ground_pattern_test.cpp
+  built: surface_pattern_test.cpp
+  built: place_after_lost_hold_test.cpp
   built: loop_height_drift_test.cpp
   built: reflectivity_test.cpp
   built: reflectivity_response_test.cpp
@@ -1001,90 +1002,6 @@
   assert: CHECK(actual.z()==q.element.z)
   number: filter.reset(convention,.05f)
   assert: CHECK(angle(filter.orientation(),Eigen::Quaternionf::Identity())<1e-6)
-
-[file] tests/ground_pattern_test.cpp
-  number: next() :: state = state * 6364136223846793005ULL + 1442695040888963407ULL
-  number: next() :: return double(state >> 11) / double(1ULL << 53)
-  value: node_value() :: std::uint64_t h = static_cast<std::uint64_t>(i) * 0x9E3779B97F4A7C15ULL ^ (static_cast<std::uint64_t>(j) + 0x7F4A7C15ULL) * 0xC2B2AE3D27D4EB4FULL
-  number: node_value() :: h ^= h >> 29
-  number: node_value() :: h *= 0xBF58476D1CE4E5B9ULL
-  number: node_value() :: h ^= h >> 32
-  number: node_value() :: return double(h >> 11) / double(1ULL << 53)
-  value: patterned() :: const double step = 0.3, u = x / step, v = y / step
-  value: patterned() :: const double value = (1.0 - a) * (1.0 - b) * node_value(i, j) + a * (1.0 - b) * node_value(i + 1, j) + (1.0 - a) * b * node_value(i, j + 1) + a * b * node_value(i + 1, j + 1)
-  number: patterned() :: return 40.0 + 40.0 * value
-  loop: seen() :: for (int k = 0; k < count; k++)
-  value: seen() :: const double x = cx + (2.0 * rng.next() - 1.0) * half_m, y = cy + (2.0 * rng.next() - 1.0) * half_m
-  value: seen() :: const double value = floor(x, y) + noise * (rng.next() - 0.5)
-
-[case] tests/ground_pattern_test.cpp :: ground pattern: a window placed off a patterned floor is measured back onto it
-  markers: -
-  value: const std::vector<GroundPoint> reference = seen(patterned, 3.0, -2.0, 7.0, 160000, Eigen::Vector2d::Zero(), 1, 6.0)
-  loop: for (const Eigen::Vector2d off : {Eigen::Vector2d(0.30, 0.0), Eigen::Vector2d(-0.27, 0.42), Eigen::Vector2d(0.0, 0.0), Eigen::Vector2d(0.62, -0.55)})
-  value: const std::vector<GroundPoint> window = seen(patterned, 3.4, -1.7, 5.0, 20000, off, 2, 6.0)
-  assert: CHECK(m.clear)
-  assert: CHECK((m.shift + off).norm() < 0.03)
-  assert: CHECK(m.peak > 0.5)
-  assert: CHECK(m.common_cells >= ground_pattern_min_common_cells)
-
-[case] tests/ground_pattern_test.cpp :: ground pattern: a floor without a pattern gives no measurement
-  markers: -
-  number: [uniform] return 60.0
-  value: const std::vector<GroundPoint> reference = seen(uniform, 0.0, 0.0, 7.0, 160000, Eigen::Vector2d::Zero(), 3, 20.0)
-  value: const std::vector<GroundPoint> window = seen(uniform, 0.3, 0.2, 5.0, 20000, Eigen::Vector2d(0.3, 0.0), 4, 20.0)
-  assert: CHECK_FALSE(m.clear)
-
-[case] tests/ground_pattern_test.cpp :: ground pattern: too few common cells, an offset beyond the search and empty input give no measurement
-  markers: -
-  value: const std::vector<GroundPoint> reference = seen(patterned, 0.0, 0.0, 7.0, 160000, Eigen::Vector2d::Zero(), 5, 6.0)
-  assert: CHECK_FALSE(match_ground_pattern(seen(patterned, 0.0, 0.0, 1.0, 20000, Eigen::Vector2d(0.2, 0.0), 6, 6.0), reference, options).clear)
-  assert: CHECK_FALSE(match_ground_pattern(seen(patterned, 0.0, 0.0, 4.0, 20000, Eigen::Vector2d(2.5, 0.0), 7, 6.0), reference, options).clear)
-  value: const GroundPatternMatch far = match_ground_pattern(seen(patterned, 3.4, -1.7, 5.0, 20000, Eigen::Vector2d(0.88, -0.61), 2, 6.0), reference, options)
-  assert: CHECK(far.peak > 0.5)
-  assert: CHECK((far.shift + Eigen::Vector2d(0.88, -0.61)).norm() < 0.03)
-  assert: CHECK_FALSE(far.clear)
-  assert: CHECK_FALSE(match_ground_pattern({}, reference, options).clear)
-  assert: CHECK_FALSE(match_ground_pattern(reference, {}, options).clear)
-
-[case] tests/ground_pattern_test.cpp :: ground pattern: the floor points are those below the node and within range, placed with its pose
-  markers: -
-  value: std::vector<Eigen::Affine3d> poses(2, Eigen::Affine3d::Identity())
-  number: poses[0].translation() = Eigen::Vector3d(10.0, 20.0, 1.2)
-  number: poses[1].translation() = Eigen::Vector3d(11.0, 20.0, 1.2)
-  value: const std::vector<Point3Di> points = {point(2.0, 1.0, -1.2, 0, 40.0f), point(2.0, 1.0, -1.2, 1, 50.0f), point(2.0, 1.0, -0.3, 0, 60.0f), point(12.0, 0.0, -1.2, 0, 70.0f), point(1.0, 0.0, -1.2, 7, 80.0f)}
-  assert: REQUIRE(g.size() == 2)
-  assert: CHECK(g[0].x == doctest::Approx(12.0))
-  assert: CHECK(g[0].y == doctest::Approx(21.0))
-  assert: CHECK(g[0].value == doctest::Approx(40.0))
-  assert: CHECK(g[1].x == doctest::Approx(13.0))
-  assert: CHECK(g[1].value == doctest::Approx(50.0))
-
-[case] tests/ground_pattern_test.cpp :: ground pattern: the term holds the measured node at its target with the model's weight, and nothing without a measurement
-  markers: -
-  number: window.poses.assign(4, Eigen::Affine3d::Identity())
-  number: window.poses[2].translation() = Eigen::Vector3d(1.0, 2.0, 0.5)
-  number: u.n_nodes = 4
-  number: u.n_pose_params = 24
-  number: u.n_params = 24
-  assert: CHECK(e.residuals == 0)
-  assert: CHECK(e.rhs.norm() == 0.0)
-  number: hold_ground_pattern(noise, 2, Eigen::Vector2d(1.3, 1.9), 0.05)
-  assert: CHECK(noise.ground_pattern_weight == doctest::Approx(400.0))
-  assert: CHECK(e.residuals == 2)
-  assert: CHECK(A(12, 12) == doctest::Approx(400.0))
-  assert: CHECK(A(13, 13) == doctest::Approx(400.0))
-  assert: CHECK(A.sum() == doctest::Approx(800.0))
-  assert: CHECK(e.rhs(12, 0) / A(12, 12) == doctest::Approx(0.3))
-  assert: CHECK(e.rhs(13, 0) / A(13, 13) == doctest::Approx(-0.1))
-  assert: CHECK(e.motion_cost == doctest::Approx(400.0 * (0.09 + 0.01)))
-  assert: CHECK(scale_window_noise(noise, "ground_pattern", 0.5))
-  assert: CHECK(noise.ground_pattern_weight == doctest::Approx(200.0))
-
-[case] tests/ground_pattern_test.cpp :: ground pattern: a window capture's replay is refused with the setting on, and the refusal names --replay-from
-  markers: -
-  assert: CHECK(capture_replay_refusal(capture, odometry_settings_hash(c), c).empty())
-  assert: CHECK(capture_replay_refusal(capture, odometry_settings_hash(c), c).find("--replay-from") != std::string::npos)
-  assert: CHECK(capture_replay_refusal(capture, odometry_settings_hash(OdometryConfig{}), rests).find("gyro_bias_from_rests is on") != std::string::npos)
 
 [file] tests/gui_app_settings_test.cpp
 
@@ -3800,7 +3717,7 @@
   value: const Eigen::Vector3d along(std::cos(60.0 * deg), -std::sin(60.0 * deg), 0.0)
   assert: CHECK((extra2 - a.sigma_m * a.sigma_m * 0.5 * along * along.transpose()).norm() < 1e-9)
 
-[case] tests/loop_closure_test.cpp :: loop closure odometry steps: windows the floor pattern measured leave only the gaps and its drift
+[case] tests/loop_closure_test.cpp :: loop closure odometry steps: windows the surface pattern measured leave only the gaps and its drift
   markers: -
   value: std::vector<WindowReadings> rd(20, seen_window())
   loop: for (int w = 4; w < 14; w++)
@@ -3808,26 +3725,26 @@
   value: const std::vector<LoopClosureSegment> segments = segments_of_three(20)
   value: const double pace_error = 0.75 * 0.4
   value: LoopOdometryRun run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)
-  assert: CHECK(run.floor_m == 0.0)
+  assert: CHECK(run.pattern_m == 0.0)
   assert: CHECK(run.sigma_m == std::hypot(run.s1_m, run.s2_m))
   assert: CHECK(run.s1_m == 0.5 * rule.accelerometer_error_mps2 * run.duration_s * run.duration_s)
-  assert: CHECK_FALSE(held_by_floor(run))
+  assert: CHECK_FALSE(held_by_pattern(run))
   loop: for (int w = 4; w < 14; w++)
   number: run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)
   assert: CHECK(run.s1_m == 0.0)
   assert: CHECK(run.s2_m == 0.0)
   assert: CHECK(run.sigma_m == doctest::Approx(0.05 * 10 * 0.1))
-  assert: CHECK(held_by_floor(run))
-  number: rd[6].floor_measured = rd[7].floor_measured = rd[10].floor_measured = false
+  assert: CHECK(held_by_pattern(run))
+  number: rd[6].pattern_measured = rd[7].pattern_measured = rd[10].pattern_measured = false
   number: run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)
   assert: CHECK(run.s1_m == doctest::Approx(0.5 * 0.05 * std::hypot(0.8 * 0.8, 0.4 * 0.4)))
   assert: CHECK(run.s2_m == doctest::Approx(std::hypot(2 * pace_error, pace_error)))
-  assert: CHECK(run.floor_m == doctest::Approx(0.05 * 7 * 0.1))
-  assert: CHECK_FALSE(held_by_floor(run))
-  number: rd[6].floor_measured = true
-  assert: CHECK(held_by_floor(loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)))
+  assert: CHECK(run.pattern_m == doctest::Approx(0.05 * 7 * 0.1))
+  assert: CHECK_FALSE(held_by_pattern(run))
+  number: rd[6].pattern_measured = true
+  assert: CHECK(held_by_pattern(loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)))
 
-[case] tests/loop_closure_test.cpp :: loop closure odometry steps: the floor pattern holds only the horizontal part of a run's axis
+[case] tests/loop_closure_test.cpp :: loop closure odometry steps: the surface pattern holds only the horizontal part of a run's axis
   markers: -
   value: const std::vector<LoopClosureSegment> segments = segments_of_three(20)
   value: std::vector<WindowReadings> rd(20, seen_window())
@@ -3835,17 +3752,17 @@
   number: [run_along] rd[w] = weak_window(axis, 0.1 * axis)
   number: [run_along] return loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)
   assert: CHECK(shaft.sigma_m == doctest::Approx(shaft_open.sigma_m))
-  assert: CHECK(shaft.floor_m == doctest::Approx(0.0))
-  assert: CHECK_FALSE(held_by_floor(shaft))
+  assert: CHECK(shaft.pattern_m == doctest::Approx(0.0))
+  assert: CHECK_FALSE(held_by_pattern(shaft))
   value: const Eigen::Vector3d stair = Eigen::Vector3d(1.0, 0.0, 1.0).normalized()
   value: const double h = std::sqrt(0.5)
   assert: CHECK(stair_run.s1_m == doctest::Approx(h * stair_open.s1_m))
   assert: CHECK(stair_run.s2_m == doctest::Approx(h * stair_open.s2_m))
-  assert: CHECK(stair_run.floor_m == doctest::Approx(h * 0.05 * 10 * 0.1))
+  assert: CHECK(stair_run.pattern_m == doctest::Approx(h * 0.05 * 10 * 0.1))
   assert: CHECK(stair_run.sigma_m < stair_open.sigma_m)
-  assert: CHECK_FALSE(held_by_floor(stair_run))
+  assert: CHECK_FALSE(held_by_pattern(stair_run))
   value: const Eigen::Vector3d ramp = Eigen::Vector3d(1.0, 0.0, 0.2).normalized()
-  assert: CHECK(held_by_floor(run_along(ramp, true)))
+  assert: CHECK(held_by_pattern(run_along(ramp, true)))
   assert: CHECK(run_along(ramp, true).s1_m > 0.0)
 
 [case] tests/loop_closure_test.cpp :: loop closure odometry steps: windows without readings are not read, the rule applies to the others
@@ -5049,7 +4966,7 @@
   assert: CHECK(report.runs[0].held_out_before == 0.0033834374999999993)
   assert: CHECK(same_bits(windows, c.corrected))
 
-[case] tests/loop_fine_time_test.cpp :: loop fine time corridor: a stretch the floor pattern measured stays as the odometry placed it
+[case] tests/loop_fine_time_test.cpp :: loop fine time corridor: a stretch the surface pattern measured stays as the odometry placed it
   markers: -
   call: build_corridor(c, {3.0, 6.5, 9.0, 13.0, 17.0}, nullptr, bump)
   loop: for (size_t w = 0; w < c.odometry.size(); w++)
@@ -5697,7 +5614,7 @@
   number: sample_snapshot() :: w.imu_acc.assign(w.poses.size(), Eigen::Vector3d(u(rng), u(rng), 1.0 + u(rng) * 0.01))
   number: sample_snapshot() :: r.information_ratio = 0.5 + 0.5 * u(rng)
   number: sample_snapshot() :: r.at_rest = u(rng) > 0.5
-  number: sample_snapshot() :: r.floor_measured = u(rng) > 0.5
+  number: sample_snapshot() :: r.pattern_measured = u(rng) > 0.5
   number: sample_snapshot() :: r.duration_s = 0.4 + 0.01 * u(rng)
   number: sample_snapshot() :: s.total_length_of_calculated_trajectory = 44.4 + u(rng)
   number: sample_snapshot() :: s.consecutive_distance = 12.3 + u(rng)
@@ -5762,7 +5679,7 @@
   call: pin("the built-in defaults", odometry_settings_hash(OdometryConfig{}), 0x1ad4c1d5688ff94aull)
   call: pin("settings/l2-vertical.toml", file_hash("l2-vertical.toml"), 0xf86ccbfcd39e2f17ull)
   call: file_hash("l2-vertical.toml")
-  call: pin("settings/livox-vertical.toml", file_hash("livox-vertical.toml"), 0xad6e03e9908e2513ull)
+  call: pin("settings/livox-vertical.toml", file_hash("livox-vertical.toml"), 0x62fb273e505fe371ull)
   call: file_hash("livox-vertical.toml")
 
 [case] tests/odometry_snapshot_test.cpp :: odometry snapshot: a file that isn't a snapshot is refused
@@ -7802,6 +7719,126 @@
   assert: CHECK(t.calls == 2)
   assert: CHECK(t.seconds >= 0.0)
 
+[file] tests/place_after_lost_hold_test.cpp
+  value: const Posts trees = {{-4.1, 1.3}, {-2.7, -3.2}, {0.4, 4.4}, {1.9, -1.7}, {3.6, 2.2}, {5.2, -3.9}, {-5.5, -0.8}, {2.3, 5.8}}
+  loop: equal_pillars() :: for (int k = 0; k < 19; k++)
+  number: equal_pillars() :: row.emplace_back(0.75 * k - 6.75, 2.0)
+  default: seen() :: defaults of (const Posts &posts, int first, int n, const Eigen::Vector2d &off = Eigen::Vector2d::Zero(), double size = 0.25)
+  value: seen() :: const double a = 2.399963 * k, r = size + 0.02 * std::sin(1.7 * k), h = 0.618034 * k
+  number: seen() :: out.emplace_back(post.x() + r * std::cos(a) + off.x(), post.y() + r * std::sin(a) + off.y(), 0.8 + 2.2 * (h - std::floor(h)))
+  assert: check() :: CHECK(a.points == points)
+  assert: check() :: CHECK(a.stays == doctest::Approx(stays))
+  assert: check() :: CHECK(a.fits == doctest::Approx(fits))
+  assert: check() :: CHECK(a.next_place == doctest::Approx(next))
+  assert: check() :: CHECK((a.shift - shift).norm() < 1e-9)
+  assert: check() :: CHECK(place_verdict_text(a.verdict) == place_verdict_text(verdict))
+  value: constexpr double window_s = 0.36
+  number: step() :: w.poses.assign(3, Eigen::Affine3d::Identity())
+  loop: step() :: for (int k = 0; k < 3; k++)
+  number: step() :: w.poses[k].translation() = Eigen::Vector3d(off.x(), off.y(), 1.0)
+  number: step() :: w.timestamps.emplace_back((i + k / 3.0) * window_s, 0.0)
+  number: step() :: w.readings->information_ratio = hold ? 0.05 : 0.01
+  loop: step() :: for (const Eigen::Vector3d &p : seen(posts, 3000 * i, 600))
+  number: step() :: q.point = p - Eigen::Vector3d(0.0, 0.0, 1.0)
+  number: step() :: q.index_pose = 1
+  number: step() :: return follow_lost_hold(points, windows, windows.size() - 1, carry, logger)
+  loop: steps() :: for (int k = 0; k < n; k++)
+  value: const Eigen::Vector2d right(0.0, 0.0), slipped(0.06, -0.52)
+  value: CountingProgress :: int changes = 0
+
+[case] tests/place_after_lost_hold_test.cpp :: place after lost hold: the comparison gives the Python reference's answers
+  markers: -
+  call: check(compare_places(seen(trees, 0, 2000), seen(trees, 5000, 2000, {0.08, 0.5})), 352, 0.0, 1.0, 0.125, {-0.05, -0.475}, PlaceVerdict::counts)
+  call: check(compare_places(seen(trees, 0, 2000), seen(trees, 5000, 2000, {0.03, 0.0})), 352, 1.0, 1.0, 0.125, {0.025, 0.0}, PlaceVerdict::stands_right)
+  call: check(compare_places(seen(equal_pillars(), 0, 2000), seen(equal_pillars(), 5000, 2000, {0.35, 0.0})), 861, 0.0, 1.0, 0.9512195121951219, {-0.35, 0.05}, PlaceVerdict::not_the_only)
+  assert: CHECK(compare_places(seen(trees, 0, 2000), seen(trees, 5000, 2000, {0.0, 2.4})).verdict == PlaceVerdict::too_few_points)
+  assert: CHECK(compare_places({}, {}).verdict == PlaceVerdict::too_few_points)
+  call: check(compare_places(seen(trees, 0, 6000, {0.0, 0.0}, 1.5), seen(trees, 9000, 6000, {-0.63, 0.21}, 1.5)), 1312, 0.0, 1.0, 0.22027439024390244, {0.6500000000000001, -0.2}, PlaceVerdict::counts)
+
+[case] tests/place_after_lost_hold_test.cpp :: place after lost hold: only points above the ground and between the ranges take part
+  markers: -
+  value: std::vector<Eigen::Affine3d> poses(1, Eigen::Affine3d(Eigen::Translation3d(10.0, 0.0, 1.5)))
+  loop: for (const Eigen::Vector3d &p : {Eigen::Vector3d(3, 0, 0), Eigen::Vector3d(3, 0, -1.4), Eigen::Vector3d(0.5, 0, 0), Eigen::Vector3d(20, 0, 0), Eigen::Vector3d(4, 0, -0.5)})
+  number: points.back().index_pose = 0
+  assert: REQUIRE(kept.size() == 2)
+  assert: CHECK((kept[0] - Eigen::Vector3d(13, 0, 1.5)).norm() < 1e-12)
+  assert: CHECK((kept[1] - Eigen::Vector3d(14, 0, 1.0)).norm() < 1e-12)
+
+[case] tests/place_after_lost_hold_test.cpp :: place after lost hold: a turn without hold, the slip found by the second window that sees the surroundings again
+  markers: -
+  assert: CHECK_FALSE(walk.steps(10, trees, right, true))
+  assert: CHECK_FALSE(walk.steps(4, nothing, slipped, false))
+  number: walk.carry.surface_reference.push_back({{1.0, 1.0, 1.0, 0.0f}})
+  assert: CHECK_FALSE(walk.step(trees, slipped, hold))
+  assert: REQUIRE(move)
+  assert: CHECK(move->first_lost == 10)
+  assert: CHECK(move->first_found == 14)
+  assert: CHECK(move->last == 15)
+  assert: CHECK((move->shift + slipped).norm() < 0.05)
+  assert: CHECK_FALSE(walk.carry.lost_hold.section)
+  assert: CHECK((end_to_continue_from(walk.windows, 15, walk.carry).translation() - Eigen::Vector3d(slipped.x() + move->shift.x(), slipped.y() + move->shift.y(), 1.0)).norm() < 1e-12)
+  assert: CHECK((end_to_continue_from(walk.windows, 14, walk.carry).translation() - walk.windows[14].poses.back().translation()).norm() == 0.0)
+  assert: CHECK(window_before_previous(walk.windows, 16, walk.carry) == &walk.windows[14])
+  assert: CHECK(window_before_previous(walk.windows, 17, walk.carry) == nullptr)
+  assert: CHECK(walk.carry.surface_reference.back()[0].y == doctest::Approx(1.0 + move->shift.y()))
+  assert: CHECK(walk.carry.velocity_cov(0, 0) == doctest::Approx(std::pow(move->shift.norm() / (4 * window_s), 2)))
+  assert: CHECK(walk.carry.velocity_cov(2, 2) == 0.0)
+  assert: CHECK(progress.changes == 1)
+  value: double largest = 0.0, last = 0.0
+  loop: for (std::size_t w = 0; w < walk.windows.size(); w++)
+  loop: for (std::size_t k = 0; k < 3; k++)
+  assert: CHECK(walk.windows[w].poses[k].translation().z() == 1.0)
+  assert: CHECK(largest == doctest::Approx(move->shift.norm() / 12.0))
+  assert: CHECK(last == doctest::Approx(move->shift.norm()))
+  assert: CHECK((walk.windows[9].poses[2].translation() - before[9].poses[2].translation()).norm() == 0.0)
+  assert: CHECK_FALSE(walk.windows[9].readings->pattern_measured)
+  assert: CHECK(walk.windows[12].readings->pattern_measured)
+  value: std::vector<WindowRecordRow> rows(2)
+  number: rows[0].window = 9
+  number: rows[1].window = 12
+  number: rows[0].readings = rows[1].readings = WindowReadings{}
+  assert: CHECK_FALSE(rows[0].readings->pattern_measured)
+  assert: CHECK(rows[1].readings->pattern_measured)
+
+[case] tests/place_after_lost_hold_test.cpp :: place after lost hold: where the path stays
+  markers: -
+  assert: CHECK_FALSE(walk.steps(10, trees, right, true))
+  assert: [it stands right after the section] CHECK_FALSE(walk.steps(4, nothing, right, false))
+  assert: [it stands right after the section] CHECK_FALSE(walk.step(trees, right, true))
+  assert: [it stands right after the section] CHECK_FALSE(walk.carry.lost_hold.section)
+  assert: [one window without hold is no section] CHECK_FALSE(walk.steps(1, nothing, slipped, false))
+  assert: [one window without hold is no section] CHECK_FALSE(walk.steps(12, trees, slipped, true))
+  assert: [two windows in a row that do not agree] CHECK_FALSE(walk.steps(4, nothing, slipped, false))
+  loop: [two windows in a row that do not agree] for (int k = 0; k < 6; k++)
+  assert: [two windows in a row that do not agree] CHECK_FALSE(walk.step(trees, k % 2 ? slipped : Eigen::Vector2d(0.6, 0.6), true))
+  assert: [9 s without hold are still asked about for the full 3 s] CHECK_FALSE(walk.steps(25, nothing, slipped, false))
+  assert: [9 s without hold are still asked about for the full 3 s] CHECK_FALSE(walk.steps(6, nothing, slipped, true))
+  assert: [9 s without hold are still asked about for the full 3 s] CHECK(walk.carry.lost_hold.section)
+  assert: [9 s without hold are still asked about for the full 3 s] CHECK_FALSE(walk.steps(4, nothing, slipped, true))
+  assert: [9 s without hold are still asked about for the full 3 s] CHECK_FALSE(walk.carry.lost_hold.section)
+  assert: [a section longer than 10 s] CHECK_FALSE(walk.steps(30, nothing, slipped, false))
+  assert: [a section longer than 10 s] CHECK_FALSE(walk.steps(4, trees, slipped, false))
+  assert: [a section longer than 10 s] CHECK(walk.carry.lost_hold.section)
+  assert: [a section longer than 10 s] CHECK_FALSE(walk.steps(4, trees, slipped, true))
+  assert: [a section longer than 10 s] CHECK_FALSE(walk.carry.lost_hold.section)
+  assert: [the old surroundings do not come back within 3 s] CHECK_FALSE(walk.steps(4, nothing, slipped, false))
+  assert: [the old surroundings do not come back within 3 s] CHECK_FALSE(walk.steps(10, nothing, slipped, true))
+  assert: [the old surroundings do not come back within 3 s] CHECK_FALSE(walk.carry.lost_hold.section)
+  assert: CHECK(walk.carry.lost_hold.moves.empty())
+  assert: CHECK(progress.changes == 0)
+  loop: for (std::size_t w = 0; w < before.size(); w++)
+  assert: CHECK(walk.windows[w].poses[1].matrix() == before[w].poses[1].matrix())
+
+[case] tests/place_after_lost_hold_test.cpp :: place after lost hold: equal pillars move nothing
+  markers: -
+  assert: CHECK_FALSE(walk.steps(10, equal_pillars(), right, true))
+  assert: CHECK_FALSE(walk.steps(4, nothing, {0.35, 0.0}, false))
+  assert: CHECK_FALSE(walk.steps(12, equal_pillars(), {0.35, 0.0}, true))
+
+[case] tests/place_after_lost_hold_test.cpp :: place after lost hold: a window capture's replay is refused with it on
+  markers: -
+  assert: CHECK(capture_replay_refusal(WindowCapture{}, odometry_settings_hash(c), c).find("--replay-from") != std::string::npos)
+
 [file] tests/place_notes_test.cpp
   number: three_found() :: found.places = {found_place("P2-3", 2, 3, "Weak run, 0:02 to 0:04"), found_place("P5-5", 5, 5, "Bent, 0:05"), found_place("P7-8", 7, 8, "Fast, 0:07 to 0:09")}
   number: ten_windows() :: session.windows.assign(10, SessionWindow())
@@ -9056,7 +9093,7 @@
   number: p.sigma_m = 1.24
   number: p.fast = p.bias_high = 0
   assert: CHECK(place_words(p, 42.0, 61.0) == "Weak run, 0:42 to 1:01 (2 windows): the LiDAR held little along one direction, placed within +-1.2 m along it")
-  assert: CHECK(place_words(p, 42.0, 61.0) == "Held by the floor pattern, 0:42 to 1:01 (2 windows): little in the scans' shape along one direction, placed within +-1.2 m along it")
+  assert: CHECK(place_words(p, 42.0, 61.0) == "Held by the surface pattern, 0:42 to 1:01 (2 windows): little in the scans' shape along one direction, placed within +-1.2 m along it")
 
 [file] tests/revisit_fit_test.cpp
   value: constexpr double PI = 3.141592653589793
@@ -10702,7 +10739,7 @@
   number: expected_sources() :: if (noise.ndt.projection_ratio_full > 0.0)
   number: expected_sources() :: turn.x = turn.y = turn.z = 0.0
   loop: expected_sources() :: for (const auto &[name, weights] : {std::pair<const char *, const MotionEdgeWeights *>{"edge_position", &position}, {"edge_rotation", &turn}})
-  number: expected_sources() :: add("ground_pattern", noise.ground_pattern_weight > 0.0, [&](WindowEquations &e) {...})
+  number: expected_sources() :: add("surface_pattern", noise.surface_pattern_information.trace() > 0.0, [&](WindowEquations &e) {...})
   value: same() :: const double floor = 1e-14 * std::max(a.cwiseAbs().maxCoeff(), b.cwiseAbs().maxCoeff())
   number: same() :: return ((a - b).cwiseAbs().array() <= 1e-10 * (a.cwiseAbs() + b.cwiseAbs()).array() + floor).all()
   value: completeness_findings() :: Eigen::MatrixXd H = Eigen::MatrixXd::Zero(visited[0].H.rows(), visited[0].H.cols())
@@ -10716,7 +10753,8 @@
   number: check_completeness() :: w.velocity.start = Eigen::Vector3d(1.0, 0.0, 0.0)
   number: check_completeness() :: w.velocity.end = Eigen::Vector3d(0.97, 0.02, 0.0)
   number: check_completeness() :: w.gyro_bias.mean = Eigen::Vector3d(0.001, 0.0, -0.002)
-  number: check_completeness() :: hold_ground_pattern(noise, static_cast<int>(w.poses.size() / 2), w.poses[w.poses.size() / 2].translation().head<2>() + Eigen::Vector2d(0.05, -0.03), 0.04)
+  number: check_completeness() :: claim << 900.0, 120.0, 0.0, 120.0, 40.0, 15.0, 0.0, 15.0, 2500.0
+  number: check_completeness() :: hold_surface_pattern(noise, static_cast<int>(w.poses.size() / 2), w.poses[w.poses.size() / 2].translation() + Eigen::Vector3d(0.05, -0.03, 0.02), claim)
   number: check_completeness() :: noise.zero_velocity_weight = 250.0
   assert: check_completeness() :: REQUIRE(scale_window_noise(noise, k.scale_source, k.scale_k))
   value: check_completeness() :: Eigen::Vector3d offset(0.01, -0.02, 0.005)
@@ -11505,6 +11543,185 @@
   number: write_still_recording() :: points.push_back(i % 3 == 0 ? Eigen::Vector3d(4.0, u, v) : i % 3 == 1 ? Eigen::Vector3d(u, 4.0, v) : Eigen::Vector3d(u, 8.0 * b - 4.0, -1.0))
   number: write_still_recording() :: intensity.push_back(100)
   number: write_still_recording() :: times.push_back((1000.0 + i * 4.0 / 80000) * 1e-9 + time_shift_s * 1e-9)
+
+[file] tests/surface_pattern_test.cpp
+  number: next() :: state = state * 6364136223846793005ULL + 1442695040888963407ULL
+  number: next() :: return double(state >> 11) / double(1ULL << 53)
+  value: node_value() :: std::uint64_t h = 0x7F4A7C15ULL
+  number: node_value() :: h = (h ^ static_cast<std::uint64_t>(i)) * 0x9E3779B97F4A7C15ULL
+  number: node_value() :: h ^= h >> 29
+  number: node_value() :: h *= 0xBF58476D1CE4E5B9ULL
+  number: node_value() :: h ^= h >> 32
+  number: node_value() :: return double(h >> 11) / double(1ULL << 53)
+  value: blobs() :: const Eigen::Vector3d u = p / 0.3
+  number: blobs() :: std::array<long long, 3> low{}
+  loop: blobs() :: for (int a = 0; a < 3; a++)
+  value: blobs() :: double sum = 0.0
+  loop: blobs() :: for (int corner = 0; corner < 8; corner++)
+  number: blobs() :: std::array<long long, 3> n = low
+  value: blobs() :: double w = 1.0
+  loop: blobs() :: for (int a = 0; a < 3; a++)
+  value: blobs() :: const bool upper = corner >> a & 1
+  number: blobs() :: n[std::size_t(a)] += upper ? 1 : 0
+  number: blobs() :: w *= upper ? part : 1.0 - part
+  number: blobs() :: return 40.0 + 60.0 * sum
+  number: on_floor() :: return {r.between(-3, 3), r.between(-3, 3), 0.04 + r.between(-0.015, 0.015)}
+  number: on_wall() :: return {r.between(-3, 3), 3.03 + r.between(-0.015, 0.015), r.between(0, 3)}
+  number: on_roof() :: return {r.between(-3, 3), r.between(-2, 2), 3.03 + r.between(-0.015, 0.015)}
+  number: on_floor_and_wall() :: return r.next() < 0.5 ? on_floor(r) : on_wall(r)
+  loop: seen() :: for (int k = 0; k < count; k++)
+  value: seen() :: const float value = static_cast<float>(paint(p) + noise * (rng.next() - 0.5))
+  value: const Eigen::Vector3d middle(0.0, 0.0, 1.0)
+  value: match() :: const std::vector<SurfacePoint> reference = seen(surface, paint, 120000, Eigen::Vector3d::Zero(), 1, noise)
+  value: match() :: const std::vector<SurfacePoint> window = seen(surface, paint, 40000, off, 2, noise)
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: a window placed off a patterned floor and wall is measured back onto them in all three directions
+  markers: -
+  loop: for (const Eigen::Vector3d off : {Eigen::Vector3d(0.23, -0.31, 0.17), Eigen::Vector3d(0.0, 0.0, 0.0), Eigen::Vector3d(-0.55, 0.4, -0.08)})
+  value: const SurfacePatternMatch m = match(on_floor_and_wall, blobs, off, 6.0)
+  assert: CHECK((m.shift + off).cwiseAbs().maxCoeff() < 0.03)
+  assert: CHECK(m.reality > 0.99)
+  assert: CHECK(m.measured())
+  loop: for (int a = 0; a < 3; a++)
+  assert: CHECK(m.sigma_along(Eigen::Vector3d::Unit(a)) < 0.05)
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: a slightly wrong speed, which smears the windows before, does not widen the claim
+  markers: -
+  number: [wide] return blobs(p / 1.5)
+  loop: for (int before = 1; before <= 8; before++)
+  value: const std::vector<SurfacePoint> one = seen(on_floor_and_wall, wide, 15000, -0.10 * 0.36 * before * along, 10 + std::uint64_t(before), 6.0)
+  value: const std::vector<SurfacePoint> window = seen(on_floor_and_wall, wide, 40000, Eigen::Vector3d::Zero(), 2, 6.0)
+  assert: CHECK(read_surface_pattern(search_surface_pattern(window, reference, middle, options), options).sigma_along(along) < 0.05)
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: stripes along a wall hold nothing along them, but across them
+  markers: -
+  number: [stripes] return blobs({0.0, 0.0, p.z()})
+  value: const SurfacePatternMatch m = match(on_wall, stripes, Eigen::Vector3d(0.2, 0.0, 0.05), 4.0)
+  assert: CHECK(m.sigma_along(along) > 0.20)
+  assert: CHECK(m.sigma_along(Eigen::Vector3d::UnitZ()) < surface_pattern_measured_sigma_m)
+  assert: CHECK(std::abs(m.shift.z() + 0.05) < 0.03)
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: beams that repeat across the walk do not claim one beam's place for the next one's
+  markers: -
+  number: [beams] return p.x() - 0.75 * std::floor(p.x() / 0.75) < 0.15 ? 15.0 : 70.0
+  loop: for (const double off : {0.10, 0.15, 0.35, -0.25, -0.45})
+  assert: CHECK(match(on_roof, beams, Eigen::Vector3d(off, 0.0, 0.05), 8.0).sigma_along(along) > 0.20)
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: no pattern, an offset beyond the search and no points give no measurement
+  markers: -
+  number: [bare] return 50.0
+  assert: CHECK_FALSE(match(on_floor_and_wall, bare, Eigen::Vector3d(0.1, 0.1, 0.0), 20.0).measured())
+  assert: CHECK(match(on_floor_and_wall, blobs, Eigen::Vector3d(1.2, 0.1, 0.0), 6.0).sigma_along(along) > 0.5)
+  value: const std::vector<SurfacePoint> some = seen(on_floor, blobs, 1000, Eigen::Vector3d::Zero(), 3, 0.0)
+  assert: CHECK_FALSE(read_surface_pattern(search_surface_pattern({}, some, middle, options), options).measured())
+  assert: CHECK_FALSE(read_surface_pattern(search_surface_pattern(some, {}, middle, options), options).measured())
+  assert: CHECK_FALSE(read_surface_pattern(SurfaceScores{}, options).measured())
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: the search over the cores gives every shift the value of a sum on its own
+  markers: -
+  value: const std::vector<SurfacePoint> reference = seen(on_floor_and_wall, blobs, 60000, Eigen::Vector3d::Zero(), 1, 6.0)
+  value: const std::vector<SurfacePoint> window = seen(on_floor_and_wall, blobs, 20000, Eigen::Vector3d(0.2, 0.1, 0.0), 2, 6.0)
+  number: options.search_m = 0.3
+  assert: REQUIRE(wide.at[0].common.size() == 4913)
+  assert: REQUIRE(narrow.at[0].common.size() == 343)
+  loop: for (std::size_t k = 0; k < narrow.at[0].common.size(); k++)
+  assert: REQUIRE(wide.shift(w) == narrow.shift(k))
+  number: equal = equal && wide.at[0].common[w] == narrow.at[0].common[k] && wide.at[0].correlation[w] == narrow.at[0].correlation[k]
+  assert: CHECK(equal)
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: the points are those between the two ranges from their node, placed with its pose
+  markers: -
+  value: std::vector<Eigen::Affine3d> poses(2, Eigen::Affine3d::Identity())
+  number: poses[1].translation() = Eigen::Vector3d(11.0, 20.0, 1.2)
+  value: const std::vector<SurfacePoint> s = surface_points({point(2.0, 1.0, 0.5, 1, 40.0f), point(1.0, 1.0, -0.8, 0, 50.0f), point(9.0, 5.0, 0.0, 0, 60.0f), point(3.0, 0.0, 0.0, 7, 70.0f), point(0.0, 0.0, -1.7, 0, 80.0f)}, poses, options)
+  assert: REQUIRE(s.size() == 2)
+  assert: CHECK(s[0].x == doctest::Approx(13.0))
+  assert: CHECK(s[0].y == doctest::Approx(21.0))
+  assert: CHECK(s[0].z == doctest::Approx(1.7))
+  assert: CHECK(s[0].value == doctest::Approx(40.0))
+  assert: CHECK(s[1].value == doctest::Approx(80.0))
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: the step measures a moving window against the windows before it, and holds its middle node
+  markers: -
+  value: const Eigen::Vector3d eye(0.0, 0.0, 2.0)
+  loop: for (const SurfacePoint &s : seen(on_floor_and_wall, blobs, seed == 1 ? 120000 : 40000, Eigen::Vector3d::Zero(), seed, 6.0))
+  number: [points_from_eye] p.index_pose = 1
+  number: [window_at] w.poses.assign(3, Eigen::Affine3d::Identity())
+  loop: for (std::size_t k = 0; k < 3; k++)
+  number: [window_at] w.poses[k].translation() = eye + off + Eigen::Vector3d(0.3 * (static_cast<double>(k) - 1.0), 0.0, 0.0)
+  value: const std::vector<Point3Di> before = points_from_eye(1), now = points_from_eye(2)
+  assert: CHECK_FALSE(measure_surface_pattern(options, before, window_at({0, 0, 0}), false, carry, noise))
+  number: keep_surface_reference(options, before, window_at({0, 0, 0}), carry)
+  assert: CHECK_FALSE(measure_surface_pattern(options, now, window_at({0, 0, 0}), true, carry, noise))
+  assert: CHECK_FALSE(measure_surface_pattern(defaults, now, window_at({0, 0, 0}), false, carry, noise))
+  assert: CHECK(carry.surface_pattern_windows == 0)
+  value: const Eigen::Vector3d off(0.2, -0.1, 0.0)
+  assert: REQUIRE(match)
+  assert: CHECK(match->measured())
+  assert: CHECK(noise.surface_pattern_node == 1)
+  assert: CHECK((noise.surface_pattern_target - eye).norm() < 0.05)
+  assert: CHECK(carry.surface_pattern_windows == 1)
+  assert: CHECK(carry.surface_pattern_held == 1)
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: a claim's sigma along a direction, 1 m where nothing is claimed
+  markers: -
+  assert: CHECK_FALSE(m.measured())
+  assert: CHECK(m.sigma_along(along) == doctest::Approx(1.0))
+  number: m.information = Eigen::Vector3d(400.0, 100.0, 0.0).asDiagonal()
+  assert: CHECK(m.sigma_along(along) == doctest::Approx(0.05).epsilon(0.01))
+  assert: CHECK(m.sigma_along(Eigen::Vector3d(1.0, 1.0, 0.0).normalized()) == doctest::Approx(std::sqrt(0.5 * 0.0025 + 0.5 * 0.01)).epsilon(0.01))
+  assert: CHECK(m.sigma_along(Eigen::Vector3d(1.0, 0.0, 0.01).normalized()) < 0.06)
+  assert: CHECK(m.sigma_along(Eigen::Vector3d::UnitZ()) == doctest::Approx(1.0))
+  assert: CHECK(surface_pattern_measured(m, Eigen::Vector3d::UnitY()))
+  assert: CHECK_FALSE(surface_pattern_measured(m, Eigen::Vector3d::UnitZ()))
+  assert: CHECK_FALSE(surface_pattern_measured(std::nullopt, along))
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: the term holds the measured node at its target with the claim of each direction, and nothing without a measurement
+  markers: -
+  number: window.poses.assign(4, Eigen::Affine3d::Identity())
+  number: window.poses[2].translation() = Eigen::Vector3d(1.0, 2.0, 0.5)
+  number: u.n_nodes = 4
+  number: u.n_pose_params = 24
+  number: u.n_params = 24
+  assert: CHECK(e.residuals == 0)
+  assert: CHECK(e.rhs.norm() == 0.0)
+  number: claim << 400.0, 50.0, 0.0, 50.0, 100.0, -20.0, 0.0, -20.0, 900.0
+  value: const Eigen::Vector3d move(0.3, -0.1, 0.05)
+  number: hold_surface_pattern(noise, 2, window.poses[2].translation() + move, claim)
+  assert: CHECK(e.residuals == 3)
+  assert: CHECK((A.block<3, 3>(12, 12) - claim).norm() < 1e-12)
+  assert: CHECK(A.sum() == doctest::Approx(claim.sum()))
+  value: const Eigen::Vector3d b = e.rhs.block<3, 1>(12, 0)
+  assert: CHECK((claim.inverse() * b - move).norm() < 1e-12)
+  assert: CHECK(e.motion_cost == doctest::Approx(move.dot(claim * move)))
+  assert: CHECK(scale_window_noise(noise, "surface_pattern", 0.5))
+  assert: CHECK((noise.surface_pattern_information - 0.5 * claim).norm() < 1e-12)
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: refused with values that make no picture, and in a window capture's replay
+  markers: -
+  assert: CHECK(refusals(c) == before)
+  assert: CHECK(capture_replay_refusal(WindowCapture{}, odometry_settings_hash(c), c).find("--replay-from") != std::string::npos)
+  number: tiny.surface_pattern_cell_m = 0.001
+  assert: CHECK(refusals(tiny) == before + 1)
+  number: ranges.surface_pattern_max_range_m = 1.0
+  assert: CHECK(refusals(ranges) == before + 1)
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: the same answers as the Python reference on recorded scans
+  markers: skip
+  assert: REQUIRE(folder)
+  value: int scans = 0
+  value: double farthest_m = 0.0, most_share = 0.0
+  assert: REQUIRE(in.read(reinterpret_cast<char *>(d.data()), static_cast<std::streamsize>(d.size() * sizeof(double))))
+  value: std::size_t at = 0
+  loop: for (int a = 0; a < 3; a++)
+  loop: for (int a = 0; a < 3; a++)
+  loop: for (int a = 0; a < 9; a++)
+  number: information(a / 3, a % 3) = take()
+  assert: CHECK((m.shift - shift).norm() < 0.001)
+  assert: CHECK((m.information - information).norm() <= 0.01 * std::max(information.norm(), 1.0))
+  number: most_share = std::max(most_share, (m.information - information).norm() / std::max(information.norm(), 1.0))
+  number: MESSAGE(scans << " scans, largest difference of the shift " << 1000.0 * farthest_m << " mm, of the information " << 100.0 * most_share << " %")
+  assert: CHECK(scans > 0)
 
 [file] tests/synthetic_inertial.cpp
   value: constexpr double pi = 3.14159265358979323846
@@ -15520,7 +15737,8 @@
   assert: self.assertNotIn(('loop_closure', 'loop_closure_time_support_limit'), want)
   assert: self.assertNotIn(('lidar_odometry_control', 'window_settled_step_m'), want)
   number: want['lidar_odometry_control', 'window_settled_step_m'] = 1e-05
-  assert: self.assertNotIn(('ground_pattern', 'use_ground_pattern'), want)
+  loop: for (section, key) in (('surface_pattern', 'use_surface_pattern'), ('place_after_lost_hold', 'use_place_after_lost_hold'))
+  assert: self.assertNotIn((section, key), want)
   assert: self.assertNotIn(('loop_closure', 'loop_closure_height_drift_max_m'), want)
   number: want['loop_closure', 'loop_closure_height_drift_max_m'] = 3.0
   assert: self.assertEqual(diff, [], f"{role} ({fixture[role]['file']})")
@@ -17028,6 +17246,55 @@
   number: x, sig, _ = ps.place(grid, kind, np.zeros(len(grid) - 1), [], 0.0, RULE)
   assert: self.assertLess(abs(x[70] - x[20]), 1e-06)
   assert: self.assertGreater(sig[-1], 1.0)
+
+[file] tests/test_place_after_lost_hold.py
+  number: sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+  value: TREES = [(-4.1, 1.3), (-2.7, -3.2), (0.4, 4.4), (1.9, -1.7), (3.6, 2.2), (5.2, -3.9), (-5.5, -0.8), (2.3, 5.8)]
+  value: ROW = [(0.75 * k, 2.0) for k in range(-9, 10)]
+  default: post() :: defaults of post(rng, x, y, n, r=0.12)
+  number: post() :: a = rng.uniform(0, 2 * np.pi, n)
+  number: post() :: return np.column_stack([x + r * np.cos(a), y + r * np.sin(a), rng.uniform(0.8, 3.0, n)]) + rng.normal(0, 0.01, (n, 3))
+  default: seen() :: defaults of seen(places, seed, n=400)
+
+[case] tests/test_place_after_lost_hold.py :: PlaceFoundAgain.test_a_slip_of_half_a_metre_is_brought_back
+  markers: -
+  number: moved = np.array([0.08, 0.5])
+  number: shift, answers = pl.find_place(seen(TREES, 1), [seen(TREES, s) + (*moved, 0) for s in (2, 3)])
+  assert: self.assertIsNotNone(shift, [a.why_not for a in answers])
+  assert: self.assertLess(np.linalg.norm(shift + moved), 0.05)
+
+[case] tests/test_place_after_lost_hold.py :: PlaceFoundAgain.test_one_window_alone_is_not_enough
+  markers: -
+  assert: self.assertIsNone(pl.find_place(seen(TREES, 1), [seen(TREES, 2) + (0, 0.5, 0)])[0])
+
+[case] tests/test_place_after_lost_hold.py :: PlaceFoundAgain.test_two_windows_that_disagree_do_not_count
+  markers: -
+  assert: self.assertIsNone(pl.find_place(seen(TREES, 1), [seen(TREES, 2) + (0, 0.5, 0), seen(TREES, 3) + (0, 0.9, 0)])[0])
+
+[case] tests/test_place_after_lost_hold.py :: PlaceFoundAgain.test_a_path_that_stands_right_is_not_moved
+  markers: -
+  number: a = pl.compare(seen(TREES, 1), seen(TREES, 2))
+  assert: self.assertEqual(a.why_not, 'the path stands right')
+
+[case] tests/test_place_after_lost_hold.py :: PlaceFoundAgain.test_equal_pillars_in_a_row_give_no_place
+  markers: -
+  loop: for off in (0.2, 0.35, 0.5)
+  number: a = pl.compare(seen(ROW, 1), seen(ROW, 2) + (off, 0, 0))
+  assert: self.assertNotEqual(a.why_not, '', off)
+
+[case] tests/test_place_after_lost_hold.py :: PlaceFoundAgain.test_a_slip_beyond_the_search_does_not_count
+  markers: -
+  assert: self.assertIsNone(pl.find_place(seen(TREES, 1), [seen(TREES, s) + (0, 2.4, 0) for s in (2, 3)])[0])
+
+[case] tests/test_place_after_lost_hold.py :: PlaceFoundAgain.test_other_surroundings_give_no_place
+  markers: -
+  number: rng = np.random.default_rng(9)
+  number: other = [tuple(p) for p in rng.uniform(-6, 6, (8, 2))]
+  assert: self.assertIsNone(pl.find_place(seen(TREES, 1), [seen(other, s) for s in (2, 3)])[0])
+
+[case] tests/test_place_after_lost_hold.py :: PlaceFoundAgain.test_too_few_points_say_so
+  markers: -
+  assert: self.assertEqual(pl.compare(seen(TREES, 1), seen(TREES[:1], 2, 20)).why_not, 'too few points')
 
 [file] tests/test_reflectivity.py
   value: ROOT = Path(__file__).resolve().parents[1]
@@ -19247,6 +19514,78 @@
   assert: self.assertIn('NOT MEASURED', out.getvalue())
   assert: self.assertEqual(t.main([self.file(HEADER)]), 1)
 
+[file] tests/test_surface_pattern.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  value: (CELL, SEARCH) = (0.1, 0.8)
+  value: LOG_E0 = 20.0
+  value: FLOOR = 0.015
+  default: pattern() :: defaults of pattern(xyz, scale=0.3, seed=3)
+  number: pattern() :: g = ndimage.gaussian_filter(np.random.default_rng(seed).normal(0.0, 1.0, (200, 200, 120)), scale / 0.05 / 2.5)
+  number: pattern() :: _NOISE[scale, seed] = 50.0 + 20.0 * g / g.std()
+  number: pattern() :: return ndimage.map_coordinates(_NOISE[scale, seed], (xyz + np.array([5.0, 5.0, 2.0])).T / 0.05, order=1, mode='nearest')
+  number: floor_and_wall() :: f = np.column_stack([rng.uniform(-3, 3, n), rng.uniform(-3, 3, n), 0.04 + rng.normal(0, 0.01, n)])
+  number: floor_and_wall() :: w = np.column_stack([rng.uniform(-3, 3, n), 3.03 + rng.normal(0, 0.01, n), rng.uniform(0, 3, n)])
+  number: answer() :: middle = np.array([0.0, 0.0, 1.0])
+
+[case] tests/test_surface_pattern.py :: PatternedScene.test_a_known_shift_is_found_in_all_three_directions
+  markers: -
+  number: ref = floor_and_wall(60000, 1)
+  number: scan = floor_and_wall(20000, 2)
+  number: planted = np.array([0.23, -0.31, 0.17])
+  assert: self.assertLess(np.max(np.abs(err)), 0.03, err)
+  assert: self.assertGreater(r['q'], 0.99)
+  loop: for u in np.eye(3)
+  assert: self.assertLess(sp.sigma_along(r['info']['rivals'], u), 0.05)
+
+[case] tests/test_surface_pattern.py :: PatternedScene.test_a_slightly_wrong_speed_does_not_widen_the_claim
+  markers: -
+  number: scan = floor_and_wall(20000, 2)
+  number: parts = [floor_and_wall(8000, 10 + i) for i in range(8)]
+  number: ref = np.vstack([p - np.array([0.15 * 0.36 * (i + 1), 0.0, 0.0]) for i, p in enumerate(parts)])
+  number: ref_v = np.concatenate([pattern(p, 0.45) for p in parts])
+  number: r = answer(scan, pattern(scan, 0.45), ref, ref_v, np.zeros(3))
+  assert: self.assertLess(sp.sigma_along(r['info']['rivals'], np.array([1.0, 0.0, 0.0])), 0.05)
+
+[case] tests/test_surface_pattern.py :: PatternedScene.test_stripes_along_a_wall_hold_nothing_along_them
+  markers: -
+  number: rng = np.random.default_rng(4)
+  number: wall = lambda n: np.column_stack([rng.uniform(-3, 3, n), 3.03 + rng.normal(0, 0.01, n), rng.uniform(0, 3, n)])
+  number: stripes = lambda x: 50.0 + 20.0 * np.sin(x[:, 2] * 9.0)
+  number: ref, scan = (wall(60000), wall(20000))
+  number: r = answer(scan, stripes(scan), ref, stripes(ref), np.array([0.2, 0.0, 0.05]))
+  assert: self.assertGreater(sp.sigma_along(r['info']['rivals'], np.array([1.0, 0.0, 0.0])), 0.2)
+
+[case] tests/test_surface_pattern.py :: PatternedScene.test_beams_that_repeat_hold_nothing_along_the_walk
+  markers: -
+  number: rng = np.random.default_rng(7)
+  number: roof = lambda n: np.column_stack([rng.uniform(-3, 3, n), rng.uniform(-2, 2, n), 3.03 + rng.normal(0, 0.01, n)])
+  number: beams = lambda x: np.where(np.mod(x[:, 0], 0.75) < 0.15, 15.0, 70.0) + rng.normal(0, 3, len(x))
+  number: ref, scan = (roof(60000), roof(20000))
+  number: r = answer(scan, beams(scan), ref, beams(ref), np.array([0.1, 0.0, 0.05]))
+  assert: self.assertGreater(sp.sigma_along(r['info']['rivals'], np.array([1.0, 0.0, 0.0])), 0.2)
+
+[case] tests/test_surface_pattern.py :: PatternedScene.test_a_scene_without_pattern_gives_no_information
+  markers: -
+  number: rng = np.random.default_rng(5)
+  number: ref, scan = (floor_and_wall(60000, 1), floor_and_wall(20000, 2))
+  number: r = answer(scan, 50.0 + rng.normal(0, 5, len(scan)), ref, 50.0 + rng.normal(0, 5, len(ref)), np.array([0.1, 0.1, 0.0]))
+  assert: self.assertLess(np.trace(r['info']['rivals']), 1.0)
+
+[case] tests/test_surface_pattern.py :: PatternedScene.test_a_shift_outside_the_box_gives_no_information
+  markers: -
+  number: ref = floor_and_wall(60000, 1)
+  number: scan = floor_and_wall(20000, 2)
+  number: r = answer(scan, pattern(scan), ref, pattern(ref), np.array([1.2, 0.1, 0.0]))
+  assert: self.assertGreater(sp.sigma_along(r['info']['rivals'], np.array([1.0, 0.0, 0.0])), 0.5)
+
+[case] tests/test_surface_pattern.py :: Reading.test_v_is_one_for_unrelated_values_of_independent_cells
+  markers: -
+  number: rng = np.random.default_rng(6)
+  number: n = np.full(4913, 2000)
+  number: rho = rng.normal(0, 1 / np.sqrt(2000), 4913).astype(np.float32)
+  assert: self.assertAlmostEqual(V, 1.0, delta=0.1)
+
 [file] tests/test_term_probes.py
   value: ROOT = Path(__file__).resolve().parents[1]
   number: sys.path.insert(0, str(ROOT / 'tools'))
@@ -20691,6 +21030,8 @@
   assert: CHECK_FALSE(loads("[loop_closure]\nloop_closure_kernel_scale = 0.5\n"))
   assert: CHECK(loads("[imu_translation]\nuse_standing_hold = false\nstanding_velocity_sigma_mps = 0.2\nstanding_reach_sigma_m = 0.3\n"))
   assert: CHECK_FALSE(loads("[imu_translation]\nuse_standing_hold = true\n"))
+  assert: CHECK(loads("[ground_pattern]\nuse_ground_pattern = true\nground_pattern_sigma_m = 0.04\nground_pattern_reference_windows = 8\n"))
+  assert: CHECK_FALSE(loads("[ground_pattern]\nno_such_key = 1\n"))
   assert: CHECK_FALSE(loads("[robust_lidar_odometry]\nno_such_setting = 1.0\n"))
   assert: CHECK(check("[motion_model_uncertainty]\nturn_rate_threshold_deg_s = 30.0\n", ignored).empty())
   assert: REQUIRE(ignored.size() == 1)
@@ -21795,7 +22136,7 @@
   loop: for (int axis = 0; axis < 3; axis++)
   assert: CHECK(noise.edges.rotation[i](axis) == 1.0 / (sigma * sigma))
   assert: CHECK(noise.edges.x == 1.0 / (m.x_sigma_m * m.x_sigma_m))
-  assert: [the floor holds at zero dt] CHECK(time_scaled_rotation_sigma(4.0, 1e-4, 0.0, 2e-6) == 2e-6)
+  assert: [the pattern is counted on for at zero dt] CHECK(time_scaled_rotation_sigma(4.0, 1e-4, 0.0, 2e-6) == 2e-6)
   number: imu_term(imu, 12, false)
   assert: [the position scale only with the accelerometer term] REQUIRE(noise.unknowns.acc_term)
   value: [the position scale only with the accelerometer term] double x = 1.0 / (m.x_sigma_m * m.x_sigma_m)
@@ -21985,7 +22326,7 @@
   assert: check_same_row() :: CHECK(a.readings->at_rest == b.readings->at_rest)
   assert: check_same_row() :: CHECK(a.readings->placed_move == b.readings->placed_move)
   assert: check_same_row() :: CHECK(a.readings->duration_s == b.readings->duration_s)
-  assert: check_same_row() :: CHECK(a.readings->floor_measured == b.readings->floor_measured)
+  assert: check_same_row() :: CHECK(a.readings->pattern_measured == b.readings->pattern_measured)
   assert: check_same_row() :: CHECK(x.bias.mean == y.bias.mean)
   assert: check_same_row() :: CHECK(x.bias.covariance == y.bias.covariance)
   assert: check_same_row() :: CHECK(x.acc_gravity == y.acc_gravity)
@@ -22077,26 +22418,38 @@
   loop: for (size_t i = 0; i < stopped.size(); i++)
   assert: CHECK(same(l.windows[i].poses, stopped[i].poses))
 
-[case] tests/window_record_test.cpp :: window record: with the floor pattern on, the rebuild gives the floor the run matched against, and its replay repeats the run
+[case] tests/window_record_test.cpp :: window record: with the surface pattern on, the rebuild gives the points the run matched against, and its replay repeats the run
   markers: -
   value: const Recording r = loop_recording(1)
-  number: c.ground_pattern_min_drop_m = -100.0
-  number: c.ground_pattern_reference_windows = 3
+  number: c.surface_pattern_reference_windows = 3
   call: run(r, c, nullptr, &sink)
   value: const size_t first = 6
   assert: REQUIRE(full.size() > first + 2)
   assert: REQUIRE_MESSAGE(rebuild_window_loop(loop, l.windows, first, sink.kept, c, l.state, l.store, logger, why), why)
-  assert: REQUIRE(loop.carry.ground_reference.size() == 3)
+  assert: REQUIRE(loop.carry.surface_reference.size() == 3)
   loop: for (size_t k = 0; k < 3; k++)
   assert: REQUIRE(l.store.load(PointSet::WindowIntermediate, first - 3 + k, points))
-  value: const std::vector<GroundPoint> expected = ground_points(points, full[first - 3 + k].poses, loop.setup.ground_pattern)
+  value: const std::vector<SurfacePoint> expected = surface_points(points, full[first - 3 + k].poses, loop.setup.surface_pattern), &kept = loop.carry.surface_reference[k]
   assert: REQUIRE(!expected.empty())
-  assert: REQUIRE(kept.size() == expected.size())
-  loop: for (size_t p = 0; p < kept.size(); p++)
-  assert: CHECK(equal)
+  assert: CHECK(std::equal(kept.begin(), kept.end(), expected.begin(), expected.end(), equal))
   value: double ts_failure = 0.0
   assert: REQUIRE(process_windows(loop, l.windows, first, l.windows.size() - 1, c, l.state, ts_failure, false, l.store, preview, logger, progress, range))
   assert: CHECK(same(l.windows[i].poses, full[i].poses))
+
+[case] tests/window_record_test.cpp :: window loop: after a move of the path the next window's guess starts at the moved end
+  markers: -
+  value: const Recording r = loop_recording(1)
+  value: [guess_of_window_6] double ts_failure = 0.0
+  assert: [guess_of_window_6] REQUIRE_MESSAGE(rebuild_window_loop(loop, l.windows, 0, none, c, l.state, l.store, logger, why), why)
+  assert: [guess_of_window_6] REQUIRE(process_windows(loop, l.windows, 0, 5, c, l.state, ts_failure, false, l.store, preview, logger, progress))
+  number: [guess_of_window_6] loop.carry.lost_hold.moves.push_back(PlaceMove{3, 4, 5, Eigen::Vector2d(0.4, -0.3)})
+  assert: [guess_of_window_6] REQUIRE(process_windows(loop, l.windows, 6, 6, c, l.state, ts_failure, false, l.store, preview, logger, progress))
+  number: [guess_of_window_6] return l.windows[6].motion_model_poses
+  call: guess_of_window_6(false)
+  call: guess_of_window_6(true)
+  assert: REQUIRE(plain.size() == moved.size())
+  loop: for (size_t k = 0; k < plain.size(); k++)
+  assert: CHECK((moved[k].translation() - plain[k].translation() - Eigen::Vector3d(0.4, -0.3, 0.0)).norm() < 1e-9)
 
 [case] tests/window_record_test.cpp :: window record: a record of schema 2 (without verdicts) still reads, its windows without a verdict
   markers: -
