@@ -80,9 +80,11 @@ each with its basis.
       and tests; what a settings file with the removed keys does; golden TOML files in their own commit.
 - [ ] 6.2 The Livox settings switched, new baselines in their own commit; step checks and end runs (about 45 and
       50 min); the check register (changed checks go to the user).
-- [ ] 6.2b The search's time (the user's go, 2026-12-22): on Livox 3 it takes 112 ms per window, 67 of them to clear and walk
+- [x] 6.2b The search's time (the user's go, 2026-12-22): on Livox 3 it takes 112 ms per window, 67 of them to clear and walk
       through a grid of 2.1 million cells of which about 5,900 are filled. One grid per search, only the filled cells visited
       and cleared; every window bit for bit as before. **Stop: the times to the user** before the merge.
+      Done 2026-12-23: the whole of Livox 3, odometry 149 -> 98 s (73 s without the pattern), all 36 files identical with
+      the baseline; step checks all hold; merged on the user's go.
 - [ ] 6.3 Knowledge files (lidar-matching, noise-budget, front-end, back-end), the guide, `CLAUDE.md`, the roadmap,
       tracker R73, the docs index.
 - [ ] 6.4 The master reviewer after the push; archive (with a delta that removes `ground-pattern-hold`'s requirements

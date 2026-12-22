@@ -26,6 +26,7 @@ Times are for the reference recordings in `raw data/`, with the Release build an
 | [Faster consistency](#11-faster-consistency) | 2026-10-08 | consistency | 44: consistency (10 passes) 363.6 → 44.7 s (−88 %), processing time 888 → 628 s | within 1e-10 (new baselines) |
 | [Stored NDT cell inverses](#12-stored-ndt-cell-inverses) | 2026-10-08 | window optimizer, consistency | 44: odometry 517 → 490 s (−5 %), processing time 628 → 601 s | bit-identical |
 | [IMU always on (a cost, for precision)](#13-imu-always-on-a-cost) | 2026-10-09 | window optimizer, loop closure | 44: processing time 715 → 1249 s (1.75×), `44_short` 76 → 120 s | new algorithm (new baselines) |
+| [Surface pattern: only the filled cells](#14-surface-pattern-only-the-filled-cells) | 2026-12-23 | surface pattern | Livox 3: odometry 149 → 98 s (−34 %), whole run 618 → 555 s | bit-identical |
 
 ## 1. Sparse band of the normal matrix
 
@@ -216,6 +217,18 @@ Not a speed fix: a precision change that costs time, recorded here so the time i
 **Cost** (Release, `/fp:precise`, one run at a time on the same machine): full 44 processing time 714.9 s (the previous settings on the corrected recording) → 1249.4 s (1.75×); `44_short` 75.6 → 120.2 s (1.6×). The window optimizer does the extra work: about 36 accelerometer triples per window, each now with a rotation Jacobian block for every node it spans, which widens the band of the normal matrix (the rotations of the anchor nodes enter the same rows), plus 9 more unknowns. Loop closure may run up to three registrations per segment instead of one where the first is rejected; on 44 that is a few extra registrations, not measurable in the total.
 
 Not yet looked at: whether the denser band costs mostly in assembly or in the Cholesky solves (`log_stage_timing` would show it), and whether the rotation blocks could be added per anchor instead of per node.
+
+## 14. Surface pattern: only the filled cells
+
+**Problem.** The surface pattern (`use_surface_pattern`, on in the Livox settings files) doubled the odometry of Livox 3, from 73 to 149 s: 112 ms per window. Of these, 67 ms went into clearing and walking through a grid of 128³ = 2.1 million cells, of which about 5,900 are filled, again for each of the nine pictures of a search.
+
+**Fix.** `PictureMaker` in `src/domain/surface_pattern.cpp` lays the grid out once per search, keeps a list of the cells a picture fills, sorted in the grid's order, and visits and clears only those. The sums run in the same order as before, so the results are the same bits.
+
+**Effect.** The whole of Livox 3: odometry 149 → 98 s, whole run 618 → 555 s. The pattern still costs about 25 s there; the local mean and the comparing of the shifts are the largest parts left.
+
+**Checks.** `tests/surface_pattern_test.cpp` (the pictures of one search do not leave cells to one another); all 36 files of Livox 3 and all 11 of `44_short` IDENTICAL with their manifests; the step checks hold.
+
+OpenSpec change `surface-pattern-hold`, task 6.2b.
 
 ## Settings that trade speed
 
