@@ -407,12 +407,20 @@ the floor version (10.4 m at the far end), 2-3 degrees closer to the raw gyro (b
 | weight of the surface pattern x 10 | 1 | 20 | 1-6 |
 | `imu_accel_floor_sigma_mps2` 0.1 -> 0.3 | -51 | 10 | 0-2 |
 
-- The walker stops, turns about 170 degrees and back. For six windows the scans lose the travel (the NDT's stretch weight
-  falls from about 900000 to as low as 300), and the carried velocity decides, claiming 1-2.6 cm/s where it was wrong by
-  about 20 cm/s. Its claim is the cause; the accelerometer's floor sigma is not the lever.
+- The walker stops, turns about 170 degrees on the spot and back (confirmed by the user). **The whole surroundings are
+  doubled by 0.50 m, not the sign alone** (`two_looks.py`: 71 % of the points fit with the shift, 11 % without).
+- **When** (`slip_time.py`): the path is right until 113.8 s and 0.45-0.5 m off from 115.8 s on. In between nothing above
+  the ground overlaps with the scans before; the accelerometer carries the path alone and slips.
+- **Corrected:** I first wrote that the velocity's too small claim is the cause. The raw accelerometer agrees with the path
+  as run to 4 cm/s until 116.3 s (`acc.py`); the replay with the weaker prior repairs the pole by a jump of 0.47 m/s at
+  115.0 s, when the scans pull again. So the weaker prior only lets the scans pull the path back. Why the accelerometer
+  slips there is not known (an offset fixed to the sensor would change its direction with the turn; not tested).
+- **The weaker prior everywhere fails the gates:** forest 30-82 s 43.6 and 44.2 m (48-53; two variants, the others stopped),
+  Livox 3 up to 28 mm (limit 5), Livox 4 9.70 m but up to 0.24 m from the path without a pattern.
 - The third copy comes from the fine-time step (windows 304-319, up to 0.50 m): it applies a move when the held-out score
   is better at all; here 0.4517 -> 0.4456 m, which is no match. Not yet confirmed by a run without the step.
-- Open: why the velocity's claim is too small, and what a wider one does to the forest's 30-82 s, Livox 3 and 4.
+- Open: after a section without hold the scans see the surroundings from before it again and could say how far the path
+  slipped; nothing uses that in the odometry.
 
 **F - full runs** (on the user's go).
 - **Forest:** 30-82 s inside 48-53 m before the loop closure; the loop closure's result not discarded; `verify-run`;
