@@ -63,4 +63,16 @@ Every answer is logged: the section, the fit before and after, the next best pla
 - **G4 repeating things:** a made-up row of equal pillars 0.75 m apart: no answer counts.
 - **G5 time:** under 1 % of the odometry.
 
+**G3 passed** (2026-12-22, `tools/place_after_lost_hold.py planted`, rows in `experiments/surface_pattern/sign/planted/`;
+Livox 3 left out by the user; the part before the known shift ends 1, 2 or 4 s earlier):
+
+| | planted | found | wrong by more than 10 cm | off, median / largest |
+|---|---|---|---|---|
+| forest without 109-125 s | 100 | 90 | 0 | 1.3 / 6.3 cm |
+| Livox 4 | 100 | 23 | 0 | 2.1 / 5.2 cm |
+
+None wrong of 113 means at most about 3 in 100 (95 %). In Livox 4 most are not answered: another place fits nearly as well
+(34), the best lies at the edge (21). The planted shifts are level, with the right heading and height; a real slip can have
+a little of both. At the sign, with the section 113.8-115.8 s, the tool moves the path by 55 cm (the pole: 48).
+
 **What would show the idea wrong:** one counted answer in G2 or G3 that is wrong. Then it is not built in.

@@ -2,12 +2,13 @@
 
 Release only. No run, replay or batch without the user's go. **Stop** waits for the user.
 
-- [ ] 0.1 **Stop: this design to the user.**
+- [x] 0.1 **Stop: this design to the user.** (accepted 2026-12-22)
 
 ## 1. Python first (saved data)
-- [ ] 1.1 `tools/place_after_lost_hold.py` from `rematch.py`, with D1-D3 as written, and its tests on made-up scenes (G4).
-- [ ] 1.2 G3, the planted slips.
-- [ ] 1.3 **Stop: the numbers to the user.**
+- [x] 1.1 `tools/place_after_lost_hold.py` from `rematch.py`, with D1-D3 as written, and its tests on made-up scenes (G4).
+- [x] 1.2 G3, the planted slips (2026-12-22, forest and Livox 4; Livox 3 left out by the user): 200 planted, 113 found, none
+      wrong by more than 10 cm.
+- [x] 1.3 **Stop: the numbers to the user.**
 
 ## 2. C++ (own branch)
 - [ ] 2.1 The comparison in `src/domain`, equal to the Python on recorded scans; tests.
