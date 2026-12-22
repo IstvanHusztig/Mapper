@@ -22,5 +22,5 @@ Release only. No run, replay or batch without the user's go. **Stop** waits for 
 - [x] 3.3 **Stop: the numbers to the user.**
 
 ## 4. Full runs and the look
-- [ ] 4.1 The forest in full (all surfaces; without the stricter fine-time rule, which is its own step).
-- [ ] 4.2 **Stop: the user looks at the sign.** Then the step checks, the baselines, the merge.
+- [x] 4.1 (2026-12-22: the sign's pole within 6 cm; one move in the walk, at the sign; 3985 s with builds beside it) The forest in full (all surfaces; without the stricter fine-time rule, which is its own step: roadmap P16).
+- [ ] 4.2 (the user accepted the forest and the window 2026-12-22, merged; baselines owed) **Stop: the user looks at the sign.** Then the step checks, the baselines, the merge.

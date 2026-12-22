@@ -851,7 +851,7 @@ TEST_CASE("loop closure odometry steps: windows the surface pattern measured lea
 
 TEST_CASE("loop closure odometry steps: the surface pattern holds only the horizontal part of a run's axis")
 {
-    // master review 2026-12-21: a run along a stair or a shaft with a clear floor match is not held along its axis
+    // master review 2026-12-21: a run along a stair or a shaft with a clear match of the pattern is not held along its axis
     const std::vector<LoopClosureSegment> segments = segments_of_three(20);
     const LoopOdometryRule rule;
     const auto run_along = [&](const Eigen::Vector3d &axis, bool measured) {
@@ -865,7 +865,7 @@ TEST_CASE("loop closure odometry steps: the surface pattern holds only the horiz
     };
     const LoopOdometryRun shaft_open = run_along(Eigen::Vector3d::UnitZ(), false);
     const LoopOdometryRun shaft = run_along(Eigen::Vector3d::UnitZ(), true);
-    CHECK(shaft.sigma_m == doctest::Approx(shaft_open.sigma_m)); // the floor measured nothing along a vertical axis
+    CHECK(shaft.sigma_m == doctest::Approx(shaft_open.sigma_m)); // the pattern is not counted on along a vertical axis
     CHECK(shaft.pattern_m == doctest::Approx(0.0));
     CHECK_FALSE(held_by_pattern(shaft));
 

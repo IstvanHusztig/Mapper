@@ -478,7 +478,7 @@ TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, i
     std::string why;
     REQUIRE(write_window_record(folder, sink.kept, c, why));
 
-    // made into a schema-2 record as an earlier build wrote it: the verdict's columns and the floor flag out, schema 2 in the manifest and
+    // made into a schema-2 record as an earlier build wrote it: the verdict's columns and the pattern flag (floor_measured) out, schema 2 in the manifest and
     // the node file
     const std::vector<std::string> verdict_columns = {"verdict_bent", "verdict_bent_severely", "verdict_fast", "verdict_bias_high",
                                                       "heading_bend_deg", "roll_bend_deg", "pitch_bend_deg", "speed_mps",

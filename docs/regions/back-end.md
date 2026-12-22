@@ -233,7 +233,8 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
   `place_group` in `report_places.cpp`) and the
   node card. Forest (`raw data/livox/erdő`, record of `lio_result_2`): the first weak run (0:22-1:09, 46 m) 57.1 ->
   about 2.6 m; the path under 1 mm; Livox 3 within 1 mm (new baseline 56b6733e). The 5 % comes from the forest alone
-  (steps 49 m, result 52 m) and the 80 % too: not validated. Open: the user's look at the forest (task 2.2).
+  (steps 49 m, result 52 m) and the 80 % too: not validated. Since 2026-12-22 the pattern is that of all surfaces and
+  the names are `pattern_measured`, `pattern_drift_share`, `held_by_pattern`, `pattern_held_share`. Open: the user's look at the forest (task 2.2).
   Registrations inside such a run are judged as before (`loop_closure_skip_blind_edges`, the time-support limit and the
   passage stage read the shape, not the pattern; design D3).
 

@@ -202,15 +202,15 @@ std::vector<LoopClosureEdge> revisit_slots(const std::vector<AcceptedRevisit> &a
 //     the run's first window's axis (sign ignored); one readable window between two such windows is bridged (it belongs to
 //     the run; its axis counts only if it is weak). Axis: the mean of the weak windows' axes (signs aligned with the first), unit,
 //     pointing along the run's placed travel; T: the sum of its windows' durations.
-//  3. sigma = sqrt(S1^2 + S2^2 + floor^2) (floor: below), S1 = 1/2 accelerometer_error T^2, S2 = sum over the run's windows of |v - v_ref| duration,
+//  3. sigma = sqrt(S1^2 + S2^2 + pattern^2) (pattern: below), S1 = 1/2 accelerometer_error T^2, S2 = sum over the run's windows of |v - v_ref| duration,
 //     v the placed speed along the axis, v_ref the line (by the window's mid time within the run) from the pace before the
 //     run to the pace after it; pace = median of |placed move| / duration over the 3 nearest readable non-weak windows on
 //     that side (one side missing: the other's; both: the run's mean v).
 //     Where the surface pattern measured windows of the run (WindowReadings::pattern_measured; weak-means-unmeasured,
 //     2026-12-20) S1 and S2 are taken over each unbroken gap of windows it did not measure, the gaps added as squares, and
 //     pattern_drift_share of the distance placed in the measured windows is added the same way. The pattern is counted on only
-//     for the horizontal (set with the floor's pattern, 2026-12-20; not measured since for that of all surfaces): that is the axis's horizontal part h = |axis_xy|; its vertical part |axis_z| keeps S1 and S2 over the
-//     whole run, and S1 = hypot(h S1_gaps, |axis_z| S1_run), S2 likewise, floor h floor (master review 2026-12-21; with no
+//     for the horizontal (set with the floor's pattern, 2026-12-20; not measured since for that of all surfaces):
+//     that is the axis's horizontal part h = |axis_xy|; its vertical part |axis_z| keeps S1 and S2 over the whole run, and S1 = hypot(h S1_gaps, |axis_z| S1_run), S2 likewise, pattern h pattern (master review 2026-12-21; with no
 //     measured window or a level axis the sigma above, bit for bit).
 //  4. sigma^2 is shared among the steps by the run's time in each step's segment, and added along the axis, expressed in
 //     segment k's frame (the residual's translation frame), to sigma_m^2 I; rotation 1 / sigma_deg^2. The share in the last

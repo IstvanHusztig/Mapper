@@ -242,7 +242,7 @@ namespace
     std::vector<Column> record_columns(int schema = kWindowRecordSchemaVersion)
     {
         std::vector<Column> c = columns(schema);
-        if (schema >= 4)
+        if (schema >= 4) // the column keeps the name it had with the floor's pattern: records of schema 4 still read
             c.push_back({"floor_measured", [](const WindowRecordRow &r) { return std::string(r.readings->pattern_measured ? "1" : "0"); },
                          [](WindowRecordRow &r, const std::string &t) { return parse_flag(t, r.readings->pattern_measured); }, true});
         return c;

@@ -587,7 +587,7 @@ namespace
         r.pattern_m = rule.pattern_drift_share * measured_m;
         const double vertical = std::abs(r.axis.z());
         const bool any_measured = std::any_of(windows.begin(), windows.end(), [](const RunWindow &w) { return w.pattern_measured; });
-        if (any_measured && vertical > 0.0) // a bridged window the floor measured counts too
+        if (any_measured && vertical > 0.0) // a bridged window the pattern measured counts too
         {
             const double level = r.axis.head<2>().norm();
             const auto [s1_run, s2_run] = unmeasured_run(windows, rule);
