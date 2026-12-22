@@ -130,6 +130,11 @@ The grid is cut 12.8 m around the window's middle in all three directions; what 
 Cell size: 10 cm as measured. 5 cm is tested fairly in the prototype (same search range in metres, same sections);
 the size that passes the gates with the lower error is taken.
 
+**Points near the scanner are left out** (the user, 2026-12-22): nothing nearer than `surface_pattern_min_range_m` (1.7).
+The Mid-360S reports everything under 1.55-1.65 m about five times too dark (forest and Livox 4, the fitted response's
+tables); the edge of that zone moves along with the scanner and was matched as a pattern. Recording 9's blind stretch:
+answers over 10 cm off 52 % -> 15 %. The distance belongs to the sensor, so it is a setting.
+
 ### D3 From correlation to likelihood: how high is chance
 
 For every shift `d` in the box: `rho(d)`, the normalized correlation over the cells both pictures have, and `n(d)`,
@@ -177,7 +182,25 @@ thousands for the weakest other term, so the cut moves nothing.
 The prototype also computes the two simpler forms (curvature only; spread only) on the same answers. The form that
 passes P1 on all recordings is built; if a simpler one passes equally, the simpler one.
 
-Nothing in D3-D4 is measured yet. They are the first thing the prototype tests.
+**Replaced after the prototype (2026-12-22, agreed with the user): the rival rule.** `exp(L)` is so peaked that a second
+place almost as good counted for nothing: roof beams 0.75 m apart and a bare passage were answered 40-150 cm wrong with
+a claim of 3-4 cm. The part *between cells* is now the spread of the rivals about the best place: a place counts by
+`sqrt(L / L_best)`, not at all under 0.60, fully from 0.85, smoothly between; the best place's own neighbours are left
+out. The place itself is unchanged. Constants fixed on Livox 4 before the test on all four recordings.
+
+Measured with both rules (planted test, along travel; `experiments/surface_pattern/two_rules_*.txt`):
+
+| recording | beyond 3 claimed sigmas | over 10 cm off, claiming 5 cm or better | claims 3 cm or better |
+|---|---|---|---|
+| forest 300-380 s | 0.0 -> 0.0 % | 0 -> 0 | 97 -> 98 % |
+| Livox 3 60-140 s | 1.7 -> 0.0 % | 5 -> 0 | 88 -> 48 % |
+| Livox 4 60-140 s | 15.8 -> 0.0 % | 33 -> 0 | 59 -> 32 % |
+| recording 9 103-204 s | 31.8 -> 0.5 % | 54 -> 0 | 21 -> 11 % |
+
+P1's tail holds everywhere, sideways and up too; the claim is too cautious (median (e/s)^2 0.01-0.15). P3: the forest
+passes, the others miss their 50 % by 2 points. P5, the pattern alone (guess sigma 0.10 m): forest 300-380 s ends 0.62 m
+from the saved path (limit 1.0); 30-82 s from three speeds 53.6 / 54.5 / 54.0 m (band 48-53: missed by 0.6-1.5 m), the
+ends at most 0.92 m apart (limit 1.0). The user's decision on these numbers (2026-12-22): build it on its own branch.
 
 ### D5 The term
 

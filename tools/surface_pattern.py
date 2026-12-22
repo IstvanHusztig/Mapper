@@ -42,6 +42,9 @@ EDGE_LAYERS = 3
 WEAKEST_SIGMA_M = 1.0
 CHI2_1_MEDIAN = 0.455
 SLOWEST_M = 0.15
+NEAR_M = 1.7            # points nearer to the scanner are left out: the Mid-360S reports them about five times too dark, and
+                        # the edge of that zone (1.55-1.65 m) moves along with the scanner (measured 2026-12-22)
+RIVAL_LOW, RIVAL_HIGH = 0.60, 0.85  # a place scoring under LOW of the best is no rival, from HIGH on a full one
 
 
 # ---- the picture and the search (D2, D3) -----------------------------------------------------------------------------
@@ -134,6 +137,19 @@ def _quadratic(L, shifts, best, cell):
     return off, np.linalg.inv(-H)
 
 
+def rival_spread(L, shifts, best, cell):
+    """How far the places lie that fit almost as well as the best one (3 x 3, m^2, about the best place): a pattern that
+    repeats, or a surface without one, fits at more than one place. The best one's own neighbours are left out (their part
+    is the curvature's); the places are compared by the square root of L, which is rho with the common cells counted."""
+    ratio = np.sqrt(np.clip(L, 0.0, None) / max(float(L[best]), 1e-6))
+    step = np.clip((ratio - RIVAL_LOW) / (RIVAL_HIGH - RIVAL_LOW), 0.0, 1.0)
+    w = step * step * (3.0 - 2.0 * step)
+    d = shifts - shifts[best]
+    w[np.max(np.abs(d), axis=1) <= 1] = 0.0
+    d = d * cell
+    return d.T @ (d * w[:, None]) / (1.0 + w.sum())
+
+
 def _clip_eig(C, high=None, low=None):
     w, U = np.linalg.eigh(C)
     if high is not None:
@@ -144,7 +160,7 @@ def _clip_eig(C, high=None, low=None):
 
 
 def read(n, rho, cell, search_m, floor_sigma, log_e0):
-    """The place (m, the shift to apply to the scan), and per form (full, curvature, spread) the information (3 x 3,
+    """The place (m, the shift to apply to the scan), and per form (rivals, full, curvature, spread) the information (3 x 3,
     1/m^2), with q, log E, V, the peak and the edge share."""
     sc = int(round(search_m / cell))
     shifts = box_shifts(sc)
@@ -166,7 +182,7 @@ def read(n, rho, cell, search_m, floor_sigma, log_e0):
     floor = floor_sigma * floor_sigma * np.eye(3)
     box_var = cell * cell * ((2 * sc + 1) ** 2 - 1) / 12.0
     info = {}
-    for form, cov in (("full", cov_w + cov_b + floor), ("curvature", cov_w + floor), ("spread", cov_b + floor)):
+    for form, cov in (("rivals", cov_w + rival_spread(L, shifts, best, cell) + floor), ("full", cov_w + cov_b + floor), ("curvature", cov_w + floor), ("spread", cov_b + floor)):
         I = np.linalg.inv(cov) - np.eye(3) / box_var
         I = _clip_eig(I, low=0.0) * q * edge_share
         wI, U = np.linalg.eigh(I)
@@ -213,7 +229,8 @@ def sigma_along(I, u):
 
 # ---- a saved result ------------------------------------------------------------------------------------------------
 class Result:
-    def __init__(self, folder, value):
+    def __init__(self, folder, value, start=None, end=None):
+        """The result's trajectory and points; with start and end only the points of these seconds from the first node."""
         import laspy
         import map_quality_lib
         self.t, self.rot, self.pos = map_quality_lib.trajectory(str(folder))
@@ -224,9 +241,13 @@ class Result:
             if field not in names:
                 raise ValueError(f"{folder}: no field {field} in the merged cloud (fields: {', '.join(names)})")
             for block in rd.chunk_iterator(2_000_000):
-                xs.append(np.column_stack([np.asarray(block.x), np.asarray(block.y), np.asarray(block.z)]))
-                ts.append(np.asarray(block.gps_time) * 1e-9)
-                vs.append(np.asarray(block[field], float))
+                t = np.asarray(block.gps_time) * 1e-9
+                k = np.ones(len(t), bool) if start is None else (t >= self.t[0] + start) & (t < self.t[0] + end)
+                if not k.any():
+                    continue
+                xs.append(np.column_stack([np.asarray(block.x), np.asarray(block.y), np.asarray(block.z)])[k])
+                ts.append(t[k])
+                vs.append(np.asarray(block[field], float)[k])
         self.xyz, self.ts, self.v = np.concatenate(xs), np.concatenate(ts), np.concatenate(vs)
         o = np.argsort(self.ts, kind="stable")
         self.xyz, self.ts, self.v = self.xyz[o], self.ts[o], self.v[o]
@@ -235,12 +256,13 @@ class Result:
     def node(self, ts):
         return np.clip(np.searchsorted(self.t, ts, side="right") - 1, 0, len(self.t) - 1)
 
-    def between(self, a, b, max_range):
-        """Points with time in [a, b) seconds from the first node, within max_range of their node."""
+    def between(self, a, b, max_range, min_range=0.0):
+        """Points with time in [a, b) seconds from the first node, min_range to max_range from their node."""
         i, j = np.searchsorted(self.ts, [self.t0 + a, self.t0 + b])
         x, t, v = self.xyz[i:j], self.ts[i:j], self.v[i:j]
-        near = np.linalg.norm(x - self.pos[self.node(t)], axis=1) <= max_range
-        return x[near], t[near], v[near]
+        d = np.linalg.norm(x - self.pos[self.node(t)], axis=1)
+        keep = (d <= max_range) & (d >= min_range)
+        return x[keep], t[keep], v[keep]
 
     def position(self, s):
         return self.pos[self.node(np.array([self.t0 + s]))[0]]
@@ -254,7 +276,7 @@ def axes(travel):
 
 
 def measure(args):
-    res = Result(args.result, args.value)
+    res = Result(args.result, args.value, args.start - args.reference - 1.0, args.end + 1.0)
     rng = np.random.default_rng(args.seed)
     rows = {k: [] for k in ("set", "time_s", "planted", "axes", "n", "rho", "scan_cells")}
     t_start = time.time()
@@ -264,8 +286,8 @@ def measure(args):
         if np.linalg.norm(travel[:2]) < SLOWEST_M * args.scan / 0.4:
             s += args.every
             continue
-        sx, _, sv = res.between(s, s + args.scan, args.max_range)
-        rx, _, rv = res.between(s - args.reference, s, args.max_range)
+        sx, _, sv = res.between(s, s + args.scan, args.max_range, args.min_range)
+        rx, _, rv = res.between(s - args.reference, s, args.max_range, args.min_range)
         middle = res.position(s + args.scan / 2)
         for kind in ("true", "outside", "shuffled"):
             for _ in range(args.plants):
@@ -365,7 +387,7 @@ def judge(args):
         print(f"  q >= 0.5 in {len(held)} of {len(true)}; error |e| median along / sideways / up "
               + " / ".join(f"{100 * np.median([abs(r['err'][i]) for r in held]):.1f}" for i in range(3)) + " cm"
               if held else "  no answer with q >= 0.5")
-        for form in ("full", "curvature", "spread"):
+        for form in ("rivals", "full", "curvature", "spread"):
             print(f"  form {form}:")
             for line in gates(rows, form):
                 print(line)
@@ -386,18 +408,19 @@ def judge(args):
 
 # ---- the chain (P5) ------------------------------------------------------------------------------------------------
 def chain(args):
-    res = Result(args.result, args.value)
+    res = Result(args.result, args.value, args.start - args.reference - 1.0, args.end + 1.0)
     log_e0 = math.log(args.e0)
     placed = []                      # (points, values) of the chain's scans, in the chain's places
     s = args.start
     a, b = res.position(s), res.position(s + args.scan)
     pos, vel = a.copy(), (b - a) / args.scan * args.speed_scale
     path = [pos.copy()]
+    claimed = []
     # the first reference: the result's own placement of the seconds before the start
-    rx, _, rv = res.between(s - args.reference, s, args.max_range)
+    rx, _, rv = res.between(s - args.reference, s, args.max_range, args.min_range)
     placed.append((rx, rv))
     while s + args.scan <= args.end:
-        sx, st, sv = res.between(s, s + args.scan, args.max_range)
+        sx, st, sv = res.between(s, s + args.scan, args.max_range, args.min_range)
         own_middle = res.position(s + args.scan / 2)
         guess = pos + vel * args.scan / 2
         shape = sx - own_middle + guess  # the result's shape and turn, placed at the chain's guess
@@ -406,10 +429,10 @@ def chain(args):
         refv = np.concatenate([p[1] for p in ref])
         n, rho, _ = search(shape, sv, refx, refv, guess, args.cell, args.search)
         r = read(n, rho, args.cell, args.search, args.floor_sigma, log_e0)
-        I = r["info"]["full"]
-        w, U = np.linalg.eigh(I)
-        measured = U[:, w > 0]
-        step = measured @ (measured.T @ r["place"])   # only along what the pattern measured
+        # weighed against the guess, whose sigma per axis is --guess-sigma: along what the pattern does not know, the guess
+        I = r["info"]["rivals"]
+        step = np.linalg.solve(I + np.eye(3) / args.guess_sigma ** 2, I @ r["place"])
+        claimed.append(sigma_along(I, axes(vel)[0]))
         middle = guess + step
         placed.append((shape + step, sv))
         new_pos = middle + vel * args.scan / 2
@@ -421,6 +444,9 @@ def chain(args):
     length = np.sum(np.linalg.norm(np.diff(path, axis=0), axis=1))
     saved = np.array([res.position(args.start + k * args.scan) for k in range(len(path))])
     saved_len = np.sum(np.linalg.norm(np.diff(saved, axis=0), axis=1))
+    claimed = np.array(claimed)
+    print(f"scans with a claim along travel of 5 cm or better {100 * np.mean(claimed <= 0.05):.0f} %, over 15 cm or none "
+          f"{100 * np.mean(claimed > 0.15):.0f} %")
     print(f"chain {args.start:.0f}-{args.end:.0f} s, speed x {args.speed_scale:.2f}: length {length:.2f} m "
           f"(result {saved_len:.2f} m), end {np.linalg.norm(path[-1] - saved[-1]):.2f} m from the result's")
     np.savetxt(args.out, path, delimiter=",", header="x,y,z", comments="") if args.out else None
@@ -440,6 +466,7 @@ def main(argv=None):
         q.add_argument("--scan", type=float, default=0.4)
         q.add_argument("--reference", type=float, default=2.9)
         q.add_argument("--max-range", type=float, default=10.0)
+        q.add_argument("--min-range", type=float, default=NEAR_M)
     m = sub.choices["measure"]
     m.add_argument("--out", type=Path, required=True)
     m.add_argument("--every", type=float, default=0.4)
@@ -449,6 +476,7 @@ def main(argv=None):
     c = sub.choices["chain"]
     c.add_argument("--speed-scale", type=float, default=1.0)
     c.add_argument("--keep", type=int, default=8)
+    c.add_argument("--guess-sigma", type=float, default=0.10)
     c.add_argument("--floor-sigma", type=float, default=0.015)
     c.add_argument("--e0", type=float, required=True)
     c.add_argument("--out", type=Path)

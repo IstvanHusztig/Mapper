@@ -6,23 +6,23 @@ each with its basis.
 
 ## 1. The prototype (Python on saved data; no C++ before its stop)
 
-- [ ] 1.0 `docs/roadmap.md`, "In work now": this step.
-- [ ] 1.1 `tools/surface_pattern.py`, grown from `walls.py`: the picture (D2), the search over 0.8 m, `V` and `L` (D3),
+- [x] 1.0 `docs/roadmap.md`, "In work now": this step.
+- [x] 1.1 `tools/surface_pattern.py`, grown from `walls.py`: the picture (D2), the search over 0.8 m, `V` and `L` (D3),
       the three forms of the covariance, `q`, the edge rule (D4). It saves every answer's score surface, so the forms
       and constants are compared without a new search. `tools/test_surface_pattern.py` on made-up scenes: a patterned
       floor and wall (a known shift found in all three directions), stripes along a wall (no information along them),
       a scene without pattern (no information), a shift outside the box (no information).
-- [ ] 1.2 Before measuring: which value Livox 4's saved `intensity` is; where the "about 10 m" of Livox 4's passage
+- [x] 1.2 Before measuring: which value Livox 4's saved `intensity` is; where the "about 10 m" of Livox 4's passage
       comes from; the steps on Livox 4 and recording 9 (`tools/gait.py`, step length on walking the scans hold, the
       scatter of its 10 s blocks): a check there or not (design D12).
-- [ ] 1.3 The planted test on the four sections, raw and normalized values, 10 cm cells; 5 cm cells on 60 answers per
+- [x] 1.3 (10 cm cells; the 5 cm cells were not run) The planted test on the four sections, raw and normalized values, 10 cm cells; 5 cm cells on 60 answers per
       recording. Gates P1-P4, the reports of P6. About 1 h per recording on one core, in the background (basis: today's
       runs did about 160 matches of 1 331 shifts per minute, by their files' times; here 1 400 matches of 4 913
       shifts, and the 5 cm set).
-- [ ] 1.4 The chain test, gate P5: forest 300-380 s once, 30-82 s from three starting speeds. About 25 min (about
+- [x] 1.4 The chain test, gate P5: forest 300-380 s once, 30-82 s from three starting speeds. About 25 min (about
       1 000 matches).
-- [ ] 1.5 The conclusion reviewer on the tables.
-- [ ] 1.6 **Stop: the numbers to the user.** P1-P6 as one table per recording; which form of D4 passes; the cell size;
+- [x] 1.5 (before the two rules) The conclusion reviewer on the tables.
+- [x] 1.6 **Stop: the numbers to the user.** P1-P6 as one table per recording; which form of D4 passes; the cell size;
       the cell visits per window as time. No verdict before the user has seen them. If a falsifier of D1 is met, the
       change stops here or is redesigned.
 
