@@ -26,7 +26,16 @@ void status_bar(const Look &look, const ViewArea &area, const GuiViewModel &view
         ImGui::TextColored(vec4(look.theme.text), "%s at %s", picked->window.c_str(), picked->time.c_str());
     }
 
-    const std::string &parameters = view_model.running() ? view_model.run_parameters() : view_model.active_parameters();
+    if (view_model.running())
+    {
+        std::string run = "Running: " + utf8(short_name(view_model.recording_of(*view_model.run_tab())));
+        if (view_model.runs_waiting() > 0)
+            run += ", " + std::to_string(view_model.runs_waiting()) + " waiting";
+        ImGui::SameLine(0.0f, px(24.0f));
+        ImGui::TextColored(vec4(look.theme.text), "%s", run.c_str());
+    }
+
+    const std::string &parameters = view_model.active_parameters();
     const std::string right = utf8(short_name(parameters)) + "     dMapper " + dmapper_version();
     ImGui::SameLine();
     const float space = ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(right.c_str()).x;

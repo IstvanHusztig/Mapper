@@ -304,6 +304,10 @@ target_include_directories(lo_infrastructure PRIVATE ${CMAKE_BINARY_DIR}/generat
 # ImGui, GLFW, GL or file dialogs, so it builds and is tested without a display
 add_library(lo_gui_view_model STATIC
   src/presentation/gui/gui_view_model.cpp
+  src/presentation/gui/open_result.cpp
+  src/presentation/gui/opened_results.cpp
+  src/presentation/gui/run_follower.cpp
+  src/presentation/gui/tab_book.cpp
   src/presentation/gui/app_settings.cpp
   src/presentation/gui/clock_text.cpp
   src/presentation/gui/place_exporter.cpp
@@ -357,6 +361,7 @@ set(SOURCES
   src/presentation/gui/panels/run_panel.cpp
   src/presentation/gui/panels/stage_list.cpp
   src/presentation/gui/panels/toolbar.cpp
+  src/presentation/gui/panels/tabs.cpp
   src/presentation/gui/panels/status_bar.cpp
   src/presentation/gui/panels/overlays.cpp
   src/presentation/gui/file_dialogs.cpp

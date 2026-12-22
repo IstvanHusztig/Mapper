@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <map>
 #include <cmath>
+#include <utility>
 #include <vector>
 
 namespace
@@ -462,142 +463,245 @@ bool add_section(Session &session, std::size_t from_node, std::size_t to_node, c
     return true;
 }
 
-void RunView::clear(const std::string &recording)
+RunView::RunView()
 {
-    session().name = recording;
-    cloud_.clear(session());
-    trajectory_.clear(session());
-    session().windows.clear();
-    session().places.clear();
-    session().places_note.clear();
-    session().found_places.clear();
-    session().window_numbers.clear();
-    session().places_file_problem.clear();
-    // a run: no result shown, so no section of the last one is taken (master review of 606386d4)
-    session().result_number = 0;
-    shown_result_ = 0;
-    scene_.pick.reset();
-    final_pending_ = false;
+    scene_.sessions.resize(2);
+    runs_[0].session = run_index;
+    results_[0].session = result_index;
+    show(run_index);
 }
 
-bool RunView::update(GuiViewModel &view_model)
+std::size_t RunView::take_session()
 {
-    const bool running = view_model.running();
-    if (was_running_ && !running)
-        run_ended(view_model);
-    was_running_ = running;
-    if (!running)
+    if (free_sessions_.empty())
     {
-        take_saved_result(view_model);
-        take_sections(view_model);
+        scene_.sessions.emplace_back();
+        scene_.sessions.back().shown = false;
+        return scene_.sessions.size() - 1;
     }
-    return running ? add_finished_windows(view_model) : add_final_preview(view_model);
+    const std::size_t session = free_sessions_.back();
+    free_sessions_.pop_back();
+    return session;
 }
 
-void RunView::run_ended(GuiViewModel &view_model)
+void RunView::show_run(std::uint64_t tab)
 {
-    const OdometryPipeline &run = view_model.run();
-    // the final (post-processed) trajectory at once, from the run
-    trajectory_.clear(session());
-    trajectory_.add_windows(session(), run, run.windows.size());
-    // only now: the run writes the verdicts at the odometry's end. The settings are still the run's, none can be loaded
-    // while it goes.
-    session().windows = found_windows(run.windows, run.state.window_verdicts, loop_odometry_rule(view_model.run_config()));
-    // a saved run is then shown through the result loader, as when it is opened later (the preview stays until it is
-    // read); a run that saved nothing rebuilds its preview from the point store
-    const RunStatus status = view_model.status();
-    run_result_open_ = status.state == RunState::Finished && status.summary ? view_model.open_result(status.summary->folder) : 0;
-    if (run_result_open_ == 0)
-    {
-        cloud_.clear(session());
-        final_pending_ = true;
-    }
+    if (!runs_.contains(tab))
+        runs_[tab].session = take_session();
+    result_tab_ = 0;
+    show(runs_.at(tab).session);
 }
 
-// a saved result read since the last frame: shown in place of what was there
-void RunView::take_saved_result(GuiViewModel &view_model)
+void RunView::show_result(std::uint64_t tab)
 {
-    const GuiViewModel::ShownResult shown = view_model.shown_result();
-    if (shown.result && shown.number != shown_result_)
-    {
-        shown_result_ = shown.number;
-        run_result_open_ = 0;
-        cloud_.clear(session());
-        final_pending_ = false;
+    if (!results_.contains(tab))
+        results_[tab].session = take_session();
+    result_tab_ = tab;
+    show(results_.at(tab).session);
+}
+
+void RunView::show(std::size_t session)
+{
+    if (session != shown_)
+        shown_before_ = std::exchange(shown_, session);
+    for (std::size_t s = 0; s < scene_.sessions.size(); s++)
+        scene_.sessions[s].shown = s == shown_;
+    // a node picked in another tab's session is not shown here (each tab keeps its own pick: the window's)
+    if (scene_.pick && scene_.pick->session != shown_)
         scene_.pick.reset();
-        show_saved_result(session(), *shown.result);
-        session().result_number = shown.number;
-        shown_start_s_ = shown.result->trajectory.empty() ? 0.0 : shown.result->trajectory.front().time_s;
-        log_info(view_model.log()) << "result view: " << shown.result->name << " shown (" << session().points() << " points, " << session().nodes().size()
-                                   << " nodes)";
-    }
-    // the run's own result will not come: it failed, or another open or a refused run overtook it and nothing took its
-    // place. The preview is rebuilt from the final trajectory instead, so the cloud is never the odometry's under the
-    // loop-closed trajectory (master reviews)
-    if (run_result_open_ != 0 && !view_model.result_pending(run_result_open_))
+}
+
+namespace
+{
+    // emptied in place, not replaced: the cloud's revisions go on, so the graphics card's copies follow
+    void empty_session(Session &s)
     {
-        run_result_open_ = 0;
-        cloud_.clear(session());
-        final_pending_ = true;
+        s.name.clear();
+        s.clear_cloud(); // its sections with it
+        s.clear_nodes();
+        s.windows.clear();
+        s.places.clear();
+        s.found_places.clear();
+        s.places_note.clear();
+        s.places_file_problem.clear();
+        s.window_numbers.clear();
+        s.result_number = 0;
     }
+}
+
+void RunView::close(std::uint64_t tab)
+{
+    if (tab == 0)
+        return;
+    // a tab whose type was changed while it was empty has a place of each kind
+    const auto give_back = [this](std::size_t session) {
+        empty_session(scene_.sessions[session]);
+        if (scene_.pick && scene_.pick->session == session)
+            scene_.pick.reset();
+        free_sessions_.push_back(session);
+        if (shown_ == session)
+            show(run_index);
+    };
+    if (const auto run = runs_.find(tab); run != runs_.end())
+    {
+        give_back(run->second.session);
+        runs_.erase(run);
+    }
+    if (const auto result = results_.find(tab); result != results_.end())
+    {
+        if (result_tab_ == tab)
+            result_tab_ = 0;
+        give_back(result->second.session);
+        results_.erase(result);
+    }
+}
+
+void RunView::run_started(std::uint64_t tab, const std::string &recording)
+{
+    for (auto &[other, preview] : runs_)
+        preview.rebuild = false;
+    const auto it = runs_.find(tab);
+    if (it == runs_.end())
+        return;
+    RunPreview &run = it->second;
+    Session &s = session_of_run(run);
+    s.name = recording;
+    run.cloud.clear(s);
+    run.trajectory.clear(s);
+    s.windows.clear();
+    if (scene_.pick && scene_.pick->session == run.session)
+        scene_.pick.reset();
+}
+
+bool RunView::rebuilding() const
+{
+    return std::any_of(runs_.begin(), runs_.end(), [](const auto &run) { return run.second.rebuild; });
+}
+
+bool RunView::update(GuiViewModel &view_model, bool run_loading)
+{
+    for (auto &[tab, shown] : results_)
+    {
+        OpenResult &opened = view_model.results().of(tab);
+        take_saved_result(opened, shown);
+        take_sections(opened, shown);
+    }
+    const std::optional<std::uint64_t> run_tab = view_model.run_tab();
+    const auto run = run_tab ? runs_.find(*run_tab) : runs_.end();
+    if (run_loading || run == runs_.end())
+        return false;
+    return view_model.running() ? add_finished_windows(view_model, run->second) : add_final_preview(view_model, run->second);
+}
+
+void RunView::run_ended(GuiViewModel &view_model, bool rebuild)
+{
+    const std::optional<std::uint64_t> tab = view_model.run_tab();
+    const auto it = tab ? runs_.find(*tab) : runs_.end();
+    if (it == runs_.end())
+        return;
+    const OdometryPipeline &run = view_model.run();
+    Session &s = session_of_run(it->second);
+    it->second.trajectory.clear(s);
+    it->second.trajectory.add_windows(s, run, run.windows.size());
+    // only now: the run writes the verdicts at the odometry's end
+    s.windows = found_windows(run.windows, run.state.window_verdicts, loop_odometry_rule(view_model.run_config()));
+    if (rebuild)
+        rebuild_preview(*tab);
+}
+
+void RunView::rebuild_preview(std::uint64_t tab)
+{
+    drop_preview(tab);
+    if (const auto run = runs_.find(tab); run != runs_.end())
+        run->second.rebuild = true;
+}
+
+void RunView::drop_preview(std::uint64_t tab)
+{
+    const auto run = runs_.find(tab);
+    if (run == runs_.end())
+        return;
+    run->second.cloud.clear(session_of_run(run->second));
+    run->second.rebuild = false;
+}
+
+// a saved result read since the last frame: shown in its tab's session in place of what was there
+void RunView::take_saved_result(OpenResult &opened, ShownResult &shown)
+{
+    const OpenResult::ShownResult read = opened.shown_result();
+    if (!read.result || read.number == shown.number)
+        return;
+    shown.number = read.number;
+    if (scene_.pick && scene_.pick->session == shown.session)
+        scene_.pick.reset();
+    Session &s = scene_.sessions[shown.session];
+    show_saved_result(s, *read.result);
+    s.result_number = read.number;
+    shown.start_s = read.result->trajectory.empty() ? 0.0 : read.result->trajectory.front().time_s;
+    log_info(opened.log()) << "result view: " << read.result->name << " shown (" << s.points() << " points, " << s.nodes().size() << " nodes)";
 }
 
 // the marked sections loaded or dropped since the last frame
-void RunView::take_sections(GuiViewModel &view_model)
+void RunView::take_sections(OpenResult &opened, ShownResult &shown)
 {
-    if (shown_result_ == 0)
+    if (shown.number == 0)
         return;
-    const GuiViewModel::SectionChanges changes = view_model.take_sections(shown_result_);
+    Session &s = scene_.sessions[shown.session];
+    const OpenResult::SectionChanges changes = opened.take_sections(shown.number);
     for (const std::uint64_t id : changes.dropped)
-        session().drop_section(id);
-    for (const std::shared_ptr<const GuiViewModel::LoadedSection> &loaded : changes.added)
+        s.drop_section(id);
+    for (const std::shared_ptr<const OpenResult::LoadedSection> &loaded : changes.added)
     {
         SectionCloud section;
         section.id = loaded->id;
-        section.from_s = static_cast<float>(loaded->from_s - shown_start_s_);
-        section.to_s = static_cast<float>(loaded->to_s - shown_start_s_);
+        section.from_s = static_cast<float>(loaded->from_s - shown.start_s);
+        section.to_s = static_cast<float>(loaded->to_s - shown.start_s);
         section.ball = loaded->ball;
-        section.shown = view_model.section_status(loaded->id) != SectionStatus::Hidden; // its place hidden meanwhile (10.4d)
+        section.shown = opened.section_status(loaded->id) != SectionStatus::Hidden; // its place hidden meanwhile (10.4d)
         section.points.reserve(loaded->points.size());
         for (const SavedPoint &p : loaded->points)
-            section.points.push_back({p.position, static_cast<float>(p.reflectivity), static_cast<float>(p.time_s - shown_start_s_), 0.0f, std::uint8_t{255}, p.normalized});
+            section.points.push_back({p.position, static_cast<float>(p.reflectivity), static_cast<float>(p.time_s - shown.start_s), 0.0f, std::uint8_t{255}, p.normalized});
         section.set_cubes(loaded->cubes);
-        session().add_section(std::move(section));
+        s.add_section(std::move(section));
     }
 }
 
 // only windows the odometry has finished, and only while it runs (no stage change meanwhile); true when more wait
-bool RunView::add_finished_windows(GuiViewModel &view_model)
+bool RunView::add_finished_windows(GuiViewModel &view_model, RunPreview &preview)
 {
     const OdometryPipeline &run = view_model.run();
     Logger &console = view_model.log();
     const Eigen::Vector3d sensor = get_lidar_imu_lever_arm(view_model.run_config());
+    Session &s = session_of_run(preview);
+    PreviewCloud &cloud = preview.cloud;
     bool more = false;
     view_model.progress().read_finished_windows([&](std::size_t windows_done) {
-        trajectory_.add_windows(session(), run, windows_done);
-        const std::size_t before = cloud_.next_window();
-        cloud_.add_windows(session(), run, windows_done, sensor, console);
-        if (before < run.windows.size() && cloud_.next_window() >= run.windows.size())
-            log_info(console) << "point cloud preview: " << session().points() << " points after the odometry";
-        more = cloud_.next_window() < std::min(windows_done, run.windows.size()) && cloud_.next_window() > before;
+        preview.trajectory.add_windows(s, run, windows_done);
+        const std::size_t before = cloud.next_window();
+        cloud.add_windows(s, run, windows_done, sensor, console);
+        if (before < run.windows.size() && cloud.next_window() >= run.windows.size())
+            log_info(console) << "point cloud preview: " << s.points() << " points after the odometry";
+        more = cloud.next_window() < std::min(windows_done, run.windows.size()) && cloud.next_window() > before;
     });
     return more;
 }
 
-// a run that saved nothing: its preview rebuilt from the final trajectory, a few windows per frame; true when more wait
-bool RunView::add_final_preview(GuiViewModel &view_model)
+// the preview rebuilt from the final trajectory, a few windows per frame; true when more wait
+bool RunView::add_final_preview(GuiViewModel &view_model, RunPreview &preview)
 {
-    if (!final_pending_)
+    if (!preview.rebuild)
         return false;
     const OdometryPipeline &run = view_model.run();
-    const std::size_t before = cloud_.next_window();
-    cloud_.add_windows(session(), run, run.windows.size(), get_lidar_imu_lever_arm(view_model.run_config()), view_model.log());
-    if (cloud_.next_window() >= run.windows.size())
+    Session &s = session_of_run(preview);
+    const std::size_t before = preview.cloud.next_window();
+    preview.cloud.add_windows(s, run, run.windows.size(), get_lidar_imu_lever_arm(view_model.run_config()), view_model.log());
+    // a window that can't be read ends it too: a run waiting in the queue must not wait for ever
+    if (preview.cloud.next_window() >= run.windows.size() || preview.cloud.next_window() == before)
     {
-        final_pending_ = false;
-        log_info(view_model.log()) << "point cloud preview: " << session().points() << " points (final)";
+        preview.rebuild = false;
+        log_info(view_model.log()) << "point cloud preview: " << s.points() << " points (final)";
     }
-    return final_pending_ && cloud_.next_window() > before;
+    return preview.rebuild;
 }
 
 std::optional<std::size_t> section_at_node(const Session &session, std::size_t node)

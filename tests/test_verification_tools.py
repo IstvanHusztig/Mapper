@@ -1011,6 +1011,11 @@ class StepChecksRegisterLineTest(unittest.TestCase):
     DOCTEST = "[doctest] test cases: 273 | 273 passed | 0 failed | 27 skipped\n[doctest] assertions: 1 | 1 passed | 0 failed |"
     UNITTEST = "Ran 220 tests in 1.0s\n\nOK (skipped=2)"
 
+    def test_the_cases_of_two_test_programs_are_added_up(self):
+        two = self.DOCTEST.replace("273 | 273 passed", "269 | 269 passed") + "\n[doctest] test cases:  4 |  4 passed | 0 failed | 0 skipped\n"
+        ok, text = self.sc.executed_verdict(self.EXPECTED, two, self.UNITTEST)
+        self.assertTrue(ok, text)
+
     def test_executed_counts_that_agree_hold_and_say_both_numbers(self):
         ok, text = self.sc.executed_verdict(self.EXPECTED, self.DOCTEST, self.UNITTEST)
         self.assertTrue(ok, text)

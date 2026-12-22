@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 767 cases (7 should_fail, 40 skip), 5761 assertions, 721 python tests
-# assertions by macro: CHECK 4213, CHECK_FALSE 465, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 2, FAIL_CHECK 1, REQUIRE 1011, REQUIRE_FALSE 12, REQUIRE_MESSAGE 12, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 147 of them in asserting helpers; 339 calls of helpers, 2386 values, 1109 loop lines, 3021 number lines; 93 built files; 2378 python assertions
-# python lines by kind: assert 2400, call 117, conditional 2, default 106, guarded 107, loop 154, number 2116, value 84
+# totals: 791 cases (7 should_fail, 40 skip), 5940 assertions, 729 python tests
+# assertions by macro: CHECK 4332, CHECK_FALSE 496, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1039, REQUIRE_FALSE 12, REQUIRE_MESSAGE 12, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 149 of them in asserting helpers; 353 calls of helpers, 2399 values, 1116 loop lines, 3057 number lines; 97 built files; 2396 python assertions
+# python lines by kind: assert 2418, call 117, conditional 2, default 107, guarded 107, loop 161, number 2135, skip 1, value 86
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -72,6 +72,7 @@
   built: gui_view_model_test.cpp
   built: gui_app_settings_test.cpp
   built: gui_camera_test.cpp
+  built: gui_live_pivot_test.cpp
   built: result_places_test.cpp
   built: place_notes_test.cpp
   built: gui_frame_schedule_test.cpp
@@ -84,6 +85,8 @@
   built: gui_surface_pick_test.cpp
   built: gui_surface_placing_test.cpp
   built: gui_click_gate_test.cpp
+  built: gui_tab_book_test.cpp
+  built: gui_run_queue_test.cpp
   built: gui_node_facts_test.cpp
   built: gui_view_cube_test.cpp
   built: ground_pattern_test.cpp
@@ -102,6 +105,7 @@
   built: revisit_terms_test.cpp
   built: revisit_solve_test.cpp
   built: revisit_fit_test.cpp
+  built: gui_panel_tests: gui_panel_test.cpp
 
 [file] tests/accelerometer_noise_test.cpp
   value: walking() :: Motion m(Eigen::Vector3d(0.0, 0.0, 1.5), 0.0)
@@ -1129,6 +1133,13 @@
   assert: CHECK(run.write_window_record)
   assert: CHECK_FALSE(with_analysis(file, analysis).write_window_record)
 
+[case] tests/gui_app_settings_test.cpp :: gui app settings: the weak-axis check is an option of its own, apart from the window diagnostics
+  markers: -
+  assert: CHECK(run.log_window_diagnostics)
+  assert: CHECK_FALSE(run.log_weak_axis_diagnostics)
+  assert: CHECK_FALSE(run.log_window_diagnostics)
+  assert: CHECK(run.log_weak_axis_diagnostics)
+
 [case] tests/gui_app_settings_test.cpp :: gui app settings: the settings editor lists the run settings' sections and no other
   markers: -
   assert: CHECK_MESSAGE(!setting_description(setting.name).empty(), setting.name)
@@ -1486,6 +1497,34 @@
   value: const std::vector<bool> hidden = hidden_places(session, [](const Eigen::Vector3f &at) {...})
   assert: CHECK(hidden == std::vector<bool>{false, true, false})
 
+[file] tests/gui_live_pivot_test.cpp
+  value: pixel() :: const Eigen::Vector4f clip = camera.projection(800.0f, 600.0f) * camera.view() * point.homogeneous()
+  number: pixel() :: return {400.0f + 400.0f * clip.x() / clip.w(), 300.0f - 300.0f * clip.y() / clip.w()}
+
+[case] tests/gui_live_pivot_test.cpp :: gui live pivot: the rotation point moves with the red cross
+  markers: -
+  value: const Eigen::Vector3f cross(3.0f, -2.0f, 1.0f)
+  assert: REQUIRE(point)
+  assert: CHECK(*point == cross)
+  assert: CHECK_FALSE(live_pivot(live_at(cross, cross)))
+
+[case] tests/gui_live_pivot_test.cpp :: gui live pivot: the point stays during a turn, outside the live preview and before the first window
+  markers: -
+  value: LivePivotFrame frame = live_at({1.0f, 2.0f, 3.0f}, Eigen::Vector3f::Zero())
+  assert: CHECK_FALSE(live_pivot(frame))
+  number: frame = live_at({1.0f, 2.0f, 3.0f}, Eigen::Vector3f::Zero())
+  assert: CHECK_FALSE(live_pivot(frame))
+  number: frame = live_at({1.0f, 2.0f, 3.0f}, Eigen::Vector3f::Zero())
+  assert: CHECK_FALSE(live_pivot(frame))
+
+[case] tests/gui_live_pivot_test.cpp :: gui live pivot: the picture does not jump when the point moves, and a turn goes about the red cross
+  markers: -
+  number: const Eigen::Vector3f cross(2.0f, -1.0f, 0.5f), elsewhere(-4.0f, 3.0f, 2.0f)
+  assert: REQUIRE(point)
+  assert: CHECK((pixel(camera, elsewhere) - elsewhere_before).norm() < 0.01f)
+  number: camera.drag_rotate(40.0f, 15.0f)
+  assert: CHECK((pixel(camera, cross) - cross_before).norm() < 0.05f)
+
 [file] tests/gui_log_buffer_test.cpp
 
 [case] tests/gui_log_buffer_test.cpp :: gui log: order, levels and text are kept; a reader gets only what is new
@@ -1610,6 +1649,47 @@
   assert: REQUIRE(!facts.readings.empty())
   assert: CHECK(value == "not measured")
 
+[file] tests/gui_panel_test.cpp
+  conditional: #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+  number: PanelStage() :: io.DisplaySize = ImVec2(1280.0f, 800.0f)
+  number: PanelStage() :: io.DeltaTime = 0.02f
+  number: PanelStage() :: apply_style(theme(true), 1.0f)
+  number: frame() :: texture->SetTexID(ImTextureID(1))
+  loop: click() :: for (const bool down : {true, false})
+  loop: find() :: for (float x = 4.0f; x < row_end_ + 60.0f; x += 3.0f)
+  number: find() :: return -1.0f
+  value: TabRow :: static constexpr float middle = 72.0f
+  number: draw() :: tab_type_dropdown(look, {0.0f, 0.0f, 170.0f, 54.0f}, book, request)
+  number: draw() :: row_end_ = tab_strip(look, {0.0f, 54.0f, 1280.0f, 32.0f}, book, request).x
+  value: TabRow :: float row_end_ = 0.0f
+
+[case] tests/gui_panel_test.cpp :: tab row: the x of a tab asks to close that tab, and not to bring it to the front
+  markers: -
+  loop: for (const std::uint64_t tab : {first, second})
+  assert: REQUIRE(x > 0.0f)
+  assert: CHECK_FALSE(row.click(x, TabRow::middle).tab_front)
+
+[case] tests/gui_panel_test.cpp :: tab row: a click on a tab's name brings it to the front; a tab whose run goes has no x
+  markers: -
+  assert: CHECK(row.find([&](const Request &r) { return r.tab_front == first; }) > 0.0f)
+  assert: CHECK(row.find([&](const Request &r) { return r.tab_close == first; }) < 0.0f)
+
+[case] tests/gui_panel_test.cpp :: tab row: + asks for a new tab, with any number of tabs of any type open
+  markers: -
+  loop: for (const char *type : {"Processing", "Results", "Results", "Processing"})
+  assert: REQUIRE(x > 0.0f)
+  assert: CHECK(row.book.front().type == type)
+  assert: CHECK(row.book.tabs().size() == 5)
+
+[case] tests/gui_panel_test.cpp :: panels: a Processing tab's and a Results tab's left panel are drawn, also while a result waits to be read
+  markers: -
+  number: model.select_setup(1)
+  number: model.results().select(2)
+  number: model.results().ask(2, "C:/data/lio_result_1")
+  value: const Request request = stage.frame([&](const Look &look, Request &r) {...})
+  assert: CHECK_FALSE(request.start)
+  assert: CHECK_FALSE(request.open_saved_result)
+
 [file] tests/gui_picking_test.cpp
   value: constexpr float width = 800.0f, height = 600.0f
   loop: from_above() :: for (int k = 0; k < 2000 && camera.in_transition(); k++)
@@ -1674,6 +1754,159 @@
   number: scene.sessions[1].shown = false
   assert: CHECK(!pick_node(scene, m, width, height, *aside, 10.0f))
   assert: CHECK(scene.picked_session() == nullptr)
+
+[file] tests/gui_run_queue_test.cpp
+  number: void() :: std::this_thread::sleep_for(std::chrono::milliseconds(1))
+  assert: tab() :: REQUIRE(model.pick_recording(folder.text()))
+  value: finish() :: const auto end = std::chrono::steady_clock::now() + std::chrono::minutes(2)
+  number: finish() :: std::this_thread::sleep_for(std::chrono::milliseconds(5))
+  assert: finish() :: FAIL("the runs did not end")
+
+[case] tests/gui_run_queue_test.cpp :: run queue: in the order added, each tab once; one taken out does not run
+  markers: -
+  assert: CHECK_FALSE(queue.next())
+  number: queue.add(3)
+  number: queue.add(1)
+  number: queue.add(2)
+  number: queue.add(3)
+  assert: CHECK(queue.size() == 3)
+  assert: CHECK(queue.place(3) == 1)
+  assert: CHECK(queue.place(2) == 3)
+  assert: CHECK(queue.place(7) == 0)
+  assert: CHECK(queue.take_out(1))
+  assert: CHECK_FALSE(queue.take_out(1))
+  assert: CHECK(queue.next() == 3)
+  assert: CHECK(queue.next() == 2)
+  assert: CHECK_FALSE(queue.next())
+
+[case] tests/gui_run_queue_test.cpp :: processing tabs: each its own settings and recording; a new one starts with the defaults
+  markers: -
+  number: model.select_setup(1)
+  assert: REQUIRE(model.pick_recording(a.text()))
+  number: model.select_setup(2)
+  assert: CHECK(model.recording().empty())
+  assert: CHECK(model.status().state == RunState::NothingLoaded)
+  assert: CHECK(model.config().use_loop_closure != changed.use_loop_closure)
+  assert: REQUIRE(model.pick_recording(b.text()))
+  number: model.select_setup(1)
+  assert: CHECK(model.recording() == a.text())
+  assert: CHECK(model.config().use_loop_closure == changed.use_loop_closure)
+  assert: CHECK(model.recording_of(2) == b.text())
+  assert: CHECK(model.close_setup(1))
+  assert: CHECK(model.recording_of(1).empty())
+  assert: CHECK(model.recording_of(2) == b.text())
+
+[case] tests/gui_run_queue_test.cpp :: processing tabs: started runs go one after the other in the order of Start; a failed one does not stop the rest
+  markers: -
+  loop: for (std::uint64_t tab = 1; tab <= 4; tab++)
+  assert: REQUIRE(model.pick_recording(folders[tab - 1]->text()))
+  loop: for (const std::uint64_t tab : {1, 3, 2, 4})
+  assert: REQUIRE(model.start_run())
+  assert: CHECK(model.busy())
+  assert: CHECK_FALSE(model.start_run())
+  assert: CHECK_FALSE(model.pick_recording(a.text()))
+  assert: CHECK_FALSE(model.load_parameters(LO_REPO_DIR "/settings/l2-vertical.toml"))
+  assert: CHECK_FALSE(model.edit_settings(OdometryConfig{}))
+  assert: CHECK(model.active_parameters() == "built-in defaults")
+  assert: CHECK(model.run_tab() == 1)
+  assert: CHECK(model.runs_waiting() == 3)
+  assert: CHECK(model.status_of(3).state == RunState::Queued)
+  assert: CHECK_FALSE(model.close_setup(1))
+  assert: CHECK_FALSE(model.start_waiting_run())
+  number: model.select_setup(2)
+  assert: CHECK(model.queue_place() == 2)
+  assert: CHECK(model.leave_queue())
+  assert: CHECK(model.status().state == RunState::Ready)
+  assert: CHECK(model.close_setup(4))
+  assert: CHECK(model.runs_waiting() == 1)
+  assert: CHECK(model.status_of(1).state == RunState::Failed)
+  assert: REQUIRE(model.start_waiting_run())
+  assert: CHECK(model.run_tab() == 3)
+  assert: CHECK(model.status_of(3).state == RunState::Failed)
+  assert: CHECK_FALSE(model.start_waiting_run())
+  assert: CHECK(model.status_of(2).state == RunState::Ready)
+
+[case] tests/gui_run_queue_test.cpp :: results tabs: what is asked for is read one after the other, the tab in front first; a run holds them back
+  markers: -
+  number: results.ask(5, a.text())
+  number: results.ask(6, b.text())
+  number: results.ask(7, c.text())
+  number: results.select(6)
+  assert: CHECK(results.folder(5) == a.text())
+  assert: CHECK(results.waiting(6) == b.text())
+  assert: REQUIRE(results.open_next())
+  assert: CHECK(results.waiting(6).empty())
+  assert: CHECK(results.waiting(5) == a.text())
+  number: results.of(6).wait_for_result()
+  assert: CHECK_FALSE(results.of(6).result_error().empty())
+  assert: CHECK(results.folder(6).empty())
+  number: results.close(5)
+  assert: CHECK(results.find(5) == nullptr)
+  assert: REQUIRE(results.open_next())
+  assert: CHECK(results.waiting(7).empty())
+  number: results.of(7).wait_for_result()
+  assert: CHECK_FALSE(results.open_next())
+  assert: CHECK(results.selected() == 6)
+  number: results.close(6)
+  assert: CHECK(results.selected() == 0)
+  assert: CHECK(results.folder(0).empty())
+
+[case] tests/gui_run_queue_test.cpp :: runs followed: each finished run's result gets a tab and is read when the queue is done; the watched one comes to the front
+  markers: -
+  assert: REQUIRE(write_still_recording(a.path))
+  assert: REQUIRE(write_still_recording(b.path))
+  call: f.tab(a)
+  call: f.tab(broken)
+  call: f.tab(b)
+  call: f.finish()
+  assert: CHECK(f.model.status_of(first).state == RunState::Finished)
+  assert: CHECK(f.model.status_of(second).state == RunState::Failed)
+  assert: CHECK(f.model.status_of(third).state == RunState::Finished)
+  value: const Tab *of_a = f.result_tab(a, 0), *of_b = f.result_tab(b, 0)
+  assert: REQUIRE(of_a)
+  assert: REQUIRE(of_b)
+  assert: CHECK(of_a->marked_new)
+  assert: CHECK(f.tabs.front().id == of_b->id)
+  assert: CHECK(f.tabs.tabs().size() == 5)
+  assert: CHECK(f.view.front_session().nodes().size() > 100)
+  assert: CHECK(f.view.front_session().points() > 0)
+  assert: CHECK(f.view.scene().points() == f.view.front_session().points())
+  assert: CHECK(f.view.front_session().points() > 0)
+
+[case] tests/gui_run_queue_test.cpp :: runs followed: a Start pressed before an ended run was taken does not lose that run
+  markers: -
+  assert: REQUIRE(write_still_recording(a.path))
+  assert: REQUIRE(write_still_recording(b.path))
+  call: f.tab(a)
+  call: f.tab(b)
+  assert: CHECK(f.runs.run_to_take())
+  call: f.finish()
+  assert: CHECK(f.result_tab(a, 0))
+  assert: CHECK(f.result_tab(b, 0))
+
+[case] tests/gui_run_queue_test.cpp :: runs followed: a tab run twice brings its last result to the front
+  markers: -
+  assert: REQUIRE(write_still_recording(a.path))
+  assert: REQUIRE(write_still_recording(b.path))
+  call: f.tab(a)
+  call: f.tab(b)
+  number: std::this_thread::sleep_for(std::chrono::milliseconds(2))
+  call: f.finish()
+  assert: REQUIRE(f.result_tab(a, 1))
+  assert: CHECK(f.tabs.front().id == f.result_tab(a, 1)->id)
+  assert: CHECK(f.result_tab(a, 0)->marked_new)
+
+[case] tests/gui_run_queue_test.cpp :: runs followed: a preview still being rebuilt does not stop the queue when another run starts
+  markers: -
+  assert: REQUIRE(write_still_recording(a.path))
+  call: f.tab(a)
+  call: f.tab(b)
+  call: f.tab(c)
+  assert: REQUIRE(f.view.rebuilding())
+  assert: REQUIRE(f.model.leave_queue())
+  call: f.finish()
+  assert: CHECK(f.model.status_of(third).state == RunState::Failed)
+  assert: CHECK(f.model.status_of(second).state == RunState::Failed)
 
 [file] tests/gui_scene_test.cpp
   number: session_of() :: session.add_point({{1.0f, 2.0f, z}, 10.0f, 0.0f})
@@ -2049,6 +2282,92 @@
   number: hit.session = 7
   assert: CHECK_FALSE(spot_at(hit, scene, shown))
 
+[file] tests/gui_tab_book_test.cpp
+
+[case] tests/gui_tab_book_test.cpp :: tab book: the window starts with one Processing tab, and + adds another in front
+  markers: -
+  assert: REQUIRE(book.tabs().size() == 1)
+  assert: CHECK(book.front().type == "Processing")
+  assert: CHECK(book.front().empty())
+  assert: CHECK_FALSE(book.before())
+  assert: CHECK(added != first)
+  assert: CHECK(book.front().id == added)
+  assert: CHECK(book.front().type == "Processing")
+  assert: CHECK(book.before() == first)
+
+[case] tests/gui_tab_book_test.cpp :: tab book: + adds a tab of the type chosen in the dropdown; an empty tab in front changes to it, a filled one keeps its type
+  markers: -
+  assert: CHECK(book.chosen_type() == "Processing")
+  assert: CHECK(book.choose_type("Results"))
+  assert: CHECK(book.front().type == "Processing")
+  assert: CHECK(book.chosen_type() == "Results")
+  assert: CHECK(book.front().id == second)
+  assert: CHECK(book.front().type == "Results")
+  assert: CHECK(book.front().type == "Results")
+  assert: CHECK(third != second)
+  assert: CHECK(book.choose_type("Processing"))
+  assert: CHECK(book.front().type == "Processing")
+  assert: CHECK(book.front().title == "Processing")
+  assert: CHECK_FALSE(book.choose_type("Spreadsheet"))
+  assert: CHECK(book.chosen_type() == "Processing")
+  assert: CHECK(book.chosen_type() == "Results")
+  assert: CHECK(book.choose_type("Processing"))
+  assert: CHECK(book.front().type == "Results")
+
+[case] tests/gui_tab_book_test.cpp :: tab book: a type added to the table is offered, chosen and kept per tab with nothing else changed
+  markers: -
+  assert: CHECK(book.types().size() == 3)
+  assert: CHECK(book.choose_type("Download"))
+  assert: CHECK(book.front().type == "Download")
+  assert: CHECK(book.choose_type("Results"))
+  assert: CHECK(book.find(first)->type == "Download")
+  assert: CHECK(book.front().type == "Results")
+
+[case] tests/gui_tab_book_test.cpp :: tab book: the same result is not opened in two tabs
+  markers: -
+  assert: REQUIRE(book.find("Results", "C:/data/lio_result_3"))
+  assert: CHECK(book.find("Results", "C:/data/lio_result_3")->id == a)
+  assert: CHECK_FALSE(book.find("Results", "C:/data/lio_result_4"))
+  assert: CHECK_FALSE(book.find("Processing", "C:/data/lio_result_3"))
+  assert: CHECK_FALSE(book.find("Results", ""))
+
+[case] tests/gui_tab_book_test.cpp :: tab book: closing brings back the tab in front before; a busy tab stays; the last leaves a Processing tab
+  markers: -
+  assert: CHECK(book.close(c))
+  assert: CHECK(book.front().id == a)
+  assert: CHECK(book.close(b))
+  assert: CHECK(book.front().id == a)
+  assert: CHECK_FALSE(book.close(a))
+  assert: CHECK(book.close(a))
+  assert: REQUIRE(book.tabs().size() == 1)
+  assert: CHECK(book.front().type == "Processing")
+  assert: CHECK(book.front().empty())
+  assert: CHECK(book.front().id != a)
+  assert: CHECK_FALSE(book.close(12345))
+
+[case] tests/gui_tab_book_test.cpp :: tab book: a finished run's result gets its own tab beside the run's, in front only when the run was watched
+  markers: -
+  assert: CHECK(book.front().id == run)
+  assert: CHECK(book.find(watched)->marked_new)
+  assert: CHECK(book.result_ready(run, watched))
+  assert: CHECK(book.front().id == watched)
+  assert: CHECK_FALSE(book.front().marked_new)
+  assert: REQUIRE(book.tabs().size() == 3)
+  assert: CHECK(book.tabs()[1].id == watched)
+  assert: CHECK(book.tabs()[2].id == other)
+  assert: CHECK_FALSE(book.result_ready(run, unseen))
+  assert: CHECK(book.front().id == other)
+  assert: CHECK(book.find(unseen)->marked_new)
+  assert: CHECK_FALSE(book.find(unseen)->marked_new)
+  assert: CHECK(book.add_result_of(run, "Results", "C:/rec/lio_result_1", "lio_result_1") == watched)
+  assert: CHECK(book.tabs().size() == 4)
+
+[case] tests/gui_tab_book_test.cpp :: tab book: a tab's name is its type and what it holds; the type alone while it is empty
+  markers: -
+  assert: CHECK(book.front().title == "Processing-MyPointcloud")
+  assert: CHECK(book.find(result)->title == "Results-lio_result_0")
+  assert: CHECK(book.front().title == "Processing")
+
 [file] tests/gui_theme_test.cpp
 
 [case] tests/gui_theme_test.cpp :: gui theme: the contrast ratio
@@ -2152,15 +2471,6 @@
   assert: CHECK(camera.metres_per_pixel(800.0f) < metres)
 
 [file] tests/gui_view_model_test.cpp
-  default: write_still_recording() :: defaults of (const fs::path &folder, double time_shift_s = 0.0)
-  loop: write_still_recording() :: for (long long i = 0; i < 800; i++)
-  number: write_still_recording() :: imu << 1000000000000ll + i * 5000000ll << " 0 0 0 0 0 1 0 " << 1000000000000ll + i * 5000000ll << "\n"
-  loop: write_still_recording() :: for (int i = 0; i < 80000; i++)
-  value: write_still_recording() :: const double a = std::fmod(i * 0.754877, 1.0), b = std::fmod(i * 0.569840, 1.0)
-  value: write_still_recording() :: const double u = 8.0 * a - 4.0, v = 3.0 * b - 1.0
-  number: write_still_recording() :: points.push_back(i % 3 == 0 ? Eigen::Vector3d(4.0, u, v) : i % 3 == 1 ? Eigen::Vector3d(u, 4.0, v) : Eigen::Vector3d(u, 8.0 * b - 4.0, -1.0))
-  number: write_still_recording() :: intensity.push_back(100)
-  number: write_still_recording() :: times.push_back((1000.0 + i * 4.0 / 80000) * 1e-9 + time_shift_s * 1e-9)
 
 [case] tests/gui_view_model_test.cpp :: gui view-model: default settings, and their source
   markers: -
@@ -2275,7 +2585,6 @@
   assert: CHECK_FALSE(model.start_run())
   assert: CHECK_FALSE(model.running())
   assert: CHECK(model.status().state == RunState::NothingLoaded)
-  assert: CHECK(model.run_parameters().empty())
 
 [case] tests/gui_view_model_test.cpp :: gui view-model: picking a recording starts nothing
   markers: -
@@ -2284,7 +2593,6 @@
   assert: CHECK(model.status().state == RunState::Ready)
   assert: CHECK(model.can_start())
   assert: CHECK_FALSE(model.running())
-  assert: CHECK(model.run_parameters().empty())
   assert: CHECK(fs::is_empty(folder.path))
 
 [case] tests/gui_view_model_test.cpp :: gui view-model: a run the loaded settings refuse doesn't start, and the status says why
@@ -2297,7 +2605,6 @@
   assert: CHECK(status.reason.find("use_passage_fit needs use_loop_closure = true") != std::string::npos)
   assert: CHECK(status.reason.find("gyro_bias_from_rests") != std::string::npos)
   assert: CHECK_FALSE(status.summary.has_value())
-  assert: CHECK(model.run_parameters().empty())
   assert: CHECK_FALSE(fs::exists(folder.path / "cache"))
   assert: REQUIRE(model.load_parameters((repo_dir / "tests" / "data" / "l2_vertical.golden.toml").string()))
   assert: CHECK(model.status().state == RunState::Ready)
@@ -2313,7 +2620,6 @@
   assert: CHECK(status.state == RunState::Failed)
   assert: CHECK(status.reason.find(folder.path.string()) != std::string::npos)
   assert: CHECK_FALSE(status.summary.has_value())
-  assert: CHECK(model.run_parameters() == file)
   assert: CHECK(model.working_directory().empty())
   assert: CHECK_FALSE(fs::exists(folder.path / "cache"))
   assert: REQUIRE_FALSE(stages.empty())
@@ -3520,6 +3826,27 @@
   assert: CHECK_FALSE(held_by_floor(run))
   number: rd[6].floor_measured = true
   assert: CHECK(held_by_floor(loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)))
+
+[case] tests/loop_closure_test.cpp :: loop closure odometry steps: the floor pattern holds only the horizontal part of a run's axis
+  markers: -
+  value: const std::vector<LoopClosureSegment> segments = segments_of_three(20)
+  value: std::vector<WindowReadings> rd(20, seen_window())
+  loop: for (int w = 4; w < 14; w++)
+  number: [run_along] rd[w] = weak_window(axis, 0.1 * axis)
+  number: [run_along] return loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0)
+  assert: CHECK(shaft.sigma_m == doctest::Approx(shaft_open.sigma_m))
+  assert: CHECK(shaft.floor_m == doctest::Approx(0.0))
+  assert: CHECK_FALSE(held_by_floor(shaft))
+  value: const Eigen::Vector3d stair = Eigen::Vector3d(1.0, 0.0, 1.0).normalized()
+  value: const double h = std::sqrt(0.5)
+  assert: CHECK(stair_run.s1_m == doctest::Approx(h * stair_open.s1_m))
+  assert: CHECK(stair_run.s2_m == doctest::Approx(h * stair_open.s2_m))
+  assert: CHECK(stair_run.floor_m == doctest::Approx(h * 0.05 * 10 * 0.1))
+  assert: CHECK(stair_run.sigma_m < stair_open.sigma_m)
+  assert: CHECK_FALSE(held_by_floor(stair_run))
+  value: const Eigen::Vector3d ramp = Eigen::Vector3d(1.0, 0.0, 0.2).normalized()
+  assert: CHECK(held_by_floor(run_along(ramp, true)))
+  assert: CHECK(run_along(ramp, true).s1_m > 0.0)
 
 [case] tests/loop_closure_test.cpp :: loop closure odometry steps: windows without readings are not read, the rule applies to the others
   markers: -
@@ -7637,12 +7964,12 @@
 [case] tests/place_notes_test.cpp :: place marks: a section started and ended at picked nodes, a place added, the selection follows a delete, another result forgets
   markers: -
   value: Session session = ten_windows(100.0)
-  assert: CHECK(marks.apply(start, session, std::nullopt, model) == true)
+  assert: CHECK(marks.apply(start, session, std::nullopt, model.result()) == true)
   assert: CHECK_FALSE(marks.section_from())
-  assert: CHECK(marks.apply(start, session, 4, model))
+  assert: CHECK(marks.apply(start, session, 4, model.result()))
   assert: CHECK(marks.section_from() == std::optional<std::size_t>(4))
   assert: CHECK(marks.view(session, true).section_from_s == session.nodes()[4].time_s)
-  assert: CHECK(marks.apply(end, session, 9, model))
+  assert: CHECK(marks.apply(end, session, 9, model.result()))
   assert: REQUIRE(session.places.size() == 1)
   assert: CHECK(session.places[0].end_time_s)
   assert: CHECK(session.places[0].first_node == 4)
@@ -7650,16 +7977,16 @@
   assert: CHECK(marks.selected() == std::optional<std::size_t>(0))
   assert: CHECK_FALSE(marks.section_from())
   assert: CHECK_FALSE(marks.view(session, true).save_error.empty())
-  assert: CHECK_FALSE(marks.apply(add, session, std::nullopt, model))
-  assert: CHECK(marks.apply(add, session, 1, model))
+  assert: CHECK_FALSE(marks.apply(add, session, std::nullopt, model.result()))
+  assert: CHECK(marks.apply(add, session, 1, model.result()))
   assert: REQUIRE(session.places.size() == 2)
   assert: CHECK(session.places[1].title.rfind("Place at ", 0) == 0)
   assert: CHECK(marks.selected() == std::optional<std::size_t>(1))
   number: remove.delete_place = 0
-  assert: CHECK(marks.apply(remove, session, std::nullopt, model))
+  assert: CHECK(marks.apply(remove, session, std::nullopt, model.result()))
   assert: CHECK(session.places.size() == 1)
   assert: CHECK(marks.selected() == std::optional<std::size_t>(0))
-  assert: CHECK(marks.apply(start, session, 2, model))
+  assert: CHECK(marks.apply(start, session, 2, model.result()))
   assert: CHECK_FALSE(marks.section_from())
   assert: CHECK_FALSE(marks.selected())
   assert: CHECK(marks.view(session, true).save_error.empty())
@@ -7670,7 +7997,7 @@
   assert: REQUIRE(add_section(session, 4, 9, "a section"))
   assert: CHECK(session.places[0].full_density == std::vector<std::uint64_t>{0})
   number: session.places[0].full_density = {42}
-  number: marks.go_to(0, session, model)
+  number: marks.go_to(0, session, model.result())
   assert: CHECK(marks.selected() == std::optional<std::size_t>(0))
   assert: CHECK(session.places[0].full_density == std::vector<std::uint64_t>{0})
 
@@ -7743,48 +8070,48 @@
   number: session.result_number = 7
   value: int n = 0
   assert: CHECK_FALSE(marks.view(session, true).can_undo)
-  assert: REQUIRE(marks.apply(add, session, 2, model))
-  assert: REQUIRE(marks.apply(add, session, 4, model))
+  assert: REQUIRE(marks.apply(add, session, 2, model.result()))
+  assert: REQUIRE(marks.apply(add, session, 4, model.result()))
   number: remove.delete_place = 0
-  assert: REQUIRE(marks.apply(remove, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(remove, session, std::nullopt, model.result()))
   assert: CHECK(marks.view(session, true).deleted == "Place 1 deleted")
   assert: REQUIRE(session.places.size() == 1)
-  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model.result()))
   assert: CHECK(session.places.size() == 2)
   assert: CHECK(marks.view(session, true).deleted.empty())
   assert: CHECK(marks.view(session, true).can_redo)
-  assert: REQUIRE(marks.apply(redo, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(redo, session, std::nullopt, model.result()))
   assert: CHECK(session.places.size() == 1)
-  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model.result()))
   number: typed.edited_field = session.places[0].id + ":note"
   loop: for (const char *text : {"a", "ab", "abc"})
   number: session.places[0].words = text
-  assert: REQUIRE(marks.apply(typed, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(typed, session, std::nullopt, model.result()))
   number: typed.edited_field = session.places[0].id + ":title"
   number: session.places[0].title = "renamed"
-  assert: REQUIRE(marks.apply(typed, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(typed, session, std::nullopt, model.result()))
   number: session.places[0].symptom = "doubled wall"
-  assert: REQUIRE(marks.apply(symptom, session, std::nullopt, model))
-  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(symptom, session, std::nullopt, model.result()))
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model.result()))
   assert: CHECK(session.places[0].symptom.empty())
   assert: CHECK(session.places[0].title == "renamed")
-  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model.result()))
   assert: CHECK(session.places[0].title != "renamed")
   assert: CHECK(session.places[0].words == "abc")
-  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model.result()))
   assert: CHECK(session.places[0].words.empty())
   assert: CHECK(undos_left() == 2)
   assert: CHECK(session.places.empty())
-  assert: REQUIRE(marks.apply(add, session, 2, model))
+  assert: REQUIRE(marks.apply(add, session, 2, model.result()))
   assert: CHECK_FALSE(marks.view(session, true).can_redo)
   loop: for (int k = 0; k < 110; k++)
-  assert: REQUIRE(marks.apply(add, session, 3, model))
+  assert: REQUIRE(marks.apply(add, session, 3, model.result()))
   assert: CHECK(undos_left() == static_cast<int>(PlaceMarks::undo_steps))
-  assert: REQUIRE(marks.apply(add, session, 3, model))
+  assert: REQUIRE(marks.apply(add, session, 3, model.result()))
   assert: CHECK_FALSE(marks.view(session, true).can_undo)
   number: session.result_number = 8
   assert: CHECK_FALSE(marks.view(session, true).can_undo)
-  assert: REQUIRE(marks.apply(add, session, 3, model))
+  assert: REQUIRE(marks.apply(add, session, 3, model.result()))
   assert: CHECK(marks.view(session, true).can_undo)
   number: session.result_number = 9
   assert: CHECK_FALSE(marks.view(session, true).can_undo)
@@ -7794,16 +8121,16 @@
   value: Session session = ten_windows(100.0)
   number: session.result_number = 3
   assert: CHECK_FALSE(marks.view(session, true).can_undo)
-  assert: REQUIRE(marks.apply(start, session, 2, model))
-  assert: REQUIRE(marks.apply(end, session, 6, model))
+  assert: REQUIRE(marks.apply(start, session, 2, model.result()))
+  assert: REQUIRE(marks.apply(end, session, 6, model.result()))
   number: session.places[0].full_density = {11}
-  assert: REQUIRE(marks.apply(add, session, 8, model))
-  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(add, session, 8, model.result()))
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model.result()))
   assert: REQUIRE(session.places.size() == 1)
   assert: CHECK(session.places[0].full_density == std::vector<std::uint64_t>{11})
-  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(undo, session, std::nullopt, model.result()))
   assert: CHECK(session.places.empty())
-  assert: REQUIRE(marks.apply(redo, session, std::nullopt, model))
+  assert: REQUIRE(marks.apply(redo, session, std::nullopt, model.result()))
   assert: REQUIRE(session.places.size() == 1)
   assert: CHECK(session.places[0].full_density.empty())
 
@@ -7836,12 +8163,12 @@
   assert: CHECK(node.start)
   number: marks.set_spot_near_m(6.0)
   number: spot.add_spot = SpotAt{Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4}
-  assert: CHECK(marks.apply(spot, session, std::nullopt, model))
+  assert: CHECK(marks.apply(spot, session, std::nullopt, model.result()))
   assert: REQUIRE(session.places.size() == 1)
   assert: CHECK(session.places[0].spot)
   assert: CHECK(session.places[0].first_window == 1)
   assert: CHECK(marks.selected() == std::optional<std::size_t>(0))
-  assert: CHECK(marks.apply(undo, session, std::nullopt, model))
+  assert: CHECK(marks.apply(undo, session, std::nullopt, model.result()))
   assert: CHECK(session.places.empty())
 
 [file] tests/recording_files_test.cpp
@@ -9838,22 +10165,20 @@
   markers: -
   call: made_up_result("gui_a")
   call: made_up_result("gui_b", false)
-  assert: CHECK_FALSE(model.shown_result().result)
-  assert: CHECK_FALSE(model.open_result((a / "not_there").string()))
-  assert: CHECK_FALSE(model.result_error().empty())
+  assert: CHECK_FALSE(model.result().shown_result().result)
+  assert: CHECK_FALSE(model.result().open_result((a / "not_there").string()))
+  assert: CHECK_FALSE(model.result().result_error().empty())
   assert: REQUIRE(first != 0)
   assert: REQUIRE(second > first)
-  assert: CHECK_FALSE(model.result_pending(first))
   assert: REQUIRE(shown.result)
   assert: CHECK(shown.result->name == b.filename().string())
   assert: CHECK(shown.number == second)
-  assert: CHECK(model.result_loading().empty())
-  assert: CHECK(model.result_error().empty())
+  assert: CHECK(model.result().result_loading().empty())
+  assert: CHECK(model.result().result_error().empty())
   assert: REQUIRE(failing != 0)
-  assert: CHECK(model.result_error().find("session_poses.mrp") != std::string::npos)
-  assert: CHECK(model.result_failed() == failing)
-  assert: CHECK_FALSE(model.result_pending(failing))
-  assert: CHECK(model.shown_result().number == shown.number)
+  assert: CHECK(model.result().result_error().find("session_poses.mrp") != std::string::npos)
+  assert: CHECK(model.result().result_failed() == failing)
+  assert: CHECK(model.result().shown_result().number == shown.number)
 
 [case] tests/saved_result_test.cpp :: saved result: the session shows the result: its cloud, its nodes with their windows, the windows' verdicts
   markers: -
@@ -9950,35 +10275,35 @@
   call: made_up_result("gui_sections")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
   value: std::atomic<std::size_t> memory{1000000}
-  assert: CHECK(model.load_section(1.0, 2.0, 1) == 0)
+  assert: CHECK(model.result().load_section(1.0, 2.0, 1) == 0)
   assert: REQUIRE(number != 0)
   assert: REQUIRE(overview < 40)
-  value: const std::uint64_t a = model.load_section(1.0, 1.1, number)
+  value: const std::uint64_t a = model.result().load_section(1.0, 1.1, number)
   assert: REQUIRE(a != 0)
   assert: REQUIRE(session.sections().size() == 1)
   assert: CHECK(session.sections()[0].id == a)
   assert: CHECK(session.section_points() == 7)
   assert: CHECK(session.shown_cloud_points() < overview)
-  assert: CHECK(model.section_state().find("7 points") != std::string::npos)
-  value: const std::uint64_t b = model.load_section(1.2, 1.3, number)
+  assert: CHECK(model.result().section_state().find("7 points") != std::string::npos)
+  value: const std::uint64_t b = model.result().load_section(1.2, 1.3, number)
   assert: CHECK(session.sections().size() == 2)
   assert: CHECK(session.section_points() == 13)
-  assert: CHECK(model.full_density_state().loaded_points == 13)
+  assert: CHECK(model.result().full_density_state().loaded_points == 13)
   number: memory = 5
-  value: const std::uint64_t c = model.load_section(1.0, 1.1, number)
+  value: const std::uint64_t c = model.result().load_section(1.0, 1.1, number)
   assert: CHECK(session.sections().size() == 2)
-  assert: CHECK(model.section_status(c) == SectionStatus::NoMemory)
-  assert: CHECK(model.section_wanted(c))
+  assert: CHECK(model.result().section_status(c) == SectionStatus::NoMemory)
+  assert: CHECK(model.result().section_wanted(c))
   number: memory = 1000000
-  assert: CHECK(model.take_sections(number).added.empty())
-  assert: CHECK(model.load_section(1.0, 1.1, number + 1) == 0)
-  assert: CHECK_FALSE(model.section_wanted(c))
+  assert: CHECK(model.result().take_sections(number).added.empty())
+  assert: CHECK(model.result().load_section(1.0, 1.1, number + 1) == 0)
+  assert: CHECK_FALSE(model.result().section_wanted(c))
   assert: CHECK(session.sections().empty())
   assert: CHECK(session.shown_cloud_points() == overview)
-  assert: CHECK(model.section_state().find(" 0 points") != std::string::npos)
-  value: const std::uint64_t d = model.load_section(1.0, 1.1, number)
+  assert: CHECK(model.result().section_state().find(" 0 points") != std::string::npos)
+  value: const std::uint64_t d = model.result().load_section(1.0, 1.1, number)
   assert: CHECK(session.sections().empty())
-  assert: CHECK(model.load_section(1.0, 1.1, number) == 0)
+  assert: CHECK(model.result().load_section(1.0, 1.1, number) == 0)
   call: write_chunk_cloud(dir, 1)
   assert: CHECK(session.sections().empty())
   assert: CHECK(result_files(dir).size() == before.size())
@@ -10004,11 +10329,11 @@
   assert: CHECK_FALSE(why.empty())
   assert: CHECK(why.find("left as it is") != std::string::npos)
   assert: CHECK(text() == unusable)
-  assert: CHECK_FALSE(view.scene().sessions.front().places_file_problem.empty())
-  assert: CHECK(view.scene().sessions.front().result_number == number)
-  assert: CHECK_FALSE(model.save_place_notes(notes, again - 1).empty())
+  assert: CHECK_FALSE(view.scene().sessions[RunView::result_index].places_file_problem.empty())
+  assert: CHECK(view.scene().sessions[RunView::result_index].result_number == number)
+  assert: CHECK_FALSE(model.result().save_place_notes(notes, again - 1).empty())
   assert: CHECK_FALSE(fs::exists(file))
-  assert: CHECK(model.save_place_notes(notes, again).empty())
+  assert: CHECK(model.result().save_place_notes(notes, again).empty())
   assert: CHECK(fs::exists(file))
 
 [case] tests/saved_result_test.cpp :: saved result: a section dropped or given up while it is read is never shown; loaded ones stay wanted
@@ -10017,18 +10342,18 @@
   call: made_up_result("gui_sections_held")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
   assert: REQUIRE(number != 0)
-  value: const std::uint64_t a = model.load_section(1.0, 1.1, number)
-  assert: CHECK(model.section_wanted(a))
+  value: const std::uint64_t a = model.result().load_section(1.0, 1.1, number)
+  assert: CHECK(model.result().section_wanted(a))
   assert: CHECK(session.sections().empty())
-  assert: CHECK_FALSE(model.section_wanted(a))
-  value: const std::uint64_t b = model.load_section(1.0, 1.1, number)
-  assert: CHECK(model.take_sections(number).added.empty())
-  assert: CHECK_FALSE(model.section_wanted(b))
-  value: const std::uint64_t c = model.load_section(1.0, 1.1, again)
-  value: const std::uint64_t d = model.load_section(1.2, 1.3, again)
-  assert: CHECK(model.section_wanted(c))
-  assert: CHECK(model.section_wanted(d))
-  assert: CHECK(model.full_density_state().loaded_points == 13)
+  assert: CHECK_FALSE(model.result().section_wanted(a))
+  value: const std::uint64_t b = model.result().load_section(1.0, 1.1, number)
+  assert: CHECK(model.result().take_sections(number).added.empty())
+  assert: CHECK_FALSE(model.result().section_wanted(b))
+  value: const std::uint64_t c = model.result().load_section(1.0, 1.1, again)
+  value: const std::uint64_t d = model.result().load_section(1.2, 1.3, again)
+  assert: CHECK(model.result().section_wanted(c))
+  assert: CHECK(model.result().section_wanted(d))
+  assert: CHECK(model.result().full_density_state().loaded_points == 13)
 
 [case] tests/saved_result_test.cpp :: saved result: a refused run start or an open that fails leaves the shown result's marked sections
   markers: -
@@ -10036,19 +10361,19 @@
   call: made_up_result("gui_sections_kept")
   number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
   assert: REQUIRE(number != 0)
-  value: const std::uint64_t a = model.load_section(1.0, 1.1, number)
-  value: const std::uint64_t b = model.load_section(1.2, 1.3, number)
+  value: const std::uint64_t a = model.result().load_section(1.0, 1.1, number)
+  value: const std::uint64_t b = model.result().load_section(1.2, 1.3, number)
   assert: REQUIRE(model.edit_settings(refused))
   assert: REQUIRE(model.pick_recording(dir.string()))
   assert: CHECK_FALSE(model.start_run())
   assert: CHECK(model.status().state == RunState::Refused)
-  assert: CHECK(model.shown_result().number == number)
-  assert: CHECK(model.section_wanted(a))
-  assert: CHECK(model.section_wanted(b))
-  assert: CHECK_FALSE(model.result_error().empty())
-  assert: CHECK(model.shown_result().number == number)
-  assert: CHECK(model.section_wanted(a))
-  assert: CHECK(model.section_wanted(b))
+  assert: CHECK(model.result().shown_result().number == number)
+  assert: CHECK(model.result().section_wanted(a))
+  assert: CHECK(model.result().section_wanted(b))
+  assert: CHECK_FALSE(model.result().result_error().empty())
+  assert: CHECK(model.result().shown_result().number == number)
+  assert: CHECK(model.result().section_wanted(a))
+  assert: CHECK(model.result().section_wanted(b))
   assert: CHECK(session.sections().size() == 2)
 
 [case] tests/saved_result_test.cpp :: saved result: a save that failed is tried again until the file is free; another window's change is never written over
@@ -10059,26 +10384,26 @@
   assert: CHECK(marks.view(session, true).save_error.empty())
   assert: REQUIRE(hold)
   assert: CHECK_FALSE(marks.view(session, true).save_error.empty())
-  assert: CHECK_FALSE(model.place_notes_refused())
-  assert: CHECK(marks.retry_save(session, model, 10.0))
-  assert: CHECK(marks.retry_save(session, model, 11.0))
-  assert: CHECK_FALSE(marks.retry_save(session, model, 12.5))
+  assert: CHECK_FALSE(model.result().place_notes_refused())
+  assert: CHECK(marks.retry_save(session, model.result(), 10.0))
+  assert: CHECK(marks.retry_save(session, model.result(), 11.0))
+  assert: CHECK_FALSE(marks.retry_save(session, model.result(), 12.5))
   assert: CHECK(marks.view(session, true).save_error.empty())
   assert: REQUIRE(saved.notes)
   assert: CHECK(saved.notes->places.size() == session.places.size())
   assert: CHECK(marks.view(session, true).save_error.empty())
   assert: REQUIRE(hold != nullptr)
   assert: CHECK_FALSE(marks.view(session, true).save_error.empty())
-  assert: CHECK_FALSE(model.place_notes_refused())
-  assert: CHECK(marks.retry_save(session, model, 20.0))
-  assert: CHECK_FALSE(marks.retry_save(session, model, 22.5))
+  assert: CHECK_FALSE(model.result().place_notes_refused())
+  assert: CHECK(marks.retry_save(session, model.result(), 20.0))
+  assert: CHECK_FALSE(marks.retry_save(session, model.result(), 22.5))
   assert: CHECK(marks.view(session, true).save_error.empty())
-  assert: CHECK(model.save_place_notes(changed, number).empty())
-  assert: CHECK_FALSE(other.save_place_notes(notes, other_number).empty())
-  assert: CHECK(other.place_notes_refused())
+  assert: CHECK(model.result().save_place_notes(changed, number).empty())
+  assert: CHECK_FALSE(other.result().save_place_notes(notes, other_number).empty())
+  assert: CHECK(other.result().place_notes_refused())
   assert: REQUIRE(kept.notes)
   assert: CHECK(std::any_of(kept.notes->places.begin(), kept.notes->places.end(), [](const PlaceNote &p) { return p.id == "A9"; }))
-  assert: CHECK_FALSE(other_marks.retry_save(other_session, other, 100.0))
+  assert: CHECK_FALSE(other_marks.retry_save(other_session, other.result(), 100.0))
 
 [case] tests/saved_result_test.cpp :: saved result: a save still pending gets its last try when the list leaves the view
   markers: -
@@ -10092,21 +10417,21 @@
   call: saved_places()
   assert: CHECK(saved_places() == before - 1)
   call: saved_places()
-  assert: CHECK_FALSE(marks.retry_save(session, model, 100.0))
+  assert: CHECK_FALSE(marks.retry_save(session, model.result(), 100.0))
 
 [case] tests/saved_result_test.cpp :: saved result: a last try that fails says the changes are lost; while another result is read the list can't change
   markers: -
   call: made_up_result("gui_notes_lost")
-  assert: REQUIRE(model.open_result(dir.string()) != 0)
+  assert: REQUIRE(model.result().open_result(dir.string()) != 0)
   assert: REQUIRE(hold != nullptr)
   assert: REQUIRE(!session.places.empty())
   assert: CHECK(lost.find("the changes since the last save are lost") != std::string::npos)
-  assert: CHECK(marks.last_try(session, model).empty())
+  assert: CHECK(marks.last_try(session, model.result()).empty())
   assert: CHECK(marks.view(session, true, true).opening)
-  assert: CHECK_FALSE(marks.apply(add, session, 0, model))
+  assert: CHECK_FALSE(marks.apply(add, session, 0, model.result()))
   assert: CHECK(session.places.size() == places)
   assert: CHECK_FALSE(marks.view(session, true, false).opening)
-  assert: CHECK(marks.apply(add, session, 0, model))
+  assert: CHECK(marks.apply(add, session, 0, model.result()))
   assert: CHECK(session.places.size() == places + 1)
 
 [case] tests/saved_result_test.cpp :: saved result: an undo or redo of the places takes back what they show: the line, the ring and the full density
@@ -10149,14 +10474,14 @@
   assert: REQUIRE(k < session.places.size())
   assert: REQUIRE(session.sections().size() == 1)
   assert: CHECK(points > 0)
-  assert: CHECK(model.section_status(id) == SectionStatus::Shown)
-  assert: CHECK(place_density(session, model)[k].shown == 1)
+  assert: CHECK(model.result().section_status(id) == SectionStatus::Shown)
+  assert: CHECK(place_density(session, model.result())[k].shown == 1)
   assert: CHECK(session.places[k].hidden)
-  assert: CHECK(model.section_status(id) == SectionStatus::Hidden)
+  assert: CHECK(model.result().section_status(id) == SectionStatus::Hidden)
   assert: CHECK(session.section_points() == 0)
   assert: CHECK(session.sections().size() == 1)
-  assert: CHECK(model.full_density_state().loaded_points == 0)
-  assert: CHECK(model.section_status(id) == SectionStatus::Hidden)
+  assert: CHECK(model.result().full_density_state().loaded_points == 0)
+  assert: CHECK(model.result().section_status(id) == SectionStatus::Hidden)
   assert: CHECK_FALSE(session.places[k].hidden)
   assert: CHECK(session.section_points() == points)
   assert: CHECK(session.places[k].unloaded)
@@ -11169,6 +11494,17 @@
   assert: REQUIRE(written.find(run) != std::string::npos)
   assert: REQUIRE(fs::exists(fixture))
   assert: CHECK(after_header(written, run) == after_header(read_bytes(fixture), run))
+
+[file] tests/still_recording.h
+  default: write_still_recording() :: defaults of (const std::filesystem::path &folder, double time_shift_s = 0.0)
+  loop: write_still_recording() :: for (long long i = 0; i < 800; i++)
+  number: write_still_recording() :: imu << 1000000000000ll + i * 5000000ll << " 0 0 0 0 0 1 0 " << 1000000000000ll + i * 5000000ll << "\n"
+  loop: write_still_recording() :: for (int i = 0; i < 80000; i++)
+  value: write_still_recording() :: const double a = std::fmod(i * 0.754877, 1.0), b = std::fmod(i * 0.569840, 1.0)
+  value: write_still_recording() :: const double u = 8.0 * a - 4.0, v = 3.0 * b - 1.0
+  number: write_still_recording() :: points.push_back(i % 3 == 0 ? Eigen::Vector3d(4.0, u, v) : i % 3 == 1 ? Eigen::Vector3d(u, 4.0, v) : Eigen::Vector3d(u, 8.0 * b - 4.0, -1.0))
+  number: write_still_recording() :: intensity.push_back(100)
+  number: write_still_recording() :: times.push_back((1000.0 + i * 4.0 / 80000) * 1e-9 + time_shift_s * 1e-9)
 
 [file] tests/synthetic_inertial.cpp
   value: constexpr double pi = 3.14159265358979323846
@@ -13184,6 +13520,76 @@
   assert: self.assertAlmostEqual(res['dmapper'][0]['start_delay'], 2.0)
   assert: self.assertAlmostEqual(res['false_blind_s'], 5.0)
   assert: self.assertEqual(res['false_stretches'], 1)
+
+[file] tests/test_cavemap2svg.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  skip: raise unittest.SkipTest(f'{missing.name} is not installed') from None
+  value: (W, H, FINE) = (900, 600, 4)
+  number: upper() :: return 200 + 40 * np.sin(x / 60)
+  number: lower() :: return 300 + 25 * np.sin(x / 45)
+  number: draw_map() :: im = Image.new('L', (W * FINE, H * FINE), 255)
+  default: draw_map() :: defaults of line(points, width=3)
+  number: draw_map() :: d.line([(x * FINE, y * FINE) for x, y in points], fill=0, width=width * FINE, joint='curve')
+  loop: draw_map() :: for (wall, start, stop) in ((upper, 300, 598), (upper, 602, 850), (lower, 300, 850))
+  number: draw_map() :: x = np.linspace(start, stop, 300)
+  number: draw_map() :: line(np.stack([x, wall(x)], 1))
+  number: draw_map() :: line([(600, 500), (700, 500)])
+  loop: draw_map() :: for k in range(5)
+  number: draw_map() :: line([(320 + 14 * k, 90), (320 + 14 * k, 104), (328 + 14 * k, 104)], 2)
+  number: draw_map() :: line([(40, 60), (240, 60), (240, 540), (40, 540), (40, 58)], 2)
+  number: draw_map() :: line([(90, 533), (190, 533)], 2)
+  loop: draw_map() :: for row in range(3)
+  loop: draw_map() :: for word in range(3)
+  number: draw_map() :: line([(500 + 95 * word + 3 * k, 550 + 9 * row + 5 * (k % 2)) for k in range(30)], 1)
+  number: draw_map() :: x = np.linspace(70, 210, 100)
+  number: draw_map() :: line(np.stack([x, 300 + 60 * np.sin(x / 30)], 1))
+  loop: draw_map() :: for k in range(20)
+  number: draw_map() :: line([(x, 420 + 25 * np.sin((x - 320) / 40)) for x in range(320 + 13 * k, 331 + 13 * k)], 2)
+  number: strokes() :: out.append(np.array([[float(v) for v in piece.split()[-2:]] for piece in pieces]))
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_walls_lie_on_the_drawn_walls_in_source_pixels
+  markers: -
+  loop: for (name, root) in (('as it is', self.plain), ('enlarged', self.enlarged))
+  assert: self.assertEqual(root.get('viewBox'), f'0 0 {W} {H}')
+  number: off = np.minimum(abs(p[:, 1] - upper(p[:, 0])), abs(p[:, 1] - lower(p[:, 0])))
+  assert: self.assertLess(off.max(), 1.0)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_a_broken_wall_is_one_stroke
+  markers: -
+  loop: for root in (self.plain, self.enlarged)
+  number: lengths = sorted((np.ptp(wall[:, 0]) for wall in strokes(group(root, 'walls-1')) + strokes(group(root, 'walls-2'))))
+  assert: self.assertEqual(len(lengths), 2)
+  assert: self.assertGreater(lengths[0], 540)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_a_dashed_wall_is_a_wall
+  markers: -
+  assert: self.assertGreater(np.ptp(np.concatenate(strokes(group(self.plain, 'walls-3')))[:, 0]), 245)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_scale_bar_is_a_straight_line_of_its_length
+  markers: -
+  assert: self.assertEqual([len(b) for b in bars], [2])
+  assert: self.assertAlmostEqual(np.hypot(*bars[0][1] - bars[0][0]), 100, delta=2)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_lettering_is_not_in_the_walls
+  markers: -
+  assert: self.assertIsNotNone(group(self.plain, 'other'))
+  number: y = np.concatenate(strokes(group(self.plain, 'walls')))[:, 1]
+  assert: self.assertGreater(y.min(), 150)
+  assert: self.assertLess(y.max(), 500)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_a_framed_inset_is_apart
+  markers: -
+  assert: self.assertEqual(len(inset), 1)
+  assert: self.assertLess(inset[0][:, 0].max(), 215)
+  assert: self.assertEqual(len(bar), 1)
+  assert: self.assertAlmostEqual(np.hypot(*bar[0][1] - bar[0][0]), 100, delta=2)
+  assert: self.assertGreater(np.concatenate(strokes(group(self.plain, 'walls')))[:, 0].min(), 295)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_one_group_holds_everything_and_the_scale_is_not_claimed
+  markers: -
+  assert: self.assertEqual(drawn, ['map'])
+  assert: self.assertIsNone(json.loads(self.plain.find(f'{SVG}metadata').text)['metres_per_unit'])
 
 [file] tests/test_check_register.py
   value: ROOT = Path(__file__).resolve().parents[1]
@@ -19941,6 +20347,10 @@
 [case] tests/test_verification_tools.py :: StepChecksRegisterLineTest.test_an_unknown_exit_code_fails
   markers: -
   assert: self.assertFalse(self.sc.register_verdict(7, 'x', False)[0])
+
+[case] tests/test_verification_tools.py :: StepChecksRegisterLineTest.test_the_cases_of_two_test_programs_are_added_up
+  markers: -
+  assert: self.assertTrue(ok, text)
 
 [case] tests/test_verification_tools.py :: StepChecksRegisterLineTest.test_executed_counts_that_agree_hold_and_say_both_numbers
   markers: -

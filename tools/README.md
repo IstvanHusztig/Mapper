@@ -831,6 +831,34 @@ python tools/plan_section.py <result_folder> [--height 0.0] [--threshold 0.03] [
 - Writes `<result>/map_quality_cache/plan_section_<H>_t<T>.png` (top floor) and `_sheet.png` (whole plan sheet).
 - `--threshold` takes up to 5 values (e.g. `--threshold 0.01 0.03 0.1 0.3`): one image per value, plus `plan_section_<H>_sweep.png` (and `_sheet`) with each line in the colour of the highest threshold it survives: red (only the lowest: a faint wall, seen briefly or from far away), orange, green, blue, purple.
 
+## cavemap2svg.py
+
+Turns a scan of an old cave map into a clean, scalable SVG whose walls a program can match with a measured map (the
+matching itself: change `old-cave-map-matching`). Needs numpy, scipy, pillow, scikit-image and potracer
+(`python -m pip install --user pillow scikit-image potracer`); potracer is GPL, so it stays in this tool and never goes
+into dMapper.
+
+```
+python tools/cavemap2svg.py <map image> [-o <map.svg>] [--upscale 4 --faint --trim-border] [--rotate 90]
+```
+
+- Coordinates are pixels of the source image (after `--rotate`, y down), whatever `--upscale` is. Everything drawn is in
+  `<g id="map">`: one transform there scales, turns and moves the whole map. `<metadata>` holds a JSON with the source,
+  the units and `metres_per_unit`, which is `null`: the tool does not read the scale.
+- Groups: `walls` with `walls-1`, `walls-2` ... (one per connected drawing, the largest first; a line is one stroke, and
+  breaks up to `--gap`, 0.6 % of the longer side, are joined), `straight` (scale bars and level marks, two points each),
+  `other` (lettering, arrows, symbols, small drawings), `inset-N` (what stands in a drawn frame, which may have another
+  scale; the frame itself is left out).
+- `--faint` keeps thin grey lines, `--trim-border` removes black scanner edges, `--upscale 3` or `4` helps small images,
+  `--flatten` evens out a photo, `--colors N` adds filled colour layers, `--mode outline` draws filled shapes closest to
+  the original. `--wall-size` (0.15) is the share of the longer side from which a drawing counts as walls.
+- The sorting is by size and shape, so look at the result: a small cross-section can be in `other`, the lines inside a
+  passage (steps, boulders) are in its `walls-N`, and a wall broken by more than the gap is several drawings.
+- Tests: `tests/test_cavemap2svg.py` (a drawn map with known walls; skipped where a package is missing).
+- Reference (2026-12-22, the Látó-hegyi-barlang's plan and profile, 600 px images in
+  `dLidar/experiments/old_maps/lato-hegyi`): the plan's 5 m bar is 71.8 px long, the profile's level marks from -5 to
+  -15 m lie 71.0 px per 5 m apart, so both are about 7 cm per pixel. Small lettering is not readable at that size.
+
 ## wall_precision.py
 
 How precise each wall of a result is at height H, from the map and the trajectory alone (no plan needed; caves). The section line (`section_lib.py`, shared with `plan_section.py`) is cut into ~0.5 m pieces, and for each piece the slice points near its line are measured.

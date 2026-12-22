@@ -94,21 +94,19 @@ void begin_panel(const char *name, const ViewArea &area, const Colour &backgroun
 
 namespace
 {
-    // the parameter file with what it switches on, the recording, Start processing; the result shown, like the recording
-    // (the user, 2026-12-17)
+    // the parameter file with what it switches on, the recording, Start processing
     void run_inputs(const Look &look, GuiViewModel &view_model, const Shortcuts &shortcuts, Request &request)
     {
         const Theme &t = look.theme;
-        const bool running = view_model.running();
-        ImGui::BeginDisabled(running);
+        const bool busy = view_model.busy(); // its run goes or waits: what it was started with stays
+        ImGui::BeginDisabled(busy);
         small_text(look.fonts, t.muted, "Parameters");
-        // during a run the file it started with, which can't change meanwhile
-        if (path_field(t, look.fonts, "parameters", Icon::File, running ? view_model.run_parameters() : view_model.active_parameters(), "",
+        if (path_field(t, look.fonts, "parameters", Icon::File, view_model.active_parameters(), "",
                        "Load processing settings from a TOML file", &request.edit_settings))
             request.load_parameters = true;
         ImGui::EndDisabled();
         settings_summary(look, view_model);
-        ImGui::BeginDisabled(running);
+        ImGui::BeginDisabled(busy);
         small_text(look.fonts, t.muted, "Recording");
         if (path_field(t, look.fonts, "recording", Icon::Folder, view_model.recording(), "none picked",
                        ("Pick a folder with lidar*.laz and imu*.csv files (" + shortcut_text(shortcuts.of(Action::LoadRecording)) + ")").c_str()))
@@ -119,27 +117,38 @@ namespace
 
         ImGui::Dummy(ImVec2(0.0f, px(2.0f)));
         ImGui::PushFont(look.fonts.strong, text_size);
-        if (icon_button(t, "Start processing", Icon::Play, ImGui::GetContentRegionAvail().x, true, view_model.can_start()))
+        const bool others = view_model.running() || view_model.runs_waiting() > 0;
+        if (icon_button(t, others && !busy ? "Add to the queue" : "Start processing", Icon::Play, ImGui::GetContentRegionAvail().x, true, view_model.can_start()))
             request.start = true;
         ImGui::PopFont();
-        tooltip(running ? "A run is going" : view_model.can_start() ? "Load the recording, process it and save the result (lio_result_<n>) in its folder" : "Pick a recording first");
+        tooltip(busy                       ? "This tab's run goes, or waits for its turn"
+                : !view_model.can_start() ? "Pick a recording first"
+                : others                  ? "Runs go one after the other: this one starts when those before it have ended"
+                                          : "Load the recording, process it and save the result (lio_result_<n>) in its folder");
+    }
 
-        // a saved result into the view, from its folder alone (per-term-probes 10.2)
-        ImGui::BeginDisabled(running);
+    // a saved result into the view, from its folder alone (per-term-probes 10.2), like the recording (the user, 2026-12-17)
+    void result_input(const Look &look, const GuiViewModel &view_model, Request &request)
+    {
+        const Theme &t = look.theme;
         small_text(look.fonts, t.muted, "Result");
-        if (path_field(t, look.fonts, "result", Icon::Folder, view_model.shown_result_folder(), "none opened",
+        if (path_field(t, look.fonts, "result", Icon::Folder, view_model.results().folder(view_model.results().selected()), "none opened",
                        "Show a saved result (a lio_result_<n> or the CLI's output folder) without processing; the recording is not needed"))
             request.open_saved_result = true;
-        ImGui::EndDisabled();
+        if (view_model.results().waiting(view_model.results().selected()).empty())
+            return;
+        small_text(look.fonts, t.muted, view_model.running() || view_model.runs_waiting() > 0
+                                            ? "Waiting: it is read when the runs have ended. Reading it now would slow the run, whose time limit would change its result."
+                                            : "Waiting: another result is being read.");
     }
 
     // a result being opened: its step and progress; else why the last one was not shown
     void opening_result(const Look &look, const GuiViewModel &view_model)
     {
-        const GuiViewModel::LoadingProgress loading = view_model.loading_progress();
+        const OpenResult::LoadingProgress loading = view_model.result().loading_progress();
         if (loading.step.empty())
         {
-            if (const std::string error = view_model.result_error(); !error.empty())
+            if (const std::string error = view_model.result().result_error(); !error.empty())
                 small_text(look.fonts, look.theme.error, "Not shown: " + error);
             return;
         }
@@ -166,7 +175,7 @@ namespace
         tooltip("One point kept per cube of this size on the inside of large flat walls, floors and ceilings (the Settings "
                 "window's coarsest grid; default 2 cm). Smaller shows them denser and adds points. 0: full density, every "
                 "point the recording has (one per millimetre), as far as the free memory holds them; the first building takes longer and the saved overview is large");
-        const bool idle = !view_model.running() && view_model.loading_progress().step.empty();
+        const bool idle = !view_model.running() && view_model.result().loading_progress().step.empty();
         ImGui::BeginDisabled(!idle);
         if (ImGui::SmallButton("Rebuild overview"))
             request.rebuild_overview = true;
@@ -175,6 +184,15 @@ namespace
                 "the new overview is saved for the next opening. Your marks stay. How many points the view draws is measured on "
                 "this computer");
         ImGui::TreePop();
+    }
+
+    // the stages with their times, until another tab's run takes their place
+    void stages_of_last_run(const Look &look, GuiViewModel &view_model)
+    {
+        if (!view_model.run_here())
+            return;
+        separator();
+        stage_list(look, view_model);
     }
 
     // how the run stands: what to do next, its stages, its result or why it failed
@@ -188,19 +206,22 @@ namespace
         case RunState::Ready:
             small_text(look.fonts, look.theme.muted, "Ready to process.");
             break;
+        case RunState::Queued:
+            small_text(look.fonts, look.theme.text, view_model.queue_place() == 1 ? "Queued: the next to run." : "Queued: number " + std::to_string(view_model.queue_place()) + " in the queue.");
+            if (icon_button(look.theme, "Take out of the queue", Icon::None, ImGui::GetContentRegionAvail().x))
+                request.leave_queue = true;
+            break;
         case RunState::Running:
             stage_list(look, view_model);
             break;
         case RunState::Finished:
             if (status.summary)
                 result_card(look, *status.summary, request);
-            separator();
-            stage_list(look, view_model);
+            stages_of_last_run(look, view_model);
             break;
         case RunState::Failed:
             problem(look, "The run failed; nothing was saved", status.reason);
-            separator();
-            stage_list(look, view_model);
+            stages_of_last_run(look, view_model);
             break;
         case RunState::Refused:
             problem(look, "The settings refuse this run", status.reason);
@@ -209,25 +230,35 @@ namespace
     }
 }
 
-void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Session &shown, const PlacesView &places,
-               ResultViewOptions &result_view, Request &request)
+void run_panel(const Look &look, const ViewArea &area, GuiViewModel &view_model, const Shortcuts &shortcuts, Request &request)
 {
     begin_panel("Run", area, look.theme.panel);
     // the text runs out of the panel in a very low window: it scrolls
     ImGui::BeginChild("content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
-    heading(look.theme, look.fonts, "RUN");
+    heading(look.theme, look.fonts, "PROCESSING");
     run_inputs(look, view_model, shortcuts, request);
+    separator();
+    run_state(look, view_model, request);
+    ImGui::EndChild();
+    ImGui::End();
+}
+
+void result_panel(const Look &look, const ViewArea &area, const GuiViewModel &view_model, Session &shown, const PlacesView &places,
+                  ResultViewOptions &result_view, Request &request)
+{
+    begin_panel("Result", area, look.theme.panel);
+    ImGui::BeginChild("content", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+    heading(look.theme, look.fonts, "RESULT");
+    result_input(look, view_model, request);
     opening_result(look, view_model);
     if (places.result_shown && !view_model.running())
         overview_density(look, view_model, result_view, request);
     // the places to check of the result shown (per-term-probes 10.3, 10.3b, 10.4)
-    if (places.result_shown && !view_model.running())
+    if (places.result_shown)
     {
         separator();
         places_list(look, shown, places, request.places);
     }
-    separator();
-    run_state(look, view_model, request);
     ImGui::EndChild();
     ImGui::End();
 }

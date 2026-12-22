@@ -1,7 +1,7 @@
 #include "place_marks.h"
 
 #include "clock_text.h"
-#include "gui_view_model.h"
+#include "open_result.h"
 #include "run_view.h"
 
 #include <run_reporting.h>
@@ -147,18 +147,18 @@ PlacesView PlaceMarks::view(const Session &session, bool result_shown, bool open
     return v;
 }
 
-bool PlaceMarks::apply(const PlaceRequest &request, Session &session, std::optional<std::size_t> picked, GuiViewModel &view_model)
+bool PlaceMarks::apply(const PlaceRequest &request, Session &session, std::optional<std::size_t> picked, OpenResult &opened)
 {
     if (opening_)
         return false; // another result is being read
     if (request.undo || request.redo)
-        return undo_redo(request, session, view_model);
+        return undo_redo(request, session, opened);
     bool changed = request.places_changed;
     std::string deleted;
     if (request.delete_place && *request.delete_place < session.places.size())
     {
         deleted = "Place " + std::to_string(*request.delete_place + 1) + " deleted";
-        changed |= delete_place(*request.delete_place, session, view_model);
+        changed |= delete_place(*request.delete_place, session, opened);
     }
     if (request.add_place)
         changed |= add_place(session, picked);
@@ -171,7 +171,7 @@ bool PlaceMarks::apply(const PlaceRequest &request, Session &session, std::optio
     {
         record_step(request.edited_field, session);
         deleted_ = deleted;
-        save_now(session, view_model);
+        save_now(session, opened);
         next_retry_ = -1.0;
     }
     return changed || request.start_section || request.cancel_section;
@@ -190,7 +190,7 @@ void PlaceMarks::record_step(const std::string &field, const Session &session)
     before_ = without_ranges(session.places);
 }
 
-bool PlaceMarks::undo_redo(const PlaceRequest &request, Session &session, GuiViewModel &view_model)
+bool PlaceMarks::undo_redo(const PlaceRequest &request, Session &session, OpenResult &opened)
 {
     std::vector<std::vector<ScenePlace>> &from = request.undo ? undo_ : redo_;
     std::vector<std::vector<ScenePlace>> &to = request.undo ? redo_ : undo_;
@@ -199,11 +199,11 @@ bool PlaceMarks::undo_redo(const PlaceRequest &request, Session &session, GuiVie
     to.push_back(without_ranges(session.places));
     std::vector<ScenePlace> places = std::move(from.back());
     from.pop_back();
-    restore(std::move(places), session, view_model);
+    restore(std::move(places), session, opened);
     return true;
 }
 
-void PlaceMarks::restore(std::vector<ScenePlace> places, Session &session, GuiViewModel &view_model)
+void PlaceMarks::restore(std::vector<ScenePlace> places, Session &session, OpenResult &opened)
 {
     for (ScenePlace &p : places)
     {
@@ -217,21 +217,21 @@ void PlaceMarks::restore(std::vector<ScenePlace> places, Session &session, GuiVi
     }
     for (const ScenePlace &q : session.places)
         for (const std::uint64_t id : q.full_density)
-            view_model.drop_section(id); // gone, or with other ranges (the ones moved above are empty here)
+            opened.drop_section(id); // gone, or with other ranges (the ones moved above are empty here)
     session.places = std::move(places);
     before_ = without_ranges(session.places);
     last_field_.clear();
     deleted_.clear();
     selected_.reset();
     section_from_.reset();
-    save_now(session, view_model);
+    save_now(session, opened);
     next_retry_ = -1.0;
 }
 
-bool PlaceMarks::delete_place(std::size_t k, Session &session, GuiViewModel &view_model)
+bool PlaceMarks::delete_place(std::size_t k, Session &session, OpenResult &opened)
 {
     for (const std::uint64_t id : session.places[k].full_density)
-        view_model.drop_section(id); // its full density goes with it
+        opened.drop_section(id); // its full density goes with it
     session.places.erase(session.places.begin() + static_cast<std::ptrdiff_t>(k));
     if (selected_ && *selected_ == k)
         selected_.reset();
@@ -287,7 +287,7 @@ namespace
 
 // a new mark, and the saved ones when the result opens (design D28; the user, 2026-12-16); one asked while full density
 // was off or a run went, which got no number, is asked again until it gets one
-void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model)
+void PlaceMarks::ask_full_density(Session &session, OpenResult &opened)
 {
     for (ScenePlace &p : session.places)
     {
@@ -295,19 +295,19 @@ void PlaceMarks::ask_full_density(Session &session, GuiViewModel &view_model)
         p.full_density.resize(ranges.size(), 0);
         for (std::size_t k = 0; !p.unloaded && k < ranges.size(); k++)
             if (p.full_density[k] == 0)
-                p.full_density[k] = view_model.load_section(ranges[k][0], ranges[k][1], session.result_number, spot_of(p));
+                p.full_density[k] = opened.load_section(ranges[k][0], ranges[k][1], session.result_number, spot_of(p));
         // a range asked while its place is hidden joins hidden (10.4d: never drawn or judged meanwhile)
         for (const std::uint64_t id : p.full_density)
             if (p.hidden && id != 0)
             {
-                const SectionStatus status = view_model.section_status(id);
+                const SectionStatus status = opened.section_status(id);
                 if (status != SectionStatus::Hidden && status != SectionStatus::None)
-                    view_model.show_section(id, false);
+                    opened.show_section(id, false);
             }
     }
 }
 
-std::vector<PlaceDensity> place_density(const Session &session, const GuiViewModel &view_model)
+std::vector<PlaceDensity> place_density(const Session &session, const OpenResult &opened)
 {
     std::vector<PlaceDensity> all(session.places.size());
     for (std::size_t k = 0; k < session.places.size(); k++)
@@ -315,7 +315,7 @@ std::vector<PlaceDensity> place_density(const Session &session, const GuiViewMod
         {
             PlaceDensity &d = all[k];
             d.ranges++;
-            switch (view_model.section_status(id))
+            switch (opened.section_status(id))
             {
             case SectionStatus::Asked: d.asked++; break;
             case SectionStatus::Reading: d.reading++; break;
@@ -370,52 +370,52 @@ std::optional<PlaceExport> export_of(const Session &session, std::size_t k, floa
     return place;
 }
 
-void PlaceMarks::hide_place(ScenePlace &p, Session &session, GuiViewModel &view_model)
+void PlaceMarks::hide_place(ScenePlace &p, Session &session, OpenResult &opened)
 {
     for (const std::uint64_t id : p.full_density)
     {
-        view_model.show_section(id, false);
+        opened.show_section(id, false);
         session.set_section_shown(id, false);
     }
     p.hidden = true;
 }
 
-void PlaceMarks::show_place(ScenePlace &p, Session &session, GuiViewModel &view_model)
+void PlaceMarks::show_place(ScenePlace &p, Session &session, OpenResult &opened)
 {
     for (const std::uint64_t id : p.full_density)
     {
-        view_model.show_section(id, true);
+        opened.show_section(id, true);
         session.set_section_shown(id, true);
     }
     p.hidden = false;
 }
 
-void PlaceMarks::unload_place(ScenePlace &p, GuiViewModel &view_model)
+void PlaceMarks::unload_place(ScenePlace &p, OpenResult &opened)
 {
     for (const std::uint64_t id : p.full_density)
-        view_model.drop_section(id); // the scene drops it with the view-model's next changes
+        opened.drop_section(id); // the scene drops it with the view-model's next changes
     p.full_density.clear();
     p.unloaded = true;
     p.hidden = false;
 }
 
-void PlaceMarks::density(const PlaceRequest &request, Session &session, GuiViewModel &view_model)
+void PlaceMarks::density(const PlaceRequest &request, Session &session, OpenResult &opened)
 {
     const auto place = [&](const std::optional<std::size_t> &k) { return k && *k < session.places.size() ? &session.places[*k] : nullptr; };
     if (ScenePlace *p = place(request.hide_place))
-        hide_place(*p, session, view_model);
+        hide_place(*p, session, opened);
     if (ScenePlace *p = place(request.show_place))
-        show_place(*p, session, view_model);
+        show_place(*p, session, opened);
     if (ScenePlace *p = place(request.unload_place))
-        unload_place(*p, view_model);
+        unload_place(*p, opened);
     if (ScenePlace *p = place(request.reload_place)) // unloaded before, or one that could not be loaded
     {
-        unload_place(*p, view_model);
+        unload_place(*p, opened);
         p->unloaded = false; // asked again by ask_full_density
     }
 }
 
-bool PlaceMarks::retry_save(Session &session, GuiViewModel &view_model, double now)
+bool PlaceMarks::retry_save(Session &session, OpenResult &opened, double now)
 {
     if (!unsaved_)
         return false;
@@ -426,22 +426,22 @@ bool PlaceMarks::retry_save(Session &session, GuiViewModel &view_model, double n
     }
     if (now < next_retry_)
         return true;
-    save_now(session, view_model);
+    save_now(session, opened);
     next_retry_ = unsaved_ ? now + 2.0 : -1.0;
     return unsaved_;
 }
 
-void PlaceMarks::leave(Session &session, GuiViewModel &view_model)
+void PlaceMarks::leave(Session &session, OpenResult &opened)
 {
-    const std::string lost = last_try(session, view_model);
+    const std::string lost = last_try(session, opened);
     if (!lost.empty())
-        log_warning(view_model.log()) << lost;
+        log_warning(opened.log()) << lost;
     forget();
 }
 
-std::string PlaceMarks::last_try(Session &session, GuiViewModel &view_model)
+std::string PlaceMarks::last_try(Session &session, OpenResult &opened)
 {
-    flush_save(session, view_model);
+    flush_save(session, opened);
     if (!unsaved_)
         return {};
     // always said, whatever was logged before (master review of 15fc9e81: the same reason was not logged again)
@@ -449,24 +449,24 @@ std::string PlaceMarks::last_try(Session &session, GuiViewModel &view_model)
            "); the changes since the last save are lost";
 }
 
-void PlaceMarks::flush_save(Session &session, GuiViewModel &view_model)
+void PlaceMarks::flush_save(Session &session, OpenResult &opened)
 {
     if (unsaved_)
-        save_now(session, view_model);
+        save_now(session, opened);
 }
 
-void PlaceMarks::save_now(Session &session, GuiViewModel &view_model)
+void PlaceMarks::save_now(Session &session, OpenResult &opened)
 {
-    save_error_ = view_model.save_place_notes(place_notes_of(session), session.result_number);
-    unsaved_ = !save_error_.empty() && !view_model.place_notes_refused();
+    save_error_ = opened.save_place_notes(place_notes_of(session), session.result_number);
+    unsaved_ = !save_error_.empty() && !opened.place_notes_refused();
 }
 
-void PlaceMarks::go_to(std::size_t k, Session &session, GuiViewModel &view_model)
+void PlaceMarks::go_to(std::size_t k, Session &session, OpenResult &opened)
 {
     selected_ = k;
     // one given up or never given a number loads again (master review of 606386d4); one that could not be loaded
     // waits for its box's "Try again"
     for (std::uint64_t &id : session.places[k].full_density)
-        if (id == 0 || !view_model.section_wanted(id))
+        if (id == 0 || !opened.section_wanted(id))
             id = 0; // asked again by ask_full_density
 }

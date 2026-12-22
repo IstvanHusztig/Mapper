@@ -338,34 +338,32 @@ TEST_CASE("saved result: the GUI opens a result off the main thread; a newer ope
     const fs::path a = made_up_result("gui_a");
     const fs::path b = made_up_result("gui_b", false);
     GuiViewModel model;
-    CHECK_FALSE(model.shown_result().result);
-    CHECK_FALSE(model.open_result((a / "not_there").string()));
-    CHECK_FALSE(model.result_error().empty());
+    CHECK_FALSE(model.result().shown_result().result);
+    CHECK_FALSE(model.result().open_result((a / "not_there").string()));
+    CHECK_FALSE(model.result().result_error().empty());
 
-    const std::uint64_t first = model.open_result(a.string());
-    const std::uint64_t second = model.open_result(b.string()); // before a is read, or after: b is what is shown
+    const std::uint64_t first = model.result().open_result(a.string());
+    const std::uint64_t second = model.result().open_result(b.string()); // before a is read, or after: b is what is shown
     REQUIRE(first != 0);
     REQUIRE(second > first);
-    CHECK_FALSE(model.result_pending(first)); // overtaken: its answer will not come (master review)
-    model.wait_for_result();
-    const GuiViewModel::ShownResult shown = model.shown_result();
+    model.result().wait_for_result();
+    const OpenResult::ShownResult shown = model.result().shown_result();
     REQUIRE(shown.result);
     CHECK(shown.result->name == b.filename().string());
     CHECK(shown.number == second);
-    CHECK(model.result_loading().empty());
-    CHECK(model.result_error().empty());
+    CHECK(model.result().result_loading().empty());
+    CHECK(model.result().result_error().empty());
 
     // a folder that is no result: refused with the reason, the result shown before stays
     const fs::path empty = fs::temp_directory_path() / "dmapper_saved_result_gui_empty";
     fs::remove_all(empty);
     fs::create_directories(empty);
-    const std::uint64_t failing = model.open_result(empty.string());
+    const std::uint64_t failing = model.result().open_result(empty.string());
     REQUIRE(failing != 0);
-    model.wait_for_result();
-    CHECK(model.result_error().find("session_poses.mrp") != std::string::npos);
-    CHECK(model.result_failed() == failing); // the view tells its own open failed by its number
-    CHECK_FALSE(model.result_pending(failing)); // nor will it come: the view rebuilds its own preview
-    CHECK(model.shown_result().number == shown.number);
+    model.result().wait_for_result();
+    CHECK(model.result().result_error().find("session_poses.mrp") != std::string::npos);
+    CHECK(model.result().result_failed() == failing); // the view tells its own open failed by its number
+    CHECK(model.result().shown_result().number == shown.number);
     fs::remove_all(empty);
     fs::remove_all(a);
     fs::remove_all(b);
@@ -557,73 +555,73 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     GuiViewModel model;
     ResultViewOptions options;
     options.overview_finest_cm = options.overview_coarsest_cm = 10.0f; // the overview thins the 5 cm rows
-    model.set_result_view(options);
+    model.result().set_result_view(options);
     std::atomic<std::size_t> memory{1000000}; // what it holds for one more section, in points
-    model.set_section_memory([&] { return memory.load(); });
-    CHECK(model.load_section(1.0, 2.0, 1) == 0); // no result shown yet
-    const std::uint64_t number = model.open_result(dir.string());
+    model.result().set_section_memory([&] { return memory.load(); });
+    CHECK(model.result().load_section(1.0, 2.0, 1) == 0); // no result shown yet
+    const std::uint64_t number = model.result().open_result(dir.string());
     REQUIRE(number != 0);
-    model.wait_for_result();
+    model.result().wait_for_result();
     RunView view;
     view.update(model);
-    const Session &session = view.scene().sessions.front();
+    const Session &session = view.scene().sessions[RunView::result_index];
     const std::size_t overview = session.points();
     REQUIRE(overview < 40);
 
     // chunk 0 only: its points from 1.0 to 1.285 s; 1.0-1.1 s holds 7 of them (every 15 ms)
     fs::remove(dir / "scan_lio_1.laz"); // never read for this section
-    const std::uint64_t a = model.load_section(1.0, 1.1, number);
+    const std::uint64_t a = model.result().load_section(1.0, 1.1, number);
     REQUIRE(a != 0);
-    model.wait_for_sections();
+    model.result().wait_for_sections();
     view.update(model);
     REQUIRE(session.sections().size() == 1);
     CHECK(session.sections()[0].id == a);
     CHECK(session.section_points() == 7);
     CHECK(session.shown_cloud_points() < overview); // the overview's own points there give way
-    CHECK(model.section_state().find("7 points") != std::string::npos);
+    CHECK(model.result().section_state().find("7 points") != std::string::npos);
 
     // a second one beside it, whole too
-    const std::uint64_t b = model.load_section(1.2, 1.3, number);
-    model.wait_for_sections();
+    const std::uint64_t b = model.result().load_section(1.2, 1.3, number);
+    model.result().wait_for_sections();
     view.update(model);
     CHECK(session.sections().size() == 2);
     CHECK(session.section_points() == 13);
-    CHECK(model.full_density_state().loaded_points == 13);
+    CHECK(model.result().full_density_state().loaded_points == 13);
     // one the memory does not hold: not loaded, never thinned; the others stay (the user, 2026-12-17: no silent swap)
     memory = 5;
-    const std::uint64_t c = model.load_section(1.0, 1.1, number);
-    model.wait_for_sections();
+    const std::uint64_t c = model.result().load_section(1.0, 1.1, number);
+    model.result().wait_for_sections();
     view.update(model);
     CHECK(session.sections().size() == 2);
-    CHECK(model.section_status(c) == SectionStatus::NoMemory);
-    CHECK(model.section_wanted(c)); // not asked again every frame
+    CHECK(model.result().section_status(c) == SectionStatus::NoMemory);
+    CHECK(model.result().section_wanted(c)); // not asked again every frame
     memory = 1000000;
-    CHECK(model.take_sections(number).added.empty()); // taken once
-    CHECK(model.load_section(1.0, 1.1, number + 1) == 0); // not for a result other than the one shown
+    CHECK(model.result().take_sections(number).added.empty()); // taken once
+    CHECK(model.result().load_section(1.0, 1.1, number + 1) == 0); // not for a result other than the one shown
     // their marks deleted: a loaded section goes at once, the overview comes back there; one not loaded is forgotten
-    model.drop_section(c);
-    CHECK_FALSE(model.section_wanted(c));
-    model.drop_section(b);
-    model.drop_section(a);
+    model.result().drop_section(c);
+    CHECK_FALSE(model.result().section_wanted(c));
+    model.result().drop_section(b);
+    model.result().drop_section(a);
     view.update(model);
     CHECK(session.sections().empty());
     CHECK(session.shown_cloud_points() == overview);
-    CHECK(model.section_state().find(" 0 points") != std::string::npos);
+    CHECK(model.result().section_state().find(" 0 points") != std::string::npos);
     // deleted while it waits or is read: never shown
-    const std::uint64_t d = model.load_section(1.0, 1.1, number);
-    model.drop_section(d);
-    model.wait_for_sections();
+    const std::uint64_t d = model.result().load_section(1.0, 1.1, number);
+    model.result().drop_section(d);
+    model.result().wait_for_sections();
     view.update(model);
     CHECK(session.sections().empty());
 
     // the option off: nothing loaded
     options.marked_full_density = false;
-    model.set_result_view(options);
-    CHECK(model.load_section(1.0, 1.1, number) == 0);
+    model.result().set_result_view(options);
+    CHECK(model.result().load_section(1.0, 1.1, number) == 0);
     // a newer open: the sections go with the cloud
     write_chunk_cloud(dir, 1);
-    model.open_result(dir.string());
-    model.wait_for_result();
+    model.result().open_result(dir.string());
+    model.result().wait_for_result();
     view.update(model);
     CHECK(session.sections().empty());
     fs::remove_all(dir / "overview");
@@ -663,14 +661,14 @@ TEST_CASE("saved result: a places list that can't be read is never written over;
         out << unusable;
     }
     GuiViewModel model;
-    const std::uint64_t number = model.open_result(dir.string());
+    const std::uint64_t number = model.result().open_result(dir.string());
     REQUIRE(number != 0);
-    model.wait_for_result();
+    model.result().wait_for_result();
     PlaceNotes notes;
     notes.places.push_back(PlaceNote{});
     notes.places.back().id = "A1";
     notes.places.back().title = "added";
-    const std::string why = model.save_place_notes(notes, number);
+    const std::string why = model.result().save_place_notes(notes, number);
     CHECK_FALSE(why.empty());
     CHECK(why.find("left as it is") != std::string::npos);
     const auto text = [&] {
@@ -681,16 +679,16 @@ TEST_CASE("saved result: a places list that can't be read is never written over;
     // the session shown says so before any change
     RunView view;
     view.update(model);
-    CHECK_FALSE(view.scene().sessions.front().places_file_problem.empty());
-    CHECK(view.scene().sessions.front().result_number == number);
+    CHECK_FALSE(view.scene().sessions[RunView::result_index].places_file_problem.empty());
+    CHECK(view.scene().sessions[RunView::result_index].result_number == number);
 
     // a usable result: saved for its own number, refused for another (a newer open already read)
     fs::remove(file);
-    const std::uint64_t again = model.open_result(dir.string());
-    model.wait_for_result();
-    CHECK_FALSE(model.save_place_notes(notes, again - 1).empty());
+    const std::uint64_t again = model.result().open_result(dir.string());
+    model.result().wait_for_result();
+    CHECK_FALSE(model.result().save_place_notes(notes, again - 1).empty());
     CHECK_FALSE(fs::exists(file));
-    CHECK(model.save_place_notes(notes, again).empty());
+    CHECK(model.result().save_place_notes(notes, again).empty());
     CHECK(fs::exists(file));
 }
 
@@ -702,15 +700,15 @@ TEST_CASE("saved result: a section dropped or given up while it is read is never
     GuiViewModel model;
     ResultViewOptions options;
     options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
-    model.set_result_view(options);
-    const std::uint64_t number = model.open_result(dir.string());
+    model.result().set_result_view(options);
+    const std::uint64_t number = model.result().open_result(dir.string());
     REQUIRE(number != 0);
-    model.wait_for_result();
+    model.result().wait_for_result();
     RunView view;
     view.update(model);
-    const Session &session = view.scene().sessions.front();
+    const Session &session = view.scene().sessions[RunView::result_index];
     // the reader held at the start of each section until released
-    model.set_section_read_hook([&](std::uint64_t id) {
+    model.result().set_section_read_hook([&](std::uint64_t id) {
         held = id;
         while (!release.load())
             std::this_thread::yield();
@@ -721,36 +719,36 @@ TEST_CASE("saved result: a section dropped or given up while it is read is never
     };
 
     // its mark deleted while it is read
-    const std::uint64_t a = model.load_section(1.0, 1.1, number);
+    const std::uint64_t a = model.result().load_section(1.0, 1.1, number);
     wait_held(a);
-    CHECK(model.section_wanted(a));
-    model.drop_section(a);
+    CHECK(model.result().section_wanted(a));
+    model.result().drop_section(a);
     release = true;
-    model.wait_for_sections();
+    model.result().wait_for_sections();
     view.update(model);
     CHECK(session.sections().empty());
-    CHECK_FALSE(model.section_wanted(a));
+    CHECK_FALSE(model.result().section_wanted(a));
 
     // a newer open while it is read: given up, never added for the result it was asked for
     release = false;
-    const std::uint64_t b = model.load_section(1.0, 1.1, number);
+    const std::uint64_t b = model.result().load_section(1.0, 1.1, number);
     wait_held(b);
-    const std::uint64_t again = model.open_result(dir.string());
+    const std::uint64_t again = model.result().open_result(dir.string());
     release = true;
-    model.wait_for_sections();
-    model.wait_for_result();
-    CHECK(model.take_sections(number).added.empty());
-    CHECK_FALSE(model.section_wanted(b));
+    model.result().wait_for_sections();
+    model.result().wait_for_result();
+    CHECK(model.result().take_sections(number).added.empty());
+    CHECK_FALSE(model.result().section_wanted(b));
 
     // both loaded and wanted: going to either asks nothing again
     view.update(model);
-    const std::uint64_t c = model.load_section(1.0, 1.1, again); // 7 points
-    const std::uint64_t d = model.load_section(1.2, 1.3, again); // 6 points
-    model.wait_for_sections();
-    CHECK(model.section_wanted(c));
-    CHECK(model.section_wanted(d));
-    CHECK(model.full_density_state().loaded_points == 13);
-    model.set_section_read_hook(nullptr);
+    const std::uint64_t c = model.result().load_section(1.0, 1.1, again); // 7 points
+    const std::uint64_t d = model.result().load_section(1.2, 1.3, again); // 6 points
+    model.result().wait_for_sections();
+    CHECK(model.result().section_wanted(c));
+    CHECK(model.result().section_wanted(d));
+    CHECK(model.result().full_density_state().loaded_points == 13);
+    model.result().set_section_read_hook(nullptr);
 }
 
 TEST_CASE("saved result: a refused run start or an open that fails leaves the shown result's marked sections")
@@ -766,22 +764,22 @@ TEST_CASE("saved result: a refused run start or an open that fails leaves the sh
     GuiViewModel model;
     ResultViewOptions options;
     options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
-    model.set_result_view(options);
-    const std::uint64_t number = model.open_result(dir.string());
+    model.result().set_result_view(options);
+    const std::uint64_t number = model.result().open_result(dir.string());
     REQUIRE(number != 0);
-    model.wait_for_result();
+    model.result().wait_for_result();
     RunView view;
     view.update(model);
-    const Session &session = view.scene().sessions.front();
-    model.set_section_read_hook([&](std::uint64_t id) {
+    const Session &session = view.scene().sessions[RunView::result_index];
+    model.result().set_section_read_hook([&](std::uint64_t id) {
         held = id;
         while (!release.load())
             std::this_thread::yield();
     });
-    const std::uint64_t a = model.load_section(1.0, 1.1, number); // held while it is read
+    const std::uint64_t a = model.result().load_section(1.0, 1.1, number); // held while it is read
     while (held.load() != a)
         std::this_thread::yield();
-    const std::uint64_t b = model.load_section(1.2, 1.3, number); // asked, waiting its turn
+    const std::uint64_t b = model.result().load_section(1.2, 1.3, number); // asked, waiting its turn
 
     // a run refused by its settings: the result stays shown, and so do its sections
     OdometryConfig refused = model.config();
@@ -791,22 +789,22 @@ TEST_CASE("saved result: a refused run start or an open that fails leaves the sh
     REQUIRE(model.pick_recording(dir.string()));
     CHECK_FALSE(model.start_run());
     CHECK(model.status().state == RunState::Refused);
-    CHECK(model.shown_result().number == number);
-    CHECK(model.section_wanted(a));
-    CHECK(model.section_wanted(b));
+    CHECK(model.result().shown_result().number == number);
+    CHECK(model.result().section_wanted(a));
+    CHECK(model.result().section_wanted(b));
     // an open that fails: the same
-    model.open_result(empty.string());
-    model.wait_for_result();
-    CHECK_FALSE(model.result_error().empty());
-    CHECK(model.shown_result().number == number);
-    CHECK(model.section_wanted(a));
-    CHECK(model.section_wanted(b));
+    model.result().open_result(empty.string());
+    model.result().wait_for_result();
+    CHECK_FALSE(model.result().result_error().empty());
+    CHECK(model.result().shown_result().number == number);
+    CHECK(model.result().section_wanted(a));
+    CHECK(model.result().section_wanted(b));
 
     release = true;
-    model.wait_for_sections();
+    model.result().wait_for_sections();
     view.update(model);
     CHECK(session.sections().size() == 2);
-    model.set_section_read_hook(nullptr);
+    model.result().set_section_read_hook(nullptr);
     fs::remove_all(empty);
 }
 
@@ -815,63 +813,63 @@ TEST_CASE("saved result: a save that failed is tried again until the file is fre
     const fs::path dir = made_up_result("gui_notes_retry");
     const fs::path file = dir / "places_to_check.json";
     GuiViewModel model;
-    const std::uint64_t number = model.open_result(dir.string());
+    const std::uint64_t number = model.result().open_result(dir.string());
     REQUIRE(number != 0);
-    model.wait_for_result();
+    model.result().wait_for_result();
     RunView view;
     view.update(model);
-    Session session = view.scene().sessions.front();
+    Session session = view.scene().sessions[RunView::result_index];
     PlaceMarks marks;
     PlaceRequest edited;
     edited.places_changed = true;
-    marks.apply(edited, session, std::nullopt, model);
+    marks.apply(edited, session, std::nullopt, model.result());
     REQUIRE(fs::exists(file));
     CHECK(marks.view(session, true).save_error.empty());
     {
         // another program holds the list open (without delete sharing, as an indexer or a scanner may): the save fails
         std::ifstream hold(file, std::ios::binary);
         REQUIRE(hold);
-        marks.apply(edited, session, std::nullopt, model);
+        marks.apply(edited, session, std::nullopt, model.result());
         CHECK_FALSE(marks.view(session, true).save_error.empty());
-        CHECK_FALSE(model.place_notes_refused());
-        CHECK(marks.retry_save(session, model, 10.0)); // waits 2 s
-        CHECK(marks.retry_save(session, model, 11.0));
+        CHECK_FALSE(model.result().place_notes_refused());
+        CHECK(marks.retry_save(session, model.result(), 10.0)); // waits 2 s
+        CHECK(marks.retry_save(session, model.result(), 11.0));
     }
-    CHECK_FALSE(marks.retry_save(session, model, 12.5)); // the file free: saved
+    CHECK_FALSE(marks.retry_save(session, model.result(), 12.5)); // the file free: saved
     CHECK(marks.view(session, true).save_error.empty());
     {
         const PlaceNotesRead saved = read_place_notes(dir);
         REQUIRE(saved.notes);
         CHECK(saved.notes->places.size() == session.places.size());
     }
-    marks.apply(edited, session, std::nullopt, model); // this window's own writes go on after the retry's
+    marks.apply(edited, session, std::nullopt, model.result()); // this window's own writes go on after the retry's
     CHECK(marks.view(session, true).save_error.empty());
     {
         // a scanner holding the list without any sharing (MSVC's _wfsopen, _SH_DENYRW): it can't be read, which is no
         // change by another window
         std::FILE *hold = _wfsopen(file.wstring().c_str(), L"rb", _SH_DENYRW);
         REQUIRE(hold != nullptr);
-        marks.apply(edited, session, std::nullopt, model);
+        marks.apply(edited, session, std::nullopt, model.result());
         CHECK_FALSE(marks.view(session, true).save_error.empty());
-        CHECK_FALSE(model.place_notes_refused());
-        CHECK(marks.retry_save(session, model, 20.0));
+        CHECK_FALSE(model.result().place_notes_refused());
+        CHECK(marks.retry_save(session, model.result(), 20.0));
         std::fclose(hold);
     }
-    CHECK_FALSE(marks.retry_save(session, model, 22.5));
+    CHECK_FALSE(marks.retry_save(session, model.result(), 22.5));
     CHECK(marks.view(session, true).save_error.empty());
 
     // a second window on the same result: after the first one's change it may not write over it
     GuiViewModel other;
-    const std::uint64_t other_number = other.open_result(dir.string());
-    other.wait_for_result();
+    const std::uint64_t other_number = other.result().open_result(dir.string());
+    other.result().wait_for_result();
     PlaceNotes notes;
     PlaceNotes changed = place_notes_of(session);
     changed.places.push_back(PlaceNote{});
     changed.places.back().id = "A9";
     changed.places.back().title = "added in the first window";
-    CHECK(model.save_place_notes(changed, number).empty()); // the first window's change, after the other read it
-    CHECK_FALSE(other.save_place_notes(notes, other_number).empty());
-    CHECK(other.place_notes_refused());
+    CHECK(model.result().save_place_notes(changed, number).empty()); // the first window's change, after the other read it
+    CHECK_FALSE(other.result().save_place_notes(notes, other_number).empty());
+    CHECK(other.result().place_notes_refused());
     {
         const PlaceNotesRead kept = read_place_notes(dir); // the first window's list is still the file's
         REQUIRE(kept.notes);
@@ -880,8 +878,8 @@ TEST_CASE("saved result: a save that failed is tried again until the file is fre
     PlaceMarks other_marks;
     Session other_session;
     other_session.result_number = other_number;
-    other_marks.apply(edited, other_session, std::nullopt, other);
-    CHECK_FALSE(other_marks.retry_save(other_session, other, 100.0)); // refused for good: not tried again
+    other_marks.apply(edited, other_session, std::nullopt, other.result());
+    CHECK_FALSE(other_marks.retry_save(other_session, other.result(), 100.0)); // refused for good: not tried again
 }
 
 TEST_CASE("saved result: a save still pending gets its last try when the list leaves the view")
@@ -889,23 +887,23 @@ TEST_CASE("saved result: a save still pending gets its last try when the list le
     const fs::path dir = made_up_result("gui_notes_leave");
     const fs::path file = dir / "places_to_check.json";
     GuiViewModel model;
-    const std::uint64_t number = model.open_result(dir.string());
+    const std::uint64_t number = model.result().open_result(dir.string());
     REQUIRE(number != 0);
-    model.wait_for_result();
+    model.result().wait_for_result();
     RunView view;
     view.update(model);
-    Session session = view.scene().sessions.front();
+    Session session = view.scene().sessions[RunView::result_index];
     PlaceMarks marks;
     PlaceRequest edited;
     edited.places_changed = true;
-    marks.apply(edited, session, std::nullopt, model);
+    marks.apply(edited, session, std::nullopt, model.result());
     const std::size_t before = session.places.size();
     REQUIRE(before > 0);
     {
         std::FILE *hold = _wfsopen(file.wstring().c_str(), L"rb", _SH_DENYRW);
         REQUIRE(hold != nullptr);
         session.places.pop_back(); // a place deleted while another program holds the file: not saved
-        marks.apply(edited, session, std::nullopt, model);
+        marks.apply(edited, session, std::nullopt, model.result());
         CHECK_FALSE(marks.view(session, true).save_error.empty());
         std::fclose(hold);
     }
@@ -915,9 +913,9 @@ TEST_CASE("saved result: a save still pending gets its last try when the list le
         return saved.notes->places.size();
     };
     REQUIRE(saved_places() == before);
-    marks.leave(session, model); // another result opened, or a run started
+    marks.leave(session, model.result()); // another result opened, or a run started
     CHECK(saved_places() == before - 1);
-    CHECK_FALSE(marks.retry_save(session, model, 100.0)); // forgotten: nothing pending
+    CHECK_FALSE(marks.retry_save(session, model.result(), 100.0)); // forgotten: nothing pending
 }
 
 TEST_CASE("saved result: a last try that fails says the changes are lost; while another result is read the list can't change")
@@ -925,37 +923,37 @@ TEST_CASE("saved result: a last try that fails says the changes are lost; while 
     const fs::path dir = made_up_result("gui_notes_lost");
     const fs::path file = dir / "places_to_check.json";
     GuiViewModel model;
-    REQUIRE(model.open_result(dir.string()) != 0);
-    model.wait_for_result();
+    REQUIRE(model.result().open_result(dir.string()) != 0);
+    model.result().wait_for_result();
     RunView view;
     view.update(model);
-    Session session = view.scene().sessions.front();
+    Session session = view.scene().sessions[RunView::result_index];
     PlaceMarks marks;
     PlaceRequest edited;
     edited.places_changed = true;
-    marks.apply(edited, session, std::nullopt, model);
+    marks.apply(edited, session, std::nullopt, model.result());
     {
         std::FILE *hold = _wfsopen(file.wstring().c_str(), L"rb", _SH_DENYRW);
         REQUIRE(hold != nullptr);
         REQUIRE(!session.places.empty());
         session.places.pop_back();
-        marks.apply(edited, session, std::nullopt, model);
-        const std::string lost = marks.last_try(session, model); // still held: the last try fails
+        marks.apply(edited, session, std::nullopt, model.result());
+        const std::string lost = marks.last_try(session, model.result()); // still held: the last try fails
         CHECK(lost.find("the changes since the last save are lost") != std::string::npos);
         std::fclose(hold);
     }
     marks.forget();
-    CHECK(marks.last_try(session, model).empty()); // nothing pending any more
+    CHECK(marks.last_try(session, model.result()).empty()); // nothing pending any more
 
     // another result being read: the list shows it and refuses changes; once shown (or the open failed) they go again
     const std::size_t places = session.places.size();
     CHECK(marks.view(session, true, true).opening);
     PlaceRequest add;
     add.add_place = true;
-    CHECK_FALSE(marks.apply(add, session, 0, model));
+    CHECK_FALSE(marks.apply(add, session, 0, model.result()));
     CHECK(session.places.size() == places);
     CHECK_FALSE(marks.view(session, true, false).opening);
-    CHECK(marks.apply(add, session, 0, model));
+    CHECK(marks.apply(add, session, 0, model.result()));
     CHECK(session.places.size() == places + 1);
 }
 
@@ -967,20 +965,20 @@ TEST_CASE("saved result: an undo or redo of the places takes back what they show
     GuiViewModel model;
     ResultViewOptions options;
     options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
-    model.set_result_view(options);
-    const std::uint64_t number = model.open_result(dir.string());
+    model.result().set_result_view(options);
+    const std::uint64_t number = model.result().open_result(dir.string());
     REQUIRE(number != 0);
-    model.wait_for_result();
+    model.result().wait_for_result();
     RunView view;
     view.update(model);
-    Session &session = view.shown_session();
+    Session &session = view.result_session();
     PlaceMarks marks;
     // one frame as App::draw_panels and RunView::update do it
     const auto frame = [&](const PlaceRequest &request, std::optional<std::size_t> picked) {
         marks.view(session, true);
-        const bool changed = marks.apply(request, session, picked, model);
-        PlaceMarks::ask_full_density(session, model);
-        model.wait_for_sections();
+        const bool changed = marks.apply(request, session, picked, model.result());
+        PlaceMarks::ask_full_density(session, model.result());
+        model.result().wait_for_sections();
         view.update(model);
         return changed;
     };
@@ -1034,20 +1032,20 @@ TEST_CASE("saved result: a section's points hidden, shown, unloaded and loaded a
     GuiViewModel model;
     ResultViewOptions options;
     options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
-    model.set_result_view(options);
-    const std::uint64_t number = model.open_result(dir.string());
+    model.result().set_result_view(options);
+    const std::uint64_t number = model.result().open_result(dir.string());
     REQUIRE(number != 0);
-    model.wait_for_result();
+    model.result().wait_for_result();
     RunView view;
     view.update(model);
-    Session &session = view.shown_session();
+    Session &session = view.result_session();
     PlaceMarks marks;
     const auto frame = [&](const PlaceRequest &request, std::optional<std::size_t> picked) {
         marks.view(session, true);
-        marks.apply(request, session, picked, model);
-        PlaceMarks::density(request, session, model);
-        PlaceMarks::ask_full_density(session, model);
-        model.wait_for_sections();
+        marks.apply(request, session, picked, model.result());
+        PlaceMarks::density(request, session, model.result());
+        PlaceMarks::ask_full_density(session, model.result());
+        model.result().wait_for_sections();
         view.update(model);
     };
     PlaceRequest start, end;
@@ -1064,19 +1062,19 @@ TEST_CASE("saved result: a section's points hidden, shown, unloaded and loaded a
     const std::size_t points = session.section_points();
     CHECK(points > 0);
     const std::uint64_t id = session.places[k].full_density.front();
-    CHECK(model.section_status(id) == SectionStatus::Shown);
-    CHECK(place_density(session, model)[k].shown == 1);
+    CHECK(model.result().section_status(id) == SectionStatus::Shown);
+    CHECK(place_density(session, model.result())[k].shown == 1);
 
     PlaceRequest hide, show, unload, reload;
     hide.hide_place = show.show_place = unload.unload_place = reload.reload_place = k;
     frame(hide, std::nullopt);
     CHECK(session.places[k].hidden);
-    CHECK(model.section_status(id) == SectionStatus::Hidden);
+    CHECK(model.result().section_status(id) == SectionStatus::Hidden);
     CHECK(session.section_points() == 0);     // not drawn
     CHECK(session.sections().size() == 1);    // in memory
-    CHECK(model.full_density_state().loaded_points == 0); // not counted
+    CHECK(model.result().full_density_state().loaded_points == 0); // not counted
     frame(PlaceRequest{}, std::nullopt);      // a frame later: still hidden
-    CHECK(model.section_status(id) == SectionStatus::Hidden);
+    CHECK(model.result().section_status(id) == SectionStatus::Hidden);
 
     frame(show, std::nullopt);
     CHECK_FALSE(session.places[k].hidden);

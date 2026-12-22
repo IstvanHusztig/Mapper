@@ -1,0 +1,96 @@
+#include "opened_results.h"
+
+#include <algorithm>
+
+OpenedResults::OpenedResults(Logger &log, std::function<void()> changed, std::function<bool()> run_going)
+    : log_(log), changed_(std::move(changed)), run_going_(std::move(run_going))
+{
+    select(0);
+}
+
+OpenResult &OpenedResults::of(std::uint64_t tab)
+{
+    std::unique_ptr<OpenResult> &result = results_[tab];
+    if (!result)
+    {
+        result = std::make_unique<OpenResult>(log_, changed_, run_going_, section_turn_);
+        result->set_result_view(view_);
+    }
+    return *result;
+}
+
+const OpenResult *OpenedResults::find(std::uint64_t tab) const
+{
+    const auto it = results_.find(tab);
+    return it == results_.end() ? nullptr : it->second.get();
+}
+
+void OpenedResults::select(std::uint64_t tab)
+{
+    of(tab);
+    selected_ = tab;
+}
+
+void OpenedResults::close(std::uint64_t tab)
+{
+    if (tab == 0)
+        return;
+    std::erase_if(waiting_, [&](const auto &w) { return w.first == tab; });
+    if (selected_ == tab)
+        select(0);
+    results_.erase(tab);
+}
+
+void OpenedResults::set_result_view(const ResultViewOptions &options)
+{
+    view_ = options;
+    for (const auto &[tab, result] : results_)
+        result->set_result_view(options);
+}
+
+void OpenedResults::ask(std::uint64_t tab, const std::string &folder)
+{
+    of(tab).cancel_loading();
+    std::erase_if(waiting_, [&](const auto &w) { return w.first == tab; });
+    waiting_.emplace_back(tab, folder);
+}
+
+std::string OpenedResults::waiting(std::uint64_t tab) const
+{
+    const auto it = std::find_if(waiting_.begin(), waiting_.end(), [&](const auto &w) { return w.first == tab; });
+    return it == waiting_.end() ? std::string() : it->second;
+}
+
+std::string OpenedResults::folder(std::uint64_t tab) const
+{
+    if (const std::string asked = waiting(tab); !asked.empty())
+        return asked;
+    const OpenResult *result = find(tab);
+    if (!result)
+        return {};
+    const std::string loading = result->result_loading();
+    return loading.empty() ? result->shown_result_folder() : loading;
+}
+
+bool OpenedResults::open_next()
+{
+    if (waiting_.empty() || std::any_of(results_.begin(), results_.end(), [](const auto &r) { return !r.second->result_loading().empty(); }))
+        return false;
+    auto next = std::find_if(waiting_.begin(), waiting_.end(), [&](const auto &w) { return w.first == selected_; });
+    if (next == waiting_.end())
+        next = waiting_.begin();
+    const auto [tab, folder] = *next;
+    waiting_.erase(next);
+    return of(tab).open_result(folder) != 0;
+}
+
+void OpenedResults::hold()
+{
+    for (const auto &[tab, result] : results_)
+        if (const std::string loading = result->result_loading(); !loading.empty())
+        {
+            result->cancel_loading();
+            if (waiting(tab).empty())
+                waiting_.emplace_back(tab, loading);
+        }
+}

@@ -98,11 +98,11 @@ def executed_verdict(expected, doctest_text, unittest_text):
     and `skipped=K` lie in the same kind of range. A count that is missing is a mismatch. This sees a whole case that does
     not run, not an assertion inside a case."""
     problems, parts = [], []
-    d = DOCTEST_SUMMARY.search(doctest_text or "")
-    if d is None:
+    programs = DOCTEST_SUMMARY.findall(doctest_text or "")  # one summary per test program, added up
+    if not programs:
         problems.append("no doctest 'test cases:' summary")
     else:
-        n, skipped = int(d.group(1)), int(d.group(4))
+        n, skipped = sum(int(p[0]) for p in programs), sum(int(p[3]) for p in programs)
         lo, hi = expected["cpp_skip_always"], expected["cpp_skip_always"] + expected["cpp_skip_maybe"]
         parts.append(f"C++ {n} run + {skipped} skipped = {n + skipped} (register {expected['cpp_cases']}; skipped {lo}..{hi})")
         if n + skipped != expected["cpp_cases"]:
@@ -263,10 +263,11 @@ def main():
     if not ok or args.build_only:
         sys.exit(0 if ok else 1)
 
-    r = subprocess.run([str(kit.BIN / "lidar_odometry_tests.exe")], capture_output=True, text=True, cwd=kit.BIN)
-    doctest_text = r.stdout + r.stderr
-    counts = " ".join(l.strip() for l in (r.stdout + r.stderr).splitlines() if "test cases:" in l)
-    check("tests", r.returncode == 0, ("passed " if r.returncode == 0 else "FAILED ") + counts)
+    runs = [subprocess.run([str(kit.BIN / f"{name}.exe")], capture_output=True, text=True, cwd=kit.BIN) for name in ("lidar_odometry_tests", "gui_panel_tests")]
+    doctest_text = "".join(r.stdout + r.stderr for r in runs)
+    passed = all(r.returncode == 0 for r in runs)
+    counts = " ".join(l.strip() for l in doctest_text.splitlines() if "test cases:" in l)
+    check("tests", passed, ("passed " if passed else "FAILED ") + counts)
 
     started = time.time()
     r = subprocess.run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py"], capture_output=True, text=True, cwd=kit.ROOT)

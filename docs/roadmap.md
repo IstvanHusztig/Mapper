@@ -31,8 +31,8 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 | The height-drift edges (`loop-height-drift`, archived 2026-12-21); the floor pattern (`ground-pattern-hold`) | - | the floor pattern is removed: replaced by that of all surfaces (the user, 2026-12-22) | archive `ground-pattern-hold` |
 | Master review of 91fc195a..c78dd5cc (the weak rule, 10.6r, the weak-axis switch) | master | done 2026-12-21: one defect fixed (the floor pattern holds only the horizontal part of a weak run; merged 93b0bbb9, new baselines, Livox 3 below 0.5 mm), two recorded (tracker R74, R75) | - |
 | The Settings window holds only what no menu holds (result view, log file, shortcuts), every setting explained on hover | master | done 2026-12-21 (the user: the View and Analysis sections were copies of the toolbar's menus, the texts hard to read) | the user's look |
-| Workspaces and tabs (`per-term-probes` 10.6d: a Processing and a Result workspace, each result in a tab of its own with its view) | proposed 2026-12-17, not started | waits for the user's go; best before 10.6 and 10.6c | the user's go |
-| Every surface's pattern, up and down too (`surface-pattern-hold`), groups 2-4: in C++, off by default | branch feature/2026-12-22-surface-pattern | 2026-12-22: full runs of Livox 3, forest and recording 9 done; the user's street sign in the forest is tripled: the path slips 0.5 m in 2 s while the walker turns on the spot and the scans hold nothing, and the fine-time step adds a copy; less trust in the carried velocity everywhere fails (forest 44 m) | the user's go: after such a section, lay the scans on the surroundings from before it; a stricter fine-time rule; then the decision on the floor version |
+| Tabs (`per-term-probes` 10.6d): Processing and Results tabs, "+" adds the type chosen in the dropdown, runs one after the other | **merged to master 2026-12-22** | the user accepted the look and the changed checks; a tab is named "Processing-<recording>"; 753 test cases pass, the replays and 44_short identical | open: the batch against the command line, the time to switch a tab, hidden tabs' sections at the memory limit |
+| Every surface's pattern, up and down too (`surface-pattern-hold`) | branch feature/2026-12-22-place-after-lost-hold | 2026-12-22: on in the Livox settings, the floor's pattern removed (the user's decision); full runs of Livox 3, forest and recording 9 done | the merge, new baselines; then the time (+10-18 %) |
 | Finding the place again after a turn without hold (`place-after-lost-hold`): the forest's doubled street sign | built into dMapper, on in the Livox settings, on branch feature/2026-12-22-place-after-lost-hold | 2026-12-22: the sign's pole within 4 cm (before 48 cm apart); nothing moved in Livox 4 and recording 9 | the full forest run, then the user's look at the sign |
 | Pace from the steps (`pace-from-steps`) | on hold | the floor pattern solved its case; stays an outside check | - |
 
@@ -185,6 +185,13 @@ Not planned in days yet. What it needs, in the order that avoids rework:
 | M4 | A joint solve that keeps each session's own shape and adds the links between sessions, with honest uncertainties | P2 to P4 (the precision and the readings each session brings) |
 | M5 | The UI for it: the session list, colour and visibility per session, the placement by hand | U2, U4 |
 | M6 | A recording check with clear messages as part of the product (today the skill `verify-recording`) | D2 (the procedure it checks) |
+
+**Old cave maps** (the user, 2026-12-22): old drawn maps beside dMapper's own, each step its own change.
+
+| ID | Step | Needs | Status |
+|---|---|---|---|
+| C1 | A scan of an old map becomes a clean, scalable SVG: walls as strokes, apart from lettering, scale bars and insets (`tools/cavemap2svg.py`) | - | **done** 2026-12-22: accepted by the user, merged |
+| C2 | Matching: an agent scales, turns and moves the SVG until most of its walls lie on the measured ones (`old-cave-map-matching`) | C1; the measured walls as lines in metres (how the scan is cut is a later step of its own) | proposal accepted by the user 2026-12-22, nothing built; not scheduled, the user decides its priority later |
 
 **The wall pattern in dMapper's solution** (the user's idea of 2026-12-08: cracks, joints and edges displace the
 measured points, and that fine pattern fixes the position along a passage; brightness as a second source).

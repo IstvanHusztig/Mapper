@@ -306,14 +306,14 @@ TEST_CASE("place marks: a section started and ended at picked nodes, a place add
     Session session = ten_windows(100.0);
     PlaceRequest start;
     start.start_section = true;
-    CHECK(marks.apply(start, session, std::nullopt, model) == true); // a frame, but nothing started without a node
+    CHECK(marks.apply(start, session, std::nullopt, model.result()) == true); // a frame, but nothing started without a node
     CHECK_FALSE(marks.section_from());
-    CHECK(marks.apply(start, session, 4, model));
+    CHECK(marks.apply(start, session, 4, model.result()));
     CHECK(marks.section_from() == std::optional<std::size_t>(4));
     CHECK(marks.view(session, true).section_from_s == session.nodes()[4].time_s);
     PlaceRequest end;
     end.end_section = true;
-    CHECK(marks.apply(end, session, 9, model));
+    CHECK(marks.apply(end, session, 9, model.result()));
     REQUIRE(session.places.size() == 1);
     CHECK(session.places[0].end_time_s);
     CHECK(session.places[0].first_node == 4);
@@ -324,18 +324,18 @@ TEST_CASE("place marks: a section started and ended at picked nodes, a place add
 
     PlaceRequest add;
     add.add_place = true;
-    CHECK_FALSE(marks.apply(add, session, std::nullopt, model)); // no picked node: nothing
-    CHECK(marks.apply(add, session, 1, model));
+    CHECK_FALSE(marks.apply(add, session, std::nullopt, model.result())); // no picked node: nothing
+    CHECK(marks.apply(add, session, 1, model.result()));
     REQUIRE(session.places.size() == 2);
     CHECK(session.places[1].title.rfind("Place at ", 0) == 0);
     CHECK(marks.selected() == std::optional<std::size_t>(1));
     PlaceRequest remove;
     remove.delete_place = 0;
-    CHECK(marks.apply(remove, session, std::nullopt, model));
+    CHECK(marks.apply(remove, session, std::nullopt, model.result()));
     CHECK(session.places.size() == 1);
     CHECK(marks.selected() == std::optional<std::size_t>(0)); // the same place, one up
 
-    CHECK(marks.apply(start, session, 2, model));
+    CHECK(marks.apply(start, session, 2, model.result()));
     marks.forget();
     CHECK_FALSE(marks.section_from());
     CHECK_FALSE(marks.selected());
@@ -348,10 +348,10 @@ TEST_CASE("place marks: a section gone to whose full density went at the limit i
     PlaceMarks marks;
     Session session = ten_windows(100.0);
     REQUIRE(add_section(session, 4, 9, "a section"));
-    PlaceMarks::ask_full_density(session, model);
+    PlaceMarks::ask_full_density(session, model.result());
     CHECK(session.places[0].full_density == std::vector<std::uint64_t>{0}); // one range, no number
     session.places[0].full_density = {42}; // a number the view-model no longer holds
-    marks.go_to(0, session, model);
+    marks.go_to(0, session, model.result());
     CHECK(marks.selected() == std::optional<std::size_t>(0));
     CHECK(session.places[0].full_density == std::vector<std::uint64_t>{0}); // asked again by ask_full_density
 }
@@ -455,32 +455,32 @@ TEST_CASE("place marks: undo and redo of the list's changes, typing in one field
         int n = 0;
         PlaceRequest undo;
         undo.undo = true;
-        while (marks.view(session, true).can_undo && marks.apply(undo, session, std::nullopt, model))
+        while (marks.view(session, true).can_undo && marks.apply(undo, session, std::nullopt, model.result()))
             n++;
         return n;
     };
     CHECK_FALSE(marks.view(session, true).can_undo);
     PlaceRequest add;
     add.add_place = true;
-    REQUIRE(marks.apply(add, session, 2, model));
-    REQUIRE(marks.apply(add, session, 4, model));
+    REQUIRE(marks.apply(add, session, 2, model.result()));
+    REQUIRE(marks.apply(add, session, 4, model.result()));
     PlaceRequest remove;
     remove.delete_place = 0;
-    REQUIRE(marks.apply(remove, session, std::nullopt, model));
+    REQUIRE(marks.apply(remove, session, std::nullopt, model.result()));
     CHECK(marks.view(session, true).deleted == "Place 1 deleted");
     REQUIRE(session.places.size() == 1);
 
     PlaceRequest undo;
     undo.undo = true;
-    REQUIRE(marks.apply(undo, session, std::nullopt, model));
+    REQUIRE(marks.apply(undo, session, std::nullopt, model.result()));
     CHECK(session.places.size() == 2);
     CHECK(marks.view(session, true).deleted.empty());
     CHECK(marks.view(session, true).can_redo);
     PlaceRequest redo;
     redo.redo = true;
-    REQUIRE(marks.apply(redo, session, std::nullopt, model));
+    REQUIRE(marks.apply(redo, session, std::nullopt, model.result()));
     CHECK(session.places.size() == 1);
-    REQUIRE(marks.apply(undo, session, std::nullopt, model));
+    REQUIRE(marks.apply(undo, session, std::nullopt, model.result()));
 
     // typing in one note is one step; the title then another; a symptom one more
     PlaceRequest typed;
@@ -489,42 +489,42 @@ TEST_CASE("place marks: undo and redo of the list's changes, typing in one field
     for (const char *text : {"a", "ab", "abc"})
     {
         session.places[0].words = text;
-        REQUIRE(marks.apply(typed, session, std::nullopt, model));
+        REQUIRE(marks.apply(typed, session, std::nullopt, model.result()));
     }
     typed.edited_field = session.places[0].id + ":title";
     session.places[0].title = "renamed";
-    REQUIRE(marks.apply(typed, session, std::nullopt, model));
+    REQUIRE(marks.apply(typed, session, std::nullopt, model.result()));
     PlaceRequest symptom;
     symptom.places_changed = true;
     session.places[0].symptom = "doubled wall";
-    REQUIRE(marks.apply(symptom, session, std::nullopt, model));
-    REQUIRE(marks.apply(undo, session, std::nullopt, model));
+    REQUIRE(marks.apply(symptom, session, std::nullopt, model.result()));
+    REQUIRE(marks.apply(undo, session, std::nullopt, model.result()));
     CHECK(session.places[0].symptom.empty());
     CHECK(session.places[0].title == "renamed");
-    REQUIRE(marks.apply(undo, session, std::nullopt, model));
+    REQUIRE(marks.apply(undo, session, std::nullopt, model.result()));
     CHECK(session.places[0].title != "renamed");
     CHECK(session.places[0].words == "abc");
-    REQUIRE(marks.apply(undo, session, std::nullopt, model));
+    REQUIRE(marks.apply(undo, session, std::nullopt, model.result()));
     CHECK(session.places[0].words.empty()); // the three keystrokes at once
     CHECK(undos_left() == 2);                // the two adds
     CHECK(session.places.empty());
 
     // a change after an undo ends the redo
-    REQUIRE(marks.apply(add, session, 2, model));
+    REQUIRE(marks.apply(add, session, 2, model.result()));
     CHECK_FALSE(marks.view(session, true).can_redo);
 
     // at most 100 steps
     for (int k = 0; k < 110; k++)
-        REQUIRE(marks.apply(add, session, 3, model));
+        REQUIRE(marks.apply(add, session, 3, model.result()));
     CHECK(undos_left() == static_cast<int>(PlaceMarks::undo_steps));
 
     // another result: no steps
-    REQUIRE(marks.apply(add, session, 3, model));
+    REQUIRE(marks.apply(add, session, 3, model.result()));
     marks.forget();
     CHECK_FALSE(marks.view(session, true).can_undo);
     session.result_number = 8; // the view of another result starts again too
     CHECK_FALSE(marks.view(session, true).can_undo);
-    REQUIRE(marks.apply(add, session, 3, model));
+    REQUIRE(marks.apply(add, session, 3, model.result()));
     CHECK(marks.view(session, true).can_undo);
     session.result_number = 9;
     CHECK_FALSE(marks.view(session, true).can_undo);
@@ -540,22 +540,22 @@ TEST_CASE("place marks: an undo keeps a place's loaded ranges while it is there,
     PlaceRequest start, end;
     start.start_section = true;
     end.end_section = true;
-    REQUIRE(marks.apply(start, session, 2, model));
-    REQUIRE(marks.apply(end, session, 6, model));
+    REQUIRE(marks.apply(start, session, 2, model.result()));
+    REQUIRE(marks.apply(end, session, 6, model.result()));
     session.places[0].full_density = {11}; // as loaded
     PlaceRequest add;
     add.add_place = true;
-    REQUIRE(marks.apply(add, session, 8, model));
+    REQUIRE(marks.apply(add, session, 8, model.result()));
     PlaceRequest undo;
     undo.undo = true;
-    REQUIRE(marks.apply(undo, session, std::nullopt, model)); // the place goes, the section stays
+    REQUIRE(marks.apply(undo, session, std::nullopt, model.result())); // the place goes, the section stays
     REQUIRE(session.places.size() == 1);
     CHECK(session.places[0].full_density == std::vector<std::uint64_t>{11});
-    REQUIRE(marks.apply(undo, session, std::nullopt, model)); // the section goes (its range dropped)
+    REQUIRE(marks.apply(undo, session, std::nullopt, model.result())); // the section goes (its range dropped)
     CHECK(session.places.empty());
     PlaceRequest redo;
     redo.redo = true;
-    REQUIRE(marks.apply(redo, session, std::nullopt, model)); // back, without a number: asked again
+    REQUIRE(marks.apply(redo, session, std::nullopt, model.result())); // back, without a number: asked again
     REQUIRE(session.places.size() == 1);
     CHECK(session.places[0].full_density.empty());
 }
@@ -613,13 +613,13 @@ TEST_CASE("place marks: the map's menu without a node starts the crosshair; the 
     marks.set_spot_near_m(6.0);
     PlaceRequest spot;
     spot.add_spot = SpotAt{Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4};
-    CHECK(marks.apply(spot, session, std::nullopt, model));
+    CHECK(marks.apply(spot, session, std::nullopt, model.result()));
     REQUIRE(session.places.size() == 1);
     CHECK(session.places[0].spot);
     CHECK(session.places[0].first_window == 1);
     CHECK(marks.selected() == std::optional<std::size_t>(0));
     PlaceRequest undo;
     undo.undo = true;
-    CHECK(marks.apply(undo, session, std::nullopt, model));
+    CHECK(marks.apply(undo, session, std::nullopt, model.result()));
     CHECK(session.places.empty());
 }
