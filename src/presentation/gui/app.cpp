@@ -24,6 +24,7 @@
 #include "hidden_marks.h"
 #include "picking.h"
 #include "renderer.h"
+#include "run_follower.h"
 #include "run_view.h"
 #include "live_pivot.h"
 #include "surface_placing.h"
@@ -92,7 +93,8 @@ namespace
         // the run panel on the left, the toolbar above the view, the log panel and the status bar below
         struct FrameLayout
         {
-            float width = 0.0f, height = 0.0f, panel = 0.0f, tools = 0.0f, status = 0.0f, log = 0.0f;
+            float width = 0.0f, height = 0.0f, panel = 0.0f, tools = 0.0f, tabs = 0.0f, status = 0.0f, log = 0.0f;
+            float type = 0.0f; // the tab type dropdown's width, in the upper left corner
             ViewArea view;
         };
 
@@ -102,6 +104,25 @@ namespace
         // the run panel, the toolbar, the Settings window, the window's buttons, the log
         void follow_log_file();
         void draw_panels(const Look &look, const FrameLayout &layout, Request &request);
+        // the tab type dropdown, the toolbar, the window's buttons and the row of tabs
+        void draw_top(const Look &look, const FrameLayout &layout, Request &request);
+        // the left panel of the tab in front: Processing's or the result's with its places
+        void draw_left_panel(const Look &look, const FrameLayout &layout, Request &request);
+        // ---- the tabs (design D38) ----
+        bool results_in_front() const { return tabs_.front().type == results_type; }
+        void act_on_tabs(const Request &request);
+        // after the tab in front changed from this one: its camera, colour mode and pick kept, the new one's brought back
+        void switch_from(std::uint64_t tab);
+        // the view of the tab now in front brought back (kept when it was left), else its pick cleared
+        void restore_front_view();
+        void show_front_tab();
+        void close_tab(std::uint64_t tab);
+        // what a tab held goes: its setup or its result, its marks (saved), its points
+        void drop_contents(std::uint64_t tab);
+        // the tabs follow what was picked or opened and the run going; the panels and the view the tab in front
+        void follow_tabs();
+        // the runs, their queue and their results (RunFollower); true if there is more to do soon
+        bool follow_runs(bool visible);
         // the shown result's trajectory node within reach of a click, if the trajectory is shown
         void find_trajectory_nodes(ViewClick &click, const ViewArea &view, const Eigen::Matrix4f &map_to_clip);
         // a left click picks a node, a right click opens the marks menu (the rotation point is set from its menus, the user
@@ -137,6 +158,7 @@ namespace
         void request_timed_frames(double now);
         // the requests that act after the frame: file dialogs, a run, the panels, the theme
         void act_on(const Request &request, bool was_dark);
+        void choose_dialog(const Request &request);
         void window_requests(const Request &request);
         // what differs from the file; now: also within a second of the last time
         void save_settings(bool now);
@@ -149,6 +171,9 @@ namespace
         // while a run is shown live, the rotation point moves with the red cross, the run's last finished pose (10.6r)
         void follow_red_cross(const Scene &scene);
         void draw_trajectory(const Session &session, std::vector<Vertex> &lines);
+        // the graphics card holds the clouds of the tab in front and of the one before it, so flipping between two is
+        // immediate (design D38)
+        bool on_card(const Scene &scene, std::size_t session) const;
         // the chunks whose points changed, uploaded again
         void upload_chunks(const Scene &scene);
         // the main cloud as drawn now: its cubes by their distance (design D37)
@@ -179,6 +204,16 @@ namespace
         std::atomic<bool> &run_changed_;
 
         Camera camera_;
+        static inline const std::string processing_type = "Processing", results_type = "Results";
+        TabBook tabs_;
+        // what a tab not in front keeps of the view (design D38): the tab in front's is the window's own
+        struct TabView
+        {
+            Camera camera;
+            ColourMode colour = ColourMode::Height;
+            std::optional<NodePick> pick;
+        };
+        std::map<std::uint64_t, TabView> tab_views_;
         fs::path settings_file_;
         AppSettings settings_, saved_settings_; // saved: as they are in the file
         double next_save_ = 0.0;
@@ -197,6 +232,7 @@ namespace
         bool own_window_buttons_ = false; // the system's title bar is gone
         ViewArea drag_areas_[2];          // where the mouse moves the window: above the run panel's fields, in the toolbar
         RunView run_view_;
+        RunFollower run_follower_{view_model_, run_view_, tabs_, results_type};
         PlaceExport to_export_; // the place whose save dialog opens
         PlaceExporter exporter_{view_model_.log(), [this] {
                                     run_changed_ = true;
@@ -223,7 +259,9 @@ namespace
 
         FrameSchedule schedule_;
         fs::path log_file_; // the file the log goes to now
-        PlaceMarks marks_; // the places to check and the marked sections of the shown result
+        std::map<std::uint64_t, PlaceMarks> marks_by_tab_; // the places to check and the marked sections, by Results tab
+        // the shown Results tab's (tab 0's, of its empty result, with another tab in front)
+        PlaceMarks &marks() { return marks_by_tab_[view_model_.results().selected()]; }
         SurfacePlacing placing_; // a spot or the rotation point being placed with the crosshair
         std::optional<bool> navigation_before_;         // while placing: ImGui's keyboard navigation before it
         TbbExecutor placing_threads_;                   // the crosshair's points sorted on all cores
@@ -239,7 +277,7 @@ namespace
         log_panel_.set_height(settings_.log_height);
         follow_log_file(); // what was logged before is written at its start
         view_model_.set_analysis(settings_.analysis);
-        view_model_.set_result_view(settings_.result_view);
+        view_model_.results().set_result_view(settings_.result_view);
 
         // every input asks for a frame; ImGui's own callbacks, installed after these, call them too
         glfwSetWindowUserPointer(window, this);
@@ -318,7 +356,8 @@ namespace
     {
         save_settings(true);
         // a list whose last save failed: one more try before the window goes
-        marks_.flush_save(run_view_.shown_session(), view_model_);
+        for (auto &[tab, marks] : marks_by_tab_)
+            marks.flush_save(run_view_.result_session(tab), view_model_.results().of(tab));
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
@@ -331,11 +370,20 @@ namespace
             if (run_changed_.exchange(false))
                 schedule_.request_frame();
 
+            if (glfwGetWindowAttrib(window_, GLFW_ICONIFIED))
+            {
+                // nothing is drawn, but the queue goes on: a run's end wakes this loop (run_changed)
+                if (follow_runs(false))
+                    glfwWaitEventsTimeout(0.05);
+                else
+                    glfwWaitEvents();
+                continue;
+            }
+
             bool held = false;
             for (const int button : {GLFW_MOUSE_BUTTON_LEFT, GLFW_MOUSE_BUTTON_RIGHT, GLFW_MOUSE_BUTTON_MIDDLE})
                 held |= glfwGetMouseButton(window_, button) == GLFW_PRESS;
-            const double due = glfwGetWindowAttrib(window_, GLFW_ICONIFIED) ? FrameSchedule::never
-                                                                           : schedule_.next_frame(view_model_.running(), held);
+            const double due = schedule_.next_frame(view_model_.running(), held);
             const double wait = due - glfwGetTime();
             if (due == FrameSchedule::never)
                 glfwWaitEvents();
@@ -371,6 +419,7 @@ namespace
         Request request;
         const bool was_dark = options_.dark;
         const Look look{colours, fonts_};
+        follow_tabs();
         draw_panels(look, layout, request);
         const Eigen::Matrix4f map_to_clip = camera_.projection(layout.view.width, layout.view.height) * camera_.view();
         choose_spacing(map_to_clip); // before the crosshair, which waits for a full frame
@@ -378,21 +427,22 @@ namespace
         view_clicks(layout.view, map_to_clip);
         if (ImGui::IsPopupOpen(marks_menu_id))
         {
-            const MarksMenuChoice choice = marks_menu_popup(marks_.menu(run_view_.shown_session()));
+            const MarksMenuChoice choice = marks_menu_popup(marks().menu(run_view_.result_session()));
             if (choice.placing)
                 start_placing(*choice.placing);
             if (choice.rotation_at_node)
                 rotation_at_picked_node();
             apply_marks(choice.marks);
             ask_export(choice.marks); // the map's menu too (master review of bc66114a)
-            PlaceMarks::density(choice.marks, run_view_.shown_session(), view_model_);
+            PlaceMarks::density(choice.marks, run_view_.result_session(), view_model_.result());
         }
         go_to_place(request.places, layout.view);
         draw_view_overlays(look, layout, map_to_clip);
         modal_dialogs(look, request);
         request_timed_frames(now);
-        if (marks_.retry_save(run_view_.shown_session(), view_model_, now))
-            schedule_.request_frame_at(marks_.retry_at());
+        for (auto &[tab, marks] : marks_by_tab_)
+            if (marks.retry_save(run_view_.result_session(tab), view_model_.results().of(tab), now))
+                schedule_.request_frame_at(marks.retry_at());
         act_on(request, was_dark);
         follow_log_file(); // a log file path changed in the Settings window
         save_settings(false);
@@ -431,39 +481,55 @@ namespace
         l.height = static_cast<float>(height);
         l.panel = run_panel_open_ ? std::min(px(320.0f), l.width * 0.6f) : 0.0f;
         l.tools = px(54.0f);
+        l.tabs = px(32.0f);
+        l.type = std::min(px(170.0f), l.width * 0.3f);
         l.status = px(28.0f);
-        l.log = log_open_ ? std::min(px(log_panel_.height()), (l.height - l.tools - l.status) * 0.6f) : 0.0f;
-        l.view = {l.panel, l.tools, std::max(l.width - l.panel, 1.0f), std::max(l.height - l.tools - l.status - l.log, 1.0f)};
+        const float top = l.tools + l.tabs;
+        l.log = log_open_ ? std::min(px(log_panel_.height()), (l.height - top - l.status) * 0.6f) : 0.0f;
+        l.view = {l.panel, top, std::max(l.width - l.panel, 1.0f), std::max(l.height - top - l.status - l.log, 1.0f)};
         return l;
+    }
+
+    void App::draw_left_panel(const Look &look, const FrameLayout &layout, Request &request)
+    {
+        const ViewArea area{0.0f, layout.tools + layout.tabs, layout.panel, layout.height - layout.tools - layout.tabs - layout.status};
+        Session &places_session = run_view_.result_session();
+        const bool result_shown = view_model_.result().shown_result().result != nullptr;
+        PlacesView places = marks().view(places_session, result_shown, !view_model_.result().result_loading().empty());
+        places.full_density = view_model_.result().full_density_state();
+        places.exporting = exporter_.progress();
+        places.density = place_density(places_session, view_model_.result());
+        if (run_panel_open_ && results_in_front())
+            result_panel(look, area, view_model_, places_session, places, settings_.result_view, request);
+        else if (run_panel_open_)
+            run_panel(look, area, view_model_, settings_.shortcuts, request);
+        apply_marks(request.places);
+        ask_export(request.places);
+        PlaceMarks::density(request.places, places_session, view_model_.result());
+        if (result_shown)
+            PlaceMarks::ask_full_density(places_session, view_model_.result());
+    }
+
+    void App::draw_top(const Look &look, const FrameLayout &layout, Request &request)
+    {
+        tab_type_dropdown(look, {0.0f, 0.0f, layout.type, layout.tools}, tabs_, request);
+        const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
+        const ToolbarState state{view_model_.running(), run_panel_open_, log_open_, !results_in_front()};
+        drag_areas_[1] = toolbar(look, {layout.type, 0.0f, std::max(layout.width - layout.type - buttons, 1.0f), layout.tools}, camera_, options_,
+                                 settings_.analysis, settings_.shortcuts, state, request);
+        if (own_window_buttons_)
+            window_buttons(look, {layout.width - buttons, 0.0f, buttons, layout.tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
+        drag_areas_[0] = tab_strip(look, {0.0f, layout.tools, layout.width, layout.tabs}, tabs_, request);
     }
 
     void App::draw_panels(const Look &look, const FrameLayout &layout, Request &request)
     {
-        Session &places_session = run_view_.shown_session();
-        const bool result_shown = view_model_.shown_result().result != nullptr;
-        PlacesView places = marks_.view(places_session, result_shown, !view_model_.result_loading().empty());
-        places.full_density = view_model_.full_density_state();
-        places.exporting = exporter_.progress();
-        places.density = place_density(places_session, view_model_);
-        if (run_panel_open_)
-            run_panel(look, {0.0f, 0.0f, layout.panel, layout.height - layout.status}, view_model_, settings_.shortcuts, places_session, places,
-                      settings_.result_view, request);
-        apply_marks(request.places);
-        ask_export(request.places);
-        PlaceMarks::density(request.places, places_session, view_model_);
-        if (result_shown)
-            PlaceMarks::ask_full_density(places_session, view_model_);
-
-        const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
-        drag_areas_[0] = {0.0f, 0.0f, layout.panel, px(36.0f)};
-        drag_areas_[1] = toolbar(look, {layout.panel, 0.0f, std::max(layout.width - layout.panel - buttons, 1.0f), layout.tools}, camera_, options_, settings_.analysis,
-                                 settings_.shortcuts, view_model_.running(), run_panel_open_, log_open_, request);
+        draw_left_panel(look, layout, request);
+        draw_top(look, layout, request);
         settings_window_open_ = settings_window_open_ || request.app_settings;
         settings_window_area_ = settings_window(look, settings_window_open_, settings_);
         view_model_.set_analysis(settings_.analysis);
-        view_model_.set_result_view(settings_.result_view);
-        if (own_window_buttons_)
-            window_buttons(look, {layout.width - buttons, 0.0f, buttons, layout.tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
+        view_model_.results().set_result_view(settings_.result_view);
         const ViewArea log{layout.panel, layout.height - layout.status - layout.log, std::max(layout.width - layout.panel, 1.0f), layout.log};
         if (log_open_ && log_panel_.draw(look, log, view_model_.log_buffer()))
             schedule_.request_frame();
@@ -525,10 +591,10 @@ namespace
     {
         if (!placing_.active())
             return;
-        const std::shared_ptr<const SavedResult> result = view_model_.shown_result().result;
+        const std::shared_ptr<const SavedResult> result = view_model_.result().shown_result().result;
         if (!result)
         {
-            end_placing(); // the result went (another opened, a run started)
+            end_placing(); // the result went (another opened)
             return;
         }
         if (!placing_keys())
@@ -586,10 +652,10 @@ namespace
             return;
         }
         PlaceRequest request;
-        request.add_spot = spot_at(p.hit, run_view_.scene(), run_view_.shown_session());
+        request.add_spot = spot_at(p.hit, run_view_.scene(), run_view_.result_session());
         if (!request.add_spot)
             return;
-        marks_.set_spot_near_m(settings_.result_view.spot_near_m);
+        marks().set_spot_near_m(settings_.result_view.spot_near_m);
         apply_marks(request);
     }
 
@@ -626,19 +692,19 @@ namespace
     // under the cursor opens the menu that starts the crosshair (per-term-probes 10.4, design D35; 10.4b, D36)
     void App::open_marks_menu(const std::optional<NodePick> &node)
     {
-        if (!view_model_.shown_result().result)
+        if (!view_model_.result().shown_result().result)
             return;
         const Scene &scene = run_view_.scene();
-        Session &shown = run_view_.shown_session();
+        Session &shown = run_view_.result_session();
         if (node)
         {
             if (&scene.sessions[node->session] != &shown)
                 return;
             run_view_.pick(node);
-            marks_.open_menu(node->node);
+            marks().open_menu(node->node);
         }
         else
-            marks_.open_cloud_menu();
+            marks().open_cloud_menu();
         ImGui::OpenPopup(marks_menu_id);
         schedule_.request_frame();
     }
@@ -647,17 +713,17 @@ namespace
     {
         request.undo = request.undo || view_input_.take(Action::UndoMark);
         request.redo = request.redo || view_input_.take(Action::RedoMark);
-        Session &session = run_view_.shown_session();
+        Session &session = run_view_.result_session();
         const Scene &scene = run_view_.scene();
         const std::optional<std::size_t> picked = scene.picked_session() == &session ? std::optional<std::size_t>(scene.pick->node) : std::nullopt;
-        if (marks_.apply(request, session, picked, view_model_))
+        if (marks().apply(request, session, picked, view_model_.result()))
             schedule_.request_frame();
     }
 
     // a click in the list moves the view there (per-term-probes 10.3)
     void App::go_to_place(const PlaceRequest &request, const ViewArea &view)
     {
-        Session &shown = run_view_.shown_session();
+        Session &shown = run_view_.result_session();
         if (request.go_to_pass && (*request.go_to_pass)[0] < shown.places.size())
         {
             const ScenePlace &place = shown.places[(*request.go_to_pass)[0]];
@@ -673,7 +739,7 @@ namespace
         }
         if (!request.go_to_place || *request.go_to_place >= shown.places.size())
             return;
-        marks_.go_to(*request.go_to_place, shown, view_model_);
+        marks().go_to(*request.go_to_place, shown, view_model_.result());
         const ScenePlace &place = shown.places[*request.go_to_place];
         camera_.go_to(shown.placement * place.centre, view.width, view.height);
         schedule_.request_frame();
@@ -698,11 +764,11 @@ namespace
 
     void App::draw_marks(const Look &look, const ViewArea &view, const Eigen::Matrix4f &map_to_clip)
     {
-        const Session &shown = run_view_.scene().sessions.front();
-        place_markers(look, view, map_to_clip, shown, marks_.selected(),
+        const Session &shown = run_view_.front_session();
+        place_markers(look, view, map_to_clip, shown, marks().selected(),
                       {settings_.result_view.place_marker_colour, settings_.result_view.section_colour, !options_.hide_behind, hidden_places_});
         // a section being marked (10.4): its first node stays marked while the last is picked
-        const std::optional<std::size_t> from = marks_.section_from();
+        const std::optional<std::size_t> from = marks().section_from();
         if (from && *from < shown.nodes().size())
             if (const auto at = pixel_of(shown.placement * shown.nodes()[*from].position, map_to_clip, view.width, view.height))
                 node_marker(look, view, *at);
@@ -733,8 +799,8 @@ namespace
             const ColourMode mode = scene.shown_mode(options_.colour_mode);
             legends = colour_legend(look, view, legends, mode, scene.range(mode)) - px(8.0f);
         }
-        if (options_.trajectory && options_.trajectory_by_window && !scene.sessions.front().nodes().empty())
-            window_legend(look, view, legends, scene.sessions.front());
+        if (options_.trajectory && options_.trajectory_by_window && !run_view_.front_session().nodes().empty())
+            window_legend(look, view, legends, run_view_.front_session());
     }
 
     void App::modal_dialogs(const Look &look, const Request &request)
@@ -750,7 +816,7 @@ namespace
             schedule_.request_frame();
         // a result being opened: its progress is in the run panel only (the user, 2026-12-16), whose time and blinking bar
         // need a frame every half second
-        if (!view_model_.loading_progress().step.empty())
+        if (!view_model_.result().loading_progress().step.empty())
             schedule_.request_frame_at(glfwGetTime() + 0.5);
         if (view_input_.scroll_hint_shown())
         {
@@ -761,29 +827,25 @@ namespace
 
     void App::rebuild_overview()
     {
-        const std::string folder = view_model_.shown_result_folder();
+        const std::string folder = view_model_.result().shown_result_folder();
         if (folder.empty())
             return;
-        view_model_.set_result_view(settings_.result_view); // the values just set, before the open reads them
-        view_model_.open_result(folder);
+        view_model_.results().set_result_view(settings_.result_view); // the values just set, before the open reads them
+        view_model_.results().ask(view_model_.results().selected(), folder);
     }
 
     void App::act_on(const Request &request, bool was_dark)
     {
-        const bool idle = !view_model_.running();
-        const bool load_recording = view_input_.take(Action::LoadRecording) || request.load_recording;
-        if (request.load_parameters && idle)
-            dialog_ = Dialog::Parameters;
-        if (load_recording && idle)
-            dialog_ = Dialog::Recording;
-        if (request.open_saved_result && idle)
-            dialog_ = Dialog::SavedResult;
-        if (request.rebuild_overview && idle)
+        choose_dialog(request);
+        if (request.rebuild_overview && !view_model_.running())
             rebuild_overview();
         if (request.start)
             start_run();
+        if (request.leave_queue)
+            view_model_.leave_queue();
         if (request.open_result)
             open_result();
+        act_on_tabs(request);
         if (request.toggle_run_panel)
             run_panel_open_ = !run_panel_open_;
         if (request.toggle_log)
@@ -793,6 +855,25 @@ namespace
             style_outdated_ = true;
             schedule_.request_frame();
         }
+    }
+
+    // a file dialog asked for, opened after the frame: for a Processing tab's setup unless its run goes or waits, for a
+    // Results tab always (a result asked for during a run is read after it)
+    void App::choose_dialog(const Request &request)
+    {
+        const bool load_recording = view_input_.take(Action::LoadRecording) || request.load_recording; // taken in any case
+        if (results_in_front())
+        {
+            if (request.open_saved_result)
+                dialog_ = Dialog::SavedResult;
+            return;
+        }
+        if (view_model_.busy())
+            return;
+        if (request.load_parameters)
+            dialog_ = Dialog::Parameters;
+        if (load_recording)
+            dialog_ = Dialog::Recording;
     }
 
     void App::window_requests(const Request &request)
@@ -816,30 +897,31 @@ namespace
                         static_cast<int>(area.height), rgb(colours.view), camera_.view(), camera_.projection(area.width, area.height));
         std::vector<Vertex> lines = map_axes();
 
-        // the run's data is not drawn while it is loaded: the worker thread is still growing its vectors
-        if (!(view_model_.running() && view_model_.progress().stage() == RunStage::Loading))
+        if (follow_runs(true))
+            schedule_.request_frame();
+        run_view_.cut_clouds(placing_threads_);
+
+        const Scene &scene = run_view_.scene();
+        // the marked sections are drawn with the main cloud hidden too (10.4d: a section looked at alone)
+        const bool sections_shown = std::any_of(scene.sessions.begin(), scene.sessions.end(), [](const Session &s) { return s.shown && s.section_points() > 0; });
+        if ((options_.point_cloud && scene.points() > 0) || sections_shown)
+            draw_clouds(scene, area);
+        else if (scene.points() == 0) // an empty tab in front: what a closed tab held leaves the graphics card
         {
-            if (run_view_.update(view_model_))
-                schedule_.request_frame();
-            run_view_.cut_clouds(placing_threads_);
-
-            const Scene &scene = run_view_.scene();
-            // the marked sections are drawn with the main cloud hidden too (10.4d: a section looked at alone)
-            const bool sections_shown = std::any_of(scene.sessions.begin(), scene.sessions.end(), [](const Session &s) { return s.section_points() > 0; });
-            if ((options_.point_cloud && scene.points() > 0) || sections_shown)
-                draw_clouds(scene, area);
-            follow_red_cross(scene);
-            grab_under_mouse();
-            // before the trajectory is drawn: seen at a slant its own points would cover each other
-            answer_click();
-            hide_marks();
-            if (options_.trajectory && options_.hide_behind)
-                draw_section_lines(area);
-
-            if (options_.trajectory)
-                for (const Session &session : scene.sessions)
-                    draw_trajectory(session, lines);
+            upload_chunks(scene);
+            upload_sections(scene);
         }
+        follow_red_cross(scene);
+        grab_under_mouse();
+        // before the trajectory is drawn: seen at a slant its own points would cover each other
+        answer_click();
+        hide_marks();
+        if (options_.trajectory && options_.hide_behind)
+            draw_section_lines(area);
+
+        if (options_.trajectory)
+            for (const Session &session : scene.sessions)
+                draw_trajectory(session, lines);
 
         lines_buffer_.set(lines);
         renderer_.draw_lines(lines_buffer_);
@@ -890,8 +972,9 @@ namespace
         LivePivotFrame frame;
         frame.live = view_model_.running();
         frame.held = view_input_.dragging() || camera_.in_transition();
-        const Session &session = scene.sessions.front();
-        if (session.shown && !session.nodes().empty())
+        const Session &session = run_view_.front_session(); // the run's last pose, while its tab is in front
+        frame.live = frame.live && !results_in_front() && view_model_.run_here();
+        if (frame.live && !session.nodes().empty())
             frame.red_cross = session.placement * session.nodes().back().position;
         frame.rotation_center = camera_.pose().rotation_center;
         if (const auto point = live_pivot(frame))
@@ -933,12 +1016,22 @@ namespace
             schedule_.request_frame_at(moved_at_ + rest_s); // the full frame once the view rests
     }
 
+    bool App::on_card(const Scene &scene, std::size_t session) const
+    {
+        return scene.sessions[session].shown || run_view_.shown_before() == session;
+    }
+
     void App::upload_chunks(const Scene &scene)
     {
         cloud_.resize(scene.sessions.size());
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
         {
             const Session &session = scene.sessions[n];
+            if (!on_card(scene, n))
+            {
+                cloud_[n].clear();
+                continue;
+            }
             cloud_[n].resize(session.cloud().size());
             for (std::size_t k = 0; session.shown && k < session.cloud().size(); k++)
             {
@@ -961,15 +1054,15 @@ namespace
         for (auto it = sections_.begin(); it != sections_.end();)
         {
             const std::size_t n = it->first.first;
-            const bool kept = n < scene.sessions.size() && std::any_of(scene.sessions[n].sections().begin(), scene.sessions[n].sections().end(),
+            const bool kept = n < scene.sessions.size() && on_card(scene, n) && std::any_of(scene.sessions[n].sections().begin(), scene.sessions[n].sections().end(),
                                                                        [&](const SectionCloud &s) { return s.id == it->first.second && s.shown; });
             it = kept ? std::next(it) : sections_.erase(it);
         }
         for (std::size_t n = 0; n < scene.sessions.size(); n++)
             for (const SectionCloud &section : scene.sessions[n].sections())
             {
-                if (!section.shown)
-                    continue; // hidden: not on the graphics card either (10.4d)
+                if (!section.shown || !scene.sessions[n].shown)
+                    continue; // hidden, or of another tab: not sent to the graphics card (10.4d)
                 std::unique_ptr<DrawnChunk> &buffer = sections_[{n, section.id}];
                 if (!buffer)
                 {
@@ -1016,7 +1109,7 @@ namespace
         constexpr float clear_m = 0.15f; // a spot lies on its surface, which must not hide it
         std::vector<bool> hidden;
         if (options_.trajectory && options_.hide_behind)
-            hidden = hidden_places(run_view_.scene().sessions.front(), [this](const Eigen::Vector3f &place) {
+            hidden = hidden_places(run_view_.front_session(), [this](const Eigen::Vector3f &place) {
                 return renderer_.covered(towards_eye(place, camera_.view(), camera_.orthographic(), clear_m));
             });
         if (hidden == hidden_places_)
@@ -1028,7 +1121,7 @@ namespace
     // the marked sections' lines in the map, hidden behind surfaces; without the hiding place_markers draws them
     void App::draw_section_lines(const ViewArea &area)
     {
-        const Session &session = run_view_.scene().sessions.front();
+        const Session &session = run_view_.front_session();
         const std::array<float, 3> &c = settings_.result_view.section_colour;
         const Eigen::Matrix4f map_to_clip = camera_.projection(area.width, area.height) * camera_.view();
         std::vector<Vertex> outer, inner, raised;
@@ -1089,11 +1182,18 @@ namespace
     void App::pick_saved_result()
     {
         const std::string folder = mandeye::fd::SelectFolder("Open a saved result (a lio_result_<n> or the CLI's output folder)");
-        if (!folder.empty())
+        if (folder.empty())
+            return;
+        const std::uint64_t tab = tabs_.front().id;
+        // open in another tab: that one, not twice (two tabs would write the same list of places)
+        if (const Tab *open = tabs_.find_folder(results_type, folder); open && open->id != tab)
         {
-            marks_.leave(run_view_.shown_session(), view_model_); // a save still pending gets its last try (master review of 8a6793d2)
-            view_model_.open_result(folder);
+            tabs_.bring_to_front(open->id);
+            switch_from(tab);
+            return;
         }
+        marks().leave(run_view_.result_session(), view_model_.result()); // a save still pending gets its last try (master review of 8a6793d2)
+        view_model_.results().ask(tab, folder);
     }
 
     void App::ask_export(const PlaceRequest &request)
@@ -1103,11 +1203,11 @@ namespace
         // for a frame after another result was read the list is still the old one's: its place and the new folder
         // must not meet (master review of bc66114a)
         // (the folder read first: a result read in between then has another number than the list)
-        const std::string folder = view_model_.shown_result_folder();
-        const auto shown = view_model_.shown_result();
-        if (!shown.result || shown.number != run_view_.shown_session().result_number)
+        const std::string folder = view_model_.result().shown_result_folder();
+        const auto shown = view_model_.result().shown_result();
+        if (!shown.result || shown.number != run_view_.result_session().result_number)
             return;
-        const auto place = export_of(run_view_.shown_session(), *request.export_place, settings_.result_view.spot_detail_m, folder);
+        const auto place = export_of(run_view_.result_session(), *request.export_place, settings_.result_view.spot_detail_m, folder);
         if (!place)
             return;
         to_export_ = *place;
@@ -1131,19 +1231,112 @@ namespace
         exporter_.start(to_export_);
     }
 
+    void App::act_on_tabs(const Request &request)
+    {
+        const std::uint64_t from = tabs_.front().id;
+        if (request.tab_type)
+            tabs_.choose_type(*request.tab_type);
+        if (request.tab_add)
+            tabs_.add();
+        if (request.tab_front)
+            tabs_.bring_to_front(*request.tab_front);
+        switch_from(from);
+        if (request.tab_close)
+            close_tab(*request.tab_close);
+    }
+
+    void App::switch_from(std::uint64_t from)
+    {
+        if (tabs_.front().id == from)
+            return;
+        tab_views_[from] = TabView{camera_, options_.colour_mode, run_view_.scene().pick};
+        restore_front_view();
+    }
+
+    void App::restore_front_view()
+    {
+        end_placing(); // the crosshair was over the other tab's points
+        hidden_places_.clear();
+        show_front_tab();
+        const auto kept = tab_views_.find(tabs_.front().id);
+        if (kept != tab_views_.end())
+        {
+            camera_ = kept->second.camera;
+            options_.colour_mode = kept->second.colour;
+            run_view_.pick(kept->second.pick);
+            tab_views_.erase(kept);
+        }
+        else
+            run_view_.pick(std::nullopt);
+        schedule_.request_frame();
+    }
+
+    // the panels and the view work on the contents of the tab in front
+    void App::show_front_tab()
+    {
+        const std::uint64_t tab = tabs_.front().id;
+        if (results_in_front())
+        {
+            view_model_.results().select(tab);
+            run_view_.show_result(tab);
+            return;
+        }
+        view_model_.results().select(0);
+        view_model_.select_setup(tab);
+        run_view_.show_run(tab);
+    }
+
+    void App::drop_contents(std::uint64_t id)
+    {
+        if (const auto marks = marks_by_tab_.find(id); marks != marks_by_tab_.end())
+        {
+            // its notes are already saved; one still pending gets its last try
+            marks->second.leave(run_view_.result_session(id), view_model_.results().of(id));
+            marks_by_tab_.erase(marks);
+        }
+        view_model_.results().close(id);
+        view_model_.close_setup(id);
+        run_view_.close(id);
+        tab_views_.erase(id);
+    }
+
+    void App::close_tab(std::uint64_t id)
+    {
+        const bool was_front = tabs_.front().id == id;
+        if (!tabs_.close(id)) // its run goes
+            return;
+        drop_contents(id);
+        if (was_front)
+            restore_front_view();
+        schedule_.request_frame();
+    }
+
+    void App::follow_tabs()
+    {
+        for (const Tab &tab : tabs_.tabs())
+        {
+            const bool processing = tab.type == processing_type;
+            tabs_.set_busy(tab.id, processing && run_follower_.run_to_take() && view_model_.run_tab() == tab.id);
+            const std::string holds = processing ? view_model_.recording_of(tab.id) : view_model_.results().folder(tab.id);
+            if (tab.key != holds)
+                tabs_.fill(tab.id, holds, short_name(holds));
+        }
+        show_front_tab();
+    }
+
     void App::start_run()
     {
-        // the shown result's list: a save still pending gets its last try before the run takes the view (master review
-        // of 8a6793d2); a refused start leaves it as it is
-        const std::string lost = marks_.last_try(run_view_.shown_session(), view_model_);
-        if (view_model_.start_run())
-        {
-            if (!lost.empty())
-                log_warning(view_model_.log()) << lost; // after the run's start cleared the log
-            marks_.forget();
-            run_view_.clear(view_model_.recording());
-        }
+        // the opened results stay in their own tabs, with their places (design D38: a run's start touches no Results tab)
+        run_follower_.start();
         schedule_.request_frame();
+    }
+
+    bool App::follow_runs(bool visible)
+    {
+        const std::uint64_t from = tabs_.front().id;
+        const bool more = run_follower_.update(visible);
+        switch_from(from);
+        return more;
     }
 
     // the last result's folder, in Windows Explorer

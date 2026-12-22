@@ -131,7 +131,7 @@ public:
     Eigen::Affine3f placement = Eigen::Affine3f::Identity(); // of everything in it, in the scene
     std::vector<SessionWindow> windows;                      // by TrajectoryNode::window; empty until a run has ended
     std::vector<ScenePlace> places;                          // a saved result's places to check (empty during a run)
-    std::uint64_t result_number = 0;    // the shown result's open number (GuiViewModel::shown_result); 0: none
+    std::uint64_t result_number = 0;    // the shown result's open number (OpenResult::shown_result); 0: none
     std::string places_file_problem;    // the result's places_to_check.json cannot be used: why (it is never written over)
     std::string places_note;                                 // why there are none (no record, not judged)
     std::vector<ScenePlace> found_places;                    // what the result's record gives, for "the found places again"

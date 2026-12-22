@@ -687,18 +687,43 @@ density only for the marked sections, and the camera moves smoothly over it with
         40 s on Livox 4), naming that cost first; the new overview saved as now. The two go together: at 2.5 cm the flat
         cells alone would add about 3.2 M points on Livox 4 and push it over 5 M, where the cap coarsens it again.
         The crosshair follows by itself (its spacing comes from the overview's grids, D36).
-- [ ] 10.6d PROPOSED, waits for the user's go (the user's idea after the look at 10.4, 2026-12-17): workspaces and
-      tabs, as FreeCAD's workbenches. A Processing workspace (parameters with what they switch on, recording, Start,
-      the stages, the log) and a Result workspace (the result's path, the places to check, their cards, the Analysis
-      options of 10.6c); a result opens in a tab of its own, which keeps its view (camera, colour mode, the sections
-      loaded); a finished run's result opens as a new tab. One 3D view and one renderer shared by the tabs (the scene
-      already holds a list of sessions); a tab not shown keeps its overview and drops its full-density sections at
-      the point limit first. No general mode framework: two concrete workspaces, a third added when one is needed.
-      Comparing two results (two tabs side by side or one over the other) is the step it prepares, not part of it.
-      Opinion given 2026-12-17: worth doing, best before 10.6 and 10.6c, which would otherwise be built into the run
-      panel and moved again.
-      Verify: tests on the view-model: two results open in two tabs keep their places, notes and undo apart; closing a
-      tab leaves the other's file untouched; a run's start does not touch an open result's tab; the user's look.
+- [ ] 10.6d (the user's idea after the look at 10.4, 2026-12-17; the user's go 2026-12-21; layout given by the user
+      2026-12-21; design D38): tab types and tabs. A type dropdown in the upper left corner (Processing, the default,
+      and Results now; Download later) sets the type of the tab in front; the row of tabs under the toolbar, "+" adds
+      a Processing tab. The tab's type decides the left panel and the view. A type is one row of a table, so Download
+      is one more row. A tab keeps its type, camera, colour mode, pick and its content (setup and run, or result with
+      places, undo and sections). Built before 10.6 and 10.6c. Comparing two results in one view is the step it
+      prepares, not part of it. Branch `feature/2026-12-21-tabs`.
+  - [x] 10.6d.0 The design to the user (D38). Decided 2026-12-21: only an empty tab changes its type; several
+        Processing tabs run as a batch, one after the other; a finished run's result opens in a new Results tab;
+        tabs not restored at the next start in this step.
+  - [x] 10.6d.1 `OpenResult` out of `GuiViewModel`, still one of it; `PlaceMarks` takes the `OpenResult`. Nothing
+        changes on screen. (`ProcessingSetup` moved to 10.6d.4, where several Processing tabs first need it.)
+        Verify: the view-model's tests pass with their meaning unchanged; the clean-code reviewer.
+  - [x] 10.6d.2 (coded 2026-12-21, the user's look 2026-12-21: the x did nothing, "+" added only one kind; both fixed the same day, clicked in `tests/gui_panel_test.cpp`) `TabBook`, `Tab` and the type table in `lo_gui_view_model`; sessions by a number that never changes;
+        the type dropdown (`panels/toolbar`), the row of tabs with "+" and close (`panels/tab_strip`),
+        `panels/result_panel` out of the run panel; one tab of each type at a time.
+        Verify: tests: "+" adds a Processing tab in front; the dropdown sets the front tab's type only; a type added
+        to the table (a test's own) is offered, chosen and kept per tab; the last tab closed leaves a Processing tab.
+  - [ ] 10.6d.3 (coded 2026-12-22; open: hidden tabs' sections first at the memory limit, the front tab's sections read
+        first, the switch time in `render_bench`) Several Results tabs: the list of `OpenResult`, the load queue (front tab first, each load to its
+        end), the exporter's queue, one section reader serving the tab in front first, one
+        section limit (a hidden tab's sections go first), the graphics card rule (the tab in front and the one before).
+        Verify: tests: two results in two tabs keep their places, notes, undo, camera and colour mode apart; the same
+        result loaded again brings its tab to the front; closing a tab leaves the other's file untouched and frees
+        its sections; at the limit a hidden tab's sections go before the front tab's; `render_bench`: the time to
+        switch to a tab whose buffers were freed.
+  - [ ] 10.6d.4 (coded 2026-12-22, tests `gui_run_queue_test.cpp` with real short runs; open: the batch of two 44_short
+        runs against the CLI's; the user's look 2026-12-22: good, a tab's name now begins with its type) `ProcessingSetup` out of `GuiViewModel`; several Processing tabs as a batch (`RunQueue`: each its own setup, Start while a run goes queues,
+        the next starts when one ends, a failed one does not stop the rest, a running tab cannot be closed); a
+        finished run's result in a new Results tab (in front only if its run's tab was).
+        Verify: tests of these rules with a fake run; a batch of two 44_short runs whose results equal the CLI's;
+        step checks; the user's look.
+  - Known and small, not fixed (review of 2026-12-22): a run waiting does not start while a file dialog is open; Start
+    in the microseconds in which another run ends can leave that run without its result tab (the result itself is
+    saved); a Start elsewhere while a failed run's preview is rebuilt leaves that preview incomplete; an error of an
+    export during a run can be named as the cause of that run's failed load.
+  - [ ] 10.6d.5 The guide (`docs/index.html`, `docs/result-overview.html`), CLAUDE.md, the docs index, the roadmap.
 - [ ] 10.6f PROPOSED, waits for the user's go to build (the user's idea, 2026-12-18, after
       https://github.com/Noniv/abyssal-garden; the form below agreed with the user the same day): a fly mode of the
       result view, not a view of its own (the same cloud, trajectory and places), after 10.6g (the cubes make a view

@@ -1337,6 +1337,158 @@ no jumps of the density.
 
 3 m: as fast inside as 2 m, half its cost over the whole map.
 
+### D38. Tab types and tabs: a type dropdown, a row of tabs, "+" for a new tab (task 10.6d, 2026-12-21)
+
+The user's idea (2026-12-17), go 2026-12-21, layout given by the user the same day. Today the window shows one thing:
+the run's preview, replaced by the one saved result open. A second result cannot be looked at without losing the
+first, and everything of 10.6 and 10.6c would be built into the run panel beside the controls of a run.
+
+**The layout (the user, 2026-12-21).**
+**Changed by the user on 2026-12-22, over the text below:** "+" adds a tab of the type the dropdown shows, and the
+dropdown can be used with any tab in front (it is not greyed). With an empty tab in front it also sets that tab's type.
+
+- **The type dropdown**, in the upper left corner of the window (the left end of the toolbar). It lists the tab
+  types: **Processing** and **Results** now, **Download** later. It shows the type of the tab in front; choosing
+  from it gives the tab in front that type.
+- **The row of tabs**, under the toolbar. **"+"** at its end adds a new tab of type Processing (the default) and
+  brings it to the front. The window starts with one Processing tab.
+- **The type of the tab in front decides the left panel and the view:**
+  - *Processing:* parameters with what they switch on, recording, Start, the stages, Pause, the result card of the
+    tab's last run; the view shows that run's live preview.
+  - *Results:* the result's path with Load..., the overview density, the places to check with their boxes, and the
+    cards of 10.6 when built; the view shows that result. A tab just set to Results shows Load... and an empty view.
+  - *Download:* later; added as one more type (below), not in the dropdown until it does something.
+- **Only an empty tab changes its type** (the user, 2026-12-21). A tab is empty while nothing is picked in it: no
+  recording, no parameters file, no result, no run. Once something is, the dropdown shows its type and is greyed;
+  for another type the user closes it or adds one with "+".
+- The log panel and the status bar are the window's, the same in every tab.
+- A tab is named by its type and what it holds, "Processing-MyPointcloud", "Results-lio_result_3" (the user,
+  2026-12-22); only the type while it is empty.
+
+**A type is a row of one table** (its name, what a tab of that type holds, the function that draws its left panel),
+so Download and any type after it is one more row and one more panel, with nothing else rebuilt. No more framework
+than that table.
+
+**What a tab keeps as its own:** its type, its camera (place, direction, rotation point, projection), its colour
+mode, its picked node, and per type its content: a Processing tab its parameters and recording (and its run, while
+one goes); a Results tab its result, places and notes with their undo history, its full-density sections and which
+of them are hidden. Changing tabs changes none of these in any other tab. **The window's, the same in all tabs:**
+point size, edge shading, hiding behind surfaces, the theme, the shortcuts, the result view's settings. A colour
+mode chosen in a tab is also what the next new tab starts with (the app setting, as today).
+
+**Several Processing tabs: a batch, one run after the other** (the user, 2026-12-21). Each Processing tab has its own
+parameters and recording. Runs never go at the same time (one pipeline, and a second run would change the first's
+result through its time limit):
+- Start in a tab while another tab's run goes puts it in the queue; its panel says "queued, n-th" with a button to
+  take it out. The queue runs in the order Start was pressed; when a run ends (finished, failed or cancelled) the
+  next starts by itself.
+- A queued or running tab's parameters and recording are fixed; to change them it is taken out of the queue first.
+  The run takes the Analysis options as they are when it starts.
+- Pause pauses the running run; the queue waits with it. A failed run leaves its reason in its tab and the queue goes
+  on.
+- A running tab cannot be closed (Pause or Cancel first); closing a queued tab takes it out of the queue.
+- The status bar names the running tab and how many wait.
+
+**A finished run's result opens in a new Results tab** (the user, 2026-12-21), next to the run's tab. It comes to the
+front only if the run's tab was in front (the user was watching it); otherwise its tab is marked new and the user
+stays where they were. The run's tab keeps its setup and the result card, and gives up the preview cloud once the
+result's tab shows its own. In a batch each run gives its own Results tab.
+
+**Several Results tabs working at once.**
+- *Loading a result:* one loader, the loads in a queue, the tab in front first; a tab waiting shows "waiting to
+  load". One at a time because the overview's size is set from the memory free when its load starts: two loads at
+  once would each take a quarter of the same free memory. A load is no longer overtaken by a newer one (today's rule
+  for the one shown result): each tab's load runs to its end, or until its tab is closed.
+- *Full-density sections:* one reader (one disk) serving the requests of all tabs, the tab in front's first; one
+  limit for all (Memory, below).
+- *Exports of a place:* one exporter, in a queue; each export writes into its own result's folder.
+- *Notes:* each tab its own `places_to_check.json`. A result already open in a tab is brought to the front when
+  loaded in another, not opened twice (two tabs would write the same file).
+- *During a run or a batch:* the results already open can be looked at, their notes edited and saved; nothing is
+  read from disk while a run goes, as today (`open_result` and `load_section` refuse then): reading an overview or a
+  section would slow the run, whose time limit would change its result. A load or a section asked for meanwhile
+  waits, marked so in its tab or box, and is read when the batch ends. (Corrected 2026-12-21: the first draft said a
+  result could be opened during a run "as today"; today it cannot.)
+
+**Other rules.**
+- Loading a result shows the loading bar in its tab at once; a failed load leaves the reason in the panel.
+- Every tab has a close button. Closing frees its points (memory and graphics card); a Results tab's notes are
+  already saved (after every change, as today), so nothing is asked. Closing the last tab leaves a new Processing
+  tab.
+- The toolbar's Analysis dropdown (the options for the next run) shows only with a Processing tab in front.
+- Not kept across a restart in this step (the user, 2026-12-21): the window starts with one Processing tab.
+
+**Memory.** The limits stay measured on this computer, now shared:
+- An overview takes at most a quarter of the memory free when it opens, as today; with several tabs open each
+  later one gets a quarter of what is left, so the rule needs no change.
+- Full-density sections share one limit (half of the free memory). At the limit the sections of tabs not in front
+  go first, the longest unseen tab's first; the notes stay, and the box says "unloaded, memory". A section of the
+  tab in front is never dropped for one of a hidden tab.
+- Graphics card: the tab in front and the one before it keep their buffers (flipping between two results is
+  immediate); an older tab's are freed and sent again when it comes back. Measured with `render_bench` before the
+  rule is called right (the time to bring back a 5 million point overview).
+
+**In the code.** The pieces exist; what is single today becomes one per tab.
+- `Scene` already holds a list of sessions. It keeps one per tab that shows something (a run's preview or a
+  result). A tab shows its session (`Session::shown`), so everything that draws, picks or measures
+  (`for_each_drawn_run`, the crosshair, the legend's ranges) follows without change. Sessions get a number that never
+  changes; tabs and picks refer to it, not to the place in the list.
+- `GuiViewModel` holds one shown result with its loader thread, its `SectionBook` and its notes stamp, and one set
+  of parameters and recording. The result part moves out into `OpenResult` (folder, loader, the `SavedResult`, the
+  section book, the notes), the run's setup into `ProcessingSetup` (parameters, their source, the recording); the
+  view-model keeps the tabs' contents, the one run, and the shared section reader thread (one disk, one reader: it
+  serves the tab in front first).
+- `TabBook` (new, in `lo_gui_view_model`, no ImGui): the tabs in order, which is in front and which was before, and
+  the rules above (new tab, type change of an empty tab only, the same result twice, close, the last tab, where a
+  finished run's result goes, whose sections go first). All of it tested without a window.
+- `RunQueue` (new, in `lo_gui_view_model`): the batch: the tabs waiting in order, the running one, taking one out,
+  starting the next when a run ends. Tested with a fake run.
+- `LoadQueue`: the result loads in order, the front tab first; the section reader's requests ordered the same way.
+- `Tab`: type, title, session number, `Camera`, colour mode, `PlaceMarks`, the pick, its content per type.
+- `tab_types` (new, in `lo_gui_view_model`): the table of types; the panel functions are joined to it in `app` (a
+  second table by type), so the view-model's part stays free of ImGui. The dropdown is `panels/toolbar`'s, the row
+  `panels/tab_strip`'s; `run_panel` loses the result part to a new `panels/result_panel` (path, density, the places
+  list that is already a function of its own).
+- `RunView` keeps only the live preview of the running tab. A `ResultView` per Results tab does what
+  `take_saved_result` and `take_sections` do today, for its own session.
+
+**As built (2026-12-22).** `ProcessingSetup` and `RunQueue` as above; the results are `OpenedResults` (one `OpenResult`
+per tab and the loads waiting, the front tab's first); one `ReadTurn` lets one tab read sections at a time;
+`RunFollower` (in `lo_gui_view_model`, called also while the window is minimized) starts the next run, gives an ended
+one its Results tab and brings it to the front if its run's tab still is. `RunView` keeps a session per tab, so there is
+no `ResultView`. The results of a batch are read when its last run has ended. **Left open:** at the memory limit the
+sections of hidden tabs do not go first yet (the limit is shared, a section that does not fit is named in the log);
+sections asked for in several tabs are read in the order asked, not the front tab's first; the time to switch to a tab
+whose buffers were freed is not measured.
+
+**Order of the build** (each step leaves a working window):
+1. `OpenResult` out of `GuiViewModel`, still one of it: no change on screen; the existing view-model tests pass
+   unchanged in meaning.
+2. `TabBook`, `Tab`, sessions by number, the type table, the dropdown, the row of tabs with "+" and close: one tab
+   of each type at a time, the same abilities as today, laid out as tabs.
+3. Several Results tabs: the list of `OpenResult`, the load queue, the shared reader and limit, the exporter's
+   queue, the graphics card rule.
+4. `ProcessingSetup` out of `GuiViewModel`; several Processing tabs and the batch (`RunQueue`); the finished run's result in a new Results tab.
+
+**What it prepares and leaves out.** Two results in one view (side by side or one over the other) needs only a tab
+that shows two sessions; the scene and the drawing already allow it. It is not part of this step, and neither is
+aligning two results to each other, nor what Download does (decided when it is built).
+
+**Verify** (tests on `TabBook`, `RunQueue`, `LoadQueue` and the view-model, no window): "+" adds a Processing tab in
+front; the dropdown sets the type of the front tab only, and only while it is empty; a type added to the table (a
+test's own) is offered, chosen and kept per tab with no other change; two results in two tabs keep their places,
+notes, undo, camera and colour mode apart; two loads started together both finish, one after the other, the front
+tab's first; the same result loaded again brings its tab to the front; closing a tab leaves the other's
+`places_to_check.json` untouched and frees its sections; the last tab closed leaves a Processing tab; three
+Processing tabs started run one after the other in the order of Start, a failed one does not stop the rest, one taken
+out does not run, a running one cannot be closed; each finished run gives a Results tab, in front only when its run's
+tab was; at the section limit a hidden tab's sections go before the front tab's. Then `render_bench` for the time to
+switch, a batch of two 44_short runs whose results equal the CLI's, and the user's look.
+
+**Decided with the user (2026-12-21):** only an empty tab changes its type; several Processing tabs run as a batch,
+one after the other, each with its own setup; a finished run's result opens in a new Results tab; the tabs are not
+restored at the next start in this step.
+
 ## Risks / Trade-offs
 
 - **[A probe slows a run]** → probes are off by default except today's tables. Only the chosen range is computed, and

@@ -16,7 +16,7 @@
 #include <optional>
 #include <string>
 
-class GuiViewModel;
+class OpenResult;
 
 // a spot placed with the crosshair (10.4b, D36): where (the session's coordinates) and when (the recording's clock)
 struct SpotAt
@@ -49,7 +49,7 @@ struct PlaceDensity
 {
     std::size_t ranges = 0, asked = 0, reading = 0, no_memory = 0, failed = 0, shown = 0, hidden = 0;
 };
-std::vector<PlaceDensity> place_density(const Session &session, const GuiViewModel &view_model);
+std::vector<PlaceDensity> place_density(const Session &session, const OpenResult &opened);
 
 // What to export of place k of the shown result (10.6h): its ranges, a spot's ball of this radius, and a file name made
 // of its number and title in the result's folder; none for a place without points of its own (a found one, a node).
@@ -95,10 +95,10 @@ public:
     void forget();
     // the list leaves the view for another result: a save that failed gets its last try, then forget (a run's start does
     // the two apart: a refused start keeps the list)
-    void leave(Session &session, GuiViewModel &view_model);
+    void leave(Session &session, OpenResult &opened);
     // a save that failed gets its last try; if that fails too, why the changes since the last save are lost (logged by
     // leave; the run's start logs it after the log is cleared); empty: nothing was lost
-    std::string last_try(Session &session, GuiViewModel &view_model);
+    std::string last_try(Session &session, OpenResult &opened);
     static constexpr std::size_t undo_steps = 100;
     // what the list shows; a selection or a started section that the session no longer holds is dropped first
     // opening: another result is being read (its last try was made when it was asked for): nothing changes until it is
@@ -106,23 +106,23 @@ public:
     PlacesView view(const Session &session, bool result_shown, bool opening = false);
     // the requests applied to the session (picked: its picked node, if any) and the list saved when it changed; true
     // when the view must be drawn again
-    bool apply(const PlaceRequest &request, Session &session, std::optional<std::size_t> picked, GuiViewModel &view_model);
+    bool apply(const PlaceRequest &request, Session &session, std::optional<std::size_t> picked, OpenResult &opened);
     // the full density of every marked section of the shown result, asked for once each; a spot's passes only around
     // it (the detail around a spot, app setting)
-    static void ask_full_density(Session &session, GuiViewModel &view_model);
+    static void ask_full_density(Session &session, OpenResult &opened);
     // the full density's show, hide, unload and load again from a box or the map's menu (10.4d); no change of the list
-    static void density(const PlaceRequest &request, Session &session, GuiViewModel &view_model);
-    static void hide_place(ScenePlace &p, Session &session, GuiViewModel &view_model);
-    static void show_place(ScenePlace &p, Session &session, GuiViewModel &view_model);
-    static void unload_place(ScenePlace &p, GuiViewModel &view_model);
+    static void density(const PlaceRequest &request, Session &session, OpenResult &opened);
+    static void hide_place(ScenePlace &p, Session &session, OpenResult &opened);
+    static void show_place(ScenePlace &p, Session &session, OpenResult &opened);
+    static void unload_place(ScenePlace &p, OpenResult &opened);
     // place k gone to from the list: selected, and a section's full density asked again if it was given up
-    void go_to(std::size_t k, Session &session, GuiViewModel &view_model);
+    void go_to(std::size_t k, Session &session, OpenResult &opened);
     // a save that failed (the file held by another program, a full disk) tried again every 2 s, from the frame at now
     // (seconds); true while it waits, with the time of the next try in retry_at
-    bool retry_save(Session &session, GuiViewModel &view_model, double now);
+    bool retry_save(Session &session, OpenResult &opened, double now);
     double retry_at() const { return next_retry_; }
     // at exit: one more try of a save that failed
-    void flush_save(Session &session, GuiViewModel &view_model);
+    void flush_save(Session &session, OpenResult &opened);
 
     void open_menu(std::size_t node)
     {
@@ -139,14 +139,14 @@ public:
     std::optional<std::size_t> selected() const { return selected_; }
 
 private:
-    bool delete_place(std::size_t k, Session &session, GuiViewModel &view_model);
+    bool delete_place(std::size_t k, Session &session, OpenResult &opened);
     bool add_place(Session &session, std::optional<std::size_t> picked);
     bool add_spot(Session &session, const SpotAt &spot);
     // the list before the change applied now goes on the undo stack, except while one field is typed in (one step)
     void record_step(const std::string &field, const Session &session);
     // the list as it was: a place still there keeps its loaded ranges, one that went drops them, one that came back asks
-    void restore(std::vector<ScenePlace> places, Session &session, GuiViewModel &view_model);
-    bool undo_redo(const PlaceRequest &request, Session &session, GuiViewModel &view_model);
+    void restore(std::vector<ScenePlace> places, Session &session, OpenResult &opened);
+    bool undo_redo(const PlaceRequest &request, Session &session, OpenResult &opened);
     bool section(const PlaceRequest &request, Session &session, std::optional<std::size_t> picked);
 
     std::optional<std::size_t> selected_;
@@ -154,7 +154,7 @@ private:
     std::size_t menu_node_ = 0;               // the node the menu was opened on
     bool menu_on_cloud_ = false;              // the menu was opened with no node under the cursor
     double spot_near_m_ = 10.0;
-    void save_now(Session &session, GuiViewModel &view_model);
+    void save_now(Session &session, OpenResult &opened);
 
     std::vector<std::vector<ScenePlace>> undo_, redo_; // the list before each change, without loaded ranges
     std::vector<ScenePlace> before_;                    // the list after the last change applied (or as the result opened)

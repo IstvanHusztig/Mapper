@@ -318,19 +318,19 @@ bool settings_capturing_key()
     return capturing.has_value();
 }
 
-ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, const Shortcuts &shortcuts, bool running, bool run_panel_open,
-                 bool log_open, Request &request)
+ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOptions &options, AnalysisOptions &analysis, const Shortcuts &shortcuts,
+                 const ToolbarState &state, Request &request)
 {
     const Theme &t = look.theme;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(px(12.0f), (area.height - ImGui::GetFrameHeight()) * 0.5f));
     begin_panel("Toolbar", area, t.panel);
     ImGui::PopStyleVar();
 
-    if (toggle_button(t, "Run panel", run_panel_open))
+    if (toggle_button(t, "Panel", state.panel_open))
         request.toggle_run_panel = true;
-    tooltip("Show or hide the run panel");
+    tooltip("Show or hide the left panel (the tab's: Processing or Results)");
     ImGui::SameLine();
-    if (toggle_button(t, "Log", log_open))
+    if (toggle_button(t, "Log", state.log_open))
         request.toggle_log = true;
     tooltip("Show or hide the run's messages");
     divider(t);
@@ -365,13 +365,16 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     tooltip("The colours of the point cloud and the trajectory, the point size and the edge shading");
     ImGui::SetNextWindowPos(below);
     view_menu(look, options, shortcuts);
-    ImGui::SameLine();
-    if (dropdown_button(t, "Analysis"))
-        ImGui::OpenPopup("analysis");
-    const ImVec2 below_analysis(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + px(4.0f));
-    tooltip("What a run also computes to look into it; the map is the same");
-    ImGui::SetNextWindowPos(below_analysis);
-    analysis_menu(look, analysis, running);
+    if (state.analysis)
+    {
+        ImGui::SameLine();
+        if (dropdown_button(t, "Analysis"))
+            ImGui::OpenPopup("analysis");
+        const ImVec2 below_analysis(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + px(4.0f));
+        tooltip("What a run also computes to look into it; the map is the same");
+        ImGui::SetNextWindowPos(below_analysis);
+        analysis_menu(look, analysis, state.running);
+    }
 
     // at the right end, if there is room
     const char *const theme_label = options.dark ? "Light" : "Dark";

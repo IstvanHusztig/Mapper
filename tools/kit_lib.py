@@ -52,7 +52,7 @@ def vs_run(paths, name, lines):
     return subprocess.run(["cmd", "/d", "/c", str(bat)], capture_output=True, text=True).returncode
 
 
-def build(paths, preset="x64-Release", targets=("dMapper-cmd", "dMapper", "lidar_odometry_tests")):
+def build(paths, preset="x64-Release", targets=("dMapper-cmd", "dMapper", "lidar_odometry_tests", "gui_panel_tests")):
     """Configure and build the preset in this worktree. Returns (ok, compiler error lines). A run or replay started from
     this worktree keeps its dMapper-cmd.exe open (the window, dMapper.exe, likewise) and the linker could not replace it:
     then nothing is built."""
