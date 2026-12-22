@@ -193,6 +193,33 @@ TEST_CASE("surface pattern: the search over the cores gives every shift the valu
     CHECK(equal);
 }
 
+TEST_CASE("surface pattern: the pictures of one search do not leave cells to one another")
+{
+    // the window moved by half a cell is the last of eight pictures in one search and the second one in a search of its own
+    const SurfacePatternOptions options;
+    const std::vector<SurfacePoint> reference = seen(on_floor_and_wall, blobs, 60000, Eigen::Vector3d::Zero(), 1, 4.0);
+    const std::vector<SurfacePoint> window = seen(on_floor_and_wall, blobs, 20000, Eigen::Vector3d(0.23, -0.31, 0.17), 2, 4.0);
+    std::vector<SurfacePoint> half_a_cell_on = window;
+    const Eigen::Vector3d half = 0.5 * options.cell_m * Eigen::Vector3d::Ones(); // the last one's
+    for (SurfacePoint &p : half_a_cell_on)
+    {
+        p.x += half.x();
+        p.y += half.y();
+        p.z += half.z();
+    }
+    const SurfaceScores together = search_surface_pattern(window, reference, middle, options);
+    const SurfaceScores alone = search_surface_pattern(half_a_cell_on, reference, middle, options);
+    int compared = 0;
+    for (std::size_t k = 0; k < together.at[7].common.size(); k++)
+        if (together.at[7].common[k] > 0) // only the possible places are looked at between the cells
+        {
+            compared++;
+            CHECK(together.at[7].common[k] == alone.at[0].common[k]);
+            CHECK(together.at[7].correlation[k] == alone.at[0].correlation[k]);
+        }
+    CHECK(compared > 0);
+}
+
 TEST_CASE("surface pattern: the points are those between the two ranges from their node, placed with its pose")
 {
     const SurfacePatternOptions options;

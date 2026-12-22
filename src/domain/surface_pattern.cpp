@@ -80,31 +80,60 @@ namespace
         return sum / n;
     }
 
-    // the picture: the occupied cells with the mean around each taken off, in the lattice's order
-    std::vector<OccupiedCell> make_picture(const std::vector<SurfacePoint> &points, const Lattice &l)
+    // Makes the pictures of one search: the occupied cells with the mean around each taken off. Of the lattice's two million
+    // cells only a few thousand hold points, so its fields are laid out once, and each picture visits and clears its own
+    // cells only.
+    class PictureMaker
     {
-        std::vector<double> sum(l.cells(), 0.0);
-        std::vector<float> mean(l.cells(), 0.0f); // the count first, then the mean, NaN where no point fell
-        for (const SurfacePoint &p : points)
-            if (const Cell c = cell_of(p, l); l.holds(c))
+    public:
+        explicit PictureMaker(const Lattice &lattice)
+            : l(lattice), sum(l.cells(), 0.0), mean(l.cells(), std::numeric_limits<float>::quiet_NaN())
+        {
+        }
+
+        // the cells in the lattice's order
+        std::vector<OccupiedCell> operator()(const std::vector<SurfacePoint> &points)
+        {
+            std::vector<OccupiedCell> cells = occupied(points);
+            for (const OccupiedCell &c : cells)
+                mean[l.index(c.at)] = static_cast<float>(sum[l.index(c.at)] / double(mean[l.index(c.at)]));
+            std::for_each(std::execution::par, cells.begin(), cells.end(),
+                          [&](OccupiedCell &c) { c.value = static_cast<float>(double(mean[l.index(c.at)]) - mean_around(c.at, l, mean)); });
+            for (const OccupiedCell &c : cells)
             {
-                sum[l.index(c)] += double(p.value);
-                mean[l.index(c)] += 1.0f;
+                sum[l.index(c.at)] = 0.0;
+                mean[l.index(c.at)] = std::numeric_limits<float>::quiet_NaN();
             }
-        std::vector<OccupiedCell> cells;
-        for (int i = 0; i < l.size; i++)
-            for (int j = 0; j < l.size; j++)
-                for (int k = 0; k < l.size; k++)
+            return cells;
+        }
+
+    private:
+        // the cells the points fall in, their values summed in `sum` and counted in `mean`
+        std::vector<OccupiedCell> occupied(const std::vector<SurfacePoint> &points)
+        {
+            std::vector<OccupiedCell> cells;
+            for (const SurfacePoint &p : points)
+            {
+                const Cell c = cell_of(p, l);
+                if (!l.holds(c))
+                    continue;
+                const std::size_t at = l.index(c);
+                if (std::isnan(mean[at]))
                 {
-                    const std::size_t at = l.index({i, j, k});
-                    if (mean[at] > 0.0f)
-                        cells.push_back({{i, j, k}, 0.0f});
-                    mean[at] = mean[at] > 0.0f ? static_cast<float>(sum[at] / double(mean[at])) : std::numeric_limits<float>::quiet_NaN();
+                    cells.push_back({c, 0.0f});
+                    mean[at] = 0.0f;
                 }
-        std::for_each(std::execution::par, cells.begin(), cells.end(),
-                      [&](OccupiedCell &c) { c.value = static_cast<float>(double(mean[l.index(c.at)]) - mean_around(c.at, l, mean)); });
-        return cells;
-    }
+                sum[at] += double(p.value);
+                mean[at] += 1.0f;
+            }
+            std::sort(cells.begin(), cells.end(), [](const OccupiedCell &a, const OccupiedCell &b) { return a.at < b.at; });
+            return cells;
+        }
+
+        Lattice l;
+        std::vector<double> sum;
+        std::vector<float> mean; // while a picture is made: the count first, then the mean; NaN where no point fell
+    };
 
     struct Agreement
     {
@@ -364,7 +393,8 @@ SurfaceScores search_surface_pattern(const std::vector<SurfacePoint> &window, co
 
     const Lattice lattice = lattice_around(middle, options.cell_m);
     std::vector<float> field(lattice.cells(), std::numeric_limits<float>::quiet_NaN());
-    for (const OccupiedCell &c : make_picture(reference, lattice))
+    PictureMaker picture_of(lattice);
+    for (const OccupiedCell &c : picture_of(reference))
         field[lattice.index(c.at)] = c.value;
 
     const auto look = [&](const std::vector<OccupiedCell> &cells, const std::vector<std::size_t> &places, ShiftScores &out)
@@ -379,11 +409,11 @@ SurfaceScores search_surface_pattern(const std::vector<SurfacePoint> &window, co
     };
     std::vector<std::size_t> all(shifts);
     std::iota(all.begin(), all.end(), std::size_t(0));
-    look(make_picture(window, lattice), all, scores.at[0]);
+    look(picture_of(window), all, scores.at[0]);
 
     const std::vector<std::size_t> rivals = possible_rivals(scores.at[0]);
     for (std::size_t h = 1; h < 8; h++)
-        look(make_picture(moved(window, 0.5 * options.cell_m * Eigen::Vector3d(h >> 2 & 1, h >> 1 & 1, h & 1)), lattice), rivals, scores.at[h]);
+        look(picture_of(moved(window, 0.5 * options.cell_m * Eigen::Vector3d(h >> 2 & 1, h >> 1 & 1, h & 1))), rivals, scores.at[h]);
     return scores;
 }
 
