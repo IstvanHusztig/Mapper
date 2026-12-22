@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 791 cases (7 should_fail, 40 skip), 5940 assertions, 722 python tests
-# assertions by macro: CHECK 4332, CHECK_FALSE 496, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1039, REQUIRE_FALSE 12, REQUIRE_MESSAGE 12, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 149 of them in asserting helpers; 353 calls of helpers, 2399 values, 1116 loop lines, 3057 number lines; 97 built files; 2379 python assertions
-# python lines by kind: assert 2401, call 117, conditional 2, default 106, guarded 107, loop 154, number 2116, value 84
+# totals: 791 cases (7 should_fail, 40 skip), 5940 assertions, 729 python tests
+# assertions by macro: CHECK 4332, CHECK_FALSE 496, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1039, REQUIRE_FALSE 12, REQUIRE_MESSAGE 12, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 149 of them in asserting helpers; 353 calls of helpers, 2399 values, 1116 loop lines, 3057 number lines; 97 built files; 2396 python assertions
+# python lines by kind: assert 2418, call 117, conditional 2, default 107, guarded 107, loop 161, number 2135, skip 1, value 86
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -13520,6 +13520,76 @@
   assert: self.assertAlmostEqual(res['dmapper'][0]['start_delay'], 2.0)
   assert: self.assertAlmostEqual(res['false_blind_s'], 5.0)
   assert: self.assertEqual(res['false_stretches'], 1)
+
+[file] tests/test_cavemap2svg.py
+  value: ROOT = Path(__file__).resolve().parents[1]
+  number: sys.path.insert(0, str(ROOT / 'tools'))
+  skip: raise unittest.SkipTest(f'{missing.name} is not installed') from None
+  value: (W, H, FINE) = (900, 600, 4)
+  number: upper() :: return 200 + 40 * np.sin(x / 60)
+  number: lower() :: return 300 + 25 * np.sin(x / 45)
+  number: draw_map() :: im = Image.new('L', (W * FINE, H * FINE), 255)
+  default: draw_map() :: defaults of line(points, width=3)
+  number: draw_map() :: d.line([(x * FINE, y * FINE) for x, y in points], fill=0, width=width * FINE, joint='curve')
+  loop: draw_map() :: for (wall, start, stop) in ((upper, 300, 598), (upper, 602, 850), (lower, 300, 850))
+  number: draw_map() :: x = np.linspace(start, stop, 300)
+  number: draw_map() :: line(np.stack([x, wall(x)], 1))
+  number: draw_map() :: line([(600, 500), (700, 500)])
+  loop: draw_map() :: for k in range(5)
+  number: draw_map() :: line([(320 + 14 * k, 90), (320 + 14 * k, 104), (328 + 14 * k, 104)], 2)
+  number: draw_map() :: line([(40, 60), (240, 60), (240, 540), (40, 540), (40, 58)], 2)
+  number: draw_map() :: line([(90, 533), (190, 533)], 2)
+  loop: draw_map() :: for row in range(3)
+  loop: draw_map() :: for word in range(3)
+  number: draw_map() :: line([(500 + 95 * word + 3 * k, 550 + 9 * row + 5 * (k % 2)) for k in range(30)], 1)
+  number: draw_map() :: x = np.linspace(70, 210, 100)
+  number: draw_map() :: line(np.stack([x, 300 + 60 * np.sin(x / 30)], 1))
+  loop: draw_map() :: for k in range(20)
+  number: draw_map() :: line([(x, 420 + 25 * np.sin((x - 320) / 40)) for x in range(320 + 13 * k, 331 + 13 * k)], 2)
+  number: strokes() :: out.append(np.array([[float(v) for v in piece.split()[-2:]] for piece in pieces]))
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_walls_lie_on_the_drawn_walls_in_source_pixels
+  markers: -
+  loop: for (name, root) in (('as it is', self.plain), ('enlarged', self.enlarged))
+  assert: self.assertEqual(root.get('viewBox'), f'0 0 {W} {H}')
+  number: off = np.minimum(abs(p[:, 1] - upper(p[:, 0])), abs(p[:, 1] - lower(p[:, 0])))
+  assert: self.assertLess(off.max(), 1.0)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_a_broken_wall_is_one_stroke
+  markers: -
+  loop: for root in (self.plain, self.enlarged)
+  number: lengths = sorted((np.ptp(wall[:, 0]) for wall in strokes(group(root, 'walls-1')) + strokes(group(root, 'walls-2'))))
+  assert: self.assertEqual(len(lengths), 2)
+  assert: self.assertGreater(lengths[0], 540)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_a_dashed_wall_is_a_wall
+  markers: -
+  assert: self.assertGreater(np.ptp(np.concatenate(strokes(group(self.plain, 'walls-3')))[:, 0]), 245)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_scale_bar_is_a_straight_line_of_its_length
+  markers: -
+  assert: self.assertEqual([len(b) for b in bars], [2])
+  assert: self.assertAlmostEqual(np.hypot(*bars[0][1] - bars[0][0]), 100, delta=2)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_lettering_is_not_in_the_walls
+  markers: -
+  assert: self.assertIsNotNone(group(self.plain, 'other'))
+  number: y = np.concatenate(strokes(group(self.plain, 'walls')))[:, 1]
+  assert: self.assertGreater(y.min(), 150)
+  assert: self.assertLess(y.max(), 500)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_a_framed_inset_is_apart
+  markers: -
+  assert: self.assertEqual(len(inset), 1)
+  assert: self.assertLess(inset[0][:, 0].max(), 215)
+  assert: self.assertEqual(len(bar), 1)
+  assert: self.assertAlmostEqual(np.hypot(*bar[0][1] - bar[0][0]), 100, delta=2)
+  assert: self.assertGreater(np.concatenate(strokes(group(self.plain, 'walls')))[:, 0].min(), 295)
+
+[case] tests/test_cavemap2svg.py :: CaveMapToSvg.test_one_group_holds_everything_and_the_scale_is_not_claimed
+  markers: -
+  assert: self.assertEqual(drawn, ['map'])
+  assert: self.assertIsNone(json.loads(self.plain.find(f'{SVG}metadata').text)['metres_per_unit'])
 
 [file] tests/test_check_register.py
   value: ROOT = Path(__file__).resolve().parents[1]

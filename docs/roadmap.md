@@ -189,7 +189,7 @@ Not planned in days yet. What it needs, in the order that avoids rework:
 
 | ID | Step | Needs | Status |
 |---|---|---|---|
-| C1 | A scan of an old map becomes a clean, scalable SVG: walls as strokes, apart from lettering, scale bars and insets (`tools/cavemap2svg.py`) | - | built 2026-12-22 on branch `feature/2026-12-22-old-cave-maps`, accepted by the user the same day; not merged (the merge also records its tests in the check register) |
+| C1 | A scan of an old map becomes a clean, scalable SVG: walls as strokes, apart from lettering, scale bars and insets (`tools/cavemap2svg.py`) | - | **done** 2026-12-22: accepted by the user, merged |
 | C2 | Matching: an agent scales, turns and moves the SVG until most of its walls lie on the measured ones (`old-cave-map-matching`) | C1; the measured walls as lines in metres (how the scan is cut is a later step of its own) | proposal accepted by the user 2026-12-22, nothing built; not scheduled, the user decides its priority later |
 
 **The wall pattern in dMapper's solution** (the user's idea of 2026-12-08: cracks, joints and edges displace the
