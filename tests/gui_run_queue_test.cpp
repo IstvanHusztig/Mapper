@@ -113,6 +113,10 @@ TEST_CASE("processing tabs: started runs go one after the other in the order of 
         CHECK(model.busy());
         CHECK_FALSE(model.start_run());                      // once is enough
         CHECK_FALSE(model.pick_recording(a.text()));         // fixed while it goes or waits
+        // so are its settings: what the tab shows is what its run reads
+        CHECK_FALSE(model.load_parameters(LO_REPO_DIR "/settings/l2-vertical.toml"));
+        CHECK_FALSE(model.edit_settings(OdometryConfig{}));
+        CHECK(model.active_parameters() == "built-in defaults");
     }
     CHECK(model.run_tab() == 1);
     CHECK(model.runs_waiting() == 3);
