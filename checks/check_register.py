@@ -43,7 +43,8 @@ Python in tests, helpers, module functions, class bodies and the module level:
   default:  the whole normalised parameter list of every function and lambda that has a default argument;
   guarded:  the statements of a Python `with self.assertRaises(..)` block (replacing its body is a change);
   built:    the sources of add_executable(lidar_odometry_tests ...) in tests/CMakeLists.txt (a tests/*.cpp with cases
-            that is not in the list stops the reader, exit 2; removing one from the list is a change).
+            that is in neither this list nor gui_panel_tests' (the panels drawn by ImGui, recorded as
+            "gui_panel_tests: <file>") stops the reader, exit 2; removing one from a list is a change).
 In Python a conditional line is also made by a module hook (setUpModule, tearDownModule, load_tests), an assignment to or
 deletion of an assert*/fail* name or of a test class, a setattr / patch naming a TestCase assertion, and a try/except
 (or contextlib.suppress) that can swallow an AssertionError round an assertion.
@@ -1591,6 +1592,7 @@ def test_files(root):
 
 BUILD_PATH = "tests/CMakeLists.txt"
 BUILD_TARGET = "lidar_odometry_tests"
+PANEL_TARGET = "gui_panel_tests"  # a program of its own: its tests need ImGui, which the first one must not have
 
 
 def built_files(root):
@@ -1608,7 +1610,9 @@ def built_files(root):
     for n in names:
         if not re.fullmatch(r"[A-Za-z0-9_./+-]+", n):
             raise ReadError(BUILD_PATH, 0, f"cannot read the source list: {n!r} is no plain file name")
-    return names
+    panel = re.search(r"add_executable\s*\(\s*" + PANEL_TARGET + r"\b([^)]*)\)", text)
+    # its sources outside tests/ (${GUI}/...) are the program's code, not tests
+    return names + [f"{PANEL_TARGET}: {n}" for n in (panel.group(1).split() if panel else []) if not n.startswith("${")]
 
 
 def build_register(root):
@@ -1634,11 +1638,11 @@ def build_register(root):
         per_file[rel] = python_blocks(rel, read_text(p, rel))
     built = built_files(root)
     if built is not None:
-        listed = {Path(n).name for n in built}
+        listed = {Path(n.split(": ")[-1]).name for n in built}
         for s in scans:
             name = Path(s.path).name
             if s.path.endswith(".cpp") and any(f.is_case for f in s.funcs) and name not in listed:
-                raise ReadError(BUILD_PATH, 0, f"{s.path} has test cases but is not in the {BUILD_TARGET} source list")
+                raise ReadError(BUILD_PATH, 0, f"{s.path} has test cases but is not in the {BUILD_TARGET} source list, nor in {PANEL_TARGET}'s")
         per_file[BUILD_PATH] = [Block(BUILD_PATH, None, (), [("built", n) for n in built])]
     blocks = []
     for path in sorted(per_file):
