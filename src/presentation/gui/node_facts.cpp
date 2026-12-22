@@ -42,6 +42,7 @@ namespace
         case LidarHold::Held: return "yes";
         case LidarHold::NotHeld: return "no";
         case LidarHold::ByPattern: return "by the surface pattern";
+        case LidarHold::PlaceFoundAgain: return "no, the place was found again after it";
         case LidarHold::AtRest: return "at rest";
         case LidarHold::NotMeasured: break;
         }

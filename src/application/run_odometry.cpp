@@ -731,15 +731,17 @@ namespace
     // The next window continues from the end of window i, moved if the place was found again (use_place_after_lost_hold),
     // and what it is matched against takes in the window's points. The windows after it are placed in their own turn,
     // since no step reads a window's placement before the window before it is done. The same for a window solved now and
-    // for one taken from a record.
-    void continue_after(std::vector<Window> &windows, std::size_t i, const std::vector<Point3Di> &points, const OdometryRunSetup &setup,
-                        WindowLoopCarry &carry, const OdometryConfig &params, Logger &logger)
+    // for one taken from a record. Returns the move.
+    std::optional<PlaceMove> continue_after(std::vector<Window> &windows, std::size_t i, const std::vector<Point3Di> &points,
+                                            const OdometryRunSetup &setup, WindowLoopCarry &carry, const OdometryConfig &params, Logger &logger)
     {
         keep_surface_reference(setup.surface_pattern, points, windows[i], carry);
+        std::optional<PlaceMove> move;
         if (params.use_place_after_lost_hold)
-            follow_lost_hold(points, windows, i, carry, logger);
+            move = follow_lost_hold(points, windows, i, carry, logger);
         if (i + 1 < windows.size())
             place_window_after(windows[i + 1], end_to_continue_from(windows, i, carry));
+        return move;
     }
 
     // the window's points go into the reference map; after sliding_window_trajectory_length_threshold metres the map
@@ -1500,6 +1502,33 @@ namespace
         }
         return true;
     }
+
+    // window i as the loop left it in the recorded run; false with `why` if the record does not fit or ends there
+    bool take_from_record(Window &window, const WindowRecordRow &row, std::size_t i, std::string &why)
+    {
+        if (row.window != i || window.timestamps.empty() || row.first_time_s != window.timestamps.front().first ||
+            row.last_time_s != window.timestamps.back().first || row.nodes != window.timestamps.size() || row.poses.size() != row.nodes)
+        {
+            why = "window " + std::to_string(i + 1) + " of the record does not fit the recording (its timestamps or node count)";
+            return false;
+        }
+        if (!row.handoff_done)
+        {
+            why = "the recorded run stopped at window " + std::to_string(i + 1) + " (its distance was not a number)";
+            return false;
+        }
+        // the window as the loop left it
+        // (its motion-model poses, the guess of its own solve, are not in the record: nothing reads them after the
+        // window, and they are set to the poses here as the end of the odometry sets them)
+        window.poses = row.poses;
+        window.motion_model_poses = row.poses;
+        window.gyro_bias = row.gyro_bias;
+        window.velocity = row.velocity;
+        window.readings = row.readings;
+        if (window.readings)
+            window.readings->place_found_again = false; // the replay's own moves say it (apply_place_moves)
+        return true;
+    }
 }
 
 bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::size_t first, const WindowRecord &record,
@@ -1523,25 +1552,8 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
     {
         const WindowRecordRow &row = record.rows[i];
         Window &window = windows[i];
-        if (row.window != i || window.timestamps.empty() || row.first_time_s != window.timestamps.front().first ||
-            row.last_time_s != window.timestamps.back().first || row.nodes != window.timestamps.size() || row.poses.size() != row.nodes)
-        {
-            why = "window " + std::to_string(i + 1) + " of the record does not fit the recording (its timestamps or node count)";
+        if (!take_from_record(window, row, i, why))
             return false;
-        }
-        if (!row.handoff_done)
-        {
-            why = "the recorded run stopped at window " + std::to_string(i + 1) + " (its distance was not a number)";
-            return false;
-        }
-        // the window as the loop left it
-        // (its motion-model poses, the guess of its own solve, are not in the record: nothing reads them after the
-        // window, and they are set to the poses here as the end of the odometry sets them)
-        window.poses = row.poses;
-        window.motion_model_poses = row.poses;
-        window.gyro_bias = row.gyro_bias;
-        window.velocity = row.velocity;
-        window.readings = row.readings;
 
         // finish_window's distance, placement of the next window and map update, at the recorded poses
         std::vector<Point3Di> points;
@@ -1550,7 +1562,9 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
         double ts_failure = 0.0;
         if (!add_window_distance(window, window.poses, carry, ts_failure, logger))
             return differs(i, "the distance (not a number)");
-        continue_after(windows, i, points, loop.setup, carry, params, logger);
+        const std::optional<PlaceMove> move = continue_after(windows, i, points, loop.setup, carry, params, logger);
+        if (why = why_moves_differ(record.rows, i, first, move); !why.empty())
+            return false;
         const bool map_rebuilt = add_window_to_map(points, window, carry, state, params);
         if (i > 1)
             state.consecutive_distance += (windows[i - 1].poses[0].translation() - windows[i - 2].poses[0].translation()).norm();

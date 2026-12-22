@@ -197,6 +197,6 @@ void apply_place_move(std::vector<Window> &windows, const PlaceMove &move)
         for (std::size_t k = 0; k < windows[w].poses.size(); k++)
             windows[w].poses[k].translation().head<2>() += moved_share(move, windows, windows[w].timestamps[k].first) * move.shift;
         if (windows[w].readings)
-            windows[w].readings->pattern_measured = true;
+            windows[w].readings->place_found_again = true;
     }
 }

@@ -35,7 +35,11 @@ struct WindowReadings
     bool at_rest = false;                                  // the window's rest test (imu_always_on; false without it)
     Eigen::Vector3d placed_move = Eigen::Vector3d::Zero(); // last minus first node as solved, world frame [m]
     double duration_s = 0.0;                               // first to last node [s]
-    bool pattern_measured = false;                        // the surface pattern holds the weak axis to 10 cm (use_surface_pattern), or the path was moved onto what was seen before (use_place_after_lost_hold)
+    bool pattern_measured = false;                         // the surface pattern holds the weak axis to 10 cm (use_surface_pattern)
+    bool place_found_again = false;                        // the path was moved here onto what was seen before (use_place_after_lost_hold)
+
+    // something other than the scans' shape says how far the window travelled
+    bool travel_measured() const { return pattern_measured || place_found_again; }
 };
 
 // one optimization window: consecutive trajectory nodes (one per IMU sample) and what the odometry estimates for them

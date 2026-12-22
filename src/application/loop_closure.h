@@ -206,8 +206,8 @@ std::vector<LoopClosureEdge> revisit_slots(const std::vector<AcceptedRevisit> &a
 //     v the placed speed along the axis, v_ref the line (by the window's mid time within the run) from the pace before the
 //     run to the pace after it; pace = median of |placed move| / duration over the 3 nearest readable non-weak windows on
 //     that side (one side missing: the other's; both: the run's mean v).
-//     Where the surface pattern measured windows of the run (WindowReadings::pattern_measured; weak-means-unmeasured,
-//     2026-12-20) S1 and S2 are taken over each unbroken gap of windows it did not measure, the gaps added as squares, and
+//     Where the travel of windows of the run was measured otherwise (WindowReadings::travel_measured: the surface pattern, or
+//     the place found again; weak-means-unmeasured, 2026-12-20) S1 and S2 are taken over each unbroken gap of windows without, the gaps added as squares, and
 //     pattern_drift_share of the distance placed in the measured windows is added the same way. The pattern is counted on only
 //     for the horizontal (set with the floor's pattern, 2026-12-20; not measured since for that of all surfaces):
 //     that is the axis's horizontal part h = |axis_xy|; its vertical part |axis_z| keeps S1 and S2 over the whole run, and S1 = hypot(h S1_gaps, |axis_z| S1_run), S2 likewise, pattern h pattern (master review 2026-12-21; with no
@@ -233,7 +233,7 @@ struct LoopOdometryRun
     int first_window = 0; // inclusive, bridged windows included
     int last_window = 0;
     int weak_windows = 0;
-    int pattern_measured_windows = 0;                  // weak windows whose travel the surface pattern measured (WindowReadings)
+    int travel_measured_windows = 0;                 // weak windows whose travel was measured otherwise (WindowReadings::travel_measured)
     double duration_s = 0.0;                         // T
     Eigen::Vector3d axis = Eigen::Vector3d::UnitX(); // world frame, unit
     double pace_before_mps = 0.0;
@@ -247,7 +247,7 @@ struct LoopOdometryRun
     double largest_axis_angle_deg = 0.0;             // the largest angle between a weak window's weak axis and the run's axis
 };
 
-// the surface pattern measured the run's travel: at least this share of its weak windows (forest, 2026-12-20; not validated)
+// the surface pattern, or the place found again, measured the run's travel: at least this share of its weak windows (forest, 2026-12-20; not validated)
 constexpr double pattern_held_share = 0.8;
 // and only a run whose axis is within this of level: the surface pattern does not measure height (master review 2026-12-21)
 constexpr double pattern_held_max_slope_deg = 30.0;

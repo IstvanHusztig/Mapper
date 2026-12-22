@@ -37,6 +37,11 @@ All of: the fit is at least 15 points of a hundred better than where the path st
 any place more than 25 cm from it; not at the edge of the search (2 m); more than 12 cm; and **two windows in a row
 agree within 10 cm**. Otherwise nothing happens. Level shift only: the heading is the gyro's, the height the ground's.
 
+**The window's end is asked too** (added 2026-12-22 after the merge, tracker R76). When two windows agree, the second one's
+second half alone is compared as well; it has to count and agree with the whole window within 10 cm, and the path moves by
+what that half says. The scans often pull the path back by themselves as soon as they hold again: such a window is off at
+its start and right at its end, and moved it would be off once more, the other way.
+
 ### D4 What is moved
 The section's nodes by a share that grows evenly from 0 at its start to the whole shift at its end, the windows after it
 by the whole shift. The carried speed keeps its value, but for the one window after the move its claim is widened to
@@ -49,8 +54,24 @@ the prediction did not).
 The ground points written during the section stay as they are at first. Whether they pull the path back is read from the
 replay (G1); if they do, the section's windows are written into the map again.
 
+**Read 2026-12-22, they stay as they are.** Slips planted at the forest's sign (one spot, one recording; distance from the
+path without a slip about 8 s after the turn, repeatable to about 0.1 cm without a slip, to about 2 cm between cases):
+
+| slip | as merged | with D3's end | with D3's end and the points written again |
+|---|---|---|---|
+| 25 / 30 / 35 / 40 cm lengthwise | 0.7 / **62** / 2.7 / 0.4 cm | 0.7 / 3.5 / 2.7 / 0.7 | 0.7 / 3.5 / 2.7 / 0.2 |
+| 30 / 45 cm backwards | 1.7 / 5.4 | 1.5 / 5.4 | 2.7 / 5.4 |
+| 30 / 40 / 50 cm sideways | 0.8 / 1.8 / 1.4 | the same | the same |
+| 54 cm, the recording's own | 1.8 | 1.5 | 0.3 |
+
+Writing the points again (a copy of the map from before the section) showed no clear gain for its code and memory and was
+taken out again (the user's decision). Rows in `experiments/surface_pattern/place/slips/`.
+
 ### D6 Afterwards
-A section whose place was found counts as measured for the loop closure, so the fine-time step leaves it alone.
+A section whose place was found counts as measured for the loop closure, so the fine-time step leaves it alone. It has a
+mark of its own (`place_found_again`), and a replay from a record sets it from its own moves. Where the replay would move
+the path and the recorded run did not, or the other way round, before the windows it runs itself, it is refused and names
+the window to start at: the saved path would have a step there.
 Every answer is logged: the section, the fit before and after, the next best place, the shift, used or not and why.
 
 ## Alternatives not taken

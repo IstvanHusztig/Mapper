@@ -103,6 +103,8 @@ static LidarHold lidar_hold(const WindowReadings &readings, const LoopOdometryRu
         return LidarHold::AtRest;
     if (!loop_window_weak(readings, rule))
         return LidarHold::Held;
+    if (readings.place_found_again)
+        return LidarHold::PlaceFoundAgain;
     return readings.pattern_measured ? LidarHold::ByPattern : LidarHold::NotHeld;
 }
 

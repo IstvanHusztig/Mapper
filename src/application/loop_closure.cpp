@@ -536,7 +536,7 @@ bool loop_window_weak(const std::optional<WindowReadings> &readings, const LoopO
 bool held_by_pattern(const LoopOdometryRun &run)
 {
     const double max_vertical = std::sin(pattern_held_max_slope_deg * std::numbers::pi / 180.0);
-    return run.weak_windows > 0 && static_cast<double>(run.pattern_measured_windows) >= pattern_held_share * run.weak_windows &&
+    return run.weak_windows > 0 && static_cast<double>(run.travel_measured_windows) >= pattern_held_share * run.weak_windows &&
            std::abs(run.axis.z()) <= max_vertical;
 }
 
@@ -548,7 +548,7 @@ namespace
         double duration_s = 0.0;
         double pace_error_m = 0.0; // |placed pace - pace around the run| x duration
         double placed_m = 0.0;
-        bool pattern_measured = false;
+        bool travel_measured = false;
     };
 
     // S1 and S2 over the whole run, as if the surface pattern had measured none of it
@@ -570,13 +570,13 @@ namespace
         double measured_m = 0.0;
         for (std::size_t j = 0; j < windows.size();)
         {
-            if (windows[j].pattern_measured)
+            if (windows[j].travel_measured)
             {
                 measured_m += windows[j++].placed_m;
                 continue;
             }
             double gap_s = 0.0, pace_error_m = 0.0;
-            for (; j < windows.size() && !windows[j].pattern_measured; j++)
+            for (; j < windows.size() && !windows[j].travel_measured; j++)
             {
                 gap_s += windows[j].duration_s;
                 pace_error_m += windows[j].pace_error_m;
@@ -586,7 +586,7 @@ namespace
         }
         r.pattern_m = rule.pattern_drift_share * measured_m;
         const double vertical = std::abs(r.axis.z());
-        const bool any_measured = std::any_of(windows.begin(), windows.end(), [](const RunWindow &w) { return w.pattern_measured; });
+        const bool any_measured = std::any_of(windows.begin(), windows.end(), [](const RunWindow &w) { return w.travel_measured; });
         if (any_measured && vertical > 0.0) // a bridged window the pattern measured counts too
         {
             const double level = r.axis.head<2>().norm();
@@ -648,7 +648,7 @@ namespace
                 const double d = rd(j).weak_axis.dot(a0);
                 axis += rd(j).weak_axis * static_cast<double>((d > 0.0) - (d < 0.0));
                 r.weak_windows++;
-                r.pattern_measured_windows += static_cast<int>(rd(j).pattern_measured);
+                r.travel_measured_windows += static_cast<int>(rd(j).travel_measured());
             }
             axis /= static_cast<double>(r.weak_windows);
             axis.normalize();
@@ -694,7 +694,7 @@ namespace
                 const double dur = rd(k + j).duration_s;
                 elapsed += dur;
                 const double f = (elapsed - dur / 2.0) / r.duration_s;
-                parts[j] = {dur, std::abs(v[j] - (vb + (va - vb) * f)) * dur, rd(k + j).placed_move.norm(), rd(k + j).pattern_measured};
+                parts[j] = {dur, std::abs(v[j] - (vb + (va - vb) * f)) * dur, rd(k + j).placed_move.norm(), rd(k + j).travel_measured()};
             }
             set_run_sigma(r, parts, rule);
             runs.push_back(r);
@@ -764,7 +764,7 @@ namespace
                  << windows[r.first_window].timestamps.front().first - t0 << "-" << windows[r.last_window].timestamps.back().first - t0 << " s, T "
                  << r.duration_s << " s, " << r.weak_windows << " weak, axis " << r.axis.x() << " " << r.axis.y() << " " << r.axis.z()
                  << ", pace before " << r.pace_before_mps << " / after " << r.pace_after_mps << " m/s, S1 " << r.s1_m << " m, S2 " << r.s2_m
-                 << " m, surface pattern " << r.pattern_measured_windows << " weak window(s) " << r.pattern_m << " m, sigma " << r.sigma_m << " m, steps";
+                 << " m, travel measured otherwise in " << r.travel_measured_windows << " weak window(s) " << r.pattern_m << " m, sigma " << r.sigma_m << " m, steps";
             for (const auto &[k, share] : r.step_shares)
             {
                 line << " " << k << " " << share;
