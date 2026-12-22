@@ -185,6 +185,13 @@ Not planned in days yet. What it needs, in the order that avoids rework:
 | M5 | The UI for it: the session list, colour and visibility per session, the placement by hand | U2, U4 |
 | M6 | A recording check with clear messages as part of the product (today the skill `verify-recording`) | D2 (the procedure it checks) |
 
+**Old cave maps** (the user, 2026-12-22): old drawn maps beside dMapper's own, each step its own change.
+
+| ID | Step | Needs | Status |
+|---|---|---|---|
+| C1 | A scan of an old map becomes a clean, scalable SVG: walls as strokes, apart from lettering, scale bars and insets (`tools/cavemap2svg.py`) | - | built 2026-12-22 on branch `feature/2026-12-22-old-cave-maps`, not merged; the user's look |
+| C2 | Matching: an agent scales, turns and moves the SVG until most of its walls lie on the measured ones (`old-cave-map-matching`) | C1; the measured walls as lines in metres (how the scan is cut is a later step of its own) | proposal accepted by the user 2026-12-22, nothing built; not scheduled, the user decides its priority later |
+
 **The wall pattern in dMapper's solution** (the user's idea of 2026-12-08: cracks, joints and edges displace the
 measured points, and that fine pattern fixes the position along a passage; brightness as a second source).
 Measured as step P7 above and rejected by the user on 2026-12-09: the pattern is the wall's (the shuffle control
