@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 806 cases (7 should_fail, 41 skip), 6052 assertions, 744 python tests
-# assertions by macro: CHECK 4395, CHECK_FALSE 533, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1050, REQUIRE_FALSE 12, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 359 calls of helpers, 2428 values, 1138 loop lines, 3102 number lines; 98 built files; 2414 python assertions
+# totals: 807 cases (7 should_fail, 41 skip), 6055 assertions, 744 python tests
+# assertions by macro: CHECK 4398, CHECK_FALSE 533, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1050, REQUIRE_FALSE 12, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 359 calls of helpers, 2432 values, 1139 loop lines, 3103 number lines; 98 built files; 2414 python assertions
 # python lines by kind: assert 2436, call 117, conditional 2, default 110, guarded 107, loop 164, number 2178, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -11659,6 +11659,18 @@
   assert: REQUIRE(wide.shift(w) == narrow.shift(k))
   number: equal = equal && wide.at[0].common[w] == narrow.at[0].common[k] && wide.at[0].correlation[w] == narrow.at[0].correlation[k]
   assert: CHECK(equal)
+
+[case] tests/surface_pattern_test.cpp :: surface pattern: the pictures of one search do not leave cells to one another
+  markers: -
+  value: const std::vector<SurfacePoint> reference = seen(on_floor_and_wall, blobs, 60000, Eigen::Vector3d::Zero(), 1, 4.0)
+  value: const std::vector<SurfacePoint> window = seen(on_floor_and_wall, blobs, 20000, Eigen::Vector3d(0.23, -0.31, 0.17), 2, 4.0)
+  value: const Eigen::Vector3d half = 0.5 * options.cell_m * Eigen::Vector3d::Ones()
+  value: int compared = 0
+  loop: for (std::size_t k = 0; k < together.at[7].common.size(); k++)
+  number: if (together.at[7].common[k] > 0)
+  assert: CHECK(together.at[7].common[k] == alone.at[0].common[k])
+  assert: CHECK(together.at[7].correlation[k] == alone.at[0].correlation[k])
+  assert: CHECK(compared > 0)
 
 [case] tests/surface_pattern_test.cpp :: surface pattern: the points are those between the two ranges from their node, placed with its pose
   markers: -
