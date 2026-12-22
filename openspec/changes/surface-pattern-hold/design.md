@@ -390,6 +390,30 @@ there); its total of 50.86 m hides both. The replays are judged per 10 s, not by
 Left as they are, known (crosscheck): even at its full claim the hold has 3-6 % of the stiffness along travel; the
 carried velocity claims to be more exact than it is (its end velocity 6 claimed sigmas off in the failed replay).
 
+**Full runs of 2026-12-22** (`experiments/surface_pattern/full/`; Livox 4 left out by the user). Livox 3 within 6 mm of
+the floor version. Recording 9: the same map as without a pattern (0.37 m at most, repeats scatter 0.36 m); its largest
+loop correction rose from 0.8 to 3.2 m. Forest: 51.7 m on 30-82 s, the walk after it turned by about 3 degrees against
+the floor version (10.4 m at the far end), 2-3 degrees closer to the raw gyro (bias from the rests; no proof). Time
++10 to +18 %, rough.
+
+**The street sign (the user's mark, forest 113-121 s): one pole, three copies.** Measured on the pole's own returns
+(`experiments/surface_pattern/sign/pole2.py`), cm along the walk against 121 s:
+
+| replay of windows 300-345 | 113 s | 116 s | 117-120 s |
+|---|---|---|---|
+| all surfaces, as run (the floor version: -55, 2, 0-4) | -48 | 7 | 0-1 |
+| weight of the start-velocity prior x 0.1 | 2 | 3 | 1-3 |
+| the same x 0.01 | 2 | 4 | 1-3 |
+| weight of the surface pattern x 10 | 1 | 20 | 1-6 |
+| `imu_accel_floor_sigma_mps2` 0.1 -> 0.3 | -51 | 10 | 0-2 |
+
+- The walker stops, turns about 170 degrees and back. For six windows the scans lose the travel (the NDT's stretch weight
+  falls from about 900000 to as low as 300), and the carried velocity decides, claiming 1-2.6 cm/s where it was wrong by
+  about 20 cm/s. Its claim is the cause; the accelerometer's floor sigma is not the lever.
+- The third copy comes from the fine-time step (windows 304-319, up to 0.50 m): it applies a move when the held-out score
+  is better at all; here 0.4517 -> 0.4456 m, which is no match. Not yet confirmed by a run without the step.
+- Open: why the velocity's claim is too small, and what a wider one does to the forest's 30-82 s, Livox 3 and 4.
+
 **F - full runs** (on the user's go).
 - **Forest:** 30-82 s inside 48-53 m before the loop closure; the loop closure's result not discarded; `verify-run`;
   the map for the user's look.
