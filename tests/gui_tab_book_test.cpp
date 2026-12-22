@@ -125,3 +125,15 @@ TEST_CASE("tab book: a finished run's result gets its own tab beside the run's, 
     CHECK(book.add_result_of(run, "Results", "C:/rec/lio_result_1", "lio_result_1") == watched);
     CHECK(book.tabs().size() == 4);
 }
+
+TEST_CASE("tab book: a tab's name is its type and what it holds; the type alone while it is empty")
+{
+    TabBook book;
+    const std::uint64_t run = book.front().id;
+    book.fill(run, "C:/data/MyPointcloud", "MyPointcloud");
+    CHECK(book.front().title == "Processing-MyPointcloud");
+    const std::uint64_t result = book.add_result_of(run, "Results", "C:/data/MyPointcloud/lio_result_0", "lio_result_0");
+    CHECK(book.find(result)->title == "Results-lio_result_0");
+    book.fill(run, "", "");
+    CHECK(book.front().title == "Processing");
+}

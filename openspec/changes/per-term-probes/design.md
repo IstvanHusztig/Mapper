@@ -1362,8 +1362,8 @@ dropdown can be used with any tab in front (it is not greyed). With an empty tab
   recording, no parameters file, no result, no run. Once something is, the dropdown shows its type and is greyed;
   for another type the user closes it or adds one with "+".
 - The log panel and the status bar are the window's, the same in every tab.
-- A tab is named by what it holds: a Processing tab by its recording folder ("Processing" before one is picked), a
-  Results tab by its result folder.
+- A tab is named by its type and what it holds, "Processing-MyPointcloud", "Results-lio_result_3" (the user,
+  2026-12-22); only the type while it is empty.
 
 **A type is a row of one table** (its name, what a tab of that type holds, the function that draws its left panel),
 so Download and any type after it is one more row and one more panel, with nothing else rebuilt. No more framework

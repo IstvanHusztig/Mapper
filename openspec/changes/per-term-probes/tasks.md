@@ -700,13 +700,13 @@ density only for the marked sections, and the camera moves smoothly over it with
   - [x] 10.6d.1 `OpenResult` out of `GuiViewModel`, still one of it; `PlaceMarks` takes the `OpenResult`. Nothing
         changes on screen. (`ProcessingSetup` moved to 10.6d.4, where several Processing tabs first need it.)
         Verify: the view-model's tests pass with their meaning unchanged; the clean-code reviewer.
-  - [x] 10.6d.2 (coded 2026-12-21, the user's look 2026-12-22: the x did nothing, "+" added only one kind; both fixed the same day, clicked in `tests/gui_panel_test.cpp`) `TabBook`, `Tab` and the type table in `lo_gui_view_model`; sessions by a number that never changes;
+  - [x] 10.6d.2 (coded 2026-12-21, the user's look 2026-12-21: the x did nothing, "+" added only one kind; both fixed the same day, clicked in `tests/gui_panel_test.cpp`) `TabBook`, `Tab` and the type table in `lo_gui_view_model`; sessions by a number that never changes;
         the type dropdown (`panels/toolbar`), the row of tabs with "+" and close (`panels/tab_strip`),
         `panels/result_panel` out of the run panel; one tab of each type at a time.
         Verify: tests: "+" adds a Processing tab in front; the dropdown sets the front tab's type only; a type added
         to the table (a test's own) is offered, chosen and kept per tab; the last tab closed leaves a Processing tab.
   - [ ] 10.6d.3 (coded 2026-12-22; open: hidden tabs' sections first at the memory limit, the front tab's sections read
-        first, the switch time in `render_bench`; the user's look) Several Results tabs: the list of `OpenResult`, the load queue (front tab first, each load to its
+        first, the switch time in `render_bench`) Several Results tabs: the list of `OpenResult`, the load queue (front tab first, each load to its
         end), the exporter's queue, one section reader serving the tab in front first, one
         section limit (a hidden tab's sections go first), the graphics card rule (the tab in front and the one before).
         Verify: tests: two results in two tabs keep their places, notes, undo, camera and colour mode apart; the same
@@ -714,11 +714,15 @@ density only for the marked sections, and the camera moves smoothly over it with
         its sections; at the limit a hidden tab's sections go before the front tab's; `render_bench`: the time to
         switch to a tab whose buffers were freed.
   - [ ] 10.6d.4 (coded 2026-12-22, tests `gui_run_queue_test.cpp` with real short runs; open: the batch of two 44_short
-        runs against the CLI's, step checks, the user's look) `ProcessingSetup` out of `GuiViewModel`; several Processing tabs as a batch (`RunQueue`: each its own setup, Start while a run goes queues,
+        runs against the CLI's; the user's look 2026-12-22: good, a tab's name now begins with its type) `ProcessingSetup` out of `GuiViewModel`; several Processing tabs as a batch (`RunQueue`: each its own setup, Start while a run goes queues,
         the next starts when one ends, a failed one does not stop the rest, a running tab cannot be closed); a
         finished run's result in a new Results tab (in front only if its run's tab was).
         Verify: tests of these rules with a fake run; a batch of two 44_short runs whose results equal the CLI's;
         step checks; the user's look.
+  - Known and small, not fixed (review of 2026-12-22): a run waiting does not start while a file dialog is open; Start
+    in the microseconds in which another run ends can leave that run without its result tab (the result itself is
+    saved); a Start elsewhere while a failed run's preview is rebuilt leaves that preview incomplete; an error of an
+    export during a run can be named as the cause of that run's failed load.
   - [ ] 10.6d.5 The guide (`docs/index.html`, `docs/result-overview.html`), CLAUDE.md, the docs index, the roadmap.
 - [ ] 10.6f PROPOSED, waits for the user's go to build (the user's idea, 2026-12-18, after
       https://github.com/Noniv/abyssal-garden; the form below agreed with the user the same day): a fly mode of the

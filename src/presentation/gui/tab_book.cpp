@@ -109,13 +109,21 @@ bool TabBook::choose_type(const std::string &type)
     return true;
 }
 
-void TabBook::fill(std::uint64_t id, const std::string &key, const std::string &title)
+namespace
+{
+    std::string title_of(const Tab &tab, const std::string &name)
+    {
+        return tab.key.empty() ? tab.type : tab.type + "-" + name;
+    }
+}
+
+void TabBook::fill(std::uint64_t id, const std::string &key, const std::string &name)
 {
     const std::size_t i = index_of(id);
     if (i == tabs_.size())
         return;
     tabs_[i].key = key;
-    tabs_[i].title = key.empty() ? tabs_[i].type : title;
+    tabs_[i].title = title_of(tabs_[i], name);
 }
 
 void TabBook::set_busy(std::uint64_t id, bool busy)
@@ -146,7 +154,7 @@ bool TabBook::close(std::uint64_t id)
     return true;
 }
 
-std::uint64_t TabBook::add_result_of(std::uint64_t run_tab, const std::string &type, const std::string &key, const std::string &title)
+std::uint64_t TabBook::add_result_of(std::uint64_t run_tab, const std::string &type, const std::string &key, const std::string &name)
 {
     std::uint64_t id = 0;
     if (const Tab *open = find(type, key))
@@ -156,7 +164,7 @@ std::uint64_t TabBook::add_result_of(std::uint64_t run_tab, const std::string &t
         Tab tab;
         tab.type = type;
         tab.key = key;
-        tab.title = title;
+        tab.title = title_of(tab, name);
         const std::size_t run = index_of(run_tab);
         id = insert(tab, run < tabs_.size() ? run + 1 : tabs_.size());
     }

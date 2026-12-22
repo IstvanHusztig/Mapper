@@ -19,7 +19,7 @@ struct Tab
     std::uint64_t id = 0; // never changes, never reused
     std::string type;
     std::string key;   // what it holds: the recording or result folder; empty while nothing is picked
-    std::string title; // the name on the tab
+    std::string title; // the name on the tab: its type, and what it holds: "Processing-MyPointcloud" (the user, 2026-12-22)
     bool busy = false; // a run going in it: it cannot be closed
     bool marked_new = false; // opened by itself (a finished run's result) and not yet looked at
     bool empty() const { return key.empty() && !busy; }
@@ -52,7 +52,7 @@ public:
     // false if there is no such tab
     bool bring_to_front(std::uint64_t id);
     // something picked in a tab (its folder): its type is fixed from now on, and it is named after it
-    void fill(std::uint64_t id, const std::string &key, const std::string &title);
+    void fill(std::uint64_t id, const std::string &key, const std::string &name);
     // a run going in it, or not
     void set_busy(std::uint64_t id, bool busy);
     // closes a tab that is not busy; the one in front before comes to the front if it was the one in front, else the
@@ -60,7 +60,7 @@ public:
     bool close(std::uint64_t id);
     // A finished run's result, from the tab that ran it (design D38): its own tab of the given type next to the run's,
     // marked new unless it is in front; a tab holding it already is used instead. The result's tab number.
-    std::uint64_t add_result_of(std::uint64_t run_tab, const std::string &type, const std::string &key, const std::string &title);
+    std::uint64_t add_result_of(std::uint64_t run_tab, const std::string &type, const std::string &key, const std::string &name);
     // that result can be looked at now: in front if the run's tab still is (the user was watching the run). True then
     bool result_ready(std::uint64_t run_tab, std::uint64_t result_tab);
 

@@ -34,7 +34,7 @@ namespace
         const std::string name = (tab.marked_new ? "\xe2\x97\x8f " : "") + utf8(tab.title);
         const ImVec2 text = ImGui::CalcTextSize(name.c_str());
         const float close = height * 0.6f, pad = px(10.0f);
-        const float width = std::min(text.x + 2.0f * pad + (tab.busy ? 0.0f : close + px(4.0f)), px(260.0f));
+        const float width = std::min(text.x + 2.0f * pad + (tab.busy ? 0.0f : close + px(4.0f)), px(340.0f));
         const ImVec2 at = ImGui::GetCursorScreenPos();
         ImDrawList *const d = ImGui::GetWindowDrawList();
         ImGui::PushID(static_cast<int>(tab.id));
