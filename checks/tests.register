@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 804 cases (7 should_fail, 41 skip), 6038 assertions, 744 python tests
-# assertions by macro: CHECK 4386, CHECK_FALSE 529, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1049, REQUIRE_FALSE 12, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 155 of them in asserting helpers; 359 calls of helpers, 2422 values, 1137 loop lines, 3097 number lines; 98 built files; 2414 python assertions
+# totals: 806 cases (7 should_fail, 41 skip), 6052 assertions, 744 python tests
+# assertions by macro: CHECK 4395, CHECK_FALSE 533, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1050, REQUIRE_FALSE 12, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 359 calls of helpers, 2428 values, 1138 loop lines, 3102 number lines; 98 built files; 2414 python assertions
 # python lines by kind: assert 2436, call 117, conditional 2, default 110, guarded 107, loop 164, number 2178, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -5615,6 +5615,7 @@
   number: sample_snapshot() :: r.information_ratio = 0.5 + 0.5 * u(rng)
   number: sample_snapshot() :: r.at_rest = u(rng) > 0.5
   number: sample_snapshot() :: r.pattern_measured = u(rng) > 0.5
+  number: sample_snapshot() :: r.place_found_again = u(rng) > 0.5
   number: sample_snapshot() :: r.duration_s = 0.4 + 0.01 * u(rng)
   number: sample_snapshot() :: s.total_length_of_calculated_trajectory = 44.4 + u(rng)
   number: sample_snapshot() :: s.consecutive_distance = 12.3 + u(rng)
@@ -7735,12 +7736,13 @@
   value: constexpr double window_s = 0.36
   number: step() :: w.poses.assign(3, Eigen::Affine3d::Identity())
   loop: step() :: for (int k = 0; k < 3; k++)
-  number: step() :: w.poses[k].translation() = Eigen::Vector3d(off.x(), off.y(), 1.0)
+  value: step() :: const Eigen::Vector2d at = k == 0 ? off : off_at_end
+  number: step() :: w.poses[k].translation() = Eigen::Vector3d(at.x(), at.y(), 1.0)
   number: step() :: w.timestamps.emplace_back((i + k / 3.0) * window_s, 0.0)
   number: step() :: w.readings->information_ratio = hold ? 0.05 : 0.01
   loop: step() :: for (const Eigen::Vector3d &p : seen(posts, 3000 * i, 600))
   number: step() :: q.point = p - Eigen::Vector3d(0.0, 0.0, 1.0)
-  number: step() :: q.index_pose = 1
+  number: step() :: q.index_pose = points.size() < 3600 && points.size() % 4 == 3 ? 2 : 0
   number: step() :: return follow_lost_hold(points, windows, windows.size() - 1, carry, logger)
   loop: steps() :: for (int k = 0; k < n; k++)
   value: const Eigen::Vector2d right(0.0, 0.0), slipped(0.06, -0.52)
@@ -7791,14 +7793,31 @@
   assert: CHECK(largest == doctest::Approx(move->shift.norm() / 12.0))
   assert: CHECK(last == doctest::Approx(move->shift.norm()))
   assert: CHECK((walk.windows[9].poses[2].translation() - before[9].poses[2].translation()).norm() == 0.0)
-  assert: CHECK_FALSE(walk.windows[9].readings->pattern_measured)
-  assert: CHECK(walk.windows[12].readings->pattern_measured)
+  assert: CHECK_FALSE(walk.windows[9].readings->place_found_again)
+  assert: CHECK(walk.windows[12].readings->place_found_again)
   value: std::vector<WindowRecordRow> rows(2)
   number: rows[0].window = 9
   number: rows[1].window = 12
   number: rows[0].readings = rows[1].readings = WindowReadings{}
-  assert: CHECK_FALSE(rows[0].readings->pattern_measured)
-  assert: CHECK(rows[1].readings->pattern_measured)
+  assert: CHECK_FALSE(rows[0].readings->place_found_again)
+  assert: CHECK(rows[1].readings->place_found_again)
+
+[case] tests/place_after_lost_hold_test.cpp :: place after lost hold: a replay from a record whose run moved the path elsewhere is refused
+  markers: -
+  value: const Eigen::Vector2d shift(0.0, -0.5)
+  value: std::vector<WindowRecordRow> rows(6)
+  loop: for (std::size_t i = 0; i < rows.size(); i++)
+  value: const Eigen::Vector2d off = moved && i > 3 ? shift : Eigen::Vector2d::Zero()
+  number: [recorded] rows[i].poses = {Eigen::Affine3d(Eigen::Translation3d(i + 0.01 + off.x(), off.y(), 0.0)), Eigen::Affine3d(Eigen::Translation3d(i + 1.0 + off.x(), off.y(), 0.0))}
+  number: [recorded] rows[i].readings->place_found_again = moved && i >= 1 && i <= 3
+  value: const PlaceMove move{1, 2, 3, shift}
+  assert: CHECK(why_moves_differ(recorded(true), 3, 6, move).empty())
+  assert: CHECK(why_moves_differ(recorded(false), 3, 6, std::nullopt).empty())
+  assert: CHECK(why_moves_differ(recorded(true), 2, 6, std::nullopt).empty())
+  value: const std::string only_replay = why_moves_differ(recorded(false), 3, 6, move), only_record = why_moves_differ(recorded(true), 3, 6, std::nullopt)
+  assert: CHECK(only_replay.find("window 2 or before") != std::string::npos)
+  assert: CHECK(only_record.find("window 2 or before") != std::string::npos)
+  assert: CHECK(why_moves_differ(recorded(false), 3, 4, move).empty())
 
 [case] tests/place_after_lost_hold_test.cpp :: place after lost hold: where the path stays
   markers: -
@@ -7828,6 +7847,18 @@
   assert: CHECK(progress.changes == 0)
   loop: for (std::size_t w = 0; w < before.size(); w++)
   assert: CHECK(walk.windows[w].poses[1].matrix() == before[w].poses[1].matrix())
+
+[case] tests/place_after_lost_hold_test.cpp :: place after lost hold: a window pulled back to its place by its own solve is not moved again
+  markers: -
+  number: walk.steps(10, trees, right, true)
+  number: walk.steps(4, nothing, slipped, false)
+  assert: CHECK_FALSE(walk.step(trees, slipped, true))
+  assert: CHECK_FALSE(walk.step(trees, slipped, right, true))
+  assert: REQUIRE(walk.carry.lost_hold.section)
+  assert: CHECK(whole.verdict == PlaceVerdict::counts)
+  assert: CHECK_FALSE(walk.steps(3, trees, right, true))
+  assert: CHECK(walk.carry.lost_hold.moves.empty())
+  assert: CHECK_FALSE(walk.carry.lost_hold.section)
 
 [case] tests/place_after_lost_hold_test.cpp :: place after lost hold: equal pillars move nothing
   markers: -
@@ -22327,6 +22358,7 @@
   assert: check_same_row() :: CHECK(a.readings->placed_move == b.readings->placed_move)
   assert: check_same_row() :: CHECK(a.readings->duration_s == b.readings->duration_s)
   assert: check_same_row() :: CHECK(a.readings->pattern_measured == b.readings->pattern_measured)
+  assert: check_same_row() :: CHECK(a.readings->place_found_again == b.readings->place_found_again)
   assert: check_same_row() :: CHECK(x.bias.mean == y.bias.mean)
   assert: check_same_row() :: CHECK(x.bias.covariance == y.bias.covariance)
   assert: check_same_row() :: CHECK(x.acc_gravity == y.acc_gravity)
@@ -22476,7 +22508,7 @@
   assert: CHECK(back.rows[i].last_iteration == sink.kept.rows[i].last_iteration)
   number: m.replace(m.find("\"schema_version\": 2"), 19, "\"schema_version\": 9")
   assert: CHECK_FALSE(read_window_record(folder, back, manifest, why))
-  assert: CHECK(why.find("reads 2 to 4") != std::string::npos)
+  assert: CHECK(why.find("reads 2 to 5") != std::string::npos)
 
 [case] tests/window_record_test.cpp :: window record: a partial record, a doubled or missing window and a wrong count are refused
   markers: -
