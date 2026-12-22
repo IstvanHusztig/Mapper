@@ -56,6 +56,16 @@ class PatternedScene(unittest.TestCase):
         for u in np.eye(3):
             self.assertLess(sp.sigma_along(r["info"]["rivals"], u), 0.05)
 
+    def test_a_slightly_wrong_speed_does_not_widen_the_claim(self):
+        """The reference as 8 windows each placed 0.15 m/s x 0.36 s further off: its peak is wider, still one place. The
+        best place's own flank between the cells is no rival (counted as one: 17 cm claimed, crosscheck 2026-12-22)."""
+        scan = floor_and_wall(20000, 2)
+        parts = [floor_and_wall(8000, 10 + i) for i in range(8)]
+        ref = np.vstack([p - np.array([0.15 * 0.36 * (i + 1), 0.0, 0.0]) for i, p in enumerate(parts)])
+        ref_v = np.concatenate([pattern(p, 0.45) for p in parts])
+        r = answer(scan, pattern(scan, 0.45), ref, ref_v, np.zeros(3))
+        self.assertLess(sp.sigma_along(r["info"]["rivals"], np.array([1.0, 0.0, 0.0])), 0.05)
+
     def test_stripes_along_a_wall_hold_nothing_along_them(self):
         """Every place along the stripes fits as well: the claim along them is wide, across them sharp."""
         rng = np.random.default_rng(4)

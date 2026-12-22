@@ -44,18 +44,18 @@ each with its basis.
 
 ## 3. Replays of sections (gates R)
 
-- [ ] 3.1 (2026-12-22: one variant, **missed**: 34.14 m at the hold's own weight, 51.22 m at five times; design, "Measured in
-      C++"; the other variants not run) R1: the forest's windows 60-230 from the record, four variants (damping 5.0 / 5.5, stop rule on / off).
+- [x] 3.1 (2026-12-22: **passed** after the repair of the between-cells rule: four variants 51.54-52.02 m, ends 0.56 m
+      apart; missed with the fault, 34.14 m; design, "Measured in C++") R1: the forest's windows 60-230 from the record, four variants (damping 5.0 / 5.5, stop rule on / off).
       About 5-6 min each (basis: the floor version's 4 min plus 170 windows x 0.1-0.5 s).
-- [ ] 3.2 (2026-12-22: Livox 3 at most 1.1 mm; the forest's 300-380 s and the time not run) R2 and R5: forest 300-380 s and Livox 3 100-130 s, setting on against off; time per window; the per-term
+- [ ] 3.2 (2026-12-22, repaired: Livox 3 at most 1.1 mm; the forest's 300-380 s and the time not run) R2 and R5: forest 300-380 s and Livox 3 100-130 s, setting on against off; time per window; the per-term
       table's weights.
-- [x] 3.3 (2026-12-22: 9.68 m, without a pattern 9.64 m) R3: Livox 4, 100-110 s and windows 288-292, with the per-term table. Needs a record of a Livox 4 run; if
+- [x] 3.3 (2026-12-22, repaired: 9.68 m, without a pattern 9.64 m) R3: Livox 4, 100-110 s and windows 288-292, with the per-term table. Needs a record of a Livox 4 run; if
       none is kept, one run first (about 40 min; basis: the seven-run family's 4.5 h).
 - [ ] 3.4 R4: `--replay-from` with the record's settings bit for bit.
 - [ ] 3.5 The forest's weak section once more with a `/fp:fast` build of the same code (scratch worktree, outside the
       presets): the end at most 1.0 m from 3.1's. A larger difference means a decision that flips is left somewhere.
-- [ ] 3.6 **Stop: the numbers to the user.** Open for the user: go on with the weight of the carried velocity (Fable), or
-      leave this here with the floor version.
+- [x] 3.6 **Stop: the numbers to the user.** (2026-12-22; the user: always on when accepted, it replaces the floor version;
+      the go for the full runs is asked)
 
 ## 4. Full runs (gates F; each on the user's go)
 
@@ -89,6 +89,6 @@ each with its basis.
 
 ## 7. Only where it is needed (decided by the user, 2026-12-20)
 
-- [ ] 7.1 The match over all surfaces is computed only in windows the scans' shape holds weakly (design D-needed); the
+- [x] 7.1 (dropped by the user, 2026-12-22: always on, nothing switches it off by itself; too slow means a faster search) The match over all surfaces is computed only in windows the scans' shape holds weakly (design D-needed); the
       reference is kept for every window. The limit is set from the prototype, with room: forest 344 of 1826 windows below
       0.1, 196 below 0.05. Checked against always on: the forest's weak section, switching between windows, the time.

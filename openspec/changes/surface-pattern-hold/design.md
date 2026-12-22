@@ -359,19 +359,36 @@ scaled N times by `--term-scale`.
 
 | section | no pattern | floor version | surfaces x1 | surfaces x5 |
 |---|---|---|---|---|
-| R1 forest 30-82 s (steps 48-53 m) | - | 50.86 m | **34.14 m, missed** | 51.22 m |
+| R1 forest 30-82 s (steps 48-53 m) | - | 50.86 m | 34.14 m, missed (with the fault, see below) | 51.22 m |
 | R2 Livox 3 100-128 s, largest move from no pattern (limit 5 mm) | 0 | 0.2 mm | 1.1 mm | 0.6 mm |
 | R3 Livox 4 100-110 s, length ("about 10 m") | 9.64 m | 9.63 m | 9.68 m | 9.67 m |
 
 Before the places between the cells R1 was 37.06 m (x1), 51.92 m (x5) and 52.39 m (x20).
 
-**Why R1 is missed at the hold's own weight:** the match is right, the hold is too weak. The start velocity carried from
-the window before has 60-67 % of the stiffness along travel; the window ends behind the place the pattern gives, so the
-picture made of the last 8 windows smears along travel, the rivals grow, the claim widens and the hold lets go. Five
-times the weight holds the whole section, but 5 is a number tuned on one section of one recording, not a reason. The
-honest repair is in the weight of the carried velocity where the scans see nothing along travel (noise budget), or in
-a reference that does not take over the lag. **As it stands gate R1 fails: the floor version stays on in the Livox
-settings, `use_surface_pattern` stays off.** Not run: R1's four variants, the forest's 300-380 s of R2, R4, R5, 3.5.
+**The cause was a fault, found by a crosscheck on 2026-12-22 (my explanation of the night before, a hold too weak
+against the carried velocity, was wrong as the main cause).** The readings between the cells counted the best place's
+own flank, 1.5 cells away, as a rival two cells away. It widened a right claim, most of all when the speed was slightly
+wrong and the 8 windows before were smeared: then the hold let go just when it was needed. Repaired in the C++ and the
+Python (equal on 24 scans); a place between the cells within 1.5 cells of the best one is no rival.
+
+| after the repair | 8 windows before | 3 windows before |
+|---|---|---|
+| R1 forest 30-82 s, four variants (steps 48-53 m) | 51.54-52.02 m, ends at most **0.56 m** apart | 51.38-51.83 m, 0.75 m |
+| claim along travel with the speed wrong by 0 / 0.10 / 0.25 / 0.50 m/s | 2.5 / 2.4 / 12.9 / 40.9 cm (before the repair 3.8 / 10.6 / 16.8 / 37.5) | 2.3 / 2.1 / 2.8 / 26.5 cm |
+
+R2 again: Livox 3 100-128 s moves at most 1.1 mm (limit 5), with 8 or 3 windows. R3: Livox 4 100-110 s 9.68 m, 3.8 cm
+from the path without a pattern (3.2 cm with 3 windows).
+
+The planted test again (`flank_*.txt`): beyond 3 claimed sigmas 0-0.3 %, over 10 cm off while claiming 5 cm or better
+none on the four recordings. **R1 is passed at the hold's own weight.** The smear test (`smear_test.py`) is a gate from
+now on, beside the planted one, whose reference is never smeared.
+
+The floor version against the steps per 10 s (`cpp/steps_blocks.py`; the user's question whether it is flawed):
+30-40 s it goes 11.3 m where the steps allow 9.7-11.0, 40-50 s 7.5 m where the surfaces give 8.6 (the steps are not clear
+there); its total of 50.86 m hides both. The replays are judged per 10 s, not by the total alone.
+
+Left as they are, known (crosscheck): even at its full claim the hold has 3-6 % of the stiffness along travel; the
+carried velocity claims to be more exact than it is (its end velocity 6 claimed sigmas off in the failed replay).
 
 **F - full runs** (on the user's go).
 - **Forest:** 30-82 s inside 48-53 m before the loop closure; the loop closure's result not discarded; `verify-run`;
@@ -382,7 +399,8 @@ settings, `use_surface_pattern` stays off.** Not run: R1's four variants, the fo
   the stations; stage D's limits still met.
 - **Livox 3:** difference from its baseline (`trajectory_seams.py`), wall pairs.
 
-**D-needed. Only where it is needed (the user, 2026-12-20).** The match is computed only in windows the scans' shape holds
+**D-needed. Dropped by the user on 2026-12-22: the match is always on, nothing switches it off by itself.** The text of
+2026-12-20 for the record: only where it is needed. The match is computed only in windows the scans' shape holds
 weakly: an information ratio at the guess below a limit. Every window's points still go into the reference, so the
 pattern is there when a weak section begins. The limit leaves room above the loop closure's 0.05: around 1:15 in the forest
 the windows lie at 0.04-0.06 and a limit there would switch from window to window. The measurement needs no limit of its

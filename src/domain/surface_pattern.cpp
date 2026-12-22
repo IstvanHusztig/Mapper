@@ -237,8 +237,10 @@ namespace
         return peak;
     }
 
-    // L per whole shift as the best of the places looked at within half a cell of it
-    std::vector<double> best_between(const SurfaceScores &s, double cells_per_value)
+    // L per whole shift as the best of the places looked at within half a cell of it. A place between the cells within
+    // 1.5 cells of the best shift is that peak's own flank: it counts for the best shift and its neighbours only, never
+    // for a rival's (counted as a rival 2 cells away it widened a right claim, and most of all a slightly smeared one).
+    std::vector<double> best_between(const SurfaceScores &s, double cells_per_value, const Eigen::Vector3i &best_shift)
     {
         std::vector<double> best = likelihoods(s.at[0], cells_per_value);
         for (int h = 1; h < 8; h++)
@@ -246,14 +248,19 @@ namespace
             const std::vector<double> L = likelihoods(s.at[std::size_t(h)], cells_per_value);
             const Eigen::Vector3i half(h >> 2 & 1, h >> 1 & 1, h & 1);
             for (std::size_t k = 0; k < L.size(); k++)
-                if (L[k] > 0.0) // this place lies half a cell from the shift k and from its next ones along the axes of h
-                    for (int next = 0; next < 8; next++)
-                    {
-                        const Eigen::Vector3i step(next >> 2 & 1, next >> 1 & 1, next & 1);
-                        const Eigen::Vector3i to = s.shift(k) + step;
-                        if ((step.array() <= half.array()).all() && to.maxCoeff() <= s.reach)
-                            best[s.index(to)] = std::max(best[s.index(to)], L[k]);
-                    }
+            {
+                if (!(L[k] > 0.0))
+                    continue; // not looked at
+                const bool flank = farthest_axis(2 * (s.shift(k) - best_shift) + half) <= 3;
+                // this place lies half a cell from the shift k and from its next ones along the axes of h
+                for (int next = 0; next < 8; next++)
+                {
+                    const Eigen::Vector3i step(next >> 2 & 1, next >> 1 & 1, next & 1);
+                    const Eigen::Vector3i to = s.shift(k) + step;
+                    if ((step.array() <= half.array()).all() && to.maxCoeff() <= s.reach && !(flank && farthest_axis(to - best_shift) > 1))
+                        best[s.index(to)] = std::max(best[s.index(to)], L[k]);
+                }
+            }
         }
         return best;
     }
@@ -398,7 +405,7 @@ SurfacePatternMatch read_surface_pattern(const SurfaceScores &scores, const Surf
     match.reality = box.reality;
     match.correlation = whole.correlation[best];
     match.common_cells = whole.common[best];
-    const Eigen::Matrix3d covariance = peak.covariance + rival_spread(scores, best_between(scores, per_value), best) +
+    const Eigen::Matrix3d covariance = peak.covariance + rival_spread(scores, best_between(scores, per_value, place), best) +
                                        options.floor_sigma_m * options.floor_sigma_m * Eigen::Matrix3d::Identity();
     match.information = information_of(covariance, scores, box.reality * box.inside);
     return match;

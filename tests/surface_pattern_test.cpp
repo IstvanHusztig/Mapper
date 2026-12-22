@@ -123,6 +123,22 @@ TEST_CASE("surface pattern: a window placed off a patterned floor and wall is me
     }
 }
 
+TEST_CASE("surface pattern: a slightly wrong speed, which smears the windows before, does not widen the claim")
+{
+    // 8 windows, each placed 0.10 m/s x 0.36 s further off: one wide peak. Its own flank between the cells is no rival
+    // (counted as one, the claim along the walk was 13 cm; crosscheck of 2026-12-22).
+    const Paint wide = [](const Eigen::Vector3d &p) { return blobs(p / 1.5); };
+    std::vector<SurfacePoint> reference;
+    for (int before = 1; before <= 8; before++)
+    {
+        const std::vector<SurfacePoint> one = seen(on_floor_and_wall, wide, 15000, -0.10 * 0.36 * before * along, 10 + std::uint64_t(before), 6.0);
+        reference.insert(reference.end(), one.begin(), one.end());
+    }
+    const std::vector<SurfacePoint> window = seen(on_floor_and_wall, wide, 40000, Eigen::Vector3d::Zero(), 2, 6.0);
+    const SurfacePatternOptions options;
+    CHECK(read_surface_pattern(search_surface_pattern(window, reference, middle, options), options).sigma_along(along) < 0.05);
+}
+
 TEST_CASE("surface pattern: stripes along a wall hold nothing along them, but across them")
 {
     const Paint stripes = [](const Eigen::Vector3d &p) { return blobs({0.0, 0.0, p.z()}); };

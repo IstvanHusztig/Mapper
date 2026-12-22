@@ -109,8 +109,11 @@ def refine(scan_xyz, scan_v, ref_xyz, ref_v, middle, n, rho, cell=0.10, search_m
     return nf, rf
 
 
-def best_between(nf, rf, V, search_cells):
-    """L per whole shift as the best of the places within half a cell of it."""
+def best_between(nf, rf, V, search_cells, best):
+    """L per whole shift as the best of the places within half a cell of it. A place between the cells within 1.5 cells of
+    the best shift is that peak's own flank: it counts for the best shift and its neighbours only, never for a rival's."""
+    shifts = box_shifts(search_cells)
+    near = np.max(np.abs(shifts - shifts[best]), axis=1) <= 1
     side = 2 * search_cells + 1
     r = np.clip(np.nan_to_num(rf.astype(float), nan=0.0), 0.0, 0.999999)
     fine = (nf / (2.0 * V) * -np.log1p(-r * r)).reshape(8, side, side, side)
@@ -119,11 +122,14 @@ def best_between(nf, rf, V, search_cells):
         for back in range(8):              # the same half steps seen from the shift above: the axes of `back` one cell on
             if back & ~h:
                 continue
+            half = np.array([h >> 2 & 1, h >> 1 & 1, h & 1])
+            flank = np.max(np.abs(2 * (shifts - shifts[best]) + half), axis=1).reshape(fine[h].shape) <= 3
             f = fine[h]
             for a in range(3):
                 if back >> (2 - a) & 1:
                     f = np.concatenate([np.zeros_like(np.take(f, [0], a)), np.take(f, range(side - 1), a)], a)
-            out = np.maximum(out, f)
+                    flank = np.concatenate([np.zeros_like(np.take(flank, [0], a)), np.take(flank, range(side - 1), a)], a)
+            out = np.maximum(out, np.where(flank & ~near.reshape(f.shape), 0.0, f))
     return out.ravel()
 
 
@@ -212,7 +218,7 @@ def read(n, rho, cell, search_m, floor_sigma, log_e0, fine=None):
     shifts = box_shifts(sc)
     L, V = likelihood(n, rho)
     best = int(np.argmax(L))
-    between = L if fine is None else best_between(*fine, V, sc)
+    between = L if fine is None else best_between(*fine, V, sc, best)
     off, cov_w = _quadratic(L, shifts, best, cell)
     cell_var = cell * cell / 12.0
     cov_w = cell_var * np.eye(3) if cov_w is None else _clip_eig(cov_w, high=cell_var)
