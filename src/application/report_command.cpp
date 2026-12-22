@@ -35,7 +35,7 @@ namespace
 
     std::string kind_name(const ReportPlace &p)
     {
-        return p.kind != PlaceKind::WeakRun ? "flagged windows" : p.held_by_floor ? "held by the floor pattern" : "weak run";
+        return p.kind != PlaceKind::WeakRun ? "flagged windows" : p.held_by_pattern ? "held by the surface pattern" : "weak run";
     }
 
     std::string place_line(const RunResult &r, const ReportPlace &p)

@@ -816,7 +816,7 @@ TEST_CASE("loop closure odometry steps: weak runs, their sigmas and their shares
     CHECK((extra2 - a.sigma_m * a.sigma_m * 0.5 * along * along.transpose()).norm() < 1e-9);
 }
 
-TEST_CASE("loop closure odometry steps: windows the floor pattern measured leave only the gaps and its drift")
+TEST_CASE("loop closure odometry steps: windows the surface pattern measured leave only the gaps and its drift")
 {
     std::vector<WindowReadings> rd(20, seen_window());
     for (int w = 4; w < 14; w++)
@@ -826,30 +826,30 @@ TEST_CASE("loop closure odometry steps: windows the floor pattern measured leave
     const double pace_error = 0.75 * 0.4; // per window, as in the case above
 
     LoopOdometryRun run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0);
-    CHECK(run.floor_m == 0.0);
+    CHECK(run.pattern_m == 0.0);
     CHECK(run.sigma_m == std::hypot(run.s1_m, run.s2_m)); // bit for bit without a measured window
     CHECK(run.s1_m == 0.5 * rule.accelerometer_error_mps2 * run.duration_s * run.duration_s);
-    CHECK_FALSE(held_by_floor(run));
+    CHECK_FALSE(held_by_pattern(run));
 
     for (int w = 4; w < 14; w++)
-        rd[w].floor_measured = true;
+        rd[w].pattern_measured = true;
     run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0);
     CHECK(run.s1_m == 0.0);
     CHECK(run.s2_m == 0.0);
     CHECK(run.sigma_m == doctest::Approx(0.05 * 10 * 0.1));
-    CHECK(held_by_floor(run));
+    CHECK(held_by_pattern(run));
 
-    rd[6].floor_measured = rd[7].floor_measured = rd[10].floor_measured = false; // gaps of two windows and of one
+    rd[6].pattern_measured = rd[7].pattern_measured = rd[10].pattern_measured = false; // gaps of two windows and of one
     run = loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0);
     CHECK(run.s1_m == doctest::Approx(0.5 * 0.05 * std::hypot(0.8 * 0.8, 0.4 * 0.4)));
     CHECK(run.s2_m == doctest::Approx(std::hypot(2 * pace_error, pace_error)));
-    CHECK(run.floor_m == doctest::Approx(0.05 * 7 * 0.1));
-    CHECK_FALSE(held_by_floor(run)); // 7 of 10
-    rd[6].floor_measured = true;
-    CHECK(held_by_floor(loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0))); // 8 of 10
+    CHECK(run.pattern_m == doctest::Approx(0.05 * 7 * 0.1));
+    CHECK_FALSE(held_by_pattern(run)); // 7 of 10
+    rd[6].pattern_measured = true;
+    CHECK(held_by_pattern(loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0))); // 8 of 10
 }
 
-TEST_CASE("loop closure odometry steps: the floor pattern holds only the horizontal part of a run's axis")
+TEST_CASE("loop closure odometry steps: the surface pattern holds only the horizontal part of a run's axis")
 {
     // master review 2026-12-21: a run along a stair or a shaft with a clear floor match is not held along its axis
     const std::vector<LoopClosureSegment> segments = segments_of_three(20);
@@ -859,15 +859,15 @@ TEST_CASE("loop closure odometry steps: the floor pattern holds only the horizon
         for (int w = 4; w < 14; w++)
         {
             rd[w] = weak_window(axis, 0.1 * axis);
-            rd[w].floor_measured = measured;
+            rd[w].pattern_measured = measured;
         }
         return loop_odometry_step_information(all_read(rd), segments, rule).runs.at(0);
     };
     const LoopOdometryRun shaft_open = run_along(Eigen::Vector3d::UnitZ(), false);
     const LoopOdometryRun shaft = run_along(Eigen::Vector3d::UnitZ(), true);
     CHECK(shaft.sigma_m == doctest::Approx(shaft_open.sigma_m)); // the floor measured nothing along a vertical axis
-    CHECK(shaft.floor_m == doctest::Approx(0.0));
-    CHECK_FALSE(held_by_floor(shaft));
+    CHECK(shaft.pattern_m == doctest::Approx(0.0));
+    CHECK_FALSE(held_by_pattern(shaft));
 
     const Eigen::Vector3d stair = Eigen::Vector3d(1.0, 0.0, 1.0).normalized(); // 45 degrees
     const LoopOdometryRun stair_open = run_along(stair, false);
@@ -875,12 +875,12 @@ TEST_CASE("loop closure odometry steps: the floor pattern holds only the horizon
     const double h = std::sqrt(0.5);
     CHECK(stair_run.s1_m == doctest::Approx(h * stair_open.s1_m));
     CHECK(stair_run.s2_m == doctest::Approx(h * stair_open.s2_m));
-    CHECK(stair_run.floor_m == doctest::Approx(h * 0.05 * 10 * 0.1));
+    CHECK(stair_run.pattern_m == doctest::Approx(h * 0.05 * 10 * 0.1));
     CHECK(stair_run.sigma_m < stair_open.sigma_m);
-    CHECK_FALSE(held_by_floor(stair_run)); // steeper than 30 degrees
+    CHECK_FALSE(held_by_pattern(stair_run)); // steeper than 30 degrees
 
     const Eigen::Vector3d ramp = Eigen::Vector3d(1.0, 0.0, 0.2).normalized(); // about 11 degrees
-    CHECK(held_by_floor(run_along(ramp, true)));
+    CHECK(held_by_pattern(run_along(ramp, true)));
     CHECK(run_along(ramp, true).s1_m > 0.0); // its vertical part is still counted
 }
 

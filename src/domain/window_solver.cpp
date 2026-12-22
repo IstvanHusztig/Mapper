@@ -11,20 +11,22 @@ void fix_origin(WindowEquations &equations, const WindowNoiseModel &noise)
     equations.residuals += 6;
 }
 
-void add_ground_pattern_hold(WindowEquations &equations, const WindowNoiseModel &noise, const Window &window)
+void add_surface_pattern_hold(WindowEquations &equations, const WindowNoiseModel &noise, const Window &window)
 {
-    const double w = noise.ground_pattern_weight;
-    const int node = noise.ground_pattern_node;
-    if (!(w > 0.0) || node < 0 || static_cast<size_t>(node) >= window.poses.size())
+    const Eigen::Matrix3d &information = noise.surface_pattern_information;
+    const int node = noise.surface_pattern_node;
+    if (!(information.trace() > 0.0) || node < 0 || static_cast<size_t>(node) >= window.poses.size())
         return;
-    const Eigen::Vector2d residual = window.poses[static_cast<size_t>(node)].translation().head<2>() - noise.ground_pattern_target;
-    for (int a = 0; a < 2; a++)
+    const Eigen::Vector3d residual = window.poses[static_cast<size_t>(node)].translation() - noise.surface_pattern_target;
+    const Eigen::Vector3d pull = information * residual;
+    for (int a = 0; a < 3; a++)
     {
-        equations.matrix.add(node * 6 + a, node * 6 + a, w);
-        equations.rhs(node * 6 + a, 0) -= w * residual(a);
+        for (int b = 0; b < 3; b++)
+            equations.matrix.add(node * 6 + a, node * 6 + b, information(a, b));
+        equations.rhs(node * 6 + a, 0) -= pull(a);
     }
-    equations.motion_cost += w * residual.squaredNorm();
-    equations.residuals += 2;
+    equations.motion_cost += residual.dot(pull);
+    equations.residuals += 3;
 }
 
 bool apply_window_step(Window &window, const WindowStep &step, const WindowUnknowns &unknowns, const MotionModelRotationOptions &rotation_options,

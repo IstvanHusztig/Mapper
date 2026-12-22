@@ -80,7 +80,8 @@ add_executable(lidar_odometry_tests
   gui_run_queue_test.cpp
   gui_node_facts_test.cpp
   gui_view_cube_test.cpp
-  ground_pattern_test.cpp
+  surface_pattern_test.cpp
+  place_after_lost_hold_test.cpp
   loop_height_drift_test.cpp
   reflectivity_test.cpp
   reflectivity_response_test.cpp

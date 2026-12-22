@@ -91,8 +91,8 @@ static std::string place_kind_words(const ReportPlace &p, const std::string &spa
     if (p.kind != PlaceKind::WeakRun)
         return (p.flagged_windows == 1 ? "A flagged window, " : "Flagged windows, ") + span;
     const std::string within = ", placed within +-" + fixed(p.sigma_m, 1) + " m along it";
-    if (p.held_by_floor)
-        return "Held by the floor pattern, " + span + ": little in the scans' shape along one direction" + within;
+    if (p.held_by_pattern)
+        return "Held by the surface pattern, " + span + ": little in the scans' shape along one direction" + within;
     return "Weak run, " + span + ": the LiDAR held little along one direction" + within;
 }
 

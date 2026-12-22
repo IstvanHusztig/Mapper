@@ -56,6 +56,12 @@ public:
         resumed_.wait(lock, [this] { return !paused_; });
     }
 
+    void change_finished_windows(const std::function<void()> &change) override
+    {
+        std::lock_guard<std::mutex> lock(windows_mutex_); // waits for a view that is reading them
+        change();
+    }
+
     void set_paused(bool paused)
     {
         {
@@ -80,8 +86,8 @@ public:
     // windows the odometry has finished in the current run (their trajectory is final until post-processing)
     std::size_t windows_done() const { return windows_done_.load(); }
     // Calls read(windows_done()) if the odometry is the current stage, under a lock that a stage change takes too.
-    // The run announces the next stage before it changes any pose again, so the windows below windows_done() don't
-    // change while read runs. Keep read short: the run waits for it at its next stage change.
+    // The run changes their poses again only after it announced the next stage or in change_finished_windows (the same
+    // lock), so the windows below windows_done() don't change while read runs. Keep read short: the run waits for it at its next stage change.
     template <class Read> void read_finished_windows(Read read)
     {
         std::lock_guard<std::mutex> lock(windows_mutex_);

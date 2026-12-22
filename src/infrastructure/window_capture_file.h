@@ -49,7 +49,7 @@ bool capture_took_gyro_bias_from_rests(const WindowCapture &capture, std::uint64
 std::vector<std::string> window_capture_differences(const WindowCapture &a, const WindowCapture &b);
 
 // Why these settings cannot be replayed from this capture; empty: they can.
-// The floor pattern's reference (the floor of the windows before the range, ground_pattern.h) is not in a capture;
+// The surface pattern's reference (the points of the windows before the range, surface_pattern.h) is not in a capture;
 // --replay-from rebuilds it from a run's record. And the replay runs the capture's own IMU values: whether the bias of the
 // rests was taken out is the capturing run's, and cannot be switched here (code-review R39, R44, R48). A file before
 // format 3 does not say: it is read from the capture's settings hash, and when that cannot tell (other odometry

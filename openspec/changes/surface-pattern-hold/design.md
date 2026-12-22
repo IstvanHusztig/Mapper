@@ -130,6 +130,11 @@ The grid is cut 12.8 m around the window's middle in all three directions; what 
 Cell size: 10 cm as measured. 5 cm is tested fairly in the prototype (same search range in metres, same sections);
 the size that passes the gates with the lower error is taken.
 
+**Points near the scanner are left out** (the user, 2026-12-22): nothing nearer than `surface_pattern_min_range_m` (1.7).
+The Mid-360S reports everything under 1.55-1.65 m about five times too dark (forest and Livox 4, the fitted response's
+tables); the edge of that zone moves along with the scanner and was matched as a pattern. Recording 9's blind stretch:
+answers over 10 cm off 52 % -> 15 %. The distance belongs to the sensor, so it is a setting.
+
 ### D3 From correlation to likelihood: how high is chance
 
 For every shift `d` in the box: `rho(d)`, the normalized correlation over the cells both pictures have, and `n(d)`,
@@ -177,7 +182,35 @@ thousands for the weakest other term, so the cut moves nothing.
 The prototype also computes the two simpler forms (curvature only; spread only) on the same answers. The form that
 passes P1 on all recordings is built; if a simpler one passes equally, the simpler one.
 
-Nothing in D3-D4 is measured yet. They are the first thing the prototype tests.
+**Replaced after the prototype (2026-12-22, agreed with the user): the rival rule.** `exp(L)` is so peaked that a second
+place almost as good counted for nothing: roof beams 0.75 m apart and a bare passage were answered 40-150 cm wrong with
+a claim of 3-4 cm. The part *between cells* is now the spread of the rivals about the best place: a place counts by
+`sqrt(L / L_best)`, not at all under 0.60, fully from 0.85, smoothly between; the best place's own neighbours are left
+out. The place itself is unchanged. Constants fixed on Livox 4 before the test on all four recordings.
+
+Measured with both rules (planted test, along travel; `experiments/surface_pattern/two_rules_*.txt`):
+
+| recording | beyond 3 claimed sigmas | over 10 cm off, claiming 5 cm or better | claims 3 cm or better |
+|---|---|---|---|
+| forest 300-380 s | 0.0 -> 0.0 % | 0 -> 0 | 97 -> 98 % |
+| Livox 3 60-140 s | 1.7 -> 0.0 % | 5 -> 0 | 88 -> 48 % |
+| Livox 4 60-140 s | 15.8 -> 0.0 % | 33 -> 0 | 59 -> 32 % |
+| recording 9 103-204 s | 31.8 -> 0.5 % | 54 -> 0 | 21 -> 11 % |
+
+P1's tail holds everywhere, sideways and up too; the claim is too cautious (median (e/s)^2 0.01-0.15). P3: the forest
+passes, the others miss their 50 % by 2 points. P5, the pattern alone (guess sigma 0.10 m): forest 300-380 s ends 0.62 m
+from the saved path (limit 1.0); 30-82 s from three speeds 53.6 / 54.5 / 54.0 m (band 48-53: missed by 0.6-1.5 m), the
+ends at most 0.92 m apart (limit 1.0). The user's decision on these numbers (2026-12-22): build it on its own branch.
+
+**Added while building (2026-12-22): places between the cells.** The search moves the window by whole cells, so a true
+place between two cells scores lower than one on a cell, and the best place could be the wrong one of two. Every place
+that reaches 0.30 of the best is now scored again with the window moved by half a cell in each direction (eight
+readings), and the best of all counts. The claim along a direction `u` is `sqrt(u^T (I + 1/(1 m)^2)^-1 u)`: 1 m where
+nothing is claimed, never infinite. The planted test again, four recordings (`between_*.txt`): beyond 3 claimed sigmas
+0-0.3 %, over 10 cm off while claiming 5 cm or better none on any of them (recording 9 had one, sideways); somewhat
+fewer very sharp claims (3 cm or better along travel: Livox 3 48 -> 35 %, forest 98 -> 95 %). The C++ gives the
+Python's answers on 24 exported scans (6e-5 mm, 0.0016 % of the information; `port/`). `measure`, `judge` and `chain`
+of `tools/surface_pattern.py` still read without this step; `export` has it.
 
 ### D5 The term
 
@@ -321,6 +354,74 @@ up to 0.6 m per axis; a second set planted 1.2 m off, outside the box). Forest 3
 - **R4:** `--replay-from` with the record's settings bit for bit; the setting off: every guard IDENTICAL.
 - **R5:** time per window, measured.
 
+**Measured in C++ (2026-12-22, replays from the record; `experiments/surface_pattern/cpp/`).** `xN`: the hold's weight
+scaled N times by `--term-scale`.
+
+| section | no pattern | floor version | surfaces x1 | surfaces x5 |
+|---|---|---|---|---|
+| R1 forest 30-82 s (steps 48-53 m) | - | 50.86 m | 34.14 m, missed (with the fault, see below) | 51.22 m |
+| R2 Livox 3 100-128 s, largest move from no pattern (limit 5 mm) | 0 | 0.2 mm | 1.1 mm | 0.6 mm |
+| R3 Livox 4 100-110 s, length ("about 10 m") | 9.64 m | 9.63 m | 9.68 m | 9.67 m |
+
+Before the places between the cells R1 was 37.06 m (x1), 51.92 m (x5) and 52.39 m (x20).
+
+**The cause was a fault, found by a crosscheck on 2026-12-22 (my explanation of the night before, a hold too weak
+against the carried velocity, was wrong as the main cause).** The readings between the cells counted the best place's
+own flank, 1.5 cells away, as a rival two cells away. It widened a right claim, most of all when the speed was slightly
+wrong and the 8 windows before were smeared: then the hold let go just when it was needed. Repaired in the C++ and the
+Python (equal on 24 scans); a place between the cells within 1.5 cells of the best one is no rival.
+
+| after the repair | 8 windows before | 3 windows before |
+|---|---|---|
+| R1 forest 30-82 s, four variants (steps 48-53 m) | 51.54-52.02 m, ends at most **0.56 m** apart | 51.38-51.83 m, 0.75 m |
+| claim along travel with the speed wrong by 0 / 0.10 / 0.25 / 0.50 m/s | 2.5 / 2.4 / 12.9 / 40.9 cm (before the repair 3.8 / 10.6 / 16.8 / 37.5) | 2.3 / 2.1 / 2.8 / 26.5 cm |
+
+R2 again: Livox 3 100-128 s moves at most 1.1 mm (limit 5), with 8 or 3 windows. R3: Livox 4 100-110 s 9.68 m, 3.8 cm
+from the path without a pattern (3.2 cm with 3 windows).
+
+The planted test again (`flank_*.txt`): beyond 3 claimed sigmas 0-0.3 %, over 10 cm off while claiming 5 cm or better
+none on the four recordings. **R1 is passed at the hold's own weight.** The smear test (`smear_test.py`) is a gate from
+now on, beside the planted one, whose reference is never smeared.
+
+The floor version against the steps per 10 s (`cpp/steps_blocks.py`; the user's question whether it is flawed):
+30-40 s it goes 11.3 m where the steps allow 9.7-11.0, 40-50 s 7.5 m where the surfaces give 8.6 (the steps are not clear
+there); its total of 50.86 m hides both. The replays are judged per 10 s, not by the total alone.
+
+Left as they are, known (crosscheck): even at its full claim the hold has 3-6 % of the stiffness along travel; the
+carried velocity claims to be more exact than it is (its end velocity 6 claimed sigmas off in the failed replay).
+
+**Full runs of 2026-12-22** (`experiments/surface_pattern/full/`; Livox 4 left out by the user). Livox 3 within 6 mm of
+the floor version. Recording 9: the same map as without a pattern (0.37 m at most, repeats scatter 0.36 m); its largest
+loop correction rose from 0.8 to 3.2 m. Forest: 51.7 m on 30-82 s, the walk after it turned by about 3 degrees against
+the floor version (10.4 m at the far end), 2-3 degrees closer to the raw gyro (bias from the rests; no proof). Time
++10 to +18 %, rough.
+
+**The street sign (the user's mark, forest 113-121 s): one pole, three copies.** Measured on the pole's own returns
+(`experiments/surface_pattern/sign/pole2.py`), cm along the walk against 121 s:
+
+| replay of windows 300-345 | 113 s | 116 s | 117-120 s |
+|---|---|---|---|
+| all surfaces, as run (the floor version: -55, 2, 0-4) | -48 | 7 | 0-1 |
+| weight of the start-velocity prior x 0.1 | 2 | 3 | 1-3 |
+| the same x 0.01 | 2 | 4 | 1-3 |
+| weight of the surface pattern x 10 | 1 | 20 | 1-6 |
+| `imu_accel_floor_sigma_mps2` 0.1 -> 0.3 | -51 | 10 | 0-2 |
+
+- The walker stops, turns about 170 degrees on the spot and back (confirmed by the user). **The whole surroundings are
+  doubled by 0.50 m, not the sign alone** (`two_looks.py`: 71 % of the points fit with the shift, 11 % without).
+- **When** (`slip_time.py`): the path is right until 113.8 s and 0.45-0.5 m off from 115.8 s on. In between nothing above
+  the ground overlaps with the scans before; the accelerometer carries the path alone and slips.
+- **Corrected:** I first wrote that the velocity's too small claim is the cause. The raw accelerometer agrees with the path
+  as run to 4 cm/s until 116.3 s (`acc.py`); the replay with the weaker prior repairs the pole by a jump of 0.47 m/s at
+  115.0 s, when the scans pull again. So the weaker prior only lets the scans pull the path back. Why the accelerometer
+  slips there is not known (an offset fixed to the sensor would change its direction with the turn; not tested).
+- **The weaker prior everywhere fails the gates:** forest 30-82 s 43.6 and 44.2 m (48-53; two variants, the others stopped),
+  Livox 3 up to 28 mm (limit 5), Livox 4 9.70 m but up to 0.24 m from the path without a pattern.
+- The third copy comes from the fine-time step (windows 304-319, up to 0.50 m): it applies a move when the held-out score
+  is better at all; here 0.4517 -> 0.4456 m, which is no match. Not yet confirmed by a run without the step.
+- Open: after a section without hold the scans see the surroundings from before it again and could say how far the path
+  slipped; nothing uses that in the odometry.
+
 **F - full runs** (on the user's go).
 - **Forest:** 30-82 s inside 48-53 m before the loop closure; the loop closure's result not discarded; `verify-run`;
   the map for the user's look.
@@ -330,7 +431,8 @@ up to 0.6 m per axis; a second set planted 1.2 m off, outside the box). Forest 3
   the stations; stage D's limits still met.
 - **Livox 3:** difference from its baseline (`trajectory_seams.py`), wall pairs.
 
-**D-needed. Only where it is needed (the user, 2026-12-20).** The match is computed only in windows the scans' shape holds
+**D-needed. Dropped by the user on 2026-12-22: the match is always on, nothing switches it off by itself.** The text of
+2026-12-20 for the record: only where it is needed. The match is computed only in windows the scans' shape holds
 weakly: an information ratio at the guess below a limit. Every window's points still go into the reference, so the
 pattern is there when a weak section begins. The limit leaves room above the loop closure's 0.05: around 1:15 in the forest
 the windows lie at 0.04-0.06 and a limit there would switch from window to window. The measurement needs no limit of its

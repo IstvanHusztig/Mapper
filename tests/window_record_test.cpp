@@ -200,7 +200,7 @@ namespace
             CHECK(a.readings->at_rest == b.readings->at_rest);
             CHECK(a.readings->placed_move == b.readings->placed_move);
             CHECK(a.readings->duration_s == b.readings->duration_s);
-            CHECK(a.readings->floor_measured == b.readings->floor_measured);
+            CHECK(a.readings->pattern_measured == b.readings->pattern_measured);
         }
         const RecordedCarry &x = a.carry, &y = b.carry;
         CHECK(x.bias.mean == y.bias.mean);
@@ -397,14 +397,13 @@ TEST_CASE("window stop rule: the iteration table changes nothing, a limit ends a
         CHECK(same(l.windows[i].poses, stopped[i].poses));
 }
 
-TEST_CASE("window record: with the floor pattern on, the rebuild gives the floor the run matched against, and its replay repeats the run")
+TEST_CASE("window record: with the surface pattern on, the rebuild gives the points the run matched against, and its replay repeats the run")
 {
     const Recording r = loop_recording(1);
     OdometryConfig c = record_config();
-    c.use_ground_pattern = true;
-    c.ground_pattern_min_drop_m = -100.0; // every point counts: the made-up scene's floor may lie anywhere
-    c.ground_pattern_reference_windows = 3;
     c.write_window_record = true;
+    c.use_surface_pattern = true;
+    c.surface_pattern_reference_windows = 3;
     KeepRecord sink;
     const std::vector<Window> full = run(r, c, nullptr, &sink);
     const size_t first = 6;
@@ -415,20 +414,16 @@ TEST_CASE("window record: with the floor pattern on, the rebuild gives the floor
     Loaded l = load(r);
     WindowLoop loop;
     REQUIRE_MESSAGE(rebuild_window_loop(loop, l.windows, first, sink.kept, c, l.state, l.store, logger, why), why);
-    // the floor of the three windows before `first`, at their solved poses
-    REQUIRE(loop.carry.ground_reference.size() == 3);
+    // the points of the three windows before `first`, at their solved poses
+    REQUIRE(loop.carry.surface_reference.size() == 3);
+    const auto equal = [](const auto &a, const auto &b) { return a.x == b.x && a.y == b.y && a.value == b.value; };
     for (size_t k = 0; k < 3; k++)
     {
         std::vector<Point3Di> points;
         REQUIRE(l.store.load(PointSet::WindowIntermediate, first - 3 + k, points));
-        const std::vector<GroundPoint> expected = ground_points(points, full[first - 3 + k].poses, loop.setup.ground_pattern);
-        const std::vector<GroundPoint> &kept = loop.carry.ground_reference[k];
+        const std::vector<SurfacePoint> expected = surface_points(points, full[first - 3 + k].poses, loop.setup.surface_pattern), &kept = loop.carry.surface_reference[k];
         REQUIRE(!expected.empty());
-        REQUIRE(kept.size() == expected.size());
-        bool equal = true;
-        for (size_t p = 0; p < kept.size(); p++)
-            equal = equal && kept[p].x == expected[p].x && kept[p].y == expected[p].y && kept[p].value == expected[p].value;
-        CHECK(equal);
+        CHECK(std::equal(kept.begin(), kept.end(), expected.begin(), expected.end(), equal));
     }
     std::vector<int> forced;
     for (size_t i = first; i < sink.kept.rows.size(); i++)
@@ -441,6 +436,35 @@ TEST_CASE("window record: with the floor pattern on, the rebuild gives the floor
     REQUIRE(process_windows(loop, l.windows, first, l.windows.size() - 1, c, l.state, ts_failure, false, l.store, preview, logger, progress, range));
     for (size_t i = first; i < full.size(); i++)
         CHECK(same(l.windows[i].poses, full[i].poses));
+}
+
+// place-after-lost-hold: the solved windows stay where they are, so every step that continues from one has to ask for the move
+TEST_CASE("window loop: after a move of the path the next window's guess starts at the moved end")
+{
+    const Recording r = loop_recording(1);
+    const OdometryConfig c = record_config();
+    NullLogger logger;
+    NoPreview preview;
+    NoProgress progress;
+    const auto guess_of_window_6 = [&](bool moved)
+    {
+        Loaded l = load(r);
+        WindowLoop loop;
+        std::string why;
+        double ts_failure = 0.0;
+        WindowRecord none;
+        none.n_windows = l.windows.size();
+        REQUIRE_MESSAGE(rebuild_window_loop(loop, l.windows, 0, none, c, l.state, l.store, logger, why), why);
+        REQUIRE(process_windows(loop, l.windows, 0, 5, c, l.state, ts_failure, false, l.store, preview, logger, progress));
+        if (moved)
+            loop.carry.lost_hold.moves.push_back(PlaceMove{3, 4, 5, Eigen::Vector2d(0.4, -0.3)});
+        REQUIRE(process_windows(loop, l.windows, 6, 6, c, l.state, ts_failure, false, l.store, preview, logger, progress));
+        return l.windows[6].motion_model_poses;
+    };
+    const std::vector<Eigen::Affine3d> plain = guess_of_window_6(false), moved = guess_of_window_6(true);
+    REQUIRE(plain.size() == moved.size());
+    for (size_t k = 0; k < plain.size(); k++)
+        CHECK((moved[k].translation() - plain[k].translation() - Eigen::Vector3d(0.4, -0.3, 0.0)).norm() < 1e-9);
 }
 
 TEST_CASE("window record: a record of schema 2 (without verdicts) still reads, its windows without a verdict")
@@ -797,7 +821,7 @@ TEST_CASE("window record: the loop's state rebuilt from the record equals the ru
     REQUIRE(outcomes.size() == l.windows.size() - captured.first);
     for (size_t k = 0; k < outcomes.size(); k++)
         CHECK(same(outcomes[k].poses, record.rows[captured.first + k].poses));
-    finish_window_loop(loop, l.windows, captured.first, l.state, c, logger);
+    finish_window_loop(loop, l.windows, captured.first, l.state, c, logger, progress);
     for (size_t i = 0; i < ran.size(); i++)
         CHECK(same(l.windows[i].poses, ran[i].poses));
 

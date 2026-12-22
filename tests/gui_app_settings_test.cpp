@@ -145,7 +145,7 @@ TEST_CASE("gui app settings: the settings editor lists the run settings' section
     const std::set<std::string> run = {"performance", "filter_points", "madgwick_filter", "lidar_odometry_control", "in_out_params_indoor",
                                        "in_out_params_outdoor", "sensor_calibration", "lidar_imu_extrinsics", "motion_model_uncertainty",
                                        "motion_model_correction", "motion_model_first_node_prior_uncertainty", "gyro_bias_estimation",
-                                       "imu_translation", "ground_pattern", "loop_closure", "passage_fit", "consistency", "evaluation", "output"};
+                                       "imu_translation", "surface_pattern", "place_after_lost_hold", "loop_closure", "passage_fit", "consistency", "evaluation", "output"};
     CHECK(listed == run);
     std::set<std::string> all = run;
     all.insert({"version_info", "lidar_odometry_debug_info", "paths", "misc"});

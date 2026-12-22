@@ -243,8 +243,8 @@ namespace
     {
         std::vector<Column> c = columns(schema);
         if (schema >= 4)
-            c.push_back({"floor_measured", [](const WindowRecordRow &r) { return std::string(r.readings->floor_measured ? "1" : "0"); },
-                         [](WindowRecordRow &r, const std::string &t) { return parse_flag(t, r.readings->floor_measured); }, true});
+            c.push_back({"floor_measured", [](const WindowRecordRow &r) { return std::string(r.readings->pattern_measured ? "1" : "0"); },
+                         [](WindowRecordRow &r, const std::string &t) { return parse_flag(t, r.readings->pattern_measured); }, true});
         return c;
     }
 

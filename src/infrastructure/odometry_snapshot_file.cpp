@@ -69,7 +69,7 @@ void write_window_readings(Writer &w, const std::vector<Window> &windows)
                const WindowReadings &x = *win.readings;
                w.value(x.information_ratio);
                w.matrix(x.weak_axis);
-               w.value(static_cast<std::uint8_t>((x.at_rest ? 1 : 0) + (x.floor_measured ? 2 : 0)));
+               w.value(static_cast<std::uint8_t>((x.at_rest ? 1 : 0) + (x.pattern_measured ? 2 : 0)));
                w.matrix(x.placed_move);
                w.value(x.duration_s);
            });
@@ -91,7 +91,7 @@ bool read_window_readings(Reader &r, std::vector<Window> &windows)
         if (!present)
             continue;
         WindowReadings x;
-        std::uint8_t flags = 0; // 1: at rest, 2: the floor pattern measured it
+        std::uint8_t flags = 0; // 1: at rest, 2: the pattern measured it
         r.value(x.information_ratio);
         r.matrix(x.weak_axis);
         r.value(flags);
@@ -100,7 +100,7 @@ bool read_window_readings(Reader &r, std::vector<Window> &windows)
         if (!r.ok() || flags > 3)
             return false;
         x.at_rest = (flags & 1) != 0;
-        x.floor_measured = (flags & 2) != 0;
+        x.pattern_measured = (flags & 2) != 0;
         win.readings = x;
     }
     return true;
@@ -127,8 +127,9 @@ std::uint64_t odometry_settings_hash(const OdometryConfig &config)
     static const std::set<std::string> added_later = {
         "holdout_block_s", "lm_step_check", "ndt_huber_cutoff", "ndt_information_scale", "imu_position_information_scale",
         "gyro_scale_x", "gyro_scale_y", "gyro_scale_z", "imu_edges_follow_state", "gyro_bias_from_rests",
-        "window_settled_step_m", "use_ground_pattern", "ground_pattern_sigma_m", "ground_pattern_cell_m",
-        "ground_pattern_min_drop_m", "ground_pattern_max_range_m", "ground_pattern_reference_windows"};
+        "window_settled_step_m",
+        "use_surface_pattern", "surface_pattern_cell_m", "surface_pattern_min_range_m", "surface_pattern_max_range_m", "surface_pattern_search_m", "surface_pattern_floor_sigma_m", "surface_pattern_reference_windows",
+        "use_place_after_lost_hold"};
     static const OdometryConfig defaults{};
     // settings removed later that were always hashed: hashed with the value they always had, in their place by name,
     // so snapshots and captures made before the removal still match (the turn gyro weighting, removed 2026-11-25)

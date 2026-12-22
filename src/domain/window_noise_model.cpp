@@ -313,11 +313,11 @@ void log_noise_budget(const OdometryConfig &p, Logger &logger)
                      << " " << v(p.lidar_odometry_motion_model_fix_origin_ka_1_sigma_deg) << " (used as radians, tracker C37)";
 }
 
-void hold_ground_pattern(WindowNoiseModel &noise, int node, const Eigen::Vector2d &target, double sigma_m)
+void hold_surface_pattern(WindowNoiseModel &noise, int node, const Eigen::Vector3d &target, const Eigen::Matrix3d &information)
 {
-    noise.ground_pattern_node = node;
-    noise.ground_pattern_target = target;
-    noise.ground_pattern_weight = sigma_m > 0.0 ? 1.0 / (sigma_m * sigma_m) : 0.0;
+    noise.surface_pattern_node = node;
+    noise.surface_pattern_target = target;
+    noise.surface_pattern_information = information;
 }
 
 namespace
@@ -345,7 +345,7 @@ namespace
             {"end_velocity_tie", [](M &n, double k) { n.end_velocity_tie_weight *= k; }},
             {"offset_prior", [](M &n, double k) { n.offset_prior_information *= k; }},
             {"origin_fix", [](M &n, double k) { for (double &w : n.origin) w *= k; }},
-            {"ground_pattern", [](M &n, double k) { n.ground_pattern_weight *= k; }}};
+            {"surface_pattern", [](M &n, double k) { n.surface_pattern_information *= k; }}};
         return sources;
     }
 }

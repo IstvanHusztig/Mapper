@@ -256,15 +256,22 @@ struct OdometryConfig
     // gyro. Without a rest the load fails. The passage stage needs it, with the running estimate above off.
     bool gyro_bias_from_rests = false;
 
-    // The floor's reflectivity pattern as a measurement of where a window lies (ground_pattern.h, change
-    // ground-pattern-hold): each window's floor points, as a picture of cells, are matched against the floor of the windows
-    // just before it, and a clear match holds the window's middle node at the place it gives. Off: nothing is computed.
-    bool use_ground_pattern = false;
-    double ground_pattern_sigma_m = 0.04;       // the measured place's sigma, each horizontal axis
-    double ground_pattern_cell_m = 0.10;        // the picture's cells
-    double ground_pattern_min_drop_m = 0.7;     // a floor point lies at least this far below the node it was seen from
-    double ground_pattern_max_range_m = 10.0;   // and at most this far from it
-    int ground_pattern_reference_windows = 8;   // the windows before a window whose floor is its reference
+    // The reflectivity pattern of all surfaces as a measurement of where a window lies (surface_pattern.h, change
+    // surface-pattern-hold): each window's points, as a picture of cells, are matched against those of the windows just
+    // before it, and the match holds the window's middle node in all three directions, each weighted by how sure it is
+    // there. Off: nothing is computed.
+    bool use_surface_pattern = false;
+    double surface_pattern_cell_m = 0.10;         // the picture's cells
+    double surface_pattern_min_range_m = 1.7;     // nearer points are left out: the Mid-360S reports them far too dark
+    double surface_pattern_max_range_m = 10.0;    // and points farther than this
+    double surface_pattern_search_m = 0.8;        // how far off the guess may be, each axis
+    double surface_pattern_floor_sigma_m = 0.015; // the best a claim can be, each axis
+    int surface_pattern_reference_windows = 8;    // the windows before a window whose points are its reference
+
+    // After a short section in which the scans held nothing (the walker turns on the spot): the first windows that see
+    // the surroundings from before again are laid on them, and the path is moved there if one place fits clearly better
+    // than every other (place_after_lost_hold.h, change place-after-lost-hold)
+    bool use_place_after_lost_hold = false;
 
     // window hand-off: the last handoff_tail_nodes nodes of each window are re-propagated from the IMU
     // before they seed the next window (they carry almost no points); 0 = disabled

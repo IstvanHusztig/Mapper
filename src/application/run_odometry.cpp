@@ -3,7 +3,8 @@
 #include "odometry_state.h"
 
 #include "angle_units.h"
-#include "ground_pattern_step.h"
+#include "surface_pattern_step.h"
+#include "lost_hold_step.h"
 #include "holdout.h"
 #include "imu_kinematics.h"
 #include "optimizer_options.h"
@@ -34,7 +35,7 @@ namespace
         s.scan_to_map = get_scan_to_map_options(params);
         s.motion_model = get_motion_model_options(params);
         s.bias_rw_rad = params.gyro_bias_rw_deg_s_sqrt_s * DEG_TO_RAD;
-        s.ground_pattern = get_ground_pattern_options(params);
+        s.surface_pattern = get_surface_pattern_options(params);
         s.bias_sigma0_rad = params.gyro_bias_initial_sigma_deg_s * DEG_TO_RAD;
 
         // IMU-aided translation prediction: raw accelerometer and AHRS orientation of every node are needed
@@ -727,6 +728,20 @@ namespace
         return true;
     }
 
+    // The next window continues from the end of window i, moved if the place was found again (use_place_after_lost_hold),
+    // and what it is matched against takes in the window's points. The windows after it are placed in their own turn,
+    // since no step reads a window's placement before the window before it is done. The same for a window solved now and
+    // for one taken from a record.
+    void continue_after(std::vector<Window> &windows, std::size_t i, const std::vector<Point3Di> &points, const OdometryRunSetup &setup,
+                        WindowLoopCarry &carry, const OdometryConfig &params, Logger &logger)
+    {
+        keep_surface_reference(setup.surface_pattern, points, windows[i], carry);
+        if (params.use_place_after_lost_hold)
+            follow_lost_hold(points, windows, i, carry, logger);
+        if (i + 1 < windows.size())
+            place_window_after(windows[i + 1], end_to_continue_from(windows, i, carry));
+    }
+
     // the window's points go into the reference map; after sliding_window_trajectory_length_threshold metres the map
     // is rebuilt from the newer half of the points since the last reset (decimated). Returns whether it was rebuilt.
     bool add_window_to_map(const std::vector<Point3Di> &intermediate_points, const Window &window, WindowLoopCarry &carry,
@@ -893,7 +908,7 @@ namespace
             log_info(logger) << "accelerometer term: active in " << carry.acc_term_windows << " of " << windows.size() << " windows";
         if (setup.always_on)
             log_info(logger) << "accelerometer always on: " << carry.rest_windows << " of " << windows.size() << " windows at rest";
-        log_ground_pattern_summary(setup.ground_pattern, carry, windows.size(), logger);
+        log_surface_pattern_summary(setup.surface_pattern, carry, windows.size(), logger);
         log_info(logger) << "silent events: map rebuilds " << carry.map_rebuilds << ", solver steps skipped " << workspace.steps_skipped
                          << ", big-jump nodes (their steps not applied) " << workspace.big_jump_nodes;
         if (params.log_iteration_convergence && !carry.convergence.empty())
@@ -972,7 +987,7 @@ namespace
         std::optional<double> rotation_rate_rad_s;
         std::optional<Eigen::Vector3d> start_acceleration_mps2;
         std::optional<WindowTermRecord> record;
-        std::optional<GroundPatternMatch> ground_match; // use_ground_pattern: the floor pattern's answer at the guess
+        std::optional<SurfacePatternMatch> surface_match; // use_surface_pattern: the surface pattern's
     };
 
     // log_window_terms: what the window was prepared with (taken at the end of prepare_window, on its own row)
@@ -1023,7 +1038,9 @@ namespace
             return true;
         log_error(c.logger) << why << "; the odometry stops here";
         // the first window has none before it: it keeps its place, and the others follow it
-        place_windows_after(c.windows, std::max<size_t>(window_index, 1));
+        if (window_index > 0)
+            place_window_after(c.windows[window_index], end_to_continue_from(c.windows, window_index - 1, c.loop.carry));
+        place_windows_after(c.windows, window_index + 1);
         return false;
     }
 
@@ -1046,8 +1063,9 @@ namespace
         // initial guess: continue from the previous window's end
         if ((i > 1 || (setup.uses_previous_velocity && i > 0)) && c.params.use_motion_from_previous_step)
         {
-            const PosePrediction prediction = predict_window_poses(c.windows[i], c.windows[i - 1], i > 1 ? &c.windows[i - 2] : nullptr,
-                                                                   w.previous.velocity, setup.prediction);
+            const Eigen::Affine3d start = end_to_continue_from(c.windows, i - 1, c.loop.carry);
+            const PosePrediction prediction = predict_window_poses(c.windows[i], c.windows[i - 1], window_before_previous(c.windows, i, c.loop.carry),
+                                                                   w.previous.velocity, setup.prediction, &start);
             if (prediction.mean_shift_dropped)
                 log_info(c.logger) << "!!!mean_shift.norm() > 1.0!!!";
             if (prediction.stationary)
@@ -1124,7 +1142,7 @@ namespace
         if (params.log_window_terms || c.snapshots())
             w.guess = window;
         w.noise = build_window_noise_model(window, setup.scan_to_map, setup.motion_model, w.rotation_options, w.acc_term.options, w.velocity_prior);
-        w.ground_match = measure_ground_pattern(setup.ground_pattern, w.intermediate_points, window, w.at_rest, carry, w.noise);
+        w.surface_match = measure_surface_pattern(setup.surface_pattern, w.intermediate_points, window, w.at_rest, carry, w.noise);
         if (!c.range.scale_source.empty()) // a replay's --term-scale: where the weights are made, so the solve and the table see it
             scale_window_noise(w.noise, c.range.scale_source, c.range.scale_k);
         if (params.log_window_terms)
@@ -1262,7 +1280,8 @@ namespace
         if (params.log_window_noise)
             log_window_noise(i + 1, window_noise_sigmas(w.noise), c.logger);
         c.windows[i].readings = window_readings(c.windows[i], w.lidar_translation_information, w.at_rest); // for the loop closure
-        c.windows[i].readings->floor_measured = w.ground_match && w.ground_match->clear;
+        c.windows[i].readings->pattern_measured =
+            surface_pattern_measured(w.surface_match, c.windows[i].readings->weak_axis);
         const WindowVerdict verdict = judge_window(window_evidence(c, w, record ? &*record : nullptr));
         carry.verdicts.push_back(verdict);
         if (params.log_window_verdict && verdict.any())
@@ -1411,13 +1430,8 @@ namespace
         if (c.range.outcomes)
             c.range.outcomes->push_back(WindowOutcome{w.optimization.last_iteration, windows[i].poses, w.optimization.rejected_steps, w.steps_not_applied});
 
-        // the next window continues from the new end of this one; the windows after it are placed in their own turn,
-        // since no step reads a window's placement before the window before it is done
-        if (i + 1 < windows.size())
-            place_window_after(windows[i + 1], windows[i].poses[windows[i].poses.size() - 1]);
-
-        log_ground_pattern(i + 1, params, w.intermediate_points, windows[i], w.ground_match, carry, c.logger);
-        keep_ground_reference(c.loop.setup.ground_pattern, w.intermediate_points, windows[i], carry);
+        log_surface_pattern(i + 1, params, w.intermediate_points, windows[i], w.surface_match, carry, c.logger);
+        continue_after(windows, i, w.intermediate_points, setup, carry, params, c.logger);
         PhaseTimer add_to_map_timer(c.timed(carry.timing.add_to_map));
         const bool map_rebuilt = add_window_to_map(w.intermediate_points, windows[i], carry, c.state, params);
         if (map_rebuilt)
@@ -1536,9 +1550,7 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
         double ts_failure = 0.0;
         if (!add_window_distance(window, window.poses, carry, ts_failure, logger))
             return differs(i, "the distance (not a number)");
-        if (i + 1 < windows.size())
-            place_window_after(windows[i + 1], window.poses.back());
-        keep_ground_reference(loop.setup.ground_pattern, points, window, carry);
+        continue_after(windows, i, points, loop.setup, carry, params, logger);
         const bool map_rebuilt = add_window_to_map(points, window, carry, state, params);
         if (i > 1)
             state.consecutive_distance += (windows[i - 1].poses[0].translation() - windows[i - 2].poses[0].translation()).norm();
@@ -1627,7 +1639,7 @@ std::size_t adopt_unrecorded_model_poses(WindowCapture &rebuilt, const WindowCap
 }
 
 void finish_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::size_t first, OdometryState &state, const OdometryConfig &params,
-                        Logger &logger)
+                        Logger &logger, ProgressReporter &progress)
 {
     // the record's verdicts (schema 3) are not taken back, and it holds no convergence rows or timing: those summaries and
     // state.window_verdicts cover the replayed windows only; the counters the carry holds (zero velocity, accelerometer
@@ -1637,6 +1649,7 @@ void finish_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::siz
                          << first + 1 << " to " << windows.size()
                          << " only (the earlier windows' verdicts are not taken from the record); the zero-velocity, accelerometer-term and rest "
                             "counts and the trajectory length cover the whole run";
+    apply_place_moves(windows, loop.carry, progress);
     finish_run(windows, std::chrono::system_clock::now(), loop.setup, loop.carry, state, params, loop.workspace, logger);
 }
 
@@ -1676,6 +1689,7 @@ bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params
             if (!recording)
                 return;
             record_rows.end = end;
+            mark_moved_sections(record_rows.rows, loop.carry);
             std::string why;
             if (record->write(record_rows, why))
                 log_info(logger) << "window record written: " << record_rows.rows.size() << " of " << n << " windows (" << record_end_name(end) << ")";
@@ -1688,6 +1702,7 @@ bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params
             log_run_verdict(summarize_run(loop.carry.verdicts, false), VerdictLimits{}, logger);
             state.window_verdicts = loop.carry.verdicts;
             state.window_iterations = loop.carry.iterations;
+            apply_place_moves(windows, loop.carry, progress);
             write_record(RecordEnd::cancelled);
             return false;
         };
@@ -1715,6 +1730,7 @@ bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params
                 return cancelled();
         }
 
+        apply_place_moves(windows, loop.carry, progress);
         finish_run(windows, start, loop.setup, loop.carry, state, params, loop.workspace, logger);
         write_record(RecordEnd::complete);
     }

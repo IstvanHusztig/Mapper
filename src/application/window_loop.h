@@ -4,7 +4,8 @@
 // passes from one window to the next, and the accelerometer term of one window. In a header so that a window capture
 // (window_capture.h) can hold the loop's state and a replay can continue from it.
 
-#include "ground_pattern.h"
+#include "lost_hold.h"
+#include "surface_pattern.h"
 #include "settled_steps.h"
 #include "input_ports.h"
 #include "odometry_config.h"
@@ -46,7 +47,7 @@ struct OdometryRunSetup
     bool use_acc_prior = false;               // velocity-continuity prior
     bool uses_previous_velocity = false;      // the acc prior, IMU translation or the accelerometer term need it
     PosePredictionOptions prediction;         // how the initial guess of a window is predicted
-    GroundPatternOptions ground_pattern;      // the floor pattern's measurement (use_ground_pattern)
+    SurfacePatternOptions surface_pattern;    // the surface pattern's (use_surface_pattern)
 };
 
 // log_stage_timing: where the window loop spends its time, summed over all windows
@@ -82,11 +83,13 @@ struct WindowLoopCarry
     std::vector<IterationConvergence> convergence; // per window, with log_iteration_convergence
     std::vector<WindowIteration> iterations;       // the same: every iteration of every window (settled_steps.h)
     std::vector<WindowVerdict> verdicts;           // per window: the window verdict (not written to a capture)
-    // use_ground_pattern: the floor points of the last windows at their solved poses, the next window's reference (not
-    // written to a capture or the record: rebuild_window_loop fills it from the recorded poses), and the run's counts
-    std::deque<std::vector<GroundPoint>> ground_reference;
-    int ground_pattern_clear = 0;
-    int ground_pattern_not_clear = 0;
+    // use_surface_pattern: the points of the last windows at their solved poses, the next window's reference (not written to
+    // a capture or the record: rebuild_window_loop fills it from the recorded poses); the windows measured, and those
+    // whose travel it holds
+    std::deque<std::vector<SurfacePoint>> surface_reference;
+    int surface_pattern_windows = 0;
+    int surface_pattern_held = 0;
+    LostHold lost_hold; // use_place_after_lost_hold: what was seen before a section without hold, and the run's moves (the same)
     OdometryTiming timing;                         // with log_stage_timing
 };
 
@@ -162,4 +165,4 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
 // summaries), for a replay that reaches the run's last window; the summaries and state.window_verdicts cover the windows
 // from first on (the record's verdicts are not taken back), and a log line says so when first > 0
 void finish_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::size_t first, OdometryState &state, const OdometryConfig &params,
-                        Logger &logger);
+                        Logger &logger, ProgressReporter &progress);

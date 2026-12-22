@@ -612,7 +612,7 @@ TEST_CASE("loop fine time corridor: a right trajectory stays, bit for bit")
     CHECK(same_bits(windows, c.corrected));
 }
 
-TEST_CASE("loop fine time corridor: a stretch the floor pattern measured stays as the odometry placed it")
+TEST_CASE("loop fine time corridor: a stretch the surface pattern measured stays as the odometry placed it")
 {
     Corridor c;
     build_corridor(c, {3.0, 6.5, 9.0, 13.0, 17.0}, nullptr, bump);
@@ -624,7 +624,7 @@ TEST_CASE("loop fine time corridor: a stretch the floor pattern measured stays a
     const auto measure_first = [&](size_t n)
     {
         for (size_t k = 0; k < weak.size(); k++)
-            c.odometry[weak[k]].readings->floor_measured = c.corrected[weak[k]].readings->floor_measured = k < n;
+            c.odometry[weak[k]].readings->pattern_measured = c.corrected[weak[k]].readings->pattern_measured = k < n;
         std::vector<std::optional<WindowReadings>> readings;
         for (const Window &w : c.odometry)
             readings.push_back(w.readings);

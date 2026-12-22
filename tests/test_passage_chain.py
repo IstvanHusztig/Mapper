@@ -552,11 +552,12 @@ class Settings(unittest.TestCase):
             # the chain's runs use it; a file without it means off; the user's decision 2026-12-20
             self.assertNotIn(("lidar_odometry_control", "window_settled_step_m"), want)
             want[("lidar_odometry_control", "window_settled_step_m")] = 0.00001
-            # the floor pattern and the height-drift edges came after recording 9's files too (ground-pattern-hold,
-            # loop-height-drift) and are on in the sensor file, so the chain's runs use them; a file without them means off;
+            # the surface pattern, the place after lost hold and the height-drift edges came after recording 9's files too
+            # (surface-pattern-hold, place-after-lost-hold, loop-height-drift) and are on in the sensor file, so the chain's runs use them; a file without them means off;
             # the user's decision 2026-12-20
-            self.assertNotIn(("ground_pattern", "use_ground_pattern"), want)
-            want[("ground_pattern", "use_ground_pattern")] = True
+            for section, key in (("surface_pattern", "use_surface_pattern"), ("place_after_lost_hold", "use_place_after_lost_hold")):
+                self.assertNotIn((section, key), want)
+                want[(section, key)] = True
             self.assertNotIn(("loop_closure", "loop_closure_height_drift_max_m"), want)
             want[("loop_closure", "loop_closure_height_drift_max_m")] = 3.0
             diff = sorted(str(k) for k in set(got) | set(want) if got.get(k, "<missing>") != want.get(k, "<missing>"))
