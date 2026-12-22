@@ -5,6 +5,7 @@
 // (window_capture.h) can hold the loop's state and a replay can continue from it.
 
 #include "ground_pattern.h"
+#include "surface_pattern.h"
 #include "settled_steps.h"
 #include "input_ports.h"
 #include "odometry_config.h"
@@ -47,6 +48,7 @@ struct OdometryRunSetup
     bool uses_previous_velocity = false;      // the acc prior, IMU translation or the accelerometer term need it
     PosePredictionOptions prediction;         // how the initial guess of a window is predicted
     GroundPatternOptions ground_pattern;      // the floor pattern's measurement (use_ground_pattern)
+    SurfacePatternOptions surface_pattern;    // the surface pattern's (use_surface_pattern)
 };
 
 // log_stage_timing: where the window loop spends its time, summed over all windows
@@ -87,6 +89,10 @@ struct WindowLoopCarry
     std::deque<std::vector<GroundPoint>> ground_reference;
     int ground_pattern_clear = 0;
     int ground_pattern_not_clear = 0;
+    // use_surface_pattern: the same with the points of all surfaces; the windows measured, and those whose travel it holds
+    std::deque<std::vector<SurfacePoint>> surface_reference;
+    int surface_pattern_windows = 0;
+    int surface_pattern_held = 0;
     OdometryTiming timing;                         // with log_stage_timing
 };
 

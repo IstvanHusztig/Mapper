@@ -266,6 +266,16 @@ struct OdometryConfig
     double ground_pattern_max_range_m = 10.0;   // and at most this far from it
     int ground_pattern_reference_windows = 8;   // the windows before a window whose floor is its reference
 
+    // The same with the pattern of all surfaces, not only the floor's, in all three directions, each weighted by how sure
+    // the match is there (surface_pattern.h, change surface-pattern-hold). It takes the floor version's place: not both.
+    bool use_surface_pattern = false;
+    double surface_pattern_cell_m = 0.10;         // the picture's cells
+    double surface_pattern_min_range_m = 1.7;     // nearer points are left out: the Mid-360S reports them far too dark
+    double surface_pattern_max_range_m = 10.0;    // and points farther than this
+    double surface_pattern_search_m = 0.8;        // how far off the guess may be, each axis
+    double surface_pattern_floor_sigma_m = 0.015; // the best a claim can be, each axis
+    int surface_pattern_reference_windows = 8;    // the windows before a window whose points are its reference
+
     // window hand-off: the last handoff_tail_nodes nodes of each window are re-propagated from the IMU
     // before they seed the next window (they carry almost no points); 0 = disabled
     int handoff_tail_nodes = 30;

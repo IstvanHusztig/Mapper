@@ -397,14 +397,24 @@ TEST_CASE("window stop rule: the iteration table changes nothing, a limit ends a
         CHECK(same(l.windows[i].poses, stopped[i].poses));
 }
 
-TEST_CASE("window record: with the floor pattern on, the rebuild gives the floor the run matched against, and its replay repeats the run")
+TEST_CASE("window record: with a reflectivity pattern on, the rebuild gives the points the run matched against, and its replay repeats the run")
 {
     const Recording r = loop_recording(1);
     OdometryConfig c = record_config();
-    c.use_ground_pattern = true;
-    c.ground_pattern_min_drop_m = -100.0; // every point counts: the made-up scene's floor may lie anywhere
-    c.ground_pattern_reference_windows = 3;
     c.write_window_record = true;
+    bool surfaces = false;
+    SUBCASE("the floor's")
+    {
+        c.use_ground_pattern = true;
+        c.ground_pattern_min_drop_m = -100.0; // every point counts: the made-up scene's floor may lie anywhere
+        c.ground_pattern_reference_windows = 3;
+    }
+    SUBCASE("all surfaces'")
+    {
+        surfaces = true;
+        c.use_surface_pattern = true;
+        c.surface_pattern_reference_windows = 3;
+    }
     KeepRecord sink;
     const std::vector<Window> full = run(r, c, nullptr, &sink);
     const size_t first = 6;
@@ -415,20 +425,24 @@ TEST_CASE("window record: with the floor pattern on, the rebuild gives the floor
     Loaded l = load(r);
     WindowLoop loop;
     REQUIRE_MESSAGE(rebuild_window_loop(loop, l.windows, first, sink.kept, c, l.state, l.store, logger, why), why);
-    // the floor of the three windows before `first`, at their solved poses
-    REQUIRE(loop.carry.ground_reference.size() == 3);
+    // the points of the three windows before `first`, at their solved poses
+    REQUIRE(loop.carry.ground_reference.size() == (surfaces ? 0u : 3u));
+    REQUIRE(loop.carry.surface_reference.size() == (surfaces ? 3u : 0u));
+    const auto equal = [](const auto &a, const auto &b) { return a.x == b.x && a.y == b.y && a.value == b.value; };
     for (size_t k = 0; k < 3; k++)
     {
         std::vector<Point3Di> points;
         REQUIRE(l.store.load(PointSet::WindowIntermediate, first - 3 + k, points));
-        const std::vector<GroundPoint> expected = ground_points(points, full[first - 3 + k].poses, loop.setup.ground_pattern);
-        const std::vector<GroundPoint> &kept = loop.carry.ground_reference[k];
-        REQUIRE(!expected.empty());
-        REQUIRE(kept.size() == expected.size());
-        bool equal = true;
-        for (size_t p = 0; p < kept.size(); p++)
-            equal = equal && kept[p].x == expected[p].x && kept[p].y == expected[p].y && kept[p].value == expected[p].value;
-        CHECK(equal);
+        const auto check = [&](const auto &expected, const auto &kept)
+        {
+            REQUIRE(!expected.empty());
+            CHECK(std::equal(kept.begin(), kept.end(), expected.begin(), expected.end(), equal));
+        };
+        const std::vector<Eigen::Affine3d> &poses = full[first - 3 + k].poses;
+        if (surfaces)
+            check(surface_points(points, poses, loop.setup.surface_pattern), loop.carry.surface_reference[k]);
+        else
+            check(ground_points(points, poses, loop.setup.ground_pattern), loop.carry.ground_reference[k]);
     }
     std::vector<int> forced;
     for (size_t i = first; i < sink.kept.rows.size(); i++)

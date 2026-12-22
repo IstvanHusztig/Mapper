@@ -206,7 +206,7 @@ std::vector<LoopClosureEdge> revisit_slots(const std::vector<AcceptedRevisit> &a
 //     v the placed speed along the axis, v_ref the line (by the window's mid time within the run) from the pace before the
 //     run to the pace after it; pace = median of |placed move| / duration over the 3 nearest readable non-weak windows on
 //     that side (one side missing: the other's; both: the run's mean v).
-//     Where the floor pattern measured windows of the run (WindowReadings::floor_measured; weak-means-unmeasured,
+//     Where the floor pattern (or the surface pattern) measured windows of the run (WindowReadings::floor_measured; weak-means-unmeasured,
 //     2026-12-20) S1 and S2 are taken over each unbroken gap of windows it did not measure, the gaps added as squares, and
 //     floor_drift_share of the distance placed in the measured windows is added the same way. The floor pattern holds only
 //     the horizontal: that is the axis's horizontal part h = |axis_xy|; its vertical part |axis_z| keeps S1 and S2 over the
@@ -233,7 +233,7 @@ struct LoopOdometryRun
     int first_window = 0; // inclusive, bridged windows included
     int last_window = 0;
     int weak_windows = 0;
-    int floor_measured_windows = 0;                  // weak windows whose travel the floor pattern measured (WindowReadings)
+    int floor_measured_windows = 0;                  // weak windows whose travel the floor or the surface pattern measured (WindowReadings)
     double duration_s = 0.0;                         // T
     Eigen::Vector3d axis = Eigen::Vector3d::UnitX(); // world frame, unit
     double pace_before_mps = 0.0;

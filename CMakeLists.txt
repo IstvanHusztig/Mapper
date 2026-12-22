@@ -178,6 +178,7 @@ add_library(lo_domain STATIC
   src/domain/window_equations.cpp
   src/domain/window_solver.cpp
   src/domain/ground_pattern.cpp
+  src/domain/surface_pattern.cpp
   src/domain/motion_model_terms.cpp
   src/domain/accelerometer_term.cpp
   src/domain/ndt_term.cpp
@@ -206,6 +207,7 @@ add_library(lo_application STATIC
   src/application/lidar_odometry.cpp
   src/application/run_odometry.cpp
   src/application/ground_pattern_step.cpp
+  src/application/surface_pattern_step.cpp
   src/application/loop_height_drift.cpp
   src/application/loop_closure.cpp
   src/application/loop_closure_replay.cpp

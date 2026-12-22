@@ -80,6 +80,13 @@ const std::map<std::string, std::string> descriptions = {
     {"ground_pattern_min_drop_m", "A point counts as floor when it lies at least this far below the sensor [m]."},
     {"ground_pattern_max_range_m", "Floor points farther than this from the sensor are not used [m]."},
     {"ground_pattern_reference_windows", "How many windows before a window make up the floor it is matched against."},
+    {"use_surface_pattern", "Pattern matching: uses the light and dark spots on all surfaces around the sensor (floor, walls, ceiling) to measure how far it moved, where the scans' shape says nothing about it. It holds only as firmly as the match is sure, and not at all where nothing marks the place. In place of use_ground_pattern, not together with it."},
+    {"surface_pattern_cell_m", "The cells of the reflectivity picture [m]. Smaller takes much longer."},
+    {"surface_pattern_min_range_m", "Points nearer to the sensor than this are not used [m]: some sensors report near surfaces far too dark, and the edge of that zone would be taken for a pattern (Mid-360S: up to about 1.65 m)."},
+    {"surface_pattern_max_range_m", "Points farther from the sensor than this are not used [m]."},
+    {"surface_pattern_search_m", "How far off a window's first guess may be, in each direction [m]. Larger takes much longer."},
+    {"surface_pattern_floor_sigma_m", "The most exact a match is taken to be [m]. Larger: the pattern counts for less against the other terms."},
+    {"surface_pattern_reference_windows", "How many windows before a window it is matched against."},
     {"handoff_tail_nodes", "The last poses of a window, which see few points, are taken from the IMU before the next window starts from them: how many. 0: off."},
     {"handoff_tail_velocity_span_nr_samples", "Over how many IMU samples the speed for that is measured. 0: off."},
     // loop_closure

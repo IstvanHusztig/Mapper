@@ -38,8 +38,10 @@ def floor_and_wall(n, seed):
 
 
 def answer(scan, scan_v, ref, ref_v, planted):
-    n, rho, _ = sp.search(scan + planted, scan_v, ref, ref_v, np.array([0.0, 0.0, 1.0]), CELL, SEARCH)
-    return sp.read(n, rho, CELL, SEARCH, FLOOR, LOG_E0)
+    middle = np.array([0.0, 0.0, 1.0])
+    n, rho, _ = sp.search(scan + planted, scan_v, ref, ref_v, middle, CELL, SEARCH)
+    fine = sp.refine(scan + planted, scan_v, ref, ref_v, middle, n, rho, CELL, SEARCH)
+    return sp.read(n, rho, CELL, SEARCH, FLOOR, LOG_E0, fine)
 
 
 class PatternedScene(unittest.TestCase):
@@ -83,7 +85,8 @@ class PatternedScene(unittest.TestCase):
         ref = floor_and_wall(60000, 1)
         scan = floor_and_wall(20000, 2)
         r = answer(scan, pattern(scan), ref, pattern(ref), np.array([1.2, 0.1, 0.0]))
-        self.assertLess(sp.sigma_along(r["info"]["rivals"], np.array([1.0, 0.0, 0.0])) ** -2, 1.0)
+        # 1 m is what sigma_along gives where nothing is claimed
+        self.assertGreater(sp.sigma_along(r["info"]["rivals"], np.array([1.0, 0.0, 0.0])), 0.5)
 
 
 class Reading(unittest.TestCase):

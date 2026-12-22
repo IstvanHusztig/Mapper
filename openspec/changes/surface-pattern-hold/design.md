@@ -202,6 +202,16 @@ passes, the others miss their 50 % by 2 points. P5, the pattern alone (guess sig
 from the saved path (limit 1.0); 30-82 s from three speeds 53.6 / 54.5 / 54.0 m (band 48-53: missed by 0.6-1.5 m), the
 ends at most 0.92 m apart (limit 1.0). The user's decision on these numbers (2026-12-22): build it on its own branch.
 
+**Added while building (2026-12-22): places between the cells.** The search moves the window by whole cells, so a true
+place between two cells scores lower than one on a cell, and the best place could be the wrong one of two. Every place
+that reaches 0.30 of the best is now scored again with the window moved by half a cell in each direction (eight
+readings), and the best of all counts. The claim along a direction `u` is `sqrt(u^T (I + 1/(1 m)^2)^-1 u)`: 1 m where
+nothing is claimed, never infinite. The planted test again, four recordings (`between_*.txt`): beyond 3 claimed sigmas
+0-0.3 %, over 10 cm off while claiming 5 cm or better none on any of them (recording 9 had one, sideways); somewhat
+fewer very sharp claims (3 cm or better along travel: Livox 3 48 -> 35 %, forest 98 -> 95 %). The C++ gives the
+Python's answers on 24 exported scans (6e-5 mm, 0.0016 % of the information; `port/`). `measure`, `judge` and `chain`
+of `tools/surface_pattern.py` still read without this step; `export` has it.
+
 ### D5 The term
 
 Measured once per window, at the guess. Target for the window's middle node: its guessed position plus the measured
@@ -343,6 +353,25 @@ up to 0.6 m per axis; a second set planted 1.2 m off, outside the box). Forest 3
   against `ndt_in_plane`, the passage's length (6.04 m today).
 - **R4:** `--replay-from` with the record's settings bit for bit; the setting off: every guard IDENTICAL.
 - **R5:** time per window, measured.
+
+**Measured in C++ (2026-12-22, replays from the record; `experiments/surface_pattern/cpp/`).** `xN`: the hold's weight
+scaled N times by `--term-scale`.
+
+| section | no pattern | floor version | surfaces x1 | surfaces x5 |
+|---|---|---|---|---|
+| R1 forest 30-82 s (steps 48-53 m) | - | 50.86 m | **34.14 m, missed** | 51.22 m |
+| R2 Livox 3 100-128 s, largest move from no pattern (limit 5 mm) | 0 | 0.2 mm | 1.1 mm | 0.6 mm |
+| R3 Livox 4 100-110 s, length ("about 10 m") | 9.64 m | 9.63 m | 9.68 m | 9.67 m |
+
+Before the places between the cells R1 was 37.06 m (x1), 51.92 m (x5) and 52.39 m (x20).
+
+**Why R1 is missed at the hold's own weight:** the match is right, the hold is too weak. The start velocity carried from
+the window before has 60-67 % of the stiffness along travel; the window ends behind the place the pattern gives, so the
+picture made of the last 8 windows smears along travel, the rivals grow, the claim widens and the hold lets go. Five
+times the weight holds the whole section, but 5 is a number tuned on one section of one recording, not a reason. The
+honest repair is in the weight of the carried velocity where the scans see nothing along travel (noise budget), or in
+a reference that does not take over the lag. **As it stands gate R1 fails: the floor version stays on in the Livox
+settings, `use_surface_pattern` stays off.** Not run: R1's four variants, the forest's 300-380 s of R2, R4, R5, 3.5.
 
 **F - full runs** (on the user's go).
 - **Forest:** 30-82 s inside 48-53 m before the loop closure; the loop closure's result not discarded; `verify-run`;

@@ -4,6 +4,7 @@
 
 #include "angle_units.h"
 #include "ground_pattern_step.h"
+#include "surface_pattern_step.h"
 #include "holdout.h"
 #include "imu_kinematics.h"
 #include "optimizer_options.h"
@@ -35,6 +36,7 @@ namespace
         s.motion_model = get_motion_model_options(params);
         s.bias_rw_rad = params.gyro_bias_rw_deg_s_sqrt_s * DEG_TO_RAD;
         s.ground_pattern = get_ground_pattern_options(params);
+        s.surface_pattern = get_surface_pattern_options(params);
         s.bias_sigma0_rad = params.gyro_bias_initial_sigma_deg_s * DEG_TO_RAD;
 
         // IMU-aided translation prediction: raw accelerometer and AHRS orientation of every node are needed
@@ -894,6 +896,7 @@ namespace
         if (setup.always_on)
             log_info(logger) << "accelerometer always on: " << carry.rest_windows << " of " << windows.size() << " windows at rest";
         log_ground_pattern_summary(setup.ground_pattern, carry, windows.size(), logger);
+        log_surface_pattern_summary(setup.surface_pattern, carry, windows.size(), logger);
         log_info(logger) << "silent events: map rebuilds " << carry.map_rebuilds << ", solver steps skipped " << workspace.steps_skipped
                          << ", big-jump nodes (their steps not applied) " << workspace.big_jump_nodes;
         if (params.log_iteration_convergence && !carry.convergence.empty())
@@ -973,6 +976,7 @@ namespace
         std::optional<Eigen::Vector3d> start_acceleration_mps2;
         std::optional<WindowTermRecord> record;
         std::optional<GroundPatternMatch> ground_match; // use_ground_pattern: the floor pattern's answer at the guess
+        std::optional<SurfacePatternMatch> surface_match; // use_surface_pattern: the surface pattern's
     };
 
     // log_window_terms: what the window was prepared with (taken at the end of prepare_window, on its own row)
@@ -1125,6 +1129,7 @@ namespace
             w.guess = window;
         w.noise = build_window_noise_model(window, setup.scan_to_map, setup.motion_model, w.rotation_options, w.acc_term.options, w.velocity_prior);
         w.ground_match = measure_ground_pattern(setup.ground_pattern, w.intermediate_points, window, w.at_rest, carry, w.noise);
+        w.surface_match = measure_surface_pattern(setup.surface_pattern, w.intermediate_points, window, w.at_rest, carry, w.noise);
         if (!c.range.scale_source.empty()) // a replay's --term-scale: where the weights are made, so the solve and the table see it
             scale_window_noise(w.noise, c.range.scale_source, c.range.scale_k);
         if (params.log_window_terms)
@@ -1262,7 +1267,8 @@ namespace
         if (params.log_window_noise)
             log_window_noise(i + 1, window_noise_sigmas(w.noise), c.logger);
         c.windows[i].readings = window_readings(c.windows[i], w.lidar_translation_information, w.at_rest); // for the loop closure
-        c.windows[i].readings->floor_measured = w.ground_match && w.ground_match->clear;
+        c.windows[i].readings->floor_measured =
+            (w.ground_match && w.ground_match->clear) || surface_pattern_measured(w.surface_match, c.windows[i].readings->weak_axis);
         const WindowVerdict verdict = judge_window(window_evidence(c, w, record ? &*record : nullptr));
         carry.verdicts.push_back(verdict);
         if (params.log_window_verdict && verdict.any())
@@ -1418,6 +1424,8 @@ namespace
 
         log_ground_pattern(i + 1, params, w.intermediate_points, windows[i], w.ground_match, carry, c.logger);
         keep_ground_reference(c.loop.setup.ground_pattern, w.intermediate_points, windows[i], carry);
+        log_surface_pattern(i + 1, params, w.intermediate_points, windows[i], w.surface_match, carry, c.logger);
+        keep_surface_reference(c.loop.setup.surface_pattern, w.intermediate_points, windows[i], carry);
         PhaseTimer add_to_map_timer(c.timed(carry.timing.add_to_map));
         const bool map_rebuilt = add_window_to_map(w.intermediate_points, windows[i], carry, c.state, params);
         if (map_rebuilt)
@@ -1539,6 +1547,7 @@ bool rebuild_window_loop(WindowLoop &loop, std::vector<Window> &windows, std::si
         if (i + 1 < windows.size())
             place_window_after(windows[i + 1], window.poses.back());
         keep_ground_reference(loop.setup.ground_pattern, points, window, carry);
+        keep_surface_reference(loop.setup.surface_pattern, points, window, carry);
         const bool map_rebuilt = add_window_to_map(points, window, carry, state, params);
         if (i > 1)
             state.consecutive_distance += (windows[i - 1].poses[0].translation() - windows[i - 2].poses[0].translation()).norm();

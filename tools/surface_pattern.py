@@ -12,6 +12,8 @@
   python tools/surface_pattern.py judge <answers.npz>... [--floor-sigma 0.015] [--e0 X] [--csv table.csv]
       Reads every answer with the constants given, in the three forms of D4 (full, curvature only, spread only), and
       prints the gates P1-P4 per file and form and the reports of P6.
+  python tools/surface_pattern.py export <result> --from T0 --to T1 --every S --out <folder>
+      Scans with this tool's answers, for the C++ port's check (tests/surface_pattern_test.cpp).
   python tools/surface_pattern.py chain <result> --from T0 --to T1 [--speed-scale 1.0] [--value raw|normalized]
       Gate P5: scans placed one after the other by the pattern alone, each against the chain's own last eight; the
       chain's guess is its own last velocity (the first one the result's, times --speed-scale), the scan's shape and
@@ -44,6 +46,7 @@ CHI2_1_MEDIAN = 0.455
 SLOWEST_M = 0.15
 NEAR_M = 1.7            # points nearer to the scanner are left out: the Mid-360S reports them about five times too dark, and
                         # the edge of that zone (1.55-1.65 m) moves along with the scanner (measured 2026-12-22)
+FINE_LOW = 0.30         # places scoring at least this of the best are looked at between the cells too
 RIVAL_LOW, RIVAL_HIGH = 0.60, 0.85  # a place scoring under LOW of the best is no rival, from HIGH on a full one
 
 
@@ -74,16 +77,59 @@ def box_shifts(search_cells):
     return np.stack(np.meshgrid(r, r, r, indexing="ij"), axis=-1).reshape(-1, 3)
 
 
+def lattice(middle, cell):
+    size = int(round(CUT_M / cell))
+    return np.floor(middle / cell).astype(np.int64) - size // 2, size
+
+
 def search(scan_xyz, scan_v, ref_xyz, ref_v, middle, cell=0.10, search_m=0.8):
     """n and rho for every shift of the box (the scan's cells moved by the shift, against the reference's)."""
-    size = int(round(CUT_M / cell))
-    low = np.floor(middle / cell).astype(np.int64) - size // 2
+    low, size = lattice(middle, cell)
     a = picture(scan_xyz, scan_v, low, size, cell)
     b = picture(ref_xyz, ref_v, low, size, cell)
+    n, rho = correlate(a, b, size, box_shifts(int(round(search_m / cell))))
+    return n, rho, int(np.sum(~np.isnan(a)))
+
+
+def refine(scan_xyz, scan_v, ref_xyz, ref_v, middle, n, rho, cell=0.10, search_m=0.8):
+    """n and rho at the places between the cells (8 x shifts; row h = 4 hx + 2 hy + hz: the scan moved by half a cell
+    along the axes of h first, then by the shift; row 0 the search's own), for the places that could be rivals
+    (FINE_LOW of the best on whole cells); 0 and NaN elsewhere. A pattern that repeats by no whole number of cells fits
+    worse at the one place than at the other only because of where the cells lie."""
+    low, size = lattice(middle, cell)
+    shifts = box_shifts(int(round(search_m / cell)))
+    L, _ = likelihood(n, rho)
+    wanted = np.sqrt(L / max(L.max(), 1e-6)) >= FINE_LOW
+    nf, rf = np.zeros((8, len(shifts)), np.int32), np.full((8, len(shifts)), np.nan, np.float32)
+    nf[0], rf[0] = n, rho
+    b = picture(ref_xyz, ref_v, low, size, cell)
+    for h in range(1, 8):
+        half = np.array([h >> 2 & 1, h >> 1 & 1, h & 1]) * cell / 2
+        nf[h, wanted], rf[h, wanted] = correlate(picture(scan_xyz + half, scan_v, low, size, cell), b, size, shifts[wanted])
+    return nf, rf
+
+
+def best_between(nf, rf, V, search_cells):
+    """L per whole shift as the best of the places within half a cell of it."""
+    side = 2 * search_cells + 1
+    r = np.clip(np.nan_to_num(rf.astype(float), nan=0.0), 0.0, 0.999999)
+    fine = (nf / (2.0 * V) * -np.log1p(-r * r)).reshape(8, side, side, side)
+    out = fine[0].copy()
+    for h in range(1, 8):
+        for back in range(8):              # the same half steps seen from the shift above: the axes of `back` one cell on
+            if back & ~h:
+                continue
+            f = fine[h]
+            for a in range(3):
+                if back >> (2 - a) & 1:
+                    f = np.concatenate([np.zeros_like(np.take(f, [0], a)), np.take(f, range(side - 1), a)], a)
+            out = np.maximum(out, f)
+    return out.ravel()
+
+
+def correlate(a, b, size, shifts):
     ai = np.argwhere(~np.isnan(a))
     av = a[~np.isnan(a)]
-    sc = int(round(search_m / cell))
-    shifts = box_shifts(sc)
     n = np.zeros(len(shifts), np.int32)
     rho = np.full(len(shifts), np.nan, np.float32)
     bflat = b.ravel()
@@ -105,7 +151,7 @@ def search(scan_xyz, scan_v, ref_xyz, ref_v, middle, cell=0.10, search_m=0.8):
         ok = (cnt >= 3) & (vx > 0) & (vy > 0)
         n[k0:k0 + 289] = cnt
         rho[k0:k0 + 289] = np.where(ok, r, np.nan)
-    return n, rho, len(av)
+    return n, rho
 
 
 # ---- reading the surface (D3, D4) ------------------------------------------------------------------------------------
@@ -159,13 +205,14 @@ def _clip_eig(C, high=None, low=None):
     return (U * w) @ U.T
 
 
-def read(n, rho, cell, search_m, floor_sigma, log_e0):
+def read(n, rho, cell, search_m, floor_sigma, log_e0, fine=None):
     """The place (m, the shift to apply to the scan), and per form (rivals, full, curvature, spread) the information (3 x 3,
-    1/m^2), with q, log E, V, the peak and the edge share."""
+    1/m^2), with q, log E, V, the peak and the edge share. fine: refine's answer, by which the rivals are compared."""
     sc = int(round(search_m / cell))
     shifts = box_shifts(sc)
     L, V = likelihood(n, rho)
     best = int(np.argmax(L))
+    between = L if fine is None else best_between(*fine, V, sc)
     off, cov_w = _quadratic(L, shifts, best, cell)
     cell_var = cell * cell / 12.0
     cov_w = cell_var * np.eye(3) if cov_w is None else _clip_eig(cov_w, high=cell_var)
@@ -182,7 +229,7 @@ def read(n, rho, cell, search_m, floor_sigma, log_e0):
     floor = floor_sigma * floor_sigma * np.eye(3)
     box_var = cell * cell * ((2 * sc + 1) ** 2 - 1) / 12.0
     info = {}
-    for form, cov in (("rivals", cov_w + rival_spread(L, shifts, best, cell) + floor), ("full", cov_w + cov_b + floor), ("curvature", cov_w + floor), ("spread", cov_b + floor)):
+    for form, cov in (("rivals", cov_w + rival_spread(between, shifts, best, cell) + floor), ("full", cov_w + cov_b + floor), ("curvature", cov_w + floor), ("spread", cov_b + floor)):
         I = np.linalg.inv(cov) - np.eye(3) / box_var
         I = _clip_eig(I, low=0.0) * q * edge_share
         wI, U = np.linalg.eigh(I)
@@ -217,14 +264,9 @@ def half_width(rho, shifts, best, cell):
 
 
 def sigma_along(I, u):
-    """The claimed sigma (m) along unit u from information I: inf where u has a part in a direction without
-    information."""
-    w, U = np.linalg.eigh(I)
-    c = U.T @ u
-    if np.any((w <= 0) & (np.abs(c) > 1e-6)):
-        return float("inf")
-    pos = w > 0
-    return float(math.sqrt(np.sum(c[pos] ** 2 / w[pos])))
+    """The claimed sigma (m) along unit u from information I, beside a guess known to 1 m: where nothing is claimed it is
+    1 m, so a direction a hair off a free one keeps what is known about it."""
+    return float(math.sqrt(u @ np.linalg.inv(I + np.eye(3) / WEAKEST_SIGMA_M ** 2) @ u))
 
 
 # ---- a saved result ------------------------------------------------------------------------------------------------
@@ -317,6 +359,23 @@ def measure(args):
     print(f"{len(rows['set'])} answers in {time.time() - t_start:.0f} s -> {args.out}")
 
 
+def export(args):
+    """Scans with this tool's answers for the C++ port's check (tests/surface_pattern_test.cpp): one file of doubles per
+    scan: points of the scan and of the reference (counts), the middle, the place, the information, then x y z value."""
+    res = Result(args.result, args.value, args.start - args.reference - 1.0, args.end + 1.0)
+    rng = np.random.default_rng(args.seed)
+    Path(args.out).mkdir(parents=True, exist_ok=True)
+    for k, s in enumerate(np.arange(args.start, args.end - args.scan, args.every)):
+        sx, _, sv = res.between(s, s + args.scan, args.max_range, args.min_range)
+        rx, _, rv = res.between(s - args.reference, s, args.max_range, args.min_range)
+        middle = res.position(s + args.scan / 2)
+        sx = sx + rng.uniform(-args.plant, args.plant, 3)
+        n, rho, _ = search(sx, sv, rx, rv, middle)
+        r = read(n, rho, 0.10, 0.8, args.floor_sigma, math.log(args.e0), refine(sx, sv, rx, rv, middle, n, rho))
+        np.concatenate([[len(sx), len(rx)], middle, r["place"], r["info"]["rivals"].ravel(),
+                        np.column_stack([sx, sv]).ravel(), np.column_stack([rx, rv]).ravel()]).tofile(Path(args.out) / f"{Path(args.result).name}_{k:03d}.scan")
+
+
 # ---- judging (P1-P4, P6) -------------------------------------------------------------------------------------------
 def judge_file(path, floor_sigma, log_e0):
     z = np.load(path, allow_pickle=False)
@@ -343,9 +402,9 @@ def gates(rows, form):
     for i, name in enumerate(("along", "sideways", "up")):
         e = np.array([r["err"][i] for r in held])
         sg = np.array([r[form][i] for r in held])
-        fin = np.isfinite(sg)
+        fin = sg < 0.99 * WEAKEST_SIGMA_M
         if fin.sum() == 0:
-            lines.append(f"    P1 {name:8s}: no answer with a finite claim")
+            lines.append(f"    P1 {name:8s}: no answer with a claim")
             continue
         z2 = (e[fin] / sg[fin]) ** 2
         tail = np.mean(np.abs(e[fin]) > 3 * sg[fin])
@@ -455,7 +514,7 @@ def chain(args):
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("measure", "chain"):
+    for name in ("measure", "chain", "export"):
         q = sub.add_parser(name)
         q.add_argument("result", type=Path)
         q.add_argument("--from", dest="start", type=float, required=True)
@@ -473,6 +532,13 @@ def main(argv=None):
     m.add_argument("--plant", type=float, default=0.6)
     m.add_argument("--plants", type=int, default=2)
     m.add_argument("--seed", type=int, default=1)
+    x = sub.choices["export"]
+    x.add_argument("--out", type=Path, required=True)
+    x.add_argument("--every", type=float, default=20.0)
+    x.add_argument("--plant", type=float, default=0.3)
+    x.add_argument("--seed", type=int, default=1)
+    x.add_argument("--floor-sigma", type=float, default=0.015)
+    x.add_argument("--e0", type=float, default=1e17)
     c = sub.choices["chain"]
     c.add_argument("--speed-scale", type=float, default=1.0)
     c.add_argument("--keep", type=int, default=8)
@@ -486,7 +552,7 @@ def main(argv=None):
     j.add_argument("--e0", type=float)
     j.add_argument("--csv", type=Path)
     a = p.parse_args(argv)
-    {"measure": measure, "judge": judge, "chain": chain}[a.cmd](a)
+    {"measure": measure, "judge": judge, "chain": chain, "export": export}[a.cmd](a)
 
 
 if __name__ == "__main__":

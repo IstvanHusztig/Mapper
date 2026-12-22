@@ -28,32 +28,34 @@ each with its basis.
 
 ## 2. The measurement and the term (C++, branch from master after the floor version's merge)
 
-- [ ] 2.1 `src/domain/surface_pattern.{h,cpp}`: picture, search, information (D2-D4). Tests: the prototype's made-up
+- [x] 2.1 `src/domain/surface_pattern.{h,cpp}`: picture, search, information (D2-D4). Tests: the prototype's made-up
       scenes; a port check on scans exported by the prototype (shift within 1 mm, information within 1 %).
-- [ ] 2.2 The term `add_surface_pattern_hold`, target and information in `WindowNoiseModel`, the source
+- [x] 2.2 The term `add_surface_pattern_hold`, target and information in `WindowNoiseModel`, the source
       `surface_pattern` in the per-term table and `--term-scale` (D5); tests of the term on its own equations and of
       the table's sum against the solve.
-- [ ] 2.3 The loop (D10): the reference in `WindowLoopCarry`, the measurement in `prepare_window`, the fill in
+- [x] 2.3 The loop (D10): the reference in `WindowLoopCarry`, the measurement in `prepare_window`, the fill in
       `finish_window` and `rebuild_window_loop`, the capture's refusal; the search over the cores with a result that
       does not depend on their number (a test). Settings, hash, `setting_reach`, descriptions; refused with
       `use_ground_pattern` also on; golden TOML files in their own commit.
 - [ ] 2.4 The reading (D10): `pattern_sigma_weak_m` in the readings, record schema 5, snapshot and loop closure
       capture formats (older files still load), feature columns, the summary line; the fine-time rule reads the sigma.
-- [ ] 2.5 Build; tests; the clean-code reviewer; step checks with the setting off: every guard IDENTICAL (about
+- [ ] 2.5 (build, tests and the clean-code reviewer done 2026-12-22; the step checks are owed) Build; tests; the clean-code reviewer; step checks with the setting off: every guard IDENTICAL (about
       45 min, its usual time).
 
 ## 3. Replays of sections (gates R)
 
-- [ ] 3.1 R1: the forest's windows 60-230 from the record, four variants (damping 5.0 / 5.5, stop rule on / off).
+- [ ] 3.1 (2026-12-22: one variant, **missed**: 34.14 m at the hold's own weight, 51.22 m at five times; design, "Measured in
+      C++"; the other variants not run) R1: the forest's windows 60-230 from the record, four variants (damping 5.0 / 5.5, stop rule on / off).
       About 5-6 min each (basis: the floor version's 4 min plus 170 windows x 0.1-0.5 s).
-- [ ] 3.2 R2 and R5: forest 300-380 s and Livox 3 100-130 s, setting on against off; time per window; the per-term
+- [ ] 3.2 (2026-12-22: Livox 3 at most 1.1 mm; the forest's 300-380 s and the time not run) R2 and R5: forest 300-380 s and Livox 3 100-130 s, setting on against off; time per window; the per-term
       table's weights.
-- [ ] 3.3 R3: Livox 4, 100-110 s and windows 288-292, with the per-term table. Needs a record of a Livox 4 run; if
+- [x] 3.3 (2026-12-22: 9.68 m, without a pattern 9.64 m) R3: Livox 4, 100-110 s and windows 288-292, with the per-term table. Needs a record of a Livox 4 run; if
       none is kept, one run first (about 40 min; basis: the seven-run family's 4.5 h).
 - [ ] 3.4 R4: `--replay-from` with the record's settings bit for bit.
 - [ ] 3.5 The forest's weak section once more with a `/fp:fast` build of the same code (scratch worktree, outside the
       presets): the end at most 1.0 m from 3.1's. A larger difference means a decision that flips is left somewhere.
-- [ ] 3.6 **Stop: the numbers to the user.**
+- [ ] 3.6 **Stop: the numbers to the user.** Open for the user: go on with the weight of the carried velocity (Fable), or
+      leave this here with the floor version.
 
 ## 4. Full runs (gates F; each on the user's go)
 

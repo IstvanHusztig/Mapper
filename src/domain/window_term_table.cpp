@@ -287,6 +287,7 @@ namespace
         add_term_row("offset_prior", u, reduce, rows,
                      [&](WindowEquations &e) { add_acceleration_offset_prior(e, noise, in.acc_offset); });
         add_term_row("ground_pattern", u, reduce, rows, [&](WindowEquations &e) { add_ground_pattern_hold(e, noise, w); });
+        add_term_row("surface_pattern", u, reduce, rows, [&](WindowEquations &e) { add_surface_pattern_hold(e, noise, w); });
         WindowEquations origin(u);
         fix_origin(origin, noise);
         rows.push_back(reduce.row("origin_fix", origin, 0.0, 6));

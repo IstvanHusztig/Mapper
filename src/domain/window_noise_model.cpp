@@ -320,6 +320,13 @@ void hold_ground_pattern(WindowNoiseModel &noise, int node, const Eigen::Vector2
     noise.ground_pattern_weight = sigma_m > 0.0 ? 1.0 / (sigma_m * sigma_m) : 0.0;
 }
 
+void hold_surface_pattern(WindowNoiseModel &noise, int node, const Eigen::Vector3d &target, const Eigen::Matrix3d &information)
+{
+    noise.surface_pattern_node = node;
+    noise.surface_pattern_target = target;
+    noise.surface_pattern_information = information;
+}
+
 namespace
 {
     // a source --term-scale can scale, and how its weights in the model are multiplied
@@ -345,7 +352,8 @@ namespace
             {"end_velocity_tie", [](M &n, double k) { n.end_velocity_tie_weight *= k; }},
             {"offset_prior", [](M &n, double k) { n.offset_prior_information *= k; }},
             {"origin_fix", [](M &n, double k) { for (double &w : n.origin) w *= k; }},
-            {"ground_pattern", [](M &n, double k) { n.ground_pattern_weight *= k; }}};
+            {"ground_pattern", [](M &n, double k) { n.ground_pattern_weight *= k; }},
+            {"surface_pattern", [](M &n, double k) { n.surface_pattern_information *= k; }}};
         return sources;
     }
 }
