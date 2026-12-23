@@ -58,6 +58,7 @@ struct SectionCloud : CubedPoints
     float from_s = 0.0f, to_s = 0.0f;
     std::optional<SectionBall> ball; // a spot's pass: only the overview's points in it give way
     bool shown = true; // hidden by the user (10.4d): not drawn, the cloud's own points back where it lies
+    std::vector<std::array<double, 2>> no_cloud; // parts of its time without a saved chunk cloud, on the recording's clock
     bool covers(const CloudPoint &p) const { return p.time_s >= from_s && p.time_s <= to_s && (!ball || ball->holds(p.position)); }
 };
 
@@ -95,6 +96,7 @@ struct ScenePlace
     std::size_t first_node = 0, last_node = 0;     // a located section: its nodes, indices into the session's trajectory
     std::optional<Eigen::Vector3f> spot;           // a spot of the cloud the user marked (10.4, D35): where, in the session's coordinates
     std::vector<std::array<double, 2>> passes;     // a spot: the walk's passes near it, on the recording's clock
+    float spot_radius_m = 0.5f;                    // a spot: the passes that measured it are looked for this far around it (10.5, D39)
     std::vector<std::uint64_t> full_density;       // the full density's number of each of its ranges (section_ranges); 0: none loaded
     // the user's choice for its full density (10.4d), the window's only (not saved): hidden, its points stay in memory
     // and are not drawn; unloaded, they are not asked for at all until loaded again

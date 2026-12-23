@@ -634,6 +634,16 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     model.result().wait_for_sections();
     view.update(model);
     CHECK(session.sections().empty());
+    // a part of its time without a chunk cloud is named (10.5, D39): chunk 1 starts at 1.4 s, its file is gone
+    const std::uint64_t e = model.result().load_section(1.2, 1.5, number);
+    model.result().wait_for_sections();
+    view.update(model);
+    REQUIRE(session.sections().size() == 1);
+    REQUIRE(session.sections()[0].no_cloud.size() == 1);
+    CHECK(session.sections()[0].no_cloud[0][0] == doctest::Approx(1.4));
+    CHECK(session.sections()[0].no_cloud[0][1] == doctest::Approx(1.5));
+    model.result().drop_section(e);
+    view.update(model);
 
     // the option off: nothing loaded
     options.marked_full_density = false;

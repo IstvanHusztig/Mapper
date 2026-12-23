@@ -1512,7 +1512,8 @@ apart by the colour of the time, not by the pass.
 
 **The region.** Its radius is the spot's own (0.5 m at first; both images of a doubled wall have to be in it), widened
 or narrowed in the box from 0.1 m up to `spot_detail_m`, saved with the place (`spot_radius_m`, an optional key; an
-older build ignores it, the file stays schema 1).
+older build ignores it, the file stays schema 1). Never farther than the points are really loaded (the setting may have
+been another when they were read, or when the radius was saved): then the smaller one counts and the box says so.
 
 **What the box says.** Under the note: "Seen in 3 passes, within 0.5 m:" with each pass's times, its points and its
 colour, the pass of the point clicked marked; a click shows that part of the walk, as today. Below it the times the walk
@@ -1535,6 +1536,42 @@ stands as "near, not seen"; two floors (the other floor's points outside the reg
 are one; a gap of just under and just over 2 s; a stray group; a wider region takes in the second image; a missing chunk
 named; the radius saved and read back, a list without it read as 0.5 m; a failed read leaves the mark. Measured: the time
 of the computation for the largest spot at hand, and the memory it adds.
+
+### D40. The card of a place: what the run recorded there (task 10.6, 2026-12-23)
+
+**Where.** In the place's box, under its passes, a part of its own that opens and closes: "What the run recorded here",
+closed at first. No second window, no levels (D28). The same for a found place, a section and a spot.
+
+**Whose windows.** A section and a found place: their own. A spot: those of the passes that measured it (D39), pass by
+pass, and as long as they are not known those of the times the walk was near.
+
+**What it says,** in the order the stages worked, in plain words, a number always with its unit and the time it belongs
+to (a click shows that window):
+1. *The odometry.* How many windows; of them flagged, by flag; the largest bend against the gyro, the highest speed, the
+   lowest hold of the LiDAR (information ratio), each with its window; how many windows were held by the scans, by the
+   surface pattern, by nothing, or were at rest, and whether the place was found again; why the iterations stopped
+   (converged, iteration limit, time limit), counted. From the record's rows, the same values `--probe report` reads.
+2. *What moved it afterwards.* The record keeps every node as the odometry left it, the trajectory every node as the map
+   is drawn from: the distance between them at the place's first and last window, the largest, and the largest change
+   from one window to the next. For a spot per pass: two images of a wall that the odometry had apart and the later
+   stages left apart read differently from two that a later stage pulled apart. In one coordinate frame: both are the
+   map's, so nothing is fitted. (The poses the lost-hold rule moved after the odometry are recorded before the move:
+   its part is in the distance, and the line says so where a window has the mark.)
+   The stages that ran are named from the run's settings. Where only one ran the distance is its; where several ran it
+   is all of theirs together, and the card says that the result does not keep them apart.
+3. *Not recorded.* One line for each thing the run did not keep: which loop edges touch the place (not in a result until
+   I4), each later stage's own part, the per-term rows when the option was off, everything when there is no record. Never
+   a blank.
+
+**Where it lives.** `place_card` in the application (`src/application/place_card.{h,cpp}`): the record's windows, the two
+trajectories, the settings and the ranges of windows in; numbers and marks out, no text, tested alone. The words in
+`src/presentation/gui/card_words.{h,cpp}`. The loader keeps of each recorded window the positions of its nodes as the
+odometry left them (12 bytes a node). Computed when the card is opened or its windows change, not per frame.
+
+**Tests.** Made-up results: every part present where recorded and named where not; two passes, one of them moved by 0.5 m
+by a later stage; a distance carried in unchanged from before the place (no step inside it); a result without a record,
+with a schema-2 record (not judged), with one and with several later stages; the values equal to `--probe report` for the
+same windows.
 
 ## Risks / Trade-offs
 

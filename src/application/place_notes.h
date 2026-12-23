@@ -26,6 +26,7 @@ struct PlaceNote
     bool added = false;                    // added by the user, not found
     std::optional<std::array<double, 3>> spot; // a spot of the cloud the user marked (10.4, design D35): its position in the result's map
     std::vector<std::array<double, 2>> passes; // a spot: the walk's passes near it, from and to on the recording's clock
+    std::optional<double> spot_radius_m;       // a spot: how far around it the passes that measured it are looked for (10.5, D39); empty: not said
 };
 
 struct PlaceNotes

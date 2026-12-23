@@ -77,6 +77,7 @@ public:
         std::optional<SectionBall> ball;
         std::vector<SavedPoint> points; // in the order of their cubes
         std::vector<CloudCube> cubes;
+        std::vector<std::array<double, 2>> no_cloud; // parts of its time whose chunk cloud is missing
     };
     FullDensityState full_density_state() const;
     // tests: the points the memory holds for one more section (section_points_for_memory of the free memory)

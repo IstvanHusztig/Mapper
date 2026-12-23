@@ -492,6 +492,7 @@ namespace
         Session &places_session = run_view_.result_session();
         const bool result_shown = view_model_.result().shown_result().result != nullptr;
         PlacesView places = marks().view(places_session, result_shown, !view_model_.result().result_loading().empty());
+        places.spot_detail_m = settings_.result_view.spot_detail_m;
         places.full_density = view_model_.result().full_density_state();
         places.exporting = view_model_.exporter().progress();
         places.density = place_density(places_session, view_model_.result());
@@ -722,13 +723,12 @@ namespace
     void App::go_to_place(const PlaceRequest &request, const ViewArea &view)
     {
         Session &shown = run_view_.result_session();
-        if (request.go_to_pass && (*request.go_to_pass)[0] < shown.places.size())
+        if (request.go_to_pass)
         {
-            const ScenePlace &place = shown.places[(*request.go_to_pass)[0]];
+            constexpr double around_s = 0.5; // a short pass may lie between two nodes
             Eigen::Vector3f centre;
             float radius = 0.0f;
-            if ((*request.go_to_pass)[1] < place.passes.size() &&
-                locate_range(shown, place.passes[(*request.go_to_pass)[1]][0], place.passes[(*request.go_to_pass)[1]][1], centre, radius))
+            if (locate_range(shown, request.go_to_pass->from_s - around_s, request.go_to_pass->to_s + around_s, centre, radius))
             {
                 camera_.go_to(shown.placement * centre, view.width, view.height);
                 schedule_.request_frame();
@@ -988,12 +988,17 @@ namespace
         const ColourMode mode = scene.shown_mode(options_.colour_mode);
         renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading, {options_.hide_behind, options_.hide_gap_m, options_.hide_margin_m, CloudHiding{}.least_reach_px * drawn_spacing_px_,
                                options_.hide_behind && options_.fill_surfaces});
+        const std::optional<ColouredSpot> spot = marks().coloured_spot(run_view_.result_session());
+        const auto of_the_spot = [&](const DrawnPart &part) {
+            return spot && part.section && &scene.sessions[part.session] == &run_view_.result_session() && spot->colours(part.section->id);
+        };
         CloudRuns runs;
         for_each_drawn_run(scene, drawn_cloud(), map_to_clip, area.height, [&](const DrawnPart &part) {
             runs.clear();
             for (const PointRun &run : part.runs)
                 runs.add(run.first, run.count);
             const DrawnChunk &drawn = part.section ? *sections_.at({part.session, part.section->id}) : *cloud_[part.session][part.chunk];
+            renderer_.colour_by_pass(of_the_spot(part) ? &spot->borders : nullptr);
             renderer_.draw_cloud(drawn.buffer, scene.sessions[part.session].placement, options_.point_size_px, runs);
         });
         renderer_.end_cloud(drawn_spacing_px_);

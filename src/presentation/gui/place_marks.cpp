@@ -114,6 +114,8 @@ void PlaceMarks::forget()
     save_error_.clear();
     unsaved_ = false;
     next_retry_ = -1.0;
+    seen_.clear();
+    by_pass_.clear();
 }
 
 PlacesView PlaceMarks::view(const Session &session, bool result_shown, bool opening)
@@ -140,6 +142,13 @@ PlacesView PlaceMarks::view(const Session &session, bool result_shown, bool open
         v.section_from_s = session.nodes()[*section_from_].time_s;
     v.save_error = save_error_.empty() ? session.places_file_problem : save_error_;
     v.spot_near_m = spot_near_m_;
+    for (std::size_t k = 0; k < session.places.size(); k++)
+    {
+        const ScenePlace &p = session.places[k];
+        v.seen.push_back(p.spot ? seen_.of(session, p) : SpotSeen());
+        if (p.spot && p.id == by_pass_)
+            v.by_pass = k;
+    }
     v.deleted = deleted_;
     v.can_undo = !undo_.empty();
     v.can_redo = !redo_.empty();
@@ -153,6 +162,7 @@ bool PlaceMarks::apply(const PlaceRequest &request, Session &session, std::optio
         return false; // another result is being read
     if (request.undo || request.redo)
         return undo_redo(request, session, opened);
+    const bool colour = toggle_colour(request, session);
     bool changed = request.places_changed;
     std::string deleted;
     if (request.delete_place && *request.delete_place < session.places.size())
@@ -174,7 +184,31 @@ bool PlaceMarks::apply(const PlaceRequest &request, Session &session, std::optio
         save_now(session, opened);
         next_retry_ = -1.0;
     }
-    return changed || request.start_section || request.cancel_section;
+    return changed || request.start_section || request.cancel_section || colour;
+}
+
+bool PlaceMarks::toggle_colour(const PlaceRequest &request, const Session &session)
+{
+    if (!request.colour_by_pass || *request.colour_by_pass >= session.places.size())
+        return false;
+    const std::string &id = session.places[*request.colour_by_pass].id;
+    by_pass_ = by_pass_ == id ? std::string() : id;
+    return true;
+}
+
+std::optional<ColouredSpot> PlaceMarks::coloured_spot(const Session &session)
+{
+    const auto spot = std::find_if(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.spot && p.id == by_pass_; });
+    if (by_pass_.empty() || spot == session.places.end())
+        return std::nullopt;
+    const SpotSeen &seen = seen_.of(session, *spot);
+    if (!seen.complete || seen.passes.seen.empty())
+        return std::nullopt;
+    ColouredSpot coloured;
+    coloured.sections = spot->full_density;
+    for (const double border : pass_borders(seen.passes.seen))
+        coloured.borders.push_back(static_cast<float>(border - session.start_s));
+    return coloured;
 }
 
 void PlaceMarks::record_step(const std::string &field, const Session &session)
@@ -205,6 +239,8 @@ bool PlaceMarks::undo_redo(const PlaceRequest &request, Session &session, OpenRe
 
 void PlaceMarks::restore(std::vector<ScenePlace> places, Session &session, OpenResult &opened)
 {
+    if (std::none_of(places.begin(), places.end(), [&](const ScenePlace &p) { return p.id == by_pass_; }))
+        by_pass_.clear(); // as when it is deleted
     for (ScenePlace &p : places)
     {
         const auto now = std::find_if(session.places.begin(), session.places.end(), [&](const ScenePlace &q) { return q.id == p.id; });
@@ -232,6 +268,8 @@ bool PlaceMarks::delete_place(std::size_t k, Session &session, OpenResult &opene
 {
     for (const std::uint64_t id : session.places[k].full_density)
         opened.drop_section(id); // its full density goes with it
+    if (session.places[k].id == by_pass_)
+        by_pass_.clear(); // the next spot may get its id, not its colours
     session.places.erase(session.places.begin() + static_cast<std::ptrdiff_t>(k));
     if (selected_ && *selected_ == k)
         selected_.reset();

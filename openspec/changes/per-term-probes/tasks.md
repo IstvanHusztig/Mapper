@@ -653,6 +653,8 @@ density only for the marked sections, and the camera moves smoothly over it with
       Verify: tests on made-up results: every part present where recorded and named where not; the values equal the
       command line's (`--probe report`, `who`) for the same windows; no level, mode or switch exists; the user's look
       on the saved Livox 4 run.
+      Designed 2026-12-23 on the user's go (design D40): in the place's box; the odometry's readings, what the later
+      stages moved (for a spot per pass), and what the run did not record.
 - [ ] 10.6b The card's "why" part: 8.6's answers (what held, by stiffness; what pushed, by contribution; what fought)
       for the section's windows: at once from the run's per-term rows; otherwise from the window record, one line with
       its time that starts, on the person's click only, a replay of the section's windows from the record with the

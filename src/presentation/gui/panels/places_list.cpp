@@ -181,31 +181,95 @@ namespace
         return changed;
     }
 
-    // a spot's passes (10.4, D35): each its times, the one that measured the spot named; a click goes there
-    void spot_passes_list(const Look &look, const Session &session, const ScenePlace &p, std::size_t k, double near_m, PlaceRequest &request)
+    std::string from_to(const Session &session, double from_s, double to_s)
+    {
+        return clock_text(from_s - session.start_s) + " to " + clock_text(to_s - session.start_s);
+    }
+
+    // one line of a spot's list: a click shows that part of the walk; the pass that measured the point clicked is named
+    void pass_line(const Session &session, const ScenePlace &p, double from_s, double to_s, const std::string &more, PlaceRequest &request)
+    {
+        const bool measured = p.time_s && *p.time_s >= from_s && *p.time_s <= to_s;
+        ImGui::PushID(static_cast<int>(1000.0 * (from_s - session.start_s)));
+        if (ImGui::Selectable((from_to(session, from_s, to_s) + more + (measured ? "   measured it" : "")).c_str()))
+            request.go_to_pass = PassAt{from_s, to_s};
+        ImGui::PopID();
+        tooltip(measured ? "The pass that measured the point you clicked: show it in the view" : "Show this pass in the view");
+    }
+
+    // a spot's passes from the trajectory alone (10.4, D35), as long as its points are not all loaded
+    void passes_near_list(const Look &look, const Session &session, const ScenePlace &p, double near_m, PlaceRequest &request)
     {
         small_text(look.fonts, look.theme.muted, "Passed within " + std::to_string(static_cast<int>(near_m + 0.5)) + " m (from the trajectory alone):");
-        for (std::size_t n = 0; n < p.passes.size(); n++)
+        for (const std::array<double, 2> &pass : p.passes)
+            pass_line(session, p, pass[0], pass[1], "", request);
+    }
+
+    void pass_swatch(std::size_t pass)
+    {
+        const float side = ImGui::GetTextLineHeight() * 0.7f;
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const float top = at.y + 0.5f * (ImGui::GetTextLineHeight() - side);
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(at.x, top), ImVec2(at.x + side, top + side), u32(pass_colour(pass)));
+        ImGui::Dummy(ImVec2(side, ImGui::GetTextLineHeight()));
+        ImGui::SameLine();
+    }
+
+    // how far around the spot the passes are looked for, followed as it is dragged; true when it was let go at another
+    // value (saved once, one undo step)
+    bool radius_slider(ScenePlace &p, float most_m)
+    {
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+        ImGui::SliderFloat("##radius", &p.spot_radius_m, 0.1f, std::max(most_m, 0.1f), "within %.2f m of the spot", ImGuiSliderFlags_AlwaysClamp);
+        const bool changed = ImGui::IsItemDeactivatedAfterEdit();
+        tooltip("How far around the spot its passes are looked for. A doubled wall needs both of its images inside. The points of a spot are loaded as far as Settings, \"Detail around a spot\", says");
+        return changed;
+    }
+
+    // the passes that measured the spot (10.5, D39), then the times the walk was near without measuring it
+    void passes_seen_list(const Look &look, const Session &session, ScenePlace &p, const SpotSeen &seen, std::size_t k, const PlacesView &places, PlaceRequest &request)
+    {
+        const std::vector<SpotPass> &passes = seen.passes.seen;
+        small_text(look.fonts, look.theme.muted, passes.empty() ? "No pass measured it:" : passes.size() == 1 ? "Measured in 1 pass:" : "Measured in " + std::to_string(passes.size()) + " passes:");
+        request.places_changed |= radius_slider(p, places.spot_detail_m);
+        if (seen.radius_m < p.spot_radius_m)
         {
-            const std::array<double, 2> &pass = p.passes[n];
-            const bool measured = p.time_s && *p.time_s >= pass[0] && *p.time_s <= pass[1];
-            const std::string text = clock_text(pass[0] - session.start_s) + " to " + clock_text(pass[1] - session.start_s) + (measured ? "   measured it" : "");
-            ImGui::PushID(static_cast<int>(n));
-            if (ImGui::Selectable(text.c_str()))
-                request.go_to_pass = std::array<std::size_t, 2>{k, n};
-            ImGui::PopID();
-            tooltip(measured ? "The pass whose window measured the point you clicked: show it in the view" : "Show this pass in the view");
+            char loaded[96];
+            std::snprintf(loaded, sizeof(loaded), "Its points are loaded only within %.2f m: looked no farther.", seen.radius_m);
+            small_text(look.fonts, look.theme.error, loaded);
         }
+        const bool coloured = places.by_pass == k;
+        for (std::size_t n = 0; n < passes.size(); n++)
+        {
+            if (coloured)
+                pass_swatch(n);
+            pass_line(session, p, passes[n].from_s, passes[n].to_s, ", " + std::to_string(passes[n].points) + " points", request);
+        }
+        bool on = coloured;
+        if (!passes.empty() && ImGui::Checkbox("Colour by pass", &on))
+            request.colour_by_pass = k;
+        if (!passes.empty())
+            tooltip("Draws the points loaded around this spot in the colour of the pass they came from; the rest of the cloud keeps its colours");
+        if (!seen.near_only.empty())
+            small_text(look.fonts, look.theme.muted, "Near, but nothing measured there:");
+        for (const std::array<double, 2> &range : seen.near_only)
+            pass_line(session, p, range[0], range[1], "", request);
+        for (const std::array<double, 2> &range : seen.no_cloud)
+            small_text(look.fonts, look.theme.error, "No cloud saved for " + from_to(session, range[0], range[1]) + ".");
     }
 
     // what the run found where the user marked, and a spot's passes
-    void mark_neighbourhood(const Look &look, const Session &session, const ScenePlace &p, std::size_t k, double near_m, PlaceRequest &request)
+    void mark_neighbourhood(const Look &look, const Session &session, ScenePlace &p, std::size_t k, const PlacesView &places, PlaceRequest &request)
     {
         const std::string found = found_at_mark(session, k);
         if (!found.empty())
             small_text(look.fonts, look.theme.muted, found);
-        if (p.spot)
-            spot_passes_list(look, session, p, k, near_m, request);
+        if (!p.spot)
+            return;
+        if (k < places.seen.size() && places.seen[k].complete)
+            passes_seen_list(look, session, p, places.seen[k], k, places, request);
+        else
+            passes_near_list(look, session, p, places.spot_near_m, request);
     }
 
     // the points of a place's ranges loaded in the scene
@@ -250,9 +314,10 @@ namespace
         ImGui::EndPopup();
     }
 
-    void place_box(const Look &look, const Session &session, ScenePlace &p, const PlaceDensity &d, std::size_t k, bool selected,
-                   double near_m, PlaceRequest &request)
+    void place_box(const Look &look, const Session &session, ScenePlace &p, std::size_t k, const PlacesView &places, PlaceRequest &request)
     {
+        const bool selected = places.selected == k;
+        const PlaceDensity d = k < places.density.size() ? places.density[k] : PlaceDensity{};
         ImGui::PushID(p.id.c_str());
         ImGui::PushStyleColor(ImGuiCol_Border, vec4(selected ? look.theme.accent : look.theme.muted));
         if (ImGui::BeginChild("##box", ImVec2(-1.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
@@ -265,7 +330,7 @@ namespace
             {
                 if (open_fields(look, p, request.edited_field))
                     request.places_changed = true;
-                mark_neighbourhood(look, session, p, k, near_m, request);
+                mark_neighbourhood(look, session, p, k, places, request);
             }
             density_line(look, session, p, d, k, request);
             density_menu(p, k, request);
@@ -372,8 +437,7 @@ void places_list(const Look &look, Session &shown, const PlacesView &places, Pla
         small_text(look.fonts, look.theme.accent, "Another result is being opened: this list can't be changed meanwhile.");
     ImGui::BeginDisabled(places.opening);
     for (std::size_t k = 0; k < shown.places.size(); k++)
-        place_box(look, shown, shown.places[k], k < places.density.size() ? places.density[k] : PlaceDensity{}, k, places.selected == k,
-                      places.spot_near_m, request);
+        place_box(look, shown, shown.places[k], k, places, request);
     list_footer(look, places, request);
     ImGui::EndDisabled();
 }

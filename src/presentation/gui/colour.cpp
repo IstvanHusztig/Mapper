@@ -44,3 +44,12 @@ Colour ramp_colour(ColourMode mode, float position)
     return {std::clamp(1.5f - std::fabs(4.0f * t - 3.0f), 0.0f, 1.0f), std::clamp(1.5f - std::fabs(4.0f * t - 2.0f), 0.0f, 1.0f),
             std::clamp(1.5f - std::fabs(4.0f * t - 1.0f), 0.0f, 1.0f), 1.0f};
 }
+
+Colour pass_colour(std::size_t pass)
+{
+    // apart from each other also for most people who see colours differently (Okabe and Ito's order, its black left out)
+    static constexpr Colour colours[pass_colour_count] = {{0.90f, 0.62f, 0.00f, 1.0f}, {0.34f, 0.71f, 0.91f, 1.0f}, {0.00f, 0.62f, 0.45f, 1.0f},
+                                                          {0.94f, 0.89f, 0.26f, 1.0f}, {0.00f, 0.45f, 0.70f, 1.0f}, {0.84f, 0.37f, 0.00f, 1.0f},
+                                                          {0.80f, 0.47f, 0.65f, 1.0f}, {0.75f, 0.75f, 0.75f, 1.0f}};
+    return colours[pass % pass_colour_count];
+}

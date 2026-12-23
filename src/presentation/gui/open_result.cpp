@@ -244,8 +244,10 @@ std::string OpenResult::read_section(const std::string &folder, const SectionRea
         count(0, chunks.size());
         for (const std::size_t c : chunks)
         {
-            const std::vector<SavedPoint> inside =
-                section_points(reader.read(c, &sections_stop_), read.from_s, read.to_s, read.ball);
+            const std::vector<SavedPoint> chunk = reader.read(c, &sections_stop_);
+            if (chunk.empty())
+                section.no_cloud.push_back({std::max(read.from_s, reader.times()[c].first_s), std::min(read.to_s, reader.times()[c].last_s)});
+            const std::vector<SavedPoint> inside = section_points(chunk, read.from_s, read.to_s, read.ball);
             section.points.insert(section.points.end(), inside.begin(), inside.end());
             count(++chunks_read, chunks.size());
             if (section.points.size() > read.most_points)

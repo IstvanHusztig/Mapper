@@ -227,6 +227,7 @@ add_library(lo_application STATIC
   src/application/report_places.cpp
   src/application/result_places.cpp
   src/application/place_notes.cpp
+  src/application/spot_passes.cpp
   src/application/report_later.cpp
   src/application/report_command.cpp
   src/application/setting_reach.cpp
@@ -312,6 +313,7 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/clock_text.cpp
   src/presentation/gui/place_exporter.cpp
   src/presentation/gui/place_marks.cpp
+  src/presentation/gui/spot_seen.cpp
   src/presentation/gui/shortcuts.cpp
   src/presentation/gui/log_buffer.cpp
   src/presentation/gui/camera.cpp

@@ -4,6 +4,8 @@
 
 #include "theme.h"
 
+#include <cstddef>
+
 enum class ColourMode
 {
     Height,
@@ -25,3 +27,7 @@ struct ValueRange
 float ramp_position(float value, const ValueRange &range);
 // a mode's ramp, at 0 to 1
 Colour ramp_colour(ColourMode mode, float position);
+
+// the colour of a spot's n-th pass (10.5, D39): this many that differ, then again from the first
+constexpr std::size_t pass_colour_count = 8;
+Colour pass_colour(std::size_t pass);

@@ -40,8 +40,18 @@ uniform mat4 placement;
 uniform int mode;
 uniform vec2 range;
 uniform sampler2D ramp;
+uniform int passes; // of a spot coloured by them (0: not); more than the borders hold: the last one's colour
+uniform float pass_borders[31];
+uniform vec3 pass_colours[8];
 vec3 colour_of(vec4 placed)
 {
+    if (passes > 0)
+    {
+        int pass = 0;
+        for (int k = 0; k < passes - 1; k++)
+            pass += reflectivity_time_distance.y >= pass_borders[k] ? 1 : 0;
+        return pass_colours[pass % 8];
+    }
     float value = mode == 0 ? placed.z : mode == 1 ? placed.x : mode == 2 ? placed.y :
                   mode == 3 ? reflectivity_time_distance.x : mode == 4 ? reflectivity_time_distance.y :
                   mode == 5 ? reflectivity_time_distance.z : normalized_reflectivity;
@@ -573,6 +583,31 @@ void Renderer::begin_cloud(ColourMode mode, const ValueRange &range, float edge_
     set_uniform(cloud_program_, "range", range.low, range.high);
     set_uniform(cloud_program_, "ramp", 0);
     set_uniform(cloud_program_, "map_to_clip", map_to_clip_);
+    set_uniform(cloud_program_, "passes", 0);
+}
+
+void Renderer::colour_by_pass(const std::vector<float> *borders)
+{
+    static_assert(pass_colour_count == 8); // the shader's
+    glUseProgram(cloud_program_);
+    if (!borders)
+    {
+        set_uniform(cloud_program_, "passes", 0);
+        return;
+    }
+    const int count = static_cast<int>(std::min<std::size_t>(borders->size(), 31));
+    set_uniform(cloud_program_, "passes", count + 1);
+    if (count > 0)
+        glUniform1fv(glGetUniformLocation(cloud_program_, "pass_borders"), count, borders->data());
+    float colours[pass_colour_count][3];
+    for (std::size_t n = 0; n < pass_colour_count; n++)
+    {
+        const Colour c = pass_colour(n);
+        colours[n][0] = c.r;
+        colours[n][1] = c.g;
+        colours[n][2] = c.b;
+    }
+    glUniform3fv(glGetUniformLocation(cloud_program_, "pass_colours"), static_cast<GLsizei>(pass_colour_count), &colours[0][0]);
 }
 
 void Renderer::prepare_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px)

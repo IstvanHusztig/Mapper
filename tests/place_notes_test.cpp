@@ -418,6 +418,26 @@ TEST_CASE("place notes: a spot gets the window that measured it and its passes; 
     CHECK(again[0].centre.isApprox(first.centre));
 }
 
+TEST_CASE("place notes: a spot's radius is saved with it; a list from before it had one reads as half a metre")
+{
+    const Folder folder;
+    Session session = ten_windows(100.0);
+    REQUIRE(add_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "a spot", 6.0));
+    session.places[0].spot_radius_m = 0.75f;
+    REQUIRE(write_place_notes(folder.path, place_notes_of(session)).empty());
+    PlaceNotesRead read = read_place_notes(folder.path);
+    REQUIRE(read.notes);
+    CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.75f);
+
+    PlaceNotes older = place_notes_of(session);
+    older.places[0].spot_radius_m.reset();
+    REQUIRE(write_place_notes(folder.path, older).empty());
+    read = read_place_notes(folder.path);
+    REQUIRE(read.notes);
+    CHECK_FALSE(read.notes->places[0].spot_radius_m);
+    CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.5f);
+}
+
 TEST_CASE("place marks: a mark says what the run found there: nothing, the found places it overlaps, or not judged")
 {
     Session session = ten_windows(100.0);

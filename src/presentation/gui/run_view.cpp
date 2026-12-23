@@ -208,6 +208,8 @@ namespace
         if (note.spot)
             place.spot = Eigen::Vector3f(static_cast<float>((*note.spot)[0]), static_cast<float>((*note.spot)[1]), static_cast<float>((*note.spot)[2]));
         place.passes = note.passes;
+        if (note.spot_radius_m)
+            place.spot_radius_m = static_cast<float>(*note.spot_radius_m);
         return place;
     }
 
@@ -323,7 +325,10 @@ PlaceNotes place_notes_of(const Session &session)
         note.end_time_s = place.end_time_s;
         note.symptom = place.symptom;
         if (place.spot)
+        {
             note.spot = std::array<double, 3>{place.spot->x(), place.spot->y(), place.spot->z()};
+            note.spot_radius_m = place.spot_radius_m;
+        }
         note.passes = place.passes;
         notes.places.push_back(std::move(note));
     }
@@ -659,6 +664,7 @@ void RunView::take_sections(OpenResult &opened, ShownResult &shown)
         section.from_s = static_cast<float>(loaded->from_s - shown.start_s);
         section.to_s = static_cast<float>(loaded->to_s - shown.start_s);
         section.ball = loaded->ball;
+        section.no_cloud = loaded->no_cloud;
         section.shown = opened.section_status(loaded->id) != SectionStatus::Hidden; // its place hidden meanwhile (10.4d)
         section.points.reserve(loaded->points.size());
         for (const SavedPoint &p : loaded->points)

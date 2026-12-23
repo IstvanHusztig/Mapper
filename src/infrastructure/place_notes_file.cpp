@@ -42,6 +42,8 @@ namespace
             for (const nlohmann::json &pass : p["passes"])
                 if (numbers(pass, 2))
                     note.passes.push_back({pass[0].get<double>(), pass[1].get<double>()});
+        if (p.contains("spot_radius_m") && p["spot_radius_m"].is_number() && p["spot_radius_m"].get<double>() > 0.0)
+            note.spot_radius_m = p["spot_radius_m"].get<double>();
     }
 
     // one place as the file keeps it
@@ -59,6 +61,8 @@ namespace
             p["spot"] = *note.spot;
         if (!note.passes.empty())
             p["passes"] = note.passes;
+        if (note.spot_radius_m)
+            p["spot_radius_m"] = *note.spot_radius_m;
         return p;
     }
 
