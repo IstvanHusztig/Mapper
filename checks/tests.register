@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 807 cases (7 should_fail, 41 skip), 6055 assertions, 744 python tests
-# assertions by macro: CHECK 4398, CHECK_FALSE 533, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1050, REQUIRE_FALSE 12, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 359 calls of helpers, 2432 values, 1139 loop lines, 3103 number lines; 98 built files; 2414 python assertions
+# totals: 810 cases (7 should_fail, 41 skip), 6098 assertions, 744 python tests
+# assertions by macro: CHECK 4424, CHECK_FALSE 538, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1062, REQUIRE_FALSE 12, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 362 calls of helpers, 2438 values, 1139 loop lines, 3116 number lines; 98 built files; 2414 python assertions
 # python lines by kind: assert 2436, call 117, conditional 2, default 110, guarded 107, loop 164, number 2178, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -810,6 +810,27 @@
   assert: REQUIRE(read->ball)
   assert: CHECK(read->ball->radius_m == 0.5f)
   assert: CHECK(read->ball->centre == Eigen::Vector3f(1.0f, 2.0f, 3.0f))
+
+[case] tests/full_density_test.cpp :: section book: a read stopped for a run is the first asked again, as it was asked; one given up meanwhile is not
+  markers: -
+  number: book.belong_to(1)
+  number: book.set_spot_radius(1.5f)
+  value: const Eigen::Vector3f spot(1.0f, 2.0f, 3.0f)
+  value: const std::uint64_t a = book.ask(1, 4.0, 5.0, spot), b = book.ask(1, 6.0, 7.0, std::nullopt)
+  assert: REQUIRE(read)
+  assert: CHECK_FALSE(book.reading())
+  assert: CHECK(book.status(a) == SectionStatus::Asked)
+  assert: REQUIRE(read)
+  assert: CHECK(read->id == a)
+  assert: CHECK(read->from_s == 4.0)
+  assert: CHECK(read->to_s == 5.0)
+  assert: REQUIRE(read->ball)
+  assert: CHECK(read->ball->centre == spot)
+  assert: CHECK_FALSE(book.wanted(a))
+  assert: REQUIRE(read)
+  assert: CHECK(read->id == b)
+  number: book.belong_to(2)
+  assert: CHECK_FALSE(book.has_requests())
 
 [case] tests/full_density_test.cpp :: section book: a read ends given up, for a result no longer shown, or failed, and says which
   markers: -
@@ -1712,6 +1733,35 @@
   assert: CHECK(model.close_setup(1))
   assert: CHECK(model.recording_of(1).empty())
   assert: CHECK(model.recording_of(2) == b.text())
+
+[case] tests/gui_run_queue_test.cpp :: processing tabs: a tab's settings are those of the file it names, also when another tab changed it
+  markers: -
+  assert: [apply] REQUIRE(model.edit_settings(edited))
+  number: model.select_setup(2)
+  number: model.select_setup(1)
+  call: apply(77)
+  assert: REQUIRE(model.active_parameters() == file)
+  number: model.select_setup(3)
+  assert: CHECK(model.config().nr_iter == 77)
+  assert: CHECK(model.active_parameters() == file)
+  number: model.select_setup(2)
+  assert: CHECK(model.config().nr_iter == 77)
+  assert: CHECK_FALSE(model.settings_unsaved())
+  assert: REQUIRE(other.load_parameters(file))
+  number: elsewhere.nr_iter = 78
+  assert: REQUIRE(other.edit_settings(elsewhere))
+  number: model.select_setup(2)
+  assert: CHECK(model.config().nr_iter == 77)
+  assert: REQUIRE(model.pick_recording(recording.text()))
+  assert: REQUIRE(model.start_run())
+  assert: CHECK(model.run_config().nr_iter == 78)
+  call: apply(79)
+  assert: CHECK(model.settings_unsaved())
+  number: model.select_setup(3)
+  assert: CHECK(model.config().nr_iter == 77)
+  number: model.select_setup(2)
+  assert: CHECK(model.config().nr_iter == 79)
+  assert: CHECK(model.active_parameters() == file + " (edited)")
 
 [case] tests/gui_run_queue_test.cpp :: processing tabs: started runs go one after the other in the order of Start; a failed one does not stop the rest
   markers: -
@@ -7817,6 +7867,8 @@
   value: const std::string only_replay = why_moves_differ(recorded(false), 3, 6, move), only_record = why_moves_differ(recorded(true), 3, 6, std::nullopt)
   assert: CHECK(only_replay.find("window 2 or before") != std::string::npos)
   assert: CHECK(only_record.find("window 2 or before") != std::string::npos)
+  number: pulled_back[4].poses.front().translation().y() = 0.2 * shift.y()
+  assert: CHECK(why_moves_differ(pulled_back, 3, 6, move).empty())
   assert: CHECK(why_moves_differ(recorded(false), 3, 4, move).empty())
 
 [case] tests/place_after_lost_hold_test.cpp :: place after lost hold: where the path stays
@@ -7856,6 +7908,8 @@
   assert: CHECK_FALSE(walk.step(trees, slipped, right, true))
   assert: REQUIRE(walk.carry.lost_hold.section)
   assert: CHECK(whole.verdict == PlaceVerdict::counts)
+  assert: REQUIRE(walk.carry.lost_hold.section->end_told)
+  assert: CHECK(*walk.carry.lost_hold.section->end_told != PlaceVerdict::counts)
   assert: CHECK_FALSE(walk.steps(3, trees, right, true))
   assert: CHECK(walk.carry.lost_hold.moves.empty())
   assert: CHECK_FALSE(walk.carry.lost_hold.section)
@@ -10422,6 +10476,26 @@
   assert: CHECK(model.result().section_wanted(c))
   assert: CHECK(model.result().section_wanted(d))
   assert: CHECK(model.result().full_density_state().loaded_points == 13)
+
+[case] tests/saved_result_test.cpp :: saved result: no marked section is read while a run goes; what it held back is read afterwards
+  markers: -
+  value: std::atomic<std::uint64_t> held{0}
+  value: std::atomic<int> reads{0}
+  call: made_up_result("gui_sections_run")
+  number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
+  assert: REQUIRE(number != 0)
+  value: const std::uint64_t a = model.result().load_section(1.0, 1.1, number)
+  value: const std::uint64_t b = model.result().load_section(1.2, 1.3, number)
+  assert: CHECK(reads == 1)
+  assert: CHECK(model.result().full_density_state().loaded_points == 0)
+  assert: CHECK(model.result().section_status(a) == SectionStatus::Asked)
+  assert: CHECK(model.result().section_status(b) == SectionStatus::Asked)
+  assert: CHECK(model.result().load_section(1.0, 1.3, number) == 0)
+  assert: CHECK_FALSE(model.open_next_result())
+  assert: CHECK(model.result().full_density_state().loaded_points == 13)
+  assert: CHECK(model.result().section_status(a) == SectionStatus::Shown)
+  assert: CHECK(model.result().section_status(b) == SectionStatus::Shown)
+  assert: CHECK(model.result().load_section(1.0, 1.3, number) != 0)
 
 [case] tests/saved_result_test.cpp :: saved result: a refused run start or an open that fails leaves the shown result's marked sections
   markers: -
