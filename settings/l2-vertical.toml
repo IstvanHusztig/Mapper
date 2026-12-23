@@ -187,6 +187,11 @@ reflectivity_saturation_value = 255
 current_output_dir = ''
 working_directory_preview = 'C:\Users\User\Downloads\dLidar\raw data\42\preview'
 
+[surface_pattern]
+# off for the L2 (the user, 2026-12-23): the built-in value is on, but the pattern was never tried on an L2 recording, and
+# most of its points have the highest reflectivity value there is
+use_surface_pattern = false
+
 [performance]
 real_time_threshold_seconds = 10.0
 

@@ -259,8 +259,8 @@ struct OdometryConfig
     // The reflectivity pattern of all surfaces as a measurement of where a window lies (surface_pattern.h, change
     // surface-pattern-hold): each window's points, as a picture of cells, are matched against those of the windows just
     // before it, and the match holds the window's middle node in all three directions, each weighted by how sure it is
-    // there. Off: nothing is computed.
-    bool use_surface_pattern = false;
+    // there. Off: nothing is computed. On since 2026-12-23 (the user); settings/l2-vertical.toml switches it off.
+    bool use_surface_pattern = true;
     double surface_pattern_cell_m = 0.10;         // the picture's cells
     double surface_pattern_min_range_m = 1.7;     // nearer points are left out: the Mid-360S reports them far too dark
     double surface_pattern_max_range_m = 10.0;    // and points farther than this

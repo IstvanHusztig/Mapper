@@ -251,4 +251,4 @@ surface_pattern_max_range_m = 10.0
 surface_pattern_min_range_m = 1.7
 surface_pattern_reference_windows = 8
 surface_pattern_search_m = 0.8
-use_surface_pattern = false
+use_surface_pattern = true

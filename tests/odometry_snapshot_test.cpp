@@ -243,7 +243,12 @@ TEST_CASE("odometry snapshot: the settings hash of the defaults and of the shipp
         return odometry_settings_hash(params);
     };
     // computed on cd2ce5d (2026-11-25, openspec change check-register)
-    pin("the built-in defaults", odometry_settings_hash(OdometryConfig{}), 0x1ad4c1d5688ff94aull);
+    // use_surface_pattern built in as on since 2026-12-23 (the user); switched off, the hash is the one from before, so what
+    // was made without it is still taken
+    pin("the built-in defaults", odometry_settings_hash(OdometryConfig{}), 0x899cc468dd646ce0ull);
+    OdometryConfig pattern_off;
+    pattern_off.use_surface_pattern = false;
+    pin("the built-in defaults, the surface pattern off", odometry_settings_hash(pattern_off), 0x1ad4c1d5688ff94aull);
     pin("settings/l2-vertical.toml", file_hash("l2-vertical.toml"), 0xf86ccbfcd39e2f17ull);
     // window_settled_step_m on since 2026-12-20 (change window-stop-rule; 0xf0a7bd2da34ca441 before); use_ground_pattern on
     // since 2026-12-20 (change ground-pattern-hold; 0x7673c05426372dae before); use_place_after_lost_hold on since

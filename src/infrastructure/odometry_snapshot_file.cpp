@@ -118,8 +118,8 @@ std::uint64_t odometry_settings_hash(const OdometryConfig &config)
         if (not_odometry.count(category))
             excluded.insert(keys.begin(), keys.end());
 
-    // settings added after snapshots existed: each changes the odometry, but at its default (off) it adds nothing, so
-    // they count only when set, and snapshots made before they existed still match (degenerate_projection_all_point_normals,
+    // settings added after snapshots existed: each changes the odometry, but at the value it came with it adds nothing,
+    // so they count only when set, and snapshots made before they existed still match (degenerate_projection_all_point_normals,
     // carried_covariance_normal_information_only and ndt_unmatched_point_cost, removed 2026-11-16, and
     // imu_carry_joint_covariance and imu_accel_window_sigma_mps2, removed 2026-11-25, and use_standing_hold,
     // standing_velocity_sigma_mps and standing_reach_sigma_m, removed 2026-12-06, were in this list too).
@@ -131,7 +131,13 @@ std::uint64_t odometry_settings_hash(const OdometryConfig &config)
         "window_settled_step_m",
         "use_surface_pattern", "surface_pattern_cell_m", "surface_pattern_min_range_m", "surface_pattern_max_range_m", "surface_pattern_search_m", "surface_pattern_floor_sigma_m", "surface_pattern_reference_windows",
         "use_place_after_lost_hold"};
-    static const OdometryConfig defaults{};
+    // the values they came with: a built-in default changed since does not change what an old snapshot was made with
+    static const OdometryConfig when_added = []
+    {
+        OdometryConfig config;
+        config.use_surface_pattern = false; // built in as on since 2026-12-23
+        return config;
+    }();
     // settings removed later that were always hashed: hashed with the value they always had, in their place by name,
     // so snapshots and captures made before the removal still match (the turn gyro weighting, removed 2026-11-25)
     static const std::map<std::string, double> removed_hashed = {{"rotation_sigma_inflation_k_turn", 0.0},
@@ -154,8 +160,8 @@ std::uint64_t odometry_settings_hash(const OdometryConfig &config)
             continue;
         if (added_later.count(name))
         {
-            const bool at_default = std::visit([&](auto pointer) { return config.*pointer == defaults.*pointer; }, member);
-            if (at_default)
+            const bool as_added = std::visit([&](auto pointer) { return config.*pointer == when_added.*pointer; }, member);
+            if (as_added)
                 continue;
         }
         h.text(name);
