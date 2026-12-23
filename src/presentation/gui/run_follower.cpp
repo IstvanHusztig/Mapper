@@ -49,6 +49,8 @@ void RunFollower::take_ended_run()
     const RunStatus status = view_model_.status_of(run);
     const bool saved = status.state == RunState::Finished && status.summary;
     // its result is read when the last run of the queue has ended; until then the run's tab shows its final preview
+    if (status.state == RunState::Cancelled)
+        return; // its tab closes
     view_.run_ended(view_model_, !saved || view_model_.runs_waiting() > 0);
     if (!saved)
         return;

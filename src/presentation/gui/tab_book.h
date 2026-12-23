@@ -20,7 +20,7 @@ struct Tab
     std::string type;
     std::string key;   // what it holds: the recording or result folder; empty while nothing is picked
     std::string title; // the name on the tab: its type, and what it holds: "Processing-MyPointcloud" (the user, 2026-12-22)
-    bool busy = false; // a run going in it: it cannot be closed
+    bool busy = false; // a run going in it: it closes only when that has ended (TabClosing)
     bool marked_new = false; // opened by itself (a finished run's result) and not yet looked at
     bool empty() const { return key.empty() && !busy; }
 };

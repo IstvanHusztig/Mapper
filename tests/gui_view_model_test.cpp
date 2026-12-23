@@ -553,6 +553,54 @@ TEST_CASE("gui progress: pause holds the run at its next checkpoint until resume
     CHECK(progress.fraction() == 0.0f);
 }
 
+TEST_CASE("gui progress: a cancelled run ends at its next checkpoint, a paused one at once; the next run isn't")
+{
+    SilentReporter console;
+    GuiProgress progress(console);
+    progress.stage_started(RunStage::Odometry);
+    progress.set_paused(true);
+    std::atomic<bool> ended{false};
+    std::thread run([&] {
+        try
+        {
+            progress.checkpoint();
+        }
+        catch (const RunCancelled &)
+        {
+            ended = true;
+        }
+    });
+    while (!progress.parked())
+        std::this_thread::yield();
+    progress.cancel();
+    run.join();
+    CHECK(ended.load());
+    CHECK_FALSE(progress.parked());
+    CHECK_THROWS_AS(progress.checkpoint(), RunCancelled);
+    progress.reset();
+    CHECK_FALSE(progress.cancelled());
+    progress.checkpoint();
+}
+
+TEST_CASE("gui progress: the clock of a stage stands while the run is paused")
+{
+    StageModel model;
+    model.plan({RunStage::Loading, RunStage::Odometry});
+    model.start(RunStage::Loading, 10.0);
+    model.pause(14.0);
+    model.pause(15.0); // another reading thread comes to its checkpoint: the pause began before
+    CHECK(model.stages(100.0)[0].seconds == doctest::Approx(4.0));
+    CHECK(model.paused_seconds(100.0) == doctest::Approx(86.0));
+    model.resume(114.0);
+    CHECK(model.stages(116.0)[0].seconds == doctest::Approx(6.0));
+    model.start(RunStage::Odometry, 117.0);
+    CHECK(model.stages(120.0)[0].seconds == doctest::Approx(7.0));
+    model.pause(119.0);
+    model.finish(false, 200.0); // stopped while paused
+    CHECK(model.stages(300.0)[1].seconds == doctest::Approx(2.0));
+    CHECK(model.paused_seconds(300.0) == doctest::Approx(181.0));
+}
+
 TEST_CASE("planned stages: the stages switched on in the settings, in the run's order")
 {
     OdometryConfig config;

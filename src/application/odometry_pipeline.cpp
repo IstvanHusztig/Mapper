@@ -100,6 +100,7 @@ bool OdometryPipeline::load()
     progress_->checkpoint();
     if (!inputs_.complete() || !services_.complete() || !inputs_.recording->open(*logger_))
         return false;
+    inputs_.recording->set_checkpoint([progress = progress_] { progress->checkpoint(); });
     state.paths.working_directory_preview = inputs_.preview->location();
     state.paths.working_directory_cache = inputs_.points->location();
     {
@@ -212,7 +213,8 @@ void OdometryPipeline::post_process()
         StepTiming timing(params, *logger_, "loop_closure");
         StageClock clock(stage_seconds_[2]);
         LoopClosureReport report;
-        state.loops_closed = run_loop_closure(windows, params, *inputs_.points, *logger_, params.capture_loop_closure ? loop_closure_capture_ : nullptr, &report);
+        state.loops_closed = run_loop_closure(windows, params, *inputs_.points, *logger_, params.capture_loop_closure ? loop_closure_capture_ : nullptr, &report,
+                                              [this] { progress_->checkpoint(); });
         // the ranges the loop closure protected, for the passage stage (change blind-edges-in-fitted-portions D3)
         loop_closure_protected_ranges_ = report.protected_ranges;
     }
@@ -260,7 +262,7 @@ void OdometryPipeline::post_process()
         progress_->checkpoint();
         StepTiming timing(params, *logger_, "consistency");
         StageClock clock(stage_seconds_[3]);
-        run_consistency(windows, params, *inputs_.points, *logger_);
+        run_consistency(windows, params, *inputs_.points, *logger_, [this] { progress_->checkpoint(); });
     }
 }
 
@@ -274,6 +276,7 @@ bool OdometryPipeline::run_all()
 void OdometryPipeline::save(ResultSink &sink, const GuiPreferences &gui, double elapsed_seconds, PassageReport *passage_report)
 {
     progress_->stage_started(RunStage::Saving);
+    progress_->checkpoint();
     {
         StageClock clock(stage_seconds_[4]);
         StepTiming timing(*config_, *logger_, "save");

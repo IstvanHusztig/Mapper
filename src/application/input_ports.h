@@ -12,6 +12,7 @@
 #include <structures.h>
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <string>
 #include <utility>
@@ -32,6 +33,9 @@ public:
     virtual ~RecordingSource() = default;
     // checks the recording and prints why it can't be processed; call before the rest
     virtual bool open(Logger &logger) = 0;
+    // called now and then while a chunk's points are read, on the reading thread: the run may wait there, or end by an
+    // exception. A source whose reading is short need not call it.
+    virtual void set_checkpoint(std::function<void()>) {}
     // complete LiDAR + IMU pairs
     virtual std::size_t chunk_count() const = 0;
     // may be called from several threads at once

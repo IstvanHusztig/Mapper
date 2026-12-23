@@ -1,6 +1,6 @@
 #pragma once
 
-// File layout of a recording folder: LiDAR chunks (lidar*.laz/*.las) paired with IMU chunks (imu*.csv).
+// File layout of a recording folder: one point cloud (lidar*.laz/*.las) and its IMU data (imu*.csv).
 
 #include "run_reporting.h"
 
@@ -20,5 +20,6 @@ struct RecordingFiles
 
 // Sorts the names, keeps *.laz/*.las and *.csv (case-insensitive), and checks that every file has a partner
 // with the same last four characters of the stem. A missing partner in the middle fails; on the last file
-// it only prints a warning. Needs at least 2 names and an existing folder. Prints why it fails.
+// it only prints a warning. Needs at least 2 names and an existing folder. A second laz or csv is an error: a folder
+// holds one recording. Prints why it fails.
 bool pair_recording_files(std::vector<std::string> input_file_names, RecordingFiles &out, Logger &logger);

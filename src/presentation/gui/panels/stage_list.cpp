@@ -109,5 +109,5 @@ void stage_list(const Look &look, GuiViewModel &view_model)
     ImGui::Dummy(ImVec2(0.0f, px(2.0f)));
     pause_button(t, view_model);
     if (view_model.progress().paused() && !view_model.progress().parked())
-        note(t, look.fonts, Note::Info, "Pausing: after the window or step the run is at.");
+        note(t, look.fonts, Note::Info, "Pausing after the step the run is at; what waits for it goes on then.");
 }

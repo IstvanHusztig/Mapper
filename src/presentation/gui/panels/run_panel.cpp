@@ -223,6 +223,9 @@ namespace
             problem(look, "The run failed; nothing was saved", status.reason);
             stages_of_last_run(look, view_model);
             break;
+        case RunState::Cancelled:
+            small_text(look.fonts, look.theme.muted, "Stopped; nothing was saved.");
+            break;
         case RunState::Refused:
             problem(look, "The settings refuse this run", status.reason);
             break;

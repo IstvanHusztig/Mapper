@@ -407,7 +407,7 @@ namespace
     void export_line(const Look &look, const PlaceExporter::Progress &exporting)
     {
         if (exporting.held > 0)
-            note(look.theme, look.fonts, Note::Info, (exporting.held == 1 ? std::string("An export waits") : std::to_string(exporting.held) + " exports wait") + " until the run is paused or has ended.");
+            note(look.theme, look.fonts, Note::Info, (exporting.held == 1 ? std::string("An export waits") : std::to_string(exporting.held) + " exports wait") + " while a run computes: pause it, or let it end.");
         if (!exporting.running)
             return;
         const bool writing = exporting.chunks > 0 && exporting.chunks_done == exporting.chunks;

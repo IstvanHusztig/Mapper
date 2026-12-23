@@ -8,6 +8,7 @@
 #include "place_marks.h"
 #include "surface_placing.h"
 #include "tab_book.h"
+#include "tab_closing.h"
 #include "view_input.h"
 #include "widgets.h"
 
@@ -45,6 +46,7 @@ struct Request
     std::optional<std::string> tab_type;  // the dropdown's choice: what "+" adds, and an empty tab in front's type
     std::optional<std::uint64_t> tab_front; // a tab clicked
     std::optional<std::uint64_t> tab_close; // its close button
+    bool keep_tab = false;                  // Cancel in the countdown of a tab whose run goes
     bool tab_add = false;                   // "+": a tab of the dropdown's type
     bool minimize = false, maximize = false, close = false; // the window
 };
@@ -59,6 +61,8 @@ void tab_type_dropdown(const Look &look, const ViewArea &area, const TabBook &ta
 // the row of tabs under the toolbar, with a close button each and "+" at its end; returns its empty part, by which the
 // window is moved
 ViewArea tab_strip(const Look &look, const ViewArea &area, const TabBook &tabs, Request &request);
+// at the top of the view while a tab whose run goes is being closed: the countdown with its Cancel, then that it stops
+void tab_closing_box(const Look &look, const ViewArea &view, const TabClosing &closing, const std::string &title, int seconds_left, Request &request);
 // within the result panel: the places to check of the shown result, each in a box that opens and closes
 void places_list(const Look &look, Session &shown, const PlacesView &places, PlaceRequest &request);
 // the map's menu of marks on a right-clicked node (open: ImGui::OpenPopup(marks_menu_id)); what the user chose

@@ -824,7 +824,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       - [x] (the user's look, 2026-12-23) What waits for a run goes on while the run is paused, and stops before it goes
         on (design D42). A click on a pass put the rotation point beside the walk (the mean of its nodes): now on its
         middle node, a section's and a found place's too. A spot's few thousand points were "0.0 M". Messages have a
-        sign and a colour: pale blue what goes on or waits, orange what needs attention, red what failed; help and
+        sign and a colour: yellow what goes on or waits (pale blue was not seen), orange what needs attention, red what failed; help and
         details stay grey.
       - [x] (the user's go, 2026-12-23) An export or a section's read went on when a run started, and its load could
         change the run through the time limit (`real_time_threshold_seconds`). A section's read stops and is asked again

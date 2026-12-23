@@ -50,6 +50,12 @@ inline const char *run_stage_name(RunStage stage)
     return "";
 }
 
+// Thrown by a checkpoint when the run is to end without a result (the GUI's closed tab). Not a std::exception: no stage
+// takes it for a failure of its own and goes on.
+struct RunCancelled
+{
+};
+
 class ProgressReporter
 {
 public:
@@ -57,7 +63,7 @@ public:
     virtual void stage_started(RunStage stage) = 0;
     // done of total units of the current stage
     virtual void progress(std::size_t done, std::size_t total) = 0;
-    // a safe point to pause: returns when the run may go on
+    // a safe point to pause: returns when the run may go on; throws RunCancelled when it is to end
     virtual void checkpoint() = 0;
     // changes windows whose progress is already reported, during the stage that reported them (a view may be reading them)
     virtual void change_finished_windows(const std::function<void()> &change) { change(); }

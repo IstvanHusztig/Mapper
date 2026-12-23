@@ -2162,13 +2162,18 @@ namespace
     class PointRegistrations : public LoopClosureRegistrations
     {
     public:
-        PointRegistrations(const std::vector<LoopSegmentPoints> &points, const OdometryConfig &params) : points_(points), params_(params) {}
+        PointRegistrations(const std::vector<LoopSegmentPoints> &points, const OdometryConfig &params, const std::function<void()> &checkpoint)
+            : points_(points), params_(params), checkpoint_(checkpoint)
+        {
+        }
 
         const LoopClosureTry *registration(int i, int j, bool cross_floor) override
         {
             const auto key = std::make_tuple(i, j, cross_floor);
             if (const auto it = index_.find(key); it != index_.end())
                 return &tries_[it->second];
+            if (checkpoint_)
+                checkpoint_();
             index_[key] = tries_.size();
             tries_.push_back(register_pair(i, j, cross_floor));
             return &tries_.back();
@@ -2236,6 +2241,7 @@ namespace
 
         const std::vector<LoopSegmentPoints> &points_;
         const OdometryConfig &params_;
+        const std::function<void()> &checkpoint_;
         std::deque<LoopClosureTry> tries_; // a deque: the pointers handed out stay valid while it grows
         std::map<std::tuple<int, int, bool>, size_t> index_;
     };
@@ -2272,7 +2278,7 @@ namespace
 } // namespace
 
 int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger,
-                     LoopClosureCaptureSink *capture, LoopClosureReport *report)
+                     LoopClosureCaptureSink *capture, LoopClosureReport *report, const std::function<void()> &checkpoint)
 {
     const std::vector<LoopClosureSegment> segments = loop_closure_segments(windows, params);
     // 1. the segments' world points (the only step besides the registrations that reads points)
@@ -2282,8 +2288,12 @@ int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params,
     std::vector<LoopSegmentPoints> points;
     if (enough_windows)
         for (const auto &s : segments)
+        {
+            if (checkpoint)
+                checkpoint();
             points.push_back(loop_segment_points(windows, s, params, point_store, params.loop_closure_fine_time_placement));
-    PointRegistrations registrations(points, params);
+        }
+    PointRegistrations registrations(points, params, checkpoint);
     PointFineTimeScores fine_time(points, segments, point_store, params);
 
     LoopClosureCapture captured;

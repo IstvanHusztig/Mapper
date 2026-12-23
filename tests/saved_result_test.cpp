@@ -852,6 +852,9 @@ TEST_CASE("saved result: a paused run lets the marked sections be read; resumed,
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     REQUIRE(model.running());
     REQUIRE(model.may_read());
+    const double stands = model.elapsed_seconds();
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    CHECK(model.elapsed_seconds() == doctest::Approx(stands).epsilon(0.001)); // so does the clock
 
     // paused: what waits is read, also with another run in the queue
     model.select_setup(2);

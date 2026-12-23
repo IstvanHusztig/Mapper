@@ -15,6 +15,7 @@ enum class RunState
     Running,
     Finished, // saved: RunStatus::summary
     Failed,   // the recording couldn't be loaded or the run stopped with an error: RunStatus::reason; nothing was saved
+    Cancelled, // stopped by the user: nothing was saved
     Refused   // the settings refuse the run: RunStatus::reason
 };
 

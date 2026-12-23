@@ -103,7 +103,7 @@ public:
     bool running() const { return running_.load(); }
     // how the run stands, or how the last one ended
     RunStatus status() const;
-    // seconds since the current run started
+    // seconds since the current run started, without its pauses
     double elapsed_seconds() const;
     GuiProgress &progress() { return progress_; }
     // the folder of the current run's files (empty before one)
@@ -133,6 +133,9 @@ public:
     // What is read or written stops first; the run goes on when it has (continue_run): it would slow the run's next
     // window, and a window at its time limit gives another result.
     void resume_run();
+    // The run ends at its next step, also a paused one: status() Cancelled, nothing of it is saved, and a result folder it
+    // had begun is deleted. Nothing when none goes.
+    void cancel_run();
     // resumed, but something is still stopping
     bool resuming() const { return resuming_; }
     // once a frame: a resumed run goes on as soon as nothing is read or written any more
@@ -173,6 +176,8 @@ private:
     };
 
     void process();
+    // on the worker thread: the run was cancelled; folder: the result folder it had begun (empty: none)
+    void end_cancelled(const std::filesystem::path &folder);
     RunSummary summary(const std::filesystem::path &folder, double elapsed_seconds) const;
     ProcessingSetup &setup() { return *setups_.at(selected_setup_); }
     const ProcessingSetup &setup() const { return *setups_.at(selected_setup_); }

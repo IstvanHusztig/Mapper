@@ -117,6 +117,7 @@ namespace
         void restore_front_view();
         void show_front_tab();
         void close_tab(std::uint64_t tab);
+        void follow_closing();
         // what a tab held goes: its setup or its result, its marks (saved), its points
         void drop_contents(std::uint64_t tab);
         // the tabs follow what was picked or opened and the run going; the panels and the view the tab in front
@@ -206,6 +207,7 @@ namespace
         Camera camera_;
         static inline const std::string processing_type = "Processing", results_type = "Results";
         TabBook tabs_;
+        TabClosing closing_; // the tab whose run goes, being closed
         // what a tab not in front keeps of the view (design D38): the tab in front's is the window's own
         struct TabView
         {
@@ -370,7 +372,13 @@ namespace
             if (glfwGetWindowAttrib(window_, GLFW_ICONIFIED))
             {
                 // nothing is drawn, but the queue goes on: a run's end wakes this loop (run_changed)
-                if (follow_runs(false))
+                const bool more = follow_runs(false);
+                if (closing_.tab()) // the countdown goes on too
+                {
+                    follow_tabs();
+                    follow_closing();
+                }
+                if (more || closing_.tab())
                     glfwWaitEventsTimeout(0.05);
                 else
                     glfwWaitEvents();
@@ -417,6 +425,7 @@ namespace
         const bool was_dark = options_.dark;
         const Look look{colours, fonts_};
         follow_tabs();
+        follow_closing();
         draw_panels(look, layout, request);
         const Eigen::Matrix4f map_to_clip = camera_.projection(layout.view.width, layout.view.height) * camera_.view();
         choose_spacing(map_to_clip); // before the crosshair, which waits for a full frame
@@ -523,6 +532,8 @@ namespace
         if (own_window_buttons_)
             window_buttons(look, {layout.width - buttons, 0.0f, buttons, layout.tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
         drag_areas_[0] = tab_strip(look, {0.0f, layout.tools, layout.width, layout.tabs}, tabs_, request);
+        if (const Tab *tab = closing_.tab() ? tabs_.find(*closing_.tab()) : nullptr)
+            tab_closing_box(look, layout.view, closing_, tab->title, closing_.seconds_left(glfwGetTime()), request);
     }
 
     void App::draw_panels(const Look &look, const FrameLayout &layout, Request &request)
@@ -1261,6 +1272,8 @@ namespace
         switch_from(from);
         if (request.tab_close)
             close_tab(*request.tab_close);
+        if (request.keep_tab)
+            closing_.keep();
     }
 
     void App::switch_from(std::uint64_t from)
@@ -1321,12 +1334,37 @@ namespace
     void App::close_tab(std::uint64_t id)
     {
         const bool was_front = tabs_.front().id == id;
+        if (const Tab *tab = tabs_.find(id); tab && tab->busy)
+            closing_.ask(id, glfwGetTime());
         if (!tabs_.close(id)) // its run goes
             return;
         drop_contents(id);
         if (was_front)
             restore_front_view();
         schedule_.request_frame();
+    }
+
+    // a tab whose run goes, being closed: at the countdown's end the run is stopped, then the tab goes
+    void App::follow_closing()
+    {
+        const std::optional<std::uint64_t> id = closing_.tab();
+        if (!id)
+            return;
+        const double now = glfwGetTime();
+        const Tab *tab = tabs_.find(*id);
+        switch (closing_.step(now, tab && tab->busy))
+        {
+        case TabClosing::Step::StopRun:
+            view_model_.cancel_run();
+            break;
+        case TabClosing::Step::Close:
+            close_tab(*id);
+            break;
+        case TabClosing::Step::Nothing:
+            break;
+        }
+        if (closing_.tab() && !closing_.stopping())
+            schedule_.request_frame_at(closing_.next_change(now));
     }
 
     void App::follow_tabs()

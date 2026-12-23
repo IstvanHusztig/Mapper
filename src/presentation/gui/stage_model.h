@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 struct StageEntry
@@ -33,6 +34,8 @@ public:
     {
         const std::lock_guard<std::mutex> lock(mutex_);
         entries_.clear();
+        paused_at_.reset();
+        paused_s_ = 0.0;
         for (const RunStage stage : stages)
             entries_.push_back({{stage}, 0.0});
     }
@@ -63,10 +66,29 @@ public:
                 t.entry.total = total;
             }
     }
+    // the run computes nothing from now on, until resume: the time between doesn't count. Twice in a row: once.
+    void pause(double now)
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        if (!paused_at_)
+            paused_at_ = now;
+    }
+    void resume(double now)
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        end_pause(now);
+    }
+    // of the run so far, in all
+    double paused_seconds(double now) const
+    {
+        const std::lock_guard<std::mutex> lock(mutex_);
+        return paused_s_ + (paused_at_ ? now - *paused_at_ : 0.0);
+    }
     // the run is over: its last stage done, or stopped by an error
     void finish(bool ok, double now)
     {
         const std::lock_guard<std::mutex> lock(mutex_);
+        end_pause(now);
         end_running(ok ? StageEntry::State::Done : StageEntry::State::Stopped, now);
     }
     std::vector<StageEntry> stages(double now) const
@@ -77,7 +99,7 @@ public:
         {
             result.push_back(t.entry);
             if (t.entry.state == StageEntry::State::Running)
-                result.back().seconds = now - t.started;
+                result.back().seconds = paused_at_.value_or(now) - t.started;
         }
         return result;
     }
@@ -88,6 +110,17 @@ private:
         StageEntry entry;
         double started = 0.0;
     };
+    void end_pause(double now)
+    {
+        if (!paused_at_)
+            return;
+        const double length = now - *paused_at_;
+        for (Timed &t : entries_)
+            if (t.entry.state == StageEntry::State::Running)
+                t.started += length;
+        paused_s_ += length;
+        paused_at_.reset();
+    }
     void end_running(StageEntry::State state, double now)
     {
         for (Timed &t : entries_)
@@ -100,4 +133,6 @@ private:
 
     mutable std::mutex mutex_;
     std::vector<Timed> entries_;
+    std::optional<double> paused_at_;
+    double paused_s_ = 0.0;
 };

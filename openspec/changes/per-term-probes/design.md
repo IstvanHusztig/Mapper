@@ -1386,7 +1386,9 @@ result through its time limit):
   The run takes the Analysis options as they are when it starts.
 - Pause pauses the running run; the queue waits with it. A failed run leaves its reason in its tab and the queue goes
   on.
-- A running tab cannot be closed (Pause or Cancel first); closing a queued tab takes it out of the queue.
+- Closing a running tab stops its run (the user, 2026-12-23): a box at the top of the view counts down 5 s, and its Cancel
+  keeps the tab and the run. At the end the run stops at its next checkpoint, a result folder it had begun is deleted (no
+  other), and the tab closes. Closing a queued tab takes it out of the queue at once.
 - The status bar names the running tab and how many wait.
 - A tab's settings are those of the file it names: changed since the tab loaded it (another tab's Apply), the file is
   read again when the tab comes to the front and at its Start. Edits that could not be saved stay with their tab
@@ -1570,6 +1572,11 @@ While a run computes no result, marked section or export is read or written: a s
 time limit of its windows. A paused run computes nothing, so all of it goes on during a pause, from the moment the run has
 come to its checkpoint (between two windows, or between two steps of a later stage), not from the click. Resume stops the
 reading first and lets the run go on when it has stopped; what was stopped is read again at the next pause or at the end.
+
+The checkpoints lie close together, so that a pause or a stop is seen at once: every 65536 points while a recording is read
+(before, the forest's 90 s of reading went on after Pause, and an export waited for its end without a word), every window,
+every registration of the loop closure, every update of the passage fit, every consistency pass. Saving is one step. The
+clocks of the stage and of the run stand while the run is paused.
 
 ## Risks / Trade-offs
 

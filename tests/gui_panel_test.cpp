@@ -117,14 +117,50 @@ TEST_CASE("tab row: the x of a tab asks to close that tab, and not to bring it t
     }
 }
 
-TEST_CASE("tab row: a click on a tab's name brings it to the front; a tab whose run goes has no x")
+TEST_CASE("tab row: a click on a tab's name brings it to the front; a tab whose run goes has its x too")
 {
     TabRow row;
     const std::uint64_t first = row.book.front().id;
     row.book.add();
     CHECK(row.find([&](const Request &r) { return r.tab_front == first; }) > 0.0f);
     row.book.set_busy(first, true);
-    CHECK(row.find([&](const Request &r) { return r.tab_close == first; }) < 0.0f);
+    CHECK(row.find([&](const Request &r) { return r.tab_close == first; }) > 0.0f); // it closes after a countdown (TabClosing)
+}
+
+TEST_CASE("tab closing: the countdown's button keeps the tab; while the run stops there is none")
+{
+    PanelStage stage;
+    TabClosing closing;
+    const auto asked = [&](float x, float y) {
+        ImGuiIO &io = ImGui::GetIO();
+        bool keep = false;
+        const auto frame = [&] {
+            keep = stage.frame([&](const Look &look, Request &r) { tab_closing_box(look, {0.0f, 100.0f, 1280.0f, 600.0f}, closing, "Processing-a", 5, r); }).keep_tab || keep;
+        };
+        io.AddMousePosEvent(x, y);
+        frame();
+        frame();
+        for (const bool down : {true, false})
+        {
+            io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+            frame();
+        }
+        frame();
+        return keep;
+    };
+    const auto anywhere = [&] {
+        for (float y = 110.0f; y < 260.0f; y += 12.0f)
+            for (float x = 420.0f; x < 860.0f; x += 40.0f)
+                if (asked(x, y))
+                    return true;
+        return false;
+    };
+    CHECK_FALSE(anywhere()); // no tab is being closed
+    closing.ask(1, 0.0);
+    CHECK(anywhere());
+    closing.step(5.0, true);
+    REQUIRE(closing.stopping());
+    CHECK_FALSE(anywhere());
 }
 
 TEST_CASE("tab row: + asks for a new tab, with any number of tabs of any type open")

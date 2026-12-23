@@ -1,6 +1,7 @@
 #ifndef _LIDAR_ODOMETRY_H_
 #define _LIDAR_ODOMETRY_H_
 
+#include <functional>
 #include "odometry_config.h"
 #include "odometry_state.h"
 #include "window.h"
@@ -16,7 +17,8 @@ void calculate_trajectory(
 bool compute_step_1(
     std::vector<std::vector<Point3Di>> &pointsPerFile, const OdometryConfig &params, OdometryState &state,
     ImuTrajectory &trajectory, std::vector<Window> &windows, PointStore &point_store, Logger &logger, ProgressReporter &progress, const Imu *imu_data = nullptr);
-void run_consistency(std::vector<Window>& windows, const OdometryConfig &params, PointStore &point_store, Logger &logger);
+// checkpoint is called before each pass: a pause waits in it, a cancelled run throws from it
+void run_consistency(std::vector<Window>& windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, const std::function<void()> &checkpoint = {});
 void save_result(std::vector<Window> &windows, const OdometryConfig &params, const OdometryState &state, const GuiPreferences &gui, double elapsed_seconds, ResultSink &sink, PointStore &point_store, Logger &logger);
 void save_trajectory_to_ascii(std::vector<Window>& windows, std::string output_file_name);
 #endif

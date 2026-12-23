@@ -6,23 +6,54 @@
 
 namespace fs = std::filesystem;
 
+namespace
+{
+    // the names of the point clouds and of the csv files among them, in their order
+    void separate_by_type(const std::vector<std::string> &names, std::vector<std::string> &laz_files, std::vector<std::string> &csv_files)
+    {
+        for (const auto &fileName : names)
+        {
+            std::string ext = fs::path(fileName).extension().string();
+            std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
+
+            if (ext == ".csv")
+                csv_files.push_back(fileName);
+            else if ((ext == ".laz") || (ext == ".las"))
+                laz_files.push_back(fileName);
+        }
+    }
+
+    // "2 laz files (a.laz, b.laz)"; empty for one or none
+    std::string too_many(const std::vector<std::string> &files, const char *kind)
+    {
+        if (files.size() < 2)
+            return "";
+        std::string text = std::to_string(files.size()) + " " + kind + " files (";
+        for (std::size_t i = 0; i < files.size(); i++)
+            text += (i ? ", " : "") + fs::path(files[i]).filename().string();
+        return text + ")";
+    }
+
+    // one recording is one laz and one csv in a folder of its own (the user, 2026-12-23); false, and says why, for more
+    bool is_one_recording(const std::vector<std::string> &laz_files, const std::vector<std::string> &csv_files, Logger &logger)
+    {
+        const std::string laz = too_many(laz_files, "laz"), csv = too_many(csv_files, "csv");
+        if (laz.empty() && csv.empty())
+            return true;
+        log_error(logger) << "The folder holds " << laz << (laz.empty() || csv.empty() ? "" : " and ") << csv
+                          << ". A recording is one laz and one IMU csv: keep each recording in a folder of its own.";
+        return false;
+    }
+}
+
 bool pair_recording_files(std::vector<std::string> input_file_names, RecordingFiles &out, Logger &logger)
 {
     std::sort(input_file_names.begin(), input_file_names.end());
 
     std::vector<std::string> csv_files, laz_files;
-
-    // --- Separate files by type
-    for (const auto& fileName : input_file_names)
-    {
-        std::string ext = fs::path(fileName).extension().string();
-        std::transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-
-        if (ext == ".csv")
-            csv_files.push_back(fileName);
-        else if ((ext == ".laz") || (ext == ".las"))
-            laz_files.push_back(fileName);
-    }
+    separate_by_type(input_file_names, laz_files, csv_files);
+    if (!is_one_recording(laz_files, csv_files, logger))
+        return false;
 
     auto get4index = [](const std::string& path) -> std::string {
         auto s = fs::path(path).stem().string();
