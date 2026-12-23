@@ -1,6 +1,6 @@
 ---
 name: region-gui
-description: Owner of dMapper's gui region (docs/regions/gui.md). Give it one question and a standing worktree; it works by replay on its own branch and hands back a branch with its numbers. Started by the orchestrator only.
+description: Owner of dMapper's gui region (docs/regions/gui.md). Give it one question and a standing worktree; it works by the tests and render_bench on its own branch and hands back a branch with its numbers. Started by the orchestrator only.
 model: opus
 effort: medium
 ---

@@ -47,13 +47,15 @@ Drafts, research notes and task texts; each says how current it is.
 
 One knowledge file per code region: what an agent that starts cold reads to own its part of the code (stage 7 of the code-split plan). Kept by the orchestrator from the agents' entries; English only.
 
-- [Regions: who owns what](regions/README.md): The eight regions, who owns which file and function (`owners.toml`), the rules for a region agent, worktrees and the replay gate, the protocol from a question to a merged change, the hand-back form.
+- [Regions: who owns what](regions/README.md): The ten regions, who owns which file and function (`owners.toml`), the rules for a region agent, worktrees and the replay gate, the protocol from a question to a merged change, the hand-back form, the weekly region check.
 - [Region: front-end](regions/front-end.md): Loading, the AHRS orientation, cutting windows, attaching points to nodes.
 - [Region: map](regions/map.md): The NDT map: cell statistics, the seed, the update after each window, the sliding rebuild.
-- [Region: lidar-matching](regions/lidar-matching.md): A point against its cell: residual, Jacobian, the per-point rules, the degeneracy projection.
+- [Region: lidar-matching](regions/lidar-matching.md): What the LiDAR says about where a window is: a point against its cell, the degeneracy projection, the surface pattern, the place found again.
 - [Region: inertial](regions/inertial.md): A window's guess, the motion edges, the accelerometer terms, the states carried from window to window, the hand-off.
 - [Region: solver](regions/solver.md): The normal equations, the Levenberg-Marquardt iterations and why they stop, the step, the window verdict.
 - [Region: back-end](regions/back-end.md): Loop closure, the consistency pass, the odometry snapshot.
+- [Region: passage-fit](regions/passage-fit.md): The passage fit after the loop closure: stations, portions, the revisit fit and its Python prototype.
+- [Region: gui](regions/gui.md): The window and the result view, and what the user has decided about them.
 - [Region: noise-budget](regions/noise-budget.md): Every weight of a window (the noise model), the per-term table, the weak-axis and heading diagnostics.
 - [Region: verification](regions/verification.md): The verification kit and its gate, the verify skills, the baselines, the analysis tools.
 

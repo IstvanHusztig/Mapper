@@ -67,6 +67,8 @@ residuals and Jacobians of these terms; their weights come from the noise model 
 - `src/domain/accelerometer_term.{h,cpp}`: `tait_bryan_rotation_jacobian` (numeric, h = 1e-5), the accelerometer terms
   over the noise model's spans (anchor triples, start velocity, end velocity), `add_start_velocity_prior`,
   `add_zero_velocity`, `add_weak_end_velocity_tie`, `add_velocity_priors`, `add_acceleration_offset_prior`.
+- `src/domain/passage_rests.{h,cpp}`: the gyro bias from the rests, used in the load (`gyro_bias_from_rests`; also under
+  the passage fit's settings, but this region's); test `tests/passage_rests_test.cpp`.
 - `src/domain/window_steps.{h,cpp}`: `place_window_after`, `place_windows_after`, `estimate_previous_velocity`,
   `window_rests`, `mean_shift_of`, `guess_window_translations`, `predict_window_poses`, `apply_gyro_bias_prior`,
   `integrate_window_translations`, `repropagate_window_tail`, and `convergence_of` (a solver
@@ -76,7 +78,8 @@ residuals and Jacobians of these terms; their weights come from the noise model 
   carried end velocity grown over the gap, else the first-window rest or `imu_velocity_initial_sigma_mps`),
   `update_acc_term_after_window` (velocity and offset carried, `acceleration offset` log line),
   `update_gyro_bias_after_window` (`gyro bias` log line, clamp warning, bias carried).
-  Also `log_accelerometer_fit` (behind `log_window_diagnostics`): the accelerometer term's fit to the result, this
+  Also `note_first_window_rest` (warns when the sensor does not rest in the first window, from which gravity is taken) and
+  `log_accelerometer_fit` (behind `log_window_diagnostics`): the accelerometer term's fit to the result, this
   region's own diagnostic.
 - Tests: `tests/window_steps_test.cpp`; the motion and accelerometer cases of `tests/window_terms_test.cpp` and the gyro
   bias and `imu always on` cases of `tests/scan_to_map_test.cpp` (shared files).
@@ -180,7 +183,7 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
   IDENTICAL; the output params TOML loses three lines (the 44 and 44_short manifests updated for that file only);
   the `noise budget` and `window noise` log lines are shorter. A settings file that still names a removed key is
   refused. The gait reading (`src/domain/gait.*`) stayed without a caller and was removed on 2026-12-07 (R37).
-- **2026-12-02, the accelerometer phase in the revisit fit (read-only; the back-end's `tools/revisit_fit.py`; design
+- **2026-12-02, the accelerometer phase in the revisit fit (read-only; `tools/revisit_fit.py`, now passage-fit's; design
   D36 of `revisit-joint-fit`).** `force_rows` kept a window only at knots that are multiples of T/ks, so the centres
   lay 2 s apart and positions at odd seconds were never read.
   - Recording 9 at 149 s: |r| 0.749 / 0.504 m/s2 at the odd phase (the chain's coarse / final result before D35's fix),
@@ -196,7 +199,7 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
     `level_diagnostic.py`, `synth_bump.py`); the runs `experiments/passages/chain/full_rec9`,
     `experiments/passages/rec9/bias/accel_stay_full`.
   - Open: whether the 0.02 m/s2 is kernel-correlated noise (the whitening trusts neighbouring windows' differences).
-- **2026-11-20 .. 12-02, the revisit fit prototype's inertial rows (the back-end's `tools/revisit_fit.py`, design D4,
+- **2026-11-20 .. 12-02, the revisit fit prototype's inertial rows (`tools/revisit_fit.py`, now passage-fit's, design D4,
   D15, D18, D28).** The gyro between knots less a bias on knots about 10 s apart (random walk 0.005 deg/s/sqrt(s)), held at two
   rests (start and end); the accelerometer as the change of velocity over overlapping +-2 s windows (sigma
   0.02 m/s2, offset within 0.1 m/s2). Findings:

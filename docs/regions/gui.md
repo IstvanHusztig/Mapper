@@ -1,0 +1,151 @@
+# Region: gui
+
+<!-- docs-nav -->
+> [dMapper docs](../README.md) › Region knowledge files · [All documents](../README.md) · [Regions](README.md)
+
+The window `dMapper.exe` and the result view: the run panel, the tabs, the toolbar, the log, the 3D view and everything a
+person does with a saved result (places to check, notes, full-density sections, export). A region of its own since
+2026-12-23 (the user's decision; one job, not to be split for its size).
+
+## Contract
+
+The window and the result view: they show a run and a saved result as they are, take the user's input, and never change a
+number of the processing.
+
+**Takes**
+- From the orchestrator: `OdometryPipeline` with its ports, the settings and their refusals, `ProgressReporter`, the
+  settings list and its descriptions (`setting_list`), `setting_file` for saving an edit.
+- A saved result folder (`lio_result_<n>` or a CLI output folder): the trajectory, the window record, the parameters file
+  and the chunk clouds.
+- The user's mouse, keys and dialogs.
+
+**Gives**
+- The window, the live preview and the trajectory while a run goes, the result view, its places and notes
+  (`places_to_check.json` in the result folder), the overview (`overview/overview.bin` in the result folder), a place
+  exported as LAZ, the session log file, the window's own settings (`%APPDATA%\dMapper\app_settings.toml`).
+
+**What the others rely on**
+- For the same input and settings a run started in the window gives the same result as the command line's.
+- The preview and the trajectory read a run's windows only inside `GuiProgress::read_finished_windows`, only during the
+  odometry; during a run the window draws at most about 10 frames per second, because a slower run would change results
+  through `real_time_threshold_seconds`. Idle it draws nothing.
+- While a run goes nothing is read from disk for the result view (an open or a section asked for waits).
+- The view's logic is free of ImGui, GLFW and GL (`lo_gui_view_model`, built with the infrastructure's include
+  directories only), so tests reach it.
+
+## Owns
+
+- `src/main_gui.cpp`, `src/presentation/gui/**` (the app and frame loop, the panels, the view-model, tabs, run queue and
+  follower, renderer, scene, camera, picking and surface placing, preview, themes, shortcuts, settings).
+- The result view's logic: `src/application/cloud_cubes.*`, `full_density.*`, `overview_thinning.*`, `place_notes.*`,
+  `result_places.*`, `saved_result.*`; `src/infrastructure/overview_file.*`, `place_export.*`, `place_notes_file.*`,
+  `saved_result_folder.*`.
+- Tests: `tests/gui_*_test.cpp` (`gui_panel_test.cpp` is the program `gui_panel_tests`), `cloud_cubes_test.cpp`,
+  `full_density_test.cpp`, `overview_thinning_test.cpp`, `place_notes_test.cpp`, `result_places_test.cpp`,
+  `saved_result_test.cpp`.
+- Not owned, though close: the report of a run (`report_*`), the settings, their list and descriptions, the command line
+  (orchestrator); `tools/render_bench/` (verification, although it compiles `renderer.cpp`); the loader's use of the
+  `ResultSink`'s files (orchestrator).
+
+## Decided by the user
+
+Do not undo any of these without a new decision.
+
+- **Live preview, the rotation point** (2026-12-21, 10.6r): while a run is shown live, the view turns about the red cross
+  (the run's last finished pose) and the point moves with it, **never with the mouse**. It applies when a run's preview is
+  shown (a run is going, the run is this tab's, and no Results tab is in front); it is held while a button is down in the
+  view or the camera moves on its own; the result view stays as it is (`src/presentation/gui/live_pivot.h`,
+  `App::follow_red_cross`). It first followed the mouse (b3a94fb6) and was changed.
+- **Tabs** (2026-12-21 and -22, design D38): the type dropdown in the upper left corner sets the type of a new tab and of an
+  empty one; "+" adds a tab of that type; the type of a non-empty tab can't change. Several Processing tabs run one after
+  the other, never at once (Start while another goes queues). A finished run opens a new Results tab, in front only if the
+  run's tab was. A tab is named after its type and what it holds, "Processing-<name>".
+- **Menus:** the view and the analysis options are in the toolbar's View and Analysis menus only (2026-12-21); the Settings
+  window holds only what no menu holds. Every setting is explained on mouse over, with its name (`name_tooltip`).
+- **Input:** no Ctrl + click (2026-12-17); the rotation point is set from a node's or the cloud's menu, R or Shift+R. The
+  fixed views are the view cube's only, no key (2026-12-15). Marking places is by spot or section, not "Mark a place
+  here" at a node (2026-12-17).
+- **Density** (2026-12-15 and -17): no fixed limit of points (the limits follow the free memory); the overview is coarsened,
+  never a part of the walk dropped; flat surfaces thinned harder than edges and rails. Full density is loaded only for what
+  is marked for analysis (2026-12-15), a spot's passes only within 1.5 m of the spot. "Most points" is not a setting
+  (2026-12-17). A whole result loaded in the background and drawn in layers was tried and rejected (2026-12-15).
+- **Settings files:** the window's own settings (theme, colour, point size, panels, density, Analysis options) are kept in
+  the app settings, never written into a run's settings file (change `separate-app-settings`).
+- **Surfaces** (2026-12-18, -19): hiding points behind surfaces is an option, off by default; the web and the discs were
+  removed. The crosshair's limits are the measured ones: wrong at most 10 % and at most a quarter of `pick_point`'s, lookup
+  at most 4 ms, sorting at most 115 ms (2026-12-17).
+- **No levels:** no "simple" / "advanced" switch in the result view (design D28, 2026-12-14).
+
+## How to check your work
+
+- **Unit tests** (Release): `cmake --build --preset x64-Release --target lidar_odometry_tests gui_panel_tests` (vcvars
+  loaded), then `ctest --test-dir out/build/x64-Release`. The `tests/gui_*` files drive the view-model, camera, picking,
+  placing, tabs, run queue and click gate without a display; `gui_panel_tests` draws the panels by ImGui without a window
+  and clicks them; the result view's tests are those named above.
+- **Drawing and loading:** `render_bench <result> [--loader | --surface <million> | --hide [<folder>] | --card | --tiles]`
+  and `render_bench - --hide-check` (known answer); a display is needed, run it alone and with dMapper closed
+  ([tools/README.md](../../tools/README.md)). Times are this computer's: compare two rows of one run.
+- **No replays.** Never start a run, never change `settings/`, never write into a user's result folder (`--hide` saves the
+  overview there: give it a copy). Put logic where a test reaches it, not into a drawing function.
+- **The user judges** how it looks and feels: say what to try, step by step, and what you could not test.
+
+## Known flaws
+
+- **R27** (recorded, cosmetic): during the saving's two extra passes the Saving stage stands still for 40-70 s and Pause is
+  not honoured there; the cause is in `lidar_odometry.cpp` (orchestrator).
+- **R79** (open, minor; reporting after a move of the path by a place found again). This region's: the live view keeps the
+  unmoved path until the run ends (`run_view.cpp`); the wording of a moved section in the window and the log was fixed
+  2026-12-22. Not this region's: `--probe report` counts the move as work of the later stages and still says "held by the
+  surface pattern" (orchestrator); `placed_move` keeps the slipped move (lidar-matching; slightly in the back-end's weak
+  rule).
+- Listed as open in `openspec/changes/per-term-probes/tasks.md` (not re-checked against the code): an export goes on when a
+  run starts and its load can change the run through the time limit (10.6k, waits for a go); two dMapper windows share one
+  `gui_log.txt` (10.4c); `Camera::go_to` during a view transition freezes its angles midway; two separate edits of one field
+  merge into one undo step; a section being read when the marked points or the spot radius change is filed with the old
+  values; an error out of the window just as a run ends can free the view-model under its last notification; a section no
+  longer shown still reads all its chunks; `pick_point` and `PlaceMarks::add_place` are dead and to be removed (10.4b).
+  The room for points is known only while the cloud is drawn.
+
+## To split in the first job
+
+From `python tools/function_sizes.py src --min 80` (2026-12-23): `toolbar` (`panels/toolbar.cpp`, 88 lines),
+`read_overview_file` (`overview_file.cpp`, 87), `LogPanel::draw` (86), `view_cube` (`panels/overlays.cpp`, 85).
+
+## Experiments
+
+One line each; evidence in `openspec/changes/per-term-probes/` (design and tasks, group 10) and its folders.
+
+- **2026-12-23:** a tab reads its parameter file again when selected and at Start (R80); section reads stop at a run's start
+  (R81); a node clicked in the hiding's wait is bounds-checked (R84).
+- **2026-12-21 .. 22:** tabs built (D38), run queue, Results tabs; the user's look 2026-12-22 good.
+- **2026-12-18:** cloud drawn by cubes of 3 m, one point per pixel by distance (D37): forest 40.7 M whole map 8 ms median,
+  inside 20 ms (worst 30); building 4.9 M whole 3 ms, inside 8 ms (worst 15). `render_bench/2026-12-18_card_and_tiles/`. Point limit by measured
+  card time failed (80 changes in 12 minutes).
+- **2026-12-17:** surface pick (D36): wrong 5.5-9.5 % against `pick_point`'s 40-51 %, lookup 1.6-3.3 ms, sorting up to
+  113 ms; spot pick median 33-41 ms on 4.9 M plus 4.5 M points.
+- **2026-12-15:** overview thinned by shape (D28); levels of the overview under marked sections (6.6 M points at 1.4 px in
+  33 ms); Livox 4 open 2.2 -> 4.2 s with the levels.
+- **2026-12-14 .. 16:** result view, places to check and notes (10.3, 10.3b), the user's look passed.
+
+## Ideas rejected
+
+- A whole result loaded in the background and drawn in 16 layers in time order (2026-12-15): parts vanished at every move.
+- Drawing limit from the points a card draws within 33 ms (10.6e): not one number; replaced by cubes and a spacing.
+- Discs and the "web" drawn to close walls (10.6l, removed 2026-12-19 for the surface hiding).
+- The rotation point following the mouse in the live preview (2026-12-21).
+
+## Open questions
+
+- Should an export or a section's read stop, wait or be named when a run starts (10.6k)?
+- Export of the whole card of a marked section and the report file (10.6, 10.7, 10.8) are not built; the Analysis menu in
+  the result view (10.6c) is not built.
+- A slab or box that shows only part of the cloud (a plan view of a cave) is wished for, not planned.
+- A fly mode (10.6f) is proposed and waits for the user's go.
+
+## See also
+
+- [Regions](README.md)
+- [User guide: Inputs and outputs](../index.html#inputs)
+- [Code-review tracker](../code-review-tracker.md)
+- [Performance](../PERFORMANCE.md)
+- [All documents](../README.md)

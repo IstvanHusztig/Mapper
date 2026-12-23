@@ -73,10 +73,13 @@ window verdict. It knows no term's maths; it owns the order in which a window's 
 - `src/domain/scan_to_map.{h,cpp}`: `optimize_lidar_odometry` (one iteration, used by the tests and the guard),
   `stepped_poses`, `ndt_window_cost` (diagnostics; repeats the NDT point rules of lidar-matching), `ScanToMapWorkspace`,
   `ScanToMapCost`.
+- `src/domain/settled_steps.{h,cpp}`: when a window's iterations have settled (the stop rule) and the record of every
+  iteration; `src/infrastructure/iteration_table_csv.{h,cpp}`: `window_iterations.csv`.
 - `src/domain/window_verdict.{h,cpp}`: `judge_window`, `summarize_run`, `log_run_verdict`, `log_window_verdict`.
 - In `src/application/run_odometry.cpp`: `run_lm_iterations` (builds the problem and the options, the clock),
-  `solve_window`, `window_evidence`.
-- Tests: `tests/lm_solver_test.cpp`, `tests/normal_equations_test.cpp`, `tests/window_verdict_test.cpp`; its cases in the
+  `solve_window`, `window_evidence`, `keep_convergence`, `log_iteration_convergence`, `log_convergence_summary`,
+  `log_solver_analyses`, `warn_about_solver_faults`.
+- Tests: `tests/lm_solver_test.cpp`, `tests/normal_equations_test.cpp`, `tests/window_verdict_test.cpp`, `tests/settled_steps_test.cpp`; its cases in the
   shared `tests/scan_to_map_test.cpp` and `tests/window_terms_test.cpp`.
 
 ## How to check your work
@@ -156,7 +159,7 @@ None (`python tools/function_sizes.py src --min 80`, 2026-11-18: no function of 
 
 ## Experiments
 
-- **2026-11-28 .. 12-02, the revisit fit prototype's iterations (the back-end's `tools/revisit_fit.py`, design D24,
+- **2026-11-28 .. 12-02, the revisit fit prototype's iterations (`tools/revisit_fit.py`, now passage-fit's, design D24,
   D29-D31, D33, D35).** A Gauss-Newton fit over coarse-to-fine levels with patches and pairs formed again at every
   update; no update is accepted on the cost it reaches. Findings:
   - The fit never meets its 2 mm settle rule; two schedules differ by up to 0.7 m along in a stretch without relief

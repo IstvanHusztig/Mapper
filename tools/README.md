@@ -1024,6 +1024,7 @@ process has ended is ignored.
 python tools/region_owners.py                                    # is the ownership list consistent?
 python tools/region_owners.py --owner src/application/run_odometry.cpp
 python tools/region_owners.py --diff <base>..<branch> --region map
+python tools/region_owners.py --survey                           # what is new since the last check, how big is each region?
 ```
 
 Checks `docs/regions/owners.toml` (who owns each file and function; see `docs/regions/README.md`): every named file
@@ -1031,6 +1032,10 @@ exists, nothing is named twice, every named function is found in its file. With 
 outside its region: other owners' files, and in files with function entries (`run_odometry.cpp`) the functions the
 changed lines lie in. A shared test file is listed for the orchestrator to read and does not fail the check. Exit 1 when
 the branch leaves its region. An agent's definition cannot restrict paths; this check does it after the fact.
+
+`--survey` (read-only; the weekly region check, `docs/regions/README.md`) lists per region its source files and lines now
+and at the commit `checked_to` of `owners.toml`, the lines of its knowledge file, and the files added, renamed or removed
+since that commit with their owners. It measures and decides nothing.
 
 ## Regression baseline (compare_baseline.py, cut_recording)
 

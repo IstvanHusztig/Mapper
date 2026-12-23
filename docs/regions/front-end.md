@@ -70,7 +70,7 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
 - lidar-matching and map: `index_pose` indexes the window's nodes; `WindowIntermediate` points are in the sensor frame.
 - The surface pattern reads each point's `intensity` (the recorded reflectivity) and range from its node, and the
   comparison of places after a section without hold its position and `index_pose` (`surface_pattern.cpp`,
-  `place_after_lost_hold.cpp`; the orchestrator's).
+  `place_after_lost_hold.cpp`; lidar-matching's).
 - map: `seed_map` places `initial_points` with `m_g` (C21).
 - inertial and back-end: `imu_kinematics` (`exp_so3`, `rotation_of`, `relative_rotation`,
   `remove_gyro_bias_from_rotations`, `world_acceleration`, `is_window_stationary`) is called from `window_steps.cpp`,

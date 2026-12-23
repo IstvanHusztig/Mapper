@@ -3,12 +3,19 @@
 <!-- docs-nav -->
 > [dMapper docs](../README.md) › Region knowledge files · [All documents](../README.md) · [Regions](README.md)
 
-The LiDAR side of a window's optimization: every point of the window against the NDT cell it falls into, as a 6x6 block
-and a right-hand side for its node. It applies the per-point rules the noise model names, collects the window's
-translation information from the matched cells' normals, and projects the NDT blocks away from translation directions
-that information calls blind.
+What the LiDAR says about where a window is, in three ways. The NDT term: every point of the window against the NDT cell it
+falls into, as a 6x6 block and a right-hand side for its node, with the per-point rules the noise model names, the window's
+translation information from the matched cells' normals and the projection away from blind translation directions. The
+**surface pattern**: the reflectivity of all surfaces, matched against the windows before. The **place found again** after a
+section without hold.
 
 ## Contract
+
+What the LiDAR says about where a window is: a point against its cell (residual, Jacobian, the per-point rules, whose
+parameters come from the noise model, the degeneracy projection, the translation information), the reflectivity pattern of
+all surfaces against the windows before, and the place found again after a section without hold.
+
+The NDT term:
 
 **Takes**
 - From the window loop, through `WindowProblem::linearize` (solver region): the window's points (`std::vector<Point3Di>`,
@@ -57,17 +64,41 @@ that information calls blind.
   second copy there, beside `ndt_term.cpp::ndt_point_weight` and `apply_huber_and_scale`. A change of a rule here must
   be made there too (orchestrator / solver).
 
-**Beside it, not this region's** (no file of them is named in `owners.toml`, so they are the orchestrator's): the hold of
-the surface pattern (`surface_pattern.*`, `surface_pattern_step.*`, `use_surface_pattern`), which holds a window along a
-direction this region's terms do not, and the comparison of places after a section without hold
-(`place_after_lost_hold.*`, `lost_hold_step.*`, `use_place_after_lost_hold`). Both on in the Livox settings.
+The surface pattern (`[surface_pattern] use_surface_pattern`, on in the Livox settings, off in the built-in defaults,
+inside the odometry settings hash; `openspec/specs/surface-pattern-hold/`):
+
+- Takes the window's points (reflectivity and range from their node, 1.7-10 m), guessed poses and the points of the
+  `surface_pattern_reference_windows` (8) windows before. Pictures of 10 cm cells, each its mean reflectivity less the local
+  mean; shifts over a box in all three directions.
+- Gives the best shift and a 3x3 information matrix (zero where nothing is claimed), held on the window's middle node as the
+  term `surface_pattern` (in the per-term table, in the solve's total, a source of `--term-scale`); and the reading
+  `pattern_measured` (claimed sigma on the weak axis 0.10 m or less; record column `floor_measured`, snapshot, capture).
+  The back-end's weak rule reads it through `WindowReadings::travel_measured()`. No result depends on the thread count.
+
+The place found again (`[place_after_lost_hold] use_place_after_lost_hold`, on in the Livox settings, off in the defaults,
+inside the hash; `openspec/specs/place-after-lost-hold/`):
+
+- After a section of 2 windows or more and at most 10 s with an information ratio under 0.02, the points above the ground
+  are laid on those of the 4 s before it (level shifts up to 2 m). The path moves only when one place fits clearly best and
+  two windows in a row agree within 10 cm (the second window's later half too); windows keep their solved poses until the
+  odometry's end, and whatever continues from a window asks for the moved end (`end_to_continue_from`).
+- A moved section has the mark `place_found_again` (record schema 5) and counts as measured; a run without such a section
+  is bit for bit that of the setting off. A replay from a record refuses moves that differ from the recorded ones; a window
+  capture replay is refused with either setting on.
 
 ## Owns
 
 - `src/domain/ndt_term.h`, `src/domain/ndt_term.cpp`: the point terms of both grids (`sum_ndt_point_terms`,
   `sum_ndt_grid_blocks`, `NdtGrid`), the Huber kernel (`ndt_huber`), the per-point weight, the degeneracy projection
   (`ndt_degeneracy_projection`, `add_ndt_blocks`, `add_projected_ndt_blocks`) and `window_translation_information`.
+- `src/domain/surface_pattern.{h,cpp}`, `src/application/surface_pattern_step.{h,cpp}`, `tests/surface_pattern_test.cpp`;
+  in `window_solver.cpp`, `add_surface_pattern_hold` (a function entry; the weight goes into the model through the
+  noise-budget's `hold_surface_pattern`).
+- `src/domain/place_after_lost_hold.{h,cpp}`, `src/application/lost_hold.h`, `lost_hold_step.{h,cpp}`,
+  `tests/place_after_lost_hold_test.cpp`.
 - Its cases in the shared test files `tests/window_terms_test.cpp` and `tests/scan_to_map_test.cpp` (below).
+- Not owned: the Python references `tools/surface_pattern.py`, `tools/place_after_lost_hold.py` and their tests
+  (verification); the loop closure's use of the marks (back-end); settings and the pipeline (orchestrator).
 
 ## How to check your work
 
@@ -81,7 +112,13 @@ direction this region's terms do not, and the comparison of places after a secti
   - Run these (the `scan-to-map*` pattern also runs the solver's and the inertial region's cases of that shared file): `lidar_odometry_tests -tc="scan-to-map*,window terms: the degeneracy*,window terms: the NDT*,window term table: NDT*,window term table: in a corridor*"`.
   - The characterization guard ("scan-to-map characterization", skipped; it covers Huber and scales, the projection
     and the cost) runs inside `python tools/step_checks.py`.
-- **Replays:** `python tools/run_replay.py <capture> <settings>`; then `python tools/step_checks.py` (both captures,
+- The surface pattern and the place found again: `tests/surface_pattern_test.cpp` (`-tc="surface pattern*"`; one case, the
+  port check on `tools/surface_pattern.py export` scans, is skipped), `tests/place_after_lost_hold_test.cpp`,
+  `tests/test_surface_pattern.py`, `tests/test_place_after_lost_hold.py`. `--replay` of a window capture is **refused with
+  either setting on**: replay from a run's record instead, `dMapper-cmd --replay-from <record> <recording> <settings>
+  --windows a-b` (bit for bit with the record's settings). The last window alone
+  (`--windows <last>-<last>`) runs the place comparison over a whole recorded walk in a minute or two without solving it.
+- **Replays:** `python tools/run_replay.py <capture> <settings>` (with the two settings off, as in the step checks' captures); then `python tools/step_checks.py` (both captures,
   44_short 20-40 s and Livox 3 100-130 s, the per-term table, 44_short) says whether a change changes a number.
 - **Readings that are this region's:**
   - per-term table (`log_window_terms = true`, `dMapper-cmd --probe table <result or csv> --windows N`, `summary` for a range): the rows
@@ -98,9 +135,23 @@ direction this region's terms do not, and the comparison of places after a secti
 
 ## Known flaws
 
+- The surface pattern's hold is 3-6 % of the stiffness along travel even at full claim, and the carried velocity claims to be
+  more exact than it is (end velocity 6 claimed sigmas off in one failed replay; `surface-pattern-hold` design).
+- A repeating pattern wider than the search box leaves one peak and the guess decides which; wet or bare rock without pattern
+  gives no term; moving things lower the claim. A turn between window and reference is not searched. Tested on a forest, two
+  buildings and one passage: nothing follows for a cave.
+- The place found again is read off one real slip in one recording (2 m search, level shift only); in a passage that looks
+  alike everywhere it stays silent.
+- **R74** (open, recorded, the mark is this region's, the rule the back-end's): a weak window the pattern measured counts as
+  measured even when its solve stalled after the match (the mark is the match at the guess, not agreement of the result).
+- **R76** (measured 2026-12-22): after a move the points of the section without hold stay in the map at the slipped place; with
+  slips planted at one sign they do no clear harm (writing them again was taken out, the user's decision).
+- **R79** (open, minor): `--probe report` still calls a moved section "held by the surface pattern" (`report_later.cpp`,
+  orchestrator) and counts its move as work of the later stages; the live view keeps the unmoved path until the run ends;
+  `placed_move` keeps the slipped move.
 - **R73** (open): in a section where the LiDAR holds almost nothing along the path (information ratio 0.011-0.023) the
   odometry's distance is unstable; five replays and runs of one section ended 6-49 m apart, and the degeneracy
-  projection's thresholds switch the LiDAR off there. Cause not found. The surface pattern (not this region's) holds
+  projection's thresholds switch the LiDAR off there. Cause not found. The surface pattern holds
   such a section where the surfaces carry a pattern: the same section in four variants 51.54-52.02 m, ends at most
   0.56 m apart (`openspec/changes/archive/2026-12-23-surface-pattern-hold/design.md`, "Measured in C++").
 - **C16** (reported): fractional degeneracy projection. For a direction with scale `s` between 0 and 1 the projected
@@ -134,21 +185,33 @@ direction this region's terms do not, and the comparison of places after a secti
 
 ## To split in the first job
 
-None (`python tools/function_sizes.py src --min 80`, 2026-11-18: no function of `ndt_term.*` is above 80 lines).
+None (`python tools/function_sizes.py src --min 80`, 2026-12-23: no function of this region's files is above 80 lines).
 
 ## Experiments
 
-- **2026-12-02, the pair rows' derivative in the revisit fit (read-only; the back-end's `pair_rows`; design D36 of
+- **2026-12-22, every surface's pattern** (`surface-pattern-hold`, `ground-pattern-hold`; the floor's pattern was removed, the
+  user's decision): forest 30-82 s, steps 48-53 m, four variants 51.54-52.02 m, ends at most 0.56 m apart; Livox 3 100-128 s
+  moves at most 1.1 mm (limit 5); Livox 4 100-110 s 9.68 m (about 10). Planted test beyond 3 claimed sigmas 0-0.3 % on four
+  recordings. Full runs: Livox 3 within 6 mm of the floor version, recording 9 the same map (0.37 m, repeats 0.36 m), forest
+  51.7 m, time +10 to +18 % (rough). `experiments/surface_pattern/`;
+  `openspec/changes/archive/2026-12-23-surface-pattern-hold/design.md`.
+- **2026-12-22, the place found again** (`place-after-lost-hold`): planted shifts 0.2-1.5 m, forest 90 of 100 found, Livox 4
+  23 of 100, none wrong by more than 10 cm; no move on Livox 4, recording 9 or forest 30-82 s; the street sign 48 -> at most
+  4 cm; a slip of 30 cm lengthwise was then moved twice (62 cm off) until the window's end was asked too (3.5 cm). Time not
+  measured. `experiments/surface_pattern/sign/`, `place/`;
+  `openspec/changes/archive/2026-12-23-place-after-lost-hold/design.md`.
+
+- **2026-12-02, the pair rows' derivative in the revisit fit (read-only; `tools/revisit_fit.py` `pair_rows`, now passage-fit's; design D36 of
   `revisit-joint-fit`).** Each end of a pair was projected with its own knots' held translation and rotation, while
   the update moves every knot fully. On the chain's level 2 update 3 (148-149.8 s) the per-end projection changes the
   sideways class's wanted move along from 63.53 cm (exact rows, normal matrix rebuilt) to 59.95 cm; on the accepted
   inputs 30.07 -> 36.31 cm. Rotation projectors make no difference. Codex's count holds: 2,027 local sideways rows carry
   +49.82 cm (47.26 with exact rows; they are oblique faces, normals 7-17 % along the corridor). By finite difference a
   common shift changes a pair's distance by 0.000, the rows as run report +0.08 to +0.18 per m; one projector per pair
-  cancels it but halves the step's prediction. Exact rows were built by the back-end and break four guard tests
+  cancels it but halves the step's prediction. Exact rows were built (by the back-end then) and break four guard tests
   (D36); not merged. Evidence: `experiments/regions/lidar-matching/2026-12-02-pair-derivative/` (`pair_derivative.py`,
   `span.out`, `split_current.out`).
-- **2026-11-20 .. 12-02, the revisit fit prototype's pairs (the back-end's `tools/revisit_fit.py`, design D2, D16,
+- **2026-11-20 .. 12-02, the revisit fit prototype's pairs (`tools/revisit_fit.py`, now passage-fit's, design D2, D16,
   D35).** Not the NDT term: pairs of planar patches (one voxel in one 0.2 s knot interval) seen on two visits, searched
   along the patch's normal within the level's gate, kept only when other views of the same pass confirm the plane.
   Findings that carry to matching in general:
@@ -231,12 +294,20 @@ None (`python tools/function_sizes.py src --min 80`, 2026-11-18: no function of 
   `openspec/changes/archive/2026-10-09-hessian-degeneracy-detection/`.
 - **All-point normals for the projection** (`degenerate_projection_all_point_normals`, roadmap P1 fix (a)): on a 125 s
   Livox 4 prefix it ran away (62 m off by 100 s). Never on; removed 2026-11-16 (stage 0). `docs/agents/roadmap.md`.
+- **A separate hold for the floor's pattern** (`[ground_pattern]`, removed 2026-12-22, the user's decision): replaced by the
+  pattern of all surfaces; its keys load and are ignored with a message. `openspec/changes/archive/2026-12-23-ground-pattern-hold/`.
+- **Switching the surface pattern on only where the scans are weak** (dropped by the user 2026-12-22): always on.
+- **The `exp(L)` rule for rival places** (2026-12-22): roof beams 0.75 m apart and a bare passage were answered 40-150 cm wrong
+  with 3-4 cm claimed; replaced by the spread of the rivals. Design D4.
+- **Less trust in the carried speed** instead of the place found again (2026-12-22): failed the forest and Livox 3 gates.
 - **A cost for unmatched points** (`ndt_unmatched_point_cost`): unit test showed 16 too small (500 m off the map 96,000
   against 337,000 for 8 cm off); never on; removed 2026-11-16. The cost still counts unmatched points.
   `docs/agents/roadmap.md` (M2).
 
 ## Open questions
 
+- Should the guess itself be moved by the surface pattern's measured shift before the iterations? Should the reference reach
+  further back than 8 windows (a place measurement over a longer section)? Is one node enough for a long window?
 - The in-plane part causes the passage stall and cannot be removed yet: without it the inertial carry must hold where
   the normal part says little along travel, and it runs away in one stretch (Experiments 2026-11-18). What biases the
   in-plane residual of points ahead of their node (sparse cells first seen from far are the candidate) is not measured.
@@ -253,6 +324,7 @@ None (`python tools/function_sizes.py src --min 80`, 2026-11-18: no function of 
 
 - [Regions](README.md)
 - [Degeneracy and the information matrix](../degeneracy-information.html)
+- [Back-end region](back-end.md) (the loop closure reads the marks)
 - [The per-term table](../window-terms.html)
 - [Code-review tracker](../code-review-tracker.md)
 - [Code-split plan](../code-split-and-region-agents-plan.md) (stages 2 and 3)

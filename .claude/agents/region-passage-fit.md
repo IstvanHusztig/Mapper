@@ -1,6 +1,6 @@
 ---
 name: region-passage-fit
-description: Owner of dMapper's passage-fit region (docs/regions/passage-fit.md). Give it one question and a standing worktree; it works by replay on its own branch and hands back a branch with its numbers. Started by the orchestrator only.
+description: Owner of dMapper's passage-fit region (docs/regions/passage-fit.md). Give it one question and a standing worktree; it works by the passage replay on its own branch and hands back a branch with its numbers. Started by the orchestrator only.
 model: opus
 effort: medium
 ---

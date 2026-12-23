@@ -48,8 +48,8 @@ cmake --build --preset x64-Release --target dMapper-cmd dMapper
 
 ## Regions
 
-The code is divided into eight regions (front-end, map, lidar-matching, inertial, solver, back-end, noise-budget,
-verification), each with an owner agent (`.claude/agents/region-<name>.md`) and a knowledge file
+The code is divided into ten regions (front-end, map, lidar-matching, inertial, solver, back-end, passage-fit, gui,
+noise-budget, verification), each with an owner agent (`.claude/agents/region-<name>.md`) and a knowledge file
 (`docs/regions/<name>.md`: contract, files, how to check, known flaws, experiments, ideas rejected, open questions). The
 main session is the orchestrator: it owns what the regions share, talks to the user, starts the agents and decides what is
 merged. `docs/regions/README.md` has the rules and the protocol; in short:
@@ -57,6 +57,8 @@ merged. `docs/regions/README.md` has the rules and the protocol; in short:
 - **Who owns what:** `docs/regions/owners.toml` (files, `file::function` entries, shared test files; the unnamed rest is
   the orchestrator's). `python tools/region_owners.py` checks it; `--diff <base>..<branch> --region <name>` lists what a
   branch touches outside its region.
+- **Weekly region check:** a scheduled run reads `python tools/region_owners.py --survey` (what came since `checked_to`),
+  plans by the rules in `docs/regions/README.md` ("The weekly region check") and waits for the user's go.
 - **Worktrees:** an editing agent works in a standing worktree (`C:/Repo/dMapper-worktrees/region-a` or `region-b`, reset
   to the main tree's commit before each job) on its own branch `region/<name>/<date>-<question>`, and hands the branch
   back. At most two editing agents at once. Agents never merge, push, start full runs or change `settings/`.

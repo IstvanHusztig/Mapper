@@ -13,7 +13,7 @@ Other pages to start from:
 - [`docs/PIPELINE.md`](docs/PIPELINE.md): the windows a run is cut into and how each stage uses them.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): the layers (Clean Architecture) and the ports.
 - [`docs/PERFORMANCE.md`](docs/PERFORMANCE.md): performance fixes and the settings that trade speed.
-- [`docs/regions/`](docs/regions/README.md): the code's eight regions, each with its contract, checks and known flaws.
+- [`docs/regions/`](docs/regions/README.md): the code's ten regions, each with its contract, checks and known flaws.
 
 ## Supported sensors
 

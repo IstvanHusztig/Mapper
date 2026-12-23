@@ -3,7 +3,7 @@
 <!-- docs-nav -->
 > [dMapper docs](../README.md) › Region knowledge files · [All documents](../README.md) · [User guide](../index.html)
 
-dMapper's code is divided into eight regions. Each has an owner agent that starts cold and knows its region from one
+dMapper's code is divided into ten regions. Each has an owner agent that starts cold and knows its region from one
 file in this folder: its contract, its files, its known flaws, what was tried and what was rejected. This page is what
 every region agent reads besides its own file: the regions, the rules, the workflow from a question to a merged change.
 Stage 7 of the [code-split plan](../code-split-and-region-agents-plan.md) built it.
@@ -14,15 +14,18 @@ Stage 7 of the [code-split plan](../code-split-and-region-agents-plan.md) built 
 |---|---|---|
 | front-end | From a recording folder to windows: points with their times, IMU samples, an orientation per sample, windows with their first poses, every point attached to its node. | [front-end.md](front-end.md) |
 | map | The NDT map: the cell statistics of placed points, and what enters the map and when (the seed, the update after each window, the sliding rebuild). | [map.md](map.md) |
-| lidar-matching | A point against its cell: residual, Jacobian, the per-point rules applied, the degeneracy projection, the window's translation information. | [lidar-matching.md](lidar-matching.md) |
+| lidar-matching | What the LiDAR says about where a window is: a point against its cell (residual, Jacobian, the per-point rules, the degeneracy projection, the translation information), the reflectivity pattern of all surfaces against the windows before, and the place found again after a section without hold. | [lidar-matching.md](lidar-matching.md) |
 | inertial | A window's guess and its inertial terms: motion edges, velocity continuity, accelerometer terms, the gyro-bias and velocity carried from window to window, the hand-off. | [inertial.md](inertial.md) |
 | solver | From the terms' equations to the window's result: the normal equations, the Levenberg-Marquardt iterations and why they stop, the step, the window verdict. | [solver.md](solver.md) |
-| back-end | The corrections after the odometry: loop closure and the consistency pass; the odometry snapshot. | [back-end.md](back-end.md) |
+| back-end | The corrections after the odometry: loop closure and the consistency pass, and the odometry snapshot they can run from. | [back-end.md](back-end.md) |
+| passage-fit | The passage fit after the loop closure: a passage walked more than once is placed by what both ends see and its visits are laid on each other; a portion that cannot be shown to fit is not published. | [passage-fit.md](passage-fit.md) |
+| gui | The window and the result view: they show a run and a saved result as they are, take the user's input, and never change a number of the processing. | [gui.md](gui.md) |
 | noise-budget | Every weight of a window and its effect: the noise model, the per-term table, the weak-axis and heading diagnostics. It owns the weights' formulas, not the terms. | [noise-budget.md](noise-budget.md) |
 | verification | Whether a result is what it claims: the verification kit, the verify skills, the baselines, the analysis tools. It never edits `src/`. | [verification.md](verification.md) |
 
 The **orchestrator** is the main session. It owns what the regions share (the shared types and settings, the window
-loop's skeleton, capture and replay, the pipeline and the ports, the presentation layer, CMake, `settings/`, the docs),
+loop's skeleton, capture and replay, the pipeline and the ports, the command line, saving and the report of a run,
+reflectivity normalization, CMake, `settings/`, the docs),
 talks to the user, starts the agents, and decides what is merged.
 
 **Documentation is written by `sonetd`** (Claude Sonnet, `~/.claude/agents/sonetd.md`; the user, 2026-12-23): `docs/`,
@@ -40,6 +43,7 @@ whose cases any region may add to for its own code. **Whatever the list does not
 python tools/region_owners.py                                      # is the list consistent?
 python tools/region_owners.py --owner src/application/run_odometry.cpp
 python tools/region_owners.py --diff <base>..<branch> --region <name>   # what does a branch touch outside its region?
+python tools/region_owners.py --survey                             # the weekly region check's numbers (read-only)
 ```
 
 Two boundaries worth knowing:
@@ -147,7 +151,7 @@ on the machine's load: run it again. Full runs are the orchestrator's alone, one
 
 ## The knowledge files
 
-One form for all eight:
+One form for all ten:
 
 1. **Contract**: what the region takes, what it gives, what others rely on.
 2. **Owns**: its entries of `owners.toml`, in words.
@@ -164,6 +168,41 @@ An agent does not edit its knowledge file. It hands in its entry; `sonetd` write
 "Known flaws", "Ideas rejected" and the contract only after the user's decision. A file stays under about 300 lines: an
 old experiment shrinks to one line and its evidence folder.
 
+## The weekly region check
+
+Once a week a scheduled run reads what came into `master` since the last check, with `python tools/region_owners.py
+--survey`. The commit of the last check is `checked_to` in `owners.toml`. The run makes a plan by the rules below, shows
+it to the user and **waits**. It changes nothing before the user's go. If nothing needs a decision, it says so in one
+line.
+
+The numbers in these rules are starting values, not measured limits.
+
+**A file's owner.** It belongs to the region whose contract it serves. If only one region's code uses it, it belongs to
+that region. A test goes with the code it tests; a Python tool and its test go to verification. What several regions
+share, and the settings, pipeline, ports, saving and command line, stay the orchestrator's. A renamed file keeps its
+owner; a removed file's entry goes. Single functions in shared files get function entries.
+
+**A new region** is proposed when a group of files has a job that can be said in one sentence without another region's,
+tests of its own, about 3,000 lines or more, and was worked on in several of the last weeks.
+
+**A split** is proposed when a region does two jobs that can be described and tested apart and has more than about 8,000
+lines. A knowledge file over about 300 lines is first shortened.
+
+**Joining or closing** a region is proposed when its contract can no longer be said without another's.
+
+**A contract** is changed when files the region now owns are not covered by its sentence.
+
+**Decided.** What the user has decided is not proposed again, unless the facts have changed (a third more lines, or a
+second job):
+
+- 2026-12-23: passage-fit is taken out of back-end (10,810 lines).
+- 2026-12-23: gui is one region (16,517 lines, one job; not to be split for its size).
+- 2026-12-23: reflectivity normalization stays the orchestrator's (small, rarely changed, fits no contract).
+- 2026-12-23: the passage fit's gyro bias from the rests stays inertial's.
+
+**Carrying out an approved plan:** `owners.toml`, the agents' files (`.claude/agents/region-<name>.md`), the documents
+(written by `sonetd`), the search index, and `checked_to` moved on. All on a branch, merged by the orchestrator.
+
 ## The checks, in one place
 
 | Command | What it says | Time |
@@ -172,6 +211,7 @@ old experiment shrinks to one line and its evidence folder.
 | `python tools/step_checks.py` | does this worktree's code give the same bits (build, tests, both guards, both replays, the per-term table, 44_short)? | about 7 min |
 | `python tools/end_runs.py [--debug]` | the full 44, Livox 3 and 44_short against their manifests (orchestrator only) | about 50 min |
 | `python tools/region_owners.py --diff ... --region ...` | does a branch stay in its region? | seconds |
+| `python tools/region_owners.py --survey` | what came into master since `checked_to`, and how large each region is | seconds |
 
 Details: [tools/README.md](../../tools/README.md).
 

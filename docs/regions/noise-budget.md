@@ -30,7 +30,7 @@ diagnostics show how the weights balance. It owns the weights' formulas, not the
 - The surface pattern's hold: `hold_surface_pattern` puts the window's middle node, the target and the 3x3 information
   the measurement states into the model (`surface_pattern_node`, `_target`, `_information`); the term table has the
   source `surface_pattern`, in the total and in `--term-scale`. The information comes from the measurement
-  (`surface_pattern.cpp`, not this region's), not from a setting; `surface_pattern_floor_sigma_m` 0.015 is its floor.
+  (`surface_pattern.cpp`, lidar-matching's), not from a setting; `surface_pattern_floor_sigma_m` 0.015 is its floor.
 - The table and records to the `WindowTermSink` port (`src/application/window_term_sink.h`); the CSV adapter writes them.
 
 **Invariants others rely on**
@@ -67,11 +67,14 @@ diagnostics show how the weights balance. It owns the weights' formulas, not the
   fi = +-90 deg); `src/application/solve_snapshot_sink.h` (`SolveSnapshotSink`, `probe_snapshots_wanted`);
   `src/infrastructure/solve_snapshot_file.{h,cpp}` (`FolderSolveSnapshotSink`, `solve_snapshots.bin`, format 1).
 - `src/infrastructure/window_term_csv.{h,cpp}`: `FolderWindowTermSink` (`window_terms.csv`, `window_features.csv`).
+- The per-term tool's rows and questions: `src/application/probe_rows.{h,cpp}`, `term_queries.{h,cpp}`,
+  `src/infrastructure/probe_rows_csv.{h,cpp}` (`dMapper-cmd --probe table|summary|who|...`; the CLI itself,
+  `probe_registry` and the report are the orchestrator's).
 - In `src/application/run_odometry.cpp`: `record_window_terms` (the `window terms N:` line and the record),
   `record_solve_snapshots` (`probe_snapshot_*`), `log_weak_axis_diagnostics`, `log_heading_diagnostics` (behind
   `log_window_diagnostics`): the diagnostics of the
   balance between terms. A diagnostic of one term's fit is the term's region's (`log_accelerometer_fit`: inertial).
-- Tests: `tests/window_noise_model_test.cpp`; the table cases of `tests/scan_to_map_test.cpp` (shared).
+- Tests: `tests/window_noise_model_test.cpp`, `tests/term_queries_test.cpp`, `tests/solve_snapshot_file_test.cpp`; the table cases of `tests/scan_to_map_test.cpp` (shared).
 
 Settings that are weights (shipped L2 / Livox values): `lidar_odometry_motion_model_{x,y,z}_1_sigma_m` 1e-4 m;
 `imu_position_information_scale` 1 / 0.1; `ndt_information_scale` 1 / 0.1; `ndt_huber_cutoff` 0 (off) / 3;
@@ -160,7 +163,7 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
   in four variants; before a fault in the between-cells rule was repaired, the same weight missed (34.14 m) and x5 did not
   (51.22 m). At full claim the hold has 3-6 % of the stiffness along travel; the carried velocity claims to be more exact
   than it is (its end velocity 6 claimed sigmas off in the failed replay). Design, "Measured in C++".
-- **2026-12-02, two weights of the revisit fit set from measured noise (the back-end's `tools/revisit_fit.py`; design
+- **2026-12-02, two weights of the revisit fit set from measured noise (`tools/revisit_fit.py`, now passage-fit's; design
   D36 of `revisit-joint-fit`; change `passage-bridge-placed-first` D2, D3).**
   - The accelerometer windows every T/2 are whitened with the kernels' covariance plus an independent part per window,
     `force_independent_mps2` = 0.004 m/s2 of the stated 0.02: twice the window-to-window part of the residuals on the
@@ -175,7 +178,7 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
     `experiments/passages/rec9/bias/accel_stay_full`.
   - Open: the whitened rows' `drop` 1e-9 -> 1e-6 (normal matrix 3.9e-8 relative, about 30 % fewer entries), a speed
     question.
-- **2026-12-01, a per-term table in the revisit fit prototype (the back-end's `tools/revisit_fit.py`, `term_table`,
+- **2026-12-01, a per-term table in the revisit fit prototype (`tools/revisit_fit.py`, now passage-fit's, `term_table`,
   design D35).** The Python twin of this region's table: the update is N^-1 (the sum of the terms' gradients), so each
   term's share is N^-1 (its gradient); `revisit_terms.csv` per update, 2 s stretch and term (pairs in five classes,
   gyro, accelerometer, stations, priors, the start's prior), along / sideways / up and the turn, with the multiplier

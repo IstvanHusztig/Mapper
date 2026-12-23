@@ -53,7 +53,7 @@ captures and the replays' table files (`*_window_terms.csv`, `*_window_features.
 
 ## Owns
 
-All of `tools/**`, the verify skills and the test helpers (`docs/regions/owners.toml`), grouped by purpose:
+All of `tools/**` (but `tools/revisit_fit.py`, passage-fit's), the verify skills and the test helpers (`docs/regions/owners.toml`), grouped by purpose:
 - **The kit:** `step_checks.py` (build, unit tests, the Python tool tests, the check register, characterization guard,
   loop guard, the two capture replays, the 44_short replay's term table, 44_short against its manifest; about 45 min, of which the Python tool tests take 35-39), `end_runs.py` (about 50 min; `--debug`
   adds the Debug build and `ctest`), `run_replay.py` (the gate), `kit_lib.py` (paths, build through `vcvars64.bat`, the
@@ -81,8 +81,14 @@ All of `tools/**`, the verify skills and the test helpers (`docs/regions/owners.
 - **Refactor helper:** `rename_identifiers.py`. **Documentation:** `tools/README.md`.
 - **Skills:** `.claude/skills/verify-recording`, `verify-run`, `verify-map`, `verify-robustness` and their Codex copies
   under `.agents/skills/` (identical today).
-- **Test helpers:** `tests/synthetic_recording.{h,cpp}` (namespace `synthetic`, the two-lap loop recording),
-  `tests/synthetic_recording_test.cpp`, `tests/serial_executor.h`, `tests/test_verification_tools.py`.
+- **Test helpers and synthetic truth:** `tests/synthetic_recording.{h,cpp}` (namespace `synthetic`, the two-lap loop
+  recording), `synthetic_inertial.*`, `synthetic_routes.*`, `synthetic_loop.*`, `truth_statistics.*`, `terms_at_truth.*`
+  with their tests, `serial_executor.h`, and the truth-test cases `unit_cases_{inertial,ndt}_test.cpp`,
+  `accelerometer_noise_test.cpp`, `window_covariance_test.cpp`, `loop_chains_test.cpp`, `lidar_claim_test.cpp`.
+- **The Python tools' tests:** `tests/test_*.py` of the tools, among them `test_verification_tools.py`,
+  `test_surface_pattern.py`, `test_place_after_lost_hold.py`, `test_passage_stations.py`, `test_passage_chain.py`,
+  `test_region_owners.py`, with their data (`tests/data/passage_chain/`, `tests/data/term_probes/`);
+  `test_revisit_fit.py` is passage-fit's.
 - Not owned: the characterization guard (`tests/scan_to_map_test.cpp:1011`) and the loop guard
   (`tests/window_capture_test.cpp:238`), in shared test files; capture and replay code in `src/` (orchestrator). The
   captures, references, gate locks and run folders live outside the repo, under `guards` of `local_paths.toml`.
@@ -107,7 +113,7 @@ All of `tools/**`, the verify skills and the test helpers (`docs/regions/owners.
   stage 6's, a third replay waits while two run, a dead lock is ignored, a made-up branch outside its region fails).
   `python tools/region_owners.py` must exit 0 on the list.
 - **C++ helpers:** `lidar_odometry_tests -tc="loop recording*"` (the synthetic recording); the back-end's and the
-  scan-to-map tests use it too, so run the whole `lidar_odometry_tests` after a change to it.
+  scan-to-map tests use it too (and passage-fit's use their own made-up corridors), so run the whole `lidar_odometry_tests` after a change to it.
 - **Truth tests** (`consistency-harness`; synthetic data with the truth known, results unchanged):
   - *Making a recording:* `synthetic::generate_recording(route, sensor, noise)` (`tests/synthetic_routes.h`) with
     `route_r1()` (loop), `route_r2()` (out and back through a corridor, blind middle; set `SensorProfile::max_range_m = 6`)
@@ -197,7 +203,7 @@ Not applicable to the Python tools. The region's C++ (`tools/cut_recording/cut_r
   1 us checked); `passage_chain.py --start` converts dMapper's chunked replay folder (chunks of 51 windows, poses
   relative to `session_poses.mrp`) into `stations/start`; the start enters the stations' stamp and the face cache
   key. Without the option every output is byte for byte master's (tested). `--whole-walk` refuses `--start`.
-- **2026-11-28 .. 12-02, judging the revisit fit prototype (the back-end's `tools/revisit_fit.py`).** Instruments kept
+- **2026-11-28 .. 12-02, judging the revisit fit prototype (`tools/revisit_fit.py`, now passage-fit's).** Instruments kept
   apart from the fit (design D1): `tools/along_check.py` (the yardstick along, D7, D26-D27) and the report card
   (`experiments/passages/rec9/report_card.py`, 17 checks). Findings:
   - The report card passed with the recess 1.5 m off on the return (0 of 17 fail); the yardstick along leaves about a
