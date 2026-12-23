@@ -7,6 +7,7 @@
 
 #include <cloud_cubes.h>
 #include <full_density.h>
+#include <lidar_hold.h>
 #include <service_ports.h>
 #include <window_verdict.h>
 
@@ -67,17 +68,6 @@ struct TrajectoryNode
     Eigen::Vector3f position;
     std::size_t window;  // from 0
     float time_s = 0.0f; // since the recording's start
-};
-
-// whether the LiDAR held a window's travel
-enum class LidarHold
-{
-    NotMeasured,
-    Held,
-    NotHeld,
-    ByPattern, // not by the scans' shape, by the surfaces' reflectivity
-    PlaceFoundAgain, // not at all, but the path was moved onto what was seen before
-    AtRest
 };
 
 // a place to check of a saved result (per-term-probes 10.3: the report's places, result_places.h), in the session's

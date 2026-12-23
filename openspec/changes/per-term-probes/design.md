@@ -1550,7 +1550,7 @@ to (a click shows that window):
 1. *The odometry.* How many windows; of them flagged, by flag; the largest bend against the gyro, the highest speed, the
    lowest hold of the LiDAR (information ratio), each with its window; how many windows were held by the scans, by the
    surface pattern, by nothing, or were at rest, and whether the place was found again; why the iterations stopped
-   (converged, iteration limit, time limit), counted. From the record's rows, the same values `--probe report` reads.
+   (converged, iteration limit, time limit), counted. From the record's rows.
 2. *What moved it afterwards.* The record keeps every node as the odometry left it, the trajectory every node as the map
    is drawn from: the distance between them at the place's first and last window, the largest, and the largest change
    from one window to the next. For a spot per pass: two images of a wall that the odometry had apart and the later
@@ -1565,13 +1565,39 @@ to (a click shows that window):
 
 **Where it lives.** `place_card` in the application (`src/application/place_card.{h,cpp}`): the record's windows, the two
 trajectories, the settings and the ranges of windows in; numbers and marks out, no text, tested alone. The words in
-`src/presentation/gui/card_words.{h,cpp}`. The loader keeps of each recorded window the positions of its nodes as the
-odometry left them (12 bytes a node). Computed when the card is opened or its windows change, not per frame.
+`src/presentation/gui/card_words.{h,cpp}`. The loader keeps of each recorded window where the odometry left its last
+node. `CardBook` (`card_book.{h,cpp}`) says which windows a place's card is about and keeps the card: made when it is
+opened or its windows change, not per frame.
 
 **Tests.** Made-up results: every part present where recorded and named where not; two passes, one of them moved by 0.5 m
 by a later stage; a distance carried in unchanged from before the place (no step inside it); a result without a record,
-with a schema-2 record (not judged), with one and with several later stages; the values equal to `--probe report` for the
-same windows.
+with a schema-2 record (not judged), with one and with several later stages. On a real result (a case run by hand,
+`DMAPPER_CARD_RESULT`) the distance of every window equals the one of `--probe report`, which reads it from another file.
+The largest change from one window to the next is not the report's number: the card takes the length of the change of the
+moved vector, the report the change of its length, which misses a move that turns.
+
+### D41. The card's "why": what held and what pushed (task 10.6b, 2026-12-23)
+
+**Where.** The card's last part, "Why it went there", closed at first; opening it is what asks for the rows.
+
+**What it says.** For the place's windows (a spot: per pass), at the result, for a shift along the walk, sideways and in
+height, and for the turn of the heading, one line each: what held it (the largest share of the stiffness), what pushed it
+(the largest contribution, with its sign and size) and what pulled against it; the sources in plain words. The numbers are
+`term_who`'s and `term_fights`' (`term_queries`), as `--probe who` and `--probe fights` give them; the card computes none
+of its own.
+
+**From where.**
+1. The run had the per-term table on: the result's `window_terms.csv` with `window_features.csv` (the directions). Read
+   once per result on a thread of its own, at the first opening. Measured with `--probe who`: Livox 3 2.3 s, the forest
+   4.9 s; `probe_rows.csv` holds the same values exactly instead of rounded and takes 7.1 s and 17.0 s, so the card
+   does not read it. Kept as moments of the result state only, not as rows.
+2. Only the window record: a line with what it costs and a button; a replay of the place's windows from the record with the
+   table on (D32, the iterations forced), its rows kept with the place. Nothing is replayed before the click. It needs the
+   recording and its cache: the folder the result lies in, else the user picks it. While a run goes it waits, as the export
+   does (D39): it would slow the run, and a slower run gives another result.
+3. No record: the setting a later run needs, by name.
+
+**Steps.** First 1 and 3, which need no replay; then 2 as a step of its own, shared with 10.6c (one replay fills both).
 
 ## Risks / Trade-offs
 

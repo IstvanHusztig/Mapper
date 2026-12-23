@@ -496,6 +496,10 @@ namespace
         places.full_density = view_model_.result().full_density_state();
         places.exporting = view_model_.exporter().progress();
         places.density = place_density(places_session, view_model_.result());
+        places.card = [&](std::size_t k) -> const std::vector<CardLine> & {
+            const auto shown = view_model_.result().shown_result();
+            return marks().card(places_session, shown.result, shown.number, k);
+        };
         if (run_panel_open_ && results_in_front())
             result_panel(look, area, view_model_, places_session, places, settings_.result_view, request);
         else if (run_panel_open_)

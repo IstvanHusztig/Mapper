@@ -68,6 +68,8 @@ add_executable(lidar_odometry_tests
   place_notes_test.cpp
   spot_passes_test.cpp
   spot_seen_test.cpp
+  place_card_test.cpp
+  card_words_test.cpp
   gui_frame_schedule_test.cpp
   gui_log_buffer_test.cpp
   gui_theme_test.cpp

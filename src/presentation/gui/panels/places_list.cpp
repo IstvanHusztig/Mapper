@@ -272,6 +272,27 @@ namespace
             passes_near_list(look, session, p, places.spot_near_m, request);
     }
 
+    // what the run recorded there (10.6, D40), closed at first; a line about one window shows it in the view on a click
+    void place_card_lines(const Look &look, const PlacesView &places, std::size_t k, PlaceRequest &request)
+    {
+        if (!places.card || !ImGui::TreeNodeEx("What the run recorded here", ImGuiTreeNodeFlags_NoTreePushOnOpen))
+            return;
+        const std::vector<CardLine> &lines = places.card(k);
+        for (std::size_t n = 0; n < lines.size(); n++)
+        {
+            const CardLine &line = lines[n];
+            if (line.heading)
+                ImGui::TextUnformatted(line.text.c_str());
+            else
+                small_text(look.fonts, look.theme.muted, line.text);
+            if (!line.time_s)
+                continue;
+            if (ImGui::IsItemClicked())
+                request.go_to_pass = PassAt{*line.time_s, *line.time_s};
+            tooltip("Click: show this window in the view");
+        }
+    }
+
     // the points of a place's ranges loaded in the scene
     std::size_t loaded_points(const Session &session, const ScenePlace &p)
     {
@@ -331,6 +352,7 @@ namespace
                 if (open_fields(look, p, request.edited_field))
                     request.places_changed = true;
                 mark_neighbourhood(look, session, p, k, places, request);
+                place_card_lines(look, places, k, request);
             }
             density_line(look, session, p, d, k, request);
             density_menu(p, k, request);

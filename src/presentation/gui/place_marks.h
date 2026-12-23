@@ -3,6 +3,7 @@
 // here: the panels draw from it and hand the user's choices back, and the tests drive it without a window.
 #pragma once
 
+#include "card_book.h"
 #include "place_exporter.h"
 #include "spot_seen.h"
 #include "scene.h"
@@ -14,6 +15,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <vector>
 #include <optional>
 #include <string>
@@ -75,6 +78,7 @@ struct PlacesView
     double spot_near_m = 10.0;            // a spot's passes: the walk within this distance
     float spot_detail_m = 1.5f;           // its points are loaded within this distance from now on; set by the window
     std::vector<SpotSeen> seen;           // per place, a spot's: the passes that measured it (10.5)
+    std::function<const std::vector<CardLine> &(std::size_t place)> card; // set by the window; asked only for an open card
     std::optional<std::size_t> by_pass;   // the spot whose points have their passes' colours
     std::string deleted;                  // "Place 3 deleted", until the next change; empty: none
     bool can_undo = false, can_redo = false;
@@ -154,6 +158,8 @@ public:
     MarksMenu menu(const Session &session) const;
     // the spot coloured by its passes; none when the user chose none, or no pass is known (yet)
     std::optional<ColouredSpot> coloured_spot(const Session &session);
+    // what the run recorded at place k (10.6, D40); empty while the session does not show this result
+    const std::vector<CardLine> &card(const Session &session, const std::shared_ptr<const SavedResult> &result, std::uint64_t result_number, std::size_t k);
     // how near the walk must come to a spot for a pass (the app setting spot_near_m)
     void set_spot_near_m(double near_m) { spot_near_m_ = near_m; }
     std::optional<std::size_t> section_from() const { return section_from_; }
@@ -179,6 +185,7 @@ private:
     bool menu_on_cloud_ = false;              // the menu was opened with no node under the cursor
     double spot_near_m_ = 10.0;
     SpotSeenBook seen_;
+    CardBook cards_;
     std::string by_pass_; // the id of the spot coloured by its passes; empty: none
     void save_now(Session &session, OpenResult &opened);
 

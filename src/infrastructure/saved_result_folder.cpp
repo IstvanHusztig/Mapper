@@ -147,7 +147,8 @@ namespace
             result.record_note = record_folder.filename().string() + ": " + why;
         else
             for (const WindowRecordRow &row : record.rows)
-                result.windows.push_back(SavedWindow{static_cast<int>(row.window) + 1, row.first_time_s, row.last_time_s, row.verdict, row.readings});
+                result.windows.push_back(SavedWindow{static_cast<int>(row.window) + 1, row.first_time_s, row.last_time_s, row.verdict, row.readings,
+                                                     row.poses.empty() ? std::nullopt : std::optional<Eigen::Vector3d>(row.poses.back().translation())});
     }
 
     // the run's settings: the last dMapper_params_*.toml

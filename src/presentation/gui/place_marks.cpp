@@ -115,7 +115,17 @@ void PlaceMarks::forget()
     unsaved_ = false;
     next_retry_ = -1.0;
     seen_.clear();
+    cards_.clear();
     by_pass_.clear();
+}
+
+const std::vector<CardLine> &PlaceMarks::card(const Session &session, const std::shared_ptr<const SavedResult> &result, std::uint64_t result_number, std::size_t k)
+{
+    static const std::vector<CardLine> none;
+    if (!result || result_number != session.result_number || k >= session.places.size()) // the list may still be the result's before
+        return none;
+    const ScenePlace &p = session.places[k];
+    return cards_.of(session, *result, p, p.spot ? seen_.of(session, p) : SpotSeen());
 }
 
 PlacesView PlaceMarks::view(const Session &session, bool result_shown, bool opening)
