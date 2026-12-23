@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 810 cases (7 should_fail, 41 skip), 6098 assertions, 748 python tests
-# assertions by macro: CHECK 4424, CHECK_FALSE 538, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1062, REQUIRE_FALSE 12, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 363 calls of helpers, 2438 values, 1139 loop lines, 3116 number lines; 98 built files; 2421 python assertions
+# totals: 848 cases (7 should_fail, 42 skip), 6411 assertions, 748 python tests
+# assertions by macro: CHECK 4611, CHECK_FALSE 592, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1129, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 374 calls of helpers, 2482 values, 1157 loop lines, 3226 number lines; 103 built files; 2421 python assertions
 # python lines by kind: assert 2443, call 117, conditional 2, default 110, guarded 107, loop 164, number 2180, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -75,6 +75,10 @@
   built: gui_live_pivot_test.cpp
   built: result_places_test.cpp
   built: place_notes_test.cpp
+  built: spot_passes_test.cpp
+  built: spot_seen_test.cpp
+  built: place_card_test.cpp
+  built: card_words_test.cpp
   built: gui_frame_schedule_test.cpp
   built: gui_log_buffer_test.cpp
   built: gui_theme_test.cpp
@@ -87,6 +91,7 @@
   built: gui_click_gate_test.cpp
   built: gui_tab_book_test.cpp
   built: gui_run_queue_test.cpp
+  built: gui_tab_closing_test.cpp
   built: gui_node_facts_test.cpp
   built: gui_view_cube_test.cpp
   built: surface_pattern_test.cpp
@@ -189,6 +194,75 @@
   value: const double alpha = 0.01 / 3.0
   assert: CHECK(inside(k.sum_z2_over_e, 3.0 * k.terms, alpha))
   assert: CHECK(std::abs(p.rho() - p.rho_analytic()) <= 3.3 / std::sqrt(static_cast<double>(p.n)))
+
+[file] tests/card_words_test.cpp
+  number: passes() :: part.moved = Eigen::Vector3d(0.0, y, 0.0)
+  loop: Shown() :: for (int k = 0; k < 10; k++)
+  number: Shown() :: w.window = k + 1
+  number: Shown() :: w.first_time_s = 1000.0 + k
+  number: Shown() :: w.last_time_s = 1000.9 + k
+  number: Shown() :: session.start_s = 1000.0
+  number: Shown() :: session.result_number = 7
+  number: Shown() :: section.first_number = 2
+  number: Shown() :: section.last_number = 5
+  number: Shown() :: spot.passes = {{1001.0, 1002.5}, {1006.0, 1007.5}, {1008.0, 1009.0}}
+  number: seen_twice() :: seen.passes.seen = {{1001.2, 1001.6, 9}, {1006.2, 1006.6, 9}}
+
+[case] tests/card_words_test.cpp :: card words: a spot's passes, which of them has a problem and which was moved against the first
+  markers: -
+  value: PlaceCard card = passes({0.1, 0.6})
+  assert: REQUIRE(lines.size() == 1)
+  assert: CHECK(lines[0].text == "After the odometry, pass 2 was moved 0.50 m against pass 1.")
+  assert: CHECK_FALSE(warns(lines))
+  number: card.parts[1].bent = 1
+  number: card.parts[1].not_held = 2
+  assert: REQUIRE(lines.size() == 2)
+  assert: CHECK(lines[0].warning)
+  assert: CHECK(lines[0].text == "Pass 2: the path is bent more than the gyro measured and the scans gave no firm hold, so the position along the walk is less sure.")
+  assert: CHECK(warns(lines))
+  number: lines = card_lines(passes({0.0, 0.5, 0.004, 0.2}), {"Pass 1", "Pass 2", "Pass 3", "Pass 4"})
+  assert: REQUIRE(lines.size() == 1)
+  assert: CHECK(lines[0].text == "After the odometry, pass 2 was moved 0.50 m and pass 4 0.20 m against pass 1.")
+  assert: CHECK(says(card_lines(passes({0.3, 0.3}), {"Pass 1", "Pass 2"}), "were not moved against each other"))
+
+[case] tests/card_words_test.cpp :: card words: one part; what is not measured is not said to be unmoved; nothing to say is no line
+  markers: -
+  assert: CHECK(says(card_lines(passes({0.3}), {}), "this part of the walk was moved by up to 0.30 m"))
+  assert: CHECK(says(card_lines(passes({0.001}), {}), "was not moved"))
+  value: PlaceCard card = passes({0.3})
+  number: card.parts[0].fast = card.parts[0].bias_high = 1
+  assert: CHECK(says(card_lines(card, {}), "Here: the path moves faster than a person walks and the gyro's error"))
+  number: card = passes({0.1, 0.6})
+  number: card.parts[1].moved.reset()
+  assert: CHECK(card_lines(card, {"Pass 1", "Pass 2"}).empty())
+  assert: CHECK(card_lines(PlaceCard(), {}).empty())
+
+[case] tests/card_words_test.cpp :: card book: a spot's card goes pass by pass, a section's over its windows
+  markers: -
+  value: const ScenePlace &section = shown.session.places[0], &spot = shown.session.places[1]
+  assert: CHECK(card_ask(*shown.result, section, SpotSeen()).windows == std::vector<std::array<int, 2>>{{2, 5}})
+  assert: CHECK(card_ask(*shown.result, spot, SpotSeen()).windows.empty())
+  assert: CHECK(ask.windows == std::vector<std::array<int, 2>>{{2, 2}, {7, 7}})
+  assert: CHECK(ask.names == std::vector<std::string>{"Pass 1", "Pass 2"})
+  number: seen.passes.seen.insert(seen.passes.seen.begin(), SpotPass{900.0, 901.0, 9})
+  assert: CHECK(card_ask(*shown.result, spot, seen).names == std::vector<std::string>{"Pass 2", "Pass 3"})
+
+[case] tests/card_words_test.cpp :: card book: a card is kept until its windows or the result are others
+  markers: -
+  value: const ScenePlace &spot = shown.session.places[1]
+  assert: REQUIRE_FALSE(warns(book.of(shown.session, *shown.result, spot, seen_twice())))
+  assert: CHECK_FALSE(warns(book.of(shown.session, *shown.result, spot, seen_twice())))
+  assert: CHECK(warns(book.of(shown.session, *shown.result, spot, seen)))
+  assert: CHECK(warns(book.of(shown.session, *shown.result, spot, seen)))
+  number: shown.session.result_number = 8
+  assert: CHECK_FALSE(warns(book.of(shown.session, *shown.result, spot, seen)))
+
+[case] tests/card_words_test.cpp :: card of the marks: none while the list is another result's, or for a place that is gone
+  markers: -
+  assert: CHECK(warns(marks.card(shown.session, shown.result, 7, 0)))
+  assert: CHECK(marks.card(shown.session, shown.result, 8, 0).empty())
+  assert: CHECK(marks.card(shown.session, nullptr, 7, 0).empty())
+  assert: CHECK(marks.card(shown.session, shown.result, 7, 9).empty())
 
 [file] tests/cause_tracing_test.cpp
   loop: every_toml_key() :: for (const char *n : {"resolution_X", "resolution_Y", "resolution_Z", "bounding_box_extension"})
@@ -1607,10 +1681,23 @@
   assert: REQUIRE(x > 0.0f)
   assert: CHECK_FALSE(row.click(x, TabRow::middle).tab_front)
 
-[case] tests/gui_panel_test.cpp :: tab row: a click on a tab's name brings it to the front; a tab whose run goes has no x
+[case] tests/gui_panel_test.cpp :: tab row: a click on a tab's name brings it to the front; a tab whose run goes has its x too
   markers: -
   assert: CHECK(row.find([&](const Request &r) { return r.tab_front == first; }) > 0.0f)
-  assert: CHECK(row.find([&](const Request &r) { return r.tab_close == first; }) < 0.0f)
+  assert: CHECK(row.find([&](const Request &r) { return r.tab_close == first; }) > 0.0f)
+
+[case] tests/gui_panel_test.cpp :: tab closing: the countdown's button keeps the tab; while the run stops there is none
+  markers: -
+  number: [asked/frame] tab_closing_box(look, {0.0f, 100.0f, 1280.0f, 600.0f}, closing, "Processing-a", 5, r)
+  loop: for (const bool down : {true, false})
+  loop: for (float y = 110.0f; y < 260.0f; y += 12.0f)
+  loop: for (float x = 420.0f; x < 860.0f; x += 40.0f)
+  assert: CHECK_FALSE(anywhere())
+  number: closing.ask(1, 0.0)
+  assert: CHECK(anywhere())
+  number: closing.step(5.0, true)
+  assert: REQUIRE(closing.stopping())
+  assert: CHECK_FALSE(anywhere())
 
 [case] tests/gui_panel_test.cpp :: tab row: + asks for a new tab, with any number of tabs of any type open
   markers: -
@@ -1874,6 +1961,32 @@
   call: f.finish()
   assert: CHECK(f.model.status_of(third).state == RunState::Failed)
   assert: CHECK(f.model.status_of(second).state == RunState::Failed)
+
+[case] tests/gui_run_queue_test.cpp :: run queue: a run stopped by closing its tab saves nothing, touches no older result, and the next in the queue runs
+  markers: -
+  assert: REQUIRE(write_still_recording(a.path))
+  assert: REQUIRE(write_still_recording(b.path))
+  loop: for (const bool paused : {false, true})
+  call: f.tab(a)
+  call: f.tab(b)
+  assert: CHECK(f.model.runs_waiting() == 1)
+  assert: CHECK_FALSE(f.model.close_setup(first))
+  assert: CHECK(f.model.status_of(first).state == RunState::Cancelled)
+  assert: CHECK(f.model.close_setup(first))
+  call: f.finish()
+  assert: CHECK(f.model.status_of(second).state == RunState::Finished)
+  assert: CHECK(results == std::vector<std::string>{"lio_result_0"})
+  assert: CHECK(fs::exists(a.path / "lio_result_0" / "mine.txt"))
+
+[case] tests/gui_run_queue_test.cpp :: run queue: a run stopped while its result is written leaves no part of it
+  markers: -
+  assert: REQUIRE(write_still_recording(a.path))
+  assert: REQUIRE(model.pick_recording(a.text()))
+  assert: REQUIRE(model.start_run())
+  value: const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(1)
+  assert: CHECK(begun())
+  assert: CHECK(model.status().state == RunState::Cancelled)
+  assert: CHECK_FALSE(begun())
 
 [file] tests/gui_scene_test.cpp
   number: session_of() :: session.add_point({{1.0f, 2.0f, z}, 10.0f, 0.0f})
@@ -2335,6 +2448,42 @@
   assert: CHECK(book.find(result)->title == "Results-lio_result_0")
   assert: CHECK(book.front().title == "Processing")
 
+[file] tests/gui_tab_closing_test.cpp
+
+[case] tests/gui_tab_closing_test.cpp :: tab closing: five seconds counted down, the run stopped once, the tab closed when it has ended
+  markers: -
+  assert: CHECK(closing.step(0.0, true) == Step::Nothing)
+  number: closing.ask(7, 100.0)
+  assert: CHECK(closing.tab() == 7)
+  assert: CHECK(closing.seconds_left(100.0) == 5)
+  assert: CHECK(closing.next_change(100.0) == doctest::Approx(101.0))
+  number: closing.ask(7, 102.0)
+  assert: CHECK(closing.seconds_left(102.5) == 3)
+  assert: CHECK(closing.next_change(104.5) == doctest::Approx(105.0))
+  assert: CHECK(closing.step(104.9, true) == Step::Nothing)
+  assert: CHECK(closing.step(105.0, true) == Step::StopRun)
+  assert: CHECK(closing.stopping())
+  assert: CHECK(closing.step(105.1, true) == Step::Nothing)
+  assert: CHECK(closing.tab() == 7)
+  assert: CHECK(closing.step(106.0, false) == Step::Close)
+  assert: CHECK_FALSE(closing.tab())
+  assert: CHECK_FALSE(closing.stopping())
+
+[case] tests/gui_tab_closing_test.cpp :: tab closing: Cancel keeps the tab and its run; the next try counts from five again
+  markers: -
+  number: closing.ask(7, 100.0)
+  assert: CHECK_FALSE(closing.tab())
+  assert: CHECK(closing.step(200.0, true) == Step::Nothing)
+  number: closing.ask(7, 300.0)
+  assert: CHECK(closing.seconds_left(300.0) == 5)
+
+[case] tests/gui_tab_closing_test.cpp :: tab closing: a run that ends by itself in the countdown is not stopped; its tab closes at once
+  markers: -
+  number: closing.ask(7, 100.0)
+  assert: CHECK(closing.step(102.0, true) == Step::Nothing)
+  assert: CHECK(closing.step(103.0, false) == Step::Close)
+  assert: CHECK_FALSE(closing.tab())
+
 [file] tests/gui_theme_test.cpp
 
 [case] tests/gui_theme_test.cpp :: gui theme: the contrast ratio
@@ -2358,7 +2507,7 @@
 [case] tests/gui_theme_test.cpp :: gui theme: text has a contrast of at least 4.5:1
   markers: -
   loop: for (const bool dark : {true, false})
-  value: const Pair pairs[] = { {"text on the panel", t.text, t.panel}, {"text on a field", t.text, t.field}, {"text on a hovered button", t.text, t.border}, {"muted on the panel", t.muted, t.panel}, {"muted on a field", t.muted, t.field}, {"muted on the status bar", t.muted, t.chrome}, {"accent on the panel", t.accent, t.panel}, {"accent on a field", t.accent, t.field}, {"text on a pressed toggle", t.text, t.accent_soft}, {"on the main button", t.on_button, t.button}, {"on the hovered main button", t.on_button, t.button_hovered}, {"on the pressed main button", t.on_button, t.button_pressed}, {"ok on the panel", t.ok, t.panel}, {"warning on the panel", t.warning, t.panel}, {"error on the panel", t.error, t.panel}, {"overlay on the view", t.overlay_text, t.view}, {"x axis on the view", t.axis[0], t.view}, {"y axis on the view", t.axis[1], t.view}, {"z axis on the view", t.axis[2], t.view}, }
+  value: const Pair pairs[] = { {"text on the panel", t.text, t.panel}, {"text on a field", t.text, t.field}, {"text on a hovered button", t.text, t.border}, {"muted on the panel", t.muted, t.panel}, {"muted on a field", t.muted, t.field}, {"muted on the status bar", t.muted, t.chrome}, {"accent on the panel", t.accent, t.panel}, {"accent on a field", t.accent, t.field}, {"text on a pressed toggle", t.text, t.accent_soft}, {"on the main button", t.on_button, t.button}, {"on the hovered main button", t.on_button, t.button_hovered}, {"on the pressed main button", t.on_button, t.button_pressed}, {"ok on the panel", t.ok, t.panel}, {"info on the panel", t.info, t.panel}, {"warning on the panel", t.warning, t.panel}, {"error on the panel", t.error, t.panel}, {"overlay on the view", t.overlay_text, t.view}, {"x axis on the view", t.axis[0], t.view}, {"y axis on the view", t.axis[1], t.view}, {"z axis on the view", t.axis[2], t.view}, }
   assert: CHECK(contrast(p.text, p.surface) >= 4.5)
 
 [file] tests/gui_view_cube_test.cpp
@@ -2662,18 +2811,67 @@
   assert: CHECK(progress.stage() == RunStage::LoopClosure)
   assert: CHECK(reads == 1)
 
+[case] tests/gui_view_model_test.cpp :: gui view-model: a folder with a second laz is refused when it is picked, and again at Start if one came since
+  markers: -
+  loop: for (const fs::path &folder : {one, two})
+  loop: for (const char *name : {"lidar0001.laz", "imu0001.csv"})
+  assert: CHECK_FALSE(model.pick_recording(two.string()))
+  assert: CHECK(model.recording_problem() == why)
+  assert: CHECK(model.recording().empty())
+  assert: CHECK_FALSE(model.can_start())
+  assert: REQUIRE(model.pick_recording(one.string()))
+  assert: CHECK(model.recording_problem().empty())
+  assert: CHECK_FALSE(model.pick_recording(two.string()))
+  assert: CHECK(model.recording_problem() == why)
+  assert: CHECK(model.recording().empty())
+  assert: CHECK_FALSE(model.can_start())
+  assert: CHECK(model.status().state == RunState::NothingLoaded)
+  assert: REQUIRE(model.pick_recording(one.string()))
+  assert: CHECK_FALSE(model.start_run())
+  assert: CHECK(model.recording_problem() == why)
+  assert: CHECK_FALSE(model.running())
+  assert: CHECK_FALSE(model.run_tab())
+
 [case] tests/gui_view_model_test.cpp :: gui progress: pause holds the run at its next checkpoint until resume; reset starts afresh
   markers: -
+  value: std::atomic<int> changes{0}
   number: progress.progress(3, 10)
   assert: CHECK(progress.windows_done() == 3)
   assert: CHECK(progress.fraction() == doctest::Approx(0.3))
+  assert: CHECK_FALSE(progress.parked())
   number: std::this_thread::sleep_for(std::chrono::milliseconds(50))
   assert: CHECK_FALSE(passed.load())
+  assert: CHECK(progress.parked())
+  assert: CHECK(changes == before + 1)
+  assert: CHECK_FALSE(progress.parked())
   assert: CHECK(passed.load())
   assert: CHECK_FALSE(progress.paused())
   assert: CHECK(progress.windows_done() == 0)
   assert: CHECK(progress.stage() == RunStage::Loading)
   assert: CHECK(progress.fraction() == 0.0f)
+
+[case] tests/gui_view_model_test.cpp :: gui progress: a cancelled run ends at its next checkpoint, a paused one at once; the next run isn't
+  markers: -
+  assert: CHECK(ended.load())
+  assert: CHECK_FALSE(progress.parked())
+  assert: CHECK_THROWS_AS(progress.checkpoint(), RunCancelled)
+  assert: CHECK_FALSE(progress.cancelled())
+
+[case] tests/gui_view_model_test.cpp :: gui progress: the clock of a stage stands while the run is paused
+  markers: -
+  number: model.start(RunStage::Loading, 10.0)
+  number: model.pause(14.0)
+  number: model.pause(15.0)
+  assert: CHECK(model.stages(100.0)[0].seconds == doctest::Approx(4.0))
+  assert: CHECK(model.paused_seconds(100.0) == doctest::Approx(86.0))
+  number: model.resume(114.0)
+  assert: CHECK(model.stages(116.0)[0].seconds == doctest::Approx(6.0))
+  number: model.start(RunStage::Odometry, 117.0)
+  assert: CHECK(model.stages(120.0)[0].seconds == doctest::Approx(7.0))
+  number: model.pause(119.0)
+  number: model.finish(false, 200.0)
+  assert: CHECK(model.stages(300.0)[1].seconds == doctest::Approx(2.0))
+  assert: CHECK(model.paused_seconds(300.0) == doctest::Approx(181.0))
 
 [case] tests/gui_view_model_test.cpp :: planned stages: the stages switched on in the settings, in the run's order
   markers: -
@@ -4085,6 +4283,9 @@
   assert: CHECK(loop_closure_replay_settings(older, captured).changed.empty())
   number: quantile.loop_closure_match_check_quantile = 0.99
   assert: CHECK(loop_closure_replay_settings(older, quantile).changed == std::vector<std::string>{"loop_closure_match_check_quantile"})
+  assert: CHECK(loop_closure_replay_settings(before_pattern, without_pattern).refused.empty())
+  assert: CHECK(contains(pattern_on.refused, "use_surface_pattern"))
+  assert: CHECK(contains(pattern_on.refused, "odometry_settings_hash"))
   assert: CHECK(kernel_off.refused.empty())
   assert: CHECK(kernel_off.changed.empty())
   assert: CHECK(loop_closure_replay_settings(with_kernel, captured).refused == std::vector<std::string>{"loop_closure_kernel_scale"})
@@ -7925,6 +8126,89 @@
   markers: -
   assert: CHECK(capture_replay_refusal(WindowCapture{}, odometry_settings_hash(c), c).find("--replay-from") != std::string::npos)
 
+[file] tests/place_card_test.cpp
+  value: constexpr double start_s = 1000.0
+  loop: walk() :: for (int n = 0; n <= 10; n++)
+  number: walk() :: node.pose.translation() = Eigen::Vector3d(n, 0.0, 0.0) + (n >= from ? moved : Eigen::Vector3d::Zero())
+  loop: walk() :: for (int k = 0; k < 10; k++)
+  number: walk() :: w.window = k + 1
+  number: walk() :: w.first_time_s = start_s + k + 0.01
+  number: walk() :: w.last_time_s = start_s + k + 1
+  number: walk() :: w.last_position = Eigen::Vector3d(k + 1, 0.0, 0.0)
+  number: walk() :: readings.information_ratio = 0.8
+  number: walk() :: readings.duration_s = 0.99
+  number: walk() :: verdict.evidence.heading_bend_deg = 0.1 * k
+  number: walk() :: verdict.evidence.speed_mps = 1.0
+
+[case] tests/place_card_test.cpp :: place card: the windows with a flag or without a hold are counted, part by part
+  markers: -
+  value: SavedResult result = walk(100, Eigen::Vector3d::Zero())
+  number: result.windows[3].verdict->bent = result.windows[3].verdict->bent_severely = Check::trigger
+  number: result.windows[4].verdict->bent = Check::trigger
+  number: result.windows[4].verdict->bias_high = Check::trigger
+  number: result.windows[5].readings->information_ratio = 0.001
+  number: result.windows[6].readings->information_ratio = 0.0001
+  number: result.windows[6].readings->at_rest = true
+  number: result.windows[9].verdict->fast = Check::trigger
+  value: const PlaceCard card = place_card(result, {windows(3, 8), windows(1, 2)})
+  assert: REQUIRE(card.parts.size() == 2)
+  assert: CHECK(card.parts[0].first_window == 3)
+  assert: CHECK(card.parts[0].last_window == 8)
+  assert: CHECK(card.parts[0].bent == 2)
+  assert: CHECK(card.parts[0].bias_high == 1)
+  assert: CHECK(card.parts[0].fast == 0)
+  assert: CHECK(card.parts[0].not_held == 1)
+  assert: CHECK(card.parts[1].bent + card.parts[1].bias_high + card.parts[1].fast + card.parts[1].not_held == 0)
+
+[case] tests/place_card_test.cpp :: place card: two passes over a spot, one of them moved by a later stage
+  markers: -
+  value: const SavedResult result = walk(6, Eigen::Vector3d(0.0, 0.3, 0.4))
+  value: const PlaceCard card = place_card(result, {windows(1, 3), windows(7, 9)})
+  assert: REQUIRE(card.parts.size() == 2)
+  assert: REQUIRE((card.parts[0].moved && card.parts[1].moved))
+  assert: CHECK(card.parts[0].moved->norm() == doctest::Approx(0.0))
+  assert: CHECK((*card.parts[1].moved - *card.parts[0].moved).norm() == doctest::Approx(0.5))
+  assert: REQUIRE(card.parts[1].largest_m)
+  assert: CHECK(*card.parts[1].largest_m == doctest::Approx(0.5))
+
+[case] tests/place_card_test.cpp :: place card: what the result does not hold is not measured, never zero
+  markers: -
+  value: SavedResult result = walk(6, Eigen::Vector3d(0.0, 0.3, 0.4))
+  value: PlaceCard card = place_card(result, {windows(3, 8)})
+  assert: REQUIRE(card.parts.size() == 1)
+  assert: CHECK_FALSE(card.parts[0].moved)
+  assert: CHECK_FALSE(card.parts[0].largest_m)
+  assert: CHECK(card.parts[0].bent + card.parts[0].not_held == 0)
+  number: result = walk(4, Eigen::Vector3d(0.0, 0.3, 0.4))
+  number: result.trajectory.resize(6)
+  number: card = place_card(result, {windows(4, 8)})
+  assert: REQUIRE(card.parts.at(0).moved)
+  assert: CHECK(card.parts[0].moved->norm() == doctest::Approx(0.5))
+  assert: CHECK(place_card(result, {windows(50, 60)}).parts.empty())
+  assert: CHECK(place_card(result, {windows(3, 8)}).parts.empty())
+
+[case] tests/place_card_test.cpp :: place card: the windows a pass lies in, by its times
+  markers: -
+  value: const SavedResult result = walk(100, Eigen::Vector3d::Zero())
+  assert: CHECK(windows_between(result, start_s + 2.5, start_s + 4.5) == std::array<int, 2>{3, 5})
+  assert: CHECK(windows_between(result, start_s + 2.5, start_s + 2.5) == std::array<int, 2>{3, 3})
+  assert: CHECK_FALSE(windows_between(result, start_s + 50.0, start_s + 60.0))
+  assert: CHECK_FALSE(windows_between(result, start_s - 9.0, start_s - 8.0))
+
+[case] tests/place_card_test.cpp :: place card: the distances of a real result are the report's, window by window
+  markers: skip
+  assert: REQUIRE(folder)
+  number: if (e.path().filename().string().rfind("dMapper_params_", 0) == 0)
+  number: options.finest_m = options.coarsest_m = 1.0
+  assert: REQUIRE(saved.windows.size() == report.size())
+  value: double largest = 0.0, apart = 0.0
+  value: std::size_t compared = 0
+  loop: for (std::size_t k = 0; k < report.size(); k++)
+  assert: REQUIRE(card.parts.size() == 1)
+  value: const std::optional<double> &moved = card.parts[0].largest_m
+  assert: CHECK(compared + 1 >= report.size())
+  assert: CHECK(apart < 1e-4)
+
 [file] tests/place_notes_test.cpp
   number: three_found() :: found.places = {found_place("P2-3", 2, 3, "Weak run, 0:02 to 0:04"), found_place("P5-5", 5, 5, "Bent, 0:05"), found_place("P7-8", 7, 8, "Fast, 0:07 to 0:09")}
   number: ten_windows() :: session.windows.assign(10, SessionWindow())
@@ -7999,8 +8283,8 @@
   assert: CHECK(weak.located)
   assert: CHECK(weak.first_window == 1)
   assert: CHECK(weak.last_window == 2)
-  assert: CHECK(weak.centre.x() == doctest::Approx(3.5))
-  assert: CHECK(weak.radius_m == doctest::Approx(1.5))
+  assert: CHECK(weak.centre == session.nodes()[3].position)
+  assert: CHECK(weak.radius_m == doctest::Approx(2.0))
   number: far.first_window = 40
   number: far.last_window = 41
   assert: CHECK(scene_places(session, other).empty())
@@ -8028,6 +8312,20 @@
   assert: CHECK(again[2].added)
   assert: CHECK(again[2].radius_m == doctest::Approx(added_place_radius_m))
 
+[case] tests/place_notes_test.cpp :: place notes: the middle of a part of the walk lies on the walk, also where it bends
+  markers: -
+  number: session.start_s = 100.0
+  number: session.windows.assign(1, SessionWindow())
+  loop: for (int n = 0; n <= 10; n++)
+  number: session.add_node({n <= 5 ? Eigen::Vector3f(static_cast<float>(n), 0.0f, 0.0f) : Eigen::Vector3f(5.0f, static_cast<float>(n - 5), 0.0f), 0, static_cast<float>(n)})
+  value: float radius_m = 0.0f
+  assert: REQUIRE(locate_range(session, 100.0, 110.0, centre, radius_m))
+  assert: CHECK(centre == nodes[5].position)
+  assert: CHECK(radius_m == doctest::Approx(5.0))
+  assert: REQUIRE(add_section(session, 0, 10, "all of it"))
+  assert: CHECK(session.places[0].centre == nodes[5].position)
+  assert: CHECK_FALSE(locate_range(session, 200.0, 210.0, centre, radius_m))
+
 [case] tests/place_notes_test.cpp :: place notes: a section marked from one node to another gives exactly its nodes and their windows, saved and read back
   markers: -
   value: Session session = ten_windows(100.0)
@@ -8047,8 +8345,8 @@
   assert: REQUIRE(section.end_time_s)
   assert: CHECK(*section.time_s == doctest::Approx(104.0))
   assert: CHECK(*section.end_time_s == doctest::Approx(109.0))
-  assert: CHECK(section.centre.x() == doctest::Approx(6.5))
-  assert: CHECK(section.radius_m == doctest::Approx(2.5))
+  assert: CHECK(section.centre == session.nodes()[6].position)
+  assert: CHECK(section.radius_m == doctest::Approx(3.0))
   assert: CHECK(section.first_node == 4)
   assert: CHECK(section.last_node == 9)
   assert: CHECK(section_at_node(session, 4) == std::optional<std::size_t>(0))
@@ -8170,6 +8468,22 @@
   assert: CHECK(again[0].passes == first.passes)
   assert: CHECK(again[0].centre.isApprox(first.centre))
 
+[case] tests/place_notes_test.cpp :: place notes: a spot's radius is saved with it; a list from before it had one reads as half a metre
+  markers: -
+  value: Session session = ten_windows(100.0)
+  assert: REQUIRE(add_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "a spot", 6.0))
+  number: session.places[0].spot_radius_m = 0.75f
+  number: session.places[0].pass_colours = {{1234.5, {10, 20, 255}}}
+  assert: REQUIRE(write_place_notes(folder.path, place_notes_of(session)).empty())
+  assert: REQUIRE(read.notes)
+  assert: CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.75f)
+  assert: CHECK(scene_places(session, *read.notes)[0].pass_colours == session.places[0].pass_colours)
+  number: older.places[0].spot_radius_m.reset()
+  assert: REQUIRE(write_place_notes(folder.path, older).empty())
+  assert: REQUIRE(read.notes)
+  assert: CHECK_FALSE(read.notes->places[0].spot_radius_m)
+  assert: CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.5f)
+
 [case] tests/place_notes_test.cpp :: place marks: a mark says what the run found there: nothing, the found places it overlaps, or not judged
   markers: -
   value: Session session = ten_windows(100.0)
@@ -8178,14 +8492,18 @@
   assert: REQUIRE(add_section(session, 0, 3, "early"))
   assert: REQUIRE(add_section(session, 9, 12, "overlaps"))
   assert: REQUIRE(add_place_at(session, 2, "a place"))
-  assert: CHECK(found_at_mark(session, 0).empty())
-  assert: CHECK(found_at_mark(session, 1) == "No automatic warning here")
-  assert: CHECK(found_at_mark(session, 2) == "Found here too: place 1")
-  assert: CHECK(found_at_mark(session, 3).empty())
-  assert: CHECK(found_at_mark(session, 1) == "Found here too: \"Weak run\" (deleted from the list)")
+  assert: CHECK(found_at_mark(session, 0).text.empty())
+  assert: CHECK(found_at_mark(session, 1).text == "No automatic warning here")
+  assert: CHECK_FALSE(found_at_mark(session, 1).warning)
+  assert: CHECK(found_at_mark(session, 1, {{"Pass 2: a problem.", true}}).text.empty())
+  assert: CHECK(found_at_mark(session, 1, {{"Not moved."}}).text == "No automatic warning here")
+  assert: CHECK(found_at_mark(session, 2, {{"Pass 2: a problem.", true}}).warning)
+  assert: CHECK(found_at_mark(session, 2).text == "Found here too: place 1")
+  assert: CHECK(found_at_mark(session, 3).text.empty())
+  assert: CHECK(found_at_mark(session, 1).text == "Found here too: \"Weak run\" (deleted from the list)")
   assert: REQUIRE(add_spot_at(session, Eigen::Vector3f(9.0f, 1.0f, 0.0f), 109.0, "a spot", 3.0))
-  assert: CHECK(found_at_mark(session, 3) == "Found here too: \"Weak run\" (deleted from the list)")
-  assert: CHECK(found_at_mark(session, 0) == "Not judged: the result has no window record")
+  assert: CHECK(found_at_mark(session, 3).text == "Found here too: \"Weak run\" (deleted from the list)")
+  assert: CHECK(found_at_mark(session, 0).text == "Not judged: the result has no window record")
 
 [case] tests/place_notes_test.cpp :: place marks: undo and redo of the list's changes, typing in one field one step, at most 100 steps, emptied by forget
   markers: -
@@ -8296,27 +8614,30 @@
 
 [file] tests/recording_files_test.cpp
 
-[case] tests/recording_files_test.cpp :: pair_recording_files pairs LiDAR and IMU chunks in sorted order
+[case] tests/recording_files_test.cpp :: pair_recording_files takes a folder's one laz and one csv, and refuses two of each
   markers: -
-  assert: REQUIRE(pair_recording_files(names(folder, {"lidar0002.laz", "imu0002.csv", "imu0001.csv", "lidar0001.LAZ", "notes.txt"}), files, logger))
-  assert: CHECK(files.pair_count() == 2)
+  assert: REQUIRE(pair_recording_files(names(folder, {"lidar0001.LAZ", "imu0001.csv", "notes.txt"}), files, logger))
+  assert: CHECK(files.pair_count() == 1)
   assert: CHECK(fs::path(files.laz[0]).filename() == "lidar0001.LAZ")
-  assert: CHECK(fs::path(files.laz[1]).filename() == "lidar0002.laz")
   assert: CHECK(fs::path(files.csv[0]).filename() == "imu0001.csv")
-  assert: CHECK(fs::path(files.csv[1]).filename() == "imu0002.csv")
   assert: CHECK(files.folder == folder.string())
+  assert: CHECK_FALSE(pair_recording_files(names(folder, {"lidar0002.laz", "imu0002.csv", "imu0001.csv", "lidar0001.LAZ", "notes.txt"}), files, logger))
+  assert: REQUIRE(logger.messages.size() == 1)
+  assert: CHECK(logger.messages[0] == "The folder holds 2 laz files and 2 csv files. A recording is " "one laz and one IMU csv: keep each recording in a folder of its own.")
 
-[case] tests/recording_files_test.cpp :: pair_recording_files fails on a missing partner in the middle
+[case] tests/recording_files_test.cpp :: pair_recording_files refuses several laz files, also when a partner in the middle is missing
   markers: -
   assert: CHECK_FALSE(pair_recording_files(names(folder, {"lidar0001.laz", "lidar0002.laz", "lidar0003.laz", "imu0001.csv", "imu0003.csv"}), files, logger))
-  assert: CHECK_FALSE(logger.messages.empty())
+  assert: REQUIRE(logger.messages.size() == 1)
+  assert: CHECK(logger.messages[0].find("3 laz files") != std::string::npos)
 
-[case] tests/recording_files_test.cpp :: pair_recording_files ignores a missing partner of the last file
+[case] tests/recording_files_test.cpp :: pair_recording_files refuses a second laz beside one csv, and a second csv beside one laz
   markers: -
-  assert: REQUIRE(pair_recording_files(names(folder, {"lidar0001.laz", "lidar0002.laz", "lidar0003.laz", "imu0001.csv", "imu0002.csv"}), files, logger))
-  assert: CHECK(files.laz.size() == 3)
-  assert: CHECK(files.csv.size() == 2)
-  assert: CHECK(files.pair_count() == 2)
+  assert: CHECK_FALSE(pair_recording_files(names(folder, {"lidar0001.laz", "lidar0002.laz", "imu0001.csv"}), files, logger))
+  assert: CHECK_FALSE(pair_recording_files(names(folder, {"lidar0001.laz", "imu0001.csv", "imu0002.csv"}), files, logger))
+  assert: REQUIRE(logger.messages.size() == 2)
+  assert: CHECK(logger.messages[0].starts_with("The folder holds 2 laz files. "))
+  assert: CHECK(logger.messages[1].starts_with("The folder holds 2 csv files. "))
 
 [case] tests/recording_files_test.cpp :: pair_recording_files needs at least two files and an existing folder
   markers: -
@@ -8329,6 +8650,10 @@
   value: const std::vector<Eigen::Vector3d> points = {{0.0, 0.0, 0.0}, {1.0, 0.5, 0.2}, {0.0, 0.0, 0.0}, {0.1, 0.1, 2.0}, {30.0, 0.0, 0.0}}
   assert: REQUIRE(exportLaz(file.string(), points, {10, 20, 30, 40, 50}, {1.0, 1.1, 1.2, 1.3, 1.4}))
   value: const std::vector<Point3Di> loaded = load_point_cloud(file.string(), false, 0.35, 25.0, Eigen::Vector3d::Zero(), logger)
+  value: int asked = 0
+  assert: CHECK(load_point_cloud(file.string(), false, 0.35, 25.0, Eigen::Vector3d::Zero(), logger, [&] { asked++; }).size() == loaded.size())
+  assert: CHECK(asked >= 1)
+  assert: CHECK_THROWS_AS(load_point_cloud(file.string(), false, 0.35, 25.0, Eigen::Vector3d::Zero(), logger, [] { throw RunCancelled(); }), RunCancelled)
   assert: REQUIRE(loaded.size() == 1)
   assert: CHECK(loaded[0].point.x() == doctest::Approx(1.0).epsilon(1e-3))
   assert: CHECK(loaded[0].point.y() == doctest::Approx(0.5).epsilon(1e-3))
@@ -10161,6 +10486,7 @@
   call: made_up_result() :: write_chunk_cloud(dir, n)
   call: made_up_result() :: write_record(dir)
   loop: same_points() :: for (std::size_t i = 0; i < a.size(); i++)
+  value: wait_reached() :: const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20)
   value: LasPoint :: int intensity = 0, source = 0
   value: LasPoint :: double time = 0.0
   value: las_points() :: laszip_BOOL compressed = 0
@@ -10324,9 +10650,7 @@
   assert: CHECK(place.first_window == 0)
   assert: CHECK(place.last_window == 0)
   assert: REQUIRE(place.located)
-  loop: for (int n = 0; n < 4; n++)
-  number: mean += session.nodes()[n].position / 4.0f
-  assert: CHECK((place.centre - mean).norm() < 1e-5f)
+  assert: CHECK(place.centre == session.nodes()[1].position)
   assert: CHECK(place.radius_m > 0.0f)
   assert: CHECK(place.title.find("1 bent") != std::string::npos)
   assert: CHECK(session.places_note.empty())
@@ -10426,6 +10750,11 @@
   assert: CHECK(model.result().section_state().find(" 0 points") != std::string::npos)
   value: const std::uint64_t d = model.result().load_section(1.0, 1.1, number)
   assert: CHECK(session.sections().empty())
+  value: const std::uint64_t e = model.result().load_section(1.2, 1.5, number)
+  assert: REQUIRE(session.sections().size() == 1)
+  assert: REQUIRE(session.sections()[0].no_cloud.size() == 1)
+  assert: CHECK(session.sections()[0].no_cloud[0][0] == doctest::Approx(1.4))
+  assert: CHECK(session.sections()[0].no_cloud[0][1] == doctest::Approx(1.5))
   assert: CHECK(model.result().load_section(1.0, 1.1, number) == 0)
   call: write_chunk_cloud(dir, 1)
   assert: CHECK(session.sections().empty())
@@ -10498,6 +10827,85 @@
   assert: CHECK(model.result().section_status(b) == SectionStatus::Shown)
   assert: CHECK(model.result().load_section(1.0, 1.3, number) != 0)
 
+[case] tests/saved_result_test.cpp :: saved result: a cancelled load that is still stopping never holds up the window; the result is read when it has stopped
+  markers: -
+  call: made_up_result("gui_load_stopping")
+  number: results.select(1)
+  number: results.ask(1, dir.string())
+  assert: REQUIRE(results.open_next())
+  assert: REQUIRE(log.wait_reached())
+  assert: CHECK(results.waiting(1) == dir.string())
+  assert: CHECK_FALSE(results.open_next())
+  assert: CHECK(results.waiting(1) == dir.string())
+  number: results.of(1).wait_for_result()
+  assert: REQUIRE(results.open_next())
+  number: results.of(1).wait_for_result()
+  assert: CHECK(results.of(1).shown_result().result != nullptr)
+
+[case] tests/saved_result_test.cpp :: saved result: closing a tab that still loads never holds up the window; the next result is read when it has stopped
+  markers: -
+  call: made_up_result("gui_close_loading")
+  number: results.select(1)
+  number: results.ask(1, dir.string())
+  assert: REQUIRE(results.open_next())
+  assert: REQUIRE(log.wait_reached())
+  number: results.close(1)
+  assert: CHECK(results.find(1) == nullptr)
+  assert: CHECK(results.reading())
+  number: results.ask(2, dir.string())
+  assert: CHECK_FALSE(results.open_next())
+  value: const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20)
+  assert: REQUIRE_FALSE(results.reading())
+  assert: REQUIRE(results.open_next())
+  number: results.of(2).wait_for_result()
+  assert: CHECK(results.of(2).shown_result().result != nullptr)
+
+[case] tests/saved_result_test.cpp :: saved result: the coarser levels can be cancelled
+  markers: -
+  value: const std::vector<SavedPoint> points(1000)
+  assert: CHECK_THROWS(coarser_levels(points, 0.05, &cancelled))
+  assert: CHECK(coarser_levels(points, 0.05, &wanted) == coarser_levels(points, 0.05))
+
+[case] tests/saved_result_test.cpp :: saved result: a paused run lets the marked sections be read; resumed, it goes on only when the reading has stopped
+  markers: -
+  call: made_up_result("gui_sections_pause")
+  assert: REQUIRE(write_still_recording(recording))
+  value: std::atomic<std::uint64_t> held{0}
+  number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
+  assert: REQUIRE(number != 0)
+  assert: CHECK(model.results().reading())
+  assert: CHECK_FALSE(model.results().reading())
+  assert: REQUIRE(model.pick_recording(recording.string()))
+  assert: REQUIRE(model.start_run())
+  assert: CHECK(model.result().load_section(1.0, 1.1, number) == 0)
+  value: const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(1)
+  number: std::this_thread::sleep_for(std::chrono::milliseconds(1))
+  assert: REQUIRE(model.running())
+  assert: REQUIRE(model.may_read())
+  number: std::this_thread::sleep_for(std::chrono::milliseconds(30))
+  assert: CHECK(model.elapsed_seconds() == doctest::Approx(stands).epsilon(0.001))
+  number: model.select_setup(2)
+  assert: REQUIRE(model.pick_recording(recording.string()))
+  assert: REQUIRE(model.start_run())
+  assert: CHECK(model.runs_waiting() == 1)
+  assert: CHECK_FALSE(model.results_held())
+  assert: CHECK(model.leave_queue())
+  number: model.select_setup(0)
+  value: const std::uint64_t a = model.result().load_section(1.0, 1.1, number)
+  assert: REQUIRE(a != 0)
+  assert: CHECK(model.result().section_status(a) == SectionStatus::Shown)
+  value: const std::uint64_t b = model.result().load_section(1.2, 1.3, number)
+  assert: CHECK(model.resuming())
+  assert: CHECK(model.progress().parked())
+  assert: CHECK_FALSE(model.may_read())
+  assert: CHECK_FALSE(model.open_next_result())
+  assert: CHECK_FALSE(model.results().reading())
+  assert: CHECK_FALSE(model.resuming())
+  assert: CHECK_FALSE(model.progress().paused())
+  assert: CHECK(model.result().section_status(b) == SectionStatus::Asked)
+  assert: CHECK(model.status().state == RunState::Finished)
+  assert: CHECK(model.result().section_status(b) == SectionStatus::Shown)
+
 [case] tests/saved_result_test.cpp :: saved result: a refused run start or an open that fails leaves the shown result's marked sections
   markers: -
   value: std::atomic<std::uint64_t> held{0}
@@ -10507,7 +10915,7 @@
   value: const std::uint64_t a = model.result().load_section(1.0, 1.1, number)
   value: const std::uint64_t b = model.result().load_section(1.2, 1.3, number)
   assert: REQUIRE(model.edit_settings(refused))
-  assert: REQUIRE(model.pick_recording(dir.string()))
+  assert: REQUIRE(model.pick_recording(empty.string()))
   assert: CHECK_FALSE(model.start_run())
   assert: CHECK(model.status().state == RunState::Refused)
   assert: CHECK(model.result().shown_result().number == number)
@@ -10635,6 +11043,33 @@
   assert: CHECK(session.sections().empty())
   assert: CHECK_FALSE(session.places[k].unloaded)
   assert: CHECK(session.section_points() == points)
+
+[case] tests/saved_result_test.cpp :: saved result: an export waits while a run goes and is made after it
+  markers: -
+  call: made_up_result("export_held")
+  value: const std::vector<SavedPoint> first = FullDensityReader(dir).read(0, nullptr)
+  assert: CHECK_FALSE(fs::exists(place.file))
+  assert: CHECK_FALSE(exporter.progress().running)
+  assert: CHECK(exporter.progress().held == 2)
+  assert: CHECK(exporter.files() == std::vector<fs::path>{place.file, second.file})
+  assert: CHECK_FALSE(fs::exists(second.file))
+  assert: CHECK(exporter.progress().held == 0)
+  assert: CHECK(exporter.files().empty())
+  assert: CHECK(las_points(place.file).size() == 20)
+  call: las_points(place.file)
+  assert: CHECK(las_points(second.file).size() == 20)
+  call: las_points(second.file)
+  assert: CHECK(log.count("cannot be exported") == 0)
+  assert: CHECK_FALSE(fs::exists(second.file))
+  assert: CHECK(exporter.files().empty())
+  assert: CHECK_FALSE(exporter.progress().running)
+  assert: CHECK(las_points(place.file).size() == 20)
+  call: las_points(place.file)
+  assert: CHECK(las_points(second.file).size() == 20)
+  call: las_points(second.file)
+  assert: CHECK(log.count("cannot be exported") == 0)
+  assert: CHECK(log.count("Place 2 was not exported: dMapper was closed first") == 1)
+  assert: CHECK(log.count("Place 1 was not exported") == 0)
 
 [case] tests/saved_result_test.cpp :: saved result: a place is exported with every recorded point, where the map has them, and its passes told apart
   markers: -
@@ -11638,6 +12073,196 @@
   assert: REQUIRE(written.find(run) != std::string::npos)
   assert: REQUIRE(fs::exists(fixture))
   assert: CHECK(after_header(written, run) == after_header(read_bytes(fixture), run))
+
+[file] tests/spot_passes_test.cpp
+  loop: add_points() :: for (int k = 0; k < count; k++)
+  number: add_points() :: times.push_back(from_s + 0.1 * k)
+
+[case] tests/spot_passes_test.cpp :: spot passes: a wall seen twice and one seen three times, whatever the points' order
+  markers: -
+  number: add_points(times, 300.0, 40)
+  number: add_points(times, 10.0, 21)
+  assert: REQUIRE(passes.seen.size() == 2)
+  assert: CHECK(passes.seen[0].from_s == doctest::Approx(10.0))
+  assert: CHECK(passes.seen[0].to_s == doctest::Approx(12.0))
+  assert: CHECK(passes.seen[0].points == 21)
+  assert: CHECK(passes.seen[1].from_s == doctest::Approx(300.0))
+  assert: CHECK(passes.seen[1].points == 40)
+  assert: CHECK(passes.stray_points == 0)
+  number: add_points(times, 150.0, 5)
+  assert: REQUIRE(passes.seen.size() == 3)
+  assert: CHECK(passes.seen[1].from_s == doctest::Approx(150.0))
+  assert: CHECK(spot_passes_seen({}).seen.empty())
+
+[case] tests/spot_passes_test.cpp :: spot passes: one walk past the spot is one pass over many windows; a gap of two seconds parts two
+  markers: -
+  number: add_points(times, 0.0, 200)
+  assert: CHECK(spot_passes_seen(times).seen.size() == 1)
+  value: std::vector<double> near_gap{0.0, 0.25, 0.5, 0.75, 1.0, 2.75, 3.0, 3.25, 3.5, 3.75}
+  assert: CHECK(spot_passes_seen(near_gap).seen.size() == 1)
+  value: std::vector<double> gap{0.0, 0.25, 0.5, 0.75, 1.0, 3.0, 3.25, 3.5, 3.75, 4.0}
+  assert: CHECK(spot_passes_seen(gap).seen.size() == 2)
+
+[case] tests/spot_passes_test.cpp :: spot passes: a few stray points are no pass, and are counted
+  markers: -
+  value: std::vector<double> times{50.0, 50.1, 50.2, 50.3}
+  number: add_points(times, 10.0, 5)
+  assert: REQUIRE(passes.seen.size() == 1)
+  assert: CHECK(passes.seen[0].points == 5)
+  assert: CHECK(passes.stray_points == 4)
+
+[case] tests/spot_passes_test.cpp :: spot passes: a time the walk was near and saw nothing there is named, not dropped
+  markers: -
+  number: add_points(times, 12.0, 10)
+  number: add_points(times, 18.0, 10)
+  assert: REQUIRE(seen.size() == 2)
+  value: const auto none = near_not_seen({{10.0, 20.0}, {100.0, 110.0}}, seen)
+  assert: REQUIRE(none.size() == 1)
+  assert: CHECK(none[0][0] == 100.0)
+  assert: CHECK(near_not_seen({{10.0, 20.0}}, {}).size() == 1)
+
+[case] tests/spot_passes_test.cpp :: spot passes: every point has a pass, those between two the nearer one
+  markers: -
+  value: const std::vector<SpotPass> seen{{10.0, 12.0, 9}, {20.0, 22.0, 9}, {40.0, 41.0, 9}}
+  assert: REQUIRE(borders.size() == 2)
+  assert: CHECK(borders[0] == 16.0)
+  assert: CHECK(borders[1] == 31.0)
+  assert: CHECK(pass_borders({{10.0, 12.0, 9}}).empty())
+  assert: CHECK(pass_borders({}).empty())
+
+[file] tests/spot_seen_test.cpp
+  value: constexpr double start_s = 1000.0
+  loop: add_points() :: for (int k = 0; k < count; k++)
+  number: add_points() :: p.position = at + Eigen::Vector3f(0.0f, 0.0f, 0.001f * static_cast<float>(k))
+  number: add_points() :: p.time_s = from_s + 0.1f * static_cast<float>(k)
+  number: spot_on_wall() :: spot.time_s = start_s + 12.0
+  number: spot_on_wall() :: spot.passes = {{start_s + 10.0, start_s + 20.0}, {start_s + 100.0, start_s + 110.0}, {start_s + 200.0, start_s + 210.0}}
+  number: spot_on_wall() :: spot.full_density = {1, 2, 3}
+  value: doubled_wall() :: SectionCloud first = range(1, 10.0f, 20.0f), second = range(2, 100.0f, 110.0f), third = range(3, 200.0f, 210.0f)
+  number: doubled_wall() :: add_points(first, Eigen::Vector3f::Zero(), 12.0f, 20)
+  number: doubled_wall() :: add_points(second, Eigen::Vector3f(0.7f, 0.0f, 0.0f), 103.0f, 30)
+  number: doubled_wall() :: add_points(third, Eigen::Vector3f(0.0f, 0.0f, -1.2f), 204.0f, 30)
+
+[case] tests/spot_seen_test.cpp :: spot seen: the passes that measured the spot; a wider region takes in the doubled wall; the other floor stays out
+  markers: -
+  value: ScenePlace &spot = session.places[0]
+  assert: CHECK(seen.complete)
+  assert: REQUIRE(seen.passes.seen.size() == 1)
+  assert: CHECK(seen.passes.seen[0].from_s == doctest::Approx(start_s + 12.0))
+  assert: CHECK(seen.passes.seen[0].points == 20)
+  assert: REQUIRE(seen.near_only.size() == 2)
+  assert: CHECK(seen.near_only[0] == spot.passes[1])
+  assert: CHECK(seen.near_only[1] == spot.passes[2])
+  number: spot.spot_radius_m = 1.0f
+  assert: REQUIRE(seen.passes.seen.size() == 2)
+  assert: CHECK(seen.passes.seen[1].from_s == doctest::Approx(start_s + 103.0))
+  assert: REQUIRE(seen.near_only.size() == 1)
+  assert: CHECK(seen.near_only[0] == spot.passes[2])
+
+[case] tests/spot_seen_test.cpp :: spot seen: no farther than its points are loaded, and that is said
+  markers: -
+  value: ScenePlace &spot = session.places[0]
+  number: section.ball = SectionBall{Eigen::Vector3f::Zero(), section.id == 2 ? 1.0f : 1.5f}
+  number: spot.spot_radius_m = 2.0f
+  assert: CHECK(seen.radius_m == 1.0f)
+  assert: CHECK(seen.passes.seen.size() == 2)
+  assert: CHECK(seen.near_only.size() == 1)
+  number: spot.spot_radius_m = 0.5f
+  assert: CHECK(spot_seen(session, spot).radius_m == 0.5f)
+
+[case] tests/spot_seen_test.cpp :: spot seen: nothing is said before every range is loaded; a time without a cloud is named, not taken for unseen
+  markers: -
+  number: session.drop_section(2)
+  assert: CHECK_FALSE(spot_seen(session, session.places[0]).complete)
+  value: ScenePlace unasked = session.places[0]
+  assert: CHECK_FALSE(spot_seen(session, unasked).complete)
+  value: SectionCloud missing = range(2, 100.0f, 110.0f)
+  number: missing.no_cloud = {{start_s + 100.0, start_s + 110.0}}
+  value: const SpotSeen seen = spot_seen(session, session.places[0])
+  assert: CHECK(seen.complete)
+  assert: REQUIRE(seen.no_cloud.size() == 1)
+  assert: CHECK(seen.no_cloud[0][0] == start_s + 100.0)
+  assert: REQUIRE(seen.near_only.size() == 1)
+  assert: CHECK(seen.near_only[0] == session.places[0].passes[2])
+
+[case] tests/spot_seen_test.cpp :: spot seen: kept until the loaded ranges or the radius change, and computed fast enough for a frame that changes them
+  markers: -
+  assert: CHECK(book.of(session, session.places[0]).passes.seen.size() == 1)
+  number: session.places[0].spot_radius_m = 1.0f
+  assert: CHECK(book.of(session, session.places[0]).passes.seen.size() == 2)
+  number: session.drop_section(1)
+  assert: CHECK_FALSE(book.of(session, session.places[0]).complete)
+  value: SectionCloud large = range(1, 10.0f, 20.0f)
+  loop: for (int k = 0; k < 2000000; k++)
+  number: p.time_s = 10.0f + 5e-6f * static_cast<float>((k * 7919ll) % 2000000)
+  value: const std::size_t passes = book.of(session, session.places[0]).passes.seen.size()
+  assert: CHECK(passes == 2)
+  assert: CHECK(ms < 2000.0)
+
+[case] tests/spot_seen_test.cpp :: spot seen: the list colours one spot by its passes, and no longer on the second click
+  markers: -
+  number: session.places[0].spot_radius_m = 1.0f
+  assert: REQUIRE(view.seen.size() == 1)
+  assert: CHECK(view.seen[0].passes.seen.size() == 2)
+  assert: CHECK_FALSE(view.by_pass)
+  assert: CHECK_FALSE(marks.coloured_spot(session, theme(true)))
+  number: request.colour_by_pass = 0
+  assert: CHECK(marks.apply(request, session, std::nullopt, model.result()))
+  assert: CHECK(marks.view(session, true).by_pass == std::size_t{0})
+  assert: REQUIRE(coloured)
+  assert: CHECK(coloured->colours(1))
+  assert: CHECK(coloured->colours(3))
+  assert: CHECK_FALSE(coloured->colours(4))
+  assert: REQUIRE(coloured->borders.size() == 1)
+  assert: CHECK(coloured->borders[0] > 13.9f)
+  assert: CHECK(coloured->borders[0] < 103.0f)
+  assert: REQUIRE(coloured->walked.size() == 2)
+  assert: REQUIRE(coloured->pass_colours.size() == 2)
+  loop: for (std::size_t k = 0; k < 2; k++)
+  assert: CHECK(coloured->of_walk(coloured->walked[k][0]) == &coloured->pass_colours[k])
+  assert: CHECK(coloured->of_walk(coloured->walked[k][1]) == &coloured->pass_colours[k])
+  assert: CHECK(coloured->of_walk(coloured->borders[0]) == nullptr)
+  assert: CHECK(coloured->of_walk(coloured->walked[1][1] + 1.0f) == nullptr)
+  number: session.places[0].hidden = true
+  assert: CHECK_FALSE(marks.coloured_spot(session, theme(true)))
+  number: session.places[0].hidden = false
+  assert: CHECK_FALSE(marks.coloured_spot(session, theme(true)))
+  assert: REQUIRE(marks.coloured_spot(session, theme(true)))
+  number: remove.delete_place = 0
+  assert: REQUIRE(session.places.empty())
+  assert: CHECK_FALSE(marks.coloured_spot(session, theme(true)))
+
+[case] tests/spot_seen_test.cpp :: spot seen: the first colours of the passes are none the trajectory uses, and differ
+  markers: -
+  loop: for (const bool dark : {true, false})
+  loop: for (std::size_t a = 0; a < colours.size(); a++)
+  loop: for (const Colour &used : {t.trajectory, t.window_good, t.window_warning, t.window_bad, t.view})
+  assert: CHECK(difference(colours[a], used) > 0.15f)
+  loop: for (std::size_t b = 0; b < a; b++)
+  assert: CHECK(difference(colours[a], colours[b]) > 0.12f)
+  assert: CHECK(difference(theme(true).trajectory, theme(true).window_warning) < 0.1f)
+  number: other.trajectory = other.window_good = pass_colours(theme(true))[0]
+  assert: CHECK(difference(c, other.trajectory) > 0.12f)
+
+[case] tests/spot_seen_test.cpp :: spot seen: a colour picked for a pass stays with it, also when another pass comes before it
+  markers: -
+  number: const SpotPass early{1000.0, 1002.0, 9}, late{1100.0, 1101.0, 9}
+  number: pick_pass_colour(spot, late, {1.0f, 0.0f, 0.5f})
+  number: pick_pass_colour(spot, late, {0.2f, 0.4f, 0.6f})
+  assert: CHECK(spot.pass_colours.size() == 1)
+  assert: REQUIRE(colours.size() == 1)
+  assert: CHECK(difference(colours[0], {0.2f, 0.4f, 0.6f}) < 0.01f)
+  number: colours = colours_of_passes(spot, {early, {1100.2, 1100.8, 5}}, t)
+  assert: REQUIRE(colours.size() == 2)
+  assert: CHECK(difference(colours[0], pass_colours(t)[0]) == 0.0f)
+  assert: CHECK(difference(colours[1], {0.2f, 0.4f, 0.6f}) < 0.01f)
+  assert: CHECK(colours_of_passes(spot, std::vector<SpotPass>(20, early), t).size() == 20)
+  number: pick_pass_colour(spot, early, {1.0f, 1.0f, 0.0f})
+  assert: CHECK(spot.pass_colours.size() == 2)
+  value: const SpotPass both{1000.0, 1101.0, 18}
+  number: pick_pass_colour(spot, both, {0.0f, 0.0f, 1.0f})
+  assert: CHECK(spot.pass_colours.size() == 1)
+  assert: CHECK(difference(colours_of_passes(spot, {both}, t)[0], {0.0f, 0.0f, 1.0f}) < 0.01f)
 
 [file] tests/still_recording.h
   default: write_still_recording() :: defaults of (const std::filesystem::path &folder, double time_shift_s = 0.0)
