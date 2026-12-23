@@ -101,10 +101,11 @@ each with its basis.
       The master reviews ran (91fc195a..c78dd5cc 2026-12-21, 7360d3d3..36745147 2026-12-22, 2026-12-23); archive: done with
       the archive of 2026-12-23. not done: the delta removing `ground-pattern-hold`'s requirements (that change's spec is not
       made a main spec, so there is nothing to remove).
-- [ ] 6.5 The pattern matching stays an option beside the consistency pass (shown in the run panel), **on by default**: the
+- [x] 6.5 The pattern matching stays an option beside the consistency pass (shown in the run panel), **on by default**: the
       user, 2026-12-20, who also accepted its time cost. A sensor it was not tried on says so in its settings file.
-      not done: shown in the run panel and on in the Livox settings files (the GUI starts with them), but the built-in
-      default is off and `settings/l2-vertical.toml` says nothing about it; kept in this task.
+      done 2026-12-23: on in the built-in defaults and written as off in `settings/l2-vertical.toml` (never tried on an L2
+      recording; most of its points have the highest reflectivity value). Before that day it was on only in the Livox
+      settings files.
 
 ## 7. Only where it is needed (decided by the user, 2026-12-20)
 

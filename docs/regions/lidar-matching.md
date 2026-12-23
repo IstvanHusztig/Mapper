@@ -64,7 +64,9 @@ The NDT term:
   second copy there, beside `ndt_term.cpp::ndt_point_weight` and `apply_huber_and_scale`. A change of a rule here must
   be made there too (orchestrator / solver).
 
-The surface pattern (`[surface_pattern] use_surface_pattern`, on in the Livox settings, off in the built-in defaults,
+The surface pattern (`[surface_pattern] use_surface_pattern`, on in the built-in defaults and the Livox settings, written as off in
+`settings/l2-vertical.toml` since it was never tried on an L2 recording and most of its points have the highest
+reflectivity value,
 inside the odometry settings hash; `openspec/specs/surface-pattern-hold/`):
 
 - Takes the window's points (reflectivity and range from their node, 1.7-10 m), guessed poses and the points of the

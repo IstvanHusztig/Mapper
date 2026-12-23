@@ -34,5 +34,6 @@ order (`consistency-harness` task 8.2). It is done on its own because the tail a
   `run_odometry.cpp:1286` is the caller.
 - Tests: `tests/unit_cases_inertial_test.cpp` K4 marker flips; `tests/window_steps_test.cpp` cases on the tail.
 - Results: every run with `handoff_tail_nodes > 0` (the shipped settings) changes; not bit-identical to the manifests.
-- Order: after `start-velocity-over-gap` (F2a), measured separately so the effects can be told apart.
+- Order: on its own, against master. `start-velocity-over-gap` (F2a), which was to come first, is not built (the user,
+  2026-12-23; `openspec/changes/archive/2026-12-23-start-velocity-over-gap`).
 - Not in scope: the fixed first pose design (step 6), the rotation half of the tail (C32), the tail length itself.

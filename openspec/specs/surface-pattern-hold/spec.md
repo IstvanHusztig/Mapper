@@ -73,11 +73,15 @@ SHALL log one summary line.
 - **THEN** it loads and its windows are not measured by the pattern
 
 ### Requirement: Setting, state and replay
-`[surface_pattern] use_surface_pattern` SHALL be off in the built-in defaults, on in the Livox settings files, and inside
-the odometry settings hash; with it off nothing is computed. Values that make no picture SHALL be refused before the run.
+`[surface_pattern] use_surface_pattern` SHALL be on in the built-in defaults and in the Livox settings files, written as off
+in `settings/l2-vertical.toml` (never tried on an L2 recording), and inside the odometry settings hash; with it off nothing is computed. Values that make no picture SHALL be refused before the run.
 The result SHALL NOT depend on the number of threads. The reference SHALL be rebuilt by a replay from the record, so that
 a window replayed with the record's own settings comes out bit for bit; a replay of a window capture made with the setting
 on SHALL be refused with a line naming `--replay-from`.
+
+#### Scenario: A file that does not name it
+- **WHEN** a settings file without the key is loaded
+- **THEN** the pattern is on
 
 #### Scenario: Off
 - **WHEN** a recording is processed with the setting off

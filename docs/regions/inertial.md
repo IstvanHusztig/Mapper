@@ -130,6 +130,8 @@ orchestrator).
   start velocity prior's mean equals the true start velocity` (`doctest::should_fail`, oracle the true start velocity
   within 0.1 mm/s). The audit also found the last node's accelerometer sample used by no term (`accelerometer_term.cpp`),
   not measured on its own. Order: step 3 of the decision in `openspec/changes/archive/2026-11-21-consistency-harness/tasks.md` 8.2.
+  **Not to be fixed now** (the user, 2026-12-23): a recorded weakness, the marker stays `should_fail` (Experiments,
+  2026-12-12).
 - **F2b** (verified: red unit test; marker K4): `repropagate_window_tail` replaces the tail by a constant-velocity line
   from a finite difference, which lags under acceleration; the next window's fixed first pose comes from it (C32 is the
   rotation half). Measured on p = a t²/2 at 500 Hz, tail 15 / span 10: last node -0.750 mm at 1 m/s², next first pose
@@ -166,6 +168,10 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 
 ## Experiments
 
+- 2026-12-12 Start velocity advanced over the gap (`start-velocity-over-gap`, roadmap P4a; on a branch only, **not built**,
+  the user 2026-12-23): advance about 2 mm/s median against 17-37 mm/s from prior to solved start velocity; Livox 3 at most
+  2.7 cm apart, 44_short 2.5 cm, Livox 4 43.5 cm (mostly where the scans hold almost nothing), 44 62.4 cm; no gain shown.
+  Numbers: `openspec/changes/archive/2026-12-23-start-velocity-over-gap/tasks.md`.
 - **2026-12-07, `passage-fit-stage` 3.3:** the odometry of recording 9 from the raw files with the chain's odometry settings and `gyro_bias_from_rests`
   (588 s; rests 0-12 s and 223-232 s) against the chain's odometry (`gate_m20\odometry`): within 9 mm up to 60 s,
   above 5 cm from 62.9 s, above 50 cm from 69.4 s, largest 7.006 m at 171 s (82-193 s above 5 cm throughout);

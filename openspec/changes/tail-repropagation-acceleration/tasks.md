@@ -8,7 +8,7 @@
 
 ## 2. Measure
 
-- [ ] 2.1 Release build and `tools/step_checks.py` in a standing region worktree on top of `start-velocity-over-gap`; report what moves (no verdict)
+- [ ] 2.1 Release build and `tools/step_checks.py` in a standing region worktree against master; report what moves (no verdict)
 - [ ] 2.2 Replays of the Livox 4 windows 369 to 378 and a quiet stretch before and after: next first pose, start-velocity move, the per-term table
 - [ ] 2.3 `tools/map_quality.py` on 44's s0/s1/s2 against the noise floor (the tail moves map points); synthetic loop tables
 - [ ] 2.4 Full runs (44, 44_short, Livox 3, Livox 4) as a measurement against the old baselines, one after another; the seven-member sweep on Livox 4 if the maps differ
