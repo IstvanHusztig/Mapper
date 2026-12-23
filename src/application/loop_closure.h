@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <Eigen/Dense>
 #include <limits>
 #include <optional>
@@ -25,11 +26,12 @@
 // else is close_loops, which the run and the loop closure replay (loop_closure_replay.h) share. With a capture sink the
 // run hands it what close_loops worked from (loop_closure_capture.h); the results are the same with and without it.
 // With `report` the run's LoopClosureReport is handed back (the pipeline hands its protected ranges to the passage stage,
-// change blind-edges-in-fitted-portions D3).
+// change blind-edges-in-fitted-portions D3). checkpoint is called before each segment's points and each registration, on
+// the calling thread: a pause waits in it, a cancelled run throws from it.
 class LoopClosureCaptureSink;
 struct LoopClosureReport;
 int run_loop_closure(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger,
-                     LoopClosureCaptureSink *capture = nullptr, LoopClosureReport *report = nullptr);
+                     LoopClosureCaptureSink *capture = nullptr, LoopClosureReport *report = nullptr, const std::function<void()> &checkpoint = {});
 
 // Step 1 without the points: the windows grouped into segments of loop_closure_segment_windows windows (the last one may be
 // shorter), with the path walked (path_at_windows) and times

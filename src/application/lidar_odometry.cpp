@@ -442,7 +442,7 @@ bool compute_step_1(
     return true;
 }
 
-void run_consistency(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger)
+void run_consistency(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, const std::function<void()> &checkpoint)
 {
     log_info(logger) << "Point cloud consistency and trajectory smoothness START";
     // log_stage_timing: the phases of Consistency, summed over the passes
@@ -451,6 +451,8 @@ void run_consistency(std::vector<Window> &windows, const OdometryConfig &params,
     ConsistencyData data; // the points and the analysis, kept from pass to pass (freed when the run ends)
     for (int i = 0; i < params.num_constistency_iter; i++)
     {
+        if (checkpoint)
+            checkpoint();
         log_info(logger) << "Iteration " << i + 1 << " of " << params.num_constistency_iter;
         for (int ii = 0; ii < windows.size(); ii++)
         {

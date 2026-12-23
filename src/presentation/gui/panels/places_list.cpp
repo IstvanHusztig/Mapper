@@ -35,7 +35,7 @@ namespace
         return p.spot ? "   spot, marked by you" : p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run";
     }
 
-    std::string million(std::size_t points); // below
+    std::string point_count_text(std::size_t points); // below
 
     // a spot's or a section's full density in a menu (10.4d): show or hide, unload or load again
     void density_items(bool hidden, bool unloaded, std::size_t k, PlaceRequest &request)
@@ -181,31 +181,109 @@ namespace
         return changed;
     }
 
-    // a spot's passes (10.4, D35): each its times, the one that measured the spot named; a click goes there
-    void spot_passes_list(const Look &look, const Session &session, const ScenePlace &p, std::size_t k, double near_m, PlaceRequest &request)
+    std::string from_to(const Session &session, double from_s, double to_s)
+    {
+        return clock_text(from_s - session.start_s) + " to " + clock_text(to_s - session.start_s);
+    }
+
+    // one line of a spot's list: a click shows that part of the walk; the pass that measured the point clicked is named
+    void pass_line(const Session &session, const ScenePlace &p, double from_s, double to_s, const std::string &more, PlaceRequest &request)
+    {
+        const bool measured = p.time_s && *p.time_s >= from_s && *p.time_s <= to_s;
+        ImGui::PushID(static_cast<int>(1000.0 * (from_s - session.start_s)));
+        if (ImGui::Selectable((from_to(session, from_s, to_s) + more + (measured ? "   measured it" : "")).c_str()))
+            request.go_to_pass = PassAt{from_s, to_s};
+        ImGui::PopID();
+        tooltip(measured ? "The pass that measured the point you clicked: show it in the view" : "Show this pass in the view");
+    }
+
+    // a spot's passes from the trajectory alone (10.4, D35), as long as its points are not all loaded
+    void passes_near_list(const Look &look, const Session &session, const ScenePlace &p, double near_m, PlaceRequest &request)
     {
         small_text(look.fonts, look.theme.muted, "Passed within " + std::to_string(static_cast<int>(near_m + 0.5)) + " m (from the trajectory alone):");
-        for (std::size_t n = 0; n < p.passes.size(); n++)
+        for (const std::array<double, 2> &pass : p.passes)
+            pass_line(session, p, pass[0], pass[1], "", request);
+    }
+
+    // the pass's colour; a click opens the picker (10.5b, the user 2026-12-23). True while another one is picked.
+    bool pass_swatch(std::size_t pass, Colour &colour)
+    {
+        ImGui::PushID(static_cast<int>(pass));
+        const bool picked = ImGui::ColorEdit3("##pass colour", &colour.r, ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_NoLabel | ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoOptions);
+        ImGui::PopID();
+        tooltip("Click to choose another colour for this pass; it is saved with the spot");
+        ImGui::SameLine();
+        return picked;
+    }
+
+    // how far around the spot the passes are looked for, followed as it is dragged; true when it was let go at another
+    // value (saved once, one undo step)
+    bool radius_slider(ScenePlace &p, float most_m)
+    {
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+        ImGui::SliderFloat("##radius", &p.spot_radius_m, 0.1f, std::max(most_m, 0.1f), "within %.2f m of the spot", ImGuiSliderFlags_AlwaysClamp);
+        const bool changed = ImGui::IsItemDeactivatedAfterEdit();
+        tooltip("How far around the spot its passes are looked for. A doubled wall needs both of its images inside. The points of a spot are loaded as far as Settings, \"Detail around a spot\", says");
+        return changed;
+    }
+
+    // the passes that measured the spot (10.5, D39), then the times the walk was near without measuring it
+    void passes_seen_list(const Look &look, const Session &session, ScenePlace &p, const SpotSeen &seen, std::size_t k, const PlacesView &places, PlaceRequest &request)
+    {
+        const std::vector<SpotPass> &passes = seen.passes.seen;
+        small_text(look.fonts, look.theme.muted, passes.empty() ? "No pass measured it:" : passes.size() == 1 ? "Measured in 1 pass:" : "Measured in " + std::to_string(passes.size()) + " passes:");
+        request.places_changed |= radius_slider(p, places.spot_detail_m);
+        if (seen.radius_m < p.spot_radius_m)
         {
-            const std::array<double, 2> &pass = p.passes[n];
-            const bool measured = p.time_s && *p.time_s >= pass[0] && *p.time_s <= pass[1];
-            const std::string text = clock_text(pass[0] - session.start_s) + " to " + clock_text(pass[1] - session.start_s) + (measured ? "   measured it" : "");
-            ImGui::PushID(static_cast<int>(n));
-            if (ImGui::Selectable(text.c_str()))
-                request.go_to_pass = std::array<std::size_t, 2>{k, n};
-            ImGui::PopID();
-            tooltip(measured ? "The pass whose window measured the point you clicked: show it in the view" : "Show this pass in the view");
+            char loaded[96];
+            std::snprintf(loaded, sizeof(loaded), "Its points are loaded only within %.2f m: looked no farther.", seen.radius_m);
+            note(look.theme, look.fonts, Note::Warning, loaded);
         }
+        const bool coloured = places.by_pass == k;
+        std::vector<Colour> colours = coloured ? colours_of_passes(p, passes, look.theme) : std::vector<Colour>();
+        for (std::size_t n = 0; n < passes.size(); n++)
+        {
+            if (coloured && pass_swatch(n, colours[n]))
+            {
+                pick_pass_colour(p, passes[n], colours[n]);
+                request.places_changed = true;
+                request.edited_field = p.id + ":colour" + std::to_string(n);
+            }
+            pass_line(session, p, passes[n].from_s, passes[n].to_s, ", " + std::to_string(passes[n].points) + " points", request);
+        }
+        bool on = coloured;
+        if (!passes.empty() && ImGui::Checkbox("Colour by pass", &on))
+            request.colour_by_pass = k;
+        if (!passes.empty())
+            tooltip("Draws the points loaded around this spot in the colour of the pass they came from, and the part of the trajectory where you walked during that pass; the rest keeps its colours");
+        if (!seen.near_only.empty())
+            small_text(look.fonts, look.theme.muted, "Near, but nothing measured there:");
+        for (const std::array<double, 2> &range : seen.near_only)
+            pass_line(session, p, range[0], range[1], "", request);
+        for (const std::array<double, 2> &range : seen.no_cloud)
+            note(look.theme, look.fonts, Note::Error, "No cloud saved for " + from_to(session, range[0], range[1]) + ".");
     }
 
     // what the run found where the user marked, and a spot's passes
-    void mark_neighbourhood(const Look &look, const Session &session, const ScenePlace &p, std::size_t k, double near_m, PlaceRequest &request)
+    void mark_neighbourhood(const Look &look, const Session &session, ScenePlace &p, std::size_t k, const PlacesView &places, PlaceRequest &request)
     {
-        const std::string found = found_at_mark(session, k);
-        if (!found.empty())
-            small_text(look.fonts, look.theme.muted, found);
-        if (p.spot)
-            spot_passes_list(look, session, p, k, near_m, request);
+        static const std::vector<CardLine> none;
+        const std::vector<CardLine> &card = places.card ? places.card(k) : none;
+        const CardLine found = found_at_mark(session, k, card);
+        if (found.warning)
+            note(look.theme, look.fonts, Note::Warning, found.text);
+        else if (!found.text.empty())
+            small_text(look.fonts, look.theme.muted, found.text);
+        if (p.spot && k < places.seen.size() && places.seen[k].complete)
+            passes_seen_list(look, session, p, places.seen[k], k, places, request);
+        else if (p.spot)
+            passes_near_list(look, session, p, places.spot_near_m, request);
+        // what a person needs to know of the run there (10.6, D40); its numbers are in the files, for who fixes it
+        for (const CardLine &line : card)
+            if (line.warning)
+                note(look.theme, look.fonts, Note::Warning, line.text);
+            else
+                small_text(look.fonts, look.theme.text, line.text);
     }
 
     // the points of a place's ranges loaded in the scene
@@ -219,26 +297,28 @@ namespace
     }
 
     // what its full density is doing (10.4d, the user: "i'm not even sure if it was done")
-    void density_line(const Look &look, const Session &session, const ScenePlace &p, const PlaceDensity &d, std::size_t k, PlaceRequest &request)
+    void density_line(const Look &look, const Session &session, const ScenePlace &p, const PlaceDensity &d, std::size_t k, bool held, PlaceRequest &request)
     {
         const Theme &t = look.theme;
         const char *what = p.spot ? "Its passes" : "Its points";
         if (p.unloaded)
             small_text(look.fonts, t.muted, std::string(what) + " are unloaded (the eye loads them again).");
+        else if (d.reading + d.asked > 0 && held)
+            note(t, look.fonts, Note::Info, std::string(what) + " wait for scan processing.");
         else if (d.reading + d.asked > 0)
-            small_text(look.fonts, t.accent, "Loading at full density" + (d.ranges > 1 ? ": " + std::to_string(d.shown + d.hidden) + " of " +
+            note(t, look.fonts, Note::Info, "Loading at full density" + (d.ranges > 1 ? ": " + std::to_string(d.shown + d.hidden) + " of " +
                                                                                            std::to_string(d.ranges) + " passes done" : std::string()) +
                                                  "...");
         else if (d.no_memory + d.failed > 0)
         {
-            small_text(look.fonts, t.muted, d.no_memory > 0 ? "Not loaded: not enough free memory (see the log)." : "Could not be read (see the log).");
+            note(t, look.fonts, d.no_memory > 0 ? Note::Warning : Note::Error, d.no_memory > 0 ? "Not loaded: not enough free memory (see the log)." : "Could not be read (see the log).");
             if (ImGui::SmallButton("Try again"))
                 request.reload_place = k;
         }
         else if (d.hidden > 0 && d.hidden == d.ranges)
-            small_text(look.fonts, t.muted, "Hidden: " + million(loaded_points(session, p)) + " points in memory, not drawn.");
+            small_text(look.fonts, t.muted, "Hidden: " + point_count_text(loaded_points(session, p)) + " points in memory, not drawn.");
         else if (d.ranges > 0 && d.shown + d.hidden == d.ranges)
-            small_text(look.fonts, t.muted, "Loaded: " + million(loaded_points(session, p)) + " points at full density.");
+            small_text(look.fonts, t.muted, "Loaded: " + point_count_text(loaded_points(session, p)) + " points at full density.");
     }
 
     // the box's right-click menu (10.4d): show or hide, unload or load again
@@ -250,9 +330,10 @@ namespace
         ImGui::EndPopup();
     }
 
-    void place_box(const Look &look, const Session &session, ScenePlace &p, const PlaceDensity &d, std::size_t k, bool selected,
-                   double near_m, PlaceRequest &request)
+    void place_box(const Look &look, const Session &session, ScenePlace &p, std::size_t k, const PlacesView &places, PlaceRequest &request)
     {
+        const bool selected = places.selected == k;
+        const PlaceDensity d = k < places.density.size() ? places.density[k] : PlaceDensity{};
         ImGui::PushID(p.id.c_str());
         ImGui::PushStyleColor(ImGuiCol_Border, vec4(selected ? look.theme.accent : look.theme.muted));
         if (ImGui::BeginChild("##box", ImVec2(-1.0f, 0.0f), ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY))
@@ -265,9 +346,9 @@ namespace
             {
                 if (open_fields(look, p, request.edited_field))
                     request.places_changed = true;
-                mark_neighbourhood(look, session, p, k, near_m, request);
+                mark_neighbourhood(look, session, p, k, places, request);
             }
-            density_line(look, session, p, d, k, request);
+            density_line(look, session, p, d, k, places.reading_held, request);
             density_menu(p, k, request);
         }
         ImGui::EndChild();
@@ -280,7 +361,7 @@ namespace
     {
         if (!places.deleted.empty())
         {
-            small_text(look.fonts, look.theme.accent, places.deleted + ".");
+            note(look.theme, look.fonts, Note::Info, places.deleted + ".");
             ImGui::SameLine();
         }
         ImGui::PushFont(look.fonts.text, small_text_size);
@@ -298,8 +379,10 @@ namespace
         ImGui::PopFont();
     }
 
-    std::string million(std::size_t points)
+    std::string point_count_text(std::size_t points)
     {
+        if (points < 1000000) // a spot's few thousand are not "0.0 M" (the user, 2026-12-23)
+            return std::to_string(points);
         char text[32];
         std::snprintf(text, sizeof(text), "%.1f M", static_cast<double>(points) / 1e6);
         return text;
@@ -317,12 +400,14 @@ namespace
         }
         if (state.hidden > 0)
             small_text(look.fonts, look.theme.muted, std::to_string(state.hidden) + (state.hidden == 1 ? " section hidden" : " sections hidden") + " (" +
-                                                         million(state.hidden_points) + " points in memory, not drawn).");
+                                                         point_count_text(state.hidden_points) + " points in memory, not drawn).");
     }
 
-    // a place being exported (10.6h)
-    void export_line(const PlaceExporter::Progress &exporting)
+    // a place being exported (10.6h), or how many wait for the run to end (10.6k)
+    void export_line(const Look &look, const PlaceExporter::Progress &exporting)
     {
+        if (exporting.held > 0)
+            note(look.theme, look.fonts, Note::Info, (exporting.held == 1 ? std::string("An export waits") : std::to_string(exporting.held) + " exports wait") + " for scan processing.");
         if (!exporting.running)
             return;
         const bool writing = exporting.chunks > 0 && exporting.chunks_done == exporting.chunks;
@@ -339,7 +424,7 @@ namespace
             small_text(look.fonts, t.muted, "Right-click a node of the trajectory to mark a place or a section, or a point of the cloud to mark a spot; right-click a marked section to delete it.");
         else
         {
-            small_text(look.fonts, t.accent, "Section from " + clock_text(*places.section_from_s) + ": right-click its last node on the trajectory, \"End the section here\".");
+            note(t, look.fonts, Note::Info, "Section from " + clock_text(*places.section_from_s) + ": right-click its last node on the trajectory, \"End the section here\".");
             if (icon_button(t, "Cancel the section", Icon::None, ImGui::GetContentRegionAvail().x))
                 request.cancel_section = true;
         }
@@ -352,10 +437,10 @@ namespace
             tooltip("The places the run's readings gave that are no longer in the list, at its end");
         }
         full_density_line(look, places.full_density);
-        export_line(places.exporting);
+        export_line(look, places.exporting);
         undo_line(look, places, request);
         if (!places.save_error.empty())
-            small_text(look.fonts, t.error, "Not saved: " + utf8(places.save_error));
+            note(t, look.fonts, Note::Error, "Not saved: " + utf8(places.save_error));
         small_text(look.fonts, t.muted, "Places to check are investigation triggers from the run's own readings, not a verdict on the map; the list and your notes are saved in the result folder.");
     }
 }
@@ -367,11 +452,10 @@ void places_list(const Look &look, Session &shown, const PlacesView &places, Pla
     if (shown.places.empty() && !shown.places_note.empty())
         small_text(look.fonts, look.theme.muted, shown.places_note);
     if (places.opening)
-        small_text(look.fonts, look.theme.accent, "Another result is being opened: this list can't be changed meanwhile.");
+        note(look.theme, look.fonts, Note::Info, "Another result is being opened: this list can't be changed meanwhile.");
     ImGui::BeginDisabled(places.opening);
     for (std::size_t k = 0; k < shown.places.size(); k++)
-        place_box(look, shown, shown.places[k], k < places.density.size() ? places.density[k] : PlaceDensity{}, k, places.selected == k,
-                      places.spot_near_m, request);
+        place_box(look, shown, shown.places[k], k, places, request);
     list_footer(look, places, request);
     ImGui::EndDisabled();
 }

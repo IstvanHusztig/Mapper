@@ -55,6 +55,7 @@ TEST_CASE("gui theme: text has a contrast of at least 4.5:1")
             {"on the hovered main button", t.on_button, t.button_hovered},
             {"on the pressed main button", t.on_button, t.button_pressed},
             {"ok on the panel", t.ok, t.panel},
+            {"info on the panel", t.info, t.panel},
             {"warning on the panel", t.warning, t.panel},
             {"error on the panel", t.error, t.panel},
             {"overlay on the view", t.overlay_text, t.view},

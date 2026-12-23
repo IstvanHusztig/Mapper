@@ -3,6 +3,8 @@
 // RecordingSource adapter for a recording folder (infrastructure): LiDAR chunks (*.laz/*.las, LASzip)
 // paired with IMU chunks (*.csv).
 
+#include <functional>
+#include <utility>
 #include "input_ports.h"
 #include "recording_files.h"
 
@@ -15,6 +17,7 @@ public:
     explicit RecordingFolderSource(RecordingFiles files) : files_(std::move(files)) {}
 
     bool open(Logger &logger) override;
+    void set_checkpoint(std::function<void()> checkpoint) override { checkpoint_ = std::move(checkpoint); }
     std::size_t chunk_count() const override { return files_.pair_count(); }
     Imu read_imu(std::size_t chunk, const ImuCalibration &calibration, Logger &logger) override;
     std::vector<Point3Di> read_points(std::size_t chunk, const PointFilter &filter, Logger &logger) override;
@@ -23,6 +26,7 @@ public:
 
 private:
     RecordingFiles files_;
+    std::function<void()> checkpoint_;
 };
 
 //! This function load inertial measurement unit data.
@@ -41,6 +45,7 @@ Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const Im
 //! @param ommit_points_with_timestamp_equals_zero - if true, points with timestamp == 0 will be omited
 //! @param filter_threshold_xy - threshold for filtering points in xy plane
 //! @param lever_arm - LiDAR-IMU lever arm added to each point
+//! @param checkpoint - called every 65536 points (a pause waits in it, a cancelled run throws from it); empty: none
 //! @return vector of points of @ref Point3Di type
 std::vector<Point3Di> load_point_cloud(const std::string &lazFile, bool ommit_points_with_timestamp_equals_zero, double filter_threshold_xy_inner, double filter_threshold_xy_outer,
-                                       const Eigen::Vector3d &lever_arm, Logger &logger);
+                                       const Eigen::Vector3d &lever_arm, Logger &logger, const std::function<void()> &checkpoint = {});

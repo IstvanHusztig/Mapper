@@ -61,6 +61,17 @@ namespace
             small_text(look.fonts, look.theme.muted, text);
         }
     }
+
+    void pause_button(const Theme &t, GuiViewModel &view_model)
+    {
+        const bool paused = view_model.progress().paused();
+        const char *label = view_model.resuming() ? "Resuming..." : paused ? "Resume" : "Pause";
+        ImGui::BeginDisabled(view_model.resuming());
+        if (icon_button(t, label, paused ? Icon::Play : Icon::Pause, ImGui::GetContentRegionAvail().x))
+            paused ? view_model.resume_run() : view_model.pause_run();
+        ImGui::EndDisabled();
+        tooltip("The run pauses after the window or step it is at. While it is paused, results, marked places and exports that wait for it are read and written; Resume stops them again. Pausing keeps no intermediate state: a paused run can't be resumed after dMapper is closed.");
+    }
 }
 
 void stage_list(const Look &look, GuiViewModel &view_model)
@@ -96,9 +107,7 @@ void stage_list(const Look &look, GuiViewModel &view_model)
     if (!view_model.running())
         return;
     ImGui::Dummy(ImVec2(0.0f, px(2.0f)));
-    GuiProgress &progress = view_model.progress();
-    const bool paused = progress.paused();
-    if (icon_button(t, paused ? "Resume" : "Pause", paused ? Icon::Play : Icon::Pause, ImGui::GetContentRegionAvail().x))
-        progress.set_paused(!paused);
-    tooltip("Pausing keeps no intermediate state: a paused run can't be resumed after dMapper is closed.");
+    pause_button(t, view_model);
+    if (view_model.progress().paused() && !view_model.progress().parked())
+        note(t, look.fonts, Note::Info, "Pausing after the step the run is at; what waits for it goes on then.");
 }

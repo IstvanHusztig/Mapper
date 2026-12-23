@@ -1,5 +1,6 @@
 #include "gui_view_model.h"
 
+#include "recording_files.h"
 #include "iteration_table_csv.h"
 
 #include "folder_inputs.h"
@@ -62,6 +63,16 @@ namespace
         setup.paths = paths;
         setup.active_parameters = setup.parameters_file = file;
         return true;
+    }
+
+    std::vector<std::string> files_in(const std::string &folder)
+    {
+        std::error_code error;
+        std::vector<std::string> names;
+        for (const auto &entry : fs::directory_iterator(folder, error))
+            if (entry.is_regular_file())
+                names.push_back(entry.path().string());
+        return names;
     }
 
     std::string in_a_row(const std::vector<std::string> &names)
@@ -257,7 +268,14 @@ bool GuiViewModel::pick_recording(const std::string &folder)
         setup().recording_problem = "No folder " + folder;
         return false;
     }
-    setup().recording_problem.clear();
+    setup().recording_problem = more_than_one_recording(files_in(folder));
+    if (!setup().recording_problem.empty())
+    {
+        // the one picked before goes too, or Start would process it under this error (the user, 2026-12-23)
+        setup().recording.clear();
+        set_status(setup(), {});
+        return false;
+    }
     setup().recording = folder;
     set_status(setup(), {RunState::Ready});
     return true;
@@ -266,6 +284,10 @@ bool GuiViewModel::pick_recording(const std::string &folder)
 bool GuiViewModel::start_run()
 {
     if (!can_start())
+        return false;
+    // counted again: files may have come since the folder was picked. Before anything that is read is stopped for the run
+    setup().recording_problem = more_than_one_recording(files_in(setup().recording));
+    if (!setup().recording_problem.empty())
         return false;
     const bool wait = running() || queue_.size() > 0;
     if (!wait)
@@ -314,16 +336,13 @@ void GuiViewModel::begin_run(std::uint64_t tab)
 {
     // nothing is read for a result while a run goes; the results shown stay, in their own tabs (design D38)
     results_.hold();
+    exporter_.hold();
     // the last run's thread has nothing left to do
     wait_for_run();
     run_tab_ = tab;
     run_setup_ = setups_.at(tab).get();
 
-    std::error_code error;
-    std::vector<std::string> input_file_names;
-    for (const auto &entry : fs::directory_iterator(run_setup_->recording, error))
-        if (entry.is_regular_file())
-            input_file_names.push_back(entry.path().string());
+    const std::vector<std::string> input_file_names = files_in(run_setup_->recording);
     if (!input_file_names.empty())
         working_directory_ = fs::path(input_file_names[0]).parent_path().string();
 
@@ -344,10 +363,39 @@ void GuiViewModel::begin_run(std::uint64_t tab)
 
 bool GuiViewModel::open_next_result()
 {
-    if (running() || queue_.size() > 0)
+    results_.let_go_closed();
+    if (results_held())
         return false;
     results_.release();
+    exporter_.release();
     return results_.open_next();
+}
+
+void GuiViewModel::resume_run()
+{
+    if (!progress_.paused())
+        return;
+    resuming_ = true;
+    results_.hold();
+    exporter_.hold();
+    continue_run();
+}
+
+void GuiViewModel::cancel_run()
+{
+    if (!running() || progress_.cancelled())
+        return;
+    log_info(log_) << "The run is stopped: its tab was closed";
+    resuming_ = false;
+    progress_.cancel();
+}
+
+void GuiViewModel::continue_run()
+{
+    if (!resuming_ || results_.reading() || exporter_.progress().running)
+        return;
+    resuming_ = false;
+    progress_.set_paused(false);
 }
 
 RunStatus GuiViewModel::status() const
@@ -370,8 +418,26 @@ void GuiViewModel::end_run(RunStatus status)
     run_changed_();
 }
 
+void GuiViewModel::end_cancelled(const fs::path &folder)
+{
+    pipeline_.set_window_terms(nullptr); // their records are gone
+    pipeline_.set_window_record(nullptr);
+    std::error_code error;
+    if (!folder.empty() && fs::is_directory(folder, error))
+    {
+        fs::remove_all(folder, error); // this run's own: get_next_result_path gives a folder that was not there
+        if (error)
+            log_warning(log_) << "The stopped run's folder " << folder.string() << " could not be deleted: " << error.message();
+        else
+            log_info(log_) << "The stopped run's folder " << folder.string() << " is deleted";
+    }
+    log_info(log_) << "The run was stopped; nothing was saved";
+    end_run({RunState::Cancelled});
+}
+
 void GuiViewModel::process()
 {
+    fs::path folder; // the result's, once the run has begun it
     // An error anywhere ends the run with its reason instead of std::terminate on this worker thread (the CLI reports it
     // in main and exits 1).
     try
@@ -406,7 +472,8 @@ void GuiViewModel::process()
 
         // writes the run to the next free lio_result_<n> in the recording's folder; every file closed before the run
         // reports it is over (the threading check of 2026-12-17: the window may close at once, ending the program)
-        const fs::path folder = get_next_result_path(working_directory_);
+        progress_.checkpoint();
+        folder = get_next_result_path(working_directory_);
         {
             TomlConfigRepository config_repository;
             FolderResultSink sink(folder, config_repository, log_);
@@ -431,6 +498,8 @@ void GuiViewModel::process()
                 log_warning(log_) << "The per-term table " << term_files.terms_file().string() << " could not be written";
         }
 
+        if (progress_.cancelled()) // while it was saved: the folder goes
+            throw RunCancelled();
         if (!odometry_complete)
         {
             const std::string reason = "The odometry stopped before the end of the recording (see the log); what it reached is saved in " + folder.string();
@@ -439,6 +508,10 @@ void GuiViewModel::process()
             return;
         }
         end_run({RunState::Finished, "", summary(folder, elapsed_seconds.count())});
+    }
+    catch (const RunCancelled &)
+    {
+        end_cancelled(folder);
     }
     catch (const std::exception &e)
     {
@@ -498,7 +571,7 @@ void GuiViewModel::wait_for_run()
 
 double GuiViewModel::elapsed_seconds() const
 {
-    return std::chrono::duration<double>(std::chrono::system_clock::now() - start_time_).count();
+    return std::chrono::duration<double>(std::chrono::system_clock::now() - start_time_).count() - progress_.paused_seconds();
 }
 
 void GuiViewModel::clear_point_store()

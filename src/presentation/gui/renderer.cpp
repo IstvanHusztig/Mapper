@@ -40,8 +40,18 @@ uniform mat4 placement;
 uniform int mode;
 uniform vec2 range;
 uniform sampler2D ramp;
+uniform int passes; // of a spot coloured by them (0: not); more than the borders hold: the last one's colour
+uniform float pass_borders[31];
+uniform vec3 pass_colours[32];
 vec3 colour_of(vec4 placed)
 {
+    if (passes > 0)
+    {
+        int pass = 0;
+        for (int k = 0; k < passes - 1; k++)
+            pass += reflectivity_time_distance.y >= pass_borders[k] ? 1 : 0;
+        return pass_colours[pass];
+    }
     float value = mode == 0 ? placed.z : mode == 1 ? placed.x : mode == 2 ? placed.y :
                   mode == 3 ? reflectivity_time_distance.x : mode == 4 ? reflectivity_time_distance.y :
                   mode == 5 ? reflectivity_time_distance.z : normalized_reflectivity;
@@ -573,6 +583,23 @@ void Renderer::begin_cloud(ColourMode mode, const ValueRange &range, float edge_
     set_uniform(cloud_program_, "range", range.low, range.high);
     set_uniform(cloud_program_, "ramp", 0);
     set_uniform(cloud_program_, "map_to_clip", map_to_clip_);
+    set_uniform(cloud_program_, "passes", 0);
+}
+
+void Renderer::colour_by_pass(const std::vector<float> &borders, const std::vector<Colour> &colours)
+{
+    constexpr std::size_t most = 32; // the shader's
+    glUseProgram(cloud_program_);
+    const std::size_t passes = std::min({colours.size(), borders.size() + 1, most});
+    set_uniform(cloud_program_, "passes", colours.empty() ? 0 : static_cast<int>(passes));
+    if (colours.empty())
+        return;
+    if (passes > 1)
+        glUniform1fv(glGetUniformLocation(cloud_program_, "pass_borders"), static_cast<GLsizei>(passes - 1), borders.data());
+    std::vector<float> rgb;
+    for (std::size_t n = 0; n < passes; n++)
+        rgb.insert(rgb.end(), {colours[n].r, colours[n].g, colours[n].b});
+    glUniform3fv(glGetUniformLocation(cloud_program_, "pass_colours"), static_cast<GLsizei>(passes), rgb.data());
 }
 
 void Renderer::prepare_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px)

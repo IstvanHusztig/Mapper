@@ -37,39 +37,45 @@ std::vector<std::string> names(const fs::path &folder, std::vector<std::string> 
 }
 } // namespace
 
-TEST_CASE("pair_recording_files pairs LiDAR and IMU chunks in sorted order")
+TEST_CASE("pair_recording_files takes a folder's one laz and one csv, and refuses two of each")
 {
     const fs::path folder = test_folder();
     NullLogger logger;
     RecordingFiles files;
-    // unsorted input, upper-case extension, an unrelated file
-    REQUIRE(pair_recording_files(names(folder, {"lidar0002.laz", "imu0002.csv", "imu0001.csv", "lidar0001.LAZ", "notes.txt"}), files, logger));
-    CHECK(files.pair_count() == 2);
+    // upper-case extension, an unrelated file
+    REQUIRE(pair_recording_files(names(folder, {"lidar0001.LAZ", "imu0001.csv", "notes.txt"}), files, logger));
+    CHECK(files.pair_count() == 1);
     CHECK(fs::path(files.laz[0]).filename() == "lidar0001.LAZ");
-    CHECK(fs::path(files.laz[1]).filename() == "lidar0002.laz");
     CHECK(fs::path(files.csv[0]).filename() == "imu0001.csv");
-    CHECK(fs::path(files.csv[1]).filename() == "imu0002.csv");
     CHECK(files.folder == folder.string());
+
+    logger.messages.clear();
+    CHECK_FALSE(pair_recording_files(names(folder, {"lidar0002.laz", "imu0002.csv", "imu0001.csv", "lidar0001.LAZ", "notes.txt"}), files, logger));
+    REQUIRE(logger.messages.size() == 1);
+    CHECK(logger.messages[0] == "The folder holds 2 laz files and 2 csv files. A recording is "
+                                "one laz and one IMU csv: keep each recording in a folder of its own.");
 }
 
-TEST_CASE("pair_recording_files fails on a missing partner in the middle")
+TEST_CASE("pair_recording_files refuses several laz files, also when a partner in the middle is missing")
 {
     const fs::path folder = test_folder();
     NullLogger logger;
     RecordingFiles files;
     CHECK_FALSE(pair_recording_files(names(folder, {"lidar0001.laz", "lidar0002.laz", "lidar0003.laz", "imu0001.csv", "imu0003.csv"}), files, logger));
-    CHECK_FALSE(logger.messages.empty());
+    REQUIRE(logger.messages.size() == 1);
+    CHECK(logger.messages[0].find("3 laz files") != std::string::npos);
 }
 
-TEST_CASE("pair_recording_files ignores a missing partner of the last file")
+TEST_CASE("pair_recording_files refuses a second laz beside one csv, and a second csv beside one laz")
 {
     const fs::path folder = test_folder();
     NullLogger logger;
     RecordingFiles files;
-    REQUIRE(pair_recording_files(names(folder, {"lidar0001.laz", "lidar0002.laz", "lidar0003.laz", "imu0001.csv", "imu0002.csv"}), files, logger));
-    CHECK(files.laz.size() == 3);
-    CHECK(files.csv.size() == 2);
-    CHECK(files.pair_count() == 2);
+    CHECK_FALSE(pair_recording_files(names(folder, {"lidar0001.laz", "lidar0002.laz", "imu0001.csv"}), files, logger));
+    CHECK_FALSE(pair_recording_files(names(folder, {"lidar0001.laz", "imu0001.csv", "imu0002.csv"}), files, logger));
+    REQUIRE(logger.messages.size() == 2);
+    CHECK(logger.messages[0].starts_with("The folder holds 2 laz files. "));
+    CHECK(logger.messages[1].starts_with("The folder holds 2 csv files. "));
 }
 
 TEST_CASE("pair_recording_files needs at least two files and an existing folder")
@@ -91,6 +97,11 @@ TEST_CASE("loading points: the xy filter drops points without a return, written 
     REQUIRE(exportLaz(file.string(), points, {10, 20, 30, 40, 50}, {1.0, 1.1, 1.2, 1.3, 1.4}));
     NullLogger logger;
     const std::vector<Point3Di> loaded = load_point_cloud(file.string(), false, 0.35, 25.0, Eigen::Vector3d::Zero(), logger);
+    // a run paused or cancelled while it is read: asked from the first point on, and the file is let go
+    int asked = 0;
+    CHECK(load_point_cloud(file.string(), false, 0.35, 25.0, Eigen::Vector3d::Zero(), logger, [&] { asked++; }).size() == loaded.size());
+    CHECK(asked >= 1);
+    CHECK_THROWS_AS(load_point_cloud(file.string(), false, 0.35, 25.0, Eigen::Vector3d::Zero(), logger, [] { throw RunCancelled(); }), RunCancelled);
     REQUIRE(loaded.size() == 1); // only (1, 0.5, 0.2): the origin and (0.1, 0.1) are inside 0.35 m, (30, 0) is beyond 25 m
     CHECK(loaded[0].point.x() == doctest::Approx(1.0).epsilon(1e-3));
     CHECK(loaded[0].point.y() == doctest::Approx(0.5).epsilon(1e-3));

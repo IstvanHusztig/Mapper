@@ -11,8 +11,11 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <fstream>
 #include <functional>
+#include <string>
 #include <thread>
+#include <vector>
 
 namespace fs = std::filesystem;
 
@@ -369,4 +372,66 @@ TEST_CASE("runs followed: a preview still being rebuilt does not stop the queue 
     f.finish();
     CHECK(f.model.status_of(third).state == RunState::Failed); // empty folders: they ran
     CHECK(f.model.status_of(second).state == RunState::Failed);
+}
+
+TEST_CASE("run queue: a run stopped by closing its tab saves nothing, touches no older result, and the next in the queue runs")
+{
+    const Folder a("stopped_a"), b("stopped_b");
+    REQUIRE(write_still_recording(a.path));
+    REQUIRE(write_still_recording(b.path));
+    fs::create_directories(a.path / "lio_result_0"); // an older result
+    std::ofstream(a.path / "lio_result_0" / "mine.txt") << "kept";
+    for (const bool paused : {false, true})
+    {
+        CAPTURE(paused);
+        Followed f;
+        const std::uint64_t first = f.tab(a);
+        f.start(first);
+        if (paused)
+            f.model.pause_run();
+        const std::uint64_t second = f.tab(b);
+        f.start(second);
+        CHECK(f.model.runs_waiting() == 1);
+        CHECK_FALSE(f.model.close_setup(first)); // its run goes
+        f.model.cancel_run();
+        f.model.cancel_run(); // once is enough
+        f.model.wait_for_run();
+        CHECK(f.model.status_of(first).state == RunState::Cancelled);
+        CHECK(f.model.close_setup(first));
+        f.finish();
+        CHECK(f.model.status_of(second).state == RunState::Finished);
+        std::vector<std::string> results;
+        for (const auto &entry : fs::directory_iterator(a.path))
+            if (entry.path().filename().string().starts_with("lio_result"))
+                results.push_back(entry.path().filename().string());
+        CHECK(results == std::vector<std::string>{"lio_result_0"});
+        CHECK(fs::exists(a.path / "lio_result_0" / "mine.txt"));
+    }
+}
+
+TEST_CASE("run queue: a run stopped while its result is written leaves no part of it")
+{
+    const Folder a("stopped_saving");
+    REQUIRE(write_still_recording(a.path));
+    GuiViewModel model;
+    REQUIRE(model.pick_recording(a.text()));
+    REQUIRE(model.start_run());
+    const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+    const auto begun = [&] {
+        for (const auto &entry : fs::directory_iterator(a.path))
+            if (entry.path().filename().string().starts_with("lio_result"))
+                return true;
+        return false;
+    };
+    while (model.running() && !begun() && std::chrono::steady_clock::now() < until)
+        std::this_thread::yield();
+    model.cancel_run();
+    model.wait_for_run();
+    if (model.status().state == RunState::Finished) // it was done before the stop came: then all of it is there
+        CHECK(begun());
+    else
+    {
+        CHECK(model.status().state == RunState::Cancelled);
+        CHECK_FALSE(begun());
+    }
 }

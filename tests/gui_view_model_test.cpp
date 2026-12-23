@@ -516,17 +516,57 @@ TEST_CASE("gui progress: finished windows are read only during the odometry, and
     CHECK(reads == 1);
 }
 
+TEST_CASE("gui view-model: a folder with a second laz is refused when it is picked, and again at Start if one came since")
+{
+    const fs::path one = fs::temp_directory_path() / "dmapper_one_laz", two = fs::temp_directory_path() / "dmapper_two_laz";
+    for (const fs::path &folder : {one, two})
+    {
+        fs::remove_all(folder);
+        fs::create_directories(folder);
+        for (const char *name : {"lidar0001.laz", "imu0001.csv"})
+            std::ofstream(folder / name) << "x"; // only counted, never read
+    }
+    std::ofstream(two / "lidar0002.laz") << "x";
+    const std::string why = "The folder holds 2 laz files. A recording is one laz and one IMU csv: keep each recording in a "
+                            "folder of its own.";
+    GuiViewModel model;
+    CHECK_FALSE(model.pick_recording(two.string()));
+    CHECK(model.recording_problem() == why);
+    CHECK(model.recording().empty());
+    CHECK_FALSE(model.can_start());
+
+    REQUIRE(model.pick_recording(one.string()));
+    CHECK(model.recording_problem().empty());
+    CHECK_FALSE(model.pick_recording(two.string())); // the good one picked before is not left for Start
+    CHECK(model.recording_problem() == why);
+    CHECK(model.recording().empty());
+    CHECK_FALSE(model.can_start());
+    CHECK(model.status().state == RunState::NothingLoaded);
+    REQUIRE(model.pick_recording(one.string()));
+    std::ofstream(one / "lidar0002.laz") << "x";
+    CHECK_FALSE(model.start_run());
+    CHECK(model.recording_problem() == why);
+    CHECK_FALSE(model.running());
+    CHECK_FALSE(model.run_tab()); // nothing was begun, so nothing that is read was stopped
+    fs::remove_all(one);
+    fs::remove_all(two);
+}
+
 TEST_CASE("gui progress: pause holds the run at its next checkpoint until resume; reset starts afresh")
 {
     SilentReporter console;
-    GuiProgress progress(console);
+    std::atomic<int> changes{0};
+    GuiProgress progress(console, [&] { changes++; });
 
     progress.stage_started(RunStage::Odometry);
     progress.progress(3, 10);
     CHECK(progress.windows_done() == 3);
     CHECK(progress.fraction() == doctest::Approx(0.3));
 
+    progress.checkpoint(); // not paused: passes
     progress.set_paused(true);
+    CHECK_FALSE(progress.parked()); // it still computes, up to its next checkpoint
+    const int before = changes;
     std::atomic<bool> passed{false};
     std::thread run([&] {
         progress.checkpoint();
@@ -534,7 +574,10 @@ TEST_CASE("gui progress: pause holds the run at its next checkpoint until resume
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     CHECK_FALSE(passed.load());
+    CHECK(progress.parked());
+    CHECK(changes == before + 1); // the window is told: what waits may be read now
     progress.set_paused(false);
+    CHECK_FALSE(progress.parked());
     run.join();
     CHECK(passed.load());
 
@@ -544,6 +587,54 @@ TEST_CASE("gui progress: pause holds the run at its next checkpoint until resume
     CHECK(progress.windows_done() == 0);
     CHECK(progress.stage() == RunStage::Loading);
     CHECK(progress.fraction() == 0.0f);
+}
+
+TEST_CASE("gui progress: a cancelled run ends at its next checkpoint, a paused one at once; the next run isn't")
+{
+    SilentReporter console;
+    GuiProgress progress(console);
+    progress.stage_started(RunStage::Odometry);
+    progress.set_paused(true);
+    std::atomic<bool> ended{false};
+    std::thread run([&] {
+        try
+        {
+            progress.checkpoint();
+        }
+        catch (const RunCancelled &)
+        {
+            ended = true;
+        }
+    });
+    while (!progress.parked())
+        std::this_thread::yield();
+    progress.cancel();
+    run.join();
+    CHECK(ended.load());
+    CHECK_FALSE(progress.parked());
+    CHECK_THROWS_AS(progress.checkpoint(), RunCancelled);
+    progress.reset();
+    CHECK_FALSE(progress.cancelled());
+    progress.checkpoint();
+}
+
+TEST_CASE("gui progress: the clock of a stage stands while the run is paused")
+{
+    StageModel model;
+    model.plan({RunStage::Loading, RunStage::Odometry});
+    model.start(RunStage::Loading, 10.0);
+    model.pause(14.0);
+    model.pause(15.0); // another reading thread comes to its checkpoint: the pause began before
+    CHECK(model.stages(100.0)[0].seconds == doctest::Approx(4.0));
+    CHECK(model.paused_seconds(100.0) == doctest::Approx(86.0));
+    model.resume(114.0);
+    CHECK(model.stages(116.0)[0].seconds == doctest::Approx(6.0));
+    model.start(RunStage::Odometry, 117.0);
+    CHECK(model.stages(120.0)[0].seconds == doctest::Approx(7.0));
+    model.pause(119.0);
+    model.finish(false, 200.0); // stopped while paused
+    CHECK(model.stages(300.0)[1].seconds == doctest::Approx(2.0));
+    CHECK(model.paused_seconds(300.0) == doctest::Approx(181.0));
 }
 
 TEST_CASE("planned stages: the stages switched on in the settings, in the run's order")

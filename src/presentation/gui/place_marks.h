@@ -3,15 +3,21 @@
 // here: the panels draw from it and hand the user's choices back, and the tests drive it without a window.
 #pragma once
 
+#include "card_book.h"
+#include "colour.h"
 #include "place_exporter.h"
+#include "spot_seen.h"
 #include "scene.h"
 
 #include <Eigen/Core>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <memory>
 #include <vector>
 #include <optional>
 #include <string>
@@ -25,11 +31,18 @@ struct SpotAt
     double time_s = 0.0;
 };
 
+// a part of the walk clicked in a spot's box, on the recording's clock
+struct PassAt
+{
+    double from_s = 0.0, to_s = 0.0;
+};
+
 // what the user asked of the places, in the list or in the map's menu
 struct PlaceRequest
 {
     std::optional<std::size_t> go_to_place;   // a place clicked in the list (Session::places)
-    std::optional<std::array<std::size_t, 2>> go_to_pass; // a spot's pass clicked in its box: the place, the pass
+    std::optional<PassAt> go_to_pass;
+    std::optional<std::size_t> colour_by_pass; // this spot's points by their pass, or no longer (10.5, D39)
     std::optional<std::size_t> delete_place;
     bool add_place = false;                   // at the picked node
     std::optional<SpotAt> add_spot;           // placed with the crosshair (10.4, D35; 10.4b, D36)
@@ -64,12 +77,35 @@ struct PlacesView
     std::optional<double> section_from_s; // a section being marked: the time of its first node (from the walk's start)
     std::string save_error;               // why the last change was not saved; empty: saved
     double spot_near_m = 10.0;            // a spot's passes: the walk within this distance
+    float spot_detail_m = 1.5f;           // its points are loaded within this distance from now on; set by the window
+    std::vector<SpotSeen> seen;           // per place, a spot's: the passes that measured it (10.5)
+    std::function<const std::vector<CardLine> &(std::size_t place)> card; // set by the window; asked only for an open box
+    std::optional<std::size_t> by_pass;   // the spot whose points have their passes' colours
     std::string deleted;                  // "Place 3 deleted", until the next change; empty: none
     bool can_undo = false, can_redo = false;
+    bool reading_held = false; // a run computes: nothing is read for a result; set by the window
     bool opening = false; // another result is being read: the list can't change until it is shown
     FullDensityState full_density; // set by the window from the view-model
     std::vector<PlaceDensity> density; // per place, set by the window (place_density)
     PlaceExporter::Progress exporting; // set by the window
+};
+
+// the colour of each pass of a spot (10.5b): the one the user picked, else the theme's (pass_colours)
+std::vector<Colour> colours_of_passes(const ScenePlace &spot, const std::vector<SpotPass> &passes, const Theme &theme);
+// the user picked this one
+void pick_pass_colour(ScenePlace &spot, const SpotPass &pass, const Colour &colour);
+
+// a spot whose points, and the parts of the trajectory they were measured from, are drawn in the colours of its passes
+// (10.5, D39; 10.5b)
+struct ColouredSpot
+{
+    std::vector<std::uint64_t> sections; // its loaded ranges
+    std::vector<float> borders;          // between its passes, as CloudPoint::time_s
+    std::vector<std::array<float, 2>> walked; // each pass's part of the walk, from and to, as TrajectoryNode::time_s
+    std::vector<Colour> pass_colours;    // one per pass
+    // the colour of the walk at this time (TrajectoryNode::time_s); nullptr: no pass
+    const Colour *of_walk(float time_s) const;
+    bool colours(std::uint64_t section) const { return std::find(sections.begin(), sections.end(), section) != sections.end(); }
 };
 
 // the map's menu on a right-clicked node: what it offers
@@ -86,7 +122,8 @@ MarksMenu marks_menu(const Session &session, std::optional<std::size_t> section_
 
 // what the run found where the user marked (10.4, D35), for a section's or a spot's box: "No automatic warning here",
 // "Found here too: place 2, ...", or "Not judged: <why>" for a result without its readings; empty for any other place
-std::string found_at_mark(const Session &session, std::size_t k);
+// card: what is said of it besides (card()); "No automatic warning here" is left out where that warns
+CardLine found_at_mark(const Session &session, std::size_t k, const std::vector<CardLine> &card = {});
 
 class PlaceMarks
 {
@@ -132,6 +169,10 @@ public:
     // the menu with no node under the cursor: the crosshair places the spot (10.4b, D36)
     void open_cloud_menu() { menu_on_cloud_ = true; }
     MarksMenu menu(const Session &session) const;
+    // the spot coloured by its passes; none when the user chose none or hid it, or no pass is known (yet)
+    std::optional<ColouredSpot> coloured_spot(const Session &session, const Theme &theme);
+    // what the run recorded at place k (10.6, D40); empty while the session does not show this result
+    const std::vector<CardLine> &card(const Session &session, const std::shared_ptr<const SavedResult> &result, std::uint64_t result_number, std::size_t k);
     // how near the walk must come to a spot for a pass (the app setting spot_near_m)
     void set_spot_near_m(double near_m) { spot_near_m_ = near_m; }
     std::optional<std::size_t> section_from() const { return section_from_; }
@@ -142,6 +183,8 @@ private:
     bool delete_place(std::size_t k, Session &session, OpenResult &opened);
     bool add_place(Session &session, std::optional<std::size_t> picked);
     bool add_spot(Session &session, const SpotAt &spot);
+    // the spot coloured by its passes chosen, or no longer; true when asked
+    bool toggle_colour(const PlaceRequest &request, const Session &session);
     // the list before the change applied now goes on the undo stack, except while one field is typed in (one step)
     void record_step(const std::string &field, const Session &session);
     // the list as it was: a place still there keeps its loaded ranges, one that went drops them, one that came back asks
@@ -154,6 +197,9 @@ private:
     std::size_t menu_node_ = 0;               // the node the menu was opened on
     bool menu_on_cloud_ = false;              // the menu was opened with no node under the cursor
     double spot_near_m_ = 10.0;
+    SpotSeenBook seen_;
+    CardBook cards_;
+    std::string by_pass_; // the id of the spot coloured by its passes; empty: none
     void save_now(Session &session, OpenResult &opened);
 
     std::vector<std::vector<ScenePlace>> undo_, redo_; // the list before each change, without loaded ranges

@@ -232,6 +232,7 @@ Steps 8–11 were added on 2026-10-03. They cover the goals that steps 0–7 sti
   - **Liskov substitution:** every implementation of a port (`RecordingSource`, `PointStore`, `ResultSink`, `Logger`, `ParallelExecutor` …) keeps the port's contract. A test fake and the real adapter are interchangeable, and they give the same results for the same input.
   - **Interface segregation:** ports stay small and specific to their use. A use case depends only on the ports it calls, and a port isn't widened for one caller.
   - **Dependency inversion:** use cases depend on ports defined in the application or domain layer, never on concrete adapters. The adapters are wired together only in the composition root (`main.cpp`, `make_folder_inputs`, `make_run_services`).
+- **Separation of concerns:** a stage gives a result and keeps its working values to itself. Computing is kept apart from logging, recording and progress. No interface with only one implementation unless a test or a layer needs it.
 
 ## 8. Decisions
 

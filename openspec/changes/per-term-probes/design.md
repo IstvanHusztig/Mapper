@@ -1386,7 +1386,9 @@ result through its time limit):
   The run takes the Analysis options as they are when it starts.
 - Pause pauses the running run; the queue waits with it. A failed run leaves its reason in its tab and the queue goes
   on.
-- A running tab cannot be closed (Pause or Cancel first); closing a queued tab takes it out of the queue.
+- Closing a running tab stops its run (the user, 2026-12-23): a box at the top of the view counts down 5 s, and its Cancel
+  keeps the tab and the run. At the end the run stops at its next checkpoint, a result folder it had begun is deleted (no
+  other), and the tab closes. Closing a queued tab takes it out of the queue at once.
 - The status bar names the running tab and how many wait.
 - A tab's settings are those of the file it names: changed since the tab loaded it (another tab's Apply), the file is
   read again when the tab comes to the front and at its Start. Edits that could not be saved stay with their tab
@@ -1492,6 +1494,89 @@ switch, a batch of two 44_short runs whose results equal the CLI's, and the user
 **Decided with the user (2026-12-21):** only an empty tab changes its type; several Processing tabs run as a batch,
 one after the other, each with its own setup; a finished run's result opens in a new Results tab; the tabs are not
 restored at the next start in this step.
+
+### D39. The passes that saw a spot (task 10.5, 2026-12-23)
+
+D35's list says from the trajectory alone when the walk was within 10 m of a spot. This one says which of those times
+the sensor really measured it, from the points themselves, and shows which point came from which pass.
+
+**From the points already loaded.** A spot's ranges are loaded at full density within `spot_detail_m` (1.5 m) of it
+(D35, 10.2b). The passes are computed from those points, without a file read of their own: no thread, nothing to wait
+for beyond what the box shows today. The limit this keeps: a pass that saw the spot from farther away than
+`spot_near_m` (10 m) is not looked for; the box says "within 10 m", and the setting widens it.
+
+**A pass.** Of the loaded points within the region's radius of the spot, in the order of their time: a gap of 2 s or
+more (D35's limit) starts another pass. A group of fewer than 5 points is stray and is counted, not listed. A pass is
+the time of its first and last point and its number of points. So one walk past a wall is one pass however many windows
+it has, and a walk that stays within 10 m, turns the scanner away and comes back is two. The honest limit: a wall seen
+without a gap on the way there and back (the sensor looks all around) is one pass; the two images of it are then told
+apart by the colour of the time, not by the pass.
+
+**The region.** Its radius is the spot's own (0.5 m at first; both images of a doubled wall have to be in it), widened
+or narrowed in the box from 0.1 m up to `spot_detail_m`, saved with the place (`spot_radius_m`, an optional key; an
+older build ignores it, the file stays schema 1). Never farther than the points are really loaded (the setting may have
+been another when they were read, or when the radius was saved): then the smaller one counts and the box says so.
+
+**What the box says.** Under the note: "Seen in 3 passes, within 0.5 m:" with each pass's times, its points and its
+colour, the pass of the point clicked marked; a click shows that part of the walk, as today. Below it the times the walk
+was near and saw nothing there ("near, not seen"), so nothing of D35's list is lost. While a range is still being read,
+or could not be, or the points are unloaded, the list says so and D35's list stands. A range whose chunk cloud is
+missing is named ("no cloud saved for 12:30 to 13:10"): the reader counts the chunks of its time that gave no point,
+as the export does. The mark itself never depends on any of it.
+
+**Colour by pass.** A switch in the spot's box, off until clicked, one spot at a time: the loaded points of this spot
+take their pass's colour (eight colours that differ, repeated after the eighth; the points outside the region too, by
+the pass whose time they lie in or are nearest to, so a whole wall shows its two images), the rest of the cloud keeps
+its colours. In the shader from the time every point carries already; no new data for the graphics card. Not saved.
+
+**Where it lives.** `spot_passes_seen` in the application (`src/application/spot_passes.{h,cpp}`): the times of
+the points around the spot in, passes out, tested alone. The list's marks keep the result per spot (`SpotSeenBook`) and compute it again only when a range arrives or
+goes, or the radius changes, never per frame.
+
+**Tests** (without a window): a wall seen in two passes and one in three; a wall the walk passed behind gives no pass and
+stands as "near, not seen"; two floors (the other floor's points outside the region); neighbouring windows of one pass
+are one; a gap of just under and just over 2 s; a stray group; a wider region takes in the second image; a missing chunk
+named; the radius saved and read back, a list without it read as 0.5 m; a failed read leaves the mark. Measured: the time
+of the computation for the largest spot at hand, and the memory it adds.
+
+### D40. The card of a place: what the run says of it (task 10.6, 2026-12-23)
+
+Built first as "What the run recorded here", a part of the box with every reading in the order the stages worked. The
+user's look (2026-12-23): not clear what moved how much, and not what a person who looks at the map needs; the numbers are
+for who fixes it. So the box says it in a sentence or two, and the numbers stay in the result's files, where the command
+line reads them (`--probe report`, `who`, `table`).
+
+**What it says.** For a section and a found place of their windows, for a spot pass by pass (D39), and nothing of a spot
+whose passes are not known yet:
+1. A problem the run noticed, with the pass it is in, as a warning: the path bent more than the gyro measured, faster than
+   a person walks, a large gyro bias (the flags of the window verdicts), or windows held by nothing (`LidarHold`).
+2. What the stages after the odometry did there: a spot's passes against its first ("pass 2 was moved 0.50 m against pass
+   1"), a section by its largest window. The distance is between a window's last node as the odometry left it (the
+   record) and as the map is drawn from (the trajectory). Under 1 cm: not moved. Not measured: no sentence.
+
+**Where it lives.** `place_card` in the application counts and measures, `card_words` makes the sentences, `CardBook`
+says which windows a card is about and keeps it until these or the result change.
+
+**Tests.** Made-up results for the counts, the moves and each sentence; on a real result (`DMAPPER_CARD_RESULT`, by hand)
+every window's distance equals the one of `--probe report`, which reads it from another file.
+
+### D41. The card's "why" (task 10.6b): not in the window (the user, 2026-12-23)
+
+What held and what pushed a window is for who fixes the map, not for the person who looks at it: `--probe who` and
+`--probe fights` answer it from the result's files. A first version for the window was written and dropped before a
+commit.
+
+### D42. The run paused: what waits for it is read (the user, 2026-12-23)
+
+While a run computes no result, marked section or export is read or written: a slower run changes its result through the
+time limit of its windows. A paused run computes nothing, so all of it goes on during a pause, from the moment the run has
+come to its checkpoint (between two windows, or between two steps of a later stage), not from the click. Resume stops the
+reading first and lets the run go on when it has stopped; what was stopped is read again at the next pause or at the end.
+
+The checkpoints lie close together, so that a pause or a stop is seen at once: every 65536 points while a recording is read
+(before, the forest's 90 s of reading went on after Pause, and an export waited for its end without a word), every window,
+every registration of the loop closure, every update of the passage fit, every consistency pass. Saving is one step. The
+clocks of the stage and of the run stand while the run is paused.
 
 ## Risks / Trade-offs
 

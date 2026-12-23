@@ -26,6 +26,7 @@ public:
     void reset(const std::vector<RunStage> &planned = {})
     {
         set_paused(false);
+        cancelled_.store(false);
         windows_done_.store(0);
         model_.plan(planned);
         start_stage(RunStage::Loading);
@@ -52,8 +53,21 @@ public:
     }
     void checkpoint() override
     {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (cancelled_.load())
+                throw RunCancelled();
+            if (!paused_)
+                return;
+            parked_ = true;
+            model_.pause(seconds_now()); // the clock stands while nothing is computed
+        }
+        changed_(); // what a run holds back may go on now
         std::unique_lock<std::mutex> lock(mutex_);
-        resumed_.wait(lock, [this] { return !paused_; });
+        resumed_.wait(lock, [this] { return !paused_ || cancelled_.load(); });
+        parked_ = false;
+        if (cancelled_.load())
+            throw RunCancelled();
     }
 
     void change_finished_windows(const std::function<void()> &change) override
@@ -67,19 +81,39 @@ public:
         {
             std::lock_guard<std::mutex> lock(mutex_);
             paused_ = paused;
+            if (!paused)
+                model_.resume(seconds_now());
         }
         resumed_.notify_all();
     }
-    bool paused()
+    // the run ends at its next checkpoint, also when it is paused
+    void cancel()
+    {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            cancelled_.store(true);
+        }
+        resumed_.notify_all();
+    }
+    bool cancelled() const { return cancelled_.load(); }
+    bool paused() const
     {
         std::lock_guard<std::mutex> lock(mutex_);
         return paused_;
+    }
+    // paused, and the run has come to its checkpoint: it computes nothing until it is resumed
+    bool parked() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return paused_ && parked_ && !cancelled_.load();
     }
 
     // the run is over: its last stage done, or stopped by an error
     void finish(bool ok) { model_.finish(ok, seconds_now()); }
     // the run's stages with their times, for the stage list
     std::vector<StageEntry> stages() const { return model_.stages(seconds_now()); }
+    // of the current run, in all: it computed nothing then
+    double paused_seconds() const { return model_.paused_seconds(seconds_now()); }
 
     RunStage stage() const { return stage_.load(); }
     float fraction() const { return fraction_.load(); }
@@ -111,8 +145,10 @@ private:
     std::atomic<float> fraction_{0.0f};
     std::atomic<std::size_t> windows_done_{0};
     StageModel model_;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::mutex windows_mutex_; // read_finished_windows against stage changes
     std::condition_variable resumed_;
     bool paused_ = false;
+    bool parked_ = false; // the run waits at a checkpoint
+    std::atomic<bool> cancelled_{false};
 };

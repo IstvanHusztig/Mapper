@@ -23,6 +23,10 @@ class Writer;
 
 std::uint64_t odometry_settings_hash(const OdometryConfig &config);
 
+// The built-in values with every setting at the value it came with, where that was changed since: what a snapshot or
+// capture made before the setting existed was made with.
+OdometryConfig settings_when_added();
+
 // The windows' readings (Window::readings) as one block after the windows, in the snapshot (format 2 on) and the loop
 // closure capture (format 2 on): the window count, then per window a presence flag and, if present, the information ratio,
 // the weak axis, the rest flag, the placed move and the duration. Reading fails if the count isn't the windows' count.

@@ -12,6 +12,7 @@
 #include "odometry_config.h"
 #include "odometry_pipeline.h"
 #include "opened_results.h"
+#include "place_exporter.h"
 #include "processing_setup.h"
 #include "run_queue.h"
 
@@ -84,8 +85,9 @@ public:
     const std::string &parameters_warning() const { return setup().parameters_warning; }
 
     // ---- a run ----
-    // the recording to process; nothing starts. False if the folder doesn't exist or the tab is busy; a folder that
-    // doesn't exist is named in recording_problem() until a folder is picked.
+    // the recording to process; nothing starts. False if the folder doesn't exist, holds more than one laz or csv, or the
+    // tab is busy; recording_problem() then says why (not for a busy tab) until a folder is picked. With more than one
+    // laz or csv no recording is picked any more.
     bool pick_recording(const std::string &folder);
     // the picked recording's folder (empty before one)
     const std::string &recording() const { return setup().recording; }
@@ -94,7 +96,8 @@ public:
     bool can_start() const { return !setup().recording.empty() && !busy(); }
     // Starts a fresh run on the picked recording (nothing from a previous one carries over; the [paths] loaded with the
     // settings do): loads, processes and saves it on a worker thread. While another tab's run goes it waits in the queue
-    // (status() Queued). False if none is picked, the tab is busy or the settings refuse it (status() then says why).
+    // (status() Queued). False if none is picked, the tab is busy, the settings refuse it (status() then says why) or the
+    // folder holds more than one recording by now (recording_problem()); what is being read then goes on.
     bool start_run();
     // waits until the worker thread has finished (tests)
     void wait_for_run();
@@ -102,7 +105,7 @@ public:
     bool running() const { return running_.load(); }
     // how the run stands, or how the last one ended
     RunStatus status() const;
-    // seconds since the current run started
+    // seconds since the current run started, without its pauses
     double elapsed_seconds() const;
     GuiProgress &progress() { return progress_; }
     // the folder of the current run's files (empty before one)
@@ -127,9 +130,27 @@ public:
     // the selected Results tab's
     OpenResult &result() { return results_.front(); }
     const OpenResult &result() const { return results_.front(); }
-    // Unless a run goes or waits: the marked sections a run held back are read on, and the next result waiting is read;
-    // true if a load was started.
+    // The run waits at its next checkpoint; what it holds back (results, marked sections, exports) goes on meanwhile.
+    void pause_run() { progress_.set_paused(true); }
+    // What is read or written stops first; the run goes on when it has (continue_run): it would slow the run's next
+    // window, and a window at its time limit gives another result.
+    void resume_run();
+    // The run ends at its next step, also a paused one: status() Cancelled, nothing of it is saved, and a result folder it
+    // had begun is deleted. Nothing when none goes.
+    void cancel_run();
+    // resumed, but something is still stopping
+    bool resuming() const { return resuming_; }
+    // once a frame: a resumed run goes on as soon as nothing is read or written any more
+    void continue_run();
+    // no run computes: none goes, or it is paused and has come to its checkpoint
+    bool may_read() const { return !resuming_ && (!running() || progress_.parked()); }
+    // what is asked of a result waits: a run computes, or one waits to start and none is paused
+    bool results_held() const { return !may_read() || (!running() && queue_.size() > 0); }
+    // Unless results_held: the marked sections and the exports a run held back go on, and the next
+    // result waiting is read; true if a load was started.
     bool open_next_result();
+    // writes places of the results as clouds of their own; held while a run goes
+    PlaceExporter &exporter() { return exporter_; }
 
 private:
     // the messages: to the console and the log panel, and the last error kept, to say why a recording couldn't be loaded
@@ -157,6 +178,8 @@ private:
     };
 
     void process();
+    // on the worker thread: the run was cancelled; folder: the result folder it had begun (empty: none)
+    void end_cancelled(const std::filesystem::path &folder);
     RunSummary summary(const std::filesystem::path &folder, double elapsed_seconds) const;
     ProcessingSetup &setup() { return *setups_.at(selected_setup_); }
     const ProcessingSetup &setup() const { return *setups_.at(selected_setup_); }
@@ -183,6 +206,7 @@ private:
     std::map<std::uint64_t, std::unique_ptr<ProcessingSetup>> setups_; // by tab; 0: the defaults
     std::uint64_t selected_setup_ = 0;
     RunQueue queue_;
+    bool resuming_ = false; // the window's thread only
     std::optional<std::uint64_t> run_tab_;
     ProcessingSetup *run_setup_ = nullptr; // run_tab_'s, for the run's thread: it stays while the run goes
     std::string working_directory_;
@@ -191,5 +215,6 @@ private:
     std::thread worker_;
 
     // declared after the log and the running flag it reads; destroyed first, waiting for its threads
-    OpenedResults results_{log_, run_changed_, [this] { return running(); }};
+    OpenedResults results_{log_, run_changed_, [this] { return !may_read(); }};
+    PlaceExporter exporter_{log_, run_changed_};
 };

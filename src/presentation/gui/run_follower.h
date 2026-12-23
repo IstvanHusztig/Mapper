@@ -1,7 +1,7 @@
 #pragma once
 
 // What follows a run (design D38): one that ended gives its result a tab, the next one waiting starts, and the results
-// asked for are read once no run goes. Without ImGui, GLFW or OpenGL; the window calls it, also while it is minimized.
+// asked for are read once no run computes. Without ImGui, GLFW or OpenGL; the window calls it, also while it is minimized.
 // Tests: tests/gui_run_queue_test.cpp.
 
 #include "gui_view_model.h"

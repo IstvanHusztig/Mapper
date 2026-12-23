@@ -66,6 +66,10 @@ add_executable(lidar_odometry_tests
   gui_live_pivot_test.cpp
   result_places_test.cpp
   place_notes_test.cpp
+  spot_passes_test.cpp
+  spot_seen_test.cpp
+  place_card_test.cpp
+  card_words_test.cpp
   gui_frame_schedule_test.cpp
   gui_log_buffer_test.cpp
   gui_theme_test.cpp
@@ -78,6 +82,7 @@ add_executable(lidar_odometry_tests
   gui_click_gate_test.cpp
   gui_tab_book_test.cpp
   gui_run_queue_test.cpp
+  gui_tab_closing_test.cpp
   gui_node_facts_test.cpp
   gui_view_cube_test.cpp
   surface_pattern_test.cpp

@@ -28,7 +28,7 @@ Imu RecordingFolderSource::read_imu(std::size_t chunk, const ImuCalibration &cal
 
 std::vector<Point3Di> RecordingFolderSource::read_points(std::size_t chunk, const PointFilter &filter, Logger &logger)
 {
-    return load_point_cloud(files_.laz[chunk].c_str(), filter.omit_zero_timestamp, filter.xy_inner, filter.xy_outer, filter.lever_arm, logger);
+    return load_point_cloud(files_.laz[chunk].c_str(), filter.omit_zero_timestamp, filter.xy_inner, filter.xy_outer, filter.lever_arm, logger, checkpoint_);
 }
 
 Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const ImuCalibration &calibration)
@@ -143,7 +143,7 @@ Imu load_imu(const std::string &imu_file, int imuToUse, Logger &logger, const Im
 }
 
 std::vector<Point3Di> load_point_cloud(const std::string &lazFile, bool ommit_points_with_timestamp_equals_zero, double filter_threshold_xy_inner, double filter_threshold_xy_outer,
-                                       const Eigen::Vector3d &lever_arm, Logger &logger)
+                                       const Eigen::Vector3d &lever_arm, Logger &logger, const std::function<void()> &checkpoint)
 {
     std::vector<Point3Di> points;
     laszip_POINTER laszip_reader;
@@ -159,6 +159,11 @@ std::vector<Point3Di> load_point_cloud(const std::string &lazFile, bool ommit_po
         log_error(logger) << "DLL ERROR: opening laszip reader for '" << lazFile << "'";
         std::abort();
     }
+    struct CloseAtEnd // also when the checkpoint ends the run
+    {
+        laszip_POINTER reader;
+        ~CloseAtEnd() { laszip_close_reader(reader); }
+    } close_at_end{laszip_reader};
     laszip_header *header;
 
     if (laszip_get_header_pointer(laszip_reader, &header))
@@ -178,11 +183,12 @@ std::vector<Point3Di> load_point_cloud(const std::string &lazFile, bool ommit_po
 
     for (laszip_U32 j = 0; j < header->number_of_point_records; j++)
     {
+        if (checkpoint && j % 65536 == 0)
+            checkpoint();
 
         if (laszip_read_point(laszip_reader))
         {
             log_error(logger) << "DLL ERROR: reading point " << j;
-            laszip_close_reader(laszip_reader);
             return points;
         }
 
@@ -231,6 +237,5 @@ std::vector<Point3Di> load_point_cloud(const std::string &lazFile, bool ommit_po
             msg << " (points with 0 timestamp: " << counter_ts0 << ")";
     }
 
-    laszip_close_reader(laszip_reader);
     return points;
 }

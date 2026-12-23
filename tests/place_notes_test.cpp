@@ -186,8 +186,8 @@ TEST_CASE("place notes: the session's list, located on its nodes, added at a nod
     CHECK(weak.located);
     CHECK(weak.first_window == 1);
     CHECK(weak.last_window == 2);
-    CHECK(weak.centre.x() == doctest::Approx(3.5));
-    CHECK(weak.radius_m == doctest::Approx(1.5));
+    CHECK(weak.centre == session.nodes()[3].position); // its middle node
+    CHECK(weak.radius_m == doctest::Approx(2.0));
     session.places = session.found_places;
 
     // a place whose windows this result doesn't have is left out
@@ -232,6 +232,25 @@ TEST_CASE("place notes: the session's list, located on its nodes, added at a nod
     CHECK(again[2].radius_m == doctest::Approx(added_place_radius_m));
 }
 
+TEST_CASE("place notes: the middle of a part of the walk lies on the walk, also where it bends")
+{
+    // out along x and back along y: the mean of the nodes lies beside both
+    Session session;
+    session.start_s = 100.0;
+    session.windows.assign(1, SessionWindow());
+    for (int n = 0; n <= 10; n++)
+        session.add_node({n <= 5 ? Eigen::Vector3f(static_cast<float>(n), 0.0f, 0.0f) : Eigen::Vector3f(5.0f, static_cast<float>(n - 5), 0.0f), 0, static_cast<float>(n)});
+    const std::vector<TrajectoryNode> &nodes = session.nodes();
+    Eigen::Vector3f centre;
+    float radius_m = 0.0f;
+    REQUIRE(locate_range(session, 100.0, 110.0, centre, radius_m));
+    CHECK(centre == nodes[5].position);
+    CHECK(radius_m == doctest::Approx(5.0));
+    REQUIRE(add_section(session, 0, 10, "all of it"));
+    CHECK(session.places[0].centre == nodes[5].position);
+    CHECK_FALSE(locate_range(session, 200.0, 210.0, centre, radius_m));
+}
+
 TEST_CASE("place notes: a section marked from one node to another gives exactly its nodes and their windows, saved and read back")
 {
     Session session = ten_windows(100.0);
@@ -252,8 +271,8 @@ TEST_CASE("place notes: a section marked from one node to another gives exactly 
     REQUIRE(section.end_time_s);
     CHECK(*section.time_s == doctest::Approx(104.0));
     CHECK(*section.end_time_s == doctest::Approx(109.0));
-    CHECK(section.centre.x() == doctest::Approx(6.5));
-    CHECK(section.radius_m == doctest::Approx(2.5));
+    CHECK(section.centre == session.nodes()[6].position); // its middle node, not the mean of them (the user, 2026-12-23)
+    CHECK(section.radius_m == doctest::Approx(3.0));
     CHECK(section.first_node == 4);
     CHECK(section.last_node == 9);
     // a right click on its nodes finds it, one beside them does not
@@ -418,6 +437,28 @@ TEST_CASE("place notes: a spot gets the window that measured it and its passes; 
     CHECK(again[0].centre.isApprox(first.centre));
 }
 
+TEST_CASE("place notes: a spot's radius is saved with it; a list from before it had one reads as half a metre")
+{
+    const Folder folder;
+    Session session = ten_windows(100.0);
+    REQUIRE(add_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "a spot", 6.0));
+    session.places[0].spot_radius_m = 0.75f;
+    session.places[0].pass_colours = {{1234.5, {10, 20, 255}}};
+    REQUIRE(write_place_notes(folder.path, place_notes_of(session)).empty());
+    PlaceNotesRead read = read_place_notes(folder.path);
+    REQUIRE(read.notes);
+    CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.75f);
+    CHECK(scene_places(session, *read.notes)[0].pass_colours == session.places[0].pass_colours);
+
+    PlaceNotes older = place_notes_of(session);
+    older.places[0].spot_radius_m.reset();
+    REQUIRE(write_place_notes(folder.path, older).empty());
+    read = read_place_notes(folder.path);
+    REQUIRE(read.notes);
+    CHECK_FALSE(read.notes->places[0].spot_radius_m);
+    CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.5f);
+}
+
 TEST_CASE("place marks: a mark says what the run found there: nothing, the found places it overlaps, or not judged")
 {
     Session session = ten_windows(100.0);
@@ -431,18 +472,22 @@ TEST_CASE("place marks: a mark says what the run found there: nothing, the found
     REQUIRE(add_section(session, 0, 3, "early"));    // windows 0..1
     REQUIRE(add_section(session, 9, 12, "overlaps")); // windows 4..6
     REQUIRE(add_place_at(session, 2, "a place"));
-    CHECK(found_at_mark(session, 0).empty()); // a found place says nothing of itself
-    CHECK(found_at_mark(session, 1) == "No automatic warning here");
-    CHECK(found_at_mark(session, 2) == "Found here too: place 1");
-    CHECK(found_at_mark(session, 3).empty()); // a node place is no mark
+    CHECK(found_at_mark(session, 0).text.empty()); // a found place says nothing of itself
+    CHECK(found_at_mark(session, 1).text == "No automatic warning here");
+    CHECK_FALSE(found_at_mark(session, 1).warning);
+    CHECK(found_at_mark(session, 1, {{"Pass 2: a problem.", true}}).text.empty()); // the two would contradict each other
+    CHECK(found_at_mark(session, 1, {{"Not moved."}}).text == "No automatic warning here");
+    CHECK(found_at_mark(session, 2, {{"Pass 2: a problem.", true}}).warning);
+    CHECK(found_at_mark(session, 2).text == "Found here too: place 1");
+    CHECK(found_at_mark(session, 3).text.empty()); // a node place is no mark
     session.places.erase(session.places.begin());
-    CHECK(found_at_mark(session, 1) == "Found here too: \"Weak run\" (deleted from the list)");
+    CHECK(found_at_mark(session, 1).text == "Found here too: \"Weak run\" (deleted from the list)");
     REQUIRE(add_spot_at(session, Eigen::Vector3f(9.0f, 1.0f, 0.0f), 109.0, "a spot", 3.0)); // passes over nodes 7..11
-    CHECK(found_at_mark(session, 3) == "Found here too: \"Weak run\" (deleted from the list)");
+    CHECK(found_at_mark(session, 3).text == "Found here too: \"Weak run\" (deleted from the list)");
 
     session.found_places.clear();
     session.places_note = "the result has no window record";
-    CHECK(found_at_mark(session, 0) == "Not judged: the result has no window record");
+    CHECK(found_at_mark(session, 0).text == "Not judged: the result has no window record");
 }
 
 TEST_CASE("place marks: undo and redo of the list's changes, typing in one field one step, at most 100 steps, emptied by forget")

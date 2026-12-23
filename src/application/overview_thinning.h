@@ -111,4 +111,5 @@ double coarser_grid_m(double finest_m, int level);
 // For each point, in the overview's order: on how many of the coarser grids it is still kept (0 to coarser_grid_levels).
 // Each level keeps one point per voxel of its grid, the first among those the level below kept, so the points of a
 // level are those of every finer one.
-std::vector<std::uint8_t> coarser_levels(const std::vector<SavedPoint> &points, double finest_m);
+// (over a minute for 60 million points: cancelled it throws, as thin_by_shape does)
+std::vector<std::uint8_t> coarser_levels(const std::vector<SavedPoint> &points, double finest_m, const std::atomic<bool> *cancel = nullptr);

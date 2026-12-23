@@ -117,6 +117,7 @@ namespace
         void restore_front_view();
         void show_front_tab();
         void close_tab(std::uint64_t tab);
+        void follow_closing();
         // what a tab held goes: its setup or its result, its marks (saved), its points
         void drop_contents(std::uint64_t tab);
         // the tabs follow what was picked or opened and the run going; the panels and the view the tab in front
@@ -206,6 +207,7 @@ namespace
         Camera camera_;
         static inline const std::string processing_type = "Processing", results_type = "Results";
         TabBook tabs_;
+        TabClosing closing_; // the tab whose run goes, being closed
         // what a tab not in front keeps of the view (design D38): the tab in front's is the window's own
         struct TabView
         {
@@ -234,10 +236,6 @@ namespace
         RunView run_view_;
         RunFollower run_follower_{view_model_, run_view_, tabs_, results_type};
         PlaceExport to_export_; // the place whose save dialog opens
-        PlaceExporter exporter_{view_model_.log(), [this] {
-                                    run_changed_ = true;
-                                    glfwPostEmptyEvent();
-                                }};
         Renderer renderer_;
         MovingSpacing moving_spacing_;
         float drawn_spacing_px_ = cloud_spacing_px;
@@ -254,6 +252,7 @@ namespace
         std::map<std::pair<std::size_t, std::uint64_t>, std::unique_ptr<DrawnChunk>> sections_; // by session and section id
         VertexBuffer trajectory_buffer_;
         VertexBuffer bad_buffer_;
+        VertexBuffer passes_buffer_;
         VertexBuffer section_outer_, section_inner_, section_raised_;
         VertexBuffer lines_buffer_;
 
@@ -373,7 +372,13 @@ namespace
             if (glfwGetWindowAttrib(window_, GLFW_ICONIFIED))
             {
                 // nothing is drawn, but the queue goes on: a run's end wakes this loop (run_changed)
-                if (follow_runs(false))
+                const bool more = follow_runs(false);
+                if (closing_.tab()) // the countdown goes on too
+                {
+                    follow_tabs();
+                    follow_closing();
+                }
+                if (more || closing_.tab())
                     glfwWaitEventsTimeout(0.05);
                 else
                     glfwWaitEvents();
@@ -420,6 +425,7 @@ namespace
         const bool was_dark = options_.dark;
         const Look look{colours, fonts_};
         follow_tabs();
+        follow_closing();
         draw_panels(look, layout, request);
         const Eigen::Matrix4f map_to_clip = camera_.projection(layout.view.width, layout.view.height) * camera_.view();
         choose_spacing(map_to_clip); // before the crosshair, which waits for a full frame
@@ -496,9 +502,15 @@ namespace
         Session &places_session = run_view_.result_session();
         const bool result_shown = view_model_.result().shown_result().result != nullptr;
         PlacesView places = marks().view(places_session, result_shown, !view_model_.result().result_loading().empty());
+        places.spot_detail_m = settings_.result_view.spot_detail_m;
         places.full_density = view_model_.result().full_density_state();
-        places.exporting = exporter_.progress();
+        places.exporting = view_model_.exporter().progress();
+        places.reading_held = !view_model_.may_read();
         places.density = place_density(places_session, view_model_.result());
+        places.card = [&](std::size_t k) -> const std::vector<CardLine> & {
+            const auto shown = view_model_.result().shown_result();
+            return marks().card(places_session, shown.result, shown.number, k);
+        };
         if (run_panel_open_ && results_in_front())
             result_panel(look, area, view_model_, places_session, places, settings_.result_view, request);
         else if (run_panel_open_)
@@ -520,6 +532,8 @@ namespace
         if (own_window_buttons_)
             window_buttons(look, {layout.width - buttons, 0.0f, buttons, layout.tools}, glfwGetWindowAttrib(window_, GLFW_MAXIMIZED) == GLFW_TRUE, request);
         drag_areas_[0] = tab_strip(look, {0.0f, layout.tools, layout.width, layout.tabs}, tabs_, request);
+        if (const Tab *tab = closing_.tab() ? tabs_.find(*closing_.tab()) : nullptr)
+            tab_closing_box(look, layout.view, closing_, tab->title, closing_.seconds_left(glfwGetTime()), request);
     }
 
     void App::draw_panels(const Look &look, const FrameLayout &layout, Request &request)
@@ -726,13 +740,12 @@ namespace
     void App::go_to_place(const PlaceRequest &request, const ViewArea &view)
     {
         Session &shown = run_view_.result_session();
-        if (request.go_to_pass && (*request.go_to_pass)[0] < shown.places.size())
+        if (request.go_to_pass)
         {
-            const ScenePlace &place = shown.places[(*request.go_to_pass)[0]];
+            constexpr double around_s = 0.5; // a short pass may lie between two nodes
             Eigen::Vector3f centre;
             float radius = 0.0f;
-            if ((*request.go_to_pass)[1] < place.passes.size() &&
-                locate_range(shown, place.passes[(*request.go_to_pass)[1]][0], place.passes[(*request.go_to_pass)[1]][1], centre, radius))
+            if (locate_range(shown, request.go_to_pass->from_s - around_s, request.go_to_pass->to_s + around_s, centre, radius))
             {
                 camera_.go_to(shown.placement * centre, view.width, view.height);
                 schedule_.request_frame();
@@ -839,7 +852,7 @@ namespace
     void App::act_on(const Request &request, bool was_dark)
     {
         choose_dialog(request);
-        if (request.rebuild_overview && !view_model_.running())
+        if (request.rebuild_overview && view_model_.may_read())
             rebuild_overview();
         if (request.start)
             start_run();
@@ -938,10 +951,16 @@ namespace
             return;
         const Theme &colours = theme(options_.dark);
         const auto rgb = [](const Colour &c) { return Eigen::Vector3f(c.r, c.g, c.b); };
-        std::vector<Vertex> trajectory, bad;
+        const std::optional<ColouredSpot> spot = &session == &run_view_.result_session() ? marks().coloured_spot(session, colours) : std::nullopt;
+        std::vector<Vertex> trajectory, bad, passes;
         trajectory.reserve(session.nodes().size());
         for (const TrajectoryNode &node : session.nodes())
         {
+            if (const Colour *of_pass = spot ? spot->of_walk(node.time_s) : nullptr)
+            {
+                passes.push_back({node.position, rgb(*of_pass)});
+                continue;
+            }
             const WindowState state = window_state(session.window(node.window));
             trajectory.push_back({node.position, rgb(options_.trajectory_by_window ? window_colour(colours, state) : colours.trajectory)});
             if (options_.trajectory_by_window && state == WindowState::Bad)
@@ -952,6 +971,8 @@ namespace
         // larger: a single window is short
         bad_buffer_.set(bad);
         renderer_.draw_points(bad_buffer_, 7.0f, session.placement);
+        passes_buffer_.set(passes); // where a spot's passes were measured from (10.5b): short too
+        renderer_.draw_points(passes_buffer_, 7.0f, session.placement);
         const Eigen::Vector3f last = session.placement * session.nodes().back().position;
         for (int axis = 0; axis < 3; axis++)
             for (const float end : {-1.0f, 1.0f})
@@ -992,12 +1013,18 @@ namespace
         const ColourMode mode = scene.shown_mode(options_.colour_mode);
         renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading, {options_.hide_behind, options_.hide_gap_m, options_.hide_margin_m, CloudHiding{}.least_reach_px * drawn_spacing_px_,
                                options_.hide_behind && options_.fill_surfaces});
+        const std::optional<ColouredSpot> spot = marks().coloured_spot(run_view_.result_session(), theme(options_.dark));
+        const auto of_the_spot = [&](const DrawnPart &part) {
+            return spot && part.section && &scene.sessions[part.session] == &run_view_.result_session() && spot->colours(part.section->id);
+        };
         CloudRuns runs;
         for_each_drawn_run(scene, drawn_cloud(), map_to_clip, area.height, [&](const DrawnPart &part) {
             runs.clear();
             for (const PointRun &run : part.runs)
                 runs.add(run.first, run.count);
             const DrawnChunk &drawn = part.section ? *sections_.at({part.session, part.section->id}) : *cloud_[part.session][part.chunk];
+            const bool by_pass = of_the_spot(part);
+            renderer_.colour_by_pass(by_pass ? spot->borders : std::vector<float>(), by_pass ? spot->pass_colours : std::vector<Colour>());
             renderer_.draw_cloud(drawn.buffer, scene.sessions[part.session].placement, options_.point_size_px, runs);
         });
         renderer_.end_cloud(drawn_spacing_px_);
@@ -1220,7 +1247,7 @@ namespace
     void App::save_exported_place()
     {
         const std::u8string proposed = to_export_.file.u8string();
-        const std::vector<fs::path> waiting = exporter_.files(); // before the dialog: one may be finished while it is open
+        const std::vector<fs::path> waiting = view_model_.exporter().files(); // before the dialog: one may be finished while it is open
         const fs::path typed = mandeye::fd::SaveFileDialog("Export " + to_export_.name, mandeye::fd::LAS_LAZ_filter, "", std::string(proposed.begin(), proposed.end()));
         if (typed.empty())
             return;
@@ -1230,7 +1257,7 @@ namespace
             const std::u8string name = to_export_.file.filename().u8string();
             log_info(view_model_.log()) << "result view: " << to_export_.name << " is exported as " << std::string(name.begin(), name.end());
         }
-        exporter_.start(to_export_);
+        view_model_.exporter().start(to_export_);
     }
 
     void App::act_on_tabs(const Request &request)
@@ -1245,6 +1272,8 @@ namespace
         switch_from(from);
         if (request.tab_close)
             close_tab(*request.tab_close);
+        if (request.keep_tab)
+            closing_.keep();
     }
 
     void App::switch_from(std::uint64_t from)
@@ -1305,12 +1334,37 @@ namespace
     void App::close_tab(std::uint64_t id)
     {
         const bool was_front = tabs_.front().id == id;
+        if (const Tab *tab = tabs_.find(id); tab && tab->busy)
+            closing_.ask(id, glfwGetTime());
         if (!tabs_.close(id)) // its run goes
             return;
         drop_contents(id);
         if (was_front)
             restore_front_view();
         schedule_.request_frame();
+    }
+
+    // a tab whose run goes, being closed: at the countdown's end the run is stopped, then the tab goes
+    void App::follow_closing()
+    {
+        const std::optional<std::uint64_t> id = closing_.tab();
+        if (!id)
+            return;
+        const double now = glfwGetTime();
+        const Tab *tab = tabs_.find(*id);
+        switch (closing_.step(now, tab && tab->busy))
+        {
+        case TabClosing::Step::StopRun:
+            view_model_.cancel_run();
+            break;
+        case TabClosing::Step::Close:
+            close_tab(*id);
+            break;
+        case TabClosing::Step::Nothing:
+            break;
+        }
+        if (closing_.tab() && !closing_.stopping())
+            schedule_.request_frame_at(closing_.next_change(now));
     }
 
     void App::follow_tabs()
@@ -1420,6 +1474,7 @@ int run_gui()
         throw;
     }
     glfwDestroyWindow(window);
+    view_model.exporter().close();
     view_model.clear_point_store();
     std::exit(0);
 }

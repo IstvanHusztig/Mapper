@@ -4,6 +4,8 @@
 #include <limits>
 #include <doctest/doctest.h>
 
+#include "overview_thinning.h"
+#include "opened_results.h"
 #include "gui_view_model.h"
 #include "place_marks.h"
 #include "place_notes_file.h"
@@ -13,6 +15,7 @@
 #include "run_view.h"
 #include "saved_result.h"
 #include "saved_result_folder.h"
+#include "still_recording.h"
 #include "truth_statistics.h"
 #include "window_record_file.h"
 
@@ -28,6 +31,7 @@
 #include <future>
 #include <iomanip>
 #include <iterator>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -40,6 +44,26 @@ namespace
     {
     public:
         void write(LogLevel, std::string_view) override {}
+    };
+
+    // the messages, to look for one
+    class KeptLog : public Logger
+    {
+    public:
+        void write(LogLevel, std::string_view message) override
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            messages_.emplace_back(message);
+        }
+        std::size_t count(const std::string &text) const
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            return std::count_if(messages_.begin(), messages_.end(), [&](const std::string &m) { return m.find(text) != std::string::npos; });
+        }
+
+    private:
+        mutable std::mutex mutex_;
+        std::vector<std::string> messages_;
     };
 
     // two windows in two chunks, nodes every 0.1 s: chunk 0 from 1.0 s, chunk 1 from 1.4 s, turned by 90 degrees about z
@@ -395,10 +419,7 @@ TEST_CASE("saved result: the session shows the result: its cloud, its nodes with
     CHECK(place.first_window == 0);
     CHECK(place.last_window == 0);
     REQUIRE(place.located);
-    Eigen::Vector3f mean = Eigen::Vector3f::Zero();
-    for (int n = 0; n < 4; n++)
-        mean += session.nodes()[n].position / 4.0f;
-    CHECK((place.centre - mean).norm() < 1e-5f);
+    CHECK(place.centre == session.nodes()[1].position); // the middle one of its four
     CHECK(place.radius_m > 0.0f);
     CHECK(place.title.find("1 bent") != std::string::npos);
     CHECK(session.places_note.empty());
@@ -613,6 +634,16 @@ TEST_CASE("saved result: a marked section loads at full density from its own chu
     model.result().wait_for_sections();
     view.update(model);
     CHECK(session.sections().empty());
+    // a part of its time without a chunk cloud is named (10.5, D39): chunk 1 starts at 1.4 s, its file is gone
+    const std::uint64_t e = model.result().load_section(1.2, 1.5, number);
+    model.result().wait_for_sections();
+    view.update(model);
+    REQUIRE(session.sections().size() == 1);
+    REQUIRE(session.sections()[0].no_cloud.size() == 1);
+    CHECK(session.sections()[0].no_cloud[0][0] == doctest::Approx(1.4));
+    CHECK(session.sections()[0].no_cloud[0][1] == doctest::Approx(1.5));
+    model.result().drop_section(e);
+    view.update(model);
 
     // the option off: nothing loaded
     options.marked_full_density = false;
@@ -795,6 +826,168 @@ TEST_CASE("saved result: no marked section is read while a run goes; what it hel
     model.result().set_section_read_hook(nullptr);
 }
 
+namespace
+{
+    // holds the reader at its first message until it is released, as a long step does
+    struct HoldingLog : Logger
+    {
+        std::atomic<bool> reached{false}, release{false};
+        void write(LogLevel, std::string_view message) override
+        {
+            if (message.find("the overview keeps at most") == std::string_view::npos)
+                return;
+            reached = true;
+            while (!release.load())
+                std::this_thread::yield();
+        }
+        bool wait_reached() const
+        {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+            while (!reached.load() && std::chrono::steady_clock::now() < end)
+                std::this_thread::yield();
+            return reached.load();
+        }
+    };
+
+    // released at the end of a test in any case, before what waits for the reader is destroyed
+    struct Released
+    {
+        HoldingLog &log;
+        ~Released() { log.release = true; }
+    };
+}
+
+TEST_CASE("saved result: a cancelled load that is still stopping never holds up the window; the result is read when it has stopped")
+{
+    HoldingLog log;
+    const fs::path dir = made_up_result("gui_load_stopping");
+    OpenedResults results(log, [] {}, [] { return false; });
+    const Released released{log};
+    results.select(1);
+    results.ask(1, dir.string());
+    REQUIRE(results.open_next());
+    REQUIRE(log.wait_reached());
+    results.hold(); // Start pressed while it loads
+    CHECK(results.waiting(1) == dir.string());
+    CHECK_FALSE(results.open_next()); // comes back at once, with the reader still held: before, it waited here for good
+    CHECK(results.waiting(1) == dir.string());
+    log.release = true;
+    results.of(1).wait_for_result();
+    REQUIRE(results.open_next());
+    results.of(1).wait_for_result();
+    CHECK(results.of(1).shown_result().result != nullptr);
+}
+
+TEST_CASE("saved result: closing a tab that still loads never holds up the window; the next result is read when it has stopped")
+{
+    HoldingLog log;
+    const fs::path dir = made_up_result("gui_close_loading");
+    OpenedResults results(log, [] {}, [] { return false; });
+    const Released released{log};
+    results.select(1);
+    results.ask(1, dir.string());
+    REQUIRE(results.open_next());
+    REQUIRE(log.wait_reached());
+    results.close(1); // comes back with the reader still held: before, it waited here for good
+    CHECK(results.find(1) == nullptr);
+    CHECK(results.reading()); // a run that goes on waits for it
+    results.ask(2, dir.string());
+    CHECK_FALSE(results.open_next());
+    log.release = true;
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (results.reading() && std::chrono::steady_clock::now() < end)
+        std::this_thread::yield();
+    REQUIRE_FALSE(results.reading());
+    REQUIRE(results.open_next());
+    results.of(2).wait_for_result();
+    CHECK(results.of(2).shown_result().result != nullptr);
+}
+
+TEST_CASE("saved result: the coarser levels can be cancelled")
+{
+    const std::vector<SavedPoint> points(1000);
+    const std::atomic<bool> cancelled{true}, wanted{false};
+    CHECK_THROWS(coarser_levels(points, 0.05, &cancelled));
+    CHECK(coarser_levels(points, 0.05, &wanted) == coarser_levels(points, 0.05));
+}
+
+TEST_CASE("saved result: a paused run lets the marked sections be read; resumed, it goes on only when the reading has stopped")
+{
+    const fs::path dir = made_up_result("gui_sections_pause");
+    const fs::path recording = fs::temp_directory_path() / "dmapper_pause_recording";
+    fs::remove_all(recording);
+    fs::create_directories(recording);
+    REQUIRE(write_still_recording(recording));
+    std::atomic<std::uint64_t> held{0};
+    std::atomic<bool> release{false};
+    GuiViewModel model;
+    ResultViewOptions options;
+    options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
+    model.result().set_result_view(options);
+    const std::uint64_t number = model.result().open_result(dir.string());
+    REQUIRE(number != 0);
+    CHECK(model.results().reading());
+    model.result().wait_for_result();
+    CHECK_FALSE(model.results().reading());
+
+    REQUIRE(model.pick_recording(recording.string()));
+    REQUIRE(model.start_run());
+    CHECK(model.result().load_section(1.0, 1.1, number) == 0); // the run computes
+    model.pause_run();
+    const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+    while (!model.may_read() && model.running() && std::chrono::steady_clock::now() < until)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    REQUIRE(model.running());
+    REQUIRE(model.may_read());
+    const double stands = model.elapsed_seconds();
+    std::this_thread::sleep_for(std::chrono::milliseconds(30));
+    CHECK(model.elapsed_seconds() == doctest::Approx(stands).epsilon(0.001)); // so does the clock
+
+    // paused: what waits is read, also with another run in the queue
+    model.select_setup(2);
+    REQUIRE(model.pick_recording(recording.string()));
+    REQUIRE(model.start_run());
+    CHECK(model.runs_waiting() == 1);
+    CHECK_FALSE(model.results_held());
+    CHECK(model.leave_queue());
+    model.select_setup(0);
+    model.open_next_result();
+    const std::uint64_t a = model.result().load_section(1.0, 1.1, number); // 7 points
+    REQUIRE(a != 0);
+    model.result().wait_for_sections();
+    CHECK(model.result().section_status(a) == SectionStatus::Shown);
+
+    // resumed while another is being read
+    model.result().set_section_read_hook([&](std::uint64_t id) {
+        held = id;
+        while (!release.load())
+            std::this_thread::yield();
+    });
+    const std::uint64_t b = model.result().load_section(1.2, 1.3, number); // 6 points
+    while (held.load() != b)
+        std::this_thread::yield();
+    model.resume_run();
+    CHECK(model.resuming());
+    CHECK(model.progress().parked());        // the reading would slow its next window
+    CHECK_FALSE(model.may_read());
+    CHECK_FALSE(model.open_next_result());
+    release = true;
+    model.result().wait_for_sections();
+    CHECK_FALSE(model.results().reading());
+    model.continue_run();
+    CHECK_FALSE(model.resuming());
+    CHECK_FALSE(model.progress().paused());
+    CHECK(model.result().section_status(b) == SectionStatus::Asked); // stopped, and not forgotten
+    model.wait_for_run();
+    CHECK(model.status().state == RunState::Finished);
+
+    model.open_next_result();
+    model.result().wait_for_sections();
+    CHECK(model.result().section_status(b) == SectionStatus::Shown);
+    model.result().set_section_read_hook(nullptr);
+    fs::remove_all(recording);
+}
+
 TEST_CASE("saved result: a refused run start or an open that fails leaves the shown result's marked sections")
 {
     // master review of eee39258: both emptied the sections' queue while the result stayed shown, and its places kept
@@ -830,7 +1023,7 @@ TEST_CASE("saved result: a refused run start or an open that fails leaves the sh
     refused.use_passage_fit = true;
     refused.use_loop_closure = false;
     REQUIRE(model.edit_settings(refused));
-    REQUIRE(model.pick_recording(dir.string()));
+    REQUIRE(model.pick_recording(empty.string()));
     CHECK_FALSE(model.start_run());
     CHECK(model.status().state == RunState::Refused);
     CHECK(model.result().shown_result().number == number);
@@ -1171,6 +1364,79 @@ namespace
         laszip_destroy(reader);
         return points;
     }
+}
+
+TEST_CASE("saved result: an export waits while a run goes and is made after it")
+{
+    // the user, 2026-12-23 (10.6k): its load could change the run through the time limit of its windows
+    const fs::path dir = made_up_result("export_held");
+    PlaceExport place;
+    place.result_folder = dir;
+    place.name = "Place 1";
+    const std::vector<SavedPoint> first = FullDensityReader(dir).read(0, nullptr);
+    place.ranges = {{first.front().time_s, first.back().time_s}};
+    place.file = dir / "place_1.laz";
+    PlaceExport second = place;
+    second.name = "Place 2";
+    second.file = dir / "place_2.laz";
+
+    KeptLog log;
+    PlaceExporter *running = nullptr;
+    std::atomic<bool> hold_at_first_report{true};
+    {
+        // a run starts while the first is under way: before its first chunk is read
+        PlaceExporter exporter(log, [&] {
+            if (hold_at_first_report.exchange(false))
+                running->hold();
+        });
+        running = &exporter;
+        exporter.start(place);
+        exporter.wait();
+        CHECK_FALSE(fs::exists(place.file));
+        exporter.start(second); // asked during the run
+        CHECK_FALSE(exporter.progress().running);
+        CHECK(exporter.progress().held == 2);
+        CHECK(exporter.files() == std::vector<fs::path>{place.file, second.file}); // the one stopped is the first again
+        CHECK_FALSE(fs::exists(second.file));
+
+        exporter.release();
+        exporter.release(); // asked every frame
+        exporter.wait();
+        CHECK(exporter.progress().held == 0);
+        CHECK(exporter.files().empty());
+        CHECK(las_points(place.file).size() == 20);
+        CHECK(las_points(second.file).size() == 20);
+        CHECK(log.count("cannot be exported") == 0);
+
+        // the window closed during a run: what still waits is named
+        exporter.hold();
+        fs::remove(second.file);
+        exporter.start(second);
+    }
+    CHECK_FALSE(fs::exists(second.file));
+    fs::remove(place.file);
+    {
+        // the run ended before the export had stopped: it is taken up again by itself, none twice, none lost
+        std::atomic<bool> first_report{true};
+        PlaceExporter exporter(log, [&] {
+            if (first_report.exchange(false))
+            {
+                running->hold();
+                running->release();
+            }
+        });
+        running = &exporter;
+        exporter.start(place);
+        exporter.start(second);
+        exporter.wait();
+        CHECK(exporter.files().empty());
+        CHECK_FALSE(exporter.progress().running);
+        CHECK(las_points(place.file).size() == 20);
+        CHECK(las_points(second.file).size() == 20);
+        CHECK(log.count("cannot be exported") == 0);
+    }
+    CHECK(log.count("Place 2 was not exported: dMapper was closed first") == 1);
+    CHECK(log.count("Place 1 was not exported") == 0);
 }
 
 TEST_CASE("saved result: a place is exported with every recorded point, where the map has them, and its passes told apart")

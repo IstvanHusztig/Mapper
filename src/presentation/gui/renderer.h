@@ -105,6 +105,9 @@ public:
     void begin_cloud(ColourMode mode, const ValueRange &range, float edge_shading, const CloudHiding &hiding = {});
     // the first `count` points only (all: -1)
     void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, int count = -1);
+    // the clouds drawn next in the colours of a spot's passes, by their time against the borders between them
+    // (CloudPoint::time_s, pass_borders); no colours: in the mode's again, as after begin_cloud
+    void colour_by_pass(const std::vector<float> &borders, const std::vector<Colour> &colours);
     // only these runs of its points
     void draw_cloud(const CloudBuffer &points, const Eigen::Affine3f &placement, float size_px, const CloudRuns &runs);
     // spacing_px: what the cloud was drawn at, given back with the frame's time
