@@ -12,6 +12,9 @@
 # - Whatever is not named here belongs to the orchestrator (the main session): shared types and settings, the window
 #   loop's skeleton, capture and replay, the pipeline and the ports, the rest of infrastructure, the presentation layer,
 #   CMake, settings/, CLAUDE.md, docs/, openspec/.
+# - Documentation is written by the `sonetd` agent (Claude Sonnet; the user, 2026-12-23): docs/, CLAUDE.md, tools/README.md
+#   and the texts of openspec/ brought up to date after a change. The orchestrator gives it the facts, checks what it
+#   wrote against the code and the numbers, and commits it. Proposals and designs of new changes stay the orchestrator's.
 #
 # A diagnostic of one term's fit belongs to the term's region (log_accelerometer_fit: inertial); a diagnostic of the
 # balance between terms belongs to the noise-budget (the weak axis, the heading).

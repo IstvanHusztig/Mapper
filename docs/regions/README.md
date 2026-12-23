@@ -25,6 +25,11 @@ The **orchestrator** is the main session. It owns what the regions share (the sh
 loop's skeleton, capture and replay, the pipeline and the ports, the presentation layer, CMake, `settings/`, the docs),
 talks to the user, starts the agents, and decides what is merged.
 
+**Documentation is written by `sonetd`** (Claude Sonnet, `~/.claude/agents/sonetd.md`; the user, 2026-12-23): `docs/`,
+the knowledge files among them, `CLAUDE.md`, `tools/README.md`, and the texts of `openspec/` brought up to date after a
+change. The orchestrator gives it the facts and their sources, checks what it wrote against the code and the numbers, and
+commits it. Proposals and designs of new changes stay with the orchestrator.
+
 ## Who owns what
 
 [`owners.toml`](owners.toml) is the list: files per region, single functions in shared files (`file::function`, for
@@ -155,7 +160,7 @@ One form for all eight:
 7. **Ideas rejected**, with the evidence.
 8. **Open questions.**
 
-An agent does not edit its knowledge file. It hands in its entry; the orchestrator adds it after the review, and changes
+An agent does not edit its knowledge file. It hands in its entry; `sonetd` writes it in for the orchestrator after the review, and changes
 "Known flaws", "Ideas rejected" and the contract only after the user's decision. A file stays under about 300 lines: an
 old experiment shrinks to one line and its evidence folder.
 
