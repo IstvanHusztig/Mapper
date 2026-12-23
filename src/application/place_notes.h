@@ -14,6 +14,15 @@ struct ResultPlaces; // result_places.h
 #include <string>
 #include <vector>
 
+// a colour the user picked for a pass of a spot (10.5b), known by a time within the pass: its number changes with the
+// radius it is looked for in
+struct PassColour
+{
+    double time_s = 0.0;        // on the recording's clock
+    std::array<int, 3> rgb = {}; // 0 to 255
+    bool operator==(const PassColour &) const = default;
+};
+
 struct PlaceNote
 {
     std::string id;                        // found: the report's P<first>-<last>; added: A<n>
@@ -27,6 +36,7 @@ struct PlaceNote
     std::optional<std::array<double, 3>> spot; // a spot of the cloud the user marked (10.4, design D35): its position in the result's map
     std::vector<std::array<double, 2>> passes; // a spot: the walk's passes near it, from and to on the recording's clock
     std::optional<double> spot_radius_m;       // a spot: how far around it the passes that measured it are looked for (10.5, D39); empty: not said
+    std::vector<PassColour> pass_colours;      // a spot: those the user picked
 };
 
 struct PlaceNotes

@@ -1,6 +1,6 @@
 #pragma once
 // Exports places to check on a thread of its own (per-term-probes 10.6h), one after the other; what became of each is
-// in the log. While a run goes nothing is exported (10.6k): the load could change the run through the time limit of its
+// in the log. While a run computes nothing is exported (10.6k): the load could change the run through the time limit of its
 // windows. Without ImGui, GLFW or OpenGL.
 
 #include "place_export.h"
@@ -26,7 +26,7 @@ public:
     PlaceExporter &operator=(const PlaceExporter &) = delete;
 
     void start(const PlaceExport &place);
-    // A run is starting: the export going on is stopped and asked again, first of all; none starts until release. An
+    // A run starts or goes on: the export going on is stopped and asked again, first of all; none starts until release. An
     // export whose file is complete already is finished. Doesn't wait.
     void hold();
     void release();
@@ -38,7 +38,7 @@ public:
         bool running = false;
         std::string name;
         std::size_t chunks_done = 0, chunks = 0;
-        std::size_t held = 0; // exports that wait for the run to end
+        std::size_t held = 0; // exports that wait for the run to pause or end
     };
     Progress progress() const;
     // where the exports not finished yet go: the one being written and those waiting

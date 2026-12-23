@@ -34,7 +34,7 @@ namespace
         on_off("Pattern matching", config.use_surface_pattern);
         on_off("Consistency", config.use_consistency);
         if (!view_model.parameters_warning().empty())
-            small_text(look.fonts, look.theme.warning, utf8(view_model.parameters_warning()));
+            note(look.theme, look.fonts, Note::Warning, utf8(view_model.parameters_warning()));
     }
 
     void result_card(const Look &look, const RunSummary &s, Request &request)
@@ -112,7 +112,7 @@ namespace
                        ("Pick a folder with lidar*.laz and imu*.csv files (" + shortcut_text(shortcuts.of(Action::LoadRecording)) + ")").c_str()))
             request.load_recording = true;
         if (!view_model.recording_problem().empty())
-            small_text(look.fonts, t.error, utf8(view_model.recording_problem()));
+            note(t, look.fonts, Note::Error, utf8(view_model.recording_problem()));
         ImGui::EndDisabled();
 
         ImGui::Dummy(ImVec2(0.0f, px(2.0f)));
@@ -137,8 +137,8 @@ namespace
             request.open_saved_result = true;
         if (view_model.results().waiting(view_model.results().selected()).empty())
             return;
-        small_text(look.fonts, t.muted, view_model.running() || view_model.runs_waiting() > 0
-                                            ? "Waiting: it is read when the runs have ended. Reading it now would slow the run, whose time limit would change its result."
+        note(t, look.fonts, Note::Info, view_model.results_held()
+                                            ? "Waiting: it is read when the run is paused or the runs have ended. Reading it now would slow the run, whose time limit would change its result."
                                             : "Waiting: another result is being read.");
     }
 
@@ -149,7 +149,7 @@ namespace
         if (loading.step.empty())
         {
             if (const std::string error = view_model.result().result_error(); !error.empty())
-                small_text(look.fonts, look.theme.error, "Not shown: " + error);
+                note(look.theme, look.fonts, Note::Error, "Not shown: " + error);
             return;
         }
         ImGui::TextUnformatted(("Opening " + utf8(std::filesystem::path(loading.folder).filename().string())).c_str());
@@ -175,7 +175,7 @@ namespace
         tooltip("One point kept per cube of this size on the inside of large flat walls, floors and ceilings (the Settings "
                 "window's coarsest grid; default 2 cm). Smaller shows them denser and adds points. 0: full density, every "
                 "point the recording has (one per millimetre), as far as the free memory holds them; the first building takes longer and the saved overview is large");
-        const bool idle = !view_model.running() && view_model.result().loading_progress().step.empty();
+        const bool idle = view_model.may_read() && view_model.result().loading_progress().step.empty();
         ImGui::BeginDisabled(!idle);
         if (ImGui::SmallButton("Rebuild overview"))
             request.rebuild_overview = true;
@@ -207,7 +207,7 @@ namespace
             small_text(look.fonts, look.theme.muted, "Ready to process.");
             break;
         case RunState::Queued:
-            small_text(look.fonts, look.theme.text, view_model.queue_place() == 1 ? "Queued: the next to run." : "Queued: number " + std::to_string(view_model.queue_place()) + " in the queue.");
+            note(look.theme, look.fonts, Note::Info, view_model.queue_place() == 1 ? "Queued: the next to run." : "Queued: number " + std::to_string(view_model.queue_place()) + " in the queue.");
             if (icon_button(look.theme, "Take out of the queue", Icon::None, ImGui::GetContentRegionAvail().x))
                 request.leave_queue = true;
             break;
@@ -251,7 +251,7 @@ void result_panel(const Look &look, const ViewArea &area, const GuiViewModel &vi
     heading(look.theme, look.fonts, "RESULT");
     result_input(look, view_model, request);
     opening_result(look, view_model);
-    if (places.result_shown && !view_model.running())
+    if (places.result_shown && view_model.may_read())
         overview_density(look, view_model, result_view, request);
     // the places to check of the result shown (per-term-probes 10.3, 10.3b, 10.4)
     if (places.result_shown)

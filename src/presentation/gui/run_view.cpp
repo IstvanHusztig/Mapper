@@ -8,6 +8,7 @@
 #include <loop_closure.h>
 
 #include <algorithm>
+#include <span>
 #include <map>
 #include <cmath>
 #include <utility>
@@ -160,19 +161,29 @@ std::optional<std::size_t> nearest_node(const Session &session, double time_s)
     return at;
 }
 
+namespace
+{
+    // the middle of a part of the walk, on it (the user, 2026-12-23: the mean lies beside a bend), and the largest distance
+    // from it
+    void middle_and_radius(std::span<const Eigen::Vector3f> walk, Eigen::Vector3f &middle, float &radius_m)
+    {
+        middle = walk[(walk.size() - 1) / 2];
+        radius_m = 0.0f;
+        for (const Eigen::Vector3f &position : walk)
+            radius_m = std::max(radius_m, (position - middle).norm());
+    }
+}
+
 void locate_section(const Session &session, std::size_t a, std::size_t b, ScenePlace &place)
 {
     const std::vector<TrajectoryNode> &nodes = session.nodes();
     if (a > b || b >= nodes.size())
         return;
-    Eigen::Vector3f sum = Eigen::Vector3f::Zero();
-    for (std::size_t k = a; k <= b; k++)
-        sum += nodes[k].position;
     place.located = true;
-    place.centre = sum / static_cast<float>(b - a + 1);
-    place.radius_m = 0.0f;
+    std::vector<Eigen::Vector3f> walk;
     for (std::size_t k = a; k <= b; k++)
-        place.radius_m = std::max(place.radius_m, (nodes[k].position - place.centre).norm());
+        walk.push_back(nodes[k].position);
+    middle_and_radius(walk, place.centre, place.radius_m);
     place.first_node = a;
     place.last_node = b;
     place.first_window = nodes[a].window;
@@ -199,6 +210,7 @@ namespace
         place.passes = note.passes;
         if (note.spot_radius_m)
             place.spot_radius_m = static_cast<float>(*note.spot_radius_m);
+        place.pass_colours = note.pass_colours;
         return place;
     }
 
@@ -225,24 +237,16 @@ namespace
         place.radius_m = added_place_radius_m;
     }
 
-    // the nodes a test picks: their mean and the largest distance from it; false: none
+    // the nodes a test picks: their middle one and the largest distance from it; false: none
     template <typename Inside> bool centre_and_radius(const Session &session, Inside inside, Eigen::Vector3f &centre, float &radius_m)
     {
-        Eigen::Vector3f sum = Eigen::Vector3f::Zero();
-        std::size_t count = 0;
+        std::vector<Eigen::Vector3f> walk;
         for (const TrajectoryNode &n : session.nodes())
             if (inside(n))
-            {
-                sum += n.position;
-                count++;
-            }
-        if (count == 0)
+                walk.push_back(n.position);
+        if (walk.empty())
             return false;
-        centre = sum / static_cast<float>(count);
-        radius_m = 0.0f;
-        for (const TrajectoryNode &n : session.nodes())
-            if (inside(n))
-                radius_m = std::max(radius_m, (n.position - centre).norm());
+        middle_and_radius(walk, centre, radius_m);
         return true;
     }
 
@@ -319,6 +323,7 @@ PlaceNotes place_notes_of(const Session &session)
             note.spot_radius_m = place.spot_radius_m;
         }
         note.passes = place.passes;
+        note.pass_colours = place.pass_colours;
         notes.places.push_back(std::move(note));
     }
     return notes;

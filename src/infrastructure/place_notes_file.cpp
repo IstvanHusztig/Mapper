@@ -30,6 +30,18 @@ namespace
 
 namespace
 {
+    // the colours picked for a spot's passes (10.5b): [{"time_s": ..., "rgb": [r, g, b]}]; a malformed one is left out
+    void read_pass_colours(const nlohmann::json &p, PlaceNote &note)
+    {
+        if (!p.contains("pass_colours") || !p["pass_colours"].is_array())
+            return;
+        const auto is_channel = [](const nlohmann::json &v) { return v.is_number_integer() && v.get<long long>() >= 0 && v.get<long long>() <= 255; };
+        for (const nlohmann::json &c : p["pass_colours"])
+            if (c.is_object() && c.contains("time_s") && c["time_s"].is_number() && c.contains("rgb") && c["rgb"].is_array() && c["rgb"].size() == 3 &&
+                std::all_of(c["rgb"].begin(), c["rgb"].end(), is_channel))
+                note.pass_colours.push_back({c["time_s"].get<double>(), {c["rgb"][0].get<int>(), c["rgb"][1].get<int>(), c["rgb"][2].get<int>()}});
+    }
+
     // a spot (10.4, design D35): its position and passes, optional keys an older build ignores; a malformed one is left out
     void read_spot(const nlohmann::json &p, PlaceNote &note)
     {
@@ -44,6 +56,7 @@ namespace
                     note.passes.push_back({pass[0].get<double>(), pass[1].get<double>()});
         if (p.contains("spot_radius_m") && p["spot_radius_m"].is_number() && p["spot_radius_m"].get<double>() > 0.0)
             note.spot_radius_m = p["spot_radius_m"].get<double>();
+        read_pass_colours(p, note);
     }
 
     // one place as the file keeps it
@@ -63,6 +76,8 @@ namespace
             p["passes"] = note.passes;
         if (note.spot_radius_m)
             p["spot_radius_m"] = *note.spot_radius_m;
+        for (const PassColour &c : note.pass_colours)
+            p["pass_colours"].push_back({{"time_s", c.time_s}, {"rgb", c.rgb}});
         return p;
     }
 

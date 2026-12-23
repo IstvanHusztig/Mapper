@@ -128,8 +128,21 @@ public:
     // the selected Results tab's
     OpenResult &result() { return results_.front(); }
     const OpenResult &result() const { return results_.front(); }
-    // Unless a run goes or waits: the marked sections and the exports a run held back go on, and the next result waiting is
-    // read; true if a load was started.
+    // The run waits at its next checkpoint; what it holds back (results, marked sections, exports) goes on meanwhile.
+    void pause_run() { progress_.set_paused(true); }
+    // What is read or written stops first; the run goes on when it has (continue_run): it would slow the run's next
+    // window, and a window at its time limit gives another result.
+    void resume_run();
+    // resumed, but something is still stopping
+    bool resuming() const { return resuming_; }
+    // once a frame: a resumed run goes on as soon as nothing is read or written any more
+    void continue_run();
+    // no run computes: none goes, or it is paused and has come to its checkpoint
+    bool may_read() const { return !resuming_ && (!running() || progress_.parked()); }
+    // what is asked of a result waits: a run computes, or one waits to start and none is paused
+    bool results_held() const { return !may_read() || (!running() && queue_.size() > 0); }
+    // Unless results_held: the marked sections and the exports a run held back go on, and the next
+    // result waiting is read; true if a load was started.
     bool open_next_result();
     // writes places of the results as clouds of their own; held while a run goes
     PlaceExporter &exporter() { return exporter_; }
@@ -186,6 +199,7 @@ private:
     std::map<std::uint64_t, std::unique_ptr<ProcessingSetup>> setups_; // by tab; 0: the defaults
     std::uint64_t selected_setup_ = 0;
     RunQueue queue_;
+    bool resuming_ = false; // the window's thread only
     std::optional<std::uint64_t> run_tab_;
     ProcessingSetup *run_setup_ = nullptr; // run_tab_'s, for the run's thread: it stays while the run goes
     std::string working_directory_;
@@ -194,6 +208,6 @@ private:
     std::thread worker_;
 
     // declared after the log and the running flag it reads; destroyed first, waiting for its threads
-    OpenedResults results_{log_, run_changed_, [this] { return running(); }};
+    OpenedResults results_{log_, run_changed_, [this] { return !may_read(); }};
     PlaceExporter exporter_{log_, run_changed_};
 };

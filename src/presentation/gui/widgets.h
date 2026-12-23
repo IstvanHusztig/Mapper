@@ -59,6 +59,15 @@ void draw_icon(Icon icon, ImVec2 at, float size, ImU32 colour);
 void heading(const Theme &theme, const Fonts &fonts, const char *text);
 // small text in one colour; wrapped at the window's edge
 void small_text(const Fonts &fonts, const Colour &colour, const std::string &text);
+// A message with its sign and colour (the user, 2026-12-23): something goes on or waits, needs attention, failed. Help
+// and plain details stay small_text in the muted colour, or nothing would stand out.
+enum class Note
+{
+    Info,
+    Warning,
+    Error
+};
+void note(const Theme &theme, const Fonts &fonts, Note kind, const std::string &text);
 // a bar of a share in [0, 1]; a negative share (a step without a count) is a full bar that blinks in place, dim and bright
 // every half second (the user, 2026-12-16: not a block that hops along it)
 void progress_bar(float share, const char *text);

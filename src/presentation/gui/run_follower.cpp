@@ -30,6 +30,7 @@ bool RunFollower::update(bool visible)
     show_run_results();
     if (!view_.rebuilding() && view_model_.start_waiting_run())
         run_started();
+    view_model_.continue_run();
     view_model_.open_next_result();
     const bool running = view_model_.running();
     if (running && !visible)

@@ -10,8 +10,8 @@
 
 namespace fs = std::filesystem;
 
-OpenResult::OpenResult(Logger &log, std::function<void()> changed, std::function<bool()> run_going, std::shared_ptr<ReadTurn> section_turn)
-    : log_(log), changed_(std::move(changed)), run_going_(std::move(run_going)), section_turn_(std::move(section_turn))
+OpenResult::OpenResult(Logger &log, std::function<void()> changed, std::function<bool()> reading_held, std::shared_ptr<ReadTurn> section_turn)
+    : log_(log), changed_(std::move(changed)), reading_held_(std::move(reading_held)), section_turn_(std::move(section_turn))
 {
 }
 
@@ -33,7 +33,7 @@ OpenResult::~OpenResult()
 
 std::uint64_t OpenResult::open_result(const std::string &folder)
 {
-    if (run_going_())
+    if (reading_held_())
         return 0;
     std::error_code ec;
     if (!fs::is_directory(folder, ec))
@@ -66,6 +66,7 @@ std::uint64_t OpenResult::open_result(const std::string &folder)
         std::lock_guard<std::mutex> lock(result_mutex_);
         progress = loading_;
     }
+    result_worker_busy_ = true;
     result_worker_ = std::thread([this, folder, cancel, number, options, progress] {
         std::shared_ptr<const SavedResult> result;
         std::string error;
@@ -77,39 +78,50 @@ std::uint64_t OpenResult::open_result(const std::string &folder)
         {
             error = e.what();
         }
-        {
-            std::lock_guard<std::mutex> lock(result_mutex_);
-            if (number != result_opened_)
-                return; // overtaken by a newer open or a run: dropped, nothing reported
-            result_loading_.clear();
-            if (result)
-            {
-                shown_ = ShownResult{result, number};
-                shown_folder_ = folder;
-                // the marked sections are the shown result's: those of the one before go (master review of eee39258:
-                // not when an open is merely asked, which may fail)
-                std::lock_guard<std::mutex> sections(section_mutex_);
-                sections_belong_to(number, folder);
-                place_notes_stamp_ = result->place_notes_stamp;
-                // a list that can't be read: save_place_notes says why (place_notes_note), and no save is tried again
-                place_notes_lasting_ = !result->place_notes_note.empty();
-            }
-            else
-            {
-                result_error_ = error;
-                result_failed_ = number;
-            }
-        }
-        if (!result)
+        const bool wanted = take_result(result, error, number, folder);
+        result_worker_busy_ = false;
+        if (wanted && !result)
             log_error(log_) << "The result '" << folder << "' cannot be shown: " << error;
-        changed_();
+        changed_(); // also when dropped: a run resumed may be waiting for it
     });
     return number;
 }
 
+bool OpenResult::take_result(const std::shared_ptr<const SavedResult> &result, const std::string &error, std::uint64_t number, const std::string &folder)
+{
+    std::lock_guard<std::mutex> lock(result_mutex_);
+    if (number != result_opened_)
+        return false;
+    result_loading_.clear();
+    if (!result)
+    {
+        result_error_ = error;
+        result_failed_ = number;
+        return true;
+    }
+    shown_ = ShownResult{result, number};
+    shown_folder_ = folder;
+    // the marked sections are the shown result's: those of the one before go (master review of eee39258: not when an
+    // open is merely asked, which may fail)
+    std::lock_guard<std::mutex> sections(section_mutex_);
+    sections_belong_to(number, folder);
+    place_notes_stamp_ = result->place_notes_stamp;
+    // a list that can't be read: save_place_notes says why (place_notes_note), and no save is tried again
+    place_notes_lasting_ = !result->place_notes_note.empty();
+    return true;
+}
+
+bool OpenResult::reading() const
+{
+    if (result_worker_busy_.load())
+        return true;
+    std::lock_guard<std::mutex> lock(section_mutex_);
+    return section_worker_busy_;
+}
+
 std::uint64_t OpenResult::load_section(double from_s, double to_s, std::uint64_t result_number, const std::optional<Eigen::Vector3f> &spot)
 {
-    if (run_going_() || sections_stop_.load() || !result_view_.marked_full_density)
+    if (reading_held_() || sections_stop_.load() || !result_view_.marked_full_density)
         return 0;
     {
         // the result the places belong to, not a newer one already read (master review of 606386d4)

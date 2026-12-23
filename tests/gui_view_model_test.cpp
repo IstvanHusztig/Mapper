@@ -519,14 +519,18 @@ TEST_CASE("gui progress: finished windows are read only during the odometry, and
 TEST_CASE("gui progress: pause holds the run at its next checkpoint until resume; reset starts afresh")
 {
     SilentReporter console;
-    GuiProgress progress(console);
+    std::atomic<int> changes{0};
+    GuiProgress progress(console, [&] { changes++; });
 
     progress.stage_started(RunStage::Odometry);
     progress.progress(3, 10);
     CHECK(progress.windows_done() == 3);
     CHECK(progress.fraction() == doctest::Approx(0.3));
 
+    progress.checkpoint(); // not paused: passes
     progress.set_paused(true);
+    CHECK_FALSE(progress.parked()); // it still computes, up to its next checkpoint
+    const int before = changes;
     std::atomic<bool> passed{false};
     std::thread run([&] {
         progress.checkpoint();
@@ -534,7 +538,10 @@ TEST_CASE("gui progress: pause holds the run at its next checkpoint until resume
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     CHECK_FALSE(passed.load());
+    CHECK(progress.parked());
+    CHECK(changes == before + 1); // the window is told: what waits may be read now
     progress.set_paused(false);
+    CHECK_FALSE(progress.parked());
     run.join();
     CHECK(passed.load());
 

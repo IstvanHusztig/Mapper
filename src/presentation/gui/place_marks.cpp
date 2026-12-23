@@ -7,6 +7,7 @@
 #include <run_reporting.h>
 
 #include <algorithm>
+#include <cmath>
 #include <string_view>
 #include <utility>
 
@@ -69,7 +70,7 @@ namespace
     }
 }
 
-std::string found_at_mark(const Session &session, std::size_t k)
+CardLine found_at_mark(const Session &session, std::size_t k, const std::vector<CardLine> &card)
 {
     if (k >= session.places.size())
         return {};
@@ -77,13 +78,15 @@ std::string found_at_mark(const Session &session, std::size_t k)
     if (!p.spot && !p.end_time_s)
         return {};
     if (session.found_places.empty() && !session.places_note.empty())
-        return "Not judged: " + session.places_note;
+        return {"Not judged: " + session.places_note};
     const std::vector<std::array<std::size_t, 2>> windows = windows_of(session, p);
     std::string names;
     for (const ScenePlace &found : session.found_places)
         if (overlap(windows, found))
             names += (names.empty() ? "" : ", ") + found_name(session, found);
-    return names.empty() ? "No automatic warning here" : "Found here too: " + names;
+    if (names.empty())
+        return {warns(card) ? "" : "No automatic warning here"};
+    return {"Found here too: " + names, true};
 }
 
 namespace
@@ -206,10 +209,48 @@ bool PlaceMarks::toggle_colour(const PlaceRequest &request, const Session &sessi
     return true;
 }
 
-std::optional<ColouredSpot> PlaceMarks::coloured_spot(const Session &session)
+namespace
+{
+    // a colour picked for this pass; its ends move a little with the radius
+    bool is_of(const PassColour &picked, const SpotPass &pass)
+    {
+        constexpr double around_s = 0.5;
+        return picked.time_s >= pass.from_s - around_s && picked.time_s <= pass.to_s + around_s;
+    }
+}
+
+std::vector<Colour> colours_of_passes(const ScenePlace &spot, const std::vector<SpotPass> &passes, const Theme &theme)
+{
+    const std::array<Colour, pass_colour_count> first = pass_colours(theme);
+    std::vector<Colour> colours;
+    for (std::size_t k = 0; k < passes.size(); k++)
+    {
+        const auto own = std::find_if(spot.pass_colours.begin(), spot.pass_colours.end(), [&](const PassColour &c) { return is_of(c, passes[k]); });
+        colours.push_back(own == spot.pass_colours.end() ? first[k % first.size()] : Colour{own->rgb[0] / 255.0f, own->rgb[1] / 255.0f, own->rgb[2] / 255.0f});
+    }
+    return colours;
+}
+
+void pick_pass_colour(ScenePlace &spot, const SpotPass &pass, const Colour &colour)
+{
+    // all of it: a wider radius can make one pass of two that each had a colour
+    std::erase_if(spot.pass_colours, [&](const PassColour &c) { return is_of(c, pass); });
+    const auto channel = [](float v) { return static_cast<int>(std::lround(255.0f * std::clamp(v, 0.0f, 1.0f))); };
+    spot.pass_colours.push_back({0.5 * (pass.from_s + pass.to_s), {channel(colour.r), channel(colour.g), channel(colour.b)}});
+}
+
+const Colour *ColouredSpot::of_walk(float time_s) const
+{
+    for (std::size_t k = 0; k < walked.size(); k++)
+        if (time_s >= walked[k][0] && time_s <= walked[k][1])
+            return &pass_colours[k];
+    return nullptr;
+}
+
+std::optional<ColouredSpot> PlaceMarks::coloured_spot(const Session &session, const Theme &theme)
 {
     const auto spot = std::find_if(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.spot && p.id == by_pass_; });
-    if (by_pass_.empty() || spot == session.places.end())
+    if (by_pass_.empty() || spot == session.places.end() || spot->hidden || spot->unloaded)
         return std::nullopt;
     const SpotSeen &seen = seen_.of(session, *spot);
     if (!seen.complete || seen.passes.seen.empty())
@@ -218,6 +259,9 @@ std::optional<ColouredSpot> PlaceMarks::coloured_spot(const Session &session)
     coloured.sections = spot->full_density;
     for (const double border : pass_borders(seen.passes.seen))
         coloured.borders.push_back(static_cast<float>(border - session.start_s));
+    for (const SpotPass &pass : seen.passes.seen)
+        coloured.walked.push_back({static_cast<float>(pass.from_s - session.start_s), static_cast<float>(pass.to_s - session.start_s)});
+    coloured.pass_colours = colours_of_passes(*spot, seen.passes.seen, theme);
     return coloured;
 }
 

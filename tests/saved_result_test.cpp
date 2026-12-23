@@ -13,6 +13,7 @@
 #include "run_view.h"
 #include "saved_result.h"
 #include "saved_result_folder.h"
+#include "still_recording.h"
 #include "truth_statistics.h"
 #include "window_record_file.h"
 
@@ -416,10 +417,7 @@ TEST_CASE("saved result: the session shows the result: its cloud, its nodes with
     CHECK(place.first_window == 0);
     CHECK(place.last_window == 0);
     REQUIRE(place.located);
-    Eigen::Vector3f mean = Eigen::Vector3f::Zero();
-    for (int n = 0; n < 4; n++)
-        mean += session.nodes()[n].position / 4.0f;
-    CHECK((place.centre - mean).norm() < 1e-5f);
+    CHECK(place.centre == session.nodes()[1].position); // the middle one of its four
     CHECK(place.radius_m > 0.0f);
     CHECK(place.title.find("1 bent") != std::string::npos);
     CHECK(session.places_note.empty());
@@ -824,6 +822,80 @@ TEST_CASE("saved result: no marked section is read while a run goes; what it hel
     CHECK(model.result().load_section(1.0, 1.3, number) != 0);
     model.result().wait_for_sections();
     model.result().set_section_read_hook(nullptr);
+}
+
+TEST_CASE("saved result: a paused run lets the marked sections be read; resumed, it goes on only when the reading has stopped")
+{
+    const fs::path dir = made_up_result("gui_sections_pause");
+    const fs::path recording = fs::temp_directory_path() / "dmapper_pause_recording";
+    fs::remove_all(recording);
+    fs::create_directories(recording);
+    REQUIRE(write_still_recording(recording));
+    std::atomic<std::uint64_t> held{0};
+    std::atomic<bool> release{false};
+    GuiViewModel model;
+    ResultViewOptions options;
+    options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
+    model.result().set_result_view(options);
+    const std::uint64_t number = model.result().open_result(dir.string());
+    REQUIRE(number != 0);
+    CHECK(model.results().reading());
+    model.result().wait_for_result();
+    CHECK_FALSE(model.results().reading());
+
+    REQUIRE(model.pick_recording(recording.string()));
+    REQUIRE(model.start_run());
+    CHECK(model.result().load_section(1.0, 1.1, number) == 0); // the run computes
+    model.pause_run();
+    const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+    while (!model.may_read() && model.running() && std::chrono::steady_clock::now() < until)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    REQUIRE(model.running());
+    REQUIRE(model.may_read());
+
+    // paused: what waits is read, also with another run in the queue
+    model.select_setup(2);
+    REQUIRE(model.pick_recording(recording.string()));
+    REQUIRE(model.start_run());
+    CHECK(model.runs_waiting() == 1);
+    CHECK_FALSE(model.results_held());
+    CHECK(model.leave_queue());
+    model.select_setup(0);
+    model.open_next_result();
+    const std::uint64_t a = model.result().load_section(1.0, 1.1, number); // 7 points
+    REQUIRE(a != 0);
+    model.result().wait_for_sections();
+    CHECK(model.result().section_status(a) == SectionStatus::Shown);
+
+    // resumed while another is being read
+    model.result().set_section_read_hook([&](std::uint64_t id) {
+        held = id;
+        while (!release.load())
+            std::this_thread::yield();
+    });
+    const std::uint64_t b = model.result().load_section(1.2, 1.3, number); // 6 points
+    while (held.load() != b)
+        std::this_thread::yield();
+    model.resume_run();
+    CHECK(model.resuming());
+    CHECK(model.progress().parked());        // the reading would slow its next window
+    CHECK_FALSE(model.may_read());
+    CHECK_FALSE(model.open_next_result());
+    release = true;
+    model.result().wait_for_sections();
+    CHECK_FALSE(model.results().reading());
+    model.continue_run();
+    CHECK_FALSE(model.resuming());
+    CHECK_FALSE(model.progress().paused());
+    CHECK(model.result().section_status(b) == SectionStatus::Asked); // stopped, and not forgotten
+    model.wait_for_run();
+    CHECK(model.status().state == RunState::Finished);
+
+    model.open_next_result();
+    model.result().wait_for_sections();
+    CHECK(model.result().section_status(b) == SectionStatus::Shown);
+    model.result().set_section_read_hook(nullptr);
+    fs::remove_all(recording);
 }
 
 TEST_CASE("saved result: a refused run start or an open that fails leaves the shown result's marked sections")

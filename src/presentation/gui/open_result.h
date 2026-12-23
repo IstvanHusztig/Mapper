@@ -28,10 +28,10 @@ struct SavedResultProgress; // saved_result_folder.h
 class OpenResult
 {
 public:
-    // changed is called, on any thread, whenever there is something new to show; run_going says whether a run is going
+    // changed is called, on any thread, whenever there is something new to show; reading_held says whether nothing may be read now (a run computes)
     // (nothing is opened or loaded at full density then: it would slow the run, whose time limit changes its result);
     // section_turn: shared by the results open side by side, whose sections are read one at a time
-    OpenResult(Logger &log, std::function<void()> changed, std::function<bool()> run_going, std::shared_ptr<ReadTurn> section_turn = std::make_shared<ReadTurn>());
+    OpenResult(Logger &log, std::function<void()> changed, std::function<bool()> reading_held, std::shared_ptr<ReadTurn> section_turn = std::make_shared<ReadTurn>());
     ~OpenResult();
     OpenResult(const OpenResult &) = delete;
     OpenResult &operator=(const OpenResult &) = delete;
@@ -99,7 +99,7 @@ public:
     // tests: called on the reader's thread with the section's number before it is read, so a test can hold it there;
     // set only while no section loads (before the first load_section, or after wait_for_sections)
     void set_section_read_hook(std::function<void(std::uint64_t)> hook) { section_read_hook_ = std::move(hook); }
-    // A run is starting: the section being read is stopped and asked again, none is read until release_sections (design
+    // A run starts or goes on: the section being read is stopped and asked again, none is read until release_sections (design
     // D38). Called again until the reader has stopped, that reads them on.
     void hold_sections();
     void release_sections();
@@ -126,14 +126,16 @@ public:
     // waits until the result being read is read (tests)
     void wait_for_result();
 
-    // a run is starting: the open being read is cancelled (nothing is read from disk while a run goes); the result
+    // a run starts or goes on: the open being read is cancelled (nothing is read from disk while a run computes); the result
     // shown and its sections stay, in their own tab (design D38)
     void cancel_loading();
+    // a result or a marked section is being read, a cancelled one too until it has stopped
+    bool reading() const;
 
 private:
     Logger &log_;
     std::function<void()> changed_;
-    std::function<bool()> run_going_;
+    std::function<bool()> reading_held_;
     std::shared_ptr<ReadTurn> section_turn_;
     ResultViewOptions result_view_;
 
@@ -154,7 +156,11 @@ private:
     bool place_notes_lasting_ = false;
     // the last save's reason, logged once; save_place_notes is called on the main thread only
     std::string last_save_error_;
+    // what the reader brought, unless a newer open or a run overtook it (false: dropped)
+    bool take_result(const std::shared_ptr<const SavedResult> &result, const std::string &error, std::uint64_t number, const std::string &folder);
+
     std::thread result_worker_;
+    std::atomic<bool> result_worker_busy_{false};
 
     // the marked sections' loader: one thread, reading what the book asks in order; the book decides (section_mutex_)
     void section_worker_loop();
@@ -177,7 +183,7 @@ private:
     std::function<std::size_t()> section_memory_ = [] { return section_points_for_memory(free_memory_bytes()); };
     std::string sections_folder_;
     bool section_worker_busy_ = false;
-    std::atomic<bool> sections_stop_{false}; // while a run goes or waits, and at exit
+    std::atomic<bool> sections_stop_{false}; // while a run computes or waits to start, and at exit
     std::thread section_worker_;
     SectionChanges section_changes_;
     std::function<void(std::uint64_t)> section_read_hook_;

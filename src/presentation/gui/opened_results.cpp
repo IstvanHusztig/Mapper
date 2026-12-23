@@ -2,8 +2,8 @@
 
 #include <algorithm>
 
-OpenedResults::OpenedResults(Logger &log, std::function<void()> changed, std::function<bool()> run_going)
-    : log_(log), changed_(std::move(changed)), run_going_(std::move(run_going))
+OpenedResults::OpenedResults(Logger &log, std::function<void()> changed, std::function<bool()> reading_held)
+    : log_(log), changed_(std::move(changed)), reading_held_(std::move(reading_held))
 {
     select(0);
 }
@@ -13,7 +13,7 @@ OpenResult &OpenedResults::of(std::uint64_t tab)
     std::unique_ptr<OpenResult> &result = results_[tab];
     if (!result)
     {
-        result = std::make_unique<OpenResult>(log_, changed_, run_going_, section_turn_);
+        result = std::make_unique<OpenResult>(log_, changed_, reading_held_, section_turn_);
         result->set_result_view(view_);
     }
     return *result;
@@ -96,6 +96,11 @@ void OpenedResults::hold()
                 waiting_.emplace_back(tab, loading);
         }
     }
+}
+
+bool OpenedResults::reading() const
+{
+    return std::any_of(results_.begin(), results_.end(), [](const auto &r) { return r.second->reading(); });
 }
 
 void OpenedResults::release()

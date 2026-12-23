@@ -644,6 +644,15 @@ density only for the marked sections, and the camera moves smoothly over it with
       clouds do not cover is named; the mark is kept when the search fails; time and memory measured.
       Designed 2026-12-23 on the user's go (design D39): from the points already loaded around the spot; the list of the
       box narrowed to the passes that measured it; the points coloured by their pass on a switch in the box.
+- [ ] 10.5b **The colours of a spot's passes** (the user, 2026-12-23, at the look at 10.5; the rest of the trajectory in
+      grey was offered and refused: the trajectory's colours stay):
+      - the passes' first colours are none the trajectory uses: chosen against the theme's trajectory colours
+        (`trajectory`, `window_good`, `window_warning`, `window_bad`), dark and light, not a fixed list beside them;
+      - a click on a pass's colour in the box opens a colour picker; the colours are kept with the spot.
+      - the part of the trajectory walked during a pass has that pass's colour, the rest keeps its own; hidden, or with
+        the option off, the whole trajectory looks as always (the user, asked which of two readings was meant).
+      Verify: tests: every first colour stands apart from every trajectory colour in both themes and from the other
+      passes'; a picked colour is saved and read back, an older list without colours gets the first ones; the look.
 - [ ] 10.6 The card of a marked section or a place: what the run recorded about its windows, in the order the stages
       worked: the Analysis options of that run with what each recorded (an option that was off named, never blank); the
       odometry (solve, why it stopped, readings, verdicts, pose, hand-off); the loop closure (edges touching the
@@ -655,7 +664,10 @@ density only for the marked sections, and the camera moves smoothly over it with
       on the saved Livox 4 run.
       Designed 2026-12-23 on the user's go (design D40): in the place's box; the odometry's readings, what the later
       stages moved (for a spot per pass), and what the run did not record.
-- [ ] 10.6b The card's "why" part: 8.6's answers (what held, by stiffness; what pushed, by contribution; what fought)
+      The user's look, 2026-12-23: the numbers say nothing to a person. Now a sentence or two: a problem with its pass,
+      and what was moved afterwards (design D40 as rewritten); the numbers stay in the result's files.
+- [x] 10.6b DROPPED 2026-12-23 on the user's decision (for who fixes the map, not for the window: `--probe who`, `fights`;
+      design D41). It was: the card's "why" part: 8.6's answers (what held, by stiffness; what pushed, by contribution; what fought)
       for the section's windows: at once from the run's per-term rows; otherwise from the window record, one line with
       its time that starts, on the person's click only, a replay of the section's windows from the record with the
       per-term table on (design D32, the iteration counts forced), off the main thread and cancellable, its rows kept
@@ -809,6 +821,11 @@ density only for the marked sections, and the camera moves smoothly over it with
       - [x] The review of b30b9287, one more: "Replace" in the save dialog was not followed when an export still waiting
         had the same file (an older file exported twice, or one finished while the dialog was open): the points went to
         "name (2).laz". `export_file_for` now takes another name only for a waiting file that is not on the disk.
+      - [x] (the user's look, 2026-12-23) What waits for a run goes on while the run is paused, and stops before it goes
+        on (design D42). A click on a pass put the rotation point beside the walk (the mean of its nodes): now on its
+        middle node, a section's and a found place's too. A spot's few thousand points were "0.0 M". Messages have a
+        sign and a colour: pale blue what goes on or waits, orange what needs attention, red what failed; help and
+        details stay grey.
       - [x] (the user's go, 2026-12-23) An export or a section's read went on when a run started, and its load could
         change the run through the time limit (`real_time_threshold_seconds`). A section's read stops and is asked again
         since the tabs (10.6d); now the export too: the one going on is stopped and made again, first of all, when no
@@ -1058,6 +1075,18 @@ density only for the marked sections, and the camera moves smoothly over it with
       a duplicate row, a timeout, a default run; the consumers (`passage_chain.py`, `perturbation_sweep.py`,
       `run_livox4_gain_comparison.py`) run on a record and its log; the verify-run skill and the agents' instructions
       updated, `python tools/check_agent_setup.py` holds.
+- [ ] 11.10 PROPOSED, waits for the user's go (the user's idea, 2026-12-23): **a result folder that someone else can send us
+      and we can trace**. An external user sends the whole folder; what is missing in it today:
+      - the run's log, every message with its time, from the window and from the command line, written as the run goes
+        (a crash keeps it), as `dMapper_log_<version>_<date-time>.txt`. A run that fails has no result folder today, so
+        its log has no place: a folder with the log and the settings only, named as failed.
+      - of the marks (`places_to_check.json` is there already): a spot's passes as shown, with their times and windows,
+        so that what the person saw is found without the window.
+      - which recording it was: 11.2's content hash. We ask the user for the raw recording beside the result folder (the
+        user, 2026-12-23): with it a section can be replayed, and the hash says that it is the one the result was made from.
+      The log holds paths with the user's name: they are shortened to the recording's and the result's folder names.
+      Verify: a GUI and a CLI run of one recording have the same messages in their logs; a failed and a cancelled run
+      leave theirs; no path outside the two folders in it; every other result file byte-identical.
 - [ ] 11.9 Docs as 9.8. Merge after the step checks; the full 44 on the user's go.
 
 ## 12. The later stages' probe points (design D30, P8; the earlier group 5; back-end agent)

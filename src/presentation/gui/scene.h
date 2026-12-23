@@ -8,6 +8,7 @@
 #include <cloud_cubes.h>
 #include <full_density.h>
 #include <lidar_hold.h>
+#include <place_notes.h>
 #include <service_ports.h>
 #include <window_verdict.h>
 
@@ -87,12 +88,13 @@ struct ScenePlace
     std::optional<Eigen::Vector3f> spot;           // a spot of the cloud the user marked (10.4, D35): where, in the session's coordinates
     std::vector<std::array<double, 2>> passes;     // a spot: the walk's passes near it, on the recording's clock
     float spot_radius_m = 0.5f;                    // a spot: the passes that measured it are looked for this far around it (10.5, D39)
+    std::vector<PassColour> pass_colours;          // a spot: the colours the user picked for its passes (10.5b)
     std::vector<std::uint64_t> full_density;       // the full density's number of each of its ranges (section_ranges); 0: none loaded
     // the user's choice for its full density (10.4d), the window's only (not saved): hidden, its points stay in memory
     // and are not drawn; unloaded, they are not asked for at all until loaded again
     bool hidden = false, unloaded = false;
     bool located = false;                          // it has nodes: centre and radius hold
-    Eigen::Vector3f centre = Eigen::Vector3f::Zero(); // the mean of its nodes (an added place: its node)
+    Eigen::Vector3f centre = Eigen::Vector3f::Zero(); // the middle one of its nodes (an added place: its node)
     float radius_m = 0.0f;                            // the largest distance of a node from the centre
 };
 

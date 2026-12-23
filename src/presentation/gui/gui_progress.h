@@ -52,8 +52,16 @@ public:
     }
     void checkpoint() override
     {
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!paused_)
+                return;
+            parked_ = true;
+        }
+        changed_(); // what a run holds back may go on now
         std::unique_lock<std::mutex> lock(mutex_);
         resumed_.wait(lock, [this] { return !paused_; });
+        parked_ = false;
     }
 
     void change_finished_windows(const std::function<void()> &change) override
@@ -70,10 +78,16 @@ public:
         }
         resumed_.notify_all();
     }
-    bool paused()
+    bool paused() const
     {
         std::lock_guard<std::mutex> lock(mutex_);
         return paused_;
+    }
+    // paused, and the run has come to its checkpoint: it computes nothing until it is resumed
+    bool parked() const
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return paused_ && parked_;
     }
 
     // the run is over: its last stage done, or stopped by an error
@@ -111,8 +125,9 @@ private:
     std::atomic<float> fraction_{0.0f};
     std::atomic<std::size_t> windows_done_{0};
     StageModel model_;
-    std::mutex mutex_;
+    mutable std::mutex mutex_;
     std::mutex windows_mutex_; // read_finished_windows against stage changes
     std::condition_variable resumed_;
     bool paused_ = false;
+    bool parked_ = false; // the run waits at a checkpoint
 };

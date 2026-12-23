@@ -1537,67 +1537,39 @@ are one; a gap of just under and just over 2 s; a stray group; a wider region ta
 named; the radius saved and read back, a list without it read as 0.5 m; a failed read leaves the mark. Measured: the time
 of the computation for the largest spot at hand, and the memory it adds.
 
-### D40. The card of a place: what the run recorded there (task 10.6, 2026-12-23)
+### D40. The card of a place: what the run says of it (task 10.6, 2026-12-23)
 
-**Where.** In the place's box, under its passes, a part of its own that opens and closes: "What the run recorded here",
-closed at first. No second window, no levels (D28). The same for a found place, a section and a spot.
+Built first as "What the run recorded here", a part of the box with every reading in the order the stages worked. The
+user's look (2026-12-23): not clear what moved how much, and not what a person who looks at the map needs; the numbers are
+for who fixes it. So the box says it in a sentence or two, and the numbers stay in the result's files, where the command
+line reads them (`--probe report`, `who`, `table`).
 
-**Whose windows.** A section and a found place: their own. A spot: those of the passes that measured it (D39), pass by
-pass, and as long as they are not known those of the times the walk was near.
+**What it says.** For a section and a found place of their windows, for a spot pass by pass (D39), and nothing of a spot
+whose passes are not known yet:
+1. A problem the run noticed, with the pass it is in, as a warning: the path bent more than the gyro measured, faster than
+   a person walks, a large gyro bias (the flags of the window verdicts), or windows held by nothing (`LidarHold`).
+2. What the stages after the odometry did there: a spot's passes against its first ("pass 2 was moved 0.50 m against pass
+   1"), a section by its largest window. The distance is between a window's last node as the odometry left it (the
+   record) and as the map is drawn from (the trajectory). Under 1 cm: not moved. Not measured: no sentence.
 
-**What it says,** in the order the stages worked, in plain words, a number always with its unit and the time it belongs
-to (a click shows that window):
-1. *The odometry.* How many windows; of them flagged, by flag; the largest bend against the gyro, the highest speed, the
-   lowest hold of the LiDAR (information ratio), each with its window; how many windows were held by the scans, by the
-   surface pattern, by nothing, or were at rest, and whether the place was found again; why the iterations stopped
-   (converged, iteration limit, time limit), counted. From the record's rows.
-2. *What moved it afterwards.* The record keeps every node as the odometry left it, the trajectory every node as the map
-   is drawn from: the distance between them at the place's first and last window, the largest, and the largest change
-   from one window to the next. For a spot per pass: two images of a wall that the odometry had apart and the later
-   stages left apart read differently from two that a later stage pulled apart. In one coordinate frame: both are the
-   map's, so nothing is fitted. (The poses the lost-hold rule moved after the odometry are recorded before the move:
-   its part is in the distance, and the line says so where a window has the mark.)
-   The stages that ran are named from the run's settings. Where only one ran the distance is its; where several ran it
-   is all of theirs together, and the card says that the result does not keep them apart.
-3. *Not recorded.* One line for each thing the run did not keep: which loop edges touch the place (not in a result until
-   I4), each later stage's own part, the per-term rows when the option was off, everything when there is no record. Never
-   a blank.
+**Where it lives.** `place_card` in the application counts and measures, `card_words` makes the sentences, `CardBook`
+says which windows a card is about and keeps it until these or the result change.
 
-**Where it lives.** `place_card` in the application (`src/application/place_card.{h,cpp}`): the record's windows, the two
-trajectories, the settings and the ranges of windows in; numbers and marks out, no text, tested alone. The words in
-`src/presentation/gui/card_words.{h,cpp}`. The loader keeps of each recorded window where the odometry left its last
-node. `CardBook` (`card_book.{h,cpp}`) says which windows a place's card is about and keeps the card: made when it is
-opened or its windows change, not per frame.
+**Tests.** Made-up results for the counts, the moves and each sentence; on a real result (`DMAPPER_CARD_RESULT`, by hand)
+every window's distance equals the one of `--probe report`, which reads it from another file.
 
-**Tests.** Made-up results: every part present where recorded and named where not; two passes, one of them moved by 0.5 m
-by a later stage; a distance carried in unchanged from before the place (no step inside it); a result without a record,
-with a schema-2 record (not judged), with one and with several later stages. On a real result (a case run by hand,
-`DMAPPER_CARD_RESULT`) the distance of every window equals the one of `--probe report`, which reads it from another file.
-The largest change from one window to the next is not the report's number: the card takes the length of the change of the
-moved vector, the report the change of its length, which misses a move that turns.
+### D41. The card's "why" (task 10.6b): not in the window (the user, 2026-12-23)
 
-### D41. The card's "why": what held and what pushed (task 10.6b, 2026-12-23)
+What held and what pushed a window is for who fixes the map, not for the person who looks at it: `--probe who` and
+`--probe fights` answer it from the result's files. A first version for the window was written and dropped before a
+commit.
 
-**Where.** The card's last part, "Why it went there", closed at first; opening it is what asks for the rows.
+### D42. The run paused: what waits for it is read (the user, 2026-12-23)
 
-**What it says.** For the place's windows (a spot: per pass), at the result, for a shift along the walk, sideways and in
-height, and for the turn of the heading, one line each: what held it (the largest share of the stiffness), what pushed it
-(the largest contribution, with its sign and size) and what pulled against it; the sources in plain words. The numbers are
-`term_who`'s and `term_fights`' (`term_queries`), as `--probe who` and `--probe fights` give them; the card computes none
-of its own.
-
-**From where.**
-1. The run had the per-term table on: the result's `window_terms.csv` with `window_features.csv` (the directions). Read
-   once per result on a thread of its own, at the first opening. Measured with `--probe who`: Livox 3 2.3 s, the forest
-   4.9 s; `probe_rows.csv` holds the same values exactly instead of rounded and takes 7.1 s and 17.0 s, so the card
-   does not read it. Kept as moments of the result state only, not as rows.
-2. Only the window record: a line with what it costs and a button; a replay of the place's windows from the record with the
-   table on (D32, the iterations forced), its rows kept with the place. Nothing is replayed before the click. It needs the
-   recording and its cache: the folder the result lies in, else the user picks it. While a run goes it waits, as the export
-   does (D39): it would slow the run, and a slower run gives another result.
-3. No record: the setting a later run needs, by name.
-
-**Steps.** First 1 and 3, which need no replay; then 2 as a step of its own, shared with 10.6c (one replay fills both).
+While a run computes no result, marked section or export is read or written: a slower run changes its result through the
+time limit of its windows. A paused run computes nothing, so all of it goes on during a pause, from the moment the run has
+come to its checkpoint (between two windows, or between two steps of a later stage), not from the click. Resume stops the
+reading first and lets the run go on when it has stopped; what was stopped is read again at the next pause or at the end.
 
 ## Risks / Trade-offs
 

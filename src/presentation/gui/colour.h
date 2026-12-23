@@ -4,6 +4,7 @@
 
 #include "theme.h"
 
+#include <array>
 #include <cstddef>
 
 enum class ColourMode
@@ -28,6 +29,10 @@ float ramp_position(float value, const ValueRange &range);
 // a mode's ramp, at 0 to 1
 Colour ramp_colour(ColourMode mode, float position);
 
-// the colour of a spot's n-th pass (10.5, D39): this many that differ, then again from the first
+// The first colours of a spot's passes (10.5b): this many, then again from the first. Chosen against the theme's
+// trajectory colours and the view's background: a pass's part of the trajectory is drawn in them beside the rest of it.
 constexpr std::size_t pass_colour_count = 8;
-Colour pass_colour(std::size_t pass);
+std::array<Colour, pass_colour_count> pass_colours(const Theme &theme);
+
+// how different two colours look: their distance in OKLab, 0 to about 1
+float difference(const Colour &a, const Colour &b);

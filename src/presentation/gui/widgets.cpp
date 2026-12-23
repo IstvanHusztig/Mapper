@@ -260,6 +260,45 @@ void small_text(const Fonts &fonts, const Colour &colour, const std::string &tex
     ImGui::PopFont();
 }
 
+namespace
+{
+    // a ring with an i, a triangle with a !, a ring with an x
+    void draw_note_sign(Note kind, ImVec2 at, float size, ImU32 colour)
+    {
+        ImDrawList *const d = ImGui::GetWindowDrawList();
+        const float u = size / 24.0f, thick = std::max(1.0f, 2.2f * u);
+        const auto p = [&](float x, float y) { return ImVec2(at.x + x * u, at.y + y * u); };
+        switch (kind)
+        {
+        case Note::Info:
+            d->AddCircle(p(12, 12), 10.0f * u, colour, 0, thick);
+            d->AddCircleFilled(p(12, 7.5f), 1.6f * u, colour);
+            d->AddLine(p(12, 11), p(12, 17.5f), colour, thick);
+            break;
+        case Note::Warning:
+            d->AddTriangle(p(12, 2.5f), p(22.5f, 21), p(1.5f, 21), colour, thick);
+            d->AddLine(p(12, 9), p(12, 14.5f), colour, thick);
+            d->AddCircleFilled(p(12, 17.8f), 1.5f * u, colour);
+            break;
+        case Note::Error:
+            d->AddCircle(p(12, 12), 10.0f * u, colour, 0, thick);
+            d->AddLine(p(8, 8), p(16, 16), colour, thick);
+            d->AddLine(p(16, 8), p(8, 16), colour, thick);
+            break;
+        }
+    }
+}
+
+void note(const Theme &theme, const Fonts &fonts, Note kind, const std::string &text)
+{
+    const Colour &colour = kind == Note::Error ? theme.error : kind == Note::Warning ? theme.warning : theme.info;
+    const float side = px(small_text_size);
+    draw_note_sign(kind, ImGui::GetCursorScreenPos(), side, u32(colour));
+    ImGui::Dummy(ImVec2(side, side));
+    ImGui::SameLine(0.0f, px(6.0f));
+    small_text(fonts, colour, text);
+}
+
 void progress_bar(float share, const char *text)
 {
     if (share >= 0.0f)

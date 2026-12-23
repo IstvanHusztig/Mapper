@@ -165,14 +165,14 @@ TEST_CASE("spot seen: the list colours one spot by its passes, and no longer on 
     REQUIRE(view.seen.size() == 1);
     CHECK(view.seen[0].passes.seen.size() == 2);
     CHECK_FALSE(view.by_pass);
-    CHECK_FALSE(marks.coloured_spot(session));
+    CHECK_FALSE(marks.coloured_spot(session, theme(true)));
 
     GuiViewModel model;
     PlaceRequest request;
     request.colour_by_pass = 0;
     CHECK(marks.apply(request, session, std::nullopt, model.result()));
     CHECK(marks.view(session, true).by_pass == std::size_t{0});
-    const std::optional<ColouredSpot> coloured = marks.coloured_spot(session);
+    const std::optional<ColouredSpot> coloured = marks.coloured_spot(session, theme(true));
     REQUIRE(coloured);
     CHECK(coloured->colours(1));
     CHECK(coloured->colours(3));
@@ -180,28 +180,82 @@ TEST_CASE("spot seen: the list colours one spot by its passes, and no longer on 
     REQUIRE(coloured->borders.size() == 1);
     CHECK(coloured->borders[0] > 13.9f);
     CHECK(coloured->borders[0] < 103.0f);
+    // the walk during a pass has its colour, the rest has none
+    REQUIRE(coloured->walked.size() == 2);
+    REQUIRE(coloured->pass_colours.size() == 2);
+    for (std::size_t k = 0; k < 2; k++)
+    {
+        CHECK(coloured->of_walk(coloured->walked[k][0]) == &coloured->pass_colours[k]);
+        CHECK(coloured->of_walk(coloured->walked[k][1]) == &coloured->pass_colours[k]);
+    }
+    CHECK(coloured->of_walk(coloured->borders[0]) == nullptr);
+    CHECK(coloured->of_walk(coloured->walked[1][1] + 1.0f) == nullptr);
+
+    // not while the spot is hidden: its points are not drawn, and the trajectory looks as always
+    session.places[0].hidden = true;
+    CHECK_FALSE(marks.coloured_spot(session, theme(true)));
+    session.places[0].hidden = false;
 
     marks.apply(request, session, std::nullopt, model.result());
-    CHECK_FALSE(marks.coloured_spot(session));
+    CHECK_FALSE(marks.coloured_spot(session, theme(true)));
 
     // deleted while coloured: the next spot gets its number (A1), not its colours
     marks.apply(request, session, std::nullopt, model.result());
-    REQUIRE(marks.coloured_spot(session));
+    REQUIRE(marks.coloured_spot(session, theme(true)));
     PlaceRequest remove;
     remove.delete_place = 0;
     marks.apply(remove, session, std::nullopt, model.result());
     REQUIRE(session.places.empty());
     session.places = {spot_on_wall()};
-    CHECK_FALSE(marks.coloured_spot(session));
+    CHECK_FALSE(marks.coloured_spot(session, theme(true)));
 }
 
-TEST_CASE("spot seen: the colours of the passes differ, and start again after the last")
+TEST_CASE("spot seen: the first colours of the passes are none the trajectory uses, and differ")
 {
-    for (std::size_t a = 0; a < pass_colour_count; a++)
-        for (std::size_t b = 0; b < a; b++)
+    for (const bool dark : {true, false})
+    {
+        CAPTURE(dark);
+        const Theme &t = theme(dark);
+        const std::array<Colour, pass_colour_count> colours = pass_colours(t);
+        for (std::size_t a = 0; a < colours.size(); a++)
         {
-            const Colour x = pass_colour(a), y = pass_colour(b);
-            CHECK(std::abs(x.r - y.r) + std::abs(x.g - y.g) + std::abs(x.b - y.b) > 0.2f);
+            CAPTURE(a);
+            for (const Colour &used : {t.trajectory, t.window_good, t.window_warning, t.window_bad, t.view})
+                CHECK(difference(colours[a], used) > 0.15f);
+            for (std::size_t b = 0; b < a; b++)
+                CHECK(difference(colours[a], colours[b]) > 0.12f);
         }
-    CHECK(pass_colour(pass_colour_count).r == pass_colour(0).r);
+    }
+    CHECK(difference(theme(true).trajectory, theme(true).window_warning) < 0.1f); // two that look alike, for the scale
+    // another trajectory: the passes keep away from it by themselves
+    Theme other = theme(true);
+    other.trajectory = other.window_good = pass_colours(theme(true))[0];
+    for (const Colour &c : pass_colours(other))
+        CHECK(difference(c, other.trajectory) > 0.12f);
+}
+
+TEST_CASE("spot seen: a colour picked for a pass stays with it, also when another pass comes before it")
+{
+    ScenePlace spot = spot_on_wall();
+    const SpotPass early{1000.0, 1002.0, 9}, late{1100.0, 1101.0, 9};
+    const Theme &t = theme(true);
+    pick_pass_colour(spot, late, {1.0f, 0.0f, 0.5f});
+    pick_pass_colour(spot, late, {0.2f, 0.4f, 0.6f}); // the last one counts
+    CHECK(spot.pass_colours.size() == 1);
+    std::vector<Colour> colours = colours_of_passes(spot, {late}, t);
+    REQUIRE(colours.size() == 1);
+    CHECK(difference(colours[0], {0.2f, 0.4f, 0.6f}) < 0.01f);
+    colours = colours_of_passes(spot, {early, {1100.2, 1100.8, 5}}, t); // a smaller radius: fewer points of it
+    REQUIRE(colours.size() == 2);
+    CHECK(difference(colours[0], pass_colours(t)[0]) == 0.0f);
+    CHECK(difference(colours[1], {0.2f, 0.4f, 0.6f}) < 0.01f);
+    CHECK(colours_of_passes(spot, std::vector<SpotPass>(20, early), t).size() == 20);
+
+    // a wider radius makes one pass of the two: the colour picked then counts, not one of theirs
+    pick_pass_colour(spot, early, {1.0f, 1.0f, 0.0f});
+    CHECK(spot.pass_colours.size() == 2);
+    const SpotPass both{1000.0, 1101.0, 18};
+    pick_pass_colour(spot, both, {0.0f, 0.0f, 1.0f});
+    CHECK(spot.pass_colours.size() == 1);
+    CHECK(difference(colours_of_passes(spot, {both}, t)[0], {0.0f, 0.0f, 1.0f}) < 0.01f);
 }

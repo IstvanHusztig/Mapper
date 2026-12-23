@@ -13,7 +13,7 @@ struct Theme
     // surfaces
     Colour background, chrome, panel, field, border, accent_soft, view;
     // text on them
-    Colour text, muted, accent, ok, warning, error;
+    Colour text, muted, accent, ok, info, warning, error;
     // in the view
     Colour trajectory, axis[3], overlay_text, overlay_line;
     // the trajectory's windows: apart in lightness too

@@ -250,6 +250,7 @@ namespace
         std::map<std::pair<std::size_t, std::uint64_t>, std::unique_ptr<DrawnChunk>> sections_; // by session and section id
         VertexBuffer trajectory_buffer_;
         VertexBuffer bad_buffer_;
+        VertexBuffer passes_buffer_;
         VertexBuffer section_outer_, section_inner_, section_raised_;
         VertexBuffer lines_buffer_;
 
@@ -495,6 +496,7 @@ namespace
         places.spot_detail_m = settings_.result_view.spot_detail_m;
         places.full_density = view_model_.result().full_density_state();
         places.exporting = view_model_.exporter().progress();
+        places.reading_held = !view_model_.may_read();
         places.density = place_density(places_session, view_model_.result());
         places.card = [&](std::size_t k) -> const std::vector<CardLine> & {
             const auto shown = view_model_.result().shown_result();
@@ -839,7 +841,7 @@ namespace
     void App::act_on(const Request &request, bool was_dark)
     {
         choose_dialog(request);
-        if (request.rebuild_overview && !view_model_.running())
+        if (request.rebuild_overview && view_model_.may_read())
             rebuild_overview();
         if (request.start)
             start_run();
@@ -938,10 +940,16 @@ namespace
             return;
         const Theme &colours = theme(options_.dark);
         const auto rgb = [](const Colour &c) { return Eigen::Vector3f(c.r, c.g, c.b); };
-        std::vector<Vertex> trajectory, bad;
+        const std::optional<ColouredSpot> spot = &session == &run_view_.result_session() ? marks().coloured_spot(session, colours) : std::nullopt;
+        std::vector<Vertex> trajectory, bad, passes;
         trajectory.reserve(session.nodes().size());
         for (const TrajectoryNode &node : session.nodes())
         {
+            if (const Colour *of_pass = spot ? spot->of_walk(node.time_s) : nullptr)
+            {
+                passes.push_back({node.position, rgb(*of_pass)});
+                continue;
+            }
             const WindowState state = window_state(session.window(node.window));
             trajectory.push_back({node.position, rgb(options_.trajectory_by_window ? window_colour(colours, state) : colours.trajectory)});
             if (options_.trajectory_by_window && state == WindowState::Bad)
@@ -952,6 +960,8 @@ namespace
         // larger: a single window is short
         bad_buffer_.set(bad);
         renderer_.draw_points(bad_buffer_, 7.0f, session.placement);
+        passes_buffer_.set(passes); // where a spot's passes were measured from (10.5b): short too
+        renderer_.draw_points(passes_buffer_, 7.0f, session.placement);
         const Eigen::Vector3f last = session.placement * session.nodes().back().position;
         for (int axis = 0; axis < 3; axis++)
             for (const float end : {-1.0f, 1.0f})
@@ -992,7 +1002,7 @@ namespace
         const ColourMode mode = scene.shown_mode(options_.colour_mode);
         renderer_.begin_cloud(mode, scene.range(mode), options_.edge_shading, {options_.hide_behind, options_.hide_gap_m, options_.hide_margin_m, CloudHiding{}.least_reach_px * drawn_spacing_px_,
                                options_.hide_behind && options_.fill_surfaces});
-        const std::optional<ColouredSpot> spot = marks().coloured_spot(run_view_.result_session());
+        const std::optional<ColouredSpot> spot = marks().coloured_spot(run_view_.result_session(), theme(options_.dark));
         const auto of_the_spot = [&](const DrawnPart &part) {
             return spot && part.section && &scene.sessions[part.session] == &run_view_.result_session() && spot->colours(part.section->id);
         };
@@ -1002,7 +1012,8 @@ namespace
             for (const PointRun &run : part.runs)
                 runs.add(run.first, run.count);
             const DrawnChunk &drawn = part.section ? *sections_.at({part.session, part.section->id}) : *cloud_[part.session][part.chunk];
-            renderer_.colour_by_pass(of_the_spot(part) ? &spot->borders : nullptr);
+            const bool by_pass = of_the_spot(part);
+            renderer_.colour_by_pass(by_pass ? spot->borders : std::vector<float>(), by_pass ? spot->pass_colours : std::vector<Colour>());
             renderer_.draw_cloud(drawn.buffer, scene.sessions[part.session].placement, options_.point_size_px, runs);
         });
         renderer_.end_cloud(drawn_spacing_px_);

@@ -345,11 +345,29 @@ void GuiViewModel::begin_run(std::uint64_t tab)
 
 bool GuiViewModel::open_next_result()
 {
-    if (running() || queue_.size() > 0)
+    if (results_held())
         return false;
     results_.release();
     exporter_.release();
     return results_.open_next();
+}
+
+void GuiViewModel::resume_run()
+{
+    if (!progress_.paused())
+        return;
+    resuming_ = true;
+    results_.hold();
+    exporter_.hold();
+    continue_run();
+}
+
+void GuiViewModel::continue_run()
+{
+    if (!resuming_ || results_.reading() || exporter_.progress().running)
+        return;
+    resuming_ = false;
+    progress_.set_paused(false);
 }
 
 RunStatus GuiViewModel::status() const

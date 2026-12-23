@@ -32,7 +32,7 @@ void PlaceExporter::start(const PlaceExport &place)
         std::lock_guard<std::mutex> lock(mutex_);
         asked_.push_back(place);
         if (held_)
-            log_info(log_) << "result view: " << place.name << " is exported when the run has ended";
+            log_info(log_) << "result view: " << place.name << " is exported when the run is paused or has ended";
         if (held_ || progress_.running)
             return; // release starts it, or the worker takes it next
         progress_.running = true;
@@ -48,7 +48,7 @@ void PlaceExporter::hold()
     held_ = true;
     stop_ = true;
     if (progress_.running || !asked_.empty())
-        log_info(log_) << "result view: the export waits until the run has ended";
+        log_info(log_) << "result view: the export waits until the run is paused or has ended";
 }
 
 void PlaceExporter::release()

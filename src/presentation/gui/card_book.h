@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -17,12 +18,10 @@ struct CardAsk
 {
     std::vector<std::array<int, 2>> windows; // the parts: the record's window numbers, inclusive
     std::vector<std::string> names;          // each part's, as the box numbers them; empty: a place of one part
-    std::string nothing;                     // why there is no part, where that is not the record's fault
     bool operator==(const CardAsk &) const = default;
 };
 
-// a section and a found place: their windows; a spot: pass by pass (seen), and as long as the passes are not known the
-// times the walk was near
+// a section and a found place: their windows; a spot: pass by pass, none as long as its passes are not known (seen)
 CardAsk card_ask(const SavedResult &result, const ScenePlace &place, const SpotSeen &seen);
 
 // the card in words, made again only when what it is about or the result is another
@@ -36,8 +35,8 @@ private:
     struct Kept
     {
         std::uint64_t result_number = 0;
-        CardAsk ask;
-        std::vector<CardLine> lines;
+        std::optional<CardAsk> ask;
+        std::vector<CardLine> lines; // may be none: nothing to say
     };
     std::map<std::string, Kept> kept_; // by the place's id
 };
