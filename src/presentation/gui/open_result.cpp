@@ -22,7 +22,7 @@ OpenResult::~OpenResult()
     if (result_worker_.joinable())
         result_worker_.join();
     // so is a marked section being read
-    sections_cancel_.store(true);
+    sections_stop_.store(true);
     {
         std::lock_guard<std::mutex> lock(section_mutex_);
         sections_.belong_to(0);
@@ -109,7 +109,7 @@ std::uint64_t OpenResult::open_result(const std::string &folder)
 
 std::uint64_t OpenResult::load_section(double from_s, double to_s, std::uint64_t result_number, const std::optional<Eigen::Vector3f> &spot)
 {
-    if (run_going_() || !result_view_.marked_full_density)
+    if (run_going_() || sections_stop_.load() || !result_view_.marked_full_density)
         return 0;
     {
         // the result the places belong to, not a newer one already read (master review of 606386d4)
@@ -152,6 +152,26 @@ void OpenResult::start_section_worker()
     if (section_worker_.joinable())
         section_worker_.join(); // it has ended: busy was false
     section_worker_ = std::thread([this] { section_worker_loop(); });
+}
+
+void OpenResult::hold_sections()
+{
+    sections_stop_.store(true);
+}
+
+void OpenResult::release_sections()
+{
+    if (!sections_stop_.load())
+        return;
+    {
+        std::lock_guard<std::mutex> lock(section_mutex_);
+        if (section_worker_busy_)
+            return; // still stopping: it reports when it has, and this is asked again
+        sections_stop_.store(false);
+        if (!section_worker_needed())
+            return;
+    }
+    start_section_worker();
 }
 
 void OpenResult::sections_belong_to(std::uint64_t result, const std::string &folder)
@@ -225,7 +245,7 @@ std::string OpenResult::read_section(const std::string &folder, const SectionRea
         for (const std::size_t c : chunks)
         {
             const std::vector<SavedPoint> inside =
-                section_points(reader.read(c, &sections_cancel_), read.from_s, read.to_s, read.ball);
+                section_points(reader.read(c, &sections_stop_), read.from_s, read.to_s, read.ball);
             section.points.insert(section.points.end(), inside.begin(), inside.end());
             count(++chunks_read, chunks.size());
             if (section.points.size() > read.most_points)
@@ -258,60 +278,73 @@ namespace
 
 void OpenResult::section_worker_loop()
 {
-    for (;;)
+    while (read_next_section())
     {
-        // before the memory is measured; not got: cancelled, and the loop ends below
-        const ReadTurn::Hold turn(*section_turn_, sections_cancel_);
-        SectionRead read;
-        std::string folder;
-        {
-            std::lock_guard<std::mutex> lock(section_mutex_);
-            const std::optional<SectionRead> next = sections_.next(section_memory_());
-            if (!next || sections_cancel_.load())
-            {
-                section_worker_busy_ = false;
-                return;
-            }
-            read = *next;
-            folder = sections_folder_;
-            reading_chunks_done_ = reading_chunks_ = 0; // not the last section's bar
-            section_state_ = "full density: loading a marked section";
-        }
-        if (section_read_hook_)
-            section_read_hook_(read.id);
-        auto section = std::make_shared<LoadedSection>();
-        section->id = read.id;
-        section->from_s = read.from_s;
-        section->to_s = read.to_s;
-        section->ball = read.ball;
-        std::size_t chunks_read = 0;
-        const std::string error = read_section(folder, read, *section, chunks_read);
-        SectionFiled filed = SectionFiled::Failed;
-        FullDensityState after; // read under the lock, logged after it
-        {
-            std::lock_guard<std::mutex> lock(section_mutex_);
-            filed = sections_.file(read, section->points.size(), error);
-            if (filed == SectionFiled::Loaded)
-                section_changes_.added.push_back(section);
-            if (filed == SectionFiled::Failed)
-                section_state_ = "full density: a marked section cannot be read: " + error;
-            else if (filed != SectionFiled::OtherResult)
-                note_sections();
-            after = sections_.state();
-        }
-        if (filed == SectionFiled::Failed)
-            log_error(log_) << "result view: section " << read.id << " cannot be read: " << error;
-        else if (filed == SectionFiled::GivenUp || filed == SectionFiled::OtherResult)
-            log_debug(log_) << "result view: section " << read.id << " " << filed_words(filed);
-        else if (filed == SectionFiled::NoMemory)
-            log_warning(log_) << "result view: section " << read.id << " (over " << read.most_points << " points) " << filed_words(filed);
-        else
-            log_info(log_) << std::fixed << std::setprecision(3) << "result view: section " << read.id << " (" << read.from_s << " to " << read.to_s
-                           << " s" << (read.ball ? ", a spot's pass within " + std::to_string(read.ball->radius_m) + " m" : "") << "), "
-                           << section->points.size() << " points from " << chunks_read << " chunk clouds: " << filed_words(filed) << "; "
-                           << after.loaded_points << " points loaded in all";
-        changed_();
     }
+    if (sections_stop_.load())
+        changed_(); // release_sections may be waiting for it
+}
+
+bool OpenResult::read_next_section()
+{
+    // before the memory is measured; not got: stopped, and it ends below
+    const ReadTurn::Hold turn(*section_turn_, sections_stop_);
+    SectionRead read;
+    std::string folder;
+    {
+        std::lock_guard<std::mutex> lock(section_mutex_);
+        const std::optional<SectionRead> next = sections_stop_.load() ? std::nullopt : sections_.next(section_memory_());
+        if (!next)
+        {
+            section_worker_busy_ = false;
+            return false;
+        }
+        read = *next;
+        folder = sections_folder_;
+        reading_chunks_done_ = reading_chunks_ = 0; // not the last section's bar
+        section_state_ = "full density: loading a marked section";
+    }
+    if (section_read_hook_)
+        section_read_hook_(read.id);
+    auto section = std::make_shared<LoadedSection>();
+    section->id = read.id;
+    section->from_s = read.from_s;
+    section->to_s = read.to_s;
+    section->ball = read.ball;
+    std::size_t chunks_read = 0;
+    const std::string error = read_section(folder, read, *section, chunks_read);
+    SectionFiled filed = SectionFiled::Failed;
+    FullDensityState after; // read under the lock, logged after it
+    {
+        std::lock_guard<std::mutex> lock(section_mutex_);
+        if (sections_stop_.load() && !error.empty())
+        {
+            sections_.put_back(read); // stopped by a run's start: read when no run goes any more
+            note_sections();
+            return true;
+        }
+        filed = sections_.file(read, section->points.size(), error);
+        if (filed == SectionFiled::Loaded)
+            section_changes_.added.push_back(section);
+        if (filed == SectionFiled::Failed)
+            section_state_ = "full density: a marked section cannot be read: " + error;
+        else if (filed != SectionFiled::OtherResult)
+            note_sections();
+        after = sections_.state();
+    }
+    if (filed == SectionFiled::Failed)
+        log_error(log_) << "result view: section " << read.id << " cannot be read: " << error;
+    else if (filed == SectionFiled::GivenUp || filed == SectionFiled::OtherResult)
+        log_debug(log_) << "result view: section " << read.id << " " << filed_words(filed);
+    else if (filed == SectionFiled::NoMemory)
+        log_warning(log_) << "result view: section " << read.id << " (over " << read.most_points << " points) " << filed_words(filed);
+    else
+        log_info(log_) << std::fixed << std::setprecision(3) << "result view: section " << read.id << " (" << read.from_s << " to " << read.to_s
+                       << " s" << (read.ball ? ", a spot's pass within " + std::to_string(read.ball->radius_m) + " m" : "") << "), "
+                       << section->points.size() << " points from " << chunks_read << " chunk clouds: " << filed_words(filed) << "; "
+                       << after.loaded_points << " points loaded in all";
+    changed_();
+    return true;
 }
 
 OpenResult::SectionChanges OpenResult::take_sections(std::uint64_t result_number)

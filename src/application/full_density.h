@@ -130,6 +130,8 @@ public:
     // the section read (`points` of them, more than its most_points when the reader stopped there, or the error that
     // stopped the read): where it goes
     SectionFiled file(const SectionRead &read, std::size_t points, const std::string &error);
+    // its read was stopped for a run: the first asked again, unless it was given up meanwhile
+    void put_back(const SectionRead &read);
     // its mark deleted or changed: out of every list (one being read is given up); true when a loaded one went
     bool drop(std::uint64_t section);
     // asked, being read (not given up), loaded, or tried and not loaded: not to be asked again

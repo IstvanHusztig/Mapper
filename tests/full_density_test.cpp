@@ -142,6 +142,37 @@ TEST_CASE("section book: a spot's pass is read with the detail around a spot as 
     CHECK(read->ball->centre == Eigen::Vector3f(1.0f, 2.0f, 3.0f));
 }
 
+TEST_CASE("section book: a read stopped for a run is the first asked again, as it was asked; one given up meanwhile is not")
+{
+    SectionBook book;
+    book.belong_to(1);
+    book.set_spot_radius(1.5f);
+    const Eigen::Vector3f spot(1.0f, 2.0f, 3.0f);
+    const std::uint64_t a = book.ask(1, 4.0, 5.0, spot), b = book.ask(1, 6.0, 7.0, std::nullopt);
+    std::optional<SectionRead> read = book.next(plenty);
+    REQUIRE(read);
+    book.put_back(*read);
+    CHECK_FALSE(book.reading());
+    CHECK(book.status(a) == SectionStatus::Asked);
+    read = book.next(plenty);
+    REQUIRE(read);
+    CHECK(read->id == a);
+    CHECK(read->from_s == 4.0);
+    CHECK(read->to_s == 5.0);
+    REQUIRE(read->ball);
+    CHECK(read->ball->centre == spot);
+
+    book.drop(a);
+    book.put_back(*read);
+    CHECK_FALSE(book.wanted(a));
+    read = book.next(plenty);
+    REQUIRE(read);
+    CHECK(read->id == b);
+    book.belong_to(2); // another result is shown now
+    book.put_back(*read);
+    CHECK_FALSE(book.has_requests());
+}
+
 TEST_CASE("section book: a read ends given up, for a result no longer shown, or failed, and says which")
 {
     SectionBook book;

@@ -87,10 +87,19 @@ bool OpenedResults::open_next()
 void OpenedResults::hold()
 {
     for (const auto &[tab, result] : results_)
+    {
+        result->hold_sections();
         if (const std::string loading = result->result_loading(); !loading.empty())
         {
             result->cancel_loading();
             if (waiting(tab).empty())
                 waiting_.emplace_back(tab, loading);
         }
+    }
+}
+
+void OpenedResults::release()
+{
+    for (const auto &[tab, result] : results_)
+        result->release_sections();
 }

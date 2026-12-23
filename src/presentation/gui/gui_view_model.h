@@ -40,7 +40,8 @@ public:
 
     // ---- the Processing tabs' setups (design D38) ----
     // The settings, the recording, Start and the status below are those of the tab selected; a new tab's setup starts as
-    // tab 0's (the defaults loaded at the start), which is no tab of the window.
+    // tab 0's (the defaults loaded at the start), which is no tab of the window. A file changed since the tab loaded it,
+    // by another tab's Apply say, is read again when another tab was selected before, and at its Start.
     void select_setup(std::uint64_t tab);
     // its tab closed: taken off the queue, its setup gone. False while its run goes.
     bool close_setup(std::uint64_t tab);
@@ -126,8 +127,9 @@ public:
     // the selected Results tab's
     OpenResult &result() { return results_.front(); }
     const OpenResult &result() const { return results_.front(); }
-    // the next result waiting to be read, unless a run goes or waits; true if a load was started
-    bool open_next_result() { return !running() && queue_.size() == 0 && results_.open_next(); }
+    // Unless a run goes or waits: the marked sections a run held back are read on, and the next result waiting is read;
+    // true if a load was started.
+    bool open_next_result();
 
 private:
     // the messages: to the console and the log panel, and the last error kept, to say why a recording couldn't be loaded
@@ -159,6 +161,8 @@ private:
     ProcessingSetup &setup() { return *setups_.at(selected_setup_); }
     const ProcessingSetup &setup() const { return *setups_.at(selected_setup_); }
     void set_status(ProcessingSetup &setup, RunStatus status);
+    // the selected tab's settings are those its file holds now, unless it is busy or has edits the file hasn't got
+    void follow_parameters_file();
     // a new recording or other settings: how the last run ended, or why it was refused, no longer counts
     void ready_again();
     void begin_run(std::uint64_t tab);

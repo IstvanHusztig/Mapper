@@ -35,6 +35,43 @@ namespace
         void write(const WindowTermRecord &record) override { records.push_back(record); }
     };
 
+    // the settings of a file over the built-in defaults, as the CLI reads them: a setting the file doesn't name must not
+    // keep the value an earlier file gave it. False, with the setup as it was, if it can't be read; why then says it.
+    bool read_parameters(const std::string &file, ProcessingSetup &setup, std::string &why)
+    {
+        OdometryConfig config;
+        GuiPreferences preferences;
+        RunPaths paths;
+        TomlConfigRepository repository;
+        try
+        {
+            if (!repository.load(file, config, paths, preferences))
+            {
+                why = "it cannot be read";
+                return false;
+            }
+            setup.parameters_warning = repository.version_warning(file);
+        }
+        catch (const std::exception &e)
+        {
+            why = e.what();
+            return false;
+        }
+        setup.config = setup.file_config = config;
+        setup.preferences = preferences;
+        setup.paths = paths;
+        setup.active_parameters = setup.parameters_file = file;
+        return true;
+    }
+
+    std::string in_a_row(const std::vector<std::string> &names)
+    {
+        std::string row;
+        for (const std::string &name : names)
+            row += (row.empty() ? "" : ", ") + name;
+        return row;
+    }
+
     // the record of a run (write_window_record), until its result folder is made
     struct KeptRecord : WindowRecordSink
     {
@@ -65,7 +102,31 @@ void GuiViewModel::select_setup(std::uint64_t tab)
     std::unique_ptr<ProcessingSetup> &setup = setups_[tab];
     if (!setup)
         setup = std::make_unique<ProcessingSetup>(*setups_.at(0));
-    selected_setup_ = tab;
+    if (std::exchange(selected_setup_, tab) != tab) // the window selects the tab in front again in every frame
+        follow_parameters_file();
+}
+
+void GuiViewModel::follow_parameters_file()
+{
+    ProcessingSetup &tab = setup();
+    if (tab.parameters_file.empty() || busy() || settings_unsaved())
+        return;
+    ProcessingSetup now;
+    std::string why;
+    if (!read_parameters(tab.parameters_file, now, why))
+    {
+        log_warning(log_) << "The parameter file " << tab.parameters_file << " is not read again (" << why << "); the settings are those loaded before";
+        return;
+    }
+    const std::vector<std::string> names = changed_settings(tab.config, now.config);
+    if (names.empty())
+        return;
+    tab.config = tab.file_config = now.config;
+    tab.preferences = now.preferences;
+    tab.paths = now.paths;
+    tab.parameters_warning = now.parameters_warning;
+    log_info(log_) << "The parameter file " << tab.parameters_file << " was changed since this tab loaded it, read again: " << in_a_row(names);
+    ready_again();
 }
 
 bool GuiViewModel::close_setup(std::uint64_t tab)
@@ -127,35 +188,14 @@ bool GuiViewModel::load_parameters(const std::string &file)
 {
     if (busy())
         return false;
-    bool loaded = false;
-    try
+    std::string why;
+    if (!read_parameters(file, setup(), why))
     {
-        // from the built-in defaults, as the CLI does: a setting the file doesn't name must not keep the value an earlier
-        // file gave it.
-        OdometryConfig config;
-        GuiPreferences preferences;
-        RunPaths paths;
-        TomlConfigRepository config_repository;
-        if (config_repository.load(file, config, paths, preferences))
-        {
-            setup().config = setup().file_config = config;
-            setup().preferences = preferences;
-            setup().paths = paths;
-            setup().active_parameters = setup().parameters_file = file;
-            setup().parameters_warning = config_repository.version_warning(file);
-            loaded = true;
-            log_info(log_) << "Parameters loaded from: " << file;
-        }
-    }
-    catch (const std::exception &e)
-    {
-        log_error(log_) << "Error loading TOML file: " << e.what();
-    }
-    if (!loaded)
-    {
+        log_error(log_) << "Error loading TOML file: " << why;
         setup().parameters_warning = fs::path(file).filename().string() + " could not be loaded (the log says why); the settings are as before.";
         return false;
     }
+    log_info(log_) << "Parameters loaded from: " << file;
     ready_again(); // the settings a run was refused for, or failed with, are gone
     return true;
 }
@@ -172,9 +212,7 @@ bool GuiViewModel::edit_settings(const OdometryConfig &settings)
     ProcessingSetup &tab = setup();
     if (busy())
         return false;
-    std::string names;
-    for (const std::string &name : changed_settings(tab.config, settings))
-        names += (names.empty() ? "" : ", ") + name;
+    const std::string names = in_a_row(changed_settings(tab.config, settings));
     if (names.empty() && !settings_unsaved())
         return true;
     tab.config = settings;
@@ -233,6 +271,7 @@ bool GuiViewModel::start_run()
     if (!wait)
         log_.clear();
     log_info(log_) << "Selected folder: '" << setup().recording << "'";
+    follow_parameters_file(); // the run uses what the file it names says now
 
     // settings a stage has never run with: refused before anything is loaded, as the CLI does
     const std::vector<std::string> refusals = settings_refusals(setup().config);
@@ -291,12 +330,7 @@ void GuiViewModel::begin_run(std::uint64_t tab)
     std::vector<std::string> ignored;
     run_config_ = with_analysis(run_setup_->config, analysis_, &ignored);
     if (!ignored.empty())
-    {
-        std::string names;
-        for (const std::string &name : ignored)
-            names += (names.empty() ? "" : ", ") + name;
-        log_info(log_) << "Ignored in the parameter file (the Analysis menu decides here): " << names;
-    }
+        log_info(log_) << "Ignored in the parameter file (the Analysis menu decides here): " << in_a_row(ignored);
     progress_.reset(planned_stages(run_config_));
     pipeline_ = OdometryPipeline(run_config_, log_, progress_, make_folder_inputs(input_file_names, log_), make_run_services(),
                                  run_setup_->paths);
@@ -306,6 +340,14 @@ void GuiViewModel::begin_run(std::uint64_t tab)
     set_status(*run_setup_, {RunState::Running});
     start_time_ = std::chrono::system_clock::now();
     worker_ = std::thread([this]() { process(); });
+}
+
+bool GuiViewModel::open_next_result()
+{
+    if (running() || queue_.size() > 0)
+        return false;
+    results_.release();
+    return results_.open_next();
 }
 
 RunStatus GuiViewModel::status() const
