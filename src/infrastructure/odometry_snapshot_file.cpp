@@ -107,6 +107,13 @@ bool read_window_readings(Reader &r, std::vector<Window> &windows)
     return true;
 }
 
+OdometryConfig settings_when_added()
+{
+    OdometryConfig config;
+    config.use_surface_pattern = false; // built in as on since 2026-12-23
+    return config;
+}
+
 std::uint64_t odometry_settings_hash(const OdometryConfig &config)
 {
     // categories whose settings the odometry doesn't read
@@ -131,13 +138,7 @@ std::uint64_t odometry_settings_hash(const OdometryConfig &config)
         "window_settled_step_m",
         "use_surface_pattern", "surface_pattern_cell_m", "surface_pattern_min_range_m", "surface_pattern_max_range_m", "surface_pattern_search_m", "surface_pattern_floor_sigma_m", "surface_pattern_reference_windows",
         "use_place_after_lost_hold"};
-    // the values they came with: a built-in default changed since does not change what an old snapshot was made with
-    static const OdometryConfig when_added = []
-    {
-        OdometryConfig config;
-        config.use_surface_pattern = false; // built in as on since 2026-12-23
-        return config;
-    }();
+    static const OdometryConfig when_added = settings_when_added();
     // settings removed later that were always hashed: hashed with the value they always had, in their place by name,
     // so snapshots and captures made before the removal still match (the turn gyro weighting, removed 2026-11-25)
     static const std::map<std::string, double> removed_hashed = {{"rotation_sigma_inflation_k_turn", 0.0},

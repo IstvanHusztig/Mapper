@@ -1482,13 +1482,25 @@ TEST_CASE("loop closure replay settings: odometry and registration settings are 
     CHECK(contains(refused.refused, "odometry_settings_hash"));
     CHECK(!contains(refused.refused, "loop_closure_min_fitness"));
 
-    // a setting the capture doesn't list counts as at its default
+    // a setting the capture doesn't list counts as at the value it came with
     auto older = text;
     older.erase("loop_closure_match_check_quantile");
     CHECK(loop_closure_replay_settings(older, captured).changed.empty());
     OdometryConfig quantile = captured;
     quantile.loop_closure_match_check_quantile = 0.99;
     CHECK(loop_closure_replay_settings(older, quantile).changed == std::vector<std::string>{"loop_closure_match_check_quantile"});
+
+    // also where the built-in value was changed since: a capture from before the surface pattern was made without it
+    OdometryConfig without_pattern = captured;
+    without_pattern.use_surface_pattern = false;
+    auto before_pattern = settings_as_text(without_pattern);
+    before_pattern.erase("use_surface_pattern");
+    CHECK(loop_closure_replay_settings(before_pattern, without_pattern).refused.empty());
+    OdometryConfig with_pattern = captured;
+    with_pattern.use_surface_pattern = true;
+    const LoopClosureSettingsDifference pattern_on = loop_closure_replay_settings(before_pattern, with_pattern);
+    CHECK(contains(pattern_on.refused, "use_surface_pattern"));
+    CHECK(contains(pattern_on.refused, "odometry_settings_hash"));
 
     // a removed setting the capture lists (loop_closure_kernel_scale, the robust kernel): at the value whose behaviour
     // remains it changes nothing, at another the replay is refused
