@@ -723,7 +723,7 @@ density only for the marked sections, and the camera moves smoothly over it with
     in the microseconds in which another run ends can leave that run without its result tab (the result itself is
     saved); a Start elsewhere while a failed run's preview is rebuilt leaves that preview incomplete; an error of an
     export during a run can be named as the cause of that run's failed load.
-  - [ ] 10.6d.6 The master review's findings (tracker R80-R84; the user's go, 2026-12-23): a tab's settings are those of
+  - [x] 10.6d.6 (merged 2026-12-23, step checks all identical) The master review's findings (tracker R80-R84; the user's go, 2026-12-23): a tab's settings are those of
         the file it names, no marked section is read while a run goes, three small ones. No map changes.
   - [ ] 10.6d.5 The guide (`docs/index.html`, `docs/result-overview.html`), CLAUDE.md, the docs index, the roadmap.
 - [ ] 10.6f PROPOSED, waits for the user's go to build (the user's idea, 2026-12-18, after
