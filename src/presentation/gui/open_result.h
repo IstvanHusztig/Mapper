@@ -98,6 +98,10 @@ public:
     // tests: called on the reader's thread with the section's number before it is read, so a test can hold it there;
     // set only while no section loads (before the first load_section, or after wait_for_sections)
     void set_section_read_hook(std::function<void(std::uint64_t)> hook) { section_read_hook_ = std::move(hook); }
+    // A run is starting: the section being read is stopped and asked again, none is read until release_sections (design
+    // D38). Called again until the reader has stopped, that reads them on.
+    void hold_sections();
+    void release_sections();
     // one line on the marked sections' full density ("" before any)
     std::string section_state() const;
     // waits until the sections asked for are loaded (tests)
@@ -153,6 +157,8 @@ private:
 
     // the marked sections' loader: one thread, reading what the book asks in order; the book decides (section_mutex_)
     void section_worker_loop();
+    // false: nothing more to read, or stopped
+    bool read_next_section();
     // reads one section's points from its chunk clouds (no lock held), counting the chunk files into reading_chunks_
     // (under section_mutex_); the error that stopped it, or ""
     std::string read_section(const std::string &folder, const SectionRead &read, LoadedSection &section, std::size_t &chunks_read);
@@ -170,7 +176,7 @@ private:
     std::function<std::size_t()> section_memory_ = [] { return section_points_for_memory(free_memory_bytes()); };
     std::string sections_folder_;
     bool section_worker_busy_ = false;
-    std::atomic<bool> sections_cancel_{false}; // at exit
+    std::atomic<bool> sections_stop_{false}; // while a run goes or waits, and at exit
     std::thread section_worker_;
     SectionChanges section_changes_;
     std::function<void(std::uint64_t)> section_read_hook_;

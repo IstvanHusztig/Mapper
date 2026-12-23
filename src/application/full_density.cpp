@@ -135,6 +135,15 @@ SectionFiled SectionBook::file(const SectionRead &read, std::size_t points, cons
     return SectionFiled::Loaded;
 }
 
+void SectionBook::put_back(const SectionRead &read)
+{
+    const bool still_wanted = !reading_given_up_ && reading_ == read.id && read.result == result_;
+    reading_ = 0;
+    reading_given_up_ = false;
+    if (still_wanted)
+        requests_.insert(requests_.begin(), {read.id, read.from_s, read.to_s, read.ball ? std::optional<Eigen::Vector3f>(read.ball->centre) : std::nullopt});
+}
+
 bool SectionBook::drop(std::uint64_t section)
 {
     std::erase(hide_on_load_, section);

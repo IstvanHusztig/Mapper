@@ -227,6 +227,10 @@ TEST_CASE("place after lost hold: a replay from a record whose run moved the pat
     const std::string only_replay = why_moves_differ(recorded(false), 3, 6, move), only_record = why_moves_differ(recorded(true), 3, 6, std::nullopt);
     CHECK(only_replay.find("window 2 or before") != std::string::npos);
     CHECK(only_record.find("window 2 or before") != std::string::npos);
+    // the next window's own solve pulled it back over most of the shift: the mark still says that the path was moved
+    std::vector<WindowRecordRow> pulled_back = recorded(true);
+    pulled_back[4].poses.front().translation().y() = 0.2 * shift.y();
+    CHECK(why_moves_differ(pulled_back, 3, 6, move).empty());
     CHECK(why_moves_differ(recorded(false), 3, 4, move).empty()); // the last window before the replay's own: it continues from the moved end
 }
 
@@ -294,6 +298,8 @@ TEST_CASE("place after lost hold: a window pulled back to its place by its own s
     const PlaceAnswer whole = *walk.carry.lost_hold.section->last;
     INFO(place_verdict_text(whole.verdict), ": stays ", whole.stays, ", fits ", whole.fits, ", next ", whole.next_place, ", shift ", whole.shift.x(), " ", whole.shift.y());
     CHECK(whole.verdict == PlaceVerdict::counts); // the whole window alone would have moved the path
+    REQUIRE(walk.carry.lost_hold.section->end_told);
+    CHECK(*walk.carry.lost_hold.section->end_told != PlaceVerdict::counts); // its end said no, for the log
     CHECK_FALSE(walk.steps(3, trees, right, true));
     CHECK(walk.carry.lost_hold.moves.empty());
     CHECK_FALSE(walk.carry.lost_hold.section);

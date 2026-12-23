@@ -1388,6 +1388,9 @@ result through its time limit):
   on.
 - A running tab cannot be closed (Pause or Cancel first); closing a queued tab takes it out of the queue.
 - The status bar names the running tab and how many wait.
+- A tab's settings are those of the file it names: changed since the tab loaded it (another tab's Apply), the file is
+  read again when the tab comes to the front and at its Start. Edits that could not be saved stay with their tab
+  ("(edited)"). A queued tab keeps the settings it had at Start (2026-12-23).
 
 **A finished run's result opens in a new Results tab** (the user, 2026-12-21), next to the run's tab. It comes to the
 front only if the run's tab was in front (the user was watching it); otherwise its tab is marked new and the user
@@ -1407,7 +1410,8 @@ result's tab shows its own. In a batch each run gives its own Results tab.
 - *During a run or a batch:* the results already open can be looked at, their notes edited and saved; nothing is
   read from disk while a run goes, as today (`open_result` and `load_section` refuse then): reading an overview or a
   section would slow the run, whose time limit would change its result. A load or a section asked for meanwhile
-  waits, marked so in its tab or box, and is read when the batch ends. (Corrected 2026-12-21: the first draft said a
+  waits, marked so in its tab or box, and is read when the batch ends. A section being read when a run starts is
+  stopped and read again afterwards (2026-12-23; before, the sections asked for were read on). (Corrected 2026-12-21: the first draft said a
   result could be opened during a run "as today"; today it cannot.)
 
 **Other rules.**

@@ -55,6 +55,16 @@ namespace
             s.held_again_s = time_s;
     }
 
+    // no move though the last answer counts: whether two windows never agreed, or what the second one's end said
+    std::string why_no_agreement(const LostHold::Section &s)
+    {
+        if (!s.end_told)
+            return "two windows in a row did not agree";
+        if (*s.end_told == PlaceVerdict::counts)
+            return "two windows agreed, the second one's end did not";
+        return "two windows agreed, of the second one's end: " + place_verdict_text(*s.end_told);
+    }
+
     // a section that is over without a move: why, else empty
     std::string over(const LostHold::Section &s, bool lost, double time_s)
     {
@@ -63,7 +73,7 @@ namespace
         if (s.held_again_s.value_or(time_s) - s.from_s > lost_hold_longest_s)
             return "not moved: too long without a clear place";
         if (s.held_again_s && time_s - *s.held_again_s >= lost_hold_waits_s)
-            return "not moved: " + (s.told->verdict == PlaceVerdict::counts ? std::string("two windows in a row, and the second one's end, did not agree") : place_verdict_text(s.told->verdict));
+            return "not moved: " + (s.told->verdict == PlaceVerdict::counts ? why_no_agreement(s) : place_verdict_text(s.told->verdict));
         return "";
     }
 
@@ -141,7 +151,10 @@ std::optional<PlaceMove> follow_lost_hold(const std::vector<Point3Di> &points, c
 
     std::optional<PlaceAnswer> at_end;
     if (agrees_with_last(ask(points, window, state), s))
+    {
         at_end = ask_at_end(points, window, state);
+        s.end_told = at_end->verdict;
+    }
     if (at_end && agree(*at_end, *s.last))
     {
         const PlaceMove move{s.first, i - 1, i, at_end->shift};
@@ -190,21 +203,24 @@ void mark_moved_sections(std::vector<WindowRecordRow> &rows, const WindowLoopCar
 
 std::string why_moves_differ(const std::vector<WindowRecordRow> &rows, std::size_t i, std::size_t first, const std::optional<PlaceMove> &move)
 {
-    // the run that wrote the record continued from the moved end if it moved the path at window i
+    const auto found_again = [&](std::size_t w) { return w < rows.size() && rows[w].readings && rows[w].readings->place_found_again; };
+    const bool ends_here = found_again(i) && !found_again(i + 1);
+    // the run that wrote the record moved the path at window i: its mark says so (since schema 5), or it continued from the
+    // moved end (a solve that pulls the next window back can hide that)
     const auto moved_in_record = [&](const Eigen::Vector2d &shift)
     {
+        if (ends_here)
+            return true;
         const Eigen::Vector2d step = (rows[i + 1].poses.front().translation() - rows[i].poses.back().translation()).head<2>();
         return (step - shift).norm() < step.norm();
     };
     const auto start_at = [](std::size_t window) { return "start the replay at window " + std::to_string(window + 1) + " or before"; };
     if (move && i + 1 < first && !moved_in_record(move->shift))
         return "use_place_after_lost_hold moves the path at window " + std::to_string(i + 1) + ", and the recorded run did not: " + start_at(move->first_lost);
-    const bool ends_here = rows[i].readings && rows[i].readings->place_found_again &&
-                           (i + 1 == rows.size() || !rows[i + 1].readings || !rows[i + 1].readings->place_found_again);
     if (!move && ends_here)
     {
         std::size_t from = i;
-        while (from > 0 && rows[from - 1].readings && rows[from - 1].readings->place_found_again)
+        while (from > 0 && found_again(from - 1))
             from--;
         return "the recorded run moved the path at window " + std::to_string(i + 1) + " (use_place_after_lost_hold), and this replay does not: " + start_at(from);
     }

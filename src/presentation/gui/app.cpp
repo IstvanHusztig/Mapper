@@ -581,6 +581,8 @@ namespace
     {
         const auto covered = [this](const NodePick &node) {
             const Session &session = run_view_.scene().sessions[node.session];
+            if (static_cast<std::size_t>(node.node) >= session.nodes().size())
+                return true; // gone since the click: a waiting run started in this tab
             return renderer_.covered(session.placement * session.nodes()[node.node].position);
         };
         if (click_gate_.answer(covered))

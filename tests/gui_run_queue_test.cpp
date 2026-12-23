@@ -94,6 +94,55 @@ namespace
     };
 }
 
+TEST_CASE("processing tabs: a tab's settings are those of the file it names, also when another tab changed it")
+{
+    // master review of 2026-12-23: a new tab named the edited file and ran with the settings from the program's start
+    const Folder files("settings"), recording("recording");
+    const std::string file = (std::filesystem::path(files.text()) / "settings.toml").string();
+    std::filesystem::copy_file(std::filesystem::path(LO_REPO_DIR) / "settings" / "livox-vertical.toml", file);
+    GuiViewModel model;
+    model.load_default_parameters(file);
+    const auto apply = [&](int iterations) {
+        OdometryConfig edited = model.config();
+        edited.nr_iter = iterations;
+        REQUIRE(model.edit_settings(edited));
+    };
+    model.select_setup(2);
+    model.select_setup(1);
+    apply(77);
+    REQUIRE(model.active_parameters() == file); // saved
+    model.select_setup(3); // new
+    CHECK(model.config().nr_iter == 77);
+    CHECK(model.active_parameters() == file);
+    model.select_setup(2); // open since before the edit
+    CHECK(model.config().nr_iter == 77);
+    CHECK_FALSE(model.settings_unsaved());
+
+    // changed while the tab is in front (another window, an editor): its Start uses the file as it is then
+    GuiViewModel other;
+    REQUIRE(other.load_parameters(file));
+    OdometryConfig elsewhere = other.config();
+    elsewhere.nr_iter = 78;
+    REQUIRE(other.edit_settings(elsewhere));
+    model.select_setup(2); // as the window does in every frame: the file is not read each time
+    CHECK(model.config().nr_iter == 77);
+    REQUIRE(model.pick_recording(recording.text()));
+    REQUIRE(model.start_run()); // it fails to load, which is enough here
+    model.wait_for_run();
+    CHECK(model.run_config().nr_iter == 78);
+
+    // edits the file hasn't got stay with their tab, and a file that is gone changes nothing
+    std::filesystem::remove(file);
+    apply(79);
+    CHECK(model.settings_unsaved());
+    model.select_setup(3);
+    CHECK(model.config().nr_iter == 77);
+    std::filesystem::copy_file(std::filesystem::path(LO_REPO_DIR) / "settings" / "livox-vertical.toml", file);
+    model.select_setup(2);
+    CHECK(model.config().nr_iter == 79);
+    CHECK(model.active_parameters() == file + " (edited)");
+}
+
 TEST_CASE("processing tabs: started runs go one after the other in the order of Start; a failed one does not stop the rest")
 {
     // empty folders: each run fails to load, on the run's own thread as a real one

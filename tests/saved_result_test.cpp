@@ -751,6 +751,50 @@ TEST_CASE("saved result: a section dropped or given up while it is read is never
     model.result().set_section_read_hook(nullptr);
 }
 
+TEST_CASE("saved result: no marked section is read while a run goes; what it held back is read afterwards")
+{
+    // master review of 2026-12-23: the sections still waiting were read during the run
+    std::atomic<std::uint64_t> held{0};
+    std::atomic<int> reads{0};
+    std::atomic<bool> release{false};
+    const fs::path dir = made_up_result("gui_sections_run");
+    GuiViewModel model;
+    ResultViewOptions options;
+    options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
+    model.result().set_result_view(options);
+    const std::uint64_t number = model.result().open_result(dir.string());
+    REQUIRE(number != 0);
+    model.result().wait_for_result();
+    model.result().set_section_read_hook([&](std::uint64_t id) {
+        held = id;
+        reads++;
+        while (!release.load())
+            std::this_thread::yield();
+    });
+    const std::uint64_t a = model.result().load_section(1.0, 1.1, number); // 7 points
+    while (held.load() != a)
+        std::this_thread::yield();
+    const std::uint64_t b = model.result().load_section(1.2, 1.3, number); // 6 points
+
+    model.results().hold(); // as a run's start does
+    release = true;
+    model.result().wait_for_sections();
+    CHECK(reads == 1); // the second was not begun
+    CHECK(model.result().full_density_state().loaded_points == 0);
+    CHECK(model.result().section_status(a) == SectionStatus::Asked);
+    CHECK(model.result().section_status(b) == SectionStatus::Asked);
+    CHECK(model.result().load_section(1.0, 1.3, number) == 0); // nor is one taken on, also between two runs of the queue
+
+    CHECK_FALSE(model.open_next_result()); // no run goes or waits: the sections are read on, no result waits
+    model.result().wait_for_sections();
+    CHECK(model.result().full_density_state().loaded_points == 13);
+    CHECK(model.result().section_status(a) == SectionStatus::Shown);
+    CHECK(model.result().section_status(b) == SectionStatus::Shown);
+    CHECK(model.result().load_section(1.0, 1.3, number) != 0);
+    model.result().wait_for_sections();
+    model.result().set_section_read_hook(nullptr);
+}
+
 TEST_CASE("saved result: a refused run start or an open that fails leaves the shown result's marked sections")
 {
     // master review of eee39258: both emptied the sections' queue while the result stayed shown, and its places kept

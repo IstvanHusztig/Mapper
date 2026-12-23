@@ -44,8 +44,10 @@ public:
     // starts the next load, the selected tab's first, unless one is being read; true if one was started. Not to be called
     // while a run goes or waits to start.
     bool open_next();
-    // a run is starting: loads being read are cancelled and wait for its end
+    // a run is starting: loads and marked sections being read are cancelled and wait for its end
     void hold();
+    // no run goes or waits any more: the marked sections are read on (the loads: open_next)
+    void release();
 
 private:
     Logger &log_;
