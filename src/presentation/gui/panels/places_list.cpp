@@ -304,7 +304,7 @@ namespace
         if (p.unloaded)
             small_text(look.fonts, t.muted, std::string(what) + " are unloaded (the eye loads them again).");
         else if (d.reading + d.asked > 0 && held)
-            note(t, look.fonts, Note::Info, std::string(what) + " wait until the run is paused or has ended.");
+            note(t, look.fonts, Note::Info, std::string(what) + " wait for scan processing.");
         else if (d.reading + d.asked > 0)
             note(t, look.fonts, Note::Info, "Loading at full density" + (d.ranges > 1 ? ": " + std::to_string(d.shown + d.hidden) + " of " +
                                                                                            std::to_string(d.ranges) + " passes done" : std::string()) +
@@ -407,7 +407,7 @@ namespace
     void export_line(const Look &look, const PlaceExporter::Progress &exporting)
     {
         if (exporting.held > 0)
-            note(look.theme, look.fonts, Note::Info, (exporting.held == 1 ? std::string("An export waits") : std::to_string(exporting.held) + " exports wait") + " while a run computes: pause it, or let it end.");
+            note(look.theme, look.fonts, Note::Info, (exporting.held == 1 ? std::string("An export waits") : std::to_string(exporting.held) + " exports wait") + " for scan processing.");
         if (!exporting.running)
             return;
         const bool writing = exporting.chunks > 0 && exporting.chunks_done == exporting.chunks;

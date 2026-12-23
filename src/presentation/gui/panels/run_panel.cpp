@@ -138,7 +138,7 @@ namespace
         if (view_model.results().waiting(view_model.results().selected()).empty())
             return;
         note(t, look.fonts, Note::Info, view_model.results_held()
-                                            ? "Waiting: it is read when the run is paused or the runs have ended. Reading it now would slow the run, whose time limit would change its result."
+                                            ? "Waiting for scan processing."
                                             : "Waiting: another result is being read.");
     }
 

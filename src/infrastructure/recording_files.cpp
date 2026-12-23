@@ -23,26 +23,20 @@ namespace
         }
     }
 
-    // "2 laz files (a.laz, b.laz)"; empty for one or none
-    std::string too_many(const std::vector<std::string> &files, const char *kind)
+    // "2 laz files", without their names, which can be a hundred (the user, 2026-12-23); empty for one or none
+    std::string too_many(std::size_t files, const char *kind)
     {
-        if (files.size() < 2)
-            return "";
-        std::string text = std::to_string(files.size()) + " " + kind + " files (";
-        for (std::size_t i = 0; i < files.size(); i++)
-            text += (i ? ", " : "") + fs::path(files[i]).filename().string();
-        return text + ")";
+        return files < 2 ? "" : std::to_string(files) + " " + kind + " files";
     }
 
 }
 
 // one recording is one laz and one csv in a folder of its own (the user, 2026-12-23)
-std::string more_than_one_recording(std::vector<std::string> input_file_names)
+std::string more_than_one_recording(const std::vector<std::string> &input_file_names)
 {
-    std::sort(input_file_names.begin(), input_file_names.end());
     std::vector<std::string> csv_files, laz_files;
     separate_by_type(input_file_names, laz_files, csv_files);
-    const std::string laz = too_many(laz_files, "laz"), csv = too_many(csv_files, "csv");
+    const std::string laz = too_many(laz_files.size(), "laz"), csv = too_many(csv_files.size(), "csv");
     if (laz.empty() && csv.empty())
         return "";
     return "The folder holds " + laz + (laz.empty() || csv.empty() ? "" : " and ") + csv +

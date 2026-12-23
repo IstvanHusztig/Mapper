@@ -527,7 +527,7 @@ TEST_CASE("gui view-model: a folder with a second laz is refused when it is pick
             std::ofstream(folder / name) << "x"; // only counted, never read
     }
     std::ofstream(two / "lidar0002.laz") << "x";
-    const std::string why = "The folder holds 2 laz files (lidar0001.laz, lidar0002.laz). A recording is one laz and one IMU csv: keep each recording in a "
+    const std::string why = "The folder holds 2 laz files. A recording is one laz and one IMU csv: keep each recording in a "
                             "folder of its own.";
     GuiViewModel model;
     CHECK_FALSE(model.pick_recording(two.string()));

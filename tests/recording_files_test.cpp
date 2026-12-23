@@ -37,7 +37,7 @@ std::vector<std::string> names(const fs::path &folder, std::vector<std::string> 
 }
 } // namespace
 
-TEST_CASE("pair_recording_files takes a folder's one laz and one csv, and refuses two of each by name")
+TEST_CASE("pair_recording_files takes a folder's one laz and one csv, and refuses two of each")
 {
     const fs::path folder = test_folder();
     NullLogger logger;
@@ -52,7 +52,7 @@ TEST_CASE("pair_recording_files takes a folder's one laz and one csv, and refuse
     logger.messages.clear();
     CHECK_FALSE(pair_recording_files(names(folder, {"lidar0002.laz", "imu0002.csv", "imu0001.csv", "lidar0001.LAZ", "notes.txt"}), files, logger));
     REQUIRE(logger.messages.size() == 1);
-    CHECK(logger.messages[0] == "The folder holds 2 laz files (lidar0001.LAZ, lidar0002.laz) and 2 csv files (imu0001.csv, imu0002.csv). A recording is "
+    CHECK(logger.messages[0] == "The folder holds 2 laz files and 2 csv files. A recording is "
                                 "one laz and one IMU csv: keep each recording in a folder of its own.");
 }
 
@@ -74,8 +74,8 @@ TEST_CASE("pair_recording_files refuses a second laz beside one csv, and a secon
     CHECK_FALSE(pair_recording_files(names(folder, {"lidar0001.laz", "lidar0002.laz", "imu0001.csv"}), files, logger));
     CHECK_FALSE(pair_recording_files(names(folder, {"lidar0001.laz", "imu0001.csv", "imu0002.csv"}), files, logger));
     REQUIRE(logger.messages.size() == 2);
-    CHECK(logger.messages[0].starts_with("The folder holds 2 laz files (lidar0001.laz, lidar0002.laz). "));
-    CHECK(logger.messages[1].starts_with("The folder holds 2 csv files (imu0001.csv, imu0002.csv). "));
+    CHECK(logger.messages[0].starts_with("The folder holds 2 laz files. "));
+    CHECK(logger.messages[1].starts_with("The folder holds 2 csv files. "));
 }
 
 TEST_CASE("pair_recording_files needs at least two files and an existing folder")
