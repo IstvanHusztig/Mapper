@@ -29,8 +29,11 @@ public:
     OpenResult &of(std::uint64_t tab);
     // nullptr: no such tab
     const OpenResult *find(std::uint64_t tab) const;
-    // its tab closed: the open being read is cancelled and waited for, its points go
+    // its tab closed: what is being read for it is cancelled, its points go as soon as that has stopped (let_go_closed);
+    // the window doesn't wait for it
     void close(std::uint64_t tab);
+    // the closed tabs whose reading has stopped are let go; asked every frame, also while a run computes
+    void let_go_closed();
 
     // how the next opens are thinned, in every tab
     void set_result_view(const ResultViewOptions &options);
@@ -59,6 +62,7 @@ private:
     ResultViewOptions view_;
     std::shared_ptr<ReadTurn> section_turn_ = std::make_shared<ReadTurn>();
     std::map<std::uint64_t, std::unique_ptr<OpenResult>> results_;
+    std::vector<std::unique_ptr<OpenResult>> closed_; // tabs closed, their reading still stopping
     std::vector<std::pair<std::uint64_t, std::string>> waiting_; // tab, folder
     std::uint64_t selected_ = 0;
 };

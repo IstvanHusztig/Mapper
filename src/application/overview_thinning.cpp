@@ -333,7 +333,7 @@ double coarser_grid_m(double finest_m, int level)
     return finest_m * std::pow(1.5, level);
 }
 
-std::vector<std::uint8_t> coarser_levels(const std::vector<SavedPoint> &points, double finest_m)
+std::vector<std::uint8_t> coarser_levels(const std::vector<SavedPoint> &points, double finest_m, const std::atomic<bool> *cancel)
 {
     std::vector<std::uint8_t> level(points.size(), 0);
     std::vector<std::uint32_t> kept(points.size());
@@ -346,12 +346,17 @@ std::vector<std::uint8_t> coarser_levels(const std::vector<SavedPoint> &points, 
         voxels.reserve(kept.size());
         std::vector<std::uint32_t> next;
         next.reserve(kept.size());
-        for (const std::uint32_t i : kept)
+        for (std::size_t k = 0; k < kept.size(); k++)
+        {
+            if (k % 65536 == 0)
+                check_cancel(cancel);
+            const std::uint32_t i = kept[k];
             if (voxels.insert(voxel_key(points[i].position, grid)).second)
             {
                 level[i] = static_cast<std::uint8_t>(l);
                 next.push_back(i);
             }
+        }
         kept.swap(next);
     }
     return level;

@@ -34,26 +34,32 @@ namespace
         return text + ")";
     }
 
-    // one recording is one laz and one csv in a folder of its own (the user, 2026-12-23); false, and says why, for more
-    bool is_one_recording(const std::vector<std::string> &laz_files, const std::vector<std::string> &csv_files, Logger &logger)
-    {
-        const std::string laz = too_many(laz_files, "laz"), csv = too_many(csv_files, "csv");
-        if (laz.empty() && csv.empty())
-            return true;
-        log_error(logger) << "The folder holds " << laz << (laz.empty() || csv.empty() ? "" : " and ") << csv
-                          << ". A recording is one laz and one IMU csv: keep each recording in a folder of its own.";
-        return false;
-    }
+}
+
+// one recording is one laz and one csv in a folder of its own (the user, 2026-12-23)
+std::string more_than_one_recording(std::vector<std::string> input_file_names)
+{
+    std::sort(input_file_names.begin(), input_file_names.end());
+    std::vector<std::string> csv_files, laz_files;
+    separate_by_type(input_file_names, laz_files, csv_files);
+    const std::string laz = too_many(laz_files, "laz"), csv = too_many(csv_files, "csv");
+    if (laz.empty() && csv.empty())
+        return "";
+    return "The folder holds " + laz + (laz.empty() || csv.empty() ? "" : " and ") + csv +
+           ". A recording is one laz and one IMU csv: keep each recording in a folder of its own.";
 }
 
 bool pair_recording_files(std::vector<std::string> input_file_names, RecordingFiles &out, Logger &logger)
 {
+    if (const std::string why = more_than_one_recording(input_file_names); !why.empty())
+    {
+        log_error(logger) << why;
+        return false;
+    }
     std::sort(input_file_names.begin(), input_file_names.end());
 
     std::vector<std::string> csv_files, laz_files;
     separate_by_type(input_file_names, laz_files, csv_files);
-    if (!is_one_recording(laz_files, csv_files, logger))
-        return false;
 
     auto get4index = [](const std::string& path) -> std::string {
         auto s = fs::path(path).stem().string();

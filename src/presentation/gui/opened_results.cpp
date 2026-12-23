@@ -38,7 +38,19 @@ void OpenedResults::close(std::uint64_t tab)
     std::erase_if(waiting_, [&](const auto &w) { return w.first == tab; });
     if (selected_ == tab)
         select(0);
-    results_.erase(tab);
+    const auto it = results_.find(tab);
+    if (it == results_.end())
+        return;
+    it->second->cancel_loading();
+    it->second->hold_sections();
+    closed_.push_back(std::move(it->second));
+    results_.erase(it);
+    let_go_closed();
+}
+
+void OpenedResults::let_go_closed()
+{
+    std::erase_if(closed_, [](const auto &r) { return !r->reading(); });
 }
 
 void OpenedResults::set_result_view(const ResultViewOptions &options)
@@ -74,7 +86,10 @@ std::string OpenedResults::folder(std::uint64_t tab) const
 
 bool OpenedResults::open_next()
 {
-    if (waiting_.empty() || std::any_of(results_.begin(), results_.end(), [](const auto &r) { return !r.second->result_loading().empty(); }))
+    let_go_closed();
+    // one at a time; a cancelled one has to stop first, and the window doesn't wait for it (the user, 2026-12-23: it froze)
+    if (waiting_.empty() || !closed_.empty() ||
+        std::any_of(results_.begin(), results_.end(), [](const auto &r) { return !r.second->result_loading().empty() || r.second->result_being_read(); }))
         return false;
     auto next = std::find_if(waiting_.begin(), waiting_.end(), [&](const auto &w) { return w.first == selected_; });
     if (next == waiting_.end())
@@ -100,7 +115,8 @@ void OpenedResults::hold()
 
 bool OpenedResults::reading() const
 {
-    return std::any_of(results_.begin(), results_.end(), [](const auto &r) { return r.second->reading(); });
+    return std::any_of(results_.begin(), results_.end(), [](const auto &r) { return r.second->reading(); }) ||
+           std::any_of(closed_.begin(), closed_.end(), [](const auto &r) { return r->reading(); });
 }
 
 void OpenedResults::release()

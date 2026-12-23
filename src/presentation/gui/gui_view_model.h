@@ -85,8 +85,9 @@ public:
     const std::string &parameters_warning() const { return setup().parameters_warning; }
 
     // ---- a run ----
-    // the recording to process; nothing starts. False if the folder doesn't exist or the tab is busy; a folder that
-    // doesn't exist is named in recording_problem() until a folder is picked.
+    // the recording to process; nothing starts. False if the folder doesn't exist, holds more than one laz or csv, or the
+    // tab is busy; recording_problem() then says why (not for a busy tab) until a folder is picked. With more than one
+    // laz or csv no recording is picked any more.
     bool pick_recording(const std::string &folder);
     // the picked recording's folder (empty before one)
     const std::string &recording() const { return setup().recording; }
@@ -95,7 +96,8 @@ public:
     bool can_start() const { return !setup().recording.empty() && !busy(); }
     // Starts a fresh run on the picked recording (nothing from a previous one carries over; the [paths] loaded with the
     // settings do): loads, processes and saves it on a worker thread. While another tab's run goes it waits in the queue
-    // (status() Queued). False if none is picked, the tab is busy or the settings refuse it (status() then says why).
+    // (status() Queued). False if none is picked, the tab is busy, the settings refuse it (status() then says why) or the
+    // folder holds more than one recording by now (recording_problem()); what is being read then goes on.
     bool start_run();
     // waits until the worker thread has finished (tests)
     void wait_for_run();

@@ -516,6 +516,42 @@ TEST_CASE("gui progress: finished windows are read only during the odometry, and
     CHECK(reads == 1);
 }
 
+TEST_CASE("gui view-model: a folder with a second laz is refused when it is picked, and again at Start if one came since")
+{
+    const fs::path one = fs::temp_directory_path() / "dmapper_one_laz", two = fs::temp_directory_path() / "dmapper_two_laz";
+    for (const fs::path &folder : {one, two})
+    {
+        fs::remove_all(folder);
+        fs::create_directories(folder);
+        for (const char *name : {"lidar0001.laz", "imu0001.csv"})
+            std::ofstream(folder / name) << "x"; // only counted, never read
+    }
+    std::ofstream(two / "lidar0002.laz") << "x";
+    const std::string why = "The folder holds 2 laz files (lidar0001.laz, lidar0002.laz). A recording is one laz and one IMU csv: keep each recording in a "
+                            "folder of its own.";
+    GuiViewModel model;
+    CHECK_FALSE(model.pick_recording(two.string()));
+    CHECK(model.recording_problem() == why);
+    CHECK(model.recording().empty());
+    CHECK_FALSE(model.can_start());
+
+    REQUIRE(model.pick_recording(one.string()));
+    CHECK(model.recording_problem().empty());
+    CHECK_FALSE(model.pick_recording(two.string())); // the good one picked before is not left for Start
+    CHECK(model.recording_problem() == why);
+    CHECK(model.recording().empty());
+    CHECK_FALSE(model.can_start());
+    CHECK(model.status().state == RunState::NothingLoaded);
+    REQUIRE(model.pick_recording(one.string()));
+    std::ofstream(one / "lidar0002.laz") << "x";
+    CHECK_FALSE(model.start_run());
+    CHECK(model.recording_problem() == why);
+    CHECK_FALSE(model.running());
+    CHECK_FALSE(model.run_tab()); // nothing was begun, so nothing that is read was stopped
+    fs::remove_all(one);
+    fs::remove_all(two);
+}
+
 TEST_CASE("gui progress: pause holds the run at its next checkpoint until resume; reset starts afresh")
 {
     SilentReporter console;

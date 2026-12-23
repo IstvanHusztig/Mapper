@@ -131,6 +131,8 @@ public:
     void cancel_loading();
     // a result or a marked section is being read, a cancelled one too until it has stopped
     bool reading() const;
+    // the result's reader still works, a cancelled one too: open_result would wait for it
+    bool result_being_read() const { return result_worker_busy_.load(); }
 
 private:
     Logger &log_;

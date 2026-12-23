@@ -44,7 +44,7 @@ std::uint64_t OpenResult::open_result(const std::string &folder)
     }
     cancel_loading();
     if (result_worker_.joinable())
-        result_worker_.join(); // cancelled: it stops within a few thousand points
+        result_worker_.join(); // at its end already where result_being_read() was asked first
     auto cancel = std::make_shared<std::atomic<bool>>(false);
     std::uint64_t number = 0;
     {

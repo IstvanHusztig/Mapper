@@ -4,6 +4,8 @@
 #include <limits>
 #include <doctest/doctest.h>
 
+#include "overview_thinning.h"
+#include "opened_results.h"
 #include "gui_view_model.h"
 #include "place_marks.h"
 #include "place_notes_file.h"
@@ -824,6 +826,91 @@ TEST_CASE("saved result: no marked section is read while a run goes; what it hel
     model.result().set_section_read_hook(nullptr);
 }
 
+namespace
+{
+    // holds the reader at its first message until it is released, as a long step does
+    struct HoldingLog : Logger
+    {
+        std::atomic<bool> reached{false}, release{false};
+        void write(LogLevel, std::string_view message) override
+        {
+            if (message.find("the overview keeps at most") == std::string_view::npos)
+                return;
+            reached = true;
+            while (!release.load())
+                std::this_thread::yield();
+        }
+        bool wait_reached() const
+        {
+            const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+            while (!reached.load() && std::chrono::steady_clock::now() < end)
+                std::this_thread::yield();
+            return reached.load();
+        }
+    };
+
+    // released at the end of a test in any case, before what waits for the reader is destroyed
+    struct Released
+    {
+        HoldingLog &log;
+        ~Released() { log.release = true; }
+    };
+}
+
+TEST_CASE("saved result: a cancelled load that is still stopping never holds up the window; the result is read when it has stopped")
+{
+    HoldingLog log;
+    const fs::path dir = made_up_result("gui_load_stopping");
+    OpenedResults results(log, [] {}, [] { return false; });
+    const Released released{log};
+    results.select(1);
+    results.ask(1, dir.string());
+    REQUIRE(results.open_next());
+    REQUIRE(log.wait_reached());
+    results.hold(); // Start pressed while it loads
+    CHECK(results.waiting(1) == dir.string());
+    CHECK_FALSE(results.open_next()); // comes back at once, with the reader still held: before, it waited here for good
+    CHECK(results.waiting(1) == dir.string());
+    log.release = true;
+    results.of(1).wait_for_result();
+    REQUIRE(results.open_next());
+    results.of(1).wait_for_result();
+    CHECK(results.of(1).shown_result().result != nullptr);
+}
+
+TEST_CASE("saved result: closing a tab that still loads never holds up the window; the next result is read when it has stopped")
+{
+    HoldingLog log;
+    const fs::path dir = made_up_result("gui_close_loading");
+    OpenedResults results(log, [] {}, [] { return false; });
+    const Released released{log};
+    results.select(1);
+    results.ask(1, dir.string());
+    REQUIRE(results.open_next());
+    REQUIRE(log.wait_reached());
+    results.close(1); // comes back with the reader still held: before, it waited here for good
+    CHECK(results.find(1) == nullptr);
+    CHECK(results.reading()); // a run that goes on waits for it
+    results.ask(2, dir.string());
+    CHECK_FALSE(results.open_next());
+    log.release = true;
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (results.reading() && std::chrono::steady_clock::now() < end)
+        std::this_thread::yield();
+    REQUIRE_FALSE(results.reading());
+    REQUIRE(results.open_next());
+    results.of(2).wait_for_result();
+    CHECK(results.of(2).shown_result().result != nullptr);
+}
+
+TEST_CASE("saved result: the coarser levels can be cancelled")
+{
+    const std::vector<SavedPoint> points(1000);
+    const std::atomic<bool> cancelled{true}, wanted{false};
+    CHECK_THROWS(coarser_levels(points, 0.05, &cancelled));
+    CHECK(coarser_levels(points, 0.05, &wanted) == coarser_levels(points, 0.05));
+}
+
 TEST_CASE("saved result: a paused run lets the marked sections be read; resumed, it goes on only when the reading has stopped")
 {
     const fs::path dir = made_up_result("gui_sections_pause");
@@ -936,7 +1023,7 @@ TEST_CASE("saved result: a refused run start or an open that fails leaves the sh
     refused.use_passage_fit = true;
     refused.use_loop_closure = false;
     REQUIRE(model.edit_settings(refused));
-    REQUIRE(model.pick_recording(dir.string()));
+    REQUIRE(model.pick_recording(empty.string()));
     CHECK_FALSE(model.start_run());
     CHECK(model.status().state == RunState::Refused);
     CHECK(model.result().shown_result().number == number);

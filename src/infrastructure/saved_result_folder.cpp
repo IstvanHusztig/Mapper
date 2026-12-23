@@ -387,14 +387,16 @@ namespace
     }
 
     // the overview into the result, with its coarser levels
-    double take_overview(SavedOverview &overview, const SavedResultOptions &options, SavedResult &result)
+    double take_overview(SavedOverview &overview, const SavedResultOptions &options, SavedResult &result, const std::atomic<bool> *cancel)
     {
+        if (cancel && cancel->load())
+            throw std::runtime_error("reading the result was cancelled");
         result.cloud = std::move(overview.cloud);
         order_by_cube(result.cloud);
         result.normalized_reflectivity = std::any_of(result.cloud.begin(), result.cloud.end(), [](const SavedPoint &p) { return p.normalized != p.reflectivity; });
         result.cloud_finest_m = options.finest_m;
         const auto levels_start = std::chrono::steady_clock::now();
-        result.cloud_levels = coarser_levels(result.cloud, options.finest_m);
+        result.cloud_levels = coarser_levels(result.cloud, options.finest_m, cancel);
         const double levels_s = std::chrono::duration<double>(std::chrono::steady_clock::now() - levels_start).count();
         result.points_read = overview.points_read;
         result.cloud_grids_m = overview.grids_m;
@@ -430,7 +432,7 @@ SavedResult read_saved_result(const fs::path &folder, const SavedResultOptions &
     }
     SavedOverview overview = overview_of(OverviewInputs{folder, chunks, result.trajectory.front().time_s, sized, cancel, progress}, result, logger);
     step(progress, SavedResultProgress::Levels);
-    const double levels_s = take_overview(overview, sized, result);
+    const double levels_s = take_overview(overview, sized, result, cancel);
     log_info(logger) << "result view: overview by shape: " << result.overview_shape;
     log_info(logger) << "result view: " << result.name << ": " << result.trajectory.size() << " nodes, " << result.windows.size() << " windows"
                      << (result.record_note.empty() ? std::string() : " (" + result.record_note + ")") << ", "

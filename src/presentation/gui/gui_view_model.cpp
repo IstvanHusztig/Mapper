@@ -1,5 +1,6 @@
 #include "gui_view_model.h"
 
+#include "recording_files.h"
 #include "iteration_table_csv.h"
 
 #include "folder_inputs.h"
@@ -62,6 +63,16 @@ namespace
         setup.paths = paths;
         setup.active_parameters = setup.parameters_file = file;
         return true;
+    }
+
+    std::vector<std::string> files_in(const std::string &folder)
+    {
+        std::error_code error;
+        std::vector<std::string> names;
+        for (const auto &entry : fs::directory_iterator(folder, error))
+            if (entry.is_regular_file())
+                names.push_back(entry.path().string());
+        return names;
     }
 
     std::string in_a_row(const std::vector<std::string> &names)
@@ -257,7 +268,14 @@ bool GuiViewModel::pick_recording(const std::string &folder)
         setup().recording_problem = "No folder " + folder;
         return false;
     }
-    setup().recording_problem.clear();
+    setup().recording_problem = more_than_one_recording(files_in(folder));
+    if (!setup().recording_problem.empty())
+    {
+        // the one picked before goes too, or Start would process it under this error (the user, 2026-12-23)
+        setup().recording.clear();
+        set_status(setup(), {});
+        return false;
+    }
     setup().recording = folder;
     set_status(setup(), {RunState::Ready});
     return true;
@@ -266,6 +284,10 @@ bool GuiViewModel::pick_recording(const std::string &folder)
 bool GuiViewModel::start_run()
 {
     if (!can_start())
+        return false;
+    // counted again: files may have come since the folder was picked. Before anything that is read is stopped for the run
+    setup().recording_problem = more_than_one_recording(files_in(setup().recording));
+    if (!setup().recording_problem.empty())
         return false;
     const bool wait = running() || queue_.size() > 0;
     if (!wait)
@@ -320,11 +342,7 @@ void GuiViewModel::begin_run(std::uint64_t tab)
     run_tab_ = tab;
     run_setup_ = setups_.at(tab).get();
 
-    std::error_code error;
-    std::vector<std::string> input_file_names;
-    for (const auto &entry : fs::directory_iterator(run_setup_->recording, error))
-        if (entry.is_regular_file())
-            input_file_names.push_back(entry.path().string());
+    const std::vector<std::string> input_file_names = files_in(run_setup_->recording);
     if (!input_file_names.empty())
         working_directory_ = fs::path(input_file_names[0]).parent_path().string();
 
@@ -345,6 +363,7 @@ void GuiViewModel::begin_run(std::uint64_t tab)
 
 bool GuiViewModel::open_next_result()
 {
+    results_.let_go_closed();
     if (results_held())
         return false;
     results_.release();
