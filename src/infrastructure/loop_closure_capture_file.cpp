@@ -397,13 +397,13 @@ LoopClosureSettingsDifference loop_closure_replay_settings(const std::map<std::s
         for (const auto &key : keys)
             category_of[key] = category;
     const std::map<std::string, std::string> now = settings_as_text(config);
-    const std::map<std::string, std::string> defaults = settings_as_text(OdometryConfig{});
+    const std::map<std::string, std::string> when_added = settings_as_text(settings_when_added());
 
     LoopClosureSettingsDifference d;
     for (const auto &[name, value] : now)
     {
         const auto it = captured.find(name);
-        const std::string &then = it != captured.end() ? it->second : defaults.at(name);
+        const std::string &then = it != captured.end() ? it->second : when_added.at(name);
         if (then == value)
             continue;
         const auto c = category_of.find(name);
