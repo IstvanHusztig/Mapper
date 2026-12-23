@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 810 cases (7 should_fail, 41 skip), 6098 assertions, 744 python tests
-# assertions by macro: CHECK 4424, CHECK_FALSE 538, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1062, REQUIRE_FALSE 12, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 362 calls of helpers, 2438 values, 1139 loop lines, 3116 number lines; 98 built files; 2414 python assertions
-# python lines by kind: assert 2436, call 117, conditional 2, default 110, guarded 107, loop 164, number 2178, skip 1, value 92
+# totals: 810 cases (7 should_fail, 41 skip), 6098 assertions, 748 python tests
+# assertions by macro: CHECK 4424, CHECK_FALSE 538, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 5, CHECK_THROWS_AS 3, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1062, REQUIRE_FALSE 12, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 362 calls of helpers, 2438 values, 1139 loop lines, 3116 number lines; 98 built files; 2421 python assertions
+# python lines by kind: assert 2443, call 117, conditional 2, default 110, guarded 107, loop 164, number 2180, skip 1, value 92
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -17806,6 +17806,29 @@
   assert: self.assertEqual(r.corrected(np.array([100]), np.array([1.0]), np.array([math.nan]), 151).tolist(), [65535])
   number: r.f[:] = math.log(8.0)
   assert: self.assertEqual(r.corrected(np.array([4, 12]), np.full(2, 1.0), np.full(2, math.nan), 151).tolist(), [1, 2])
+
+[file] tests/test_region_owners.py
+  number: sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
+  number: Survey.setUp() :: self.write('src/old_name.cpp', ''.join((f'line {i}\n' for i in range(20))))
+
+[case] tests/test_region_owners.py :: Survey.test_lists_what_came_moved_and_went
+  markers: -
+  assert: self.assertEqual(sorted(region_owners.file_changes(self.after_changes())), [('A', 'src/new.cpp', ''), ('D', 'src/gone.cpp', ''), ('R', 'src/moved.cpp', 'src/old_name.cpp')])
+
+[case] tests/test_region_owners.py :: Survey.test_sizes_now_and_at_the_last_check
+  markers: -
+  assert: self.assertEqual(sizes['map'], [2, 23, 2, 3])
+  assert: self.assertEqual(sizes['orchestrator'], [1, 1, 22, 0])
+
+[case] tests/test_region_owners.py :: Survey.test_an_unnamed_new_file_is_marked
+  markers: -
+  assert: self.assertEqual(region_owners.survey(owners), 0)
+  assert: self.assertIn('A src/new.cpp: orchestrator, NOT NAMED', out.getvalue())
+  assert: self.assertIn('R src/moved.cpp (was src/old_name.cpp): map, named', out.getvalue())
+
+[case] tests/test_region_owners.py :: Survey.test_an_unknown_commit_is_refused
+  markers: -
+  assert: self.assertEqual(region_owners.survey(owners), 1)
 
 [file] tests/test_revisit_fit.py
   value: ROOT = Path(__file__).resolve().parents[1]
