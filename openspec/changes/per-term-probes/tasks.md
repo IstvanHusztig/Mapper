@@ -637,14 +637,14 @@ density only for the marked sections, and the camera moves smoothly over it with
       wall, a gap through which the far wall shows): the nearest dense surface, its plane, the step to the next surface;
       the mode's states (start from the menu, place, cancel); the time per frame of the hover pick on Livox 4 within the
       frame budget; the user's look.
-- [ ] 10.5 The passes over a mark from the saved cloud's point times: the returns inside the region, grouped into
+- [x] 10.5 The passes over a mark from the saved cloud's point times: the returns inside the region, grouped into
       passes, the region widened by the person.
       Verify: tests on made-up results: a wall seen in two passes and one seen in three; a wall the path passed behind
       (near, not seen) gives no pass; two floors; neighbouring windows of one pass are one pass; a part the saved
       clouds do not cover is named; the mark is kept when the search fails; time and memory measured.
       Designed 2026-12-23 on the user's go (design D39): from the points already loaded around the spot; the list of the
       box narrowed to the passes that measured it; the points coloured by their pass on a switch in the box.
-- [ ] 10.5b **The colours of a spot's passes** (the user, 2026-12-23, at the look at 10.5; the rest of the trajectory in
+- [x] 10.5b **The colours of a spot's passes** (the user, 2026-12-23, at the look at 10.5; the rest of the trajectory in
       grey was offered and refused: the trajectory's colours stay):
       - the passes' first colours are none the trajectory uses: chosen against the theme's trajectory colours
         (`trajectory`, `window_good`, `window_warning`, `window_bad`), dark and light, not a fixed list beside them;
@@ -653,7 +653,7 @@ density only for the marked sections, and the camera moves smoothly over it with
         the option off, the whole trajectory looks as always (the user, asked which of two readings was meant).
       Verify: tests: every first colour stands apart from every trajectory colour in both themes and from the other
       passes'; a picked colour is saved and read back, an older list without colours gets the first ones; the look.
-- [ ] 10.6 The card of a marked section or a place: what the run recorded about its windows, in the order the stages
+- [x] 10.6 The card of a marked section or a place: what the run recorded about its windows, in the order the stages
       worked: the Analysis options of that run with what each recorded (an option that was off named, never blank); the
       odometry (solve, why it stopped, readings, verdicts, pose, hand-off); the loop closure (edges touching the
       section, applied or not and why, each node's correction); consistency, the passage fit and every later stage that
@@ -797,7 +797,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       - on a thread of its own with the list's bar; done or failed in the log, with the file's path.
       Verify: the exported points are those of the section at full density, at the same coordinates (test on the made-up
       result); the user opens one in CloudCompare beside another one of the result.
-- [ ] 10.6k The master review of 12e81a05..bc66114a (2026-12-18; nothing to revert, six findings; branch
+- [x] 10.6k The master review of 12e81a05..bc66114a (2026-12-18; nothing to revert, six findings; branch
       `gui/2026-12-18-master-review-fixes`):
       - [x] "Export the points..." in the map's right-click menu did nothing: the menu's choice now reaches the export
         as the list's does (`App::draw_frame`).

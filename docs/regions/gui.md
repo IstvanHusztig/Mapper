@@ -29,7 +29,9 @@ number of the processing.
 - The preview and the trajectory read a run's windows only inside `GuiProgress::read_finished_windows`, only during the
   odometry; during a run the window draws at most about 10 frames per second, because a slower run would change results
   through `real_time_threshold_seconds`. Idle it draws nothing.
-- While a run goes nothing is read from disk for the result view (an open or a section asked for waits).
+- While a run computes nothing is read from disk for the result view and no place is exported (an open, a section, a
+  spot's passes and an export wait); they go on while the run is paused and has come to its checkpoint, has ended or its
+  tab was closed (D42).
 - The view's logic is free of ImGui, GLFW and GL (`lo_gui_view_model`, built with the infrastructure's include
   directories only), so tests reach it.
 
@@ -74,6 +76,10 @@ Do not undo any of these without a new decision.
 - **Surfaces** (2026-12-18, -19): hiding points behind surfaces is an option, off by default; the web and the discs were
   removed. The crosshair's limits are the measured ones: wrong at most 10 % and at most a quarter of `pick_point`'s, lookup
   at most 4 ms, sorting at most 115 ms (2026-12-17).
+- **Waiting and Pause** (2026-12-23, D42): a paused run lets what waits go on; Resume stops it first.
+- **Closing a running tab** (2026-12-23): a countdown with Cancel, then the run stops and nothing of it is kept.
+- **One recording** (2026-12-23): one laz and one IMU csv in a folder of its own; more is an error with their number.
+- **The card** (2026-12-23, D40, D41): a sentence or two, numbers in the result's files, no "why".
 - **No levels:** no "simple" / "advanced" switch in the result view (design D28, 2026-12-14).
 
 ## How to check your work
@@ -98,8 +104,7 @@ Do not undo any of these without a new decision.
   2026-12-22. Not this region's: `--probe report` counts the move as work of the later stages and still says "held by the
   surface pattern" (orchestrator); `placed_move` keeps the slipped move (lidar-matching; slightly in the back-end's weak
   rule).
-- Listed as open in `openspec/changes/per-term-probes/tasks.md` (not re-checked against the code): an export goes on when a
-  run starts and its load can change the run through the time limit (10.6k, waits for a go); two dMapper windows share one
+- Listed as open in `openspec/changes/per-term-probes/tasks.md` (not re-checked against the code): two dMapper windows share one
   `gui_log.txt` (10.4c); `Camera::go_to` during a view transition freezes its angles midway; two separate edits of one field
   merge into one undo step; a section being read when the marked points or the spot radius change is filed with the old
   values; an error out of the window just as a run ends can free the view-model under its last notification; a section no
@@ -115,6 +120,9 @@ From `python tools/function_sizes.py src --min 80` (2026-12-23): `toolbar` (`pan
 
 One line each; evidence in `openspec/changes/per-term-probes/` (design and tasks, group 10) and its folders.
 
+- **2026-12-23:** passes over a spot (10.5, D39), the card of a place (10.6, D40), results, sections and exports wait
+  for a computing run (10.6k, D42), Pause also while loading and in the later stages, a running tab closed after a
+  countdown, a cancelled load no longer waited for by the window, one laz and one csv per recording.
 - **2026-12-23:** a tab reads its parameter file again when selected and at Start (R80); section reads stop at a run's start
   (R81); a node clicked in the hiding's wait is bounds-checked (R84).
 - **2026-12-21 .. 22:** tabs built (D38), run queue, Results tabs; the user's look 2026-12-22 good.
@@ -136,9 +144,8 @@ One line each; evidence in `openspec/changes/per-term-probes/` (design and tasks
 
 ## Open questions
 
-- Should an export or a section's read stop, wait or be named when a run starts (10.6k)?
-- Export of the whole card of a marked section and the report file (10.6, 10.7, 10.8) are not built; the Analysis menu in
-  the result view (10.6c) is not built.
+- The report file and what goes with it (10.7, 10.8) are not built; the Analysis menu in the result view (10.6c) is not
+  built.
 - A slab or box that shows only part of the cloud (a plan view of a cave) is wished for, not planned.
 - A fly mode (10.6f) is proposed and waits for the user's go.
 

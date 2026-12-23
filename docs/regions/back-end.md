@@ -97,7 +97,11 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
   capture holds no points, so it only chooses among recorded tries: settings that ask for another try are named as missing
   and write nothing; odometry settings, `loop_closure_segment_windows`, `loop_closure_max_correction_m` and
   `loop_closure_cross_floor_search_m` are refused. Measure with `wall_pairs.py measure` and `trajectory_seams.py`; a rule
-  that looks better is confirmed by a full run. `capture_loop_closure_max_tries` bounds the tries kept.
+  that looks better is confirmed by a full run. `capture_loop_closure_max_tries` bounds the tries kept. A setting a capture
+  does not list counts as at the value it came with (`settings_when_added`, shared with the settings hash): captures from
+  before the surface pattern replay with `use_surface_pattern = false` written in the settings file; captures made with the
+  removed floor pattern stay refused (checked 2026-12-23: of 40 captures on this machine 36 replay, 3 are refused, 1 had no
+  settings file beside it).
 - **The fine-time step in a replay:** a capture of a run with `loop_closure_fine_time_placement` (format 4) holds the score
   curves; a replay with the capture's settings gives every node bit for bit and writes `loop_fine_time.csv` and the JSON's
   `fine_time`. A replay whose pose graph result or eligible runs differ is refused (exit 1): rule variants are screened with
