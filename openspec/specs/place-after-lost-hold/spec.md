@@ -1,7 +1,7 @@
 # place-after-lost-hold Specification
 
 ## Purpose
-TBD - created by archiving change place-after-lost-hold. Update Purpose after archive.
+Finding the place again after a short section in which the scans held nothing, by laying what is seen on what was seen just before and moving the path if one place fits clearly best. It matters where the walker turns on the spot and the path slips, so that everything afterwards would be drawn a second time beside itself.
 
 ## Requirements
 

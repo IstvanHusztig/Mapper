@@ -1,7 +1,7 @@
 # surface-pattern-hold Specification
 
 ## Purpose
-TBD - created by archiving change surface-pattern-hold. Update Purpose after archive.
+Holding a window by the pattern of light and dark in the recorded reflectivity of all surfaces around the sensor, as firmly as the match is sure in each direction. It matters where the shape of the scans does not tell how far the sensor moved, as along a smooth passage or an even floor.
 
 ## Requirements
 
