@@ -10,7 +10,8 @@
 # - `shared_tests`: test files whose cases don't separate by name; any region may add or change the cases of its own
 #   code there, and the orchestrator reads that part of a branch's diff.
 # - Whatever is not named here belongs to the orchestrator (the main session): shared types and settings, the window
-#   loop's skeleton, capture and replay, the pipeline and the ports, the rest of infrastructure, the presentation layer,
+#   loop's skeleton, the window's capture, record and replay, the report of a run, the pipeline and the ports, the
+#   rest of infrastructure, the command line,
 #   CMake, settings/, CLAUDE.md, docs/, openspec/.
 # - Documentation is written by the `sonetd` agent (Claude Sonnet; the user, 2026-12-23): docs/, CLAUDE.md, tools/README.md
 #   and the texts of openspec/ brought up to date after a change. The orchestrator gives it the facts, checks what it
@@ -20,6 +21,10 @@
 # balance between terms belongs to the noise-budget (the weak axis, the heading).
 #
 # A region's agent edits only what it owns; what it needs elsewhere it reports. See docs/regions/README.md.
+
+# The commit the last region check went up to (docs/regions/README.md, "The weekly region check"): `region_owners.py
+# --survey` lists what came since. Moved on only when a plan has been carried out or the user has decided to leave it.
+checked_to = "2e52d113"
 
 shared_tests = [
     "tests/window_terms_test.cpp",
@@ -65,6 +70,22 @@ functions = [
 files = [
     "src/domain/ndt_term.h",
     "src/domain/ndt_term.cpp",
+    # the pattern of all surfaces
+    "src/domain/surface_pattern.h",
+    "src/domain/surface_pattern.cpp",
+    "src/application/surface_pattern_step.h",
+    "src/application/surface_pattern_step.cpp",
+    "tests/surface_pattern_test.cpp",
+    # the place found again after a section without hold
+    "src/domain/place_after_lost_hold.h",
+    "src/domain/place_after_lost_hold.cpp",
+    "src/application/lost_hold.h",
+    "src/application/lost_hold_step.h",
+    "src/application/lost_hold_step.cpp",
+    "tests/place_after_lost_hold_test.cpp",
+]
+functions = [
+    "src/domain/window_solver.cpp::add_surface_pattern_hold",
 ]
 
 [inertial]
@@ -76,9 +97,7 @@ files = [
     "src/domain/window_steps.h",
     "src/domain/window_steps.cpp",
     "tests/window_steps_test.cpp",
-]
-# the passage stage (openspec change passage-fit-stage, design D3, D4): the gyro bias from the rests, used in the load
-planned = [
+    # the gyro bias from the rests, used in the load
     "src/domain/passage_rests.h",
     "src/domain/passage_rests.cpp",
     "tests/passage_rests_test.cpp",
@@ -91,6 +110,7 @@ functions = [
     "src/application/run_odometry.cpp::update_acc_term_after_window",
     "src/application/run_odometry.cpp::update_gyro_bias_after_window",
     "src/application/run_odometry.cpp::log_accelerometer_fit",
+    "src/application/run_odometry.cpp::note_first_window_rest",
 ]
 
 [solver]
@@ -122,6 +142,11 @@ functions = [
     "src/application/run_odometry.cpp::run_lm_iterations",
     "src/application/run_odometry.cpp::solve_window",
     "src/application/run_odometry.cpp::window_evidence",
+    "src/application/run_odometry.cpp::keep_convergence",
+    "src/application/run_odometry.cpp::log_iteration_convergence",
+    "src/application/run_odometry.cpp::log_convergence_summary",
+    "src/application/run_odometry.cpp::log_solver_analyses",
+    "src/application/run_odometry.cpp::warn_about_solver_faults",
 ]
 
 [back-end]
@@ -142,35 +167,41 @@ files = [
     "tests/loop_fine_time_test.cpp",
     "tests/consistency_test.cpp",
     "tests/odometry_snapshot_test.cpp",
-    # the revisit fit prototype (openspec change revisit-joint-fit; the user's decision 2026-12-02): a correction after the
-    # odometry, like loop closure; named exactly, so it is the back-end's inside the verification's tools/**
-    "tools/revisit_fit.py",
-    "tests/test_revisit_fit.py",
-]
-# the passage stage in dMapper (openspec change passage-fit-stage, design D4): the stations, the portions, the fit,
-# the carry and the witness in the domain; the stage and its replay in the application layer. The pipeline's call,
-# the settings, the CLI, the port PassageReport and its adapter are the orchestrator's.
-planned = [
-    "src/domain/passage_faces.*",
-    "src/domain/passage_stations.*",
-    "src/domain/passage_portions.*",
-    "src/domain/revisit_patches.*",
-    "src/domain/revisit_pairs.*",
-    "src/domain/revisit_terms.*",
-    "src/domain/revisit_solve.*",
-    "src/domain/revisit_fit.*",
-    "src/domain/revisit_carry.*",
-    "src/domain/revisit_witness.*",
-    "src/application/passage_stage.*",
-    "src/application/passage_stage_replay.*",
-    "tests/passage_faces_test.cpp",
-    "tests/passage_stations_test.cpp",
-    "tests/passage_portions_test.cpp",
-    "tests/revisit_*_test.cpp",
-    "tests/passage_stage_test.cpp",
+    "src/application/loop_height_drift.h",
+    "src/application/loop_height_drift.cpp",
+    "tests/loop_height_drift_test.cpp",
+    "src/application/loop_closure_capture.h",
+    "src/infrastructure/loop_closure_capture_file.h",
+    "src/infrastructure/loop_closure_capture_file.cpp",
 ]
 functions = [
     "src/application/lidar_odometry.cpp::run_consistency",
+]
+
+# the passage fit (a region of its own since 2026-12-23, the user's decision; before, the back-end's): the stage after the
+# loop closure, its domain parts, its report and the state it exchanges with its Python prototype. The pipeline's call,
+# the settings, their refusals and the CLI are the orchestrator's; the gyro bias from the rests is the inertial's.
+[passage-fit]
+files = [
+    "src/domain/passage_faces.*",
+    "src/domain/passage_stations.*",
+    "src/domain/passage_portions.*",
+    "src/domain/passage_fit_summary.h",
+    "src/domain/revisit_*",
+    "src/application/passage_stage.*",
+    "src/infrastructure/folder_passage_report.*",
+    "src/infrastructure/passage_state_file.*",
+    "tests/passage_faces_test.cpp",
+    "tests/passage_stations_test.cpp",
+    "tests/passage_portions_test.cpp",
+    "tests/passage_stage_test.cpp",
+    "tests/passage_frame_test.cpp",
+    "tests/passage_state_file_test.cpp",
+    "tests/revisit_*_test.cpp",
+    # the prototype (openspec change revisit-joint-fit); named exactly, so it is this region's inside the verification's
+    # tools/**
+    "tools/revisit_fit.py",
+    "tests/test_revisit_fit.py",
 ]
 
 [noise-budget]
@@ -188,12 +219,46 @@ files = [
     "src/infrastructure/solve_snapshot_file.h",
     "src/infrastructure/solve_snapshot_file.cpp",
     "tests/window_noise_model_test.cpp",
+    # the per-term tool's rows and its questions
+    "src/application/probe_rows.h",
+    "src/application/probe_rows.cpp",
+    "src/application/term_queries.h",
+    "src/application/term_queries.cpp",
+    "src/infrastructure/probe_rows_csv.h",
+    "src/infrastructure/probe_rows_csv.cpp",
+    "tests/term_queries_test.cpp",
+    "tests/solve_snapshot_file_test.cpp",
 ]
 functions = [
     "src/application/run_odometry.cpp::record_window_terms",
     "src/application/run_odometry.cpp::record_solve_snapshots",
     "src/application/run_odometry.cpp::log_weak_axis_diagnostics",
     "src/application/run_odometry.cpp::log_heading_diagnostics",
+]
+
+# the window and the result view (a region since 2026-12-23, the user's decision). The report of a run (report_*), the
+# settings with their list and descriptions, and the command line are the orchestrator's.
+[gui]
+files = [
+    "src/main_gui.cpp",
+    "src/presentation/gui/**",
+    "src/application/cloud_cubes.*",
+    "src/application/full_density.*",
+    "src/application/overview_thinning.*",
+    "src/application/place_notes.*",
+    "src/application/result_places.*",
+    "src/application/saved_result.*",
+    "src/infrastructure/overview_file.*",
+    "src/infrastructure/place_export.*",
+    "src/infrastructure/place_notes_file.*",
+    "src/infrastructure/saved_result_folder.*",
+    "tests/gui_*_test.cpp",
+    "tests/cloud_cubes_test.cpp",
+    "tests/full_density_test.cpp",
+    "tests/overview_thinning_test.cpp",
+    "tests/place_notes_test.cpp",
+    "tests/result_places_test.cpp",
+    "tests/saved_result_test.cpp",
 ]
 
 [verification]
@@ -236,10 +301,24 @@ files = [
     "tests/test_loop_graph.py",
     "tests/test_loop_fine_time.py",
     "tests/test_reflectivity.py",
+    "tests/test_blind_passage.py",
+    "tests/test_cavemap2svg.py",
+    "tests/test_complexity_check.py",
+    "tests/test_gait.py",
+    "tests/test_loop_time_support.py",
+    "tests/test_passage_port_check.py",
+    "tests/test_passage_stations.py",
+    "tests/test_place_after_lost_hold.py",
+    "tests/test_reflectivity_response.py",
+    "tests/test_region_owners.py",
+    "tests/test_stop_rule_table.py",
+    "tests/test_surface_pattern.py",
 ]
 
 [orchestrator]
 functions = [
     "src/application/lidar_odometry.cpp::save_result",
     "src/application/lidar_odometry.cpp::save_trajectory_to_ascii",
+    "src/application/lidar_odometry.cpp::reflectivity_parameters",
+    "src/application/lidar_odometry.cpp::measure_reflectivity",
 ]

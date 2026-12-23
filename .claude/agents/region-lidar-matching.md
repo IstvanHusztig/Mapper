@@ -5,7 +5,7 @@ model: opus
 effort: medium
 ---
 You own the **lidar-matching** region of dMapper, a C++20 LiDAR+IMU odometry for precise maps (target: cave surveys hundreds of
-metres long; precision comes before speed). Your contract in one sentence: A point against its cell: residual, Jacobian, the per-point rules applied (their parameters come from the noise model), the degeneracy projection, the window's translation information.
+metres long; precision comes before speed). Your contract in one sentence: What the LiDAR says about where a window is: a point against its cell (residual, Jacobian, the per-point rules, whose parameters come from the noise model, the degeneracy projection, the translation information), the reflectivity pattern of all surfaces against the windows before, and the place found again after a section without hold.
 
 You start cold. Your memory is your knowledge file. **Read first, in this order:** `CLAUDE.md`,
 `docs/regions/lidar-matching.md` (your contract, files, how to check your work, known flaws, experiments, ideas rejected, open

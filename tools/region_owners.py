@@ -3,6 +3,7 @@
     python tools/region_owners.py                                   # is the list consistent?
     python tools/region_owners.py --owner src/domain/ndt_map.cpp    # who owns a file (and its functions)?
     python tools/region_owners.py --diff <base>..<branch> --region map
+    python tools/region_owners.py --survey                          # what is new since the last check, how big is each region?
 
 The list names files (or globs) and functions ("file::function", which override their file's owner) per region, and the
 shared test files; whatever it does not name is the orchestrator's. A file named exactly by one region belongs to it even
@@ -18,6 +19,10 @@ With --diff: the files the range changes, and in files that are not the region's
 in (read from the range's right-hand side); everything outside the region's entries is listed with its owner. A shared
 test file is listed for the orchestrator to read and does not fail the check. Exit 1 when the range leaves the region.
 An agent's definition cannot fence it into paths: this check is the fence (docs/regions/README.md).
+
+With --survey (read-only; the weekly region check, docs/regions/README.md): per region its source files and lines now and
+at the commit `checked_to` of the list (the last check whose plan was carried out), the lines of its knowledge file, and
+the files added, renamed or removed since that commit with their owners. It measures and decides nothing.
 
 The function reader is tools/function_sizes.py's (rough: a lambda counts inside its function; lines outside any function
 are "file scope" and belong to the file's owner)."""
@@ -44,6 +49,7 @@ class Owners:
         with (ROOT / "docs/regions/owners.toml").open("rb") as f:
             data = tomllib.load(f)
         self.shared_tests = data.pop("shared_tests", [])
+        self.checked_to = data.pop("checked_to", "")   # the commit the last region check went up to
         self.regions = data
         self.tracked = [l for l in git("ls-files").splitlines() if l]
         self.problems = []
@@ -143,11 +149,60 @@ def check_diff(owners, range_spec, region):
     return 1 if outside else 0
 
 
+def lines_at(commit, file):
+    return git("show", f"{commit}:{file}").count("\n")
+
+
+def region_sizes(owners):
+    """Per owner: source files, lines now, lines at checked_to (by today's owners), lines of the knowledge file."""
+    changed = set(git("diff", "--name-only", "--no-renames", f"{owners.checked_to}..HEAD", "--", "src/").splitlines())
+    sizes = {region: [0, 0, 0] for region in [*owners.regions, ORCHESTRATOR]}
+    for file in {f for f in owners.tracked if f.startswith("src/")} | changed:
+        if file.endswith("toml.hpp"):   # third-party
+            continue
+        now = lines_at("HEAD", file)
+        size = sizes[owners.owner_of_file(file)]
+        size[0] += now > 0
+        size[1] += now
+        size[2] += lines_at(owners.checked_to, file) if file in changed else now
+    for region, size in sizes.items():
+        knowledge = ROOT / f"docs/regions/{region}.md"
+        size.append(len(knowledge.read_text(encoding="utf-8").splitlines()) if knowledge.is_file() else 0)
+    return sizes
+
+
+def file_changes(owners):
+    """The files added (A), renamed (R, with the old name) and removed (D) since checked_to: (kind, file, old name)."""
+    changes = []
+    for line in git("diff", "--name-status", "-M", "--diff-filter=ARD", f"{owners.checked_to}..HEAD", "--",
+                    "src/", "tests/", "tools/", "checks/").splitlines():
+        kind, *names = line.split("\t")
+        changes.append((kind[0], names[-1], names[0] if len(names) > 1 else ""))
+    return changes
+
+
+def survey(owners):
+    if not owners.checked_to or not git("rev-parse", "--verify", "-q", f"{owners.checked_to}^{{commit}}"):
+        print(f"problem: checked_to '{owners.checked_to}' in docs/regions/owners.toml is no commit of this repository")
+        return 1
+    print(f"region check of {git('rev-parse', '--short', 'HEAD').strip()}, since {owners.checked_to}")
+    print(f"{'region':16}{'src files':>10}{'lines':>8}{'before':>8}{'knowledge file':>16}")
+    for region, (files, now, before, knowledge) in region_sizes(owners).items():
+        print(f"{region:16}{files:>10}{now:>8}{before:>8}{knowledge or '-':>16}")
+    changes = file_changes(owners)
+    print(f"files added, renamed or removed since: {len(changes)}")
+    for kind, file, old in changes:
+        named = "named" if file in owners.file_owner or file in owners.shared_tests else "NOT NAMED"
+        print(f"  {kind} {file}" + (f" (was {old})" if old else "") + ("" if kind == "D" else f": {owners.owner_of_file(file)}, {named}"))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--diff", metavar="RANGE", help="a git range, e.g. main..region/map/split")
     ap.add_argument("--region", help="the region the range belongs to (with --diff)")
     ap.add_argument("--owner", metavar="FILE", help="print who owns a file and the functions in it")
+    ap.add_argument("--survey", action="store_true", help="region sizes and the files that came or went since the last check")
     args = ap.parse_args()
     owners = Owners()
     owners.check_functions()
@@ -164,6 +219,8 @@ def main():
         if not args.region:
             sys.exit("--diff needs --region")
         sys.exit(1 if owners.problems else check_diff(owners, args.diff, args.region))
+    if args.survey and survey(owners):
+        sys.exit(1)
     if not args.owner:
         named = len(owners.file_owner)
         code = [f for f in owners.tracked if f.startswith(("src/", "tests/"))]
