@@ -12,6 +12,7 @@
 #include "odometry_config.h"
 #include "odometry_pipeline.h"
 #include "opened_results.h"
+#include "place_exporter.h"
 #include "processing_setup.h"
 #include "run_queue.h"
 
@@ -127,9 +128,11 @@ public:
     // the selected Results tab's
     OpenResult &result() { return results_.front(); }
     const OpenResult &result() const { return results_.front(); }
-    // Unless a run goes or waits: the marked sections a run held back are read on, and the next result waiting is read;
-    // true if a load was started.
+    // Unless a run goes or waits: the marked sections and the exports a run held back go on, and the next result waiting is
+    // read; true if a load was started.
     bool open_next_result();
+    // writes places of the results as clouds of their own; held while a run goes
+    PlaceExporter &exporter() { return exporter_; }
 
 private:
     // the messages: to the console and the log panel, and the last error kept, to say why a recording couldn't be loaded
@@ -192,4 +195,5 @@ private:
 
     // declared after the log and the running flag it reads; destroyed first, waiting for its threads
     OpenedResults results_{log_, run_changed_, [this] { return running(); }};
+    PlaceExporter exporter_{log_, run_changed_};
 };

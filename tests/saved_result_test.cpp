@@ -28,6 +28,7 @@
 #include <future>
 #include <iomanip>
 #include <iterator>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
@@ -40,6 +41,26 @@ namespace
     {
     public:
         void write(LogLevel, std::string_view) override {}
+    };
+
+    // the messages, to look for one
+    class KeptLog : public Logger
+    {
+    public:
+        void write(LogLevel, std::string_view message) override
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            messages_.emplace_back(message);
+        }
+        std::size_t count(const std::string &text) const
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            return std::count_if(messages_.begin(), messages_.end(), [&](const std::string &m) { return m.find(text) != std::string::npos; });
+        }
+
+    private:
+        mutable std::mutex mutex_;
+        std::vector<std::string> messages_;
     };
 
     // two windows in two chunks, nodes every 0.1 s: chunk 0 from 1.0 s, chunk 1 from 1.4 s, turned by 90 degrees about z
@@ -1171,6 +1192,79 @@ namespace
         laszip_destroy(reader);
         return points;
     }
+}
+
+TEST_CASE("saved result: an export waits while a run goes and is made after it")
+{
+    // the user, 2026-12-23 (10.6k): its load could change the run through the time limit of its windows
+    const fs::path dir = made_up_result("export_held");
+    PlaceExport place;
+    place.result_folder = dir;
+    place.name = "Place 1";
+    const std::vector<SavedPoint> first = FullDensityReader(dir).read(0, nullptr);
+    place.ranges = {{first.front().time_s, first.back().time_s}};
+    place.file = dir / "place_1.laz";
+    PlaceExport second = place;
+    second.name = "Place 2";
+    second.file = dir / "place_2.laz";
+
+    KeptLog log;
+    PlaceExporter *running = nullptr;
+    std::atomic<bool> hold_at_first_report{true};
+    {
+        // a run starts while the first is under way: before its first chunk is read
+        PlaceExporter exporter(log, [&] {
+            if (hold_at_first_report.exchange(false))
+                running->hold();
+        });
+        running = &exporter;
+        exporter.start(place);
+        exporter.wait();
+        CHECK_FALSE(fs::exists(place.file));
+        exporter.start(second); // asked during the run
+        CHECK_FALSE(exporter.progress().running);
+        CHECK(exporter.progress().held == 2);
+        CHECK(exporter.files() == std::vector<fs::path>{place.file, second.file}); // the one stopped is the first again
+        CHECK_FALSE(fs::exists(second.file));
+
+        exporter.release();
+        exporter.release(); // asked every frame
+        exporter.wait();
+        CHECK(exporter.progress().held == 0);
+        CHECK(exporter.files().empty());
+        CHECK(las_points(place.file).size() == 20);
+        CHECK(las_points(second.file).size() == 20);
+        CHECK(log.count("cannot be exported") == 0);
+
+        // the window closed during a run: what still waits is named
+        exporter.hold();
+        fs::remove(second.file);
+        exporter.start(second);
+    }
+    CHECK_FALSE(fs::exists(second.file));
+    fs::remove(place.file);
+    {
+        // the run ended before the export had stopped: it is taken up again by itself, none twice, none lost
+        std::atomic<bool> first_report{true};
+        PlaceExporter exporter(log, [&] {
+            if (first_report.exchange(false))
+            {
+                running->hold();
+                running->release();
+            }
+        });
+        running = &exporter;
+        exporter.start(place);
+        exporter.start(second);
+        exporter.wait();
+        CHECK(exporter.files().empty());
+        CHECK_FALSE(exporter.progress().running);
+        CHECK(las_points(place.file).size() == 20);
+        CHECK(las_points(second.file).size() == 20);
+        CHECK(log.count("cannot be exported") == 0);
+    }
+    CHECK(log.count("Place 2 was not exported: dMapper was closed first") == 1);
+    CHECK(log.count("Place 1 was not exported") == 0);
 }
 
 TEST_CASE("saved result: a place is exported with every recorded point, where the map has them, and its passes told apart")

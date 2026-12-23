@@ -1493,6 +1493,49 @@ switch, a batch of two 44_short runs whose results equal the CLI's, and the user
 one after the other, each with its own setup; a finished run's result opens in a new Results tab; the tabs are not
 restored at the next start in this step.
 
+### D39. The passes that saw a spot (task 10.5, 2026-12-23)
+
+D35's list says from the trajectory alone when the walk was within 10 m of a spot. This one says which of those times
+the sensor really measured it, from the points themselves, and shows which point came from which pass.
+
+**From the points already loaded.** A spot's ranges are loaded at full density within `spot_detail_m` (1.5 m) of it
+(D35, 10.2b). The passes are computed from those points, without a file read of their own: no thread, nothing to wait
+for beyond what the box shows today. The limit this keeps: a pass that saw the spot from farther away than
+`spot_near_m` (10 m) is not looked for; the box says "within 10 m", and the setting widens it.
+
+**A pass.** Of the loaded points within the region's radius of the spot, in the order of their time: a gap of 2 s or
+more (D35's limit) starts another pass. A group of fewer than 5 points is stray and is counted, not listed. A pass is
+the time of its first and last point and its number of points. So one walk past a wall is one pass however many windows
+it has, and a walk that stays within 10 m, turns the scanner away and comes back is two. The honest limit: a wall seen
+without a gap on the way there and back (the sensor looks all around) is one pass; the two images of it are then told
+apart by the colour of the time, not by the pass.
+
+**The region.** Its radius is the spot's own (0.5 m at first; both images of a doubled wall have to be in it), widened
+or narrowed in the box from 0.1 m up to `spot_detail_m`, saved with the place (`spot_radius_m`, an optional key; an
+older build ignores it, the file stays schema 1).
+
+**What the box says.** Under the note: "Seen in 3 passes, within 0.5 m:" with each pass's times, its points and its
+colour, the pass of the point clicked marked; a click shows that part of the walk, as today. Below it the times the walk
+was near and saw nothing there ("near, not seen"), so nothing of D35's list is lost. While a range is still being read,
+or could not be, or the points are unloaded, the list says so and D35's list stands. A range whose chunk cloud is
+missing is named ("no cloud saved for 12:30 to 13:10"): the reader counts the chunks of its time that gave no point,
+as the export does. The mark itself never depends on any of it.
+
+**Colour by pass.** A switch in the spot's box, off until clicked, one spot at a time: the loaded points of this spot
+take their pass's colour (eight colours that differ, repeated after the eighth; the points outside the region too, by
+the pass whose time they lie in or are nearest to, so a whole wall shows its two images), the rest of the cloud keeps
+its colours. In the shader from the time every point carries already; no new data for the graphics card. Not saved.
+
+**Where it lives.** `spot_passes_seen` in the application (`src/application/spot_passes.{h,cpp}`): the times of
+the points around the spot in, passes out, tested alone. The list's marks keep the result per spot (`SpotSeenBook`) and compute it again only when a range arrives or
+goes, or the radius changes, never per frame.
+
+**Tests** (without a window): a wall seen in two passes and one in three; a wall the walk passed behind gives no pass and
+stands as "near, not seen"; two floors (the other floor's points outside the region); neighbouring windows of one pass
+are one; a gap of just under and just over 2 s; a stray group; a wider region takes in the second image; a missing chunk
+named; the radius saved and read back, a list without it read as 0.5 m; a failed read leaves the mark. Measured: the time
+of the computation for the largest spot at hand, and the memory it adds.
+
 ## Risks / Trade-offs
 
 - **[A probe slows a run]** → probes are off by default except today's tables. Only the chosen range is computed, and

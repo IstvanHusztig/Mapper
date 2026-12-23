@@ -320,9 +320,11 @@ namespace
                                                          million(state.hidden_points) + " points in memory, not drawn).");
     }
 
-    // a place being exported (10.6h)
-    void export_line(const PlaceExporter::Progress &exporting)
+    // a place being exported (10.6h), or how many wait for the run to end (10.6k)
+    void export_line(const Look &look, const PlaceExporter::Progress &exporting)
     {
+        if (exporting.held > 0)
+            small_text(look.fonts, look.theme.muted, exporting.held == 1 ? "An export waits until the run has ended." : std::to_string(exporting.held) + " exports wait until the run has ended.");
         if (!exporting.running)
             return;
         const bool writing = exporting.chunks > 0 && exporting.chunks_done == exporting.chunks;
@@ -352,7 +354,7 @@ namespace
             tooltip("The places the run's readings gave that are no longer in the list, at its end");
         }
         full_density_line(look, places.full_density);
-        export_line(places.exporting);
+        export_line(look, places.exporting);
         undo_line(look, places, request);
         if (!places.save_error.empty())
             small_text(look.fonts, t.error, "Not saved: " + utf8(places.save_error));

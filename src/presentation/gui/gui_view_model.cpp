@@ -314,6 +314,7 @@ void GuiViewModel::begin_run(std::uint64_t tab)
 {
     // nothing is read for a result while a run goes; the results shown stay, in their own tabs (design D38)
     results_.hold();
+    exporter_.hold();
     // the last run's thread has nothing left to do
     wait_for_run();
     run_tab_ = tab;
@@ -347,6 +348,7 @@ bool GuiViewModel::open_next_result()
     if (running() || queue_.size() > 0)
         return false;
     results_.release();
+    exporter_.release();
     return results_.open_next();
 }
 

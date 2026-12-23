@@ -642,6 +642,8 @@ density only for the marked sections, and the camera moves smoothly over it with
       Verify: tests on made-up results: a wall seen in two passes and one seen in three; a wall the path passed behind
       (near, not seen) gives no pass; two floors; neighbouring windows of one pass are one pass; a part the saved
       clouds do not cover is named; the mark is kept when the search fails; time and memory measured.
+      Designed 2026-12-23 on the user's go (design D39): from the points already loaded around the spot; the list of the
+      box narrowed to the passes that measured it; the points coloured by their pass on a switch in the box.
 - [ ] 10.6 The card of a marked section or a place: what the run recorded about its windows, in the order the stages
       worked: the Analysis options of that run with what each recorded (an option that was off named, never blank); the
       odometry (solve, why it stopped, readings, verdicts, pose, hand-off); the loop closure (edges touching the
@@ -805,9 +807,12 @@ density only for the marked sections, and the camera moves smoothly over it with
       - [x] The review of b30b9287, one more: "Replace" in the save dialog was not followed when an export still waiting
         had the same file (an older file exported twice, or one finished while the dialog was open): the points went to
         "name (2).laz". `export_file_for` now takes another name only for a waiting file that is not on the disk.
-      - [ ] PROPOSED, waits for the user's go: an export or a section's read goes on when a run starts, and its load
-        can change the run through the time limit (`real_time_threshold_seconds`). To decide: a run's start waits for
-        them, stops them (a section's read has no stop of its own yet), or the run panel says that one is under way.
+      - [x] (the user's go, 2026-12-23) An export or a section's read went on when a run started, and its load could
+        change the run through the time limit (`real_time_threshold_seconds`). A section's read stops and is asked again
+        since the tabs (10.6d); now the export too: the one going on is stopped and made again, first of all, when no
+        run goes or waits any more, one asked during a run waits; the list says so ("An export waits until the run has
+        ended"), and those not made when the window closes are named in the log. The exporter moved into the view-model,
+        which holds and releases it with the sections.
       Verify: the export's test (`saved result: a place is exported*`) with the new checks; the user tries the map menu's
       export and a name typed without its ending.
 - [x] 10.6l REMOVED 2026-12-19 on the user's decision (the web and the discs; the hiding of 10.6m is preferred; the code is

@@ -234,10 +234,6 @@ namespace
         RunView run_view_;
         RunFollower run_follower_{view_model_, run_view_, tabs_, results_type};
         PlaceExport to_export_; // the place whose save dialog opens
-        PlaceExporter exporter_{view_model_.log(), [this] {
-                                    run_changed_ = true;
-                                    glfwPostEmptyEvent();
-                                }};
         Renderer renderer_;
         MovingSpacing moving_spacing_;
         float drawn_spacing_px_ = cloud_spacing_px;
@@ -497,7 +493,7 @@ namespace
         const bool result_shown = view_model_.result().shown_result().result != nullptr;
         PlacesView places = marks().view(places_session, result_shown, !view_model_.result().result_loading().empty());
         places.full_density = view_model_.result().full_density_state();
-        places.exporting = exporter_.progress();
+        places.exporting = view_model_.exporter().progress();
         places.density = place_density(places_session, view_model_.result());
         if (run_panel_open_ && results_in_front())
             result_panel(look, area, view_model_, places_session, places, settings_.result_view, request);
@@ -1220,7 +1216,7 @@ namespace
     void App::save_exported_place()
     {
         const std::u8string proposed = to_export_.file.u8string();
-        const std::vector<fs::path> waiting = exporter_.files(); // before the dialog: one may be finished while it is open
+        const std::vector<fs::path> waiting = view_model_.exporter().files(); // before the dialog: one may be finished while it is open
         const fs::path typed = mandeye::fd::SaveFileDialog("Export " + to_export_.name, mandeye::fd::LAS_LAZ_filter, "", std::string(proposed.begin(), proposed.end()));
         if (typed.empty())
             return;
@@ -1230,7 +1226,7 @@ namespace
             const std::u8string name = to_export_.file.filename().u8string();
             log_info(view_model_.log()) << "result view: " << to_export_.name << " is exported as " << std::string(name.begin(), name.end());
         }
-        exporter_.start(to_export_);
+        view_model_.exporter().start(to_export_);
     }
 
     void App::act_on_tabs(const Request &request)
@@ -1420,6 +1416,7 @@ int run_gui()
         throw;
     }
     glfwDestroyWindow(window);
+    view_model.exporter().close();
     view_model.clear_point_store();
     std::exit(0);
 }
