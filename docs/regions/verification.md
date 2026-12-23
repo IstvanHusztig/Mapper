@@ -399,8 +399,9 @@ Not applicable to the Python tools. The region's C++ (`tools/cut_recording/cut_r
   control 0.6 %; finer cells, softer relief, the mean picture and the voting add no moment that holds under planted
   slides; the reflectivity channel judges 8-13 of 231 moments, none agreeing. Consequence for the yardstick as a
   check: a single moment it calls off (4-5 of 161-169) is within its own wrong readings (about 7 % under planted
-  slides), so it is not by itself a misplacement. The options and controls were not merged (branch
-  `region/verification/2026-12-09-wall-pattern-yardstick`, f3d667db); every table:
+  slides), so it is not by itself a misplacement. The options and controls were not merged, and their branch
+  `region/verification/2026-12-09-wall-pattern-yardstick` is deleted (the user, 2026-12-23; last commit ae7e7edb); the
+  results stay, every table:
   `experiments\passages\wall_pattern\result.md`. One painted corridor; nothing measured on rock.
 
 ## Open questions

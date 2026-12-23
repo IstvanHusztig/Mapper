@@ -31,7 +31,8 @@ gap, which suggests the source of the advance.
    - *Which sample.* Every term and the guess read sample k for the interval that starts at node k
      (`add_acceleration_term` and `integrate_window_translations` stop at `k + 1 < n`), so the previous window's last
      sample is the gap's and is read by no term and no integration (it enters only the smoothed rest test, the smoothed
-     guess of a window that is not integrated from the accelerometer, and the first window's gravity average): with it
+     guess of a window that is not integrated from the accelerometer, the first window's gravity average, and the
+     `log_window_diagnostics` line, which changes no result): with it
      every sample of the recording is integrated exactly once. The
      new window's first sample is read by its own start-velocity term, and the previous window's end span (b) by its
      end-velocity term; either would put a measurement into the prior that its neighbours already used. (b) also lags by half
@@ -78,7 +79,7 @@ gap, which suggests the source of the advance.
    normalised start-velocity move are measured from the advanced mean: same meaning, another distribution, so logs
    and `window_features.csv` from before and after are not compared value by value. `handed_velocity_end` stays the end
    velocity at the last node; the next window's `prepared_velocity_prior` differs from it by a · gap.
-4. **Order of work:** red marker first (exists), implementation, then replays: the per-term table of a few windows and the
+5. **Order of work:** red marker first (exists), implementation, then replays: the per-term table of a few windows and the
    normalised start-velocity move (which should shrink slightly), then `44_short`, 44 and the Livox runs as a measurement
    (not bit-identical by design), the sweep contract on Livox 4 if the maps differ, and the user's look at the maps before
    baselines are re-recorded.

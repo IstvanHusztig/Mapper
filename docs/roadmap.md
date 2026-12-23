@@ -15,6 +15,8 @@ stands. The status column is updated when a step starts or finishes; the days ar
 
 As of 2026-12-12: 14 steps of this plan done (P1, P2, P2b, P2c, P3, P3b, P6a, U0 to U6). P4a was coded on a branch and measured, then parked: a 2 mm/s change of the start velocity moved the Livox 4 map by 0.44 m, the tools of the day could not say where or why, and the next step would have been a 7.5-hour sweep. The user decided to build the one debug instrument first (track I below, `per-term-probes` revised 2026-12-12 after three reviews by Codex and a master review): the per-term tool's C++ core, the report of one run, and the result view in the UI where a defect seen in the map is marked and its cause read from the run's own data, without a new full run. Now (2026-12-13): I1 done (the per-term tool's C++ core, on master); I2 (the report of one run) done on its branch, first used on the saved Livox 4 run, merged after its step checks. I10 (cause tracing) done the same day, four days ahead of the calendar, and merged with its review fixes; I11 (light checkpoints) started, then I3, as the order of design D33 says. The calendar below is rewritten from the 13th; P4b, V1 and P5 no longer fit before V2 (see the calendar's note).
 
+Since 2026-12-23: P4a is not built (the user; its row in the table below).
+
 Now (2026-12-16): I3, the result view, is under way (day 2 of 7-8.5). On master: the result loader with its progress, the overview thinned by shape, the menu and the Settings window with changeable shortcuts, the rotation point on a node, and dMapper as two programs (`dMapper.exe` the window without a console, `dMapper-cmd.exe` the command line; the user, 2026-12-16). In region-b: the places to check (10.3, passed the user's look today) and 10.3b (done, passed the user's look), the places as notes (boxes, edit, delete, add at a picked node, saved in the result folder; the user's request after that look), being built for the user's look this afternoon. Next in I3: marking a section (10.4), its passes (10.5), the card (10.6), full density for marked sections (10.2b), saving the marks (10.7).
 
 Now (2026-12-19): I3 goes on. Since the 16th on master: the places as notes, marked sections with their full density bounded by the memory only, the crosshair, the cloud drawn by cubes, the export of a place, the colour by normalized reflectivity, points behind surfaces hidden (View menu, Ctrl+H), the overview density down to full. Open in I3: the passes (10.5), the card and its "why" (10.6, 10.6b), the Analysis menu in the result view (10.6c), saving the marks and the report (10.7), the look at the whole and the docs (10.8, 10.9). Beside it, not planned here before: the reflectivity normalized by a response measured on the recording itself (`reflectivity-fitted-response`); its Python reference tool is on master, and dMapper's own version comes next (the user, 2026-12-19: the tool is a temporary solution).
@@ -47,7 +49,7 @@ quiet: opening the forest result took 9 minutes (2026-12-19, with other jobs run
 ## The calendar
 
 Rewritten 2026-12-12: 20 days are left (12 to 31 December; the user works every day). The UI's lane (U) is finished
-(U6, 2026-12-11), so the worktree `region-b` serves track I; `region-a` holds P4a's parked branch. One PC: one heavy job
+(U6, 2026-12-11), so the worktree `region-b` serves track I; P4a's branch, which `region-a` held, is deleted (2026-12-23). One PC: one heavy job
 at a time, long runs into the nights.
 
 | Days | Lane M | Nights (long runs) |
@@ -64,18 +66,18 @@ at a time, long runs into the nights.
 | 29-31 | D documentation | |
 
 **Decided 2026-12-20 (the user):** first the replay-record branch (after the look at the node's card) and P8, then only I3
-until the 24th; the small steps P9, P10 and P12 to P15 in January. P4a, P4b, V1 and P5 move to January, and V2 runs from
+until the 24th; the small steps P9, P10 and P12 to P15 in January. P4b, V1 and P5 move to January (P4a with them then; not built since 2026-12-23), and V2 runs from
 the 26th without them.
 
-**Not in the days any more** (the user decides): P4a's decision with the instrument and P4b, V1 (new baselines after
-P4), P5 (settings audit), I6 to I9. Each needs 1-3 days, and V2 has no reserve for them. Either the year's freeze runs
+**Not in the days any more** (the user decides): P4b, V1 (new baselines after
+P4b), P5 (settings audit), I6 to I9. Each needs 1-3 days, and V2 has no reserve for them. Either the year's freeze runs
 on the 26th without P4's baselines and the settings audit (rules 2 and 6 then apply in January), or V2 moves into
 January behind them. Since the 13th (I10 and I11 placed before I3, design D33) one of I4 and I5 also moves to January.
 
 ## Rules that keep it efficient
 
 1. **Nothing twice.** A step whose result a later step gives anyway is dropped. Before a run: does a later run cover it?
-2. **Baselines once.** Every step that changes the odometry's numbers (P4) is measured on its own by replay and one
+2. **Baselines once.** Every step that changes the odometry's numbers (P4b) is measured on its own by replay and one
    run; the new baselines are set once, at V1.
 3. **Reference fits once.** P2 and P3 both change the passage stage; the Python reference and the C++ draws are made
    again once, after P3, and answer the open question on the stations' cost at the same time.
@@ -100,8 +102,8 @@ January behind them. Since the 13th (I10 and I11 placed before I3, design D33) o
 | P3 | The fit's three flaws, in the Python and the C++ together: the gyro bias derivative in a turn, the gyro without the measured scale, the stations and the witness on rounded values. Then the reference fits again, with more C++ draws (the stations' cost question) | `passage-fit-three-flaws` | P2 | 2-3 days | **done** 2026-12-10: the three fixes in both languages, merged ec3f8a19, new references recorded. On recording 9 the items the gate measures are unchanged, except that two of three C++ runs lie 0.44-0.46 m from the accepted result along the passage (limit 0.35 m) and the Python run has 17 moments off (limit 6); the fit's own scatter there is 0.36 m, before and after, recorded as a weakness. The stations' cost: the lean of the C++ not seen on four full runs |
 | P3b | The passage fit's scatter along the passage on the corridor recording (0.36 m at 165-180 s between runs that differ in one gyro sample), looked into with the probes (the user, 2026-12-10). (1) From the three saved runs, no new run: the update where they part and the term that changes first. (2) Only if that leaves it open: runs 1 and 2 replayed with their fit states saved, the Python's probes on both (not tried yet on a dMapper state). Then a stop with the numbers: one term pulls wrongly (a fix), or nothing holds the position there (recorded, no tuning) | none yet (a fix gets its own) | P3; (2) after P2c's captures and the UI's builds | (1) minutes, (2) 1.5 hours | **closed** 2026-12-11, recorded as a weakness (back-end knowledge file), no fix: nothing reliable holds the position along at 167-177 s, two runs end 0.36 m apart at nearly the same cost; the sigma along the fit publishes there (1.0-1.4 cm) is not to be trusted. Not tried: more than 30 updates |
 | P6a | The probes on chosen odometry windows (tasks 4.2 and 4.3: the snapshot file for a range, the Python probes on it). Moved ahead of P4a (the user, 2026-12-11), to show what P4a and P4b change in a window | `per-term-probes` | U6 | 1 day | **done** 2026-12-11 (merged e7af88f0): `probe_snapshot_*` writes `solve_snapshots.bin`, `term_probes.py run` and the probe `window_pull` read it; on the 44_short replay all 6,552 rows of the C++ table reproduced within its 9 digits; results unchanged, step checks on master hold. 4.3's check changed with the user's approval (`share` is not the table's pull). Left: the full-44 manifest's params hash, at task 8.9's end run |
-| P4a | The start velocity over a gap | `start-velocity-over-gap` | P1, P6a | 1.5-2 days | **parked** 2026-12-12 on branch `region/inertial/2026-12-12-start-velocity-over-gap` (not merged): coded and measured (tasks 1.1-2.4); the advance is 2 mm/s median, the prior-to-result disagreement 17-37 mm/s; Livox 3 within 2.7 cm; 44 (the L2 recording) 0.62 m apart at 274.8 s, above 0.50 m from 59.8 s; Livox 4 0.44 m apart in the final map. On Livox 4 the hand-offs are first 1 cm apart at window 297 and the difference grows from window 455, where the run is weakest (Codex's check of 2026-12-12; task 2.4's dating at 179-183 s was wrong). Decided again with the instrument (I2's report, then I9's experiment if a change has to be judged) |
-| P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P4a | 1.5-2 days | January, after P4a's decision (the user, 2026-12-20) |
+| P4a | The start velocity over a gap | `start-velocity-over-gap` | P1, P6a | 1.5-2 days | **not built**, 2026-12-23 (the user): coded and measured on a branch 2026-12-12 (tasks 1.1-2.4), never merged, the branch deleted. The advance is about 2 mm/s in the median, the solve moves the start velocity 17-37 mm/s from its prior anyway; no gain shown (Livox 3 at most 2.7 cm apart; Livox 4 0.44 m, mostly where the scans hold almost nothing). The surface pattern now measures the travel in such sections where the surfaces carry a pattern (the two not measured together). It would need a new measurement and new baselines. On Livox 4 the hand-offs are first 1 cm apart at window 297 and the difference grows from window 455 (task 2.4's dating at 179-183 s was wrong). F2a stays a recorded weakness (marker K3 `should_fail`); measurements in `openspec/changes/archive/2026-12-23-start-velocity-over-gap` |
+| P4b | The tail re-propagation's acceleration | `tail-repropagation-acceleration` | P1, P6a | 1.5-2 days | January, on its own: P4a is not built (the user, 2026-12-20 and 12-23) |
 | P5 | Settings audit: the table against today's settings, the user's decisions, dead settings removed | `settings-audit` | V1 | 1-2 days | January (the user, 2026-12-20) |
 | P6 | The fit's open probe questions that are left (tasks 2.3, 3.1, 3.2 and the stations' probe point, group 6). The odometry's part of the old P6 is track I | `per-term-probes` | I1 | 1-2 days | todo |
 | P7 | The wall pattern as a measure of travel: the along yardstick (which already places 164 of 231 moments of the corridor recording within 4 cm, as a check only) read against earlier returns only, with finer patterns, the reflectivity, and the controls; then the decision on a route into dMapper | `wall-pattern-travel` | | 1-2 days | **rejected** 2026-12-09 (the user): measured on the corridor recording, the bars not met (planted slides right 76-78 % against 95 %; earlier returns only: wrong 14-18 % against 2 %, the last 8 s 26 %; density control 11-14 % against 5 %; reflectivity no agreeing moment). No route into dMapper; the tool options not merged (branch `region/verification/2026-12-09-wall-pattern-yardstick`); result `experiments\passages\wall_pattern\result.md`; change archived |
@@ -155,13 +157,13 @@ the loop's state. Order: I2 (the "where", text and CSV) → I10 → I11 → I3 �
 | I6 | Trying a fix: the capture for exact windows and the capture-only run, `--probe reproduce` (the checkpoint measurement moved to I11) | group 13 | I4, I11 | 1-2 days | todo, the user's decision |
 | I7 | One settings control for the diagnostics, old keys as aliases | group 14 | I1, I4 (14.6 needs 11.8) | 1-2 days | todo, the user's decision |
 | I8 | Stress: how far a section moves under small changes, on one run: a list of I10's `--set` replays with the spread on top | group 15 | I10 | 1 day | todo, the user's decision. The forest case needed it and did it by hand (2026-12-20) |
-| I9 | Judging a change: I10's diff on two full results; the paired experiment deferred | group 16 | I10 | 1 day | todo, built when a change needs it (P4a). The forest case needed it: the diff takes replays only, not two saved results (2026-12-20) |
+| I9 | Judging a change: I10's diff on two full results; the paired experiment deferred | group 16 | I10 | 1 day | todo, built when a change needs it (P4a was one; not built since 2026-12-23). The forest case needed it: the diff takes replays only, not two saved results (2026-12-20) |
 
 ## Track V: baselines and the year's freeze
 
 | ID | Step | Needs | Est. | Status |
 |---|---|---|---|---|
-| V1 | New baselines after P16 and P4 (manifests and baseline folders, the old ones kept with a date); map quality on the L2 recording's three inputs; the user's look at the clouds | P4b | 1 day | January, with P4 (the user, 2026-12-20) |
+| V1 | New baselines after P16 and P4b (manifests and baseline folders, the old ones kept with a date); map quality on the L2 recording's three inputs; the user's look at the clouds | P4b | 1 day | January, with P4 (the user, 2026-12-20) |
 | V2 | The year's freeze: every recording through the frozen code (the end runs, the passage recordings with the passage settings), the run and map checks, the one Debug build, the master review; the version raised to 0.2.0, since results changed (the user, 2026-12-08) | P2, P3, P5, U6; on the 26th only without P5 (the user's decision above) | 2-3 days | todo |
 
 ## Track D: documentation (last)

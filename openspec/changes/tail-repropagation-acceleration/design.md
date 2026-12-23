@@ -30,8 +30,9 @@ change (C32 is the rotation half).
    (a) amplifies noise in the second difference; measure it before choosing.
 2. **Fallback:** the constant-velocity line when the needed samples or velocity are missing (non-IMU windows, short
    windows), so the non-accelerometer path stays identical.
-3. **Order of work:** red marker first (exists); implementation; the order and replays as in `start-velocity-over-gap`
-   but measured on top of it, with the tail effect isolated by a switch-free comparison of the two commits.
+3. **Order of work:** red marker first (exists); implementation; the order and replays as in the archived
+   `start-velocity-over-gap` (not built, 2026-12-23), measured against master, with the tail effect isolated by a
+   switch-free comparison of the two commits.
 
 ## Risks / Trade-offs
 
