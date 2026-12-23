@@ -328,9 +328,10 @@ that hold the height, when registrations of at least five later segments agree o
 - **THEN** no edge is added and the result equals the setting off
 
 ### Requirement: A measured section keeps its placement
-The fine-time step SHALL leave a weak section as the odometry placed it when the floor pattern measured at least 80 % of its
-weak windows.
+The fine-time step SHALL leave a weak section as the odometry placed it when the travel of at least 80 % of its weak windows
+was measured (the surface pattern, or the place found again after a section without hold) and the section's axis is no
+steeper than 30 degrees.
 
-#### Scenario: The floor was measured
-- **WHEN** a weak section's windows had a clear floor match
+#### Scenario: The pattern measured the section
+- **WHEN** the surface pattern measured a weak section's windows along its weak axis
 - **THEN** the step logs it and moves no node of the section

@@ -1,5 +1,8 @@
 # Tasks
 
+**What became of it:** merged 2026-12-20, removed from the code 2026-12-22 on the user's decision, replaced by
+`surface-pattern-hold` (its task 6.1). Open tasks below are not going to be done.
+
 Release only. Numbers before verdicts; a **Stop** waits for the user. Design work on Fable high, runs and checks on Opus
 medium. Branch `feature/2026-12-20-ground-pattern` (worktree region-a), based on the trial branch.
 
@@ -14,7 +17,9 @@ medium. Branch `feature/2026-12-20-ground-pattern` (worktree region-a), based on
       descriptions; golden TOML files in their own commit.
 - [ ] 1.4 The reading (D5): feature columns, the record's columns, the summary line.
       Done: the record's `floor_measured` (schema 4) and the `ground pattern summary` line. Open: the columns in `window_features.csv`.
+      not done: the feature was removed 2026-12-22; kept nowhere else.
 - [ ] 1.5 Build; tests; the clean-code reviewer; step checks with the setting off: every guard IDENTICAL.
+      not done: no record of it; the feature was removed 2026-12-22.
 
 ## 2. The forest
 
@@ -36,6 +41,7 @@ medium. Branch `feature/2026-12-20-ground-pattern` (worktree region-a), based on
 - [x] 3.1 Livox 3 once with the setting on: difference from its baseline, wall pairs. (new baselines f6413406)
 - [ ] 3.2 Recording 9 by `--from-snapshot` is not possible (the odometry changes): the reading alone on its saved
       result first (share of windows with a clear match in the passage), then one run on the user's go.
+      not done: the feature was removed; recording 9 was run with the surface pattern (`surface-pattern-hold` design).
 - [x] 3.3 **Stop (Fable high):** (decided by the user with 3.4)  used everywhere or only in weak sections (D4); the sigma; what follows of D7.
 - [x] 3.4 The user's decision: on in the Livox settings (new baselines), kept off, or removed. On in the Livox settings (8c9d525a, 2026-12-20).
 
@@ -43,5 +49,7 @@ medium. Branch `feature/2026-12-20-ground-pattern` (worktree region-a), based on
 
 - [ ] 4.1 Knowledge files, the guide, CLAUDE.md, roadmap, tracker R73, the docs index.
       Done: the guide, CLAUDE.md, roadmap, docs index (26271250, 9f316b94). Open: which region owns the new files (owners.toml), the knowledge file, tracker R73's entry.
-- [ ] 4.2 Register, master reviewer after the push, archive.
+      not done: the files were removed; the replacing change's knowledge entries are in `docs/regions/`.
+- [x] 4.2 Register, master reviewer after the push, archive.
       Done: register (3fa1a322). The master review of 91fc195a..c78dd5cc started 2026-12-21.
+      Archive: done with the archive of 2026-12-23.

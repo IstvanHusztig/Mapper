@@ -295,6 +295,31 @@ nothing to correct; range and angle going together; a bin no surface connects; n
 draw of the cap; the lookup) and the `FittedResponseTests` of `tests/test_reflectivity.py` (the converter's copy, the
 near, grazing, normal-less and saturated points, the options, the refusals, the fallback).
 
+## surface_pattern.py
+The Python reference of the surface pattern (`use_surface_pattern`, OpenSpec change `surface-pattern-hold`, design
+D2-D4) and its planted test with a known answer, on a saved result; no dMapper run.
+
+    python tools/surface_pattern.py measure <result> --from T0 --to T1 --out answers.npz
+    python tools/surface_pattern.py judge <answers.npz>...
+    python tools/surface_pattern.py export <result> --from T0 --to T1 --every S --out <folder>
+    python tools/surface_pattern.py chain <result> --from T0 --to T1
+
+`export` gives the scans of the C++ port's check (`tests/surface_pattern_test.cpp`, the skipped case). `measure`, `judge`
+and `chain` still read without the C++'s places between the cells; `export` has them. The file's head describes every
+command. Test: `tests/test_surface_pattern.py`.
+
+## place_after_lost_hold.py
+The Python reference of finding the place again after a section without hold (`use_place_after_lost_hold`, OpenSpec
+change `place-after-lost-hold`, design D1-D3), and the test with known shifts. Needs numpy, scipy and laspy.
+
+    python tools/place_after_lost_hold.py section <result folder> <from s> <to s>
+    python tools/place_after_lost_hold.py planted <result folder> <from s> <to s> --count 40 --seed 1 --out rows.csv
+
+`section` prints what the windows after the section answer; `planted` moves the later windows by a known 0.2-1.5 m at
+random times and counts the answers that bring them back. Seconds are of the recording's clock. The points come from the
+result's clouds, placed with the odometry's own poses (the window record). The tool has no counterpart of the C++'s
+check of the second window's later half (design D3, tracker R76). Test: `tests/test_place_after_lost_hold.py`.
+
 ## loop_graph.py
 
 dMapper's loop closure pose graph in Python, to prototype a rule in minutes before any C++. It reads a loop closure capture

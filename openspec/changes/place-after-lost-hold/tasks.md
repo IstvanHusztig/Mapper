@@ -19,10 +19,11 @@ Release only. No run, replay or batch without the user's go. **Stop** waits for 
 - [x] 3.1 G1 at the sign, with all surfaces and with the floor version.
 - [x] 3.2 G2: the whole of Livox 4 and recording 9, the forest's 30-82 s.
 - [ ] 3.2b G5, the time.
+      not done: not measured; kept as gate G5 in the design and in `docs/roadmap.md`.
 - [x] 3.3 **Stop: the numbers to the user.**
 
 ## 4. Full runs and the look
 - [x] 4.1 (2026-12-22: the sign's pole within 6 cm; one move in the walk, at the sign; 3985 s with builds beside it) The forest in full (all surfaces; without the stricter fine-time rule, which is its own step: roadmap P16).
 - [x] 4.1b (2026-12-22, the user's go) Small slips planted at the sign; the window's end asked too, the mark of its own and
       the refused replay (tracker R76-R78); the section's points are not written into the map again.
-- [ ] 4.2 (the user accepted the forest and the window 2026-12-22, merged; baselines owed) **Stop: the user looks at the sign.** Then the step checks, the baselines, the merge.
+- [x] 4.2 (the user accepted the forest and the window 2026-12-22, merged 9423027d and f9e39165; baselines f60121f7; step checks hold 2026-12-23) **Stop: the user looks at the sign.** Then the step checks, the baselines, the merge.

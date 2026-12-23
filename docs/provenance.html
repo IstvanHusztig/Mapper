@@ -67,7 +67,8 @@ edges and cross-floor edges, consistency pass (10 passes), <code>max_prior_veloc
 <li><b><code>settings/livox-vertical.toml</code></b> (Livox Mid-360S): the same base, plus measured gyro noise (k 1),
 Huber 3 with NDT and IMU-position information scales 0.1, exact NDT cell statistics, degenerate projection 0.02/0.04,
 offset random walk 0.01, AHRS gain 0, gyro scale z 1.004, <code>imu_edges_follow_state</code>,
-the blind-stretch rule, the match check and the fine-time placement (since 2026-11-25, 89e8047); consistency off.</li>
+the blind-stretch rule, the match check and the fine-time placement (since 2026-11-25, 89e8047), the surface pattern
+and the place after lost hold (since 2026-12-22); consistency off.</li>
 <li><b>Still HDMapping's in today's code:</b> the NDT point term and its cell map (<code>update_rgd</code>, the
 bucket statistics used by default), the motion-model edges with the generated
 <code>observation_equations</code> Jacobians, the scan-to-map window optimization's structure, the consistency pass
@@ -146,6 +147,10 @@ literature the repo does not cite; nothing in it was used.</p>
 <tr><td>2026-11-25</td><td>Fine-time placement of a blind stretch (<code>loop-closure-fine-time-guard</code>)</td><td>After the node correction, places a weak run (sigma ≥ 1 m) in time along its axis from surfaces other visits saw; a contradicted edge stops it.</td><td>Codex ("road B", <code>ghost_wall_review/codex/</code>, frozen prototype); the user chose it 2026-11-24; built by Claude (Fable / Opus) with the back-end region agent.</td><td><span class="on">on</span> in livox-vertical (89e8047, "the user's decision on the Livox 4 maps"); <span class="off">off</span> by default and in L2.</td><td></td></tr>
 
 
+<tr><td>2026-12-20</td><td>Weak means held by nothing (<code>weak-means-unmeasured</code>)</td><td>A weak run's uncertainty counts only the windows nothing measured, plus 5 % of the distance walked in the measured ones.</td><td>The user's question whether a section the pattern holds still counts as weak; built by Claude. The 5 % and the 80 % come from one recording.</td><td><span class="on">on</span> wherever the readings rule is on; acts only where something was measured.</td><td></td></tr>
+<tr><td>2026-12-20 – 12-22</td><td>Floor pattern (<code>ground-pattern-hold</code>)</td><td>Held a window by the reflectivity pattern of the floor alone.</td><td>Claude, from a weak section of one walk.</td><td><span class="off">removed</span> 2026-12-22 (the user), replaced by the pattern of all surfaces.</td><td></td></tr>
+<tr><td>2026-12-22</td><td>Surface pattern (<code>surface-pattern-hold</code>)</td><td>Holds a window by the reflectivity pattern of all surfaces, as firmly as the match is sure in each direction.</td><td>Claude, prototype first (<code>tools/surface_pattern.py</code>), planted shifts with a known answer; the user's decision on its numbers.</td><td><span class="on">on</span> in the Livox settings; <span class="off">off</span> built in.</td><td></td></tr>
+<tr><td>2026-12-22</td><td>Place after lost hold (<code>place-after-lost-hold</code>)</td><td>After a short section without hold, lays what is seen on what was seen before and moves the path if one place fits clearly best.</td><td>Claude, from a doubled street sign; prototype <code>tools/place_after_lost_hold.py</code>, limits read off the same recordings.</td><td><span class="on">on</span> in the Livox settings; <span class="off">off</span> built in.</td><td></td></tr>
 <tr><td>2026-10-01 – 11-25</td><td>Verification kit (summary)</td><td>Golden baselines and <code>compare_baseline.py</code>; synthetic tests (scan-to-map, loop closure, consistency); odometry snapshot; window and loop-closure capture and replay; per-term table, window verdict, honesty readings; truth routes R1–R3 and fixtures F-a…F-e, K8; <code>wall_pairs.py</code>, <code>map_quality.py</code>, <code>trajectory_seams.py</code>, plan overlays; step checks and end runs.</td><td>Claude (Opus, Sonnet, Fable), the region agents, Codex reviews of the tools; the user's pass rules.</td><td>tooling; no result change.</td><td></td></tr>
 </table></div>
 

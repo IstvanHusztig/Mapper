@@ -27,6 +27,10 @@ diagnostics show how the weights balance. It owns the weights' formulas, not the
   multiplies by its own scale), `random_walk_prior_cov` (`apply_gyro_bias_prior`, `prepare_acc_term`),
   `velocity_prior_cov_over_gap` (`prepare_velocity_state`). These callers are the inertial region's: a change of one
   of these formulas changes the priors it carries from window to window, and its tests move with it.
+- The surface pattern's hold: `hold_surface_pattern` puts the window's middle node, the target and the 3x3 information
+  the measurement states into the model (`surface_pattern_node`, `_target`, `_information`); the term table has the
+  source `surface_pattern`, in the total and in `--term-scale`. The information comes from the measurement
+  (`surface_pattern.cpp`, not this region's), not from a setting; `surface_pattern_floor_sigma_m` 0.015 is its floor.
 - The table and records to the `WindowTermSink` port (`src/application/window_term_sink.h`); the CSV adapter writes them.
 
 **Invariants others rely on**
@@ -151,6 +155,11 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 
 ## Experiments
 
+- **2026-12-22, the surface pattern's weight** (`surface-pattern-hold`, merged 9423027d). The weight is the information
+  the match states, in place of the floor pattern's fixed 4 cm. At the hold's own weight a weak section reads 51.54-52.02 m
+  in four variants; before a fault in the between-cells rule was repaired, the same weight missed (34.14 m) and x5 did not
+  (51.22 m). At full claim the hold has 3-6 % of the stiffness along travel; the carried velocity claims to be more exact
+  than it is (its end velocity 6 claimed sigmas off in the failed replay). Design, "Measured in C++".
 - **2026-12-02, two weights of the revisit fit set from measured noise (the back-end's `tools/revisit_fit.py`; design
   D36 of `revisit-joint-fit`; change `passage-bridge-placed-first` D2, D3).**
   - The accelerometer windows every T/2 are whitened with the kernels' covariance plus an independent part per window,
@@ -278,6 +287,10 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 
 ## Ideas rejected
 
+- **Less trust in the carried velocity everywhere** (weight of the start-velocity prior x 0.1, to mend a doubled object
+  after a turn without hold): fails its gates (a weak section 43.6 / 44.2 m against 48-53 by the step count, a
+  well-held recording up to 28 mm off against a limit of 5). Replaced by finding the place again
+  (`place-after-lost-hold`; numbers in `openspec/changes/archive/2026-12-23-surface-pattern-hold/design.md`).
 - **Rescue weights for the stairwell window 213** (re-solve with inflation k 1, a 0.02 m/s² accelerometer floor):
   no help; removed (`2026-10-09-imu-always-on/tasks.md` 3.1).
 - **Offset random walk 0.01 m/s²/√s**: one 44 run lost half its loops; 0.0001 kept (same source).

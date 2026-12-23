@@ -57,6 +57,11 @@ that information calls blind.
   second copy there, beside `ndt_term.cpp::ndt_point_weight` and `apply_huber_and_scale`. A change of a rule here must
   be made there too (orchestrator / solver).
 
+**Beside it, not this region's** (no file of them is named in `owners.toml`, so they are the orchestrator's): the hold of
+the surface pattern (`surface_pattern.*`, `surface_pattern_step.*`, `use_surface_pattern`), which holds a window along a
+direction this region's terms do not, and the comparison of places after a section without hold
+(`place_after_lost_hold.*`, `lost_hold_step.*`, `use_place_after_lost_hold`). Both on in the Livox settings.
+
 ## Owns
 
 - `src/domain/ndt_term.h`, `src/domain/ndt_term.cpp`: the point terms of both grids (`sum_ndt_point_terms`,
@@ -93,6 +98,11 @@ that information calls blind.
 
 ## Known flaws
 
+- **R73** (open): in a section where the LiDAR holds almost nothing along the path (information ratio 0.011-0.023) the
+  odometry's distance is unstable; five replays and runs of one section ended 6-49 m apart, and the degeneracy
+  projection's thresholds switch the LiDAR off there. Cause not found. The surface pattern (not this region's) holds
+  such a section where the surfaces carry a pattern: the same section in four variants 51.54-52.02 m, ends at most
+  0.56 m apart (`openspec/changes/archive/2026-12-23-surface-pattern-hold/design.md`, "Measured in C++").
 - **C16** (reported): fractional degeneracy projection. For a direction with scale `s` between 0 and 1 the projected
   block carries `s^2` of the curvature but `s` of the gradient, so along that direction the NDT step is `1/s` times the
   unprojected one. Today: `ndt_term.cpp::ndt_degeneracy_projection` (the ramp of `s` between `projection_ratio` and

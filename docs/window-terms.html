@@ -98,7 +98,8 @@ degrees. Its <b>pull</b> is <i>m</i>ᵀ<i>b</i> / weight: how far along that mot
 <ul>
 <li><b>Rows:</b> one per term (the fine and the coarse NDT grid, the NDT before the degeneracy projection, the edges'
 position and rotation rows, the gyro-bias prior, the velocity continuity, the accelerometer, the velocity prior, zero
-velocity, the end-velocity tie, the acceleration-offset prior, the origin fix), plus a <b>total</b> row (all terms
+velocity, the end-velocity tie, the acceleration-offset prior, the origin fix, and, with <code>use_surface_pattern</code>,
+the <a href="index.html#t-surface-pattern">surface pattern</a>'s hold), plus a <b>total</b> row (all terms
 together) and a <b>damping</b> row (what the solver's damping adds).</li>
 <li><b>Twice per window:</b> at the <b>guess</b> (before the first iteration) and at the <b>result</b> (after the last).</li>
 <li><b>Also per term:</b> its cost and number of residuals.</li>

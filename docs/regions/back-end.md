@@ -187,6 +187,13 @@ orchestrator's):
   Remedy for the normal settings: the time-support limit (2026-12-10, Experiments; on in
   `settings/livox-vertical.toml`), which takes 91 => 100 out; the passage settings run without it. Not exercised on data: a walk with a fitted and a one-pass portion; the stage overruling a
   portion whose loop edges were used.
+- **R74** (open, recorded): a weak window the surface pattern measured counts as measured even when its solve stalled
+  after the match (the mark is the match at the guess, not agreement of the result with it); it then adds only 5 % of its
+  small placed distance and none of its pace error.
+- **R75** (open, minor): the weak rule's measured part takes 5 % of the full 3D placed move, not the move along the
+  run's axis, so it comes out slightly large (the safe side).
+- A section found again after a section without hold counts like a pattern-measured one and is named "held by the
+  surface pattern" by the places list and `--probe report` (R79, open). The stricter fine-time rule is roadmap P16.
 - Revisit fit prototype: a moment that starts more than a metre off along a passage is not repaired by the coarse
   levels and is placed, or not, by a slow creep at the finest level; the outcome turns on a few decimetres of the
   start (recording 9, 147-149 s; design D34, D35). Codex's open findings: the pair rows' projection, the pair search
@@ -223,20 +230,19 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 
 ## Experiments
 
-- **2026-12-20, weak means held by nothing, built, acts with the floor pattern on** (change `weak-means-unmeasured`,
-  merged b5fad63a). A weak run's sigma (`weak_runs` -> `set_run_sigma`, `loop_closure.cpp`) takes S1 and S2 over each
-  unbroken gap of windows the floor pattern did not measure (`WindowReadings::floor_measured`), the gaps added as
-  squares, plus `LoopOdometryRule::floor_drift_share` (5 %) of the distance placed in the measured windows; a run
-  without a measured window gives the old sigma bit for bit. `held_by_floor` (at least `floor_held_share` = 80 % of
-  the weak windows measured) is the one test, used by the fine-time step (a held run is left as placed), the places to
-  check and `--probe report` ("held by the floor pattern", ranked after the weak runs: with the flagged windows if it holds any, otherwise last;
-  `place_group` in `report_places.cpp`) and the
-  node card. Forest (`raw data/livox/erdő`, record of `lio_result_2`): the first weak run (0:22-1:09, 46 m) 57.1 ->
-  about 2.6 m; the path under 1 mm; Livox 3 within 1 mm (new baseline 56b6733e). The 5 % comes from the forest alone
-  (steps 49 m, result 52 m) and the 80 % too: not validated. Since 2026-12-22 the pattern is that of all surfaces and
-  the names are `pattern_measured`, `pattern_drift_share`, `held_by_pattern`, `pattern_held_share`. Open: the user's look at the forest (task 2.2).
-  Registrations inside such a run are judged as before (`loop_closure_skip_blind_edges`, the time-support limit and the
-  passage stage read the shape, not the pattern; design D3).
+- **2026-12-20 .. 12-22, weak means held by nothing** (change `weak-means-unmeasured`, merged b5fad63a; since
+  2026-12-22 on the surface pattern and the found-again place). A weak run's sigma (`weak_runs` -> `set_run_sigma`,
+  `loop_closure.cpp`) takes S1 and S2 over each unbroken gap of windows nothing measured
+  (`WindowReadings::travel_measured()`: `pattern_measured`, or `place_found_again`), the gaps added as squares, plus
+  `LoopOdometryRule::pattern_drift_share` (5 %) of the distance placed in the measured windows; only the axis's
+  horizontal part is counted on. A run without a measured window gives the old sigma bit for bit. `held_by_pattern`
+  (at least `pattern_held_share` = 80 % of the weak windows measured, axis at most 30 deg steep) is the one test, used
+  by the fine-time step (a held run is left as placed), the places to check and `--probe report` ("held by the surface
+  pattern"). Tests `-tc="loop closure odometry steps*"`, `loop fine time corridor: a stretch the surface pattern
+  measured*`. Measured with the floor's pattern, on one recording: a weak run of 46 m from 57.1 to about 2.6 m, the path
+  under 1 mm. The 5 %, 80 % and 30 deg are not validated on a second one. Registrations inside such a run are judged as
+  before (`loop_closure_skip_blind_edges`, the time-support limit and the passage stage read the shape, not the
+  pattern; design D3).
 
 - **2026-12-10, time-support limit of a loop edge, built, on in `settings/livox-vertical.toml`**
   (`loop_closure_time_support_limit`, off by default, needs the readings rule; change `loop-edge-time-support-limit`,

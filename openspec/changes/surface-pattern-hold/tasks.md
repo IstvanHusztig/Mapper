@@ -39,7 +39,9 @@ each with its basis.
       `use_ground_pattern` also on; golden TOML files in their own commit.
 - [ ] 2.4 The reading (D10): `pattern_sigma_weak_m` in the readings, record schema 5, snapshot and loop closure
       capture formats (older files still load), feature columns, the summary line; the fine-time rule reads the sigma.
-- [ ] 2.5 (build, tests and the clean-code reviewer done 2026-12-22; the step checks are owed) Build; tests; the clean-code reviewer; step checks with the setting off: every guard IDENTICAL (about
+      not done as written: a yes/no mark (`pattern_measured`, sigma along the weak axis 0.10 m or less) is stored instead of
+      the sigma (record schema 4, snapshot, capture) with a summary line, no feature columns; kept in design D10.
+- [x] 2.5 (build, tests and the clean-code reviewer done 2026-12-22; the step checks hold 2026-12-23, 44_short identical: `docs/PERFORMANCE.md` section 14) Build; tests; the clean-code reviewer; step checks with the setting off: every guard IDENTICAL (about
       45 min, its usual time).
 
 ## 3. Replays of sections (gates R)
@@ -49,48 +51,60 @@ each with its basis.
       About 5-6 min each (basis: the floor version's 4 min plus 170 windows x 0.1-0.5 s).
 - [ ] 3.2 (2026-12-22, repaired: Livox 3 at most 1.1 mm; the forest's 300-380 s and the time not run) R2 and R5: forest 300-380 s and Livox 3 100-130 s, setting on against off; time per window; the per-term
       table's weights.
+      not done: the forest's 300-380 s replay and the time per window not run; the time was measured on the whole of
+      Livox 3 (`docs/PERFORMANCE.md` section 14).
 - [x] 3.3 (2026-12-22, repaired: 9.68 m, without a pattern 9.64 m) R3: Livox 4, 100-110 s and windows 288-292, with the per-term table. Needs a record of a Livox 4 run; if
       none is kept, one run first (about 40 min; basis: the seven-run family's 4.5 h).
 - [ ] 3.4 R4: `--replay-from` with the record's settings bit for bit.
+      not done on a recording: kept by the unit test `window record: with the surface pattern on, the rebuild gives the
+      points the run matched against, and its replay repeats the run`.
 - [ ] 3.5 The forest's weak section once more with a `/fp:fast` build of the same code (scratch worktree, outside the
       presets): the end at most 1.0 m from 3.1's. A larger difference means a decision that flips is left somewhere.
+      not done: no `/fp:fast` run recorded; the check is described in `CLAUDE.md` (Testing, position check).
 - [x] 3.6 **Stop: the numbers to the user.** (2026-12-22; the user: always on when accepted, it replaces the floor version;
       the go for the full runs is asked)
 
 ## 4. Full runs (gates F; each on the user's go)
 
-- [ ] 4.1 The forest. About 80-90 min (basis: 74 min with the floor version, `gp_full.log`, plus 1 763 windows x
+- [x] 4.1 (2026-12-22: design, "Full runs": 51.7 m on 30-82 s; accepted by the user) The forest. About 80-90 min (basis: 74 min with the floor version, `gp_full.log`, plus 1 763 windows x
       0.1-0.5 s). `verify-run`; the result's folder for the user's look.
 - [ ] 4.2 Livox 4. About 45 min. Its weak sections against the steps if 1.2 let them count; wall pairs; `verify-run`.
-- [ ] 4.3 Recording 9 with `livox-vertical-passages.toml`. About 50 min (basis: 44 min measured 2026-12-08). The blind
+      not done: a whole new Livox 4 run was left out by the user (similar to Livox 3); sections were replayed (3.3).
+- [x] 4.3 (2026-12-22: the same map as without a pattern, 0.37 m at most, its largest loop correction 0.8 -> 3.2 m; design, "Full runs"; the stations and stage D's limits are not recorded) Recording 9 with `livox-vertical-passages.toml`. About 50 min (basis: 44 min measured 2026-12-08). The blind
       stretches as the odometry leaves them against the stations; stage D's limits.
-- [ ] 4.4 Livox 3: difference from its baseline, wall pairs (about 15 min).
-- [ ] 4.5 **Stop (Fable high): the numbers and the maps to the user. The user decides:** this one replaces the floor
+- [x] 4.4 (2026-12-22: within 6 mm of the floor version, new baselines f60121f7; wall pairs not recorded) Livox 3: difference from its baseline, wall pairs (about 15 min).
+- [x] 4.5 (2026-12-22: the user accepted it; merged 9423027d, on in the Livox settings, the floor version removed) **Stop (Fable high): the numbers and the maps to the user. The user decides:** this one replaces the floor
       version and is switched on in the Livox settings (new baselines), or it is not merged.
 
 ## 5. The fine-time rule without a yes/no limit (back-end; after 4.5, its own numbers)
 
-- [ ] 5.1 Prototype on the forest's loop closure capture (`tools/loop_graph.py`, `tools/loop_fine_time.py`): the
+- [ ] 5.1 not done: the stricter fine-time rule is roadmap P16 (January). Prototype on the forest's loop closure capture (`tools/loop_graph.py`, `tools/loop_fine_time.py`): the
       pattern's sigma in the size of a weak run; 30-82 s must stay as the odometry placed it.
 - [ ] 5.2 **Stop: the numbers to the user**, then build or leave D10's first step.
+      not done: follows 5.1, roadmap P16.
 
 ## 6. Close (after the user's yes in 4.5)
 
 - [x] 6.1 (2026-12-22) The floor version removed: `ground_pattern.*`, `ground_pattern_step.*`, its term, source, reading, settings
       and tests; what a settings file with the removed keys does; golden TOML files in their own commit.
-- [ ] 6.2 The Livox settings switched, new baselines in their own commit; step checks and end runs (about 45 and
+- [x] 6.2 (2026-12-22: switched 3cd68d05, baselines f60121f7, register 36745147; step checks hold 2026-12-23) The Livox settings switched, new baselines in their own commit; step checks and end runs (about 45 and
       50 min); the check register (changed checks go to the user).
 - [x] 6.2b The search's time (the user's go, 2026-12-22): on Livox 3 it takes 112 ms per window, 67 of them to clear and walk
       through a grid of 2.1 million cells of which about 5,900 are filled. One grid per search, only the filled cells visited
       and cleared; every window bit for bit as before. **Stop: the times to the user** before the merge.
       Done 2026-12-23: the whole of Livox 3, odometry 149 -> 98 s (73 s without the pattern), all 36 files identical with
       the baseline; step checks all hold; merged on the user's go.
-- [ ] 6.3 Knowledge files (lidar-matching, noise-budget, front-end, back-end), the guide, `CLAUDE.md`, the roadmap,
+- [x] 6.3 (2026-12-23, the documentation pass; R73 stays open in the tracker) Knowledge files (lidar-matching, noise-budget, front-end, back-end), the guide, `CLAUDE.md`, the roadmap,
       tracker R73, the docs index.
-- [ ] 6.4 The master reviewer after the push; archive (with a delta that removes `ground-pattern-hold`'s requirements
+- [x] 6.4 The master reviewer after the push; archive (with a delta that removes `ground-pattern-hold`'s requirements
       if that change is archived by then).
+      The master reviews ran (91fc195a..c78dd5cc 2026-12-21, 7360d3d3..36745147 2026-12-22, 2026-12-23); archive: done with
+      the archive of 2026-12-23. not done: the delta removing `ground-pattern-hold`'s requirements (that change's spec is not
+      made a main spec, so there is nothing to remove).
 - [ ] 6.5 The pattern matching stays an option beside the consistency pass (shown in the run panel), **on by default**: the
       user, 2026-12-20, who also accepted its time cost. A sensor it was not tried on says so in its settings file.
+      not done: shown in the run panel and on in the Livox settings files (the GUI starts with them), but the built-in
+      default is off and `settings/l2-vertical.toml` says nothing about it; kept in this task.
 
 ## 7. Only where it is needed (decided by the user, 2026-12-20)
 

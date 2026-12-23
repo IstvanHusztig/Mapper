@@ -195,7 +195,9 @@ the two visits are by registering their points, and spreads the correction over 
   <li><b>Pose graph.</b> Unknowns: one pose per segment. Odometry edges tie neighbouring segments to the move the odometry
   made between them, with <code>loop_closure_odometry_sigma_m</code> / <code>_deg</code> (0.1 m, 0.5°) or, with
   <code>loop_closure_odometry_from_readings</code>, with a sigma from the windows' readings: a run of weak windows is
-  loosened along its weak axis, by its duration and its speed against the pace around it. Loop edges tie the two
+  loosened along its weak axis, by its duration and its speed against the pace around it (windows measured by the
+  <a href="index.html#t-surface-pattern">surface pattern</a> or a place found again are left out of both, see
+  <a href="index.html#p-loop">[loop_closure]</a>). Loop edges tie the two
   segments of a revisit to the registered correction, weighted by its information (fallback
   <code>loop_closure_edge_sigma_m</code> / <code>_deg</code>, 0.05 m / 0.3°). The first segment is fixed. Solved by
   least squares (<code>optimize_loop_pose_graph</code>).</li>
@@ -213,7 +215,8 @@ the two visits are by registering their points, and spreads the correction over 
   <li><b>Fine-time placement</b> (optional, <code>loop_closure_fine_time_placement</code>): for each weak run whose sigma
   along is at least 1 m, the scans of its windows and one segment on either side are compared with surfaces across the
   run's axis that windows at least 12 s away saw; a profile of offsets along the axis, zero at both ends, is fitted, and
-  the nodes move along the axis by it. A kept edge that contradicts the profile stops it; no edge is dropped.</li>
+  the nodes move along the axis by it. A kept edge that contradicts the profile stops it; no edge is dropped. A run held
+  by the surface pattern (<a href="index.html#t-weak-run">weak run</a>) is left as the odometry placed it.</li>
 </ol>
 
 <div class="note"><b>What it cannot do</b>

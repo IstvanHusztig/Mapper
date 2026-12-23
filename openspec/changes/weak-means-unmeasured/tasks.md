@@ -6,10 +6,12 @@
 ## 2. What the user sees
 
 - [x] 2.1 The places list and `--probe report` with the two names (D4); tests
-- [ ] 2.2 The user's look at the forest
+- [x] 2.2 The user's look at the forest
+      The user accepted the forest result on 2026-12-22 ("i'm happy with GUI and forrest result"), and that result was made
+      with this rule.
 
 ## 3. Close
 
-- [ ] 3.1 Clean-code review, step checks, knowledge file, guide, archive
+- [x] 3.1 Clean-code review, step checks, knowledge file, guide, archive
       Done: clean-code review, step checks, merge (b5fad63a); knowledge file, guide and the result view's page (2026-12-21).
-      Left: archive, after 2.2.
+      Archive: done with the archive of 2026-12-23.
