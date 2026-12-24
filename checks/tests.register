@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 855 cases (7 should_fail, 42 skip), 6455 assertions, 761 python tests
-# assertions by macro: CHECK 4632, CHECK_FALSE 604, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1140, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 375 calls of helpers, 2487 values, 1160 loop lines, 3256 number lines; 104 built files; 2451 python assertions
-# python lines by kind: assert 2473, call 122, conditional 2, default 110, guarded 108, loop 164, number 2185, skip 1, value 92
+# totals: 857 cases (7 should_fail, 42 skip), 6479 assertions, 766 python tests
+# assertions by macro: CHECK 4649, CHECK_FALSE 609, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1142, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 376 calls of helpers, 2491 values, 1161 loop lines, 3269 number lines; 104 built files; 2467 python assertions
+# python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2185, skip 1, value 92
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -8684,6 +8684,28 @@
   assert: CHECK(has(text, "No pass measured it."))
   assert: CHECK(has(text, "loaded only within 0.30 m"))
 
+[case] tests/place_report_test.cpp :: place report: a spot whose points are not loaded keeps what the report has of it
+  markers: -
+  value: SpotSeen &seen = marked.box[2].seen
+  number: seen.radius_m = 0.5f
+  number: seen.passes.seen = {{1001.2, 1001.6, 9}}
+  number: marked.box[2].said = {{"Not judged: no record"}, {"The passes were moved 0.10 m against each other."}}
+  number: marked.box[2].said = {{"Not judged: no record now"}, {"Something said without the points."}}
+  number: marked.session.places[2].words = "typed later\n Position in the map: of the user's"
+  assert: CHECK(has(text(known), "\n2. Spot at 0:01 (a spot, A2)\n Note: typed later\n"))
+  assert: CHECK(has(text(known), " m, radius 0.50 m\n Measured by:\n Pass 1: 0:01 to 0:01, window 2, 9 points\n" " dMapper: The passes were moved 0.10 m against each other.\n dMapper: Not judged: no record now\n"))
+  assert: CHECK_FALSE(has(text(known), "not known"))
+  assert: CHECK_FALSE(has(text(known), "Something said"))
+  assert: CHECK(text(text(known)) == text(known))
+  assert: CHECK(has(text(""), "not known"))
+  assert: CHECK(has(text(text("")), "not known"))
+  number: marked.session.places[1].spot_radius_m = 0.8f
+  assert: CHECK(has(text(known), "not known"))
+  number: marked.session.places[1].spot_radius_m = 0.5f
+  assert: CHECK_FALSE(has(text(known), "not known"))
+  number: marked.session.start_s = 1000.5
+  assert: CHECK(has(text(known), "not known"))
+
 [case] tests/place_report_test.cpp :: place report: found places alone are no marks of the user's; a new name or a note is
   markers: -
   assert: CHECK(has_marks(marked.session))
@@ -11285,6 +11307,16 @@
   assert: CHECK_FALSE(has(dir.parent_path().string()))
   assert: CHECK_FALSE(has(dir.parent_path().generic_string()))
   assert: CHECK(has("Note: the sign stands twice"))
+  number: unload.unload_place = session.places.size() - 1
+  assert: CHECK(has("Note: and here"))
+  assert: CHECK(has("Pass 1: 0:00 to 0:00, window 1"))
+  assert: CHECK_FALSE(has("were not loaded"))
+  number: again.reload_place = session.places.size() - 1
+  number: options.spot_detail_m = 0.3f
+  assert: CHECK(has("loaded only within 0.30 m"))
+  number: options.spot_detail_m = 1.5f
+  assert: CHECK_FALSE(has("loaded only within"))
+  assert: CHECK(has("Pass 1: 0:00 to 0:00, window 1"))
   assert: CHECK(report() == "as it was")
   number: bin.delete_place = session.places.size() - 1
   assert: CHECK(has("Places: " + std::to_string(session.places.size())))
@@ -11292,6 +11324,23 @@
   assert: CHECK(fs::exists(path))
   value: std::size_t files = 0
   assert: CHECK(files == before.size())
+
+[case] tests/saved_result_test.cpp :: saved result: why a result is not judged is told without the folder's path, in the report too
+  markers: -
+  call: made_up_result("no_record_report", false)
+  loop: for (const fs::path &named : {dir, dir / ""})
+  value: const SavedResult r = read_saved_result(named, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger)
+  assert: CHECK(r.record_note.starts_with("no record in dmapper_saved_result_no_record_report"))
+  assert: REQUIRE(model.result().open_result(dir.string()) != 0)
+  number: spot.add_spot = SpotAt{Eigen::Vector3f(0.5f, 1.0f, 0.5f), 1.1}
+  assert: REQUIRE(marks.apply(spot, session, std::nullopt, model.result()))
+  assert: CHECK(report.find("dMapper: Not judged: no record in dmapper_saved_result_no_record_report") != std::string::npos)
+  assert: CHECK(report.find(dir.parent_path().string()) == std::string::npos)
+  value: const SavedResult partial = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger)
+  assert: CHECK(partial.record_note.find("is missing: a partial record") != std::string::npos)
+  assert: CHECK(partial.record_note.find(dir.parent_path().string()) == std::string::npos)
+  value: const SavedResult relative = read_saved_result(fs::path(".") / dir.filename(), SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger)
+  assert: CHECK(relative.record_note == partial.record_note)
 
 [file] tests/scan_to_map_test.cpp
   default: room() :: defaults of (const Eigen::Vector3d &offset = grid_offset)
@@ -15620,6 +15669,17 @@
   assert: self.assertEqual(self.html('- one\n goes on\n - inner\n- two\n').replace('\n', ''), '<ul><li>one goes on<ul><li>inner</li></ul></li><li>two</li></ul>')
   assert: self.assertIn('<ol>', self.html('1. one\n2. two\n'))
 
+[case] tests/test_guide_tools.py :: Markdown.test_a_numbered_list_keeps_its_first_number
+  markers: -
+  assert: self.assertEqual(self.html('0. zero\n1. one\n\nText\n\n8. eight\n9. nine\n').replace('\n', ''), '<ol start="0"><li>zero</li><li>one</li></ol><p>Text</p><ol start="8"><li>eight</li><li>nine</li></ol>')
+
+[case] tests/test_guide_tools.py :: Markdown.test_a_sentence_goes_on_with_a_number_or_a_bar
+  markers: -
+  assert: self.assertEqual(self.html('- lost (0.048 m with gain\n 0) and more\n- two\n').replace('\n', ''), '<ul><li>lost (0.048 m with gain 0) and more</li><li>two</li></ul>')
+  assert: self.assertEqual(self.html('a / `b /\n|c|`\n#5 too'), '<p>a / <code>b / |c|</code> #5 too</p>')
+  assert: self.assertIn('<ol>', self.html('Text\n1. a list from one\n'))
+  assert: self.assertIn('<table>', self.html('Text\n| a |\n|---|\n| 1 |\n'))
+
 [case] tests/test_guide_tools.py :: Markdown.test_marks_inside_code_stay_as_they_are
   markers: -
   assert: self.assertEqual(self.html('a `**b** <c>` **d** *e* 2 * 3 * 4'), '<p>a <code>**b** &lt;c&gt;</code> <b>d</b> <i>e</i> 2 * 3 * 4</p>')
@@ -15648,16 +15708,36 @@
   number: fewer = [item for item in build_guide.LISTED if item[2] != 'roadmap.md']
   assert: self.assertEqual(build_guide.pages_without_chapter(fewer), ['roadmap.md'])
 
+[case] tests/test_guide_tools.py :: Guide.test_a_missing_picture_or_script_and_a_mistyped_place_are_found
+  markers: -
+  assert: self.assertEqual(build_guide.broken_links(files), ['result.html: no such file: none.js', 'result.html: no such file: pictures/none.webp', 'result.html: no such place: documents.html#nothing', 'result.html: no such place: index.html#t-nothing'])
+  assert: self.assertEqual(build_guide.missing_pictures(build_guide.read(build_guide.GUIDE / 'guide.css')), [])
+  assert: self.assertEqual(build_guide.missing_pictures('a { background: url("pictures/none.webp"), url(data:x) }'), ['guide.css: no such file: pictures/none.webp'])
+
+[case] tests/test_guide_tools.py :: Guide.test_the_made_files_are_as_they_would_be_made_now
+  markers: -
+  assert: self.assertEqual(build_guide.stale(self.files), [])
+  assert: self.assertEqual(build_guide.stale({page: self.files[page] + 'x'}), ['stale: docs/guide/result.html (run python tools/build_guide.py)'])
+
+[case] tests/test_guide_tools.py :: Guide.test_a_page_in_the_wrong_place_and_a_chapter_without_a_part_are_found
+  markers: -
+  assert: self.assertEqual(build_guide.left_over(self.files), [])
+  assert: self.assertEqual(build_guide.left_over(fewer), ['not made by anything: docs/performance.html (a page is edited in docs/guide/body/)'])
+  assert: self.assertEqual(build_guide.unknown_chapters(['index', 'window', 'forgotten']), ['no such chapter in PARTS: docs/guide/body/forgotten.html'])
+
 [case] tests/test_guide_tools.py :: Guide.test_two_pages_never_share_a_file
   markers: -
   assert: self.assertEqual(build_guide.one_name_twice([item[2] for item in build_guide.LISTED]), [])
   assert: self.assertEqual(build_guide.one_name_twice(['Notes.md', 'guide/pages/notes.html']), ['one file for two pages: Notes.md and guide/pages/notes.html'])
+  assert: self.assertEqual(build_guide.one_name_twice(['Notes.md', 'Notes.md']), ['named twice in docs/README.md: Notes.md'])
 
 [case] tests/test_guide_tools.py :: Guide.test_places_of_the_old_guide_are_led_on
   markers: -
   assert: self.assertEqual(build_guide.guide_link('regions/gui.md', '../index.html#t-pose', '../'), '../terms.html#t-pose')
   assert: self.assertEqual(build_guide.guide_link('roadmap.md', 'index.html#p-loop', '../'), '../settings.html#p-loop')
   assert: self.assertEqual(build_guide.guide_link('roadmap.md', 'regions/gui.md#x', '../'), '../pages/regions-gui.html#x')
+  assert: self.assertEqual(build_guide.guide_link('roadmap.md', 'index.html#practice', '../'), '../recording.html#top')
+  assert: self.assertIn(f'id="{place}"', self.files[build_guide.GUIDE / page])
   assert: self.assertEqual(build_guide.guide_link('regions/gui.md', '../../src/main.cpp', '../'), '../../../src/main.cpp')
 
 [file] tests/test_loop_fine_time.py
