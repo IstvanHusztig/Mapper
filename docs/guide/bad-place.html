@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en" data-up="">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A bad place · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/guide/body/bad-place.html: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a class="here" href="bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<div class="sections"><a href="#go">Go there</a><a href="#mark">Mark a spot or a section</a><a href="#density">Full density</a><a href="#say">Say what you saw</a><a href="#passes">The passes of a spot</a><a href="#recorded">What the run recorded there</a><a href="#manage">Hide, export, delete</a><a href="#report">The report file</a><a href="#send">Send it</a></div>
+<a href="recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">Using dMapper · Chapter 4</p>
+<h1>A bad place</h1>
+<p class="lead">Something looks wrong in your map. Mark it, say what you saw, and send the result to someone who can find the cause.</p>
+
+<div class="diagram" id="diagram-bad-place-to-report">
+<svg class="d" viewBox="0 0 960 236" role="group" aria-label="From seeing a bad place to sending it: mark a spot or a section, say what you saw, look at the passes and the sentences, the report is written, send the result folder" style="min-width:720px" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="bad-place-to-report-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-flow" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="bad-place-to-report-file" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-file" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="bad-place-to-report-loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-loop" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="bad-place-to-report-check" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-check" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="bad-place-to-report-planned" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-planned" d="M0,0 L10,5 L0,10 z"/></marker>
+</defs>
+<path class="d-line d-line-flow" d="M200,63 L385,63" marker-end="url(#bad-place-to-report-flow)"/>
+<path class="d-line d-line-flow" d="M575,63 L760,63" marker-end="url(#bad-place-to-report-flow)"/>
+<path class="d-line d-line-flow" d="M855,102 L855,150" marker-end="url(#bad-place-to-report-flow)"/>
+<path class="d-line d-line-file" d="M760,187 L575,187" marker-end="url(#bad-place-to-report-file)"/>
+<path class="d-line d-line-flow" d="M385,187 L200,187" marker-end="url(#bad-place-to-report-flow)"/>
+<g class="d-you">
+<rect class="d-box" x="10" y="24" width="190" height="78" rx="13"/>
+<text class="d-title" x="105" y="60">See it</text>
+<text class="d-text" x="105" y="77">go to the place</text>
+<rect class="d-tag" x="162.556" y="16" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="176.778" y="27.5">you</text>
+</g>
+<g class="d-you">
+<rect class="d-box" x="385" y="24" width="190" height="78" rx="13"/>
+<text class="d-title" x="480" y="60">Mark it</text>
+<text class="d-text" x="480" y="77">a spot or a section</text>
+<rect class="d-tag" x="537.556" y="16" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="551.778" y="27.5">you</text>
+</g>
+<g class="d-you">
+<rect class="d-box" x="760" y="24" width="190" height="78" rx="13"/>
+<text class="d-title" x="855" y="60">Say what you saw</text>
+<text class="d-text" x="855" y="77">choice and note</text>
+<rect class="d-tag" x="912.556" y="16" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="926.778" y="27.5">you</text>
+</g>
+<g class="d-tool">
+<rect class="d-box" x="760" y="150" width="190" height="74" rx="13"/>
+<text class="d-title" x="855" y="184">Passes, sentences</text>
+<text class="d-text" x="855" y="201">what was recorded</text>
+<rect class="d-tag" x="884.572" y="142" width="56.428" height="16" rx="4"/>
+<text class="d-tag-text" x="912.786" y="153.5">dMapper</text>
+</g>
+<g class="d-file">
+<rect class="d-box" x="385" y="150" width="190" height="74" rx="13"/>
+<text class="d-title" x="480" y="184">places_report.txt</text>
+<text class="d-text" x="480" y="201">written by itself</text>
+<rect class="d-tag" x="539.676" y="142" width="26.324" height="16" rx="4"/>
+<text class="d-tag-text" x="552.838" y="153.5">file</text>
+</g>
+<g class="d-you">
+<rect class="d-box" x="10" y="150" width="190" height="74" rx="13"/>
+<text class="d-title" x="105" y="184">Send it</text>
+<text class="d-text" x="105" y="201">the whole result folder</text>
+<rect class="d-tag" x="162.556" y="142" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="176.778" y="153.5">you</text>
+</g>
+<rect class="d-label-back" x="646.825" y="178.5" width="41.35" height="17" rx="4"/>
+<text class="d-label" x="667.5" y="191.5">saves</text>
+</svg>
+</div>
+
+<h2 id="go">Go there</h2>
+<p>Open the result (see <a href="result.html#open">Looking at a result</a>) and move to the place. The list <b>Places to check</b> under the result may already have a numbered ring there. Click its line to go to it.</p>
+
+<h2 id="mark">Mark a spot or a section</h2>
+<p>A <b>spot</b> is a point on a surface, for example on a doubled wall. A <b>section</b> is a part of the walk, from one <a href="terms.html#t-node">trajectory node</a> to another.</p>
+<h3>A spot</h3>
+<ol>
+<li>Right-click a point of the cloud and choose <b>Mark a spot...</b>.</li>
+<li>A ring follows the surface under the cursor. <code>Tab</code> takes the surface behind, <code>Shift+Tab</code> goes back.</li>
+<li>Click to place the spot. <code>Esc</code> or a right click cancels.</li>
+</ol>
+<p>If it says "hold the view still", wait until the view has stopped moving.</p>
+<h3>A section</h3>
+<ol>
+<li>Right-click the first node of the trajectory and choose <b>Start a section here</b>.</li>
+<li>Right-click the last node and choose <b>End the section here</b>. <b>Cancel the section</b> drops it.</li>
+</ol>
+
+<h2 id="density">Full density</h2>
+<p>A marked section or spot is loaded with every recorded point, not only the thinned <a href="terms.html#t-overview">overview</a>. Only the files that cover it are read. A spot loads, of each pass, the points within 1.5 m of the spot (<b>Detail around a spot</b> in <b>Settings...</b>).</p>
+<p>The box of the place says what is happening: "Loading at full density", then "Loaded: … points at full density." The points are held in memory, so marked places are limited by your free memory: at most half of it. If it is not enough, the box says "Not loaded: not enough free memory (see the log)." Unload or delete another place, then click <b>Try again</b>.</p>
+
+<h2 id="say">Say what you saw</h2>
+<p>Click the arrow of the box to open it. Change the title, choose <b>What did you see?</b> and write your <b>note</b>. It is saved as you type, in the result folder.</p>
+<div class="table-wrap"><table>
+<tr><th>Choice</th><th>What it means</th></tr>
+<tr><td><b>pose error</b></td><td>The path is in the wrong place or turned here: it jumps or steps sideways, or the cloud around it is offset from the rest of the map.</td></tr>
+<tr><td><b>doubled wall</b></td><td>One wall shows twice, side by side or crossing at a small angle.</td></tr>
+<tr><td><b>bent passage</b></td><td>A straight passage or wall comes out curved or kinked.</td></tr>
+<tr><td><b>blurred or missing surface</b></td><td>A surface is thick and fuzzy, or a part you walked past is missing or full of holes.</td></tr>
+<tr><td><b>other</b></td><td>Anything else: say what in your note.</td></tr>
+</table></div>
+
+<h2 id="passes">The passes of a spot</h2>
+<p>A <b>pass</b> is one time the sensor measured the spot. The box lists the passes with their times and numbers of points. Apart from them it lists the times the walk was near but measured nothing there. Until the points are loaded, the box shows only when the walk passed near, taken from the trajectory.</p>
+<ul>
+<li>The slider "within … m of the spot" sets how far around it the passes are looked for (0.5 m at first; it is saved with the spot). Both images of a doubled wall must be inside.</li>
+<li><b>Colour by pass</b> draws the points around the spot, and the part of the walk of each pass, in the pass's colour. Click a colour to choose another.</li>
+<li>Click a pass to see that part of the walk. The view then turns about a point on the walk.</li>
+</ul>
+
+<h2 id="recorded">What the run recorded there</h2>
+<p>A box also says in a sentence or two what was noticed there, for example:</p>
+<ul>
+<li>the path is bent more than the gyro measured (see <a href="terms.html#t-bend">bend</a>),</li>
+<li>the path moves faster than a person walks,</li>
+<li>the gyro's error was estimated unusually large (<a href="terms.html#t-gyro-bias">gyro bias</a>),</li>
+<li>the scans gave no firm hold, so the position along the walk is less sure (see <a href="terms.html#t-without-hold">section without hold</a>).</li>
+</ul>
+<p>These are shown in orange. The box can also say how far the steps after the odometry moved that part, or moved the passes against each other. The numbers behind the sentences are in the result's files. See <a href="terms.html#t-verdict">window verdict</a>.</p>
+<p>If the box says <b>Not judged: …</b>, the result holds nothing to judge the place by. The reason follows.</p>
+
+<h2 id="manage">Hide, export, delete</h2>
+<ul>
+<li>The <b>eye</b> hides a spot's or a section's points. They stay in memory and are not drawn. Right-click the box for <b>Unload the points</b>, which frees the memory. Your note stays.</li>
+<li>The export button (or <b>Export the points...</b>) writes all recorded points of the spot or section into one LAZ file, for CloudCompare for example. It waits while something is processed.</li>
+<li>The <b>bin</b> deletes the place. A marked section can also be deleted from the right-click menu of the map. <b>Undo</b> (<code>Ctrl+Z</code>) brings it back, <b>Redo</b> (<code>Ctrl+Y</code>) deletes it again.</li>
+<li>If you deleted places that came from the run, <b>Add the found places again</b> brings them back.</li>
+</ul>
+
+<h2 id="report">The report file</h2>
+<p>The window writes <code>places_report.txt</code> into the result folder by itself, whenever the places are saved. It appears only when you have marked a place, renamed one, chosen what you saw or written a note. It is written again once a spot's points are loaded.</p>
+<p>It holds the version, the result's name, the length and time of the walk, and for each place:</p>
+<ul>
+<li>its title and kind,</li>
+<li>what you saw and your note,</li>
+<li>the time and the <a href="terms.html#t-window">windows</a>,</li>
+<li>for a spot, its position, radius and passes,</li>
+<li>the sentences the box shows.</li>
+</ul>
+<p>It contains no folder paths.</p>
+<div class="warn"><b>Write in the boxes</b>The file is overwritten each time. Put your own notes into the boxes of the places, not into the file.</div>
+
+<h2 id="send">Send it</h2>
+<p>Send the whole result folder, not only the report. If you are asked for it, send the raw recording too. Some files of the result folder, such as <code>session.mjs</code>, name folders on your computer.</p>
+<div class="pager">
+<a href="result.html"><small>Back</small>Looking at a result</a>
+<a class="next" href="recording.html"><small>Next</small>Recording well</a>
+</div>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

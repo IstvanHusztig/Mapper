@@ -24,22 +24,22 @@
 <div class="layout">
 <nav class="menu" aria-label="Chapters">
 <div class="part">Using dMapper</div>
-<div class="later" title="Not in the sample yet"><span class="nr">1</span><span>First steps</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">2</span><span>The window</span></div>
+<a href="first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="window.html"><span class="nr">2</span><span>The window</span></a>
 <a class="here" href="result.html"><span class="nr">3</span><span>Looking at a result</span></a>
-<div class="sections"><a href="#open">Open a result</a><a href="#move">Move in the view</a><a href="#colours">Colours and point size</a><a href="#show">Show and hide things</a><a href="#behind">Hide points behind surfaces</a><a href="#density">The overview's density</a><a href="#places">Places to check</a><a href="#trajectory">Read the trajectory</a><a href="#wrong">When something looks wrong</a></div>
-<div class="later" title="Not in the sample yet"><span class="nr">4</span><span>A bad place</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">5</span><span>Recording well</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">6</span><span>Known limits</span></div>
+<div class="sections"><a href="#open">Open a result</a><a href="#move">Move in the view</a><a href="#colours">Colours and point size</a><a href="#show">Show and hide things</a><a href="#behind">Hide points behind surfaces</a><a href="#density">The overview's density</a><a href="#places">Places to check</a><a href="#trajectory">Read the trajectory</a><a href="#wrong">When something looks wrong</a><a href="#more">More on this</a></div>
+<a href="bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="limits.html"><span class="nr">6</span><span>Known limits</span></a>
 <div class="part">Understanding dMapper</div>
-<div class="later" title="Not in the sample yet"><span class="nr">7</span><span>Basic terms</span></div>
+<a href="terms.html"><span class="nr">7</span><span>Basic terms</span></a>
 <a href="how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
-<div class="later" title="Not in the sample yet"><span class="nr">9</span><span>All settings</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">10</span><span>Tuning</span></div>
+<a href="settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="tuning.html"><span class="nr">10</span><span>Tuning</span></a>
 <div class="part">For developers</div>
-<div class="later" title="Not in the sample yet"><span class="nr">11</span><span>Measuring tools</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">12</span><span>How the code is built</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">13</span><span>All documents</span></div>
+<a href="tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="documents.html"><span class="nr">13</span><span>All documents</span></a>
 </nav>
 <main>
 <p class="crumbs">Using dMapper · Chapter 3</p>
@@ -100,10 +100,10 @@
 <div class="warn"><b>From above or from outside</b>The ceiling and the outer walls then hide what is inside. Switch it off there.</div>
 
 <h2 id="density">The overview's density</h2>
-<p>A result opens as an <a href="../index.html#t-overview">overview</a>: not every recorded point is shown, and large flat surfaces are thinned. To change this, open <b>Overview density</b> under the <b>Result</b> field, set <b>Flat surfaces</b> and click <b>Rebuild overview</b>. A smaller value shows more points; 0 keeps every point, as far as the free memory holds them. Rebuilding reads the whole result again. Your marks stay. More in <a href="../result-overview.html">The result view's overview</a>.</p>
+<p>A result opens as an <a href="terms.html#t-overview">overview</a>: not every recorded point is shown (by default one point per 2 cm cube). To change this, open <b>Overview density</b> under the <b>Result</b> field, set <b>Flat surfaces</b> and click <b>Rebuild overview</b>. A smaller value shows more points; 0 keeps every point, as far as the free memory holds them. Rebuilding reads the whole result again. Your marks stay. More in <a href="pages/result-overview.html">The result view's overview</a>.</p>
 
 <h2 id="places">Places to check</h2>
-<p>Under the result, the panel lists <b>Places to check</b>. In the view, each has a numbered ring on the trajectory. Places marked <b>found by the run</b> come from what the run itself noticed, for example that the scans held little along one direction (a <a href="../index.html#t-weak-run">weak run</a>), or that a <a href="../index.html#t-window">window</a> was flagged.</p>
+<p>Under the result, the panel lists <b>Places to check</b>. In the view, each has a numbered ring on the trajectory. Places marked <b>found by the run</b> come from what the run itself noticed, for example that the scans held little along one direction (a <a href="terms.html#t-weak-run">weak run</a>), or that a <a href="terms.html#t-window">window</a> was flagged.</p>
 <ul>
 <li>Click the target button or the place's line to go there.</li>
 <li>Click the arrow to open the box. There you can change the title, choose <b>What did you see?</b> and write a note.</li>
@@ -120,25 +120,29 @@
 <tr><td><b>Bent severely</b></td><td>red</td></tr>
 <tr><td><b>Not judged</b></td><td>grey: the result holds no verdict for these windows</td></tr>
 </table></div>
-<p>Click a <a href="../index.html#t-node">node</a> of the trajectory. A card in the upper left corner of the view shows the window's number, the time from the start, and these readings. A reading the run does not have says <b>not measured</b>.</p>
+<p>Click a <a href="terms.html#t-node">node</a> of the trajectory. A card in the upper left corner of the view shows the window's number, the time from the start, and these readings. A reading the run does not have says <b>not measured</b>.</p>
 <div class="table-wrap"><table>
 <tr><th>Reading</th><th>What it means</th></tr>
 <tr><td><b>Walked</b></td><td>The length of the path from the start to this node.</td></tr>
 <tr><td><b>From the start, straight</b></td><td>The straight-line distance from the start to this node.</td></tr>
-<tr><td><b>Flags</b></td><td>What the run found unusual in this window: bent, bent severely, fast, gyro bias high, or none (<a href="../index.html#t-verdict">window verdict</a>).</td></tr>
+<tr><td><b>Flags</b></td><td>What the run found unusual in this window: bent, bent severely, fast, gyro bias high, or none (<a href="terms.html#t-verdict">window verdict</a>).</td></tr>
 <tr><td><b>LiDAR held the travel</b></td><td>Whether the scans fixed how far you moved, or what did instead.</td></tr>
-<tr><td><b>Information ratio</b></td><td>How well the scans held the weakest direction; a small number means poorly (<a href="../index.html#t-degeneracy">degeneracy</a>).</td></tr>
-<tr><td><b>Heading bend</b></td><td>How far the turn of the path differs from what the gyro measured (<a href="../index.html#t-bend">bend</a>).</td></tr>
+<tr><td><b>Information ratio</b></td><td>How well the scans held the weakest direction; a small number means poorly (<a href="terms.html#t-degeneracy">degeneracy</a>).</td></tr>
+<tr><td><b>Heading bend</b></td><td>How far the turn of the path differs from what the gyro measured (<a href="terms.html#t-bend">bend</a>).</td></tr>
 <tr><td><b>Speed</b></td><td>How fast you moved in this window.</td></tr>
-<tr><td><b>Gyro bias</b></td><td>The offset of the gyro that the run estimated (<a href="../index.html#t-gyro-bias">gyro bias</a>).</td></tr>
-<tr><td><b>Velocity chi2</b></td><td>How far the window's starting velocity is from the one carried over from the window before, against its uncertainty (<a href="../index.html#t-chi2">velocity chi²</a>).</td></tr>
+<tr><td><b>Gyro bias</b></td><td>The offset of the gyro that the run estimated (<a href="terms.html#t-gyro-bias">gyro bias</a>).</td></tr>
+<tr><td><b>Velocity chi2</b></td><td>How far the window's starting velocity is from the one carried over from the window before, against its uncertainty (<a href="terms.html#t-chi2">velocity chi²</a>).</td></tr>
 </table></div>
 
 <h2 id="wrong">When something looks wrong</h2>
-<p>Go to the next chapter, <a title="This chapter is not written yet">A bad place</a>. It shows how to mark the place, compare the passes (the times you measured the same spot), write notes and use the report file.</p>
+<p>Go to the next chapter, <a href="bad-place.html">A bad place</a>. It shows how to mark the place, compare the passes (the times you measured the same spot), write notes and use the report file.</p>
+<h2 id="more">More on this</h2>
+<ul class="pages">
+<li><a href="pages/result-overview.html">The result view&#x27;s overview</a><span>What the GUI's result view shows of a saved result, and how its cloud is thinned by shape (fewer points on flat walls, more on rails and edges), with its settings, constants and costs.</span></li>
+</ul>
 <div class="pager">
-<a href="index.html"><small>Back</small>Start</a>
-<a class="next" href="how-it-works.html"><small>Next</small>How it works</a>
+<a href="window.html"><small>Back</small>The window</a>
+<a class="next" href="bad-place.html"><small>Next</small>A bad place</a>
 </div>
 </main>
 </div>

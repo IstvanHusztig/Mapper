@@ -1,0 +1,72 @@
+title = "From seeing a bad place to sending it: mark a spot or a section, say what you saw, look at the passes and the sentences, the report is written, send the result folder"
+size = [960, 236]
+
+[[box]]
+id = "see"
+at = [10, 24, 190, 78]
+kind = "you"
+title = "See it"
+text = "go to the place"
+tag = "you"
+
+[[box]]
+id = "mark"
+at = [385, 24, 190, 78]
+kind = "you"
+title = "Mark it"
+text = "a spot or a section"
+tag = "you"
+
+[[box]]
+id = "say"
+at = [760, 24, 190, 78]
+kind = "you"
+title = "Say what you saw"
+text = "choice and note"
+tag = "you"
+
+[[box]]
+id = "look"
+at = [760, 150, 190, 74]
+kind = "tool"
+title = "Passes, sentences"
+text = "what was recorded"
+tag = "dMapper"
+
+[[box]]
+id = "report"
+at = [385, 150, 190, 74]
+kind = "file"
+title = "places_report.txt"
+text = "written by itself"
+tag = "file"
+
+[[box]]
+id = "send"
+at = [10, 150, 190, 74]
+kind = "you"
+title = "Send it"
+text = "the whole result folder"
+tag = "you"
+
+[[arrow]]
+from = "see"
+to = "mark"
+
+[[arrow]]
+from = "mark"
+to = "say"
+
+[[arrow]]
+from = "say"
+to = "look"
+
+[[arrow]]
+from = "look"
+to = "report"
+text = "saves"
+kind = "file"
+
+[[arrow]]
+from = "report"
+to = "send"

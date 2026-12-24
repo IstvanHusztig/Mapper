@@ -1404,15 +1404,20 @@ python tools/honesty_report.py <window_features.csv> [<window_features.csv> ...]
 | velocity chi2, all windows | `velocity_chi2` finite | coverage, median, p95, largest |
 | velocity chi2, weak windows | the same and `information_ratio < 0.45` | the verdict's weak windows; 0.45 selects, it is not a limit |
 
-## build_docs_index.py
+## build_guide.py
 
-Builds the documentation's search index (`docs/search-index.js`, read by the search box of `docs/index.html`) and the contents at the front of the guide (`docs/index.html`, between generated markers, grouped as in `docs/README.md`, with each page's main sections). Standard library only; output is deterministic.
+Builds the guide, a static website opened by a double click on `docs/index.html`, with its search index (`docs/guide/search-index.js`). Standard library only. What is edited and what is made of it is in the head of the file: chapters `docs/guide/body/<chapter>.html`, pages of their own `docs/guide/body/pages/<name>.html`, the `.md` pages (converted by `docs_markdown.py`, which reads the Markdown the pages use, not all of it), diagrams, and the map `docs/README.md` (chapter, page, what it is for). The search index is made by `docs_search.py`: every page cut into sections at its headings. Never edit a made file.
 
-    python tools/build_docs_index.py            rebuild the index and the guide's contents
-    python tools/build_docs_index.py --fix-ids  also add ids to h2/h3 headings that have none
-    python tools/build_docs_index.py --check    exit 1 if a file is stale, an anchor is missing or a page is not in docs/README.md
+    python tools/build_guide.py            write the pages and the search index
+    python tools/build_guide.py --check    exit 1 if a file is stale, a link leads nowhere or a page has no chapter
 
-Run it after adding or changing a page. It also prints local links of the HTML pages whose file or anchor is missing.
+Run it after adding or changing a page or an `.md` file, and commit what it makes.
+
+## docs_diagram.py
+
+Draws the guide's diagrams in one look, as SVG that follows the page's light or dark theme. A diagram is a text file `docs/guide/diagrams/<name>.toml`: a title, a size, boxes (`[[box]]`: id, `at = [x, y, w, h]`, kind, title, text, tag, link, tip), arrows (`[[arrow]]`: from, to, kind, text) and bands behind them (`[[band]]`); the kinds of boxes and arrows are listed in the head of the file. A box with a link can be clicked. A text that does not fit its box, a box over another and an unknown name are errors. A page holds it at a line `<!-- diagram: <name> -->`; `build_guide.py` draws it.
+
+    python tools/docs_diagram.py docs/guide/diagrams/pipeline.toml [out.svg]     draw one, for a look on its own
 
 ## blind_passage.py
 

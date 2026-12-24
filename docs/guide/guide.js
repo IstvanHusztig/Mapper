@@ -32,7 +32,7 @@
     if (asked) return;
     asked = true;
     var s = document.createElement("script");
-    s.src = up + "../search-index.js";
+    s.src = up + "search-index.js";
     s.onload = function () {
       entries = (window.DOCS_INDEX || []).map(function (e) { return { e: e, s: e.s.toLowerCase(), pt: e.pt.toLowerCase(), x: e.x.toLowerCase() }; });
       show();
@@ -51,7 +51,7 @@
       if (!inTitle && !inPage && !count) return 0;
       sum += (inTitle ? 30 : 0) + (inPage ? 6 : 0) + Math.min(count, 10) + (count ? 2 : 0);
     }
-    if (h.e.g !== "Using dMapper" && h.e.g !== "How the odometry works") sum -= 40; // the developers' notes come after the guide
+    if (h.e.g === "For developers") sum -= 40; // the developers' notes come after the guide
     return Math.max(sum, 1);
   }
   function piece(h, words) {
@@ -67,7 +67,7 @@
     found.sort(function (a, b) { return b.n - a.n; });
     hits.innerHTML = found.length ? found.slice(0, 25).map(function (f) {
       var e = f.h.e;
-      return '<a href="' + esc(up + "../" + e.p + (e.a ? "#" + e.a : "")) + '"><b>' + marked(e.s || e.pt, words) + "</b><small>" +
+      return '<a href="' + esc(up + e.p + (e.a ? "#" + e.a : "")) + '"><b>' + marked(e.s || e.pt, words) + "</b><small>" +
         esc(e.pt) + "</small><small>" + marked(piece(f.h, words), words) + "</small></a>";
     }).join("") : "<p>Nothing found.</p>";
   }

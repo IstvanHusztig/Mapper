@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en" data-up="">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tuning · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/guide/body/tuning.html: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a class="here" href="tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">Understanding dMapper · Chapter 10</p>
+<h1 id="tuning">Tuning</h1>
+<div class="table-wrap"><table>
+<tr><th>Symptom</th><th>Likely cause</th><th>What to change</th></tr>
+<tr><td style="font-family:inherit;white-space:normal">Walls appear as several rotated copies</td><td>Heading error handed from window to window</td><td>Keep <code>use_time_scaled_rotation_sigma</code> on and <code>handoff_tail_nodes</code> &gt; 0. Check that the IMU timestamps are strictly increasing.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal">Walls thick or fuzzy</td><td>Per-node rotation jitter</td><td>Lower <code>rotation_sigma_inflation_k</code> (with the L2's tuned values not below about 3.5; with a sensor's measured gyro noise k = 1 is the honest value), or check <code>decimation</code>.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal">Map rotates slowly over the recording</td><td>Gyro bias</td><td>Keep <code>use_gyro_bias_estimation</code> on. Check the bias track in the results JSON.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal">Bias clamp warnings</td><td>Poor LiDAR geometry, or points on the operator</td><td>Raise <code>filter_threshold_xy_inner</code> / <code>min_distance_lidar</code>, and check the first second of the recording.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal">Walls slightly doubled between windows or passes</td><td>Residual window-to-window offsets</td><td>Try the consistency pass, <code>use_consistency = true</code> (thinner walls, at the cost of one more pass). It is on in <code>settings/l2-vertical.toml</code>, off in the built-in defaults and the Livox settings files; the passage fit refuses it.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal">Feature-poor tunnel drifts</td><td>Too few constraints</td><td>Lower <code>decimation</code>, raise <code>max_distance_lidar</code>, or try doubling <code>threshold_nr_poses</code>.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal">Results differ between runs</td><td>Windows cut by the time limit</td><td>Check that no window hits <code>real_time_threshold_seconds</code> (a busy or slow machine makes it more likely); multithreading doesn't change results.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal">A revisited room appears twice, shifted</td><td>Distance not observable in between (e.g. a one-sided corridor)</td><td>Keep <code>use_loop_closure</code> on. While recording, pause briefly at a feature-rich spot before and after long featureless stretches.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal">A floor or room is lifted, rotated, or far off after stairs</td><td>Odometry failure in a stairwell (beyond what loop closure accepts)</td><td>Check the IMU time offset (<code>tools/imu_time_offset.py</code>) and correct it (<code>tools/restamp_imu.py</code>); keep <code>imu_always_on</code> on.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal">Processing is slow</td><td>All 100 iterations run in every window</td><td><code>convergence_delta_threshold = 1e-2</code> (3–4× faster, about 1% less sharp).</td></tr>
+</table></div>
+<p>Use <code>tools/eval_odometry.py</code> to compare runs objectively: jitter, heading agreement with the gyro, end-of-window spikes, and map sharpness (occupied cells in a height section). See <code>tools/README.md</code>.</p>
+<div class="pager">
+<a href="settings.html"><small>Back</small>All settings</a>
+<a class="next" href="tools.html"><small>Next</small>Measuring tools</a>
+</div>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

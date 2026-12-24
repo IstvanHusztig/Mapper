@@ -1,0 +1,27 @@
+<h1>Recording well</h1>
+<p class="lead">Most of the map quality is decided while you record. The sensor is in your hand, and how you walk matters.</p>
+
+<h2 id="recording">How to walk</h2>
+<p>dMapper can only correct what it has seen twice. Plan the walk so that every part is seen again later.</p>
+<ul>
+<li><b>Walk a loop on every floor.</b> Come back to a place you have already scanned on the same floor (a room, a corridor junction, a stair landing) at least 30 s after the first visit, and pass within a few metres of where you walked before. Each such revisit lets <a href="settings.html#p-loop">loop closure</a> pull that floor into line. A floor walked only once cannot be corrected: the heading errors on the way down and back up the stairs can cancel out and leave that floor rotated by a few degrees, with no loop to show it.</li>
+<li><b>Close the loop on the floor, not only through the stairs.</b> A visit on another floor is not treated as this kind of revisit (<code>loop_closure_max_vertical_offset_m</code> = 1.5 m), so each floor needs its own.</li>
+<li><b>Pause at places with many details</b> briefly before and after long featureless sections (one-sided corridors, open halls), so the distance across them is held at both ends.</li>
+<li><b>Hold still for 3 to 5 s at the start.</b> The initial map is not corrected for your movement (see <a href="limits.html#limits">Known limits</a>). With <code>imu_always_on</code>, a moment at rest also fixes the velocity and the accelerometer offset. Keep yourself out of the scanner's near field in the first second. Short stops later on help in the same way.</li>
+<li><b>Take stairs steadily</b> and look around at each landing. Stairwells are where the path is weakest.</li>
+<li><b>Do not turn sharply onto stairs.</b> A fast turn there can throw off the match (see <a href="limits.html">Known limits</a>).</li>
+</ul>
+
+<h2 id="clock">The sensor and its clocks</h2>
+<ul>
+<li>The IMU and the LiDAR must carry their own timestamps on one clock, within a few milliseconds.</li>
+<li>A recorder that stamps the IMU samples when they arrive at the computer stamps them in bursts, tens of milliseconds late. With such data the accelerometer makes results worse.</li>
+<li>If the IMU lags the LiDAR, correct it before processing, with <code>tools/imu_time_offset.py</code> to measure and <code>tools/restamp_imu.py</code> to correct (see <a href="pages/tools-README.html">the tools</a>).</li>
+</ul>
+
+<h2 id="after">After the walk</h2>
+<ul>
+<li>Keep one recording in one folder, one laz and one IMU csv (see <a href="first-steps.html#one-recording">First steps</a>).</li>
+<li>Keep the raw recording. You may need it when you report a problem.</li>
+<li>Check the result floor by floor. If a wall shows twice, see <a href="bad-place.html">A bad place</a>.</li>
+</ul>

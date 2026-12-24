@@ -1,0 +1,273 @@
+<h1 id="fundamentals">Basic terms</h1>
+<p>The words below are used on every page of this guide with exactly this meaning. Other pages link here the first time
+they use one, so each term is explained once. Each entry ends with where it is explained in depth.</p>
+
+<h2 id="f-frames">Frames and samples</h2>
+<dl class="terms">
+<dt id="t-sensor-frame">Sensor frame</dt>
+<dd>The coordinates a point is measured in: relative to the scanner at the moment of the measurement, in metres, Z up,
+NWU (x forward, y left, z up). Every point is shifted by the <a class="term" href="#t-lever-arm">lever arm</a> once on loading,
+so its sensor frame is the IMU's.</dd>
+<dt id="t-world-frame">World frame</dt>
+<dd>The fixed frame the map and the <a class="term" href="#t-trajectory">trajectory</a> are in. Its origin is where the first
+window starts; its z axis is up (gravity), its heading is the AHRS heading (the filter starts at the beginning of the
+recording).</dd>
+<dt id="t-lever-arm">Lever arm</dt>
+<dd>The offset from the LiDAR's origin to the IMU's (<code>lidar_imu_lever_arm_*</code>), applied as a translation only; the
+points must already be in the IMU's axes. <span class="more">→ <a href="how-it-works.html#s-load">step 1</a></span></dd>
+<dt id="t-timestamp">Timestamp</dt>
+<dd>Every point and every IMU sample carries one, in nanoseconds on one shared clock. The streams must agree within a few
+milliseconds; a lagging IMU is corrected before processing. <span class="more">→ <a href="first-steps.html#inputs">Inputs</a>, <a href="recording.html">Best practices</a></span></dd>
+<dt id="t-imu-sample">IMU sample</dt>
+<dd>One reading of the gyro (rotation rate, three axes) and the accelerometer (specific force, three axes) with its
+timestamp: about every 1.1 ms on the Unitree L2 (about 900 Hz), every 2 ms on the Livox Mid-360S (500 Hz).</dd>
+<dt id="t-ahrs">AHRS, Fusion AHRS, AHRS orientation</dt>
+<dd>An <b>AHRS</b> (attitude and heading reference system) turns the IMU samples into an orientation. dMapper uses
+<b>Fusion</b> (the open-source AHRS library by x-io Technologies, vendored in <code>3rdparty/Fusion</code>), a
+Madgwick-type complementary filter, in its 6-axis form (gyro and accelerometer, no magnetometer):
+<ul>
+<li>it <b>integrates the gyro</b> from sample to sample, which gives every turn quickly and accurately, but lets errors
+grow: a <a class="term" href="#t-gyro-bias">gyro bias</a> of 0.1 °/s is 6° of heading per minute;</li>
+<li>it <b>pulls roll and pitch towards gravity</b>, the direction the accelerometer measures, with the strength
+<code>ahrs_gain</code> (0.05 in both sensor settings). A small gain trusts the gyro more, so walking accelerations
+barely tilt the estimate, but a tilt error is corrected only slowly. For the first 3 s Fusion starts from a gain of 10 and
+ramps it down to <code>ahrs_gain</code>, so the first orientation is levelled quickly;</li>
+<li><b>heading</b> (yaw) has no reference without a magnetometer: it is whatever the gyro integrates to, starting from the
+beginning of the recording, and drifts with the gyro bias. Fixing it is the LiDAR's job in the optimization;</li>
+<li>Fusion's acceleration rejection (ignoring the accelerometer while it measures more than gravity) is off; the
+<code>fusionConvention*</code> settings choose the axes (NWU in both sensor settings).</li>
+</ul>
+The result, the <b>AHRS orientation</b>, is one rotation per IMU sample: the orientation of every
+<a class="term" href="#t-node">node</a> before the odometry, and the gyro's shape of each window's
+<a class="term" href="#t-guess">guess</a>. The pipeline uses it through the <code>OrientationEstimator</code> port
+(<code>src/application/service_ports.h</code>); the adapter <code>FusionOrientationEstimator</code>
+(<code>src/infrastructure/fusion_orientation_estimator.cpp</code>) only wraps Fusion, and the bias removal, the start-up
+bias and the time steps are in <code>calculate_trajectory</code>. <span class="more">→ <a href="how-it-works.html#s-imu">step 2</a>,
+<a href="settings.html#p-ahrs">[madgwick_filter]</a></span></dd>
+</dl>
+
+<h2 id="f-poses">Poses and trajectory</h2>
+<dl class="terms">
+<dt id="t-pose">Pose</dt>
+<dd>The sensor's position and orientation at one moment, in the <a class="term" href="#t-world-frame">world frame</a>: x, y, z in
+metres and three angles ω, φ, κ (om, fi, ka: roll, pitch, yaw, Tait-Bryan). As a matrix it is a rotation R and a
+translation t, so a point p of the <a class="term" href="#t-sensor-frame">sensor frame</a> lies at R p + t in the world. The
+optimizer works with the six numbers. <span class="more">→ <a href="pages/window-chaining.html">Poses and window chaining</a>, section 1.1</span></dd>
+<dt id="t-node">Node (trajectory node)</dt>
+<dd>One <a class="term" href="#t-pose">pose</a> with its timestamp. There is one node per
+<a class="term" href="#t-imu-sample">IMU sample</a>, so nodes are about 1–2 ms apart. Before the odometry a node has the AHRS
+orientation and position (0, 0, 0); the odometry gives it its position and corrects its orientation.</dd>
+<dt id="t-trajectory">Trajectory</dt>
+<dd>All nodes in time order: the path of the sensor. The output's <code>trajectory_lio_N.csv</code> holds one node per line.</dd>
+<dt id="t-point-node">A point's node (<code>index_pose</code>)</dt>
+<dd>Each point is attached to the last node before its timestamp, if that node is at most 10 ms earlier (otherwise
+the point is dropped). Its world position is always <i>pose(node) × point</i>, so a point moves exactly as its node
+moves: a 0.1° error of the node moves a point 20 m away by 3.5 cm. <span class="more">→ <a href="how-it-works.html#s-windows">step 3</a>,
+<a href="pages/window-chaining.html">window chaining</a>, section 1.4</span></dd>
+<dt id="t-deskew">Motion compensation (deskewing)</dt>
+<dd>A LiDAR sweep takes time while the scanner moves. Because every point is placed with the pose of its own node, the
+points of one sweep are placed with the motion during the sweep, not with one pose for all.</dd>
+</dl>
+
+<h2 id="f-windows">Windows</h2>
+<dl class="terms">
+<dt id="t-window">Window</dt>
+<dd>A run of consecutive nodes, <code>threshold_nr_poses</code> of them (360 ≈ 0.4 s on the L2, 180 ≈ 0.36 s on the
+Mid-360S), with the points recorded in that time. The odometry optimizes one window at a time, in order; a 5-minute recording has
+about 690 windows. <span class="more">→ <a href="how-it-works.html#s-windows">step 3</a>, <a href="pages/PIPELINE.html">How a run works</a></span></dd>
+<dt id="t-guess">Guess (initial guess)</dt>
+<dd>A window's poses before its optimization: chained onto the previous window's optimized end, rotations from the IMU minus
+the <a class="term" href="#t-gyro-bias">gyro bias</a>, positions from the accelerometer (or a constant velocity).
+<span class="more">→ <a href="how-it-works.html#s-guess">step 5</a></span></dd>
+<dt id="t-motion-model">Motion model</dt>
+<dd>A copy of the guess kept as the IMU's "measurement" of the window's shape: the optimization may move the window, but the
+motion from node to node is pulled towards the motion model's.</dd>
+<dt id="t-placing">Placing (chaining) a window</dt>
+<dd>Moving a whole window so that it starts at a given pose while keeping its shape (the motion from node to node). Each
+window is placed after the previous window's optimized last node. <span class="more">→ <a href="pages/window-chaining.html">window chaining</a>, section 1</span></dd>
+<dt id="t-handoff">Hand-off</dt>
+<dd>What passes from one window to the next: the end pose (after the last <code>handoff_tail_nodes</code> nodes are
+recomputed from the IMU, because they have almost no points), and the estimates of the
+<a class="term" href="#t-gyro-bias">gyro bias</a>, the <a class="term" href="#t-velocity">velocity</a> and the
+<a class="term" href="#t-acc-offset">acceleration offset</a>, which become the next window's
+<a class="term" href="#t-prior">priors</a>. <span class="more">→ <a href="how-it-works.html#s-handoff">step 7</a></span></dd>
+<dt id="t-chunk">Chunk</dt>
+<dd>A group of 51 windows written as one <code>scan_lio_N.laz</code> on export, relative to its first pose. <span class="more">→ <a href="how-it-works.html#s-export">step 9</a></span></dd>
+</dl>
+
+<h2 id="f-map">The map</h2>
+<dl class="terms">
+<dt id="t-voxel">Voxel</dt>
+<dd>A cube of a regular 3D grid laid over space, the 3D counterpart of a pixel: every point falls into exactly one
+voxel, found from its coordinates divided by the voxel size. A voxel holds whatever the grid keeps for its points. In
+dMapper that is one point (<a class="term" href="#t-decimation">decimation</a>), or a mean and covariance (an
+<a class="term" href="#t-ndt">NDT cell</a>), or one coloured point in the GUI's live preview (0.10 m). The size sets the
+detail: a smaller voxel keeps more detail and more points.</dd>
+<dt id="t-decimation">Decimation (voxel thinning)</dt>
+<dd>Keeping only the first point in each <a class="term" href="#t-voxel">voxel</a> of size <code>decimation</code> (0.03 m in
+both sensor settings). The optimization and the map use the thinned points; the export uses all of them.</dd>
+<dt id="t-overview">Overview (of a result)</dt>
+<dd>The thinned copy of a saved result's cloud that the GUI's result view shows: at most a few million of its points,
+kept by the shape of the cloud (fewer on large flat surfaces, more on rails, edges and small objects), each a measured
+point, never an average. It is only for viewing; the result's own clouds stay at full density. See
+<a href="pages/result-overview.html">The result view's overview</a>.</dd>
+<dt id="t-ndt">NDT map, grid, cell</dt>
+<dd>The map the windows are matched against (Normal Distributions Transform). Space is divided into
+<a class="term" href="#t-voxel">voxels</a>, the <b>cells</b>, of two <b>grids</b>: 0.15 m (indoor) and 0.4 m (outdoor). Each cell stores the mean and covariance of the
+points in it, a small Gaussian that describes the local surface, and with at least 3 points and a clear surface direction a
+<b>normal</b> facing the sensor. A window's points, placed with its optimized poses, are added after each window. <span class="more">→
+<a href="how-it-works.html#s-map">step 4</a>, <a href="how-it-works.html#s-update">step 8</a></span></dd>
+</dl>
+
+<h2 id="f-opt">The optimization</h2>
+<dl class="terms">
+<dt id="t-unknowns">Unknowns</dt>
+<dd>The numbers the optimization of a window changes: six per node (6 × 360), three for the
+<a class="term" href="#t-gyro-bias">gyro bias</a>, and with <code>imu_always_on</code> nine more (the start and end
+<a class="term" href="#t-velocity">velocity</a> and the <a class="term" href="#t-acc-offset">acceleration offset</a>).</dd>
+<dt id="t-term">Term</dt>
+<dd>One kind of measurement the window must agree with: the points against the NDT map (one term per grid), the
+<a class="term" href="#t-motion-model">motion model</a> between nodes, the velocity continuity, the accelerometer, the priors
+and the origin fix. Each adds its equations to one least-squares problem. <span class="more">→ <a href="how-it-works.html#s-opt">step 6</a></span></dd>
+<dt id="t-residual">Residual</dt>
+<dd>How far one measurement is from what the current poses predict: a point's distance from its cell's Gaussian, a
+node-to-node motion's difference from the IMU's, and so on.</dd>
+<dt id="t-sigma">Sigma, weight, information</dt>
+<dd>A sigma is the expected size of a residual: its noise. A residual is weighted by 1 / sigma², so a small sigma is a
+strong term. The weights added up over a direction are the <b>information</b> about that direction: how firmly the
+measurements fix it. Every weight of a window comes from its <b>noise model</b>, built once before the window's first
+iteration; each run logs its <code>noise budget</code>, and <code>log_window_noise</code> logs every window's sigmas.</dd>
+<dt id="t-cost">Cost</dt>
+<dd>The sum of all weighted residuals squared. The optimization looks for the poses with the smallest cost.</dd>
+<dt id="t-prior">Prior</dt>
+<dd>A term that holds an unknown near a value known before the window, within a sigma: the gyro bias near the previous
+window's estimate, the start velocity near the previous window's end velocity.</dd>
+<dt id="t-origin-fix">Origin fix</dt>
+<dd>The window's first node is held at the previous window's end within a very small sigma (<code>fix_origin</code>,
+1e-6); the window can only change how it continues from there.</dd>
+<dt id="t-lm">Levenberg–Marquardt iteration, damping</dt>
+<dd>One iteration linearizes all terms at the current poses, solves the least-squares system, and moves all unknowns by the
+step. The <b>damping</b> shortens the steps: it starts at <code>lm_factor_initial</code> and grows tenfold every 10
+iterations, and also after each rejected step. A window runs up to <code>nr_iter</code> iterations, or stops early at the time limit
+<code>real_time_threshold_seconds</code>. <span class="more">→ <a href="how-it-works.html#s-opt">step 6</a></span></dd>
+</dl>
+
+<h2 id="f-imu">IMU states</h2>
+<dl class="terms">
+<dt id="t-gyro-bias">Gyro bias</dt>
+<dd>The gyro's offset: the rotation rate it reports when not turning. Uncorrected it turns the heading steadily. Each window
+estimates it (three numbers) and hands it on, within a sigma that grows by the bias random walk. <span class="more">→
+<a href="how-it-works.html#s-handoff">step 7</a>, <a href="settings.html#p-bias">[gyro_bias_estimation]</a></span></dd>
+<dt id="t-velocity">Velocity (start and end)</dt>
+<dd>With <code>imu_always_on</code>, a window's velocity at its first and last node are unknowns. The end velocity is handed
+to the next window as the prior of its start velocity. <span class="more">→ <a href="settings.html#p-imu">[imu_translation]</a></span></dd>
+<dt id="t-acc-offset">Acceleration offset</dt>
+<dd>A slowly changing error of the accelerometer (three numbers), estimated per window and carried like the gyro bias, so
+it isn't read as motion.</dd>
+</dl>
+
+<h2 id="f-readings">Readings of a run</h2>
+<dl class="terms">
+<dt id="t-degeneracy">Degeneracy, information ratio</dt>
+<dd>A window is <b>degenerate</b> when its points can't fix every direction of motion, such as along a straight corridor.
+The <b>information ratio</b> is the smallest over the largest eigenvalue of the LiDAR's translation information in the
+window: 0 = blind in
+one direction, 1 = equally fixed everywhere. <span class="more">→ <a href="pages/degeneracy-information.html">Degeneracy information</a></span></dd>
+<dt id="t-surface-pattern">Surface pattern</dt>
+<dd>The pattern of light and dark in the recorded reflectivity on all surfaces around the sensor (floor, walls, ceiling,
+rock). Matched against the windows just before, it says how far a window moved where the shape of the scans does not.
+<span class="more">→ <a href="settings.html#p-surface">[surface_pattern]</a></span></dd>
+<dt id="t-without-hold">Section without hold</dt>
+<dd>A short span of the walk in which the scans hold nothing (information ratio below 0.02), for example while the walker
+turns on the spot and nothing seen just before is in view. The accelerometer alone carries the path there and it can slip.
+<span class="more">→ <a href="settings.html#p-place">[place_after_lost_hold]</a></span></dd>
+<dt id="t-bend">Bend (heading, roll, pitch)</dt>
+<dd>How far the optimization turned a window's last node away from its guess, which came from the gyro: the heading bend is
+the turn about the vertical, roll and pitch bends about the horizontal axes. A large bend means the LiDAR overruled the
+gyro.</dd>
+<dt id="t-chi2">Velocity chi²</dt>
+<dd>The squared distance of a window's start velocity from its prior, measured with the prior's covariance (three
+residuals). Around 3 or below when the velocity agrees with the previous window within its noise.</dd>
+<dt id="t-normalised-move">Normalised move (honesty reading)</dt>
+<dd>How far a window moved a carried state (start velocity, acceleration offset, gyro bias) from its
+<a class="term" href="#t-prior">prior</a>, measured against how far its own claimed uncertainty allows. About 1 when the
+claim fits; well above 1 when the moves are larger than claimed. NOT MEASURED where it would mean nothing. Descriptive, no
+limits. <span class="more">→ <a href="pages/honesty-readings.html">Honesty readings and truth tests</a></span></dd>
+<dt id="t-verdict">Window verdict, flags</dt>
+<dd>After each window four flags are judged: <b>bent</b> (any bend above 3°), <b>bent severely</b> (above 10°), <b>fast</b>
+(above 2.5 m/s) and <b>bias high</b> (gyro bias above 0.5 °/s). Each is CLEAR, TRIGGER or NOT MEASURED (the window doesn't
+have the reading). The run's <code>window verdict summary</code> counts them. Investigation triggers, not a statement about
+the map. <span class="more">→ <a href="settings.html#p-misc">[lidar_odometry_debug_info]</a></span></dd>
+<dt id="t-term-table">Per-term table (hold, pull, remaining step)</dt>
+<dd>For each window and each <a class="term" href="#t-term">term</a>: how strongly the term alone holds four motions of the
+window (shift, stretch, curve, turn) along travel, sideways and vertical (the <b>hold</b>, a sigma), and where the term
+alone would move it (the <b>pull</b>). The <b>remaining step</b> is the pull of all terms together.
+<span class="more">→ <a href="pages/window-terms.html">The per-term table</a></span></dd>
+</dl>
+<p>Two more instruments check whether a window's claimed uncertainty fits what it does. The
+<a class="term" href="#t-normalised-move">normalised moves</a> are logged in every run, and with <code>log_window_terms</code>
+the window's record also holds what it was prepared with and what it handed on (<code>prepared_*</code> and
+<code>handed_*</code> columns). Unit tests on synthetic recordings with known truth show why a claim does not fit. They change no result. <span class="more">→ <a href="pages/honesty-readings.html">Honesty readings and truth tests</a></span></p>
+
+<h2 id="f-after">After the odometry</h2>
+<dl class="terms">
+<dt id="t-segment">Segment</dt>
+<dd>A group of <code>loop_closure_segment_windows</code> windows (6 ≈ 2.4 s) that loop closure moves as one rigid piece.</dd>
+<dt id="t-loop-closure">Loop closure, loop edge</dt>
+<dd>When the path comes back to a place already scanned, the later segment is registered against the earlier one; an
+accepted registration becomes a <b>loop edge</b>, the measured offset between the two segments.
+<span class="more">→ <a href="how-it-works.html#pipeline">Loop closure</a> (after step 8), <a href="pages/loop-closure-research.html">Loop closure research</a></span></dd>
+<dt id="t-pose-graph">Pose graph</dt>
+<dd>The segments' poses as unknowns, joined by odometry edges (consecutive segments) and loop edges, optimized together;
+the correction is then spread over every node.</dd>
+<dt id="t-weak-run">Weak run</dt>
+<dd>Consecutive windows in which the LiDAR did not hold the travel (information ratio below
+<code>loop_closure_odometry_weak_ratio</code>, not at rest, weak axes pointing the same way), found by the blind-stretch rule of
+loop closure. It has one axis, the direction that was not held. Weak says only that the shape of the scans did not hold
+the travel. A window's travel can still be <b>measured</b>: by the <a href="#t-surface-pattern">surface pattern</a>
+(<code>use_surface_pattern</code>), or because the place was found again after a <a href="#t-without-hold">section without
+hold</a> (<code>use_place_after_lost_hold</code>). The run's uncertainty comes from the windows nothing measured. Where at
+least 80 % of its weak windows were measured and its axis is no steeper than 30°, the run is <b>held by the surface
+pattern</b> (the name is used for a place found again too).
+<span class="more">→ <a href="settings.html#params">Parameter reference</a>, <code>loop_closure_odometry_from_readings</code></span></dd>
+<dt id="t-blind-stretch">Blind stretch</dt>
+<dd>A stretch of walk in which the LiDAR did not hold the travel along a passage: <a href="#t-weak-run">weak runs</a> joined
+where they are at most 10 s apart. Along the passage only the IMU placed it; sideways and in height the scans still hold.
+<span class="more">→ <a href="how-it-works.html#passage-fit-stage">Passage fit</a></span></dd>
+<dt id="t-station">Station</dt>
+<dd>A surface across a passage (a door jamb, a step, a niche) seen from both ends of a <a href="#t-blind-stretch">blind
+stretch</a>. Its two views tie the walk before and after the stretch along the passage; the stations together place the
+stretch.
+<span class="more">→ <a href="how-it-works.html#passage-fit-stage">Passage fit</a></span></dd>
+<dt id="t-portion">Portion</dt>
+<dd>The part of a walk the passage fit (the stage, and the Python chain it came from) fits at once: the blind stretches of one place, everything walked between them,
+and 20 s of sound walk on either side (the margin). The walk outside it keeps its shape and moves rigidly with the
+last 10 s of the fitted walk it joins, so nothing jumps where the fit ends.
+<span class="more">→ <a href="how-it-works.html#passage-fit-stage">Passage fit</a>, <a href="pages/tools-README.html#passage_chainpy">passage_chain.py</a></span></dd>
+<dt id="t-witness">Witness</dt>
+<dd>The check that decides whether a <a href="#t-portion">portion</a>'s fit is published. It compares the walk just
+outside the fitted range, up to 20 s on each side, which the fit did not use: how far the later side lies from the
+earlier one along the passage, sideways and vertically, before and after the fit. A direction that ends more than
+3 cm and three sigmas further apart is worse and the fit is not published; a direction without surfaces facing it is
+not judged. The result is called supported only when the direction along the passage is judged and nothing is worse.
+<span class="more">→ <a href="pages/tools-README.html#passage_chainpy">passage_chain.py</a></span></dd>
+<dt id="t-consistency">Consistency pass</dt>
+<dd>An optional optimization of the whole trajectory at once against one map of the whole recording, after loop closure.
+<span class="more">→ <a href="how-it-works.html#pipeline">Consistency pass</a> (after step 8)</span></dd>
+</dl>
+
+<h2 id="f-tools">Runs and checks</h2>
+<p>All instruments and tools in one overview, with the command for each: <a href="tools.html#instruments">Measuring instruments and tools</a>.</p>
+<dl class="terms">
+<dt id="t-settings">Settings file</dt>
+<dd>The TOML file of a run (<code>settings/l2-vertical.toml</code>, <code>settings/livox-vertical.toml</code>); the output
+folder keeps a copy as <code>dMapper_params_*.toml</code>. <span class="more">→ <a href="settings.html#params">Parameter reference</a></span></dd>
+<dt id="t-replay">Capture and replay</dt>
+<dd>A run can save the window loop's state before a stretch and that stretch's windows (a <b>capture</b>); <code>--replay</code>
+then runs only that stretch again in seconds, bit for bit with the same settings. A <b>snapshot</b> saves the whole odometry
+result, so loop closure and consistency can be rerun alone. <span class="more">→ <a href="settings.html#p-misc">[lidar_odometry_debug_info]</a></span></dd>
+<dt id="t-baseline">Baseline, manifest, bit-identical</dt>
+<dd>A refactor must not change a single bit of the results. A <b>manifest</b> lists the checksums of a reference result
+(<code>tools/baseline/*.manifest.json</code>), and <code>tools/compare_baseline.py</code> compares a new result with it file
+by file. <span class="more">→ <a href="pages/tools-README.html">tools/README.md</a></span></dd>
+</dl>

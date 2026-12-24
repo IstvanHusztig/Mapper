@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regions: who owns what · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/regions/README.md: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a class="here" href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 12, <a href="../code.html">How the code is built</a> · Regions: who owns what</p>
+<h1 id="regions-who-owns-what-and-how-a-problem-is-worked">Regions: who owns what, and how a problem is worked</h1>
+<p>dMapper's code is divided into ten regions. Each has an owner agent that starts cold and knows its region from one file in this folder: its contract, its files, its known flaws, what was tried and what was rejected. This page is what every region agent reads besides its own file: the regions, the rules, the workflow from a question to a merged change. Stage 7 of the <a href="../pages/code-split-and-region-agents-plan.html">code-split plan</a> built it.</p>
+<h2 id="the-regions">The regions</h2>
+<div class="table-wrap"><table>
+<tr><th>Region</th><th>Its contract, in one sentence</th><th>Knowledge file</th></tr>
+<tr><td>front-end</td><td>From a recording folder to windows: points with their times, IMU samples, an orientation per sample, windows with their first poses, every point attached to its node.</td><td><a href="../pages/regions-front-end.html">front-end.md</a></td></tr>
+<tr><td>map</td><td>The NDT map: the cell statistics of placed points, and what enters the map and when (the seed, the update after each window, the sliding rebuild).</td><td><a href="../pages/regions-map.html">map.md</a></td></tr>
+<tr><td>lidar-matching</td><td>What the LiDAR says about where a window is: a point against its cell (residual, Jacobian, the per-point rules, the degeneracy projection, the translation information), the reflectivity pattern of all surfaces against the windows before, and the place found again after a section without hold.</td><td><a href="../pages/regions-lidar-matching.html">lidar-matching.md</a></td></tr>
+<tr><td>inertial</td><td>A window's guess and its inertial terms: motion edges, velocity continuity, accelerometer terms, the gyro-bias and velocity carried from window to window, the hand-off.</td><td><a href="../pages/regions-inertial.html">inertial.md</a></td></tr>
+<tr><td>solver</td><td>From the terms' equations to the window's result: the normal equations, the Levenberg-Marquardt iterations and why they stop, the step, the window verdict.</td><td><a href="../pages/regions-solver.html">solver.md</a></td></tr>
+<tr><td>back-end</td><td>The corrections after the odometry: loop closure and the consistency pass, and the odometry snapshot they can run from.</td><td><a href="../pages/regions-back-end.html">back-end.md</a></td></tr>
+<tr><td>passage-fit</td><td>The passage fit after the loop closure: a passage walked more than once is placed by what both ends see and its visits are laid on each other; a portion that cannot be shown to fit is not published.</td><td><a href="../pages/regions-passage-fit.html">passage-fit.md</a></td></tr>
+<tr><td>gui</td><td>The window and the result view: they show a run and a saved result as they are, take the user's input, and never change a number of the processing.</td><td><a href="../pages/regions-gui.html">gui.md</a></td></tr>
+<tr><td>noise-budget</td><td>Every weight of a window and its effect: the noise model, the per-term table, the weak-axis and heading diagnostics. It owns the weights' formulas, not the terms.</td><td><a href="../pages/regions-noise-budget.html">noise-budget.md</a></td></tr>
+<tr><td>verification</td><td>Whether a result is what it claims: the verification kit, the verify skills, the baselines, the analysis tools. It never edits <code>src/</code>.</td><td><a href="../pages/regions-verification.html">verification.md</a></td></tr>
+</table></div>
+<p>The <b>orchestrator</b> is the main session. It owns what the regions share (the shared types and settings, the window loop's skeleton, capture and replay, the pipeline and the ports, the command line, saving and the report of a run, reflectivity normalization, CMake, <code>settings/</code>, the docs), talks to the user, starts the agents, and decides what is merged.</p>
+<p><b>Documentation is written by <code>sonetd</code></b> (Claude Sonnet, <code>~/.claude/agents/sonetd.md</code>; the user, 2026-12-23): <code>docs/</code>, the knowledge files among them, <code>CLAUDE.md</code>, <code>tools/README.md</code>, and the texts of <code>openspec/</code> brought up to date after a change. The orchestrator gives it the facts and their sources, checks what it wrote against the code and the numbers, and commits it. Proposals and designs of new changes stay with the orchestrator.</p>
+<h2 id="who-owns-what">Who owns what</h2>
+<p><a href="../../regions/owners.toml"><code>owners.toml</code></a> is the list: files per region, single functions in shared files (<code>file::function</code>, for example the inertial region's <code>prepare_acc_term</code> in the orchestrator's <code>run_odometry.cpp</code>), and three shared test files whose cases any region may add to for its own code. <b>Whatever the list does not name is the orchestrator's.</b></p>
+<pre><code>python tools/region_owners.py                                      # is the list consistent?
+python tools/region_owners.py --owner src/application/run_odometry.cpp
+python tools/region_owners.py --diff &lt;base&gt;..&lt;branch&gt; --region &lt;name&gt;   # what does a branch touch outside its region?
+python tools/region_owners.py --survey                             # the weekly region check's numbers (read-only)</code></pre>
+<p>Two boundaries worth knowing:</p>
+<ul>
+<li><b>Weights and terms.</b> Every weight of a window is computed in <code>window_noise_model</code> (noise-budget). A term's region owns its residual and its Jacobian. A change of a weight's formula is the noise-budget's, with the term's region asked for its view.</li>
+<li><b>Findings that cross.</b> <code>decimate</code> is the map's but <code>compute_step_1</code> (front-end) calls it; the hand-off runs through the inertial steps and the map update. Such a job names both regions, and the orchestrator edits what lies between.</li>
+</ul>
+<h2 id="rules-for-a-region-agent">Rules for a region agent</h2>
+<ol>
+<li><b>Read first:</b> <code>CLAUDE.md</code>, your knowledge file, this page.</li>
+<li><b>Say what you will do before you do it</b>: the first lines of your report are your plan.</li>
+<li><b>Edit only what you own.</b> What you need in a shared file or in another region you report; you don't edit it.</li>
+<li><b>Work only in the worktree you were given, on its branch.</b> Commit your change there. Never touch the main tree, never merge, never push.</li>
+<li><b>Work by replay</b>, started through <code>python tools/run_replay.py</code> (never <code>dMapper-cmd --replay</code> directly). You never start a full run, a <code>--from-snapshot</code> run or a perturbation sweep, and never change <code>settings/</code>: a settings idea is tried on a copy in your experiment folder, under a file name of your own. Where a replay does not reach your code (loading, the AHRS and the window cut of the front-end; loop closure and consistency of the back-end), ask for the runs you need in your hand-back ("runs wanted": which recording, which settings, built from which branch); the orchestrator runs them, one at a time, and gives you the result folders in a follow-up task.</li>
+<li><b>Numbers, not verdicts.</b> No statement about the map, no "better". What a reading means for the map is the user's to judge, by eye.</li>
+<li><b>No dead code</b>: a rejected idea is removed, not switched off. <b>Precision before speed</b>: when the two trade, take the precise one and report the cost.</li>
+<li><b>Hand back in the fixed form</b> (below), with your knowledge entry. You can't start other agents; the orchestrator calls verification and the reviewer.</li>
+</ol>
+<h2 id="worktrees-and-the-gate">Worktrees and the gate</h2>
+<p>Every task names the worktree, the commit it was reset to (the base for <code>region_owners.py --diff &lt;base&gt;..HEAD</code>) and, where needed, the capture. The shell does not keep a working directory between commands: give every command the worktree's absolute path (<code>git -C &lt;worktree&gt; ...</code>, <code>python &lt;worktree&gt;/tools/run_replay.py ...</code>). The captures of the step checks are listed in <code>tools/local_paths.toml</code>: <code>&lt;guards&gt;/44short-20-40/window_capture_20.0-40.0s.bin</code> and <code>&lt;guards&gt;/livox3-100-130/window_capture_100.0-130.0s.bin</code> with their <code>settings.toml</code>, <code>&lt;guards&gt;</code> being <code>C:/Users/User/Downloads/dLidar/experiments/guards</code>. An agent creates its own experiment folder (<code>C:/Users/User/Downloads/dLidar/experiments/regions/&lt;name&gt;/&lt;date&gt;-&lt;question&gt;/</code>). A quick build without the checks: <code>python &lt;worktree&gt;/tools/step_checks.py --build-only</code>.</p>
+<ul>
+<li><b>The step checks count for a commit only when run on it.</b> Commit first, then run <code>step_checks.py</code> (its first line prints the commit and whether the tree has uncommitted source changes). A run before the commit is a rehearsal.</li>
+<li><b>Long commands</b>: the shell does not allow waiting with <code>sleep</code>. Start <code>step_checks.py</code> (about 7 min) in the background and wait for its completion notice.</li>
+<li><b>The references</b> the step checks compare with are shared by all worktrees (<code>&lt;guards&gt;/refs</code>); the line <code>references: commit ...</code> names the commit they were recorded from, which is normally older than yours. That is right: they are the bits the code must keep. They are recorded again only by the orchestrator, after a change that is meant to move them.</li>
+<li><code>tools/region_owners.py --owner</code> and <code>--diff</code> take paths relative to the repository (<code>src/domain/ndt_map.cpp</code>).</li>
+<li><b>The check register</b> (<code>checks/tests.register</code>, written by <code>checks/check_register.py</code>) holds every test case, its markers, its assertions and the values its limits come from; <code>checks/instruments.toml</code> says what proves each measuring instrument. Both are the orchestrator's: an agent never records or edits them. The step checks compare the tests with the register. A branch that only adds cases, assertions or values holds in its worktree (<code>HOLDS, to record</code>); the orchestrator merges it and records the register in a commit of its own (on the main tree an unrecorded addition fails). A branch that removes or moves a case, removes an assertion, changes an assertion or a value, or adds or removes a marker is merged only after the user's decision, with the reason in the hand-back, unless the user's decision on the change already covers it (a feature removed with its own tests) or the orchestrator shows in the merge's message that it is a renamed variable or a moved case and nothing else. Any change of an assertion's text counts, not only of its numbers.</li>
+<li><b>A build needs the worktree's executable free.</b> While a run or replay started from a worktree is going, that worktree cannot be built (the linker cannot replace <code>dMapper.exe</code>); <code>step_checks.py</code> then says so and builds nothing. Wait for your replays before you build or run the step checks.</li>
+</ul>
+<p>Each editing agent gets a git worktree and a branch of its own (<code>region/&lt;name&gt;/&lt;date&gt;-&lt;question&gt;</code>). There are two standing worktrees, <code>C:/Repo/dMapper-worktrees/region-a</code> and <code>region-b</code>, reset to the main tree's commit before each job; each has its own build (<code>out/build/x64-Release</code>, the same preset as the main tree). At most two editing agents work at once. The main tree stays free for full runs and for the orchestrator.</p>
+<p>Replays cost memory (about three times the capture file) and most cores, so every replay goes through the gate: <code>tools/run_replay.py</code> waits until memory and a slot are free (two replays at once, none beside a full run), runs the replay, and prints its cost and how many windows stopped at the time limit. If that count is above 0 the result depended on the machine's load: run it again. Full runs are the orchestrator's alone, one at a time, from the main tree.</p>
+<h2 id="from-a-question-to-a-merged-change">From a question to a merged change</h2>
+<ol>
+<li><b>Question and capture.</b> The orchestrator states the question and captures the stretch (a full run with the capture settings).</li>
+<li><b>Triage.</b> It reads the stretch's verdict lines, per-term table and noise lines and names the region the rows point to, with the rows. If two regions are possible, both are asked for their view, read-only.</li>
+<li><b>Region job.</b> The region's agent gets the question, the capture, the settings, what is known and what is ruled out. It works in its worktree and hands back in the fixed form.</li>
+<li><b>Verification.</b> The orchestrator checks the branch against the ownership list (<code>region_owners.py --diff</code>); the verification agent runs <code>tools/step_checks.py</code> in the agent's worktree. All identical: the change changes no number. Otherwise: the replays before and after, the run check on their logs, and the spread of small perturbations when one variant is claimed to beat another.</li>
+<li><b>Review.</b> The conclusion reviewer checks the finding against its evidence.</li>
+<li><b>Merge or decision.</b>
+<ul>
+<li>A branch that changes no number: the orchestrator decides, merges and reports.</li>
+<li>A branch that changes a number: the user decides on the numbers, shown without a verdict. Reject (it goes to the knowledge file's "Ideas rejected"), or full runs with the run and map checks and the before and after clouds for the user's look, or accept. An accepted change is an OpenSpec change, baselines in their own commit. Nothing that changes the map is pushed before the user has looked at the clouds.</li>
+</ul></li>
+<li><b>After each merge</b> the orchestrator runs <code>step_checks.py</code> on the main tree: two branches merged one after the other were never tested together.</li>
+</ol>
+<h2 id="the-hand-back-form">The hand-back form</h2>
+<ol>
+<li><b>The question</b>, as you understood it.</li>
+<li><b>What you ran</b>: the replays (capture, settings file), the tests, in order.</li>
+<li><b>The finding</b>, with its numbers.</li>
+<li><b>The evidence</b>: the folder (<code>experiments/regions/&lt;name&gt;/&lt;date&gt;-&lt;question&gt;/</code>), the files in it.</li>
+<li><b>The proposed change</b>: the branch and its commits, the files and functions it touches, whose contract it touches.</li>
+<li><b>What you could not measure.</b></li>
+<li><b>Your knowledge entry</b>: the lines for your file's "Experiments", and an open question if one is left.</li>
+</ol>
+<h2 id="the-knowledge-files">The knowledge files</h2>
+<p>One form for all ten:</p>
+<ol>
+<li><b>Contract</b>: what the region takes, what it gives, what others rely on.</li>
+<li><b>Owns</b>: its entries of <code>owners.toml</code>, in words.</li>
+<li><b>How to check your work</b>: its tests, the replays, the readings that are its own (which rows of the per-term table, which parts of the noise line and of the verdict), the tools and the verify skill that apply.</li>
+<li><b>Known flaws</b>: the findings of the <a href="../pages/code-review-tracker.html">code-review tracker</a> that are not fixed, in the region that owns the code today.</li>
+<li><b>To split in the first job</b>: its functions above 80 lines (<code>python tools/function_sizes.py</code>).</li>
+<li><b>Experiments</b>: a dated log, newest first: the question, what was run, the numbers, the evidence folder.</li>
+<li><b>Ideas rejected</b>, with the evidence.</li>
+<li><b>Open questions.</b></li>
+</ol>
+<p>An agent does not edit its knowledge file. It hands in its entry; <code>sonetd</code> writes it in for the orchestrator after the review, and changes "Known flaws", "Ideas rejected" and the contract only after the user's decision. A file stays under about 300 lines: an old experiment shrinks to one line and its evidence folder.</p>
+<h2 id="the-weekly-region-check">The weekly region check</h2>
+<p>Once a week a scheduled run reads what came into <code>master</code> since the last check, with <code>python tools/region_owners.py --survey</code>. The commit of the last check is <code>checked_to</code> in <code>owners.toml</code>. The run makes a plan by the rules below, shows it to the user and <b>waits</b>. It changes nothing before the user's go. If nothing needs a decision, it says so in one line.</p>
+<p>The numbers in these rules are starting values, not measured limits.</p>
+<p><b>A file's owner.</b> It belongs to the region whose contract it serves. If only one region's code uses it, it belongs to that region. A test goes with the code it tests; a Python tool and its test go to verification. What several regions share, and the settings, pipeline, ports, saving and command line, stay the orchestrator's. A renamed file keeps its owner; a removed file's entry goes. Single functions in shared files get function entries.</p>
+<p><b>A new region</b> is proposed when a group of files has a job that can be said in one sentence without another region's, tests of its own, about 3,000 lines or more, and was worked on in several of the last weeks.</p>
+<p><b>A split</b> is proposed when a region does two jobs that can be described and tested apart and has more than about 8,000 lines. A knowledge file over about 300 lines is first shortened.</p>
+<p><b>Joining or closing</b> a region is proposed when its contract can no longer be said without another's.</p>
+<p><b>A contract</b> is changed when files the region now owns are not covered by its sentence.</p>
+<p><b>Decided.</b> What the user has decided is not proposed again, unless the facts have changed (a third more lines, or a second job):</p>
+<ul>
+<li>2026-12-23: passage-fit is taken out of back-end (10,810 lines).</li>
+<li>2026-12-23: gui is one region (16,517 lines, one job; not to be split for its size).</li>
+<li>2026-12-23: reflectivity normalization stays the orchestrator's (small, rarely changed, fits no contract).</li>
+<li>2026-12-23: the passage fit's gyro bias from the rests stays inertial's.</li>
+</ul>
+<p><b>Carrying out an approved plan:</b> <code>owners.toml</code>, the agents' files (<code>.claude/agents/region-&lt;name&gt;.md</code>), the documents (written by <code>sonetd</code>), the search index, and <code>checked_to</code> moved on. All on a branch, merged by the orchestrator.</p>
+<h2 id="the-checks-in-one-place">The checks, in one place</h2>
+<div class="table-wrap"><table>
+<tr><th>Command</th><th>What it says</th><th>Time</th></tr>
+<tr><td><code>python tools/run_replay.py &lt;capture&gt; &lt;settings&gt;</code></td><td>one replay through the gate, with its cost</td><td>0.5 to 1.5 min</td></tr>
+<tr><td><code>python tools/step_checks.py</code></td><td>does this worktree's code give the same bits (build, tests, both guards, both replays, the per-term table, 44_short)?</td><td>about 7 min</td></tr>
+<tr><td><code>python tools/end_runs.py [--debug]</code></td><td>the full 44, Livox 3 and 44_short against their manifests (orchestrator only)</td><td>about 50 min</td></tr>
+<tr><td><code>python tools/region_owners.py --diff ... --region ...</code></td><td>does a branch stay in its region?</td><td>seconds</td></tr>
+<tr><td><code>python tools/region_owners.py --survey</code></td><td>what came into master since <code>checked_to</code>, and how large each region is</td><td>seconds</td></tr>
+</table></div>
+<p>Details: <a href="../pages/tools-README.html">tools/README.md</a>.</p>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../pages/code-split-and-region-agents-plan.html">The code-split and region-agents plan</a> (stage 7: the design and its decisions)</li>
+<li><a href="../pages/ARCHITECTURE.html">Architecture</a></li>
+<li><a href="../pages/code-review-tracker.html">Code-review tracker</a></li>
+<li><a href="../code.html#internals">User guide: Internals</a></li>
+<li><a href="../documents.html">All documents</a></li>
+</ul>
+<div class="pager"><a href="../code.html"><small>Back to the chapter</small>How the code is built</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

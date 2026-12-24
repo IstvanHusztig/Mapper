@@ -163,7 +163,7 @@ rest on the user's decision. The group numbers are kept; the order is this line.
       Verify: a test in `tests/consistency_test.cpp`: the shares sum to the step; the results are identical with the
       setting on and off.
 - [ ] 5.3 Docs: `CLAUDE.md` (the loop closure and consistency bullets), the back-end region file.
-      Verify: `build_docs_index.py --check` holds.
+      Verify: `build_guide.py --check` holds.
 - [ ] 5.4 Merge after the step checks, with the end run of 44 on the user's go.
       Verify: the end run's last line.
 

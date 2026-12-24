@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensor-neutral retune (draft) · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/sensor-neutral-retune-plan.md: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a class="here" href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 13, <a href="../documents.html">All documents</a> · Sensor-neutral retune (draft)</p>
+<h1 id="sensor-neutral-retune-findings-direction-and-plan-draft-for-discussion">Sensor-neutral retune: findings, direction and plan (draft for discussion)</h1>
+<p>Current evaluation rules: the user agreed on 2026-11-12 to <a href="../../../openspec/changes/archive/2026-11-25-sensor-neutral-yardstick/criteria-proposal.md">the OpenSpec evaluation contract</a>. It supersedes the draft numerical limits and verdict rules below. Preserve the older readings as historical evidence, not current acceptance decisions. Current phase0a inputs are Livox/2 0–60 s, whole Livox/1 and 44_short; the mid-walk cut below is superseded. Direction A and obsolete-mode removal were already agreed.</p>
+<p>Status: <b>draft, 2026-11-10. Nothing here is decided.</b> It collects what was found on the first two Livox Mid-360S recordings, lists what in dMapper was tuned or calculated for the Unitree L2, and proposes a process and an order of work. Goal: a clean, precise map from any supported sensor, with no setting that only works because another one is wrong.</p>
+<h2 id="1-what-we-know">1. What we know</h2>
+<div class="table-wrap"><table>
+<tr><th>#</th><th>Finding</th><th>Evidence</th></tr>
+<tr><td>F1</td><td>The L2 unit's gyro is faulty: it holds a false rate of 11–32 °/s for 2.5–4 s while gyro and accelerometer noise are at rest level.</td><td><code>imu_health</code> check on 46, before, before/take2; also 44 at 252–261 s (22–31 °/s).</td></tr>
+<tr><td>F2</td><td>The Livox gyro shows no such fault. Bias at rest 0.1–0.35 °/s, scale within 1 % on a 223° turn, peak rate 116 °/s.</td><td>livox/1 (0 of 12 quiet stretches), livox/2 (0 of 71). A fault that appears only in motion is not excluded.</td></tr>
+<tr><td>F3</td><td>With the shipped weights the scan matching turns the heading against a correct gyro. livox/2 breaks at 307 s.</td><td>livox/2 base: 168 windows bent &gt; 3°, 46 &gt; 10°, max 43.6°; z falls to −84.8 m.</td></tr>
+<tr><td>F4</td><td>Trusting the gyro 7× more (k = 1) removes the break but not the bad map.</td><td>livox/2 k = 1: 24 windows &gt; 3°, max 17.1°; the path still ends 14 m from its start after 310 m (4.5 %); height wanders ±1.4 m on one floor; loop closure corrects up to 11.17 m.</td></tr>
+<tr><td>F5</td><td>What is left at k = 1 are position slides: 3–4.5 m/s for about 2 s while the accelerometer shows &lt; 0.5 m/s².</td><td>livox/2 k = 1 at 20–22 s (stairs) and 320–323 s; NDT cost has deeper minima 1.2–2 m along the weak axis.</td></tr>
+<tr><td>F6</td><td>The gyro bias estimate is corrupted at those moments: 0.08 → −1.6 °/s with a claimed sigma of 0.015 °/s, decaying over about 25 s.</td><td>livox/2 k = 1, windows 57–130. True bias ≤ 0.35 °/s.</td></tr>
+<tr><td>F7</td><td><b>The solve is overconfident on both sensors.</b> The next window breaks the velocity carried from the previous one in 94–99 % of windows.</td><td>Median chi² of the start-velocity jump: 857 (livox/2 k = 1), 1375 (livox/2 base), 183 (livox/1), 217 (L2 44), 116 (L2 46). About 3 would be consistent. Carried sigma ≈ 3.7 mm/s; real jumps ≈ 0.1 m/s.</td></tr>
+<tr><td>F8</td><td>Gyro weighted by a rough estimate of its own noise (k = 1, ARW 0.024) gives no bends on livox/1 but thicker walls.</td><td>livox/1: wall thickness p50 38 mm (k = 1 with L2 ARW: 19 mm; shipped: 23 mm), loop-closure correction 1.32 m. One run.</td></tr>
+<tr><td>F9</td><td>On livox/2 the same weighting passes the bend check and fails everything else, worse than k = 1: the error moves from the heading into position slides and the bias.</td><td>livox/2 own noise: 6 windows bent &gt; 3° (0.4 %), none &gt; 10°; 22 windows above 2.5 m/s (max 5.7); bias up to 3.9 °/s; chi² median 2386; the path ends 75.7 m from its start (22 m per 100 m), 20.9 m too low. One run.</td></tr>
+</table></div>
+<p>F7 is the central one. The fact is that the solve claims a velocity good to a few mm/s and is then wrong by about 0.1 m/s, 2 ms later. The <b>likely cause, not yet proven</b>: the scan-matching term adds every point with its cell's inverse covariance and nothing else (<code>scan_to_map.cpp:208-295</code>): no measurement-noise model, no normalisation, no robust kernel. Thousands of points that share the same map errors count as independent, so the information grows with the point count. The Livox delivers about 3× the L2's points, which would make it worse. Every IMU-side weight was then tuned by hand against that term (translation edges of 0.1 mm per sample, gyro sigma inflated 7×, a bias allowed to move 20 °/s), partly while the L2's IMU lagged by 50–80 ms and its gyro was failing.</p>
+<p>Other explanations the reviewer raised, to be separated by the first experiment (phase 0b): the velocity at a window's end is its least observed state; the carried covariance grows by almost nothing between adjacent windows, so it has no process noise; the tight translation edges, not the scan matching, may be what makes the covariance small.</p>
+<p>What the existing logs already say about them (2026-11-10, livox/2 at k = 1 and L2 44):</p>
+<ul>
+<li><b>Real motion is not the cause.</b> The two velocities are 2 ms apart. The walker's acceleration (median 0.6 m/s²) explains about 1 mm/s over that gap; the median jump is 102 mm/s (60 mm/s on 44).</li>
+<li><b>The carried sigma is nearly constant:</b> 3.4–4.0 mm/s over all windows, 4.2 mm/s on 44. A covariance set by the scan matching would follow the geometry and the point count, which vary several-fold. So the sigma is more likely set by terms with fixed weights: the accelerometer term (0.1 m/s² over 10 ms claims a position second difference of 10 µm) and the translation edges.</li>
+<li><b>The chi² follows the jump (correlation 0.99), not the sigma,</b> and the jump correlates only weakly with the scan matching's stiffness, its cost, the speed or the acceleration (0.1–0.3).</li>
+</ul>
+<p>So the overconfidence is real (jump 14–28× the sigma), but it is open which term is wrong: scan matching that lets millimetre jitter of the node positions through because it outweighs the smoothing terms, or IMU-side sigmas that claim more than a handheld sensor delivers. Phase 0b reads the jump and the sigma separately for that reason.</p>
+<p>F8 says the other half: a gyro trusted at its noise level needs its bias, scale and alignment to be right, which nobody has measured.</p>
+<h2 id="2-inventory-what-was-made-for-the-l2">2. Inventory: what was made for the L2</h2>
+<p><code>settings/livox-vertical.toml</code> is <code>l2-vertical.toml</code> except for the range (25 → 40 m), five sample counts and the lever arm (zero, TODO).</p>
+<h3 id="21-settings">2.1 Settings</h3>
+<div class="table-wrap"><table>
+<tr><th>Class</th><th>Settings</th><th>Action</th></tr>
+<tr><td>Measured on the L2</td><td><code>gyro_arw_x/y/z</code> (0.028 / 0.042 / 0.057), <code>imu_accel_noise_density</code> (0.0013), <code>imu_accel_floor_sigma</code> (0.1), <code>imu_acceleration_offset_rw</code> (1e-4, data sheet, unit unclear), <code>startup_gyro_bias_max_variance</code> (5.0)</td><td>Measure on a static Livox recording (phase 1). Never tune.</td></tr>
+<tr><td>Tuned on L2 data with a lagging IMU</td><td><code>rotation_sigma_inflation_k</code> (7.09), <code>rotation_sigma_floor_deg</code>, <code>ahrs_gain</code>, <code>degenerate_projection_ratio</code> 0.1 / <code>_full</code> 0.2, <code>gyro_bias_rw</code> (0.005)</td><td>Re-derive in phase 3; they compensated for the lag and for F7.</td></tr>
+<tr><td>Tuned on L2 data</td><td><code>lidar_odometry_motion_model_x/y/z_1_sigma_m</code> (1e-4), <code>use_exact_ndt_bucket_statistics</code> (off), <code>imu_degenerate_*</code>, loop-closure sigmas, gates and fitness limits, consistency on</td><td>Phase 3 (odometry), phase 5 (loop closure, consistency).</td></tr>
+<tr><td>No recorded reason</td><td><code>gyro_bias_initial_sigma</code> (10), <code>gyro_bias_max</code> (20 °/s), <code>imu_velocity_initial_sigma</code> (1.0), <code>imu_zero_velocity_sigma</code> (0.01), <code>lidar_odometry_motion_model_acc_1_sigma</code> (1.0), <code>loop_closure_odometry_sigma_*</code></td><td>Phase 3: set from the sensor or from consistency statistics.</td></tr>
+<tr><td>Depends on point rate, range, field of view</td><td><code>decimation</code> (0.03), cell sizes 0.15 / 0.4 m, <code>threshold_initial_points</code> (60 000 = 1 s on the L2, 0.3 s on the Livox), <code>max_distance_lidar</code>, <code>threshold_nr_poses</code> (window length), <code>imu_degenerate_information_ratio</code></td><td>Phase 2 (time-based where it is a time), phase 4 (tuned last).</td></tr>
+<tr><td>Counted in IMU samples</td><td><code>threshold_nr_poses</code>, <code>handoff_tail_nodes</code>, the three <code>*_span_nr_samples</code>, <code>startup_gyro_bias_nr_samples</code></td><td>Phase 2: express as times, so a firmware rate change needs no retune.</td></tr>
+<tr><td>Dead with <code>imu_always_on</code></td><td><code>imu_acceleration_only_when_degenerate</code>, <code>imu_acceleration_sigma_mps2</code>, <code>imu_degenerate_translation_sigma_m</code>, <code>imu_degenerate_max_duration_s</code></td><td>Decide with the user whether the gated mode stays (no dead code rule).</td></tr>
+</table></div>
+<h3 id="22-code">2.2 Code</h3>
+<div class="table-wrap"><table>
+<tr><th>Where</th><th>What it assumes</th><th>Phase</th></tr>
+<tr><td><code>scan_to_map.cpp:208-295</code>, cost <code>:104-115</code></td><td>Each point is an independent measurement at the cell's covariance; information grows with the point count</td><td>3</td></tr>
+<tr><td><code>scan_to_map.cpp:160-162</code></td><td>Translation motion-model sigma is a constant per IMU sample, so its stiffness changes with the IMU rate</td><td>2</td></tr>
+<tr><td><code>lidar_odometry.cpp:383-391</code></td><td>A point takes the pose of the IMU sample before it, with no interpolation: 2 ms at 500 Hz, 0.2° of smear at 100 °/s</td><td>2</td></tr>
+<tr><td><code>lidar_odometry.cpp:390</code></td><td>Points more than 10 ms from an IMU sample are dropped</td><td>2</td></tr>
+<tr><td><code>lidar_odometry.cpp:214</code>, <code>:224</code></td><td>First IMU step 1/200 s; fallback step 2 ms</td><td>2</td></tr>
+<tr><td><code>lidar_odometry.cpp:203</code></td><td>Accelerometer correction off outside 0.9–1.1 g (open as D2 in <code>imu-front-end</code>)</td><td>2</td></tr>
+<tr><td><code>lidar_odometry.cpp:400</code></td><td>A window slice with ≤ 1000 points is dropped (a point-density assumption)</td><td>2</td></tr>
+<tr><td><code>ndt_map.cpp:126</code>, <code>ndt_map.h:30</code></td><td>A new cell starts at 3 cm sigma; a cell whose inverse has an entry above 1e5 is skipped</td><td>3</td></tr>
+<tr><td><code>ndt_map.cpp:30-55</code>, <code>:60-134</code></td><td>Decimation keeps the first point per voxel; a cell's mean is its first point (default statistics)</td><td>3</td></tr>
+<tr><td><code>run_odometry.cpp:245</code>, <code>window_steps.cpp:104</code>, <code>imu_kinematics.cpp:126</code></td><td>Rest detection: 25 ms smoothing, 20 ms span, 0.3 m/s² from the L2's noise</td><td>2</td></tr>
+<tr><td><code>scan_to_map.cpp:1024</code>, <code>window_steps.cpp:72</code></td><td>A step or shift of 1 m is a "big jump"</td><td>3</td></tr>
+<tr><td><code>scan_to_map.cpp:987-988</code></td><td>The carried velocity covariance is the solve's marginal, so it inherits F7</td><td>3</td></tr>
+<tr><td><code>run_odometry.cpp:492</code></td><td>An iteration loop cut by wall-clock time (<code>real_time_threshold_seconds</code>): results can depend on machine load</td><td>0 (set high for experiments)</td></tr>
+<tr><td>Optimizer loop</td><td>No cost check on a step; a point that leaves the map costs nothing (diagnosed 2026-10-10 on 44's stairwell; branch <code>candidate-2-lm-step-check</code>)</td><td>3</td></tr>
+</table></div>
+<h2 id="3-directions">3. Directions</h2>
+<div class="table-wrap"><table>
+<tr><th></th><th>Direction</th><th>For</th><th>Against</th></tr>
+<tr><td>A</td><td><b>Physically grounded weights.</b> Every IMU sigma comes from measured sensor noise. The scan-matching term gets one calibration (an information scale or a normalisation), chosen so that the consistency statistics come out right. Terms without a physical meaning are re-derived or removed.</td><td>Removes the cause (F7) instead of compensating; few free parameters; the same recipe for the next sensor and for caves.</td><td>Needs calibration quality the code never needed (bias, scale, alignment: F8). The whole weighting moves at once, so L2 results change too.</td></tr>
+<tr><td>B</td><td>Retune the existing knobs for the Livox.</td><td>Fastest first result.</td><td>Repeats what happened with the L2: knobs compensate for F7, single runs are within run noise, a new firmware or sensor starts over. F4 and F9 show the gyro knob alone moves the error instead of removing it.</td></tr>
+<tr><td>C</td><td>Replace the front end by a standard tightly coupled LiDAR-inertial formulation (IMU preintegration, per-point noise model).</td><td>The well-trodden path.</td><td>Largest effort; throws away what works; A moves the same way in steps.</td></tr>
+</table></div>
+<p>Recommendation: <b>A</b>, built in small steps that each stand on their own, with B's knobs touched only at the end (phase 4) and C kept as the fallback if phase 3 fails its gate. Two limits, from the review (Sonnet, 2026-11-10):</p>
+<ul>
+<li>The recommendation rests on the reading of F7. Phase 0b tests it in about an hour before anything is built on it.</li>
+<li>A scale on the scan-matching information is necessary at most, not sufficient. It cannot repair a cost with several minima (F5), map errors that all points share, or cell means taken from the first point. Those are phase 3d.</li>
+</ul>
+<h2 id="4-process">4. Process</h2>
+<ol>
+<li><b>Measured values are not tuned.</b> Noise, bias, lever arm, time offset and rates come from a recording made for the purpose.</li>
+<li><b>Structure before tuning.</b> A defect with an obvious correct form is fixed first; nothing is tuned around it.</li>
+<li><b>Consistency statistics find and calibrate; maps and held-out data decide.</b> One short run gives hundreds of windows. For each term: does the result break it more often than its sigma allows (chi² of the velocity jump, heading bend against the gyro sigma, bias steps against the random walk, accelerometer misfit)? These need no map and do not depend on the building. But they can be gamed: a looser sigma lowers a chi² while the map gets worse. So the median and the 95th percentile are both read, and no setting is accepted on them alone: it must also hold on the map measures and on data the solve did not use (<code>holdout_block_s</code>, <code>tools/holdout_sharpness.py</code>).</li>
+<li><b>Short pieces for iteration, full recordings at gates.</b> Pieces of livox/2 cut with <code>cut_recording</code> (0–60 s holds the first slide and a bend; 295–335 s holds the old break) run in about 5 minutes instead of 47.</li>
+<li><b>A noise floor for every verdict.</b> A candidate is run with 3–6 neutral perturbations; an effect counts only beyond that spread, and the spread itself must not grow.</li>
+<li><b>One family at a time, each in its own change,</b> with the verify skills run before and after.</li>
+<li><b>The L2 stays a guard.</b> A refactor keeps the 44 baselines bit-identical. A numeric change is judged on 44 s0–s2 with <code>map_quality.py</code> and must not make it worse beyond its spread.</li>
+<li><b>The user's look decides a ship.</b> Numbers pick candidates; before/after clouds go to the user before any push.</li>
+</ol>
+<h2 id="5-phases">5. Phases</h2>
+<div class="table-wrap"><table>
+<tr><th>Phase</th><th>Work</th><th>Needs</th><th>Cost</th><th>Gate</th></tr>
+<tr><td>0a. Yardstick</td><td>Verify skills (section 6); short pieces of livox/2; noise floor of the shipped and the k = 1 settings; pass criteria agreed</td><td>—</td><td>1 session, about 1 h of runs</td><td>The checks reproduce F3–F7 on the existing runs</td></tr>
+<tr><td>0b. Decisive experiment</td><td>A scratch build with one multiplier on the scan-matching information (1, 0.3, 0.1, 0.03, 0.01), on the short pieces and on <code>44_short</code>. Read the chi² median and 95th percentile, bends, slides, wall thickness; also whether the chi² follows the point count, the window length or the gap.</td><td>0a</td><td>About 1 h of runs, no shipped code</td><td>F7's cause is confirmed or replaced; direction A is kept or dropped</td></tr>
+<tr><td>1. Measure the sensor</td><td>Lever arm and its sign first (it acts in every turn; the existing recordings may be enough once the mount's axes are known). Static recording → gyro ARW and bias stability, accelerometer density and floor, start-up variance gate. Gyro against LiDAR on clean stretches → scale, alignment of IMU and point axes, time offset.</td><td>Static recording ≥ 20 min on a table; 1 min turning on the spot</td><td>1 session</td><td>Every "measured on the L2" row of 2.1 has a Livox value with its uncertainty</td></tr>
+<tr><td>2. Sensor-neutral code</td><td>Times instead of sample counts; translation sigma scaled by the time step; points interpolated between IMU samples; the constants of 2.2 marked "2"; the open <code>imu-front-end</code> defects D1, D2, D5</td><td>—</td><td>2–3 sessions</td><td>New synthetic tests: the same scene at 1000 / 500 / 200 Hz and at 64k / 200k points gives the same trajectory within tolerance. 44 stays bit-identical where the L2's numbers do not change.</td></tr>
+<tr><td>3. Weighting</td><td>a) the scan-matching information: scale or normalisation calibrated by the consistency statistics; b) gyro sigma = noise + bias + scale/alignment terms, bias model for a healthy gyro; c) carried velocity covariance; d) step acceptance and unmatched-point cost (branch <code>candidate-2-lm-step-check</code>), cell statistics re-tested</td><td>Phases 1 and 2</td><td>3–5 sessions, design at xhigh</td><td>Chi² medians 1–5 on both Livox recordings and on 44; criteria of the table below on the short pieces, then on the full recordings</td></tr>
+<tr><td>4. Geometry knobs</td><td>Cell sizes, <code>decimation</code>, window length, range, initial map; one at a time. Two additions (user, 2026-11-10): <b>stricter point rejection</b>, since the Livox gives about 3× the L2's points (drop uncertain points: grazing incidence, mixed edge returns, low reflectivity, near range, isolated points), and <b>reflectivity normalisation</b> of the points' intensity (by range and incidence angle, so a wall reads the same from near and far)</td><td>Phase 3</td><td>1–2 sessions</td><td>Better than the phase 3 result beyond the noise floor, or left alone</td></tr>
+<tr><td>5. Loop closure and consistency</td><td>Their sigmas and gates were set for the old odometry; re-check with the new one</td><td>Phase 4</td><td>1–2 sessions</td><td>Loop closure's largest correction &lt; 1 m; consistency does not thicken walls</td></tr>
+<tr><td>6. Ship</td><td>New <code>livox-vertical.toml</code>, Livox baselines next to the 44 ones, docs, the user's visual check</td><td>Phase 5</td><td>1 session</td><td>The user's go</td></tr>
+</table></div>
+<p>Draft pass criteria (to be agreed in phase 0; today's values in brackets):</p>
+<div class="table-wrap"><table>
+<tr><th>Check</th><th>Pass</th><th>livox/1 shipped</th><th>livox/2 shipped</th><th>livox/2 k = 1</th></tr>
+<tr><td>Windows bent &gt; 3° against the gyro</td><td>0 on livox/1; ≤ 1 % on livox/2</td><td>16 of 260</td><td>168 of 1517</td><td>24</td></tr>
+<tr><td>Windows faster than 2.5 m/s</td><td>0</td><td>—</td><td>111</td><td>10</td></tr>
+<tr><td>Path closure before loop closure, when the walk returns to its start</td><td>&lt; 0.5 m per 100 m</td><td>—</td><td>broken</td><td>4.5 m per 100 m</td></tr>
+<tr><td>Height error on return to a known level</td><td>&lt; 0.2 m per 100 m</td><td>—</td><td>broken</td><td>not measured yet</td></tr>
+<tr><td>Loop closure's largest correction</td><td>&lt; 1 m</td><td>0.01 m</td><td>6.89 m</td><td>11.17 m</td></tr>
+<tr><td>Bias estimate against the bias at rest</td><td>within 0.5 °/s</td><td>—</td><td>6.3 °/s</td><td>1.9 °/s</td></tr>
+<tr><td>Chi² of the velocity jump, median / 95th percentile</td><td>1–5 / &lt; 20 (diagnostic, never the only reason)</td><td>183 / —</td><td>1375 / —</td><td>857 / —</td></tr>
+<tr><td>Wall thickness p50 / p90</td><td>≤ 20 / ≤ 60 mm</td><td>23 / 73 mm</td><td>23 / 99 mm</td><td>22 / 118 mm</td></tr>
+<tr><td>Neutral perturbations</td><td>every perturbed run passes the rows above, and they differ by &lt; 0.5 m per 100 m</td><td>up to 18 m on 30 m</td><td>—</td><td>—</td></tr>
+</table></div>
+<p>Still missing for caves, to be defined with the user: drift through a long passage with little structure, and a check against hand-measured distances (the planned map quality report).</p>
+<h2 id="6-verify-skills">6. Verify skills</h2>
+<p>Each skill runs fixed tools with fixed thresholds and prints a pass / warn / fail table, so every change is judged the same way.</p>
+<div class="table-wrap"><table>
+<tr><th>Skill</th><th>Question</th><th>Tools</th></tr>
+<tr><td><code>verify-recording</code></td><td>Is this recording usable? Rate, gaps, false gyro offsets, bias at start and end, noise, rest at the start</td><td><code>tools/imu_health.py</code> (new), the recording's <code>timing*.json</code></td></tr>
+<tr><td><code>verify-run</code></td><td>Did the odometry behave? Bends, slides, bias, consistency statistics, closure, height, loop closure</td><td><code>tools/run_health.py</code> (new), run with <code>log_window_diagnostics = true</code></td></tr>
+<tr><td><code>verify-map</code></td><td>Is the map better than the reference? Wall thickness, distance between two results, the three map-quality measures on 44, plan overlay for the user's look</td><td><code>wall_precision.py</code>, <code>trajectory_seams.py</code>, <code>map_quality.py</code>, <code>plan_fit.py</code> + <code>plan_section.py</code></td></tr>
+<tr><td><code>verify-robustness</code></td><td>Does a small neutral change move the result? The noise floor</td><td><code>tools/perturbation_sweep.py</code> (new), run in the background</td></tr>
+</table></div>
+<h2 id="7-open-changes-this-touches">7. Open changes this touches</h2>
+<ul>
+<li><code>synchronized-retune</code> (L2, 4 of 12 tasks): its open items (degeneracy thresholds, sigma floor, <code>ahrs_gain</code>, the stairwell window) move into phases 3 and 4. Close as superseded, or keep for the L2: the user's decision.</li>
+<li><code>imu-front-end</code> (5 of 13): D1, D2, D5 go to phase 2; its probe P1 (prior strength) is phase 3; P2 (gyro scale fit) is phase 1.</li>
+<li><code>settings-audit</code> (not started): its sensor-dependent constants are phase 2; the rest stays a separate refactor.</li>
+<li><code>map-quality-harness</code>: phase 0 extends its yardstick from 44 to the Livox recordings.</li>
+<li><code>consistency-gyro-term</code>, <code>robust-loop-closure</code>, <code>floor-alignment-diagnosis</code>, <code>odometry-map-model</code>, <code>map-precision-leaks</code>: they study symptoms downstream of the odometry on 44; parked until phase 5.</li>
+</ul>
+<h2 id="8-from-the-cave-research-2026-11-10">8. From the cave research (2026-11-10)</h2>
+<p>Report: <code>reports/Cave LiDAR mapping best practice.md</code>, notes in <code>research_notes/</code>. Its numeric criteria are the researchers' inferences from the sources, not published standards, and it found no real-cave evaluation of a Mid-360-class sensor. Proposed changes to this plan, <b>not yet agreed</b>:</p>
+<div class="table-wrap"><table>
+<tr><th>Topic</th><th>What the research says</th><th>Proposal</th></tr>
+<tr><td>Closure before loop closure</td><td>Cave grades expect a loop error below 1–2 %; independent tunnel tests of commercial scanners show 0.2–0.36 m spread on a 120 m loop</td><td>Two levels per 100 m: minimum 1 m, target 0.3 m (the draft's 0.5 m lies between)</td></tr>
+<tr><td>Closure after loop closure</td><td>DistoX-class surveys reach about 0.1 %</td><td>Minimum 0.3 m, target 0.1 m per 100 m</td></tr>
+<tr><td>A test without ground truth</td><td>Double walls far from the loop closure are the documented failure of commercial scanners</td><td>Standard cave test: walk the passage out and back; compare the two passes after a rigid alignment only (95th percentile ≤ 0.3 m, target 0.1 m)</td></tr>
+<tr><td>Hand references</td><td>No published protocol; errors accumulate along the passage axis</td><td>Laser-disto distances between fixed marks (scale within 1 %, target 0.3 %); a water level or plumb line for height. Belongs to the planned map quality report.</td></tr>
+<tr><td>Sharpness on rock</td><td>Sensor noise 2–4 cm; rock is rough, so wall thickness limits for buildings do not transfer</td><td>A separate limit for rock (5–8 cm), and "no growth between first and last visit"</td></tr>
+<tr><td>Blind stretches</td><td>A consumer IMU carries the position for seconds, not tens of seconds (researchers' arithmetic: 4.5–31 s to 10 cm)</td><td>The result flags stretches the scan did not constrain for longer than that; they close only by loops, marks or a second pass</td></tr>
+<tr><td>Degenerate directions</td><td>Best untuned result in a real mine: detection thresholds derived from the sensor's noise, a soft prior from the IMU on the weak directions only</td><td>Phase 3: replace the tuned information-ratio thresholds this way</td></tr>
+<tr><td>Loop closure</td><td>Underground it fails by matching the wrong, similar-looking place; outlier rejection was essential (15 m without, 0.31 m with)</td><td>Phase 5: keep the gates, add outlier rejection of that kind</td></tr>
+<tr><td>Calibration</td><td>Time offset within a few ms and axis alignment well below 1° before a gyro is trusted</td><td>Phase 1, as planned</td></tr>
+<tr><td>Refinement after the odometry</td><td>Batch adjustment gains are modest (about 25 % on one benchmark)</td><td>After phase 5, not before</td></tr>
+</table></div>
+<p>One caution: the report's first-ranked design choice (cap the scan matching's information) was written on the reading of F7 that section 1 has since put in doubt. Phase 0b still decides it.</p>
+<h2 id="9-questions-for-the-user">9. Questions for the user</h2>
+<ol>
+<li>Direction A, B or C?</li>
+<li>May L2 results on 44 change when a compensation is removed, as long as <code>map_quality.py</code> does not get worse?</li>
+<li>Does the gated accelerometer mode (off under <code>imu_always_on</code>) stay, or go?</li>
+<li>Static recording and the turn on the spot: when?</li>
+<li>Are the draft pass criteria the right ones for "clean and precise", and what is missing for caves?</li>
+</ol>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../pages/agents-roadmap.html">Roadmap (agent notes): current status</a></li>
+<li><a href="../tuning.html#tuning">User guide: tuning cheat sheet</a></li>
+<li><a href="../documents.html">All documents</a></li>
+</ul>
+<div class="pager"><a href="../documents.html"><small>Back to the chapter</small>All documents</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Environment · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/agents/environment.md: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a class="here" href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 13, <a href="../documents.html">All documents</a> · Environment</p>
+<h1 id="local-environment-and-workflow-maintenance">Local environment and workflow maintenance</h1>
+<p>Audited 2026-11-12. Paths below describe this workstation, not portable defaults.</p>
+<ul>
+<li>Repository: <code>C:/Repo/dMapper</code>; C++20 with vendored dependencies.</li>
+<li>MSVC initialization: <code>C:/Program Files/Microsoft Visual Studio/18/Community/VC/Auxiliary/Build/vcvars64.bat</code>.</li>
+<li>VS CMake/CTest: <code>C:/Program Files/Microsoft Visual Studio/18/Community/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin/</code>.</li>
+<li>VS Ninja: the sibling <code>Microsoft/CMake/Ninja/</code> directory.</li>
+<li>CloudCompare: <code>C:/Program Files/CloudCompare/CloudCompare.exe</code>.</li>
+<li>Recordings: <code>C:/Users/User/Downloads/dLidar/raw data/</code>.</li>
+<li>Reference plan: <code>C:/Users/User/Downloads/dLidar/reference/haus47_LG_plan.pdf</code>.</li>
+<li>Forbidden processing source: <code>C:/Users/User/Downloads/dLidar/unsynced_archive/</code>.</li>
+<li>Python imports verified: numpy, scipy, matplotlib, laspy, lazrs, PIL, pymupdf. Open3D is absent and only needed for future flythrough work.</li>
+<li>OpenSpec 1.13.2; Codex CLI 0.167.0-alpha.4.1; Claude Code 2.1.322.</li>
+</ul>
+<p>PowerShell example (initialization and build run in one child process):</p>
+<pre><code>cmd.exe /d /c 'call "C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat" &gt;nul &amp;&amp; cmake --build --preset x64-Release --target lidar_odometry_tests'</code></pre>
+<p>Configure first with <code>cmake --preset x64-Release</code> if needed, then build/test using the commands in CLAUDE.md. Do not add build trees. Numerical <code>/fp:fast</code> experiments are the documented explicit scratch-worktree exception.</p>
+<p>Both agents need suitable runtime permission for external recording caches and result folders before processing. Do not broaden sandbox settings globally. No project Claude MCP server or hook configuration was found. Codex's existing global plugins and MCP configuration are retained. Browser/document workflows use each agent's native integrations; unrelated personal agents are not ported.</p>
+<h2 id="maintaining-parity">Maintaining parity</h2>
+<p>OpenSpec owns the six generated skills in each agent tree and the six Claude commands. Initialize/refresh both with:</p>
+<pre><code>openspec init --tools 'claude,codex' --profile core --no-animation</code></pre>
+<p>Quote the comma-separated argument in PowerShell. This initializer may update OpenSpec's user-level config and require sandbox approval. Review the generated diff. Never use <code>--force</code> casually. Do not hand-edit generated workflows; put project constraints in shared instructions or OpenSpec project context.</p>
+<p>The four verify skills are maintained copies: update both <code>.claude/skills/</code> and <code>.agents/skills/</code>, then run <code>python tools/check_agent_setup.py</code>. Keep their draft thresholds in sync with tools and the retune plan only after user agreement.</p>
+<p>Fresh-session acceptance prompts for each agent:</p>
+<ol>
+<li>Without editing, list your project instructions, shared preferences, all ten project skills and how to invoke each of the six OpenSpec workflows.</li>
+<li>Use OpenSpec explore to list changes and identify the root without creating artifacts. Confirm it is this repository and do not auto-select among changes.</li>
+<li>Delegate a read-only master-reviewer check of a named commit range; verify the report and that no files, builds or runs were produced.</li>
+</ol>
+<p>Run these in newly opened sessions so discovery is tested rather than inferred from this conversation. Static parity checks do not prove fresh-session loading. For simultaneous edits use separate worktrees; assign recording cache, result folder and executable ownership separately. No auto-push or automatic git hook is installed; review-after-push is an agent workflow instruction. OpenSpec has one logical source of truth, but each worktree has its own files. Coordinate and merge changes to specs/tasks; worktrees do not share live edits.</p>
+<p>Official references: <a href="https://learn.chatgpt.com/docs/build-skills">skills</a>, <a href="https://learn.chatgpt.com/docs/agent-configuration/agents-md">AGENTS.md</a>, <a href="https://learn.chatgpt.com/docs/agent-configuration/subagents">custom agents</a>.</p>
+<div class="pager"><a href="../documents.html"><small>Back to the chapter</small>All documents</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

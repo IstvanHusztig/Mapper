@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dLidar time alignment (task text) · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/dlidar-timestamp-fix-prompt.md: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a class="here" href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 13, <a href="../documents.html">All documents</a> · dLidar time alignment (task text)</p>
+<h1 id="task-fix-the-lidarimu-time-alignment-in-dlidar-unitree-l2-recordings">Task: fix the LiDAR–IMU time alignment in dLidar (Unitree L2 recordings)</h1>
+<p>You maintain <b>dLidar</b>, the app that records a Unitree L2 (LiDAR with a built-in 6-axis IMU) into recording folders. A separate program, <b>dMapper</b> (LiDAR-inertial odometry, another repository; don't change it), processes those folders. dMapper has measured that <b>the IMU timestamps in the recordings lag the LiDAR point timestamps by tens of milliseconds</b>. Find the cause in dLidar, fix it, and show that it's fixed.</p>
+<p><b>The scanner is currently broken and waiting for repair.</b> You can't make new recordings now. Work from the code, the SDK documentation, any raw packet captures or logs you have, and unit tests. Plan the field check for when the scanner is back.</p>
+<h2 id="what-dmapper-reads-keep-this-format">What dMapper reads (keep this format)</h2>
+<ul>
+<li><code>lidar000N.laz</code>: one record per point. <code>gps_time</code> is read as seconds, on the same zero as the IMU <code>timestamp</code>; <code>intensity</code> and <code>user_data</code> (the LiDAR id) are read too.</li>
+<li><code>imu000N.csv</code>: space-separated, header <code>gyroX gyroY gyroZ accX accY accZ imuId timestamp timestampUnix</code>.
+<ul>
+<li>Gyro in rad/s, accelerometer in g.</li>
+<li><code>timestamp</code> and <code>timestampUnix</code> in ns, strictly increasing.</li>
+</ul></li>
+<li>Files are paired by sorted order and by the last four characters of the name (<code>imu0001.csv</code> ↔ <code>lidar0001.laz</code>).</li>
+<li><b>dMapper assumes that for one physical instant, IMU <code>timestamp</code> / 1e9 equals the points' <code>gps_time</code>.</b> It doesn't correct any offset between them.</li>
+</ul>
+<h2 id="evidence">Evidence</h2>
+<ol>
+<li><b>Recording 44</b> (276 s walk, recorded 2026-10-01): the IMU sample that shows a motion carries a timestamp <b>79 ms later at the start and 52 ms later at the end</b> than the LiDAR points that show the same motion. Four independent measurements agree:
+<ul>
+<li>phase of the cross-spectrum between the accelerometer and the acceleration of the LiDAR trajectory (0.5–4 Hz): 66–74 ms;</li>
+<li>time-domain cross-correlation: 53–84 ms;</li>
+<li>the shift that lets the accelerometer best predict the LiDAR trajectory: +70 to +105 ms (the opposite shift makes it worse);</li>
+<li>gyro: the LiDAR trajectory's per-window yaw agrees best with the gyro shifted by −80 to −100 ms (mean difference 0.86° instead of 1.38°).</li>
+</ul></li>
+<li><b>The lag shrinks steadily over the recording,</b> by 0.098 ms per second (±0.019), from 79 to 52 ms. That is a clock rate error of about 1e-4.</li>
+<li><b>Recording 43</b> (short shake test, 2026-09-30): 17–39 ms, same direction. The lag differs between sessions or app versions.</li>
+<li><b>What the stamps look like:</b>
+<ul>
+<li>Recording 44's IMU stamps are an almost perfect grid: 99.9 % of spacings 1.12 ms, p1–p99 1.110–1.131 ms, 889.7 Hz.</li>
+<li>Recording 43's are bursty (p1–p99 0.42–1.49 ms).</li>
+<li><code>timestampUnix − timestamp</code> is exactly constant in both.</li>
+<li>The L2 data sheet gives 1000 Hz sampling and 500 Hz output; ~890 Hz matches neither.</li>
+</ul></li>
+<li><b>History:</b> around 2026-10-01 the IMU stamps were known to be packet arrival times (bursts, then gaps). A repair (dMapper's <code>tools/fix_imu_timestamps.py</code>, and apparently a dLidar change around the same date) rebuilds a steady clock from the lower edge of the arrival times, with a period fitted over the file. <b>That removes the bursts but doesn't align the IMU with the LiDAR's clock.</b> The result keeps:
+<ul>
+<li>the IMU's minimum delivery latency relative to the LiDAR stamps: the constant part, 50–80 ms;</li>
+<li>an error in the fitted period: the drift.</li>
+</ul>
+<p>This is the most likely explanation of points 1–4.</p></li>
+<li><b>Proof that it matters:</b> dMapper re-stamped recording 44's IMU by the measured lag.
+<ul>
+<li>The residual drops to 0–9 ms.</li>
+<li>dMapper's accelerometer variant went from 22 m off with 10 loop closures to 1.0 m off with 18.</li>
+<li>A 1 ms re-stamp, as a control, changed nothing.</li>
+<li>Every IMU-based improvement from the literature had failed on the unsynchronized data, because at walking frequency (1.2–2 Hz) 70 ms is 30–50° of phase.</li>
+</ul></li>
+</ol>
+<h2 id="1-verify-document-how-each-timestamp-is-made">1. Verify: document how each timestamp is made</h2>
+<p>With file and line references:</p>
+<ol>
+<li><b>Point <code>gps_time</code>:</b>
+<ul>
+<li>which SDK field (packet or frame stamp, per-point relative time);</li>
+<li>which clock (sensor or host);</li>
+<li>which convention (start or end of frame or packet; the sign and base of per-point offsets);</li>
+<li>every conversion until the LAZ is written.</li>
+</ul></li>
+<li><b>IMU <code>timestamp</code> and <code>timestampUnix</code>:</b>
+<ul>
+<li>SDK stamp or host arrival time;</li>
+<li>the steady-clock reconstruction (algorithm, period estimate, anchor);</li>
+<li>any buffering, queue, thread hand-off, resampling, interpolation, filtering or duplication;</li>
+<li>where the ~890 Hz comes from.</li>
+</ul></li>
+<li><b>The common zero:</b> how the two streams' zeros are aligned when a recording starts.</li>
+<li><b>The packet headers:</b> whether the L2/SDK provides a sensor timestamp for IMU packets and for point packets on <b>one</b> clock. If it does, why isn't it used?</li>
+</ol>
+<h2 id="2-fix">2. Fix</h2>
+<ul>
+<li>Write the IMU <code>timestamp</code> and the points' <code>gps_time</code> from <b>one clock</b>, preferably the sensor's hardware stamps.
+<ul>
+<li>Each value is the measurement time of that sample or point, not the arrival or send time of its packet.</li>
+<li>Keep <code>timestampUnix</code> = <code>timestamp</code> + one constant per session.</li>
+</ul></li>
+<li>If the sensor has no common clock:
+<ul>
+<li>align the IMU to the LiDAR explicitly;</li>
+<li>estimate the IMU's period against the LiDAR's clock, not the host's, so there's no drift;</li>
+<li>estimate the latency difference between the two streams;</li>
+<li>record the method and the applied correction in the recording (for example a small metadata file).</li>
+</ul></li>
+<li>Don't resample, interpolate or filter IMU samples. Irregular spacing is fine if it is real.</li>
+<li>Keep the timestamps strictly increasing, and keep units, columns, axis conventions and file naming.</li>
+<li><b>Tests:</b>
+<ul>
+<li>unit tests of the timestamp conversion with synthetic SDK packets: known sensor times, delayed and bursty arrival;</li>
+<li>the written IMU and point times must agree to within 1 ms for the same instant, with no drift over 10 minutes of simulated data.</li>
+</ul></li>
+<li>If you have raw packet captures or logs from earlier sessions, replay them and report the latencies and the IMU–LiDAR offset before and after the fix.</li>
+</ul>
+<h2 id="3-report-back">3. Report back</h2>
+<ul>
+<li>The root cause, with file and line references, and the change.</li>
+<li>Test results, and replay results if you had captures.</li>
+<li>Any change to the files (ideally none), so dMapper can follow.</li>
+<li><b>A field check for when the scanner is repaired:</b>
+<ul>
+<li>a walking recording of at least 60 s, starting with 3–5 s at rest (as the data sheet asks), with turns;</li>
+<li>a rotation test: turn the scanner back and forth about its vertical axis a few times in a room.</li>
+</ul>
+<p>The user will check them with dMapper's <code>tools/imu_time_offset.py</code>. The target is a residual offset below 5 ms on every axis and in every 60 s segment.</p></li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../first-steps.html#inputs">User guide: inputs and outputs</a></li>
+<li><a href="../documents.html">All documents</a></li>
+</ul>
+<div class="pager"><a href="../documents.html"><small>Back to the chapter</small>All documents</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

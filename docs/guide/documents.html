@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en" data-up="">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>All documents · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/guide/body/documents.html: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a class="here" href="documents.html"><span class="nr">13</span><span>All documents</span></a>
+<div class="sections"><a href="#pages-plans">Plans</a><a href="#pages-reviews-and-history">Reviews and history</a><a href="#pages-research-and-learning">Research and learning</a><a href="#pages-working-notes-of-the-agents">Working notes of the agents</a><a href="#of-result">Pages of "Looking at a result"</a><a href="#of-how-it-works">Pages of "How it works"</a><a href="#of-tools">Pages of "Measuring tools"</a><a href="#of-code">Pages of "How the code is built"</a></div>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 13</p>
+<h1>All documents</h1>
+<p class="lead">Every page there is, by what it is for: first the plans, the research and the notes, then the pages that belong to a chapter.</p>
+<p>The requirements dMapper is built to are not pages of the guide; they are in the folder <code>openspec/specs</code>.</p>
+<h2 id="pages-plans">Plans</h2>
+<ul class="pages">
+<li><a href="pages/roadmap.html">Roadmap</a><span>The order of the work agreed on 2026-12-03 and where each step stands: the passage work into dMapper first, then the solve probes, the normalized reflectivity, the inertial biases, the settings audit and the documentation rework.</span></li>
+<li><a href="pages/narrow-passages-roadmap.html">Narrow passages: roadmap</a><span>Plan of 2026-11-28: the stations into dMapper first, then the fit prototype, its production form and the close; where each stands against its limits.</span></li>
+<li><a href="pages/sensor-neutral-retune-plan.html">Sensor-neutral retune (draft)</a><span>Draft of 2026-11-10: findings and direction for settings grounded in the sensor; its current status is in agents/roadmap.md.</span></li>
+</ul>
+<h2 id="pages-reviews-and-history">Reviews and history</h2>
+<ul class="pages">
+<li><a href="pages/code-review-tracker.html">Code-review tracker</a><span>The findings of the code review of 2026-10-13 and their status.</span></li>
+<li><a href="pages/provenance.html">Provenance of the changes</a><span>Every change that can move the trajectory or the cloud, in date order: where the idea came from (HDMapping, a paper, standard practice, Claude, Codex, the user) and what evidence says it helped, with the rejected ones.</span></li>
+<li><a href="pages/dlidar-timestamp-fix-prompt.html">dLidar time alignment (task text)</a><span>Historical task text for the recorder (dLidar): the LiDAR-IMU time alignment of L2 recordings. The recorder is outside dMapper's scope.</span></li>
+</ul>
+<h2 id="pages-research-and-learning">Research and learning</h2>
+<ul class="pages">
+<li><a href="pages/loop-closure-research.html">Loop closure research</a><span>Loop closure in dMapper: diagnosis, and how other systems do it.</span></li>
+<li><a href="pages/ml-research-roadmap.html">Machine-learning learning guide</a><span>Modules M1-M9 to work through before any machine-learning work on dMapper.</span></li>
+</ul>
+<h2 id="pages-working-notes-of-the-agents">Working notes of the agents</h2>
+<ul class="pages">
+<li><a href="pages/agents-roadmap.html">Roadmap</a><span>Current status of the retune and Livox work as the agents keep it.</span></li>
+<li><a href="pages/agents-handoff.html">Handoff</a><span>The latest save point of an agent session.</span></li>
+<li><a href="pages/agents-preferences.html">Shared preferences</a><span>Working preferences shared by the agents.</span></li>
+<li><a href="pages/agents-environment.html">Environment</a><span>Local environment and workflow for builds and runs.</span></li>
+<li><a href="pages/agents-removal-validation.html">Removal validation</a><span>Validation record of the accelerometer-mode removal.</span></li>
+<li><a href="pages/agents-turn-calibration-measurements.html">Turn calibration measurements</a><span>Measurements of the turn recording, 2026-11-12.</span></li>
+</ul>
+<h2 id="of-result">Pages of "Looking at a result"</h2>
+<ul class="pages">
+<li><a href="pages/result-overview.html">The result view&#x27;s overview</a><span>What the GUI's result view shows of a saved result, and how its cloud is thinned by shape (fewer points on flat walls, more on rails and edges), with its settings, constants and costs.</span></li>
+</ul>
+<h2 id="of-how-it-works">Pages of "How it works"</h2>
+<ul class="pages">
+<li><a href="pages/PIPELINE.html">How a run works: windows</a><span>How a run cuts the recording into windows and processes one window (short, technical).</span></li>
+<li><a href="pages/window-chaining.html">Poses, windows and window chaining</a><span>What a pose is, how a window's trajectory and its points' positions are computed, and the window-chaining fix.</span></li>
+<li><a href="pages/degeneracy-information.html">Degeneracy information</a><span>When the LiDAR can't see where the sensor moved, how dMapper measures it, and how to read its log line.</span></li>
+<li><a href="pages/back-end-corrections.html">Back-end corrections</a><span>What happens after the odometry: loop closure, consistency and the passage fit (the revisit fit, with its reversal damping), how each works step by step, and their known limits.</span></li>
+<li><a href="pages/performance.html">Performance</a><span>How the full recording got 2.2 times faster: the overview.</span></li>
+</ul>
+<h2 id="of-tools">Pages of "Measuring tools"</h2>
+<ul class="pages">
+<li><a href="pages/per-term-tool.html">The per-term tool</a><span>From a question about a window to its answer: what a run records, how it is asked later, and how a replay with one change shows a cause.</span></li>
+<li><a href="pages/window-terms.html">The per-term table</a><span>What the per-term table is (which term of the optimization holds a window and where it pulls it), how to get it and read it, with an example reading on a real stretch.</span></li>
+<li><a href="pages/honesty-readings.html">Honesty readings and truth tests</a><span>Whether a window's claimed uncertainty fits what it does: the normalised moves in every run, the prepared and handed-on state, and the truth tests on synthetic data; how to get, run and read them.</span></li>
+<li><a href="pages/tools-README.html">The analysis tools</a><span>Every analysis and verification tool in <code>tools/</code> and how to use it.</span></li>
+</ul>
+<h2 id="of-code">Pages of "How the code is built"</h2>
+<h3 id="pages-the-code-and-its-rules">The code and its rules</h3>
+<ul class="pages">
+<li><a href="pages/CLAUDE.html">Working rules and layout</a><span>How the code is built, tested and laid out, and the rules of the project; what an agent reads first.</span></li>
+<li><a href="pages/ARCHITECTURE.html">Architecture</a><span>The target architecture (layers, ports, SOLID) and the migration roadmap (steps 0-11, done).</span></li>
+<li><a href="pages/code-split-and-region-agents-plan.html">Code split and region agents</a><span>The current plan, stages 0-8, with its progress.</span></li>
+<li><a href="pages/performance-fixes.html">Performance fixes</a><span>Every performance fix with its method and numbers.</span></li>
+<li><a href="pages/fixes.html">Fixes and map sharpness</a><span>Bugs found and fixed, and what each did to the sharpness of the map.</span></li>
+</ul>
+<h3 id="pages-the-regions-of-the-code">The regions of the code</h3>
+<ul class="pages">
+<li><a href="pages/regions-README.html">Regions: who owns what</a><span>The ten regions, who owns which file and function (<code>owners.toml</code>), the rules for a region agent, worktrees and the replay gate, the protocol from a question to a merged change, the hand-back form, the weekly region check.</span></li>
+<li><a href="pages/regions-front-end.html">Region: front-end</a><span>Loading, the AHRS orientation, cutting windows, attaching points to nodes.</span></li>
+<li><a href="pages/regions-map.html">Region: map</a><span>The NDT map: cell statistics, the seed, the update after each window, the sliding rebuild.</span></li>
+<li><a href="pages/regions-lidar-matching.html">Region: lidar-matching</a><span>What the LiDAR says about where a window is: a point against its cell, the degeneracy projection, the surface pattern, the place found again.</span></li>
+<li><a href="pages/regions-inertial.html">Region: inertial</a><span>A window's guess, the motion edges, the accelerometer terms, the states carried from window to window, the hand-off.</span></li>
+<li><a href="pages/regions-solver.html">Region: solver</a><span>The normal equations, the Levenberg-Marquardt iterations and why they stop, the step, the window verdict.</span></li>
+<li><a href="pages/regions-back-end.html">Region: back-end</a><span>Loop closure, the consistency pass, the odometry snapshot.</span></li>
+<li><a href="pages/regions-passage-fit.html">Region: passage-fit</a><span>The passage fit after the loop closure: stations, portions, the revisit fit and its Python prototype.</span></li>
+<li><a href="pages/regions-gui.html">Region: gui</a><span>The window and the result view, and what the user has decided about them.</span></li>
+<li><a href="pages/regions-noise-budget.html">Region: noise-budget</a><span>Every weight of a window (the noise model), the per-term table, the weak-axis and heading diagnostics.</span></li>
+<li><a href="pages/regions-verification.html">Region: verification</a><span>The verification kit and its gate, the verify skills, the baselines, the analysis tools.</span></li>
+</ul>
+<div class="pager">
+<a href="code.html"><small>Back</small>How the code is built</a>
+</div>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

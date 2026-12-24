@@ -1,0 +1,125 @@
+<h1 id="internals">How the code is built</h1>
+<p>This part is for whoever changes dMapper: where each part of the processing lives in the code, how a change is checked,
+and how the work is divided between the main session and the agents that own the regions of the code. The pages in depth
+are <a href="pages/ARCHITECTURE.html">Architecture</a> (the target design), <a href="pages/regions-README.html">Regions</a> (the rules and
+the protocol) and the <a href="pages/code-split-and-region-agents-plan.html">code-split plan</a> (why the code is shaped this way).</p>
+
+<h2 id="i-layers">Layers</h2>
+<p>The code is in <code>src/</code>, one folder per layer, each built as its own library; a file that includes something its
+layer may not see does not compile.</p>
+<div class="table-wrap"><table>
+<tr><th>Layer</th><th>What is in it</th><th>May use</th></tr>
+<tr><td>src/domain</td><td>The entities and the mathematics: windows, poses, the NDT map, the window's terms, the noise model, the solver, the window verdict, the settings struct</td><td>Eigen, manif, the generated observation equations</td></tr>
+<tr><td>src/application</td><td>The use cases: the pipeline, the window loop, loop closure, consistency, capture and replay; the ports (interfaces) to the outside</td><td>the domain</td></tr>
+<tr><td>src/infrastructure</td><td>The adapters: recording folders, LAZ, CSV, TOML, the Fusion AHRS, the thread pool, the result files</td><td>the application and the domain, and the libraries of those formats (LASzip, CSV, JSON, Fusion, TBB); no ImGui, GLFW or OpenGL</td></tr>
+<tr><td>src/presentation</td><td>The command line and the GUI</td><td>everything above; only the GUI's viewer and main window (compiled into the program) use ImGui, GLFW and OpenGL (3.3, loaded by glad), the GUI's view-model is built without them</td></tr>
+</table></div>
+
+<p>Building and testing: Release only (<code>x64-Release</code>; <code>x64-Debug</code> only for a change that can behave
+differently there), with <code>vcvars64.bat</code> loaded; the commands and the rules are in <code>CLAUDE.md</code>,
+sections "Build" and "Testing". A new setting goes into both <code>TomlIO::POINTERS</code> and the right
+<code>CATEGORIES</code> section, and the golden TOML test files are regenerated in their own commit.</p>
+
+<h2 id="i-window">One window, in the code</h2>
+<p>The <a href="how-it-works.html#pipeline">pipeline</a> above in code terms: <code>OdometryPipeline</code> loads the recording and cuts it
+into windows (<code>compute_step_1</code>), then the window loop (<code>process_windows</code>,
+<code>src/application/run_odometry.cpp</code>) runs four steps for each <a class="term" href="terms.html#t-window">window</a>:</p>
+<ol>
+<li><b>prepare_window</b>: load the window's points, make its <a class="term" href="terms.html#t-guess">guess</a> from the previous
+window (<code>predict_window_poses</code>: chaining, the rest test, the translation guess), set the carried priors, and build
+the window's <b>noise model</b> (<code>WindowNoiseModel</code>): every weight of the window, computed once.</li>
+<li><b>solve_window</b>: the <a class="term" href="terms.html#t-lm">Levenberg–Marquardt iterations</a> (<code>lm_solve</code>,
+<code>src/domain/lm_solver.cpp</code>) over the window's problem (<code>WindowProblem</code>). Each iteration asks every
+<a class="term" href="terms.html#t-term">term</a> for its equations in a fixed order: the NDT point terms per grid
+(<code>ndt_term</code>), the motion edges, gyro-bias prior and velocity continuity (<code>motion_model_terms</code>), the
+accelerometer terms and the velocity and offset priors (<code>accelerometer_term</code>), the origin fix. The terms read
+their weights from the noise model and never compute them. The solver records why the iterations stopped.</li>
+<li><b>report_window</b>: the log lines, the optional per-term table (<code>log_window_terms</code>) and noise line
+(<code>log_window_noise</code>), and the <a class="term" href="terms.html#t-verdict">window verdict</a>.</li>
+<li><b>finish_window</b>: hand the gyro bias, velocity and offset to the next window, re-propagate the window's tail, place
+the next window, and add this window's points to the map.</li>
+</ol>
+<p>After the loop: loop closure and the consistency pass (<code>post_process</code>), then the result files. Every run logs a
+<code>noise budget</code> line at the start and a <code>window verdict summary</code> at the end of the odometry.</p>
+
+<h2 id="i-checks">How a change is checked</h2>
+<p>What each check measures and how to run it: <a href="tools.html#ins-verification-kit">The verification kit</a> and <a href="tools.html#instruments">Measuring instruments and tools</a>.</p>
+<ul>
+<li><b>A refactor must not change a bit.</b> <code>python tools/step_checks.py</code> builds, runs the unit tests, compares
+two guards (a characterization of single iterations and a loop guard, both as exact hexadecimal numbers), replays
+captured stretches of reference recordings window by window, compares the per-term table, and runs a short reference
+recording against its manifest (the recordings and captures are named in <code>tools/local_paths.toml</code>). "IDENTICAL" everywhere means the change changes no number.</li>
+<li><b>Once per change</b>, <code>python tools/end_runs.py</code> runs the full reference recordings against their
+manifests (in the background; on a 5-minute recording about 25 minutes each); with <code>--debug</code> also the Debug build and its tests.</li>
+<li><b>A stretch in seconds:</b> a run with <code>capture_windows_from_s</code> / <code>_to_s</code> saves a stretch;
+<code>python tools/run_replay.py &lt;capture&gt; &lt;settings&gt;</code> runs only that stretch again, through a gate that
+waits until enough memory and a slot are free (a replay needs about three times its capture file).</li>
+<li><b>A number that changes</b> is judged on the run's log (the run check), on the map (the map check, and the user's own
+look at the clouds), and against the spread of small perturbations when one variant is claimed to beat another. Once
+accepted, the new manifests (and baseline folders) go into a commit of their own. See
+<a href="pages/fixes.html#fixes">Fixes and map sharpness</a>.</li>
+<li><b>A claim of the estimator</b> (does a window's uncertainty fit what it does?) is checked by the normalised moves of a run and by truth tests: unit tests that generate a synthetic recording (a loop, a corridor with a blind middle, rest-walk-rest) with the sensor errors drawn as the weights assume, and compare the code's answer with the known truth. Each test isolates one quantity; the measured sets are skipped in <code>ctest</code> and run with <code>--no-skip</code>. See <a href="pages/honesty-readings.html#the-truth-tests">Honesty readings and truth tests</a>.</li>
+</ul>
+
+<h2 id="i-regions">Regions and agents</h2>
+<p>The code is divided into ten regions. Each has an <b>owner agent</b> that starts with no memory of earlier work and
+learns its region from its <b>knowledge file</b>: its contract (what it takes and gives), its files, how to check its work,
+its known flaws, what was tried and what was rejected.</p>
+<div class="table-wrap"><table>
+<tr><th>Region</th><th>Its part of the processing</th><th>Agent's model</th></tr>
+<tr><td><a href="pages/regions-front-end.html">front-end</a></td><td>loading, the AHRS orientation, cutting windows, attaching points to nodes</td><td>Opus</td></tr>
+<tr><td><a href="pages/regions-map.html">map</a></td><td>the NDT map: cell statistics, the seed, the update after each window, the sliding rebuild</td><td>Opus</td></tr>
+<tr><td><a href="pages/regions-lidar-matching.html">lidar-matching</a></td><td>a point against its cell, the degeneracy projection, the reflectivity pattern of all surfaces, the place found again after a section without hold</td><td>Opus</td></tr>
+<tr><td><a href="pages/regions-inertial.html">inertial</a></td><td>the guess, the motion edges, the accelerometer terms, what passes from window to window</td><td>Opus</td></tr>
+<tr><td><a href="pages/regions-solver.html">solver</a></td><td>the normal equations, the iterations, the step, the window verdict</td><td>Opus</td></tr>
+<tr><td><a href="pages/regions-back-end.html">back-end</a></td><td>loop closure, the consistency pass, the odometry snapshot</td><td>Opus</td></tr>
+<tr><td><a href="pages/regions-passage-fit.html">passage-fit</a></td><td>the passage fit after the loop closure: a passage walked more than once</td><td>Opus</td></tr>
+<tr><td><a href="pages/regions-gui.html">gui</a></td><td>the window and the result view</td><td>Opus</td></tr>
+<tr><td><a href="pages/regions-noise-budget.html">noise-budget</a></td><td>every weight of a window (the noise model), the per-term table</td><td>Opus</td></tr>
+<tr><td><a href="pages/regions-verification.html">verification</a></td><td>the checks: the verification kit, the verify skills, the baselines, the analysis tools</td><td>Sonnet</td></tr>
+</table></div>
+<p>The <b>main session</b> (the orchestrator) owns what the regions share: the shared types and settings, the window loop's
+skeleton, capture and replay, the pipeline, the command line, the docs. It talks to the user, starts the agents and
+decides what is merged. Who owns which file and function is one list, <code>docs/regions/owners.toml</code>;
+<code>python tools/region_owners.py</code> checks it, and with <code>--diff</code> lists what a branch touches outside its
+region. Once a week a scheduled run looks at what came in and proposes changes to the division, which are made only on the
+user's go (<a href="pages/regions-README.html#the-weekly-region-check">the weekly region check</a>). A separate read-only <b>conclusion reviewer</b> (Sonnet) checks each finding against its evidence before it is
+stated to the user.</p>
+<p><b>Several agents, one machine: the gate.</b> Agents work side by side, and a replay costs memory (about three times its
+capture file: a 30-second capture of a Livox Mid-360S recording needs about 1.6 GB and 5 cores) while a full run of a recording
+must not be slowed down (a window that runs past the time limit changes the result). So every replay and every full run goes
+through one gate, the script <code>tools/run_replay.py</code> (and <code>tools/end_runs.py</code> for full runs):</p>
+<ul>
+<li>at most two replays run at once, and a replay starts only when its estimated memory plus a reserve is free
+(<code>[gate]</code> in <code>tools/local_paths.toml</code>);</li>
+<li>a full run has the machine alone: replays wait until it ends, and it waits until they end;</li>
+<li>a job waits <i>before</i> it starts and says what it waits for; a running job is never paused, because a pause frees no
+memory and a paused window would run past the time limit;</li>
+<li>after each replay the script prints its wall time, CPU time and peak memory, and how many windows stopped at the time
+limit (above 0: the result depended on the machine's load, so the replay is run again).</li>
+</ul>
+<p>The agents themselves are managed by the main session: it starts each agent with one question and a worktree, lets at
+most two editing agents work at once (one per standing worktree), runs the full runs and the snapshot runs an agent asks
+for, and decides what is merged. An agent cannot start other agents.</p>
+
+<h2 id="i-flow">From a question to a merged change</h2>
+<ol>
+<li><b>Question and capture.</b> The main session states the question and captures the stretch.</li>
+<li><b>Triage.</b> It reads the stretch's verdict lines, per-term table and noise lines, and names the region they point to.</li>
+<li><b>Region job.</b> The region's agent works in a <b>worktree of its own</b> (a second checkout of the repository with its
+own build: <code>C:/Repo/dMapper-worktrees/region-a</code> or <code>region-b</code>) on a branch of its own. It changes only
+what its region owns, measures by replay, commits on its branch and hands the branch back with its numbers. It never
+touches the main checkout, never merges, pushes, starts a full run or changes the settings files. At most two agents work
+at once.</li>
+<li><b>Verification.</b> The main session checks the branch against the ownership list; the verification agent runs the
+step checks in the agent's worktree, and for a change that moves numbers the replays before and after and the run and
+robustness checks.</li>
+<li><b>Review.</b> The conclusion reviewer checks the finding.</li>
+<li><b>Merge or decision.</b> A branch that changes no number the main session merges on its own judgment. A branch that
+changes a number is merged only after the user has seen its numbers (without a verdict) and, for anything that changes the
+map, looked at the before and after clouds. After each merge the step checks run on the main checkout again, because two
+branches merged one after the other were never tested together.</li>
+</ol>
+<div class="deep"><b>In depth</b><a href="pages/regions-README.html">Regions: the rules, the worktree flow, the hand-back form</a> ·
+<a href="pages/code-split-and-region-agents-plan.html">The code-split plan</a> (stage 7) · <a href="pages/code-review-tracker.html">Code-review tracker</a> ·
+<a href="pages/tools-README.html">tools/README.md</a> (the verification kit)</div>

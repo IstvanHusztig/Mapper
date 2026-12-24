@@ -24,26 +24,26 @@
 <div class="layout">
 <nav class="menu" aria-label="Chapters">
 <div class="part">Using dMapper</div>
-<div class="later" title="Not in the sample yet"><span class="nr">1</span><span>First steps</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">2</span><span>The window</span></div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
 <a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
-<div class="later" title="Not in the sample yet"><span class="nr">4</span><span>A bad place</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">5</span><span>Recording well</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">6</span><span>Known limits</span></div>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
 <div class="part">Understanding dMapper</div>
-<div class="later" title="Not in the sample yet"><span class="nr">7</span><span>Basic terms</span></div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
 <a class="here" href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
-<div class="later" title="Not in the sample yet"><span class="nr">9</span><span>All settings</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">10</span><span>Tuning</span></div>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
 <div class="part">For developers</div>
-<div class="later" title="Not in the sample yet"><span class="nr">11</span><span>Measuring tools</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">12</span><span>How the code is built</span></div>
-<div class="later" title="Not in the sample yet"><span class="nr">13</span><span>All documents</span></div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
 </nav>
 <main>
 <p class="crumbs">Understanding dMapper · Chapter 8, <a href="../how-it-works.html">How it works</a> · How a run works: windows</p>
 <h1 id="how-a-run-works-windows">How a run works: windows</h1>
-<p>A run is cut into short consecutive pieces of the recording, called <b>windows</b>. This page explains what a window holds and how each processing stage uses it. The basic terms (pose, node, window, term, guess …) are defined once in the guide's <a href="../../index.html#fundamentals">Fundamentals</a>. The code is in <code>src/</code> (one folder per layer, see <code>docs/ARCHITECTURE.md</code>). For the parameters, see <code>docs/index.html</code>; for the target architecture, see <code>docs/ARCHITECTURE.md</code>.</p>
+<p>A run is cut into short consecutive pieces of the recording, called <b>windows</b>. This page explains what a window holds and how each processing stage uses it. The basic terms (pose, node, window, term, guess …) are defined once in the guide's <a href="../terms.html#fundamentals">Fundamentals</a>. The code is in <code>src/</code> (one folder per layer, see <code>docs/ARCHITECTURE.md</code>). For the parameters, see <code>docs/index.html</code>; for the target architecture, see <code>docs/ARCHITECTURE.md</code>.</p>
 <h2 id="what-a-window-is">What a <code>Window</code> is</h2>
 <p>A <code>Window</code> (<code>src/domain/window.h</code>) holds <code>threshold_nr_poses</code> consecutive <b>trajectory nodes</b>, one per IMU sample:</p>
 <ul>
@@ -154,8 +154,8 @@
 <li>The previous window's end gives the start guess and the velocity.</li>
 <li>Its <code>gyro_bias</code> becomes the next window's prior (the prior's uncertainty grows with time).</li>
 <li><code>optimize_lidar_odometry</code> adjusts the window's <code>poses</code> against the NDT map of the points so far, the motion-model prior and the gyro bias.</li>
-<li>With <code>use_surface_pattern</code> the window is first matched against the reflectivity pattern of the windows before it and its middle node held there (<a href="../../index.html#t-surface-pattern">surface pattern</a>).</li>
-<li>With <code>use_place_after_lost_hold</code> the path may be moved after a <a href="../../index.html#t-without-hold">section without hold</a>; the windows' <code>poses</code> are moved after the last window.</li>
+<li>With <code>use_surface_pattern</code> the window is first matched against the reflectivity pattern of the windows before it and its middle node held there (<a href="../terms.html#t-surface-pattern">surface pattern</a>).</li>
+<li>With <code>use_place_after_lost_hold</code> the path may be moved after a <a href="../terms.html#t-without-hold">section without hold</a>; the windows' <code>poses</code> are moved after the last window.</li>
 <li>Afterwards the window's last nodes are re-propagated from the IMU (<code>handoff_tail_nodes</code>), and its points are added to the map. The map is a sliding local map, emptied as the trajectory advances.</li>
 </ul></li>
 <li><b>Loop closure</b> (<code>src/application/loop_closure.cpp</code>, with <code>use_loop_closure</code>):
@@ -181,9 +181,9 @@
 <p>Optimizing all nodes of a run at once (248,000 on the full 44 recording) would be far too big a problem. Window by window, each optimization is small (360 nodes). The map built from the windows so far keeps them aligned, and loop closure removes the drift that remains.</p>
 <h2 id="see-also">See also</h2>
 <ul>
-<li><a href="../../index.html#pipeline">User guide: the pipeline</a></li>
+<li><a href="../how-it-works.html#pipeline">User guide: the pipeline</a></li>
 <li><a href="../../window-chaining.html">Window chaining: poses, windows, placing</a></li>
-<li><a href="../../README.md">All documents</a></li>
+<li><a href="../documents.html">All documents</a></li>
 </ul>
 <div class="pager"><a href="../how-it-works.html"><small>Back to the chapter</small>How it works</a></div>
 </main>

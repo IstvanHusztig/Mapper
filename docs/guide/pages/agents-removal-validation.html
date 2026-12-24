@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Removal validation · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/agents/removal-validation.md: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a class="here" href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 13, <a href="../documents.html">All documents</a> · Removal validation</p>
+<h1 id="accelerometer-mode-removal-validation-record">Accelerometer mode removal: validation record</h1>
+<p>Checked 2026-11-12 on branch <code>remove-gated-accelerometer</code>, with uncommitted removal code based on HEAD <code>19c92e9</code>. This record does not attribute the removal implementation to the Codex takeover or authorize a commit/push.</p>
+<h2 id="changes-and-retained-behavior">Changes and retained behavior</h2>
+<p>The user approved removing the gated accelerometer mode and its older fixed- rotation term. The always-on accelerometer term and no-accelerometer mode remain. Ten obsolete settings and their registrations, helper code, tests and docs were removed by Claude. Codex's independent research/review found two introductory paragraphs still describing the removed mode; these were corrected in both <code>docs/index.html</code> and <code>docs/hu/index.html</code>.</p>
+<p>The reviewer found no functional defect in the reviewed removal diff. It checked activation, velocity unknowns/covariance, acceleration-offset handling, retained gravity update, band width and removal of unused members/callers. This is review evidence, not exhaustive correctness proof. The reviewer was a Codex agent, not Claude Sonnet.</p>
+<h2 id="build-and-tests">Build and tests</h2>
+<p>On November 12, initialized MSVC and invoked the existing Release dMapper/test targets. Ninja reported <code>no work to do</code>, confirming no rebuild was necessary for the current sources. CTest passed 1/1 tests in 13.72 seconds. Log: <code>out/removal-current-build-test.log</code>. Debug was not run: this removal does not introduce a configuration-dependent code path.</p>
+<p>Claude's November 10 logs show the first test run failed on obsolete golden TOMLs, then the golden files were regenerated and the full test suite passed. The final doctest log reported 121 cases passed and 3 skipped.</p>
+<h2 id="recording-baselines">Recording baselines</h2>
+<p>Read and hashed the existing November 10 outputs against the original checked-in manifests, then compared normalized old/new parameter text. Results:</p>
+<div class="table-wrap"><table>
+<tr><th>Dataset</th><th>Unchanged output files</th><th>Sole difference</th></tr>
+<tr><td>44_short</td><td>10 of 11</td><td>Parameters TOML removes exactly the ten approved keys</td></tr>
+<tr><td>Full 44</td><td>34 of 35</td><td>Parameters TOML removes exactly the same ten keys</td></tr>
+</table></div>
+<p>All manifest-tracked cloud, trajectory, pose, result and session files remain bit-identical under compare_baseline.py's existing normalization rules. No numeric tolerance was used. The full run's original log reports exit 0 and 1474 seconds. No recordings were rerun during this validation because the existing outputs and current build provide the required evidence.</p>
+<p>Both manifests were regenerated from those outputs. Only the parameters hash, commit metadata and manifest creation date changed. During validation the source was dirty; after user approval the manifest commit metadata was updated to <code>e196692</code>, the committed removal revision matching the validated code. Both removal output directories now pass their updated manifests (11/11, 35/35).</p>
+<p>The external baseline folders' top-level parameter TOMLs were synchronized to the new serialization. Original TOMLs are preserved under each baseline folder's <code>serialization_history/2026-11-12/</code>. No maps/trajectories were replaced or deleted. The full baseline folder also contains 14 pre-existing <code>scan_lio_*.asc</code> analysis exports outside the manifest. An unfiltered comparison of that folder reports those as extra; all 35 manifest-tracked files match. Do not delete the exports or add them to the application-output manifest merely to silence that message.</p>
+<p>Local sources:</p>
+<ul>
+<li>Claude scratch outputs: <code>C:/Users/User/AppData/Local/Temp/claude/b4c2de060720d60b/cfb570e5-ebb1-4b0b-8768-6620c1e0ef05/scratchpad/44_short_removal/</code> and <code>44_removal/</code>.</li>
+<li>Original task logs: sibling <code>tasks/bh021o1cb.output</code> and <code>tasks/b5v3oy8j1.output</code>.</li>
+<li>External baselines: <code>C:/Users/User/Downloads/dLidar/raw data/44_short_baseline/</code> and <code>44_baseline/</code>.</li>
+</ul>
+<h2 id="next-handoff">Next handoff</h2>
+<p>After user approval, removal code/docs were committed as <code>e196692</code>, golden TOMLs as <code>e0b29ab</code>, and baseline manifests as <code>8d230a1</code>. Takeover setup, draft retune plan, reports/research and diagnostic tools remain separate and uncommitted. Push still needs the user's go. The shipped always-on reference maps did not change, so this is not evidence for a new map-quality claim.</p>
+<p>After that decision: turn-recording calibration, completed-batch readings, phase 0a inputs starting at rest (Livox/2 0-60 s, whole Livox/1, 44_short), then phase 0b information-scale experiment. The mid-walk 295-335 s cut in the draft plan was superseded in Claude's final session. Notify before changing model/effort for interpretation or weighting design; Sol Medium is adequate for mechanical work.</p>
+<div class="pager"><a href="../documents.html"><small>Back to the chapter</small>All documents</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

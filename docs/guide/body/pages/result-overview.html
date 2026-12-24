@@ -1,0 +1,155 @@
+<h1>The result view's overview: thinning by shape</h1>
+<p class="lead">When the GUI opens a saved result, it shows an overview: a thinned copy of the result's cloud, at most a few million points, so that the view stays smooth. It can thin by shape: fewer points on large flat walls, floors and ceilings and more on rails, cables, small objects, edges and creases (by default it is one even 2 cm grid). This page explains how, and lists its settings and constants.</p>
+<p class="meta">Terms used here: <a href="../terms.html#t-overview">overview</a>, <a href="../terms.html#t-voxel">voxel</a>, <a href="../terms.html#t-decimation">voxel thinning</a>, <a href="../terms.html#t-chunk">chunk</a>, <a href="../terms.html#t-trajectory">trajectory</a>. All basic terms: the guide's <a href="../terms.html#fundamentals">Fundamentals</a>.</p>
+
+<div class="tldr">
+  <div class="card"><div class="big">3 kinds</div><div class="lbl">flat, rough, detail: one grid each</div></div>
+  <div class="card"><div class="big">2 cm</div><div class="lbl">one even grid at the defaults</div></div>
+  <div class="card"><div class="big">¼</div><div class="lbl">of the free memory at most; drawn as the card allows</div></div>
+  <div class="card"><div class="big">0</div><div class="lbl">result files changed: only for viewing</div></div>
+</div>
+
+<h2 id="why">What the overview is for</h2>
+<p>A saved result holds its cloud at full density: tens of millions of points for a walk of a few minutes (56 million in one of the test results). Drawing all of them makes moving the view slow and costs gigabytes of memory. The view therefore draws the overview, a subsampled copy that holds at most what a quarter of the free memory holds, and draws of it what can be told apart at each place's distance. Every point in it is a measured point of the result, with its own time and reflectivity; nothing is averaged or moved. The result's own files are never changed.</p>
+<p>A uniform grid would keep as many points on a plain wall as on a handrail. Thinning by shape spends the points where they show something: a wall reads as a wall with one point per 10 cm, while a rail, a cable or the edge of a doorway needs every 2.5 cm to be recognised.</p>
+<div class="note"><b>The default is one even grid</b>The built-in values are a finest grid of 2.5 cm and a coarsest grid of 2 cm. A coarsest grid below the finest takes the finest along, so by default the overview is one even 2 cm grid and nothing is judged. To thin by shape, set <b>Flat surfaces</b> (the coarsest grid) larger than the finest. The steps below are described with a finest grid of 2.5 cm and a coarsest of 10 cm.</div>
+
+<h2 id="how">How it works, step by step</h2>
+<h3 id="fine-cloud">1. The fine cloud</h3>
+<p>Every chunk cloud of the result (<code>scan_lio_&lt;n&gt;.laz</code>) is read on its own thread, placed by its chunk's pose, and thinned to one point per voxel of the <b>finest grid</b> (here 2.5 cm), the first point in time. The chunks are then joined in time order. This is the <i>fine cloud</i>.</p>
+
+<h3 id="cells">2. Cells and their ball</h3>
+<p>Space is cut into cells: the voxels of the <b>coarsest grid</b> (here 10 cm), on one grid from the map's origin. Each cell that holds points is judged from <b>all</b> the fine points within a ball around the cell's own points (radius 1.5 times the coarsest grid, at least 3 times the finest: 15 cm). A ball and not the cell itself, because a plane cuts a ball in a full disc whatever its direction and wherever the grid lies, while it cuts a cube into slivers: judged on their own, cells on an oblique wall or on a cell boundary look like edges.</p>
+<p>From the ball's points (their centroid and the principal axes of their scatter) come six numbers:</p>
+<div class="table-wrap"><table>
+<tr><th>Number</th><th>What it measures</th><th>What it catches</th></tr>
+<tr><td>Thickness</td><td>how far the points scatter off their best plane</td><td>noise, rough faces, two images of a wall</td></tr>
+<tr><td>Share off the plane</td><td>the share of points more than twice the flat limit off that plane</td><td>a rail just in front of a wall</td></tr>
+<tr><td>Spread</td><td>whether the surface fills the ball</td><td>lines and strips: a rail, a cable, a beam's face</td></tr>
+<tr><td>Offset</td><td>whether the surface is centred in the ball</td><td>the border of a surface: a wall's edge, an opening, a step</td></tr>
+<tr><td>Lift</td><td>whether the cell's own points lie on the ball's plane</td><td>cells of outliers off a rough face</td></tr>
+<tr><td>Bend</td><td>the largest angle between its plane and its neighbouring cells' planes</td><td>creases and corners, tightly curved faces</td></tr>
+</table></div>
+
+<h3 id="kinds">3. Three kinds of cell</h3>
+<div class="table-wrap"><table>
+<tr><th>Kind</th><th>When</th><th>Grid (at 2.5 / 10 cm)</th></tr>
+<tr><td><b>Flat</b>, inside its surface</td><td>the ball is filled and centred, the cell is straight, thin, on its plane and clean</td><td>the coarsest: 10 cm, one point a cell</td></tr>
+<tr><td><b>Rough</b></td><td>filled, centred and straight, but up to twice as thick (or lifted, or with more points off the plane): a rough or noisy face, a gently curved one, a wall seen twice a few centimetres apart</td><td>halfway (the geometric mean): 5 cm</td></tr>
+<tr><td><b>Detail</b></td><td>everything else: lines, small objects, sparse areas, the rims of surfaces, creases and the cells beside them, columns</td><td>the finest: 2.5 cm</td></tr>
+</table></div>
+<p>So detail is kept along edges and creases without a search for edges: the cells there fail one of the tests by themselves.</p>
+
+<h3 id="thinning">4. The thinning</h3>
+<p>A fine point is kept if it is the first, in time, of its voxel on its cell's grid. The kept points stay in time order.</p>
+
+<h3 id="cap">5. The cap</h3>
+<p>If more points would be kept than the cap, the grids are made coarser, from the fine end: the finest grid in use grows by 1.25 a step, taking a kind along once it reaches that kind's grid; beyond the coarsest, all of them together. The details give way first and step by step, and the whole walk is thinned evenly: no part of it is ever dropped. Each step thins the fine cloud again. The view's coverage lines say when the grids used are coarser than asked.</p>
+
+<h3 id="equal">Equal grids: the off switch</h3>
+<p>With the finest and the coarsest grid equal, nothing is judged and the overview is one even grid, point for point the uniform thinning.</p>
+
+<h2 id="settings">Settings</h2>
+<p>In the GUI's menu (☰) → Settings… → Result view; saved in the app settings (<code>%APPDATA%\dMapper\app_settings.toml</code>, section <code>[result_view]</code>), not in a run's settings. They apply to the next result opened.</p>
+<div class="table-wrap"><table>
+<tr><th>Setting</th><th>Key</th><th class="num">Default</th><th class="num">Range</th><th>Effect</th></tr>
+<tr><td>Finest grid</td><td><code>overview_finest_cm</code></td><td class="num">2.5 cm</td><td class="num">2–20 cm</td><td>the detail cells' grid; smaller shows more detail and costs memory and opening time</td></tr>
+<tr><td>Coarsest grid</td><td><code>overview_coarsest_cm</code></td><td class="num">2 cm</td><td class="num">0–20 cm</td><td>the flat cells' grid and the cells' size; at or below the finest: one even grid of this size; 0: full density (one point per millimetre)</td></tr>
+</table></div>
+<p>The cap is not a setting (the user, 2026-12-17): it is what a quarter of the computer's free memory holds at 64 bytes a point, rounded down to a power of two of millions (64 million with 16 GB free), so that a stronger computer keeps more. The coarsest grid can also be set in the run panel, under the Result field ("Overview density", <b>Flat surfaces</b>); <b>Rebuild overview</b> opens the result again with it (every chunk file is read again, about 40 s for a large result) and saves the new overview.</p>
+<p>The rough cells' grid is not a setting: it is the geometric mean of the two (5 cm at 2.5 / 10 cm).</p>
+
+<h2 id="constants">The rule's constants</h2>
+<p>Fixed in the code (<code>OverviewShapeRule</code> in <code>src/application/overview_thinning.h</code>), set from simulations of made-up walls, plates, creases, rails and doubled walls and from the tests on made-up clouds.</p>
+<div class="table-wrap"><table>
+<tr><th>Constant</th><th class="num">Value</th><th>Meaning</th></tr>
+<tr><td>Flat limit</td><td class="num">3 cm</td><td>a ball at most this thick can be flat; up to twice it (6 cm) rough</td></tr>
+<tr><td>Ball radius</td><td class="num">1.5 × coarsest, ≥ 3 × finest</td><td>15 cm at 2.5 / 10 cm</td></tr>
+<tr><td>Fewest points</td><td class="num">12</td><td>fewer in the ball: detail (a sparse area)</td></tr>
+<tr><td>Least spread</td><td class="num">0.3 × radius</td><td>less: a line or a strip</td></tr>
+<tr><td>Largest offset</td><td class="num">0.2 × radius</td><td>more: the surface ends close by</td></tr>
+<tr><td>Points off the plane</td><td class="num">5 % flat, 20 % rough</td><td>share more than twice the flat limit off the plane</td></tr>
+<tr><td>Largest lift</td><td class="num">6 cm</td><td>the cell's own points further off the plane: not flat</td></tr>
+<tr><td>Largest bend</td><td class="num">15°</td><td>a larger angle to a neighbour's plane: a crease</td></tr>
+</table></div>
+
+<h2 id="what-it-sees">What it sees and what it hides</h2>
+<p>Measured on made-up clouds with 1 cm of noise:</p>
+<ul>
+<li>Walls in any direction and at any place against the grid: every cell flat, one point each.</li>
+<li>The border of a plate: detail in a band half a cell to two cells wide.</li>
+<li>Folds of 90° and 135°: always detail along the crease and one to three cells either side, depending on where the grid lies; 150° in about three cells of four; 165° not seen.</li>
+<li>A rail 10 cm or more in front of a wall: never on the coarsest grid. At 6 cm it merges with the wall.</li>
+<li>Two images of a wall (a doubled wall) 6 cm or more apart: never on the coarsest grid. Below about 5 cm they read as one wall, as on a uniform 5 cm grid.</li>
+<li>A column of 0.3 m radius: mostly detail. A wall curved at 2 m radius: flat.</li>
+<li>Walls with 2 cm of noise: some cells rough, none taken for a crease.</li>
+</ul>
+<div class="note"><b>Natural rock</b>Rock is rough at the size of a ball, so in a cave few cells may be flat. Then most of the cloud is rough or detail, the cap sets the grid from the fine end, and the overview is no coarser than the halfway grid where it fits. Every opening logs each kind's share and why cells are not flat (<code>result view: overview by shape:</code>).</div>
+
+<h2 id="cost">What it costs</h2>
+<p>Measured on this workstation on three results, with grids of 2.5 / 10 cm (the defaults then) against one even 5 cm grid (time to open, peak memory, points shown); at today's default, one even 2 cm grid, it was not measured:</p>
+<div class="table-wrap"><table>
+<tr><th>Result</th><th>Even 5 cm</th><th>By shape, 2.5 / 10 cm</th></tr>
+<tr><td>A short one (1.7 M points saved)</td><td>2.8 s, 0.08 GB, 0.26 M</td><td>2.5 s, 0.11 GB, 0.39 M</td></tr>
+<tr><td>About 5 minutes (16 M points saved)</td><td>7.0 s, 0.36 GB, 1.62 M</td><td>12.8 s, 0.78 GB, 3.00 M</td></tr>
+<tr><td>A long one (56 M points saved)</td><td>14.0 s, 0.52 GB, 2.74 M</td><td>25.1 s, 1.24 GB, 4.89 M</td></tr>
+</table></div>
+<p>On the long result 23 % of the cells came out flat, 3 % rough and 74 % detail; most detail cells are sparse areas or cells beside edges and furniture. The look of the thinned cloud was judged by the user on that result (2026-12-15).</p>
+
+<h2 id="fast">How the view stays fast</h2>
+
+<h3 id="saved-overview">The saved overview</h3>
+<p>Building the overview means reading every chunk cloud of the result and judging every cell: half a minute for a long result. So the first opening saves it in the result's <code>overview</code> folder (<code>overview/overview.bin</code>), and every later opening reads that file instead, without touching the chunk clouds. The file also holds what it was built with: the two grids, the cap, the rule's version and constants, and each chunk cloud's size and time. If any of these differs (another grid in the settings, a result saved again), or the file is damaged, the overview is built again and saved; the log says why. The result's own files are never changed; if the folder cannot be written (read-only), the overview is built and shown anyway, and the log says it was not saved.</p>
+<div class="table-wrap"><table>
+<tr><th>Result</th><th>First opening (builds and saves)</th><th>Later openings (reads the file)</th><th class="num">File</th></tr>
+<tr><td>A short one</td><td>2.5 s</td><td>0.38 s</td><td class="num">9 MB</td></tr>
+<tr><td>About 5 minutes</td><td>12.7 s, 0.55 GB</td><td>2.93 s, 0.22 GB</td><td class="num">69 MB</td></tr>
+<tr><td>A long one</td><td>25.7 s, 0.83 GB</td><td>2.23 s, 0.28 GB</td><td class="num">112 MB</td></tr>
+</table></div>
+<p>An overview saved by an older dMapper (before it held the reflectivity both as recorded and normalized) is built again once.</p>
+
+<h3 id="cubes">Drawn as densely as its distance can show</h3>
+<p>The cloud, the overview and the marked sections alike, is cut into cubes of 3 m. Of each cube the view draws as many points as its distance can show: one point per pixel of the screen at the cube's nearest side. A cube close to you is drawn with every point, a far one with a part of them, spread evenly, and a cube outside the view not at all. The number follows the distance without steps, so nothing jumps while you zoom, and the crosshair finds its surfaces on the very points drawn.</p>
+<p>On a slower graphics card, or with very much in view, a frame can still take too long. While the view moves, dMapper then widens the spacing at once, up to 8 pixels, until a frame is drawn within 33 ms (timed on the card itself), and comes back slowly as there is room. When the view has stood still for 0.2 s everything is drawn at the full density again. A stronger card simply never thins; there is nothing to set.</p>
+<p>Measured on this workstation (an integrated graphics card, 1920 &times; 1080) on a forest of 91 million recorded points with 40 million in the overview: 8 ms for the whole map, 20 ms among the trees, 29 ms in the worst view; for a section of 19 million points 20 ms, 24 ms in the worst view.</p>
+
+<h3 id="hiding">Points behind surfaces hidden</h3>
+<p>A point is drawn a pixel or two large whatever its distance. Close to a wall its points stand many pixels apart, and what lies behind shows through.</p>
+<p><b>Hide points behind surfaces</b> (the View menu or Ctrl+H, off by default) leaves out what lies behind a wall: a point is not drawn when nearer points stand all around it on the screen. No point is added or moved. The trajectory and the axes behind a wall are covered too, and a click there does not pick a trajectory node you cannot see. Two sliders: the widest empty circle between a wall's points for it to count as closed (6 cm to start; larger values also close small openings, railings and branches), and how far behind the surface a point must lie (10 cm to start; a doubled wall closer together than that still shows both layers). From above or outside, the ceiling and outer walls hide the inside: switch it off there. Frames take longer to draw.</p>
+<p><b>Fill surfaces</b> (under it, off by default) closes the wall for the eye as well: the empty pixels between a surface's points take the colours of the surface's points around them, the nearer on the screen the more. Without it a wall seen from close is a few points on a dark ground; with it the wall is a closed face and the edge shading draws its outline. The rim of a surface, rails and branches stay points: a pixel is filled only when the surface's points stand all around it. What is filled is not measured: a hole or a slit narrower than the gap closes, and so do the two layers of a doubled wall seen along it when they are closer together than the gap, so look for doubled walls with the fill off or the gap small.</p>
+<p class="meta">Code: <code>CloudHiding</code>, <code>find_nearest</code> (the nearest point per block of pixels), <code>find_surfaces</code> (the surfaces, one for 2 &times; 2 pixels, then what each pixel shows) and the edge shading's shader in <code>src/presentation/gui/renderer.{h,cpp}</code>; the click on a covered node in <code>ClickGate</code> (<code>click_gate.h</code>). Known answer: <code>render_bench - --hide-check</code>; measured with <code>render_bench --hide</code>.</p>
+<h3 id="block-read">Reading the file in one block</h3>
+<p>Each point in the file is five values: its position (x, y, z), its reflectivity and its time. Reading them one value at a time means millions of tiny reads for a few million points, and every read has a small fixed cost: about 3.5 s for 3 million points. Reading all the points' bytes in one go into memory and splitting them into points there is one large read instead. The points are the same; only the reading is faster: 3.49 to 2.93 s for the 5-minute result, 2.83 to 2.23 s for the long one (the table above). The design's aim for a later opening is under 2 s; the rest of the time is the trajectory and the window record, not yet timed apart.</p>
+
+<h3 id="marked">Marked sections at full density</h3>
+<p>Full density is loaded only for the sections of the walk you mark for analysis (Settings → Result view → <i>Full density for marked sections</i>, on by default). When a section is marked, only the chunk files that cover its time are read, and only the points measured inside the section are kept. Inside a loaded section the overview's own points give way to it: there you see every point, everywhere else the overview.</p>
+<ul>
+<li><b>Every recorded point, however many.</b> A section has no limit of points: close up you see every one, from afar what its distance can show (above). Only the memory bounds the sections: one that would take more than half of what is free is not loaded. Its box says so in a few words and the log panel names the reason (a warning in yellow, an error in red); unload or delete another section, then <b>try again</b> in its box.</li>
+<li><b>Nothing is unloaded on its own.</b> The marked sections belong to the result shown: they stay when a run is refused or another result fails to open, and go when another result is shown in their tab. While a run goes or waits none is read; one being read is stopped, and all still missing are read once the last run has ended.</li>
+<li><b>Show, hide, unload.</b> Each spot's and section's box has an eye. Hidden, its points stay in memory but are not drawn, so many sections cost no drawing time; the rest of the cloud comes back where they lie, and showing them again is instant. <b>Unload the points</b> (right-click the box, or the section's line on the map) frees the memory and keeps the note; the eye loads them again. While a section is read, the places list shows its chunk files with a bar. With the cloud hidden in the toolbar the sections are still drawn, to look at one alone.</li>
+<li><b>Opening another result</b> drops the marked sections of the one shown before.</li>
+</ul>
+<div class="note"><b>Rejected</b>A first version loaded a whole result of up to 60 million points in the background and, while the camera moved, drew only part of it (16 interleaved layers, as many as a frame allowed), everything after a short wait. Parts of the view vanished at every move, as in other point-cloud viewers, so it was dropped (2026-12-15). A second one measured how many points the card draws in a frame, drew the whole overview coarser to make room for sections and asked before it did; the density of the whole map changed at once and messages filled the list. The cubes replaced it (2026-12-18).</div>
+
+<h2 id="places">Places to check</h2>
+<p>When a saved result is shown, the run panel names its folder in the <b>Result</b> field (its Load&hellip; opens another, as the Recording field picks a recording) and lists its <b>places to check</b> under it, most suspect first, and the view marks each one with a numbered ring on the trajectory. They are the places of the run's report (<code>dMapper-cmd --probe report</code>), found by the same function from the result's record of its windows:</p>
+<ul>
+<li>a <b>weak run</b>: windows in a row where the LiDAR held little along one direction, with how far the loop closure lets them move along it ("placed within &plusmn;1.2 m along it");</li>
+<li>a section <b>held by the surface pattern</b>: a weak run whose windows were measured otherwise (at least 80 % of them, by the <a href="../terms.html#t-surface-pattern">surface pattern</a> or a place found again, and an axis no steeper than 30°). The shape of the scans held little there, but the pattern held the travel, so its uncertainty is far smaller and it is listed after the weak runs (with the flagged windows if it holds any, otherwise last), as a mark rather than a fault; a trajectory node there says "LiDAR held the travel: by the surface pattern" (or "no, the place was found again after it");</li>
+<li><b>flagged windows</b>: bent, bent severely, too fast, a high gyro bias, or stopped at the time limit.</li>
+</ul>
+<p>Each line says what the place is, when (minutes and seconds from the walk's start) and how many windows it spans. A click moves the view there: the rotation point to the middle of its nodes, from a distance that shows all of them. A place on a green section of the trajectory has its ring too: green is no promise that the map is right there. The places are investigation triggers from the run's own readings, not a verdict on the map. A result without a record, or with a record of an older schema (no verdicts), shows why it has no list.</p>
+<p>The record holds no start velocity against its prior, so the report's ranking by the jump along the weak axis is not part of the list; the places do not use it.</p>
+<h3 id="places-notes">Your notes, marks and passes</h3>
+<p>How to mark a spot or a section, say what you saw, compare the passes of a spot, hide, export, delete and undo, and what the report file holds, is in <a href="../bad-place.html">A bad place</a>. Not said there:</p>
+<ul>
+<li>The list is saved in the result folder as <code>places_to_check.json</code>. A file that can't be read is named in the log and never written over: changes are not saved until it is fixed or removed, and the found places are shown.</li>
+<li>The crosshair judges a surface from the points around the line of sight, in metres: a wall close to you whose points are far apart on the screen is still a surface, a lone point in front of it is not. Only what the cloud shows counts.</li>
+<li>An exported LAZ is in the map's coordinates, so exported places lie on each other and on the merged cloud. For a spot, "Point Source ID" is the number of the pass. An existing file of a completed name is not replaced (the export takes <code>name (2).laz</code>), and a result's own clouds are never written over.</li>
+<li>Undo and Redo cover the last 100 changes of the list.</li>
+</ul>
+
+<p class="meta">Code: <code>src/application/overview_thinning.{h,cpp}</code> (the rule), <code>src/application/result_places.{h,cpp}</code> (the places to check), <code>src/application/place_notes.{h,cpp}</code> and <code>src/infrastructure/place_notes_file.{h,cpp}</code> (your notes, <code>tests/place_notes_test.cpp</code>), <code>src/infrastructure/saved_result_folder.cpp</code> (the loader), <code>src/application/cloud_cubes.{h,cpp}</code> (the cubes), <code>src/infrastructure/place_export.{h,cpp}</code> (the export), <code>tests/overview_thinning_test.cpp</code>. Design: <code>openspec/changes/per-term-probes/design.md</code>, D28 and D37. Time to open: <code>render_bench &lt;result&gt; --loader &lt;finest cm&gt; &lt;coarsest cm&gt;</code>.</p>
+
+<h2 id="see-also">See also</h2>
+<ul><li><a href="../terms.html#t-overview">Overview (Fundamentals)</a></li><li><a href="../terms.html#t-voxel">Voxel</a></li><li><a href="performance.html">Performance</a></li></ul>

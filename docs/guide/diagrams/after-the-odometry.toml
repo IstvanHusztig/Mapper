@@ -1,0 +1,116 @@
+title = "The stages after the odometry: loop closure, then either the passage fit or the consistency pass, then saving; loop closure and the passage fit can be run again on their own from files"
+size = [980, 300]
+
+[[box]]
+id = "odometry"
+at = [10, 40, 150, 78]
+kind = "run"
+title = "Odometry"
+text = """windows placed one
+after another"""
+
+[[box]]
+id = "loop"
+at = [214, 40, 170, 78]
+kind = "tool"
+title = "Loop closure"
+text = """segments as blocks,
+pose graph"""
+tag = "use_loop_closure"
+link = "#2-loop-closure"
+
+[[box]]
+id = "passage"
+at = [450, 10, 200, 78]
+kind = "tool"
+title = "Passage fit"
+text = """lays the visits of a
+passage on each other"""
+tag = "use_passage_fit"
+
+[[box]]
+id = "consistency"
+at = [450, 122, 200, 78]
+kind = "tool"
+title = "Consistency"
+text = """every node, 10 passes,
+never with the passage fit"""
+tag = "use_consistency"
+
+[[box]]
+id = "save"
+at = [718, 40, 110, 78]
+kind = "run"
+title = "Save"
+text = """points placed
+once more"""
+
+[[box]]
+id = "result"
+at = [868, 40, 104, 78]
+kind = "file"
+title = "Result"
+text = """cloud and
+path"""
+tag = "folder"
+
+[[box]]
+id = "snapshot"
+at = [10, 206, 180, 74]
+kind = "file"
+title = "Snapshot"
+text = """odometry_snapshot.bin,
+starts from here again"""
+tag = "file"
+
+[[box]]
+id = "capture"
+at = [214, 206, 200, 74]
+kind = "file"
+title = "Loop closure capture"
+text = """loop_closure_capture.bin,
+replayed in seconds"""
+tag = "file"
+
+[[arrow]]
+from = "odometry"
+to = "loop"
+
+[[arrow]]
+from = "loop"
+to = "passage"
+sides = ["right", "left"]
+
+[[arrow]]
+from = "loop"
+to = "consistency"
+sides = ["right", "left"]
+via = [[417, 79], [417, 161]]
+
+[[arrow]]
+from = "passage"
+to = "save"
+sides = ["right", "left"]
+
+[[arrow]]
+from = "consistency"
+to = "save"
+sides = ["right", "left"]
+via = [[684, 161], [684, 79]]
+
+[[arrow]]
+from = "save"
+to = "result"
+kind = "file"
+
+[[arrow]]
+from = "odometry"
+to = "snapshot"
+kind = "file"
+text = "when asked"
+
+[[arrow]]
+from = "loop"
+to = "capture"
+kind = "file"
+text = "when asked"
