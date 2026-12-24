@@ -16,6 +16,10 @@ namespace
         return it != trajectory.end() && it->time_s <= time_s + same_s ? &*it : nullptr;
     }
 
+    // whether the record's last pose is where the odometry left the window. Not where it found the place again: the
+    // odometry's own move comes after that pose was recorded, and the difference would count it as a later stage's.
+    bool left_as_recorded(const SavedWindow &w) { return w.last_position && !(w.readings && w.readings->place_found_again); }
+
     void count_flags(CardPart &part, const SavedWindow &w, const LoopOdometryRule &rule)
     {
         if (w.verdict)
@@ -38,7 +42,7 @@ namespace
         {
             const SavedWindow &w = result.windows[k];
             count_flags(part, w, rule);
-            const ResultNode *node = w.last_position ? node_at(result.trajectory, w.last_time_s) : nullptr;
+            const ResultNode *node = left_as_recorded(w) ? node_at(result.trajectory, w.last_time_s) : nullptr;
             if (!node)
                 continue;
             const Eigen::Vector3d move = node->pose.translation() - *w.last_position;

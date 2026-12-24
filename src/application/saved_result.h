@@ -40,7 +40,8 @@ struct SavedWindow
     double last_time_s = 0.0;
     std::optional<WindowVerdict> verdict; // empty: not judged (a record of schema 2, or a window the run did not judge)
     std::optional<WindowReadings> readings;
-    std::optional<Eigen::Vector3d> last_position; // its last node as the odometry left it, before the later stages
+    std::optional<Eigen::Vector3d> last_position; // its last node as the odometry left it, before the later stages;
+                                                  // before the odometry's own move too where readings->place_found_again
 };
 
 struct SavedResult
