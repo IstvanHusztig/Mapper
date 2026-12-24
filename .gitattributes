@@ -4,6 +4,7 @@ tests/data/** -text
 # the guide: made by tools/build_guide.py, and its sources
 docs/*.html text eol=lf
 docs/guide/** text eol=lf
+docs/guide/pictures/* binary
 
 # written by checks/check_register.py --record and compared by it
 checks/tests.register text eol=lf

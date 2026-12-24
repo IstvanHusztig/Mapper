@@ -247,6 +247,9 @@ PLACES = places_of_the_guide()
 
 
 # ---------- pages ----------
+CAVE_LOOK = ("index", "first-steps")  # the sample of the cave look (docs/guide/cave.css); every other page is as before
+
+
 def chapter_page(name):
     source = GUIDE / "body" / f"{name}.html"
     body = with_diagrams(read(source).strip())
@@ -259,8 +262,11 @@ def chapter_page(name):
             body += (f'\n<h2 id="of-{other}">Pages of "{html.escape(TITLE_OF[other])}"</h2>\n'
                      + pages_list([item for item in LISTED if item[0] == other]))
     title = "Start" if name == "index" else TITLE_OF[name]
-    return title, body, FRAME.format(up="", title=html.escape(title), source=source.relative_to(ROOT).as_posix(),
-                                     menu=menu(name, "", body, True), crumbs=crumbs_of(name, ""), body=body, pager=pager(name))
+    page = FRAME.format(up="", title=html.escape(title), source=source.relative_to(ROOT).as_posix(),
+                        menu=menu(name, "", body, True), crumbs=crumbs_of(name, ""), body=body, pager=pager(name))
+    if name in CAVE_LOOK:
+        page = page.replace('guide.css">', 'guide.css">\n<link rel="stylesheet" href="cave.css">')
+    return title, body, page
 
 
 def own_page(chapter, source, title):
