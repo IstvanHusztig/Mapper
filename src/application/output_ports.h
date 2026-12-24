@@ -66,6 +66,8 @@ public:
     virtual void parameters(const OdometryConfig &config, const RunPaths &paths, const GuiPreferences &gui) = 0;
     virtual void processing_results(const OdometryConfig &config, const OdometryState &state,
                                     const std::vector<Window> &windows, double elapsed_seconds) = 0;
+    // the first thing that could not be written, in words; empty: everything so far is
+    virtual std::string not_written() const { return {}; }
 };
 
 // One table of the passage stage: `name` without an extension (passage_stretches, passage_portions, passage_result,

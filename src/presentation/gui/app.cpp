@@ -848,6 +848,7 @@ namespace
         const std::string folder = view_model_.result().shown_result_folder();
         if (folder.empty())
             return;
+        marks().leave(run_view_.result_session(), view_model_.result()); // the places are read again with the overview
         view_model_.results().set_result_view(settings_.result_view); // the values just set, before the open reads them
         view_model_.results().ask(view_model_.results().selected(), folder);
     }

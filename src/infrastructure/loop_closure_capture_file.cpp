@@ -50,10 +50,10 @@ namespace
     }
 
     // categories whose settings neither the odometry nor the loop closure reads (passage_fit: the stage runs after the
-    // loop closure, on its result)
+    // loop closure, on its result; output: the saved cloud's reflectivity)
     const std::set<std::string> &output_only_categories()
     {
-        static const std::set<std::string> c = {"consistency", "lidar_odometry_debug_info", "passage_fit", "paths", "misc", "version_info"};
+        static const std::set<std::string> c = {"consistency", "lidar_odometry_debug_info", "output", "passage_fit", "paths", "misc", "version_info"};
         return c;
     }
 

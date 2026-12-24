@@ -69,6 +69,7 @@ public:
         if (fields_ && !fields)
         {
             log_error(*logger_) << "merged LAZ: points without the reflectivity fields the file was opened with, file incomplete";
+            complete_ = false;
             close();
             return;
         }
@@ -82,6 +83,7 @@ public:
             if (laszip_set_coordinates(writer_, coordinates) || laszip_write_point(writer_) || laszip_update_inventory(writer_))
             {
                 log_error(*logger_) << "merged LAZ: write error, file incomplete";
+                complete_ = false;
                 close();
                 return;
             }
@@ -93,11 +95,13 @@ public:
     {
         if (!open_)
             return;
-        laszip_close_writer(writer_);
+        if (laszip_close_writer(writer_))
+            complete_ = false;
         laszip_destroy(writer_);
         open_ = false;
     }
 
+    bool complete() const { return complete_; }
     long long count() const { return count_; }
 
 private:
@@ -105,6 +109,7 @@ private:
     laszip_POINTER writer_ = nullptr;
     laszip_point *point_ = nullptr;
     bool open_ = false;
+    bool complete_ = true; // no write failed
     bool fields_ = false;
     long long count_ = 0;
 };
@@ -135,7 +140,7 @@ static bool save_poses(const std::string file_name, std::vector<Eigen::Affine3d>
     }
     outfile.close();
 
-    return true;
+    return bool(outfile);
 }
 
 FolderResultSink::FolderResultSink(fs::path folder, ConfigRepository &config_repository, Logger &logger)
@@ -144,6 +149,15 @@ FolderResultSink::FolderResultSink(fs::path folder, ConfigRepository &config_rep
 }
 
 FolderResultSink::~FolderResultSink() = default;
+
+void FolderResultSink::check(bool written, const fs::path &file)
+{
+    if (written)
+        return;
+    log_error(*logger_) << "can not write " << file;
+    if (not_written_.empty())
+        not_written_ = file.string();
+}
 
 bool FolderResultSink::begin()
 {
@@ -156,15 +170,9 @@ void FolderResultSink::point_sizes(const std::vector<int> &sizes)
     fs::path point_sizes_path = outwd_ / "point_sizes_per_chunk.json";
     nlohmann::json j_point_sizes = sizes;
     std::ofstream out_point_sizes(point_sizes_path);
-    if (!out_point_sizes)
-    {
-        log_error(*logger_) << "Failed to open " << point_sizes_path << " for writing point sizes per chunk.\n";
-    }
-    else
-    {
-        out_point_sizes << j_point_sizes.dump(2);
-        out_point_sizes.close();
-    }
+    out_point_sizes << j_point_sizes.dump(2);
+    out_point_sizes.close();
+    check(bool(out_point_sizes), point_sizes_path);
 }
 
 // the columns of tools/reflectivity.py's table
@@ -187,8 +195,7 @@ void FolderResultSink::reflectivity_response(const ReflectivityResponse &respons
     write("range_m", reflectivity_response::range_edges(), response.range);
     write("incidence_deg", reflectivity_response::angle_edges(), response.angle);
     out.close();
-    if (!out)
-        log_error(*logger_) << "can not write " << path;
+    check(bool(out), path);
 }
 
 bool FolderResultSink::open_merged_cloud(bool reflectivity_fields)
@@ -196,7 +203,7 @@ bool FolderResultSink::open_merged_cloud(bool reflectivity_fields)
     merged_ = std::make_unique<MergedLazWriter>(*logger_);
     if (!merged_->open((outwd_ / "scan_lio_merged.laz").string(), reflectivity_fields))
     {
-        log_error(*logger_) << "can not open " << (outwd_ / "scan_lio_merged.laz") << " for writing";
+        check(false, outwd_ / "scan_lio_merged.laz");
         return false;
     }
     return true;
@@ -210,10 +217,7 @@ void FolderResultSink::chunk_cloud(std::size_t chunk, const std::vector<Eigen::V
     fs::path path(outwd_);
     path /= chunk_laz_name(chunk);
     log_info(*logger_) << "saving to: " << path;
-    if (fields)
-        exportLaz(path.string(), points, intensity, timestamps, 0.0, 0.0, 0.0, fields);
-    else
-        exportLaz(path.string(), points, intensity, timestamps);
+    check(exportLaz(path.string(), points, intensity, timestamps, 0.0, 0.0, 0.0, fields), path);
 }
 
 void FolderResultSink::merged_cloud(const std::vector<Eigen::Vector3d> &world_points,
@@ -235,7 +239,7 @@ bool FolderResultSink::chunk_trajectory(std::size_t chunk, const std::vector<Tra
     outfile.open(pathtrj);
     if (!outfile.good())
     {
-        log_info(*logger_) << "can not save file: " << pathtrj;
+        check(false, pathtrj);
         return false;
     }
 
@@ -265,7 +269,8 @@ bool FolderResultSink::chunk_trajectory(std::size_t chunk, const std::vector<Tra
             << std::endl;
     }
     outfile.close();
-    return true;
+    check(bool(outfile), pathtrj);
+    return bool(outfile);
 }
 
 void FolderResultSink::close_merged_cloud()
@@ -273,6 +278,7 @@ void FolderResultSink::close_merged_cloud()
     if (!merged_)
         return;
     merged_->close();
+    check(merged_->complete(), outwd_ / "scan_lio_merged.laz");
     log_info(*logger_) << "saved " << merged_->count() << " points to " << (outwd_ / "scan_lio_merged.laz");
 }
 
@@ -284,10 +290,10 @@ void FolderResultSink::chunk_poses(const std::vector<Eigen::Affine3d> &first_pos
 
     fs::path path(outwd_);
     path /= "session_ini_poses.mri";
-    save_poses(path.string(), first_poses, file_names, *logger_);
+    check(save_poses(path.string(), first_poses, file_names, *logger_), path);
     fs::path path2(outwd_);
     path2 /= "session_poses.mrp";
-    save_poses(path2.string(), first_poses, file_names, *logger_);
+    check(save_poses(path2.string(), first_poses, file_names, *logger_), path2);
 }
 
 void FolderResultSink::index_poses(const std::vector<std::vector<int>> &index_poses)
@@ -295,15 +301,9 @@ void FolderResultSink::index_poses(const std::vector<std::vector<int>> &index_po
     fs::path index_poses_path = outwd_ / "index_poses.json";
     nlohmann::json j_index_poses = index_poses;
     std::ofstream out_index(index_poses_path);
-    if (!out_index)
-    {
-        log_error(*logger_) << "Failed to open " << index_poses_path << " for writing index poses.\n";
-    }
-    else
-    {
-        out_index << j_index_poses.dump(2);
-        out_index.close();
-    }
+    out_index << j_index_poses.dump(2);
+    out_index.close();
+    check(bool(out_index), index_poses_path);
 }
 
 void FolderResultSink::session(const SessionSummary &summary)
@@ -362,6 +362,7 @@ void FolderResultSink::session(const SessionSummary &summary)
     std::ofstream fs(path3.string());
     fs << jj.dump(2);
     fs.close();
+    check(bool(fs), path3);
 }
 
 void FolderResultSink::parameters(const OdometryConfig &config, const RunPaths &paths, const GuiPreferences &gui)
@@ -390,12 +391,13 @@ void FolderResultSink::parameters(const OdometryConfig &config, const RunPaths &
         }
         else
         {
-            log_error(*logger_) << "Failed to save parameters to TOML file: " << toml_path;
+            check(false, toml_path);
         }
     }
     catch (const std::exception &e)
     {
         log_error(*logger_) << "Error saving parameters to TOML file: " << e.what();
+        check(false, toml_path);
     }
 }
 
@@ -508,20 +510,18 @@ void FolderResultSink::processing_results(const OdometryConfig &config, const Od
 
         // Save JSON file
         std::ofstream file(results_file);
-        if (file.is_open())
+        file << results.dump(4); // Pretty print with 4-space indentation
+        file.close();
+        check(bool(file), results_file);
+        if (file)
         {
-            file << results.dump(4); // Pretty print with 4-space indentation
-            file.close();
             log_info(*logger_) << "Processing results saved to JSON file: " << results_file;
             log_info(*logger_) << "Processing time: " << std::fixed << std::setprecision(2) << elapsed_seconds << " [s]";
-        }
-        else
-        {
-            log_error(*logger_) << "Failed to create results JSON file: " << results_file;
         }
     }
     catch (const std::exception &e)
     {
         log_error(*logger_) << "Error saving processing results to JSON file: " << e.what();
+        check(false, results_file);
     }
 }

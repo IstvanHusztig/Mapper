@@ -109,6 +109,8 @@ bool OdometryPipeline::load()
             return false;
     }
     state.recording = inputs_.recording->recorded_files();
+    if (state.recording.empty())
+        log_warning(*logger_) << "The recording's files could not be hashed: the result does not say which recording it is from";
     for (const RecordedFile &file : state.recording)
         log_info(*logger_) << "recording: " << file.role << " " << file.name << ", " << file.bytes << " bytes, sha256 " << file.sha256;
     // gyro_bias_from_rests (passage-fit-stage, design D3): the gyro loses the bias of the rests before any later stage
@@ -276,14 +278,15 @@ bool OdometryPipeline::run_all()
     return ok;
 }
 
-void OdometryPipeline::save(ResultSink &sink, const GuiPreferences &gui, double elapsed_seconds, PassageReport *passage_report)
+std::string OdometryPipeline::save(ResultSink &sink, const GuiPreferences &gui, double elapsed_seconds, PassageReport *passage_report)
 {
+    std::string missing;
     progress_->stage_started(RunStage::Saving);
     progress_->checkpoint();
     {
         StageClock clock(stage_seconds_[4]);
         StepTiming timing(*config_, *logger_, "save");
-        save_result(windows, *config_, state, gui, elapsed_seconds, sink, *inputs_.points, *logger_);
+        missing = save_result(windows, *config_, state, gui, elapsed_seconds, sink, *inputs_.points, *logger_);
         if (passage_report)
             for (const PassageReportTable &table : passage_tables_)
                 if (!passage_report->table(table))
@@ -308,6 +311,7 @@ void OdometryPipeline::save(ResultSink &sink, const GuiPreferences &gui, double 
             line << std::fixed << std::setprecision(1) << stage_seconds_[k];
         line << " s";
     }
+    return missing;
 }
 
 void OdometryPipeline::clear_point_store()

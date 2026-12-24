@@ -45,11 +45,11 @@ namespace
     };
 
     // 20 samples per window (2000 points each, so none is dropped), the first 100 points for the initial map, no decimation
-    bool cut_into(Cut &c, PointStore &store)
+    bool cut_into(Cut &c, PointStore &store, int samples_per_window = 20)
     {
         OdometryConfig params;
         params.threshold_initial_points = 100;
-        params.threshold_nr_poses = 20;
+        params.threshold_nr_poses = samples_per_window;
         params.decimation = 0.0;
         ImuTrajectory trajectory;
         for (int k = 0; k < n_samples; k++)
@@ -91,6 +91,13 @@ TEST_CASE("window cut: a window whose points cannot be written ends the cut")
     Cut c;
     FullDisk store;
     CHECK_FALSE(cut_into(c, store));
+}
+
+TEST_CASE("window cut: a recording shorter than one window gives none, without an error of its own")
+{
+    Cut c;
+    CHECK(cut_into(c, c.store, n_samples + 1)); // the load then says that there is no window
+    CHECK(c.windows.empty());
 }
 
 TEST_CASE("window hand-off: chained windows keep the rotation between one window's last sample and the next one's first")

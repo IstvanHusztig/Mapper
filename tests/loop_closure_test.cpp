@@ -1466,6 +1466,8 @@ TEST_CASE("loop closure replay settings: odometry and registration settings are 
     c.capture_loop_closure = true; // diagnostics
     c.capture_loop_closure_max_tries = 5;
     c.num_constistency_iter = 3; // consistency
+    c.normalize_reflectivity = !c.normalize_reflectivity; // only the saved cloud
+    c.reflectivity_response = "fitted";
     const LoopClosureSettingsDifference rules = loop_closure_replay_settings(text, c);
     CHECK(rules.refused.empty());
     CHECK(rules.changed == std::vector<std::string>{"loop_closure_max_residual_m", "loop_closure_min_fitness"});
@@ -1774,7 +1776,7 @@ TEST_CASE("loop closure replay: the trajectory is cut into output chunks as save
     TrajectorySink sink;
     MemoryPointStore store;
     NullLogger logger;
-    save_result(windows, config, OdometryState{}, GuiPreferences{}, 0.0, sink, store, logger);
+    CHECK(save_result(windows, config, OdometryState{}, GuiPreferences{}, 0.0, sink, store, logger) == "the points of window 1"); // the store is empty
     const std::vector<TrajectoryChunk> chunks = trajectory_chunks(windows, config);
     REQUIRE(chunks.size() == 3);
     REQUIRE(sink.rows.size() == chunks.size());

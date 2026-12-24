@@ -44,7 +44,8 @@ public:
     bool open(const std::filesystem::path &folder, const std::filesystem::path &recording, const std::filesystem::path &settings_file);
     // a message of several lines is written as several, each with the time; without an open file nothing
     void write(LogLevel level, std::string_view message) override;
-    // goes on in this folder (made if missing), with what was written before; false: it stays where it is
+    // goes on in this folder (made if missing), with what was written before; the old file is deleted, or stays as a copy
+    // where another program holds it open; false: it goes on where it is
     bool move_to(const std::filesystem::path &folder);
     void close();
     // closed and deleted: the run was stopped and nothing of it stays

@@ -125,7 +125,7 @@ RunReport make_run_report(const RunResult &result, int top)
     else if (rep.later.loop_outcome == "applied" && !rep.later.edges_consistent)
         rep.not_measured.push_back("the loop edges applied: the edges read from the log do not add up to its count; listed as read");
     if (result.recording.empty())
-        rep.not_measured.push_back("which recording it was (no window record, or one from before 2026-12-24)");
+        rep.not_measured.push_back("which recording it was (no window record of this run, one from before 2026-12-24, or its files could not be hashed)");
     rep.not_measured.push_back("part 3, the sentences (built with the result view, design D33)");
     return rep;
 }

@@ -1,5 +1,6 @@
 #include "lidar_odometry.h"
 #include <point_placement.h>
+#include <functional>
 #include <iomanip>
 #include <sstream>
 #include <fstream>
@@ -262,13 +263,12 @@ namespace
         log_error(logger) << "the points of window " << window + 1 << " cannot be written to " << point_store.location() << " (is the disk full?)";
         return false;
     }
-}
 
-bool compute_step_1(
-    std::vector<std::vector<Point3Di>>& pointsPerFile, const OdometryConfig &params, OdometryState& state, ImuTrajectory& trajectory, std::vector<Window>& windows, PointStore& point_store, Logger& logger, ProgressReporter& progress, const Imu* imu_data)
+// The recording's first points, for the first map (state.initial_points); returns the time they end at, 0 when the
+// recording has no more than those.
+double take_initial_points(const std::vector<std::vector<Point3Di>> &pointsPerFile, const OdometryConfig &params, OdometryState &state)
 {
     int number_of_initial_points = 0;
-    int dropped_windows = 0; // windows with too few points, reported at the end
     double timestamp_begin = 0.0;
 
     // Step 1: Pre-reserve to avoid vector reallocations
@@ -289,6 +289,15 @@ bool compute_step_1(
         if (number_of_initial_points > params.threshold_initial_points)
             break;
     }
+    return timestamp_begin;
+}
+}
+
+bool compute_step_1(
+    std::vector<std::vector<Point3Di>>& pointsPerFile, const OdometryConfig &params, OdometryState& state, ImuTrajectory& trajectory, std::vector<Window>& windows, PointStore& point_store, Logger& logger, ProgressReporter& progress, const Imu* imu_data)
+{
+    int dropped_windows = 0; // windows with too few points, reported at the end
+    const double timestamp_begin = take_initial_points(pointsPerFile, params, state);
 
     std::vector<std::pair<double, double>> timestamps;
     std::vector<Eigen::Affine3d> poses;
@@ -438,7 +447,8 @@ bool compute_step_1(
     progress.progress(n_iter, n_iter);
     log_info(logger) << "silent events: windows dropped for too few points " << dropped_windows;
 
-    state.m_g = windows[0].poses[0];
+    if (!windows.empty()) // without one the load says so (OdometryPipeline::load)
+        state.m_g = windows[0].poses[0];
     return true;
 }
 
@@ -558,17 +568,17 @@ std::unique_ptr<ReflectivityNormalizer> measure_reflectivity(std::vector<Window>
     log_info(logger) << "reflectivity: normals and scale factor " << std::fixed << std::setprecision(1) << seconds_since(t0) << " s";
     return reflectivity;
 }
-} // namespace
 
-void save_result(std::vector<Window> &windows, const OdometryConfig &params, const OdometryState &state, const GuiPreferences &gui, double elapsed_time_s, ResultSink &sink, PointStore &point_store, Logger &logger)
+// The windows joined into the output's chunks of 51 windows, each chunk's points stored as a SessionChunk; the number of
+// points of each window. points_missing(what): points that could not be read or stored.
+std::vector<Window> join_windows(const std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger,
+                                 const std::function<void(const std::string &)> &points_missing, std::vector<int> &point_sizes_per_chunk)
 {
-    sink.begin();
     // concatenate data
     std::vector<Window> chunks;
     Window wd;
     int counter = 0;
     int pose_offset = 0;
-    std::vector<int> point_sizes_per_chunk;
 
     std::vector<Point3Di> original_points_to_save;
     int original_points_to_save_counter = 0;
@@ -576,7 +586,7 @@ void save_result(std::vector<Window> &windows, const OdometryConfig &params, con
     {
         std::vector<Point3Di> original_points;
         if (!point_store.load(PointSet::WindowOriginal, i, original_points))
-            log_info(logger) << "problem with point store: original points of window " << i;
+            points_missing("the points of window " + std::to_string(i + 1));
 
         if (i % 1000 == 0)
         {
@@ -607,7 +617,7 @@ void save_result(std::vector<Window> &windows, const OdometryConfig &params, con
             log_info(logger) << "session chunk " << original_points_to_save_counter;
 
             if (!point_store.save(PointSet::SessionChunk, original_points_to_save_counter, original_points_to_save))
-                log_info(logger) << "problem with point store: session chunk " << original_points_to_save_counter;
+                points_missing("the points of chunk " + std::to_string(original_points_to_save_counter));
 
             original_points_to_save_counter++;
 
@@ -627,13 +637,27 @@ void save_result(std::vector<Window> &windows, const OdometryConfig &params, con
         log_info(logger) << "session chunk " << original_points_to_save_counter;
 
         if (!point_store.save(PointSet::SessionChunk, original_points_to_save_counter, original_points_to_save))
-            log_info(logger) << "problem with point store: session chunk " << original_points_to_save_counter;
+            points_missing("the points of chunk " + std::to_string(original_points_to_save_counter));
 
         original_points_to_save_counter++;
 
         chunks.push_back(wd);
     }
+    return chunks;
+}
+} // namespace
 
+std::string save_result(std::vector<Window> &windows, const OdometryConfig &params, const OdometryState &state, const GuiPreferences &gui, double elapsed_time_s, ResultSink &sink, PointStore &point_store, Logger &logger)
+{
+    std::string missing; // the first points that could not be read back or stored
+    const auto points_missing = [&](const std::string &what) {
+        log_error(logger) << "saving: " << what << " could not be read or stored";
+        if (missing.empty())
+            missing = what;
+    };
+    sink.begin();
+    std::vector<int> point_sizes_per_chunk;
+    std::vector<Window> chunks = join_windows(windows, params, point_store, logger, points_missing, point_sizes_per_chunk);
     sink.point_sizes(point_sizes_per_chunk);
 
     const std::unique_ptr<ReflectivityNormalizer> reflectivity = params.normalize_reflectivity ? measure_reflectivity(chunks, params, point_store, logger) : nullptr;
@@ -655,7 +679,7 @@ void save_result(std::vector<Window> &windows, const OdometryConfig &params, con
 
         std::vector<Point3Di> original_points_to_save;
         if (!point_store.load(PointSet::SessionChunk, i, original_points_to_save))
-            log_info(logger) << "problem with point store: session chunk " << i;
+            points_missing("the points of chunk " + std::to_string(i));
 
         points_to_vector(
             original_points_to_save, chunks[i].poses,
@@ -696,7 +720,7 @@ void save_result(std::vector<Window> &windows, const OdometryConfig &params, con
             rows.push_back({chunks[i].timestamps[j], pose, chunks[i].imu_angles[j]});
         }
         if (!sink.chunk_trajectory(i, rows))
-            return;
+            return sink.not_written().empty() ? "the trajectory of chunk " + std::to_string(i) : sink.not_written();
     }
     if (params.export_merged_laz)
         sink.close_merged_cloud();
@@ -720,6 +744,7 @@ void save_result(std::vector<Window> &windows, const OdometryConfig &params, con
     // parameters (loadable TOML) and the processing results report
     sink.parameters(params, state.paths, gui);
     sink.processing_results(params, state, windows, elapsed_time_s);
+    return missing.empty() ? sink.not_written() : missing;
 }
 
 void save_trajectory_to_ascii(std::vector<Window> &windows, std::string output_file_name)

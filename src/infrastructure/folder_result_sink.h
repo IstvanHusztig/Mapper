@@ -37,12 +37,17 @@ public:
     void parameters(const OdometryConfig &config, const RunPaths &paths, const GuiPreferences &gui) override;
     void processing_results(const OdometryConfig &config, const OdometryState &state,
                             const std::vector<Window> &windows, double elapsed_seconds) override;
+    std::string not_written() const override { return not_written_; }
 
 private:
     class MergedLazWriter;
+
+    // file is missing or incomplete unless written
+    void check(bool written, const std::filesystem::path &file);
 
     std::filesystem::path outwd_;
     ConfigRepository *config_repository_;
     Logger *logger_;
     std::unique_ptr<MergedLazWriter> merged_;
+    std::string not_written_;
 };

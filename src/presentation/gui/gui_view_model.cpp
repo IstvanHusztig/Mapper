@@ -38,7 +38,7 @@ namespace
 
     // the settings of a file over the built-in defaults, as the CLI reads them: a setting the file doesn't name must not
     // keep the value an earlier file gave it. False, with the setup as it was, if it can't be read; why then says it.
-    bool read_parameters(const std::string &file, ProcessingSetup &setup, std::string &why)
+    bool read_parameters(const std::string &file, ProcessingSetup &setup, std::string &why, Logger &logger)
     {
         OdometryConfig config;
         GuiPreferences preferences;
@@ -48,9 +48,11 @@ namespace
         {
             if (!repository.load(file, config, paths, preferences))
             {
-                why = "it cannot be read";
+                why = repository.load_error();
                 return false;
             }
+            for (const std::string &key : repository.ignored_keys())
+                log_warning(logger) << "Settings file " << file << ": " << key;
             setup.parameters_warning = repository.version_warning(file);
         }
         catch (const std::exception &e)
@@ -124,7 +126,7 @@ void GuiViewModel::follow_parameters_file()
         return;
     ProcessingSetup now;
     std::string why;
-    if (!read_parameters(tab.parameters_file, now, why))
+    if (!read_parameters(tab.parameters_file, now, why, log_))
     {
         log_warning(log_) << "The parameter file " << tab.parameters_file << " is not read again (" << why << "); the settings are those loaded before";
         return;
@@ -192,7 +194,11 @@ void GuiViewModel::load_default_parameters(const fs::path &file)
         setup().file_config = setup().config;
         setup().parameters_warning = config_repository.version_warning(file.string());
         log_info(log_) << "Default settings loaded from: '" << file.string() << "'";
+        for (const std::string &key : config_repository.ignored_keys())
+            log_warning(log_) << "Settings file " << file.string() << ": " << key;
     }
+    else
+        log_error(log_) << "Default settings not loaded: " << config_repository.load_error();
 }
 
 bool GuiViewModel::load_parameters(const std::string &file)
@@ -200,7 +206,7 @@ bool GuiViewModel::load_parameters(const std::string &file)
     if (busy())
         return false;
     std::string why;
-    if (!read_parameters(file, setup(), why))
+    if (!read_parameters(file, setup(), why, log_))
     {
         log_error(log_) << "Error loading TOML file: " << why;
         setup().parameters_warning = fs::path(file).filename().string() + " could not be loaded (the log says why); the settings are as before.";
@@ -414,6 +420,8 @@ void GuiViewModel::set_status(ProcessingSetup &setup, RunStatus status)
 
 void GuiViewModel::end_run(RunStatus status)
 {
+    if (!run_folder_.problem().empty())
+        log_warning(log_) << run_folder_.problem();
     progress_.finish(status.state == RunState::Finished);
     set_status(*run_setup_, std::move(status));
     running_ = false;
@@ -452,6 +460,11 @@ void GuiViewModel::end_not_loaded()
         status = {RunState::Failed, "The recording in '" + run_setup_->recording + "' could not be loaded: " +
                                         (cause.empty() ? "it needs lidar*.laz files, each with its imu*.csv." : cause)};
         log_error(run_log_) << status.reason;
+    }
+    if (progress_.cancelled()) // stopped, and then it could not be loaded: its folder goes all the same
+    {
+        end_cancelled();
+        return;
     }
     keep_failed_run();
     end_run(std::move(status));
@@ -504,7 +517,9 @@ void GuiViewModel::process()
             TomlConfigRepository config_repository;
             FolderResultSink sink(folder, config_repository, run_log_);
             FolderPassageReport passage_report(folder); // use_passage_fit: the stage's tables, passage_*.csv
-            pipeline_.save(sink, run_setup_->preferences, elapsed_seconds, &passage_report);
+            const std::string missing = pipeline_.save(sink, run_setup_->preferences, elapsed_seconds, &passage_report);
+            if (!missing.empty())
+                throw std::runtime_error("The result is not complete, this could not be saved: " + missing);
 
             pipeline_.set_window_record(nullptr);
             if (record.record)

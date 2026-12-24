@@ -60,11 +60,14 @@ namespace
         }
     }
 
-    // the program's exit code once the result is saved: 1 when the odometry stopped early, as the result is then a part only
-    int exit_code_of_run(bool odometry_complete, Logger &logger)
+    // the program's exit code once the result is saved: 1 when it is a part only, as the odometry stopped early or
+    // something could not be saved (missing, else empty)
+    int exit_code_of_run(bool odometry_complete, const std::string &missing, Logger &logger)
     {
+        if (!missing.empty())
+            log_error(logger) << "The result is not complete, this could not be saved: " << missing;
         if (odometry_complete)
-            return 0;
+            return missing.empty() ? 0 : 1;
         log_error(logger) << "the odometry stopped before the end of the recording (the reason is above); the result saved is not complete";
         return 1;
     }
@@ -225,9 +228,9 @@ int process_recording(const CliRun &run, TomlConfigRepository &config_repository
 
     FolderResultSink sink(run.output, config_repository, logger);
     FolderPassageReport passage_report(run.output); // use_passage_fit: the stage's tables, passage_*.csv
-    pipeline.save(sink, run.gui, elapsed_seconds.count(), &passage_report);
+    const std::string missing = pipeline.save(sink, run.gui, elapsed_seconds.count(), &passage_report);
     saved = true;
-    return exit_code_of_run(odometry_complete, logger);
+    return exit_code_of_run(odometry_complete, missing, logger);
 }
 } // namespace
 
