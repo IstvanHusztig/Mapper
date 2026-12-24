@@ -8,6 +8,7 @@
 // WindowRecordSink (window_record_file.h); with write_window_record off nothing is kept.
 
 #include "lm_solver.h"
+#include "odometry_state.h"
 #include "window.h"
 #include "window_loop.h"
 #include "window_verdict.h"
@@ -89,6 +90,7 @@ struct WindowRecord
     std::size_t n_windows = 0; // windows of the run
     RecordEnd end = RecordEnd::complete;
     std::vector<WindowRecordRow> rows; // windows 0, 1, ... in order
+    std::vector<RecordedFile> recording; // the files the run read (OdometryState::recording)
 };
 
 // The record of a replay that ran from window `first` to the run's last window: the record's rows before it, whose poses
@@ -97,6 +99,10 @@ WindowRecord continued_record(const WindowRecord &record, std::size_t first, std
 // Why such a record must not be written, empty if it may: its rows have to be one run's, so from window 2 on the odometry
 // settings are the record's own and its rows hold verdicts (schema 3), and no term was scaled, which no settings file says.
 std::string why_not_continued(std::size_t first, bool same_settings, int record_schema, bool term_scaled);
+
+// What tells the recording read now from the one a run read, by the files' content alone (another folder or other names
+// are the same recording); empty: the same. Not to be asked where either has no files (a record from before 2026-12-24).
+std::string recording_differences(const std::vector<RecordedFile> &recorded, const std::vector<RecordedFile> &now);
 
 class WindowRecordSink
 {

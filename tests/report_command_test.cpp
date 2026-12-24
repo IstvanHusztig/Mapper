@@ -103,8 +103,7 @@ TEST_CASE("report command: the CSV holds every part's values")
 TEST_CASE("report command: a wrong command line opens nothing (exit 2); an unreadable result exits 1")
 {
     std::string out, err;
-    CHECK(run({"report", "res"}, out, err) == 2);
-    CHECK(err.find("--params") != std::string::npos);
+    CHECK(run({"report", "res"}, out, err) == 0); // the folder's own parameters file and log (11.4)
     CHECK(run({"report", "--params", "p.toml"}, out, err) == 2);
     CHECK(run({"report", "res", "--params", "p.toml", "--wat"}, out, err) == 2);
     CHECK(run({"report", "res", "--params", "p.toml", "--top", "0"}, out, err) == 2);

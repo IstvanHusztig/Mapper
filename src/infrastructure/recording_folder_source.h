@@ -7,6 +7,9 @@
 #include <utility>
 #include "input_ports.h"
 #include "recording_files.h"
+#include "recording_hashes.h"
+
+#include <memory>
 
 #include <string>
 #include <vector>
@@ -22,10 +25,13 @@ public:
     Imu read_imu(std::size_t chunk, const ImuCalibration &calibration, Logger &logger) override;
     std::vector<Point3Di> read_points(std::size_t chunk, const PointFilter &filter, Logger &logger) override;
 
+    std::vector<RecordedFile> recorded_files() override { return hashes_ ? hashes_->wait() : std::vector<RecordedFile>{}; }
+
     const RecordingFiles &files() const { return files_; }
 
 private:
     RecordingFiles files_;
+    std::unique_ptr<RecordingHashes> hashes_; // from open on
     std::function<void()> checkpoint_;
 };
 

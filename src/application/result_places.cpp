@@ -1,5 +1,7 @@
 #include "result_places.h"
 
+#include "window_record.h"
+
 #include "lm_solver.h"
 #include "loop_closure.h"
 #include "window_verdict.h"
@@ -81,6 +83,25 @@ std::vector<ResultWindow> result_windows_of(const std::vector<SavedWindow> &wind
             r.duration_s = x.duration_s;
         }
         out.push_back(std::move(r));
+    }
+    return out;
+}
+
+std::vector<ResultWindow> windows_of_record(const WindowRecord &record)
+{
+    if (record.rows.empty())
+        return {};
+    std::vector<ResultWindow> out = result_windows_of(saved_windows_of(record), record.rows.front().first_time_s);
+    for (std::size_t k = 0; k < out.size(); k++)
+    {
+        const WindowRecordRow &row = record.rows[k];
+        out[k].columns["handoff"] = row.handoff_done ? "done" : "cancelled";
+        if (row.poses.empty() || (row.readings && row.readings->place_found_again))
+            continue;
+        const Eigen::Vector3d last = row.poses.back().translation();
+        const char *axes = "xyz";
+        for (int a = 0; a < 3; a++)
+            out[k].columns[std::string("handed_last_") + axes[a] + "_m"] = number(last[a]);
     }
     return out;
 }

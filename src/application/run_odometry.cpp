@@ -1695,6 +1695,7 @@ bool optimize_windows(std::vector<Window> &windows, const OdometryConfig &params
         // write_window_record: the rows of every window, written after the windows (per-term-probes D14)
         WindowRecord record_rows;
         record_rows.n_windows = n;
+        record_rows.recording = state.recording;
         const bool recording = record && params.write_window_record;
         if (recording)
             plain.record = &record_rows.rows;

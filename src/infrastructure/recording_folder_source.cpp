@@ -18,6 +18,7 @@ bool RecordingFolderSource::open(Logger &logger)
                 log_error(logger) << "File '" << *name << "' does not exist.";
                 return false;
             }
+    hashes_ = std::make_unique<RecordingHashes>(files_);
     return true;
 }
 

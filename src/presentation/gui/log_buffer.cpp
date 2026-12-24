@@ -1,7 +1,6 @@
 #include "log_buffer.h"
 
 #include <algorithm>
-#include <ctime>
 
 void LogBuffer::write(LogLevel level, std::string_view message)
 {
@@ -43,32 +42,6 @@ bool passes(LogFilter filter, LogLevel level)
     case LogFilter::Errors: return level == LogLevel::Error;
     }
     return true;
-}
-
-std::string time_of_day(std::chrono::system_clock::time_point time)
-{
-    const std::time_t seconds = std::chrono::system_clock::to_time_t(time);
-    std::tm local{};
-#ifdef _WIN32
-    localtime_s(&local, &seconds);
-#else
-    localtime_r(&seconds, &local);
-#endif
-    char text[16];
-    std::strftime(text, sizeof(text), "%H:%M:%S", &local);
-    return text;
-}
-
-const char *level_name(LogLevel level)
-{
-    switch (level)
-    {
-    case LogLevel::Debug: return "DEBUG";
-    case LogLevel::Info: return "";
-    case LogLevel::Warning: return "WARNING";
-    case LogLevel::Error: return "ERROR";
-    }
-    return "";
 }
 
 std::string one_line(const LogEntry &entry)

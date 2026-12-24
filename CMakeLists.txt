@@ -243,6 +243,10 @@ target_link_libraries(lo_application PUBLIC lo_domain)
 add_library(lo_infrastructure STATIC
   src/infrastructure/recording_folder_source.cpp
   src/infrastructure/recording_files.cpp
+  src/infrastructure/recording_hashes.cpp
+  src/infrastructure/sha256.cpp
+  src/infrastructure/run_log_file.cpp
+  src/infrastructure/run_folder.cpp
   src/infrastructure/disk_point_store.cpp
   src/infrastructure/folder_preview_sink.cpp
   src/infrastructure/laz_export.cpp

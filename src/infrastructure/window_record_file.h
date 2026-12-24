@@ -14,7 +14,8 @@
 //                            them and nothing after it; a rebuilt window has them equal to its poses, as the end of
 //                            the odometry sets them
 //   run_manifest.json        written last: schema, dMapper version and commit, odometry settings hash, the run's window
-//                            count, the rows' first and last window and count, and how the odometry ended
+//                            count, the rows' first and last window and count, how the odometry ended, and the recording's
+//                            files by their content (role, name, bytes, sha256; none in a record from before 2026-12-24)
 // A folder without a manifest is a partial record; the reader refuses it, and a manifest whose count, windows or order
 // does not match the rows.
 

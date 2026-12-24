@@ -1,5 +1,7 @@
 #include "saved_result.h"
 
+#include "window_record.h"
+
 #include <cmath>
 
 std::uint64_t voxel_key(std::int64_t x, std::int64_t y, std::int64_t z)
@@ -24,6 +26,16 @@ bool VoxelThinning::add(const SavedPoint &point, std::vector<SavedPoint> &out)
     if (out.size() >= max_points_)
         capped_ = true;
     return true;
+}
+
+std::vector<SavedWindow> saved_windows_of(const WindowRecord &record)
+{
+    std::vector<SavedWindow> out;
+    out.reserve(record.rows.size());
+    for (const WindowRecordRow &row : record.rows)
+        out.push_back({static_cast<int>(row.window) + 1, row.first_time_s, row.last_time_s, row.verdict, row.readings,
+                       row.poses.empty() ? std::nullopt : std::optional<Eigen::Vector3d>(row.poses.back().translation())});
+    return out;
 }
 
 std::vector<std::size_t> windows_of_nodes(const std::vector<ResultNode> &trajectory, const std::vector<SavedWindow> &windows)

@@ -44,6 +44,10 @@ struct SavedWindow
                                                   // before the odometry's own move too where readings->place_found_again
 };
 
+struct WindowRecord; // window_record.h
+// a record's windows
+std::vector<SavedWindow> saved_windows_of(const WindowRecord &record);
+
 struct SavedResult
 {
     std::string name;                    // the result folder's name

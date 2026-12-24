@@ -10,7 +10,19 @@
 #include "passage_fit_summary.h"
 #include "window_verdict.h"
 
+#include <cstdint>
 #include <optional>
+#include <string>
+
+// one file of the recording a run read, by its content (per-term-probes 11.2): the same recording at another place has the
+// same hashes, whatever its folder or its files are called
+struct RecordedFile
+{
+    std::string role; // "lidar" or "imu"
+    std::string name; // without its folder
+    std::uint64_t bytes = 0;
+    std::string sha256; // 64 hexadecimal digits
+};
 
 // what a run produces and consumes (the settings are in OdometryConfig)
 struct OdometryState
@@ -24,6 +36,7 @@ struct OdometryState
     NDTBucketMapType buckets_indoor;
     NDTBucketMapType buckets_outdoor;
     RunPaths paths;
+    std::vector<RecordedFile> recording; // the files read, in their order; empty where they could not be hashed
     std::vector<WindowVerdict> window_verdicts; // the odometry's, which its verdict summary in the log counts (in the windows'
                                                 // order; empty before the odometry's end or from a snapshot)
     std::vector<WindowIteration> window_iterations; // log_iteration_convergence: every iteration of every window

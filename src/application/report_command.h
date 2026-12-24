@@ -1,7 +1,8 @@
 #pragma once
 
 // The report of one run as text or CSV (per-term-probes, design D26, task 9.5):
-//   dMapper --probe report <result folder> --params <file> [--log <file>] [--top <n>] [--csv]
+//   dMapper --probe report <result folder> [--params <file>] [--log <file>] [--top <n>] [--csv]
+// The parameters file and the log are the folder's own unless others are named.
 // Parts: 1 the run, 2 where (places to check and ranked observations), 3 the sentences (built with the result view,
 // design D33: named here as not in this version), 4 what held and what pushed, 5 what the later stages did, 6 what the
 // report could not measure and its scope. The file to send (design D27) is built with the result view (task 10.7).
@@ -34,7 +35,7 @@ void print_run_report(const RunReport &report, std::ostream &out);
 // one line per value: part,place,window,item,value,unit
 void print_run_report_csv(const RunReport &report, std::ostream &out);
 
-using RunResultLoader = std::function<RunResult(const std::filesystem::path &folder, const std::filesystem::path &params,
+using RunResultLoader = std::function<RunResult(const std::filesystem::path &folder, const std::optional<std::filesystem::path> &params,
                                                 const std::optional<std::filesystem::path> &log)>;
 
 // args start with "report". Exit 0; 1 for an unreadable input; 2 for a wrong command line (nothing opened).

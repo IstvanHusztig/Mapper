@@ -32,7 +32,7 @@
 </ul>
 
 <h2 id="result-folder">What is in the result folder</h2>
-<p>The window saves to the next free <code>lio_result_&lt;n&gt;</code> folder inside the recording folder. The command line saves to the output folder you name. dMapper also makes the folders <code>cache</code> and <code>preview</code> in the recording folder.</p>
+<p>The window saves to the next free <code>lio_result_&lt;n&gt;</code> folder inside the recording folder. While it processes, the folder is named <code>lio_result_&lt;n&gt;_running</code>. It gets its final name when the result is saved. If an error ends the processing, it is named <code>lio_result_&lt;n&gt;_failed</code> and holds the log and the settings (and what was already saved, if the error came while saving). If you stop the processing by closing its tab, nothing of it stays. If dMapper itself ends during the processing, the <code>_running</code> folder stays with its log. The command line saves to the output folder you name; after a failure the log and the settings are there. dMapper also makes the folders <code>cache</code> and <code>preview</code> in the recording folder.</p>
 <div class="table-wrap"><table>
 <tr><th>File</th><th>What it is</th></tr>
 <tr><td><code>scan_lio_&lt;n&gt;.laz</code></td><td>The map, in <a href="terms.html#t-chunk">chunks</a>. By default <code>intensity</code> holds the <a href="how-it-works.html#normalized-reflectivity">normalized reflectivity</a>, with the raw value, range, angle of incidence and a reliability mark in extra fields.</td></tr>
@@ -42,17 +42,18 @@
 <tr><td><code>session_ini_poses.mri</code>, <code>index_poses.json</code>, <code>point_sizes_per_chunk.json</code></td><td>Further files of the session.</td></tr>
 <tr><td><code>dMapper_params_*.toml</code></td><td>The settings used.</td></tr>
 <tr><td><code>dMapper_results_*.json</code></td><td>Trajectory length, grid information, the gyro bias per window (<code>gyro_bias_per_window</code>), and in <code>build_info</code> the build that made the result: git commit, whether the source had uncommitted changes, build type, compiler, flags and compile definitions. So a result can always be traced to its code.</td></tr>
-<tr><td><code>record_&lt;date-time&gt;</code> (folder)</td><td>The window record: what each window ended with. It is on by default. A later replay can start at any window.</td></tr>
+<tr><td><code>dMapper_log_*.txt</code></td><td>The log of the processing, written as it goes, each message with its time: version and commit, the names of the recording folder and the settings file, the stages, the loops closed and the stage durations. The log does not name the folders above the recording, the result and the settings file.</td></tr>
+<tr><td><code>record_&lt;date-time&gt;</code> (folder)</td><td>The window record: what each window ended with. It is on by default. A later replay can start at any window. It also holds the name, size and SHA-256 of each recording file (the value <code>certutil -hashfile &lt;file&gt; SHA256</code> prints); the log holds them too.</td></tr>
 <tr><td><code>overview</code> (folder)</td><td>Written when you open the result in the window, so that the next opening is faster.</td></tr>
 <tr><td><code>places_to_check.json</code></td><td>Your list of places to check, with your notes. Written by the window.</td></tr>
 <tr><td><code>places_report.txt</code></td><td>The report of the places you marked, for someone who helps you. See <a href="bad-place.html">A bad place</a>.</td></tr>
 </table></div>
-<p>Some settings add more files, for example the per-term table (<code>window_terms.csv</code>) or the passage fit's tables (<code>passage_*.csv</code>). There is no log file in the result folder. The window writes its log to <code>%APPDATA%\dMapper\gui_log.txt</code>.</p>
+<p>Some settings add more files, for example the per-term table (<code>window_terms.csv</code>) or the passage fit's tables (<code>passage_*.csv</code>). The window also writes a log of the whole session to <code>%APPDATA%\dMapper\gui_log.txt</code>.</p>
 
 <h2 id="command-line">The command line</h2>
 <p><code>dMapper-cmd.exe</code> does the same processing without a window. <code>dMapper.exe</code> is the window and takes no arguments.</p>
 <pre><code>dMapper-cmd &lt;input_folder&gt; &lt;sensor_settings.toml&gt; &lt;output_folder&gt;</code></pre>
-<p>It reads the built-in defaults plus your settings file, and nothing else. Messages go to the console.</p>
+<p>It reads the built-in defaults plus your settings file, and nothing else. Messages go to the console and to the log in the output folder.</p>
 <div class="table-wrap"><table>
 <tr><th>Exit code</th><th>Meaning</th></tr>
 <tr><td><code>0</code></td><td>The result is saved and complete.</td></tr>

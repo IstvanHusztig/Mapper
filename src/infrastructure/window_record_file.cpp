@@ -284,6 +284,33 @@ namespace
                 r.value(m(a, b));
         p.linear() = m;
     }
+
+    // which run wrote the record
+    void read_run_of(const nlohmann::json &m, WindowRecordManifest &manifest)
+    {
+        manifest.schema_version = m.at("schema_version").get<int>();
+        manifest.dmapper_version = m.at("dmapper_version").get<std::string>();
+        manifest.commit = m.at("commit").get<std::string>();
+        manifest.settings_hash = m.at("settings_hash").get<std::string>();
+        manifest.stage = m.at("stage").get<std::string>();
+    }
+
+    nlohmann::json json_of(const std::vector<RecordedFile> &recording)
+    {
+        nlohmann::json out = nlohmann::json::array();
+        for (const RecordedFile &f : recording)
+            out.push_back({{"role", f.role}, {"name", f.name}, {"bytes", f.bytes}, {"sha256", f.sha256}});
+        return out;
+    }
+
+    std::vector<RecordedFile> recording_of(const nlohmann::json &manifest)
+    {
+        std::vector<RecordedFile> out;
+        for (const nlohmann::json &f : manifest.value("recording", nlohmann::json::array())) // not in a record from before 2026-12-24
+            out.push_back({f.at("role").get<std::string>(), f.at("name").get<std::string>(), f.at("bytes").get<std::uint64_t>(),
+                           f.at("sha256").get<std::string>()});
+        return out;
+    }
 } // namespace
 
 bool write_window_record(const fs::path &folder, const WindowRecord &record, const OdometryConfig &config, std::string &why)
@@ -344,6 +371,7 @@ bool write_window_record(const fs::path &folder, const WindowRecord &record, con
     m["last_window"] = record.rows.empty() ? 0 : record.rows.back().window + 1;
     m["end"] = record_end_name(record.end);
     m["files"] = {kRowsFile, kNodesFile};
+    m["recording"] = json_of(record.recording);
     // written last, in one step: a folder without it is a partial record
     const fs::path tmp = folder / (std::string(kManifestFile) + ".tmp");
     {
@@ -381,16 +409,13 @@ bool read_window_record(const fs::path &folder, WindowRecord &record, WindowReco
     {
         if (m.is_discarded() || m.value("schema", "") != "dMapper window record")
             throw std::runtime_error("not a window record manifest");
-        manifest.schema_version = m.at("schema_version").get<int>();
-        manifest.dmapper_version = m.at("dmapper_version").get<std::string>();
-        manifest.commit = m.at("commit").get<std::string>();
-        manifest.settings_hash = m.at("settings_hash").get<std::string>();
-        manifest.stage = m.at("stage").get<std::string>();
+        read_run_of(m, manifest);
         record.n_windows = m.at("n_windows").get<std::size_t>();
         rows = m.at("rows").get<std::size_t>();
         first = m.at("first_window").get<std::size_t>();
         last = m.at("last_window").get<std::size_t>();
         end = m.at("end").get<std::string>();
+        record.recording = recording_of(m);
     }
     catch (const std::exception &e)
     {

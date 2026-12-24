@@ -2,7 +2,10 @@
 
 #include "odometry_snapshot_file.h"
 #include "probe_rows_csv.h"
+#include "result_places.h"
+#include "run_log_file.h"
 #include "toml_config_repository.h"
+#include "window_record_file.h"
 
 #include <algorithm>
 #include <fstream>
@@ -141,27 +144,70 @@ std::vector<ResultChunk> read_result_chunks(const fs::path &folder)
     return chunks;
 }
 
-RunResult read_run_result(const fs::path &folder, const fs::path &params, const std::optional<fs::path> &log)
+std::optional<fs::path> newest_run_file(const fs::path &folder, const std::string &prefix, const std::string &extension)
 {
-    RunResult r;
+    std::optional<fs::path> newest;
     std::error_code ec;
-    if (!fs::is_directory(folder, ec))
-        throw std::runtime_error(folder.string() + ": not a result folder");
-    r.run = fs::absolute(folder).filename().string();
-    const fs::path features = folder / "window_features.csv";
-    if (!fs::is_regular_file(features, ec))
-        throw std::runtime_error(folder.string() + ": no window_features.csv (a run made with the per-term table option on writes it)");
-    r.windows = read_features(features);
+    for (const fs::directory_entry &e : fs::directory_iterator(folder, ec))
+        if (e.is_regular_file(ec) && e.path().filename().string().starts_with(prefix) && e.path().extension() == extension &&
+            (!newest || newest->filename() < e.path().filename()))
+            newest = e.path();
+    return newest;
+}
+
+namespace
+{
+    // the record: the recording's files, the solver's own readings, and the windows where there is no feature table
+    void read_record(const fs::path &folder, RunResult &r)
+    {
+        std::error_code ec;
+        const fs::path features = folder / "window_features.csv";
+        const bool has_features = fs::is_regular_file(features, ec);
+        if (has_features)
+        {
+            r.windows = read_features(features);
+            r.windows_from = "window_features.csv";
+        }
+        fs::path record_folder;
+        WindowRecord record;
+        WindowRecordManifest manifest;
+        std::string why;
+        if (!find_window_record(folder, record_folder, why) || !read_window_record(record_folder, record, manifest, why) || record.rows.empty())
+        {
+            if (!has_features)
+                throw std::runtime_error(folder.string() + ": no window_features.csv, and no window record to read the windows from: " + why);
+            if (!why.starts_with("no record in")) // there is one, and it can't be used
+                r.not_recorded.push_back("the window record (" + why + ")");
+            return;
+        }
+        r.recording = record.recording;
+        std::vector<std::optional<WindowReadings>> readings;
+        for (const WindowRecordRow &row : record.rows)
+            readings.push_back(row.readings);
+        if (std::any_of(readings.begin(), readings.end(), [](const auto &x) { return x.has_value(); }))
+            r.solver_readings = std::move(readings);
+        if (!has_features)
+        {
+            r.windows = windows_of_record(record);
+            r.windows_from = "the window record " + record_folder.filename().string();
+        }
+    }
 
     // the per-term rows: the folder's own table (not a replay's prefixed one beside it), else its own row form
-    const fs::path terms = folder / "window_terms.csv", rows = folder / "probe_rows.csv";
-    if (fs::is_regular_file(terms, ec))
-        r.term_rows = load_probe_input(terms);
-    else if (fs::is_regular_file(rows, ec))
-        r.term_rows = read_probe_rows_csv(rows);
-    r.terms_recorded = !r.term_rows.empty();
-    if (r.terms_recorded)
+    void read_term_rows(const fs::path &folder, RunResult &r)
     {
+        std::error_code ec;
+        const fs::path terms = folder / "window_terms.csv", rows = folder / "probe_rows.csv";
+        if (fs::is_regular_file(terms, ec))
+            r.term_rows = load_probe_input(terms);
+        else if (fs::is_regular_file(rows, ec))
+            r.term_rows = read_probe_rows_csv(rows);
+        r.terms_recorded = !r.term_rows.empty();
+        if (!r.terms_recorded)
+        {
+            r.not_recorded.push_back("per-term rows (the per-term table option was off for this run)");
+            return;
+        }
         std::set<int> windows;
         for (const ResultWindow &w : r.windows)
             windows.insert(w.window);
@@ -176,59 +222,61 @@ RunResult read_run_result(const fs::path &folder, const fs::path &params, const 
         if (runs.size() > 1)
             throw std::runtime_error(folder.string() + ": rows of more than one invocation (" + std::to_string(runs.size()) + " runs in the per-term rows)");
     }
-    else
-        r.not_recorded.push_back("per-term rows (the per-term table option was off for this run)");
 
-    TomlConfigRepository repository;
-    RunPaths paths;
-    GuiPreferences gui;
-    // the settings loader writes its version check to stdout; the report's output must hold the report only
-    std::ostringstream loader_text;
-    bool loaded = false;
+    void read_settings(const fs::path &params, RunResult &r)
     {
-        struct ConsoleBack // std::cout gets its own buffer back also when the loader throws
+        std::error_code ec;
+        TomlConfigRepository repository;
+        RunPaths paths;
+        GuiPreferences gui;
+        // the settings loader writes its version check to stdout; the report's output must hold the report only
+        std::ostringstream loader_text;
+        bool loaded = false;
         {
-            std::streambuf *console;
-            ~ConsoleBack() { std::cout.rdbuf(console); }
-        } back{std::cout.rdbuf(loader_text.rdbuf())};
-        loaded = fs::is_regular_file(params, ec) && repository.load(params.string(), r.settings, paths, gui);
+            struct ConsoleBack // std::cout gets its own buffer back also when the loader throws
+            {
+                std::streambuf *console;
+                ~ConsoleBack() { std::cout.rdbuf(console); }
+            } back{std::cout.rdbuf(loader_text.rdbuf())};
+            loaded = fs::is_regular_file(params, ec) && repository.load(params.string(), r.settings, paths, gui);
+        }
+        if (loader_text.str().find("WARNING") != std::string::npos)
+            r.not_recorded.push_back("a settings file of another version (the loader: " + loader_text.str().substr(loader_text.str().find("WARNING")) + ")");
+        if (!loaded)
+            throw std::runtime_error(params.string() + ": the parameters file cannot be read");
+        r.settings_read = true;
+        r.settings_version = version_info(params);
     }
-    if (loader_text.str().find("WARNING") != std::string::npos)
-        r.not_recorded.push_back("a settings file of another version (the loader: " + loader_text.str().substr(loader_text.str().find("WARNING")) + ")");
-    if (!loaded)
-        throw std::runtime_error(params.string() + ": the parameters file cannot be read");
-    r.settings_read = true;
-    r.settings_version = version_info(params);
 
     // the solver's own readings, where the run saved its odometry snapshot (the loop closure reads these)
-    const fs::path snapshot = folder / "odometry_snapshot.bin";
-    if (fs::is_regular_file(snapshot, ec))
+    void read_snapshot_readings(const fs::path &folder, RunResult &r)
     {
-        OdometrySnapshot s;
-        std::string why;
-        if (read_odometry_snapshot(snapshot, r.settings, s, why))
+        std::error_code ec;
+        const fs::path snapshot = folder / "odometry_snapshot.bin";
+        if (fs::is_regular_file(snapshot, ec))
         {
-            std::vector<std::optional<WindowReadings>> readings;
-            for (const Window &w : s.windows)
-                readings.push_back(w.readings);
-            if (std::any_of(readings.begin(), readings.end(), [](const auto &x) { return x.has_value(); }))
-                r.solver_readings = std::move(readings);
+            OdometrySnapshot s;
+            std::string why;
+            if (read_odometry_snapshot(snapshot, r.settings, s, why))
+            {
+                std::vector<std::optional<WindowReadings>> readings;
+                for (const Window &w : s.windows)
+                    readings.push_back(w.readings);
+                if (std::any_of(readings.begin(), readings.end(), [](const auto &x) { return x.has_value(); }))
+                    r.solver_readings = std::move(readings);
+            }
+            else if (!r.solver_readings)
+                r.not_recorded.push_back("the solver's own readings (odometry_snapshot.bin: " + why + ")");
         }
-        else
-            r.not_recorded.push_back("the solver's own readings (odometry_snapshot.bin: " + why + ")");
+        if (!r.solver_readings)
+            r.not_recorded.push_back("the solver's own readings (no window record or odometry snapshot with them): weak runs from the table's readings");
     }
-    if (!r.solver_readings)
-        r.not_recorded.push_back("the solver's own readings (no odometry snapshot with them): weak runs from the table's readings");
 
-    r.trajectory = place_chunks(read_result_chunks(folder));
-    if (r.trajectory.empty())
-        throw std::runtime_error(folder.string() + ": the trajectory files hold no nodes");
-
-    if (log)
+    void read_log(const fs::path &log, RunResult &r)
     {
-        std::ifstream in(*log);
+        std::ifstream in(log);
         if (!in)
-            throw std::runtime_error(log->string() + ": the log cannot be read");
+            throw std::runtime_error(log.string() + ": the log cannot be read");
         std::string line;
         while (std::getline(in, line))
         {
@@ -238,7 +286,31 @@ RunResult read_run_result(const fs::path &folder, const fs::path &params, const 
         }
         r.log_given = true;
     }
+}
+
+RunResult read_run_result(const fs::path &folder, const std::optional<fs::path> &params, const std::optional<fs::path> &log)
+{
+    RunResult r;
+    std::error_code ec;
+    if (!fs::is_directory(folder, ec))
+        throw std::runtime_error(folder.string() + ": not a result folder");
+    r.run = fs::absolute(folder).filename().string();
+    read_record(folder, r);
+    read_term_rows(folder, r);
+
+    const std::optional<fs::path> settings = params ? params : newest_run_file(folder, "dMapper_params_", ".toml");
+    if (!settings)
+        throw std::runtime_error(folder.string() + ": no parameters file (dMapper_params_*.toml) in the folder; name one with --params");
+    read_settings(*settings, r);
+    read_snapshot_readings(folder, r);
+
+    r.trajectory = place_chunks(read_result_chunks(folder));
+    if (r.trajectory.empty())
+        throw std::runtime_error(folder.string() + ": the trajectory files hold no nodes");
+
+    if (const std::optional<fs::path> own = log ? log : newest_run_file(folder, run_log_prefix, ".txt"))
+        read_log(*own, r);
     else
-        r.not_recorded.push_back("the log (none named): the applied loop edges and the passage fit's outcome");
+        r.not_recorded.push_back("the log (none named, none in the folder): the applied loop edges and the passage fit's outcome");
     return r;
 }

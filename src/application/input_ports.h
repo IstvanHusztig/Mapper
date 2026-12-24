@@ -6,6 +6,7 @@
 //   PreviewSink     - optional preview output while the run is going
 
 #include "imu_sample.h"
+#include "odometry_state.h"
 #include "run_reporting.h"
 
 #include <Eigen/Dense>
@@ -41,6 +42,9 @@ public:
     // may be called from several threads at once
     virtual Imu read_imu(std::size_t chunk, const ImuCalibration &calibration, Logger &logger) = 0;
     virtual std::vector<Point3Di> read_points(std::size_t chunk, const PointFilter &filter, Logger &logger) = 0;
+    // the files read, by their content, in their order; call after open. Empty for a source without files, or when one
+    // could not be read
+    virtual std::vector<RecordedFile> recorded_files() { return {}; }
 };
 
 enum class PointSet

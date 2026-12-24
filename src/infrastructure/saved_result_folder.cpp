@@ -160,29 +160,19 @@ namespace
         else if (!read_window_record(record_folder, record, manifest, why))
             result.record_note = record_folder.filename().string() + ": " + from_result_folder(why, folder);
         else
-            for (const WindowRecordRow &row : record.rows)
-                result.windows.push_back(SavedWindow{static_cast<int>(row.window) + 1, row.first_time_s, row.last_time_s, row.verdict, row.readings,
-                                                     row.poses.empty() ? std::nullopt : std::optional<Eigen::Vector3d>(row.poses.back().translation())});
+            result.windows = saved_windows_of(record);
     }
 
     // the run's settings: the last dMapper_params_*.toml
     void read_run_settings(const fs::path &folder, SavedResult &result)
     {
-        std::vector<fs::path> params;
-        std::error_code ec;
-        for (const fs::directory_entry &e : fs::directory_iterator(folder, ec))
-        {
-            const std::string name = e.path().filename().string();
-            if (e.is_regular_file() && name.rfind("dMapper_params_", 0) == 0 && e.path().extension() == ".toml")
-                params.push_back(e.path());
-        }
-        std::sort(params.begin(), params.end());
-        if (params.empty())
+        const std::optional<fs::path> params = newest_run_file(folder, "dMapper_params_", ".toml");
+        if (!params)
             return;
         RunPaths paths;
         GuiPreferences gui;
         TomlConfigRepository repository;
-        result.settings_read = repository.load(params.back().string(), result.settings, paths, gui);
+        result.settings_read = repository.load(params->string(), result.settings, paths, gui);
     }
 
     // the places to check as the user left them (per-term-probes 10.3b); a file that can't be used is named and left as

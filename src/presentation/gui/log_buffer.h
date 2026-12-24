@@ -2,6 +2,7 @@
 
 // The messages of the current run for the GUI's log panel (presentation layer), without ImGui, GLFW or OpenGL.
 
+#include "run_log_file.h"
 #include "run_reporting.h"
 
 #include <chrono>
@@ -77,9 +78,5 @@ enum class LogFilter
 };
 bool passes(LogFilter filter, LogLevel level);
 
-// 14:03:27, local time
-std::string time_of_day(std::chrono::system_clock::time_point time);
-// "" for information, else the level's name
-const char *level_name(LogLevel level);
 // the message as one line, as it is copied
 std::string one_line(const LogEntry &entry);

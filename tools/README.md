@@ -1086,6 +1086,7 @@ python tools/compare_baseline.py --write-manifest <out_dir> <manifest.json> --da
   - absolute paths of the output and input folders, which become `<OUT>` and `<IN>`.
 
   Everything else, including every LAZ and trajectory byte, must match.
+- The run's log, `dMapper_log_*.txt`, is left out of the comparison.
 - It prints one line per `different`, `missing` or `extra` file. Exit code: 0 identical, 1 different, 2 usage or input error.
 - `--tolerance <abs>` (needs a baseline folder) re-checks each differing text file (trajectories, session, poses, JSON, TOML) number by number. Text outside the numbers must match, integers must match exactly, and other numbers may differ by at most `<abs>`. It prints `tolerance <file> (max |difference| …)` for each accepted file. A differing LAZ can't be read here; it is listed as `derived` (its points are the raw points placed with the trajectory) and passes only if every text file passes. Exit code 0 then means identical or within tolerance.
 - `--write-manifest` records the dataset, parameter file, commit and `HD_CPU_OPTIMIZATION` (`--cpu-optimization`, default `AUTO`). Only write a new manifest for a change that deliberately alters the numbers, and do it in that change's own commit.
@@ -1148,7 +1149,7 @@ dMapper-cmd --probe summary <input> [--seconds t0-t1 | --windows a-b] [--state r
 dMapper-cmd --probe who     <input>... [selection] [--by stiffness|contribution]
 dMapper-cmd --probe fights  <input>... [selection] [--top n]
 dMapper-cmd --probe dominates <input>... --source S [--by stiffness|contribution] [--min 0.5]
-dMapper-cmd --probe report  <result folder> --params <settings the run used> [--log <run log>] [--top n] [--csv]
+dMapper-cmd --probe report  <result folder> [--params <settings the run used>] [--log <run log>] [--top n] [--csv]
 dMapper-cmd --probe diff    <base window_poses.csv> <changed window_poses.csv> [--motion M] [--top n] [--csv]
 ```
 
@@ -1175,19 +1176,22 @@ dMapper-cmd --probe diff    <base window_poses.csv> <changed window_poses.csv> [
   (NDT reaches about 85 % of a 1 cm offset in the unit test, less beyond). Cost per residual is about 1 only for terms
   whose weight is a noise model (gyro rows, accelerometer, the carried priors); compare NDT, the scaled edge positions and
   the weak tie with their own usual values.
-- `report` (group 9, design D26, D34): the report of one run from its saved result folder, in six parts: the scope
+- `report` (group 9, design D26, D34): the report of one run from its saved result folder alone. The windows are read
+  from `window_features.csv` where there is one, else from the window record; the folder's own `dMapper_params_*.toml`
+  and `dMapper_log_*.txt` are read unless `--params` / `--log` name others. In six parts: the scope
   (what was read: the tables, `odometry_snapshot.bin` for the solver's own readings, the log; what was not), the places
   to check, the ranked observations, the readings at each place, what held and what pushed (`who` over the place's
   windows, the largest holder per window, the fights), and what the later stages did (the distance between each
   window's hand-off and the final trajectory: before, after and the largest step across a place, and the loop edges
-  applied there, read from the log given with `--log` and checked against its accepted count). Places: runs of weak windows (the loop
+  applied there, read from the log and checked against its accepted count). Places: runs of weak windows (the loop
   closure's own readings rule, one readable window bridged) and windows the verdict flags or the time limit stopped;
   ordered with a severe bend first, then the weak runs by sigma, then the flag places; ids `P<first>-<last>` do not
   depend on the order. Observations: the top 5 of the jump along the weak axis, the velocity chi²,
   the largest bend and the smallest information ratio, each attached to the place it lies in, follows within 5
   windows or directly precedes. `--top` (default 10) is the number of places shown and changes nothing else: a hidden place with flagged windows is named, an
   observation in a hidden place names that place's rank. `--csv` gives `part,place,window,item,value,unit`. Exit 2 for
-  a wrong command line, 1 for a result without the tables. The order is where to look first, not a cause.
+  a wrong command line, 1 for a result that can't be read (no feature table and no window record, no settings file, no
+  trajectory). The order is where to look first, not a cause.
 - `window_features.csv`: one row per window (time, iterations, damping, moves, velocities, gyro bias, acceleration
   offset, information ratio and weak axis, matched points, and the window's change from guess to result in the twelve
   motion numbers): the per-window features for a future learned tuner. Since stage 4 also the window verdict: the four
@@ -1267,6 +1271,9 @@ dMapper-cmd --replay-from <result or record folder> <recording folder> <params.t
   comparison, saying so) and `run_manifest.json` (schema, version, commit, settings hash, window count, how the odometry
   ended; written last, so a folder without it is a partial record and is refused). In `window_record.csv` doubles are
   written in the shortest form that reads back exactly; a value a window does not have is empty. Results unchanged.
+- The manifest's key `recording` holds each recording file's role, name, size and SHA-256 (as
+  `certutil -hashfile <file> SHA256` prints it; not in a record from before 2026-12-24). `--replay-from` says whether
+  the recording is the one the run read, and warns when it is another.
 - `--replay-from` loads the recording (its `cache/`, as a run does), adds windows 1..a-1 to the map at their recorded
   poses without solving them, takes the recorded carry and runs windows a..b as `--replay` runs a capture: the same
   options, the same files (`<params>_from_<a>_..._window_poses.csv` and the per-term files, beside the record or in

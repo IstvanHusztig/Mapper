@@ -348,10 +348,12 @@ void GuiViewModel::begin_run(std::uint64_t tab)
 
     std::vector<std::string> ignored;
     run_config_ = with_analysis(run_setup_->config, analysis_, &ignored);
+    if (!run_folder_.start(run_setup_->recording, run_setup_->parameters_file))
+        log_warning(log_) << "The run's log can't be written in '" << run_setup_->recording << "'; the run goes on without it";
     if (!ignored.empty())
-        log_info(log_) << "Ignored in the parameter file (the Analysis menu decides here): " << in_a_row(ignored);
+        log_info(run_log_) << "Ignored in the parameter file (the Analysis menu decides here): " << in_a_row(ignored);
     progress_.reset(planned_stages(run_config_));
-    pipeline_ = OdometryPipeline(run_config_, log_, progress_, make_folder_inputs(input_file_names, log_), make_run_services(),
+    pipeline_ = OdometryPipeline(run_config_, run_log_, run_progress_, make_folder_inputs(input_file_names, run_log_), make_run_services(),
                                  run_setup_->paths);
 
     // loading runs on the worker thread too, so the window stays alive
@@ -418,57 +420,66 @@ void GuiViewModel::end_run(RunStatus status)
     run_changed_();
 }
 
-void GuiViewModel::end_cancelled(const fs::path &folder)
+void GuiViewModel::end_cancelled()
 {
     pipeline_.set_window_terms(nullptr); // their records are gone
     pipeline_.set_window_record(nullptr);
-    std::error_code error;
-    if (!folder.empty() && fs::is_directory(folder, error))
-    {
-        fs::remove_all(folder, error); // this run's own: get_next_result_path gives a folder that was not there
-        if (error)
-            log_warning(log_) << "The stopped run's folder " << folder.string() << " could not be deleted: " << error.message();
-        else
-            log_info(log_) << "The stopped run's folder " << folder.string() << " is deleted";
-    }
+    if (const std::error_code error = run_folder_.stopped())
+        log_warning(log_) << "The stopped run's folder could not be deleted: " << error.message();
     log_info(log_) << "The run was stopped; nothing was saved";
     end_run({RunState::Cancelled});
 }
 
-void GuiViewModel::end_with_error(const fs::path &folder, const std::string &error)
+void GuiViewModel::keep_failed_run()
 {
-    log_error(log_) << "run failed: " << error;
+    const fs::path folder = run_folder_.failed();
+    if (folder.empty())
+        return;
+    TomlConfigRepository config_repository;
+    FolderResultSink(folder, config_repository, log_).parameters(run_config_, pipeline_.state.paths, run_setup_->preferences);
+    log_info(log_) << "The failed run's log is in " << folder.string();
+}
+
+void GuiViewModel::end_not_loaded()
+{
+    RunStatus status{RunState::Refused, pipeline_.load_refusal()};
+    // the recording was read, but the settings cannot be applied to it: say why (code-review R43)
+    if (!status.reason.empty())
+        log_error(run_log_) << "Settings refused: " << status.reason;
+    else
+    {
+        const std::string cause = log_.last_error();
+        status = {RunState::Failed, "The recording in '" + run_setup_->recording + "' could not be loaded: " +
+                                        (cause.empty() ? "it needs lidar*.laz files, each with its imu*.csv." : cause)};
+        log_error(run_log_) << status.reason;
+    }
+    keep_failed_run();
+    end_run(std::move(status));
+}
+
+void GuiViewModel::end_with_error(const std::string &error)
+{
+    log_error(run_log_) << "run failed: " << error;
     if (progress_.cancelled()) // stopped, and then it failed: its folder goes all the same
     {
-        end_cancelled(folder);
+        end_cancelled();
         return;
     }
     pipeline_.set_window_terms(nullptr); // its records are gone
     pipeline_.set_window_record(nullptr);
+    keep_failed_run();
     end_run({RunState::Failed, "The run stopped with an error: " + error});
 }
 
 void GuiViewModel::process()
 {
-    fs::path folder; // the result's, once the run has begun it
     // An error anywhere ends the run with its reason instead of std::terminate on this worker thread (the CLI reports it
     // in main and exits 1).
     try
     {
         if (!pipeline_.load())
         {
-            // the recording was read, but the settings cannot be applied to it: say why (code-review R43)
-            if (!pipeline_.load_refusal().empty())
-            {
-                log_error(log_) << "Settings refused: " << pipeline_.load_refusal();
-                end_run({RunState::Refused, pipeline_.load_refusal()});
-                return;
-            }
-            const std::string cause = log_.last_error();
-            const std::string reason = "The recording in '" + run_setup_->recording + "' could not be loaded: " +
-                                       (cause.empty() ? "it needs lidar*.laz files, each with its imu*.csv." : cause);
-            log_error(log_) << reason;
-            end_run({RunState::Failed, reason});
+            end_not_loaded();
             return;
         }
 
@@ -478,7 +489,7 @@ void GuiViewModel::process()
         KeptRecord record;
         pipeline_.set_window_record(run_config_.write_window_record ? &record : nullptr);
         if (!run_config_.write_window_record) // an app settings file saved before it was on by default keeps it off
-            log_info(log_) << "Window record: off (Analysis menu); no section of this result can be replayed from it";
+            log_info(run_log_) << "Window record: off (Analysis menu); no section of this result can be replayed from it";
         const auto start = std::chrono::system_clock::now();
         const double paused_before = progress_.paused_seconds(); // while the recording was read
         const bool odometry_complete = pipeline_.run_all();
@@ -488,10 +499,10 @@ void GuiViewModel::process()
         // writes the run to the next free lio_result_<n> in the recording's folder; every file closed before the run
         // reports it is over (the threading check of 2026-12-17: the window may close at once, ending the program)
         progress_.checkpoint();
-        folder = get_next_result_path(working_directory_);
+        const fs::path folder = run_folder_.begin_result();
         {
             TomlConfigRepository config_repository;
-            FolderResultSink sink(folder, config_repository, log_);
+            FolderResultSink sink(folder, config_repository, run_log_);
             FolderPassageReport passage_report(folder); // use_passage_fit: the stage's tables, passage_*.csv
             pipeline_.save(sink, run_setup_->preferences, elapsed_seconds, &passage_report);
 
@@ -501,16 +512,16 @@ void GuiViewModel::process()
                 FolderWindowRecordSink record_files(folder, run_config_); // record_<date-time>/ in the result folder
                 std::string why;
                 if (!record_files.write(*record.record, why))
-                    log_warning(log_) << "The window record could not be written: " << why;
+                    log_warning(run_log_) << "The window record could not be written: " << why;
             }
 
             pipeline_.set_window_terms(nullptr);
             FolderWindowTermSink term_files(folder, "", &run_config_); // window_terms.csv, window_features.csv, probe_rows.csv
             for (const WindowTermRecord &record : terms.records)
                 term_files.write(record);
-            save_iteration_table(folder, "", pipeline_.state.window_iterations, log_);
+            save_iteration_table(folder, "", pipeline_.state.window_iterations, run_log_);
             if (!term_files.ok())
-                log_warning(log_) << "The per-term table " << term_files.terms_file().string() << " could not be written";
+                log_warning(run_log_) << "The per-term table " << term_files.terms_file().string() << " could not be written";
         }
 
         if (progress_.cancelled()) // while it was saved: the folder goes
@@ -518,19 +529,21 @@ void GuiViewModel::process()
         if (!odometry_complete)
         {
             const std::string reason = "The odometry stopped before the end of the recording (see the log); what it reached is saved in " + folder.string();
-            log_error(log_) << reason;
+            log_error(run_log_) << reason;
+            run_folder_.finished();
             end_run({RunState::Failed, reason, summary(folder, elapsed_seconds)});
             return;
         }
+        run_folder_.finished();
         end_run({RunState::Finished, "", summary(folder, elapsed_seconds)});
     }
     catch (const RunCancelled &)
     {
-        end_cancelled(folder);
+        end_cancelled();
     }
     catch (const std::exception &e)
     {
-        end_with_error(folder, e.what());
+        end_with_error(e.what());
     }
 }
 
