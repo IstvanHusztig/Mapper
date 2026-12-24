@@ -17,7 +17,8 @@ struct CardPart
     std::size_t bent = 0, fast = 0, bias_high = 0, not_held = 0;
     // How far the stages after the odometry moved it: between a window's last node as the odometry left it and as the map
     // is drawn from. The mean of the windows' moves, in the map: two passes' differ where one image of a wall was moved
-    // against the other. None: not measured.
+    // against the other. The windows of a place found again are left out: the record holds their pose before the
+    // odometry's own move. None: not measured.
     std::optional<Eigen::Vector3d> moved;
     std::optional<double> largest_m; // the largest window's
 };

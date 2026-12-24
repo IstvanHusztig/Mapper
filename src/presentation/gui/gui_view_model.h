@@ -180,6 +180,8 @@ private:
     void process();
     // on the worker thread: the run was cancelled; folder: the result folder it had begun (empty: none)
     void end_cancelled(const std::filesystem::path &folder);
+    // on the worker thread: an error ended the run; one that was stopped before ends as cancelled
+    void end_with_error(const std::filesystem::path &folder, const std::string &error);
     RunSummary summary(const std::filesystem::path &folder, double elapsed_seconds) const;
     ProcessingSetup &setup() { return *setups_.at(selected_setup_); }
     const ProcessingSetup &setup() const { return *setups_.at(selected_setup_); }

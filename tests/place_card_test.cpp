@@ -118,6 +118,23 @@ TEST_CASE("place card: what the result does not hold is not measured, never zero
     CHECK(place_card(result, {windows(3, 8)}).parts.empty());
 }
 
+TEST_CASE("place card: the odometry's own move of a place found again is not told as a later stage's")
+{
+    // windows 4 to 6 were moved by the odometry after their poses were recorded, no later stage moved anything
+    SavedResult result = walk(100, Eigen::Vector3d::Zero());
+    for (int k = 3; k <= 5; k++)
+    {
+        result.windows[k].readings->place_found_again = true;
+        result.trajectory[k + 1].pose.translation().y() += 0.6;
+    }
+    PlaceCard card = place_card(result, {windows(4, 6), windows(3, 7)});
+    REQUIRE(card.parts.size() == 2);
+    CHECK_FALSE(card.parts[0].moved); // nothing measured, so nothing said
+    CHECK_FALSE(card.parts[0].largest_m);
+    REQUIRE(card.parts[1].largest_m); // the windows around it still count
+    CHECK(*card.parts[1].largest_m == doctest::Approx(0.0));
+}
+
 TEST_CASE("place card: the windows a pass lies in, by its times")
 {
     const SavedResult result = walk(100, Eigen::Vector3d::Zero());
@@ -148,11 +165,12 @@ TEST_CASE("place card: the distances of a real result are the report's, window b
     const SavedResult saved = read_saved_result(folder, options, nullptr, logger);
     REQUIRE(saved.windows.size() == report.size());
     double largest = 0.0, apart = 0.0;
-    std::size_t compared = 0;
+    std::size_t compared = 0, found_again = 0; // the card leaves the windows of a place found again out
     for (std::size_t k = 0; k < report.size(); k++)
     {
         const PlaceCard card = place_card(saved, {{report[k].window, report[k].window}});
         REQUIRE(card.parts.size() == 1);
+        found_again += saved.windows[k].readings && saved.windows[k].readings->place_found_again;
         const std::optional<double> &moved = card.parts[0].largest_m; // of one window: its own
         if (!report[k].distance_m || !moved)
             continue;
@@ -160,7 +178,7 @@ TEST_CASE("place card: the distances of a real result are the report's, window b
         largest = std::max(largest, *moved);
         apart = std::max(apart, std::abs(*moved - *report[k].distance_m));
     }
-    MESSAGE(compared << " of " << report.size() << " windows compared, moved by up to " << largest << " m, apart by up to " << apart << " m");
-    CHECK(compared + 1 >= report.size());
+    MESSAGE(compared << " of " << report.size() << " windows compared, " << found_again << " of a place found again, moved by up to " << largest << " m, apart by up to " << apart << " m");
+    CHECK(compared + found_again + 1 >= report.size());
     CHECK(apart < 1e-4);
 }

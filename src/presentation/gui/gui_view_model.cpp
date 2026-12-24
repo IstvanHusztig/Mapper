@@ -435,6 +435,19 @@ void GuiViewModel::end_cancelled(const fs::path &folder)
     end_run({RunState::Cancelled});
 }
 
+void GuiViewModel::end_with_error(const fs::path &folder, const std::string &error)
+{
+    log_error(log_) << "run failed: " << error;
+    if (progress_.cancelled()) // stopped, and then it failed: its folder goes all the same
+    {
+        end_cancelled(folder);
+        return;
+    }
+    pipeline_.set_window_terms(nullptr); // its records are gone
+    pipeline_.set_window_record(nullptr);
+    end_run({RunState::Failed, "The run stopped with an error: " + error});
+}
+
 void GuiViewModel::process()
 {
     fs::path folder; // the result's, once the run has begun it
@@ -467,8 +480,10 @@ void GuiViewModel::process()
         if (!run_config_.write_window_record) // an app settings file saved before it was on by default keeps it off
             log_info(log_) << "Window record: off (Analysis menu); no section of this result can be replayed from it";
         const auto start = std::chrono::system_clock::now();
+        const double paused_before = progress_.paused_seconds(); // while the recording was read
         const bool odometry_complete = pipeline_.run_all();
-        const std::chrono::duration<double> elapsed_seconds = std::chrono::system_clock::now() - start;
+        const std::chrono::duration<double> wall = std::chrono::system_clock::now() - start;
+        const double elapsed_seconds = wall.count() - (progress_.paused_seconds() - paused_before);
 
         // writes the run to the next free lio_result_<n> in the recording's folder; every file closed before the run
         // reports it is over (the threading check of 2026-12-17: the window may close at once, ending the program)
@@ -478,7 +493,7 @@ void GuiViewModel::process()
             TomlConfigRepository config_repository;
             FolderResultSink sink(folder, config_repository, log_);
             FolderPassageReport passage_report(folder); // use_passage_fit: the stage's tables, passage_*.csv
-            pipeline_.save(sink, run_setup_->preferences, elapsed_seconds.count(), &passage_report);
+            pipeline_.save(sink, run_setup_->preferences, elapsed_seconds, &passage_report);
 
             pipeline_.set_window_record(nullptr);
             if (record.record)
@@ -504,10 +519,10 @@ void GuiViewModel::process()
         {
             const std::string reason = "The odometry stopped before the end of the recording (see the log); what it reached is saved in " + folder.string();
             log_error(log_) << reason;
-            end_run({RunState::Failed, reason, summary(folder, elapsed_seconds.count())});
+            end_run({RunState::Failed, reason, summary(folder, elapsed_seconds)});
             return;
         }
-        end_run({RunState::Finished, "", summary(folder, elapsed_seconds.count())});
+        end_run({RunState::Finished, "", summary(folder, elapsed_seconds)});
     }
     catch (const RunCancelled &)
     {
@@ -515,10 +530,7 @@ void GuiViewModel::process()
     }
     catch (const std::exception &e)
     {
-        pipeline_.set_window_terms(nullptr); // its records are gone
-        pipeline_.set_window_record(nullptr);
-        log_error(log_) << "run failed: " << e.what();
-        end_run({RunState::Failed, std::string("The run stopped with an error: ") + e.what()});
+        end_with_error(folder, e.what());
     }
 }
 

@@ -13,6 +13,8 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <optional>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <vector>
@@ -434,4 +436,66 @@ TEST_CASE("run queue: a run stopped while its result is written leaves no part o
         CHECK(model.status().state == RunState::Cancelled);
         CHECK_FALSE(begun());
     }
+}
+
+TEST_CASE("run queue: a run stopped while saving, which then fails, leaves no part of its result either")
+{
+    const Folder a("stopped_failing");
+    REQUIRE(write_still_recording(a.path));
+    const fs::path part = a.path / "lio_result_0";
+    GuiViewModel *run = nullptr;
+    bool done = false; // on the run's thread only
+    GuiViewModel model([&] {
+        if (done || !run || !run->running() || run->progress().stage() != RunStage::Saving)
+            return;
+        done = true;
+        fs::create_directories(part); // begun, then stopped, then an error before the run's next checkpoint
+        std::ofstream(part / "part.txt") << "part";
+        run->cancel_run();
+        throw std::runtime_error("the disk is full");
+    });
+    run = &model;
+    REQUIRE(model.pick_recording(a.text()));
+    REQUIRE(model.start_run());
+    model.wait_for_run();
+    CHECK(done);
+    CHECK(model.status().state == RunState::Cancelled);
+    CHECK_FALSE(fs::exists(part));
+}
+
+TEST_CASE("run queue: the duration saved with a result leaves out the pauses")
+{
+    using Clock = std::chrono::steady_clock;
+    const Folder a("paused_duration");
+    REQUIRE(write_still_recording(a.path));
+    GuiViewModel *run = nullptr;
+    std::optional<Clock::time_point> odometry, saving; // on the run's thread until it is over
+    GuiViewModel model([&] {
+        if (!run || !run->running())
+            return;
+        const RunStage stage = run->progress().stage();
+        if (stage == RunStage::Odometry && !odometry)
+        {
+            odometry = Clock::now();
+            run->progress().set_paused(true);
+        }
+        if (stage == RunStage::Saving && !saving)
+            saving = Clock::now();
+    });
+    run = &model;
+    REQUIRE(model.pick_recording(a.text()));
+    REQUIRE(model.start_run());
+    const auto until = Clock::now() + std::chrono::minutes(1);
+    while (model.running() && !model.progress().parked() && Clock::now() < until)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    CHECK(model.progress().parked());
+    std::this_thread::sleep_for(std::chrono::seconds(1));
+    model.progress().set_paused(false);
+    model.wait_for_run();
+    const RunStatus status = model.status();
+    REQUIRE(status.state == RunState::Finished);
+    REQUIRE((odometry && saving && status.summary));
+    const double with_pause = std::chrono::duration<double>(*saving - *odometry).count();
+    CHECK(status.summary->elapsed_seconds > 0.0);
+    CHECK(status.summary->elapsed_seconds < with_pause - 0.9);
 }

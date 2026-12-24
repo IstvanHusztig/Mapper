@@ -24,7 +24,7 @@ struct RunSummary
 {
     std::string folder; // the lio_result_<n>
     double trajectory_length_m = 0.0;
-    double elapsed_seconds = 0.0;       // as in the results file
+    double elapsed_seconds = 0.0;       // as in the results file: without the pauses
     std::optional<int> loops_closed;    // empty: the loop closure was off
     PassageFitSummary passage_fit;      // ran = false: it was off
     std::optional<int> windows_flagged; // windows with a verdict flag; empty: no window was judged
