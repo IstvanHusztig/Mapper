@@ -122,7 +122,7 @@ TEST_CASE("report later stages: the applied loop edges from a log")
     CHECK(out.applied[1].cross_floor); // 6 -> 12 was accepted but not used; 5 -> 9 accepted but not kept
     CHECK(out.applied[1].segment_i == 3);
     CHECK(out.applied[1].first_i == 31);
-    CHECK(out.logged_count == 2);
+    CHECK(out.logged_count == 3);
     CHECK(out.edges_consistent);
     CHECK(out.passage_summary == "no blind stretch, 0 stretches, 0 portions");
 
