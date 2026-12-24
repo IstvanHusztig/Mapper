@@ -77,6 +77,7 @@
 <li><b>Tabs</b> (2026-12-21 and -22, design D38): the type dropdown in the upper left corner sets the type of a new tab and of an empty one; "+" adds a tab of that type; the type of a non-empty tab can't change. Several Processing tabs run one after the other, never at once (Start while another goes queues). A finished run opens a new Results tab, in front only if the run's tab was. A tab is named after its type and what it holds, "Processing-&lt;name&gt;".</li>
 <li><b>Menus:</b> the view and the analysis options are in the toolbar's View and Analysis menus only (2026-12-21); the Settings window holds only what no menu holds. Every setting is explained on mouse over, with its name (<code>name_tooltip</code>).</li>
 <li><b>Input:</b> no Ctrl + click (2026-12-17); the rotation point is set from a node's or the cloud's menu, R or Shift+R. The fixed views are the view cube's only, no key (2026-12-15). Marking places is by spot or section, not "Mark a place here" at a node (2026-12-17).</li>
+<li><b>The report of the marked places</b> (10.7, 10.8, 2026-12-24): <code>places_report.txt</code> in the result folder, UTF-8 without paths (<code>places_report</code>, <code>src/presentation/gui/place_report.{h,cpp}</code>), written anew after each save of the places (<code>write_places_report</code>, <code>place_notes_file</code>); without a mark of the user's only over one already there. "Found here too" and "No automatic warning here" are gone from a place's box and the report (the list shows it); "Not judged: &lt;why&gt;" stays (<code>not_judged</code>, <code>place_marks</code>).</li>
 <li><b>Density</b> (2026-12-15 and -17): no fixed limit of points (the limits follow the free memory); the overview is coarsened, never a part of the walk dropped; flat surfaces thinned harder than edges and rails. Full density is loaded only for what is marked for analysis (2026-12-15), a spot's passes only within 1.5 m of the spot. "Most points" is not a setting (2026-12-17). A whole result loaded in the background and drawn in layers was tried and rejected (2026-12-15).</li>
 <li><b>Settings files:</b> the window's own settings (theme, colour, point size, panels, density, Analysis options) are kept in the app settings, never written into a run's settings file (change <code>separate-app-settings</code>).</li>
 <li><b>Surfaces</b> (2026-12-18, -19): hiding points behind surfaces is an option, off by default; the web and the discs were removed. The crosshair's limits are the measured ones: wrong at most 10 % and at most a quarter of <code>pick_point</code>'s, lookup at most 4 ms, sorting at most 115 ms (2026-12-17).</li>
@@ -122,7 +123,7 @@
 </ul>
 <h2 id="open-questions">Open questions</h2>
 <ul>
-<li>The report file and what goes with it (10.7, 10.8) are not built. The Analysis menu in the result view (10.6c) is dropped (the user, 2026-12-24).</li>
+<li>The Analysis menu in the result view (10.6c) is dropped (the user, 2026-12-24).</li>
 <li>A slab or box that shows only part of the cloud (a plan view of a cave) is wished for, not planned.</li>
 <li>A fly mode (10.6f) is proposed and waits for the user's go.</li>
 </ul>
