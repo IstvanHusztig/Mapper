@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 855 cases (7 should_fail, 42 skip), 6462 assertions, 748 python tests
-# assertions by macro: CHECK 4637, CHECK_FALSE 605, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1141, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 375 calls of helpers, 2487 values, 1160 loop lines, 3258 number lines; 104 built files; 2421 python assertions
-# python lines by kind: assert 2443, call 117, conditional 2, default 110, guarded 107, loop 164, number 2180, skip 1, value 92
+# totals: 855 cases (7 should_fail, 42 skip), 6455 assertions, 761 python tests
+# assertions by macro: CHECK 4632, CHECK_FALSE 604, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1140, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 375 calls of helpers, 2487 values, 1160 loop lines, 3256 number lines; 104 built files; 2451 python assertions
+# python lines by kind: assert 2473, call 122, conditional 2, default 110, guarded 108, loop 164, number 2185, skip 1, value 92
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -8520,26 +8520,17 @@
   assert: CHECK_FALSE(read.notes->places[0].spot_radius_m)
   assert: CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.5f)
 
-[case] tests/place_notes_test.cpp :: place marks: a mark says what the run found there: nothing, the found places it overlaps, or not judged
+[case] tests/place_notes_test.cpp :: place marks: a section and a spot say when the result was not judged, and nothing else says it
   markers: -
   value: Session session = ten_windows(100.0)
-  number: found.first_window = 4
-  number: found.last_window = 5
-  assert: REQUIRE(add_section(session, 0, 3, "early"))
-  assert: REQUIRE(add_section(session, 9, 12, "overlaps"))
-  assert: REQUIRE(add_place_at(session, 2, "a place"))
-  assert: CHECK(found_at_mark(session, 0).text.empty())
-  assert: CHECK(found_at_mark(session, 1).text == "No automatic warning here")
-  assert: CHECK_FALSE(found_at_mark(session, 1).warning)
-  assert: CHECK(found_at_mark(session, 1, {{"Pass 2: a problem.", true}}).text.empty())
-  assert: CHECK(found_at_mark(session, 1, {{"Not moved."}}).text == "No automatic warning here")
-  assert: CHECK(found_at_mark(session, 2, {{"Pass 2: a problem.", true}}).warning)
-  assert: CHECK(found_at_mark(session, 2).text == "Found here too: place 1")
-  assert: CHECK(found_at_mark(session, 3).text.empty())
-  assert: CHECK(found_at_mark(session, 1).text == "Found here too: \"Weak run\" (deleted from the list)")
+  assert: REQUIRE(add_section(session, 0, 3, "a section"))
   assert: REQUIRE(add_spot_at(session, Eigen::Vector3f(9.0f, 1.0f, 0.0f), 109.0, "a spot", 3.0))
-  assert: CHECK(found_at_mark(session, 3).text == "Found here too: \"Weak run\" (deleted from the list)")
-  assert: CHECK(found_at_mark(session, 0).text == "Not judged: the result has no window record")
+  assert: REQUIRE(add_place_at(session, 2, "a place"))
+  assert: CHECK(not_judged(session, p).empty())
+  assert: CHECK(not_judged(session, session.places[0]) == "Not judged: the result has no window record")
+  assert: CHECK(not_judged(session, session.places[1]) == "Not judged: the result has no window record")
+  assert: CHECK(not_judged(session, session.places[2]).empty())
+  assert: CHECK(not_judged(session, session.places[0]).empty())
 
 [case] tests/place_notes_test.cpp :: place marks: undo and redo of the list's changes, typing in one field one step, at most 100 steps, emptied by forget
   markers: -
@@ -15586,6 +15577,88 @@
   number: rows = [dict(t=i * 0.36, state=s, rate=1.5) for i, s in enumerate(['walking', 'walking', 'standing', 'walking'])]
   assert: self.assertEqual([s['state'] for s in st], ['walking', 'standing', 'walking'])
   assert: self.assertAlmostEqual(st[0]['end'], 0.36)
+
+[file] tests/test_guide_tools.py
+  number: sys.path.insert(0, str(Path(__file__).resolve().parent.parent / 'tools'))
+  number: two_boxes() :: return {'title': 't', 'size': [400, 200], 'box': [{'id': 'a', 'at': [10, 20, 120, 60], 'title': 'First', 'link': '#one'}, {'id': 'b', 'at': [250, 20, 120, 60], 'title': 'Second', 'text': 'one line\nanother'}], 'arrow': [{'from': 'a', 'to': 'b', **arrow}]}
+  number: Markdown.html() :: return docs_markdown.convert(text)[1]
+
+[case] tests/test_guide_tools.py :: Diagram.test_boxes_side_by_side_are_joined_by_a_straight_line
+  markers: -
+  assert: self.assertIn('d="M130,50 L250,50"', svg)
+  assert: self.assertIn('<a class="d-node d-plain" href="#one">', svg)
+
+[case] tests/test_guide_tools.py :: Diagram.test_an_arrow_with_a_way_of_its_own_leaves_straight_across_from_it
+  markers: -
+  number: points = docs_diagram.route({'via': [[100, 150], [300, 150]], 'sides': ['bottom', 'bottom']}, [10, 20, 120, 60], [250, 20, 120, 60])
+  assert: self.assertEqual(points, [(100, 80), (100, 150), (300, 150), (300, 80)])
+
+[case] tests/test_guide_tools.py :: Diagram.test_faults_are_named_and_not_drawn
+  markers: -
+  assert: self.assertRaises(docs_diagram.DiagramError)
+  guarded: docs_diagram.draw(spec, 'x')
+  assert: self.assertIn('wider than the box', fault(lambda s: s['box'][0].update(title='A title much too long for its box')))
+  call: fault(lambda s: s['box'][0].update(title='A title much too long for its box'))
+  assert: self.assertIn('lies over', fault(lambda s: s['box'][1].update(at=[100, 20, 120, 60])))
+  call: fault(lambda s: s['box'][1].update(at=[100, 20, 120, 60]))
+  assert: self.assertIn('unknown box', fault(lambda s: s['arrow'][0].update(to='c')))
+  call: fault(lambda s: s['arrow'][0].update(to='c'))
+  assert: self.assertIn('unknown kind', fault(lambda s: s['box'][0].update(kind='pink')))
+  call: fault(lambda s: s['box'][0].update(kind='pink'))
+  assert: self.assertIn('outside', fault(lambda s: s['box'][1].update(at=[300, 20, 120, 60])))
+  call: fault(lambda s: s['box'][1].update(at=[300, 20, 120, 60]))
+
+[case] tests/test_guide_tools.py :: Markdown.test_headings_have_the_anchors_of_github
+  markers: -
+  assert: self.assertEqual(title, 'A page')
+  assert: self.assertIn('<h2 id="the-x_y-rule-a-b">The <code>x_y</code> rule: a, b</h2>', body)
+  assert: self.assertIn('id="twice"', body)
+  assert: self.assertIn('id="twice-1"', body)
+
+[case] tests/test_guide_tools.py :: Markdown.test_lists_in_lists_and_lines_going_on
+  markers: -
+  assert: self.assertEqual(self.html('- one\n goes on\n - inner\n- two\n').replace('\n', ''), '<ul><li>one goes on<ul><li>inner</li></ul></li><li>two</li></ul>')
+  assert: self.assertIn('<ol>', self.html('1. one\n2. two\n'))
+
+[case] tests/test_guide_tools.py :: Markdown.test_marks_inside_code_stay_as_they_are
+  markers: -
+  assert: self.assertEqual(self.html('a `**b** <c>` **d** *e* 2 * 3 * 4'), '<p>a <code>**b** &lt;c&gt;</code> <b>d</b> <i>e</i> 2 * 3 * 4</p>')
+
+[case] tests/test_guide_tools.py :: Markdown.test_a_table_and_a_code_block
+  markers: -
+  assert: self.assertIn('<td><code>x</code></td><td>1 | 2</td>', body)
+  assert: self.assertIn('<pre><code># no heading</code></pre>', body)
+
+[case] tests/test_guide_tools.py :: Markdown.test_a_diagram_takes_the_place_of_the_block_below_it
+  markers: -
+  assert: self.assertEqual(self.html('<!-- diagram: x -->\n```\na -> b\n```\nText\n'), '<!-- diagram: x -->\n<p>Text</p>')
+
+[case] tests/test_guide_tools.py :: Search.test_a_page_is_cut_at_its_headings_and_drawings_are_left_out
+  markers: -
+  assert: self.assertEqual([(e['s'], e['a'], e['x']) for e in found], [('Page', '', 'a'), ('Two words', 'x', 'b')])
+
+[case] tests/test_guide_tools.py :: Guide.test_every_page_has_a_chapter_and_every_link_leads_somewhere
+  markers: -
+  assert: self.assertEqual(build_guide.pages_without_chapter(build_guide.LISTED), [])
+  assert: self.assertEqual(build_guide.broken_links(self.files), [])
+
+[case] tests/test_guide_tools.py :: Guide.test_a_dead_link_and_a_page_without_a_chapter_are_found
+  markers: -
+  assert: self.assertEqual(build_guide.broken_links(files), ['result.html: no such file: nowhere.html', 'result.html: no such place: terms.html#t-nothing'])
+  number: fewer = [item for item in build_guide.LISTED if item[2] != 'roadmap.md']
+  assert: self.assertEqual(build_guide.pages_without_chapter(fewer), ['roadmap.md'])
+
+[case] tests/test_guide_tools.py :: Guide.test_two_pages_never_share_a_file
+  markers: -
+  assert: self.assertEqual(build_guide.one_name_twice([item[2] for item in build_guide.LISTED]), [])
+  assert: self.assertEqual(build_guide.one_name_twice(['Notes.md', 'guide/pages/notes.html']), ['one file for two pages: Notes.md and guide/pages/notes.html'])
+
+[case] tests/test_guide_tools.py :: Guide.test_places_of_the_old_guide_are_led_on
+  markers: -
+  assert: self.assertEqual(build_guide.guide_link('regions/gui.md', '../index.html#t-pose', '../'), '../terms.html#t-pose')
+  assert: self.assertEqual(build_guide.guide_link('roadmap.md', 'index.html#p-loop', '../'), '../settings.html#p-loop')
+  assert: self.assertEqual(build_guide.guide_link('roadmap.md', 'regions/gui.md#x', '../'), '../pages/regions-gui.html#x')
+  assert: self.assertEqual(build_guide.guide_link('regions/gui.md', '../../src/main.cpp', '../'), '../../../src/main.cpp')
 
 [file] tests/test_loop_fine_time.py
   value: ROOT = Path(__file__).resolve().parents[1]
