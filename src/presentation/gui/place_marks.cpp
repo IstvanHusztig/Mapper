@@ -37,57 +37,10 @@ MarksMenu PlaceMarks::menu(const Session &session) const
     return m;
 }
 
-namespace
+std::string not_judged(const Session &session, const ScenePlace &p)
 {
-    // the windows a place covers (indices into Session::windows): a spot those of its passes, others their own
-    std::vector<std::array<std::size_t, 2>> windows_of(const Session &session, const ScenePlace &p)
-    {
-        if (!p.spot)
-            return {{p.first_window, p.last_window}};
-        std::vector<std::array<std::size_t, 2>> windows;
-        for (const std::array<double, 2> &pass : p.passes)
-        {
-            const std::optional<std::size_t> a = node_at_time(session, pass[0]), b = node_at_time(session, pass[1]);
-            if (a && b)
-                windows.push_back({session.nodes()[*a].window, session.nodes()[*b].window});
-        }
-        return windows;
-    }
-
-    bool overlap(const std::vector<std::array<std::size_t, 2>> &windows, const ScenePlace &found)
-    {
-        return std::any_of(windows.begin(), windows.end(), [&](const std::array<std::size_t, 2> &w) {
-            return w[0] <= found.last_window && found.first_window <= w[1];
-        });
-    }
-
-    // a found place by its number in the list, or by its title when it was deleted from the list
-    std::string found_name(const Session &session, const ScenePlace &found)
-    {
-        for (std::size_t k = 0; k < session.places.size(); k++)
-            if (session.places[k].id == found.id)
-                return "place " + std::to_string(k + 1);
-        return "\"" + found.title + "\" (deleted from the list)";
-    }
-}
-
-CardLine found_at_mark(const Session &session, std::size_t k, const std::vector<CardLine> &card)
-{
-    if (k >= session.places.size())
-        return {};
-    const ScenePlace &p = session.places[k];
-    if (!p.spot && !p.end_time_s)
-        return {};
-    if (session.found_places.empty() && !session.places_note.empty())
-        return {"Not judged: " + session.places_note};
-    const std::vector<std::array<std::size_t, 2>> windows = windows_of(session, p);
-    std::string names;
-    for (const ScenePlace &found : session.found_places)
-        if (overlap(windows, found))
-            names += (names.empty() ? "" : ", ") + found_name(session, found);
-    if (names.empty())
-        return {warns(card) ? "" : "No automatic warning here"};
-    return {"Found here too: " + names, true};
+    const bool mark = p.spot || p.end_time_s;
+    return mark && session.found_places.empty() && !session.places_note.empty() ? "Not judged: " + session.places_note : "";
 }
 
 namespace
@@ -573,8 +526,8 @@ void PlaceMarks::write_report(const Session &session, OpenResult &opened)
         if (place.seen.complete)
             reported_->insert(p.id);
         place.said = card(session, shown.result, shown.number, k);
-        if (const CardLine found = found_at_mark(session, k, place.said); !found.text.empty())
-            place.said.insert(place.said.begin(), found);
+        if (const std::string why = not_judged(session, p); !why.empty())
+            place.said.insert(place.said.begin(), CardLine{why});
     }
     opened.save_places_report(places_report(session, *shown.result, box), has_marks(session), shown.number);
 }

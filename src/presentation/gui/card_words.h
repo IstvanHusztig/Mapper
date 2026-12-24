@@ -17,5 +17,3 @@ struct CardLine
 // part_names: what each of the card's parts is called in the box ("Pass 2"), or empty for a place of one part. Nothing to
 // say: no line.
 std::vector<CardLine> card_lines(const PlaceCard &card, const std::vector<std::string> &part_names);
-
-bool warns(const std::vector<CardLine> &lines);
