@@ -1012,10 +1012,13 @@ density only for the marked sections, and the camera moves smoothly over it with
       Not in it: the log, the recording's hash (11.10, 11.2, with I4), the readings and per-term rows (in the record).
       Verify: tests: every part above for a section, a spot and a found place; a changed or deleted place changes the
       file; no path; every other result file unchanged; the user's look at the file.
-- [ ] 10.8 Stop, the user's look at the whole (judgment): can a section with a defect seen in the map be marked, even
+- [x] 10.8 Stop, the user's look at the whole (judgment): can a section with a defect seen in the map be marked, even
       where nothing is flagged, and its history and cause read;
       would a person who is no expert find the place and send the report; the per-term tool's condition.
+      Done 2026-12-24 (the user). One change: "Found here too: place 1" is not needed, the list shows it: out of the box and the report,
+      with its opposite "No automatic warning here" (the user); "Not judged: <why>" stays.
 - [ ] 10.9 Docs: the guide's GUI chapter (in general words, no recording of this workstation named), `CLAUDE.md`.
+      `docs/result-overview.html` still names the two texts taken out in 10.8.
       Merge after the step checks.
 
 ## 11. What a run saves for it (design D14, D23; orchestrator)

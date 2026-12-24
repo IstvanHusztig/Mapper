@@ -14,6 +14,11 @@ namespace
         return std::any_of(lines.begin(), lines.end(), [&](const CardLine &l) { return l.text.find(text) != std::string::npos; });
     }
 
+    bool warns(const std::vector<CardLine> &lines)
+    {
+        return std::any_of(lines.begin(), lines.end(), [](const CardLine &line) { return line.warning; });
+    }
+
     // passes moved by the later stages this far along y
     PlaceCard passes(const std::vector<double> &moved)
     {

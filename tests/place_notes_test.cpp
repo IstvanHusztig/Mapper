@@ -459,35 +459,24 @@ TEST_CASE("place notes: a spot's radius is saved with it; a list from before it 
     CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.5f);
 }
 
-TEST_CASE("place marks: a mark says what the run found there: nothing, the found places it overlaps, or not judged")
+TEST_CASE("place marks: a section and a spot say when the result was not judged, and nothing else says it")
 {
     Session session = ten_windows(100.0);
+    REQUIRE(add_section(session, 0, 3, "a section"));
+    REQUIRE(add_spot_at(session, Eigen::Vector3f(9.0f, 1.0f, 0.0f), 109.0, "a spot", 3.0));
+    REQUIRE(add_place_at(session, 2, "a place"));
+    for (const ScenePlace &p : session.places)
+        CHECK(not_judged(session, p).empty()); // judged, nothing found: the list shows it
+
+    session.places_note = "the result has no window record";
+    CHECK(not_judged(session, session.places[0]) == "Not judged: the result has no window record");
+    CHECK(not_judged(session, session.places[1]) == "Not judged: the result has no window record");
+    CHECK(not_judged(session, session.places[2]).empty()); // a node place is no mark
+
     ScenePlace found;
     found.id = "P5-6";
-    found.title = "Weak run";
-    found.first_window = 4; // nodes 8..11
-    found.last_window = 5;
     session.found_places.push_back(found);
-    session.places.push_back(found);
-    REQUIRE(add_section(session, 0, 3, "early"));    // windows 0..1
-    REQUIRE(add_section(session, 9, 12, "overlaps")); // windows 4..6
-    REQUIRE(add_place_at(session, 2, "a place"));
-    CHECK(found_at_mark(session, 0).text.empty()); // a found place says nothing of itself
-    CHECK(found_at_mark(session, 1).text == "No automatic warning here");
-    CHECK_FALSE(found_at_mark(session, 1).warning);
-    CHECK(found_at_mark(session, 1, {{"Pass 2: a problem.", true}}).text.empty()); // the two would contradict each other
-    CHECK(found_at_mark(session, 1, {{"Not moved."}}).text == "No automatic warning here");
-    CHECK(found_at_mark(session, 2, {{"Pass 2: a problem.", true}}).warning);
-    CHECK(found_at_mark(session, 2).text == "Found here too: place 1");
-    CHECK(found_at_mark(session, 3).text.empty()); // a node place is no mark
-    session.places.erase(session.places.begin());
-    CHECK(found_at_mark(session, 1).text == "Found here too: \"Weak run\" (deleted from the list)");
-    REQUIRE(add_spot_at(session, Eigen::Vector3f(9.0f, 1.0f, 0.0f), 109.0, "a spot", 3.0)); // passes over nodes 7..11
-    CHECK(found_at_mark(session, 3).text == "Found here too: \"Weak run\" (deleted from the list)");
-
-    session.found_places.clear();
-    session.places_note = "the result has no window record";
-    CHECK(found_at_mark(session, 0).text == "Not judged: the result has no window record");
+    CHECK(not_judged(session, session.places[0]).empty());
 }
 
 TEST_CASE("place marks: undo and redo of the list's changes, typing in one field one step, at most 100 steps, emptied by forget")

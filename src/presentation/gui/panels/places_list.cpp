@@ -259,16 +259,13 @@ namespace
             note(look.theme, look.fonts, Note::Error, "No cloud saved for " + from_to(session, range[0], range[1]) + ".");
     }
 
-    // what the run found where the user marked, and a spot's passes
+    // a spot's passes, and what the run recorded where the user marked
     void mark_neighbourhood(const Look &look, const Session &session, ScenePlace &p, std::size_t k, const PlacesView &places, PlaceRequest &request)
     {
         static const std::vector<CardLine> none;
         const std::vector<CardLine> &card = places.card ? places.card(k) : none;
-        const CardLine found = found_at_mark(session, k, card);
-        if (found.warning)
-            note(look.theme, look.fonts, Note::Warning, found.text);
-        else if (!found.text.empty())
-            small_text(look.fonts, look.theme.muted, found.text);
+        if (const std::string why = not_judged(session, p); !why.empty())
+            small_text(look.fonts, look.theme.muted, why);
         if (p.spot && k < places.seen.size() && places.seen[k].complete)
             passes_seen_list(look, session, p, places.seen[k], k, places, request);
         else if (p.spot)

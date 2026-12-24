@@ -1,6 +1,5 @@
 #include "card_words.h"
 
-#include <algorithm>
 #include <cctype>
 #include <cstdio>
 #include <optional>
@@ -86,9 +85,4 @@ std::vector<CardLine> card_lines(const PlaceCard &card, const std::vector<std::s
         lines.push_back({most >= told_m ? "After the odometry, this part of the walk was moved by up to " + metres(most) + "." : "After the odometry, this part of the walk was not moved."});
     }
     return lines;
-}
-
-bool warns(const std::vector<CardLine> &lines)
-{
-    return std::any_of(lines.begin(), lines.end(), [](const CardLine &line) { return line.warning; });
 }

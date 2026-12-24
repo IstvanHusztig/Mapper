@@ -121,10 +121,9 @@ struct MarksMenu
 };
 MarksMenu marks_menu(const Session &session, std::optional<std::size_t> section_from, std::size_t node);
 
-// what the run found where the user marked (10.4, D35), for a section's or a spot's box: "No automatic warning here",
-// "Found here too: place 2, ...", or "Not judged: <why>" for a result without its readings; empty for any other place
-// card: what is said of it besides (card()); "No automatic warning here" is left out where that warns
-CardLine found_at_mark(const Session &session, std::size_t k, const std::vector<CardLine> &card = {});
+// "Not judged: <why>" for a section or a spot of a result without its readings; empty for any other place or result. What
+// the run found by itself is in the list, not said again (the user, 2026-12-24)
+std::string not_judged(const Session &session, const ScenePlace &p);
 
 class PlaceMarks
 {

@@ -1209,7 +1209,7 @@ that went). The file keeps the passes' times, so a reopened result loads the sam
 list says "within 10 m" and nothing more: a wall the walk passed behind is listed too; which passes saw the spot (the
 returns inside the region) is 10.5's, which narrows this list and keeps its place.
 
-**No automatic warning here.** A box of a section or a spot whose windows (a spot: those of its passes) overlap no
+**No automatic warning here.** (Both texts taken out 2026-12-24, the user: the list shows it; "Not judged" stays.) A box of a section or a spot whose windows (a spot: those of its passes) overlap no
 found place says "No automatic warning here" under its title; one that overlaps names them ("Found here too: place 2").
 A result that was not judged (no record, or a record before schema 3: `places_note` set, `found_places` empty) says
 "Not judged: <why>" instead. A mark is kept whatever the report says.
