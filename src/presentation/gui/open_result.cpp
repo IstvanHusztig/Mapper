@@ -477,6 +477,18 @@ void OpenResult::save_places_report(const std::string &text, bool marks, std::ui
     last_report_error_ = error;
 }
 
+std::string OpenResult::saved_places_report(std::uint64_t result_number) const
+{
+    std::filesystem::path folder;
+    {
+        std::lock_guard<std::mutex> lock(result_mutex_);
+        if (!shown_.result || shown_.number != result_number)
+            return {};
+        folder = shown_folder_;
+    }
+    return read_places_report(folder);
+}
+
 bool OpenResult::place_notes_refused() const
 {
     std::lock_guard<std::mutex> lock(result_mutex_);

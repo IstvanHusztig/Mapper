@@ -19,8 +19,8 @@
 #include <functional>
 #include <memory>
 #include <vector>
+#include <map>
 #include <optional>
-#include <set>
 #include <string>
 
 class OpenResult;
@@ -206,7 +206,9 @@ private:
     void save_now(Session &session, OpenResult &opened);
     // the report of the places into the result folder (10.7)
     void write_report(const Session &session, OpenResult &opened);
-    std::optional<std::set<std::string>> reported_; // the spots whose passes the last report has; empty: none written since the result was opened
+    // the spots whose passes the last report has, with how far around them was looked; empty: none written since the
+    // result was opened
+    std::optional<std::map<std::string, float>> reported_;
 
     std::vector<std::vector<ScenePlace>> undo_, redo_; // the list before each change, without loaded ranges
     std::vector<ScenePlace> before_;                    // the list after the last change applied (or as the result opened)

@@ -59,8 +59,7 @@
 </ul>
 <p><b>Invariants others rely on</b></p>
 <ul>
-<li>Units and frames: gyro bias in rad/s, body frame (<code>Window::gyro_bias</code>); logged in deg/s. Velocities in m/s, world frame (<code>Window::velocity.start/end</code>). The acceleration offset is in m/s², world frame (see C17); after the window it is folded into <code>carry.acc_gravity</code> (accelerometer units: <code>acc_gravity += acc_offset / to_mps2</code>, `to_mps2 = 9.80665 /
-<p>|acc_gravity|`).</p></li>
+<li>Units and frames: gyro bias in rad/s, body frame (<code>Window::gyro_bias</code>); logged in deg/s. Velocities in m/s, world frame (<code>Window::velocity.start/end</code>). The acceleration offset is in m/s², world frame (see C17); after the window it is folded into <code>carry.acc_gravity</code> (accelerometer units: <code>acc_gravity += acc_offset / to_mps2</code>, <code>to_mps2 = 9.80665 / |acc_gravity|</code>).</li>
 <li>The carried bias is removed once, from the guess (<code>apply_gyro_bias_prior</code> → <code>remove_gyro_bias_from_rotations</code>); the edges subtract only the update <code>(b − b_prior)·dt</code> (<code>motion_model_terms.cpp::edge_measurement</code>). The tail re-propagation gets the same update (<code>finish_window</code>).</li>
 <li>The bias and the accelerometer term start in the second window (<code>prepare_window</code>: <code>estimate_bias &amp;&amp; i &gt; 0</code>; <code>prepare_acc_term(..., i &gt; 0, ...)</code>). The first window is registered against the seed map, built from points not yet motion-compensated.</li>
 <li>Each term can be called alone on an empty <code>WindowEquations</code> with const inputs: the per-term table (<code>window_term_table.cpp::term_rows</code>) relies on it. The edges add their cost only when <code>equations.with_cost</code> is set.</li>

@@ -254,3 +254,9 @@ std::string write_places_report(const fs::path &folder, const std::string &text,
         return {};
     return replace_file(folder / places_report_file_name, text);
 }
+
+std::string read_places_report(const fs::path &folder)
+{
+    std::ifstream in(folder / places_report_file_name, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+}

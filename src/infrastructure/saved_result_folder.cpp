@@ -134,6 +134,20 @@ namespace
             progress->set(s);
     }
 
+    // the text with the result's folder named without the folders above it: a message is shown with the result and goes
+    // into the places' report, which is passed on (per-term-probes 10.7)
+    std::string from_result_folder(std::string text, fs::path folder)
+    {
+        if (!folder.has_filename()) // written with a separator at its end
+            folder = folder.parent_path();
+        const std::string whole = folder.string(), name = folder.filename().string();
+        if (whole.empty())
+            return text;
+        for (std::size_t at = text.find(whole); at != std::string::npos; at = text.find(whole, at + name.size()))
+            text.replace(at, whole.size(), name);
+        return text;
+    }
+
     // the record: its windows, verdicts and readings; without one, why
     void read_record(const fs::path &folder, SavedResult &result)
     {
@@ -142,9 +156,9 @@ namespace
         WindowRecord record;
         WindowRecordManifest manifest;
         if (!find_window_record(folder, record_folder, why))
-            result.record_note = why;
+            result.record_note = from_result_folder(why, folder);
         else if (!read_window_record(record_folder, record, manifest, why))
-            result.record_note = record_folder.filename().string() + ": " + why;
+            result.record_note = record_folder.filename().string() + ": " + from_result_folder(why, folder);
         else
             for (const WindowRecordRow &row : record.rows)
                 result.windows.push_back(SavedWindow{static_cast<int>(row.window) + 1, row.first_time_s, row.last_time_s, row.verdict, row.readings,

@@ -1742,6 +1742,31 @@ TEST_CASE("saved result: the report of the places is written with the list, and 
     frame(saved);
     CHECK(has("Note: the sign stands twice"));
 
+    // its points unloaded and the list changed: the report keeps the passes (master review of 81532658)
+    PlaceRequest unload;
+    unload.unload_place = session.places.size() - 1;
+    PlaceMarks::density(unload, session, model.result());
+    session.places.front().words = "and here";
+    frame(saved);
+    CHECK(has("Note: and here"));
+    CHECK(has("Pass 1: 0:00 to 0:00, window 1"));
+    CHECK_FALSE(has("were not loaded"));
+
+    // loaded again as far as another setting says: the report follows without a change of the list
+    PlaceRequest again;
+    again.reload_place = session.places.size() - 1;
+    options.spot_detail_m = 0.3f;
+    model.result().set_result_view(options);
+    PlaceMarks::density(again, session, model.result());
+    frame(PlaceRequest());
+    CHECK(has("loaded only within 0.30 m"));
+    options.spot_detail_m = 1.5f;
+    model.result().set_result_view(options);
+    PlaceMarks::density(again, session, model.result());
+    frame(PlaceRequest());
+    CHECK_FALSE(has("loaded only within"));
+    CHECK(has("Pass 1: 0:00 to 0:00, window 1"));
+
     // opened again: nothing is written by looking
     std::ofstream(file, std::ios::binary) << "as it was";
     marks.forget();
@@ -1760,4 +1785,44 @@ TEST_CASE("saved result: the report of the places is written with the list, and 
     for (const auto &e : fs::directory_iterator(dir))
         files += e.path() != file && e.path().filename() != "places_to_check.json";
     CHECK(files == before.size()); // no other file, no temporary one left
+}
+
+TEST_CASE("saved result: why a result is not judged is told without the folder's path, in the report too")
+{
+    const fs::path dir = made_up_result("no_record_report", false);
+    for (const fs::path &named : {dir, dir / ""})
+    {
+        NullLogger logger;
+        const SavedResult r = read_saved_result(named, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger);
+        CHECK(r.record_note.starts_with("no record in dmapper_saved_result_no_record_report"));
+    }
+    GuiViewModel model;
+    REQUIRE(model.result().open_result(dir.string()) != 0);
+    model.result().wait_for_result();
+    RunView view;
+    view.update(model);
+    Session &session = view.result_session();
+    PlaceMarks marks;
+    marks.view(session, true);
+    PlaceRequest spot;
+    spot.add_spot = SpotAt{Eigen::Vector3f(0.5f, 1.0f, 0.5f), 1.1};
+    REQUIRE(marks.apply(spot, session, std::nullopt, model.result()));
+    const std::string report = read_places_report(dir);
+    INFO(report);
+    CHECK(report.find("dMapper: Not judged: no record in dmapper_saved_result_no_record_report") != std::string::npos);
+    CHECK(report.find(dir.parent_path().string()) == std::string::npos);
+
+    // a record that is partial names its file from the result's folder on
+    fs::create_directories(dir / "record_1");
+    NullLogger logger;
+    const SavedResult partial = read_saved_result(dir, SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger);
+    CHECK(partial.record_note.find("is missing: a partial record") != std::string::npos);
+    CHECK(partial.record_note.find(dir.parent_path().string()) == std::string::npos);
+
+    // a result named from the working folder: only its own folder is cut from the message, nothing else in it
+    const fs::path before = fs::current_path();
+    fs::current_path(dir.parent_path());
+    const SavedResult relative = read_saved_result(fs::path(".") / dir.filename(), SavedResultOptions{0.01, 0.01, 1000}, nullptr, logger);
+    fs::current_path(before);
+    CHECK(relative.record_note == partial.record_note);
 }

@@ -41,7 +41,10 @@ CHAPTERS = [(part, name, title) for part, items in PARTS for name, title in item
 TITLE_OF = {name: title for _part, name, title in CHAPTERS}
 PART_OF = {name: part for part, name, _title in CHAPTERS}
 # places of the old guide that no longer have a heading of their own, and where they went
-OLD_PLACES = {"contents": "documents", "documents": "documents", "docs-search": "documents", "search": "documents"}
+OLD_PLACES = {"contents": "documents", "documents": "documents", "docs-search": "documents", "search": "documents", "practice": "recording"}
+# the same for a page of the old guide whose text went elsewhere: page -> its place -> the guide's
+OLD_PAGE_PLACES = {"result-overview": {"places-spots": "bad-place.html#mark", "places-sections": "bad-place.html#mark",
+                                       "places-undo": "bad-place.html#manage", "places-export": "bad-place.html#manage"}}
 
 FRAME = """<!doctype html>
 <html lang="en" data-up="{up}">
@@ -220,10 +223,10 @@ def guide_link(source, href, up):
     target = posixpath.normpath(posixpath.join(posixpath.dirname(source), path))
     tail = "#" + anchor if anchor else ""
     if target == "index.html":
-        page = PLACES.get(anchor, "index.html")
-        return up + (page if "#" in page or not anchor or anchor not in PLACES else page + tail)
+        page = PLACES.get(anchor, "index.html")  # an unknown place stays in the link: --check names it
+        return up + (page if "#" in page else page + tail)
     if target == "README.md":
-        return up + "documents.html"
+        return up + "documents.html" + tail
     if target in SOURCES:
         return f"{up}pages/{page_name(target)}{tail}"
     return f"{up}../{target}{tail}"
@@ -283,7 +286,8 @@ def leading_on():
     out = {DOCS / "index.html": LEAD_ON.format(places=places, keep="true", keep_other="false", target="guide/index.html")}
     for page in sorted((GUIDE / "body" / "pages").glob("*.html")):
         if page.stem in MOVED:
-            out[DOCS / page.name] = LEAD_ON.format(places="{}", keep="false", keep_other="true", target=f"guide/pages/{page.name}")
+            places = json.dumps(OLD_PAGE_PLACES.get(page.stem, {}), separators=(",", ":"), sort_keys=True)
+            out[DOCS / page.name] = LEAD_ON.format(places=places, keep="false", keep_other="true", target=f"guide/pages/{page.name}")
     return out
 
 
@@ -306,12 +310,12 @@ def build():
 
 # ---------- checks ----------
 def broken_links(files):
-    """Links to a file or an anchor that is not there."""
+    """Links to a file or an anchor that is not there, pictures and scripts included."""
     out, ids = [], {}
     for page, text in files.items():
         if page.suffix != ".html":
             continue
-        for href in set(re.findall(r'<a\b[^>]*\bhref="([^"]+)"', text)):
+        for href in set(re.findall(r'<(?:a|img|script|link)\b[^>]*\b(?:href|src)="([^"]+)"', text)):
             if re.match(r"[a-z]+:", href):
                 continue
             path, _, anchor = html.unescape(href).partition("#")
@@ -326,30 +330,49 @@ def broken_links(files):
     return sorted(out)
 
 
+def missing_pictures(style, folder=GUIDE):
+    """The files a style sheet of the folder names that are not there."""
+    named = set(re.findall(r"""url\(\s*["']?([^"')]+)""", style))
+    return sorted(f"guide.css: no such file: {u}" for u in named if not re.match(r"[a-z]+:|#", u) and not (folder / u).exists())
+
+
 def one_name_twice(sources):
-    """Pages that would be written to one file, upper and lower case taken as the same (as Windows does)."""
+    """Pages that would be written to one file, upper and lower case taken as the same (as Windows does), and pages the
+    map names twice."""
     seen, out = {}, []
     for source in sources:
-        first = seen.setdefault(page_name(source).lower(), source)
-        if first != source:
-            out.append(f"one file for two pages: {first} and {source}")
+        name = page_name(source).lower()
+        if name in seen:
+            out.append(f"named twice in docs/README.md: {source}" if seen[name] == source else f"one file for two pages: {seen[name]} and {source}")
+        seen.setdefault(name, source)
     return out
 
 
+def unknown_chapters(names):
+    """Texts of chapters (by file name) that no part of the guide has."""
+    return [f"no such chapter in PARTS: docs/guide/body/{n}.html" for n in sorted(names) if n != "index" and n not in TITLE_OF]
+
+
+def stale(files):
+    """Made files that are not as they would be made now."""
+    return [f"stale: {p.relative_to(ROOT).as_posix()} (run python tools/build_guide.py)" for p, text in files.items()
+            if not p.exists() or read(p) != text]
+
+
 def left_over(files):
-    """Pages in docs/guide/ that nothing makes any more."""
+    """Pages in docs/ and docs/guide/ that nothing makes: left from before, or put in the wrong place."""
     made = {p.resolve() for p in files}
-    there = [*GUIDE.glob("*.html"), *(GUIDE / "pages").glob("*.html")]
-    return [f"not made by anything any more, delete it: {p.relative_to(ROOT).as_posix()}" for p in there if p.resolve() not in made]
+    there = [*DOCS.glob("*.html"), *GUIDE.glob("*.html"), *(GUIDE / "pages").glob("*.html")]
+    return [f"not made by anything: {p.relative_to(ROOT).as_posix()} (a page is edited in docs/guide/body/)" for p in there if p.resolve() not in made]
 
 
 def main():
     files = build()
     faults = broken_links(files) + left_over(files) + one_name_twice([item[2] for item in LISTED])
+    faults += missing_pictures(read(GUIDE / "guide.css")) + unknown_chapters(p.stem for p in (GUIDE / "body").glob("*.html"))
     faults += [f"no chapter: docs/{p} (give it a line in docs/README.md)" for p in pages_without_chapter(LISTED)]
     if "--check" in sys.argv[1:]:
-        faults += [f"stale: {p.relative_to(ROOT).as_posix()} (run python tools/build_guide.py)" for p, text in files.items()
-                   if not p.exists() or read(p) != text]
+        faults += stale(files)
     else:
         for path, text in files.items():
             path.parent.mkdir(exist_ok=True)

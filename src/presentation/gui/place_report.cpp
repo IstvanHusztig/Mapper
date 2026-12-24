@@ -40,16 +40,24 @@ namespace
         return from_to(session, range[0], range[1]) + (windows ? ", " + windows_text((*windows)[0], (*windows)[1]) : "");
     }
 
+    // the head's two lines that tell one walk from another
+    std::string walk_line(const SavedResult &result)
+    {
+        if (result.trajectory.empty())
+            return {};
+        return "Walk: " + number(walked_m(result.trajectory), 0) + " m in " + clock_text(result.trajectory.back().time_s - result.trajectory.front().time_s) + "\n";
+    }
+    std::string clock_line(const Session &session)
+    {
+        return "Times are from the start of the walk, which is " + number(session.start_s, 3) + " s on the recording's clock.\n";
+    }
+
     void head(std::ostream &out, const Session &session, const SavedResult &result)
     {
         out << "The places marked in this result, written by dMapper " << dmapper_version() << "\n\n"
-            << "Result: " << result.name << "\n";
-        if (!result.trajectory.empty())
-            out << "Walk: " << number(walked_m(result.trajectory), 0) << " m in " << clock_text(result.trajectory.back().time_s - result.trajectory.front().time_s)
-                << "\n";
-        out << "Places: " << session.places.size() << "\n\n"
-            << "Times are from the start of the walk, which is " << number(session.start_s, 3) << " s on the recording's clock.\n"
-            << "Windows are the numbers of the result's window record.\n";
+            << "Result: " << result.name << "\n"
+            << walk_line(result) << "Places: " << session.places.size() << "\n\n"
+            << clock_line(session) << "Windows are the numbers of the result's window record.\n";
     }
 
     // the user's text, its further lines under the first
@@ -88,13 +96,51 @@ namespace
             out << "      " << range_text(session, result, range) << "\n";
     }
 
-    void spot(std::ostream &out, const Session &session, const SavedResult &result, const ScenePlace &p, const SpotSeen &seen)
+    std::string position_line(const ScenePlace &p)
     {
-        out << "   Position in the map: " << number(p.spot->x(), 2) << " " << number(p.spot->y(), 2) << " " << number(p.spot->z(), 2) << " m, radius "
-            << number(p.spot_radius_m, 2) << " m\n";
+        return "   Position in the map: " + number(p.spot->x(), 2) + " " + number(p.spot->y(), 2) + " " + number(p.spot->z(), 2) + " m, radius " +
+               number(p.spot_radius_m, 2) + " m";
+    }
+
+    constexpr const char *not_known = "Which passes measured it is not known: the points around it were not loaded. The walk was near it:";
+    constexpr const char *said_by_dmapper = "   dMapper: ";
+    constexpr const char *not_judged = "Not judged";
+
+    // The lines an earlier report has of this spot under its position, those on the judging apart (they are written anew);
+    // empty: none, or its passes were not known then either. A user's further lines are set in deeper than the report's
+    // own, so none is taken for one.
+    std::string known_before(const std::string &before, const ScenePlace &p)
+    {
+        const std::string heading_end = " (a spot, " + p.id + ")", position = position_line(p);
+        std::istringstream lines(before);
+        std::string line, kept;
+        bool in_spot = false, under_position = false;
+        while (std::getline(lines, line))
+        {
+            if (!line.starts_with("   ")) // a heading, or the empty line before one
+            {
+                if (under_position)
+                    break;
+                in_spot = line.ends_with(heading_end);
+            }
+            else if (under_position)
+            {
+                if (line == std::string("   ") + not_known)
+                    return {};
+                if (!line.starts_with(std::string(said_by_dmapper) + not_judged))
+                    kept += line + "\n";
+            }
+            else
+                under_position = in_spot && line == position;
+        }
+        return kept;
+    }
+
+    void passes_of(std::ostream &out, const Session &session, const SavedResult &result, const ScenePlace &p, const SpotSeen &seen)
+    {
         if (!seen.complete)
         {
-            ranges(out, "Which passes measured it is not known: the points around it were not loaded. The walk was near it:", session, result, p.passes);
+            ranges(out, not_known, session, result, p.passes);
             return;
         }
         if (seen.radius_m < p.spot_radius_m)
@@ -123,10 +169,11 @@ bool has_marks(const Session &session)
     });
 }
 
-std::string places_report(const Session &session, const SavedResult &result, const std::vector<ReportedPlace> &box)
+std::string places_report(const Session &session, const SavedResult &result, const std::vector<ReportedPlace> &box, const std::string &before)
 {
     std::ostringstream out;
     head(out, session, result);
+    const bool same_walk = before.find(clock_line(session)) != std::string::npos && before.find(walk_line(result)) != std::string::npos;
     for (std::size_t k = 0; k < session.places.size() && k < box.size(); k++)
     {
         const ScenePlace &p = session.places[k];
@@ -134,10 +181,15 @@ std::string places_report(const Session &session, const SavedResult &result, con
         user_text(out, "Seen there", p.symptom);
         user_text(out, "Note", p.words);
         time_of(out, result, session, p);
+        const std::string known = p.spot && !box[k].seen.complete && same_walk ? known_before(before, p) : std::string();
         if (p.spot)
-            spot(out, session, result, p, box[k].seen);
+            out << position_line(p) << "\n";
+        if (p.spot && known.empty())
+            passes_of(out, session, result, p, box[k].seen);
+        out << known;
         for (const CardLine &line : box[k].said)
-            out << "   dMapper: " << line.text << "\n";
+            if (known.empty() || line.text.starts_with(not_judged)) // what is known of it has its own sentences
+                out << said_by_dmapper << line.text << "\n";
     }
     return out.str();
 }

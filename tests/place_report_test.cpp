@@ -102,6 +102,41 @@ TEST_CASE("place report: a spot's passes with their windows; not known before it
     CHECK(has(text, "loaded only within 0.30 m"));
 }
 
+TEST_CASE("place report: a spot whose points are not loaded keeps what the report has of it")
+{
+    Marked marked;
+    SpotSeen &seen = marked.box[2].seen;
+    seen.complete = true;
+    seen.radius_m = 0.5f;
+    seen.passes.seen = {{1001.2, 1001.6, 9}};
+    marked.box[2].said = {{"Not judged: no record"}, {"The passes were moved 0.10 m against each other."}};
+    const std::string known = marked.text();
+
+    seen = SpotSeen(); // unloaded
+    marked.box[2].said = {{"Not judged: no record now"}, {"Something said without the points."}};
+    marked.session.places[2].words = "typed later\n   Position in the map: of the user's";
+    marked.session.places.erase(marked.session.places.begin()); // its number in the list is another
+    marked.box.erase(marked.box.begin());
+    const auto text = [&](const std::string &before) { return places_report(marked.session, marked.result, marked.box, before); };
+    INFO(text(known));
+    CHECK(has(text(known), "\n2. Spot at 0:01 (a spot, A2)\n   Note: typed later\n"));
+    CHECK(has(text(known), " m, radius 0.50 m\n   Measured by:\n      Pass 1: 0:01 to 0:01, window 2, 9 points\n"
+                           "   dMapper: The passes were moved 0.10 m against each other.\n   dMapper: Not judged: no record now\n"));
+    CHECK_FALSE(has(text(known), "not known"));
+    CHECK_FALSE(has(text(known), "Something said"));
+    CHECK(text(text(known)) == text(known)); // and again
+
+    // not of another walk, another place or radius, or a report that did not know either
+    CHECK(has(text(""), "not known"));
+    CHECK(has(text(text("")), "not known"));
+    marked.session.places[1].spot_radius_m = 0.8f;
+    CHECK(has(text(known), "not known"));
+    marked.session.places[1].spot_radius_m = 0.5f;
+    CHECK_FALSE(has(text(known), "not known"));
+    marked.session.start_s = 1000.5;
+    CHECK(has(text(known), "not known"));
+}
+
 TEST_CASE("place report: found places alone are no marks of the user's; a new name or a note is")
 {
     Marked marked;

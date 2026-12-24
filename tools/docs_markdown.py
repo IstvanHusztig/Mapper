@@ -33,6 +33,7 @@ def inline(text, link):
 
 
 ITEM = re.compile(r"(\s*)([-*+]|\d+[.)])\s+(.*)")
+HEADING = re.compile(r"(#{1,5})\s+(.*?)\s*#*$")
 DIAGRAM = re.compile(r"<!-- diagram: [\w-]+ -->$")
 
 
@@ -74,9 +75,9 @@ class Converter:
             return text
         if text.startswith("```"):
             return self.code()
-        if m := re.match(r"(#{1,5})\s+(.*?)\s*#*$", text):
+        if m := HEADING.match(text):
             return self.heading(len(m.group(1)), m.group(2))
-        if text.startswith("|") and self.at + 1 < len(self.lines) and re.match(r"\s*\|[\s:|-]+\|?\s*$", self.lines[self.at + 1]):
+        if self.table_starts():
             return self.table()
         if text.startswith(">"):
             inner = [re.sub(r"^\s*> ?", "", s) for s in self.taken_while(lambda s: s.startswith(">"))]
@@ -119,36 +120,47 @@ class Converter:
         """A list: every item with the lines set in below it, read as blocks of their own."""
         first = ITEM.match(self.lines[self.at])
         depth, ordered = len(first.group(1)), first.group(2)[0].isdigit()
+        number = int(first.group(2)[:-1]) if ordered else 1
         out = []
         while self.at < len(self.lines) and (m := ITEM.match(self.lines[self.at])) and len(m.group(1)) == depth:
             inner = [m.group(3)]
             self.at += 1
-            while self.at < len(self.lines) and self.belongs(depth):
+            while self.at < len(self.lines) and self.belongs(depth, ordered):
                 inner.append(self.lines[self.at])
                 self.at += 1
             width = min((len(s) - len(s.lstrip()) for s in inner[1:] if s.strip()), default=0)
             content = self.run([inner[0]] + [s[width:] for s in inner[1:]])
             out.append("<li>" + re.sub(r"^<p>(.*?)</p>", r"\1", content, count=1, flags=re.S) + "</li>")
         tag = "ol" if ordered else "ul"
-        return f"<{tag}>\n" + "\n".join(out) + f"\n</{tag}>"
+        start = f' start="{number}"' if number != 1 else ""
+        return f"<{tag}{start}>\n" + "\n".join(out) + f"\n</{tag}>"
 
-    def belongs(self, depth):
+    def belongs(self, depth, ordered):
         """The line is still part of the item: set in deeper, or the item's text going on; an empty one if such a line follows."""
         line = self.lines[self.at]
         if line.strip():
             deeper = len(line) - len(line.lstrip()) > depth
-            return deeper or (bool(self.lines[self.at - 1].strip()) and not self.starts_block(line))
+            return deeper or (bool(self.lines[self.at - 1].strip()) and not self.starts_block(ordered))
         after = next((s for s in self.lines[self.at:] if s.strip()), "")
         return len(after) - len(after.lstrip()) > depth
 
-    @staticmethod
-    def starts_block(line):
-        return bool(ITEM.match(line)) or line.strip().startswith(("#", "```", "|", ">", "<!--"))
+    def table_starts(self):
+        """The line here is a table's first row: the row of dashes follows."""
+        after = self.lines[self.at + 1] if self.at + 1 < len(self.lines) else ""
+        return self.lines[self.at].strip().startswith("|") and bool(re.match(r"\s*\|[\s:|-]+\|?\s*$", after))
+
+    def starts_block(self, in_numbers=False):
+        """The line here ends the text above it. A sentence may go on with a number or a |, as in "(gain\\n0) and": as on
+        GitHub only a list from 1 on ends it, or the next number of a numbered list (in_numbers)."""
+        line = self.lines[self.at]
+        if m := ITEM.match(line):
+            return in_numbers or not m.group(2)[0].isdigit() or int(m.group(2)[:-1]) == 1
+        return bool(HEADING.match(line.strip())) or line.strip().startswith(("```", ">", "<!--")) or self.table_starts()
 
     def paragraph(self):
         out = [self.lines[self.at].strip()]
         self.at += 1
-        while self.at < len(self.lines) and self.lines[self.at].strip() and not self.starts_block(self.lines[self.at]):
+        while self.at < len(self.lines) and self.lines[self.at].strip() and not self.starts_block():
             out.append(self.lines[self.at].strip())
             self.at += 1
         text = " ".join(out)

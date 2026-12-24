@@ -516,6 +516,7 @@ void PlaceMarks::write_report(const Session &session, OpenResult &opened)
     if (!shown.result || shown.number != session.result_number)
         return;
     reported_.emplace();
+    bool all_known = true;
     std::vector<ReportedPlace> box;
     for (std::size_t k = 0; k < session.places.size(); k++)
     {
@@ -524,17 +525,27 @@ void PlaceMarks::write_report(const Session &session, OpenResult &opened)
         if (p.spot)
             place.seen = seen_.of(session, p);
         if (place.seen.complete)
-            reported_->insert(p.id);
+            reported_->emplace(p.id, place.seen.radius_m);
+        all_known &= !p.spot || place.seen.complete;
         place.said = card(session, shown.result, shown.number, k);
         if (const std::string why = not_judged(session, p); !why.empty())
             place.said.insert(place.said.begin(), CardLine{why});
     }
-    opened.save_places_report(places_report(session, *shown.result, box), has_marks(session), shown.number);
+    // a spot whose points are not loaded now keeps what the report has of it
+    const std::string before = all_known ? std::string() : opened.saved_places_report(shown.number);
+    opened.save_places_report(places_report(session, *shown.result, box, before), has_marks(session), shown.number);
 }
 
 void PlaceMarks::follow_report(const Session &session, OpenResult &opened)
 {
-    if (reported_ && std::any_of(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.spot && !reported_->contains(p.id) && seen_.of(session, p).complete; }))
+    const auto to_tell = [&](const ScenePlace &p) {
+        if (!p.spot)
+            return false;
+        const SpotSeen &seen = seen_.of(session, p);
+        const auto told = reported_->find(p.id);
+        return seen.complete && (told == reported_->end() || told->second != seen.radius_m);
+    };
+    if (reported_ && std::any_of(session.places.begin(), session.places.end(), to_tell))
         write_report(session, opened);
 }
 
