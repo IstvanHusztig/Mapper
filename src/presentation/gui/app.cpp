@@ -447,8 +447,11 @@ namespace
         modal_dialogs(look, request);
         request_timed_frames(now);
         for (auto &[tab, marks] : marks_by_tab_)
+        {
             if (marks.retry_save(run_view_.result_session(tab), view_model_.results().of(tab), now))
                 schedule_.request_frame_at(marks.retry_at());
+            marks.follow_report(run_view_.result_session(tab), view_model_.results().of(tab));
+        }
         act_on(request, was_dark);
         follow_log_file(); // a log file path changed in the Settings window
         save_settings(false);

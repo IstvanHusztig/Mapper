@@ -1688,3 +1688,76 @@ TEST_CASE("saved result: the reflectivity as recorded and normalized, each from 
         CHECK(session.range(ColourMode::Reflectivity).high < 100.0f);
     }
 }
+
+TEST_CASE("saved result: the report of the places is written with the list, and again once a spot's passes are known")
+{
+    const fs::path dir = made_up_result("gui_places_report");
+    const fs::path file = dir / "places_report.txt";
+    const auto report = [&] {
+        std::ifstream in(file, std::ios::binary);
+        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    };
+    const auto has = [&](const std::string &part) { return report().find(part) != std::string::npos; };
+    GuiViewModel model;
+    ResultViewOptions options;
+    options.overview_finest_cm = options.overview_coarsest_cm = 10.0f;
+    model.result().set_result_view(options);
+    REQUIRE(model.result().open_result(dir.string()) != 0);
+    model.result().wait_for_result();
+    RunView view;
+    view.update(model);
+    Session &session = view.result_session();
+    PlaceMarks marks;
+    // a frame as the window's: the marks, the full density, the report followed
+    const auto frame = [&](const PlaceRequest &request) {
+        marks.view(session, true);
+        marks.apply(request, session, std::nullopt, model.result());
+        PlaceMarks::ask_full_density(session, model.result());
+        model.result().wait_for_sections();
+        view.update(model);
+        marks.follow_report(session, model.result());
+    };
+    std::vector<fs::path> before;
+    for (const auto &e : fs::directory_iterator(dir))
+        before.push_back(e.path());
+
+    PlaceRequest saved;
+    saved.places_changed = true;
+    frame(saved);
+    CHECK(fs::exists(dir / "places_to_check.json"));
+    CHECK_FALSE(fs::exists(file)); // only found places: no mark of the user's
+
+    PlaceRequest spot;
+    spot.add_spot = SpotAt{Eigen::Vector3f(0.5f, 1.0f, 0.5f), 1.1};
+    marks.view(session, true);
+    REQUIRE(marks.apply(spot, session, std::nullopt, model.result()));
+    CHECK(has("were not loaded")); // saved before its points are read
+    frame(PlaceRequest());
+    CHECK(has("Pass 1: 0:00 to 0:00, window 1"));
+    CHECK_FALSE(has("were not loaded"));
+    CHECK_FALSE(has(dir.parent_path().string())); // no path
+    CHECK_FALSE(has(dir.parent_path().generic_string()));
+
+    session.places.back().words = "the sign stands twice";
+    frame(saved);
+    CHECK(has("Note: the sign stands twice"));
+
+    // opened again: nothing is written by looking
+    std::ofstream(file, std::ios::binary) << "as it was";
+    marks.forget();
+    frame(PlaceRequest());
+    CHECK(report() == "as it was");
+
+    // the last mark deleted: the report says so
+    PlaceRequest bin;
+    bin.delete_place = session.places.size() - 1;
+    frame(bin);
+    CHECK(has("Places: " + std::to_string(session.places.size())));
+    CHECK_FALSE(has("the sign stands twice"));
+    for (const fs::path &path : before)
+        CHECK(fs::exists(path));
+    std::size_t files = 0;
+    for (const auto &e : fs::directory_iterator(dir))
+        files += e.path() != file && e.path().filename() != "places_to_check.json";
+    CHECK(files == before.size()); // no other file, no temporary one left
+}

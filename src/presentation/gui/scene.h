@@ -198,6 +198,9 @@ private:
     std::uint64_t nodes_revision_ = 0;
 };
 
+// a part of the walk, both times on the recording's clock, as the GUI shows it: "0:12 to 1:30" from the walk's start
+std::string from_to(const Session &session, double from_s, double to_s);
+
 struct NodePick
 {
     std::size_t session, node;

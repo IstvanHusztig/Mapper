@@ -20,6 +20,7 @@
 #include <memory>
 #include <vector>
 #include <optional>
+#include <set>
 #include <string>
 
 class OpenResult;
@@ -158,6 +159,9 @@ public:
     // (seconds); true while it waits, with the time of the next try in retry_at
     bool retry_save(Session &session, OpenResult &opened, double now);
     double retry_at() const { return next_retry_; }
+    // the report written again once the passes of a spot are known, after a list saved here: a spot is saved before its
+    // points are loaded. Every frame; opening a result alone writes nothing
+    void follow_report(const Session &session, OpenResult &opened);
     // at exit: one more try of a save that failed
     void flush_save(Session &session, OpenResult &opened);
 
@@ -201,6 +205,9 @@ private:
     CardBook cards_;
     std::string by_pass_; // the id of the spot coloured by its passes; empty: none
     void save_now(Session &session, OpenResult &opened);
+    // the report of the places into the result folder (10.7)
+    void write_report(const Session &session, OpenResult &opened);
+    std::optional<std::set<std::string>> reported_; // the spots whose passes the last report has; empty: none written since the result was opened
 
     std::vector<std::vector<ScenePlace>> undo_, redo_; // the list before each change, without loaded ranges
     std::vector<ScenePlace> before_;                    // the list after the last change applied (or as the result opened)

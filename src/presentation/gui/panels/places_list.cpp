@@ -181,11 +181,6 @@ namespace
         return changed;
     }
 
-    std::string from_to(const Session &session, double from_s, double to_s)
-    {
-        return clock_text(from_s - session.start_s) + " to " + clock_text(to_s - session.start_s);
-    }
-
     // one line of a spot's list: a click shows that part of the walk; the pass that measured the point clicked is named
     void pass_line(const Session &session, const ScenePlace &p, double from_s, double to_s, const std::string &more, PlaceRequest &request)
     {

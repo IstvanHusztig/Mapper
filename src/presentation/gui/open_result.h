@@ -57,6 +57,9 @@ public:
     // writes the shown result's places to check as the user left them into its folder (places_to_check.json,
     // per-term-probes 10.3b; the user's notes); empty on success, else why (also logged)
     std::string save_place_notes(const PlaceNotes &notes, std::uint64_t result_number);
+    // writes their report beside it (places_report.txt, 10.7); without a mark of the user's only over one that is there.
+    // Why it could not be written is logged; the list is saved all the same
+    void save_places_report(const std::string &text, bool marks, std::uint64_t result_number);
     // the shown result's list is not written by this window until the result is opened again (the file can't be read,
     // or another window or program changed it); a save that failed otherwise is tried again
     bool place_notes_refused() const;
@@ -158,6 +161,7 @@ private:
     bool place_notes_lasting_ = false;
     // the last save's reason, logged once; save_place_notes is called on the main thread only
     std::string last_save_error_;
+    std::string last_report_error_; // the same for the report
     // what the reader brought, unless a newer open or a run overtook it (false: dropped)
     bool take_result(const std::shared_ptr<const SavedResult> &result, const std::string &error, std::uint64_t number, const std::string &folder);
 

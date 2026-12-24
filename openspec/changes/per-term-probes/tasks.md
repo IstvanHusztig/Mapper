@@ -999,7 +999,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       last finished pose, not the mouse; first built following the mouse (b3a94fb6), then changed: the rotation point moves
       with the red cross (`live_pivot.{h,cpp}`, `App::follow_red_cross`; tests `tests/gui_live_pivot_test.cpp`), held while a
       button is down in the view or the camera moves on its own; no frame added.
-- [ ] 10.7 The report of the marked places. PROPOSED in this form 2026-12-24, waits for the user's go; it replaces the one
+- [x] 10.7 The report of the marked places. Built 2026-12-24 on the user's go, accepted by the user the same day; it replaces the one
       file to send of design D27 (a person sends the whole result folder: the user, 2026-12-23), and takes the marks' part
       of 11.10. The places, marks and notes are saved with the result and there again when it is opened (done by 10.3b).
       - One text file `places_report.txt` in the result folder, written anew by itself whenever the places are saved: no

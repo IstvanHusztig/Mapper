@@ -11,6 +11,7 @@
 #include <string>
 
 inline constexpr const char *place_notes_file_name = "places_to_check.json";
+inline constexpr const char *places_report_file_name = "places_report.txt";
 
 struct PlaceNotesRead
 {
@@ -28,6 +29,9 @@ PlaceNotesRead read_place_notes(const std::filesystem::path &folder);
 // window or program) is not written over, and after a write it holds the fingerprint of the text written. A change made
 // between the check and the rename is not seen: that needs a lock no other program would honour.
 std::string write_place_notes(const std::filesystem::path &folder, const PlaceNotes &notes, std::int64_t *known_stamp = nullptr);
+// the report of the places (per-term-probes 10.7), its text as it is; dMapper's own file, always written over; with
+// only_over_one, not where none is there. Empty on success, else why it failed
+std::string write_places_report(const std::filesystem::path &folder, const std::string &text, bool only_over_one = false);
 // the list file's fingerprint (of its content), a number that only compares; 0: no file; none: it can't be read now
 // (another program holds it, or the folder can't be checked)
 std::optional<std::int64_t> place_notes_stamp(const std::filesystem::path &folder);

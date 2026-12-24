@@ -2,6 +2,7 @@
 
 #include "clock_text.h"
 #include "open_result.h"
+#include "place_report.h"
 #include "run_view.h"
 
 #include <run_reporting.h>
@@ -119,6 +120,7 @@ void PlaceMarks::forget()
     next_retry_ = -1.0;
     seen_.clear();
     cards_.clear();
+    reported_.reset();
     by_pass_.clear();
 }
 
@@ -551,6 +553,36 @@ void PlaceMarks::save_now(Session &session, OpenResult &opened)
 {
     save_error_ = opened.save_place_notes(place_notes_of(session), session.result_number);
     unsaved_ = !save_error_.empty() && !opened.place_notes_refused();
+    if (save_error_.empty())
+        write_report(session, opened);
+}
+
+void PlaceMarks::write_report(const Session &session, OpenResult &opened)
+{
+    const OpenResult::ShownResult shown = opened.shown_result();
+    if (!shown.result || shown.number != session.result_number)
+        return;
+    reported_.emplace();
+    std::vector<ReportedPlace> box;
+    for (std::size_t k = 0; k < session.places.size(); k++)
+    {
+        const ScenePlace &p = session.places[k];
+        ReportedPlace &place = box.emplace_back();
+        if (p.spot)
+            place.seen = seen_.of(session, p);
+        if (place.seen.complete)
+            reported_->insert(p.id);
+        place.said = card(session, shown.result, shown.number, k);
+        if (const CardLine found = found_at_mark(session, k, place.said); !found.text.empty())
+            place.said.insert(place.said.begin(), found);
+    }
+    opened.save_places_report(places_report(session, *shown.result, box), has_marks(session), shown.number);
+}
+
+void PlaceMarks::follow_report(const Session &session, OpenResult &opened)
+{
+    if (reported_ && std::any_of(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.spot && !reported_->contains(p.id) && seen_.of(session, p).complete; }))
+        write_report(session, opened);
 }
 
 void PlaceMarks::go_to(std::size_t k, Session &session, OpenResult &opened)

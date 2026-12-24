@@ -318,6 +318,7 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/spot_seen.cpp
   src/presentation/gui/card_words.cpp
   src/presentation/gui/card_book.cpp
+  src/presentation/gui/place_report.cpp
   src/presentation/gui/shortcuts.cpp
   src/presentation/gui/log_buffer.cpp
   src/presentation/gui/camera.cpp
