@@ -31,6 +31,7 @@ The AHRS orientation track the windows start from is an `ImuTrajectory` (also in
 
 ## How a run uses the windows
 
+<!-- diagram: run-and-windows -->
 ```
 recording ──► ImuTrajectory (AHRS orientation per IMU sample)
                 │

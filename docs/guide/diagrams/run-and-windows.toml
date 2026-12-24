@@ -1,0 +1,99 @@
+title = "How a run uses the windows: the recording is cut into windows, each is optimized in order, the later stages correct the poses, and the result is saved in chunks"
+size = [960, 300]
+
+[[box]]
+id = "recording"
+at = [10, 30, 160, 84]
+kind = "file"
+title = "Recording"
+text = """points and
+IMU samples"""
+tag = "folder"
+
+[[box]]
+id = "cut"
+at = [240, 30, 190, 84]
+kind = "run"
+title = "Cut into windows"
+text = """nodes with a start guess;
+points to the point store"""
+tag = "compute_step_1"
+
+[[box]]
+id = "solve"
+at = [500, 30, 200, 84]
+kind = "tool"
+title = "Optimize each window"
+text = """points against the map,
+IMU, gyro bias"""
+tag = "optimize_windows"
+
+[[box]]
+id = "hand"
+at = [770, 30, 180, 84]
+kind = "run"
+title = "Hand on"
+text = """last nodes from the IMU;
+points into the map"""
+
+[[box]]
+id = "loop"
+at = [770, 196, 180, 84]
+kind = "probe"
+title = "Later stages"
+text = """loop closure, passage
+fit, consistency"""
+
+[[box]]
+id = "save"
+at = [500, 196, 200, 84]
+kind = "run"
+title = "Save"
+text = """windows joined into chunks,
+points placed"""
+tag = "save_result"
+
+[[box]]
+id = "result"
+at = [240, 196, 190, 84]
+kind = "file"
+title = "Result"
+text = """scan_lio_N.laz
+trajectory_lio_N.csv"""
+tag = "folder"
+
+[[arrow]]
+from = "recording"
+to = "cut"
+
+[[arrow]]
+from = "cut"
+to = "solve"
+
+[[arrow]]
+from = "solve"
+to = "hand"
+
+[[arrow]]
+from = "hand"
+to = "solve"
+kind = "loop"
+sides = ["bottom", "bottom"]
+via = [[830, 150], [600, 150]]
+text = "next window"
+text_at = [700, 150]
+
+[[arrow]]
+from = "hand"
+to = "loop"
+text = "after the last"
+text_at = [890, 160]
+
+[[arrow]]
+from = "loop"
+to = "save"
+
+[[arrow]]
+from = "save"
+to = "result"
+kind = "file"
