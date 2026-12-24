@@ -676,7 +676,9 @@ density only for the marked sections, and the camera moves smoothly over it with
       nothing is replayed before the click, the replay's rows equal those of a run with the per-term table on for those
       windows bit for bit, a cancel leaves the card as it was; without a record the setting is named; time per pass
       measured on 44_short and Livox 3.
-- [ ] 10.6c The Analysis menu in the result view (design D28, the user 2026-12-14): its odometry options (the per-term
+- [x] 10.6c DROPPED (the user, 2026-12-24): it rests on the replay of 10.6b, which is out of the window, and its tables are
+      for tracing a fault, not for a person who looks at the map: the command line gives them (`--replay-from`,
+      `--probe`). The Analysis menu stays as it is, before a run. What it was to be: the Analysis menu in the result view (design D28, the user 2026-12-14): its odometry options (the per-term
       table, window verdicts, window noise, window diagnostics, iteration convergence) asked of a marked section and
       filled from the saved rows or by the replay of 10.6b (one replay for all of them), each window's stop reason taken
       from the record's row (a replay reports "forced" where the run stopped at the iteration or time limit); the run panel keeps before a run the window record (on by
@@ -997,14 +999,19 @@ density only for the marked sections, and the camera moves smoothly over it with
       last finished pose, not the mouse; first built following the mouse (b3a94fb6), then changed: the rotation point moves
       with the red cross (`live_pivot.{h,cpp}`, `App::follow_red_cross`; tests `tests/gui_live_pivot_test.cpp`), held while a
       button is down in the view or the camera moves on its own; no frame added.
-- [ ] 10.7 Save the marks and the report, and open them again: the marks and what was found on them (the replays made
-      from them included) saved with the result, so that they are there when it is opened again, by the person or in a
-      session; the file of design D27 with the marks, the outgoing text shown first, written in one step into the
-      result's `reports/` folder; opened on its own result the places and marks are drawn, on another result they are
-      text only.
-      Verify: tests: the result's guarded files have the same hashes after a save; saved, the process started again,
-      opened: the same places, marks and notes; another result of the same recording draws no mark; another schema
-      version is refused with the display unchanged.
+- [ ] 10.7 The report of the marked places. PROPOSED in this form 2026-12-24, waits for the user's go; it replaces the one
+      file to send of design D27 (a person sends the whole result folder: the user, 2026-12-23), and takes the marks' part
+      of 11.10. The places, marks and notes are saved with the result and there again when it is opened (done by 10.3b).
+      - One text file `places_report.txt` in the result folder, written anew by itself whenever the places are saved: no
+        button, nothing new in the window. A result without a mark or note of the user's gets none.
+      - Its head: dMapper's version, the result's name, the walk's length and duration, how many places.
+      - For each place, in the list's order: its name, what the user saw and wrote, its time from the start and its
+        windows, a spot's position and radius, its passes with their times and windows, and the card's sentences.
+      - What was not measured is said (a spot's passes are known only once its points were loaded).
+      - No path in it.
+      Not in it: the log, the recording's hash (11.10, 11.2, with I4), the readings and per-term rows (in the record).
+      Verify: tests: every part above for a section, a spot and a found place; a changed or deleted place changes the
+      file; no path; every other result file unchanged; the user's look at the file.
 - [ ] 10.8 Stop, the user's look at the whole (judgment): can a section with a defect seen in the map be marked, even
       where nothing is flagged, and its history and cause read;
       would a person who is no expert find the place and send the report; the per-term tool's condition.
@@ -1149,7 +1156,7 @@ Design D33: after group 10; its golden files and hashes are rewritten together w
       the saved Livox 4 baseline), each difference reviewed as parameter-only before a reference is updated, in their
       own commits.
       Verify: `compare_baseline.py` on 44_short IDENTICAL after its hash; the solve's settings hash unchanged.
-- [ ] 14.5 The Analysis options that stay before a run (10.6c) follow the new keys, and `app_settings.toml` is migrated.
+- [ ] 14.5 The Analysis options (all stay before a run: 10.6c is dropped) follow the new keys, and `app_settings.toml` is migrated.
       Verify: `tests/gui_view_model_test.cpp`: the migration; a loaded file that disagrees with the dropdown; a run
       with the per-term option on saves the detail the result view reads.
 - [ ] 14.6 Stop for the user: the per-window log lines of the old switches go, once 11.8's fixtures hold (a changed

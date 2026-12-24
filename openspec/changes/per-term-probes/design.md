@@ -705,7 +705,7 @@ Revised 2026-12-14 with the user: there are no "simple" and "advanced" levels, m
 marks a section first, at any time, with or without a warning there; the card of a marked section shows everything the
 run recorded about it. Someone who never wants the cause never opens the Analysis menu and never starts a replay.
 
-**The Analysis menu belongs to the result view** (the user's idea, 2026-12-14, after the record became every run's
+**Dropped 2026-12-24 (the user; task 10.6c): the Analysis menu stays before a run.** What was planned: **The Analysis menu belongs to the result view** (the user's idea, 2026-12-14, after the record became every run's
 default). Every run writes the window record (I11, on by default since 2026-12-14), and a replay of a section from it
 gives that section's windows bit for bit (D32). So what the odometry's diagnostics say about a section (the per-term
 table, the window verdicts, the window noise, the window diagnostics, the iteration convergence) need not be chosen

@@ -148,8 +148,8 @@ One line each; evidence in `openspec/changes/per-term-probes/` (design and tasks
 
 ## Open questions
 
-- The report file and what goes with it (10.7, 10.8) are not built; the Analysis menu in the result view (10.6c) is not
-  built.
+- The report file and what goes with it (10.7, 10.8) are not built. The Analysis menu in the result view (10.6c) is
+  dropped (the user, 2026-12-24).
 - A slab or box that shows only part of the cloud (a plan view of a cave) is wished for, not planned.
 - A fly mode (10.6f) is proposed and waits for the user's go.
 
