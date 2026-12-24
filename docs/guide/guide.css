@@ -1,19 +1,22 @@
-/* The guide's look: every page and every diagram (tools/docs_diagram.py) takes its colours from here. */
+/* The guide's look: every page and every diagram (tools/docs_diagram.py) takes its colours from here: rock and lamp light,
+   or a paper cave map. The cave at the top of a page is drawn by tools/docs_cave_picture.py. */
 :root {
-  --bg: #fbfbfa; --panel: #ffffff; --text: #1d2126; --muted: #5b6470; --line: #e3e5e8;
-  --accent: #1f6fb2; --accent-soft: #e8f1fa; --code-bg: #f2f3f5; --warn: #9a5b00; --warn-soft: #fff4e0; --tag: #eef0f3;
+  --bg: #f5efe3; --panel: #fcf8ef; --text: #2a231b; --muted: #6d6152; --line: #ded3bf;
+  --accent: #9a4f0c; --accent-soft: #f3e2c8; --code-bg: #ece3d2; --warn: #8a5200; --warn-soft: #fbeccb; --tag: #ebe1cf;
   --run: #2f6db5; --run-bg: #dbe9f8; --probe: #16809a; --probe-bg: #d6ecf3; --file: #c46a12; --file-bg: #fde9d4;
-  --tool: #6a47a8; --tool-bg: #e8e0f5; --check: #2e8540; --check-bg: #dff2e1; --plain: #6b7480; --plain-bg: #eef0f2;
-  --you: #a08000; --you-bg: #fff6c8; --flow: #3c444e; --ok: #20703c; --ok-soft: #e4f4e9; --bad: #b03030; --bad-soft: #fbe9e9;
-  --node: #ffffff; --node-line: #9aa6b4; --arrow: #7a8594;
+  --tool: #6a47a8; --tool-bg: #e8e0f5; --check: #2e8540; --check-bg: #dff2e1; --plain: #75695a; --plain-bg: #ebe3d5;
+  --you: #a08000; --you-bg: #fff6c8; --flow: #57493a; --ok: #20703c; --ok-soft: #e4f4e9; --bad: #b03030; --bad-soft: #fbe9e9;
+  --node: #fffdf8; --node-line: #b3a48c; --arrow: #857763; --hint: #2c7186; --hint-soft: #dfeae8;
+  --cave: url("pictures/cave-light.webp"); --letters: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
 }
 :root[data-theme="dark"] {
-  --bg: #15181c; --panel: #1c2026; --text: #e4e7eb; --muted: #9aa3ae; --line: #2c323a;
-  --accent: #6cb0ec; --accent-soft: #1d2d3d; --code-bg: #242a31; --warn: #f0b35a; --warn-soft: #3a2c16; --tag: #262c34;
+  --bg: #14110f; --panel: #1d1916; --text: #ebe4da; --muted: #a99e90; --line: #352d26;
+  --accent: #f0ab52; --accent-soft: #33261a; --code-bg: #28221d; --warn: #f0b35a; --warn-soft: #3a2b15; --tag: #2b241e;
   --run: #6ea8e6; --run-bg: #1b3049; --probe: #55b7cf; --probe-bg: #163741; --file: #e79a4e; --file-bg: #432b15;
-  --tool: #ab8de0; --tool-bg: #30254a; --check: #6cc27c; --check-bg: #1c3a23; --plain: #9aa3ae; --plain-bg: #2a3037;
-  --you: #d9bb3c; --you-bg: #3d350f; --flow: #b5bdc7; --ok: #6ccf8e; --ok-soft: #1c3526; --bad: #ee8080; --bad-soft: #3d2222;
-  --node: #222830; --node-line: #56616e; --arrow: #8994a2;
+  --tool: #ab8de0; --tool-bg: #30254a; --check: #6cc27c; --check-bg: #1c3a23; --plain: #a99e90; --plain-bg: #2c2620;
+  --you: #d9bb3c; --you-bg: #3d350f; --flow: #c3b7a7; --ok: #6ccf8e; --ok-soft: #1c3526; --bad: #ee8080; --bad-soft: #3d2222;
+  --node: #29231e; --node-line: #6b5f52; --arrow: #9c8f80; --hint: #62b1c4; --hint-soft: #18292d;
+  --cave: url("pictures/cave-dark.webp");
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
@@ -70,7 +73,7 @@ code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
 pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; }
 pre code { padding: 0; background: none; }
 blockquote { margin: 14px 0; padding: 2px 14px; border-left: 3px solid var(--line); color: var(--muted); }
-.note, .warn { max-width: 80ch; margin: 14px 0; padding: 10px 14px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--accent-soft); }
+.note, .warn { max-width: 80ch; margin: 14px 0; padding: 10px 14px; border-left: 3px solid var(--hint); border-radius: 0 8px 8px 0; background: var(--hint-soft); }
 .warn { border-left-color: var(--warn); background: var(--warn-soft); }
 .note > b:first-child, .warn > b:first-child { display: block; margin-bottom: 2px; }
 .deep { max-width: 80ch; margin: 10px 0 8px; padding: 6px 12px; border-left: 3px solid var(--accent); font-size: 14.5px; }
@@ -121,7 +124,7 @@ ul.pages span { display: block; max-width: 90ch; color: var(--muted); font-size:
 
 /* the settings' and the terms' chapters */
 .badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; font: 11px/1.6 system-ui, sans-serif; vertical-align: 1px; white-space: nowrap; }
-.b-gui { background: var(--warn-soft); color: var(--warn); }
+.b-gui { background: var(--hint-soft); color: var(--hint); }
 .b-off { background: var(--tag); color: var(--muted); }
 .b-key { background: var(--accent-soft); color: var(--accent); }
 td.val { min-width: 130px; font: 13px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
@@ -218,4 +221,30 @@ a.d-node:focus { outline: none; }
   .menu-open nav.menu { display: block; }
   main { padding: 22px 16px 48px; }
   h1 { font-size: 26px; }
+}
+
+/* charts and explanatory pictures: their main colour is blue, as their captions say */
+figure svg { --accent: var(--run); }
+
+/* the cave look */
+.bar .brand, h1, h2, nav.menu .part { font-family: var(--letters); }
+h1 { font-weight: 600; letter-spacing: .005em; }
+h2 { font-weight: 600; }
+nav.menu .part { letter-spacing: .09em; }
+nav.menu a.here { box-shadow: inset 3px 0 0 var(--accent); border-radius: 0 7px 7px 0; }
+
+/* the start page: the picture, with the title over it */
+.hero { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: 400px; margin: -30px -44px 26px; padding: 40px 44px 26px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(to left, var(--bg) 0, transparent 9%), linear-gradient(to top, var(--bg) 0, transparent 34%), linear-gradient(to right, color-mix(in srgb, var(--bg) 78%, transparent) 0, transparent 46%), var(--cave) right 40% / cover no-repeat; }
+.hero h1 { margin: 0 0 6px; font-size: clamp(44px, 6vw, 72px); line-height: 1; }
+
+/* a chapter: the same picture, faint, behind its title only */
+main { position: relative; }
+main:has(> .crumbs)::before { content: ""; position: absolute; z-index: -1; inset: 0 0 auto 0; height: 230px; opacity: .34;
+  background: linear-gradient(to left, var(--bg) 0, transparent 9%), var(--cave) right 45% / cover no-repeat; mask-image: linear-gradient(to bottom, #000 30%, transparent); -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent); }
+main:has(> .crumbs) { z-index: 0; }
+
+@media (max-width: 900px) {
+  .hero { min-height: 300px; margin: -22px -16px 20px; padding: 30px 16px 20px; }
 }
