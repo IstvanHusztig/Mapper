@@ -35,6 +35,7 @@ add_executable(lidar_odometry_tests
   phase_timing_test.cpp
   scan_to_map_test.cpp
   ndt_map_test.cpp
+  cloud_registration_test.cpp
   synthetic_recording.cpp
   synthetic_recording_test.cpp
   synthetic_inertial.cpp

@@ -192,7 +192,8 @@ add_library(lo_domain STATIC
   src/domain/reflectivity.cpp
   src/domain/reflectivity_response.cpp
   src/domain/settings_refusals.cpp
-  src/domain/passage_rests.cpp)
+  src/domain/passage_rests.cpp
+  src/domain/cloud_registration.cpp)
 target_include_directories(lo_domain PUBLIC
   src/domain
   ${EIGEN3_INCLUDE_DIR}
