@@ -46,6 +46,6 @@ numbers before any verdict; the bars and the thresholds are the user's. Starts a
       Sent 2026-12-09 to the session "dLidar-pityu format version and docs" (the definition in the message itself,
       the limit of 30 s, the asks: thresholds as settings, the per-window table every second); not confirmed read.
 - [x] 3.3 `tools/README.md` section, `checks/instruments.toml` entry (known answer: the tube; smallest effect;
-      planted fault: a wall removed), the check register recorded, `python tools/build_docs_index.py` if a doc page
+      planted fault: a wall removed), the check register recorded, `python tools/build_guide.py` if a doc page
       changes. Verify: `checks/check_register.py` shows only additions. Done 2026-12-09 (d322e40a, cb66cb49).
 - [ ] 3.4 Archive after the user's look.

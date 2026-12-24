@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The per-term tool · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/guide/body/pages/per-term-tool.html: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a class="here" href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 11, <a href="../tools.html">Measuring tools</a> · The per-term tool</p>
+<h1>The per-term tool</h1>
+<p class="lead">For a window of a finished run, the per-term tool shows which parts of the solve (the LiDAR match, the
+motion model, the IMU, the priors) held it in place, which pushed it, and how strongly. It reads the files the run saved,
+so a question needs no new run; to see what one change does, it replays a section of the run with that change.</p>
+<div class="diagram" id="diagram-per-term-tool">
+<svg class="d" viewBox="0 0 1180 780" role="group" aria-label="The per-term tool: probe points in the run write rows kept with the result; readers and query functions answer questions from them; the command line, the report and the result view ask; a replay with one change shows what changed what" style="min-width:860px" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="per-term-tool-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-flow" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="per-term-tool-file" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-file" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="per-term-tool-loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-loop" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="per-term-tool-check" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-check" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="per-term-tool-planned" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-planned" d="M0,0 L10,5 L0,10 z"/></marker>
+</defs>
+<g class="d-run"><rect class="d-band" x="6" y="6" width="440" height="520" rx="10"/><text class="d-band-title" x="226" y="26">1 · PROBE POINTS</text><text class="d-band-sub" x="226" y="43">record, during the run</text></g>
+<g class="d-file"><rect class="d-band" x="456" y="6" width="214" height="520" rx="10"/><text class="d-band-title" x="563" y="26">2 · ROWS</text><text class="d-band-sub" x="563" y="43">files kept with the result</text></g>
+<g class="d-tool"><rect class="d-band" x="680" y="6" width="260" height="520" rx="10"/><text class="d-band-title" x="810" y="26">3 · QUESTIONS → QUERIES</text><text class="d-band-sub" x="810" y="43">asked later, no new run</text></g>
+<g class="d-you"><rect class="d-band" x="950" y="6" width="224" height="520" rx="10"/><text class="d-band-title" x="1062" y="26">4 · WHO ASKS</text><text class="d-band-sub" x="1062" y="43">command line, report, window</text></g>
+<g class="d-plain"><rect class="d-band" x="6" y="556" width="1168" height="216" rx="10"/><text class="d-band-title" x="590" y="576">5 · CAUSE TRACING</text><text class="d-band-sub" x="590" y="593">what changed what: a section again with one change, compared with the base</text></g>
+<path class="d-line d-line-flow" d="M204,280 L216,280 Q225,280 225,271 L225,173 Q225,164 234,164 L246,164" marker-end="url(#per-term-tool-flow)"/>
+<path class="d-line d-line-flow" d="M204,280 L246,280" marker-end="url(#per-term-tool-flow)"/>
+<path class="d-line d-line-flow" d="M111,324 L111,443 Q111,452 120,452 L246,452" marker-end="url(#per-term-tool-flow)"/>
+<path class="d-line d-line-check" d="M111,164 L111,236" marker-end="url(#per-term-tool-check)"/>
+<path class="d-line d-line-check" d="M204,142 L246,142" marker-end="url(#per-term-tool-check)"/>
+<path class="d-line d-line-file" d="M434,142 L470,142" marker-end="url(#per-term-tool-file)"/>
+<path class="d-line d-line-file" d="M434,180 L443,180 Q452,180 452,189 L452,245 Q452,254 461,254 L470,254" marker-end="url(#per-term-tool-file)"/>
+<path class="d-line d-line-file" d="M434,275 L470,275" marker-end="url(#per-term-tool-file)"/>
+<path class="d-line d-line-file" d="M434,452 L470,452" marker-end="url(#per-term-tool-file)"/>
+<path class="d-line d-line-file" d="M656,112 L694,112" marker-end="url(#per-term-tool-file)"/>
+<path class="d-line d-line-file" d="M656,256 L666,256 Q675,256 675,247 L675,139 Q675,130 684,130 L694,130" marker-end="url(#per-term-tool-file)"/>
+<path class="d-line d-line-file" d="M656,452 L694,452" marker-end="url(#per-term-tool-file)"/>
+<path class="d-line d-line-flow" d="M810,148 L810,190" marker-end="url(#per-term-tool-flow)"/>
+<path class="d-line d-line-flow" d="M810,312 L810,278" marker-end="url(#per-term-tool-flow)" marker-start="url(#per-term-tool-flow)"/>
+<path class="d-line d-line-flow" d="M1062,138 L1062,190" marker-end="url(#per-term-tool-flow)" marker-start="url(#per-term-tool-flow)"/>
+<path class="d-line d-line-flow" d="M964,256 L954,256 Q945,256 945,265 L945,336 Q945,345 936,345 L926,345" marker-end="url(#per-term-tool-flow)"/>
+<path class="d-line d-line-flow" d="M1062,278 L1062,312" marker-end="url(#per-term-tool-flow)"/>
+<path class="d-line d-line-file" d="M290,696 L430,696" marker-end="url(#per-term-tool-file)"/>
+<path class="d-line d-line-file" d="M670,696 L770,696" marker-end="url(#per-term-tool-file)"/>
+<path class="d-line d-line-file" d="M563,314 L563,381 Q563,390 572,390 L673,390 Q682,390 682,399 L682,532 Q682,541 691,541 L881,541 Q890,541 890,550 L890,650" marker-end="url(#per-term-tool-file)"/>
+<g class="d-check">
+<rect class="d-box" x="18" y="76" width="186" height="88" rx="13"/>
+<text class="d-title" x="111" y="109">Completeness test</text>
+<text class="d-text" x="111" y="126">the sources&#x27; sum is the</text>
+<text class="d-text" x="111" y="142">solve, each its own term</text>
+<rect class="d-tag" x="165.92" y="68" width="29.08" height="16" rx="4"/>
+<text class="d-tag-text" x="180.46" y="79.5">test</text>
+</g>
+<g class="d-run">
+<rect class="d-box" x="18" y="236" width="186" height="88" rx="13"/>
+<text class="d-title" x="111" y="277">Window solve</text>
+<text class="d-text" x="111" y="294">all terms summed</text>
+<rect class="d-tag" x="166.556" y="228" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="180.778" y="239.5">C++</text>
+</g>
+<g class="d-probe">
+<rect class="d-box" x="246" y="120" width="188" height="88" rx="13"/>
+<text class="d-title" x="340" y="153">Per-term table</text>
+<text class="d-text" x="340" y="170">weight and pull of each</text>
+<text class="d-text" x="340" y="186">source, twelve motions</text>
+<rect class="d-tag" x="396.556" y="112" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="410.778" y="123.5">C++</text>
+</g>
+<g class="d-probe">
+<rect class="d-box" x="246" y="236" width="188" height="88" rx="13"/>
+<text class="d-title" x="340" y="269">Travel direction</text>
+<text class="d-text" x="340" y="286">the window&#x27;s along and</text>
+<text class="d-text" x="340" y="302">sideways axes</text>
+<rect class="d-tag" x="396.556" y="228" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="410.778" y="239.5">C++</text>
+</g>
+<g class="d-probe">
+<rect class="d-box" x="246" y="408" width="188" height="88" rx="13"/>
+<text class="d-title" x="340" y="441">Solve snapshots</text>
+<text class="d-text" x="340" y="458">the linear problem per</text>
+<text class="d-text" x="340" y="474">source, for a range</text>
+<rect class="d-tag" x="396.556" y="400" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="410.778" y="411.5">C++</text>
+</g>
+<g class="d-file">
+<rect class="d-box" x="470" y="76" width="186" height="88" rx="13"/>
+<text class="d-title" x="563" y="109">Window tables</text>
+<text class="d-text" x="563" y="126">window_terms.csv,</text>
+<text class="d-text" x="563" y="142">window_features.csv</text>
+<rect class="d-tag" x="620.676" y="68" width="26.324" height="16" rx="4"/>
+<text class="d-tag-text" x="633.838" y="79.5">file</text>
+</g>
+<g class="d-file">
+<rect class="d-box" x="470" y="226" width="186" height="88" rx="13"/>
+<text class="d-title" x="563" y="259">Probe rows</text>
+<text class="d-text" x="563" y="276">probe_rows.csv: exact</text>
+<text class="d-text" x="563" y="292">values, run, settings</text>
+<rect class="d-tag" x="620.676" y="218" width="26.324" height="16" rx="4"/>
+<text class="d-tag-text" x="633.838" y="229.5">file</text>
+</g>
+<g class="d-file">
+<rect class="d-box" x="470" y="408" width="186" height="88" rx="13"/>
+<text class="d-title" x="563" y="441">Snapshots</text>
+<text class="d-text" x="563" y="458">solve_snapshots.bin,</text>
+<text class="d-text" x="563" y="474">1.5 MB per solve</text>
+<rect class="d-tag" x="620.676" y="400" width="26.324" height="16" rx="4"/>
+<text class="d-tag-text" x="633.838" y="411.5">file</text>
+</g>
+<g class="d-tool">
+<rect class="d-box" x="694" y="76" width="232" height="72" rx="13"/>
+<text class="d-title" x="810" y="109">Readers</text>
+<text class="d-text" x="810" y="126">a result folder or one of its files</text>
+<rect class="d-tag" x="888.556" y="68" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="902.778" y="79.5">C++</text>
+</g>
+<g class="d-tool">
+<rect class="d-box" x="694" y="190" width="232" height="88" rx="13"/>
+<text class="d-title" x="810" y="223">Query functions</text>
+<text class="d-text" x="810" y="240">who · fights · dominates</text>
+<text class="d-text" x="810" y="256">table · summary</text>
+<rect class="d-tag" x="888.556" y="182" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="902.778" y="193.5">C++</text>
+</g>
+<g class="d-tool">
+<rect class="d-box" x="694" y="312" width="232" height="66" rx="13"/>
+<text class="d-title" x="810" y="342">Registry</text>
+<text class="d-text" x="810" y="359">a question → an action&#x27;s name</text>
+<rect class="d-tag" x="888.556" y="304" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="902.778" y="315.5">C++</text>
+</g>
+<g class="d-plain">
+<rect class="d-box" x="694" y="408" width="232" height="88" rx="13"/>
+<text class="d-title" x="810" y="441">Snapshot probes</text>
+<text class="d-text" x="810" y="458">share, fight, step taken</text>
+<text class="d-text" x="810" y="474">(tools/term_probes.py)</text>
+<rect class="d-tag" x="872.868" y="400" width="44.132" height="16" rx="4"/>
+<text class="d-tag-text" x="894.934" y="411.5">Python</text>
+</g>
+<g class="d-you">
+<rect class="d-box" x="964" y="76" width="196" height="62" rx="13"/>
+<text class="d-title" x="1062" y="112">You and the agents</text>
+</g>
+<g class="d-tool">
+<rect class="d-box" x="964" y="190" width="196" height="88" rx="13"/>
+<text class="d-title" x="1062" y="223">dMapper-cmd --probe</text>
+<text class="d-text" x="1062" y="240">prints a table or CSV,</text>
+<text class="d-text" x="1062" y="256">exit code 0, 1 or 2</text>
+<rect class="d-tag" x="1122.56" y="182" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="1136.78" y="193.5">C++</text>
+</g>
+<g class="d-tool">
+<rect class="d-box" x="964" y="312" width="196" height="66" rx="13"/>
+<text class="d-title" x="1062" y="342">Report of one run</text>
+<text class="d-text" x="1062" y="359">--probe report</text>
+<rect class="d-tag" x="1122.56" y="304" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="1136.78" y="315.5">C++</text>
+</g>
+<g class="d-tool">
+<rect class="d-box" x="964" y="418" width="196" height="78" rx="13"/>
+<text class="d-title" x="1062" y="446">Result view</text>
+<text class="d-text" x="1062" y="463">places to check and</text>
+<text class="d-text" x="1062" y="479">what the run recorded</text>
+<rect class="d-tag" x="1122.56" y="410" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="1136.78" y="421.5">C++</text>
+</g>
+<g class="d-file">
+<rect class="d-box" x="90" y="650" width="200" height="92" rx="13"/>
+<text class="d-title" x="190" y="685">Window record</text>
+<text class="d-text" x="190" y="702">every window&#x27;s poses and</text>
+<text class="d-text" x="190" y="718">what it handed on</text>
+<rect class="d-tag" x="254.676" y="642" width="26.324" height="16" rx="4"/>
+<text class="d-tag-text" x="267.838" y="653.5">file</text>
+</g>
+<g class="d-tool">
+<rect class="d-box" x="430" y="650" width="240" height="92" rx="13"/>
+<text class="d-title" x="550" y="685">Replay with one change</text>
+<text class="d-text" x="550" y="702">--set key=value or</text>
+<text class="d-text" x="550" y="718">--term-scale source=k</text>
+<rect class="d-tag" x="632.556" y="642" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="646.778" y="653.5">C++</text>
+</g>
+<g class="d-tool">
+<rect class="d-box" x="770" y="650" width="240" height="92" rx="13"/>
+<text class="d-title" x="890" y="685">Diff</text>
+<text class="d-text" x="890" y="702">first window that differs,</text>
+<text class="d-text" x="890" y="718">which terms changed</text>
+<rect class="d-tag" x="972.556" y="642" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="986.778" y="653.5">C++</text>
+</g>
+<rect class="d-label-back" x="62.955" y="191.5" width="96.09" height="17" rx="4"/>
+<text class="d-label" x="111" y="204.5">checks the sum</text>
+<rect class="d-label-back" x="313.795" y="687.5" width="92.41" height="17" rx="4"/>
+<text class="d-label" x="360" y="700.5">--replay-from</text>
+<rect class="d-label-back" x="691.965" y="687.5" width="56.07" height="17" rx="4"/>
+<text class="d-label" x="720" y="700.5">its rows</text>
+<rect class="d-label-back" x="740.115" y="532.5" width="99.77" height="17" rx="4"/>
+<text class="d-label" x="790" y="545.5">the base&#x27;s rows</text>
+</svg>
+</div>
+<p class="meta">Terms used here: <a href="../terms.html#t-window">window</a>, <a href="../terms.html#t-term">term</a>, <a href="../terms.html#t-guess">guess</a>, <a href="../terms.html#t-prior">prior</a>, <a href="../terms.html#t-term-table">per-term table</a>. What the table's weight, hold and pull mean is explained in <a href="window-terms.html">The per-term table</a>.</p>
+
+<h2 id="probe-points">1. Probe points, during the run</h2>
+<p>A probe reads the solve and changes no result. There are three:</p>
+<ul>
+<li><b>The per-term table</b> (<code>log_window_terms = true</code> in <code>[lidar_odometry_debug_info]</code>): each
+term's weight and pull for the motions of the window, at the guess and at the result. A test checks that the table's
+terms add up to what the solver solves.</li>
+<li><b>The travel direction</b> of each window, so that two runs are compared per term only in matching axes (within 10
+degrees).</li>
+<li><b>Solve snapshots</b> (<code>probe_snapshot_from_s</code>, <code>probe_snapshot_to_s</code>,
+<code>probe_snapshot_stages = 'odometry'</code>): the whole linear problem of each window in a chosen range, term by term.
+Command line only.</li>
+</ul>
+<p>Probe points in the loop closure and the consistency stage are planned, not built.</p>
+
+<h2 id="rows">2. Rows, the files kept with the result</h2>
+<ul>
+<li><code>probe_rows.csv</code>: the common row form, with exact values, the run's settings hash and the build's commit.</li>
+<li><code>window_terms.csv</code> and <code>window_features.csv</code>: the per-term table and one line of readings per
+window. The tool reads either form of the table.</li>
+<li><code>solve_snapshots.bin</code>: only when a range was asked for; about 1.5 MB per solve.</li>
+</ul>
+<p>These files are the only link between the run and the questions. A replay writes the same files beside its capture.</p>
+
+<h2 id="queries">3. Questions become queries</h2>
+<p><code>dMapper-cmd --probe &lt;action&gt; &lt;input&gt;...</code> looks the action up in a registry. The input is a
+result folder, a <code>window_terms.csv</code> or a <code>probe_rows.csv</code>. From the rows it takes, per window, state
+(guess or result), motion and direction, each term's <b>stiffness</b> (its share of the weight: what holds) and
+<b>contribution</b> (its share of the pull: what pushes).</p>
+<div class="table-wrap"><table>
+<tr><th>Option</th><th>Selects</th></tr>
+<tr><td><code>--windows a-b</code> or <code>--seconds t0-t1</code></td><td>the windows; seconds are turned into window numbers, and the answer names them</td></tr>
+<tr><td><code>--state guess|result</code></td><td>before the first iteration or after the last</td></tr>
+<tr><td><code>--motion shift|stretch|curve|turn</code></td><td>the motion of the window</td></tr>
+<tr><td><code>--unknown along|side|up|roll|pitch|yaw</code></td><td>the direction</td></tr>
+<tr><td><code>--source</code>, <code>--by stiffness|contribution</code>, <code>--min</code>, <code>--top</code>, <code>--producer</code></td><td>one term, the ranking and how much to list</td></tr>
+<tr><td><code>--csv</code></td><td>the answer as CSV</td></tr>
+</table></div>
+<p>Exit code 0 is an answer. 2 is a wrong command line (an unknown action or option; no file is opened). 1 is an input that
+cannot be read or holds no rows the action reads. A reading that is not there is named NOT MEASURED, never zero. No state
+is kept between questions, so a person, a script and an agent get the same answer to the same question.</p>
+<p>Questions on whole solves (what the step took, which terms trade places) are answered in Python, by
+<code>tools/term_probes.py</code> on the snapshots and on rows. A question lives in one place only: a test fails when a
+name is both a Python query and a C++ action.</p>
+
+<h2 id="who-asks">4. Who asks</h2>
+<ul>
+<li><b>People and agents</b>, on the command line, one process per question.</li>
+<li><b>The report of one run</b>: <code>dMapper-cmd --probe report &lt;result&gt; --params &lt;settings.toml&gt;
+[--log &lt;log&gt;] [--top n] [--csv]</code>. It lists the places to check and ranked observations, the readings there,
+what held and what pushed each place (the same query functions as above) and what the later stages did. The run must have
+had the per-term table on.</li>
+<li><b>The result view</b> of the window marks the report's places on the trajectory, and a box of a spot or a section
+says in a sentence or two what the run recorded there. It does not show the terms or why: those numbers stay in the
+result's files and are read on the command line.</li>
+</ul>
+
+<h2 id="cause-tracing">5. Cause tracing: a replay with one change</h2>
+<p>The parts above show what was present in a run, not that one thing caused another. A replay repeats a section of the run
+bit for bit, so what differs after one change comes from that change.</p>
+<ol>
+<li><b>The base.</b> Replay the section with <code>--clock-free</code>: the iterations end by their count or by
+convergence, never by the time limit, which would make the result depend on the machine's load.</li>
+<li><b>One change.</b> <code>--set &lt;key&gt;=&lt;value&gt;</code> for one setting, or
+<code>--term-scale &lt;source&gt;=k</code> to multiply every weight of one term (k = 0 switches it off). A change makes the
+replay clock-free. A setting the replay cannot show (one read before the window loop) is refused with its reach, so "no
+effect" is never read where the replay could not show one.</li>
+<li><b>The diff.</b> <code>dMapper-cmd --probe diff &lt;base window_poses.csv&gt; &lt;changed window_poses.csv&gt;</code>
+names the change and the first window that differs. Per window it gives what came in from the window before apart from the
+window's own response, and per term the change of weight, stiffness and contribution. Terms are compared only if both
+replays wrote per-term rows.</li>
+</ol>
+<p>The section comes from a window capture (<code>dMapper-cmd --replay &lt;capture&gt; &lt;settings.toml&gt;</code>), or
+from a finished run's window record, which is on by default:</p>
+<pre>dMapper-cmd --replay-from &lt;result folder&gt; &lt;recording folder&gt; &lt;settings.toml&gt; --windows a-b [--clock-free]
+            [--set key=value | --term-scale source=k] [--to-end --out &lt;folder&gt;]</pre>
+<p>It rebuilds the map up to window a from the record, without solving, and runs windows a to b. With
+<code>--to-end</code> it runs to the last window and the later stages and saves a result.</p>
+<div class="note">The diff says where a change acts and how much, not why. A change early in a section spreads to all
+windows after it. Judge the size of a difference against the section's spread under meaningless changes, and change one
+thing at a time. Cause tracing answers on the odometry; for loop closure settings there is the loop closure replay.</div>
+
+<h2 id="example">An example: one window of a recording</h2>
+<p>A recording with a stall in a corridor. The numbers were read from its saved run.</p>
+<ol>
+<li>During the run, with the per-term table on, each window's rows were saved. Nothing is run again.</li>
+<li>The question: which terms hold window 489 against the stretch motion (travelling further or shorter)?
+<pre>dMapper-cmd --probe who &lt;result folder&gt; --windows 489 --state guess --motion stretch --unknown along --csv</pre></li>
+<li>The command looks up <code>who</code>, checks the selection, reads the rows and runs the query.</li>
+<li>The answer: the velocity prior holds 87 % of the stiffness (weight 15,939) and pushes 0. It holds the window; it does
+not push it.</li>
+<li>The next question: what fights over the section around it?
+<pre>dMapper-cmd --probe fights &lt;result folder&gt; --seconds 179-183</pre></li>
+<li>The answer names the seconds as windows 499 to 509: 50 of 264 moments fight. The largest is window 502, the LiDAR term
++11.2 mm against the velocity prior -15.1 mm.</li>
+<li>To test whether the prior causes something, replay the section with <code>--term-scale velocity_prior=0.5</code> and
+compare it with the clock-free base.</li>
+</ol>
+
+<h2 id="adding">Adding a question or a probe</h2>
+<ul>
+<li><b>A question on the per-term rows:</b> a new action in <code>probe_actions()</code>
+(<code>src/application/probe_registry.cpp</code>) with its query function
+(<code>src/application/term_queries.cpp</code>).</li>
+<li><b>A question on whole solves:</b> a file in <code>tools/probes/queries/</code>.</li>
+<li><b>A new reading of a solve:</b> a file in <code>tools/probes/</code>. Both kinds of Python file are found by name;
+what they must declare is in <a href="../tools.html#ins-probes">Solve probes</a>.</li>
+<li>Do not answer a question with a one-off script, and do not put it in both C++ and Python. Check a new probe on a
+made-up solve with a known answer before reading a real run.</li>
+</ul>
+
+<h2 id="which-command">Which command for which question</h2>
+<div class="table-wrap"><table>
+<tr><th>Question</th><th>Command</th></tr>
+<tr><td>Where in this run should I look first?</td><td><code>dMapper-cmd --probe report &lt;result&gt; --params &lt;toml&gt;</code></td></tr>
+<tr><td>What holds the windows of a range, and by how much?</td><td><code>--probe summary &lt;input&gt; --windows a-b</code></td></tr>
+<tr><td>What does each term say in one window, or how do two runs differ in it?</td><td><code>--probe table &lt;input&gt;... --windows N</code></td></tr>
+<tr><td>Who holds and who pushes?</td><td><code>--probe who &lt;input&gt; --windows a-b</code></td></tr>
+<tr><td>Where do terms push against each other?</td><td><code>--probe fights &lt;input&gt; --seconds t0-t1</code></td></tr>
+<tr><td>Where is one term the largest?</td><td><code>--probe dominates &lt;input&gt; --source &lt;name&gt;</code></td></tr>
+<tr><td>What did one change do to a section?</td><td><code>--replay</code> or <code>--replay-from</code> twice, then <code>--probe diff</code></td></tr>
+<tr><td>What did the step take, which terms trade places?</td><td><code>python tools/term_probes.py run &lt;solve_snapshots.bin&gt; --probes share --out rows.csv</code>, then <code>term_probes.py &lt;query&gt; rows.csv</code> (<code>compare</code>, <code>course</code>, <code>taken</code>, <code>warn</code>)</td></tr>
+</table></div>
+
+<h2 id="see-also">See also</h2>
+<ul><li><a href="window-terms.html">The per-term table</a></li><li><a href="../tools.html#ins-probes">Solve probes</a></li><li><a href="honesty-readings.html">Honesty readings</a></li><li><a href="tools-README.html">tools/README.md: the per-term tool, cause tracing, term_probes.py</a></li></ul>
+<div class="pager"><a href="../tools.html"><small>Back to the chapter</small>Measuring tools</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

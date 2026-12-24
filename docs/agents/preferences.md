@@ -1,7 +1,9 @@
 # Shared preferences
 
-Latest authorization (2026-11-15): continue fixing the map without per-run
-approval stops; user explicitly revoked them. Preserve tests, independent review
+Rule in force (user, 2026-12-24): subagents may be started without asking; runs
+and batches need a clear go; nothing is built that was not agreed on with the
+user, by a subagent either. A finding is told, not built; a question is not a go; an earlier
+go does not carry over to other work. Preserve tests, independent review
 and map-quality gates. Do not end work merely to answer a status or filename
 question. User replay settings belong in `settings/livox-vertical.toml`, paired
 with the matching executable; no hidden Huber environment flags.
@@ -39,9 +41,9 @@ instructions override them. Keep personal/global configuration outside this repo
   change can behave differently there (see CLAUDE.md). Long batches use one
   background job with concise tables; check disk first and coordinate cache and
   executable ownership. Ask before deleting existing experiment outputs.
-  Continue authorized work after status/roadmap questions; do not stop merely
-  to report progress. Ask only when necessary information or a substantive new
-  decision is missing (user reiterated this explicitly on 2026-11-12).
+  Continue work that has a go after status/roadmap questions; do not stop merely
+  to report progress. Ask when necessary information or a decision is missing,
+  and before any new run, batch or unasked building (user, 2026-12-24).
 - **Independent review:** before a substantive cause/verdict/recommendation,
   give an independent reviewer the claim, evidence, alternatives and prior
   contradictions. Fold its findings into the answer and disclose what changed.

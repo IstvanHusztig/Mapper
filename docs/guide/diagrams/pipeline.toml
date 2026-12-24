@@ -1,0 +1,135 @@
+title = "Pipeline: points and IMU samples are loaded, the IMU gives an orientation per sample, the points are cut into windows, each window is guessed, optimized against the map and handed on, and the result is exported"
+size = [980, 372]
+
+[[band]]
+at = [420, 6, 400, 360]
+kind = "run"
+title = "FOR EVERY WINDOW"
+
+[[box]]
+id = "load"
+at = [10, 60, 160, 66]
+kind = "file"
+title = "LAZ points"
+text = "1 · load and filter"
+tag = "file"
+link = "#loading-and-filtering-the-points"
+tip = "1 · Load and filter the points"
+
+[[box]]
+id = "imu"
+at = [10, 236, 160, 66]
+kind = "file"
+title = "IMU samples"
+text = "2 · an orientation each"
+tag = "file"
+link = "#an-orientation-for-every-imu-sample"
+tip = "2 · An orientation for every IMU sample"
+
+[[box]]
+id = "windows"
+at = [220, 146, 160, 70]
+kind = "run"
+title = "3 · Windows"
+text = "a pose for every point"
+link = "#windows-and-a-pose-for-every-point"
+tip = "3 · Windows and a pose for every point"
+
+[[box]]
+id = "map0"
+at = [220, 40, 160, 66]
+kind = "probe"
+title = "4 · Initial map"
+text = "from the first points"
+link = "#the-initial-map"
+tip = "4 · The initial map"
+
+[[box]]
+id = "guess"
+at = [436, 146, 160, 70]
+kind = "run"
+title = "5 · Initial guess"
+text = "previous end + IMU"
+link = "#initial-guess-for-the-next-window"
+tip = "5 · Initial guess for the next window"
+
+[[box]]
+id = "solve"
+at = [640, 136, 164, 90]
+kind = "tool"
+title = "6 · Optimize"
+text = """points against the map
++ IMU, speed, bias"""
+link = "#window-optimization"
+tip = "6 · Window optimization"
+
+[[box]]
+id = "handoff"
+at = [640, 282, 164, 66]
+kind = "run"
+title = "7 · Hand-off"
+text = "end, speed, gyro bias"
+link = "#hand-off-and-gyro-bias"
+tip = "7 · Hand-off and gyro bias"
+
+[[box]]
+id = "map"
+at = [430, 282, 172, 66]
+kind = "probe"
+title = "8 · Map update"
+text = "adds the window's points"
+link = "#map-update"
+tip = "8 · Map update"
+
+[[box]]
+id = "export"
+at = [856, 146, 116, 70]
+kind = "file"
+title = "9 · Export"
+text = "cloud and path"
+tag = "files"
+link = "#export"
+tip = "9 · Export"
+
+[[arrow]]
+from = "load"
+to = "windows"
+
+[[arrow]]
+from = "imu"
+to = "windows"
+
+[[arrow]]
+from = "load"
+to = "map0"
+
+[[arrow]]
+from = "windows"
+to = "guess"
+
+[[arrow]]
+from = "guess"
+to = "solve"
+
+[[arrow]]
+from = "map0"
+to = "solve"
+sides = ["right", "top"]
+
+[[arrow]]
+from = "solve"
+to = "handoff"
+
+[[arrow]]
+from = "handoff"
+to = "map"
+
+[[arrow]]
+from = "map"
+to = "guess"
+kind = "loop"
+text = "next window"
+
+[[arrow]]
+from = "solve"
+to = "export"

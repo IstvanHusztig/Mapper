@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Performance fixes · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/PERFORMANCE.md: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a class="here" href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 12, <a href="../code.html">How the code is built</a> · Performance fixes</p>
+<h1 id="performance-fixes">Performance fixes</h1>
+<p>This page lists the changes that made dMapper faster or kept it from becoming slower: what was slow, what changed, what it gained, and how the result was checked. It also lists the settings that trade speed for accuracy or reproducibility, and the open performance findings.</p>
+<p>Times are for the reference recordings in <code>raw data/</code>, with the Release build and <code>settings/l2-vertical.toml</code>:</p>
+<ul>
+<li><code>44</code> is the full recording, 690 windows, about 10 min (30 min before the performance fixes);</li>
+<li><code>44_short</code> is its first 30 s, 70 windows, about 1.5 min (3.5 min before).</li>
+</ul>
+<h2 id="summary">Summary</h2>
+<div class="table-wrap"><table>
+<tr><th>Fix</th><th>Date</th><th>Where</th><th>Gain</th><th>Results</th></tr>
+<tr><td><a href="#1-sparse-band-of-the-normal-matrix">Sparse band of the normal matrix</a></td><td>2026-09-30</td><td>window optimizer</td><td>about 35 % less time per window</td><td>bit-identical</td></tr>
+<tr><td><a href="#2-release-build-by-default">Release build by default (presets)</a></td><td>2026-10-01</td><td>build</td><td>hours → about 30 min on 44</td><td>same code</td></tr>
+<tr><td><a href="#3-release-optimization-flags">Release optimization flags</a></td><td>(inherited)</td><td>build</td><td>faster arithmetic (not measured here)</td><td>last bits differ from a build without <code>/fp:fast</code></td></tr>
+<tr><td><a href="#4-gui-frame-rate-cap">GUI frame-rate cap</a></td><td>2026-10-02</td><td>GUI</td><td><code>44_short</code> in the GUI: 510–570 s → 195 s (CLI 197 s)</td><td>GUI = CLI again</td></tr>
+<tr><td><a href="#5-remaining-time-estimate">Remaining-time estimate from the odometry start</a></td><td>2026-10-01</td><td>GUI</td><td>a realistic estimate (no speed gain)</td><td>–</td></tr>
+<tr><td><a href="#6-place-only-the-next-window">Place only the next window</a></td><td>2026-10-03</td><td>window loop</td><td>237,705 → 689 window placements on 44: 6.7 s → 0.02 s (about 0.4 % of the run)</td><td>last bits, within 1e-6</td></tr>
+<tr><td><a href="#7-deterministic-multithreading">Deterministic multithreading</a></td><td>2026-10-05</td><td>window optimizer</td><td>44: odometry 1578 → 1060 s (−33 %), whole run 1990 → 1467 s (−26 %)</td><td>bit-identical</td></tr>
+<tr><td><a href="#8-banded-normal-matrix">Banded normal matrix</a></td><td>2026-10-08</td><td>window optimizer</td><td>44: odometry 1060 → 689 s (−35 %), whole run 1467 → 1137 s (−22 %)</td><td>bit-identical on <code>44_short</code>; full 44 within 1e-9</td></tr>
+<tr><td><a href="#9-fixed-cholesky-pattern">Fixed Cholesky pattern</a></td><td>2026-10-08</td><td>window optimizer</td><td>44: odometry 689 → 510 s (−26 %), whole run about 1090 → 908 s</td><td>within 1e-10</td></tr>
+<tr><td><a href="#10-one-floating-point-mode">One floating-point mode (<code>/fp:precise</code>)</a></td><td>2026-10-08</td><td>build</td><td>no speed cost measured</td><td>results change by cm–dm over the 44 (new baselines)</td></tr>
+<tr><td><a href="#11-faster-consistency">Faster consistency</a></td><td>2026-10-08</td><td>consistency</td><td>44: consistency (10 passes) 363.6 → 44.7 s (−88 %), processing time 888 → 628 s</td><td>within 1e-10 (new baselines)</td></tr>
+<tr><td><a href="#12-stored-ndt-cell-inverses">Stored NDT cell inverses</a></td><td>2026-10-08</td><td>window optimizer, consistency</td><td>44: odometry 517 → 490 s (−5 %), processing time 628 → 601 s</td><td>bit-identical</td></tr>
+<tr><td><a href="#13-imu-always-on-a-cost">IMU always on (a cost, for precision)</a></td><td>2026-10-09</td><td>window optimizer, loop closure</td><td>44: processing time 715 → 1249 s (1.75×), <code>44_short</code> 76 → 120 s</td><td>new algorithm (new baselines)</td></tr>
+<tr><td><a href="#14-surface-pattern-only-the-filled-cells">Surface pattern: only the filled cells</a></td><td>2026-12-23</td><td>surface pattern</td><td>Livox 3: odometry 149 → 98 s (−34 %), whole run 618 → 555 s</td><td>bit-identical</td></tr>
+</table></div>
+<h2 id="1-sparse-band-of-the-normal-matrix">1. Sparse band of the normal matrix</h2>
+<p><b>Problem.</b> Each window's Levenberg–Marquardt iteration builds a dense normal matrix: 6 unknowns per trajectory node plus 3 gyro-bias unknowns. Every iteration, the whole dense matrix was scanned and turned into a sparse matrix for the Cholesky solver. Most of it is zero, because a node is only connected to its neighbours.</p>
+<p><b>Fix.</b> Only the band that can hold values (neighbouring nodes and the bias unknowns) is converted to sparse form. Today this is <code>pose_band_to_sparse</code> in <code>src/domain/normal_equations.cpp</code>, tested in <code>tests/normal_equations_test.cpp</code>.</p>
+<p><b>Effect.</b> About 35 % less time per window, with bit-identical results. It also reduced how often a window reached the 10 s <code>real_time_threshold_seconds</code> under CPU load. Before this fix, recording b1 needed up to 9 s per window, so the time limit could cut iterations and change results.</p>
+<p>Commit <code>fea1751</code>.</p>
+<h2 id="2-release-build-by-default">2. Release build by default</h2>
+<p><b>Problem.</b> Visual Studio's default configuration was an unoptimized Debug build (<code>/Od</code>). A Ctrl+F5 run of 44 took hours, and the remaining-time estimate looked absurd. The build looked like Release, but wasn't.</p>
+<p><b>Fix.</b> <code>CMakePresets.json</code> defines exactly two configurations, <code>x64-Release</code> and <code>x64-Debug</code> (Ninja + cl, <code>out/build/&lt;preset&gt;</code>). Data is always processed with <code>x64-Release</code>. Other build trees are not to be added.</p>
+<p><b>Effect.</b> 44 runs in about 30 min instead of hours.</p>
+<p><b>Check first</b> when a run is slow: the path of the running <code>dMapper.exe</code> must contain <code>x64-Release</code>.</p>
+<p>Commit <code>9b822c4</code>.</p>
+<h2 id="3-release-optimization-flags">3. Release optimization flags</h2>
+<p><code>-DHD_CPU_OPTIMIZATION=AUTO|INTEL|AMD|ARM|GENERIC</code> in <code>CMakeLists.txt</code> sets the Release flags:</p>
+<ul>
+<li>every MSVC Release build uses <code>/O2 /GL /fp:precise</code> with <code>/LTCG</code> (whole-program optimization);</li>
+<li><code>AMD</code> (what <code>AUTO</code> picks on this machine) adds <code>/Oi /Ot /Oy</code>.</li>
+</ul>
+<p>Until 2026-10-08 the <code>AMD</code> build also used <code>/fp:fast</code>; see <a href="#10-one-floating-point-mode">fix 10</a> for why it is gone.</p>
+<h2 id="4-gui-frame-rate-cap">4. GUI frame-rate cap</h2>
+<p><b>Problem.</b> <code>display()</code> ended with <code>glutPostRedisplay()</code>, so the GUI redrew the whole trajectory and the ImGui windows hundreds of times per second, competing with the processing thread. A GUI run of <code>44_short</code> took 510–570 s against 197 s on the CLI.</p>
+<p>This also changed results. A slow window stops at <code>real_time_threshold_seconds</code>:</p>
+<ul>
+<li><code>lio_result_5</code> differed from the CLI by 1–2 mm;</li>
+<li><code>lio_result_7</code> differed by 9e-9 m.</li>
+</ul>
+<p><b>Fix.</b> <code>schedule_redraw()</code> in <code>src/presentation/gui/lidar_odometry_gui.cpp</code> redraws on a <code>glutTimerFunc</code> timer:</p>
+<ul>
+<li>about 10 frames per second during a run;</li>
+<li>about 60 otherwise, so the camera stays smooth.</li>
+</ul>
+<p><b>Effect.</b> The GUI ran <code>44_short</code> in 194.9 s (0.99× the CLI), and the result is identical with the baseline.</p>
+<p>Change <code>gui-frame-rate-cap</code>, commit <code>c410577</code>.</p>
+<p>The live point-cloud preview added later keeps this budget. It adds at most 4 finished windows per frame, thinned to 0.10 m voxels, and a full 44 GUI run took 1.03× the CLI time. Its memory use is an open finding (below).</p>
+<h2 id="5-remaining-time-estimate">5. Remaining-time estimate</h2>
+<p>The GUI's estimate used to extrapolate from the start of the run, including data loading, so it was wrong for most of the odometry. It now extrapolates from the start of the odometry stage. The processing is not faster, but the estimate is right.</p>
+<p>Commit <code>9b822c4</code>.</p>
+<h2 id="6-place-only-the-next-window">6. Place only the next window</h2>
+<p><b>Problem.</b> After each window, <code>optimize_windows</code> (<code>src/application/run_odometry.cpp</code>) places all later windows again, each after the new end of the one before it. That is quadratic in the number of windows: about 238,000 placements on 44, where 690 are enough. Only the next window's placement is ever read.</p>
+<p><b>Fix.</b> Place only window <code>i + 1</code>. If a run fails at a window, place the remaining windows once, so the saved trajectory stays continuous.</p>
+<p><b>Effect.</b> A benchmark of the placement loops alone (690 windows of 360 nodes, Release flags) gives 6.5–6.8 s for the old loop and 0.018 s for the new one, so the fix saves about 7 s of the roughly 27-minute 44 run. That is smaller than the run-to-run variation, so the whole-run times can't show it:</p>
+<ul>
+<li><code>44_short</code>: 163–164 s with the fix, 165 s for master;</li>
+<li><code>44</code>: 1567 s with the fix, 1651 s for master the same day.</li>
+</ul>
+<p>Because the old cost grows with the square of the number of windows, it would have reached about 3 % of a 5,000-window run and 12 % of a 20,000-window run. The fix also removes the rounding error of rebuilding window <code>j</code> <code>j</code> times. The results changed only in the last bits (44: at most 1e-9), and new baselines were written.</p>
+<p>OpenSpec change <code>chain-next-window-only</code>. The full explanation, with diagrams and numbers, is in <a href="../../window-chaining.html"><code>window-chaining.html</code></a>.</p>
+<h2 id="7-deterministic-multithreading">7. Deterministic multithreading</h2>
+<p><b>Problem.</b> The NDT point loops of <code>optimize_lidar_odometry</code> took 47 % of the odometry and ran on one of the machine's 16 cores. <code>useMultithread = true</code> ran them in parallel, but the results changed from run to run. Each point added its terms into its own trajectory node's block under a per-node lock, so the points of a node arrived in thread order, and floating-point sums depend on order. Because of that the setting was off.</p>
+<p><b>Fix.</b> The points are grouped by node, keeping their order (a counting sort per call), and the nodes run in parallel (<code>std::execution::par</code>). Each node's points are added in their original order, with no lock. A point writes only its own node's block, so every block receives exactly the additions of the serial loop, in the same order. The results are therefore the same bits with or without threads. <code>useMultithread</code> was first made <code>true</code> by default, then removed as a setting (change <code>builtin-multithread</code>, 2026-10-06): the parallel loop is always on. The serial path is the same code with a sequential loop over the nodes. The old lock inside <code>par_unseq</code> was formally undefined behaviour, and it is gone.</p>
+<p><b>Effect</b> (fast build, with <code>log_stage_timing</code>; before = the <code>stage-timing</code> profile):</p>
+<div class="table-wrap"><table>
+<tr><th></th><th><code>44_short</code> before</th><th><code>44_short</code> after</th><th><code>44</code> before</th><th><code>44</code> after</th></tr>
+<tr><td>NDT indoor loop (with the grouping), per iteration</td><td>6.27 ms</td><td>1.76 ms</td><td>6.05 ms</td><td>1.74 ms</td></tr>
+<tr><td>NDT outdoor loop, per iteration</td><td>5.06 ms</td><td>0.85 ms</td><td>4.63 ms</td><td>0.88 ms</td></tr>
+<tr><td>odometry</td><td>166.0 s</td><td>108.8 s</td><td>1578.5 s</td><td>1059.6 s (−33 %)</td></tr>
+<tr><td>whole run</td><td>200 s</td><td>144 s</td><td>1990 s</td><td>1467 s (−26 %)</td></tr>
+</table></div>
+<p>The two loops together run 4.1× faster. They are now 17 % of the odometry. The dense normal-matrix setup (4.1 ms per iteration, 27 %) is the largest phase, which is the next change, <code>banded-normal-matrix</code>.</p>
+<p><b>Checks.</b></p>
+<ul>
+<li>Unit tests in <code>tests/scan_to_map_test.cpp</code>, on the synthetic room and corridor, with points in order and shuffled: multithreaded and single-threaded optimizations give exactly equal poses, bias and translation information, and two multithreaded runs are equal. Before the fix, all ten checks failed on every run.</li>
+<li><code>44_short</code>, precise and fast builds: IDENTICAL with the setting off and on.</li>
+<li>The full 44 with the new default: IDENTICAL with the manifest; only the params TOML records the settings.</li>
+</ul>
+<p>OpenSpec change <code>deterministic-multithread</code>.</p>
+<h2 id="8-banded-normal-matrix">8. Banded normal matrix</h2>
+<p><b>Problem.</b> After fix 7, 46 % of the odometry went on one dense matrix. Each Levenberg–Marquardt iteration allocated and zeroed the window's 2166×2166 normal matrix (37 MB for 360 nodes), filled a narrow band of it, copied that band into a sparse matrix, and freed it again, 100 times per window. Per iteration on 44: 4.09 ms for the setup, about 1.7 ms for the rest (mostly freeing it), 1.30 ms for the copy.</p>
+<p><b>Fix.</b> <code>BandedNormalMatrix</code> (<code>src/domain/normal_equations.{h,cpp}</code>) stores only the band: 17 parameters on each side of the diagonal (more in the few windows where the accelerometer term is active, from the span of its terms), plus the rows and columns of the extra unknowns (gyro bias, acceleration offset). Every element receives exactly the additions, in the same order, that the dense element got, so the sums are the same bits. Its conversion to a sparse matrix gives the same entries and the same pattern as the old band copy, so the Cholesky ordering is unchanged. The band is computed before anything is added, since it depends only on the timestamps. The fix-origin term is added to the band directly instead of through three small sparse products.</p>
+<p><b>Effect</b> (fast build, <code>log_stage_timing</code>; before = fix 7):</p>
+<div class="table-wrap"><table>
+<tr><th></th><th><code>44_short</code> before</th><th><code>44_short</code> after</th><th><code>44</code> before</th><th><code>44</code> after</th></tr>
+<tr><td>setup, per iteration</td><td>4.08 ms</td><td>0.12 ms</td><td>4.09 ms</td><td>0.17 ms</td></tr>
+<tr><td>rest of the iteration (freeing), total</td><td>12.7 s</td><td>0.8 s</td><td>118.2 s</td><td>3.7 s</td></tr>
+<tr><td>assembly, per iteration</td><td>1.30 ms</td><td>1.00 ms</td><td>1.30 ms</td><td>1.11 ms</td></tr>
+<tr><td>odometry</td><td>108.8 s</td><td>72.2 s</td><td>1059.6 s</td><td>688.7 s (−35 %)</td></tr>
+<tr><td>whole run</td><td>144 s</td><td>107 s</td><td>1467 s</td><td>1137 s (−22 %)</td></tr>
+</table></div>
+<p><b>Checks.</b></p>
+<ul>
+<li><code>tests/normal_equations_test.cpp</code> compares the type with a dense matrix and the old band copy, bit for bit and pattern included (random blocks, edges, couplings with 0, 3 and 6 extra unknowns, bands of 17 and 113, cancelling additions, writes outside the band). That test file is compiled with <code>/fp:precise</code>: with <code>/fp:fast</code> the compiler reordered the test's own dense reference sum and the comparison failed by 1e-12 on 5 % of the elements, although both sides equal a plain sequential sum in isolation.</li>
+<li><code>44_short</code>, precise and fast builds: IDENTICAL with the precise reference and the manifest.</li>
+<li>Full 44, fast build: within 1e-9 of the baseline (trajectories; results JSON 8e-14), not bit-identical. This is the <code>/fp:fast</code> effect on the long run when the shape of a function changes; the 44 baselines were refreshed from this run.</li>
+</ul>
+<p>OpenSpec change <code>banded-normal-matrix</code>.</p>
+<h3 id="cholesky-symbolic-reuse-measured-not-possible-bit-identically">Cholesky symbolic reuse: measured, not possible bit-identically</h3>
+<p>The two sparse Cholesky solves were 44 % of the odometry, and on <code>44_short</code> <code>analyzePattern</code> (the fill-reducing ordering and the elimination tree) was 21.6 s of the 72.1 s (30 %), the numeric <code>factorize</code> only 6.7 s. Reusing the analysis does not work while the result must stay the same bits: the analysis depends only on the sparsity pattern, but the pattern differed on every call. The number of stored entries wobbled by about ±100 of 33,000 between iterations, with about 930 of 2160 columns differing by a few entries (entries that are exactly zero in one iteration and tiny in the next; 6,900 analyses in 6,900 covariance solves, 7,000 in 7,000 damped solves). A cache guarded by a pattern comparison never hit. Fix 9 solves it with a fixed pattern, which is a numerical change.</p>
+<h2 id="9-fixed-cholesky-pattern">9. Fixed Cholesky pattern</h2>
+<p><b>Problem.</b> See the end of fix 8: the symbolic analysis of the two Cholesky solves was 30 % of the odometry, and could not be reused because the sparsity pattern changed on every call (exactly-zero entries came and went).</p>
+<p><b>Fix.</b> <code>BandedNormalMatrix</code> records which elements were written, and <code>to_sparse()</code> emits exactly those, explicit zeros included. The pattern then depends on which terms were added and not on whether a sum happens to be exactly zero, so it is the same from one iteration to the next. A <code>PatternCachedCholesky</code> keeps the symbolic analysis while the pattern compares equal (and redoes it when it differs, so a changed pattern can never give a wrong result), and a <code>ScanToMapWorkspace</code> with the two solvers (covariance of the extra unknowns, damped solve) lives for one run. With <code>log_stage_timing</code> the summary prints the analysis counts: on the full 44, 57 + 58 analyses in 68,900 + 69,000 solves (on <code>44_short</code> 6 + 7 in 6,900 + 7,000).</p>
+<p>The explicit zeros change the fill-reducing ordering, so the solves round differently: this is a numerical change, not a refactor. It is small: on <code>44_short</code> the trajectories moved by at most 1e-10 (JSON 4e-12), and the experiment on the full 44 (fast build, against the fast baseline) by at most 1e-10 with the <code>eval_odometry.py</code> metrics unchanged to the printed precision.</p>
+<p><b>Effect</b> (<code>44_short</code>, <code>/fp:precise</code>): covariance solve 2.30 → 0.67 ms and damped solve 2.78 → 1.18 ms per iteration; odometry 68.8 → 52.8 s (−23 %), processing time 101.5 → 86.2 s. Full 44: odometry 510 s (689 s before), processing time 888 s.</p>
+<p><b>Checks.</b> <code>tests/normal_equations_test.cpp</code>: written zeros stay in the pattern, a diagonal block writes all 36 elements, the cache keeps the analysis for one pattern and redoes it for another pattern or size and always equals a fresh object bit for bit. <code>tests/scan_to_map_test.cpp</code>: an optimizer window with a workspace equals one without, bit for bit, with at most 3 analyses in 30 iterations.</p>
+<p>OpenSpec change <code>fixed-pattern-precise-fp</code>.</p>
+<h2 id="10-one-floating-point-mode">10. One floating-point mode</h2>
+<p><b>Problem.</b> The <code>AMD</code> Release build (what <code>AUTO</code> chose here) used <code>/fp:fast</code>. It was meant to be faster, but its gain was never measured, and it made results depend on how the compiler happened to order sums: an exact refactor could move the long run by about 1e-9, so exact refactors were checked with a second "precise" build against a second reference, the full 44 had a <code>--tolerance 1e-6</code> rule, and a unit test's own reference sum was reordered into failing.</p>
+<p><b>Measured.</b> Fast and precise builds ran <code>44_short</code> in 107/105 s, 147/147 s, 205/202 s, 211/214 s in the step checks of 2026-10-05 to 08, and with the final change (below) the precise build is the same speed. So <code>/fp:fast</code> bought 0–2 %, within run-to-run noise.</p>
+<p><b>Fix.</b> <code>/fp:fast</code> is gone from <code>CMakeLists.txt</code>; MSVC Release uses <code>/O2 /GL /fp:precise</code> everywhere, <code>/Oi /Ot /Oy</code> stay. The <code>/fp:precise</code> workaround for the <code>BandedNormalMatrix</code> test is gone. <code>44_short</code> built this way is bit-identical with the old precise reference, so the switch changes nothing but the compiler mode.</p>
+<p><b>Correction (2026-10-08, change <code>odometry-stall-fix</code>).</b> The size of the change was understated here: compared pose by pose (<code>tools/trajectory_seams.py</code>), the two builds differ by up to 1.03 m on the full 44, and the precise build drew a ghost wall. The cause was not the compiler mode but a fragile on/off gate of the accelerometer term in a blind passage, which the last bits tipped; it is fixed by the degeneracy-aware NDT terms (see <code>docs/degeneracy-information.html</code>), after which the two builds differ by at most 0.31 m and neither has the ghost wall. A change that alters numbers is now also compared pose by pose, and against a <code>/fp:fast</code> build of the same code when it touches the odometry.</p>
+<p><b>What it costs: new numbers.</b> Precise and fast results are not the same, and the difference is larger than the earlier "millimetres over a run":</p>
+<ul>
+<li><code>44_short</code>: the two baselines differ by up to 2 cm in position;</li>
+<li>the full 44: the calculated route is 215.46 m long against 216.06 m, and some per-window gyro-bias estimates differ by up to 0.19 °/s.</li>
+</ul>
+<p>The quality metrics of <code>tools/eval_odometry.py</code> are equal or slightly better with precise (jitter 0.068/0.37 → 0.069/0.37 °, window yaw difference 1.37 → 1.33 °, spikes above 3 °: 6 → 4, final yaw −126.4 → −126.0 ° against the gyro's −136.9 → −136.8 °). With no ground truth neither mode can be called closer to the truth; the point of the switch is that the result no longer depends on compiler reordering. The old fast baselines are kept as <code>raw data/44_baseline_2026-10-08b</code> and <code>raw data/44_short_baseline_2026-10-08b</code>.</p>
+<p><b>Consequences.</b> One build and one set of baselines: a refactor of numeric code is checked on <code>44_short</code>, and the full 44 once per change, bit for bit against the manifests; the tolerance rule and the precise-build procedure are gone.</p>
+<p>OpenSpec change <code>fixed-pattern-precise-fp</code>.</p>
+<h2 id="11-faster-consistency">11. Faster consistency</h2>
+<p><b>Problem.</b> <code>Consistency</code> was 363.6 s of the 888 s full 44 (10 passes). Its profile (<code>log_stage_timing</code>): sparse products 156.6 s (43 %), sparse build 50.6 s (14 %), serial point loop 48.4 s (13 %), smoothness term 30.6 s (8 %), solve 24.3 s (7 %), chunk preparation 22.4 s (6 %), loading the points 12.8 s, <code>update_rgd</code> 12.7 s.</p>
+<p><b>Fix.</b></p>
+<ul>
+<li>The normal equations are accumulated directly into a <code>BandedNormalMatrix</code> (band 17) and a dense right-hand side, with no triplet lists and no sparse products: the point terms of each node in parallel, in point order (a point writes only its own node's block); the smoothness blocks in parallel batches added in order; then <code>to_sparse()</code> and the Cholesky.</li>
+<li>A <code>ConsistencyData</code> object lives for one run: the points with their nodes are loaded once instead of in every pass, and the Cholesky symbolic analysis is kept (<code>PatternCachedCholesky</code>) because the pattern is the same in every pass.</li>
+<li>The chunks of 1M points (each with its own NDT map) are built in parallel, at most 8 at a time, and their partial sums are merged in chunk order, so the result does not depend on the thread timing.</li>
+</ul>
+<p><b>Effect</b> (full 44, 10 passes): consistency 363.6 → 87.7 s (direct accumulation) → 44.7 s (shared data, parallel chunks): chunks 18.6 s, assembly 9.2 s, solve 9.2 s, smoothness 4.6 s, loading 1.3 s. <code>44_short</code> consistency 38.7 → 13.2 s after the first step. Whole full 44: processing time 888 → 628 s (odometry 517 s, consistency 45 s).</p>
+<p><b>Checks.</b> <code>ctest</code> passes; the recorded numbers of the consistency tests are unchanged to the printed precision, and a new case runs several chunks twice and requires identical results. The full 44 is within 1e-10 of the previous baseline (<code>eval_odometry.py</code> metrics unchanged to the printed precision); a repeat of <code>44_short</code> is bit-identical with itself. Because the order of the sums changed the results are not bit-identical with the old baseline, so the baselines were refreshed (old ones kept as <code>*_2026-10-08c</code>). Not added: a dedicated unit test of the assembled normal equations (the assembly is not exposed); the end-to-end consistency tests cover it.</p>
+<p>OpenSpec change <code>consistency-speedup</code>.</p>
+<h2 id="12-stored-ndt-cell-inverses">12. Stored NDT cell inverses</h2>
+<p><b>Problem.</b> In each of the 69,000 Levenberg–Marquardt iterations of the full 44, every point that hit an NDT cell inverted that cell's 3×3 covariance again (<code>cov.inverse()</code> and the two threshold tests), and converted its node's pose to Tait-Bryan form (trigonometry), although both depend only on the cell or the node. A micro-benchmark (serial, 600,000 points against the synthetic room and corridor maps) split the work of one point into: transform 5 %, cell index + <code>find</code> 11 %, inverse + thresholds 19 %, pose conversion 12 %, the two generated terms 53 %.</p>
+<p><b>Fix.</b> <code>NdtBucket</code> stores <code>cov_inverse</code> and whether the cell is usable; <code>update_rgd</code> refreshes the cells it added or changed once, at its end (<code>refresh_cell_inverse</code>), and the loops read them through <code>ndt_cell_inverse</code> (a cell that never went through <code>update_rgd</code> is inverted on the spot with the same expression). The node's pose is converted once per node instead of once per point, in both NDT loops and in <code>Consistency</code>. The values are computed by the same expressions, so the results are the same bits.</p>
+<p><b>Effect</b> (<code>44_short</code>, 7000 calls each): indoor loop 1.905 → 1.694 ms (−11 %), outdoor loop 0.957 → 0.836 ms (−13 %), odometry 51.9 → 49.8 s. Full 44: indoor 1.613 ms and outdoor 0.810 ms per iteration, odometry 516.7 → 490.5 s, processing time 628 → 601 s (wall-clock 622 s). The gain is smaller than the serial benchmark promised, because the loops already run on 16 threads and are partly memory-bound.</p>
+<p><b>Not done.</b> A flat lookup table instead of <code>unordered_map::find</code> (task 3.1 of the change): <code>find</code> was about 11 % of the serial loop work, so about 4 % of the odometry at best, for a changed container read by several threads.</p>
+<p><b>Checks.</b> <code>tests/ndt_map_test.cpp</code>: after one and after two <code>update_rgd</code> calls (both statistics modes) every cell's stored inverse equals <code>cov.inverse()</code> bit for bit and the usable flag matches the thresholds. <code>tests/scan_to_map_test.cpp</code>: an optimizer run with the stored inverses equals one inverting on the spot, bit for bit. <code>ctest</code> passes; <code>44_short</code> IDENTICAL with its manifest; the full 44 differs from its manifest only in the parameter file (the timing setting of the run).</p>
+<p>OpenSpec change <code>ndt-lookup-cache</code>.</p>
+<h2 id="13-imu-always-on-a-cost">13. IMU always on (a cost)</h2>
+<p>Not a speed fix: a precision change that costs time, recorded here so the time is explained. <code>imu_always_on</code> (on in <code>settings/l2-vertical.toml</code>, changes <code>imu-always-on</code> and <code>loop-closure-gating</code>) puts the accelerometer term into every window, with rotation coupling and velocity unknowns. On the synchronized 44 it removed the stalls in blind passages; with the loop-closure fix the ghost walls fell from up to 112 cm to at most 16–25 cm horizontally. Precision comes before speed (see <code>CLAUDE.md</code>), so the cost is accepted.</p>
+<p><b>Cost</b> (Release, <code>/fp:precise</code>, one run at a time on the same machine): full 44 processing time 714.9 s (the previous settings on the corrected recording) → 1249.4 s (1.75×); <code>44_short</code> 75.6 → 120.2 s (1.6×). The window optimizer does the extra work: about 36 accelerometer triples per window, each now with a rotation Jacobian block for every node it spans, which widens the band of the normal matrix (the rotations of the anchor nodes enter the same rows), plus 9 more unknowns. Loop closure may run up to three registrations per segment instead of one where the first is rejected; on 44 that is a few extra registrations, not measurable in the total.</p>
+<p>Not yet looked at: whether the denser band costs mostly in assembly or in the Cholesky solves (<code>log_stage_timing</code> would show it), and whether the rotation blocks could be added per anchor instead of per node.</p>
+<h2 id="14-surface-pattern-only-the-filled-cells">14. Surface pattern: only the filled cells</h2>
+<p><b>Problem.</b> The surface pattern (<code>use_surface_pattern</code>, on in the Livox settings files) doubled the odometry of Livox 3, from 73 to 149 s: 112 ms per window. Of these, 67 ms went into clearing and walking through a grid of 128³ = 2.1 million cells, of which about 5,900 are filled, again for each of the nine pictures of a search.</p>
+<p><b>Fix.</b> <code>PictureMaker</code> in <code>src/domain/surface_pattern.cpp</code> lays the grid out once per search, keeps a list of the cells a picture fills, sorted in the grid's order, and visits and clears only those. The sums run in the same order as before, so the results are the same bits.</p>
+<p><b>Effect.</b> The whole of Livox 3: odometry 149 → 98 s, whole run 618 → 555 s. The pattern still costs about 25 s there; the local mean and the comparing of the shifts are the largest parts left.</p>
+<p><b>Checks.</b> <code>tests/surface_pattern_test.cpp</code> (the pictures of one search do not leave cells to one another); all 36 files of Livox 3 and all 11 of <code>44_short</code> IDENTICAL with their manifests; the step checks hold.</p>
+<p>OpenSpec change <code>surface-pattern-hold</code>, task 6.2b.</p>
+<h2 id="settings-that-trade-speed">Settings that trade speed</h2>
+<div class="table-wrap"><table>
+<tr><th>Setting</th><th>Default</th><th>Effect on speed</th><th>Cost</th></tr>
+<tr><td><code>convergence_delta_threshold</code></td><td><code>1e-12</code> (all <code>nr_iter</code> iterations run)</td><td><code>1e-2</code> is 3–4× faster</td><td>0.5–1.5 % more occupied 3 cm cells on recordings 42/43, i.e. a slightly less sharp map</td></tr>
+<tr><td><code>real_time_threshold_seconds</code></td><td><code>10.0</code></td><td>caps a window's time</td><td>when a window hits it, results depend on machine speed and load</td></tr>
+<tr><td><code>nr_iter</code></td><td>100</td><td>fewer iterations are faster</td><td>real windows settle after median 51, at most 91 iterations on 44 (see below)</td></tr>
+</table></div>
+<p>The defaults favour reproducible, sharp results over speed. <code>docs/index.html</code> has the details of each setting.</p>
+<h3 id="how-many-iterations-a-window-needs-measured-2026-10-04">How many iterations a window needs (measured 2026-10-04)</h3>
+<p>The unit test <code>scan-to-map: iterations needed</code> (<code>tests/scan_to_map_test.cpp</code>) runs the 100 iterations of a real run on a synthetic window: 50 nodes in a closed room, 60 points per node with ±5 mm noise, and a guess whose heading drifts at 0.5 °/s, as a gyro bias makes it do.</p>
+<div class="table-wrap"><table>
+<tr><th></th><th>Without bias estimation</th><th>With bias estimation</th></tr>
+<tr><td>Poses stop changing (within 0.1 mm / 0.001°) after</td><td>4 iterations</td><td>4 iterations</td></tr>
+<tr><td><code>delta</code> first below <code>1e-2</code> (fast mode) after</td><td>3 iterations</td><td>3 iterations</td></tr>
+<tr><td>Error against the truth at that point</td><td>1.777 mm / 0.0472°</td><td>1.776 mm / 0.0472°</td></tr>
+<tr><td>Error against the truth after 100 iterations</td><td>1.771 mm / 0.0472°</td><td>1.770 mm / 0.0472°</td></tr>
+<tr><td>Time per iteration (Release)</td><td>3.1 ms</td><td>3.6 ms</td></tr>
+</table></div>
+<p>On this window, 96 of the 100 iterations change nothing, and stopping at the fast-mode threshold costs 0.006 mm.</p>
+<p>A synthetic window is small, well-conditioned and has no outliers; a real window has about 360 nodes, more points and harder geometry. So the same two numbers were measured on the reference recordings.</p>
+<h3 id="how-many-iterations-a-real-window-needs-measured-2026-10-04">How many iterations a real window needs (measured 2026-10-04)</h3>
+<p>The debug setting <code>log_iteration_convergence</code> (<code>[lidar_odometry_debug_info]</code>, off by default) prints one <code>convergence window …</code> line per window and a summary at the end of the run. <code>tools/convergence_summary.py</code> turns a saved console log into histograms. The definitions are those of the synthetic test: a window has <i>settled</i> after the first iteration from which its poses stay within 0.1 mm and 0.001° of the result after all iterations; <i>fast stop</i> is the first iteration with <code>delta &lt; 1e-2</code>, and its error is the largest node difference from the final poses at that point. The results are bit-identical with the setting on.</p>
+<div class="table-wrap"><table>
+<tr><th></th><th>Synthetic window</th><th><code>44_short</code> (70 windows)</th><th><code>44</code> (690 windows)</th></tr>
+<tr><td>Settled after (median / p90 / max)</td><td>4</td><td>52 / 74 / 83</td><td>51 / 79 / 91</td></tr>
+<tr><td><code>delta</code> first below <code>1e-2</code> after (median / p90 / max)</td><td>3</td><td>19 / 43 / –</td><td>27 / 52 / 72</td></tr>
+<tr><td>Error at that point against the final poses (median / p90 / max)</td><td>0.006 mm</td><td>0.013 / 0.051 / 0.174 mm</td><td>0.016 / 0.12 / 1.48 mm (window 329)</td></tr>
+</table></div>
+<p>Every window reached <code>delta &lt; 1e-2</code>, and every window settled before iteration 100. The 44 odometry took 1562 s with the setting on (1567 s for the last run without it), about 23 ms per iteration.</p>
+<p><b>What this suggests</b> (no setting was changed):</p>
+<ul>
+<li><b><code>nr_iter</code>:</b> a real window needs about ten times as many iterations as the synthetic one, and the slowest settle at 91 of 100. Part of that is the damping, which grows ×10 every 10 iterations and freezes the poses towards the end. A smaller <code>nr_iter</code> would save time only by cutting windows that are still moving, so 100 stays.</li>
+<li><b><code>convergence_delta_threshold = 1e-2</code>:</b> it would stop a window after median 27 instead of 100 iterations, which matches the 3–4× speed-up measured earlier. The poses it leaves behind differ from the full run by a median 0.016 mm and at most 1.5 mm, but those small differences add up along the trajectory; on recordings 42/43 the map was 0.5–1.5 % less sharp. It remains the fast mode, not the default.</li>
+<li>A change to either would be its own change, checked with a full 44 run and <code>tools/eval_odometry.py</code>.</li>
+</ul>
+<p>With <code>use_exact_ndt_bucket_statistics = true</code> (off by default, change <code>ndt-bucket-statistics</code>), the median window settled after 29 iterations on 44 instead of 51, while p90 and max stayed at 77 and 94. Its run time couldn't be compared fairly: the switch-off reference was a night run, and on the same morning a switch-off <code>44_short</code> run took 206 s against 199 s with the switch on.</p>
+<h2 id="analysis-2026-10-05-and-planned-fixes">Analysis (2026-10-05) and planned fixes</h2>
+<p>A code review of the processing path; the measured profile that followed it is <a href="#measured-profile-2026-10-05">below</a>. A window has 360 nodes, i.e. 2166 unknowns, and runs 100 LM iterations of about 23 ms each.</p>
+<p><b>Why <code>useMultithread</code> was not deterministic</b> (fixed since, see <a href="#7-deterministic-multithreading">fix 7</a>). Only <code>optimize_lidar_odometry</code> (<code>src/domain/scan_to_map.cpp</code>) is affected. Each point adds its 6×6 / 6×1 terms into its own node's diagonal block under a per-node mutex; with <code>par_unseq</code> the points of one node arrive in thread order, so the sums differ in the last bits. (A mutex inside <code>par_unseq</code> is also formally undefined behaviour.) <code>optimize_sf2</code> and <code>optimize_rigid_sf</code> already compute per point in parallel and sum in order (<code>SumBlocks</code>), so they are deterministic.</p>
+<p><b>Planned fix:</b> run the nodes in parallel and sum each node's points in their original order. That is exactly the serial order of additions per block, so the multithreaded result should be bit-identical with the serial one, and <code>useMultithread</code> could then default to <code>true</code>.</p>
+<p><b>Other gaps, by likely impact:</b></p>
+<div class="table-wrap"><table>
+<tr><th>#</th><th>Where</th><th>Gap</th><th>Fix (results unchanged)</th></tr>
+<tr><td>1</td><td><code>scan_to_map.cpp</code></td><td>a dense 2166×2166 normal matrix (37 MB) is allocated and zeroed every LM iteration, about 69,000 times on 44; only its band is read</td><td>a block-band store with the same <code>+=</code> order</td></tr>
+<tr><td>2</td><td><code>scan_to_map.cpp</code></td><td>per point and iteration: <code>cov.inverse()</code> + threshold test, <code>pose_tait_bryan_from_affine_matrix</code>, the planarity eigen-solve</td><td>cache per bucket (map is constant during a window) and per pose</td></tr>
+<tr><td>3</td><td><code>scan_to_map.cpp</code></td><td><code>SimplicialCholesky</code> rebuilt every iteration though the pattern never changes</td><td><code>analyzePattern</code> once, <code>factorize</code> per iteration</td></tr>
+<tr><td>4</td><td><code>ndt_map.h</code></td><td>NDT maps are node-based <code>std::unordered_map</code> (hash + pointer chase per lookup, per point, 2 grids × 100 iterations)</td><td>a flat open-addressing map, where nothing depends on iteration order</td></tr>
+<tr><td>5</td><td>several</td><td><code>auto _buckets = buckets;</code> per window in <code>optimize_rigid_sf</code>; <code>points_to_vector</code> takes points by value; <code>load_point_cloud</code> has no <code>reserve</code> and doesn't destroy the laszip handle; <code>save_result</code> writes <code>session_chunk</code> files and reads them straight back; consistency re-reads every window file each iteration; <code>ImuTrajectory</code> is a <code>std::map</code> used like a vector</td><td>remove copies, reserve, cache, prefetch the next window</td></tr>
+</table></div>
+<h3 id="measured-profile-2026-10-05">Measured profile (2026-10-05)</h3>
+<p>The debug setting <code>log_stage_timing</code> (<code>[lidar_odometry_debug_info]</code>, off by default; change <code>stage-timing</code>) logs the time of each pipeline step and, at the end of the odometry, where the window loop spent it. The results are bit-identical with the setting on. These runs used the Release (<code>/fp:fast</code>) build with <code>settings/l2-vertical.toml</code> and nothing else running; the machine has 16 logical cores, and the run uses one of them.</p>
+<p>Without any setting, every run now logs one line, <code>stage durations: loading .. s, odometry .. s, loop closure .. s, consistency .. s, saving .. s</code> (<code>n/a</code> for a stage that did not run), and <code>tools/run_health.py</code> prints it, with the number of windows stopped at the time limit (0: the run's result does not depend on the machine's load). <code>log_stage_timing</code> is still needed for the split inside a stage.</p>
+<p><b>Pipeline steps:</b></p>
+<div class="table-wrap"><table>
+<tr><th>Step</th><th><code>44_short</code> (70 windows)</th><th><code>44</code> (690 windows)</th></tr>
+<tr><td><code>load_data</code></td><td>1.0 s</td><td>7.6 s</td></tr>
+<tr><td><code>calculate_trajectory</code></td><td>0.0 s</td><td>0.1 s</td></tr>
+<tr><td><code>compute_step_1</code></td><td>0.4 s</td><td>4.2 s</td></tr>
+<tr><td><code>odometry</code></td><td>166.0 s (83 %)</td><td>1578.5 s (79 %)</td></tr>
+<tr><td><code>loop_closure</code></td><td>0.2 s</td><td>53.7 s (3 %)</td></tr>
+<tr><td><code>consistency</code></td><td>30.8 s (15 %)</td><td>324.5 s (16 %)</td></tr>
+<tr><td><code>save</code></td><td>1.8 s</td><td>21.7 s (1 %)</td></tr>
+</table></div>
+<p><b>Inside the odometry</b> (<code>44</code>, 69,000 LM iterations of about 22.8 ms; <code>44_short</code> has the same shares within 1 %):</p>
+<div class="table-wrap"><table>
+<tr><th>Phase</th><th>Time</th><th>Share of odometry</th><th>Per iteration</th></tr>
+<tr><td>NDT point loop, indoor grid</td><td>417.5 s</td><td>26.4 %</td><td>6.05 ms</td></tr>
+<tr><td>NDT point loop, outdoor grid</td><td>319.2 s</td><td>20.2 %</td><td>4.63 ms</td></tr>
+<tr><td>setup: allocate and zero the dense normal matrix</td><td>277.4 s</td><td>17.6 %</td><td>4.02 ms</td></tr>
+<tr><td>damped Cholesky solve</td><td>138.7 s</td><td>8.8 %</td><td>2.01 ms</td></tr>
+<tr><td>covariance solve (gyro bias, acc. offset)</td><td>117.4 s</td><td>7.4 %</td><td>1.70 ms</td></tr>
+<tr><td>rest of the iterations (see below)</td><td>112.7 s</td><td>7.1 %</td><td>1.63 ms</td></tr>
+<tr><td>motion-model, bias, velocity and acc. terms</td><td>102.1 s</td><td>6.5 %</td><td>1.48 ms</td></tr>
+<tr><td>assembly: fixed-origin triplets, <code>pose_band_to_sparse</code></td><td>84.7 s</td><td>5.4 %</td><td>1.23 ms</td></tr>
+<tr><td>pose update</td><td>3.4 s</td><td>0.2 %</td><td>0.05 ms</td></tr>
+<tr><td>window loop outside the iterations (point load, map update, preview)</td><td>5.4 s</td><td>0.3 %</td><td>–</td></tr>
+</table></div>
+<p>"Rest of the iterations" is the time in <code>run_lm_iterations</code> after each call's <code>update</code> timer stopped: the end of <code>optimize_lidar_odometry</code>, where its matrices are freed (among them the 37 MB normal matrix), and the loop around the calls. That is read from the code; it isn't timed separately.</p>
+<p><b>What the profile says:</b></p>
+<ul>
+<li><b>The NDT point loops are 47 % of the odometry (37 % of the whole run).</b> They are what <code>useMultithread</code> runs in parallel, so <code>deterministic-multithread</code> comes first. With 16 cores, an ideal speed-up of those loops would save about 690 s of the 1990 s run on 44.</li>
+<li><b>The dense normal matrix costs at least 17.6 % of the odometry</b>, and up to about 25 % with freeing it. That is more than the 2–4 ms estimate expected, and it confirms <code>banded-normal-matrix</code> as second. The band store would also shrink <code>assembly</code>.</li>
+<li><b>The two Cholesky solves are 16 %.</b> Reusing the symbolic analysis goes with <code>banded-normal-matrix</code>.</li>
+<li><b>Consistency is 16 % of the whole run</b>, more than the review assumed. It is serial, rereads every window file in each of its passes, and builds a large sparse triple product. It deserves its own analysis.</li>
+<li><b>I/O is negligible in the odometry:</b> loading points takes 0.7 s and the map update 4.4 s on 44. <code>io-and-copies</code> therefore goes last. The save takes 22 s, and its <code>session_chunk</code> round trip is part of that.</li>
+</ul>
+<p><b>Planned order</b>, updated from the profile; each is its own change, bit-identical against the manifests:</p>
+<ol>
+<li><code>deterministic-multithread</code> (done, <a href="#7-deterministic-multithreading">fix 7</a>);</li>
+<li><code>banded-normal-matrix</code> (done, <a href="#8-banded-normal-matrix">fix 8</a>), and the fixed Cholesky pattern (done, <a href="#9-fixed-cholesky-pattern">fix 9</a>);</li>
+<li><code>ndt-lookup-cache</code> (done, <a href="#12-stored-ndt-cell-inverses">fix 12</a>; the flat lookup table was measured as not worth it);</li>
+<li>the consistency analysis (done, <a href="#11-faster-consistency">fix 11</a>);</li>
+<li><code>io-and-copies</code>.</li>
+</ol>
+<p>Result-changing levers come later, each judged with <code>eval_odometry.py</code>: a convergence stop rule, and per-pose blocks in <code>Consistency</code>.</p>
+<h2 id="open-findings">Open findings</h2>
+<ul>
+<li><b>GUI memory with the live preview</b> (2026-10-02, accepted for now). On the full 44 run, the GUI uses about 3 GB more than the CLI:
+<ul>
+<li>GUI: 1.3 → 4.3 GB during the odometry, peak 7.8 GB;</li>
+<li>CLI: 1.1–1.5 GB, peak 4.5 GB.</li>
+</ul>
+<p>The cause is not known yet: the preview's voxel set, or the graphics driver. Next steps when picked up:</p>
+<ul>
+<li>log the preview's point count;</li>
+<li>a switch to turn the preview off;</li>
+<li>a 0.2 m voxel if the 3-million-point cap is reached.</li>
+</ul></li>
+<li><b>A suspected bug found in the 2026-10-05 review</b> (it changes results, so it is its own change with an evaluation):
+<ul>
+<li><code>ndt_cell_index</code> uses <code>static_cast&lt;int16_t&gt;(p / b)</code>, which truncates toward zero, so cell 0 is twice as wide on every axis (<code>src/domain/ndt_map.cpp</code>).</li>
+</ul></li>
+<li><b>Results depend on machine load through <code>real_time_threshold_seconds</code></b> (2026-10-02). One slow GUI run differed by 1–2 mm; a repeat was identical. The value was not changed. A higher limit in <code>settings/l2-vertical.toml</code> would make runs reproducible under load, but it is a decision still to be made.</li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../../performance.html">Performance: the overview</a></li>
+<li><a href="../../window-chaining.html">Window chaining</a></li>
+<li><a href="../documents.html">All documents</a></li>
+</ul>
+<div class="pager"><a href="../code.html"><small>Back to the chapter</small>How the code is built</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

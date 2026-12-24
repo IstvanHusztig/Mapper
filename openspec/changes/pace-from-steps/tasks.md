@@ -56,5 +56,5 @@ design decisions on Fable high.
 ## 5. Close
 
 - [ ] 5.1 Knowledge files (inertial, noise-budget, front-end, verification), the guide's terms and the settings page,
-      CLAUDE.md's Run section, `docs/roadmap.md`, tracker R73; `python tools/build_docs_index.py`.
+      CLAUDE.md's Run section, `docs/roadmap.md`, tracker R73; `python tools/build_guide.py`.
 - [ ] 5.2 The check register recorded, the master reviewer after the push, archive.

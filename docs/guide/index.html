@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en" data-up="">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/guide/body/index.html: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<div class="hero">
+<h1>dMapper</h1>
+</div>
+<p>The map is a point cloud. The path is the <a href="terms.html#t-trajectory">trajectory</a>. dMapper has a window for processing and looking, and a command line that does the same processing.</p>
+
+<div class="ways">
+<a class="way" href="first-steps.html"><b>I want to make a map</b><span>From a recording folder to your first result.</span></a>
+<a class="way" href="bad-place.html"><b>Something looks wrong in my map</b><span>Find the place, mark it and see what the run recorded there.</span></a>
+<a class="way" href="how-it-works.html"><b>I want to know how it works</b><span>What happens between the recording and the map.</span></a>
+</div>
+
+<div class="diagram" id="diagram-from-recording-to-map">
+<svg class="d" viewBox="0 0 960 236" role="group" aria-label="From a recording to a map: the recording folder is processed, the result folder is opened and looked at, a bad place is marked and the result folder sent" style="min-width:720px" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<marker id="from-recording-to-map-flow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-flow" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="from-recording-to-map-file" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-file" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="from-recording-to-map-loop" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-loop" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="from-recording-to-map-check" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-check" d="M0,0 L10,5 L0,10 z"/></marker>
+<marker id="from-recording-to-map-planned" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse"><path class="d-head d-head-planned" d="M0,0 L10,5 L0,10 z"/></marker>
+</defs>
+<path class="d-line d-line-flow" d="M170,63 L270,63" marker-end="url(#from-recording-to-map-flow)"/>
+<path class="d-line d-line-file" d="M430,63 L530,63" marker-end="url(#from-recording-to-map-file)"/>
+<path class="d-line d-line-file" d="M690,63 L790,63" marker-end="url(#from-recording-to-map-file)"/>
+<path class="d-line d-line-loop" d="M870,102 L870,150" marker-end="url(#from-recording-to-map-loop)"/>
+<path class="d-line d-line-flow" d="M790,187 L690,187" marker-end="url(#from-recording-to-map-flow)"/>
+<g class="d-file">
+<rect class="d-box" x="10" y="24" width="160" height="78" rx="13"/>
+<text class="d-title" x="90" y="52">Recording</text>
+<text class="d-text" x="90" y="69">one laz file</text>
+<text class="d-text" x="90" y="85">and one IMU csv</text>
+<rect class="d-tag" x="119.624" y="16" width="41.376" height="16" rx="4"/>
+<text class="d-tag-text" x="140.312" y="27.5">folder</text>
+</g>
+<a class="d-node d-run" href="window.html">
+<rect class="d-box" x="270" y="24" width="160" height="78" rx="13"/>
+<text class="d-title" x="350" y="60">Processing</text>
+<text class="d-text" x="350" y="77">dMapper finds the path</text>
+<rect class="d-tag" x="364.572" y="16" width="56.428" height="16" rx="4"/>
+<text class="d-tag-text" x="392.786" y="27.5">dMapper</text>
+</a>
+<g class="d-file">
+<rect class="d-box" x="530" y="24" width="160" height="78" rx="13"/>
+<text class="d-title" x="610" y="60">Result</text>
+<text class="d-text" x="610" y="77">the map and the path</text>
+<rect class="d-tag" x="639.624" y="16" width="41.376" height="16" rx="4"/>
+<text class="d-tag-text" x="660.312" y="27.5">folder</text>
+</g>
+<a class="d-node d-tool" href="result.html">
+<rect class="d-box" x="790" y="24" width="160" height="78" rx="13"/>
+<text class="d-title" x="870" y="52">Look at it</text>
+<text class="d-text" x="870" y="69">colours, places</text>
+<text class="d-text" x="870" y="85">to check</text>
+<rect class="d-tag" x="884.572" y="16" width="56.428" height="16" rx="4"/>
+<text class="d-tag-text" x="912.786" y="27.5">dMapper</text>
+</a>
+<a class="d-node d-you" href="bad-place.html">
+<rect class="d-box" x="790" y="150" width="160" height="74" rx="13"/>
+<text class="d-title" x="870" y="184">Mark a bad place</text>
+<text class="d-text" x="870" y="201">say what you saw</text>
+<rect class="d-tag" x="912.556" y="142" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="926.778" y="153.5">you</text>
+</a>
+<a class="d-node d-you" href="bad-place.html">
+<rect class="d-box" x="530" y="150" width="160" height="74" rx="13"/>
+<text class="d-title" x="610" y="184">Send the result</text>
+<text class="d-text" x="610" y="201">the whole folder</text>
+<rect class="d-tag" x="652.556" y="142" width="28.444" height="16" rx="4"/>
+<text class="d-tag-text" x="666.778" y="153.5">you</text>
+</a>
+<rect class="d-label-back" x="202.315" y="54.5" width="35.37" height="17" rx="4"/>
+<text class="d-label" x="220" y="67.5">Start</text>
+<rect class="d-label-back" x="459.325" y="54.5" width="41.35" height="17" rx="4"/>
+<text class="d-label" x="480" y="67.5">saves</text>
+<rect class="d-label-back" x="719.325" y="54.5" width="41.35" height="17" rx="4"/>
+<text class="d-label" x="740" y="67.5">opens</text>
+<rect class="d-label-back" x="799.76" y="117.5" width="140.48" height="17" rx="4"/>
+<text class="d-label" x="870" y="130.5">something looks wrong</text>
+</svg>
+</div>
+
+<p>All chapters are in the menu on the left, and each page has the same menu. Use the search to find a word on any page. A word you don't know is probably in the <a href="terms.html">basic terms</a>.</p>
+<div class="pager">
+<a class="next" href="first-steps.html"><small>Next</small>First steps</a>
+</div>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

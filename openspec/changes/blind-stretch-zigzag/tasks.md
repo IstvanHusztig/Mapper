@@ -56,7 +56,7 @@ results). No dMapper run in group 1. Numbers before verdicts; the user judges th
       bit for bit. Done when the comparison table is in `results.md`.
 - [ ] 2.3 Docs with the port: `CLAUDE.md` (the fine-time bullet), `docs/regions/back-end.md`, `tools/README.md`, the
       guide's loop closure step and settings row, `checks/instruments.toml` (the `loop_fine_time` section names the new
-      planted-fault cases); the register recorded. Done when `python tools/build_docs_index.py --check` holds and
+      planted-fault cases); the register recorded. Done when `python tools/build_guide.py --check` holds and
       `python checks/check_register.py` exits 0.
 - [ ] 2.4 Merge, the step checks on the main tree, the master reviewer on the push.
 

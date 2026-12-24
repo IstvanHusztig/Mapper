@@ -1,0 +1,83 @@
+title = "From a recording to a map: the recording folder is processed, the result folder is opened and looked at, a bad place is marked and the result folder sent"
+size = [960, 236]
+
+[[box]]
+id = "recording"
+at = [10, 24, 160, 78]
+kind = "file"
+title = "Recording"
+text = """one laz file
+and one IMU csv"""
+tag = "folder"
+
+[[box]]
+id = "process"
+at = [270, 24, 160, 78]
+kind = "run"
+title = "Processing"
+text = "dMapper finds the path"
+tag = "dMapper"
+link = "window.html"
+
+[[box]]
+id = "result"
+at = [530, 24, 160, 78]
+kind = "file"
+title = "Result"
+text = "the map and the path"
+tag = "folder"
+
+[[box]]
+id = "look"
+at = [790, 24, 160, 78]
+kind = "tool"
+title = "Look at it"
+text = """colours, places
+to check"""
+tag = "dMapper"
+link = "result.html"
+
+[[box]]
+id = "mark"
+at = [790, 150, 160, 74]
+kind = "you"
+title = "Mark a bad place"
+text = "say what you saw"
+tag = "you"
+link = "bad-place.html"
+
+[[box]]
+id = "send"
+at = [530, 150, 160, 74]
+kind = "you"
+title = "Send the result"
+text = "the whole folder"
+tag = "you"
+link = "bad-place.html"
+
+[[arrow]]
+from = "recording"
+to = "process"
+text = "Start"
+
+[[arrow]]
+from = "process"
+to = "result"
+text = "saves"
+kind = "file"
+
+[[arrow]]
+from = "result"
+to = "look"
+text = "opens"
+kind = "file"
+
+[[arrow]]
+from = "look"
+to = "mark"
+text = "something looks wrong"
+kind = "loop"
+
+[[arrow]]
+from = "mark"
+to = "send"

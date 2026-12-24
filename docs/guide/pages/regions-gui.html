@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Region: gui · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/regions/gui.md: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a class="here" href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 12, <a href="../code.html">How the code is built</a> · Region: gui</p>
+<h1 id="region-gui">Region: gui</h1>
+<p>The window <code>dMapper.exe</code> and the result view: the run panel, the tabs, the toolbar, the log, the 3D view and everything a person does with a saved result (places to check, notes, full-density sections, export). A region of its own since 2026-12-23 (the user's decision; one job, not to be split for its size).</p>
+<h2 id="contract">Contract</h2>
+<p>The window and the result view: they show a run and a saved result as they are, take the user's input, and never change a number of the processing.</p>
+<p><b>Takes</b></p>
+<ul>
+<li>From the orchestrator: <code>OdometryPipeline</code> with its ports, the settings and their refusals, <code>ProgressReporter</code>, the settings list and its descriptions (<code>setting_list</code>), <code>setting_file</code> for saving an edit.</li>
+<li>A saved result folder (<code>lio_result_&lt;n&gt;</code> or a CLI output folder): the trajectory, the window record, the parameters file and the chunk clouds.</li>
+<li>The user's mouse, keys and dialogs.</li>
+</ul>
+<p><b>Gives</b></p>
+<ul>
+<li>The window, the live preview and the trajectory while a run goes, the result view, its places and notes (<code>places_to_check.json</code> in the result folder), the overview (<code>overview/overview.bin</code> in the result folder), a place exported as LAZ, the session log file, the window's own settings (<code>%APPDATA%\dMapper\app_settings.toml</code>).</li>
+</ul>
+<p><b>What the others rely on</b></p>
+<ul>
+<li>For the same input and settings a run started in the window gives the same result as the command line's.</li>
+<li>The preview and the trajectory read a run's windows only inside <code>GuiProgress::read_finished_windows</code>, only during the odometry; during a run the window draws at most about 10 frames per second, because a slower run would change results through <code>real_time_threshold_seconds</code>. Idle it draws nothing.</li>
+<li>While a run computes nothing is read from disk for the result view and no place is exported (an open, a section, a spot's passes and an export wait); they go on while the run is paused and has come to its checkpoint, has ended or its tab was closed (D42).</li>
+<li>The view's logic is free of ImGui, GLFW and GL (<code>lo_gui_view_model</code>, built with the infrastructure's include directories only), so tests reach it.</li>
+</ul>
+<h2 id="owns">Owns</h2>
+<ul>
+<li><code>src/main_gui.cpp</code>, <code>src/presentation/gui/**</code> (the app and frame loop, the panels, the view-model, tabs, run queue and follower, renderer, scene, camera, picking and surface placing, preview, themes, shortcuts, settings).</li>
+<li>The result view's logic: <code>src/application/cloud_cubes.*</code>, <code>full_density.*</code>, <code>overview_thinning.*</code>, <code>place_notes.*</code>, <code>result_places.*</code>, <code>saved_result.*</code>; <code>src/infrastructure/overview_file.*</code>, <code>place_export.*</code>, <code>place_notes_file.*</code>, <code>saved_result_folder.*</code>.</li>
+<li>Tests: <code>tests/gui_*_test.cpp</code> (<code>gui_panel_test.cpp</code> is the program <code>gui_panel_tests</code>), <code>cloud_cubes_test.cpp</code>, <code>full_density_test.cpp</code>, <code>overview_thinning_test.cpp</code>, <code>place_notes_test.cpp</code>, <code>result_places_test.cpp</code>, <code>saved_result_test.cpp</code>.</li>
+<li>Not owned, though close: the report of a run (<code>report_*</code>), the settings, their list and descriptions, the command line (orchestrator); <code>tools/render_bench/</code> (verification, although it compiles <code>renderer.cpp</code>); the loader's use of the <code>ResultSink</code>'s files (orchestrator).</li>
+</ul>
+<h2 id="decided-by-the-user">Decided by the user</h2>
+<p>Do not undo any of these without a new decision.</p>
+<ul>
+<li><b>Live preview, the rotation point</b> (2026-12-21, 10.6r): while a run is shown live, the view turns about the red cross (the run's last finished pose) and the point moves with it, <b>never with the mouse</b>. It applies when a run's preview is shown (a run is going, the run is this tab's, and no Results tab is in front); it is held while a button is down in the view or the camera moves on its own; the result view stays as it is (<code>src/presentation/gui/live_pivot.h</code>, <code>App::follow_red_cross</code>). It first followed the mouse (b3a94fb6) and was changed.</li>
+<li><b>Tabs</b> (2026-12-21 and -22, design D38): the type dropdown in the upper left corner sets the type of a new tab and of an empty one; "+" adds a tab of that type; the type of a non-empty tab can't change. Several Processing tabs run one after the other, never at once (Start while another goes queues). A finished run opens a new Results tab, in front only if the run's tab was. A tab is named after its type and what it holds, "Processing-&lt;name&gt;".</li>
+<li><b>Menus:</b> the view and the analysis options are in the toolbar's View and Analysis menus only (2026-12-21); the Settings window holds only what no menu holds. Every setting is explained on mouse over, with its name (<code>name_tooltip</code>).</li>
+<li><b>Input:</b> no Ctrl + click (2026-12-17); the rotation point is set from a node's or the cloud's menu, R or Shift+R. The fixed views are the view cube's only, no key (2026-12-15). Marking places is by spot or section, not "Mark a place here" at a node (2026-12-17).</li>
+<li><b>The report of the marked places</b> (10.7, 10.8, 2026-12-24): <code>places_report.txt</code> in the result folder, UTF-8 without paths (<code>places_report</code>, <code>src/presentation/gui/place_report.{h,cpp}</code>), written anew after each save of the places (<code>write_places_report</code>, <code>place_notes_file</code>); without a mark of the user's only over one already there. "Found here too" and "No automatic warning here" are gone from a place's box and the report (the list shows it); "Not judged: &lt;why&gt;" stays (<code>not_judged</code>, <code>place_marks</code>).</li>
+<li><b>Density</b> (2026-12-15 and -17): no fixed limit of points (the limits follow the free memory); the overview is coarsened, never a part of the walk dropped; flat surfaces thinned harder than edges and rails. Full density is loaded only for what is marked for analysis (2026-12-15), a spot's passes only within 1.5 m of the spot. "Most points" is not a setting (2026-12-17). A whole result loaded in the background and drawn in layers was tried and rejected (2026-12-15).</li>
+<li><b>Settings files:</b> the window's own settings (theme, colour, point size, panels, density, Analysis options) are kept in the app settings, never written into a run's settings file (change <code>separate-app-settings</code>).</li>
+<li><b>Surfaces</b> (2026-12-18, -19): hiding points behind surfaces is an option, off by default; the web and the discs were removed. The crosshair's limits are the measured ones: wrong at most 10 % and at most a quarter of <code>pick_point</code>'s, lookup at most 4 ms, sorting at most 115 ms (2026-12-17).</li>
+<li><b>Waiting and Pause</b> (2026-12-23, D42): a paused run lets what waits go on; Resume stops it first.</li>
+<li><b>Closing a running tab</b> (2026-12-23): a countdown with Cancel, then the run stops and nothing of it is kept.</li>
+<li><b>One recording</b> (2026-12-23): one laz and one IMU csv in a folder of its own; more is an error with their number.</li>
+<li><b>The card</b> (2026-12-23, D40, D41): a sentence or two, numbers in the result's files, no "why".</li>
+<li><b>No levels:</b> no "simple" / "advanced" switch in the result view (design D28, 2026-12-14).</li>
+</ul>
+<h2 id="how-to-check-your-work">How to check your work</h2>
+<ul>
+<li><b>Unit tests</b> (Release): <code>cmake --build --preset x64-Release --target lidar_odometry_tests gui_panel_tests</code> (vcvars loaded), then <code>ctest --test-dir out/build/x64-Release</code>. The <code>tests/gui_*</code> files drive the view-model, camera, picking, placing, tabs, run queue and click gate without a display; <code>gui_panel_tests</code> draws the panels by ImGui without a window and clicks them; the result view's tests are those named above.</li>
+<li><b>Drawing and loading:</b> <code>render_bench &lt;result&gt; [--loader | --surface &lt;million&gt; | --hide [&lt;folder&gt;] | --card | --tiles]</code> and <code>render_bench - --hide-check</code> (known answer); a display is needed, run it alone and with dMapper closed (<a href="../pages/tools-README.html">tools/README.md</a>). Times are this computer's: compare two rows of one run.</li>
+<li><b>No replays.</b> Never start a run, never change <code>settings/</code>, never write into a user's result folder (<code>--hide</code> saves the overview there: give it a copy). Put logic where a test reaches it, not into a drawing function.</li>
+<li><b>The user judges</b> how it looks and feels: say what to try, step by step, and what you could not test.</li>
+</ul>
+<h2 id="known-flaws">Known flaws</h2>
+<ul>
+<li><b>R27</b> (recorded, cosmetic): during the saving's two extra passes the Saving stage stands still for 40-70 s and Pause is not honoured there; the cause is in <code>lidar_odometry.cpp</code> (orchestrator).</li>
+<li><b>R79</b> (open, minor; reporting after a move of the path by a place found again). This region's: the live view keeps the unmoved path until the run ends (<code>run_view.cpp</code>); the wording of a moved section in the window and the log was fixed 2026-12-22. Not this region's: <code>--probe report</code> counts the move as work of the later stages and still says "held by the surface pattern" (orchestrator); <code>placed_move</code> keeps the slipped move (lidar-matching; slightly in the back-end's weak rule).</li>
+<li>Listed as open in <code>openspec/changes/per-term-probes/tasks.md</code> (not re-checked against the code): two dMapper windows share one <code>gui_log.txt</code> (10.4c); <code>Camera::go_to</code> during a view transition freezes its angles midway; two separate edits of one field merge into one undo step; a section being read when the marked points or the spot radius change is filed with the old values; an error out of the window just as a run ends can free the view-model under its last notification; a section no longer shown still reads all its chunks; <code>pick_point</code> and <code>PlaceMarks::add_place</code> are dead and to be removed (10.4b). The room for points is known only while the cloud is drawn.</li>
+<li><b>Memory after Resume</b> (suspicion from reading the code, NOT MEASURED; master review of 2026-12-23, <code>eed54aa2..5724ed39</code>; noted, not fixed: the user, 2026-12-24): results, sections and spot passes read in a pause (<code>may_read</code>) are not given back at Resume, so a large recording could run short. A section's limit (half) and the overview's (a quarter) come from the free memory at the time of reading, not from what the run still needs. To do: measure when a large recording is processed anyway.</li>
+</ul>
+<h2 id="to-split-in-the-first-job">To split in the first job</h2>
+<p>From <code>python tools/function_sizes.py src --min 80</code> (2026-12-23): <code>toolbar</code> (<code>panels/toolbar.cpp</code>, 88 lines), <code>read_overview_file</code> (<code>overview_file.cpp</code>, 87), <code>LogPanel::draw</code> (86), <code>view_cube</code> (<code>panels/overlays.cpp</code>, 85).</p>
+<h2 id="experiments">Experiments</h2>
+<p>One line each; evidence in <code>openspec/changes/per-term-probes/</code> (design and tasks, group 10) and its folders.</p>
+<ul>
+<li><b>2026-12-23:</b> passes over a spot (10.5, D39), the card of a place (10.6, D40), results, sections and exports wait for a computing run (10.6k, D42), Pause also while loading and in the later stages, a running tab closed after a countdown, a cancelled load no longer waited for by the window, one laz and one csv per recording.</li>
+<li><b>2026-12-23:</b> a tab reads its parameter file again when selected and at Start (R80); section reads stop at a run's start (R81); a node clicked in the hiding's wait is bounds-checked (R84).</li>
+<li><b>2026-12-21 .. 22:</b> tabs built (D38), run queue, Results tabs; the user's look 2026-12-22 good.</li>
+<li><b>2026-12-18:</b> cloud drawn by cubes of 3 m, one point per pixel by distance (D37): forest 40.7 M whole map 8 ms median, inside 20 ms (worst 30); building 4.9 M whole 3 ms, inside 8 ms (worst 15). <code>render_bench/2026-12-18_card_and_tiles/</code>. Point limit by measured card time failed (80 changes in 12 minutes).</li>
+<li><b>2026-12-17:</b> surface pick (D36): wrong 5.5-9.5 % against <code>pick_point</code>'s 40-51 %, lookup 1.6-3.3 ms, sorting up to 113 ms; spot pick median 33-41 ms on 4.9 M plus 4.5 M points.</li>
+<li><b>2026-12-15:</b> overview thinned by shape (D28); levels of the overview under marked sections (6.6 M points at 1.4 px in 33 ms); Livox 4 open 2.2 -&gt; 4.2 s with the levels.</li>
+<li><b>2026-12-14 .. 16:</b> result view, places to check and notes (10.3, 10.3b), the user's look passed.</li>
+</ul>
+<h2 id="ideas-rejected">Ideas rejected</h2>
+<ul>
+<li>A whole result loaded in the background and drawn in 16 layers in time order (2026-12-15): parts vanished at every move.</li>
+<li>Drawing limit from the points a card draws within 33 ms (10.6e): not one number; replaced by cubes and a spacing.</li>
+<li>Discs and the "web" drawn to close walls (10.6l, removed 2026-12-19 for the surface hiding).</li>
+<li>The rotation point following the mouse in the live preview (2026-12-21).</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The Analysis menu in the result view (10.6c) is dropped (the user, 2026-12-24).</li>
+<li>A slab or box that shows only part of the cloud (a plan view of a cave) is wished for, not planned.</li>
+<li>A fly mode (10.6f) is proposed and waits for the user's go.</li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../pages/regions-README.html">Regions</a></li>
+<li><a href="../first-steps.html#inputs">User guide: Inputs and outputs</a></li>
+<li><a href="../pages/code-review-tracker.html">Code-review tracker</a></li>
+<li><a href="../pages/performance-fixes.html">Performance</a></li>
+<li><a href="../documents.html">All documents</a></li>
+</ul>
+<div class="pager"><a href="../code.html"><small>Back to the chapter</small>How the code is built</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

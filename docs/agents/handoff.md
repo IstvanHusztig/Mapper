@@ -131,7 +131,7 @@ executable in use. Preserve all phase0a/0b artifacts. Earlier status below is hi
 Latest: user approved verification-tool implementation. Completed and tested;
 see OpenSpec tool-validation.md. Current tasks17/20, with4.2–4.4 remaining.
 No new real batch, candidate verdict, commit or push in this implementation step.
-Current roadmap: docs/agents/roadmap.md. Astra Medium sufficient; notify before
+Current roadmap: docs/roadmap.md. Astra Medium sufficient; notify before
 any step requiring higher effort, per the user's reiterated instruction.
 
 Update: user explicitly agreed to criteria-proposal.md ("yes i agree") and asked
@@ -161,7 +161,7 @@ Older next-step statements below are historical and superseded by this section.
 Completed baseline turn run in 170.24 s with diagnostics, exit 0. Raw recording
 check and draft run-health checks pass. Raw rest-to-rest LiDAR registration was
 ambiguous (confidence 1.21 below 1.25); no new scale, alignment, lever arm or timing
-calibration accepted. See `turn-calibration-measurements.md` and local artifacts
+calibration accepted. See `turn-calibration-measurements.md` (deleted 2026-12-24, in the git history) and local artifacts
 in out/turn-calibration-2026-11-12/. Readings await the user's review before a
 calibration verdict/new method. Completed-batch readings and phase 0a remain next;
 phase 1 is partial. Sol Medium handled collection; notify before deeper design.
@@ -196,7 +196,7 @@ changes, commits, pushes or dataset runs are authorized merely by setup work.
 At setup start there were 24 modified tracked files, including CLAUDE.md,
 odometry/IMU code, settings, golden TOMLs, tests, tools/README.md and English/Hungarian
 documentation. Untracked items included four verify skills, imu_health.py,
-run_health.py, perturbation_sweep.py, docs/sensor-neutral-retune-plan.md,
+run_health.py, perturbation_sweep.py, docs/sensor-neutral-retune-plan.md (deleted 2026-12-24, in the git history),
 reports/ and research_notes/. Do not stage, discard or attribute those changes
 to the takeover setup.
 
@@ -209,12 +209,12 @@ as acceptance of algorithm choices or thresholds.
 
 ## Evidence and next decisions
 
-- Current source: docs/sensor-neutral-retune-plan.md and its referenced report in
+- Current source: docs/sensor-neutral-retune-plan.md (deleted 2026-12-24, in the git history) and its referenced report in
   reports/. Research claims remain proposals, not accepted accuracy requirements.
 - Current-project Claude memory: `C:/Users/User/.claude/projects/C--Repo-dMapper/memory/`.
   It has 48 files. The old `C--Repo-lidar-odometry-standalone` copy is historical
   and differs; do not reimport it over the newer memory.
-- Latest relevant notes: sensor-neutral-retune-plan.md, fast-turn-fragility-state.md,
+- Latest relevant notes: sensor-neutral-retune-plan.md (deleted 2026-12-24, in the git history), fast-turn-fragility-state.md,
   livox-mid360s-switch.md, ml-training-data-logging.md. Consult for evidence when
   resuming numeric work. Their November 10 process/running claims are unverified
   as of November 12; do not assume those jobs are still alive or complete.

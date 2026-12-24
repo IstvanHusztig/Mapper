@@ -295,7 +295,7 @@ None (`python tools/function_sizes.py src --min 80`, 2026-12-23: no function of 
   the rotation-only variant 8.29 m from the baseline, 11 loops instead of 21. Removed.
   `openspec/changes/archive/2026-10-09-hessian-degeneracy-detection/`.
 - **All-point normals for the projection** (`degenerate_projection_all_point_normals`, roadmap P1 fix (a)): on a 125 s
-  Livox 4 prefix it ran away (62 m off by 100 s). Never on; removed 2026-11-16 (stage 0). `docs/agents/roadmap.md`.
+  Livox 4 prefix it ran away (62 m off by 100 s). Never on; removed 2026-11-16 (stage 0). `docs/agents/roadmap.md` (deleted 2026-12-24, in the git history).
 - **A separate hold for the floor's pattern** (`[ground_pattern]`, removed 2026-12-22, the user's decision): replaced by the
   pattern of all surfaces; its keys load and are ignored with a message. `openspec/changes/archive/2026-12-23-ground-pattern-hold/`.
 - **Switching the surface pattern on only where the scans are weak** (dropped by the user 2026-12-22): always on.
@@ -304,7 +304,7 @@ None (`python tools/function_sizes.py src --min 80`, 2026-12-23: no function of 
 - **Less trust in the carried speed** instead of the place found again (2026-12-22): failed the forest and Livox 3 gates.
 - **A cost for unmatched points** (`ndt_unmatched_point_cost`): unit test showed 16 too small (500 m off the map 96,000
   against 337,000 for 8 cm off); never on; removed 2026-11-16. The cost still counts unmatched points.
-  `docs/agents/roadmap.md` (M2).
+  `docs/agents/roadmap.md` (M2; deleted 2026-12-24, in the git history).
 
 ## Open questions
 

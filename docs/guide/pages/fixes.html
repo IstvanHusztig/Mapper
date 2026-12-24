@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fixes and map sharpness · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/guide/body/pages/fixes.html: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a class="here" href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 12, <a href="../code.html">How the code is built</a> · Fixes and map sharpness</p>
+<h1 id="fixes">Fixes and map sharpness</h1>
+<p>Bugs found while documenting, what was changed, and how each one affects the sharpness of the exported map. Sharpness is the number of occupied 3/5/10 cm cells in the height section −0.3 … 0.7 m from <code>tools/eval_odometry.py</code>: <b>fewer cells means thinner walls</b>.</p>
+<div class="deep"><b>In depth</b><a href="window-chaining.html">Window chaining</a> (the placement work that grew with the square of the recording) · <a href="performance.html">Performance</a> (the speed fixes, among them the banded matrix of the row below) · <a href="degeneracy-information.html">Degeneracy information</a> (the weakness of the translation information)</div>
+<div class="table-wrap"><table>
+<tr><th>Issue</th><th>Fix</th><th>Effect on map sharpness</th></tr>
+<tr><td style="font-family:inherit;white-space:normal"><b>Consistency pass never ran in the command-line mode</b></td><td>New option <code>use_consistency</code> runs it after the odometry (on in <code>settings/l2-vertical.toml</code>, off in the built-in defaults and the Livox settings files).</td><td>The largest gain: fewer occupied cells, i.e. thinner walls, see below. It costs one more pass over the data.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal"><b>Map rebuild ignored <code>decimation</code></b>: the result of <code>decimate()</code> was discarded, so the rebuilt map kept every point of the newer half</td><td>The reduced cloud is now used.</td><td>None measurable (±0.5%, within run-to-run noise), even with a rebuild every 2 m. It makes each rebuild smaller, so long walks use less memory and run faster. With the default 200 m, short recordings never rebuild the map.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal"><b>Tail of the recording dropped</b>: the last output chunk was not written if it had ≤ 10 windows (up to ~4 s)</td><td><code>min_counter_concatenated_trajectory_nodes</code> = 0.</td><td>None. It only affects completeness: the last seconds of the walk are now in the export.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal"><b><code>bounding_box_*</code>, <code>number_of_buckets*</code></b> look like settings</td><td>Documented as unused.</td><td>None. The grid is hashed and unbounded.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal"><b>Optimizer scanned a dense matrix of all window unknowns every iteration</b></td><td>Only the populated band (neighbouring nodes, bias and offset unknowns) is converted to sparse form.</td><td>None, the result is bit-identical. About 35% less time per window.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal"><b>Doubled rooms after a featureless corridor</b></td><td>Steadier gyro bias (rw 0.005), accelerometer term in blind stretches, loop closure.</td><td>Revisited rooms line up again instead of metres apart; sharpness of the first visit unchanged.</td></tr>
+<tr><td style="font-family:inherit;white-space:normal"><b>Doubled stairwell walls and railings</b> (drift between floors)</td><td>Information-weighted cross-floor loop edges (<a href="../settings.html#p-loop">[loop_closure]</a>, on in the shipped settings).</td><td>Cause: the odometry turns a few degrees between floors while nothing mapped before is in view, and loop closure never linked floors. The edges now tie the floors horizontally and in tilt where their registration determines it, so the floors line up within centimetres instead of decimetres. Rejected on the way: 6-DoF edges with fixed sigmas (they squeezed the storeys and pulled other parts of the map), point edges (they tie only the position), an extra rotation noise per edge (it gave up the gain), and information-weighted same-floor edges (they turned a floor).</td></tr>
+<tr><td style="font-family:inherit;white-space:normal"><b>Pose-graph solve stopped after one step for revisits walked in the opposite direction</b></td><td>The angle residuals are wrapped in the solve.</td><td>They were not: an edge near ±180° relative yaw saw 360° after the first step. It mattered for the robust kernel (removed 2026-11-25).</td></tr>
+<tr><td style="font-family:inherit;white-space:normal"><b>The AHRS gain switch never took effect</b> (0 outside 0.9–1.1 g)</td><td>The switch wrote Fusion's settings, but Fusion ramps its gain at the start and then uses its own copy. The adapter was fixed, and then the switch removed (2026-11-16): the gain stays at <code>ahrs_gain</code>.</td><td>With the switch working, loop closure needed larger corrections on the Livox recordings; without it the L2 baseline moved within its noise (façade −3.25 → −3.42°, largest loop correction 3.09 → 1.71 m).</td></tr>
+<tr><td style="font-family:inherit;white-space:normal"><b>The good Livox map came from a side build with hidden switches</b></td><td>Its Huber kernel and two information scales became the settings <code>ndt_huber_cutoff</code>, <code>ndt_information_scale</code>, <code>imu_position_information_scale</code> (on in <code>settings/livox-vertical.toml</code>); the results JSON records the build's commit and flags.</td><td>Livox Mid-360S, building recording: no bent windows, largest loop correction 0.15 m. The L2 settings leave them off (unchanged results).</td></tr>
+<tr><td style="font-family:inherit;white-space:normal"><b><code>tools/trajectory_seams.py</code> ignored the chunk poses</b></td><td>It now includes them.</td><td>None on the map. It compared chunk-relative trajectories and so missed what loop closure moves (0.49 m reported where 1.16 m is true).</td></tr>
+</table></div>
+
+<h2 id="consistency-pass">Consistency pass</h2>
+<p><code>use_consistency</code> (on in <code>settings/l2-vertical.toml</code>, off in the built-in defaults and the Livox settings files) pulls every window towards one map of the whole recording after the odometry, which removes the small offsets left between windows and thins the walls, at the cost of one more pass. Its weak smoothness prior (0.1°) lets the trajectory roughen, which does not blur the map, because each node is re-fitted to the points. Set <code>use_consistency</code> to false when runtime matters more than map quality.</p>
+<div class="pager"><a href="../code.html"><small>Back to the chapter</small>How the code is built</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

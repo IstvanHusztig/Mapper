@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en" data-up="">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The window · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/guide/body/window.html: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a class="here" href="window.html"><span class="nr">2</span><span>The window</span></a>
+<div class="sections"><a href="#window">The parts of the window</a><a href="#tabs">Tabs</a><a href="#processing">Processing</a><a href="#pause">Pause and what waits</a><a href="#queue">The queue</a><a href="#close">Close the tab of a running processing</a><a href="#messages">Messages and the log</a><a href="#menus">The View and Analysis menus</a><a href="#settings-window">The Settings window</a></div>
+<a href="result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a href="code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">Using dMapper · Chapter 2</p>
+<h1>The window</h1>
+<p class="lead">What the parts of the window are for, how to process recordings, and where the settings are.</p>
+
+<h2 id="window">The parts of the window</h2>
+<div class="table-wrap"><table>
+<tr><th>Part</th><th>What is there</th></tr>
+<tr><td>Upper left corner</td><td>The type that <b>+</b> adds: <b>Processing</b> or <b>Results</b>. An empty tab in front changes to it too.</td></tr>
+<tr><td>Toolbar, at the top</td><td><b>Panel</b>, <b>Log</b>, <b>Reset</b>, <b>Ortho</b>, <b>Cloud</b>, <b>Trajectory</b>, <b>Cube</b>, <b>View</b>, <b>Analysis</b>, <b>Light</b> or <b>Dark</b>, the menu button, and the window's buttons. Drag its empty part to move the window.</td></tr>
+<tr><td>Row of tabs, under the toolbar</td><td>One tab per processing or result, each with a close button, and <b>+</b> at the end.</td></tr>
+<tr><td>Left panel</td><td><b>PROCESSING</b> in a Processing tab, <b>RESULT</b> in a Results tab. <b>Panel</b> shows or hides it.</td></tr>
+<tr><td>View, in the middle</td><td>The point cloud and the path. The view cube is in its upper right corner.</td></tr>
+<tr><td>Log, at the bottom</td><td>The messages. <b>Log</b> shows or hides it.</td></tr>
+<tr><td>Status bar, at the very bottom</td><td>The number of points, the picked node, what is being processed and how many wait, the settings file, the version.</td></tr>
+</table></div>
+<p>How to move in the view and colour the cloud is in <a href="result.html#move">Looking at a result</a>.</p>
+
+<h2 id="tabs">Tabs</h2>
+<p>Click <b>+</b> to open a new tab of the type chosen in the upper left corner. A <b>Processing</b> tab has its own settings and recording. A <b>Results</b> tab holds one opened result.</p>
+
+<h2 id="processing">Processing</h2>
+<h3>Parameters</h3>
+<p><b>Load…</b> loads a settings file (TOML) over the built-in defaults. Under the field, the panel shows whether <b>Loop closure</b>, <b>Passage fit</b>, <b>Pattern matching</b> and <b>Consistency</b> are on.</p>
+<p>The pencil beside the field (<b>Edit the settings</b>) opens a list of all settings. You can search it, and each name explains itself when you point at it. Changed names are marked. <b>Apply</b> uses the changes for the next processing and saves the changed values in the loaded file. Comments in the file stay. <b>Cancel</b> drops the changes. <b>Apply</b> waits while this tab is processing or queued.</p>
+<p>If the loaded file was changed on disk, it is read again, and the log says which settings changed.</p>
+<h3>Recording and Start</h3>
+<p>At <b>Recording</b>, <b>Load…</b> picks the folder and starts nothing. <b>Start processing</b> loads and processes it and saves the result. See <a href="first-steps.html">First steps</a> for what the folder must hold.</p>
+<p>Some settings do not fit together. Then the panel says <b>The settings refuse this run</b> with the reason, and nothing is processed.</p>
+<h3>Stages</h3>
+<p>The panel lists the stages planned for these settings, with their times: <b>Loading</b>, <b>Odometry</b>, <b>Loop closure</b>, <b>Passage fit</b>, <b>Consistency</b>, <b>Saving</b>. The odometry also shows the windows done and when it expects to finish. During the processing the view shows a thinned preview of the cloud and the path as they grow.</p>
+<p>When it ends, a card shows <b>Saved</b>, the path length, the duration, the loops closed, the passage fit, and <b>Windows flagged</b> (windows worth a look, not a statement about accuracy). <b>Open folder</b> opens the result folder. If it failed, the panel says so with the reason.</p>
+
+<h2 id="pause">Pause and what waits</h2>
+<p><b>Pause</b> is under the stages. It takes effect at the next step, also while the recording is being loaded and during loop closure and the consistency pass. Until then the panel says "Pausing after the step the run is at; what waits for it goes on then." The clocks stand while paused. <b>Resume</b> first stops what is being read or exported, then the processing goes on. Pausing keeps nothing: you cannot resume after you close dMapper.</p>
+<p>Reading from disk could slow the processing and change its result. So while a scan is processed, these wait:</p>
+<ul>
+<li>opening a result ("Waiting for scan processing."),</li>
+<li>the points of marked sections and spots,</li>
+<li>exports ("An export waits for scan processing.").</li>
+</ul>
+<p>They go on when the processing is paused, has ended, or its tab was closed. A result that is still loading does not hold up the window: Start, or closing its tab, takes effect at once.</p>
+
+<h2 id="queue">The queue</h2>
+<p>While one recording is processed, the button in another Processing tab says <b>Add to the queue</b>. The recordings are processed one after the other. A waiting tab says <b>Queued: the next to run.</b> or its number in the queue. <b>Take out of the queue</b> removes it. A tab keeps its settings and recording while it is processing or queued. Each result opens in a Results tab of its own.</p>
+
+<h2 id="close">Close the tab of a running processing</h2>
+<p>Click the close button of the tab. A box counts down 5 seconds and has a <b>Cancel</b> button. <b>Cancel</b> keeps the tab, and the processing goes on. After the countdown the processing stops at the step it is at, its unfinished result folder is deleted, and the tab closes. Earlier results are not touched. The next processing in the queue starts.</p>
+
+<h2 id="messages">Messages and the log</h2>
+<p>Messages in the panels have a sign and a colour: yellow for what goes on or waits, orange for a warning, red for an error.</p>
+<p>The <b>Log</b> at the bottom shows each message with its time. The buttons <b>All</b>, <b>Information</b>, <b>Warnings</b> and <b>Errors</b> filter it. <b>Copy</b> copies the shown messages to the clipboard. Drag its upper edge to change the height. The same messages go to a log file, <code>%APPDATA%\dMapper\gui_log.txt</code> unless you choose another one. The file of the session before is kept beside it, with <code>.previous</code> in its name.</p>
+
+<h2 id="menus">The View and Analysis menus</h2>
+<div class="table-wrap"><table>
+<tr><th>Menu</th><th>What is in it</th></tr>
+<tr><td><b>View</b></td><td><b>POINT CLOUD BY</b>, <b>POINT SIZE</b>, <b>Hide points behind surfaces</b>, <b>TRAJECTORY</b>, <b>EDGE SHADING</b>. See <a href="result.html#colours">Looking at a result</a>.</td></tr>
+<tr><td><b>Analysis</b>, under <b>THE NEXT RUN ALSO COMPUTES</b></td><td><b>Per-term table</b> (what each term does in every window, saved with the result; processing takes longer), <b>Window record</b> (each window's result, so a replay can start at any window; on by default).</td></tr>
+<tr><td><b>Analysis</b>, under <b>MORE MESSAGES IN THE LOG</b></td><td><b>Window verdicts</b>, <b>Window noise</b>, <b>Window diagnostics</b>, <b>Weak-axis check</b> (slow, about 1 s per weak window), <b>Iteration convergence</b>, <b>Stage timing</b>.</td></tr>
+</table></div>
+<p>The Analysis options do not change the map. They cannot be changed while something is processed. A parameter file cannot switch them on in the window.</p>
+
+<h2 id="settings-window">The Settings window</h2>
+<p>Open the menu button at the right end of the toolbar and choose <b>Settings...</b>. These are the window's own settings. They are saved as you change them.</p>
+<div class="table-wrap"><table>
+<tr><th>Section</th><th>Settings</th></tr>
+<tr><td><b>Result view</b></td><td><b>Finest grid</b> and <b>Coarsest grid</b> of the <a href="terms.html#t-overview">overview</a>, <b>Full density for marked sections</b>, <b>Passes near a spot</b>, <b>Detail around a spot</b>, <b>Places on the map</b> and <b>Sections on the map</b> (their colours).</td></tr>
+<tr><td><b>Log file</b></td><td>Where the log is written. Empty means the default.</td></tr>
+<tr><td><b>Shortcuts</b></td><td>The keys. Click a shortcut, then press the new key. <code>Esc</code> keeps the old one, <code>Backspace</code> leaves it without a key. A key that another action had is taken from it. <b>Defaults</b> restores all.</td></tr>
+</table></div>
+<div class="table-wrap"><table>
+<tr><th>Action</th><th>Key at the start</th></tr>
+<tr><td>Rotate around the picked trajectory node</td><td><code>R</code></td></tr>
+<tr><td>Type the rotation point</td><td><code>Shift+R</code></td></tr>
+<tr><td>Reset the view</td><td><code>Z</code></td></tr>
+<tr><td>Orthographic projection on or off</td><td><code>O</code></td></tr>
+<tr><td>View cube on or off</td><td><code>C</code></td></tr>
+<tr><td>Axes in the map on or off</td><td><code>X</code></td></tr>
+<tr><td>Lock Z</td><td><code>Shift+Z</code></td></tr>
+<tr><td>Pick a recording</td><td><code>Ctrl+O</code></td></tr>
+<tr><td>Undo the last change of the places</td><td><code>Ctrl+Z</code></td></tr>
+<tr><td>Redo a change of the places</td><td><code>Ctrl+Y</code></td></tr>
+<tr><td>Hide points behind surfaces, on or off</td><td><code>Ctrl+H</code></td></tr>
+</table></div>
+<p>The window's own choices (colour mode, edge shading, point size, theme, panels, shortcuts, Analysis options and the settings above) are kept in <code>%APPDATA%\dMapper\app_settings.toml</code>. They are never written into a processing settings file.</p>
+<div class="pager">
+<a href="first-steps.html"><small>Back</small>First steps</a>
+<a class="next" href="result.html"><small>Next</small>Looking at a result</a>
+</div>
+</main>
+</div>
+<script src="guide.js"></script>
+</body>
+</html>

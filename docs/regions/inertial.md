@@ -319,7 +319,7 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
   (not shown). `docs/window-terms.html` points 4 and 8.
 - 2026-11-15 Livox 4 passage (100–110 s): the carried speed decays 1.15 → 0.13 m/s, a 10 m walk is measured as 5.3 m.
   On the 125 s prefix exact cell statistics, projection 0.3/0.5, accelerometer floor 0.02 and fix (a) don't fix passage
-  and gallery together. `docs/agents/roadmap.md`, "Flyaway and passage-stall findings".
+  and gallery together. `docs/agents/roadmap.md` (deleted 2026-12-24, in the git history), "Flyaway and passage-stall findings".
 - 2026-11-12 Gated accelerometer mode and its older fixed-rotation term removed (ten settings); 44_short 10 of 11, full
   44 34 of 35 files identical (only the params TOML). `docs/agents/removal-validation.md`.
 - 2026-11-10 livox/2 with k = 1: at position slides (20–22 s, 320–323 s, 3–4.5 m/s while the accelerometer shows

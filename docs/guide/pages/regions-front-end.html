@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Region: front-end · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/regions/front-end.md: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a class="here" href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 12, <a href="../code.html">How the code is built</a> · Region: front-end</p>
+<h1 id="region-front-end">Region: front-end</h1>
+<p>The front-end turns a recording folder into the windows the odometry works on: it reads the LiDAR and IMU chunks, runs the AHRS over every IMU sample, cuts the IMU track into windows of a fixed number of nodes, and attaches every point to a node. It also owns the IMU kinematics helpers that the window loop and consistency call.</p>
+<h2 id="contract">Contract</h2>
+<p><b>Takes</b></p>
+<ul>
+<li>The recording through the <code>RecordingSource</code> port (<code>input_ports.h</code>), built by <code>make_folder_inputs</code> (<code>folder_inputs.cpp</code>) on the pairs of <code>pair_recording_files</code> (<code>recording_files.cpp</code>): files sorted, <code>.laz</code>/<code>.las</code> and <code>.csv</code> paired by the last four characters of the stem; a missing partner in the middle fails, a missing last partner is ignored with a message.</li>
+<li><code>OrientationEstimator</code> and <code>ParallelExecutor</code> from <code>RunServices</code> (<code>service_ports.h</code>).</li>
+<li><code>load_imu</code> reads the legacy CSV format only when there is no <code>timestamp</code> column, and keeps a legacy line only if its <code>imuId</code> is the one in use. <code>calculate_trajectory</code> gets <code>imu_data</code> already merged and sorted by <code>load_data</code>; it does not check that the timestamps strictly increase, it only guards <code>dt &lt;= 0</code>.</li>
+<li>Settings from <code>OdometryConfig</code>: <code>filter_threshold_xy_inner/outer</code>, <code>lidar_imu_lever_arm_*</code>, <code>gyro_scale_x/y/z</code> (<code>[sensor_calibration]</code>, 1 = untouched), <code>fusionConvention*</code>, <code>ahrs_gain</code>, <code>use_remove_imu_bias_from_first_stationary_scan</code>, <code>startup_gyro_bias_nr_samples</code>, <code>startup_gyro_bias_max_variance_deg2_s2</code>, <code>threshold_initial_points</code> (60 000 in both sensor settings; built-in default 10 000), <code>threshold_nr_poses</code> (360 in <code>l2-vertical.toml</code>, 180 in <code>livox-vertical.toml</code>, of which <code>default_settings.toml</code> is a copy), <code>decimation</code> (0.03 m in both sensor settings, 0.01 built in).</li>
+</ul>
+<p><b>Gives</b> (stages 1–3 of <code>OdometryPipeline::load</code>, in this order)</p>
+<ol>
+<li><code>load_data</code> (<code>lidar_odometry.cpp</code>):
+<ul>
+<li><code>Imu</code> (<code>imu_sample.h</code>): one <code>ImuSample</code> per CSV row; <code>timestamps.first</code> = IMU time [s] (CSV ns / 1e9), <code>.second</code> = unix time [s]; <code>gyro</code> [rad/s] and <code>acc</code> [g], float, body frame (NWU output axes of the recorder). The gyro is multiplied per axis by <code>gyro_scale_*</code> inside <code>load_imu</code> (<code>ImuCalibration</code>, passed through <code>RecordingSource::read_imu</code>): the parsed double times the factor, narrowed to float once. The CSV library's own decimal parser is not correctly rounded, so the result can be one float step away from a copy of the recording whose column was multiplied (about 179 of 183137 Livox 4 samples at 1.004, by an emulation). A window capture holds the scaled data: <code>--replay</code> with another factor does not rescale. The chunks are merged and sorted by time.</li>
+<li><code>points_per_file</code>: <code>Point3Di</code> per chunk, sorted by <code>timestamp</code> (<code>std::sort</code>, not stable), in the sensor frame shifted by the lever arm (translation only, <code>load_point_cloud</code>). The xy radius filter acts on the raw point, before the shift; points with timestamp 0 are dropped. Point time (<code>gps_time</code>) and IMU time share one clock (the recorder's contract, memory <code>dlidar-recording-format.md</code>). The points arrive factory-calibrated: never re-apply the L2 calibration.</li>
+</ul></li>
+<li><code>calculate_trajectory</code>: <code>ImuTrajectory</code> (<code>window.h</code>, a <code>std::map</code> from IMU time to (4×4 pose, unix time)), one orientation per IMU sample, translation zero. The gyro goes to the filter in deg/s minus the start-up bias: the per-axis median of the first <code>startup_gyro_bias_nr_samples</code> samples if their summed variance is at most <code>startup_gyro_bias_max_variance_deg2_s2</code>, else 0 (a warning). The gain is <code>ahrs_gain</code> throughout, after Fusion's own 3 s ramp from 10 (<code>FusionAhrs.c:22–27, 94–120</code>). The adapter (<code>FusionOrientationEstimator::update</code>) calls <code>FusionAhrsUpdate</code> with a zero magnetometer, so no heading reset during the ramp (D1). First step dt = 1/200 s, a dt ≤ 0 becomes 0.002 s; a repeated timestamp overwrites the map entry.</li>
+<li><code>compute_step_1</code>:
+<ul>
+<li><code>state.initial_points</code>: the first <code>threshold_initial_points</code> + 1 points over the chunks (raw, sensor frame); the time of the last one starts the windows.</li>
+<li><code>Window</code>s of exactly <code>threshold_nr_poses</code> consecutive nodes (one per IMU sample); a remainder shorter than that is not used. Per node: <code>poses</code> = <code>motion_model_poses</code> = the AHRS pose, <code>timestamps</code>, <code>imu_angles</code> (Tait-Bryan om/fi/ka [rad]), <code>imu_acc</code> (raw [g], the sample at the node). <code>imu_motion_from_previous</code> = the IMU motion from the last kept window's last node to this window's first node (D5).</li>
+<li>A window's points: from its first node's time up to the next window's first node's time (the last window: up to its last node). <code>index_pose</code> = the node just before the point (<code>lower_bound</code> − 1); a point more than 0.01 s after it is dropped silently, and so is a point exactly at the window's first node time (its index comes out as −1).</li>
+<li>A window with ≤ 1000 points is dropped with a warning and counted (<code>silent events: windows dropped for too few points</code>).</li>
+<li>The <code>PointStore</code> gets <code>WindowOriginal</code> (all kept points) and <code>WindowIntermediate</code> (<code>decimate</code> at <code>decimation</code>, in the sensor frame; all points if decimation is off), numbered by kept window.</li>
+<li><code>state.m_g = windows[0].poses[0]</code>.</li>
+</ul></li>
+</ol>
+<p><b>What the others rely on</b></p>
+<ul>
+<li>The window loop (orchestrator, inertial): one node per IMU sample, node times strictly increasing, <code>imu_acc</code> in g. <code>prepare_run</code> takes the gravity norm as the mean |acc| of the first window: the recording starts at rest (<code>run_odometry.cpp:42–49</code>).</li>
+<li>lidar-matching and map: <code>index_pose</code> indexes the window's nodes; <code>WindowIntermediate</code> points are in the sensor frame.</li>
+<li>The surface pattern reads each point's <code>intensity</code> (the recorded reflectivity) and range from its node, and the comparison of places after a section without hold its position and <code>index_pose</code> (<code>surface_pattern.cpp</code>, <code>place_after_lost_hold.cpp</code>; lidar-matching's).</li>
+<li>map: <code>seed_map</code> places <code>initial_points</code> with <code>m_g</code> (C21).</li>
+<li>inertial and back-end: <code>imu_kinematics</code> (<code>exp_so3</code>, <code>rotation_of</code>, <code>relative_rotation</code>, <code>remove_gyro_bias_from_rotations</code>, <code>world_acceleration</code>, <code>is_window_stationary</code>) is called from <code>window_steps.cpp</code>, <code>run_odometry.cpp</code> and <code>consistency.cpp</code>.</li>
+</ul>
+<h2 id="owns">Owns</h2>
+<ul>
+<li><code>src/application/lidar_odometry.{h,cpp}</code>: <code>load_data</code>, <code>calculate_trajectory</code>, <code>compute_step_1</code> (and the helper <code>roll_pitch_yaw_deg</code>). Three functions of this file are not this region's, by function entries in <code>owners.toml</code>: <code>run_consistency</code> (back-end), <code>save_result</code> and <code>save_trajectory_to_ascii</code> (orchestrator).</li>
+<li><code>src/domain/imu_kinematics.{h,cpp}</code>: rotation chains, gyro-bias removal, world-frame acceleration, rest test.</li>
+<li><code>src/domain/imu_sample.h</code>: <code>ImuSample</code>, <code>Imu</code>.</li>
+<li><code>src/infrastructure/recording_files.{h,cpp}</code>: <code>pair_recording_files</code>.</li>
+<li><code>src/infrastructure/recording_folder_source.{h,cpp}</code>: <code>RecordingFolderSource</code>, <code>load_imu</code> (CSV with header, or the legacy 7-column format), <code>load_point_cloud</code> (LASzip, lever arm, xy filter).</li>
+<li><code>src/infrastructure/fusion_orientation_estimator.{h,cpp}</code>: the Fusion AHRS adapter.</li>
+<li><code>src/infrastructure/folder_inputs.{h,cpp}</code>: <code>make_folder_inputs</code> (cache and preview folders next to the recording).</li>
+<li>Tests: <code>recording_files_test.cpp</code>, <code>orientation_test.cpp</code>, <code>fusion_orientation_test.cpp</code>, <code>imu_kinematics_test.cpp</code>, <code>window_cut_test.cpp</code>.</li>
+</ul>
+<h2 id="how-to-check-your-work">How to check your work</h2>
+<ul>
+<li><b>Unit tests</b> (Release): <code>out/build/x64-Release/bin/lidar_odometry_tests.exe -sf="*recording_files_test.cpp,*orientation_test.cpp,*fusion_orientation_test.cpp,*imu_kinematics_test.cpp,*window_cut_test.cpp"</code>
+<ul>
+<li><code>recording_files_test</code>: pairing in sorted order, missing middle / last partner, too few files; the xy filter drops (0, 0, 0) returns.</li>
+<li><code>orientation_test</code> (<code>-tc="orientation*"</code>): first convention set, the gain, the start-up bias in deg/s, time steps and one node per timestamp, and a turn during the filter's start-up integrated, not zeroed (D1).</li>
+<li><code>fusion_orientation_test</code>: the adapter equals Fusion with the public settings through the start-up.</li>
+<li><code>imu_kinematics_test</code>: <code>exp_so3</code>, bias removal, <code>world_acceleration</code>, <code>is_window_stationary</code>.</li>
+<li><code>window_cut_test</code> (<code>-tc="window hand-off*"</code>): chaining keeps the rotation between windows, the predicted guess keeps it, the points between windows belong to the earlier window's last node.</li>
+</ul></li>
+<li><b>Replays do not exercise the front-end.</b> A capture holds the windows and points that <code>compute_step_1</code> made, so <code>python tools/run_replay.py</code> sees only a change to <code>imu_kinematics</code> (called inside the loop). A change to loading, the AHRS or the window cut shows only in the 44_short run of <code>python tools/step_checks.py</code> (and the orchestrator's full runs).</li>
+<li><b>Log lines that are the region's:</b> per chunk <code>total - filter = kept</code> and <code>(points with 0 timestamp: n)</code>; <code>GYRO BIAS</code> and <code>start-up gyro bias: movement ...</code>; <code>number of poses</code>; <code>window slice n dropped</code>; <code>silent events: windows dropped for too few points</code>; with <code>log_stage_timing</code> the times of <code>load_data</code>, <code>calculate_trajectory</code>, <code>compute_step_1</code>.</li>
+<li><b>No row of its own</b> in the per-term table, the <code>window noise</code> line or the window verdict. The verdict's bend readings compare the result with the guess, which starts from the AHRS orientation: a front-end fault shows there as bends.</li>
+<li><b>Recording check:</b> skill <code>.claude/skills/verify-recording</code> with <code>python tools/imu_health.py &lt;folder&gt;</code> (rate, gaps, non-increasing timestamps, rest at start, gravity, bias, false gyro offsets, noise). Timing tools: <code>tools/imu_time_offset.py</code> (IMU lag against the LiDAR), <code>tools/restamp_imu.py</code> (corrects it), <code>tools/fix_imu_timestamps.py</code> (rebuilds a steady clock; does not align). <code>cut_recording</code> (CMake target) drops LiDAR points before the first IMU sample: cut from −10 s for a window grid identical to the full run (<code>tools/README.md</code>).</li>
+</ul>
+<h2 id="known-flaws">Known flaws</h2>
+<ul>
+<li><b>The L2 lever arm has the wrong sign</b> (found 2026-12-11, recorded as a weakness by the user's decision 2026-12-21, not fixed). <code>load_data</code> adds <code>lidar_imu_lever_arm_*</code> to every point, so the setting must be the negative of the IMU's position in the point frame; <code>settings/l2-vertical.toml</code> and the built-in default in <code>odometry_config.h</code> hold the position itself, (0.00667, -0.014655, 0.007698) m, so L2 points are placed about 36 mm off. Every L2 baseline (44, 44_short) was made with it. The fix (the three signs flipped, the golden TOML files, new L2 baselines) was on the deleted branch <code>feature/gui-review-fixes</code> (commit 97718495), never confirmed by a run of 44.</li>
+</ul>
+<ul>
+<li><b>Filter feedback under acceleration</b> (measured, <code>consistency-harness</code> 2026-11-21, synthetic, one seed each). With a noise-free IMU the orientation filter's accelerometer feedback (<code>ahrs_gain</code> 0.05) tilts the attitude by 0.3 to 1.2 deg while the walked body accelerates (first loop fixture); the loop then lost R1 by 34.2 m (0.048 m with gain
+<ol>
+<li>and, in the reworked fixture, by 1.51 m (0.014 m with gain 0). With gain 0 and noise the errors were larger (R2 48 m, first fixture). The Livox 4 reference run (stage 8 set) has gain 0 and still shows the start-velocity move, so the feedback is not its cause there. Not a fix: a measurement (<code>experiments/consistency/summary.md</code>, <code>inertial.md</code>).</li>
+</ol></li>
+<li><b>The L2's lever arm probably has the wrong sign</b> (known weakness, the user, 2026-12-11; not fixed). The setting is added to every point, so it is the negative of the IMU's position in the point frame; the L2's values (<code>settings/l2-vertical.toml</code>, the built-in default) are that position itself, 36 mm off if the specification and the recorder's axis turn are right. Not confirmed by a run: on 44 with the sign turned, two visits of a wall differ by 34-43 mm instead of 25-30 (median, cuts at 0, 0.5 and 1 m; one run); 44_short from +1 to -1 times the old values shows no preference. Turning it changes the odometry settings hash and the 44 and 44_short baselines. The change is kept on the branch <code>feature/gui-review-fixes</code> (97718495). The Livox values are right (<code>settings/livox-vertical*.toml</code>, audited 2026-11-22).</li>
+<li><b>F12</b> (observation, 2026-11-20): the filter's start-up ramp levels on the accelerometer for 3 s even with <code>ahrs_gain</code> 0. <b>F3</b> (verified, pinned by "unit case K6 marker"): the rest test loses rest from 1.7528 deg of filter tilt; its stationarity check <code>is_window_stationary</code> is front-end code, <code>window_rests</code> inertial (step 5 of the harness's order).</li>
+<li><b>C2</b> (partly fixed). The heading reset during Fusion's start-up is gone (D1, 11bdd55, <code>fusion_orientation_estimator.cpp::update</code>), measured on the cuts s0–s5 without a verdict (<code>openspec/changes/archive/2026-11-25-imu-front-end/tasks.md</code>, task 2.3 open). Still true: the windows (and <code>m_g</code>, so the seed map) start inside Fusion's 3 s ramp with gain 10 → <code>ahrs_gain</code> and acceleration rejection off for the whole run (the adapter's <code>rejectionTimeout</code> is 0, so Fusion sets the threshold to <code>FLT_MAX</code>, <code>FusionAhrs.c:83–84</code>).</li>
+<li><b>C19</b> (reported). <code>lidar_odometry.cpp::compute_step_1</code> (point loop after the window's nodes): a point takes the node before it, no interpolation; a point more than 10 ms after its node is dropped, with no counter. Recording 44 has 58 IMU gaps of 3–12 ms and one of 0.40 s at 2.6 s. Also roadmap finding T2 (<code>docs/agents/roadmap.md</code>, deleted 2026-12-24, in the git history).</li>
+<li><b>C21</b> (verified; crosses to map). <code>compute_step_1</code> collects the first 60 001 points (<code>threshold_initial_points</code> 60 000 in the sensor settings, about 0.94 s on the L2) and <code>run_odometry.cpp::seed_map</code> places them all with one pose, <code>m_g</code> (the orientation at their end): no motion compensation.</li>
+<li><b>C38</b> (reported; a fault of recording 44's data, the recording check's too). The gyro at 253–259.7 s disagrees with gravity and the LiDAR (raw gyro 89.6° over 255.86–259.93 s, gravity predicted 29.6° off; raw-scan ICP 0.3–2.9° per window against the gyro's 8–11°). Cause unknown; the gyro-bias carry (inertial) swings −0.86 → +0.48 °/s. <code>imu_health.py</code>'s false-offset check exists for this kind of fault (the user's L2 unit held false rates of 11–32 °/s). Evidence: <code>openspec/changes/archive/2026-11-25-map-precision-leaks/findings.md</code> F3.</li>
+<li><b>Crossing findings owned elsewhere:</b> C14 and C30 (map: <code>decimate</code>, which <code>compute_step_1</code> calls in the sensor frame); C15 (inertial): its front-end parts are done in the code (the hand-off by D5, a203f1c/76e2922; dropped windows now warned and counted), and the tracker row says "fixed".</li>
+<li><b>Not in the tracker</b> (code, 2026-11-18):
+<ul>
+<li>T1 (roadmap): no setting for an IMU–LiDAR time offset; 44 was restamped outside dMapper.</li>
+<li>T3 (roadmap): first AHRS step 1/200 s and dt ≤ 0 → 0.002 s are fixed constants (<code>calculate_trajectory</code>).</li>
+<li>(The <code>load_imu</code> column check and the unchecked <code>windows[0]</code> are tracker row C42, below. Detail: a partial header throws inside the row loop, which is caught and logged at info level, and the samples read so far are returned.)</li>
+</ul></li>
+</ul>
+<ul>
+<li><b>C42</b> (reported): <code>load_imu</code> rejects a CSV for missing columns only when all three column groups are missing; nothing checks for an empty <code>windows</code> before <code>windows[0]</code> is read in <code>compute_step_1</code>.</li>
+</ul>
+<h2 id="to-split-in-the-first-job">To split in the first job</h2>
+<p>From <code>python tools/function_sizes.py src --min 80</code> (2026-11-18):</p>
+<div class="table-wrap"><table>
+<tr><th>Lines</th><th>Function</th></tr>
+<tr><td>180</td><td><code>compute_step_1</code> (<code>lidar_odometry.cpp:244</code>)</td></tr>
+<tr><td>143</td><td><code>calculate_trajectory</code> (<code>lidar_odometry.cpp:100</code>)</td></tr>
+<tr><td>110</td><td><code>load_imu</code> (<code>recording_folder_source.cpp:34</code>)</td></tr>
+<tr><td>100</td><td><code>pair_recording_files</code> (<code>recording_files.cpp:9</code>)</td></tr>
+<tr><td>89</td><td><code>load_point_cloud</code> (<code>recording_folder_source.cpp:145</code>)</td></tr>
+</table></div>
+<p><code>save_result</code> (146) lies in this region's file but is the orchestrator's, as is <code>save_trajectory_to_ascii</code>; <code>run_consistency</code> there is the back-end's.</p>
+<h2 id="experiments">Experiments</h2>
+<ul>
+<li><b>2026-11-19</b> <code>gyro_scale_x/y/z</code> added (change <code>gyro-scale-correction</code>, branch commit 0c49c59): defaults bit-identical (step checks; 44_short differs only in the saved settings file's new section). The Livox gyro reads yaw about 0.4 % low (stage 8, <code>livox4-passage-and-flyaway</code> tasks 3.5 / 3.11); confirmation runs of the Livox value are task 2 of the change.</li>
+</ul>
+<ul>
+<li><b>2026-11-16</b> Dynamic AHRS gain (0 while |a| outside 0.9–1.1 g), made effective by e41bd08, on Livox 3 with Huber 3 + information scales 0.1: same odometry, loop-closure corrections up to 1.48 m (0.33 m without), route 355 vs 313 m. The switch and <code>set_gain</code> were removed. Tracker C3; memory <code>livox-state-2026-11-16.md</code>.</li>
+<li><b>2026-11-10</b> The user's L2 gyro fault confirmed from the raw IMU alone (take2 148–150.5 s: gyro [32.1 −3.7 4.0] °/s with gyro and accelerometer noise at the rest floor, then snapping to ~0); the Livox Mid-360S showed no held offsets (0 of 12 and 0 of 71 quiet blocks). Memory <code>fast-turn-fragility-state.md</code>.</li>
+<li><b>2026-10-18</b> Start-up gyro bias from a hand-held stand-still, online estimate started from it (branch <code>startup-gyro-bias</code>, 8190736): 44 s0/s1/s2 façade out −3.63/−2.81/−4.49 → −2.28/−3.45/−2.68°, stair max 9.7/12.3/16.4 → 7.6/5.4/6.8 cm, railing NN 3.5/5.2/6.5 → 5.1/10.2/9.1 cm, revisit pairs 8/10/11 → 7/6/6 of 11. Mixed; parked until a new recording (<code>openspec/changes/startup-gyro-bias/results.md</code> on that branch).</li>
+<li><b>2026-10-18</b> C38 analysis: gyro against gravity and raw-scan ICP at 253–259.7 s on 44 (<code>openspec/changes/archive/2026-11-25-map-precision-leaks/findings.md</code> F3).</li>
+<li><b>2026-10-17</b> D1 on the cuts <code>44c95b_s0..s5</code>: gallery − start A mean −4.30° (master −4.31°); no verdict written. D5 test: six chained windows at 1 rad/s lose 0.005 rad before, 1e-16 after; 500 points between windows kept. D2 pre-measurement: the ±0.1 g gate would zero the gain for 44.5 % of 44's samples (11.7 % on 45f). <code>openspec/changes/archive/2026-11-25-imu-front-end/tasks.md</code>.</li>
+<li><b>2026-10-17</b> IMU timestamps shifted ±10 ms on the cuts s0–s2: gallery unchanged (timing ruled out); gyro z ×1.0067: +0.21°. Memory <code>fix-plan-state.md</code> (change corridor-heading, deleted).</li>
+<li><b>2026-10-16</b> Hand-eye fit on 44: gyro bias +0.61/+0.46/−0.82 °/s, yaw scale −0.58 ± 0.25 %; the 44 start is hand-held (gyro sd ≈ 2 °/s in the first 3 s). Memory <code>fix-plan-state.md</code>.</li>
+<li><b>2026-10-16</b> The start turns ≈ 0.95° between 0.9–5.9 s and 5.9–10.9 s on 44: not the 0.40 s IMU gap, not the start-up heading reset alone. <code>openspec/changes/archive/2026-11-25-odometry-map-model/design.md</code> ("After phase 2", check d).</li>
+<li><b>2026-10-16</b> Stable sorts of the points by time (C14, change <code>deterministic-point-order</code>): no effect on run-to-run or cut-vs-full results; the cut difference came from <code>cut_recording</code> dropping points before the first IMU sample. <code>openspec/changes/archive/2026-10-16-deterministic-point-order/</code>.</li>
+<li><b>2026-10-16</b> Initial-map size (C21): 10 000 / 120 000 points instead of 60 000, gallery − start A +0.48 / +0.26° against master, not monotone: does not count. <code>openspec/changes/archive/2026-11-25-odometry-map-model/design.md</code>.</li>
+<li><b>2026-10-09</b> Recording 44's IMU lagged the LiDAR by 79 ms at the start and 52 ms at the end (<code>imu_time_offset.py</code>); restamped with <code>restamp_imu.py</code> (79.4 ms − 0.0983 ms/s · t). <code>tools/README.md</code>; memory <code>imu-lidar-time-offset.md</code>.</li>
+</ul>
+<h2 id="ideas-rejected">Ideas rejected</h2>
+<ul>
+<li><b>Dynamic AHRS gain switch</b> (gain 0 outside 0.9–1.1 g): removed 2026-11-16 once it took effect (tracker C3).</li>
+<li><b>Stable sorts for a deterministic point order</b> (C14): rejected 2026-10-16, code reverted (cc6481f).</li>
+<li><b>Re-applying the L2's calibration in dMapper:</b> not needed, the recorder already applies the 8 factory parameters (memory <code>dlidar-recording-format.md</code>).</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>D1's own verdict (imu-front-end task 2.3); the change imu-front-end is parked since 2026-10-17.</li>
+<li>The hand-held start-up bias (branch <code>startup-gyro-bias</code>): re-evaluate on a new recording.</li>
+<li>T1 time-offset setting, T2 point interpolation and a dropped-point counter, T3 real first dt (roadmap 2026-11-15).</li>
+<li>Settings counted in samples (<code>threshold_nr_poses</code> 360 on the L2, 180 on the Livox; <code>startup_gyro_bias_nr_samples</code> 1000 / 500) instead of durations (roadmap phase 2).</li>
+<li>Recording format 2 (LAZ extra bytes): not yet checked to load unchanged on a real recording.</li>
+<li>Whether 44, with its data fault (C38), should stay a regression baseline only (verify-recording says so).</li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../pages/regions-README.html">Regions</a></li>
+<li><a href="../pages/PIPELINE.html">Pipeline</a> (how the windows are cut)</li>
+<li><a href="../pages/code-review-tracker.html">Code-review tracker</a></li>
+<li><a href="../../window-chaining.html">Window chaining</a></li>
+<li><a href="../pages/tools-README.html">tools/README.md</a> (imu_time_offset, restamp_imu, cut_recording)</li>
+<li><a href="../documents.html">All documents</a></li>
+</ul>
+<div class="pager"><a href="../code.html"><small>Back to the chapter</small>How the code is built</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

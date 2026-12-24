@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Code split and region agents · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/code-split-and-region-agents-plan.md: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a class="here" href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 12, <a href="../code.html">How the code is built</a> · Code split and region agents</p>
+<h1 id="code-split-and-region-agents-divide-et-impera-plan">Code split and region agents ("divide et impera"): plan</h1>
+<p>Status: <b>agreed 2026-11-16</b> (decisions below). Branch <code>honest-degeneracy-measure</code>, nothing pushed.</p>
+<p>Progress:</p>
+<ul>
+<li>Stage 0 done 2026-11-16 (43748c7 .. c365fdd): three switches and robust mode removed (retired settings still load), build identity in the results JSON, <code>tools/function_sizes.py</code>; 44, 44_short and Livox 3 bit-identical.</li>
+<li>Stage 1 done 2026-11-16 (46c56b2 .. 133f63a): <code>process_windows</code>, capture (<code>capture_windows_from_s</code> / <code>_to_s</code>), <code>dMapper --replay</code>; replays identical: 44_short 21 of 21 windows in 35 s, Livox 3 84 of 84 in 93 s.</li>
+<li>Stage 2 done 2026-11-16 (0710807 .. addd8e4): <code>optimize_lidar_odometry</code> 1064 -&gt; 83 lines, the terms in <code>ndt_term</code>, <code>motion_model_terms</code>, <code>accelerometer_term</code>, <code>window_solver</code>; 44 and Livox 3 bit-identical, Debug <code>ctest</code> passes.</li>
+<li>Stage 3 designed 2026-11-17 (below); implemented 2026-11-17 (OpenSpec <code>per-term-window-log</code>, 0e4d42a .. ): the four splits bit-identical, <code>window_term_table</code>, setting <code>log_window_terms</code>, the CSV files, <code>tools/window_terms.py</code>. Livox 3 replay with the setting on: 84 of 84 windows identical. Archived 2026-11-17 (b234b6a); the first reading of the table is <code>docs/window-terms.html</code>.</li>
+<li>Stage 4 designed 2026-11-17 (below), decisions taken, OpenSpec <code>solver-and-window-verdict</code>; implemented 2026-11-17 (4ed2f46 .. ): loop guard, <code>lm_solver</code> + <code>WindowProblem</code>, <code>process_windows</code> in four steps, the window verdict and its summary; every commit identical on the guards, replays and 44_short. End runs identical (manifests 4896eeb), Debug ctest pass.</li>
+<li>Stage 5 designed 2026-11-17 (below), decisions taken, OpenSpec <code>window-noise-model</code>; implemented 2026-11-17 (fd63f71 .. ): <code>WindowNoiseModel</code> built once per window, every term reads its weights from it, the per-term table and the weak-axis diagnostic too, the priors' growth formulas in one place, <code>noise budget</code> / <code>log_window_noise</code>; every commit identical on the guards, replays, 44_short and the per-term table.</li>
+<li>Stage 6 designed 2026-11-18 (below), decisions taken, OpenSpec <code>split-window-prediction</code>; implemented 2026-11-18 (3c0fdda .. ): one rest test (<code>window_rests</code>), <code>predict_window_poses</code> in four steps with the chaining through <code>place_window_after</code>; every commit identical (<code>tools/function_sizes.py</code> now also counts functions in namespaces and headers). No tier-1 function above 80 lines; the rest waits for its region (table in the stage 6 design).</li>
+<li>Stage 7 designed 2026-11-18 (below), decisions taken, OpenSpec <code>region-agents</code>; implemented 2026-11-18 (e17247e .. f285eda): the verification kit with the replay gate in the repo, the ownership list and its check, eight knowledge files and the protocol page reviewed against the code, ten agent definitions, two standing worktrees, the guide's Internals section; each agent started once read-only; the try-out (the map region split <code>update_rgd_legacy</code> in its worktree, verified, reviewed, merged) worked end to end, identical on every check.</li>
+<li><b>Verdict limits decided (user, 2026-11-17)</b>, after the readings of full runs of 44, Livox 3 and Livox 4 (task 6.1 of <code>solver-and-window-verdict</code>): all agreed limits stay (bent 3°, bent severely 10°, run trigger above 1 % bent; fast 2.5 m/s; bias high 0.5 °/s; velocity chi² of the weak windows median 5 / p95 20). Three recordings, one map judged good by eye. Notes:
+<ul>
+<li>Bent and fast mark Livox 4's flyaway (76 of 85 bent and all 124 fast windows lie in 200–280 s); neither sees the passage (100–125 s: 2 bent, 0 fast). Livox 3: largest bend 1.82°, largest speed 1.28 m/s. 2.5 m/s is a handheld assumption, not a measured limit.</li>
+<li>Bias high says almost nothing on the L2 (634 of 689 windows of 44: the faulty gyro, and no start-up bias is subtracted on a handheld start). On Livox 4 it starts at 143 s and 397 of its 615 windows lie outside the bad stretches; a wrong estimate carried on, real rotation errors or temperature drift are all open. A run trigger on the bias trend or the share of high windows is an alternative for later.</li>
+<li>The velocity chi² triggers on all three, also on the good Livox 3 (weak windows median 35), so on these recordings it doesn't separate good from bad: a question about the noise model (the velocity prior's covariance, or missing process noise between windows) for stage 5, not a reason to loosen the limit. Its rise in the Livox 4 passage (median 1120 against 230 outside) is a hint from one recording.</li>
+<li>No limit is tested on a failure every flag catches; the passage is caught only by the chi².</li>
+</ul></li>
+</ul>
+<h2 id="why">Why</h2>
+<p>Livox 4 has two faults left, both inside the per-window optimizer: the passage stall (100–125 s, about 5 m of a true 10 m) and a flyaway (200–280 s). Today each look at them costs a full 6-minute run, and the optimizer is one function of 1064 lines (<code>optimize_lidar_odometry</code>) in which nine terms add into one matrix. The log can't say which term holds a window back or pushes it away, and no term can be tested alone.</p>
+<p>This plan makes four things possible:</p>
+<ol>
+<li><b>Rerun one bad stretch in seconds</b> (window capture and replay).</li>
+<li><b>See what each term does to a window</b> (per-term log: cost, weight and pull, per direction).</li>
+<li><b>Test and change one term without reading the others</b> (one function per term).</li>
+<li><b>Give each part of the code an owner with a small context</b> (region agents).</li>
+</ol>
+<p>Livox 4 is parked until stage 7 and is then the first job for the regions (stage 8).</p>
+<h2 id="rules-that-apply-to-every-stage">Rules that apply to every stage</h2>
+<ul>
+<li>A refactor commit changes no number. After every commit: unit tests, the replay check (seconds, from stage 1 on) and <code>44_short</code> against its manifest (1.5 min). At the end of every stage: the full 44 and Livox 3 against their manifests.</li>
+<li>A change that alters numbers never shares a commit with a refactor, is measured first, and its verdict is the user's.</li>
+<li>Release builds. A stage that touches the parallel loops, lifetimes or asserts (stages 1, 2, 4) also runs the Debug build and <code>ctest</code> once at its end.</li>
+<li>Runs are sequential (<code>real_time_threshold_seconds</code> makes parallel runs timing-dependent).</li>
+<li>No dead code: nothing stays behind a switch that is off without a decision.</li>
+</ul>
+<h2 id="stage-0-preparation">Stage 0: preparation</h2>
+<div class="table-wrap"><table>
+<tr><th>Step</th><th>What</th><th>Why</th></tr>
+<tr><td>0.1</td><td>Decide the four switches that are off (decision 1 below).</td><td>Each one adds branches to the NDT term; the split is smaller without them.</td></tr>
+<tr><td>0.2</td><td>Record the build's identity in the results JSON: git commit, "uncommitted changes" flag, compile definitions.</td><td>Today's lesson: the good Livox 3 map could not be traced to its code from its output folder.</td></tr>
+<tr><td>0.3</td><td><code>tools/function_sizes.py</code>: lists every function above a length limit.</td><td>Makes "huge functions" a number that can be tracked (table in stage 6).</td></tr>
+</table></div>
+<h2 id="stage-1-window-capture-and-replay">Stage 1: window capture and replay</h2>
+<p><b>Capture.</b> A debug setting (<code>[lidar_odometry_debug_info]</code>, so it stays outside the snapshot hash) names a time range. When the window loop reaches the range, it writes one file with everything the loop needs to continue from there:</p>
+<ul>
+<li>a hash of the odometry settings in use, and the run's first window, from which the replay derives the per-run setup again (<code>OdometryRunSetup</code>: whether accelerometer data exists, the gravity norm);</li>
+<li>the loop's state at the first window of the range: all of <code>OdometryState</code> (both NDT maps with every cell field bit for bit, including the stored inverses; <code>m_g</code>; the lengths; the reference points) and all of <code>WindowLoopCarry</code>;</li>
+<li>the two windows before the range (the velocity estimate and the pose prediction read them), the windows of the range as they are at that moment, and the range's points;</li>
+<li>per window, what the run decided and produced: the number of iterations and whether the time limit stopped it, and the final poses.</li>
+</ul>
+<p><b>Replay.</b> A CLI mode (like <code>--from-snapshot</code>) loads the file and runs the same loop over the range. It forces the recorded iteration counts, so the wall clock can't change the result, and compares the poses with the recorded ones bit for bit. With a second settings file it runs the range with changed settings instead: the first screening of an idea in seconds.</p>
+<p><b>Limit.</b> A replay with changed settings starts from the captured map. It answers "what does this change do in this stretch", not "what does it do to the run". A full run confirms.</p>
+<p><b>Where the code goes.</b> A small port in the application layer (<code>WindowCaptureSink</code>), its file adapter in the infrastructure next to <code>odometry_snapshot_file</code>, the replay as a use case. The window loop only calls the port.</p>
+<p><b>Refactors needed first (each bit-identical, own commits).</b></p>
+<ul>
+<li><code>WindowLoopCarry</code>, <code>OdometryRunSetup</code> and the accelerometer-term struct are private to <code>run_odometry.cpp</code>. They move to a header so the port can name them.</li>
+<li><code>optimize_windows</code> can only start at window 0, and the first window's special steps (placing it, seeding the map, the rest check) are inside the loop. The loop is split into "start a run" and "process windows first..last from a given state", which the full run and the replay both call.</li>
+</ul>
+<p><b>Checked by the reviewer, no problem found.</b></p>
+<ul>
+<li>The NDT maps are <code>unordered_map</code>s, whose iteration order can differ after loading. No code on the odometry path iterates over them (only lookups by key; <code>update_rgd</code> sorts its index lists).</li>
+<li><code>ScanToMapWorkspace</code> (the Cholesky analyses kept from window to window) affects speed only, so a replay may start with an empty one.</li>
+<li>The time limit is the only wall-clock dependence in the loop; recording the last iteration is enough.</li>
+</ul>
+<p><b>Open risk.</b> File size: the maps and map points of one start state, plus the windows' points. Expected tens to a few hundred MB per range; measured in the first capture.</p>
+<p><b>Done when:</b> a captured range of <code>44_short</code> and one of Livox 3 replay bit-identically, and a unit test captures and replays the synthetic loop recording.</p>
+<h2 id="stage-2-split-optimize_lidar_odometry-pure-refactor">Stage 2: split <code>optimize_lidar_odometry</code> (pure refactor)</h2>
+<p>Design of 2026-11-16, from the function as it stands after stage 0 (<code>src/domain/scan_to_map.cpp</code>, lines 147–1121, 975 lines), reviewed against the code. It replaces the first sketch of this stage.</p>
+<h3 id="what-the-function-does-today-in-order">What the function does today, in order</h3>
+<div class="table-wrap"><table>
+<tr><th>Lines</th><th>Part</th><th>What it reads beyond the window</th></tr>
+<tr><td>157–219</td><td>Layout: which unknowns exist (poses; gyro bias; acceleration offset, start and end velocity), their column indices, the accelerometer anchors, the band of the matrix; the matrix and right-hand side</td><td>rotation and accelerometer options</td></tr>
+<tr><td>175–193</td><td>The motion-model weights from the sigmas, and the position scale (used only by the edges)</td><td>motion model, accelerometer options</td></tr>
+<tr><td>220–536</td><td>NDT point terms, indoor then outdoor grid: per node in parallel, each point's block is summed into its node's block (or straight into the matrix when the projection is off), with the normal information (indoor only) and the cost counts</td><td>points, both maps, scan-to-map options</td></tr>
+<tr><td>545–579</td><td>Degeneracy projection of the node blocks into the matrix</td><td>scan-to-map options</td></tr>
+<tr><td>581–587</td><td>The window's translation information (only when the caller asks for it)</td><td></td></tr>
+<tr><td>589–772</td><td>Motion-model edges between consecutive nodes: rotation and position in one generated 12×12 block, and inside the same loop the gyro-bias coupling</td><td>motion model, rotation options</td></tr>
+<tr><td>774–784</td><td>Gyro-bias prior</td><td>rotation options</td></tr>
+<tr><td>786–840</td><td>Velocity continuity (only in windows without the accelerometer term), with the tie to the previous window's velocity</td><td>motion model, velocity prior</td></tr>
+<tr><td>846–994</td><td>Accelerometer term: the acceleration terms over the anchors, start and end velocity terms, start-velocity prior, zero velocity at rest, a weak end-velocity tie when its term was dropped, offset prior</td><td>accelerometer options, acceleration offset</td></tr>
+<tr><td>998–1008</td><td>Cost: NDT cost and counts summed over the nodes, plus the motion cost</td><td></td></tr>
+<tr><td>1011–1023</td><td>Origin fix; band to sparse matrix</td><td>motion model</td></tr>
+<tr><td>1028–1052</td><td>Covariance of the extra unknowns (undamped matrix); writes the bias, offset and end-velocity covariances</td><td></td></tr>
+<tr><td>1055–1056</td><td>Return here when the caller only wanted the cost and the covariances (<code>apply_step = false</code>); <code>delta</code> stays untouched</td><td></td></tr>
+<tr><td>1059–1079</td><td>Damping, solve</td><td>LM factor</td></tr>
+<tr><td>1082–1120</td><td>New poses, big-jump rejection, update of bias / offset / velocities, delta</td><td>rotation options (bias clamp)</td></tr>
+</table></div>
+<p>Since stage 0 removed the normal-only carried covariance, nothing after line 587 reads an NDT-internal value except the cost block: the NDT part hands on only the cost counts and the translation information.</p>
+<h3 id="two-things-that-carry-bits-across-the-terms">Two things that carry bits across the terms</h3>
+<ol>
+<li><b>The matrix and the right-hand side.</b> Every entry must receive the same additions in the same order. The terms are called in today's order and keep their loops; nothing is reordered. The parts are strictly sequential today, except the gyro-bias coupling, which sits inside the edge loop and stays there.</li>
+<li><b>The motion cost is one running sum.</b> <code>motion_cost</code> is added to in this order: edges, bias prior, velocity continuity and its tie, each acceleration term, start-velocity prior, zero velocity at rest, weak end tie, offset prior. Summing per term and adding the totals afterwards would round differently, and with <code>lm_step_check</code> on a different cost can flip a step decision. So the terms add to one shared accumulator in today's order. The accumulator also keeps a per-term subtotal beside the running sum; stage 3 reads the subtotals, the step check keeps reading the running sum.</li>
+</ol>
+<h3 id="the-types-the-terms-share-srcdomainwindow_equationsh">The types the terms share (<code>src/domain/window_equations.h</code>)</h3>
+<ul>
+<li><b><code>WindowUnknowns</code></b>: <code>n_nodes</code>, <code>n_pose_params</code>, <code>n_params</code>, the flags <code>have_dt</code>, <code>time_scaled_sigma</code>, <code>estimate_bias</code>, <code>acc_term</code>, the columns <code>ib</code>, <code>io</code>, <code>iv</code>, <code>ie</code>, the <code>anchors</code> and <code>pose_band_offset</code>. Built by <code>layout_window_unknowns(window, rotation_options, translation_imu_options)</code>.</li>
+<li><b><code>WindowEquations</code></b>: the banded matrix, the right-hand side, and the cost accumulator (running sum and per-term subtotals). Terms write only through it.</li>
+<li><b><code>NdtSums</code></b>: what the point loops leave for the conductor: the node blocks and right-hand sides (when the projection is on), the per-node normal information, and the per-node cost and matched / unmatched counts.</li>
+<li>Each term function takes exactly the inputs it reads (the window, the layout, its own options, the acceleration offset where it reads it) and the <code>WindowEquations</code>. No "everything" struct: a term's signature shows what it depends on, and its test builds only that.</li>
+</ul>
+<h3 id="the-functions">The functions</h3>
+<div class="table-wrap"><table>
+<tr><th>File (<code>src/domain/</code>)</th><th>Function</th><th>Lines today</th></tr>
+<tr><td><code>window_equations.{h,cpp}</code></td><td><code>layout_window_unknowns</code></td><td>162–174, 195–214</td></tr>
+<tr><td><code>ndt_term.{h,cpp}</code></td><td><code>sum_ndt_point_terms</code>: both grids, parallel per node. With the projection on it fills the node blocks of <code>NdtSums</code>; with it off it adds each point straight into the matrix, as today</td><td>220–536</td></tr>
+<tr><td></td><td><code>add_projected_ndt_blocks</code></td><td>545–579</td></tr>
+<tr><td></td><td><code>window_translation_information</code></td><td>581–587</td></tr>
+<tr><td><code>motion_model_terms.{h,cpp}</code></td><td><code>add_motion_edge_terms</code>: the weights, rotation, position and bias coupling in one loop, as today</td><td>175–193, 589–772</td></tr>
+<tr><td></td><td><code>add_gyro_bias_prior</code></td><td>774–784</td></tr>
+<tr><td></td><td><code>add_velocity_continuity</code></td><td>786–840</td></tr>
+<tr><td><code>accelerometer_term.{h,cpp}</code></td><td><code>add_acceleration_terms</code> (anchors, start and end velocity terms; returns whether the end velocity was tied)</td><td>846–951</td></tr>
+<tr><td></td><td><code>add_velocity_priors</code> (start prior, zero velocity at rest, weak end tie)</td><td>953–985</td></tr>
+<tr><td></td><td><code>add_acceleration_offset_prior</code></td><td>987–993</td></tr>
+<tr><td><code>window_solver.{h,cpp}</code></td><td><code>fix_origin</code></td><td>1011–1019</td></tr>
+<tr><td></td><td><code>extra_unknowns_covariance</code> (returns the bias, offset and end-velocity covariances when the solve succeeds)</td><td>1028–1052</td></tr>
+<tr><td></td><td><code>solve_window_step</code> (damping, solve)</td><td>1059–1079</td></tr>
+<tr><td></td><td><code>apply_window_step</code> (new poses, big-jump rejection, updates, delta)</td><td>1082–1120</td></tr>
+<tr><td><code>scan_to_map.cpp</code></td><td><code>optimize_lidar_odometry</code>: the conductor, about 100 lines: the calls in today's order, the cost block, the return for <code>apply_step = false</code>, and the phase timers around the calls</td><td></td></tr>
+</table></div>
+<p>The two NDT point lambdas stay two functions at first. They differ in the distance limit, the grid, the weight and the normal information:</p>
+<div class="table-wrap"><table>
+<tr><th></th><th>Indoor</th><th>Outdoor</th></tr>
+<tr><td>Weight</td><td>planarity × range</td><td>planarity</td></tr>
+<tr><td>Cap at 10</td><td>yes</td><td>no</td></tr>
+<tr><td>Applied when</td><td>planarity or range weight is on</td><td>planarity is on</td></tr>
+<tr><td>Normal information</td><td>added</td><td>not added</td></tr>
+</table></div>
+<p>One function with these four as a per-grid policy performs the same operations (for the outdoor grid the range factor is 1.0, and × 1.0 is exact). The merge is the last commit of the stage and stays only if the guard below shows no change.</p>
+<p>The timers stay the phases they are; the projection is still timed with the motion terms.</p>
+<h3 id="the-guard-which-branches-the-runs-dont-reach">The guard: which branches the runs don't reach</h3>
+<p>The replays and baselines only exercise the shipped settings. Not reached by any run:</p>
+<ul>
+<li>the cost code and the cost-only call (<code>lm_step_check</code> is off);</li>
+<li>planarity and range weights (both off);</li>
+<li>the path without the projection, and without the outdoor grid or the view-point test (both always on);</li>
+<li>constant rotation sigmas, no bias estimation in a later window, windows without timestamps;</li>
+<li>the translation information output (only with <code>log_window_diagnostics</code>);</li>
+<li>rare data-dependent paths: an accelerometer term dropped by an IMU gap, the weak end-velocity tie, the bias clamp, a failed solve, a big jump.</li>
+</ul>
+<p>So the first commit of the stage adds a <b>characterization check</b>: a skipped doctest case that runs <code>optimize_lidar_odometry</code> on the synthetic room and corridor windows over a matrix of these options (and constructs the rare cases: an IMU gap, a bias at the clamp, a guess more than 1 m off) and writes every output (poses, bias, velocities, offset, covariances, translation information, cost fields, delta, the return value) as hexadecimal doubles to a file, plus a script that compares two such files. It is recorded once from today's code; every commit of stages 2 to 5 must reproduce it exactly. It is a development guard, not a regression test of values: the file is not committed, because the bits may differ between compilers and between Release and Debug.</p>
+<h3 id="checks-per-commit">Checks per commit</h3>
+<div class="table-wrap"><table>
+<tr><th>Check</th><th>Covers</th><th>Time</th></tr>
+<tr><td>Characterization file identical</td><td>every option branch, on synthetic windows</td><td>seconds</td></tr>
+<tr><td>Unit tests</td><td></td><td>15 s</td></tr>
+<tr><td>Replay of the 44_short capture (21 windows) and the Livox 3 capture (84 windows)</td><td>the shipped paths on real data, Huber and scales included</td><td>35 s + 93 s</td></tr>
+<tr><td><code>44_short</code> against its manifest</td><td>the whole run, first window included</td><td>2 min</td></tr>
+</table></div>
+<p>End of stage: the full 44 and Livox 3 against their manifests, Debug build and <code>ctest</code>.</p>
+<h3 id="commit-order">Commit order</h3>
+<ol>
+<li>The characterization check and its script.</li>
+<li><code>WindowUnknowns</code> and <code>WindowEquations</code> introduced; the function body uses them, nothing moves yet.</li>
+<li><code>fix_origin</code>, <code>extra_unknowns_covariance</code>, <code>solve_window_step</code>, <code>apply_window_step</code>.</li>
+<li><code>add_gyro_bias_prior</code>, <code>add_velocity_continuity</code>.</li>
+<li><code>add_motion_edge_terms</code>.</li>
+<li>The three accelerometer functions.</li>
+<li><code>sum_ndt_point_terms</code>, <code>add_projected_ndt_blocks</code>, <code>window_translation_information</code>.</li>
+<li>The merge of the two NDT point functions (kept only if the guard is unchanged).</li>
+</ol>
+<h3 id="a-test-per-term">A test per term</h3>
+<p>Each move commit adds a test of the moved term on a synthetic window. For the terms with a cost it is the same test: <b>the right-hand side is minus half the gradient of the term's cost.</b> The test moves each unknown the term touches by ±h, reads the term's cost from the accumulator, and compares the numeric gradient with the right-hand side the term wrote. One check covers the residual, the Jacobian, the weight and their signs together, without exposing the Jacobians. Where the residual is linear in the unknowns (velocity continuity, the priors, the translation part of the accelerometer term) the test also compares the matrix with half the numeric second derivative.</p>
+<p>The relation holds for the NDT points, the edges with their bias coupling, the bias prior, the velocity continuity, the acceleration terms, the start-velocity prior, the zero velocity at rest and the offset prior. Special cases:</p>
+<ul>
+<li><b>NDT points:</b> tested with the projection off; the step stays inside the cells (a point that changes cell makes the cost jump). The Huber weight is covered: its cost 2c√s − c² has the derivative c/√s, which is the weight.</li>
+<li><b>Projection:</b> its own test: with every direction kept the blocks pass unchanged; with one direction removed a block B becomes M B M and its right-hand side M g.</li>
+<li><b>Weak end-velocity tie:</b> it treats the start velocity as fixed, so the gradient is compared for the end velocity only.</li>
+<li><b>Origin fix:</b> no cost and no right-hand side; the test checks the six weights on the first node's diagonal.</li>
+<li><b>Acceleration terms:</b> the rotation part of the Jacobian is itself a central difference, so the comparison has a tolerance.</li>
+</ul>
+<p>These tests are also the base of stage 3: the per-term cost, weight and pull come from the same accumulator.</p>
+<h2 id="stage-3-per-term-log">Stage 3: per-term log</h2>
+<p>Design of 2026-11-17, from the code after stage 2 (<code>addd8e4</code>), reviewed against the code. It replaces the first sketch of this stage. The user's decisions are at its end.</p>
+<p>With the terms separate, the window loop records per window and per term its cost, how strongly it holds the window and where it pulls it. This is the table that answers the Livox 4 questions: in the passage, which term outweighs the others along the travel direction; at 200 s, which term starts the flyaway. The log only observes: results are identical with it on or off.</p>
+<h3 id="why-translation-of-the-window-is-not-enough">Why "translation of the window" is not enough</h3>
+<p>The sketch asked for each term's weight on the window's translation. Read from the code, two terms would then show nothing at all:</p>
+<ul>
+<li>The gyro rows of the edges only see the rotation between two nodes. Moving nodes doesn't change them.</li>
+<li>The accelerometer terms only see a change of velocity. Their coefficients sum to zero (<code>1/dt1 − (1/dt1 + 1/dt2) + 1/dt2</code>), so a window that moves as a whole, or travels faster at constant speed, costs them nothing.</li>
+</ul>
+<p>And a third fact: the origin fix (sigma 1e-6 in both sensor settings, weight 1e12) pins the first node of every window, so a window cannot move as a whole at all. What the solver decides is how the window continues from its first node.</p>
+<p>So the table measures four motions of a window. Each has one amplitude: what it does to the last node.</p>
+<div class="table-wrap"><table>
+<tr><th>Motion</th><th>What moves (τ = time since the first node / window duration, 0 … 1)</th><th>Amplitude</th><th>Who can resist it</th></tr>
+<tr><td>shift</td><td>every node by the same vector</td><td>metres</td><td>NDT, origin fix</td></tr>
+<tr><td>stretch</td><td>node k by a·τ; start and end velocity by a / duration</td><td>metres at the last node</td><td>NDT, edge positions, velocity prior, zero velocity, velocity continuity</td></tr>
+<tr><td>curve</td><td>node k by a·τ²; end velocity by 2a / duration</td><td>metres at the last node</td><td>NDT, edge positions, accelerometer, zero velocity, weak end-velocity tie, velocity continuity</td></tr>
+<tr><td>turn</td><td>node k's attitude by the rotation θ·τ, positions unchanged</td><td>degrees at the last node</td><td>NDT, edge rotations (gyro), edge positions, accelerometer</td></tr>
+</table></div>
+<p>The velocities move with the nodes as the motion's own derivative, so the accelerometer terms see a stretch as what it is: no change of acceleration. A window without the accelerometer term has no velocity unknowns; there the motions move the nodes only. The gyro-bias coupling of the edges, the bias prior and the offset prior act on the bias and the offset, which none of the four motions moves: the table shows their cost, not a weight.</p>
+<p>The turn is a rotation in the world frame, turned into changes of (om, fi, ka) with the Jacobian the accelerometer term already uses (<code>tait_bryan_rotation_jacobian</code>). That Jacobian has no inverse at fi = ±90°; within 3° of it the window's turn columns stay empty and the log says so.</p>
+<p>The stall in the passage is a stretch question (the window travels too short), the flyaway a stretch and curve question, a heading bend against the gyro a turn question. Shift stays in the table although the origin fix always wins it: NDT's pull there says how far off the map thinks the window sits as a whole, which is the previous window's error.</p>
+<h3 id="weight-hold-and-pull">Weight, hold and pull</h3>
+<p>Each motion is taken along three directions: <b>along travel</b> (the horizontal direction from the result's first to its last node), <b>sideways</b> (horizontal, across it) and <b>vertical</b> (world z); for turn these are the rotation axes (roll, pitch, yaw). A window that moves less than 1 cm horizontally keeps the previous window's directions.</p>
+<p>For a term with normal matrix H and right-hand side b (as the term function writes them), and a motion along a direction as the vector m in the space of the unknowns:</p>
+<ul>
+<li><b>weight</b> w = mᵀ H m (1/m², or 1/deg² for turn): how strongly the term resists that motion;</li>
+<li><b>hold</b> = 1/√w: the same as a sigma (the term alone keeps this motion to ± hold). The log prints the hold;</li>
+<li><b>pull</b> p = mᵀ b / w (m or deg): how far along this motion the term's own minimum lies from the present state, with everything else held. Empty when the weight is zero.</li>
+</ul>
+<p>The numbers of one window combine: the sum of w·p over the terms, divided by the sum of w, is the step all terms together would take along that motion, without damping. At the result this is the <b>remaining step</b>: near zero when the terms balance (then the heaviest term decided the result), and large when the iterations ended before the balance was reached. The damping is why that can happen: the factor starts at 5, grows tenfold every 10 iterations and reaches 5e9 after iteration 90, far above most terms' weights, so the late iterations hardly move a window. (The loop ends earlier only when the update falls below 1e-12 or the window takes more than 10 s.) The <code>damping</code> row shows the last factor as a weight, so the two cases can be told apart.</p>
+<p>Limits, to be kept in mind when reading it:</p>
+<ol>
+<li>"Everything else held": a pull along one motion ignores that the solver also changes the other unknowns (attitude, bias, offset, the other motions) at the same time.</li>
+<li>One linear step: NDT's pull is for the cells its points match now.</li>
+<li>Twelve numbers don't describe every change of a window (a wiggle inside it, for example).</li>
+</ol>
+<p>To see what the limits cost, the feature file also holds what the window actually did between guess and result, expressed in the same twelve numbers.</p>
+<h3 id="rows-of-the-table">Rows of the table</h3>
+<div class="table-wrap"><table>
+<tr><th>Row</th><th>From</th><th>In the total</th></tr>
+<tr><td><code>ndt_indoor</code>, <code>ndt_outdoor</code></td><td>the point terms of each grid, as solved: Huber weight, information scale, degeneracy projection (for both grids the projection the solver uses, from the indoor grid's normals)</td><td>yes</td></tr>
+<tr><td><code>ndt_unprojected</code></td><td>both grids before the projection: what the projection took away</td><td>no (information only)</td></tr>
+<tr><td><code>edge_position</code></td><td>the x/y/z rows of the consecutive-node edges</td><td>yes</td></tr>
+<tr><td><code>edge_rotation</code></td><td>their rotation rows (gyro); cost with the bias coupling</td><td>yes</td></tr>
+<tr><td><code>gyro_bias_prior</code></td><td></td><td>yes (cost only: it acts on the bias)</td></tr>
+<tr><td><code>velocity_continuity</code></td><td>with the tie to the previous window's velocity; windows without the accelerometer term</td><td>yes</td></tr>
+<tr><td><code>accelerometer</code></td><td>the acceleration terms and the start and end velocity terms</td><td>yes</td></tr>
+<tr><td><code>velocity_prior</code></td><td>start velocity against the previous window's end velocity</td><td>yes</td></tr>
+<tr><td><code>zero_velocity</code></td><td>windows at rest</td><td>yes</td></tr>
+<tr><td><code>end_velocity_tie</code></td><td>the weak tie when the end velocity term was dropped</td><td>yes</td></tr>
+<tr><td><code>offset_prior</code></td><td></td><td>yes (cost only)</td></tr>
+<tr><td><code>origin_fix</code></td><td>weight only, it has no right-hand side (its rotation sigmas are named <code>_deg</code> but act as radians; the table converts)</td><td>yes</td></tr>
+<tr><td><code>total</code></td><td>the sum of the rows above; its pull is the remaining step</td><td></td></tr>
+<tr><td><code>damping</code></td><td>the last iteration's factor on every pose parameter (at the guess: the initial factor); weight only</td><td>no (information only)</td></tr>
+</table></div>
+<p>Per row: cost, number of residuals, and weight and pull for the 4 motions × 3 directions. Each row exists twice per window: at the <b>guess</b> (the state the first iteration starts from: what each term wanted) and at the <b>result</b> (the balance).</p>
+<p>Cost / n is the term's cost per residual measured with its own weight. It is about 1 only where that weight is a noise model (gyro rows, accelerometer, the carried priors). It is not for NDT (cell scatter, Huber cost, the 0.1 scale), the scaled edge positions or the weak tie (sigma 1 m/s by choice). So it is read against the term's own usual value over a run, which is what the window verdict of stage 4 will do.</p>
+<h3 id="how-it-is-computed-without-changing-a-result">How it is computed without changing a result</h3>
+<p><code>window_term_table</code> (new, <code>src/domain/window_term_table.{h,cpp}</code>) takes the same inputs as <code>optimize_lidar_odometry</code>, all <code>const</code>, and returns the table. For each row it calls the row's term function on an empty <code>WindowEquations</code> and reduces the matrix and right-hand side that term wrote onto the twelve motion vectors. The real iterations are not touched: the matrix they solve receives the same additions in the same order as today.</p>
+<p>The window loop calls it twice, outside <code>run_lm_iterations</code> (whose clock the time limit reads) and outside the span the logged window time measures:</p>
+<ul>
+<li>at the guess, after <code>motion_model_poses</code> is set (the edges read it);</li>
+<li>at the result, directly after <code>run_lm_iterations</code> and before the steps that change the window again (the bias and offset carry, the tail re-propagation).</li>
+</ul>
+<p>Both calls get the window's own options (<code>acc_term.motion_model</code>, <code>window_rotation_options</code>, <code>acc_term.options</code>, the present acceleration offset), no solver workspace and no timing target. The result is a state the iterations never evaluated, and the NDT sum throws on a non-finite distance (Huber on): the table call catches that, logs a warning and leaves the window's rows empty, so the log can't stop a run the iterations would finish.</p>
+<p>Cost: two extra assemblies per window against up to 100 iterations, expected a few percent of the odometry time with the setting on; measured at the end of the stage.</p>
+<h3 id="splits-needed-first-pure-refactors-each-its-own-commit">Splits needed first (pure refactors, each its own commit)</h3>
+<div class="table-wrap"><table>
+<tr><th>Function</th><th>Lines</th><th>Split into</th><th>The table needs</th></tr>
+<tr><td><code>sum_ndt_point_terms</code></td><td>251</td><td>today's local <code>Grid</code> struct and <code>point_term</code> lambda become <code>NdtGrid</code> and a function (one point against one grid); the points-by-node index; one grid's loop over the nodes; the conductor. The maps become <code>const</code></td><td>one grid at a time, into node blocks whatever the projection setting</td></tr>
+<tr><td><code>add_projected_ndt_blocks</code></td><td>46</td><td>the projection matrix as its own function</td><td>the solver's projection (from the indoor normals) for each grid's row</td></tr>
+<tr><td><code>add_motion_edge_terms</code></td><td>216</td><td><code>MotionEdgeWeights</code> built by its own function (position weights with the scale, rotation weights per edge); the edge's measurement; the edge block; the edge cost; the bias coupling. The term receives the weights (a first step of stage 5)</td><td>position rows and rotation rows apart: the same function with the other weights zero</td></tr>
+<tr><td><code>add_acceleration_terms</code></td><td>116</td><td>the per-node samples; one term (today's lambda); the three callers</td><td>only the 80-line limit</td></tr>
+<tr><td><code>add_velocity_priors</code></td><td>43</td><td>start prior, zero velocity, weak end tie: three functions called in today's order</td><td>three rows</td></tr>
+</table></div>
+<p><code>WindowEquations</code> gets a residual counter beside <code>motion_cost</code> (an integer, so no bit of the solve changes). The per-term subtotals stage 2 planned for the cost were not built and are not needed: a term on an empty <code>WindowEquations</code> leaves its own cost there (the edges with <code>with_cost</code> set; NDT's cost is in <code>NdtSums</code>). The weak end-velocity tie needs to know whether the end velocity term was dropped, so the table evaluates the accelerometer row first.</p>
+<h3 id="output">Output</h3>
+<ul>
+<li><b>Setting:</b> <code>[lidar_odometry_debug_info] log_window_terms</code> (off by default). A capture and a snapshot store only a hash of the odometry settings, and the hash leaves out every key listed under this section in <code>TomlIO::CATEGORIES</code>: the key must be in that list as well as in <code>POINTERS</code>, or every existing capture and snapshot is refused. The three golden TOMLs and the params TOML entry of the manifests change with it.</li>
+<li><b>Log:</b> one line per window: the travel direction; cost / n of every term at guess and result; and for stretch along travel, curve along travel, curve vertical and turn about vertical the three strongest holds, the largest pull and the remaining step.</li>
+<li><b><code>window_terms.csv</code>:</b> one row per window, state (guess / result) and term, with all weights and pulls.</li>
+<li><b><code>window_features.csv</code>:</b> one row per window for the future learned tuner: what <code>log_window_diagnostics</code> prints today as columns (time, duration, iterations, delta, guess and result move, velocities, information ratio and weak axis, rest, turn window), the last damping factor, matched and unmatched points, gyro bias and acceleration offset, the travel direction, and the window's actual change from guess to result as the twelve motion numbers.</li>
+<li><b>Where the files go:</b> a port <code>WindowTermSink</code> in the application layer (like <code>WindowCaptureSink</code>) and a CSV adapter in the infrastructure. A CLI run writes them to the output folder; <code>dMapper --replay</code> writes them next to the capture, named after the params file. The GUI gets the log line only.</li>
+<li><b><code>tools/window_terms.py</code></b> (pure Python): prints the table of one window, or per term the summary of a range.</li>
+</ul>
+<h3 id="tests">Tests</h3>
+<ul>
+<li>The rows' sum equals the matrix and right-hand side of the real assembly, reduced the same way, within a tolerance (the sums are formed in another order), so the table can't silently miss a term.</li>
+<li>Corridor: along the corridor NDT's hold is far weaker than across, and the edge positions hold the stretch.</li>
+<li>A guess moved 5 cm sideways in the room: NDT's shift pull sideways is −5 cm; the same for a stretched guess.</li>
+<li>A trajectory with a constant acceleration against a guess without it: the accelerometer's curve pull is the missing end displacement.</li>
+<li>Poses turned against the motion model by a heading ramp: the edge rotations' turn pull about vertical is minus the ramp.</li>
+<li>The synthetic recording through <code>optimize_windows</code> with the setting on and off: the poses are the same bits.</li>
+<li>The CSV adapter writes the expected columns and rows.</li>
+</ul>
+<h3 id="checks-and-commit-order">Checks and commit order</h3>
+<p>Per commit as in stage 2: the characterization file (recorded again from <code>addd8e4</code> first; it is not in git), unit tests, both replays, <code>44_short</code>. End of stage: the full 44 and Livox 3 against their manifests with the setting off; <code>44_short</code> and the Livox 3 replay with the setting <b>on</b> (poses identical, only the params TOML differs); Debug build and <code>ctest</code>, because the NDT split touches the parallel loop.</p>
+<ol>
+<li>The four splits (NDT, edges, accelerometer, velocity priors) and the residual counter.</li>
+<li><code>window_term_table</code> with its tests.</li>
+<li>The setting, the port, the calls in the window loop, the log line.</li>
+<li>The CSV adapter, CLI and replay wiring, <code>tools/window_terms.py</code>.</li>
+<li>Golden TOMLs; manifests (params TOML); each its own commit.</li>
+<li>Docs (<code>CLAUDE.md</code>, <code>tools/README.md</code>, this plan's progress).</li>
+</ol>
+<p>Not in this stage: any judgement on a window (stage 4), any change of a weight (measured changes, later).</p>
+<h3 id="decisions-user-2026-11-17-all-as-recommended">Decisions (user, 2026-11-17: all as recommended)</h3>
+<ol>
+<li><b>Four motions instead of translation only</b> (without curve and turn the accelerometer and gyro rows would be empty).</li>
+<li><b>Both states, guess and result</b> (the guess shows what each term wanted, the result who won).</li>
+<li><b>NDT rows per grid, plus the unprojected row</b> (the passage question is partly "what did the projection remove").</li>
+<li><b>Split <code>add_acceleration_terms</code> and <code>add_velocity_priors</code> in this stage</b> (the files are open and the guard is at hand).</li>
+<li><b><code>log_window_diagnostics</code>' weak-axis and heading lines</b> measure by finite differences part of what the table gives: kept through stage 8, then decided.</li>
+</ol>
+<h2 id="stage-4-solver-and-window-verdict">Stage 4: solver and window verdict</h2>
+<p>Design of 2026-11-17, from the code after stage 3 (<code>b234b6a</code>), reviewed against the code. It replaces the first sketch of this stage. The decisions for the user are at its end.</p>
+<p>Three parts: the iteration loop becomes a unit that knows nothing about the terms; the window loop's body is cut into named steps; and after each window a verdict records what is already known about it. The first two are pure refactors. The verdict only observes and logs: no window is treated differently because of it.</p>
+<h3 id="where-the-loop-is-today">Where the loop is today</h3>
+<div class="table-wrap"><table>
+<tr><th>Piece</th><th>Where</th><th>What it knows</th></tr>
+<tr><td>The iteration loop (<code>run_lm_iterations</code>, 118 lines): damping schedule, convergence, time limit, the forced iteration count of a replay, <code>lm_step_check</code> (take a step back when the cost rose), the record for <code>log_iteration_convergence</code></td><td><code>src/application/run_odometry.cpp</code></td><td>the window, the maps, the accelerometer term, the settings</td></tr>
+<tr><td>One iteration (<code>optimize_lidar_odometry</code>, 83 lines): the terms, then the origin fix, the covariance of the extra unknowns, the damped solve, the step; or, for the cost-only call, everything up to the covariance</td><td><code>src/domain/scan_to_map.cpp</code></td><td>everything</td></tr>
+<tr><td>The solve itself (<code>extra_unknowns_covariance</code>, <code>solve_window_step</code>, <code>apply_window_step</code>)</td><td><code>src/domain/window_solver.cpp</code></td><td>the layout of a window's unknowns</td></tr>
+<tr><td>The window loop's body (<code>process_windows</code>, 177 lines)</td><td><code>src/application/run_odometry.cpp</code></td><td>everything</td></tr>
+</table></div>
+<p>The loop and the solve are tied to the window in every line, so the solver can't be tested without a map, and the known flaw of the loop (every window runs all its iterations) has no home of its own.</p>
+<h3 id="part-1-the-solver-unit">Part 1: the solver unit</h3>
+<p><code>src/domain/lm_solver.{h,cpp}</code>: Levenberg-Marquardt over any problem that can do four things. It never sees a term, a pose or a map.</p>
+<div class="table-wrap"><table>
+<tr><th>The solver asks the problem to</th><th>Today</th></tr>
+<tr><td><b>linearize</b>: give the undamped normal matrix, the right-hand side, how many leading unknowns are damped, and (when asked) the cost, at its present state</td><td>the term calls, the origin fix and the band-to-sparse conversion in <code>optimize_lidar_odometry</code></td></tr>
+<tr><td><b>take the covariance</b> of its undamped unknowns (the solver computes it from the undamped matrix)</td><td><code>extra_unknowns_covariance</code> and the lines that store the bias, offset and end-velocity covariances</td></tr>
+<tr><td><b>apply a step</b> and say whether it took it, and how large it was</td><td><code>apply_window_step</code> (big-jump rule, bias clamp, delta)</td></tr>
+<tr><td><b>save and restore</b> its state</td><td><code>LmState</code>, <code>capture</code> and <code>restore</code> in <code>run_lm_iterations</code></td></tr>
+</table></div>
+<p>The window's side of this is <code>WindowProblem</code> (<code>src/domain/window_problem.{h,cpp}</code>): it holds the references the terms read (points, window, maps, the five option structs, the velocity prior, the acceleration offset) and implements the four operations with the functions that exist today.</p>
+<p>The solver has two functions:</p>
+<ul>
+<li><code>lm_iteration</code>: one iteration, in today's order: linearize, covariance (from the undamped matrix, before the damping is added to it), damp, solve, apply. With "no step" it ends after the covariance and leaves the update untouched: that is today's cost-only call, which still writes the covariances into the window. <code>optimize_lidar_odometry</code> stays as a thin function that builds a <code>WindowProblem</code> and calls it, so the characterization guard and the term tests keep running the same single call in both modes.</li>
+<li><code>lm_solve</code>: today's loop of <code>run_lm_iterations</code>, statement for statement: the factor from <code>next_lm_factor</code>, the stop at <code>convergence_delta_threshold</code>, the last iteration (forced in a replay), and <code>lm_step_check</code> with its final cost-only call. It returns what the loop did (replacing the file-local <code>WindowOptimization</code>), and <b>why it stopped</b> (converged, iteration limit, time limit, forced), which no log shows today.</li>
+</ul>
+<p>Details that keep it bit-identical and clean:</p>
+<ul>
+<li><b>The clock stays out of the domain.</b> The time limit becomes a callback the application passes in (<code>out_of_time</code>), which starts its clock where the loop does today and is asked at the same point: once per iteration, after the factor update, not after a rejected step. A replay passes none. The poses after each accepted iteration (for <code>log_iteration_convergence</code>) and the debug line when the factor changes go through callbacks too.</li>
+<li><b>The saved state.</b> With <code>lm_step_check</code> the loop today saves the state before the call and then copies the covariances and the translation information computed during the call into it. That is the same as saving between "covariance" and "apply" (the step itself writes no covariance), which is how the solver does it. Without the step check nothing is saved, as today.</li>
+<li><b>What is not part of the state.</b> The two Cholesky analyses (kept from window to window) and the counters of skipped steps and big-jump nodes stay in the workspace and are never restored: a rejected iteration still solved and applied a step, and its events still count.</li>
+<li><b>What the solver is given besides the problem:</b> the workspace, the options, the callbacks, and the three phase timers it owns (covariance, solve, update); the problem times its own phases.</li>
+</ul>
+<p><code>run_lm_iterations</code> shrinks to: build the problem and the options, call <code>lm_solve</code>, hand back the result.</p>
+<p>Kept exactly as it is (each would be a measured change of its own):</p>
+<ul>
+<li>the damping schedule, and that a rejection multiplies the factor by 10 on its own;</li>
+<li>a rejected iteration counts as an iteration, and skips the convergence test, the scheduled factor update and the time check;</li>
+<li>a forced last iteration switches off only the time check, not the convergence test;</li>
+<li>the loop ends only when the update falls below 1e-12 on an accepted iteration, at the iteration limit, or at the time limit (10 s per window in the shipped settings, so in practice every window runs all 100 iterations). An exception from the NDT sum (a non-finite distance with the Huber kernel) leaves it too, as today.</li>
+</ul>
+<h3 id="the-loop-guard">The loop guard</h3>
+<p>The replays and baselines run with <code>lm_step_check</code> off, and the characterization guard calls single iterations. So no check covers the loop's own logic with the step check on. The first commit of the stage adds a second skipped doctest case next to the guard: the synthetic loop recording through <code>optimize_windows</code> with the step check off and on, and with a low iteration limit and a convergence threshold that ends some windows early; every window's poses, velocity, bias, iteration count and number of rejected steps as hexadecimal doubles into a file. Recorded before the refactor, compared after every commit. The fixture must make the step check actually reject steps (a small initial damping factor, a guess moved away from the truth): the recorded file has to show rejected steps and early ends, or the fixture is changed until it does. The time limit can't be covered this way (it depends on the computer); its code moves as one <code>if</code>.</p>
+<h3 id="part-2-the-window-loops-body-in-named-steps">Part 2: the window loop's body in named steps</h3>
+<p><code>process_windows</code> becomes a short loop over four steps, each a function under 80 lines, in today's order:</p>
+<div class="table-wrap"><table>
+<tr><th>Step</th><th>Holds today's</th></tr>
+<tr><td><code>prepare_window</code></td><td>points load (with its timer), the pause point, previous velocity, the guess (<code>predict_window_poses</code>), the gyro-bias prior, the window's rotation options and turn flag, the accelerometer term, rest detection, the velocity state, the accelerometer-integrated guess, <code>motion_model_poses</code>, the copies of the guess. Returns one struct with what the later steps read</td></tr>
+<tr><td><code>solve_window</code></td><td><code>run_lm_iterations</code> (with its timer) and the warnings about skipped steps and big jumps</td></tr>
+<tr><td><code>report_window</code></td><td>the window's elapsed time, the <code>log_*</code> calls, the per-term table, and the verdict (part 3). It reads the window before the tail is re-propagated, like today's logs</td></tr>
+<tr><td><code>finish_window</code></td><td>bias and offset carry, tail re-propagation, preview, the distance check, the outcome for a capture, progress, placing the next window, the map update, the travelled distance. Returns false when the distance is not a number: the run is cancelled there and the later parts are skipped, as today</td></tr>
+</table></div>
+<p>The timer of the whole window stays in the loop around the four calls. The order inside the steps is today's; three places depend on it: the window's rotation options are copied after the bias prior is written, the guess is copied after the accelerometer integration, and the distance check comes after the tail re-propagation.</p>
+<p>Pure refactor; the replays and the loop guard check it.</p>
+<h3 id="part-3-the-window-verdict">Part 3: the window verdict</h3>
+<p><b>What it is.</b> After the iterations and before the map update, <code>judge_window</code> (<code>src/domain/window_verdict.{h,cpp}</code>, a pure function) turns what is known about the window into readings and flags. At the end of the run the flags are counted into the run's triggers, each <code>CLEAR</code>, <code>TRIGGER</code> or <code>NOT MEASURED</code>. It follows the agreed evaluation contract (<code>openspec/changes/archive/2026-11-25-sensor-neutral-yardstick/criteria-proposal.md</code>, 2026-11-12): these are investigation triggers, not a statement about the map's accuracy, and evidence that is missing is <code>NOT MEASURED</code>, never clear.</p>
+<p><b>Flags with an agreed limit</b> (the same quantities and numbers as <code>tools/run_health.py</code>, without parsing the log):</p>
+<div class="table-wrap"><table>
+<tr><th>Flag of a window</th><th>Reading</th><th>The run's trigger (contract)</th></tr>
+<tr><td>bent, bent severely</td><td>the vertical component of the rotation from the guess to the result at the last node (today's "yaw correction last"), above 3° and above 10°</td><td>more than 1 % of the windows bent; any window bent severely</td></tr>
+<tr><td>fast</td><td>the norm of the window's end velocity, above 2.5 m/s</td><td>any fast window</td></tr>
+<tr><td>bias high</td><td>the estimated gyro bias per axis (on top of the start-up bias), above 0.5 °/s</td><td>any such window</td></tr>
+</table></div>
+<p><b>Which windows have a reading.</b> A window without the accelerometer term (the first one; all of them with <code>imu_always_on</code> off) has no velocity state: its speed and its velocity chi² are <code>NOT MEASURED</code>. The same holds for the bias without bias estimation. This is stricter than <code>run_health.py</code>, which reads the zeros the log prints for such a window as measured; the contract's rule decides here.</p>
+<p><b>Readings without an agreed limit</b> (recorded, never a trigger in this stage):</p>
+<div class="table-wrap"><table>
+<tr><th>Reading</th><th>From</th><th>Why it is there</th></tr>
+<tr><td>why the iterations stopped, iterations run, last damping factor, steps not applied, big-jump nodes, rejected steps</td><td>the solver's result</td><td>the stop cause is <code>NOT MEASURED</code> today</td></tr>
+<tr><td>the start velocity's distance from its prior (chi², 3 residuals; the same number as the per-term table's velocity-prior cost) for every window with the accelerometer term</td><td>the velocity state and the prior</td><td>today only logged for windows with an information ratio below 0.45; the contract's limits (median 5, 95th percentile 20) are for a run, not a window</td></tr>
+<tr><td>information ratio and weak axis</td><td>the window's translation information</td><td>context: a flag in weak geometry reads differently</td></tr>
+<tr><td>tilt bend (roll, pitch) against the gyro</td><td>as the heading bend, the two horizontal components</td><td>the first table reading showed tilt changes as large as heading changes</td></tr>
+<tr><td>with <code>log_window_terms</code>: cost per residual of every term, the largest remaining step, the LiDAR's share of the weight along travel</td><td>the per-term table</td><td>the stage 3 evidence, per window</td></tr>
+</table></div>
+<p>The translation information is collected in every run from now on (today only with <code>log_window_diagnostics</code>, or as a by-product of the degeneracy projection). It adds one small sum per matched point and enters no matrix; its time is measured. Without it the ratio would read 0 and every window would look weak.</p>
+<p><b>Run summary.</b> At the end of the odometry the loop logs, for each flag, how many windows have it, their share, the first and the worst with its time, and the coverage (windows measured of all), and from them the run's triggers of the table above. For the readings it logs the median, the 95th percentile and the largest value. For the velocity chi² it logs the contract's trigger (median above 5 or 95th percentile above 20) over the windows with an information ratio below 0.45, as today's log selects them, and the same statistics over all measured windows beside it. Percentiles are interpolated linearly, as <code>run_health.py</code> does.</p>
+<p>A replay logs the summary of the windows it replayed. A cancelled run logs the summary of the windows it finished and says that it is incomplete.</p>
+<p><b>Output.</b></p>
+<ul>
+<li>The run summary is logged in every run (a few lines, like today's "silent events").</li>
+<li><code>log_window_verdict = true</code> (<code>[lidar_odometry_debug_info]</code>, off by default) adds one log line per window that has a flag, with all its readings. The line starts with <code>window verdict &lt;n&gt;:</code>, so <code>run_health.py</code> doesn't take it for one of its <code>window diagnostics</code> lines.</li>
+<li>With <code>log_window_terms</code>, the flags and readings are also columns of <code>window_features.csv</code>: the labels the future tuner needs next to the features.</li>
+</ul>
+<p><b>Limits of the new readings are not chosen here.</b> After the stage's runs, a table shows each reading's distribution on 44, Livox 3 and Livox 4, and the user decides which reading gets a limit and what it is. The contract's rule applies: limits are not picked by looking at which candidate they favour.</p>
+<p><b>It changes nothing.</b> <code>judge_window</code> takes values and returns a value. Its inputs exist already (the guess's poses are kept by the loop today), except the tilt bend, which is a few rotations more per window. The summary lives in <code>WindowLoopCarry</code> and is not written to a capture, like the timing and convergence fields, so capture files keep their format.</p>
+<h3 id="tests-1">Tests</h3>
+<ul>
+<li><b>Solver on a small problem</b> (two unknowns, no map): a single iteration with and without a step; the factor grows tenfold after iterations 10, 20, ..., and at once after a refused step; it stops at the convergence threshold and reports why; a forced last iteration ends it there; <code>out_of_time</code> ends it; with the step check a step that raises the cost is taken back and the damping raised.</li>
+<li><b><code>lm_iteration</code> equals the old single call</b>: the characterization guard, unchanged.</li>
+<li><b>The loop</b>: the loop guard, and the existing scan-to-map tests through the real <code>lm_solve</code> instead of their own copy of the loop (<code>run_iterations</code> in <code>tests/scan_to_map_test.cpp</code>), if their numbers stay the same.</li>
+<li><b>Verdict</b>: each flag at, below and above its limit; missing evidence gives <code>NOT MEASURED</code>; a window without the accelerometer term has no chi²; the summary's counts, shares, coverage and triggers on a made-up list of windows (1 % bent is clear, more is a trigger).</li>
+<li><b>Against the existing tool</b>: on <code>44_short</code> run with <code>log_window_diagnostics</code> and <code>log_window_verdict</code>, the summary is compared with <code>tools/run_health.py</code> on the same log. The tool reads values the log prints with three decimals (the chi² with one), so the comparison is: the bend, speed and bias counts are equal, except for windows whose reading lies within the printed precision of a limit, which are listed; the chi² median and 95th percentile of the weak windows agree within the printed precision. The windows the two treat differently on purpose (no accelerometer term; an information ratio that prints as 0.450) are listed, not counted as a mismatch.</li>
+<li><b>No effect</b>: the synthetic loop recording gives the same poses with <code>log_window_verdict</code> on and off.</li>
+</ul>
+<h3 id="checks-and-commit-order-1">Checks and commit order</h3>
+<p>Per commit: the Release build, unit tests, the characterization guard, the loop guard, both replays, <code>44_short</code>. End of stage: the full 44 and Livox 3 against their manifests, the Debug build and <code>ctest</code>.</p>
+<ol>
+<li>The loop guard, recorded twice from <code>b234b6a</code>.</li>
+<li><code>LmProblem</code>, <code>WindowProblem</code>, <code>lm_iteration</code>; <code>optimize_lidar_odometry</code> calls them.</li>
+<li><code>lm_solve</code>; <code>run_lm_iterations</code> calls it; the solver's own tests.</li>
+<li><code>process_windows</code> in four steps.</li>
+<li><code>judge_window</code> with its tests.</li>
+<li>The verdict in the loop: the summary, the setting, the log line, the feature columns; golden TOMLs and manifests in their own commits.</li>
+<li>The readings table of 44, Livox 3 and Livox 4 (one full run each with <code>log_window_verdict</code> and <code>log_window_terms</code>), shown to the user; the cross-check with <code>run_health.py</code>.</li>
+<li>Docs.</li>
+</ol>
+<p>Livox 4 stays parked: its run here is a reading of the verdict on known bad stretches (passage 100–125 s, flyaway 200–280 s), not work on them.</p>
+<p>Not in this stage: acting on the verdict (a suspect window kept out of the map, or solved again); changing when the iterations end; any limit for the new readings.</p>
+<h3 id="decisions-user-2026-11-17-all-as-recommended-1">Decisions (user, 2026-11-17: all as recommended)</h3>
+<ol>
+<li><b>The solver behind a small interface</b> (linearize, covariance, apply, save and restore), with the window as its one implementation. Recommended: it is what makes the solver testable without a map and gives the iteration rules one home. The alternative, moving <code>run_lm_iterations</code> into the domain as it is, would leave it tied to the window.</li>
+<li><b>The verdict uses the agreed triggers and limits; new readings get no limit in this stage.</b> Recommended: the limits come after their distributions on three recordings are on the table.</li>
+<li><b>The run summary in every run; the per-window lines behind <code>log_window_verdict</code>.</b> Recommended: a run then always says how many windows are flagged, at almost no cost (the translation information in every run; measured).</li>
+<li><b>The name "window verdict" stays</b> although the contract says a trigger is not a verdict on the map; the code and the log say flag, <code>CLEAR</code> / <code>TRIGGER</code> / <code>NOT MEASURED</code>, and the docs say what it is not. Recommended, because later stages act on it. The alternative is to call it "window triggers" everywhere.</li>
+<li><b>A window without a reading is <code>NOT MEASURED</code></b>, also where <code>run_health.py</code> reads the log's zeros as measured (the first window's speed, for example). Recommended: it is the contract's rule; the tool can follow later.</li>
+<li><b>One full Livox 4 run</b> for the readings table. Recommended: it is the only recording with known bad stretches.</li>
+<li><b>The scan-to-map tests use the real solver</b> instead of their copy of the loop. Recommended if their numbers stay the same; otherwise the copy stays and the difference is reported.</li>
+</ol>
+<h2 id="stage-5-one-place-for-the-weights">Stage 5: one place for the weights</h2>
+<p>Today the weights come from many places: sigmas in the options, the time-scaled rotation sigma, the accelerometer noise formula, the two 0.1 scales, the NDT cell covariances. One function builds a window's complete noise model from the settings and the window; the terms receive weights and never compute them. Pure refactor. With stage 3 this is the "noise budget": every weight in one struct, and its effect in one log line.</p>
+<p>Designed 2026-11-17 (Opus, high), from an inventory of the code (every weight of the window problem, with its formula, inputs and lifetime).</p>
+<h3 id="where-the-weights-are-today">Where the weights are today</h3>
+<p>Each <code>WindowProblem::linearize</code> (once per iteration) computes them again inside the terms, from the options, the window's timestamps and the carried state:</p>
+<div class="table-wrap"><table>
+<tr><th>Weight</th><th>Where</th><th>Lifetime</th></tr>
+<tr><td>Motion edges: translation 1/σ² (× <code>imu_position_information_scale</code> with the accelerometer term), rotation 1/σ² constant or time-scaled max(k·ARW·√dt, floor)</td><td><code>motion_edge_weights</code> (<code>motion_model_terms.cpp:95-135</code>)</td><td>constant per window, recomputed per iteration</td></tr>
+<tr><td>Velocity continuity σ = acc·½(dt₁+dt₂), and the first-step velocity prior σ = acc·dt (path without the accelerometer term); its dt clamped at 1e-4 s, the edges' dt at 0</td><td><code>motion_model_terms.cpp:35-68</code></td><td>constant per window, per node triple, recomputed</td></tr>
+<tr><td>Bias coupling of the motion edges: the edge's rotation weight with its dt</td><td><code>add_edge_bias_coupling</code> (<code>motion_model_terms.cpp:207-230</code>)</td><td>per edge, from the edge weights</td></tr>
+<tr><td>Gyro-bias prior: covariance grown by the random walk; information = inverse</td><td>grown in <code>apply_gyro_bias_prior</code>, inverted in <code>motion_model_terms.cpp:17</code></td><td>per window; inverse per iteration</td></tr>
+<tr><td>Accelerometer term 1/((density²/τ + floor²)·τ²) per term span τ</td><td><code>accelerometer_term.cpp:124, 205-206</code></td><td>constant per window, per term, recomputed</td></tr>
+<tr><td>Start-velocity prior: carried covariance grown over the gap, or the initial / rest sigma; information = inverse</td><td>covariance in <code>run_odometry.cpp:146-162</code>, inverse in <code>accelerometer_term.cpp:219</code></td><td>per window; inverse per iteration</td></tr>
+<tr><td>Zero velocity 1/σ²; the weak end-velocity tie, weight 1.0 written in the code</td><td><code>accelerometer_term.cpp:237, 249-260</code></td><td>per iteration</td></tr>
+<tr><td>Acceleration-offset prior: carried covariance grown by the random walk; information = inverse; its mean is always zero (<code>optimizer_options.h:84</code>)</td><td><code>run_odometry.cpp:89, 115</code>, <code>accelerometer_term.cpp:281</code></td><td>per window; inverse per iteration</td></tr>
+<tr><td>Origin fix 1/σ²</td><td><code>fix_origin</code> (<code>window_solver.cpp:9-16</code>)</td><td>per iteration</td></tr>
+<tr><td>NDT: cell information (inverse cell covariance, in the map), planarity, range weight and its cap of 10 (fine grid only), Huber weight, <code>ndt_information_scale</code>, degeneracy projection</td><td><code>ndt_term.cpp:106-333</code>, <code>ndt_map.h:20-38</code></td><td>per point and per iteration; the Huber weight and the projection depend on the current poses</td></tr>
+</table></div>
+<p>The degenerate-window sigma raise this stage was planned around no longer exists; what is left of it is a reset of the motion model's x/y/z sigmas to their configured values in <code>prepare_acc_term</code> (<code>run_odometry.cpp:102-105</code>), which changes nothing. <code>CLAUDE.md</code> still describes the raise.</p>
+<h3 id="the-noise-model">The noise model</h3>
+<p><code>WindowNoiseModel</code> (<code>src/domain/window_noise_model.{h,cpp}</code>) holds every weight of one window, in two kinds:</p>
+<ul>
+<li><b>Values, fixed for the window</b>, computed once by <code>build_window_noise_model</code> in <code>prepare_window</code>, before the first iteration, with the same expressions in the same operand order as today, and under the same conditions: the model holds the window's layout (<code>layout_window_unknowns</code>: which unknowns and terms exist, from the timestamps and the options), built once, and computes a weight only where today's term would (the velocity continuity only without the accelerometer term, no bias weights in the first window, both dt clamps as they are):
+<ul>
+<li>the motion edges' weights, one per edge (translation and rotation, the scale and the turn-window k applied);</li>
+<li>the velocity-continuity weights per node triple and the first-step prior's weight;</li>
+<li>the gyro-bias prior (mean, covariance, information);</li>
+<li>the accelerometer terms' weights, one per term, with their τ (from the timestamps and the anchors only);</li>
+<li>the start-velocity prior and the acceleration-offset prior (mean, covariance, information);</li>
+<li>the zero-velocity weight and the weak end-velocity tie (its 1.0 becomes a named constant);</li>
+<li>the origin fix's six weights.</li>
+</ul></li>
+<li><b>Rules applied per point and per iteration</b>, kept in the NDT term because they depend on the current poses or the map: planarity, the range weight and its cap per grid, the Huber cutoff, <code>ndt_information_scale</code>, the projection's ratios. The model holds their parameters (per grid); the term applies them in today's order (the generated product with the cell information, then the range weight, then the Huber weight, then the scale: separate multiplications, because folding them into one factor changes the bits). The cell information stays in the map: it changes with every map update.</li>
+</ul>
+<p>The terms take the model (<code>const WindowNoiseModel&amp;</code>) instead of options they compute weights from. <code>WindowProblem</code>, the per-term table (<code>WindowTermInputs</code> gains the model; its guess and result share it, since the fixed weights depend on the timestamps only) and <code>ndt_window_cost</code> (the weak-axis diagnostic) all read the same model. The current state (the bias update, the poses) stays in the terms. Captures need no new format: a replay runs <code>process_windows</code>, so <code>prepare_window</code> rebuilds the model from the carried state, also with other settings.</p>
+<p><b>Why it stays bit-identical.</b> Every fixed value depends only on settings, timestamps and carried state, which don't change during the iterations (the posteriors written by <code>take_covariance</code> go to the next window, never into this window's priors; rest detection and the turn decision happen before the first iteration). Computing the same expression once instead of every iteration, or inverting the same matrix once, gives the same bits. The weight enters each term where it enters today (<code>w * jaᵀ * r</code>, <code>prior_inf * delta</code>, the generated motion-edge code), never folded into a Jacobian.</p>
+<p><b>It is a little faster</b>, not slower: the inverses and per-edge weights are computed once per window instead of 100 times. Not a goal; reported.</p>
+<h3 id="the-log-line">The log line</h3>
+<p><code>log_window_noise = true</code> (<code>[lidar_odometry_debug_info]</code>, outside the settings hash) adds one line per window, <code>window noise &lt;n&gt;:</code> with the model as sigmas (σ = 1/√w): the motion edges' translation σ and rotation σ (smallest, median, largest over the edges, per axis), the velocity-continuity σ, the accelerometer σ (range over its terms), the start-velocity prior's σ (square roots of the covariance's eigenvalues), the bias and offset priors' σ, the zero-velocity σ when at rest, and the NDT parameters (scale, Huber cutoff). With <code>log_window_terms</code> the same values are columns of <code>window_features.csv</code> (the learned-tuner data). Every run logs one <code>noise budget</code> line at its start: the settings-derived constants (σ before the time scaling, density, floor, random walks, scales). Results unchanged.</p>
+<h3 id="findings-the-refactor-keeps-as-they-are">Findings the refactor keeps as they are</h3>
+<ol>
+<li><b>The origin fix's rotation weights use the sigma in degrees as if it were radians</b> (<code>window_solver.cpp:12-14</code>: no <code>DEG_TO_RAD</code>). With 1e-6 the weight is 1e12 instead of 3.3e15; both hold the first node practically fixed. Kept bit-identical, with a comment; fixing it changes numbers, so it goes to the code-review tracker.</li>
+<li><b><code>ndt_window_cost</code> disagrees with the NDT term</b>: it applies <code>use_norm</code> and <code>min(w, 10)</code> to both grids (<code>scan_to_map.cpp:70-72</code>), the term <code>grid.range_weight</code> and <code>grid.cap</code>, set for the fine grid only (<code>ndt_term.cpp:14-26, 164-168</code>). It only feeds <code>log_weak_axis_diagnostics</code>. With the model it reads the term's per-grid rules, so the diagnostic agrees with the term; that diagnostic's log numbers change, the results don't.</li>
+<li><b>The no-op sigma reset</b> in <code>prepare_acc_term</code> is removed (no dead code), and <code>CLAUDE.md</code> loses the sigma raise.</li>
+</ol>
+<h3 id="tests-2">Tests</h3>
+<ul>
+<li><code>build_window_noise_model</code> on a synthetic window with known timestamps: each weight equals its formula, and equals what the terms compute today (checked before the terms switch, in commit 2) (time-scaled rotation σ with its floor, the turn window's k, the accelerometer σ for a given τ, the priors' growth by the random walk and the gap); a window at rest gets the zero-velocity weight; the first window has no accelerometer or velocity prior.</li>
+<li>The existing term tests (<code>tests/window_terms_test.cpp</code>) take their weights from a model built for their windows.</li>
+<li>The characterization guard, the loop guard and the replays carry the bit-identity.</li>
+</ul>
+<h3 id="checks-and-commit-order-2">Checks and commit order</h3>
+<p>Every commit: build, tests, characterization guard, loop guard, the two replays (44_short 20–40 s, Livox 3 100–130 s), 44_short against its manifest. End of stage: full 44 and Livox 3 against their manifests (the params TOML gains <code>log_window_noise</code>, new manifests in their own commit), Debug build and <code>ctest</code> (the model's vectors change lifetimes).</p>
+<ol>
+<li>Remove the no-op sigma reset; <code>CLAUDE.md</code> without the sigma raise.</li>
+<li><code>WindowNoiseModel</code>, <code>build_window_noise_model</code> and its tests (not used yet).</li>
+<li>The motion edges and the velocity continuity take the model.</li>
+<li>The accelerometer term, the zero velocity and the three priors take the model.</li>
+<li>The origin fix and the NDT term's parameters from the model; <code>ndt_window_cost</code> reads the same rules.</li>
+<li>The per-term table reads the model.</li>
+<li><code>log_window_noise</code>, the <code>noise budget</code> line, the feature columns; golden TOMLs in their own commit.</li>
+<li>Docs (<code>CLAUDE.md</code>, the guide's debug settings and the Fundamentals' sigma entry, <code>tools/README.md</code>), manifests.</li>
+</ol>
+<h3 id="decisions-user-2026-11-17-all-as-recommended-2">Decisions (user, 2026-11-17: all as recommended)</h3>
+<ol>
+<li><b>Scope: the window problem only.</b> Loop closure and consistency keep their own weights; consistency's time-scaled rotation σ (<code>consistency.cpp:82-91</code>) calls the model's formula function, which returns the σ (max(k·ARW·√dt, floor)), and multiplies by its own scale as today: sharing the σ is bit-identical, sharing a weight would not be. Recommended.</li>
+<li><b>The per-point NDT rules stay in the term, with their parameters in the model</b> (not precomputed weights), because the Huber weight and the projection depend on the current poses and the cell information on the map. Recommended; the alternative, a per-iteration model, would mix the window's fixed noise with the solver's state.</li>
+<li><b>The log: per-window line behind <code>log_window_noise</code>, the same values as feature columns with <code>log_window_terms</code>, and one <code>noise budget</code> line in every run.</b> Recommended. Alternative: no new setting, the per-window values only in the CSV.</li>
+<li><b>The origin-fix quirk is kept and recorded</b> (finding 1); a later numeric change may fix it with a measurement. Recommended: it holds the first node either way.</li>
+<li><b><code>ndt_window_cost</code> follows the term's per-grid rules</b> (finding 2): the weak-axis diagnostic's numbers change, no result does. Recommended: a diagnostic that disagrees with the term misleads.</li>
+<li><b>The velocity chi² question from stage 4 is not answered here</b>: the stage puts the velocity prior's covariance in one place and in the log line, so the question (prior too tight, or process noise missing) can be measured after it, as its own change. Recommended: a pure refactor changes no number.</li>
+<li><b>The model is built once per window in <code>prepare_window</code>, with the layout</b>, and <code>WindowProblem</code> takes it (const); <code>linearize</code> no longer rebuilds the layout. Recommended. Alternative: the problem builds the model on its first linearize (keeps today's call order, but the model then lives inside the solver).</li>
+</ol>
+<p><b>At the end of the plan (user, 2026-11-17):</b> the dMapper guide (<code>docs/index.html</code>, pipeline step 6 "Window optimization" and the Fundamentals) is updated with how the optimizer works after stages 2-5: the term functions, the solver unit and its stop reasons, the window verdict, the noise model and its log lines. (The Hungarian pages were removed on 2026-12-03; the user: the whole documentation will be reworked.)</p>
+<h2 id="stage-6-the-other-huge-functions">Stage 6: the other huge functions</h2>
+<p>Measured today (lines):</p>
+<div class="table-wrap"><table>
+<tr><th>Tier</th><th>Function</th><th>Lines</th><th>When</th></tr>
+<tr><td>1</td><td><code>optimize_lidar_odometry</code></td><td>1064</td><td>stage 2</td></tr>
+<tr><td>1</td><td><code>optimize_windows</code> (179), <code>run_lm_iterations</code> (about 115)</td><td></td><td>stage 4</td></tr>
+<tr><td>2</td><td><code>Consistency</code> (311)</td><td></td><td>before the back-end region's first job</td></tr>
+<tr><td>2</td><td><code>run_loop_closure</code> (336), <code>optimize_loop_pose_graph</code> (134)</td><td></td><td>same</td></tr>
+<tr><td>3</td><td><code>compute_step_1</code> (180), <code>calculate_trajectory</code> (143), <code>load_imu</code> (110)</td><td></td><td>before the front-end region's first job</td></tr>
+<tr><td>4</td><td><code>optimize_sf2</code> (275), <code>optimize_rigid_sf</code> (272)</td><td></td><td>decision 4: remove, or split with tier 2</td></tr>
+<tr><td>5</td><td><code>exportLaz</code> (185), <code>save_result</code> (146), <code>TomlIO::LoadParametersFromTomlFile</code> (116), <code>processing_results</code> (110), <code>pair_recording_files</code> (100), GUI and viewer functions (96–130)</td><td></td><td>when next changed</td></tr>
+</table></div>
+<p>Method for each: name the steps the function already has, move each into a function with one job (SOLID, single responsibility), bit-identical, with a test for each step that has maths in it. Target: no function above about 80 lines in tiers 1–3.</p>
+<p>Tiers 2 and 3 are split when their region is about to work, not all up front: the split is cheapest when the region's owner needs to read the code anyway, and Livox 4 doesn't wait for them.</p>
+<h3 id="stage-6-design-2026-11-18-opus-high">Stage 6 design (2026-11-18, Opus, high)</h3>
+<p><b>Measured today</b> (every function above 80 lines in <code>src/</code>, with a rough brace-matching reader):</p>
+<div class="table-wrap"><table>
+<tr><th>Lines</th><th>Function</th><th>Region</th><th>Tier</th><th>When</th></tr>
+<tr><td>84</td><td><code>predict_window_poses</code> (<code>window_steps.cpp</code>)</td><td>inertial / window loop</td><td>1</td><td>done in stage 6 (30 lines, four steps)</td></tr>
+<tr><td>84</td><td><code>update_rgd_legacy</code> (<code>ndt_map.cpp</code>; the default cell statistics)</td><td>map</td><td>2</td><td>before the map region's first job</td></tr>
+<tr><td>336</td><td><code>run_loop_closure</code></td><td>back-end</td><td>2</td><td>before the back-end region's first job</td></tr>
+<tr><td>311</td><td><code>Consistency</code></td><td>back-end</td><td>2</td><td>same</td></tr>
+<tr><td>134</td><td><code>optimize_loop_pose_graph</code></td><td>back-end</td><td>2</td><td>same</td></tr>
+<tr><td>180</td><td><code>compute_step_1</code></td><td>front-end</td><td>3</td><td>before the front-end region's first job</td></tr>
+<tr><td>143</td><td><code>calculate_trajectory</code></td><td>front-end</td><td>3</td><td>same</td></tr>
+<tr><td>110</td><td><code>load_imu</code></td><td>front-end</td><td>3</td><td>same</td></tr>
+<tr><td>100</td><td><code>pair_recording_files</code></td><td>front-end</td><td>3</td><td>same</td></tr>
+<tr><td>89</td><td><code>load_point_cloud</code></td><td>front-end</td><td>3</td><td>same</td></tr>
+<tr><td>185, 146, 119, 117, 89, 85</td><td><code>exportLaz</code>, <code>save_result</code>, <code>TomlIO::LoadParametersFromTomlFile</code>, <code>FolderResultSink::processing_results</code>, <code>TomlIO::SaveParametersToTomlFile</code>, <code>TomlIO::check_keys</code></td><td>I/O</td><td>5</td><td>when next changed</td></tr>
+<tr><td>119, 116, 106, 96</td><td><code>display</code>, <code>drawMiniCompassWithRuler</code>, <code>view_kbd_shortcuts</code>, <code>camMenu</code></td><td>GUI</td><td>5</td><td>when next changed</td></tr>
+<tr><td>93</td><td><code>affine_matrix_from_pose_rodrigues</code> (<code>transformations.h</code>, HDMapping's, unchanged)</td><td>domain types</td><td>5</td><td>not split: one closed-form expression</td></tr>
+</table></div>
+<p>Checked by a reviewer against the code; the term files, <code>run_odometry.cpp</code> and the solver have no function above 80 lines (<code>process_windows</code> 15, <code>optimize_windows</code> 58, <code>optimize_lidar_odometry</code> 24). Tier 1 is done except <code>predict_window_poses</code>: the window loop, the terms, the solver, the verdict and the noise model are all under 80 lines. Tier 4 went in stage 0.</p>
+<p><b><code>predict_window_poses</code> in four steps</b> (pure refactor). It already has them:</p>
+<ol>
+<li><code>mean_shift_of(previous, before_previous)</code>: the mean shift per node between the two previous windows' last nodes, zero (and reported) above 1 m.</li>
+<li>Chaining onto the previous window's end: today a copy of <code>place_window_after</code>'s loop (start at the previous end times <code>imu_motion_from_previous</code>, then each node's increment). It calls <code>place_window_after</code> instead: the same expressions in the same order, so the same bits (<code>inverse() * x</code> of two <code>Affine3d</code> is an <code>Affine3d</code> in both, and <code>place_window_after</code> copies the poses before it writes), and one copy of the chaining less. The translations are then overwritten in <code>window.poses</code> and <code>motion_model_poses</code> set from it, as today from the separate copy. An empty window (never produced: a window has <code>threshold_nr_poses</code> nodes) keeps today's behaviour, one node at the previous end, by a guard.</li>
+<li>Rest detection: <code>window_rests(poses, timestamps, imu_acc, imu_angles, gravity_norm, acc_threshold, gyro_threshold)</code> (<code>window_steps</code>), the zero-velocity test on a 50 ms average with its 0.025 s half width as one named constant. The same call is written out three times today: in <code>predict_window_poses</code>, in <code>window_at_rest</code> (<code>run_odometry.cpp</code>, the accelerometer term's rest) and in <code>log_accelerometer_fit</code> (a diagnostic), each with its own copy of the constant. All three call the one function. It holds only the acceleration on the 50 ms average and the stationarity test: the size checks stay at the callers (they differ: <code>use_zupt</code> and the IMU sizes in the prediction, the window's sizes in <code>window_at_rest</code>) and so does the gyro threshold's conversion to rad/s, as today. The poses passed differ (the chained guess, the window later), which changes nothing: the test reads only the rotations. The prediction's other acceleration (the integration's own smoothing width) stays where it is.</li>
+<li><code>guess_window_translations(...)</code>: the three ways to the positions (accelerometer integration from the previous velocity or rest, constant velocity, mean shift), with the gap to the previous window.</li>
+</ol>
+<p>Each step is under 40 lines and has a test: the mean shift and its drop at 1 m, the chaining equal to <code>place_window_after</code>, rest on a still and a moving window, the three translation branches. The existing tests of <code>predict_window_poses</code> (<code>tests/window_steps_test.cpp</code>, <code>tests/window_cut_test.cpp</code>) stay as they are.</p>
+<p><b>What the measurement leaves for later.</b> The table goes into each region's knowledge file in stage 7 (front-end, map, back-end): a region splits its functions in its first job, as this plan says, before it changes them.</p>
+<p><b>A tool for the measurement:</b> <code>tools/function_sizes.py [src] [--min 80]</code> prints every function above the limit (it exists since stage 0; a second tool added here by mistake, <code>function_lengths.py</code>, was removed on 2026-11-18 and its reader, which also counts functions inside namespaces and in headers, moved into <code>function_sizes.py</code>). The verification region runs it; the region contracts of stage 7 can name it.</p>
+<p><b>Checks and commit order.</b> Every commit: Release build, unit tests, characterization guard, loop guard (it runs the prediction through the window loop), the two replays, 44_short against its manifest, the per-term table of the 44_short replay. End of stage: full 44 and Livox 3 against their manifests, IDENTICAL (no setting changes, so the manifests stay). No Debug build: a pure split with no lifetime, threading or configuration-dependent change (CLAUDE.md, "Debug builds only when they can matter").</p>
+<ol>
+<li><code>window_rests</code> and its named constant; the three callers use it; test.</li>
+<li><code>predict_window_poses</code> in its four steps, chaining through <code>place_window_after</code>; tests of the steps.</li>
+<li><code>tools/function_sizes.py</code>, <code>tools/README.md</code>; the plan's table and progress; <code>CLAUDE.md</code> where it names the window steps.</li>
+</ol>
+<h3 id="decisions-user-2026-11-18-all-as-recommended">Decisions (user, 2026-11-18: all as recommended)</h3>
+<ol>
+<li><b>Split <code>predict_window_poses</code> now</b>, although it is only 4 lines over: it is the last tier-1 function above the limit, and its split removes a copy of the chaining and gives the rest test one home. Recommended. Alternative: leave it at 84 lines and record it.</li>
+<li><b>One rest-detection function for the three callers</b> (prediction, the accelerometer term's rest, the fit diagnostic). Recommended: the same test with the same constant written three times can drift apart.</li>
+<li><b>Tiers 2 and 3 stay deferred</b> to their region's first job, and the measured table goes into the region knowledge files in stage 7. Recommended; <code>update_rgd_legacy</code> (map) joins tier 2, which the old table did not list.</li>
+<li><b><code>tools/function_sizes.py</code></b> in the repo for the verification region. Recommended. Alternative: keep the measurement as a one-off.</li>
+<li><b>No Debug build at the end of the stage.</b> Recommended (a pure split; the rule in CLAUDE.md).</li>
+</ol>
+<h2 id="stage-7-region-agents">Stage 7: region agents</h2>
+<p><b>Mechanism.</b> One agent definition per region in <code>.claude/agents/region-&lt;name&gt;.md</code> (like the existing <code>master-reviewer</code>), and one knowledge file per region in <code>docs/regions/&lt;name&gt;.md</code>. The agent starts cold each time, so the knowledge file is its memory: the region's contract, files, known flaws, experiments done and ideas rejected. The agent reads it first and updates it last. It is in git and readable by the user.</p>
+<div class="table-wrap"><table>
+<tr><th>Region</th><th>Owns</th><th>Contract</th></tr>
+<tr><td>front-end</td><td>recording loading, AHRS (<code>calculate_trajectory</code>), window cutting, <code>imu_kinematics</code></td><td>Windows with correct times, IMU samples and first poses</td></tr>
+<tr><td>map</td><td><code>ndt_map</code>, map update and sliding rebuild</td><td>Cell statistics; what enters the map and when</td></tr>
+<tr><td>lidar-matching</td><td><code>ndt_term</code></td><td>A point's residual, Jacobian and weight against a cell; degeneracy</td></tr>
+<tr><td>inertial</td><td>motion-model terms, accelerometer term, gyro bias, velocity carry, <code>window_steps</code></td><td>The inertial terms and what passes from window to window</td></tr>
+<tr><td>solver</td><td>normal equations, solve, iteration loop, window verdict</td><td>A step from terms; the verdict</td></tr>
+<tr><td>back-end</td><td>loop closure, consistency</td><td>Corrections after the odometry</td></tr>
+<tr><td>noise-budget</td><td>the weights' one place, the per-term log</td><td>The balance between the terms; owns no term</td></tr>
+<tr><td>verification</td><td><code>tools/</code>, the verify skills, baselines, replay</td><td>Checks the others' results; never edits <code>src/</code></td></tr>
+</table></div>
+<p><b>How a problem is handled.</b></p>
+<ol>
+<li>The orchestrator (the main session) captures the bad stretch and reads the per-term log: which term, so which region.</li>
+<li>That region's agent gets the question, the capture file and its knowledge file. It works by replay and returns a finding with its evidence, a proposed change, and what it could not measure.</li>
+<li>The verification agent runs the checks on the proposal (replay, tests, baselines, verify skills). A Sonnet reviewer checks the conclusion.</li>
+<li>The numbers go to the user, who decides. Full runs and the map verdict stay as today.</li>
+</ol>
+<p><b>Rules.</b> One region edits at a time, in the one working tree. A change to a shared type (<code>Window</code>, the options) goes through the orchestrator. A region never changes another region's files; it reports what it needs.</p>
+<p><b>Models.</b> Region owners: Opus, medium. Verification and the reviewer: Sonnet. Design questions stay with the main session on Fable, high.</p>
+<h3 id="stage-7-design-2026-11-18-fable-high">Stage 7 design (2026-11-18, Fable, high)</h3>
+<p><b>What exists today.</b> One agent definition (<code>.claude/agents/master-reviewer.md</code>; it still names the repo's old folder). The four verify skills. The Codex setup (<code>AGENTS.md</code>, <code>docs/agents/</code>, <code>tools/check_agent_setup.py</code>). The checks of every commit of stages 2 to 6 (build, tests, the two guards, the two replays, 44_short, the per-term table) exist only as scripts and reference files in a session's scratch folder, with this workstation's paths typed in; a clean-up removes them. What the regions will need to know is spread over <code>CLAUDE.md</code>, the code-review tracker, the agents' notes and the session memory, which an agent started cold does not see.</p>
+<p><b>The stage builds four things:</b> who owns what, the verification kit, a knowledge file and an agent definition per region, and the protocol; then it tries them once on a small real job.</p>
+<h4 id="1-who-owns-what">1. Who owns what</h4>
+<p>Every file under <code>src/</code> and <code>tests/</code> has exactly one owner: a region, or the orchestrator (the main session) for what several regions share. The list is one file, <code>docs/regions/owners.toml</code>, with three kinds of entries:</p>
+<ul>
+<li><b>files</b> a region owns;</li>
+<li><b>functions</b>: an entry <code>file::function</code> overrides its file's owner (a region's function in the orchestrator's <code>run_odometry.cpp</code>; the orchestrator's <code>save_result</code> in the front-end's <code>lidar_odometry.cpp</code>);</li>
+<li><b>shared test files</b> (<code>window_terms_test.cpp</code>, <code>scan_to_map_test.cpp</code>, <code>window_capture_test.cpp</code>): their cases don't separate by name, so any region may add or change the cases of its own code there, and the orchestrator reads that part of the branch's diff.</li>
+</ul>
+<p><b>Whatever the list does not name belongs to the orchestrator.</b> So every file has one owner by construction, and <code>tools/region_owners.py</code> checks the rest: every named file and function exists, nothing is named twice. With <code>--diff &lt;base&gt;..&lt;branch&gt; --region &lt;name&gt;</code> it lists the files and functions a branch touches outside that region's entries: an agent's definition can't fence it into paths, so this is the fence.</p>
+<div class="table-wrap"><table>
+<tr><th>Owner</th><th>Whole files</th><th>Functions in shared files</th><th>Tests</th></tr>
+<tr><td>front-end</td><td><code>lidar_odometry.{h,cpp}</code>, <code>imu_kinematics</code>, <code>imu_sample.h</code>, <code>recording_files</code>, <code>recording_folder_source</code>, <code>fusion_orientation_estimator</code>, <code>folder_inputs</code></td><td>(not <code>save_result</code>: orchestrator)</td><td><code>recording_files_test</code>, <code>orientation_test</code>, <code>fusion_orientation_test</code>, <code>imu_kinematics_test</code>, <code>window_cut_test</code></td></tr>
+<tr><td>map</td><td><code>ndt_map</code>, <code>ndt_types.h</code></td><td><code>seed_map</code>, <code>add_window_to_map</code></td><td><code>ndt_map_test</code></td></tr>
+<tr><td>lidar-matching</td><td><code>ndt_term</code></td><td></td><td>the NDT cases of <code>window_terms_test</code> and <code>scan_to_map_test</code></td></tr>
+<tr><td>inertial</td><td><code>motion_model_terms</code>, <code>accelerometer_term</code>, <code>window_steps</code></td><td><code>load_and_predict</code>, <code>prepare_acc_term</code>, <code>window_at_rest</code>, <code>prepare_velocity_state</code>, <code>update_acc_term_after_window</code>, <code>update_gyro_bias_after_window</code></td><td><code>window_steps_test</code>, the motion and accelerometer cases of <code>window_terms_test</code></td></tr>
+<tr><td>solver</td><td><code>lm_solver</code>, <code>window_problem</code>, <code>window_solver</code>, <code>window_equations</code>, <code>normal_equations</code>, <code>scan_to_map</code>, <code>window_verdict</code></td><td><code>run_lm_iterations</code>, <code>solve_window</code>, <code>window_evidence</code></td><td><code>lm_solver_test</code>, <code>normal_equations_test</code>, <code>window_verdict_test</code>, the convergence cases of <code>scan_to_map_test</code></td></tr>
+<tr><td>back-end</td><td><code>loop_closure</code>, <code>consistency</code>, <code>odometry_snapshot.h</code>, <code>odometry_snapshot_file</code></td><td></td><td><code>loop_closure_test</code>, <code>consistency_test</code>, <code>odometry_snapshot_test</code></td></tr>
+<tr><td>noise-budget</td><td><code>window_noise_model</code>, <code>window_term_table</code>, <code>window_term_sink.h</code>, <code>window_term_csv</code></td><td><code>record_window_terms</code>, <code>log_weak_axis_diagnostics</code>, <code>log_accelerometer_fit</code>, <code>log_heading_diagnostics</code></td><td><code>window_noise_model_test</code>, the table cases of <code>scan_to_map_test</code></td></tr>
+<tr><td>verification</td><td><code>tools/</code>, <code>tools/baseline/</code>, <code>.claude/skills/verify-*</code> (and their Codex copies), the test helpers (<code>tests/synthetic_recording.*</code>, <code>tests/serial_executor.h</code>), <code>tests/test_verification_tools.py</code></td><td></td><td>the characterization guard and the loop guard (cases in shared test files)</td></tr>
+<tr><td>orchestrator</td><td>everything not named above: the shared types and settings (<code>window.h</code>, <code>odometry_config.h</code>, <code>optimizer_options</code>, <code>odometry_state.h</code>, <code>structures.h</code>, <code>transformations.h</code>, <code>point_placement.h</code>, the reporting and timing headers, <code>holdout.h</code>), the loop's skeleton (<code>run_odometry.cpp</code> outside the functions above: <code>process_windows</code>, <code>prepare_window</code>, <code>report_window</code>, <code>finish_window</code>, <code>prepare_run</code>, the run's summaries; <code>window_loop.h</code>), capture and replay, the pipeline and the ports, the rest of <code>src/infrastructure</code> and the presentation layer, CMake, <code>settings/</code>, <code>CLAUDE.md</code>, <code>docs/</code>, <code>openspec/</code></td><td><code>save_result</code></td><td>the remaining tests, <code>tests/data/</code></td></tr>
+</table></div>
+<p>Two boundaries the old table left open:</p>
+<ul>
+<li><b>The noise-budget region owns the weights, not the terms.</b> Since stage 5 every weight is computed in <code>window_noise_model</code>. A term's region owns its residual and Jacobian; the weight's formula is the noise-budget's. A change of a weight (the velocity prior's covariance, say) is the noise-budget's edit, with the term's region asked for its view.</li>
+<li><b>The verification region never edits <code>src/</code></b>, so capture and replay (code in <code>src/</code>) stay with the orchestrator; verification owns their use: the captures, the scripts, the references.</li>
+<li><b>A finding can cross two regions.</b> <code>decimate</code> is the map's, but <code>compute_step_1</code> (front-end) calls it; the hand-off runs through the inertial steps and the map update. Such a job names both regions, and the orchestrator edits what lies between them.</li>
+</ul>
+<h4 id="2-the-verification-kit-in-the-repo">2. The verification kit, in the repo</h4>
+<ul>
+<li><code>tools/step_checks.py</code>: the per-commit checks as one command (Release build, unit tests, characterization guard, loop guard, the two replays, 44_short against its manifest, the per-term table of the 44_short replay), one line per check. <code>--record</code> writes the reference files from a clean commit and notes its hash.</li>
+<li><code>tools/end_runs.py</code>: the end-of-change batch (full 44, Livox 3, 44_short against their manifests; <code>--debug</code> adds the Debug build and <code>ctest</code>), sequential, for the background, one line per run.</li>
+<li><code>tools/local_paths.toml</code>: this workstation's paths (recordings, captures, the references' folder, <code>vcvars64.bat</code>), read by both (<code>tomllib</code>, standard library); today they are typed into each script. Committed, as <code>docs/agents/environment.md</code> already records the same paths. The references and captures live outside the repo, under <code>experiments/guards/</code>.</li>
+<li><code>tools/run_replay.py</code>: the gate every replay goes through (user, 2026-11-18: replays cost memory and CPU, and agents run them side by side). It waits until enough memory is free for the capture (measured: a replay's peak is about three times the capture file, 0.2 GB for the 44_short capture, 1.6 GB and 5.5 cores for the Livox 3 one) and until a slot is free (at most two replays at once, none while a full run goes: <code>end_runs.py</code> holds the gate for itself), then runs the replay and prints its wall time, CPU time and peak memory and how many windows stopped at the time limit. It queues before the start and never pauses a running replay: a pause frees no memory, and a paused window would run into the wall-clock time limit and change the result.</li>
+<li>Whether a change "changes no number" is what <code>step_checks.py</code> says (guards, replays and 44_short identical), never what its author says.</li>
+</ul>
+<h4 id="3-a-knowledge-file-and-an-agent-definition-per-region">3. A knowledge file and an agent definition per region</h4>
+<p><b>Knowledge file</b> <code>docs/regions/&lt;name&gt;.md</code>, the region's memory, in git. One form for all:</p>
+<ol>
+<li><i>Contract</i>: what the region takes, what it gives, what others rely on.</li>
+<li><i>Owns</i>: its entries of <code>owners.toml</code>, in words.</li>
+<li><i>How to check your work</i>: its tests, the replay, the readings that are its own (which rows of the per-term table, which parts of the noise line and the verdict), the tools and the verify skill that apply.</li>
+<li><i>Known flaws</i>: every finding of <code>docs/code-review-tracker.md</code> that is not fixed, moot or rejected, in the file of the region that owns the code <i>today</i> (the tracker still cites lines of <code>scan_to_map.cpp</code> from before the split; its references are brought up to date in the same task), one line each. As the code stands: C2, C19, C21, C38 front-end (C38 is a fault of recording 44's data: also the recording check's); C4, C14, C20, C30, C33 map (C14, C21 and C30 cross to the front-end); C16, C18, C31 lidar-matching; C5, C6, C15, C17, C26, C32 inertial (C15 crosses to the front-end, C26 to the solver, C32 to the map); C13 solver; C34, C37 noise-budget; C1, C24, C25, C35 back-end.</li>
+<li><i>To split in the first job</i>: its functions above 80 lines (the stage 6 table).</li>
+<li><i>Experiments</i>: a dated log, newest first: the question, what was run, the numbers, the folder with the evidence.</li>
+<li><i>Ideas rejected</i>, with the evidence, so nobody tries them a third time.</li>
+<li><i>Open questions</i>.</li>
+</ol>
+<p>An agent does not edit its knowledge file. It writes its entry (the experiment, what it learned, a question left open) into its experiment folder; the orchestrator adds it to the file after the review, and changes "Known flaws", "Ideas rejected" and the contract only after the user's decision. So a rejected idea leaves a line under "Ideas rejected" and nothing else.</p>
+<p>The file is seeded from what is already written (<code>CLAUDE.md</code>, the tracker, <code>docs/agents/roadmap.md</code> (deleted 2026-12-24, in the git history), the archived OpenSpec changes, the session memory's findings on the turn fragility and the Livox states), and a Sonnet reviewer checks each seeded file against the code, as it did the guide's Fundamentals. It stays short (about 300 lines): an old experiment shrinks to one line and its folder. <code>docs/regions/README.md</code> holds the table above and the protocol. The folder is a new group of both docs maps ("Region knowledge files"); each page carries the top line and "See also" like every page; written by the orchestrator from the agents' entries; English only.</p>
+<p><b>Agent definition</b> <code>.claude/agents/region-&lt;name&gt;.md</code>: Opus, medium (Sonnet for verification). One text for all, with the region's name and contract filled in:</p>
+<ul>
+<li>Read first: <code>CLAUDE.md</code>, your knowledge file, <code>docs/regions/README.md</code>.</li>
+<li>Say what you will do before you do it (the first lines of your report).</li>
+<li>Edit only what you own. What you need from a shared file or another region, you report; you don't edit it.</li>
+<li>Work by replay. You never start a full run and never change <code>settings/</code>; a settings idea is tried on a copy in your experiment folder, under a file name of your own (a replay names its table files after the settings file, next to the capture). Start every replay through <code>tools/run_replay.py</code>, never dMapper directly; if it reports a window stopped at the time limit, run that replay again.</li>
+<li>Numbers, not verdicts: no statement about the map, no "better". No dead code. Precision before speed.</li>
+<li>Work only in the worktree you were given, on its branch; commit your change there. Never touch the main tree, never merge, never push.</li>
+<li>Hand back in the fixed form (below), with your knowledge entry.</li>
+<li>You can't start other agents; the orchestrator calls verification and the reviewer.</li>
+</ul>
+<p><b>Hand-back form:</b> the question; what was run; the finding with its numbers; where the evidence is; the proposed change (the branch and its commits, the files it touches, whose contract it touches); what could not be measured; the knowledge entry.</p>
+<p><b>Each editing agent in its own worktree; the main agent decides and merges</b> (user, 2026-11-18). A region agent gets a git worktree and a branch of its own (<code>region/&lt;name&gt;/&lt;date&gt;-&lt;question&gt;</code>), builds there with the same <code>x64-Release</code> preset (its own <code>out/build</code>, about 1.6 GB), replays, commits its change on its branch and reports back. The main tree is never touched by an agent: it stays free for full runs and for the orchestrator's own work, and nothing unaccepted can be picked up by a commit there. The orchestrator checks the branch against the ownership list, has verification and the reviewer look at it, and then decides: merge it into the main tree, or leave it. A branch not taken is kept until its knowledge entry is written, then deleted with its worktree.</p>
+<ul>
+<li>Two standing worktrees (<code>C:/Repo/dMapper-worktrees/region-a</code>, <code>region-b</code>), reset to the main tree's commit before each job, so that a build is incremental instead of full. At most two editing agents at once.</li>
+<li>Agents replay only. Full runs stay with the orchestrator, one at a time, from the main tree (they share each recording's cache and make the baselines).</li>
+<li>Agents run the replays themselves: the replay is how a region measures while it works (change, build, replay, read the table). Their numbers are then checked twice by others: verification runs <code>step_checks.py</code> in the agent's worktree, on the branch as committed, before the merge; and the orchestrator runs it again on the main tree after each merge, because two branches merged one after the other were never tested together. A merged tree that differs from what its branches showed alone: the last merge is taken back.</li>
+<li><code>CLAUDE.md</code>'s rule "do not add other build trees" gets this exception written in, beside the <code>/fp:fast</code> scratch worktree it already has.</li>
+</ul>
+<p><b>What the main agent may take on its own.</b> A branch whose <code>step_checks.py</code> is identical everywhere changes no number: the orchestrator merges it on its own judgment and reports it. A branch that changes a number is merged only after the user's decision on the numbers (step 6 of the protocol).</p>
+<p><b>Two more definitions:</b> <code>conclusion-reviewer</code> (Sonnet, read-only: checks a finding and its numbers before they are stated, today an ad-hoc prompt each time), and Claude's <code>master-reviewer</code> gets the repo's present path (its Codex twin already has it). No batch-run agent: a background script does that job, and <code>tools/end_runs.py</code> is that script.</p>
+<h4 id="4-the-protocol">4. The protocol</h4>
+<ol>
+<li><b>Question and capture.</b> The orchestrator states the question and captures the stretch (a full run with the capture settings, in the background).</li>
+<li><b>Triage.</b> It reads the stretch's verdict lines, per-term table and noise lines and names the region the rows point to, with the rows. If two regions are possible, both are asked for their view, read-only.</li>
+<li><b>Region job.</b> The region's agent gets the question, the capture, the settings, what is known and what is ruled out (effort high when a fix is asked for). It hands back in the fixed form.</li>
+<li><b>Verification.</b> The orchestrator checks the agent's branch against the ownership list; the verification agent runs <code>step_checks.py</code> in the agent's worktree. Identical everywhere: the change changes no number. Otherwise: the replays before and after, <code>verify-run</code> on their logs, and the spread of small perturbations (<code>verify-robustness</code>) when one variant is claimed to beat another.</li>
+<li><b>Review.</b> The conclusion reviewer checks the finding against its evidence.</li>
+<li><b>Merge or decision.</b> A branch that changes no number: the orchestrator decides, merges and reports. A branch that changes a number: <b>the user decides</b> on the numbers, shown without a verdict: reject (it goes to the knowledge file's "Ideas rejected"), or full runs (<code>verify-run</code>, <code>verify-map</code>, the before and after clouds for the user's look), or accept. An accepted change is an OpenSpec change (propose, apply, archive), baselines in their own commit. A change that changes a number enters the code only here, after the user's word; nothing is called better from log readings, and nothing that changes the map is pushed before the user has looked at the clouds.</li>
+</ol>
+<p>A change that crosses a contract (a shared type, a setting, another region's input) is edited by the orchestrator, and both regions' knowledge files say so.</p>
+<h4 id="5-try-out">5. Try-out</h4>
+<p>Before stage 8 the whole chain runs once on a job whose result can be checked exactly: the map region's first job, the split of <code>update_rgd_legacy</code> (84 lines, the default cell statistics: every replay, 44_short and <code>ndt_map_test</code> run it) without changing a bit, the order of its sums kept. Region agent, verification agent, reviewer, the user's decision, commit. What goes wrong in the chain is fixed in the definitions before Livox 4 depends on them.</p>
+<p>A Sonnet reviewer checked this design against the repository (2026-11-18); its findings are worked in: the default owner and the shared test files, the flaws mapped by today's code, the hand-back checked against the ownership list, knowledge entries through the orchestrator, the limits of what a definition can enforce.</p>
+<h4 id="checks-and-commit-order-3">Checks and commit order</h4>
+<ol>
+<li>The verification kit; its references equal the ones of stage 6. <code>tools/README.md</code>.</li>
+<li><code>owners.toml</code> and <code>tools/region_owners.py</code>: every named file and function exists, none twice; <code>--diff</code> tried on a made-up branch that leaves its region.</li>
+<li>The knowledge files and <code>docs/regions/README.md</code>, each checked against the code by a reviewer; the tracker's references brought to today's files; the docs maps.</li>
+<li>The guide (<code>docs/index.html</code>) gets a section "Internals": how the code is laid out (layers, the window loop, the terms, the solver, the noise model, the checks) and how the work is organised (regions, agents, worktrees, the protocol), with links to the pages in depth (user, 2026-11-18).</li>
+<li>The two standing worktrees, each built once; the agent definitions; <code>CLAUDE.md</code> gets a "Regions" section and the worktree exception, <code>AGENTS.md</code> a pointer (the definitions are Claude's; the knowledge files and the ownership bind Codex too); <code>tools/check_agent_setup.py</code> still passes.</li>
+<li>Each region agent is started once, read-only: it states its contract and its files and names what in its knowledge file it could not find in the code. Corrections go into the files.</li>
+<li>The try-out, with <code>step_checks.py</code> and the full 44 and Livox 3 at its end.</li>
+</ol>
+<p>No Debug build except for the try-out's end (it changes map code).</p>
+<h4 id="decisions-user-2026-11-18-all-as-recommended-with-the-worktree-flow-of-decision-4">Decisions (user, 2026-11-18: all as recommended, with the worktree flow of decision 4)</h4>
+<ol>
+<li><b>Ownership by file, by function in shared files, in one checked list</b> (<code>docs/regions/owners.toml</code>, <code>tools/region_owners.py</code>). Recommended. Alternative: ownership only in words in each knowledge file.</li>
+<li><b>The noise-budget region owns the weights' formulas</b> (<code>window_noise_model</code>), the terms' regions their residuals and Jacobians. Recommended: it follows stage 5. Alternative: each term's region also owns its weight, and the noise-budget only reads.</li>
+<li><b>Capture, replay, the loop's skeleton, shared types and settings stay with the orchestrator; verification never edits <code>src/</code>.</b> Recommended.</li>
+<li><b>Each editing agent works in its own worktree on its own branch and reports back; the main agent decides and merges</b> (the user's idea, 2026-11-18): two standing worktrees, at most two editing agents at once, agents never merge, push, run full runs or touch <code>settings/</code>. The main agent merges a branch that changes no number on its own judgment; one that changes a number only after the user's decision.</li>
+<li><b>The knowledge file's form, its seeding from what is written, a reviewer's check of each, about 300 lines; agents hand in entries, the orchestrator writes the file.</b> Recommended. Alternative: agents edit their file directly (less work for the orchestrator; a rejected change can leave traces).</li>
+<li><b>The verification kit moves into the repo</b> (<code>step_checks.py</code>, <code>end_runs.py</code>, <code>local_paths.toml</code>, the references under <code>experiments/guards/</code>). Recommended: today it can be lost with the scratch folder.</li>
+<li><b><code>conclusion-reviewer</code> as a definition, <code>master-reviewer</code>'s path fixed, no batch-run agent.</b> Recommended.</li>
+<li><b>The try-out: the map region splits <code>update_rgd_legacy</code>.</b> Recommended: small, real, exactly checkable. Alternatives: the front-end's split of <code>calculate_trajectory</code> and <code>compute_step_1</code> (larger; the front-end may be needed in stage 8), or no try-out.</li>
+<li><b><code>docs/regions/</code> is a group of the docs map, English only</b>, kept by the agents. Recommended.</li>
+</ol>
+<h2 id="stage-8-resume-livox-4">Stage 8: resume Livox 4</h2>
+<p>Capture 95–125 s (passage) and 195–285 s (flyaway) from one full run, replay with the per-term log, name the term, hand it to its region.</p>
+<h2 id="decisions-user-2026-11-16">Decisions (user, 2026-11-16)</h2>
+<ol>
+<li><b>Switches that are off:</b> <code>degenerate_projection_all_point_normals</code>, <code>carried_covariance_normal_information_only</code> and <code>ndt_unmatched_point_cost</code> are removed in stage 0 (with the <code>all_points_*</code> cell fields and their map-update code). <code>lm_step_check</code> and its cost code stay: the per-term log and the window verdict need a cost.</li>
+<li><b>Order:</b> the per-term log comes after the term split (stage 3).</li>
+<li><b>Regions:</b> the eight listed in stage 7.</li>
+<li><b>Code the sensor settings never reach:</b> robust mode (<code>optimize_sf2</code>, <code>optimize_rigid_sf</code>, <code>use_robust_and_accurate_lidar_odometry</code>) is removed in stage 0.</li>
+</ol>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../pages/ARCHITECTURE.html">Architecture</a></li>
+<li><a href="../../window-terms.html">The per-term table</a></li>
+<li><a href="../pages/code-review-tracker.html">Code-review tracker</a></li>
+<li><a href="../documents.html">All documents</a></li>
+</ul>
+<div class="pager"><a href="../code.html"><small>Back to the chapter</small>How the code is built</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

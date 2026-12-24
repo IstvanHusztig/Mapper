@@ -1,0 +1,93 @@
+<h1>Looking at a result</h1>
+<p class="lead">Open a saved result, move around in it, and check the places where something may be wrong. You don't need the recording for this.</p>
+
+<h2 id="open">Open a result</h2>
+<p>When a processing you started in the window ends, its result opens in a new tab of type <b>Results</b>. To open a result yourself:</p>
+<ol>
+<li>In the upper left corner, choose <b>Results</b>. An empty tab changes to this type. If your tab already holds something, click <b>+</b> to open a new one.</li>
+<li>In the left panel, at <b>Result</b>, click <b>Load…</b>.</li>
+<li>Pick a result folder: a <code>lio_result_&lt;n&gt;</code> folder, or the output folder of the command line.</li>
+</ol>
+<p>The panel shows the step and the time while it loads. A large result takes minutes the first time. dMapper saves what it built in the result folder, so the next opening is much faster. If a result can't be shown, the panel says why after <b>Not shown:</b>.</p>
+<div class="note"><b>While a scan is processed</b>A result you open waits, and the panel says "Waiting for scan processing." It is read when the processing is paused or has ended, or its tab was closed.</div>
+
+<h2 id="move">Move in the view</h2>
+<div class="table-wrap"><table>
+<tr><th>To</th><th>Do this</th></tr>
+<tr><td>Turn the view</td><td>Drag with the left mouse button, or <code>Ctrl</code> + arrow keys</td></tr>
+<tr><td>Shift the view</td><td>Drag with the right mouse button, or <code>Shift</code> + arrow keys</td></tr>
+<tr><td>Come closer or go back</td><td>Mouse wheel. Hold <code>Shift</code> to go faster.</td></tr>
+<tr><td>Look from a fixed side</td><td>Click a face or a corner of the view cube, in the upper right corner of the view</td></tr>
+<tr><td>Start over</td><td><b>Reset</b> in the toolbar, or <code>Z</code></td></tr>
+<tr><td>Turn around a place</td><td>Right-click a node of the trajectory, <b>Rotation point here</b>. Or right-click elsewhere, <b>Place the rotation point...</b>, and click on a surface.</td></tr>
+<tr><td>Turn around the picked node</td><td><code>R</code></td></tr>
+<tr><td>Type the rotation point</td><td><code>Shift+R</code></td></tr>
+</table></div>
+<p>The <b>Ortho</b> button (<code>O</code>) switches to a projection without perspective. In it, dragging with the mouse does nothing: use the view cube, the arrow keys and the wheel. The menu button at the right end of the toolbar has <b>Lock Z</b> (<code>Shift+Z</code>), which holds a level view from the side (it then turns only around the vertical), and <b>Axes in the map</b> (<code>X</code>).</p>
+<p>You can change the keys in <b>Settings...</b>, in the same menu, under <b>Shortcuts</b>.</p>
+
+<h2 id="colours">Colours and point size</h2>
+<p>Open the <b>View</b> menu in the toolbar.</p>
+<ul>
+<li><b>POINT CLOUD BY</b>: <b>Height</b> (the start), <b>X</b>, <b>Y</b>, <b>Reflectivity, as recorded</b>, <b>Reflectivity, normalized</b>, <b>Recording time</b> or <b>Distance from the sensor</b>. A scale at the lower right of the view shows what the colours mean.</li>
+<li><b>POINT SIZE</b>: how large each point is drawn.</li>
+<li><b>TRAJECTORY</b>: <b>One colour</b> or <b>By window verdict</b>. See <a href="#trajectory">below</a>.</li>
+<li><b>EDGE SHADING</b>: darkens the cloud where the depth jumps, so walls stand out.</li>
+</ul>
+<p>The button <b>Light</b> or <b>Dark</b> at the right of the toolbar switches the theme.</p>
+
+<h2 id="show">Show and hide things</h2>
+<p>Three buttons in the toolbar:</p>
+<ul>
+<li><b>Cloud</b>: the point cloud.</li>
+<li><b>Trajectory</b>: the path you walked.</li>
+<li><b>Cube</b> (<code>C</code>): the view cube and, with <b>Ortho</b>, the scale bar.</li>
+</ul>
+<p><b>Panel</b> shows or hides the left panel. <b>Log</b> shows or hides the messages.</p>
+
+<h2 id="behind">Hide points behind surfaces</h2>
+<p>Seen from close, a wall is only separate points, and what lies behind shows through. Tick <b>Hide points behind surfaces</b> in the <b>View</b> menu (<code>Ctrl+H</code>). The trajectory behind a wall is then covered too, and you can't pick it there.</p>
+<ul>
+<li><b>across gaps up to … cm</b>: how open a wall may be and still hide what is behind. Too large, and railings, branches and small openings close too.</li>
+<li><b>what is … cm behind</b>: points less than this behind a surface stay visible.</li>
+<li><b>Fill surfaces</b>: fills the gaps between a wall's points with their colours. What is filled was not measured.</li>
+</ul>
+<div class="warn"><b>From above or from outside</b>The ceiling and the outer walls then hide what is inside. Switch it off there.</div>
+
+<h2 id="density">The overview's density</h2>
+<p>A result opens as an <a href="terms.html#t-overview">overview</a>: not every recorded point is shown (by default one point per 2 cm cube). To change this, open <b>Overview density</b> under the <b>Result</b> field, set <b>Flat surfaces</b> and click <b>Rebuild overview</b>. A smaller value shows more points; 0 keeps every point, as far as the free memory holds them. Rebuilding reads the whole result again. Your marks stay. More in <a href="pages/result-overview.html">The result view's overview</a>.</p>
+
+<h2 id="places">Places to check</h2>
+<p>Under the result, the panel lists <b>Places to check</b>. In the view, each has a numbered ring on the trajectory. Places marked <b>found by the run</b> come from what the run itself noticed, for example that the scans held little along one direction (a <a href="terms.html#t-weak-run">weak run</a>), or that a <a href="terms.html#t-window">window</a> was flagged.</p>
+<ul>
+<li>Click the target button or the place's line to go there.</li>
+<li>Click the arrow to open the box. There you can change the title, choose <b>What did you see?</b> and write a note.</li>
+<li>The bin deletes the place. <b>Undo</b> brings it back.</li>
+</ul>
+<div class="note"><b>A hint, not a verdict</b>A place in the list is a reason to look. A part without a place is not proven right.</div>
+
+<h2 id="trajectory">Read the trajectory</h2>
+<p>With <b>By window verdict</b>, the trajectory has the colours of its windows (short pieces of the walk). The legend counts them:</p>
+<div class="table-wrap"><table>
+<tr><th>Legend</th><th>Colour</th></tr>
+<tr><td><b>No flag</b></td><td>green</td></tr>
+<tr><td><b>Flag, or LiDAR lost the travel</b></td><td>orange</td></tr>
+<tr><td><b>Bent severely</b></td><td>red</td></tr>
+<tr><td><b>Not judged</b></td><td>grey: the result holds no verdict for these windows</td></tr>
+</table></div>
+<p>Click a <a href="terms.html#t-node">node</a> of the trajectory. A card in the upper left corner of the view shows the window's number, the time from the start, and these readings. A reading the run does not have says <b>not measured</b>.</p>
+<div class="table-wrap"><table>
+<tr><th>Reading</th><th>What it means</th></tr>
+<tr><td><b>Walked</b></td><td>The length of the path from the start to this node.</td></tr>
+<tr><td><b>From the start, straight</b></td><td>The straight-line distance from the start to this node.</td></tr>
+<tr><td><b>Flags</b></td><td>What the run found unusual in this window: bent, bent severely, fast, gyro bias high, or none (<a href="terms.html#t-verdict">window verdict</a>).</td></tr>
+<tr><td><b>LiDAR held the travel</b></td><td>Whether the scans fixed how far you moved, or what did instead.</td></tr>
+<tr><td><b>Information ratio</b></td><td>How well the scans held the weakest direction; a small number means poorly (<a href="terms.html#t-degeneracy">degeneracy</a>).</td></tr>
+<tr><td><b>Heading bend</b></td><td>How far the turn of the path differs from what the gyro measured (<a href="terms.html#t-bend">bend</a>).</td></tr>
+<tr><td><b>Speed</b></td><td>How fast you moved in this window.</td></tr>
+<tr><td><b>Gyro bias</b></td><td>The offset of the gyro that the run estimated (<a href="terms.html#t-gyro-bias">gyro bias</a>).</td></tr>
+<tr><td><b>Velocity chi2</b></td><td>How far the window's starting velocity is from the one carried over from the window before, against its uncertainty (<a href="terms.html#t-chi2">velocity chi²</a>).</td></tr>
+</table></div>
+
+<h2 id="wrong">When something looks wrong</h2>
+<p>Go to the next chapter, <a href="bad-place.html">A bad place</a>. It shows how to mark the place, compare the passes (the times you measured the same spot), write notes and use the report file.</p>

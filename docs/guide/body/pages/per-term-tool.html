@@ -1,0 +1,132 @@
+<h1>The per-term tool</h1>
+<p class="lead">For a window of a finished run, the per-term tool shows which parts of the solve (the LiDAR match, the
+motion model, the IMU, the priors) held it in place, which pushed it, and how strongly. It reads the files the run saved,
+so a question needs no new run; to see what one change does, it replays a section of the run with that change.</p>
+<!-- diagram: per-term-tool -->
+<p class="meta">Terms used here: <a href="../terms.html#t-window">window</a>, <a href="../terms.html#t-term">term</a>, <a href="../terms.html#t-guess">guess</a>, <a href="../terms.html#t-prior">prior</a>, <a href="../terms.html#t-term-table">per-term table</a>. What the table's weight, hold and pull mean is explained in <a href="window-terms.html">The per-term table</a>.</p>
+
+<h2 id="probe-points">1. Probe points, during the run</h2>
+<p>A probe reads the solve and changes no result. There are three:</p>
+<ul>
+<li><b>The per-term table</b> (<code>log_window_terms = true</code> in <code>[lidar_odometry_debug_info]</code>): each
+term's weight and pull for the motions of the window, at the guess and at the result. A test checks that the table's
+terms add up to what the solver solves.</li>
+<li><b>The travel direction</b> of each window, so that two runs are compared per term only in matching axes (within 10
+degrees).</li>
+<li><b>Solve snapshots</b> (<code>probe_snapshot_from_s</code>, <code>probe_snapshot_to_s</code>,
+<code>probe_snapshot_stages = 'odometry'</code>): the whole linear problem of each window in a chosen range, term by term.
+Command line only.</li>
+</ul>
+<p>Probe points in the loop closure and the consistency stage are planned, not built.</p>
+
+<h2 id="rows">2. Rows, the files kept with the result</h2>
+<ul>
+<li><code>probe_rows.csv</code>: the common row form, with exact values, the run's settings hash and the build's commit.</li>
+<li><code>window_terms.csv</code> and <code>window_features.csv</code>: the per-term table and one line of readings per
+window. The tool reads either form of the table.</li>
+<li><code>solve_snapshots.bin</code>: only when a range was asked for; about 1.5 MB per solve.</li>
+</ul>
+<p>These files are the only link between the run and the questions. A replay writes the same files beside its capture.</p>
+
+<h2 id="queries">3. Questions become queries</h2>
+<p><code>dMapper-cmd --probe &lt;action&gt; &lt;input&gt;...</code> looks the action up in a registry. The input is a
+result folder, a <code>window_terms.csv</code> or a <code>probe_rows.csv</code>. From the rows it takes, per window, state
+(guess or result), motion and direction, each term's <b>stiffness</b> (its share of the weight: what holds) and
+<b>contribution</b> (its share of the pull: what pushes).</p>
+<div class="table-wrap"><table>
+<tr><th>Option</th><th>Selects</th></tr>
+<tr><td><code>--windows a-b</code> or <code>--seconds t0-t1</code></td><td>the windows; seconds are turned into window numbers, and the answer names them</td></tr>
+<tr><td><code>--state guess|result</code></td><td>before the first iteration or after the last</td></tr>
+<tr><td><code>--motion shift|stretch|curve|turn</code></td><td>the motion of the window</td></tr>
+<tr><td><code>--unknown along|side|up|roll|pitch|yaw</code></td><td>the direction</td></tr>
+<tr><td><code>--source</code>, <code>--by stiffness|contribution</code>, <code>--min</code>, <code>--top</code>, <code>--producer</code></td><td>one term, the ranking and how much to list</td></tr>
+<tr><td><code>--csv</code></td><td>the answer as CSV</td></tr>
+</table></div>
+<p>Exit code 0 is an answer. 2 is a wrong command line (an unknown action or option; no file is opened). 1 is an input that
+cannot be read or holds no rows the action reads. A reading that is not there is named NOT MEASURED, never zero. No state
+is kept between questions, so a person, a script and an agent get the same answer to the same question.</p>
+<p>Questions on whole solves (what the step took, which terms trade places) are answered in Python, by
+<code>tools/term_probes.py</code> on the snapshots and on rows. A question lives in one place only: a test fails when a
+name is both a Python query and a C++ action.</p>
+
+<h2 id="who-asks">4. Who asks</h2>
+<ul>
+<li><b>People and agents</b>, on the command line, one process per question.</li>
+<li><b>The report of one run</b>: <code>dMapper-cmd --probe report &lt;result&gt; --params &lt;settings.toml&gt;
+[--log &lt;log&gt;] [--top n] [--csv]</code>. It lists the places to check and ranked observations, the readings there,
+what held and what pushed each place (the same query functions as above) and what the later stages did. The run must have
+had the per-term table on.</li>
+<li><b>The result view</b> of the window marks the report's places on the trajectory, and a box of a spot or a section
+says in a sentence or two what the run recorded there. It does not show the terms or why: those numbers stay in the
+result's files and are read on the command line.</li>
+</ul>
+
+<h2 id="cause-tracing">5. Cause tracing: a replay with one change</h2>
+<p>The parts above show what was present in a run, not that one thing caused another. A replay repeats a section of the run
+bit for bit, so what differs after one change comes from that change.</p>
+<ol>
+<li><b>The base.</b> Replay the section with <code>--clock-free</code>: the iterations end by their count or by
+convergence, never by the time limit, which would make the result depend on the machine's load.</li>
+<li><b>One change.</b> <code>--set &lt;key&gt;=&lt;value&gt;</code> for one setting, or
+<code>--term-scale &lt;source&gt;=k</code> to multiply every weight of one term (k = 0 switches it off). A change makes the
+replay clock-free. A setting the replay cannot show (one read before the window loop) is refused with its reach, so "no
+effect" is never read where the replay could not show one.</li>
+<li><b>The diff.</b> <code>dMapper-cmd --probe diff &lt;base window_poses.csv&gt; &lt;changed window_poses.csv&gt;</code>
+names the change and the first window that differs. Per window it gives what came in from the window before apart from the
+window's own response, and per term the change of weight, stiffness and contribution. Terms are compared only if both
+replays wrote per-term rows.</li>
+</ol>
+<p>The section comes from a window capture (<code>dMapper-cmd --replay &lt;capture&gt; &lt;settings.toml&gt;</code>), or
+from a finished run's window record, which is on by default:</p>
+<pre>dMapper-cmd --replay-from &lt;result folder&gt; &lt;recording folder&gt; &lt;settings.toml&gt; --windows a-b [--clock-free]
+            [--set key=value | --term-scale source=k] [--to-end --out &lt;folder&gt;]</pre>
+<p>It rebuilds the map up to window a from the record, without solving, and runs windows a to b. With
+<code>--to-end</code> it runs to the last window and the later stages and saves a result.</p>
+<div class="note">The diff says where a change acts and how much, not why. A change early in a section spreads to all
+windows after it. Judge the size of a difference against the section's spread under meaningless changes, and change one
+thing at a time. Cause tracing answers on the odometry; for loop closure settings there is the loop closure replay.</div>
+
+<h2 id="example">An example: one window of a recording</h2>
+<p>A recording with a stall in a corridor. The numbers were read from its saved run.</p>
+<ol>
+<li>During the run, with the per-term table on, each window's rows were saved. Nothing is run again.</li>
+<li>The question: which terms hold window 489 against the stretch motion (travelling further or shorter)?
+<pre>dMapper-cmd --probe who &lt;result folder&gt; --windows 489 --state guess --motion stretch --unknown along --csv</pre></li>
+<li>The command looks up <code>who</code>, checks the selection, reads the rows and runs the query.</li>
+<li>The answer: the velocity prior holds 87 % of the stiffness (weight 15,939) and pushes 0. It holds the window; it does
+not push it.</li>
+<li>The next question: what fights over the section around it?
+<pre>dMapper-cmd --probe fights &lt;result folder&gt; --seconds 179-183</pre></li>
+<li>The answer names the seconds as windows 499 to 509: 50 of 264 moments fight. The largest is window 502, the LiDAR term
++11.2 mm against the velocity prior -15.1 mm.</li>
+<li>To test whether the prior causes something, replay the section with <code>--term-scale velocity_prior=0.5</code> and
+compare it with the clock-free base.</li>
+</ol>
+
+<h2 id="adding">Adding a question or a probe</h2>
+<ul>
+<li><b>A question on the per-term rows:</b> a new action in <code>probe_actions()</code>
+(<code>src/application/probe_registry.cpp</code>) with its query function
+(<code>src/application/term_queries.cpp</code>).</li>
+<li><b>A question on whole solves:</b> a file in <code>tools/probes/queries/</code>.</li>
+<li><b>A new reading of a solve:</b> a file in <code>tools/probes/</code>. Both kinds of Python file are found by name;
+what they must declare is in <a href="../tools.html#ins-probes">Solve probes</a>.</li>
+<li>Do not answer a question with a one-off script, and do not put it in both C++ and Python. Check a new probe on a
+made-up solve with a known answer before reading a real run.</li>
+</ul>
+
+<h2 id="which-command">Which command for which question</h2>
+<div class="table-wrap"><table>
+<tr><th>Question</th><th>Command</th></tr>
+<tr><td>Where in this run should I look first?</td><td><code>dMapper-cmd --probe report &lt;result&gt; --params &lt;toml&gt;</code></td></tr>
+<tr><td>What holds the windows of a range, and by how much?</td><td><code>--probe summary &lt;input&gt; --windows a-b</code></td></tr>
+<tr><td>What does each term say in one window, or how do two runs differ in it?</td><td><code>--probe table &lt;input&gt;... --windows N</code></td></tr>
+<tr><td>Who holds and who pushes?</td><td><code>--probe who &lt;input&gt; --windows a-b</code></td></tr>
+<tr><td>Where do terms push against each other?</td><td><code>--probe fights &lt;input&gt; --seconds t0-t1</code></td></tr>
+<tr><td>Where is one term the largest?</td><td><code>--probe dominates &lt;input&gt; --source &lt;name&gt;</code></td></tr>
+<tr><td>What did one change do to a section?</td><td><code>--replay</code> or <code>--replay-from</code> twice, then <code>--probe diff</code></td></tr>
+<tr><td>What did the step take, which terms trade places?</td><td><code>python tools/term_probes.py run &lt;solve_snapshots.bin&gt; --probes share --out rows.csv</code>, then <code>term_probes.py &lt;query&gt; rows.csv</code> (<code>compare</code>, <code>course</code>, <code>taken</code>, <code>warn</code>)</td></tr>
+</table></div>
+
+<h2 id="see-also">See also</h2>
+<ul><li><a href="window-terms.html">The per-term table</a></li><li><a href="../tools.html#ins-probes">Solve probes</a></li><li><a href="honesty-readings.html">Honesty readings</a></li><li><a href="tools-README.html">tools/README.md: the per-term tool, cause tracing, term_probes.py</a></li></ul>

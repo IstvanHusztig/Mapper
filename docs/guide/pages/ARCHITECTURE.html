@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Architecture · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/ARCHITECTURE.md: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a class="here" href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 12, <a href="../code.html">How the code is built</a> · Architecture</p>
+<h1 id="architecture-goals">Architecture goals</h1>
+<p>Status: <b>in progress.</b> This is the target architecture for dMapper (<code>dMapper.exe</code>) and the plan for getting there. Each migration step is its own OpenSpec change; steps 0–6 are done (see the roadmap).</p>
+<h2 id="why">Why</h2>
+<p>The app works and is validated on real scans, but its structure is inherited from HDMapping:</p>
+<ul>
+<li>the pipeline, the GUI and the CLI shared file-scope globals in <code>src/presentation/gui/lidar_odometry_gui.cpp</code> (fixed in step 2);</li>
+<li><code>LidarOdometryParams</code> mixed settings with runtime state (fixed in step 1);</li>
+<li>the optimizers printed to the console (fixed in step 3) and read/write cache files;</li>
+<li>nothing can be tested in isolation.</li>
+</ul>
+<p>We follow <b>Clean Architecture</b> (Robert C. Martin), close in spirit to Fowler's layering and Cockburn's ports &amp; adapters: a pure domain at the centre, application use cases around it, infrastructure and UI at the edge, and all source dependencies pointing inward.</p>
+<h2 id="1-goals">1. Goals</h2>
+<ul>
+<li><b>The dependency rule:</b> source dependencies point inward only. The domain knows nothing about files, LAZ, TOML, ImGui, GLUT, console output or threads.</li>
+<li><b>Testable core:</b> every algorithm (motion model, scan-to-map, gyro bias, loop closure, consistency) can run in a unit test on synthetic data, without disk or GUI.</li>
+<li><b>One pipeline, two front ends:</b> CLI and GUI call the same use case; no globals are shared between them.</li>
+<li><b>Results don't change by accident:</b> each refactor step must reproduce the golden baseline: <code>44_short</code> bit for bit, the full <code>raw data/44</code> within 1e-6 (see Decisions).</li>
+<li><b>Incremental, never a rewrite:</b> strangler-style; the app builds and runs after every step.</li>
+</ul>
+<h2 id="2-layers-inside--outside">2. Layers (inside → outside)</h2>
+<div class="table-wrap"><table>
+<tr><th>Layer</th><th>Contains</th><th>May depend on</th></tr>
+<tr><td><b>Domain</b></td><td>Entities and value objects: <code>Pose</code>, <code>Trajectory</code>, <code>ImuSample</code>, <code>PointCloud</code>/<code>Point3Di</code>, <code>Window</code> (was <code>WorkerData</code>), <code>GyroBiasState</code>, <code>NdtMap</code>. Domain services: motion model, scan-to-map optimizer (<code>optimize_lidar_odometry</code>), gyro-bias propagation, loop-closure detection and pose graph, consistency.</td><td>Eigen, manif, observation_equations (pure math), nothing else</td></tr>
+<tr><td><b>Application</b></td><td>Use cases: <code>LoadRecording</code>, <code>EstimateOrientation</code> (AHRS), <code>SplitIntoWindows</code> (step 1), <code>RunOdometry</code> (step 2), <code>CloseLoops</code>, <code>RefineConsistency</code>, <code>ExportResults</code>; the <code>OdometryPipeline</code> that orchestrates them; the <b>ports</b> (interfaces) the use cases need.</td><td>Domain</td></tr>
+<tr><td><b>Infrastructure (adapters)</b></td><td>LAZ reader/writer (LASzip), IMU CSV reader, TOML config repository, on-disk point cache, session/JSON/trajectory writers, Fusion AHRS adapter, TBB executor, console logger.</td><td>Application ports, Domain, 3rd-party libraries</td></tr>
+<tr><td><b>Presentation</b></td><td>CLI (3-argument batch mode), GUI (freeglut + ImGui + ImGuizmo viewer).</td><td>Application</td></tr>
+<tr><td><b>Composition root</b></td><td><code>main()</code>: wires the adapters into the pipeline and picks CLI or GUI.</td><td>Everything</td></tr>
+</table></div>
+<h2 id="3-ports-first-cut">3. Ports (first cut)</h2>
+<ul>
+<li><code>RecordingSource</code>: lists and reads LiDAR chunks and IMU samples from an input folder. ✅ step 4a</li>
+<li><code>PointStore</code>: keeps and fetches a window's points (in memory or in a disk cache); replaces the <code>*_cache_file_name</code> fields in <code>WorkerData</code>. ✅ step 4a</li>
+<li><code>PreviewSink</code>: preview output during a run (<code>calibrationValidation.asc</code>, <code>temp_point_cloud_&lt;i&gt;.laz</code>). ✅ step 4a</li>
+<li><code>ConfigRepository</code>: loads and saves <code>OdometryConfig</code> (TOML today). ✅ step 4b</li>
+<li><code>ResultSink</code>: session, trajectories, LAZ, <code>parameters.toml</code>, processing-results JSON. ✅ step 4b</li>
+<li><code>ProgressReporter</code> / <code>Logger</code>: replace <code>std::cout</code> (about 100 calls in the pipeline) and the <code>std::atomic&lt;float&gt;</code> progress and pause flags.</li>
+<li><code>OrientationEstimator</code>: AHRS (Fusion) behind an interface.</li>
+<li><code>ParallelExecutor</code>: hides TBB (see Decisions).</li>
+</ul>
+<h2 id="4-problems-in-todays-code-this-addresses">4. Problems in today's code this addresses</h2>
+<ul>
+<li>✅ <code>LidarOdometryParams</code> (then in <code>app/lidar_odometry_utils.h</code>, split up in step 7a) held settings <b>and</b> runtime state (<code>reference_buckets</code>, <code>buckets_indoor</code>/<code>buckets_outdoor</code>, <code>m_g</code>, <code>initial_points</code>, paths, <code>ImVec4 clear_color</code>). Step 1 split it into <code>OdometryConfig</code> (passed <code>const&amp;</code>), <code>OdometryState</code> and <code>GuiPreferences</code>. Grouping <code>OdometryConfig</code> by section is left to step 5.</li>
+<li>✅ <code>WorkerData</code> (<code>core/include/structures.h</code>) carried cache file names and a GUI <code>show</code> flag. Step 4a moved the points behind the <code>PointStore</code> port, and step 5a replaced it in the app with the domain <code>Window</code> (<code>src/domain/window.h</code>). <code>WorkerData</code> stays in <code>core</code> only for <code>session.cpp</code> (since step 11 it is an unused struct in <code>src/domain/structures.h</code>).</li>
+<li>✅ Globals in <code>lidar_odometry_gui.cpp</code> (<code>params</code>, <code>worker_data</code>, <code>imu_data</code>, <code>trajectory</code>, <code>pointsPerFile</code>, step flags). Step 2 moved the run data into <code>OdometryPipeline</code>. The GUI still keeps <code>params</code>, <code>gui_prefs</code>, its current <code>pipeline</code> and UI state as file-scope globals for the GLUT callbacks; a GUI view-model is step 10. Since the GUI cleanup (2026-10-02) the GUI changes <code>OdometryConfig</code> only through <code>ConfigRepository</code> (Start → Load parameters). It has no settings widgets and no georeferencing or editing tools. Georeferencing is planned as a separate post-processing module on result folders.</li>
+<li>✅ <code>optimize_lidar_odometry</code> took about 35 positional arguments → since step 5b it takes a <code>Window</code> and option structs built from the config (15 parameters).</li>
+<li>✅ <code>lidar_odometry_utils_optimizers.cpp</code> (about 3,000 lines) mixed optimizer math, the window loop, state hand-off and I/O → since step 6a one file per service: <code>scan_to_map</code>, <code>robust_lidar_odometry</code> (removed 2026-11-16), <code>consistency</code>, <code>imu_kinematics</code>, <code>normal_equations</code> and the window loop in <code>run_odometry</code>.</li>
+<li><code>core/</code> mixes pure math (NDT, ICP, pose graph) with I/O (LAZ export, session, file dialogs) → ✅ step 11: dMapper took over the few parts it used, and <code>core/</code> is gone.</li>
+</ul>
+<h2 id="5-folder-and-cmake-layout-built-in-step-7b">5. Folder and CMake layout (built in step 7b)</h2>
+<pre><code>src/domain/          -&gt; lib  lo_domain          (Eigen, manif, observation_equations)
+src/application/     -&gt; lib  lo_application     (lo_domain only)
+src/infrastructure/  -&gt; lib  lo_infrastructure  (lo_application, LASzip, toml, json, csv-parser, Fusion, TBB)
+src/presentation/gui -&gt; lib  lo_gui_view_model  (lo_infrastructure; the view-model only)
+src/presentation/gui (in the dMapper exe, the window: ImGui, GLFW, GL, file dialogs)
+src/presentation/cli (in the dMapper-cmd exe, the command line)
+src/main_gui.cpp     -&gt; exe  dMapper      (the window, no console)
+src/main.cpp         -&gt; exe  dMapper-cmd  (the command line, never a window)
+tests/               -&gt; unit tests, linking lo_infrastructure (and with it the inner layers)</code></pre>
+<p>Each library's include directories enforce the dependency rule: a domain file that includes LASzip doesn't compile. There is no <code>core</code> library any more (step 11). The vendored <code>3rdparty/</code> holds only what dMapper builds against.</p>
+<h2 id="6-migration-roadmap">6. Migration roadmap</h2>
+<p>Each step is one OpenSpec change, validated against the baseline.</p>
+<ol>
+<li>✅ <b>Golden baseline and test harness</b> (done 2026-10-01): <code>tools/compare_baseline.py</code>, manifests for <code>44</code> and <code>44_short</code> in <code>tools/baseline/</code>, the <code>cut_recording</code> tool, and doctest with the <code>lidar_odometry_tests</code> target. Two identical runs were confirmed bit-identical on both datasets. See <code>tools/README.md</code>.</li>
+<li>✅ <b>Split config from state</b> (done 2026-10-01): <code>OdometryConfig</code> (const in the pipeline), <code>OdometryState</code> (incl. <code>RunPaths</code>) and <code>GuiPreferences</code>; the TOML file is byte-identical (golden test in <code>tests/</code>).</li>
+<li>✅ <b>Extract <code>OdometryPipeline</code></b> (done 2026-10-01): <code>src/application/odometry_pipeline.{h,cpp}</code>. CLI and GUI both run load → odometry → loop closure → consistency → save. The CLI ignores the working directory's <code>default_settings.toml</code>, and the GUI loads it from the exe folder.
+<ul>
+<li>This also fixes a known GUI/CLI gap: today the GUI never runs loop closure, which the CLI does. On 44 the CLI result with loop closure is the better one.</li>
+<li>After this step, the GUI's "Compute all" must run exactly the CLI sequence (step 2 → loop closure → consistency) and produce output bit-identical to the baseline.</li>
+<li>The CLI output must not change.</li>
+</ul></li>
+<li>✅ <b>Logger and ProgressReporter ports</b> (done 2026-10-02): <code>src/domain/run_reporting.h</code> (ports), <code>ConsoleReporter</code> (console adapter, whole thread-safe lines) and the GUI's <code>GuiProgress</code>. The pipeline code has no <code>std::cout</code>, progress atomics or sleeps. The GUI progress window shows the current stage, and Pause blocks the run at its next checkpoint. Logging stays on the console.</li>
+<li><b>I/O ports</b>, split into two changes:
+<ul>
+<li>4a. ✅ <b>Input side</b> (done 2026-10-02): <code>RecordingSource</code>, <code>PointStore</code> and <code>PreviewSink</code> (<code>src/application/input_ports.h</code>) with the adapters <code>RecordingFolderSource</code>, <code>DiskPointStore</code> and <code>FolderPreviewSink</code>. The pipeline owns them (<code>RunInputs</code>, <code>make_folder_inputs</code>). The pairing rules and the point store have unit tests.</li>
+<li>4b. ✅ <b>Output side</b> (done 2026-10-02): <code>ResultSink</code> and <code>ConfigRepository</code> (<code>src/application/output_ports.h</code>) with the adapters <code>FolderResultSink</code> (every output file name and format) and <code>TomlConfigRepository</code>. <code>save_result</code> keeps only the computation, and the CLI and GUI change settings only through the repository.</li>
+</ul></li>
+<li><b>Domain model</b>, split into two changes:
+<ul>
+<li>5a. ✅ <b>Domain types</b> (done 2026-10-03): <code>Window</code> (<code>poses</code>, <code>motion_model_poses</code>, <code>timestamps</code>, <code>imu_angles</code>, <code>imu_acc</code>, <code>gyro_bias</code>), <code>GyroBiasState</code> and <code>ImuTrajectory</code> in <code>src/domain/window.h</code>; the app uses <code>windows</code> instead of <code>worker_data</code>.</li>
+<li>5b. ✅ <b>Option structs</b> (done 2026-10-03): <code>optimize_lidar_odometry</code> takes the <code>Window</code> and <code>ScanToMapOptions</code>, <code>MotionModelOptions</code> and <code>VelocityPrior</code> (<code>src/domain/optimizer_options.h</code>, built from <code>OdometryConfig</code>) instead of about 35 positional parameters.</li>
+</ul></li>
+<li><b>Split the optimizer file</b> into domain services, split into three changes:
+<ul>
+<li>6a. ✅ <b>One file per service</b> (done 2026-10-03): pure moves out of the 2,922-line file; the first tests on synthetic data cover the IMU kinematics and the normal-equation helpers.</li>
+<li>6b. ✅ <b>Window loop into named steps</b> (done 2026-10-03): <code>compute_step_2</code> became <code>optimize_windows</code>, a 126-line loop of named steps with <code>OdometryRunSetup</code> and <code>WindowLoopCarry</code>; the steps that only need window data are in <code>src/domain/window_steps.cpp</code>, with tests. Found on the way: after every window the loop placed all later windows again (about 238,000 placements on 44). Fixed in <code>chain-next-window-only</code> (2026-10-03): only the next window is placed; new baselines, see <code>docs/window-chaining.html</code>.</li>
+<li>6c. ✅ <b>Synthetic scan-to-map test</b> (done 2026-10-04): <code>tests/scan_to_map_test.cpp</code> runs <code>optimize_lidar_odometry</code> on a synthetic room and corridor against the truth. No <code>core</code> link was needed: the tests compile <code>scan_to_map.cpp</code> and <code>lidar_odometry_utils.cpp</code> (now <code>ndt_map.cpp</code>) directly. Found on the way: <code>update_rgd</code> keeps a cell's first point as its mean and fixes its normal from the first 3 points, which costs about 1 mm and makes the degeneracy information unreliable (<code>docs/degeneracy-information.html</code>). Change <code>ndt-bucket-statistics</code> (2026-10-04) added exact cell statistics behind <code>use_exact_ndt_bucket_statistics</code>; it was rejected for now (off), because on 44 the degeneracy threshold then marked 439 instead of 95 windows and the map was 5 % less sharp.</li>
+</ul></li>
+<li><b>Layered CMake targets and folders,</b> split into two changes:
+<ul>
+<li>7a. ✅ <b>Includes first</b> (done 2026-10-04, <code>split-utils-header</code>): the catch-all <code>app/lidar_odometry_utils.h</code> (LASzip, Fusion, json, <code>core</code>'s NDT and transformations, the jacobians) became <code>ndt_map.{h,cpp}</code>, <code>odometry_config.h</code> and <code>odometry_state.h</code>, and every file includes what it uses. Found on the way: <code>core</code>'s <code>ndt.h</code> includes <code>point_cloud.h</code> (and with it <code>GL/freeglut.h</code>) and <code>session.h</code>; the four NDT value structs moved to <code>core/include/ndt_types.h</code>, with aliases left in class <code>NDT</code>. A <code>/showIncludes</code> check confirmed that <code>scan_to_map</code>, <code>normal_equations</code>, <code>imu_kinematics</code>, <code>window_steps</code>, <code>ndt_map</code>, <code>optimizer_options</code> and <code>robust_lidar_odometry</code> (removed 2026-11-16) reach no LASzip, json, GL, <code>session.h</code> or Fusion. The window loop still does: Fusion through <code>input_ports.h</code> (step 9) and <code>session.h</code> through <code>export_laz.h</code> in <code>run_odometry.cpp</code>.</li>
+<li>7b. ✅ <b>Folders and libraries</b> (done 2026-10-04, <code>layer-folders</code>): <code>app/</code> became <code>src/domain</code>, <code>src/application</code>, <code>src/infrastructure</code>, <code>src/presentation/{cli,gui}</code> and <code>src/main.cpp</code> (the composition root, with <code>run_cli</code> / <code>run_gui</code>), built as <code>lo_domain</code>, <code>lo_application</code> and <code>lo_infrastructure</code>. Each library gets only the include directories of its layer, so a LASzip, json, Fusion or TBB include in the domain doesn't compile (checked). The tests link the libraries. Prepared by renaming the app's cell-index functions (<code>ndt_cell_key</code>/<code>ndt_cell_index</code>, no clash with <code>core</code>'s <code>hash_utils</code>) and moving <code>points_to_vector</code> to <code>core/include/point_placement.h</code>; <code>default_settings.toml</code> moved to <code>settings/</code>. Remaining exceptions: <code>lo_application</code> uses Fusion and TBB (step 9), and <code>core</code>'s session and point-cloud types still compile in the domain, because their GL includes need <code>WITH_GUI</code> (a review rule until step 11).</li>
+</ul></li>
+</ol>
+<p>Steps 8–11 were added on 2026-10-03. They cover the goals that steps 0–7 still leave open.</p>
+<ol>
+<li>✅ <b>Tests for loop closure and consistency</b> (done 2026-10-04, <code>loop-closure-consistency-tests</code>): <code>tests/synthetic_recording.{h,cpp}</code> drives two laps around a block (44 windows, 132,000 points, corners with the turn rate ramped over 0.5 s), shared with 6c's scene helpers, and <code>tests/memory_point_store.h</code> stands in for the <code>PointStore</code>. Findings, kept as expected failures (<code>doctest::should_fail</code>) with their cause:
+<ul>
+<li><b>Loop closure</b> halves second-lap drift (575 → 112 mm, 5 loops), but moves a trajectory that is already right by 32 mm / 0.09°: each aligned revisit still registers a 1–3 cm "correction", and the pose graph spreads it. With points only within 6 m it accepted a false loop (1.5 m). Its scenarios take about 20 s each in Release and more than 15 minutes in Debug, so they are skipped in the regular run and run with <code>--no-skip</code> (user decision).</li>
+<li><b>Consistency</b> reduces window seams, but moves the truth by 6.4 mm (even NDT-fit noise).</li>
+</ul></li>
+<li>✅ <b>Remaining ports</b> (done 2026-10-04, <code>remaining-ports</code>): <code>OrientationEstimator</code> (Fusion AHRS) and <code>ParallelExecutor</code> (TBB) in <code>src/application/service_ports.h</code>, with their adapters (<code>FusionOrientationEstimator</code>, <code>TbbExecutor</code>) in infrastructure, passed to the pipeline as <code>RunServices</code>. IMU samples became the domain type <code>ImuSample</code> (float vectors, so the values stay bit-identical). <code>lo_application</code> now links only <code>lo_domain</code>; a Fusion or TBB include there doesn't compile. <code>calculate_trajectory</code>'s bias, gain and time-step rules are tested with a fake estimator. Found on the way: the Windows .NET SDK has its own <code>Fusion.h</code> on the system include path, so a bare <code>#include &lt;Fusion.h&gt;</code> compiles anywhere; <code>&lt;FusionAhrs.h&gt;</code> is the reliable check.</li>
+<li>✅ <b>GUI view-model</b> (done 2026-10-04, <code>gui-view-model</code>): <code>GuiViewModel</code> holds the GUI's state (settings and their source, the console, the progress, the current pipeline, the recording folder, the run flag and the worker thread) and its actions with paths instead of dialogs; the worker reports through <code>RunNotifier</code>, which the view implements with its message boxes. <code>lidar_odometry_gui.cpp</code> keeps the view and one <code>view_model</code> pointer for the GLUT callbacks. <code>lo_gui_view_model</code> gets no ImGui/GLUT/GL include paths and is unit-tested. Found on the way: <code>core</code>'s <code>session.h</code> reaches <code>GL/freeglut.h</code> in the infrastructure, whose auto-link pragma made the tests need <code>freeglut.lib</code> once they linked the result sink; <code>lo_infrastructure</code> now builds with <code>FREEGLUT_LIB_PRAGMAS=0</code> (no adapter calls GLUT). <code>core</code>'s camera globals stay for step 11.
+<ul>
+<li>10b. ✅ <b>Trajectory drawing race</b> (done 2026-10-04, <code>trajectory-view-race</code>; found while proposing step 10). The GUI draws every window's poses while the worker thread writes them (odometry and post-processing). The vectors aren't resized then, so the worst it shows is half-updated poses, but it is a data race. Fix: draw only the windows the odometry reported done, as the point cloud preview does, and the whole trajectory after the run. A visible behaviour change, so its own proposal. Done: the view draws a main-thread copy (<code>TrajectoryCopy</code>) filled inside <code>GuiProgress::read_finished_windows</code>, whose lock a stage change also takes, and <code>optimize_windows</code> reports a window done only after the failure check that could still restore it.</li>
+</ul></li>
+<li>✅ <b>Retire <code>core/</code></b> (done 2026-10-05, <code>retire-core</code>; planned as "split <code>core/</code>"). Measured first: the exe linked <code>core.lib</code> for three file-dialog functions only, infrastructure used only <code>exportLaz</code> (LASzip + Eigen, but its header pulled <code>session.h</code> and GL in), the GUI used the viewer part of <code>utils.cpp</code>, and the domain four header-only files. The user chose to retire <code>core/</code> rather than keep it as a math kernel: <code>structures.h</code>, <code>transformations.h</code>, <code>ndt_types.h</code> and <code>point_placement.h</code> moved into <code>src/domain</code> unchanged, <code>exportLaz</code> into <code>src/infrastructure/laz_export</code>, the viewer and the dialogs into <code>src/presentation/gui</code>, <code>csv.hpp</code> into <code>3rdparty/csv-parser</code>; the rest of <code>core/</code> (about 38,000 lines) was deleted, with <code>CORE_SOURCE_FILES</code> and its link-order rules, <code>WITH_GUI</code> and the <code>FREEGLUT_LIB_PRAGMAS</code> workaround. GLEW, ImGuizmo, implot and glm went too; GLEW was only needed for one OpenGL 2.0 constant in the unused Info window, which went with it.</li>
+</ol>
+<h2 id="7-rules-and-conventions">7. Rules and conventions</h2>
+<ul>
+<li>Domain and application code: no <code>std::cout</code>, no file paths, no globals, no <code>#if WITH_GUI</code>.</li>
+<li>Config is passed in, never read from a global; state is returned, not mutated through params.</li>
+<li>Numerical behaviour changes and refactors never share a commit.</li>
+<li>New code and refactors respect the <b>SOLID</b> principles:
+<ul>
+<li><b>Single responsibility:</b> a class, function or file has one reason to change. For example, an adapter does I/O and no maths, and a window step does one step of the loop.</li>
+<li><b>Open/closed:</b> a new sensor, file format or front end is added as a setting, an adapter or a new implementation of a port. Pipeline and domain code don't gain sensor- or format-specific branches.</li>
+<li><b>Liskov substitution:</b> every implementation of a port (<code>RecordingSource</code>, <code>PointStore</code>, <code>ResultSink</code>, <code>Logger</code>, <code>ParallelExecutor</code> …) keeps the port's contract. A test fake and the real adapter are interchangeable, and they give the same results for the same input.</li>
+<li><b>Interface segregation:</b> ports stay small and specific to their use. A use case depends only on the ports it calls, and a port isn't widened for one caller.</li>
+<li><b>Dependency inversion:</b> use cases depend on ports defined in the application or domain layer, never on concrete adapters. The adapters are wired together only in the composition root (<code>main.cpp</code>, <code>make_folder_inputs</code>, <code>make_run_services</code>).</li>
+</ul></li>
+<li><b>Separation of concerns:</b> a stage gives a result and keeps its working values to itself. Computing is kept apart from logging, recording and progress. No interface with only one implementation unless a test or a layer needs it.</li>
+</ul>
+<h2 id="8-decisions">8. Decisions</h2>
+<ul>
+<li><b>Parallelism is behind a port.</b> Domain and application code never include TBB; they use the <code>ParallelExecutor</code> port. The TBB adapter lives in infrastructure, and tests can use a serial, deterministic executor. What remains: the domain's parallel loops use <code>&lt;execution&gt;</code> from the standard library directly (<code>scan_to_map</code>, always parallel since <code>deterministic-multithread</code> and <code>builtin-multithread</code>; there is no setting). They are deterministic: <code>scan_to_map</code> sums each trajectory node's point terms in point order, with the nodes in parallel, so the results are the same bits with or without threads. <code>consistency</code> has its own flags and runs serially. Eigen, manif and observation_equations are allowed in the domain.</li>
+<li><b><code>core/</code> was wrapped and moved on touch</b> until step 11, which retired it (2026-10-05): what dMapper used lives in the layers, and new code doesn't take anything from HDMapping's <code>core</code> again.</li>
+<li><b>Test framework: doctest</b>, vendored under <code>3rdparty/</code> (single header, fast to compile).</li>
+<li><b>Baseline: <code>raw data/44</code>.</b> The validated scan (loops on every floor) with <code>settings/l2-vertical.toml</code> is the golden reference.</li>
+<li><b>Short cut for intermediate checks.</b> <code>44_short</code> (the first 30 s of 44, about 2.5 min to process) has its own manifest and checks every intermediate commit. The full 44 (about 25 min) runs once at the end of each change, because only it exercises loop closure.</li>
+<li><b>Refactors must be bit-identical on <code>44_short</code>.</b> A pure refactor step must reproduce the <code>44_short</code> baseline exactly (trajectories, LAZ, results JSON apart from timing fields). This relies on the run being deterministic, which it is, threads included.</li>
+<li><b>One floating-point mode, exact refactors are bit-identical</b> (decided 2026-10-08, <code>fixed-pattern-precise-fp</code>). MSVC Release builds use <code>/fp:precise</code>; <code>/fp:fast</code> gained 0-2 % and made the long run depend on how the compiler ordered sums, which needed a second "precise" build, a second reference and a tolerance rule (decided 2026-10-02 and 2026-10-03, now gone). An exact refactor reproduces <code>44_short</code> and the full 44 bit for bit against the two manifests. A change that deliberately alters numerical behaviour sets new baselines in its own commit, after its effect is measured (<code>tools/compare_baseline.py --tolerance</code>, <code>tools/eval_odometry.py</code>).</li>
+<li><b>Domain names in code.</b> Use cases are <code>SplitIntoWindows</code>, <code>RunOdometry</code>, <code>CloseLoops</code> and so on. "Step 1" and "Step 2" remain only as GUI labels and in the user docs.</li>
+</ul>
+<h2 id="9-open-questions">9. Open questions</h2>
+<ul>
+<li>None right now.</li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../pages/code-split-and-region-agents-plan.html">The code-split plan</a></li>
+<li><a href="../pages/code-review-tracker.html">Code-review tracker</a></li>
+<li><a href="../documents.html">All documents</a></li>
+</ul>
+<div class="pager"><a href="../code.html"><small>Back to the chapter</small>How the code is built</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

@@ -67,6 +67,11 @@ Do not undo any of these without a new decision.
 - **Input:** no Ctrl + click (2026-12-17); the rotation point is set from a node's or the cloud's menu, R or Shift+R. The
   fixed views are the view cube's only, no key (2026-12-15). Marking places is by spot or section, not "Mark a place
   here" at a node (2026-12-17).
+- **The report of the marked places** (10.7, 10.8, 2026-12-24): `places_report.txt` in the result folder, UTF-8 without paths
+  (`places_report`, `src/presentation/gui/place_report.{h,cpp}`), written anew after each save of the places
+  (`write_places_report`, `place_notes_file`); without a mark of the user's only over one already there. "Found here too"
+  and "No automatic warning here" are gone from a place's box and the report (the list shows it); "Not judged: <why>"
+  stays (`not_judged`, `place_marks`).
 - **Density** (2026-12-15 and -17): no fixed limit of points (the limits follow the free memory); the overview is coarsened,
   never a part of the walk dropped; flat surfaces thinned harder than edges and rails. Full density is loaded only for what
   is marked for analysis (2026-12-15), a spot's passes only within 1.5 m of the spot. "Most points" is not a setting
@@ -148,8 +153,7 @@ One line each; evidence in `openspec/changes/per-term-probes/` (design and tasks
 
 ## Open questions
 
-- The report file and what goes with it (10.7, 10.8) are not built. The Analysis menu in the result view (10.6c) is
-  dropped (the user, 2026-12-24).
+- The Analysis menu in the result view (10.6c) is dropped (the user, 2026-12-24).
 - A slab or box that shows only part of the cloud (a plan view of a cave) is wished for, not planned.
 - A fly mode (10.6f) is proposed and waits for the user's go.
 

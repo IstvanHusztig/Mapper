@@ -163,7 +163,7 @@ rest on the user's decision. The group numbers are kept; the order is this line.
       Verify: a test in `tests/consistency_test.cpp`: the shares sum to the step; the results are identical with the
       setting on and off.
 - [ ] 5.3 Docs: `CLAUDE.md` (the loop closure and consistency bullets), the back-end region file.
-      Verify: `build_docs_index.py --check` holds.
+      Verify: `build_guide.py --check` holds.
 - [ ] 5.4 Merge after the step checks, with the end run of 44 on the user's go.
       Verify: the end run's last line.
 
@@ -1018,7 +1018,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       Done 2026-12-24 (the user). One change: "Found here too: place 1" is not needed, the list shows it: out of the box and the report,
       with its opposite "No automatic warning here" (the user); "Not judged: <why>" stays.
 - [ ] 10.9 Docs: the guide's GUI chapter (in general words, no recording of this workstation named), `CLAUDE.md`.
-      `docs/result-overview.html` still names the two texts taken out in 10.8.
+      After the freeze (V2): tell the user, they make screenshots of the window for chapters 2-4 (the user, 2026-12-24).
       Merge after the step checks.
 
 ## 11. What a run saves for it (design D14, D23; orchestrator)

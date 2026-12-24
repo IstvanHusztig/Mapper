@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en" data-up="../">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Region: map · dMapper guide</title>
+<!-- made by tools/build_guide.py from docs/regions/map.md: edit that file, not this one -->
+<script>
+(function () {
+  var t = null;
+  try { t = localStorage.getItem("mapper-docs-theme"); } catch (e) {}
+  document.documentElement.setAttribute("data-theme", t || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+})();
+</script>
+<link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header class="bar">
+<button class="menu-btn" id="menu" type="button">Menu</button>
+<a class="brand" href="../index.html">dMapper guide</a>
+<div class="search"><input id="q" type="search" placeholder="Search the guide" aria-label="Search the guide" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+<button id="theme" type="button">Light / dark</button>
+</header>
+<div class="layout">
+<nav class="menu" aria-label="Chapters">
+<div class="part">Using dMapper</div>
+<a href="../first-steps.html"><span class="nr">1</span><span>First steps</span></a>
+<a href="../window.html"><span class="nr">2</span><span>The window</span></a>
+<a href="../result.html"><span class="nr">3</span><span>Looking at a result</span></a>
+<a href="../bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
+<a href="../recording.html"><span class="nr">5</span><span>Recording well</span></a>
+<a href="../limits.html"><span class="nr">6</span><span>Known limits</span></a>
+<div class="part">Understanding dMapper</div>
+<a href="../terms.html"><span class="nr">7</span><span>Basic terms</span></a>
+<a href="../how-it-works.html"><span class="nr">8</span><span>How it works</span></a>
+<a href="../settings.html"><span class="nr">9</span><span>All settings</span></a>
+<a href="../tuning.html"><span class="nr">10</span><span>Tuning</span></a>
+<div class="part">For developers</div>
+<a href="../tools.html"><span class="nr">11</span><span>Measuring tools</span></a>
+<a class="here" href="../code.html"><span class="nr">12</span><span>How the code is built</span></a>
+<a href="../documents.html"><span class="nr">13</span><span>All documents</span></a>
+</nav>
+<main>
+<p class="crumbs">For developers · Chapter 12, <a href="../code.html">How the code is built</a> · Region: map</p>
+<h1 id="region-map">Region: map</h1>
+<p>The map region owns the NDT reference maps the odometry registers against: how placed points become cell statistics (mean, covariance, normal, stored inverse), and what enters the maps and when: the seed from the initial points, the update after each window, and the sliding rebuild. It owns no term: how a point is scored against a cell is lidar-matching's.</p>
+<h2 id="contract">Contract</h2>
+<p><b>Takes</b></p>
+<ul>
+<li>Placed points (<code>Point3Di</code>, world frame) and a viewport (a position the normals are turned towards), from four callers of <code>update_rgd</code>:
+<ul>
+<li><code>run_odometry.cpp::seed_map</code>: <code>state.initial_points</code> (front-end, raw sensor frame) placed with <code>state.m_g</code>; viewport <code>m_g.translation()</code>.</li>
+<li><code>run_odometry.cpp::add_window_to_map</code>: the window's <code>WindowIntermediate</code> points (decimated in the sensor frame by the front-end) placed with the window's final poses; viewport <code>window.poses[0].translation()</code>.</li>
+<li><code>consistency.cpp</code> (back-end, per chunk, its own cells) and <code>loop_closure.cpp</code> (back-end, target points).</li>
+</ul></li>
+<li>Held-out points (<code>holdout_block_s</code>, <code>holdout.h</code>) are removed before both odometry inserts.</li>
+<li>Settings: <code>in_out_params_indoor</code> / <code>in_out_params_outdoor</code> (<code>NdtGridParameters</code>, only <code>resolution_*</code> is read here; 0.15 / 0.4 m in the sensor settings), <code>use_exact_ndt_bucket_statistics</code> (true in the three Livox files, false in <code>l2-vertical.toml</code>), <code>decimation</code> (0.03 m in <code>l2-vertical.toml</code> and <code>livox-vertical.toml</code>; 0.01 built in), <code>sliding_window_trajectory_length_threshold</code> (200 m shipped; the built-in default in <code>odometry_config.h</code> is 5 m).</li>
+</ul>
+<p><b>Gives</b></p>
+<ul>
+<li><code>OdometryState::buckets_indoor</code> and <code>buckets_outdoor</code> (<code>NDTBucketMapType</code>, an <code>unordered_map&lt;uint64_t, NdtBucket&gt;</code>, <code>ndt_map.h</code>). Both grids are always filled: <code>ablation_study_use_hierarchical_rgd</code> is <code>true</code> and not a TOML key.</li>
+<li>Per cell (<code>NdtBucket</code>, <code>ndt_types.h</code>): <code>mean</code>, <code>cov</code>, <code>normal_vector</code> (zero = no normal), <code>number_of_points</code>, and the stored <code>cov_inverse</code> with <code>inverse_usable</code> / <code>inverse_computed</code>, refreshed by <code>refresh_cell_inverse</code> for every cell an <code>update_rgd</code> call added or changed, at its end. Readers go through <code>ndt_cell_inverse</code>: a cell with an inverse entry beyond ±100 000 is skipped.</li>
+<li><code>decimate(points, x, y, z)</code>: one point per cell of the given size, the first after an unstable <code>std::sort</code> by cell key; the output is in key order. Called by <code>compute_step_1</code> (front-end, sensor frame) and by the rebuild (world frame).</li>
+</ul>
+<p><b>Invariants others rely on</b></p>
+<ul>
+<li>Cell key: <code>ndt_cell_index</code> = <code>floor(p / resolution)</code> per axis, cast to <code>int16_t</code> and packed into 48 bits (<code>ndt_cell_key</code>), so the index wraps beyond ±32 768 cells per axis (±4.9 km at 0.15 m). The same key is used by <code>tools/ndt_cell_history.py</code>.</li>
+<li><b>Default statistics</b> (<code>update_rgd_legacy</code>, <code>ndt_map.cpp:152</code>, with its steps <code>new_legacy_cell</code>, <code>add_point_to_legacy_cell</code>, <code>add_to_legacy_cov</code>, <code>legacy_cell_normal</code>; <code>refresh_cell_inverses</code> is shared with the exact path): a new cell's mean is its first point and never moves; its covariance starts at 0.03² I; the 2nd and 3rd points update the covariance about that mean; at the 3rd the normal is fixed (eigenvectors col 1 × col 2, turned towards that call's viewport); later points update the covariance only if <code>normal · (viewport − mean) ≥ 0</code>, but <code>number_of_points</code> counts every point (C33). The result depends on insertion order.</li>
+<li><b>Exact statistics</b> (<code>use_exact_ndt_bucket_statistics = true</code>): Welford mean and covariance with the 0.03² I prior worth one point; a point on the far side of an earlier normal is skipped; the normal is recomputed after the call for the changed cells with ≥ 3 points, none if λ1 &lt; 3 λ0 (<code>ambiguous_normal_ratio</code>). Order-independent (unit test).</li>
+<li><b>When</b> (<code>process_windows</code> → <code>finish_window</code>, orchestrator's skeleton): the maps are constant during a window's iterations. After a window: gyro-bias and accelerometer carry, the tail re-propagation (<code>repropagate_window_tail</code>), the distance check, the next window's placement, then <code>add_window_to_map</code>. So the points enter with the re-propagated tail poses (C32, inertial's).</li>
+<li><b>Sliding rebuild</b> (<code>add_window_to_map</code>, <code>run_odometry.cpp:718–746</code>): when <code>carry.acc_distance</code> (the sum over windows of the first-to-last-node distance) exceeds the threshold, both grids are cleared (<code>state.reference_points</code> is never filled in a run, only copied by a capture, so the clear always happens), the newer half by count of <code>carry.points_global</code> (every window point since the last reset, world frame, including the current window) is kept, decimated in the world frame (only if <code>decimation</code> &gt; 0; the decimation comes after the choice of the newer half, so the kept points are not those of the window loop's own decimated cloud) and inserted with the current window's first node as viewport. The initial points are not in <code>points_global</code>, so the first rebuild drops them. A warning line and the <code>map rebuilds</code> counter report it.</li>
+<li><b>Held-out points</b> (<code>holdout_block_s</code>) are removed by the callers before the map sees them: in <code>seed_map</code> (<code>run_odometry.cpp:658</code>) and in <code>load_and_predict</code> (<code>:947</code>), not inside <code>add_window_to_map</code>; the rebuild re-inserts from <code>carry.points_global</code>, which is already filtered. <code>update_rgd</code> takes <code>points_global</code> by non-const reference (<code>ndt_map.h:51</code>) and may change it.</li>
+</ul>
+<h2 id="owns">Owns</h2>
+<ul>
+<li><code>src/domain/ndt_map.{h,cpp}</code>: <code>ndt_cell_key</code>, <code>ndt_cell_index</code>, <code>decimate</code>, <code>update_rgd</code> (with <code>update_rgd_legacy</code>), <code>refresh_cell_inverse</code>, <code>ndt_cell_inverse</code>, <code>ndt_inverse_usable</code>.</li>
+<li><code>src/domain/ndt_types.h</code>: <code>NdtGridParameters</code>, <code>NdtBucket</code>.</li>
+<li><code>src/application/run_odometry.cpp::seed_map</code> and <code>::add_window_to_map</code> (the rest of the file is the orchestrator's; <code>carry.points_global</code>, <code>acc_distance</code> and <code>map_rebuilds</code> live in <code>WindowLoopCarry</code>, <code>window_loop.h</code>, the orchestrator's).</li>
+<li>Test: <code>tests/ndt_map_test.cpp</code>.</li>
+</ul>
+<h2 id="how-to-check-your-work">How to check your work</h2>
+<ul>
+<li><b>Unit tests</b> (Release): <code>out/build/x64-Release/bin/lidar_odometry_tests.exe -sf="*ndt_map_test.cpp"</code>. Eight cases: equal cell width through 0; exact statistics on a plane (centroid, normal), independent of insertion order, no normal below 3 points or for points on one line, the far side of a thin wall kept out; the default statistics (first point as mean, normal from the first 3); the stored inverse equal to <code>cov.inverse()</code> after one and two calls. <code>tests/scan_to_map_test.cpp</code> builds its room and corridor maps with <code>update_rgd</code> and the exact statistics. Nothing tests <code>decimate</code>, <code>seed_map</code>, <code>add_window_to_map</code> or the rebuild directly.</li>
+<li><b>Replays</b> (<code>python tools/run_replay.py &lt;capture&gt; &lt;settings&gt;</code>): the captures (44_short 20–40 s, Livox 3 100–130 s) hold the maps from before their range, so <code>add_window_to_map</code> and <code>update_rgd</code> run in them; <code>seed_map</code> does not. The rebuild fires on the full 44 once, at window 586 (≈ 237 s, tracker C4); neither capture nor 44_short reaches 200 m. A replay with a lowered threshold (a settings copy) makes it fire inside a range; with other settings the replay reports how far the windows move.</li>
+<li><code>python tools/step_checks.py</code>: whether a change keeps every bit (the stage 7 try-out, splitting <code>update_rgd_legacy</code>, is checked this way).</li>
+<li><b>Readings that are the region's:</b> the warning <code>window n: reference map rebuilt from the newer half of its points</code>; <code>silent events: map rebuilds n</code> at the end of the odometry; with <code>log_stage_timing</code> the window loop's <code>add_to_map</code> phase. The map has no row of its own in the per-term table, the <code>window noise</code> line or the window verdict: its cells act through the NDT rows (lidar-matching). <code>log_window_diagnostics</code>' yaw stiffness and NDT cost profile read the maps (noise-budget's lines).</li>
+<li><b>Tools:</b> <code>tools/map_quality.py</code>, <code>tools/plan_fit.py</code> / <code>plan_section.py</code> through the skill <code>verify-map</code> (any map change); <code>verify-robustness</code> perturbs <code>decimation</code> by ±1 mm (<code>tools/perturbation_sweep.py</code>). <code>tools/ndt_cell_history.py</code> and <code>tools/analyse_ndt_cells.py</code> recover cell insertions and per-cell evidence from the ndt-information-probe's exported traces, snapshots and caches; they don't work on a plain run's output.</li>
+</ul>
+<h2 id="known-flaws">Known flaws</h2>
+<ul>
+<li><b>F9</b> (verified, <code>consistency-harness</code> 2026-11-20). <code>ndt_map.h::ndt_inverse_usable</code> skips a cell when an ENTRY of its inverse covariance exceeds 1e5, which is not rotation-invariant: a plane thinner than 3.162 mm along its normal is dropped when axis-aligned, 2.238 mm when turned 45 deg. Pinned by <code>tests/unit_cases_ndt_test.cpp</code> "unit case K9 marker" (<code>doctest::should_fail</code>). The synthetic loops use 1 cm point jitter for this reason. Planned as step 7 of the harness's order (<code>openspec/changes/archive/2026-11-21-consistency-harness/tasks.md</code> 8.2). Details: <code>lidar-matching.md</code>, <code>verification.md</code>.</li>
+<li><b>C4</b> (verified). <code>run_odometry.cpp::add_window_to_map</code>: the rebuild above. On 44 it fires at window 586 (≈ 237 s), together with a −100° yaw correction and the gyro-bias estimate collapsing at 240–260 s; one rebuild on each of s0/s1/s2. Planned as F1.</li>
+<li><b>C14</b> (reported; crosses to front-end). <code>ndt_map.cpp::decimate</code> keeps the first point of each cell after an unstable <code>std::sort</code> (<code>ndt_map.cpp:44</code>). Stable sorts were tried and changed nothing (2026-10-16).</li>
+<li><b>C20</b> (verified). <code>ndt_map.cpp::update_rgd_legacy</code>: the mean is the first point, the covariance is about it, the normal fixed from the first 3 points. The exact statistics exist behind <code>use_exact_ndt_bucket_statistics</code>, off in all shipped settings (see Experiments). Next step recorded in the tracker (F2): exact statistics on top of C10 under the shipped thresholds, mean and covariance tested separately.</li>
+<li><b>C30</b> (reported; crosses to front-end). <code>compute_step_1</code> decimates in the sensor frame (<code>lidar_odometry.cpp:404</code>), <code>decimate</code> returns the points in sensor-frame key order (<code>ndt_map.cpp:44–52</code>), and a new cell's mean is its first point (<code>ndt_map.cpp::new_legacy_cell</code>): each new cell's mean is its smallest-key point, a constant body-fixed pull. Test asked: reversed / shuffled insertion order, yaw probe.</li>
+<li><b>C33</b> (reported; neutral for yaw). <code>update_rgd_legacy</code> increments <code>number_of_points</code> (<code>ndt_map.cpp:117</code>, <code>add_point_to_legacy_cell</code>) before the viewpoint gate skips the covariance update (<code>:141</code>), so later updates are weighted by a count that includes skipped points.</li>
+<li><b>C21</b> (verified; crosses to front-end). <code>seed_map</code> places the ≈ 0.94 s of initial points with the one pose <code>m_g</code>.</li>
+<li><b>C32</b> (inertial's, crosses to map): the window's points enter the map with the tail re-propagated from the gyro (<code>finish_window</code>, <code>run_odometry.cpp:1179</code> before <code>:1206</code>).</li>
+<li><b>Not in the tracker:</b> M6 (<code>docs/agents/roadmap.md</code>, 2026-11-15; deleted 2026-12-24, in the git history): every window enters the map unchecked; one wrong window corrupts the map and the next windows confirm it.</li>
+<li>Accepted as they are: C10 (<code>ndt_cell_index</code> floors instead of truncating towards zero; the fix accepted by the user, c22d79a, 2026-10-14).</li>
+</ul>
+<ul>
+<li><b>C40</b> (verified): <code>state.reference_points</code> is never filled in a run, so the "clear only if empty" test of <code>add_window_to_map</code> is always true and a rebuild always clears the maps (see the rebuild above).</li>
+</ul>
+<h2 id="to-split-in-the-first-job">To split in the first job</h2>
+<p>None (2026-11-18): <code>update_rgd_legacy</code> was split in the stage 7 try-out (now 21 lines). The longest function of <code>ndt_map.cpp</code> is <code>update_rgd</code> (74 lines, the exact statistics). <code>seed_map</code> and <code>add_window_to_map</code> are under 80.</p>
+<h2 id="experiments">Experiments</h2>
+<ul>
+<li><b>2026-11-18</b> Stage 7 try-out (the first region job): <code>update_rgd_legacy</code> split into <code>new_legacy_cell</code>, <code>add_point_to_legacy_cell</code>, <code>add_to_legacy_cov</code> (the covariance update written out three times before), <code>legacy_cell_normal</code> and <code>refresh_cell_inverses</code> (shared with the exact path), bit-identical: <code>step_checks.py</code> ALL HOLD on the committed branch (both replays 0.000000 m, the per-term table and 44_short identical), the map's 8 unit tests pass, the conclusion reviewer found every expression unchanged. Merged f285eda. Evidence: <code>experiments/regions/map/2026-11-18-split-update-rgd-legacy/</code>.</li>
+<li><b>2026-11-13</b> Livox 2 window 754 (271.08 s): three high-occupancy outdoor-grid cells carry the far-range terms; omitting only those three: tilt 15.19 → 2.33°, end speed 0.89 → 0.36 m/s. Their insertion histories (windows 623–633): no rejected viewpoint updates, thin geometry. Not a filter to ship (hard-coded cells). <code>openspec/changes/archive/2026-11-25-ndt-information-probe/full-livox2-cell-attribution.md</code>, <code>full-livox2-w754-ablation.md</code>.</li>
+<li><b>2026-11-10/12</b> <code>decimation</code> ±1 mm moves Livox 1 by 18.67 m before loop closure (18.46 m final); on the Livox 1 sweep 0.029 m broke the run at both rotation-sigma scales tried (18.5 m, 24.3 m). <code>docs/agents/roadmap.md</code> (phase 0a; deleted 2026-12-24, in the git history); memory <code>fast-turn-fragility-state.md</code>.</li>
+<li><b>2026-10-17</b> Map insertion order reversed (cut s0–s2): gallery unchanged, start +0.4°. Memory <code>fix-plan-state.md</code> (change corridor-heading, deleted). Whether this is the order C30 asks for is not recorded.</li>
+<li><b>2026-10-16</b> Finer cells 0.10 / 0.27 m (V5), odometry only on the 95 s cuts: gallery − start A −3.16° against master's −4.31° (+1.26° paired); dose-response F1 0.12/0.32 +0.32, F3 0.08/0.21 +0.89, F4 indoor only +0.57, F5 outdoor only +0.74. Full 44 s0–s5 with loop closure and consistency: façade −0.11 / 0.00° (fails the 2a rule), jitter p99 −1.03°, largest loop correction 0.76–1.21 m (master 1.06–3.00 m). Odometry-only full maps: façade −3.01 / −3.22° against −4.18 / −4.45°. Parked without a verdict. <code>openspec/changes/archive/2026-11-25-odometry-map-model/design.md</code>.</li>
+<li><b>2026-10-16</b> Screening on the cuts: exact statistics (V3, C20 on top of C10) ran away on s0 and s2 from ≈ 45 s, no move on the gallery; 10 000 / 120 000 initial points (V4, C21) do not count. Same design.md.</li>
+<li><b>2026-10-16</b> Grazing points dropped (α &gt; 70°): no move on 0.10 m cells (+0.08 ± 0.11°), +0.46 ± 0.12° on 0.15 m cells: cell size and grazing points act on the same part of the drift. Planar cells are 5.5 mm thick (median), flat in incidence and range. Same design.md, 2b (crosses to lidar-matching).</li>
+<li><b>2026-10-16</b> Stable sorts in <code>decimate</code> and of the points by time (C14): no effect. <code>openspec/changes/archive/2026-10-16-deterministic-point-order/</code>.</li>
+<li><b>2026-10-14</b> C10 (floor in <code>ndt_cell_index</code>) on 44 s0–s5: gallery coherent in 6/6 runs (3/6 before), revisit worst spread 6.3 → 1.1°, offset spread 7.2 → 0.2 m. Tracker C10.</li>
+<li><b>2026-10-13</b> Exact statistics with halved projection thresholds on s0–s2: façade out −3.64/−3.05/−3.64° (0.5–1.3° less drift) but revisits broken on s0/s1, 240–2220 big-jump rejections; the control (default statistics, halved thresholds) did not change the drift. Tracker C20.</li>
+<li><b>2026-10-12/13</b> Map horizon (<code>ndt_map_horizon_m</code>, branch <code>odometry-map-horizon-wip</code>, never on master): fixes the corridor snap, but loop closure then no longer removes the heading drift. Cause search for the −4.0 ± 0.4° drift: cell size 0.10/0.27 m → −3.1°; insertion order, grid orientation, range &gt; 12 m ruled out; ignoring sparse frontier cells −5.9°. Memory <code>odometry-map-horizon.md</code>.</li>
+<li><b>2026-10-11</b> Point-to-plane NDT (a plane information stored with the cell inverse): 44 s0 route 455 → 743 m, 6669 big jumps, loops 39 → 2. Removed. <code>openspec/changes/archive/2026-10-11-point-to-plane-ndt/tasks.md</code>.</li>
+<li><b>2026-10-08</b> Stored cell inverses (<code>refresh_cell_inverse</code>): bit-identical, odometry 517 → 490 s on 44. <code>docs/PERFORMANCE.md</code> fix 12.</li>
+<li><b>2026-10-04</b> Exact statistics and the ambiguous-normal rule: synthetic corridor information along / across 925 / 155 → 1.7 / 987, room position error 1.5 → 0.37 mm; on 44 the degeneracy gate then fired far more often. Rejected for now, kept behind the switch. <code>openspec/changes/archive/2026-10-04-ndt-bucket-statistics/</code>, <code>docs/degeneracy-information.html</code> section 5.</li>
+</ul>
+<h2 id="ideas-rejected">Ideas rejected</h2>
+<ul>
+<li><b>Exact cell statistics as the default:</b> rejected 2026-10-04; runaways again 2026-10-13 and 2026-10-16 (above). The code stays behind <code>use_exact_ndt_bucket_statistics</code> with its tests.</li>
+<li><b>Exact statistics with the degeneracy threshold lowered to 0.10–0.15:</b> loop-closure corrections of metres (<code>docs/degeneracy-information.html</code> 5b).</li>
+<li><b>Planar cells regularized to 0.3 m in the plane</b> (less stable; 5b) and <b>point-to-plane NDT</b> with <code>ndt_plane_in_plane_sigma_m</code> (removed 2026-10-11).</li>
+<li><b>Stable sorts in <code>decimate</code></b> (C14), rejected 2026-10-16.</li>
+<li><b>Ignoring sparse frontier cells:</b> the drift grew (−5.9° against −4.0°; memory <code>odometry-map-horizon.md</code>).</li>
+<li><b>A flat lookup table for the cells:</b> measured as not worth it (<code>docs/PERFORMANCE.md</code>, planned order item 3).</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>No unit test covers the default statistics' view-point gate on the 4th and later points, nor the count C33 that the gate leaves behind; the exact statistics' shared tail (<code>refresh_cell_inverses</code>) is checked by the unit tests only (no replay runs <code>use_exact_ndt_bucket_statistics = true</code>).</li>
+<li>The map horizon: reject, or keep for an "old cells constrain rotation only" design (pending since 2026-10-13).</li>
+<li>Finer cells (V5): judge again on top of the IMU front-end fixes, with consistency kept at 0.15 m as a control and a map-level sharpness measure (<code>odometry-map-model/tasks.md</code> 3.4).</li>
+<li>C20 (F2) and C30's order test; C4's fix (F1): whether a rebuild is needed at all, and if so by distance rather than by point count, keeping the initial points.</li>
+<li>A check before a window enters the map (M6).</li>
+<li>An incidence-dependent cell covariance (G2) was never run; left for the cave retune (change I).</li>
+<li>From <code>livox4-double-walls-cause</code> (closed 2026-11-25, its fixes shipped elsewhere): whether the odometry's map horizon, the consistency pass (off for the Livox) or the gaps between visits still leave double walls on another recording; its sections 4-6 and the physical check 3a.2b are the record (<code>openspec/changes/archive/2026-11-25-livox4-double-walls-cause/</code>).</li>
+</ul>
+<h2 id="see-also">See also</h2>
+<ul>
+<li><a href="../pages/regions-README.html">Regions</a></li>
+<li><a href="../../degeneracy-information.html">Degeneracy information</a> (section 5: the cell normals)</li>
+<li><a href="../pages/performance-fixes.html">Performance</a> (fix 12, stored cell inverses)</li>
+<li><a href="../pages/code-review-tracker.html">Code-review tracker</a></li>
+<li><a href="../pages/PIPELINE.html">Pipeline</a></li>
+<li><a href="../documents.html">All documents</a></li>
+</ul>
+<div class="pager"><a href="../code.html"><small>Back to the chapter</small>How the code is built</a></div>
+</main>
+</div>
+<script src="../guide.js"></script>
+</body>
+</html>

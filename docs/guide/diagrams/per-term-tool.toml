@@ -1,0 +1,305 @@
+title = "The per-term tool: probe points in the run write rows kept with the result; readers and query functions answer questions from them; the command line, the report and the result view ask; a replay with one change shows what changed what"
+size = [1180, 780]
+min_width = 860
+
+[[band]]
+at = [6, 6, 440, 520]
+kind = "run"
+title = "1 · PROBE POINTS"
+sub = "record, during the run"
+
+[[band]]
+at = [456, 6, 214, 520]
+kind = "file"
+title = "2 · ROWS"
+sub = "files kept with the result"
+
+[[band]]
+at = [680, 6, 260, 520]
+kind = "tool"
+title = "3 · QUESTIONS → QUERIES"
+sub = "asked later, no new run"
+
+[[band]]
+at = [950, 6, 224, 520]
+kind = "you"
+title = "4 · WHO ASKS"
+sub = "command line, report, window"
+
+[[band]]
+at = [6, 556, 1168, 216]
+kind = "plain"
+title = "5 · CAUSE TRACING"
+sub = "what changed what: a section again with one change, compared with the base"
+
+[[box]]
+id = "check"
+at = [18, 76, 186, 88]
+kind = "check"
+title = "Completeness test"
+text = """the sources' sum is the
+solve, each its own term"""
+tag = "test"
+
+[[box]]
+id = "solve"
+at = [18, 236, 186, 88]
+kind = "run"
+title = "Window solve"
+text = """all terms summed"""
+tag = "C++"
+
+[[box]]
+id = "table"
+at = [246, 120, 188, 88]
+kind = "probe"
+title = "Per-term table"
+text = """weight and pull of each
+source, twelve motions"""
+tag = "C++"
+
+[[box]]
+id = "direction"
+at = [246, 236, 188, 88]
+kind = "probe"
+title = "Travel direction"
+text = """the window's along and
+sideways axes"""
+tag = "C++"
+
+[[box]]
+id = "snapshots"
+at = [246, 408, 188, 88]
+kind = "probe"
+title = "Solve snapshots"
+text = """the linear problem per
+source, for a range"""
+tag = "C++"
+
+[[box]]
+id = "tables"
+at = [470, 76, 186, 88]
+kind = "file"
+title = "Window tables"
+text = """window_terms.csv,
+window_features.csv"""
+tag = "file"
+
+[[box]]
+id = "rows"
+at = [470, 226, 186, 88]
+kind = "file"
+title = "Probe rows"
+text = """probe_rows.csv: exact
+values, run, settings"""
+tag = "file"
+
+[[box]]
+id = "bin"
+at = [470, 408, 186, 88]
+kind = "file"
+title = "Snapshots"
+text = """solve_snapshots.bin,
+1.5 MB per solve"""
+tag = "file"
+
+[[box]]
+id = "readers"
+at = [694, 76, 232, 72]
+kind = "tool"
+title = "Readers"
+text = """a result folder or one of its files"""
+tag = "C++"
+
+[[box]]
+id = "queries"
+at = [694, 190, 232, 88]
+kind = "tool"
+title = "Query functions"
+text = """who · fights · dominates
+table · summary"""
+tag = "C++"
+
+[[box]]
+id = "registry"
+at = [694, 312, 232, 66]
+kind = "tool"
+title = "Registry"
+text = "a question → an action's name"
+tag = "C++"
+
+[[box]]
+id = "bench"
+at = [694, 408, 232, 88]
+kind = "plain"
+title = "Snapshot probes"
+text = """share, fight, step taken
+(tools/term_probes.py)"""
+tag = "Python"
+
+[[box]]
+id = "you"
+at = [964, 76, 196, 62]
+kind = "you"
+title = "You and the agents"
+
+[[box]]
+id = "cli"
+at = [964, 190, 196, 88]
+kind = "tool"
+title = "dMapper-cmd --probe"
+text = """prints a table or CSV,
+exit code 0, 1 or 2"""
+tag = "C++"
+
+[[box]]
+id = "report"
+at = [964, 312, 196, 66]
+kind = "tool"
+title = "Report of one run"
+text = "--probe report"
+tag = "C++"
+
+[[box]]
+id = "view"
+at = [964, 418, 196, 78]
+kind = "tool"
+title = "Result view"
+text = """places to check and
+what the run recorded"""
+tag = "C++"
+
+[[box]]
+id = "record"
+at = [90, 650, 200, 92]
+kind = "file"
+title = "Window record"
+text = """every window's poses and
+what it handed on"""
+tag = "file"
+
+[[box]]
+id = "replay"
+at = [430, 650, 240, 92]
+kind = "tool"
+title = "Replay with one change"
+text = """--set key=value or
+--term-scale source=k"""
+tag = "C++"
+
+[[box]]
+id = "diff"
+at = [770, 650, 240, 92]
+kind = "tool"
+title = "Diff"
+text = """first window that differs,
+which terms changed"""
+tag = "C++"
+
+[[arrow]]
+from = "solve"
+to = "table"
+
+[[arrow]]
+from = "solve"
+to = "direction"
+
+[[arrow]]
+from = "solve"
+to = "snapshots"
+sides = ["bottom", "left"]
+
+[[arrow]]
+from = "check"
+to = "solve"
+kind = "check"
+text = "checks the sum"
+
+[[arrow]]
+from = "check"
+to = "table"
+kind = "check"
+
+[[arrow]]
+from = "table"
+to = "tables"
+kind = "file"
+
+[[arrow]]
+from = "table"
+to = "rows"
+kind = "file"
+sides = ["right", "left"]
+via = [[452, 180], [452, 254]]
+
+[[arrow]]
+from = "direction"
+to = "rows"
+kind = "file"
+
+[[arrow]]
+from = "snapshots"
+to = "bin"
+kind = "file"
+
+[[arrow]]
+from = "tables"
+to = "readers"
+kind = "file"
+
+[[arrow]]
+from = "rows"
+to = "readers"
+kind = "file"
+sides = ["right", "left"]
+via = [[675, 256], [675, 130]]
+
+[[arrow]]
+from = "bin"
+to = "bench"
+kind = "file"
+
+[[arrow]]
+from = "readers"
+to = "queries"
+
+[[arrow]]
+from = "registry"
+to = "queries"
+both = true
+
+[[arrow]]
+from = "you"
+to = "cli"
+both = true
+
+[[arrow]]
+from = "cli"
+to = "registry"
+sides = ["left", "right"]
+via = [[945, 256], [945, 345]]
+
+[[arrow]]
+from = "cli"
+to = "report"
+
+[[arrow]]
+from = "record"
+to = "replay"
+kind = "file"
+text = "--replay-from"
+
+[[arrow]]
+from = "replay"
+to = "diff"
+kind = "file"
+text = "its rows"
+
+[[arrow]]
+from = "rows"
+to = "diff"
+kind = "file"
+sides = ["bottom", "top"]
+via = [[563, 390], [682, 390], [682, 541], [890, 541]]
+text = "the base's rows"
+text_at = [790, 541]
