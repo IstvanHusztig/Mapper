@@ -25,6 +25,62 @@ namespace
         T.translate(-c);
         return T;
     }
+
+    // How a step of T's parameters (translation, Tait-Bryan angles) follows from the move of the moved point c and the
+    // same turn: the translation is the origin's move, which for a place far from the origin is mostly the turn's lever.
+    Eigen::Matrix<double, 6, 6> step_from_move_at(const Eigen::Vector3d &c, const Eigen::Affine3d &T, const TaitBryanPose &pose)
+    {
+        const Eigen::Vector3d arm = T.linear() * c;
+        const Eigen::Vector3d axis_om = Eigen::Vector3d::UnitX(), axis_fi(0.0, std::cos(pose.om), std::sin(pose.om)), axis_ka = T.linear().col(2);
+        Eigen::Matrix<double, 6, 6> step = Eigen::Matrix<double, 6, 6>::Identity();
+        step.block<3, 1>(0, 3) = -axis_om.cross(arm);
+        step.block<3, 1>(0, 4) = -axis_fi.cross(arm);
+        step.block<3, 1>(0, 5) = -axis_ka.cross(arm);
+        return step;
+    }
+
+    // the normal equations of one pass over the source at a pose
+    struct FitEquations
+    {
+        Eigen::Matrix<double, 6, 6> AtPA = Eigen::Matrix<double, 6, 6>::Zero();
+        Eigen::Matrix<double, 6, 1> AtPB = Eigen::Matrix<double, 6, 1>::Zero();
+        int used = 0;                          // points in a usable cell of the target
+        std::vector<Eigen::Matrix3d> per_slot; // the translation block summed per slot
+    };
+
+    // source_slot: one slot per source point, below slots; null: per_slot stays empty
+    FitEquations fit_equations(const std::vector<Eigen::Vector3d> &source, NDTBucketMapType &buckets, double resolution, const Eigen::Affine3d &T,
+                               const TaitBryanPose &pose, const std::vector<int> *source_slot, std::size_t slots)
+    {
+        FitEquations e;
+        e.per_slot.assign(slots, Eigen::Matrix3d::Zero());
+        const Eigen::Vector3d b(resolution, resolution, resolution);
+        for (size_t k = 0; k < source.size(); k++)
+        {
+            const Eigen::Vector3d &p = source[k];
+            const auto it = buckets.find(ndt_cell_index(T * p, b));
+            if (it == buckets.end() || it->second.number_of_points < 3)
+                continue;
+            const Eigen::Matrix3d infm = it->second.cov.inverse();
+            if (!infm.allFinite() || (infm.array().abs() > 100000.0).any())
+                continue;
+            Eigen::Matrix<double, 6, 6, Eigen::RowMajor> a;
+            point_to_point_source_to_target_tait_bryan_wc_AtPA_simplified(
+                a, pose.px, pose.py, pose.pz, pose.om, pose.fi, pose.ka, p.x(), p.y(), p.z(),
+                infm(0, 0), infm(0, 1), infm(0, 2), infm(1, 0), infm(1, 1), infm(1, 2), infm(2, 0), infm(2, 1), infm(2, 2));
+            Eigen::Matrix<double, 6, 1> v;
+            point_to_point_source_to_target_tait_bryan_wc_AtPB_simplified(
+                v, pose.px, pose.py, pose.pz, pose.om, pose.fi, pose.ka, p.x(), p.y(), p.z(),
+                infm(0, 0), infm(0, 1), infm(0, 2), infm(1, 0), infm(1, 1), infm(1, 2), infm(2, 0), infm(2, 1), infm(2, 2),
+                it->second.mean.x(), it->second.mean.y(), it->second.mean.z());
+            e.AtPA += a;
+            e.AtPB -= v;
+            if (source_slot)
+                e.per_slot[(*source_slot)[k]] += a.topLeftCorner<3, 3>();
+            e.used++;
+        }
+        return e;
+    }
 }
 
 uint64_t voxel_key(const Eigen::Vector3d &p, double r)
@@ -175,7 +231,7 @@ Eigen::Affine3d ndt_refine(const std::vector<Eigen::Vector3d> &source, const std
                            bool exact_ndt_statistics, Eigen::Matrix<double, 6, 6> *information,
                            const std::vector<int> *source_slot, std::vector<Eigen::Matrix3d> *window_information)
 {
-    std::vector<Eigen::Matrix3d> per_slot(window_information ? window_information->size() : 0);
+    const std::size_t slots = window_information ? window_information->size() : 0;
     std::vector<Point3Di> target_points(target.size());
     Eigen::Vector3d viewport = Eigen::Vector3d::Zero();
     for (size_t k = 0; k < target.size(); k++)
@@ -185,6 +241,10 @@ Eigen::Affine3d ndt_refine(const std::vector<Eigen::Vector3d> &source, const std
         viewport += target[k];
     }
     viewport /= double(std::max<size_t>(target.size(), 1));
+    Eigen::Vector3d centre = Eigen::Vector3d::Zero();
+    for (const Eigen::Vector3d &p : source)
+        centre += p;
+    centre /= double(std::max<size_t>(source.size(), 1));
 
     for (double resolution : {0.5, 0.25})
     {
@@ -192,50 +252,26 @@ Eigen::Affine3d ndt_refine(const std::vector<Eigen::Vector3d> &source, const std
         rgd_params.resolution_X = rgd_params.resolution_Y = rgd_params.resolution_Z = resolution;
         NDTBucketMapType buckets;
         update_rgd(rgd_params, buckets, target_points, viewport, exact_ndt_statistics);
-        const Eigen::Vector3d b(resolution, resolution, resolution);
 
         for (int iter = 0; iter < 15; iter++)
         {
-            Eigen::Matrix<double, 6, 6> AtPA = Eigen::Matrix<double, 6, 6>::Zero();
-            Eigen::Matrix<double, 6, 1> AtPB = Eigen::Matrix<double, 6, 1>::Zero();
             const TaitBryanPose pose = pose_tait_bryan_from_affine_matrix(T);
-            for (auto &m : per_slot)
-                m.setZero();
-            int used = 0;
-            for (size_t k = 0; k < source.size(); k++)
-            {
-                const Eigen::Vector3d &p = source[k];
-                const auto it = buckets.find(ndt_cell_index(T * p, b));
-                if (it == buckets.end() || it->second.number_of_points < 3)
-                    continue;
-                const Eigen::Matrix3d infm = it->second.cov.inverse();
-                if (!infm.allFinite() || (infm.array().abs() > 100000.0).any())
-                    continue;
-                Eigen::Matrix<double, 6, 6, Eigen::RowMajor> a;
-                point_to_point_source_to_target_tait_bryan_wc_AtPA_simplified(
-                    a, pose.px, pose.py, pose.pz, pose.om, pose.fi, pose.ka, p.x(), p.y(), p.z(),
-                    infm(0, 0), infm(0, 1), infm(0, 2), infm(1, 0), infm(1, 1), infm(1, 2), infm(2, 0), infm(2, 1), infm(2, 2));
-                Eigen::Matrix<double, 6, 1> v;
-                point_to_point_source_to_target_tait_bryan_wc_AtPB_simplified(
-                    v, pose.px, pose.py, pose.pz, pose.om, pose.fi, pose.ka, p.x(), p.y(), p.z(),
-                    infm(0, 0), infm(0, 1), infm(0, 2), infm(1, 0), infm(1, 1), infm(1, 2), infm(2, 0), infm(2, 1), infm(2, 2),
-                    it->second.mean.x(), it->second.mean.y(), it->second.mean.z());
-                AtPA += a;
-                AtPB -= v;
-                if (window_information)
-                    per_slot[(*source_slot)[k]] += a.topLeftCorner<3, 3>();
-                used++;
-            }
-            if (used < 100)
+            const FitEquations e = fit_equations(source, buckets, resolution, T, pose, window_information ? source_slot : nullptr, slots);
+            if (e.used < 100)
                 break;
             if (information)
-                *information = AtPA;
+                *information = e.AtPA;
             if (window_information)
-                *window_information = per_slot;
-            AtPA += Eigen::Matrix<double, 6, 6>::Identity() * (1e-3 * AtPA.trace() / 6.0);
-            const Eigen::Matrix<double, 6, 1> dx = AtPA.ldlt().solve(AtPB);
-            if (!dx.allFinite())
+                *window_information = e.per_slot;
+            // damped as a move of the source's middle and a turn about it. Over T's own parameters the damping grew with the
+            // square of the distance to the origin and held the turn back: at 60 m a heading error stayed as it was
+            const Eigen::Matrix<double, 6, 6> to_step = step_from_move_at(centre, T, pose);
+            Eigen::Matrix<double, 6, 6> A = to_step.transpose() * e.AtPA * to_step;
+            A += Eigen::Matrix<double, 6, 6>::Identity() * (1e-3 * A.trace() / 6.0);
+            const Eigen::Matrix<double, 6, 1> move = A.ldlt().solve(to_step.transpose() * e.AtPB);
+            if (!move.allFinite())
                 break;
+            const Eigen::Matrix<double, 6, 1> dx = to_step * move;
             TaitBryanPose updated = pose;
             updated.px += dx(0);
             updated.py += dx(1);
@@ -244,7 +280,7 @@ Eigen::Affine3d ndt_refine(const std::vector<Eigen::Vector3d> &source, const std
             updated.fi += dx(4);
             updated.ka += dx(5);
             T = affine_matrix_from_pose_tait_bryan(updated);
-            if (dx.head<3>().norm() < 1e-4 && dx.tail<3>().norm() < 1e-5)
+            if (move.head<3>().norm() < 1e-4 && move.tail<3>().norm() < 1e-5)
                 break;
         }
     }

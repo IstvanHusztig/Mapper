@@ -52,7 +52,6 @@ namespace
     {
         double turn_deg = 0.0, shift_m = 0.0; // what is left of the error, the shift at the room's centre
         Eigen::Affine3d T;
-        Eigen::Matrix<double, 6, 6> information;
     };
 
     // the room seen twice, the second time off by 0.4 deg and 6, 5, 5 cm, fitted back
@@ -65,7 +64,7 @@ namespace
         for (Eigen::Vector3d &p : source)
             p = off * p;
         Fit fit;
-        fit.T = ndt_refine(source, target, Eigen::Affine3d::Identity(), true, &fit.information);
+        fit.T = ndt_refine(source, target, Eigen::Affine3d::Identity(), true);
         const Eigen::Affine3d left = fit.T * off;
         fit.turn_deg = Eigen::AngleAxisd(left.linear()).angle() / DEG;
         fit.shift_m = (left * centre - centre).norm();
