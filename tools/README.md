@@ -1419,6 +1419,12 @@ Draws the guide's diagrams in one look, as SVG that follows the page's light or 
 
     python tools/docs_diagram.py docs/guide/diagrams/pipeline.toml [out.svg]     draw one, for a look on its own
 
+## docs_cave_picture.py
+
+Draws the guide's cave picture (a made-up cave seen from above, in points, with a survey drawn over it) as `docs/guide/pictures/cave-dark.webp` and `cave-light.webp`. Needs numpy and Pillow (the other guide tools need only the standard library). Run by hand, only when the drawing is to change; `build_guide.py` does not run it. A picture of a real cave can later replace the same two files.
+
+    python tools/docs_cave_picture.py [folder]     write the two pictures (default docs/guide/pictures)
+
 ## blind_passage.py
 
 A map-free detector of blind passages (no surface faces along the passage), from the points of one second alone: no
