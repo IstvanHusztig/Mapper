@@ -53,7 +53,7 @@ namespace
 
     struct Scene
     {
-        std::vector<Eigen::Vector3d> first, second; // around the spots, each in its own map
+        Pieces pieces;
         SpotPairs pairs;
         Eigen::Affine3d truth;
     };
@@ -75,8 +75,11 @@ namespace
         const Eigen::Affine3d to_second = s.truth.inverse();
         s.pairs[0] = {centre + rock_a + random.within(0.3), to_second * (centre + rock_a) + random.within(0.3)};
         s.pairs[1] = {centre + rock_b + random.within(0.3), to_second * (centre + rock_b) + random.within(0.3)};
-        take_balls(passage(centre, rocks, seed), Eigen::Affine3d::Identity(), s.pairs[0].first, s.pairs[1].first, spot_radius_m + click_error_m, s.first);
-        take_balls(passage(centre, rocks, seed + 50), to_second, s.pairs[0].second, s.pairs[1].second, spot_radius_m, s.second);
+        const std::vector<Eigen::Vector3d> first = passage(centre, rocks, seed), second = passage(centre, rocks, seed + 50);
+        take_balls(first, Eigen::Affine3d::Identity(), s.pairs[0].first, s.pairs[1].first, spot_radius_m + click_error_m, s.pieces.spots_first);
+        take_balls(second, to_second, s.pairs[0].second, s.pairs[1].second, spot_radius_m, s.pieces.spots_second);
+        take_balls(first, Eigen::Affine3d::Identity(), s.pairs[0].first, s.pairs[1].first, shared_radius_m, s.pieces.shared_first);
+        take_balls(second, to_second, s.pairs[0].second, s.pairs[1].second, shared_radius_m, s.pieces.shared_second);
         return s;
     }
 
@@ -100,7 +103,7 @@ TEST_CASE("cloud merge: two rocks marked up to 0.3 m off place the second cloud 
             CAPTURE(centre.x());
             CAPTURE(seed);
             const Scene s = scene_at(centre, true, seed);
-            const MergeFit fit = fit_spots(s.first, s.second, s.pairs);
+            const MergeFit fit = fit_clouds(s.pieces, s.pairs);
             const Left start = left_of(s, start_of(s.pairs)), left = left_of(s, fit.second_in_first);
             MESSAGE("start ", start.along_m, " ", start.across_m, " m ", start.turn_deg, " deg; left ", left.along_m, " ", left.across_m, " m ", left.turn_deg,
                     " deg; share ", fit.share_at_start, " -> ", fit.share, ", median ", fit.median_distance_m, " m, weakest hold ", fit.weakest_hold);
@@ -108,16 +111,17 @@ TEST_CASE("cloud merge: two rocks marked up to 0.3 m off place the second cloud 
             CHECK(left.across_m < 0.02);
             CHECK(left.turn_deg < 0.2);
             CHECK(fit.share > fit.share_at_start);
+            CHECK(state_of(fit) == FitState::Good);
         }
 }
 
 TEST_CASE("cloud merge: spots marked in the wrong order give a poor share")
 {
     Scene s = scene_at(Eigen::Vector3d(0, 0, 0), true, 1);
-    const double right = fit_spots(s.first, s.second, s.pairs).share;
+    const double right = fit_clouds(s.pieces, s.pairs).share;
     std::swap(s.pairs[0].second, s.pairs[1].second);
     REQUIRE(check_pairs(s.pairs).usable()); // the distances cannot tell
-    const double wrong = fit_spots(s.first, s.second, s.pairs).share;
+    const double wrong = fit_clouds(s.pieces, s.pairs).share;
     MESSAGE("share: right ", right, ", in the wrong order ", wrong);
     CHECK(right > 0.8);
     CHECK(wrong < 0.75);
@@ -126,11 +130,23 @@ TEST_CASE("cloud merge: spots marked in the wrong order give a poor share")
 TEST_CASE("cloud merge: a smooth passage is reported as not held along")
 {
     const Scene smooth = scene_at(Eigen::Vector3d(50, 20, 0), false, 1), rocky = scene_at(Eigen::Vector3d(50, 20, 0), true, 1);
-    const MergeFit fit = fit_spots(smooth.first, smooth.second, smooth.pairs), held = fit_spots(rocky.first, rocky.second, rocky.pairs);
+    const MergeFit fit = fit_clouds(smooth.pieces, smooth.pairs), held = fit_clouds(rocky.pieces, rocky.pairs);
     MESSAGE("weakest hold: smooth ", fit.weakest_hold, ", with rocks ", held.weakest_hold);
     CHECK(std::abs(fit.weakest_direction.x()) > 0.99);
     CHECK(fit.weakest_hold < 0.2 * held.weakest_hold);
+    CHECK(state_of(fit) == FitState::NotHeld);
     CHECK(left_of(smooth, fit.second_in_first).across_m < 0.02);
+}
+
+TEST_CASE("cloud merge: clouds of two places are said not to lie on each other")
+{
+    Scene s = scene_at(Eigen::Vector3d(0, 0, 0), true, 1);
+    Random random{std::mt19937(9)};
+    for (std::vector<Eigen::Vector3d> *cloud : {&s.pieces.spots_second, &s.pieces.shared_second}) // no surface at all
+        for (Eigen::Vector3d &p : *cloud)
+            p += random.within(1.0);
+    CHECK(state_of(fit_clouds(s.pieces, s.pairs)) == FitState::Wrong);
+    CHECK(state_of(MergeFit{}) == FitState::Wrong);
 }
 
 TEST_CASE("cloud merge: pairs that cannot be the same things are named")

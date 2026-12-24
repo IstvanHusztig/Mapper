@@ -7,7 +7,7 @@
 
 ## 2. The merge without the window
 - [x] 2.1 Start position and checks of the pairs, tested (D1)
-- [ ] 2.2 The fit over both balls and the shared surfaces, what holds it, tested (D2, D3, D6)
+- [x] 2.2 The fit over both balls and the shared surfaces, what holds it, tested (D2, D3, D6)
 - [ ] 2.3 One recording cut in two: the limits of D3 set on the known answer
 - [ ] 2.4 The merged result written, opened and merged again (D4)
 

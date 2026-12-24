@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace cloud_merge
@@ -167,32 +168,99 @@ Eigen::Affine3d start_of(const SpotPairs &pairs)
     return T;
 }
 
-MergeFit fit_spots(const std::vector<Eigen::Vector3d> &first, const std::vector<Eigen::Vector3d> &second, const SpotPairs &pairs)
+FitState state_of(const MergeFit &fit)
 {
-    namespace reg = cloud_registration;
+    if (!(fit.share >= least_share && fit.median_distance_m <= most_distance_m)) // no plane: not a number
+        return FitState::Wrong;
+    return fit.weakest_hold < least_hold ? FitState::NotHeld : FitState::Good;
+}
+
+namespace
+{
+    constexpr double beside_m = 0.5; // a point in the same cell of this size as the other cloud's is beside its surfaces
+
+    // a cloud to fit onto, and the cells its surfaces lie in
+    struct Target
+    {
+        Points points;
+        std::unordered_set<std::uint64_t> surfaces;
+        explicit Target(Points all) : points(cloud_registration::voxel_decimate(all, thin_m)), surfaces(cloud_registration::voxel_set(points, thin_m)) {}
+    };
+
+    double on(const Target &target, const Points &source, const Eigen::Affine3d &move) { return cloud_registration::overlap(source, move, target.surfaces, thin_m); }
+
+    // the fits of the spots alone from every start worth it, the best share first
+    std::vector<Eigen::Affine3d> spot_fits(const Points &source, const Target &target, double apart_m)
+    {
+        std::vector<std::pair<double, Eigen::Affine3d>> fits;
+        for (const Eigen::Affine3d &from : starts_of(source, target.points, apart_m))
+        {
+            const Eigen::Affine3d fitted = cloud_registration::ndt_refine(source, target.points, from, true);
+            fits.emplace_back(on(target, source, fitted), fitted);
+        }
+        std::stable_sort(fits.begin(), fits.end(), [](const auto &a, const auto &b) { return a.first > b.first; });
+        std::vector<Eigen::Affine3d> moves;
+        for (const auto &[share, move] : fits)
+            moves.push_back(move);
+        return moves;
+    }
+
+    // whether a move takes the points around the spots (within apart_m / 2 + spot_radius_m of the origin) to the same place
+    bool same_place(const Eigen::Affine3d &a, const Eigen::Affine3d &b, double apart_m)
+    {
+        const double turn = Eigen::AngleAxisd(a.rotation() * b.rotation().transpose()).angle();
+        return (a.translation() - b.translation()).norm() + turn * (0.5 * apart_m + spot_radius_m) < 0.05;
+    }
+
+    struct Shared
+    {
+        Points source; // moved to where its fit began, only what is beside the target
+        Eigen::Affine3d move = Eigen::Affine3d::Identity(); // the whole move, from the start
+        double hits = -1.0, share = 0.0;
+    };
+
+    Shared fit_shared(const Points &all, const Target &target, const std::unordered_set<std::uint64_t> &beside, const Eigen::Affine3d &from)
+    {
+        Shared fit;
+        for (const Eigen::Vector3d &p : all)
+            if (const Eigen::Vector3d q = from * p; beside.count(cloud_registration::voxel_key(q, beside_m)))
+                fit.source.push_back(q);
+        const Eigen::Affine3d move = cloud_registration::ndt_refine(fit.source, target.points, Eigen::Affine3d::Identity(), true);
+        fit.share = on(target, fit.source, move);
+        fit.hits = fit.share * double(fit.source.size());
+        fit.move = move * from;
+        fit.source = around(fit.source, move, Eigen::Vector3d::Zero());
+        return fit;
+    }
+}
+
+MergeFit fit_clouds(const Pieces &pieces, const SpotPairs &pairs)
+{
+    constexpr std::size_t tried = 4; // fits of the spots taken on to all the shared surfaces
     const Eigen::Vector3d middle = 0.5 * (pairs[0].first + pairs[1].first);
-    const Eigen::Affine3d start = start_of(pairs);
-    const Points target = reg::voxel_decimate(around(first, Eigen::Affine3d::Identity(), middle), thin_m);
-    const Points source = reg::voxel_decimate(around(second, start, middle), thin_m);
-    const auto surfaces = reg::voxel_set(target, thin_m);
+    const double apart_m = horizontal(pairs[1].first - pairs[0].first);
+    const Eigen::Affine3d start = start_of(pairs), as_it_is = Eigen::Affine3d::Identity();
+    const Target spots(around(pieces.spots_first, as_it_is, middle)), shared(around(pieces.shared_first, as_it_is, middle));
+    const auto beside = cloud_registration::voxel_set(shared.points, beside_m);
+    const Points spots_second = cloud_registration::voxel_decimate(around(pieces.spots_second, start, middle), thin_m);
+    const Points shared_second = cloud_registration::voxel_decimate(around(pieces.shared_second, start, middle), thin_m);
+
+    std::vector<Eigen::Affine3d> from;
+    for (const Eigen::Affine3d &move : spot_fits(spots_second, spots, apart_m))
+        if (from.size() < tried && std::none_of(from.begin(), from.end(), [&](const Eigen::Affine3d &other) { return same_place(move, other, apart_m); }))
+            from.push_back(move);
+    Shared best;
+    for (const Eigen::Affine3d &move : from)
+        if (Shared fitted = fit_shared(shared_second, shared, beside, move); fitted.hits > best.hits)
+            best = std::move(fitted);
 
     MergeFit fit;
-    fit.share_at_start = reg::overlap(source, Eigen::Affine3d::Identity(), surfaces, thin_m);
-    Eigen::Affine3d move = Eigen::Affine3d::Identity();
-    fit.share = -1.0;
-    for (const Eigen::Affine3d &from : starts_of(source, target, horizontal(pairs[1].first - pairs[0].first)))
-    {
-        const Eigen::Affine3d fitted = reg::ndt_refine(source, target, from, true);
-        if (const double share = reg::overlap(source, fitted, surfaces, thin_m); share > fit.share)
-        {
-            fit.share = share;
-            move = fitted;
-        }
-    }
-    fit.moved_m = move.translation().norm();
-    fit.turned_deg = Eigen::AngleAxisd(move.rotation()).angle() * 180.0 / 3.14159265358979323846;
-    fit.second_in_first = Eigen::Translation3d(middle) * move * Eigen::Translation3d(-middle) * start;
-    read_planes(target, around(source, move, Eigen::Vector3d::Zero()), fit);
+    fit.share_at_start = on(shared, around(best.source, best.move.inverse(), Eigen::Vector3d::Zero()), as_it_is);
+    fit.share = best.share;
+    fit.moved_m = best.move.translation().norm();
+    fit.turned_deg = Eigen::AngleAxisd(best.move.rotation()).angle() * 180.0 / 3.14159265358979323846;
+    fit.second_in_first = Eigen::Translation3d(middle) * best.move * Eigen::Translation3d(-middle) * start;
+    read_planes(shared.points, best.source, fit);
     return fit;
 }
 

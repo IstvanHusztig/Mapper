@@ -77,25 +77,7 @@ namespace
                 open(*header);
             else if (header->point_data_record_length != record_bytes_)
                 throw std::runtime_error(named(from) + " holds other fields than the first result's cloud");
-            const laszip_U64 count = header->extended_number_of_point_records ? header->extended_number_of_point_records : header->number_of_point_records;
-            for (laszip_U64 i = 0; i < count; i++)
-            {
-                if ((i & 0xFFFF) == 0)
-                    check_cancel(cancel_);
-                if (laszip_read_point(in.handle))
-                    throw std::runtime_error(named(from) + " ends after " + std::to_string(i) + " of " + std::to_string(count) + " points");
-                point->gps_time += add_s * 1e9; // nanoseconds
-                bool failed = laszip_set_point(out_.handle, point);
-                if (move)
-                {
-                    laszip_F64 xyz[3];
-                    failed = failed || laszip_get_coordinates(in.handle, xyz);
-                    const Eigen::Vector3d p = *move * Eigen::Vector3d(xyz[0], xyz[1], xyz[2]);
-                    failed = failed || laszip_set_coordinates(out_.handle, p.data());
-                }
-                if (failed || laszip_write_point(out_.handle) || laszip_update_inventory(out_.handle))
-                    throw std::runtime_error(named(file_) + " cannot be written (disk full?)");
-            }
+            copy_points(in, *header, *point, from, move, add_s);
         }
 
         void close()
@@ -104,10 +86,34 @@ namespace
                 return;
             out_.writing = false;
             if (laszip_close_writer(out_.handle))
-                throw std::runtime_error(named(file_) + " cannot be written (disk full?)");
+                cannot_write();
         }
 
     private:
+        void copy_points(Laszip &in, const laszip_header &header, laszip_point &point, const fs::path &from, const Eigen::Affine3d *move, double add_s)
+        {
+            const laszip_U64 count = header.extended_number_of_point_records ? header.extended_number_of_point_records : header.number_of_point_records;
+            for (laszip_U64 i = 0; i < count; i++)
+            {
+                if ((i & 0xFFFF) == 0)
+                    check_cancel(cancel_);
+                if (laszip_read_point(in.handle))
+                    throw std::runtime_error(named(from) + " ends after " + std::to_string(i) + " of " + std::to_string(count) + " points");
+                point.gps_time += add_s * 1e9; // nanoseconds
+                if (laszip_set_point(out_.handle, &point) || (move && !place(in, *move)) || laszip_write_point(out_.handle) || laszip_update_inventory(out_.handle))
+                    cannot_write();
+            }
+        }
+        // the point read last, moved, as the coordinates of the one to write
+        bool place(Laszip &in, const Eigen::Affine3d &move)
+        {
+            laszip_F64 xyz[3];
+            if (laszip_get_coordinates(in.handle, xyz))
+                return false;
+            const Eigen::Vector3d p = move * Eigen::Vector3d(xyz[0], xyz[1], xyz[2]);
+            return !laszip_set_coordinates(out_.handle, p.data());
+        }
+        [[noreturn]] void cannot_write() const { throw std::runtime_error(named(file_) + " cannot be written (disk full?)"); }
         void open(const laszip_header &like)
         {
             if (laszip_set_header(out_.handle, &like) || laszip_open_writer(out_.handle, file_.string().c_str(), 1))
