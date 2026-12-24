@@ -295,10 +295,26 @@ bool PlaceMarks::add_place(Session &session, std::optional<std::size_t> picked)
     return true;
 }
 
+namespace
+{
+    // "Merging spot 1", or the first number no place has: the merge's dialog tells the spots apart by it
+    std::string free_merging_title(const Session &session)
+    {
+        for (int k = 1;; k++)
+        {
+            const std::string title = "Merging spot " + std::to_string(k);
+            if (std::none_of(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.title == title; }))
+                return title;
+        }
+    }
+}
+
 bool PlaceMarks::add_spot(Session &session, const SpotAt &spot)
 {
-    if (!add_spot_at(session, spot.position, spot.time_s, "Spot at " + clock_text(spot.time_s - session.start_s), spot_near_m_))
+    const std::string title = spot.merging ? free_merging_title(session) : "Spot at " + clock_text(spot.time_s - session.start_s);
+    if (!add_spot_at(session, spot.position, spot.time_s, title, spot_near_m_))
         return false;
+    session.places.back().merging = spot.merging;
     selected_ = session.places.size() - 1;
     return true;
 }

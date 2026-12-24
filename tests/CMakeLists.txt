@@ -86,6 +86,7 @@ add_executable(lidar_odometry_tests
   gui_click_gate_test.cpp
   gui_tab_book_test.cpp
   gui_run_queue_test.cpp
+  gui_merge_test.cpp
   gui_tab_closing_test.cpp
   gui_node_facts_test.cpp
   gui_view_cube_test.cpp
@@ -151,6 +152,7 @@ add_executable(gui_panel_tests
   gui_panel_test.cpp
   ${GUI}/widgets.cpp
   ${GUI}/panels/places_list.cpp
+  ${GUI}/panels/merge_panels.cpp
   ${GUI}/panels/run_panel.cpp
   ${GUI}/panels/stage_list.cpp
   ${GUI}/panels/tabs.cpp)

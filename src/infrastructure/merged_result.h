@@ -44,5 +44,10 @@ WindowRecord joined_record(const WindowRecord &first, const WindowRecord &second
 void write_merged_result(const MergeRequest &request, const std::atomic<bool> *cancel, const std::function<void(std::size_t done, std::size_t of)> &progress,
                          Logger &logger);
 
+// The points of both results the fit needs, read chunk by chunk. progress: chunks read and to read. Throws
+// std::runtime_error with the reason, also when `cancel` was set or one result has no points around its spots.
+cloud_merge::Pieces read_merge_pieces(const std::filesystem::path &first, const std::filesystem::path &second, const cloud_merge::SpotPairs &pairs,
+                                      const std::atomic<bool> *cancel, const std::function<void(std::size_t done, std::size_t of)> &progress);
+
 // the next free <first result's parent folder>/merged_result_<n>
 std::filesystem::path next_merged_result(const std::filesystem::path &first);

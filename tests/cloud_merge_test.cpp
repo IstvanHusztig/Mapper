@@ -149,6 +149,26 @@ TEST_CASE("cloud merge: clouds of two places are said not to lie on each other")
     CHECK(state_of(MergeFit{}) == FitState::Wrong);
 }
 
+TEST_CASE("cloud merge: the first cloud's balls are larger by the click's error; the surroundings reach 10 m, thinned")
+{
+    SpotPairs pairs;
+    pairs[0] = {{0, 0, 0}, {100, 0, 0}};
+    pairs[1] = {{30, 0, 0}, {130, 0, 0}};
+    std::vector<Eigen::Vector3d> line; // from the first spot upwards, every 10 cm, each point twice
+    for (int k = 0; k < 150; k++)
+        line.insert(line.end(), 2, Eigen::Vector3d(0, 0, 0.1 * k + 0.05));
+    Pieces pieces;
+    add_points(pieces, line, pairs, Cloud::First);
+    CHECK(pieces.spots_first.size() == 2 * 23);
+    CHECK(pieces.shared_first.size() == 100);
+    CHECK(pieces.spots_second.empty());
+    for (Eigen::Vector3d &p : line)
+        p.x() += 130; // the second pair's, in the other map
+    add_points(pieces, line, pairs, Cloud::Second);
+    CHECK(pieces.spots_second.size() == 2 * 15);
+    CHECK(pieces.shared_second.size() == 100);
+}
+
 TEST_CASE("cloud merge: pairs that cannot be the same things are named")
 {
     SpotPairs pairs;

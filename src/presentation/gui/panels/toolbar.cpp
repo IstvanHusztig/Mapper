@@ -89,7 +89,16 @@ namespace
         hiding_controls(options, shortcuts);
     }
 
-    void point_cloud_menu(const Look &look, ViewOptions &options, const Shortcuts &shortcuts)
+    void cloud_tools(const Look &look, const std::string &merge_blocked, Request &request)
+    {
+        ImGui::Separator();
+        heading(look.theme, look.fonts, "TOOLS");
+        if (ImGui::MenuItem("Merge cloud...", nullptr, false, merge_blocked.empty()))
+            request.merge_dialog = true;
+        tooltip(merge_blocked.empty() ? "Two open results into one, by two merging spots marked in each" : merge_blocked.c_str());
+    }
+
+    void point_cloud_menu(const Look &look, ViewOptions &options, const Shortcuts &shortcuts, const std::string &merge_blocked, Request &request)
     {
         if (!ImGui::BeginPopup("point cloud"))
             return;
@@ -357,7 +366,7 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     const ImVec2 below(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + px(4.0f));
     tooltip("What the points are coloured by, their size and shading, surfaces, and merging two clouds");
     ImGui::SetNextWindowPos(below);
-    point_cloud_menu(look, options, shortcuts);
+    point_cloud_menu(look, options, shortcuts, state.merge_blocked, request);
     if (state.analysis)
     {
         ImGui::SameLine();

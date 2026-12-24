@@ -321,6 +321,9 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/app_settings.cpp
   src/presentation/gui/clock_text.cpp
   src/presentation/gui/place_exporter.cpp
+  src/presentation/gui/cloud_merger.cpp
+  src/presentation/gui/merge_choice.cpp
+  src/presentation/gui/merge_follower.cpp
   src/presentation/gui/place_marks.cpp
   src/presentation/gui/spot_seen.cpp
   src/presentation/gui/card_words.cpp
@@ -372,6 +375,7 @@ set(SOURCES
   src/presentation/gui/panels/settings_editor.h
   src/presentation/gui/panels/panels.h
   src/presentation/gui/panels/places_list.cpp
+  src/presentation/gui/panels/merge_panels.cpp
   src/presentation/gui/panels/run_panel.cpp
   src/presentation/gui/panels/stage_list.cpp
   src/presentation/gui/panels/toolbar.cpp

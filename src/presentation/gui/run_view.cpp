@@ -208,6 +208,7 @@ namespace
         if (note.spot)
             place.spot = Eigen::Vector3f(static_cast<float>((*note.spot)[0]), static_cast<float>((*note.spot)[1]), static_cast<float>((*note.spot)[2]));
         place.passes = note.passes;
+        place.merging = note.merging;
         if (note.spot_radius_m)
             place.spot_radius_m = static_cast<float>(*note.spot_radius_m);
         place.pass_colours = note.pass_colours;
@@ -321,6 +322,7 @@ PlaceNotes place_notes_of(const Session &session)
         {
             note.spot = std::array<double, 3>{place.spot->x(), place.spot->y(), place.spot->z()};
             note.spot_radius_m = place.spot_radius_m;
+            note.merging = place.merging;
         }
         note.passes = place.passes;
         note.pass_colours = place.pass_colours;
@@ -506,10 +508,31 @@ void RunView::show(std::size_t session)
     if (session != shown_)
         shown_before_ = std::exchange(shown_, session);
     for (std::size_t s = 0; s < scene_.sessions.size(); s++)
+    {
         scene_.sessions[s].shown = s == shown_;
+        scene_.sessions[s].placement = Eigen::Affine3f::Identity(); // as a merge's preview may have left them
+        scene_.sessions[s].one_colour.reset();
+    }
     // a node picked in another tab's session is not shown here (each tab keeps its own pick: the window's)
     if (scene_.pick && scene_.pick->session != shown_)
         scene_.pick.reset();
+}
+
+void RunView::show_merge(const std::array<std::uint64_t, 2> &tabs, const Eigen::Affine3f &second_in_first)
+{
+    result_tab_ = 0; // no places: they belong to one result
+    const auto first = results_.find(tabs[0]), second = results_.find(tabs[1]);
+    if (first == results_.end() || second == results_.end())
+    {
+        show(result_index); // tab 0's, empty
+        return;
+    }
+    show(first->second.session);
+    Session &kept = scene_.sessions[first->second.session], &moved = scene_.sessions[second->second.session];
+    moved.shown = true;
+    moved.placement = second_in_first;
+    kept.one_colour = merge_colours[0];
+    moved.one_colour = merge_colours[1];
 }
 
 namespace

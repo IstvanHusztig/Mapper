@@ -32,7 +32,7 @@ namespace
 
     const char *kind_of(const ScenePlace &p)
     {
-        return p.spot ? "   spot, marked by you" : p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run";
+        return p.merging ? "   merging spot" : p.spot ? "   spot, marked by you" : p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run";
     }
 
     std::string point_count_text(std::size_t points); // below
@@ -164,7 +164,8 @@ namespace
         if (changed)
             field = p.id + ":title";
         tooltip("The place's title: type to change it; it is saved as you type");
-        changed |= symptom_choice(p, width);
+        if (!p.merging) // it marks a thing to be found again, nothing wrong
+            changed |= symptom_choice(p, width);
         text_field_multiline("##words", p.words, ImVec2(width, field_height(p.words, width, 1.0f)));
         if (p.words.empty() && !ImGui::IsItemActive())
         {
@@ -460,6 +461,12 @@ MarksMenuChoice marks_menu_popup(const MarksMenu &menu)
         return choice;
     if (menu.on_cloud && ImGui::MenuItem("Mark a spot..."))
         choice.placing = PlacingFor::Spot;
+    if (menu.on_cloud)
+    {
+        if (ImGui::MenuItem("Mark a merging spot..."))
+            choice.placing = PlacingFor::MergingSpot;
+        tooltip("A rock or a corner that another result shows too: two of them in each result place one cloud in the other (Point cloud, Merge cloud...)");
+    }
     if (menu.start)
     {
         // no "Mark a place here" (the user, 2026-12-17): a spot or a section marks it with its full density

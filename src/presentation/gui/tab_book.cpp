@@ -67,7 +67,8 @@ void TabBook::make_front(std::uint64_t id)
     seen_.push_back(id);
     Tab &tab = tabs_[index_of(id)];
     tab.marked_new = false;
-    chosen_type_ = tab.type;
+    if (std::find(types_.begin(), types_.end(), tab.type) != types_.end()) // a merge's preview is none of them
+        chosen_type_ = tab.type;
 }
 
 std::uint64_t TabBook::insert(const Tab &tab, std::size_t at)

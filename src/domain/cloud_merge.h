@@ -56,6 +56,15 @@ struct Pieces
 };
 inline constexpr double shared_radius_m = 10.0;
 
+enum class Cloud
+{
+    First,
+    Second
+};
+// what the fit needs of a part of one cloud (its points in its own map), added to the pieces; the shared surroundings
+// thinned, finer than the fit's own thinning
+void add_points(Pieces &pieces, const std::vector<Eigen::Vector3d> &points, const SpotPairs &pairs, Cloud cloud);
+
 struct MergeFit
 {
     Eigen::Affine3d second_in_first = Eigen::Affine3d::Identity();

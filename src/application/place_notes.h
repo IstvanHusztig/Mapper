@@ -37,6 +37,7 @@ struct PlaceNote
     std::vector<std::array<double, 2>> passes; // a spot: the walk's passes near it, from and to on the recording's clock
     std::optional<double> spot_radius_m;       // a spot: how far around it the passes that measured it are looked for (10.5, D39); empty: not said
     std::vector<PassColour> pass_colours;      // a spot: those the user picked
+    bool merging = false;                      // a spot marked to merge this result with another one (merge-two-clouds)
 };
 
 struct PlaceNotes

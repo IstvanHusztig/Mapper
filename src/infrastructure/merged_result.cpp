@@ -5,6 +5,7 @@
 #include "place_notes_file.h"
 #include "result_layout.h"
 #include "run_result_folder.h"
+#include "saved_result_folder.h"
 #include "toml_config_repository.h"
 #include "window_record_file.h"
 
@@ -397,6 +398,29 @@ void write_merged_result(const MergeRequest &request, const std::atomic<bool> *c
     log_info(logger) << "merge: " << request.second.filename().string() << " joined to " << request.first.filename().string() << ", saved as "
                      << request.out.filename().string() << ": " << first.chunks.size() << " + " << second.chunks.size() << " chunks, the second one's times "
                      << shift.time_s << " s later";
+}
+
+cloud_merge::Pieces read_merge_pieces(const fs::path &first, const fs::path &second, const cloud_merge::SpotPairs &pairs, const std::atomic<bool> *cancel,
+                                      const std::function<void(std::size_t done, std::size_t of)> &progress)
+{
+    cloud_merge::Pieces pieces;
+    const FullDensityReader first_reader(first), second_reader(second);
+    const std::size_t all = first_reader.chunks() + second_reader.chunks();
+    for (std::size_t c = 0; c < all; c++)
+    {
+        progress(c, all);
+        const bool of_first = c < first_reader.chunks();
+        std::vector<Eigen::Vector3d> points;
+        for (const SavedPoint &p : of_first ? first_reader.read(c, cancel) : second_reader.read(c - first_reader.chunks(), cancel))
+            points.push_back(p.position.cast<double>());
+        cloud_merge::add_points(pieces, points, pairs, of_first ? cloud_merge::Cloud::First : cloud_merge::Cloud::Second);
+    }
+    progress(all, all);
+    if (cancel && *cancel)
+        throw std::runtime_error("cancelled");
+    if (pieces.spots_first.empty() || pieces.spots_second.empty())
+        throw std::runtime_error("there are no points around the spots of " + (pieces.spots_first.empty() ? first : second).filename().string());
+    return pieces;
 }
 
 fs::path next_merged_result(const fs::path &first)

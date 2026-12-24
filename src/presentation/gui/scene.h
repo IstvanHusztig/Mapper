@@ -89,6 +89,7 @@ struct ScenePlace
     std::vector<std::array<double, 2>> passes;     // a spot: the walk's passes near it, on the recording's clock
     float spot_radius_m = 0.5f;                    // a spot: the passes that measured it are looked for this far around it (10.5, D39)
     std::vector<PassColour> pass_colours;          // a spot: the colours the user picked for its passes (10.5b)
+    bool merging = false;                          // a spot marked to merge this result with another one (merge-two-clouds)
     std::vector<std::uint64_t> full_density;       // the full density's number of each of its ranges (section_ranges); 0: none loaded
     // the user's choice for its full density (10.4d), the window's only (not saved): hidden, its points stay in memory
     // and are not drawn; unloaded, they are not asked for at all until loaded again
@@ -124,6 +125,7 @@ public:
     Colour colour; // among other sessions
     bool shown = true;
     Eigen::Affine3f placement = Eigen::Affine3f::Identity(); // of everything in it, in the scene
+    std::optional<Colour> one_colour;                        // its cloud and trajectory drawn in it (the preview of a merge)
     std::vector<SessionWindow> windows;                      // by TrajectoryNode::window; empty until a run has ended
     std::vector<ScenePlace> places;                          // a saved result's places to check (empty during a run)
     std::uint64_t result_number = 0;    // the shown result's open number (OpenResult::shown_result); 0: none

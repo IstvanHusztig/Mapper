@@ -18,6 +18,7 @@
 enum class PlacingFor
 {
     Spot,          // a spot of the places to check
+    MergingSpot,   // one of them, to merge this result with another one
     RotationPoint, // the camera's
 };
 

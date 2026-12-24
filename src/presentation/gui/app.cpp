@@ -18,6 +18,7 @@
 #include "overview_thinning.h"
 #include "frame_schedule.h"
 #include "gui_view_model.h"
+#include "merge_follower.h"
 #include "panels/log_panel.h"
 #include "panels/panels.h"
 #include "panels/settings_editor.h"
@@ -110,6 +111,13 @@ namespace
         void draw_left_panel(const Look &look, const FrameLayout &layout, Request &request);
         // ---- the tabs (design D38) ----
         bool results_in_front() const { return tabs_.front().type == results_type; }
+        bool processing_in_front() const { return tabs_.front().type == processing_type; }
+        bool preview_in_front() const { return tabs_.front().type == MergeFollower::preview_type; }
+        // ---- merging two results (merge-two-clouds) ----
+        void draw_merge(const Look &look, const ViewArea &view, Request &request);
+        void act_on_merge(const Request &request);
+        // the preview comes to the front once it is fitted, the merged result once it is saved
+        void follow_merge(const ViewArea &view);
         void act_on_tabs(const Request &request);
         // after the tab in front changed from this one: its camera, colour mode and pick kept, the new one's brought back
         void switch_from(std::uint64_t tab);
@@ -235,6 +243,10 @@ namespace
         ViewArea drag_areas_[2];          // where the mouse moves the window: above the run panel's fields, in the toolbar
         RunView run_view_;
         RunFollower run_follower_{view_model_, run_view_, tabs_, results_type};
+        MergeFollower merge_{view_model_, run_view_, tabs_, results_type};
+        MergeChoice merge_choice_;
+        bool merge_open_ = false; // the dialog
+        ViewArea merge_area_;     // where it is; empty when closed
         PlaceExport to_export_; // the place whose save dialog opens
         Renderer renderer_;
         MovingSpacing moving_spacing_;
@@ -314,7 +326,7 @@ namespace
             [this](float x, float y) {
                 const auto inside = [&](const ViewArea &a) { return x >= a.x && x < a.x + a.width && y >= a.y && y < a.y + a.height; };
                 // the Settings window can lie over the toolbar: a press on it is its own (branch review)
-                return !inside(settings_window_area_) && std::any_of(std::begin(drag_areas_), std::end(drag_areas_), inside);
+                return !inside(settings_window_area_) && !inside(merge_area_) && std::any_of(std::begin(drag_areas_), std::end(drag_areas_), inside);
             },
             [this] {
                 close_menus_ = true; // a press on the title bar closes an open menu, as one anywhere else does
@@ -426,6 +438,7 @@ namespace
         const Look look{colours, fonts_};
         follow_tabs();
         follow_closing();
+        follow_merge(layout.view);
         draw_panels(look, layout, request);
         const Eigen::Matrix4f map_to_clip = camera_.projection(layout.view.width, layout.view.height) * camera_.view();
         choose_spacing(map_to_clip); // before the crosshair, which waits for a full frame
@@ -488,7 +501,7 @@ namespace
         FrameLayout l;
         l.width = static_cast<float>(width);
         l.height = static_cast<float>(height);
-        l.panel = run_panel_open_ ? std::min(px(320.0f), l.width * 0.6f) : 0.0f;
+        l.panel = run_panel_open_ || preview_in_front() ? std::min(px(320.0f), l.width * 0.6f) : 0.0f;
         l.tools = px(54.0f);
         l.tabs = px(32.0f);
         l.type = std::min(px(170.0f), l.width * 0.3f);
@@ -516,8 +529,10 @@ namespace
         };
         if (run_panel_open_ && results_in_front())
             result_panel(look, area, view_model_, places_session, places, settings_.result_view, request);
-        else if (run_panel_open_)
+        else if (run_panel_open_ && processing_in_front())
             run_panel(look, area, view_model_, settings_.shortcuts, request);
+        else if (preview_in_front()) // also with the panels closed: it holds Save
+            merge_preview_panel(look, area, view_model_.merger().state(), merge_.names(), request);
         apply_marks(request.places);
         ask_export(request.places);
         PlaceMarks::density(request.places, places_session, view_model_.result());
@@ -529,7 +544,7 @@ namespace
     {
         tab_type_dropdown(look, {0.0f, 0.0f, layout.type, layout.tools}, tabs_, request);
         const float buttons = own_window_buttons_ ? px(138.0f) : 0.0f;
-        const ToolbarState state{view_model_.running(), run_panel_open_, log_open_, !results_in_front()};
+        const ToolbarState state{view_model_.running(), run_panel_open_, log_open_, merge_blocked(merge_.results_open()), processing_in_front()};
         drag_areas_[1] = toolbar(look, {layout.type, 0.0f, std::max(layout.width - layout.type - buttons, 1.0f), layout.tools}, camera_, options_,
                                  settings_.analysis, settings_.shortcuts, state, request);
         if (own_window_buttons_)
@@ -545,6 +560,7 @@ namespace
         draw_top(look, layout, request);
         settings_window_open_ = settings_window_open_ || request.app_settings;
         settings_window_area_ = settings_window(look, settings_window_open_, settings_);
+        draw_merge(look, layout.view, request);
         view_model_.set_analysis(settings_.analysis);
         view_model_.results().set_result_view(settings_.result_view);
         const ViewArea log{layout.panel, layout.height - layout.status - layout.log, std::max(layout.width - layout.panel, 1.0f), layout.log};
@@ -674,6 +690,7 @@ namespace
         request.add_spot = spot_at(p.hit, run_view_.scene(), run_view_.result_session());
         if (!request.add_spot)
             return;
+        request.add_spot->merging = p.purpose == PlacingFor::MergingSpot;
         marks().set_spot_near_m(settings_.result_view.spot_near_m);
         apply_marks(request);
     }
@@ -811,6 +828,8 @@ namespace
     void App::draw_legends(const Look &look, const ViewArea &view)
     {
         const Scene &scene = run_view_.scene();
+        if (run_view_.front_session().one_colour) // the preview's panel names the two clouds with their colours
+            return;
         float legends = view.y + view.height - px(16.0f); // the next one's lower end
         if (options_.point_cloud && scene.points() > 0)
         {
@@ -864,6 +883,7 @@ namespace
         if (request.open_result)
             open_result();
         act_on_tabs(request);
+        act_on_merge(request);
         if (request.toggle_run_panel)
             run_panel_open_ = !run_panel_open_;
         if (request.toggle_log)
@@ -886,7 +906,7 @@ namespace
                 dialog_ = Dialog::SavedResult;
             return;
         }
-        if (view_model_.busy())
+        if (view_model_.busy() || !processing_in_front())
             return;
         if (request.load_parameters)
             dialog_ = Dialog::Parameters;
@@ -954,6 +974,15 @@ namespace
             return;
         const Theme &colours = theme(options_.dark);
         const auto rgb = [](const Colour &c) { return Eigen::Vector3f(c.r, c.g, c.b); };
+        if (session.one_colour)
+        {
+            std::vector<Vertex> nodes;
+            for (const TrajectoryNode &node : session.nodes())
+                nodes.push_back({node.position, rgb(*session.one_colour)});
+            trajectory_buffer_.set(nodes);
+            renderer_.draw_points(trajectory_buffer_, 3.0f, session.placement);
+            return;
+        }
         const std::optional<ColouredSpot> spot = &session == &run_view_.result_session() ? marks().coloured_spot(session, colours) : std::nullopt;
         std::vector<Vertex> trajectory, bad, passes;
         trajectory.reserve(session.nodes().size());
@@ -999,7 +1028,7 @@ namespace
         frame.live = view_model_.running();
         frame.held = view_input_.dragging() || camera_.in_transition();
         const Session &session = run_view_.front_session(); // the run's last pose, while its tab is in front
-        frame.live = frame.live && !results_in_front() && view_model_.run_here();
+        frame.live = frame.live && processing_in_front() && view_model_.run_here();
         if (frame.live && !session.nodes().empty())
             frame.red_cross = session.placement * session.nodes().back().position;
         frame.rotation_center = camera_.pose().rotation_center;
@@ -1027,7 +1056,10 @@ namespace
                 runs.add(run.first, run.count);
             const DrawnChunk &drawn = part.section ? *sections_.at({part.session, part.section->id}) : *cloud_[part.session][part.chunk];
             const bool by_pass = of_the_spot(part);
-            renderer_.colour_by_pass(by_pass ? spot->borders : std::vector<float>(), by_pass ? spot->pass_colours : std::vector<Colour>());
+            if (const std::optional<Colour> &one = scene.sessions[part.session].one_colour)
+                renderer_.colour_by_pass({}, {*one});
+            else
+                renderer_.colour_by_pass(by_pass ? spot->borders : std::vector<float>(), by_pass ? spot->pass_colours : std::vector<Colour>());
             renderer_.draw_cloud(drawn.buffer, scene.sessions[part.session].placement, options_.point_size_px, runs);
         });
         renderer_.end_cloud(drawn_spacing_px_);
@@ -1316,12 +1348,18 @@ namespace
             return;
         }
         view_model_.results().select(0);
+        if (preview_in_front())
+        {
+            merge_.show();
+            return;
+        }
         view_model_.select_setup(tab);
         run_view_.show_run(tab);
     }
 
     void App::drop_contents(std::uint64_t id)
     {
+        merge_.tab_closed(id);
         if (const auto marks = marks_by_tab_.find(id); marks != marks_by_tab_.end())
         {
             // its notes are already saved; one still pending gets its last try
@@ -1374,6 +1412,8 @@ namespace
     {
         for (const Tab &tab : tabs_.tabs())
         {
+            if (tab.type == MergeFollower::preview_type)
+                continue;
             const bool processing = tab.type == processing_type;
             tabs_.set_busy(tab.id, processing && run_follower_.run_to_take() && view_model_.run_tab() == tab.id);
             const std::string holds = processing ? view_model_.recording_of(tab.id) : view_model_.results().folder(tab.id);
@@ -1381,6 +1421,43 @@ namespace
                 tabs_.fill(tab.id, holds, short_name(holds));
         }
         show_front_tab();
+    }
+
+    void App::draw_merge(const Look &look, const ViewArea &view, Request &request)
+    {
+        merge_open_ = merge_open_ || request.merge_dialog;
+        if (merge_open_)
+            merge_area_ = merge_dialog(look, merge_open_, merge_choice_, merge_.clouds(), view_model_.merger().state(), request);
+        else
+            merge_area_ = {};
+        if (!request.look_at)
+            return;
+        camera_.go_to(*request.look_at, view.width, view.height);
+        schedule_.request_frame();
+    }
+
+    void App::act_on_merge(const Request &request)
+    {
+        const std::uint64_t from = tabs_.front().id;
+        if (request.merge)
+            merge_.start(request.merge->ask, request.merge->tabs);
+        if (request.save_merge)
+            merge_.save();
+        if (request.discard_merge)
+            merge_.discard();
+        switch_from(from);
+    }
+
+    void App::follow_merge(const ViewArea &view)
+    {
+        const std::uint64_t from = tabs_.front().id;
+        const bool fitted = merge_.update();
+        switch_from(from);
+        if (!fitted)
+            return;
+        merge_open_ = false; // the preview's panel takes over
+        const cloud_merge::SpotPairs pairs = view_model_.merger().state().ask.pairs;
+        camera_.go_to((0.5 * (pairs[0].first + pairs[1].first)).cast<float>(), view.width, view.height);
     }
 
     void App::start_run()
@@ -1478,6 +1555,7 @@ int run_gui()
     }
     glfwDestroyWindow(window);
     view_model.exporter().close();
+    view_model.merger().close();
     view_model.clear_point_store();
     std::exit(0);
 }

@@ -6,6 +6,7 @@
 // paths and draws the run's data.
 
 #include "app_settings.h"
+#include "cloud_merger.h"
 #include "console_reporting.h"
 #include "gui_progress.h"
 #include "log_buffer.h"
@@ -153,6 +154,8 @@ public:
     bool open_next_result();
     // writes places of the results as clouds of their own; held while a run goes
     PlaceExporter &exporter() { return exporter_; }
+    // merges two results; held while a run goes
+    CloudMerger &merger() { return merger_; }
 
 private:
     // the messages: to the console and the log panel, and the last error kept, to say why a recording couldn't be loaded
@@ -230,4 +233,5 @@ private:
     // declared after the log and the running flag it reads; destroyed first, waiting for its threads
     OpenedResults results_{log_, run_changed_, [this] { return !may_read(); }};
     PlaceExporter exporter_{log_, run_changed_};
+    CloudMerger merger_{log_, run_changed_};
 };

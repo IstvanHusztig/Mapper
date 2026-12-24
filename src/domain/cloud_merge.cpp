@@ -168,6 +168,26 @@ Eigen::Affine3d start_of(const SpotPairs &pairs)
     return T;
 }
 
+void add_points(Pieces &pieces, const std::vector<Eigen::Vector3d> &points, const SpotPairs &pairs, Cloud cloud)
+{
+    constexpr double kept_every_m = 0.02;
+    const bool first = cloud == Cloud::First;
+    const Eigen::Vector3d &a = first ? pairs[0].first : pairs[0].second, &b = first ? pairs[1].first : pairs[1].second;
+    const double spot_m = first ? spot_radius_m + click_error_m : spot_radius_m;
+    std::vector<Eigen::Vector3d> &spots = first ? pieces.spots_first : pieces.spots_second, &shared = first ? pieces.shared_first : pieces.shared_second;
+    std::vector<Eigen::Vector3d> near;
+    for (const Eigen::Vector3d &p : points)
+    {
+        const double d = std::min((p - a).norm(), (p - b).norm());
+        if (d <= spot_m)
+            spots.push_back(p);
+        if (d <= shared_radius_m)
+            near.push_back(p);
+    }
+    near = cloud_registration::voxel_decimate(near, kept_every_m);
+    shared.insert(shared.end(), near.begin(), near.end());
+}
+
 FitState state_of(const MergeFit &fit)
 {
     if (!(fit.share >= least_share && fit.median_distance_m <= most_distance_m)) // no plane: not a number

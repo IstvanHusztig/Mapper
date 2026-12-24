@@ -10,8 +10,9 @@ differing by more than 1 m: Merge asks to check the pairs, as they are probably 
 1. The points of both balls of cloud 2 are fitted together onto cloud 1's (its balls taken 0.8 m larger, for the clicks'
    error): coarse search, then the fine alignment on 0.5 and 0.25 m cells. Both balls in one fit, so that their distance
    holds the heading.
-2. From there the same fine alignment over the surfaces both clouds share, at most 10 m around the spots. It is kept only
-   if the balls still fit as well as before.
+2. The best four different placements the coarse search gives are each taken on by the same fine alignment over the
+   surfaces both clouds share, at most 10 m around the spots; the one with the most common surface is kept (the balls
+   alone failed for 3 of 13 pairs on one recording cut in two).
 Positions are taken relative to the spots' middle before the fit, so the distance from a map's origin does not matter.
 
 ## D3 What the fit says about itself

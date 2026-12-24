@@ -9,6 +9,7 @@
 #include <place_notes.h>
 #include <saved_result.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -16,6 +17,9 @@
 #include <unordered_set>
 #include <string>
 #include <vector>
+
+// the two clouds of a merge's preview, told apart on the dark and the light background
+inline constexpr std::array<Colour, 2> merge_colours{Colour{0.24f, 0.62f, 0.95f}, Colour{0.98f, 0.58f, 0.16f}};
 
 class GuiViewModel;
 class OpenResult;
@@ -129,6 +133,9 @@ public:
     // shown result_session() is tab 0's, which is empty.
     void show_run(std::uint64_t tab);
     void show_result(std::uint64_t tab);
+    // the preview of a merge: both results' clouds, each in one colour, the second one moved
+    void show_merge(const std::array<std::uint64_t, 2> &tabs, const Eigen::Affine3f &second_in_first);
+    bool has_result(std::uint64_t tab) const { return results_.contains(tab); }
     // a tab closed: its points and nodes go
     void close(std::uint64_t tab);
     // a fresh run on this recording in this tab: its preview and its trajectory start empty. A preview still being
