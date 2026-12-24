@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 851 cases (7 should_fail, 42 skip), 6430 assertions, 748 python tests
-# assertions by macro: CHECK 4617, CHECK_FALSE 595, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1139, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 374 calls of helpers, 2485 values, 1158 loop lines, 3229 number lines; 103 built files; 2421 python assertions
+# totals: 855 cases (7 should_fail, 42 skip), 6462 assertions, 748 python tests
+# assertions by macro: CHECK 4637, CHECK_FALSE 605, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1141, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 375 calls of helpers, 2487 values, 1160 loop lines, 3258 number lines; 104 built files; 2421 python assertions
 # python lines by kind: assert 2443, call 117, conditional 2, default 110, guarded 107, loop 164, number 2180, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -79,6 +79,7 @@
   built: spot_seen_test.cpp
   built: place_card_test.cpp
   built: card_words_test.cpp
+  built: place_report_test.cpp
   built: gui_frame_schedule_test.cpp
   built: gui_log_buffer_test.cpp
   built: gui_theme_test.cpp
@@ -8647,6 +8648,63 @@
   assert: CHECK(marks.apply(undo, session, std::nullopt, model.result()))
   assert: CHECK(session.places.empty())
 
+[file] tests/place_report_test.cpp
+  loop: Marked() :: for (int k = 0; k < 10; k++)
+  number: Marked() :: w.window = k + 1
+  number: Marked() :: w.first_time_s = 1000.0 + k
+  number: Marked() :: w.last_time_s = 1000.9 + k
+  loop: Marked() :: for (int n = 0; n <= 90; n++)
+  number: Marked() :: node.time_s = 1000.0 + n
+  number: Marked() :: node.pose.translation() = Eigen::Vector3d(n, 0.0, 0.0)
+  number: Marked() :: session.start_s = 1000.0
+  number: Marked() :: found.first_number = 7
+  number: Marked() :: found.last_number = 8
+  number: Marked() :: section.first_number = 2
+  number: Marked() :: section.last_number = 5
+  number: Marked() :: section.time_s = 1001.0
+  number: Marked() :: section.end_time_s = 1004.5
+  number: Marked() :: spot.first_number = spot.last_number = 2
+  number: Marked() :: spot.time_s = 1001.2
+  number: Marked() :: spot.spot = Eigen::Vector3f(1.5f, -2.0f, 0.25f)
+  number: Marked() :: spot.passes = {{1001.0, 1002.5}, {1006.0, 1007.5}}
+  number: Marked() :: box.resize(3)
+  number: Marked() :: box[1].said = {{"Here: the path is bent more than the gyro measured.", true}}
+
+[case] tests/place_report_test.cpp :: place report: the head, a found place and a section with what the user saw and what the run recorded
+  markers: -
+  assert: CHECK(has(text, "Result: lio_result_3\nWalk: 90 m in 1:30\nPlaces: 3\n"))
+  assert: CHECK(has(text, "1000.000 s on the recording's clock"))
+  assert: CHECK(has(text, "\n1. The path is bent (found by dMapper, P7-8)\n Time: 0:06 to 0:07, windows 7 to 8\n"))
+  assert: CHECK(has(text, "\n2. Section 0:01 to 0:04 (a section, A1)\n Seen there: doubled wall\n Note: erdő széle\n second line\n" " Time: 0:01 to 0:04, windows 2 to 5\n dMapper: Here: the path is bent more than the gyro measured.\n"))
+
+[case] tests/place_report_test.cpp :: place report: a spot's passes with their windows; not known before its points are loaded
+  markers: -
+  assert: CHECK(has(text, "\n3. Spot at 0:01 (a spot, A2)\n Nearest point of the walk: 0:01, window 2\n Position in the map: 1.50 -2.00 0.25 m, radius 0.50 m\n"))
+  assert: CHECK(has(text, "not known: the points around it were not loaded. The walk was near it:\n 0:01 to 0:02, windows 2 to 3\n 0:06 to 0:07, windows 7 to 8\n"))
+  assert: CHECK_FALSE(has(text, "Measured by"))
+  value: SpotSeen &seen = marked.box[2].seen
+  number: seen.radius_m = 0.5f
+  number: seen.passes.seen = {{1001.2, 1001.6, 9}}
+  number: seen.near_only = {{1006.0, 1007.5}}
+  assert: CHECK(has(text, " Measured by:\n Pass 1: 0:01 to 0:01, window 2, 9 points\n Near, but nothing measured there:\n 0:06 to 0:07, windows 7 to 8\n"))
+  assert: CHECK_FALSE(has(text, "not known"))
+  assert: CHECK_FALSE(has(text, "looked no farther"))
+  number: seen.radius_m = 0.3f
+  assert: CHECK(has(text, "No pass measured it."))
+  assert: CHECK(has(text, "loaded only within 0.30 m"))
+
+[case] tests/place_report_test.cpp :: place report: found places alone are no marks of the user's; a new name or a note is
+  markers: -
+  assert: CHECK(has_marks(marked.session))
+  number: marked.session.places.resize(1)
+  assert: CHECK_FALSE(has_marks(marked.session))
+  number: marked.session.places[0].title = "The doubled sign"
+  assert: CHECK(has_marks(marked.session))
+  number: marked.session.places[0].title = marked.session.found_places[0].title
+  number: marked.session.places[0].words = "seen"
+  assert: CHECK(has_marks(marked.session))
+  assert: CHECK_FALSE(has_marks(marked.session))
+
 [file] tests/recording_files_test.cpp
 
 [case] tests/recording_files_test.cpp :: pair_recording_files takes a folder's one laz and one csv, and refuses two of each
@@ -11220,6 +11278,29 @@
   assert: CHECK(session.normalized_reflectivity)
   assert: CHECK(session.range(ColourMode::NormalizedReflectivity).high > 200.0f)
   assert: CHECK(session.range(ColourMode::Reflectivity).high < 100.0f)
+
+[case] tests/saved_result_test.cpp :: saved result: the report of the places is written with the list, and again once a spot's passes are known
+  markers: -
+  call: made_up_result("gui_places_report")
+  number: options.overview_finest_cm = options.overview_coarsest_cm = 10.0f
+  assert: REQUIRE(model.result().open_result(dir.string()) != 0)
+  assert: CHECK(fs::exists(dir / "places_to_check.json"))
+  assert: CHECK_FALSE(fs::exists(file))
+  number: spot.add_spot = SpotAt{Eigen::Vector3f(0.5f, 1.0f, 0.5f), 1.1}
+  assert: REQUIRE(marks.apply(spot, session, std::nullopt, model.result()))
+  assert: CHECK(has("were not loaded"))
+  assert: CHECK(has("Pass 1: 0:00 to 0:00, window 1"))
+  assert: CHECK_FALSE(has("were not loaded"))
+  assert: CHECK_FALSE(has(dir.parent_path().string()))
+  assert: CHECK_FALSE(has(dir.parent_path().generic_string()))
+  assert: CHECK(has("Note: the sign stands twice"))
+  assert: CHECK(report() == "as it was")
+  number: bin.delete_place = session.places.size() - 1
+  assert: CHECK(has("Places: " + std::to_string(session.places.size())))
+  assert: CHECK_FALSE(has("the sign stands twice"))
+  assert: CHECK(fs::exists(path))
+  value: std::size_t files = 0
+  assert: CHECK(files == before.size())
 
 [file] tests/scan_to_map_test.cpp
   default: room() :: defaults of (const Eigen::Vector3d &offset = grid_offset)
