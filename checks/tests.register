@@ -4,9 +4,9 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 857 cases (7 should_fail, 42 skip), 6479 assertions, 766 python tests
-# assertions by macro: CHECK 4649, CHECK_FALSE 609, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1142, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 376 calls of helpers, 2491 values, 1161 loop lines, 3269 number lines; 104 built files; 2467 python assertions
-# python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2185, skip 1, value 92
+# totals: 862 cases (7 should_fail, 42 skip), 6561 assertions, 766 python tests
+# assertions by macro: CHECK 4707, CHECK_FALSE 614, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1161, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 378 calls of helpers, 2497 values, 1165 loop lines, 3269 number lines; 105 built files; 2467 python assertions
+# python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
   built: main.cpp
@@ -106,6 +106,7 @@
   built: passage_faces_test.cpp
   built: passage_stations_test.cpp
   built: passage_portions_test.cpp
+  built: run_log_test.cpp
   built: passage_stage_test.cpp
   built: passage_state_file_test.cpp
   built: revisit_pairs_test.cpp
@@ -1988,6 +1989,7 @@
   assert: CHECK(begun())
   assert: CHECK(model.status().state == RunState::Cancelled)
   assert: CHECK_FALSE(begun())
+  assert: CHECK_FALSE(fs::exists(a.path / "lio_result_0_running"))
 
 [case] tests/gui_run_queue_test.cpp :: run queue: a run stopped while saving, which then fails, leaves no part of its result either
   markers: -
@@ -2785,6 +2787,9 @@
   assert: CHECK(model.status().state == RunState::Failed)
   assert: CHECK_FALSE(model.status().reason.empty())
   assert: CHECK_FALSE(fs::exists(folder.path / "lio_result_0"))
+  value: int left = 0, logs = 0
+  assert: CHECK(left == 2)
+  assert: CHECK(logs == 1)
 
 [case] tests/gui_view_model_test.cpp :: gui view-model: a saved run's summary says what was saved
   markers: -
@@ -9245,8 +9250,7 @@
 
 [case] tests/report_command_test.cpp :: report command: a wrong command line opens nothing (exit 2); an unreadable result exits 1
   markers: -
-  assert: CHECK(run({"report", "res"}, out, err) == 2)
-  assert: CHECK(err.find("--params") != std::string::npos)
+  assert: CHECK(run({"report", "res"}, out, err) == 0)
   assert: CHECK(run({"report", "--params", "p.toml"}, out, err) == 2)
   assert: CHECK(run({"report", "res", "--params", "p.toml", "--wat"}, out, err) == 2)
   assert: CHECK(run({"report", "res", "--params", "p.toml", "--top", "0"}, out, err) == 2)
@@ -10454,6 +10458,120 @@
   assert: CHECK(st[0] == 0.9)
   assert: CHECK(st[1] == 0.9)
   assert: CHECK(st[5] == 0.3)
+
+[file] tests/run_log_test.cpp
+  conditional: #ifdef _WIN32
+  conditional: #endif
+  loop: messages_of() :: for (const char c : line.substr(9))
+
+[case] tests/run_log_test.cpp :: sha256: the standard's own examples, whole and in pieces
+  markers: -
+  assert: CHECK(hash("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
+  assert: CHECK(hash("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+  assert: CHECK(hash("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1")
+  value: const std::string million(1000000, 'a')
+  assert: CHECK(hash(million) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0")
+  loop: for (std::size_t at = 0, n = 1; at < million.size(); at += n, n = n % 197 + 1)
+  assert: CHECK(pieces.hex() == hash(million))
+  assert: CHECK_FALSE(sha256_of_file(fs::temp_directory_path() / "dmapper_no_such_file").has_value())
+
+[case] tests/run_log_test.cpp :: recording hashes: a copy elsewhere is the same recording; a changed value, a missing file and another order are told apart
+  markers: -
+  assert: REQUIRE(original.size() == 2)
+  assert: CHECK(original[0].role == "lidar")
+  assert: CHECK(original[0].name == "lidar0000.laz")
+  assert: CHECK(original[1].bytes == 12)
+  assert: CHECK(recording_differences(original, hashes_of(there.path / "renamed.laz", there.path / "renamed.csv")).empty())
+  assert: CHECK(recording_differences(original, hashes_of(there.path / "renamed.laz", there.path / "renamed.csv")) == "renamed.csv is not the run's imu0000.csv")
+  assert: CHECK(recording_differences(original, {original[0]}) == "1 files where the run read 2")
+  assert: CHECK(recording_differences(original, {original[1], original[0]}) == "the same files in another order")
+  assert: CHECK(hashes_of(here.path / "lidar0000.laz", here.path / "gone.csv").empty())
+
+[case] tests/run_log_test.cpp :: run log: paths are written from the named folders on, in every spelling
+  markers: -
+  conditional: #ifdef _WIN32
+  assert: CHECK(paths.shortened("read C:\\Users\\Some One\\scans\\walk\\imu.csv") == "read walk\\imu.csv")
+  assert: CHECK(paths.shortened("read c:/users/some one/scans/walk/imu.csv") == "read walk/imu.csv")
+  assert: CHECK(paths.shortened("saving to \"D:\\\\work\\\\walk\\\\lio_result_3\\\\session.mjs\"") == "saving to \"lio_result_3\\\\session.mjs\"")
+  assert: CHECK(paths.shortened("read C:\\Users\\Some One/scans\\walk/imu.csv") == "read walk/imu.csv")
+  assert: CHECK(paths.shortened("C:\\Users\\Some One\\scans\\a, C:\\Users\\Some One\\scans\\b") == "a, b")
+  assert: CHECK(paths.shortened("settings: C:\\Users\\Some One\\my settings.toml") == "settings: my settings.toml")
+  assert: CHECK(paths.shortened("twice D:\\work\\a D:\\work\\b") == "twice D:\\work\\a D:\\work\\b")
+  conditional: #endif
+  assert: CHECK(PathShortener({}).shortened("no path / here") == "no path / here")
+
+[case] tests/run_log_test.cpp :: run folder: running, saved, failed and stopped; the numbers of all are taken, and nothing else is deleted
+  markers: -
+  assert: REQUIRE(run.start(rec.path, ""))
+  assert: CHECK(names_in(rec.path) == std::vector<std::string>{"lio_result_0", "lio_result_1_running"})
+  assert: CHECK(text_of(logs_in(rec.path / "lio_result_1_running").at(0)).find(" WARNING second\n") != std::string::npos)
+  assert: CHECK(run.begin_result() == rec.path / "lio_result_1")
+  assert: CHECK(names_in(rec.path) == std::vector<std::string>{"lio_result_0", "lio_result_1"})
+  value: const std::string text = text_of(logs_in(rec.path / "lio_result_1").at(0))
+  assert: CHECK(text.find("first") < text.find("third"))
+  assert: CHECK(text.find("settings: built-in") != std::string::npos)
+  assert: CHECK(text.find("after the run") == std::string::npos)
+  assert: REQUIRE(run.start(rec.path, ""))
+  assert: CHECK(run.failed() == rec.path / "lio_result_2_failed")
+  assert: REQUIRE(run.start(rec.path, ""))
+  assert: CHECK(run.failed() == rec.path / "lio_result_3_failed")
+  assert: CHECK(fs::exists(rec.path / "lio_result_3_failed" / "part.txt"))
+  loop: for (const bool saving : {false, true})
+  assert: REQUIRE(run.start(rec.path, ""))
+  assert: CHECK_FALSE(run.stopped())
+  assert: CHECK(names_in(rec.path) == std::vector<std::string>{"lio_result_0", "lio_result_1", "lio_result_2_failed", "lio_result_3_failed"})
+  assert: CHECK(fs::exists(rec.path / "lio_result_0" / "mine.txt"))
+  assert: REQUIRE(run.start(rec.path, ""))
+  assert: CHECK(run.begin_result() == rec.path / "lio_result_5")
+  assert: CHECK_FALSE(run.stopped())
+  assert: CHECK(fs::exists(rec.path / "lio_result_4"))
+  assert: CHECK_FALSE(fs::exists(rec.path / "lio_result_5"))
+
+[case] tests/run_log_test.cpp :: run log: a run's result folder holds its log and can be reported on alone; the command line's log says the same
+  markers: -
+  assert: REQUIRE(write_still_recording(rec.path))
+  assert: [run] REQUIRE(model.load_parameters(settings.string()))
+  assert: [run] REQUIRE(model.pick_recording(rec.path.string()))
+  assert: [run] REQUIRE(model.start_run())
+  assert: [run] REQUIRE(model.status().state == RunState::Finished)
+  call: run(false)
+  call: run(true)
+  assert: REQUIRE(logs_in(plain).size() == 1)
+  value: const std::string log = text_of(logs_in(plain)[0])
+  assert: CHECK(log.find("settings: settings.toml") != std::string::npos)
+  assert: CHECK(log.find("[stage] Loop closure") != std::string::npos)
+  assert: CHECK(log.find("stage durations") != std::string::npos)
+  assert: CHECK(log.find("sha256 ") != std::string::npos)
+  assert: CHECK(log.find("\\" + above + "\\") == std::string::npos)
+  assert: CHECK(log.find("/" + above + "/") == std::string::npos)
+  assert: CHECK(run_report_command({"report", plain.string()}, load, report, problem) == 0)
+  assert: CHECK(report.str().find("windows read from the window record record_") != std::string::npos)
+  assert: CHECK(report.str().find("recording: lidar lidar0000.laz") != std::string::npos)
+  assert: CHECK(report.str().find("from the log: stage durations") != std::string::npos)
+  assert: CHECK(table.windows_from == "window_features.csv")
+  assert: REQUIRE(find_window_record(with_terms, record_folder, why))
+  assert: REQUIRE(read_window_record(record_folder, record, manifest, why))
+  assert: CHECK(record.recording.size() == 2)
+  assert: REQUIRE(windows.size() == table.windows.size())
+  value: int compared = 0
+  loop: for (std::size_t k = 0; k < windows.size(); k++)
+  assert: CHECK(windows[k].window == table.windows[k].window)
+  assert: CHECK(windows[k].time_s == doctest::Approx(table.windows[k].time_s).epsilon(1e-7))
+  assert: CHECK(*a == doctest::Approx(*b).epsilon(1e-7))
+  assert: CHECK(text == table.windows[k].text(column))
+  assert: CHECK(compared > 15 * static_cast<int>(windows.size()))
+  conditional: #ifdef _WIN32
+  assert: REQUIRE(GetModuleFileNameW(nullptr, own, MAX_PATH) > 0)
+  assert: REQUIRE(std::system(command.c_str()) == 0)
+  assert: REQUIRE(logs_in(result).size() == 1)
+  value: const auto window = messages_of(logs_in(plain)[0]), line = messages_of(logs_in(result)[0])
+  assert: CHECK(only_window == std::vector<std::string>{})
+  assert: CHECK(only_line == std::vector<std::string>{"step_#_done"})
+  assert: CHECK(std::system(failing.c_str()) == 1)
+  assert: CHECK(names_in(failed).size() == 2)
+  assert: REQUIRE(logs_in(failed).size() == 1)
+  assert: CHECK(text_of(logs_in(failed)[0]).find("ERROR") != std::string::npos)
+  conditional: #endif
 
 [file] tests/run_reporting_test.cpp
 
@@ -21192,6 +21310,7 @@
   number: write_result_folder() :: (folder / 'session.mjs').write_text(json.dumps({'Session Settings': {'out_folder_name': str(out_path), 'lidar_odometry_version': '0.1.0'}}, indent=2))
   number: write_result_folder() :: (folder / f'dMapper_params_0.1.0_{stamp[:16]}.toml').write_text(f"""# Created on: {stamp}\n[version_info]\nbuild_date = "{stamp}"\n[paths]\nworking_directory_preview = '{in_path}'\n[lidar_odometry]\nthreshold = 0.5\n""")
   number: write_result_folder() :: (folder / f'dMapper_results_0.1.0_{stamp[:16]}.json').write_text(json.dumps({'elapsed time seconds': elapsed, 'processing_date': stamp, 'git_commit': commit, 'output': str(out_path) + '\\scan_lio_0.laz', 'input': str(in_path) + '\\lidar0.laz', 'windows': 12}, indent=2))
+  number: write_result_folder() :: (folder / f'dMapper_log_0.1.0_{stamp}.txt').write_text(f"{stamp[11:]} the run's log\n")
   number: CompareBaselineTests.setUp() :: write_result_folder(self.a, self.a, self.root / 'inA' / 'rec', '2026-11-25_10-00-31', 12.5, 'abc1234')
   number: CompareBaselineTests.setUp() :: write_result_folder(self.b, self.b, self.root / 'inB' / 'rec', '2026-11-26_17-45-02', 99.0, 'def5678')
   number: CompareBaselineTests.flip_a_byte() :: data[len(data) // 2] ^= 1
