@@ -180,7 +180,7 @@ All of `tools/**` (but `tools/revisit_fit.py`, passage-fit's), the verify skills
   the gap is open. Use cause tracing (`--term-scale`), not the table alone, to size what removing a source does.
 - **C38** (reported; also the front-end's): recording 44's gyro at 253–259.7 s turns 89.6° over 255.86–259.93 s against
   0.3–2.9° per window from raw-scan ICP, with the accelerometer still. The recording check shows it: `imu_health.py`'s
-  false-offset check found 22–31 °/s on 44 at 252–261 s (`docs/sensor-neutral-retune-plan.md` F1). 44 and 44_short stay
+  false-offset check found 22–31 °/s on 44 at 252–261 s (`docs/sensor-neutral-retune-plan.md` F1 (deleted 2026-12-24, in the git history)). 44 and 44_short stay
   regression guards with this recorded defect, not a calibration source (agreed contract).
 - Open reviewer findings on tools (master-reviewer 2026-10-18, memory note `map-precision-leaks-state.md`; not in the
   tracker): `wall_precision.py:152` takes the pair noise from raw point counts (correlated points make it near 0) and
@@ -359,7 +359,7 @@ Not applicable to the Python tools. The region's C++ (`tools/cut_recording/cut_r
 - **2026-11-12, recording checks:** `imu_health.py` on Livox 1 and 44_short: exit 0 with WARN (handheld rest gives noise
   upper bounds); Livox 1 501 Hz, 6.5 s initial quiet span, gravity 1.0006 g. `sensor-neutral-yardstick/evidence.md`.
 - **2026-11-10, sensor checks:** `imu_health.py` found the L2's false gyro offsets (11–32 °/s for 2.5–4 s) on 46, before,
-  take2 and 44. `docs/sensor-neutral-retune-plan.md` F1.
+  take2 and 44. `docs/sensor-neutral-retune-plan.md` F1 (deleted 2026-12-24, in the git history).
 - **2026-10-18, plan_fit corrected** (f8ce5e0): the first version (cost in whole pixels, turned about the map origin) gave
   a wrong start-room fit (−2.18°); fixed, gallery − start room is −0.04° (old baseline) and −0.46° (new).
   `tools/README.md`, memory note `corridor-state.md`.

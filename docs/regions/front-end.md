@@ -154,7 +154,7 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
   (the adapter's `rejectionTimeout` is 0, so Fusion sets the threshold to `FLT_MAX`, `FusionAhrs.c:83–84`).
 - **C19** (reported). `lidar_odometry.cpp::compute_step_1` (point loop after the window's nodes): a point takes the node
   before it, no interpolation; a point more than 10 ms after its node is dropped, with no counter. Recording 44 has 58
-  IMU gaps of 3–12 ms and one of 0.40 s at 2.6 s. Also roadmap finding T2 (`docs/agents/roadmap.md`).
+  IMU gaps of 3–12 ms and one of 0.40 s at 2.6 s. Also roadmap finding T2 (`docs/agents/roadmap.md`, deleted 2026-12-24, in the git history).
 - **C21** (verified; crosses to map). `compute_step_1` collects the first 60 001 points (`threshold_initial_points`
   60 000 in the sensor settings, about 0.94 s on the L2) and `run_odometry.cpp::seed_map` places them all with one pose, `m_g` (the
   orientation at their end): no motion compensation.

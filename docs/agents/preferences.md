@@ -1,7 +1,9 @@
 # Shared preferences
 
-Latest authorization (2026-11-15): continue fixing the map without per-run
-approval stops; user explicitly revoked them. Preserve tests, independent review
+Rule in force (user, 2026-12-24): ask the user first and wait for a clear go
+before starting runs, batches or agents, and before building something that was
+not asked for. A finding is told, not built; a question is not a go; an earlier
+go does not carry over to other work. Preserve tests, independent review
 and map-quality gates. Do not end work merely to answer a status or filename
 question. User replay settings belong in `settings/livox-vertical.toml`, paired
 with the matching executable; no hidden Huber environment flags.
@@ -39,9 +41,9 @@ instructions override them. Keep personal/global configuration outside this repo
   change can behave differently there (see CLAUDE.md). Long batches use one
   background job with concise tables; check disk first and coordinate cache and
   executable ownership. Ask before deleting existing experiment outputs.
-  Continue authorized work after status/roadmap questions; do not stop merely
-  to report progress. Ask only when necessary information or a substantive new
-  decision is missing (user reiterated this explicitly on 2026-11-12).
+  Continue work that has a go after status/roadmap questions; do not stop merely
+  to report progress. Ask when necessary information or a decision is missing,
+  and before any new run, batch, agent or unasked building (user, 2026-12-24).
 - **Independent review:** before a substantive cause/verdict/recommendation,
   give an independent reviewer the claim, evidence, alternatives and prior
   contradictions. Fold its findings into the answer and disclose what changed.
@@ -50,8 +52,8 @@ instructions override them. Keep personal/global configuration outside this repo
   conclusion lacks independent review. Routine status/mechanical work is exempt.
   The primary agent requests one review; reviewers return findings directly,
   without recursively delegating review of their own reports.
-- **Research agents:** use a research agent whenever it is useful for the current
-  task (user, 2026-11-12). Give it a focused question and evidence scope, then
+- **Research agents:** propose a research agent whenever it is useful for the current
+  task and start it after the user's go (user, 2026-12-24). Give it a focused question and evidence scope, then
   check its findings. Use local evidence for repository questions; seek primary
   sources when external research is needed. Do not delegate merely to fill a slot.
 - **Learning:** answer explanations directly; do not start unrequested code work.

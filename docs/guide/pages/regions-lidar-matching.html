@@ -160,12 +160,12 @@
 <li><b>Point-to-plane NDT</b> (<code>ndt_point_to_plane</code>, 2026-10-11): 44 s0 route 455 -&gt; 743 m, loops 39 -&gt; 2, 6669 big jumps; the stairs slide without the in-plane pull. Removed with <code>ndt_plane_in_plane_sigma_m</code> (in-plane sigma 0.3 m, rejected twice before). <code>openspec/changes/archive/2026-10-11-point-to-plane-ndt/</code>.</li>
 <li><b>Directional in-plane release</b> (2026-10-11): swapped the corridor lag between s0 and s1 (s0 -1.42 m, s1 +1.59 m), loops 39 -&gt; 32. Removed. <code>openspec/changes/archive/2026-10-11-directional-in-plane-release/</code>.</li>
 <li><b>Signal-to-noise degeneracy test on the Hessian</b> (2026-10-09): builds 7.45 m apart (0.31 m shipped), 15-20 % slower; the rotation-only variant 8.29 m from the baseline, 11 loops instead of 21. Removed. <code>openspec/changes/archive/2026-10-09-hessian-degeneracy-detection/</code>.</li>
-<li><b>All-point normals for the projection</b> (<code>degenerate_projection_all_point_normals</code>, roadmap P1 fix (a)): on a 125 s Livox 4 prefix it ran away (62 m off by 100 s). Never on; removed 2026-11-16 (stage 0). <code>docs/agents/roadmap.md</code>.</li>
+<li><b>All-point normals for the projection</b> (<code>degenerate_projection_all_point_normals</code>, roadmap P1 fix (a)): on a 125 s Livox 4 prefix it ran away (62 m off by 100 s). Never on; removed 2026-11-16 (stage 0). <code>docs/agents/roadmap.md</code> (deleted 2026-12-24, in the git history).</li>
 <li><b>A separate hold for the floor's pattern</b> (<code>[ground_pattern]</code>, removed 2026-12-22, the user's decision): replaced by the pattern of all surfaces; its keys load and are ignored with a message. <code>openspec/changes/archive/2026-12-23-ground-pattern-hold/</code>.</li>
 <li><b>Switching the surface pattern on only where the scans are weak</b> (dropped by the user 2026-12-22): always on.</li>
 <li><b>The <code>exp(L)</code> rule for rival places</b> (2026-12-22): roof beams 0.75 m apart and a bare passage were answered 40-150 cm wrong with 3-4 cm claimed; replaced by the spread of the rivals. Design D4.</li>
 <li><b>Less trust in the carried speed</b> instead of the place found again (2026-12-22): failed the forest and Livox 3 gates.</li>
-<li><b>A cost for unmatched points</b> (<code>ndt_unmatched_point_cost</code>): unit test showed 16 too small (500 m off the map 96,000 against 337,000 for 8 cm off); never on; removed 2026-11-16. The cost still counts unmatched points. <code>docs/agents/roadmap.md</code> (M2).</li>
+<li><b>A cost for unmatched points</b> (<code>ndt_unmatched_point_cost</code>): unit test showed 16 too small (500 m off the map 96,000 against 337,000 for 8 cm off); never on; removed 2026-11-16. The cost still counts unmatched points. <code>docs/agents/roadmap.md</code> (M2; deleted 2026-12-24, in the git history).</li>
 </ul>
 <h2 id="open-questions">Open questions</h2>
 <ul>

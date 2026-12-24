@@ -127,7 +127,7 @@ lidar-matching's.
 - **C21** (verified; crosses to front-end). `seed_map` places the ≈ 0.94 s of initial points with the one pose `m_g`.
 - **C32** (inertial's, crosses to map): the window's points enter the map with the tail re-propagated from the gyro
   (`finish_window`, `run_odometry.cpp:1179` before `:1206`).
-- **Not in the tracker:** M6 (`docs/agents/roadmap.md`, 2026-11-15): every window enters the map unchecked; one wrong
+- **Not in the tracker:** M6 (`docs/agents/roadmap.md`, 2026-11-15; deleted 2026-12-24, in the git history): every window enters the map unchecked; one wrong
   window corrupts the map and the next windows confirm it.
 - Accepted as they are: C10 (`ndt_cell_index` floors instead of truncating towards zero; the fix accepted by the user,
   c22d79a, 2026-10-14).
@@ -153,7 +153,7 @@ None (2026-11-18): `update_rgd_legacy` was split in the stage 7 try-out (now 21 
   623–633): no rejected viewpoint updates, thin geometry. Not a filter to ship (hard-coded cells).
   `openspec/changes/archive/2026-11-25-ndt-information-probe/full-livox2-cell-attribution.md`, `full-livox2-w754-ablation.md`.
 - **2026-11-10/12** `decimation` ±1 mm moves Livox 1 by 18.67 m before loop closure (18.46 m final); on the Livox 1
-  sweep 0.029 m broke the run at both rotation-sigma scales tried (18.5 m, 24.3 m). `docs/agents/roadmap.md` (phase 0a);
+  sweep 0.029 m broke the run at both rotation-sigma scales tried (18.5 m, 24.3 m). `docs/agents/roadmap.md` (phase 0a; deleted 2026-12-24, in the git history);
   memory `fast-turn-fragility-state.md`.
 - **2026-10-17** Map insertion order reversed (cut s0–s2): gallery unchanged, start +0.4°. Memory `fix-plan-state.md`
   (change corridor-heading, deleted). Whether this is the order C30 asks for is not recorded.

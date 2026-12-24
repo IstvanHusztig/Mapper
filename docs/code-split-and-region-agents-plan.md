@@ -1090,7 +1090,7 @@ open) into its experiment folder; the orchestrator adds it to the file after the
 "Ideas rejected" and the contract only after the user's decision. So a rejected idea leaves a line under "Ideas
 rejected" and nothing else.
 
-The file is seeded from what is already written (`CLAUDE.md`, the tracker, `docs/agents/roadmap.md`, the archived OpenSpec
+The file is seeded from what is already written (`CLAUDE.md`, the tracker, `docs/agents/roadmap.md` (deleted 2026-12-24, in the git history), the archived OpenSpec
 changes, the session memory's findings on the turn fragility and the Livox states), and a Sonnet reviewer checks each
 seeded file against the code, as it did the guide's Fundamentals. It stays short (about 300 lines): an old experiment
 shrinks to one line and its folder. `docs/regions/README.md` holds the table above and the protocol. The folder is a new

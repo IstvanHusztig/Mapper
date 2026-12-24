@@ -53,13 +53,11 @@ map: each chapter lists its pages, and "All documents" lists them all.
 
 - [Roadmap](roadmap.md): The order of the work agreed on 2026-12-03 and where each step stands: the passage work into dMapper first, then the solve probes, the normalized reflectivity, the inertial biases, the settings audit and the documentation rework.
 - [Narrow passages: roadmap](narrow-passages-roadmap.md): Plan of 2026-11-28: the stations into dMapper first, then the fit prototype, its production form and the close; where each stands against its limits.
-- [Sensor-neutral retune (draft)](sensor-neutral-retune-plan.md): Draft of 2026-11-10: findings and direction for settings grounded in the sensor; its current status is in agents/roadmap.md.
 
 ### Reviews and history
 
 - [Code-review tracker](code-review-tracker.md): The findings of the code review of 2026-10-13 and their status.
 - [Provenance of the changes](guide/pages/provenance.html): Every change that can move the trajectory or the cloud, in date order: where the idea came from (HDMapping, a paper, standard practice, Claude, Codex, the user) and what evidence says it helped, with the rejected ones.
-- [dLidar time alignment (task text)](dlidar-timestamp-fix-prompt.md): Historical task text for the recorder (dLidar): the LiDAR-IMU time alignment of L2 recordings. The recorder is outside dMapper's scope.
 
 ### Research and learning
 
@@ -68,12 +66,10 @@ map: each chapter lists its pages, and "All documents" lists them all.
 
 ### Working notes of the agents
 
-- [Roadmap](agents/roadmap.md): Current status of the retune and Livox work as the agents keep it.
 - [Handoff](agents/handoff.md): The latest save point of an agent session.
 - [Shared preferences](agents/preferences.md): Working preferences shared by the agents.
 - [Environment](agents/environment.md): Local environment and workflow for builds and runs.
 - [Removal validation](agents/removal-validation.md): Validation record of the accelerometer-mode removal.
-- [Turn calibration measurements](agents/turn-calibration-measurements.md): Measurements of the turn recording, 2026-11-12.
 
 ## Changing the documentation
 
