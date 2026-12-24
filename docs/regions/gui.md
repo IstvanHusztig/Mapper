@@ -110,6 +110,10 @@ Do not undo any of these without a new decision.
   values; an error out of the window just as a run ends can free the view-model under its last notification; a section no
   longer shown still reads all its chunks; `pick_point` and `PlaceMarks::add_place` are dead and to be removed (10.4b).
   The room for points is known only while the cloud is drawn.
+- **Memory after Resume** (suspicion from reading the code, NOT MEASURED; master review of 2026-12-23, `eed54aa2..5724ed39`;
+  noted, not fixed: the user, 2026-12-24): results, sections and spot passes read in a pause (`may_read`) are not given back at
+  Resume, so a large recording could run short. A section's limit (half) and the overview's (a quarter) come from the free memory
+  at the time of reading, not from what the run still needs. To do: measure when a large recording is processed anyway.
 
 ## To split in the first job
 
