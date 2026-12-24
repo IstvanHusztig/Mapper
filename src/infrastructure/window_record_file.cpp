@@ -432,6 +432,8 @@ bool read_window_record(const fs::path &folder, WindowRecord &record, WindowReco
         record.end = RecordEnd::complete;
     else if (end == "cancelled")
         record.end = RecordEnd::cancelled;
+    else if (end == record_end_name(RecordEnd::merged))
+        record.end = RecordEnd::merged;
     else
     {
         why = "the manifest's end '" + end + "' is not known";

@@ -169,6 +169,11 @@ int run_replay_from(const std::vector<std::string> &args)
         log_error(reporter) << "Cannot read the run's record: " << why;
         return 1;
     }
+    if (record.end == RecordEnd::merged)
+    {
+        log_error(reporter) << "This is a merged result: no run to replay. Replay from one of the results it was made from.";
+        return 1;
+    }
     const bool same_settings = manifest.settings_hash == this_build_run_info("", config).settings_hash;
     // a build with uncommitted changes names only its commit: two such builds may differ in code (master review 2026-12-13)
     if (const std::string build = this_build_run_info("", config).commit;

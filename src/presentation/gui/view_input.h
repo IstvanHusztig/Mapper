@@ -23,7 +23,6 @@ struct ViewOptions
     bool view_cube = true;   // and, in orthographic projection, the scale bar
     bool map_axes = true;    // the axes drawn in the map
     ColourMode colour_mode = ColourMode::Height; // the point cloud's
-    bool trajectory_by_window = true;            // the trajectory coloured by its windows' verdicts
     float edge_shading = 0.4f;                   // 0 (none) to 1
     float point_size_px = 2.0f;                  // the point cloud's
     // Points behind a surface are not drawn, and the trajectory behind it is covered (10.6m, 10.6n; CloudHiding in

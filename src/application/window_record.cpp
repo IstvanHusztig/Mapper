@@ -90,6 +90,8 @@ const char *record_end_name(RecordEnd end)
         return "complete";
     case RecordEnd::cancelled:
         return "cancelled";
+    case RecordEnd::merged:
+        return "merged";
     }
     return "?";
 }

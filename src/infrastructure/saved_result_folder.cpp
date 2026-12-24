@@ -1,4 +1,5 @@
 #include "saved_result_folder.h"
+#include "result_layout.h"
 
 #include "cloud_cubes.h"
 #include "laz_export.h"
@@ -189,7 +190,7 @@ namespace
 
     fs::path chunk_file(const fs::path &folder, std::size_t c)
     {
-        return folder / ("scan_lio_" + std::to_string(c) + ".laz");
+        return folder / result_layout::chunk_cloud(c);
     }
 
     OverviewSource source_of(const fs::path &file)
@@ -218,7 +219,7 @@ namespace
         key.rule = overview_rule_values();
         for (std::size_t c = 0; c < chunks; c++)
             key.sources.push_back(source_of(chunk_file(folder, c)));
-        key.sources.push_back(source_of(folder / "session_poses.mrp"));
+        key.sources.push_back(source_of(folder / result_layout::poses));
         return key;
     }
 
@@ -461,7 +462,7 @@ FullDensityReader::FullDensityReader(const fs::path &folder) : folder_(folder)
 std::vector<SavedPoint> FullDensityReader::read(std::size_t chunk, const std::atomic<bool> *cancel) const
 {
     std::vector<SavedPoint> points;
-    const fs::path file = folder_ / ("scan_lio_" + std::to_string(chunk) + ".laz");
+    const fs::path file = folder_ / result_layout::chunk_cloud(chunk);
     if (chunk >= poses_.size() || !fs::is_regular_file(file))
         return points;
     double first_s = 0.0, last_s = 0.0;

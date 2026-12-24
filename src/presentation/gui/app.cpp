@@ -817,7 +817,7 @@ namespace
             const ColourMode mode = scene.shown_mode(options_.colour_mode);
             legends = colour_legend(look, view, legends, mode, scene.range(mode)) - px(8.0f);
         }
-        if (options_.trajectory && options_.trajectory_by_window && !run_view_.front_session().nodes().empty())
+        if (options_.trajectory && !run_view_.front_session().nodes().empty())
             window_legend(look, view, legends, run_view_.front_session());
     }
 
@@ -965,8 +965,8 @@ namespace
                 continue;
             }
             const WindowState state = window_state(session.window(node.window));
-            trajectory.push_back({node.position, rgb(options_.trajectory_by_window ? window_colour(colours, state) : colours.trajectory)});
-            if (options_.trajectory_by_window && state == WindowState::Bad)
+            trajectory.push_back({node.position, rgb(window_colour(colours, state))});
+            if (state == WindowState::Bad)
                 bad.push_back(trajectory.back());
         }
         trajectory_buffer_.set(trajectory);

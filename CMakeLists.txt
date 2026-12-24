@@ -193,7 +193,8 @@ add_library(lo_domain STATIC
   src/domain/reflectivity_response.cpp
   src/domain/settings_refusals.cpp
   src/domain/passage_rests.cpp
-  src/domain/cloud_registration.cpp)
+  src/domain/cloud_registration.cpp
+  src/domain/cloud_merge.cpp)
 target_include_directories(lo_domain PUBLIC
   src/domain
   ${EIGEN3_INCLUDE_DIR}
@@ -271,6 +272,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/solve_snapshot_file.cpp
   src/infrastructure/probe_rows_csv.cpp
   src/infrastructure/run_result_folder.cpp
+  src/infrastructure/merged_result.cpp
   src/infrastructure/overview_file.cpp
   src/infrastructure/place_export.cpp
   src/infrastructure/saved_result_folder.cpp

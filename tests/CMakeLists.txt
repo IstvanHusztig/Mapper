@@ -36,6 +36,8 @@ add_executable(lidar_odometry_tests
   scan_to_map_test.cpp
   ndt_map_test.cpp
   cloud_registration_test.cpp
+  cloud_merge_test.cpp
+  merged_result_test.cpp
   synthetic_recording.cpp
   synthetic_recording_test.cpp
   synthetic_inertial.cpp
