@@ -71,7 +71,10 @@ Do not undo any of these without a new decision.
   (`places_report`, `src/presentation/gui/place_report.{h,cpp}`), written anew after each save of the places
   (`write_places_report`, `place_notes_file`); without a mark of the user's only over one already there. "Found here too"
   and "No automatic warning here" are gone from a place's box and the report (the list shows it); "Not judged: <why>"
-  stays (`not_judged`, `place_marks`).
+  stays (`not_judged`, `place_marks`). A spot whose points are not loaded keeps the passes and the "dMapper:" sentences
+  the file already has of it, while its position, radius and the walk (length, duration, start time) are the same; the
+  report is written again when a spot's points are loaded, also with another radius. `SavedResult::record_note` names
+  paths from the result's folder on, so the report holds no full path.
 - **Density** (2026-12-15 and -17): no fixed limit of points (the limits follow the free memory); the overview is coarsened,
   never a part of the walk dropped; flat surfaces thinned harder than edges and rails. Full density is loaded only for what
   is marked for analysis (2026-12-15), a spot's passes only within 1.5 m of the spot. "Most points" is not a setting
@@ -109,6 +112,10 @@ Do not undo any of these without a new decision.
   2026-12-22. Not this region's: `--probe report` counts the move as work of the later stages and still says "held by the
   surface pattern" (orchestrator); `placed_move` keeps the slipped move (lidar-matching; slightly in the back-end's weak
   rule).
+- **Two dMapper windows on one result** (noted, not fixed: the user, 2026-12-24): the window whose list was refused (the
+  other one changed `places_to_check.json`) can still write its older `places_report.txt` over the newer one when a spot's
+  points finish loading (`PlaceMarks::follow_report` does not check the refusal). The list is safe (its fingerprint).
+  Remedy: open the result in one window only; the next change in the window with the newer list writes the right report.
 - Listed as open in `openspec/changes/per-term-probes/tasks.md` (not re-checked against the code): two dMapper windows share one
   `gui_log.txt` (10.4c); `Camera::go_to` during a view transition freezes its angles midway; two separate edits of one field
   merge into one undo step; a section being read when the marked points or the spot radius change is filed with the old

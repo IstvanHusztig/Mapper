@@ -41,8 +41,8 @@
   }
   function esc(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
   function marked(t, words) {
-    var re = new RegExp("(" + words.map(function (w) { return esc(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + ")", "gi");
-    return esc(t).replace(re, "<mark>$1</mark>");
+    var re = new RegExp("(" + words.map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }).join("|") + ")", "gi");
+    return t.split(re).map(function (part, k) { return k % 2 ? "<mark>" + esc(part) + "</mark>" : esc(part); }).join("");
   }
   function score(h, words) {
     var sum = 0;
@@ -51,8 +51,7 @@
       if (!inTitle && !inPage && !count) return 0;
       sum += (inTitle ? 30 : 0) + (inPage ? 6 : 0) + Math.min(count, 10) + (count ? 2 : 0);
     }
-    if (h.e.g === "For developers") sum -= 40; // the developers' notes come after the guide
-    return Math.max(sum, 1);
+    return h.e.g === "For developers" ? sum / 2 : sum; // the developers' notes come after the guide, their own order kept
   }
   function piece(h, words) {
     var at = Math.max(0, h.x.indexOf(words[0]) - 40);

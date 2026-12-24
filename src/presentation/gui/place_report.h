@@ -21,5 +21,7 @@ struct ReportedPlace
 // whether the list holds anything of the user's: a place added, or a found one renamed or with a note
 bool has_marks(const Session &session);
 
-// the report's text, UTF-8, without any path; box: one per place of the session
-std::string places_report(const Session &session, const SavedResult &result, const std::vector<ReportedPlace> &box);
+// The report's text, UTF-8, without any path; box: one per place of the session. before: the report written so far, if
+// any: a spot whose points are not loaded now keeps the passes and sentences it has there, as long as the spot is the
+// same one (place, radius) of the same walk.
+std::string places_report(const Session &session, const SavedResult &result, const std::vector<ReportedPlace> &box, const std::string &before = {});

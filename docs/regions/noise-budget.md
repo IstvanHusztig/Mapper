@@ -274,8 +274,8 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
 - 2026-11-12 β 0.1 with α 0.1: Livox 2 "looks really good" (user), Livox 1 doubled walls (user). Same change,
   `motion-prior-results.md`.
 - 2026-11-10 Yaw hold in a window: gyro ~34 per deg² against NDT 7e3–2e5 per deg². Sweep of k on livox/1 (bends > 3° /
-  largest): 7.09 16 / 18.0°; 4 6 / 13.7°; 2.257 6 / 16.4° (broken); 1 0 / 2.4°, but small perturbations still move it
-  > 1 m. livox/2 at k = 1: the break at 307 s gone, bends > 3° in 0–300 s 64 → 15. Memory note
+  largest): 7.09 16 / 18.0°; 4 6 / 13.7°; 2.257 6 / 16.4° (broken); 1 0 / 2.4°, but small perturbations still move it > 1 m.
+  livox/2 at k = 1: the break at 307 s gone, bends > 3° in 0–300 s 64 → 15. Memory note
   `fast-turn-fragility-state.md`.
 - 2026-10-17 D4 (C5): the Cauchy factor removed, sigmas ×√π. 44_short moved up to 3.1 cm (the dropped (1+x²) factor,
   ~1e-6 of the weight, amplified); six-cut gallery heading mean −4.52° vs −4.31° (range −4.71…−4.02): accepted. Memory

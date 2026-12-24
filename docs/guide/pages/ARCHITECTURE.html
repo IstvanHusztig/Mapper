@@ -103,7 +103,7 @@ tests/               -&gt; unit tests, linking lo_infrastructure (and with it th
 <p>Each library's include directories enforce the dependency rule: a domain file that includes LASzip doesn't compile. There is no <code>core</code> library any more (step 11). The vendored <code>3rdparty/</code> holds only what dMapper builds against.</p>
 <h2 id="6-migration-roadmap">6. Migration roadmap</h2>
 <p>Each step is one OpenSpec change, validated against the baseline.</p>
-<ol>
+<ol start="0">
 <li>✅ <b>Golden baseline and test harness</b> (done 2026-10-01): <code>tools/compare_baseline.py</code>, manifests for <code>44</code> and <code>44_short</code> in <code>tools/baseline/</code>, the <code>cut_recording</code> tool, and doctest with the <code>lidar_odometry_tests</code> target. Two identical runs were confirmed bit-identical on both datasets. See <code>tools/README.md</code>.</li>
 <li>✅ <b>Split config from state</b> (done 2026-10-01): <code>OdometryConfig</code> (const in the pipeline), <code>OdometryState</code> (incl. <code>RunPaths</code>) and <code>GuiPreferences</code>; the TOML file is byte-identical (golden test in <code>tests/</code>).</li>
 <li>✅ <b>Extract <code>OdometryPipeline</code></b> (done 2026-10-01): <code>src/application/odometry_pipeline.{h,cpp}</code>. CLI and GUI both run load → odometry → loop closure → consistency → save. The CLI ignores the working directory's <code>default_settings.toml</code>, and the GUI loads it from the exe folder.
@@ -136,7 +136,7 @@ tests/               -&gt; unit tests, linking lo_infrastructure (and with it th
 </ul></li>
 </ol>
 <p>Steps 8–11 were added on 2026-10-03. They cover the goals that steps 0–7 still leave open.</p>
-<ol>
+<ol start="8">
 <li>✅ <b>Tests for loop closure and consistency</b> (done 2026-10-04, <code>loop-closure-consistency-tests</code>): <code>tests/synthetic_recording.{h,cpp}</code> drives two laps around a block (44 windows, 132,000 points, corners with the turn rate ramped over 0.5 s), shared with 6c's scene helpers, and <code>tests/memory_point_store.h</code> stands in for the <code>PointStore</code>. Findings, kept as expected failures (<code>doctest::should_fail</code>) with their cause:
 <ul>
 <li><b>Loop closure</b> halves second-lap drift (575 → 112 mm, 5 loops), but moves a trajectory that is already right by 32 mm / 0.09°: each aligned revisit still registers a 1–3 cm "correction", and the pose graph spreads it. With points only within 6 m it accepted a false loop (1.5 m). Its scenarios take about 20 s each in Release and more than 15 minutes in Debug, so they are skipped in the regular run and run with <code>--no-skip</code> (user decision).</li>

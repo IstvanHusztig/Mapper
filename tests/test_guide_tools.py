@@ -58,6 +58,17 @@ class Markdown(unittest.TestCase):
                          "<ul><li>one goes on<ul><li>inner</li></ul></li><li>two</li></ul>")
         self.assertIn("<ol>", self.html("1. one\n2. two\n"))
 
+    def test_a_numbered_list_keeps_its_first_number(self):
+        self.assertEqual(self.html("0. zero\n1. one\n\nText\n\n8. eight\n9. nine\n").replace("\n", ""),
+                         '<ol start="0"><li>zero</li><li>one</li></ol><p>Text</p><ol start="8"><li>eight</li><li>nine</li></ol>')
+
+    def test_a_sentence_goes_on_with_a_number_or_a_bar(self):
+        self.assertEqual(self.html("- lost (0.048 m with gain\n  0) and more\n- two\n").replace("\n", ""),
+                         "<ul><li>lost (0.048 m with gain 0) and more</li><li>two</li></ul>")
+        self.assertEqual(self.html("a / `b /\n|c|`\n#5 too"), "<p>a / <code>b / |c|</code> #5 too</p>")
+        self.assertIn("<ol>", self.html("Text\n1. a list from one\n"))
+        self.assertIn("<table>", self.html("Text\n| a |\n|---|\n| 1 |\n"))
+
     def test_marks_inside_code_stay_as_they_are(self):
         self.assertEqual(self.html("a `**b** <c>` **d** *e* 2 * 3 * 4"),
                          "<p>a <code>**b** &lt;c&gt;</code> <b>d</b> <i>e</i> 2 * 3 * 4</p>")
@@ -93,15 +104,43 @@ class Guide(unittest.TestCase):
         fewer = [item for item in build_guide.LISTED if item[2] != "roadmap.md"]
         self.assertEqual(build_guide.pages_without_chapter(fewer), ["roadmap.md"])
 
+    def test_a_missing_picture_or_script_and_a_mistyped_place_are_found(self):
+        page = build_guide.GUIDE / "result.html"
+        links = [build_guide.guide_link("roadmap.md", href, "") for href in ("index.html#t-nothing", "README.md#nothing")]
+        files = {**self.files, page: self.files[page] + '<img src="pictures/none.webp"><script src="none.js"></script>'
+                 + "".join(f'<a href="{href}">x</a>' for href in links)}
+        self.assertEqual(build_guide.broken_links(files), [
+            "result.html: no such file: none.js", "result.html: no such file: pictures/none.webp",
+            "result.html: no such place: documents.html#nothing", "result.html: no such place: index.html#t-nothing"])
+        self.assertEqual(build_guide.missing_pictures(build_guide.read(build_guide.GUIDE / "guide.css")), [])
+        self.assertEqual(build_guide.missing_pictures('a { background: url("pictures/none.webp"), url(data:x) }'),
+                         ["guide.css: no such file: pictures/none.webp"])
+
+    def test_the_made_files_are_as_they_would_be_made_now(self):
+        self.assertEqual(build_guide.stale(self.files), [])
+        page = build_guide.GUIDE / "result.html"
+        self.assertEqual(build_guide.stale({page: self.files[page] + "x"}), ["stale: docs/guide/result.html (run python tools/build_guide.py)"])
+
+    def test_a_page_in_the_wrong_place_and_a_chapter_without_a_part_are_found(self):
+        self.assertEqual(build_guide.left_over(self.files), [])
+        fewer = {p: t for p, t in self.files.items() if p != build_guide.DOCS / "performance.html"}
+        self.assertEqual(build_guide.left_over(fewer), ["not made by anything: docs/performance.html (a page is edited in docs/guide/body/)"])
+        self.assertEqual(build_guide.unknown_chapters(["index", "window", "forgotten"]), ["no such chapter in PARTS: docs/guide/body/forgotten.html"])
+
     def test_two_pages_never_share_a_file(self):
         self.assertEqual(build_guide.one_name_twice([item[2] for item in build_guide.LISTED]), [])
         self.assertEqual(build_guide.one_name_twice(["Notes.md", "guide/pages/notes.html"]),
                          ["one file for two pages: Notes.md and guide/pages/notes.html"])
+        self.assertEqual(build_guide.one_name_twice(["Notes.md", "Notes.md"]), ["named twice in docs/README.md: Notes.md"])
 
     def test_places_of_the_old_guide_are_led_on(self):
         self.assertEqual(build_guide.guide_link("regions/gui.md", "../index.html#t-pose", "../"), "../terms.html#t-pose")
         self.assertEqual(build_guide.guide_link("roadmap.md", "index.html#p-loop", "../"), "../settings.html#p-loop")
         self.assertEqual(build_guide.guide_link("roadmap.md", "regions/gui.md#x", "../"), "../pages/regions-gui.html#x")
+        self.assertEqual(build_guide.guide_link("roadmap.md", "index.html#practice", "../"), "../recording.html#top")
+        for places in build_guide.OLD_PAGE_PLACES.values():
+            for page, _, place in (target.partition("#") for target in places.values()):
+                self.assertIn(f'id="{place}"', self.files[build_guide.GUIDE / page])
         self.assertEqual(build_guide.guide_link("regions/gui.md", "../../src/main.cpp", "../"), "../../../src/main.cpp")
 
 

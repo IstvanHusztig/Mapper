@@ -60,6 +60,8 @@ public:
     // writes their report beside it (places_report.txt, 10.7); without a mark of the user's only over one that is there.
     // Why it could not be written is logged; the list is saved all the same
     void save_places_report(const std::string &text, bool marks, std::uint64_t result_number);
+    // the report as it is in the shown result's folder; empty: none
+    std::string saved_places_report(std::uint64_t result_number) const;
     // the shown result's list is not written by this window until the result is opened again (the file can't be read,
     // or another window or program changed it); a save that failed otherwise is tried again
     bool place_notes_refused() const;
