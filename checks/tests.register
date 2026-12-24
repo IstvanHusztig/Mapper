@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 848 cases (7 should_fail, 42 skip), 6411 assertions, 748 python tests
-# assertions by macro: CHECK 4611, CHECK_FALSE 592, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1129, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 374 calls of helpers, 2482 values, 1157 loop lines, 3226 number lines; 103 built files; 2421 python assertions
+# totals: 851 cases (7 should_fail, 42 skip), 6430 assertions, 748 python tests
+# assertions by macro: CHECK 4617, CHECK_FALSE 595, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1139, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 374 calls of helpers, 2485 values, 1158 loop lines, 3229 number lines; 103 built files; 2421 python assertions
 # python lines by kind: assert 2443, call 117, conditional 2, default 110, guarded 107, loop 164, number 2180, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -1987,6 +1987,29 @@
   assert: CHECK(begun())
   assert: CHECK(model.status().state == RunState::Cancelled)
   assert: CHECK_FALSE(begun())
+
+[case] tests/gui_run_queue_test.cpp :: run queue: a run stopped while saving, which then fails, leaves no part of its result either
+  markers: -
+  assert: REQUIRE(write_still_recording(a.path))
+  assert: REQUIRE(model.pick_recording(a.text()))
+  assert: REQUIRE(model.start_run())
+  assert: CHECK(done)
+  assert: CHECK(model.status().state == RunState::Cancelled)
+  assert: CHECK_FALSE(fs::exists(part))
+
+[case] tests/gui_run_queue_test.cpp :: run queue: the duration saved with a result leaves out the pauses
+  markers: -
+  assert: REQUIRE(write_still_recording(a.path))
+  assert: REQUIRE(model.pick_recording(a.text()))
+  assert: REQUIRE(model.start_run())
+  value: const auto until = Clock::now() + std::chrono::minutes(1)
+  number: std::this_thread::sleep_for(std::chrono::milliseconds(1))
+  assert: CHECK(model.progress().parked())
+  number: std::this_thread::sleep_for(std::chrono::seconds(1))
+  assert: REQUIRE(status.state == RunState::Finished)
+  assert: REQUIRE((odometry && saving && status.summary))
+  assert: CHECK(status.summary->elapsed_seconds > 0.0)
+  assert: CHECK(status.summary->elapsed_seconds < with_pause - 0.9)
 
 [file] tests/gui_scene_test.cpp
   number: session_of() :: session.add_point({{1.0f, 2.0f, z}, 10.0f, 0.0f})
@@ -8187,6 +8210,18 @@
   assert: CHECK(place_card(result, {windows(50, 60)}).parts.empty())
   assert: CHECK(place_card(result, {windows(3, 8)}).parts.empty())
 
+[case] tests/place_card_test.cpp :: place card: the odometry's own move of a place found again is not told as a later stage's
+  markers: -
+  value: SavedResult result = walk(100, Eigen::Vector3d::Zero())
+  loop: for (int k = 3; k <= 5; k++)
+  number: result.trajectory[k + 1].pose.translation().y() += 0.6
+  value: PlaceCard card = place_card(result, {windows(4, 6), windows(3, 7)})
+  assert: REQUIRE(card.parts.size() == 2)
+  assert: CHECK_FALSE(card.parts[0].moved)
+  assert: CHECK_FALSE(card.parts[0].largest_m)
+  assert: REQUIRE(card.parts[1].largest_m)
+  assert: CHECK(*card.parts[1].largest_m == doctest::Approx(0.0))
+
 [case] tests/place_card_test.cpp :: place card: the windows a pass lies in, by its times
   markers: -
   value: const SavedResult result = walk(100, Eigen::Vector3d::Zero())
@@ -8202,11 +8237,11 @@
   number: options.finest_m = options.coarsest_m = 1.0
   assert: REQUIRE(saved.windows.size() == report.size())
   value: double largest = 0.0, apart = 0.0
-  value: std::size_t compared = 0
+  value: std::size_t compared = 0, found_again = 0
   loop: for (std::size_t k = 0; k < report.size(); k++)
   assert: REQUIRE(card.parts.size() == 1)
   value: const std::optional<double> &moved = card.parts[0].largest_m
-  assert: CHECK(compared + 1 >= report.size())
+  assert: CHECK(compared + found_again + 1 >= report.size())
   assert: CHECK(apart < 1e-4)
 
 [file] tests/place_notes_test.cpp
