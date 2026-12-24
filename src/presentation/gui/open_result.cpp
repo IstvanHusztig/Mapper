@@ -462,6 +462,21 @@ std::string OpenResult::save_place_notes(const PlaceNotes &notes, std::uint64_t 
     return error;
 }
 
+void OpenResult::save_places_report(const std::string &text, bool marks, std::uint64_t result_number)
+{
+    std::filesystem::path folder;
+    {
+        std::lock_guard<std::mutex> lock(result_mutex_);
+        if (!shown_.result || shown_.number != result_number)
+            return;
+        folder = shown_folder_;
+    }
+    const std::string error = write_places_report(folder, text, !marks);
+    if (!error.empty() && error != last_report_error_) // once per reason, as the list's
+        log_warning(log_) << "result view: the report of the places was not written: " << error;
+    last_report_error_ = error;
+}
+
 bool OpenResult::place_notes_refused() const
 {
     std::lock_guard<std::mutex> lock(result_mutex_);

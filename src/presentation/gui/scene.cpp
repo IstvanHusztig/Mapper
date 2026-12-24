@@ -1,5 +1,7 @@
 #include "scene.h"
 
+#include "clock_text.h"
+
 #include <algorithm>
 #include <cmath>
 #include <unordered_set>
@@ -365,4 +367,9 @@ std::vector<Eigen::Vector3f> Scene::shown_nodes() const
             for (const TrajectoryNode &node : session.nodes())
                 out.push_back(session.placement * node.position);
     return out;
+}
+
+std::string from_to(const Session &session, double from_s, double to_s)
+{
+    return clock_text(from_s - session.start_s) + " to " + clock_text(to_s - session.start_s);
 }

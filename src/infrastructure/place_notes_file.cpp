@@ -110,6 +110,47 @@ namespace
     {
         return static_cast<std::int64_t>(std::hash<std::string>{}(bytes) | 1u);
     }
+
+    // writes the text through a temporary file and a rename, so a failure never leaves half a file; empty on success,
+    // else why it failed
+    std::string replace_file(const fs::path &file, const std::string &text)
+    {
+        // a name of its own per write, so that two windows on one result never write into one temporary file
+        std::random_device random;
+        fs::path temporary = file;
+        temporary += "." + std::to_string(random()) + std::to_string(random()) + ".tmp";
+        try
+        {
+            {
+                std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+                if (!out)
+                    return shown(file) + " can't be written (its temporary file)";
+                out << text;
+                out.close();
+                if (!out)
+                {
+                    std::error_code ignored;
+                    fs::remove(temporary, ignored); // a part of it may be there (master review of aec82b41)
+                    return shown(file) + " can't be written (its temporary file)";
+                }
+            }
+            std::error_code error;
+            fs::rename(temporary, file, error); // replaces the old one
+            if (error)
+            {
+                const std::string why = shown(file) + " can't be replaced: " + error.message();
+                fs::remove(temporary, error);
+                return why;
+            }
+        }
+        catch (const std::exception &e)
+        {
+            std::error_code ignored;
+            fs::remove(temporary, ignored);
+            return shown(file) + " can't be written: " + e.what();
+        }
+        return {};
+    }
 }
 
 PlaceNotesRead read_place_notes(const fs::path &folder)
@@ -197,45 +238,19 @@ std::string write_place_notes(const fs::path &folder, const PlaceNotes &notes, s
     for (const PlaceNote &note : notes.places)
         places.push_back(json_of(note));
     const nlohmann::json j = {{"schema", schema}, {"places", places}};
-    const fs::path file = folder / place_notes_file_name;
-    // a name of its own per write, so that two windows on one result never write into one temporary file
-    std::random_device random;
-    const fs::path temporary = folder / (std::string(place_notes_file_name) + "." + std::to_string(random()) + std::to_string(random()) + ".tmp");
-    std::int64_t written = 0;
-    try
-    {
-        // text that is not UTF-8 (it never should be: ImGui edits UTF-8) is written with the replacement character
-        const std::string text = j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
-        written = text_stamp(text + '\n');
-        {
-            std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
-            if (!out)
-                return shown(file) + " can't be written (its temporary file)";
-            out << text << '\n';
-            out.close();
-            if (!out)
-            {
-                std::error_code ignored;
-                fs::remove(temporary, ignored); // a part of it may be there (master review of aec82b41)
-                return shown(file) + " can't be written (its temporary file)";
-            }
-        }
-        std::error_code error;
-        fs::rename(temporary, file, error); // replaces the old list
-        if (error)
-        {
-            const std::string why = shown(file) + " can't be replaced: " + error.message();
-            fs::remove(temporary, error);
-            return why;
-        }
-    }
-    catch (const std::exception &e)
-    {
-        std::error_code ignored;
-        fs::remove(temporary, ignored);
-        return shown(file) + " can't be written: " + e.what();
-    }
+    // text that is not UTF-8 (it never should be: ImGui edits UTF-8) is written with the replacement character
+    const std::string text = j.dump(2, ' ', false, nlohmann::json::error_handler_t::replace) + '\n';
+    if (const std::string why = replace_file(folder / place_notes_file_name, text); !why.empty())
+        return why;
     if (known_stamp)
-        *known_stamp = written; // the text written, not the file read again: a change made since is not taken as ours
+        *known_stamp = text_stamp(text); // the text written, not the file read again: a change made since is not taken as ours
     return {};
+}
+
+std::string write_places_report(const fs::path &folder, const std::string &text, bool only_over_one)
+{
+    std::error_code ignored;
+    if (only_over_one && !fs::exists(folder / places_report_file_name, ignored))
+        return {};
+    return replace_file(folder / places_report_file_name, text);
 }
