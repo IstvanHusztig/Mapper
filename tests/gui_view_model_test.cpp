@@ -395,6 +395,15 @@ TEST_CASE("gui view-model: a recording that gives no window fails to load, and n
     CHECK(model.status().state == RunState::Failed);
     CHECK_FALSE(model.status().reason.empty());
     CHECK_FALSE(fs::exists(folder.path / "lio_result_0"));
+    // the log and the settings stay, in a folder named as failed (11.10)
+    int left = 0, logs = 0;
+    for (const auto &entry : fs::directory_iterator(folder.path / "lio_result_0_failed"))
+    {
+        left++;
+        logs += entry.path().filename().string().starts_with("dMapper_log_");
+    }
+    CHECK(left == 2);
+    CHECK(logs == 1);
 }
 
 TEST_CASE("gui view-model: a saved run's summary says what was saved")

@@ -1333,6 +1333,7 @@ def write_result_folder(folder, out_path, in_path, stamp, elapsed, commit, data=
     (folder / "trajectory_lio_0.csv").write_text("timestamp x y z\n1 0.0 0.0 0.0\n2 1.0 0.5 0.0\n")
     (folder / "scan_lio_0.laz").write_bytes(data)
     (folder / "scan_lio_0.asc").write_text(f"foreign {stamp}\n")
+    (folder / f"dMapper_log_0.1.0_{stamp}.txt").write_text(f"{stamp[11:]} the run's log\n")
 
 
 class CompareBaselineTests(unittest.TestCase):
@@ -1355,7 +1356,7 @@ class CompareBaselineTests(unittest.TestCase):
 
     def test_folders_that_differ_only_in_run_dependent_fields_are_identical(self):
         code, out = self.run_tool(self.b, self.a)
-        self.assertEqual((code, out.strip()), (0, "IDENTICAL: 5 files"))  # the .asc file is not one of them
+        self.assertEqual((code, out.strip()), (0, "IDENTICAL: 5 files"))  # the .asc file and the log are not among them
 
     def test_a_changed_setting_is_not_normalised_away(self):
         toml = next(self.b.glob("dMapper_params_*.toml"))

@@ -54,6 +54,32 @@ namespace
             log_info(logger) << "replay: steps not solved" << under << " (the window moved by the others):" << some_failed;
     }
 
+    // a replay on another recording than the record's says nothing about the run
+    void warn_of_another_recording(const std::vector<RecordedFile> &recorded, const std::vector<RecordedFile> &now, Logger &logger)
+    {
+        if (recorded.empty() || now.empty())
+            return;
+        const std::string differences = recording_differences(recorded, now);
+        if (differences.empty())
+            log_info(logger) << "replay from the record: the recording is the one the run read";
+        else
+            log_warning(logger) << "replay from the record: another recording than the run's: " << differences;
+    }
+
+    // false, with the reason logged: the recording can't be loaded. The record's files are then those read here, which a
+    // result saved by the replay comes from.
+    bool load_recording(OdometryPipeline &pipeline, const std::string &recording, WindowRecord &record, Logger &logger)
+    {
+        if (!pipeline.load())
+        {
+            log_error(logger) << (pipeline.load_refusal().empty() ? "the recording could not be loaded from '" + recording + "'" : pipeline.load_refusal());
+            return false;
+        }
+        warn_of_another_recording(record.recording, pipeline.state.recording, logger);
+        record.recording = pipeline.state.recording;
+        return true;
+    }
+
     // The later stages and the result, as a run makes them; the result's window record too, or, when there is
     // none to write (no_record says why), a warning: without it the result view cannot judge the windows. false: nothing is saved.
     bool save_result_to_end(OdometryPipeline &pipeline, const std::string &out, const OdometryConfig &config, const GuiPreferences &gui,
@@ -173,12 +199,8 @@ int run_replay_from(const std::vector<std::string> &args)
         return 1;
     }
     OdometryPipeline pipeline(config, reporter, reporter, make_folder_inputs(input_file_names, reporter), make_run_services(), paths);
-    if (!pipeline.load())
-    {
-        log_error(reporter) << (pipeline.load_refusal().empty() ? "the recording could not be loaded from '" + cmd.recording + "'"
-                                                                : pipeline.load_refusal());
+    if (!load_recording(pipeline, cmd.recording, record, reporter))
         return 1;
-    }
     const std::size_t n_windows = pipeline.windows.size();
     const std::size_t first = cmd.against.empty() ? cmd.first : against.first;
     const std::size_t last = cmd.against.empty() ? std::min(cmd.last, n_windows - 1) : against.last;

@@ -9,6 +9,7 @@
 #include "odometry_config.h"
 #include "odometry_pipeline.h"
 #include "odometry_snapshot_file.h"
+#include "run_log_file.h"
 #include "run_services.h"
 #include "iteration_table_csv.h"
 #include "settings_refusals.h"
@@ -67,33 +68,87 @@ namespace
         log_error(logger) << "the odometry stopped before the end of the recording (the reason is above); the result saved is not complete";
         return 1;
     }
+
+    // what the command line names, and the settings read from its parameters file
+    struct CliRun
+    {
+        std::string recording, output;
+        std::string snapshot; // --from-snapshot; empty: the odometry runs
+        OdometryConfig config;
+        RunPaths paths;
+        GuiPreferences gui;
+    };
+
+    // the run itself; saved: whether it came to its result. The exit code.
+    int process_recording(const CliRun &run, TomlConfigRepository &config_repository, Logger &logger, ProgressReporter &progress, bool &saved);
 }
 
 int run_cli(int argc, char *argv[])
 {
+    CliRun run{argv[1], argv[3], argc == 6 ? argv[5] : "", {}, {}, {}};
     // CLI settings: built-in defaults + the given file only (independent of the working directory)
-    OdometryConfig config{};
-    RunPaths paths;
-    GuiPreferences gui;
     TomlConfigRepository config_repository;
-    if (!fs::is_regular_file(argv[2]) || !config_repository.load(argv[2], config, paths, gui))
+    if (!fs::is_regular_file(argv[2]) || !config_repository.load(argv[2], run.config, run.paths, run.gui))
     {
         std::cerr << "Cannot load parameters from: '" << argv[2] << "'" << std::endl;
         return 1;
     }
     std::cout << "Parameters loaded OK from: " << argv[2] << std::endl;
     // settings a stage has never run with: refused before any data is read
-    const std::vector<std::string> refusals = settings_refusals(config);
+    const std::vector<std::string> refusals = settings_refusals(run.config);
     for (const std::string &refusal : refusals)
         std::cerr << "Settings refused: " << refusal << std::endl;
     if (!refusals.empty())
         return 1;
 
+    // every message also to a log in the output folder, which an error leaves there with the settings
+    ConsoleReporter reporter;
+    RunLogFile log_file;
+    if (!log_file.open(run.output, run.recording, argv[2]))
+        log_warning(reporter) << "the run's log can't be written in '" << run.output << "'; the run goes on without it";
+    TeeLogger logger(reporter, log_file);
+    StagesInLog progress(reporter, log_file);
+    bool saved = false;
+    const auto save_settings = [&] { FolderResultSink(run.output, config_repository, logger).parameters(run.config, run.paths, run.gui); };
+    try
+    {
+        const int code = process_recording(run, config_repository, logger, progress, saved);
+        if (!saved)
+            save_settings();
+        return code;
+    }
+    catch (const std::exception &e)
+    {
+        log_error(log_file) << "run failed: " << e.what(); // main names it on the console
+        if (!saved)
+            save_settings();
+        throw;
+    }
+}
+
+namespace
+{
+// false, with the reason logged: nothing can be processed
+bool load_recording(OdometryPipeline &pipeline, const std::string &recording, Logger &logger)
+{
+    if (pipeline.load())
+        return true;
+    // (before 2026-12-06 the run went on without data and crashed in a later stage)
+    if (!pipeline.load_refusal().empty())
+        log_error(logger) << pipeline.load_refusal() << " Nothing is processed.";
+    else
+        log_error(logger) << "the recording could not be loaded from '" << recording << "'; nothing is processed";
+    return false;
+}
+
+int process_recording(const CliRun &run, TomlConfigRepository &config_repository, Logger &logger, ProgressReporter &progress, bool &saved)
+{
+    const OdometryConfig &config = run.config;
     std::chrono::time_point<std::chrono::system_clock> start, end;
     start = std::chrono::system_clock::now();
 
     std::vector<std::string> input_file_names;
-    for (const auto &entry : fs::directory_iterator(argv[1]))
+    for (const auto &entry : fs::directory_iterator(run.recording))
     {
         if (!entry.is_directory())
         {
@@ -102,29 +157,21 @@ int run_cli(int argc, char *argv[])
         }
     }
 
-    ConsoleReporter reporter;
-    OdometryPipeline pipeline(config, reporter, reporter, make_folder_inputs(input_file_names, reporter), make_run_services(), paths);
-    FolderWindowCaptureSink capture(argv[3], config);
+    OdometryPipeline pipeline(config, logger, progress, make_folder_inputs(input_file_names, logger), make_run_services(), run.paths);
+    FolderWindowCaptureSink capture(run.output, config);
     pipeline.set_window_capture(&capture);
-    FolderLoopClosureCaptureSink loop_closure_capture(argv[3], config); // capture_loop_closure: loop_closure_capture.bin
+    FolderLoopClosureCaptureSink loop_closure_capture(run.output, config); // capture_loop_closure: loop_closure_capture.bin
     pipeline.set_loop_closure_capture(&loop_closure_capture);
-    FolderWindowTermSink terms(argv[3], "", &config); // log_window_terms: window_terms.csv, window_features.csv, probe_rows.csv in the output folder
+    FolderWindowTermSink terms(run.output, "", &config); // log_window_terms: window_terms.csv, window_features.csv, probe_rows.csv in the output folder
     if (config.log_window_terms)
         pipeline.set_window_terms(&terms);
-    FolderSolveSnapshotSink snapshots(argv[3], config); // probe_snapshot_*: solve_snapshots.bin in the output folder
+    FolderSolveSnapshotSink snapshots(run.output, config); // probe_snapshot_*: solve_snapshots.bin in the output folder
     pipeline.set_solve_snapshots(&snapshots);
-    FolderWindowRecordSink record(argv[3], config); // write_window_record: record_<date-time>/ in the output folder
-    if (!pipeline.load())
-    {
-        // (before 2026-12-06 the run went on without data and crashed in a later stage)
-        if (!pipeline.load_refusal().empty())
-            log_error(reporter) << pipeline.load_refusal() << " Nothing is processed.";
-        else
-            log_error(reporter) << "the recording could not be loaded from '" << argv[1] << "'; nothing is processed";
+    FolderWindowRecordSink record(run.output, config); // write_window_record: record_<date-time>/ in the output folder
+    if (!load_recording(pipeline, run.recording, logger))
         return 1;
-    }
-    log_info(reporter) << "step_1_done";
-    if (config.write_window_record && argc != 6)
+    log_info(logger) << "step_1_done";
+    if (config.write_window_record && run.snapshot.empty())
     {
         // reserved once the recording is loaded and only where the odometry runs: a load that fails or a run from a
         // snapshot left an empty record folder before (master review 2026-12-13)
@@ -132,40 +179,40 @@ int run_cli(int argc, char *argv[])
         pipeline.set_window_record(&record);
     }
     else if (config.write_window_record)
-        log_info(reporter) << "write_window_record: no record, the odometry comes from the snapshot";
+        log_info(logger) << "write_window_record: no record, the odometry comes from the snapshot";
 
     bool odometry_complete = true;
-    if (argc == 6)
+    if (!run.snapshot.empty())
     {
         // the odometry from an earlier run's snapshot
         OdometrySnapshot snapshot;
         std::string why;
-        if (!read_odometry_snapshot(argv[5], config, snapshot, why) || !pipeline.restore_odometry(snapshot, why))
+        if (!read_odometry_snapshot(run.snapshot, config, snapshot, why) || !pipeline.restore_odometry(snapshot, why))
         {
-            log_error(reporter) << "Cannot use the odometry snapshot '" << argv[5] << "': " << why;
+            log_error(logger) << "Cannot use the odometry snapshot '" << run.snapshot << "': " << why;
             return 1;
         }
     }
     else
     {
         odometry_complete = pipeline.run_odometry();
-        save_iteration_table(argv[3], "", pipeline.state.window_iterations, reporter);
-        warn_if_not_written(terms, reporter);
-        report_probe_snapshots(config, snapshots, reporter);
+        save_iteration_table(run.output, "", pipeline.state.window_iterations, logger);
+        warn_if_not_written(terms, logger);
+        report_probe_snapshots(config, snapshots, logger);
         if (config.save_odometry_snapshot)
         {
-            const fs::path file = fs::path(argv[3]) / "odometry_snapshot.bin";
+            const fs::path file = fs::path(run.output) / "odometry_snapshot.bin";
             std::string why;
             if (write_odometry_snapshot(file, pipeline.snapshot(), config, why))
-                log_info(reporter) << "odometry snapshot written to " << file.string();
+                log_info(logger) << "odometry snapshot written to " << file.string();
             else
-                log_error(reporter) << "odometry snapshot not written: " << why;
+                log_error(logger) << "odometry snapshot not written: " << why;
         }
     }
     pipeline.post_process();
     if (config.passage_fit_strict && pipeline.state.passage_fit.status == "failed")
     {
-        log_error(reporter) << "passage_fit_strict: the passage stage failed (" << pipeline.state.passage_fit.error << "); nothing is saved";
+        log_error(logger) << "passage_fit_strict: the passage stage failed (" << pipeline.state.passage_fit.error << "); nothing is saved";
         return 1;
     }
 
@@ -176,11 +223,13 @@ int run_cli(int argc, char *argv[])
               << std::ctime(&end_time)
               << "Elapsed time: " << formatTime(elapsed_seconds.count()).c_str() << "s\n";
 
-    FolderResultSink sink(argv[3], config_repository, reporter);
-    FolderPassageReport passage_report(argv[3]); // use_passage_fit: the stage's tables, passage_*.csv
-    pipeline.save(sink, gui, elapsed_seconds.count(), &passage_report);
-    return exit_code_of_run(odometry_complete, reporter);
+    FolderResultSink sink(run.output, config_repository, logger);
+    FolderPassageReport passage_report(run.output); // use_passage_fit: the stage's tables, passage_*.csv
+    pipeline.save(sink, run.gui, elapsed_seconds.count(), &passage_report);
+    saved = true;
+    return exit_code_of_run(odometry_complete, logger);
 }
+} // namespace
 
 int run_replay(const std::vector<std::string> &args)
 {

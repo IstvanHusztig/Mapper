@@ -1023,16 +1023,22 @@ density only for the marked sections, and the camera moves smoothly over it with
 
 ## 11. What a run saves for it (design D14, D23; orchestrator)
 
-- [ ] 11.1 The diagnostics folder with an invocation id, reserved before the work; in it, at the end of the run, what
+      The user, 2026-12-24 ("yes, build I4 like that on a side branch"): 11.2, 11.4, 11.10 and the open part of 11.6 built
+      together; 11.1 and 11.8 dropped.
+- [x] 11.1 DROPPED (the user, 2026-12-24): the run's own log (11.10) says which loop edges were used and how long each
+      stage took, and the report reads it. It was: the diagnostics folder with an invocation id, reserved before the work; in it, at the end of the run, what
       the later stages did: the applied loop edges with their ranges, each stage's outcome and duration, the passage
       fit's outcome per portion; the report's part 5 reads it.
       Verify: doctests on the loop recording: the saved edges are those applied, not those first kept; a skipped and
       a failed stage are recorded as such; two replays of one parameter name have two folders; the result folder's
       file set is unchanged.
-- [ ] 11.2 The recording's content hash (the files the run read, in order, by role) in the manifest.
+- [x] 11.2 The recording's content hash (the files the run read, in order, by role) in the manifest.
+      Built 2026-12-24: SHA-256 per file (as `certutil -hashfile <file> SHA256` gives it), with role, name and size, in the
+      record's manifest, the log and the report; computed on a thread of its own while the recording is read;
+      `--replay-from` says whether the recording is the one the run read.
       Verify: doctests: a copy at another place verifies; one changed value inside an IMU file of equal size, a
       missing pair and a changed order are told apart from the original.
-- [ ] 11.3 The record: `window_record.csv` with the readings and the compact row for every window (design D14), the
+- [x] 11.3 (built in group 19, on by default since 2026-12-14) The record: `window_record.csv` with the readings and the compact row for every window (design D14), the
       row's own slots filled in `report_window` and `finish_window` and published before the window is announced; the
       jump's sigma along the weak axis from the full covariance; the manifest completed last; a debug setting as the
       test control (every `[lidar_odometry_debug_info]` key is written to the parameters file, so the golden TOML files
@@ -1042,7 +1048,9 @@ density only for the marked sections, and the camera moves smoothly over it with
       partial record that a reader does not take as complete; a file with the right count but a doubled and a missing
       window is refused; a `--from-snapshot` run without an odometry stage says so; every result of the loop guard is
       the same with the control on and off.
-- [ ] 11.4 The report reads the record, each part labelled with its source.
+- [x] 11.4 The report reads the record, each part labelled with its source.
+      Built 2026-12-24: `--probe report <result folder>` alone is enough: the feature table where there is one, else the
+      record's windows; the folder's own settings file and log unless others are named.
       Verify: doctest on the loop recording: the readings both sources hold are equal; a reading only one holds is
       shown with its source and not compared.
 - [x] 11.5 The limits for the overhead agreed with the user before the measurement.
@@ -1052,7 +1060,7 @@ density only for the marked sections, and the camera moves smoothly over it with
       in any trial (one stops the step); odometry time (median) at most 2 % longer; margin to the time limit per window
       (median) at most 2 % smaller; peak memory at most 2 % higher; the record's size at most 2 % of the result folder;
       the rebuild time of --replay-from reported, without a limit.
-- [ ] 11.6 The measurement of design D23 on one Release build, the control on and off in alternating repeated trials:
+- [x] 11.6 The measurement of design D23 on one Release build, the control on and off in alternating repeated trials:
       the two locked replays and 44_short; once with the GUI on a timed run; and the per-term table option's cost on
       the same runs, which the Analysis dropdown then shows beside the option.
       Verify: the table in this file; any window at the time limit stops the task.
@@ -1072,6 +1080,12 @@ density only for the marked sections, and the camera moves smoothly over it with
       6 trials each on master's build: odometry median 99.1 -> 92.7 s (single trials 89.6-118.4 s, the machine also
       busy), margin 8.705 -> 8.705 s, peak memory +0.4 %, 0 time-limit windows, results identical but the key. The
       per-term table option's cost: still not measured (this task stays open for it).
+      2026-12-24, 44_short by the command line, master 1834aece against I4, 2 trials each, alternating: whole run 85.9 and
+      86.4 s -> 85.1 and 87.1 s; odometry 73.0 and 73.6 -> 72.0 and 74.1 s; peak memory 513 and 511 MB in both; the
+      result 51.03 -> 51.07 MB (the log 30 kB); the 11 result files identical to the baseline. With the per-term table
+      on: odometry 78.5 and 80.4 s (about +8 % on the mean), whole run 91.3 and 94.2 s, the result 60.18 MB (+9.1 MB,
+      8.4 MB of it `probe_rows.csv`), peak memory unchanged, the map files identical. Hashing reads 220 MB/s: 2.8 s for a
+      610 MB cloud, on a thread beside the loading.
 - [x] 11.7 Stop, numbers to the user (judgment): the record becomes every run's default, or not; the control is removed
       only on a yes. Without it the result view works on runs made with the per-term table option.
       Decided 2026-12-14 (the user, on the recommendation): the record on by default in every run, the control kept as a
@@ -1079,13 +1093,13 @@ density only for the marked sections, and the camera moves smoothly over it with
       is not met on the L2 recording (5.24 % against 2 %): an exception the user granted, since the record's content per
       node is the same for every sensor and the result's size follows the sensor's point density; the time limit held
       on the second set (median, 6 trials each). The three manifests' settings hash changed with it.
-- [ ] 11.8 `tools/run_health.py` and `tools/honesty_report.py` take the flags, eligibility, limits and counts from the
+- [x] 11.8 DROPPED (the user, 2026-12-24): the old scripts go on reading the log. It was: `tools/run_health.py` and `tools/honesty_report.py` take the flags, eligibility, limits and counts from the
       record, with a denominator per reading; the old-log reader stays.
       Verify: fixtures: the first window, a missing eligible value, a ratio printed as 0.450, a bend of 3.0004 degrees,
       a duplicate row, a timeout, a default run; the consumers (`passage_chain.py`, `perturbation_sweep.py`,
       `run_livox4_gain_comparison.py`) run on a record and its log; the verify-run skill and the agents' instructions
       updated, `python tools/check_agent_setup.py` holds.
-- [ ] 11.10 PROPOSED, waits for the user's go (the user's idea, 2026-12-23): **a result folder that someone else can send us
+- [x] 11.10 (the user's idea, 2026-12-23; their go 2026-12-24) **a result folder that someone else can send us
       and we can trace**. An external user sends the whole folder; what is missing in it today:
       - the run's log, every message with its time, from the window and from the command line, written as the run goes
         (a crash keeps it), as `dMapper_log_<version>_<date-time>.txt`. A run that fails has no result folder today, so
@@ -1095,8 +1109,12 @@ density only for the marked sections, and the camera moves smoothly over it with
       - which recording it was: 11.2's content hash. We ask the user for the raw recording beside the result folder (the
         user, 2026-12-23): with it a section can be replayed, and the hash says that it is the one the result was made from.
       The log holds paths with the user's name: they are shortened to the recording's and the result's folder names.
-      Verify: a GUI and a CLI run of one recording have the same messages in their logs; a failed and a cancelled run
-      leave theirs; no path outside the two folders in it; every other result file byte-identical.
+      Built 2026-12-24: while a run of the window computes, its folder is `lio_result_<n>_running`; saved it is
+      `lio_result_<n>`, after an error `lio_result_<n>_failed` (log and settings; what was written before, if it failed
+      while saving). A stopped run leaves nothing (the user's decision of 2026-12-23). The command line writes into the
+      folder it was given. A spot's passes are in `places_report.txt` since 10.7.
+      Verify: a GUI and a CLI run of one recording have the same messages in their logs; a failed run leaves its log;
+      no path outside the two folders in it; every other result file byte-identical.
 - [ ] 11.9 Docs as 9.8. Merge after the step checks; the full 44 on the user's go.
 
 ## 12. The later stages' probe points (design D30, P8; the earlier group 5; back-end agent)

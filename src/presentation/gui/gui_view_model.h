@@ -14,6 +14,8 @@
 #include "opened_results.h"
 #include "place_exporter.h"
 #include "processing_setup.h"
+#include "run_folder.h"
+#include "run_log_file.h"
 #include "run_queue.h"
 
 #include <atomic>
@@ -178,10 +180,14 @@ private:
     };
 
     void process();
-    // on the worker thread: the run was cancelled; folder: the result folder it had begun (empty: none)
-    void end_cancelled(const std::filesystem::path &folder);
+    // on the worker thread: the run was cancelled; its folder is deleted
+    void end_cancelled();
+    // on the worker thread: the recording can't be processed, the reason logged
+    void end_not_loaded();
     // on the worker thread: an error ended the run; one that was stopped before ends as cancelled
-    void end_with_error(const std::filesystem::path &folder, const std::string &error);
+    void end_with_error(const std::string &error);
+    // on the worker thread: the run's log, with its settings beside it, stays in the folder named as failed
+    void keep_failed_run();
     RunSummary summary(const std::filesystem::path &folder, double elapsed_seconds) const;
     ProcessingSetup &setup() { return *setups_.at(selected_setup_); }
     const ProcessingSetup &setup() const { return *setups_.at(selected_setup_); }
@@ -204,7 +210,12 @@ private:
     GuiProgress progress_{console_, run_changed_};
     AnalysisOptions analysis_;
     OdometryConfig run_config_;
-    OdometryPipeline pipeline_{run_config_, log_, progress_};
+    // the run's own messages and stages, also to the log in its result folder
+    RunLogFile run_log_file_;
+    RunFolder run_folder_{run_log_file_};
+    TeeLogger run_log_{log_, run_log_file_};
+    StagesInLog run_progress_{progress_, run_log_file_};
+    OdometryPipeline pipeline_{run_config_, run_log_, run_progress_};
     std::map<std::uint64_t, std::unique_ptr<ProcessingSetup>> setups_; // by tab; 0: the defaults
     std::uint64_t selected_setup_ = 0;
     RunQueue queue_;

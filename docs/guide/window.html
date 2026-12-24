@@ -88,11 +88,11 @@
 <p>While one recording is processed, the button in another Processing tab says <b>Add to the queue</b>. The recordings are processed one after the other. A waiting tab says <b>Queued: the next to run.</b> or its number in the queue. <b>Take out of the queue</b> removes it. A tab keeps its settings and recording while it is processing or queued. Each result opens in a Results tab of its own.</p>
 
 <h2 id="close">Close the tab of a running processing</h2>
-<p>Click the close button of the tab. A box counts down 5 seconds and has a <b>Cancel</b> button. <b>Cancel</b> keeps the tab, and the processing goes on. After the countdown the processing stops at the step it is at, its unfinished result folder is deleted, and the tab closes. Earlier results are not touched. The next processing in the queue starts.</p>
+<p>Click the close button of the tab. A box counts down 5 seconds and has a <b>Cancel</b> button. <b>Cancel</b> keeps the tab, and the processing goes on. After the countdown the processing stops at the step it is at, its unfinished result folder (<code>lio_result_&lt;n&gt;_running</code>) is deleted, and the tab closes. Earlier results are not touched. The next processing in the queue starts.</p>
 
 <h2 id="messages">Messages and the log</h2>
 <p>Messages in the panels have a sign and a colour: yellow for what goes on or waits, orange for a warning, red for an error.</p>
-<p>The <b>Log</b> at the bottom shows each message with its time. The buttons <b>All</b>, <b>Information</b>, <b>Warnings</b> and <b>Errors</b> filter it. <b>Copy</b> copies the shown messages to the clipboard. Drag its upper edge to change the height. The same messages go to a log file, <code>%APPDATA%\dMapper\gui_log.txt</code> unless you choose another one. The file of the session before is kept beside it, with <code>.previous</code> in its name.</p>
+<p>The <b>Log</b> at the bottom shows each message with its time. The buttons <b>All</b>, <b>Information</b>, <b>Warnings</b> and <b>Errors</b> filter it. <b>Copy</b> copies the shown messages to the clipboard. Drag its upper edge to change the height. The same messages go to a log file, <code>%APPDATA%\dMapper\gui_log.txt</code> unless you choose another one. The file of the session before is kept beside it, with <code>.previous</code> in its name. Each processing also writes its own log into its <a href="first-steps.html#result-folder">result folder</a>.</p>
 
 <h2 id="menus">The View and Analysis menus</h2>
 <div class="table-wrap"><table>

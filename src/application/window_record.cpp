@@ -63,6 +63,7 @@ WindowRecord continued_record(const WindowRecord &record, std::size_t first, std
 {
     WindowRecord out;
     out.n_windows = record.n_windows;
+    out.recording = record.recording;
     out.rows.assign(record.rows.begin(), record.rows.begin() + std::min(first, record.rows.size()));
     out.rows.insert(out.rows.end(), std::make_move_iterator(rows.begin()), std::make_move_iterator(rows.end()));
     return out;
@@ -91,4 +92,24 @@ const char *record_end_name(RecordEnd end)
         return "cancelled";
     }
     return "?";
+}
+
+std::string recording_differences(const std::vector<RecordedFile> &recorded, const std::vector<RecordedFile> &now)
+{
+    if (recorded.size() != now.size())
+        return std::to_string(now.size()) + " files where the run read " + std::to_string(recorded.size());
+    std::string differing;
+    for (std::size_t i = 0; i < now.size(); i++)
+        if (now[i].role != recorded[i].role || now[i].bytes != recorded[i].bytes || now[i].sha256 != recorded[i].sha256)
+            differing += (differing.empty() ? "" : ", ") + now[i].name + " is not the run's " + recorded[i].name;
+    if (differing.empty())
+        return {};
+    const auto contents = [](const std::vector<RecordedFile> &files) {
+        std::vector<std::string> hashes;
+        for (const RecordedFile &f : files)
+            hashes.push_back(f.sha256);
+        std::sort(hashes.begin(), hashes.end());
+        return hashes;
+    };
+    return contents(recorded) == contents(now) ? "the same files in another order" : differing;
 }

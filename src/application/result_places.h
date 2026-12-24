@@ -18,6 +18,11 @@
 // verdict has no flag columns, one without readings no reading columns.
 std::vector<ResultWindow> result_windows_of(const std::vector<SavedWindow> &windows, double start_s);
 
+// The same from a whole record, for the report of one run, its times from the first window's first node; with the last
+// node each window handed on (handoff, handed_last_x/y/z_m). A window moved again after its solve (place_found_again)
+// has no handed-on node: the record holds where it was before that.
+std::vector<ResultWindow> windows_of_record(const WindowRecord &record);
+
 struct ResultPlace
 {
     ReportPlace place;

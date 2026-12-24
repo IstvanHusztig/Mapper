@@ -419,12 +419,7 @@ TEST_CASE("run queue: a run stopped while its result is written leaves no part o
     REQUIRE(model.pick_recording(a.text()));
     REQUIRE(model.start_run());
     const auto until = std::chrono::steady_clock::now() + std::chrono::minutes(1);
-    const auto begun = [&] {
-        for (const auto &entry : fs::directory_iterator(a.path))
-            if (entry.path().filename().string().starts_with("lio_result"))
-                return true;
-        return false;
-    };
+    const auto begun = [&] { return fs::exists(a.path / "lio_result_0"); }; // lio_result_0_running from the start
     while (model.running() && !begun() && std::chrono::steady_clock::now() < until)
         std::this_thread::yield();
     model.cancel_run();
@@ -435,6 +430,7 @@ TEST_CASE("run queue: a run stopped while its result is written leaves no part o
     {
         CHECK(model.status().state == RunState::Cancelled);
         CHECK_FALSE(begun());
+        CHECK_FALSE(fs::exists(a.path / "lio_result_0_running"));
     }
 }
 

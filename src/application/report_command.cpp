@@ -116,17 +116,37 @@ RunReport make_run_report(const RunResult &result, int top)
         rep.terms.push_back(place_terms(result.term_rows, rep.places.places[k]));
     rep.later = later_stages(result);
     for (const std::string &n : result.not_recorded)
-        if (n.rfind("the log (none named)", 0) != 0) // named below, with what it would give
+        if (n.rfind("the log (none named", 0) != 0) // named below, with what it would give
             rep.not_measured.push_back(n);
     if (!rep.later.moved_not_measured.empty())
         rep.not_measured.push_back("the hand-off to final distance: " + rep.later.moved_not_measured);
     if (!result.log_given)
-        rep.not_measured.push_back("the loop edges applied, the passage fit's outcome and the stage durations (no log named; --log <file>)");
+        rep.not_measured.push_back("the loop edges applied, the passage fit's outcome and the stage durations (no log in the folder and none named; --log <file>)");
     else if (rep.later.loop_outcome == "applied" && !rep.later.edges_consistent)
         rep.not_measured.push_back("the loop edges applied: the edges read from the log do not add up to its count; listed as read");
-    rep.not_measured.push_back("the recording's identity (the record, design D14, is not built yet)");
+    if (result.recording.empty())
+        rep.not_measured.push_back("which recording it was (no window record, or one from before 2026-12-24)");
     rep.not_measured.push_back("part 3, the sentences (built with the result view, design D33)");
     return rep;
+}
+
+// part 1: the run
+static void print_run_identity(const RunResult &r, std::ostream &out)
+{
+    out << "\n1. THE RUN\n";
+    out << "  settings version " << (r.settings_version.empty() ? "not recorded" : r.settings_version) << ", " << r.windows.size()
+        << " windows";
+    if (!r.windows.empty())
+        out << ", " << fixed(r.windows.back().time_s + r.windows.back().duration_s, 1) << " s";
+    out << "\n";
+    if (!r.windows_from.empty())
+        out << "  windows read from " << r.windows_from << "\n";
+    for (const RecordedFile &f : r.recording)
+        out << "  recording: " << f.role << " " << f.name << ", " << f.bytes << " bytes, sha256 " << f.sha256 << "\n";
+    if (r.log_given)
+        for (const std::string &line : r.log_lines)
+            if (line.find("stage durations") != std::string::npos)
+                out << "  from the log: " << line.substr(line.find("stage durations")) << "\n";
 }
 
 void print_run_report(const RunReport &rep, std::ostream &out)
@@ -134,17 +154,7 @@ void print_run_report(const RunReport &rep, std::ostream &out)
     const RunResult &r = *rep.result;
     const ReportPlaces &p = rep.places;
     out << "REPORT OF ONE RUN: " << r.run << "\n";
-
-    out << "\n1. THE RUN\n";
-    out << "  settings version " << (r.settings_version.empty() ? "not recorded" : r.settings_version) << ", " << r.windows.size()
-        << " windows";
-    if (!r.windows.empty())
-        out << ", " << fixed(r.windows.back().time_s + r.windows.back().duration_s, 1) << " s";
-    out << "\n";
-    if (r.log_given)
-        for (const std::string &line : r.log_lines)
-            if (line.find("stage durations") != std::string::npos)
-                out << "  from the log: " << line.substr(line.find("stage durations")) << "\n";
+    print_run_identity(r, out);
 
     out << "\n2. WHERE: places to check (" << p.places.size() << "; the order of design D34";
     if (int(p.places.size()) > rep.top)
@@ -278,6 +288,15 @@ void print_run_report(const RunReport &rep, std::ostream &out)
            "wall is, and a section without a warning is not thereby right.\n";
 }
 
+// what the windows were read from, and the recording's hashes, as the CSV's lines
+template <class Line>
+static void csv_run_sources(const RunResult &r, const Line &line)
+{
+    line(1, "", "", "windows_from", r.windows_from, "");
+    for (const RecordedFile &f : r.recording)
+        line(1, "", "", "recording_" + f.role + "_sha256", f.sha256, "");
+}
+
 void print_run_report_csv(const RunReport &rep, std::ostream &out)
 {
     const RunResult &r = *rep.result;
@@ -295,6 +314,7 @@ void print_run_report_csv(const RunReport &rep, std::ostream &out)
     line(1, "", "", "run", r.run, "");
     line(1, "", "", "settings_version", r.settings_version, "");
     line(1, "", "", "windows", std::to_string(r.windows.size()), "");
+    csv_run_sources(r, line);
     line(2, "", "", "weak_runs_from", p.solver_readings ? "solver" : "table", "");
     line(2, "", "", "readable_windows", std::to_string(p.coverage.readable), "");
     for (size_t k = 0; k < p.places.size(); k++)
@@ -360,7 +380,7 @@ void print_run_report_csv(const RunReport &rep, std::ostream &out)
 
 std::string report_usage()
 {
-    return "usage: dMapper-cmd --probe report <result folder> --params <file> [--log <file>] [--top <n>] [--csv]\n";
+    return "usage: dMapper-cmd --probe report <result folder> [--params <file>] [--log <file>] [--top <n>] [--csv]\n";
 }
 
 int run_report_command(const std::vector<std::string> &args, const RunResultLoader &load, std::ostream &out, std::ostream &err)
@@ -417,12 +437,10 @@ int run_report_command(const std::vector<std::string> &args, const RunResultLoad
     }
     if (!folder)
         return usage_error("no result folder given");
-    if (!params)
-        return usage_error("--params <file> is needed (the parameters file the run used)");
     RunResult result;
     try
     {
-        result = load(*folder, *params, log);
+        result = load(*folder, params, log);
     }
     catch (const std::exception &e)
     {

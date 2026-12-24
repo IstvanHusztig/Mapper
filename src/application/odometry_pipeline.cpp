@@ -108,6 +108,9 @@ bool OdometryPipeline::load()
         if (!load_data(*inputs_.recording, *inputs_.preview, params, points_per_file, imu, debug_, *services_.parallel, *logger_))
             return false;
     }
+    state.recording = inputs_.recording->recorded_files();
+    for (const RecordedFile &file : state.recording)
+        log_info(*logger_) << "recording: " << file.role << " " << file.name << ", " << file.bytes << " bytes, sha256 " << file.sha256;
     // gyro_bias_from_rests (passage-fit-stage, design D3): the gyro loses the bias of the rests before any later stage
     // reads it; without a rest the load fails (no uncorrected gyro goes on). Off: the samples are not touched.
     if (params.gyro_bias_from_rests &&

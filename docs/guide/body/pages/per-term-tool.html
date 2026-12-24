@@ -52,10 +52,11 @@ name is both a Python query and a C++ action.</p>
 <h2 id="who-asks">4. Who asks</h2>
 <ul>
 <li><b>People and agents</b>, on the command line, one process per question.</li>
-<li><b>The report of one run</b>: <code>dMapper-cmd --probe report &lt;result&gt; --params &lt;settings.toml&gt;
+<li><b>The report of one run</b>: <code>dMapper-cmd --probe report &lt;result folder&gt; [--params &lt;settings.toml&gt;]
 [--log &lt;log&gt;] [--top n] [--csv]</code>. It lists the places to check and ranked observations, the readings there,
-what held and what pushed each place (the same query functions as above) and what the later stages did. The run must have
-had the per-term table on.</li>
+what held and what pushed each place (the same query functions as above) and what the later stages did. The folder is enough:
+the windows come from <code>window_features.csv</code>, else from the window record, and the folder's own settings file and
+log are read unless others are named. What held and what pushed needs the per-term table on in the run.</li>
 <li><b>The result view</b> of the window marks the report's places on the trajectory, and a box of a spot or a section
 says in a sentence or two what the run recorded there. It does not show the terms or why: those numbers stay in the
 result's files and are read on the command line.</li>
@@ -80,7 +81,8 @@ replays wrote per-term rows.</li>
 from a finished run's window record, which is on by default:</p>
 <pre>dMapper-cmd --replay-from &lt;result folder&gt; &lt;recording folder&gt; &lt;settings.toml&gt; --windows a-b [--clock-free]
             [--set key=value | --term-scale source=k] [--to-end --out &lt;folder&gt;]</pre>
-<p>It rebuilds the map up to window a from the record, without solving, and runs windows a to b. With
+<p>It rebuilds the map up to window a from the record, without solving, and runs windows a to b. It says whether the
+recording is the one the run read, and warns when it is another. With
 <code>--to-end</code> it runs to the last window and the later stages and saves a result.</p>
 <div class="note">The diff says where a change acts and how much, not why. A change early in a section spreads to all
 windows after it. Judge the size of a difference against the section's spread under meaningless changes, and change one
@@ -118,7 +120,7 @@ made-up solve with a known answer before reading a real run.</li>
 <h2 id="which-command">Which command for which question</h2>
 <div class="table-wrap"><table>
 <tr><th>Question</th><th>Command</th></tr>
-<tr><td>Where in this run should I look first?</td><td><code>dMapper-cmd --probe report &lt;result&gt; --params &lt;toml&gt;</code></td></tr>
+<tr><td>Where in this run should I look first?</td><td><code>dMapper-cmd --probe report &lt;result folder&gt;</code></td></tr>
 <tr><td>What holds the windows of a range, and by how much?</td><td><code>--probe summary &lt;input&gt; --windows a-b</code></td></tr>
 <tr><td>What does each term say in one window, or how do two runs differ in it?</td><td><code>--probe table &lt;input&gt;... --windows N</code></td></tr>
 <tr><td>Who holds and who pushes?</td><td><code>--probe who &lt;input&gt; --windows a-b</code></td></tr>

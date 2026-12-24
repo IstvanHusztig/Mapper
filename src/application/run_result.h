@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "odometry_config.h"
+#include "odometry_state.h"
 #include "window.h"
 
 // One window's line of the feature table: its number, time and duration, and every column by name as written.
@@ -48,16 +49,19 @@ struct RunResult
 {
     std::string run;                     // the result folder's name
     std::vector<ResultWindow> windows;   // in window order
+    std::string windows_from;            // what they were read from, by name
+    std::vector<RecordedFile> recording; // the files the run read, by their content; empty where its record does not say
     bool terms_recorded = false;         // the result's own window_terms.csv was there
     std::vector<ProbeRow> term_rows;     // its rows (with the windows' travel directions)
     bool settings_read = false;
-    OdometryConfig settings;             // the parameters file named on the command line
+    OdometryConfig settings;             // the run's parameters file, or the one named on the command line
     std::string settings_version;        // its [version_info], as written
     std::vector<ResultNode> trajectory;  // the final trajectory, in time order
-    // the solver's own readings per window (window number - 1), where the result holds them (odometry_snapshot.bin)
+    // the solver's own readings per window (window number - 1), where the result holds them (its window record or
+    // odometry_snapshot.bin)
     std::optional<std::vector<std::optional<WindowReadings>>> solver_readings;
     bool log_given = false;
-    std::vector<std::string> log_lines;  // the log named on the command line
+    std::vector<std::string> log_lines;  // the run's own log, or the one named on the command line
     std::vector<std::string> not_recorded; // what the report cannot read from this result, by name
 };
 

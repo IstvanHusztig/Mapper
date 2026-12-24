@@ -41,6 +41,8 @@ files = [
     "src/domain/imu_sample.h",
     "src/infrastructure/recording_files.h",
     "src/infrastructure/recording_files.cpp",
+    "src/infrastructure/recording_hashes.h",
+    "src/infrastructure/recording_hashes.cpp",
     "src/infrastructure/recording_folder_source.h",
     "src/infrastructure/recording_folder_source.cpp",
     "src/infrastructure/fusion_orientation_estimator.h",
