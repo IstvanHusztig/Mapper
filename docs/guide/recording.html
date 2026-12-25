@@ -29,7 +29,7 @@
 <a href="result.html"><span class="nr">3</span><span>Looking at a result</span></a>
 <a href="bad-place.html"><span class="nr">4</span><span>A bad place</span></a>
 <a class="here" href="recording.html"><span class="nr">5</span><span>Recording well</span></a>
-<div class="sections"><a href="#recording">How to walk</a><a href="#clock">The sensor and its clocks</a><a href="#after">After the walk</a></div>
+<div class="sections"><a href="#checklist">Checklist</a><a href="#rest">Why: hold still at the start and at the end</a><a href="#recording">Why: how to walk</a><a href="#clock">The sensor and its clocks</a><a href="#refused">When dMapper refuses or warns</a><a href="#after">After the walk</a></div>
 <a href="limits.html"><span class="nr">6</span><span>Known limits</span></a>
 <div class="part">Understanding dMapper</div>
 <a href="terms.html"><span class="nr">7</span><span>Basic terms</span></a>
@@ -44,17 +44,48 @@
 <main>
 <p class="crumbs">Using dMapper · Chapter 5</p>
 <h1>Recording well</h1>
-<p class="lead">Most of the map quality is decided while you record. The sensor is in your hand, and how you walk matters.</p>
+<p class="lead">Most of the map quality is decided while you record. The sensor is in your hand. A normal walk is enough, with a short routine at the start and at the end.</p>
 
-<h2 id="recording">How to walk</h2>
-<p>dMapper can only correct what it has seen twice. Plan the walk so that every part is seen again later.</p>
+<h2 id="checklist">Checklist</h2>
+<h3>Before</h3>
 <ul>
-<li><b>Walk a loop on every floor.</b> Come back to a place you have already scanned on the same floor (a room, a corridor junction, a stair landing) at least 30 s after the first visit, and pass within a few metres of where you walked before. Each such revisit lets <a href="settings.html#p-loop">loop closure</a> pull that floor into line. A floor walked only once cannot be corrected: the heading errors on the way down and back up the stairs can cancel out and leave that floor rotated by a few degrees, with no loop to show it.</li>
-<li><b>Close the loop on the floor, not only through the stairs.</b> A visit on another floor is not treated as this kind of revisit (<code>loop_closure_max_vertical_offset_m</code> = 1.5 m), so each floor needs its own.</li>
-<li><b>Pause at places with many details</b> briefly before and after long featureless sections (one-sided corridors, open halls), so the distance across them is held at both ends.</li>
-<li><b>Hold still for 3 to 5 s at the start.</b> The initial map is not corrected for your movement (see <a href="limits.html#limits">Known limits</a>). With <code>imu_always_on</code>, a moment at rest also fixes the velocity and the accelerometer offset. Keep yourself out of the scanner's near field in the first second. Short stops later on help in the same way.</li>
-<li><b>Take stairs steadily</b> and look around at each landing. Stairwells are where the path is weakest.</li>
-<li><b>Do not turn sharply onto stairs.</b> A fast turn there can throw off the match (see <a href="limits.html">Known limits</a>).</li>
+<li>Sensor: Unitree L2 or Livox Mid-360S, one at a time.</li>
+<li>Know which settings file you will use (see <a href="first-steps.html#processing">First steps</a>).</li>
+<li>A folder for this recording alone: one laz (or las) file and one IMU csv.</li>
+</ul>
+<h3>Start</h3>
+<ul>
+<li>Start the recording, then <b>hold still for at least 5 s</b>, at once.</li>
+</ul>
+<h3>Walk</h3>
+<ul>
+<li>Walk at your normal pace.</li>
+<li>Come back to places you have seen, on each floor.</li>
+<li>Walk a narrow or smooth passage out and back.</li>
+<li>On stairs, walk steadily and turn slowly.</li>
+</ul>
+<h3>End</h3>
+<ul>
+<li><b>Hold still for at least 5 s</b>, then stop the recording at once.</li>
+<li>Keep the raw files.</li>
+</ul>
+
+<h2 id="rest">Why: hold still at the start and at the end</h2>
+<ul>
+<li>The <a href="terms.html#t-gyro-bias">gyro</a> reports a small turn even when it does not move. dMapper measures this while you hold still.</li>
+<li><b>Hold still</b> means: you stand, and the sensor does not turn or move.</li>
+<li>At the start, the first map and the direction of gravity are also taken. The first map is not corrected for your movement. Keep yourself out of the scanner's near field in the first second.</li>
+<li>If you move at the start, dMapper warns you, and the map can be tilted or blurred there.</li>
+</ul>
+
+<h2 id="recording">Why: how to walk</h2>
+<p>dMapper can only correct what it has seen twice. This is called <a href="terms.html#t-loop-closure">loop closure</a>.</p>
+<ul>
+<li><b>Come back to a place.</b> Walk at least 8 m before you return, and pass within a few metres of where you walked before.</li>
+<li><b>On each floor.</b> A visit more than 1.5 m higher or lower does not count as the same place. A floor walked only once cannot be corrected, and it can be turned by a few degrees with nothing to show it.</li>
+<li><b>Narrow or smooth passages.</b> Where the walls look the same all along, the scanner cannot see how far you went. Walk the passage out and back, so dMapper sees it twice.</li>
+<li><b>Stairs.</b> On stairs the scanner sees little that it has seen before, so the path is less certain there. Walk steadily and turn slowly.</li>
+<li><b>Two scans to be merged</b> must both see the same two distinctive things, scanned well and not close together. See <a href="result.html#merge">Merge two results</a>.</li>
 </ul>
 
 <h2 id="clock">The sensor and its clocks</h2>
@@ -63,6 +94,20 @@
 <li>A recorder that stamps the IMU samples when they arrive at the computer stamps them in bursts, tens of milliseconds late. With such data the accelerometer makes results worse.</li>
 <li>If the IMU lags the LiDAR, correct it before processing, with <code>tools/imu_time_offset.py</code> to measure and <code>tools/restamp_imu.py</code> to correct (see <a href="pages/tools-README.html">the tools</a>).</li>
 </ul>
+
+<h2 id="refused">When dMapper refuses or warns</h2>
+<div class="table-wrap"><table>
+<tr><th>Message</th><th>What to do</th></tr>
+<tr><td><b>The folder holds … laz files. A recording is one laz and one IMU csv: keep each recording in a folder of its own.</b> (also for csv files)</td><td>Put each recording into a folder of its own.</td></tr>
+<tr><td><b>The recording in '…' could not be loaded: …</b></td><td>The rest of the message says why. If it says <b>it needs lidar*.laz files, each with its imu*.csv</b>, check that both files are in the folder.</td></tr>
+<tr><td><b>Input csv file is missing one of the mandatory columns</b></td><td>The IMU file is not as <a href="first-steps.html#inputs">First steps</a> describes. Check the recorder.</td></tr>
+<tr><td><b>DLL ERROR: …</b> (opening or reading the laz file)</td><td>The point file cannot be read. Copy it from the recorder again.</td></tr>
+<tr><td><b>the recording gives no window: too short, or its points' and its IMU's times don't overlap</b></td><td>Record longer. Check the recorder's clocks.</td></tr>
+<tr><td><b>the sensor does not rest in the first window: gravity is taken from it, so the start may be tilted</b> (warning)</td><td>Check the start of the map. Next time, hold still.</td></tr>
+<tr><td><b>start-up gyro bias: movement in the first … IMU samples …, bias set to 0</b> (warning)</td><td>You moved at the start. Next time, hold still.</td></tr>
+<tr><td><b>window slice … dropped: … points (at most 1000)</b> (warning)</td><td>A short piece of the walk had too few points and was left out. Check the map there.</td></tr>
+</table></div>
+<p>The window shows the reason in the left panel. All messages are in the <a href="window.html#messages">log</a>.</p>
 
 <h2 id="after">After the walk</h2>
 <ul>

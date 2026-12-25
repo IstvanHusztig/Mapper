@@ -1,26 +1,17 @@
 <h1>Known limits</h1>
-<p class="lead">What can go wrong, how it shows in the map, and what to do about it.</p>
+<p class="lead">Here is what can go wrong, how you see it in the map, and what you can do.</p>
 
-<h2 id="plain">In plain words</h2>
 <div class="table-wrap"><table>
-<tr><th>What can go wrong</th><th>How it shows</th><th>What to do</th></tr>
-<tr><td>A floor or area walked only once</td><td>It can be rotated or shifted, and nothing shows it</td><td>Come back to a place you have seen (<a href="recording.html#recording">Recording well</a>)</td></tr>
-<tr><td>Stairwells and other sections where nothing seen before is in view</td><td>The heading drifts by a few degrees; walls of different floors may not line up</td><td>Take stairs steadily, look around at each landing</td></tr>
-<tr><td>A fast turn onto stairs</td><td>The path can run off from that point on</td><td>Turn slowly there</td></tr>
-<tr><td>The start of the walk</td><td>The first points can be blurred if you moved</td><td>Stand still for 3 to 5 s at the start</td></tr>
-<tr><td>IMU and LiDAR clocks disagree</td><td>A worse map</td><td>Correct the timestamps before processing</td></tr>
-<tr><td>A wrong or missed loop closure</td><td>Doubled walls, or a part moved although it was right</td><td>Mark the place and report it (<a href="bad-place.html">A bad place</a>)</td></tr>
-<tr><td>The later steps move a path that was right</td><td>Very small shifts, a few centimetres at most on a test scene</td><td>Expected; no action</td></tr>
+<tr><th>What can go wrong</th><th>How it shows in the map</th><th>What to do</th></tr>
+<tr><td>You walked an area only once.</td><td>It can be turned or shifted. Nothing shows this.</td><td>Come back to a place you have seen before (<a href="recording.html#recording">Recording well</a>).</td></tr>
+<tr><td>A smooth passage where all walls look alike.</td><td>The length can be wrong. dMapper uses the pattern on the surfaces to help, when there is a visible one. Wet or bare rock may have none.</td><td>Walk the passage out and back.</td></tr>
+<tr><td>Stairs.</td><td>The path is less certain there. Walls of different floors may not line up.</td><td>Walk steadily and turn slowly.</td></tr>
+<tr><td>You turn on the spot where the scanner has little to hold on to.</td><td>Things can show twice, shifted. With the Livox settings, dMapper looks for the place again and corrects the path. Where everything looks alike, it cannot.</td><td>Check such places in the map.</td></tr>
+<tr><td>You moved at the start.</td><td>The first points can be blurred and the map tilted.</td><td>Stand still for at least 5 s at the start (<a href="recording.html#rest">Recording well</a>).</td></tr>
+<tr><td>The clocks of the IMU and the LiDAR disagree.</td><td>The map is worse.</td><td>Correct the timestamps before processing (<a href="recording.html#clock">The sensor and its clocks</a>).</td></tr>
+<tr><td>A loop closure is wrong or missed.</td><td>Walls show twice, or a part moved although it was right. With the Livox settings, further checks look for wrong matches. They do not catch every one.</td><td>Mark the place and report it (<a href="bad-place.html">A bad place</a>).</td></tr>
+<tr><td>Loop closure moves a path that was right.</td><td>Very small shifts, up to about 3 cm in a test scene (measured before a change to loop closure on 25 December).</td><td>Nothing.</td></tr>
+<tr><td>The consistency step moves a path that was right. It is on in the L2 settings and off in the Livox settings.</td><td>Very small shifts, up to about 6 mm in a test scene.</td><td>Nothing.</td></tr>
+<tr><td>You merge two results and pair the merging spots wrongly.</td><td>The merge can look right, with no error.</td><td>Check in the preview that cloud 2 is not turned round (<a href="result.html#merge">Merge two results</a>).</td></tr>
+<tr><td>The computer is busy. Each short piece of the walk has a time limit of 10 s for its calculation.</td><td>A piece that is cut off can change the result a little.</td><td>Do not run other heavy programs during processing.</td></tr>
 </table></div>
-
-<h2 id="limits">In detail</h2>
-<ul>
-<li><b>Initial map is not motion-compensated.</b> The first ~60k points are placed with the first pose only.</li>
-<li><b>A fragile window in a fast turn onto stairs.</b> The scan-to-map match of one window can land about one step (0.3 m) off. Whether it does can depend on rounding: a <code>/fp:precise</code> and a <code>/fp:fast</code> build of the same code can decide differently, and from there the odometry runs away. Cause: a map cell's mean is the first point that fell into it, so a sub-millimetre pose difference gives new cells other means and the next window matches against a slightly different map; and a point that leaves the map costs nothing, so a window can slide away from the surfaces. A fix is planned as its own change.</li>
-<li><b>IMU timestamps.</b> A recorder that stamps the IMU samples on their arrival at the host stamps them in bursts and tens of milliseconds later than the LiDAR points; on such data the accelerometer makes results worse. Both streams must carry the sensor's own timestamps on one clock; a lagging IMU is corrected with <code>tools/restamp_imu.py</code> before processing.</li>
-<li><b>Stairwells.</b> Between floors, in the stretch where nothing mapped before is in view, the heading drifts by a few degrees (the gyro bias is known only to a few hundredths of a °/s), and a return between floors can fail by more than loop closure accepts. The cross-floor edges correct the drift, but their tilt is not fully reliable: the stairs of two floors are not exactly alike, so a registration can be precise and still off by about a degree, and storey heights can vary between runs by centimetres to decimetres.</li>
-<li><b>NDT cell normals.</b> By default a map cell's normal is fixed from its first 3 points and its mean is its first point; neither is updated later. Many normals are wrong (60 % on a synthetic corridor), which makes the degeneracy test noisy and costs about 1 mm in the scan-to-map fit. <code>use_exact_ndt_bucket_statistics = true</code> fixes the statistics, but it is off: with the current threshold it marked several times as many windows of a real recording as degenerate, and the map was less sharp. See <a href="pages/degeneracy-information.html">Degeneracy information</a>.</li>
-<li><b>Loop closure</b> only corrects revisits it can register (≥ 50% overlap, ≤ 6 m, ≤ 15°).</li>
-<li><b>Loop closure also moves a correct trajectory.</b> On the synthetic two-lap recording of the unit tests (<code>tests/loop_closure_test.cpp</code>) it halves a second-lap drift, but a trajectory that is already exact is moved by up to 3 cm and 0.1°: every revisit registers with a residual of 1–3 cm, and the pose graph trusts loop edges to 5 cm. With points only within 6 m it accepted a wrong registration and moved the trajectory by 1.5 m; the overlap threshold alone does not catch that.</li>
-<li><b>The consistency pass also moves a correct trajectory</b>, on the same synthetic recording (<code>tests/consistency_test.cpp</code>): by up to 6 mm (spread evenly, the noise of the NDT fit). It removes offsets between windows.</li>
-</ul>
