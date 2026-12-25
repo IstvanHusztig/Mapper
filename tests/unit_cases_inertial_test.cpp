@@ -183,7 +183,7 @@ TEST_CASE("unit case K3: the start velocity prior's mean over a 2 ms gap, at con
     }
 }
 
-// K3 / F2a marker: asserts the oracle. Cause: prepare_velocity_state (src/application/run_odometry.cpp:172) sets the start
+// K3 / F2a marker: asserts the oracle. Cause: prepare_velocity_state (src/application/inertial_state_step.cpp) sets the start
 // velocity prior's mean to the carried end velocity (or the previous window's estimate) and never advances it by a * gap
 // over the 2 ms between the last node and the next first node (-a * gap = -2 mm/s at 1 m/s2, -4 mm/s at 2 m/s2). When
 // this starts to pass, doctest reports it: remove should_fail.

@@ -13,9 +13,9 @@ lidar-matching's.
 **Takes**
 - Placed points (`Point3Di`, world frame) and a viewport (a position the normals are turned towards), from four callers
   of `update_rgd`:
-  - `run_odometry.cpp::seed_map`: `state.initial_points` (front-end, raw sensor frame) placed with `state.m_g`; viewport
+  - `reference_map_step.cpp::seed_map`: `state.initial_points` (front-end, raw sensor frame) placed with `state.m_g`; viewport
     `m_g.translation()`.
-  - `run_odometry.cpp::add_window_to_map`: the window's `WindowIntermediate` points (decimated in the sensor frame by
+  - `reference_map_step.cpp::add_window_to_map`: the window's `WindowIntermediate` points (decimated in the sensor frame by
     the front-end) placed with the window's final poses; viewport `window.poses[0].translation()`.
   - `consistency.cpp` (back-end, per chunk, its own cells) and `loop_closure.cpp` (back-end, target points).
 - Held-out points (`holdout_block_s`, `holdout.h`) are removed before both odometry inserts.
@@ -53,16 +53,15 @@ lidar-matching's.
   iterations. After a window: gyro-bias and accelerometer carry, the tail re-propagation (`repropagate_window_tail`),
   the distance check, the next window's placement, then `add_window_to_map`. So the points enter with the re-propagated
   tail poses (C32, inertial's).
-- **Sliding rebuild** (`add_window_to_map`, `run_odometry.cpp:718–746`): when `carry.acc_distance` (the sum over windows
-  of the first-to-last-node distance) exceeds the threshold, both grids are cleared (`state.reference_points` is never
-  filled in a run, only copied by a capture, so the clear always happens), the newer half by count of
+- **Sliding rebuild** (`add_window_to_map`, `reference_map_step.cpp`): when `carry.acc_distance` (the sum over windows
+  of the first-to-last-node distance) exceeds the threshold, both grids are cleared, the newer half by count of
   `carry.points_global` (every window point since the last reset, world frame, including the current window) is kept,
   decimated in the world frame (only if `decimation` > 0; the decimation comes after the choice of the newer half, so
   the kept points are not those of the window loop's own decimated cloud) and inserted with the current window's
   first node as viewport. The initial points are not
   in `points_global`, so the first rebuild drops them. A warning line and the `map rebuilds` counter report it.
 - **Held-out points** (`holdout_block_s`) are removed by the callers before the map sees them: in `seed_map`
-  (`run_odometry.cpp:658`) and in `load_and_predict` (`:947`), not inside `add_window_to_map`; the rebuild re-inserts
+  and in `run_odometry.cpp::read_window_points`, not inside `add_window_to_map`; the rebuild re-inserts
   from `carry.points_global`, which is already filtered. `update_rgd` takes `points_global` by non-const reference
   (`ndt_map.h:51`) and may change it.
 
@@ -71,8 +70,8 @@ lidar-matching's.
 - `src/domain/ndt_map.{h,cpp}`: `ndt_cell_key`, `ndt_cell_index`, `decimate`, `update_rgd` (with `update_rgd_legacy`),
   `refresh_cell_inverse`, `ndt_cell_inverse`, `ndt_inverse_usable`.
 - `src/domain/ndt_types.h`: `NdtGridParameters`, `NdtBucket`.
-- `src/application/run_odometry.cpp::seed_map` and `::add_window_to_map` (the rest of the file is the orchestrator's;
-  `carry.points_global`, `acc_distance` and `map_rebuilds` live in `WindowLoopCarry`, `window_loop.h`, the
+- `src/application/reference_map_step.{h,cpp}`: `seed_map`, `add_window_to_map`
+  (`carry.points_global`, `acc_distance` and `map_rebuilds` live in `WindowLoopCarry`, `window_loop.h`, the
   orchestrator's).
 - Test: `tests/ndt_map_test.cpp`.
 
@@ -108,7 +107,7 @@ lidar-matching's.
   dropped when axis-aligned, 2.238 mm when turned 45 deg. Pinned by `tests/unit_cases_ndt_test.cpp` "unit case K9 marker"
   (`doctest::should_fail`). The synthetic loops use 1 cm point jitter for this reason. Planned as step 7 of the
   harness's order (`openspec/changes/archive/2026-11-21-consistency-harness/tasks.md` 8.2). Details: `lidar-matching.md`, `verification.md`.
-- **C4** (verified). `run_odometry.cpp::add_window_to_map`: the rebuild above. On 44 it fires at window 586 (≈ 237 s),
+- **C4** (verified). `reference_map_step.cpp::add_window_to_map`: the rebuild above. On 44 it fires at window 586 (≈ 237 s),
   together with a −100° yaw correction and the gyro-bias estimate collapsing at 240–260 s; one rebuild on each of
   s0/s1/s2. Planned as F1.
 - **C14** (reported; crosses to front-end). `ndt_map.cpp::decimate` keeps the first point of each cell after an unstable
@@ -126,14 +125,14 @@ lidar-matching's.
   points.
 - **C21** (verified; crosses to front-end). `seed_map` places the ≈ 0.94 s of initial points with the one pose `m_g`.
 - **C32** (inertial's, crosses to map): the window's points enter the map with the tail re-propagated from the gyro
-  (`finish_window`, `run_odometry.cpp:1179` before `:1206`).
+  (`run_odometry.cpp::finish_window`).
 - **Not in the tracker:** M6 (`docs/agents/roadmap.md`, 2026-11-15; deleted 2026-12-24, in the git history): every window enters the map unchecked; one wrong
   window corrupts the map and the next windows confirm it.
 - Accepted as they are: C10 (`ndt_cell_index` floors instead of truncating towards zero; the fix accepted by the user,
   c22d79a, 2026-10-14).
 
-- **C40** (verified): `state.reference_points` is never filled in a run, so the "clear only if empty" test of
-  `add_window_to_map` is always true and a rebuild always clears the maps (see the rebuild above).
+- **C40** (fixed 2026-12-25): `state.reference_points`, never filled in a run, is removed with the test on it; a
+  rebuild clears the maps as before.
 
 ## To split in the first job
 

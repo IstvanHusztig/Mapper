@@ -66,7 +66,7 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
 **What the others rely on**
 - The window loop (orchestrator, inertial): one node per IMU sample, node times strictly increasing, `imu_acc` in g.
   `prepare_run` takes the gravity norm as the mean |acc| of the first window: the recording starts at rest
-  (`run_odometry.cpp:42–49`).
+  (`run_odometry.cpp::prepare_run`).
 - lidar-matching and map: `index_pose` indexes the window's nodes; `WindowIntermediate` points are in the sensor frame.
 - The surface pattern reads each point's `intensity` (the recorded reflectivity) and range from its node, and the
   comparison of places after a section without hold its position and `index_pose` (`surface_pattern.cpp`,
@@ -74,13 +74,13 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
 - map: `seed_map` places `initial_points` with `m_g` (C21).
 - inertial and back-end: `imu_kinematics` (`exp_so3`, `rotation_of`, `relative_rotation`,
   `remove_gyro_bias_from_rotations`, `world_acceleration`, `is_window_stationary`) is called from `window_steps.cpp`,
-  `run_odometry.cpp` and `consistency.cpp`.
+  `run_odometry.cpp` and `window_diagnostics.cpp`.
 
 ## Owns
 
 - `src/application/lidar_odometry.{h,cpp}`: `load_data`, `calculate_trajectory`, `compute_step_1` (and the helper
-  `roll_pitch_yaw_deg`). Three functions of this file are not this region's, by function entries in `owners.toml`:
-  `run_consistency` (back-end), `save_result` and `save_trajectory_to_ascii` (orchestrator).
+  `roll_pitch_yaw_deg`). `save_result` and its reflectivity helpers in this file are not this region's (orchestrator),
+  by function entries in `owners.toml`.
 - `src/domain/imu_kinematics.{h,cpp}`: rotation chains, gyro-bias removal, world-frame acceleration, rest test.
 - `src/domain/imu_sample.h`: `ImuSample`, `Imu`.
 - `src/infrastructure/recording_files.{h,cpp}`: `pair_recording_files`.
@@ -156,7 +156,7 @@ a node. It also owns the IMU kinematics helpers that the window loop and consist
   before it, no interpolation; a point more than 10 ms after its node is dropped, with no counter. Recording 44 has 58
   IMU gaps of 3–12 ms and one of 0.40 s at 2.6 s. Also roadmap finding T2 (`docs/agents/roadmap.md`, deleted 2026-12-24, in the git history).
 - **C21** (verified; crosses to map). `compute_step_1` collects the first 60 001 points (`threshold_initial_points`
-  60 000 in the sensor settings, about 0.94 s on the L2) and `run_odometry.cpp::seed_map` places them all with one pose, `m_g` (the
+  60 000 in the sensor settings, about 0.94 s on the L2) and `reference_map_step.cpp::seed_map` places them all with one pose, `m_g` (the
   orientation at their end): no motion compensation.
 - **C38** (reported; a fault of recording 44's data, the recording check's too). The gyro at 253–259.7 s disagrees with
   gravity and the LiDAR (raw gyro 89.6° over 255.86–259.93 s, gravity predicted 29.6° off; raw-scan ICP 0.3–2.9° per
@@ -187,8 +187,7 @@ From `python tools/function_sizes.py src --min 80` (2026-11-18):
 | 100 | `pair_recording_files` (`recording_files.cpp:9`) |
 | 89 | `load_point_cloud` (`recording_folder_source.cpp:145`) |
 
-`save_result` (146) lies in this region's file but is the orchestrator's, as is `save_trajectory_to_ascii`;
-`run_consistency` there is the back-end's.
+`save_result` (146) lies in this region's file but is the orchestrator's.
 
 ## Experiments
 

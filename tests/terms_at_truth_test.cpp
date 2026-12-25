@@ -576,7 +576,7 @@ TEST_CASE("terms at the truth: the offset is body-fixed in the model world, worl
     // With the same turning window, the term's residual with the world offset e = R(t0) o against e = 0 differs by tau * e: the
     // size of the offset in the term's units. This is the model-world's design (synthetic_inertial.cpp generate_imu adds the
     // offset to the body-frame force) against the term's (accelerometer_term.cpp:106 subtracts one world vector for the whole
-    // term; run_odometry.cpp:191 folds the estimate into the world-frame gravity vector). The residual left after the best world
+    // term; update_acc_term_after_window folds the estimate into the world-frame gravity vector). The residual left after the best world
     // vector is |o| * rotation over the term; reported as the offset part of the samples' bound.
     const Fixture &f = fixture_a4a();
     const Options opt = default_options();

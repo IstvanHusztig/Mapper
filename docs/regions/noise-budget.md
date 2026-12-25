@@ -19,7 +19,7 @@ diagnostics show how the weights balance. It owns the weights' formulas, not the
 - The layout `WindowUnknowns` from the solver's `layout_window_unknowns` (which unknowns and terms exist, the anchors).
 
 **Gives**
-- `WindowNoiseModel` (`src/domain/window_noise_model.h`), built in `prepare_window` (`run_odometry.cpp:1036`; the
+- `WindowNoiseModel` (`src/domain/window_noise_model.h`), built in `prepare_window` (`run_odometry.cpp::prepare_window`; the
   tests' single iteration `optimize_lidar_odometry` builds its own, `scan_to_map.cpp:102-103`), read
   `const` by `WindowProblem`, every term (`add_*` of inertial, `fix_origin` of the solver, the NDT term's `NdtNoise` of
   lidar-matching), the per-term table and `ndt_window_cost`.
@@ -70,8 +70,8 @@ diagnostics show how the weights balance. It owns the weights' formulas, not the
 - The per-term tool's rows and questions: `src/application/probe_rows.{h,cpp}`, `term_queries.{h,cpp}`,
   `src/infrastructure/probe_rows_csv.{h,cpp}` (`dMapper-cmd --probe table|summary|who|...`; the CLI itself,
   `probe_registry` and the report are the orchestrator's).
-- In `src/application/run_odometry.cpp`: `record_window_terms` (the `window terms N:` line and the record),
-  `record_solve_snapshots` (`probe_snapshot_*`), `log_weak_axis_diagnostics`, `log_heading_diagnostics` (behind
+- In `src/application/window_term_records.cpp`: `record_window_terms` (the `window terms N:` line and the record),
+  `record_solve_snapshots` (`probe_snapshot_*`). In `src/application/window_diagnostics.cpp`: `log_weak_axis_diagnostics`, `log_heading_diagnostics` (behind
   `log_window_diagnostics`): the diagnostics of the
   balance between terms. A diagnostic of one term's fit is the term's region's (`log_accelerometer_fit`: inertial).
 - Tests: `tests/window_noise_model_test.cpp`, `tests/term_queries_test.cpp`, `tests/solve_snapshot_file_test.cpp`; the table cases of `tests/scan_to_map_test.cpp` (shared).
@@ -148,7 +148,7 @@ from `raw data/43/static`, also in the Livox file); `rotation_sigma_floor_deg` 0
 - Fixed: **C5** (the rotation prior × Cauchy 1/π, D4 519b3e8, sigmas ×√π: k 4 → 7.0898, floor ×√π); the tracker still
   says "verified".
 
-- **C39** (verified): `run_odometry.cpp::log_weak_axis_diagnostics` computes the motion model's stiffness from the
+- **C39** (verified): `window_diagnostics.cpp::log_weak_axis_diagnostics` computes the motion model's stiffness from the
   x/y/z sigmas without `imu_position_information_scale`; with the Livox settings it reports 10× the edges' stiffness.
   A diagnostic only.
 

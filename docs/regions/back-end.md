@@ -30,8 +30,7 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
   (`loop_pose_graph_plausible`). With `loop_closure_skip_blind_edges` it lists the walk's portions from its start and hands
   their protected ranges to the passage stage.
 - `Consistency` (`consistency.cpp`) writes the solved poses back into `windows[].poses`; a failed Cholesky leaves them as
-  they were. Its driver `run_consistency` (passes, timing lines) sits in the front-end's file
-  `src/application/lidar_odometry.cpp`: it sets `motion_model_poses = poses` before each of the `num_constistency_iter`
+  they were. Its driver `run_consistency` (passes, timing lines; `consistency.cpp`) sets `motion_model_poses = poses` before each of the `num_constistency_iter`
   passes and shares one `ConsistencyData` between them.
 - Snapshot: `OdometrySnapshot` (`src/domain/odometry_snapshot.h`: windows, `m_g`,
   `total_length_of_calculated_trajectory`, `consecutive_distance`); `write_odometry_snapshot` / `read_odometry_snapshot`,
@@ -85,7 +84,6 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
 - `src/domain/odometry_snapshot.h`, `chi_square.h`, `src/infrastructure/odometry_snapshot_file.{h,cpp}`.
 - Tests: `tests/loop_closure_test.cpp`, `loop_fine_time_test.cpp`, `loop_height_drift_test.cpp`, `consistency_test.cpp`,
   `odometry_snapshot_test.cpp`, `cloud_registration_test.cpp`, `cloud_merge_test.cpp`.
-- In the front-end's file `src/application/lidar_odometry.cpp`: `run_consistency`, by a function entry in `owners.toml`.
 - Not owned, though close: the passage fit (region passage-fit), the `[loop_closure]` / `[consistency]` members of
   `OdometryConfig` and the settings files (orchestrator), `restore_odometry`, `--from-snapshot` and
   `loop_closure_replay_cli.cpp` (orchestrator).
@@ -360,8 +358,8 @@ From `python tools/function_sizes.py src --min 80` (2026-12-23): `loop_fine_time
     the eligibility cut (`:790`) and the overlap rule (`:409-413`, `:846`) switch the step on or off whole (test: replays
     with min sigma 0.95 / 1.0 / 1.05); the offset grid's `floor(bound * 10)` (`:241`) can lose its last 0.1 m step (the
     prototype does the same); the held-out split and the thinning keys depend on the world origin (`:212`, `:63`).
-- (Settled 2026-11-18: `run_consistency` is this region's, by a function entry in `owners.toml`, although it lies in
-  the front-end's file; `--from-snapshot` runs are the orchestrator's until this region's first job.)
+- (Settled 2026-11-18: `run_consistency` is this region's, by a function entry in `owners.toml`, although it then lay in
+  the front-end's file (in `consistency.cpp` since 2026-12-25); `--from-snapshot` runs are the orchestrator's until this region's first job.)
 
 ## See also
 

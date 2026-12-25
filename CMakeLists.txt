@@ -208,6 +208,12 @@ add_library(lo_application STATIC
   src/application/planned_stages.cpp
   src/application/lidar_odometry.cpp
   src/application/run_odometry.cpp
+  src/application/iteration_convergence_log.cpp
+  src/application/odometry_timing_log.cpp
+  src/application/window_diagnostics.cpp
+  src/application/inertial_state_step.cpp
+  src/application/reference_map_step.cpp
+  src/application/window_term_records.cpp
   src/application/surface_pattern_step.cpp
   src/application/lost_hold_step.cpp
   src/application/loop_height_drift.cpp

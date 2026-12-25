@@ -3,11 +3,9 @@
 #include <functional>
 #include <iomanip>
 #include <sstream>
-#include <fstream>
 #include "ndt_map.h"
 #include "odometry_state.h"
 #include <transformations.h>
-#include "consistency.h"
 #include <mutex>
 #include <optional>
 #include "reflectivity.h"
@@ -452,48 +450,6 @@ bool compute_step_1(
     return true;
 }
 
-void run_consistency(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, const std::function<void()> &checkpoint)
-{
-    log_info(logger) << "Point cloud consistency and trajectory smoothness START";
-    // log_stage_timing: the phases of Consistency, summed over the passes
-    ConsistencyTiming timing;
-    ConsistencyTiming *timing_target = params.log_stage_timing ? &timing : nullptr;
-    ConsistencyData data; // the points and the analysis, kept from pass to pass (freed when the run ends)
-    for (int i = 0; i < params.num_constistency_iter; i++)
-    {
-        if (checkpoint)
-            checkpoint();
-        log_info(logger) << "Iteration " << i + 1 << " of " << params.num_constistency_iter;
-        for (int ii = 0; ii < windows.size(); ii++)
-        {
-            windows[ii].motion_model_poses = windows[ii].poses;
-        }
-        Consistency(windows, params, point_store, logger, timing_target, &data);
-    }
-    log_info(logger) << "Point cloud consistency and trajectory smoothness FINISHED";
-    if (timing_target)
-    {
-        const auto line = [&](const char *name, const PhaseTime &t)
-        {
-            auto msg = log_info(logger);
-            msg << "timing consistency " << std::left << std::setw(16) << name << std::right << std::fixed << std::setprecision(1) << std::setw(8) << t.seconds
-                << " s " << std::setw(5) << (timing.pass.seconds > 0.0 ? 100.0 * t.seconds / timing.pass.seconds : 0.0) << " %";
-        };
-        log_info(logger) << "timing consistency " << params.num_constistency_iter << " passes, " << std::fixed << std::setprecision(1) << timing.pass.seconds << " s:";
-        line("load_points", timing.load_points);
-        line("smoothness", timing.smoothness);
-        line("chunk_stage", timing.chunk_stage);
-        log_info(logger) << "timing consistency   of which, in thread seconds: chunk_prepare " << std::fixed << std::setprecision(1) << timing.chunk_prepare.seconds
-                         << ", update_rgd " << timing.update_rgd.seconds << ", point_loop " << timing.point_loop.seconds;
-        line("assemble", timing.assemble);
-        line("solve", timing.solve);
-        line("apply", timing.apply);
-        const double named = timing.load_points.seconds + timing.smoothness.seconds + timing.chunk_stage.seconds +
-                             timing.assemble.seconds + timing.solve.seconds + timing.apply.seconds;
-        line("other", PhaseTime{timing.pass.seconds - named, 0});
-    }
-}
-
 namespace
 {
 ReflectivityParameters reflectivity_parameters(const OdometryConfig &params)
@@ -746,18 +702,3 @@ std::string save_result(std::vector<Window> &windows, const OdometryConfig &para
     sink.processing_results(params, state, windows, elapsed_time_s);
     return missing.empty() ? sink.not_written() : missing;
 }
-
-void save_trajectory_to_ascii(std::vector<Window> &windows, std::string output_file_name)
-{
-    std::ofstream file;
-    file.open(output_file_name);
-    for (const auto &wd : windows)
-    {
-        for (const auto &it : wd.poses)
-        {
-            file << it(0, 3) << " " << it(1, 3) << " " << it(2, 3) << std::endl;
-        }
-    }
-    file.close();
-}
-

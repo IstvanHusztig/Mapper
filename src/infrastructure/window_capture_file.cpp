@@ -230,7 +230,6 @@ std::vector<std::string> window_capture_differences(const WindowCapture &a, cons
               w.value(c.state.consecutive_distance);
               w.value(c.state.total_length_of_calculated_trajectory);
           });
-    check("reference points", [](Writer &w, const WindowCapture &c) { w.list(c.state.reference_points, [&](const Point3Di &p) { write_point(w, p); }); });
     // the maps cell by cell in the order of their keys: a hash map's own order depends on its history (no number reads it)
     const auto sorted_buckets = [](Writer &w, const NDTBucketMapType &buckets)
     {
@@ -295,7 +294,7 @@ bool write_window_capture(const std::filesystem::path &file, const WindowCapture
     w.matrix(capture.state.m_g.matrix());
     w.value(capture.state.consecutive_distance);
     w.value(capture.state.total_length_of_calculated_trajectory);
-    w.list(capture.state.reference_points, [&](const Point3Di &p) { write_point(w, p); });
+    w.value(std::uint64_t(0)); // the format's place for a list of reference points, which no run ever filled
     write_buckets(w, capture.state.buckets_indoor);
     write_buckets(w, capture.state.buckets_outdoor);
     write_carry(w, capture.carry, version);
@@ -363,7 +362,9 @@ bool read_window_capture(const std::filesystem::path &file, WindowCapture &captu
     r.matrix(c.state.m_g.matrix());
     r.value(c.state.consecutive_distance);
     r.value(c.state.total_length_of_calculated_trajectory);
-    if (!r.list(c.state.reference_points, [&](Point3Di &p) { read_point(r, p); }) || !read_buckets(r, c.state.buckets_indoor) ||
+    std::uint64_t n_reference_points = 0;
+    r.value(n_reference_points);
+    if (n_reference_points != 0 || !read_buckets(r, c.state.buckets_indoor) ||
         !read_buckets(r, c.state.buckets_outdoor))
         return damaged("map");
     if (!read_carry(r, c.carry, version))

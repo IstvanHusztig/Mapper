@@ -4,6 +4,7 @@
 
 #include "normal_equations.h"
 #include "phase_timing.h"
+#include <functional>
 #include <vector>
 #include "input_ports.h"
 #include "odometry_config.h"
@@ -24,3 +25,7 @@ struct ConsistencyData
 
 void Consistency(std::vector<Window> &windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, ConsistencyTiming *timing = nullptr,
                  ConsistencyData *shared = nullptr);
+
+// all passes of a run, with their time in the log (log_stage_timing);
+// checkpoint is called before each pass: a pause waits in it, a cancelled run throws from it
+void run_consistency(std::vector<Window>& windows, const OdometryConfig &params, PointStore &point_store, Logger &logger, const std::function<void()> &checkpoint = {});
