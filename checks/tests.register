@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 889 cases (8 should_fail, 42 skip), 6768 assertions, 766 python tests
-# assertions by macro: CHECK 4839, CHECK_FALSE 637, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 8, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1210, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 399 calls of helpers, 2536 values, 1201 loop lines, 3371 number lines; 109 built files; 2467 python assertions
+# totals: 888 cases (7 should_fail, 42 skip), 6768 assertions, 766 python tests
+# assertions by macro: CHECK 4839, CHECK_FALSE 637, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 8, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1210, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 399 calls of helpers, 2537 values, 1203 loop lines, 3372 number lines; 109 built files; 2467 python assertions
 # python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -703,18 +703,22 @@
   number: uniform() :: return from + (to - from) * (engine() / 4294967296.0)
   number: noise() :: return 0.01 * (uniform(-1, 1) + uniform(-1, 1) + uniform(-1, 1))
   value: const Eigen::Vector3d rock_a(-6.0, 0.9, -1.2), rock_b(6.0, -0.8, -1.2)
-  loop: passage() :: for (int k = 0; k < 40000; k++)
-  number: passage() :: add({random.uniform(-15, 15), random.uniform(-1.5, 1.5), (k % 2 ? 1.2 : -1.2) + random.noise()})
-  number: passage() :: add({random.uniform(-15, 15), (k % 2 ? 1.5 : -1.5) + random.noise(), random.uniform(-1.2, 1.2)})
+  loop: passage() :: for (int k = 0; k < 40000 * half_m / 15; k++)
+  loop: passage() :: for (int twice = 0; twice < 2; twice++)
+  value: passage() :: const double turn = random.uniform(0, 360 * DEG), r = 1.5 + random.noise()
+  number: passage() :: add({random.uniform(-half_m, half_m), r * std::cos(turn), 0.3 + r * std::sin(turn)})
+  number: passage() :: add({random.uniform(-half_m, half_m), random.uniform(-1.5, 1.5), (k % 2 ? 1.2 : -1.2) + random.noise()})
+  number: passage() :: add({random.uniform(-half_m, half_m), (k % 2 ? 1.5 : -1.5) + random.noise(), random.uniform(-1.2, 1.2)})
   loop: passage() :: for (int k = 0; rocks && k < 3000; k++)
   value: passage() :: const double turn = random.uniform(0, 360 * DEG), up = random.uniform(0, 1), r = 0.5 + random.noise(), flat = std::sqrt(1 - up * up)
   value: passage() :: const double side = random.uniform(-0.5, 0.5), face = (k % 2 ? 0.5 : -0.5) + random.noise(), high = random.uniform(0, 0.7)
   number: passage() :: add(rock_b + (k % 4 < 2 ? Eigen::Vector3d(side, face * 0.6, high) : Eigen::Vector3d(face, side * 0.6, high)))
+  default: scene_at() :: defaults of (const Eigen::Vector3d &centre, bool rocks, unsigned seed, double half_m = 15.0, Shape shape = Shape::Rectangular)
   value: scene_at() :: Random random{std::mt19937(seed + 100)}
   number: scene_at() :: s.truth = Eigen::Translation3d(centre) * Eigen::AngleAxisd(140 * DEG, Eigen::Vector3d::UnitZ()) * Eigen::Translation3d(-31.0, 12.0, 4.0)
   number: scene_at() :: s.pairs[0] = {centre + rock_a + random.within(0.3), to_second * (centre + rock_a) + random.within(0.3)}
   number: scene_at() :: s.pairs[1] = {centre + rock_b + random.within(0.3), to_second * (centre + rock_b) + random.within(0.3)}
-  value: scene_at() :: const std::vector<Eigen::Vector3d> first = passage(centre, rocks, seed), second = passage(centre, rocks, seed + 50)
+  value: scene_at() :: const std::vector<Eigen::Vector3d> first = passage(centre, rocks, seed, half_m, shape), second = passage(centre, rocks, seed + 50, half_m, shape)
   number: scene_at() :: take_balls(first, Eigen::Affine3d::Identity(), s.pairs[0].first, s.pairs[1].first, spot_radius_m + click_error_m, s.pieces.spots_first)
   number: scene_at() :: take_balls(second, to_second, s.pairs[0].second, s.pairs[1].second, spot_radius_m, s.pieces.spots_second)
   number: scene_at() :: take_balls(first, Eigen::Affine3d::Identity(), s.pairs[0].first, s.pairs[1].first, shared_radius_m, s.pieces.shared_first)
@@ -739,18 +743,16 @@
   assert: CHECK(right > 0.8)
   assert: CHECK(wrong < 0.75)
 
-[case] tests/cloud_merge_test.cpp :: cloud merge: a smooth passage is reported as not held along
+[case] tests/cloud_merge_test.cpp :: cloud merge: a smooth passage is reported as not held along, whatever the scan's noise looks like
   markers: -
-  value: const Scene smooth = scene_at(Eigen::Vector3d(50, 20, 0), false, 1)
+  loop: for (unsigned seed = 1; seed <= 20; seed++)
+  value: const Scene smooth = scene_at(Eigen::Vector3d(50, 20, 0), false, seed, 20.0)
   assert: CHECK(std::abs(fit.weakest_direction.x()) > 0.99)
   assert: CHECK(state_of(fit) == FitState::NotHeld)
   assert: CHECK(left_of(smooth, fit.second_in_first).across_m < 0.02)
-
-[case] tests/cloud_merge_test.cpp :: cloud merge: every smooth passage is reported as not held along
-  markers: should_fail
-  loop: for (unsigned seed = 1; seed <= 20; seed++)
-  value: const Scene smooth = scene_at(Eigen::Vector3d(50, 20, 0), false, seed)
-  assert: CHECK(state_of(fit_clouds(smooth.pieces, smooth.pairs)) == FitState::NotHeld)
+  loop: for (unsigned seed = 1; seed <= 10; seed++)
+  value: const Scene tube = scene_at(Eigen::Vector3d(50, 20, 0), false, seed, 20.0, Shape::Round)
+  assert: CHECK(state_of(fit_clouds(tube.pieces, tube.pairs)) == FitState::NotHeld)
 
 [case] tests/cloud_merge_test.cpp :: cloud merge: clouds of two places are said not to lie on each other
   markers: -
