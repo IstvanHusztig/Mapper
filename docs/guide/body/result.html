@@ -1,5 +1,5 @@
 <h1>Looking at a result</h1>
-<p class="lead">Open a saved result, move around in it, and check the places where something may be wrong. You don't need the recording for this.</p>
+<p class="lead">Open a saved result, move around in it, and check the places where something may be wrong. You can also join two results into one. You don't need the recording for this.</p>
 
 <h2 id="open">Open a result</h2>
 <p>When a processing you started in the window ends, its result opens in a new tab of type <b>Results</b>. To open a result yourself:</p>
@@ -86,6 +86,60 @@
 <tr><td><b>Gyro bias</b></td><td>The offset of the gyro that the run estimated (<a href="terms.html#t-gyro-bias">gyro bias</a>).</td></tr>
 <tr><td><b>Velocity chi2</b></td><td>How far the window's starting velocity is from the one carried over from the window before, against its uncertainty (<a href="terms.html#t-chi2">velocity chi²</a>).</td></tr>
 </table></div>
+
+<h2 id="merge">Merge two results</h2>
+<p>You can join two results into one map. This helps when a place was recorded in two separate scans. dMapper merges two results at a time. A merged result can be merged again with another one.</p>
+
+<h3>Record two scans that can be merged</h3>
+<ul>
+<li>Both scans must see the <b>same two distinctive things</b>, for example two rocks.</li>
+<li>Scan both things well, and the surfaces around them, in both scans.</li>
+<li>Do not choose two things close together. Seen from above, they must be at least 1.5 m apart, or dMapper refuses. Under 5 m dMapper warns you. 5 m or more is better.</li>
+</ul>
+
+<h3>Mark the two things</h3>
+<ol>
+<li>Open both results, each in a tab of its own (see <a href="#open">Open a result</a>).</li>
+<li>In the first result, right-click a point of the cloud on the first thing and choose <b>Mark a merging spot...</b>. Click to place the <a href="terms.html#t-merging-spot">merging spot</a>. <code>Tab</code> takes the surface behind, <code>Esc</code> or a right click cancels. Do the same for the second thing.</li>
+<li>Mark the same two things in the second result. Click as exactly on the same place of each thing as you can.</li>
+</ol>
+<p>New merging spots are named <b>Merging spot 1</b>, <b>Merging spot 2</b> and so on. Spots of the same name become a pair by themselves. So mark the two things <b>in the same order</b> in both results, or give the same thing the same name: open the spot's box under <b>Places to check</b> and type the name.</p>
+
+<h3>Merge</h3>
+<ol>
+<li>Choose <b>Point cloud</b> &gt; <b>Merge cloud...</b> in the toolbar. It is grey until two results are open.</li>
+<li>In the window <b>Merge cloud</b>, choose the two results at <b>Cloud</b>. <b>Cloud 1</b> (on the left) keeps its place. <b>Cloud 2</b> is moved onto it.</li>
+<li>Check <b>Pair 1</b> and <b>Pair 2</b>: in each row, the left and the right spot must mark the same thing.</li>
+<li>Read the line under the pairs. It says how far apart the spots are in each cloud.</li>
+<li>Click <b>Merge</b>. <b>Cancel</b> stops it. Nothing is saved yet.</li>
+</ol>
+<p>The window stays open while you switch tabs.</p>
+<div class="table-wrap"><table>
+<tr><th>The line under the pairs says</th><th>What it means</th></tr>
+<tr><td><b>They agree.</b></td><td>You can merge.</td></tr>
+<tr><td><b>They agree, but spots farther apart are safer.</b></td><td>The spots are under 5 m apart. You can merge. Look closely at the preview.</td></tr>
+<tr><td><b>That is too close together: mark two things farther apart.</b></td><td>The spots are under 1.5 m apart. You cannot merge.</td></tr>
+<tr><td><b>The pairs are swapped, or do not mark the same things.</b></td><td>The two distances differ by more than 1 m. You cannot merge.</td></tr>
+</table></div>
+<p>Cloud 2 is moved and turned as <b>one rigid piece</b>. No map is bent. If the two maps have slightly different shapes, they will not lie together everywhere.</p>
+
+<h3>Check the preview</h3>
+<div class="warn"><b>dMapper pairs the spots once, as you marked them</b>If the clouds do not lie on each other, you see <b>Not merged: the two clouds do not lie on each other at the spots; check that each pair marks the same thing in both.</b> Check the pairs and click <b>Merge</b> again. dMapper never tries another pairing. In a passage with similar walls, a wrong pairing can still look like a fit, and then there is <b>no error</b>. So look in the preview whether cloud 2 is turned round before you save.</div>
+<p>A new tab shows both clouds, each in its own colour, with their trajectories. The left panel says which colour is which.</p>
+<ul>
+<li>Click <b>Pair 1</b> and <b>Pair 2</b> under <b>LOOK AT</b> to go to the spots.</li>
+<li>Look at the walls there and farther away. Each wall should be one wall, not two.</li>
+</ul>
+<p>The panel also says how well the clouds fit, for example: <b>70 % of the surface both clouds saw around the spots lies together, 1.2 cm apart in the middle. Moved 0.20 m and turned 1.5 degrees from the marks.</b> The percent need not be near 100, because two scans do not see everything the same way. A high number does not prove that the pairs are right. "Apart in the middle" is the middle value of the distances between the two clouds' surfaces. "From the marks" is how far dMapper moved cloud 2 from where your spots alone put it. Under 45 % together, or more than 5 cm apart, dMapper does not merge.</p>
+<p>You may see this warning: <b>The surfaces do not hold cloud 2 in one direction, usually along the passage: there it lies where the marks put it. Look at this closely before you save.</b> (or <b>in height</b> instead of <b>in one direction, usually along the passage</b>). A smooth passage looks the same a little farther along, so only your spots fix the place in that direction.</p>
+
+<h3>Save or discard</h3>
+<ul>
+<li><b>Save</b> writes the merged result into a new folder, <code>merged_result_&lt;n&gt;</code>, beside the folder of cloud 1. It then opens in a Results tab. You can use it like any other result.</li>
+<li><b>Discard</b> closes the preview. Nothing is saved.</li>
+</ul>
+<p>Keep both result tabs open until you have saved or discarded. The merge only reads the two results. The merged result takes over the places marked in both. The times of cloud 2 are moved to 60 s after the end of cloud 1. If the points of the two results have different fields (for example, only one has normalized reflectivity), the merged result has no single merged cloud file <code>scan_lio_merged.laz</code>, and the log says so. If one of the two results has no <code>scan_lio_merged.laz</code>, the merged result has none either. In both cases the files of its parts hold all points.</p>
+<p>While a scan is processed, the merge waits ("Waiting for scan processing."). It goes on when the processing is paused, has ended, or its tab was closed.</p>
 
 <h2 id="wrong">When something looks wrong</h2>
 <p>Go to the next chapter, <a href="bad-place.html">A bad place</a>. It shows how to mark the place, compare the passes (the times you measured the same spot), write notes and use the report file.</p>

@@ -111,6 +111,10 @@ both sensor settings). The optimization and the map use the thinned points; the 
 kept by the shape of the cloud (fewer on large flat surfaces, more on rails, edges and small objects), each a measured
 point, never an average. It is only for viewing; the result's own clouds stay at full density. See
 <a href="pages/result-overview.html">The result view's overview</a>.</dd>
+<dt id="t-merging-spot">Merging spot</dt>
+<dd>A mark on a distinctive thing, for example a rock, in a saved result. It has only a name and a position. Two merging spots
+on the same two things in each of two results tell dMapper how to place one cloud in the map of the other. See
+<a href="result.html#merge">Merge two results</a>.</dd>
 <dt id="t-ndt">NDT map, grid, cell</dt>
 <dd>The map the windows are matched against (Normal Distributions Transform). Space is divided into
 <a class="term" href="#t-voxel">voxels</a>, the <b>cells</b>, of two <b>grids</b>: 0.15 m (indoor) and 0.4 m (outdoor). Each cell stores the mean and covariance of the

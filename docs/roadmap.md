@@ -23,7 +23,7 @@ As of 2026-12-19: I3 goes on. Since the 16th on master: the places as notes, mar
 
 Now (2026-12-24): I3 is done but for 10.9's docs (below). The guide is a static website in 13 chapters, accepted by the user for master. I4 is done (2026-12-24). No year's freeze (V2) on 26-28 December (the user, 2026-12-24). The application is presented on 9 January 2027. One more feature comes before it: merging two separate scans into one map (a hard passage recorded on its own, or two teams; the user, 2026-12-24). Two clouds are merged at a time; the merged result can be loaded and merged again. The user marks two merging spots in each cloud (a rock or a distinctive piece of passage; the ball of 1.5 m radius at full density). The toolbar's View menu becomes "Point cloud", with groups and an item "Merge cloud..." that opens a dialog. The trajectory is always coloured by the windows' verdict; the choice goes. The OpenSpec proposal is written when the merge starts, and the user decides it before anything is built. Clouds that meet in several places, with the leftover error spread over them, come later (M4). Next: the four I4 fixes and the two checks; the order and the days are in the calendar below.
 
-Since 2026-12-25: the merge of two clouds (`merge-two-clouds`) and a fix of the loop closure's fit (`loop-fit-far-from-origin`) are on master (6e705b27). The merge's missed warning is fixed after them (b9e9ed60).
+Since 2026-12-25: the merge of two clouds (`merge-two-clouds`) and a fix of the loop closure's fit (`loop-fit-far-from-origin`) are on master (6e705b27). The merge's missed warning is fixed after them (b9e9ed60). The ten smaller fixes are merged and pushed (070d14c2, check register bd0b10d4; step checks passed). The review of the pushed merge found five points; two are fixed and on master (fa3eae46, check register d2fe20af): two results whose points have different fields are joined without `scan_lio_merged.laz` (the log says so), and the poses are checked as written before a merged result is kept (a failed save leaves no half-finished folder). For that last merge all unit tests passed (855); the step checks were skipped on the user's word. Decided by the user 2026-12-25: the pairs are fitted once, as marked, an error when they do not fit, no second pairing. Next: the user's own two scans (by 30 December); the guide's part on merging is written. The calendar below is brought forward.
 
 ## In work now
 
@@ -31,9 +31,9 @@ Updated with every step that starts or ends (the user, 2026-12-19). As of 2026-1
 
 | Work | Branch or place | State | Next |
 |---|---|---|---|
-| Ten smaller fixes | branch `fix/2026-12-24-i4-review` | waiting | the user's go |
+| Ten smaller fixes | master (merged 070d14c2, pushed; check register bd0b10d4) | done 2026-12-25; step checks passed | - |
 | Two read-only checks: the loop closure's registration (fitting) code, pulled forward from P16; P17 part (a), the whole code | read-only, no branch | both done: the fitting check found the fault of the fitting fix below; P17 (a)'s ranked list goes to the user | the user decides what of the list is built (P17 (b)) |
-| Merging two separate scans into one map (`merge-two-clouds`) | master (6e705b27, pushed) | on master since 2026-12-25; the user tried it and the merge worked. The missed warning "not held along" is fixed (b9e9ed60) | the test with the user's own two scans (needed by 30 December); then the guide's part on merging |
+| Merging two separate scans into one map (`merge-two-clouds`) | master (6e705b27, pushed) | on master since 2026-12-25; the user tried it and the merge worked. The missed warning "not held along" is fixed (b9e9ed60). Two of the five points of the review are fixed on master (fa3eae46, check register d2fe20af; all 855 unit tests passed, step checks skipped on the user's word); the pairs are fitted once, as marked (the user, 2026-12-25). The guide's part on merging is written | the test with the user's own two scans (needed by 30 December) |
 | The loop closure's fit corrects the heading at any distance from the map's origin (`loop-fit-far-from-origin`) | master (6e705b27, pushed) | done 2026-12-25. New baselines: 44 at most 0.10 m, loops 91 -> 92; Livox 3 at most 6 mm; 44_short unchanged. Same odometry, before and after: forest, loops used 12 -> 24, up to 2.38 m; recording 9, 11 -> 11 loops, up to 0.37 m, almost all along the passage | - |
 | The rotation point moves with the red cross in the live preview (`per-term-probes` 10.6r, part of I3) | master (merged 365fa2e2, pushed) | done 2026-12-21; first built following the mouse, corrected by the user: the cursor is the red cross | the user's look in a live run |
 | An export of a place waits while a run goes (`per-term-probes` 10.6k, part of I3) | master (merged ff530377, pushed; check register 5724ed39) | done 2026-12-23: results, marked sections, spot passes and exports wait for scan processing and go on while it is paused (design D42) | - |
@@ -70,6 +70,8 @@ Rewritten 2026-12-12: 20 days are left (12 to 31 December; the user works every 
 (U6, 2026-12-11), so the worktree `region-b` serves track I; P4a's branch, which `region-a` held, is deleted (2026-12-23). One PC: one heavy job
 at a time, long runs into the nights.
 
+On 25 December the work is about five days ahead of the calendar of the 24th: the merge was planned until the 30th and is on master.
+
 | Days | Lane M | Nights (long runs) |
 |---|---|---|
 | 9-11 | P1, P2, P2b, P2c, P3, P3b, P6a, U0 to U6 (done) | |
@@ -79,11 +81,11 @@ at a time, long runs into the nights.
 | 13 | I10 cause tracing (done) | |
 | 13-14 | I11 light checkpoints (done; the record on by default) | the full 44 after I11 |
 | 15-24 | I3 the result view in the UI (7-8.5 days with the overview, the levels of detail and the Analysis menu in the result view, dropped 2026-12-24); done 2026-12-24 but for 10.9's screenshots, see the I3 row | |
-| 24-25 | I4 (done on the 24th; I5 is done inside P16, after 9 January); the four fixes from the review of I4; the two read-only checks; the merge's proposal | the full 44 |
-| 26 Dec | the tidying up the merge needs, no number changed: the registration functions into a file of their own, a tab that can hold two clouds, the result folder's file names in one place, the places' code in a file of its own, one rule for everything that waits during processing | |
-| 27-30 Dec | the merge of two scans. The user's two scans are needed by 30 December | |
-| 31 Dec - 2 Jan | the user's look with the two scans they record, and fixes | |
-| 3-5 Jan | the user's screenshots; the guide with a part on merging; D2; D3 | |
+| 24-25 | all done: I4 (I5 is done inside P16, after 9 January); the four fixes from its review and six smaller ones; the two read-only checks; the merge of two scans with its tidying up (planned for 26-30 December), except one item, task 1.3 of `merge-two-clouds` (the places' code apart from the window's, one rule for what waits), still open and not needed for the merge; the guide's part on merging (planned for 3-5 January) | the full 44 |
+| 26-27 Dec | D2 and D3, pulled forward from 3-5 January | |
+| 28-30 Dec | the user's two scans, needed by 30 December; as soon as they are there, the look with them starts | |
+| 31 Dec - 2 Jan | the user's look with the two scans, and fixes | |
+| 3-5 Jan | the user's screenshots for the guide; otherwise free | |
 | 6-7 Jan | the last check of the version presented; version 0.2.0 | |
 | 8 Jan | reserve, nothing changed | |
 | 9 Jan | the presentation | |
@@ -194,14 +196,14 @@ the loop's state. Order: I2 (the "where", text and CSV) → I10 → I11 → I3 �
 
 | ID | Step | Needs | Est. | Status |
 |---|---|---|---|---|
-| D1 | The guide reworked in one pass: the pipeline with the passage fit, the settings from the audit's table, the UI's sections (with app settings and the Analysis menu; the open tasks of the archived `gui-target-layout` 6.4 and `separate-app-settings` 4.2), `ARCHITECTURE.md`, `tools/README.md`. **Plan agreed with the user 2026-12-24:** the guide as a static website, opened by a double click: a page per chapter with the same menu, search and previous/next; old links keep working; every page of `docs/` gets a place in a chapter (14 of 37 were linked from no chapter), and a check finds a page without one; the `.md` files stay and the docs script makes web pages of them; one diagram tool (`tools/docs_diagram.py`, from the scripts in `experiments/diagrams`) draws all diagrams in one look, and the pipeline diagram stays interactive; outdated pages are listed for the user to decide, nothing is deleted without their word. | V2 | 2-3 days | **website accepted** by the user for master 2026-12-24; open: the screenshots for chapters 2-4 (by the user, 3-5 January), a part on merging (3-5 January), the sentence under the start page's title |
-| D2 | The recording procedure for every user and team (best practices: rests at the start and the end, pace, passages walked out and back, what a refused recording means) | D1 | 0.5-1 day | todo; 3-5 January |
-| D3 | The open changes' specs synced and the changes archived; this page closed for 2026 | D1 | 0.5 day | todo; 3-5 January |
+| D1 | The guide reworked in one pass: the pipeline with the passage fit, the settings from the audit's table, the UI's sections (with app settings and the Analysis menu; the open tasks of the archived `gui-target-layout` 6.4 and `separate-app-settings` 4.2), `ARCHITECTURE.md`, `tools/README.md`. **Plan agreed with the user 2026-12-24:** the guide as a static website, opened by a double click: a page per chapter with the same menu, search and previous/next; old links keep working; every page of `docs/` gets a place in a chapter (14 of 37 were linked from no chapter), and a check finds a page without one; the `.md` files stay and the docs script makes web pages of them; one diagram tool (`tools/docs_diagram.py`, from the scripts in `experiments/diagrams`) draws all diagrams in one look, and the pipeline diagram stays interactive; outdated pages are listed for the user to decide, nothing is deleted without their word. | V2 | 2-3 days | **website accepted** by the user for master 2026-12-24; open: the screenshots for chapters 2-4 (by the user, 3-5 January), the sentence under the start page's title |
+| D2 | The recording procedure for every user and team (best practices: rests at the start and the end, pace, passages walked out and back, what a refused recording means) | D1 | 0.5-1 day | todo; 26-27 December (pulled forward, the user, 2026-12-25) |
+| D3 | The open changes' specs synced and the changes archived; this page closed for 2026 | D1 | 0.5 day | todo; 26-27 December (pulled forward, the user, 2026-12-25) |
 | D4 | The per-term tool's page in the guide: the three-layer diagram (probe points → rows → questions → queries, the registry where a question becomes a query) with an agent's example on one window. Drafted 2026-12-12 as `C:/Users/User/Downloads/dLidar/experiments/diagrams/per_term_tool.html` (scripts `per_term_layers.py`, `per_term_page.py` beside it); brought into `docs/` with the top line, the terms line, See also, dark mode and both maps, and redrawn with I2, I3 and I5 as they land | I1; in D1's pass | 0.5 day | the page and its diagram are in D1's website, accepted for master 2026-12-24 |
 
 ## 2027: merging sessions, also from other teams
 
-The merge of two scans starts before 9 January (the calendar above). It covers M3 and a part of M5. M1 is done. M4 comes later.
+The merge of two scans is on master since 2026-12-25, before 9 January (the calendar above). It covers M3 and a part of M5. M1 is done. M4 comes later.
 The rest is not planned in days yet. What it needs, in the order that avoids rework:
 
 | ID | Step | Prepared by |

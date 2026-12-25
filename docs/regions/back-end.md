@@ -184,6 +184,13 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
 - Left by the review of the fitting code for P16 (`openspec/changes/loop-fit-far-from-origin/design.md`, D4):
   `ndt_refine` returns no outcome, ties of the coarse search, the cells of the information ratio, no distance gate.
 
+- **Merge of two clouds, a wrong pairing can pass** (`cloud_merge`, 2026-12-25): the pairs are fitted once, as marked (the
+  user). In a passage with similar walls a wrong pairing can still look like a fit (share 0.68 to 0.90 measured), and then
+  there is no error.
+- **Merge, the fit cannot be interrupted** while it computes (noted 2026-12-25).
+- **Merge, direction readings at the join** (noted 2026-12-25; `merged_result.*`, the orchestrator's): the joined window
+  record keeps cloud 2's direction readings unturned, so a place right at the join could be judged wrongly.
+
 ## To split in the first job
 
 From `python tools/function_sizes.py src --min 80` (2026-12-23): `loop_fine_time_step` (`loop_fine_time.cpp`, 364 lines),

@@ -26,4 +26,4 @@
 ## 4. Check
 - [ ] 4.1 The user's two scans, the user's look
 - [ ] 4.2 Structure review, step checks, the user's decision, merge to master
-- [ ] 4.3 The guide's part on merging (sonetd)
+- [x] 4.3 The guide's part on merging (sonetd)

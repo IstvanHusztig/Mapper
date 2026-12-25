@@ -114,6 +114,11 @@
 <ul>
 <li>Left by the review of the fitting code for P16 (<code>openspec/changes/loop-fit-far-from-origin/design.md</code>, D4): <code>ndt_refine</code> returns no outcome, ties of the coarse search, the cells of the information ratio, no distance gate.</li>
 </ul>
+<ul>
+<li><b>Merge of two clouds, a wrong pairing can pass</b> (<code>cloud_merge</code>, 2026-12-25): the pairs are fitted once, as marked (the user). In a passage with similar walls a wrong pairing can still look like a fit (share 0.68 to 0.90 measured), and then there is no error.</li>
+<li><b>Merge, the fit cannot be interrupted</b> while it computes (noted 2026-12-25).</li>
+<li><b>Merge, direction readings at the join</b> (noted 2026-12-25; <code>merged_result.*</code>, the orchestrator's): the joined window record keeps cloud 2's direction readings unturned, so a place right at the join could be judged wrongly.</li>
+</ul>
 <h2 id="to-split-in-the-first-job">To split in the first job</h2>
 <p>From <code>python tools/function_sizes.py src --min 80</code> (2026-12-23): <code>loop_fine_time_step</code> (<code>loop_fine_time.cpp</code>, 364 lines), <code>close_loops</code> (<code>loop_closure.cpp</code>, 332), <code>Consistency</code> (<code>consistency.cpp</code>, 308), <code>write_loop_closure_replay_json</code> (162), <code>optimize_loop_pose_graph</code> and <code>loop_fine_time_curves_from_points</code> (116), <code>weak_runs</code> (102), <code>read_loop_closure_capture</code> (96), <code>replay_loop_closure</code> (80). The CLI's <code>loop_closure_replay</code> is the orchestrator's.</p>
 <h2 id="experiments">Experiments</h2>
