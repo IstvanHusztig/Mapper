@@ -63,6 +63,11 @@ its placement; the places' code apart from the window's; one rule for what waits
 follows too: reading, fitting and saving wait and go on after it.
 
 ## D6 Known answers
+**The pairs are fitted once, as marked** (the user, 2026-12-25): a fit that does not lie on the first cloud is refused with
+an error that asks to check the pairs; dMapper never tries another pairing. Known limit: in a passage the walls can lie on
+each other after a half turn (a share of 0.68 to 0.90 with the wrong pairing, once called good), so wrongly paired spots are
+not always refused.
+
 Tests without a recording: a synthetic passage with two rocks, clicks up to 0.3 m off, at 0 and 300 m from the origin; a
 smooth passage reported as not held along; swapped spots refused; two rocks that look alike. On data: one recording cut in
 two with a shared part and moved by a known amount; then the user's two scans, judged by the user's eye.

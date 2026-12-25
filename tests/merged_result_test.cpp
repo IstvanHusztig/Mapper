@@ -27,6 +27,13 @@ namespace
         void write(LogLevel, std::string_view) override {}
     };
 
+    class Warnings : public Logger
+    {
+    public:
+        int count = 0;
+        void write(LogLevel level, std::string_view) override { count += level == LogLevel::Warning; }
+    };
+
     constexpr double PI = 3.14159265358979323846;
 
     struct Folder
@@ -51,8 +58,8 @@ namespace
     }
 
     // one chunk and window per entry of `x`: nodes every 0.1 s from 1.0 s on, walking along x; a cloud of 20 points a chunk,
-    // with the reflectivity's extra fields; a record, one marked spot and one found place
-    void make_result(const fs::path &folder, int chunks, const std::string &sha)
+    // with the reflectivity's extra fields (unless not wanted); a record, one marked spot and one found place
+    void make_result(const fs::path &folder, int chunks, const std::string &sha, bool with_fields = true)
     {
         fs::create_directories(folder);
         std::ofstream mrp(folder / "session_poses.mrp");
@@ -98,7 +105,7 @@ namespace
                 all_intensity.push_back(intensity.back());
                 all_times.push_back(times.back());
             }
-            REQUIRE(exportLaz((folder / ("scan_lio_" + std::to_string(c) + ".laz")).string(), points, intensity, times, 0, 0, 0, &fields));
+            REQUIRE(exportLaz((folder / ("scan_lio_" + std::to_string(c) + ".laz")).string(), points, intensity, times, 0, 0, 0, with_fields ? &fields : nullptr));
         }
         ReflectivityFields merged;
         for (std::size_t k = 0; k < all.size(); k++)
@@ -108,7 +115,7 @@ namespace
             merged.incidence_deg.push_back(10.0f);
             merged.mark.push_back(0);
         }
-        REQUIRE(exportLaz((folder / "scan_lio_merged.laz").string(), all, all_intensity, all_times, 0, 0, 0, &merged));
+        REQUIRE(exportLaz((folder / "scan_lio_merged.laz").string(), all, all_intensity, all_times, 0, 0, 0, with_fields ? &merged : nullptr));
         std::string why;
         REQUIRE(write_window_record(folder / "record_test", record, OdometryConfig{}, why));
         PlaceNotes notes;
@@ -260,4 +267,35 @@ TEST_CASE("merged result: a cancelled or failed merge leaves nothing, a folder t
     CHECK(next_merged_result(work.path / "a").filename() == "merged_result_0");
     fs::create_directories(work.path / "merged_result_0");
     CHECK(next_merged_result(work.path / "a").filename() == "merged_result_1");
+}
+
+TEST_CASE("merged result: two results whose points have different fields are joined without the merged cloud, and the log says so")
+{
+    Folder work("fields");
+    make_result(work.path / "a", 1, "aa");
+    make_result(work.path / "b", 2, "bb", false);
+    Warnings log;
+    std::size_t done = 0, of = 1;
+    write_merged_result(request_of(work.path / "a", work.path / "b", work.path / "m"), nullptr, [&](std::size_t d, std::size_t n) { done = d, of = n; }, log);
+    CHECK(done == of);
+    CHECK(log.count == 1);
+    CHECK_FALSE(fs::exists(work.path / "m" / "scan_lio_merged.laz"));
+    CHECK(load(work.path / "m").points_read == 60);
+}
+
+TEST_CASE("merged result: poses or a session file that cannot be written fail the merge, and nothing is left")
+{
+    Folder work("poses");
+    make_result(work.path / "a", 1, "aa");
+    make_result(work.path / "b", 1, "bb");
+    NullLogger logger;
+    for (const char *name : {"session_ini_poses.mri", "session_poses.mrp", "session.mjs"})
+    {
+        CAPTURE(name);
+        // a folder where the file belongs, made while the clouds are written: the file cannot be opened
+        const auto block = [&](std::size_t, std::size_t) { fs::create_directories(work.path / "m_running" / name); };
+        CHECK_THROWS(write_merged_result(request_of(work.path / "a", work.path / "b", work.path / "m"), nullptr, block, logger));
+        CHECK_FALSE(fs::exists(work.path / "m"));
+        CHECK_FALSE(fs::exists(work.path / "m_running"));
+    }
 }

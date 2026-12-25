@@ -216,7 +216,7 @@ namespace
             throw std::runtime_error(named(file) + " cannot be written (disk full?)");
     }
 
-    // the folder while it is written: deleted unless it was finished
+    // the folder while it is written: deleted unless it was kept
     class Unfinished
     {
     public:
@@ -229,27 +229,56 @@ namespace
         ~Unfinished()
         {
             std::error_code ignored;
-            if (!finished_)
+            if (!kept_)
                 fs::remove_all(now_, ignored);
         }
         const fs::path &folder() const { return now_; }
-        void finish()
+        // from here on under the result's own name
+        void rename()
         {
             fs::rename(now_, out_);
-            finished_ = true;
+            now_ = out_;
         }
+        void keep() { kept_ = true; }
 
     private:
         fs::path out_, now_;
-        bool finished_ = false;
+        bool kept_ = false;
     };
+
+    // of one point as the file stores it: other fields, another length
+    unsigned bytes_per_point(const fs::path &cloud)
+    {
+        Laszip in;
+        laszip_BOOL compressed = 0;
+        laszip_header *header = nullptr;
+        if (laszip_open_reader(in.handle, cloud.string().c_str(), &compressed))
+            throw std::runtime_error(named(cloud) + " cannot be read");
+        in.reading = true;
+        if (laszip_get_header_pointer(in.handle, &header))
+            throw std::runtime_error(named(cloud) + " cannot be read");
+        return header->point_data_record_length;
+    }
+
+    // whether the merged clouds of both can become one file; without it the chunks' clouds hold every point
+    bool merged_clouds_join(const Source &first, const Source &second, Logger &logger)
+    {
+        const fs::path a = first.folder / result_layout::merged_cloud, b = second.folder / result_layout::merged_cloud;
+        if (!fs::is_regular_file(a) || !fs::is_regular_file(b))
+            return false;
+        if (bytes_per_point(a) == bytes_per_point(b))
+            return true;
+        log_warning(logger) << "merge: saved without " << result_layout::merged_cloud
+                            << ": the points of the two results have different fields (normalized reflectivity in one of them only); the chunks' clouds hold all points";
+        return false;
+    }
 
     // the clouds and trajectories of both, numbered through; the merged cloud where both have one
     void write_clouds(const Source &first, const Source &second, const MergeShift &shift, const fs::path &to, const std::atomic<bool> *cancel,
-                      const std::function<void(std::size_t, std::size_t)> &progress)
+                      const std::function<void(std::size_t, std::size_t)> &progress, Logger &logger)
     {
         const std::size_t n = first.chunks.size() + second.chunks.size();
-        const bool merged = fs::is_regular_file(first.folder / result_layout::merged_cloud) && fs::is_regular_file(second.folder / result_layout::merged_cloud);
+        const bool merged = merged_clouds_join(first, second, logger);
         const std::size_t steps = n + (merged ? 1 : 0);
         for (std::size_t c = 0; c < n; c++)
         {
@@ -281,8 +310,14 @@ namespace
         progress(steps, steps);
     }
 
-    // the poses and the session file, in the format every result has; the session file names the folder it is in
-    void write_session(const Source &first, const Source &second, const MergeShift &shift, const fs::path &to, Logger &logger)
+    void check_written(const FolderResultSink &sink)
+    {
+        if (const std::string file = sink.not_written(); !file.empty())
+            throw std::runtime_error(named(file) + " cannot be written (disk full?)");
+    }
+
+    // the poses, in the format every result has
+    void write_poses(const Source &first, const Source &second, const MergeShift &shift, const fs::path &to, Logger &logger)
     {
         std::vector<Eigen::Affine3d> poses;
         for (const ResultChunk &c : first.chunks)
@@ -292,13 +327,22 @@ namespace
         TomlConfigRepository settings;
         FolderResultSink sink(to, settings, logger);
         sink.chunk_poses(poses);
+        check_written(sink);
+    }
+
+    // the session file; it names the folder it is in, `to`
+    void write_session(const Source &first, const Source &second, const fs::path &to, Logger &logger)
+    {
         SessionSummary summary;
-        summary.chunk_count = poses.size();
+        summary.chunk_count = first.chunks.size() + second.chunks.size();
         for (const Source *s : {&first, &second})
             for (const ResultChunk &c : s->chunks)
                 for (std::size_t k = 1; k < c.nodes.size(); k++)
                     summary.trajectory_length_m += (c.nodes[k].pose.translation() - c.nodes[k - 1].pose.translation()).norm();
+        TomlConfigRepository settings;
+        FolderResultSink sink(to, settings, logger);
         sink.session(summary);
+        check_written(sink);
     }
 
     // the record of both, where both have one; the settings are the first one's
@@ -396,13 +440,15 @@ void write_merged_result(const MergeRequest &request, const std::atomic<bool> *c
     shift.time_s = first.last_s() + merge_gap_s - second.first_s();
     shift.windows = windows_of(first);
     Unfinished folder(request.out);
-    write_clouds(first, second, shift, folder.folder(), cancel, progress);
+    write_clouds(first, second, shift, folder.folder(), cancel, progress, logger);
+    write_poses(first, second, shift, folder.folder(), logger);
     write_record(first, second, shift, folder.folder(), logger);
     write_notes(request, shift, folder.folder());
     write_merge_file(folder.folder() / merge_file_name, request, shift, first, second);
     check_cancel(cancel);
-    folder.finish();
-    write_session(first, second, shift, request.out, logger);
+    folder.rename();
+    write_session(first, second, request.out, logger);
+    folder.keep();
     log_info(logger) << "merge: " << request.second.filename().string() << " joined to " << request.first.filename().string() << ", saved as "
                      << request.out.filename().string() << ": " << first.chunks.size() << " + " << second.chunks.size() << " chunks, the second one's times "
                      << shift.time_s << " s later";

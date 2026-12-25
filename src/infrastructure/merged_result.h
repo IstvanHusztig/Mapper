@@ -40,6 +40,7 @@ PlaceNotes joined_notes(const PlaceNotes &first, const PlaceNotes &second, const
 WindowRecord joined_record(const WindowRecord &first, const WindowRecord &second, const MergeShift &shift);
 
 // Writes it beside `out` as <out>_running and renames it when it is whole; after a failure or a cancel nothing is left.
+// Without the merged cloud where one of the two has none or their points have different fields (the log says the latter).
 // progress: files written and to write. Throws std::runtime_error with the reason.
 void write_merged_result(const MergeRequest &request, const std::atomic<bool> *cancel, const std::function<void(std::size_t done, std::size_t of)> &progress,
                          Logger &logger);
