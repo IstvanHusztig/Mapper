@@ -22,7 +22,7 @@ const std::map<std::string, std::string> descriptions = {
     {"ahrs_gain", "How strongly gravity, as the accelerometer feels it, corrects the gyro's tilt. Small: the gyro is trusted more, and walking disturbs the tilt less."},
     {"use_remove_imu_bias_from_first_stationary_scan", "Takes the gyro's offset from the first moments of the recording, when the sensor is held still."},
     {"startup_gyro_bias_nr_samples", "How many IMU samples at the start that offset is taken from. The time they cover depends on the sensor's IMU rate. Set per sensor."},
-    {"startup_gyro_bias_max_variance_deg2_s2", "If those samples vary more than this the sensor was moving, and no offset is taken [deg\xC2\xB2/s\xC2\xB2]."},
+    {"startup_gyro_bias_max_variance_deg2_s2", "If those samples vary more than this the sensor was moving: the next calm ones within 5 s of the start are taken, without any no offset [deg\xC2\xB2/s\xC2\xB2]."},
     // lidar_odometry_control
     {"use_motion_from_previous_step", "A window's first guess goes on with the speed of the window before. Off: it starts without motion."},
     {"nr_iter", "The most iterations for solving one window."},

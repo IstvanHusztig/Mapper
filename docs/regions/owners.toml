@@ -39,6 +39,8 @@ files = [
     "src/domain/imu_kinematics.h",
     "src/domain/imu_kinematics.cpp",
     "src/domain/imu_sample.h",
+    "src/domain/startup_gyro_bias.h",
+    "src/domain/startup_gyro_bias.cpp",
     "src/infrastructure/recording_files.h",
     "src/infrastructure/recording_files.cpp",
     "src/infrastructure/recording_hashes.h",
