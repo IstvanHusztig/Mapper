@@ -88,10 +88,12 @@ changed or removed check goes to the user; Release builds only; one heavy job at
 
 ## 5. Close
 
-- [ ] 5.1 Merge after the conclusion reviewer on the numbers' summary (on the user's go), the register recorded, the
+- [x] 5.1 Merge after the conclusion reviewer on the numbers' summary (on the user's go), the register recorded, the
       step checks on master, push; the tracker's R57 to R59 and the back-end knowledge file (the known flaw of
       2026-12-08 closed or narrowed, the experiment entry); `CLAUDE.md`'s paragraph on the loop edges corrected.
       Verify: master's step checks ALL HOLD.
-- [ ] 5.2 The roadmap's P2 marked done; `blind-stretch-zigzag` decided again on these numbers (the user); the master
+      Done: merged 81698285 (2026-12-08), register 98de614f, documents bf837817.
+- [x] 5.2 The roadmap's P2 marked done; `blind-stretch-zigzag` decided again on these numbers (the user); the master
       reviewer on the push (on the user's go); the delta specs synced and this change archived.
       Verify: `openspec validate` holds before the archive.
+      Closed 2026-12-25 (the user): P2 is done; `blind-stretch-zigzag` stays parked (the user, 2026-12-08).

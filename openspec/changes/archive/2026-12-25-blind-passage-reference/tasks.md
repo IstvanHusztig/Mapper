@@ -48,4 +48,5 @@ numbers before any verdict; the bars and the thresholds are the user's. Starts a
 - [x] 3.3 `tools/README.md` section, `checks/instruments.toml` entry (known answer: the tube; smallest effect;
       planted fault: a wall removed), the check register recorded, `python tools/build_guide.py` if a doc page
       changes. Verify: `checks/check_register.py` shows only additions. Done 2026-12-09 (d322e40a, cb66cb49).
-- [ ] 3.4 Archive after the user's look.
+- [x] 3.4 Archive after the user's look.
+      Archived 2026-12-25 on the user's word.

@@ -76,11 +76,12 @@ The model and effort a group needs are named in its title. Runs and merges each 
         surface might be there.
       - The user's look at the two copies (2026-12-18): "I like the new reflection normalization better fitted, lets keep
         it". Group 2 builds this table (10 rounds, the angle as a line) into dMapper.
-- [ ] 1.3 A second recording (the user names it; a result with the extra fields, no new run): does the step show there
+- [x] 1.3 A second recording (the user names it; a result with the extra fields, no new run): does the step show there
       too, and where.
       Verify: its table beside the forest's, to the user.
       The user, 2026-12-18: not Livox 9 (no saved result at hand); the recording they make in an underground car park
       that evening is the second one. It needs a run with `normalize_reflectivity` first (the user's go).
+      Not done here: moved to the roadmap, after 9 January (the user, 2026-12-25).
 - [x] 1.4 `tools/README.md`: the option, the converter, what the table says and does not say; `build_docs_index.py`.
       Verify: `python tools/build_docs_index.py --check`.
       Done 2026-12-18: the section "The measured response" under `reflectivity.py`; the check passes (38 pages).
@@ -96,10 +97,11 @@ The model and effort a group needs are named in its title. Runs and merges each 
       2.5 deg wide, in the Python tool too (design, "The angle bins' width"); with them the case passes.
 - [x] 2.2 The setting (D8): config, TOML tables, refusals, golden TOML files (own commit).
       Verify: a round trip test; the two refusals tested; a snapshot accepted with the other value.
-- [ ] 2.3 `ReflectivityNormalizer` and `save_result` (D5-D7), the CSV through the `ResultSink`, the log's summary and the
+- [x] 2.3 `ReflectivityNormalizer` and `save_result` (D5-D7), the CSV through the `ResultSink`, the log's summary and the
       warning.
       Verify: 44_short (cosine) IDENTICAL with its manifest but for the parameters file; complexity check and the
       clean-code review before the commit.
+      Done: on master with 69648c59 (2026-12-20).
 - [x] 2.4 The C++ against the reference tool on one Livox recording: 44_short's sensor has no usable values, so Livox 3 or
       the forest from its odometry snapshot (the user's go for the run).
       Verify: the spec's tolerances; the saving time before and after.
@@ -116,19 +118,24 @@ The model and effort a group needs are named in its title. Runs and merges each 
 
 ## 3. Switching it on
 
-- [ ] 3.1 `reflectivity_response = 'fitted'` in `livox-vertical.toml`, `default_settings.toml` and
+- [x] 3.1 `reflectivity_response = 'fitted'` in `livox-vertical.toml`, `default_settings.toml` and
       `livox-vertical-passages.toml` (the user, 2026-12-18).
       Verify: the test that the default file is a copy of the Livox one.
-- [ ] 3.2 The user's look at one recording processed with it, against the cosine's. Stop.
+      Done: b084cde1 (2026-12-20).
+- [x] 3.2 The user's look at one recording processed with it, against the cosine's. Stop.
       Verify: the user's words here.
-- [ ] 3.3 Step checks; the end runs with the new baseline of Livox 3 (own commit, after the go); merge on the user's go; push;
+      Done: accepted by the user, 2026-12-20.
+- [x] 3.3 Step checks; the end runs with the new baseline of Livox 3 (own commit, after the go); merge on the user's go; push;
       master review.
       Verify: the last line of the step checks on master.
+      Done: merged 69648c59, baselines ed8d797c, register 65211058 (2026-12-20).
 
 ## 4. The decision
 
-- [ ] 4.1 On the first cave recording: both ways beside each other, the tables and the user's look. The one that loses is
+- [x] 4.1 On the first cave recording: both ways beside each other, the tables and the user's look. The one that loses is
       removed (its code, settings and tests).
       Verify: the user's decision here.
-- [ ] 4.2 The test copy `lio_result_0_refl_test` (2.2 GB) deleted when the user no longer needs it.
+      Not done here: moved to the roadmap, after 9 January (the user, 2026-12-25).
+- [x] 4.2 The test copy `lio_result_0_refl_test` (2.2 GB) deleted when the user no longer needs it.
       Verify: the folder is gone.
+      Not done: the copy is left until the user decides.

@@ -181,7 +181,7 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
 - Also hard-coded (not in the tracker): the same-floor acceptance limits `shift ≤ loop_closure_max_correction_m + 1.0` and
   `angle ≤ 15°`.
 
-- Left by the review of the fitting code for P16 (`openspec/changes/loop-fit-far-from-origin/design.md`, D4):
+- Left by the review of the fitting code for P16 (`openspec/changes/archive/2026-12-25-loop-fit-far-from-origin/design.md`, D4):
   `ndt_refine` returns no outcome, ties of the coarse search, the cells of the information ratio, no distance gate.
 
 - **Merge of two clouds, a wrong pairing can pass** (`cloud_merge`, 2026-12-25): the pairs are fitted once, as marked (the
