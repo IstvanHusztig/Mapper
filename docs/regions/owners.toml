@@ -4,7 +4,7 @@
 # - `planned`: files (or globs) a change is about to create; they need not exist yet, and a new file that matches is the
 #   region's. When the change is closed they move to `files`.
 # - `functions`: "file::function" entries; a function entry overrides its file's owner (a region's function in the
-#   orchestrator's run_odometry.cpp; the back-end's run_consistency and the orchestrator's save_result in the front-end's
+#   orchestrator's run_odometry.cpp or window_diagnostics.cpp; the orchestrator's save_result in the front-end's
 #   lidar_odometry.cpp).
 # - A file named exactly by one region is its own even where another region's glob covers it.
 # - `shared_tests`: test files whose cases don't separate by name; any region may add or change the cases of its own
@@ -61,11 +61,9 @@ files = [
     "src/domain/ndt_map.h",
     "src/domain/ndt_map.cpp",
     "src/domain/ndt_types.h",
+    "src/application/reference_map_step.h",
+    "src/application/reference_map_step.cpp",
     "tests/ndt_map_test.cpp",
-]
-functions = [
-    "src/application/run_odometry.cpp::seed_map",
-    "src/application/run_odometry.cpp::add_window_to_map",
 ]
 
 [lidar-matching]
@@ -98,6 +96,8 @@ files = [
     "src/domain/accelerometer_term.cpp",
     "src/domain/window_steps.h",
     "src/domain/window_steps.cpp",
+    "src/application/inertial_state_step.h",
+    "src/application/inertial_state_step.cpp",
     "tests/window_steps_test.cpp",
     # the gyro bias from the rests, used in the load
     "src/domain/passage_rests.h",
@@ -106,12 +106,7 @@ files = [
 ]
 functions = [
     "src/application/run_odometry.cpp::predict_from_previous",
-    "src/application/run_odometry.cpp::prepare_acc_term",
-    "src/application/run_odometry.cpp::window_at_rest",
-    "src/application/run_odometry.cpp::prepare_velocity_state",
-    "src/application/run_odometry.cpp::update_acc_term_after_window",
-    "src/application/run_odometry.cpp::update_gyro_bias_after_window",
-    "src/application/run_odometry.cpp::log_accelerometer_fit",
+    "src/application/window_diagnostics.cpp::log_accelerometer_fit",
     "src/application/run_odometry.cpp::note_first_window_rest",
 ]
 
@@ -121,6 +116,8 @@ files = [
     "src/domain/lm_solver.cpp",
     "src/domain/settled_steps.h",
     "src/domain/settled_steps.cpp",
+    "src/application/iteration_convergence_log.h",
+    "src/application/iteration_convergence_log.cpp",
     "src/infrastructure/iteration_table_csv.h",
     "src/infrastructure/iteration_table_csv.cpp",
     "src/domain/window_problem.h",
@@ -143,11 +140,8 @@ files = [
 functions = [
     "src/application/run_odometry.cpp::run_lm_iterations",
     "src/application/run_odometry.cpp::solve_window",
-    "src/application/run_odometry.cpp::window_evidence",
-    "src/application/run_odometry.cpp::keep_convergence",
-    "src/application/run_odometry.cpp::log_iteration_convergence",
-    "src/application/run_odometry.cpp::log_convergence_summary",
-    "src/application/run_odometry.cpp::log_solver_analyses",
+    "src/application/window_diagnostics.cpp::window_evidence",
+    "src/application/odometry_timing_log.cpp::log_solver_analyses",
     "src/application/run_odometry.cpp::warn_about_solver_faults",
 ]
 
@@ -180,9 +174,6 @@ files = [
     "src/application/loop_closure_capture.h",
     "src/infrastructure/loop_closure_capture_file.h",
     "src/infrastructure/loop_closure_capture_file.cpp",
-]
-functions = [
-    "src/application/lidar_odometry.cpp::run_consistency",
 ]
 
 # the passage fit (a region of its own since 2026-12-23, the user's decision; before, the back-end's): the stage after the
@@ -223,6 +214,8 @@ files = [
     "src/domain/window_solve_snapshot.h",
     "src/domain/window_solve_snapshot.cpp",
     "src/application/solve_snapshot_sink.h",
+    "src/application/window_term_records.h",
+    "src/application/window_term_records.cpp",
     "src/infrastructure/solve_snapshot_file.h",
     "src/infrastructure/solve_snapshot_file.cpp",
     "tests/window_noise_model_test.cpp",
@@ -237,10 +230,8 @@ files = [
     "tests/solve_snapshot_file_test.cpp",
 ]
 functions = [
-    "src/application/run_odometry.cpp::record_window_terms",
-    "src/application/run_odometry.cpp::record_solve_snapshots",
-    "src/application/run_odometry.cpp::log_weak_axis_diagnostics",
-    "src/application/run_odometry.cpp::log_heading_diagnostics",
+    "src/application/window_diagnostics.cpp::log_weak_axis_diagnostics",
+    "src/application/window_diagnostics.cpp::log_heading_diagnostics",
 ]
 
 # the window and the result view (a region since 2026-12-23, the user's decision). The report of a run (report_*), the
@@ -325,7 +316,6 @@ files = [
 [orchestrator]
 functions = [
     "src/application/lidar_odometry.cpp::save_result",
-    "src/application/lidar_odometry.cpp::save_trajectory_to_ascii",
     "src/application/lidar_odometry.cpp::reflectivity_parameters",
     "src/application/lidar_odometry.cpp::measure_reflectivity",
 ]
