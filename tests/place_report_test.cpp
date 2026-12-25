@@ -54,7 +54,7 @@ namespace
             spot.first_number = spot.last_number = 2;
             spot.time_s = 1001.2;
             spot.spot = Eigen::Vector3f(1.5f, -2.0f, 0.25f);
-            spot.passes = {{1001.0, 1002.5}, {1006.0, 1007.5}};
+            spot.analysis.emplace().passes = {{1001.0, 1002.5}, {1006.0, 1007.5}};
             session.places = {found, section, spot};
             box.resize(3);
             box[1].said = {{"Here: the path is bent more than the gyro measured.", true}};
@@ -102,6 +102,17 @@ TEST_CASE("place report: a spot's passes with their windows; not known before it
     CHECK(has(text, "loaded only within 0.30 m"));
 }
 
+TEST_CASE("place report: a merging spot is only its name and position")
+{
+    Marked marked;
+    marked.session.places[2].analysis.reset();
+    const std::string text = marked.text();
+    INFO(text);
+    CHECK(has(text, "\n3. Spot at 0:01 (a merging spot, A2)\n   Nearest point of the walk: 0:01, window 2\n   Position in the map: 1.50 -2.00 0.25 m\n"));
+    CHECK_FALSE(has(text, "The walk was near it"));
+    CHECK_FALSE(has(text, "Measured by"));
+}
+
 TEST_CASE("place report: a spot whose points are not loaded keeps what the report has of it")
 {
     Marked marked;
@@ -129,9 +140,9 @@ TEST_CASE("place report: a spot whose points are not loaded keeps what the repor
     // not of another walk, another place or radius, or a report that did not know either
     CHECK(has(text(""), "not known"));
     CHECK(has(text(text("")), "not known"));
-    marked.session.places[1].spot_radius_m = 0.8f;
+    marked.session.places[1].analysis->radius_m = 0.8f;
     CHECK(has(text(known), "not known"));
-    marked.session.places[1].spot_radius_m = 0.5f;
+    marked.session.places[1].analysis->radius_m = 0.5f;
     CHECK_FALSE(has(text(known), "not known"));
     marked.session.start_s = 1000.5;
     CHECK(has(text(known), "not known"));

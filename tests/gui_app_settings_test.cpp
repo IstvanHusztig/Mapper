@@ -46,7 +46,7 @@ TEST_CASE("gui app settings: every one is saved and read again")
     Messages log;
     AppSettings s;
     // each differs from its default
-    s.view.point_cloud = s.view.trajectory = s.view.view_cube = s.view.map_axes = s.view.trajectory_by_window = s.view.dark = false;
+    s.view.point_cloud = s.view.trajectory = s.view.view_cube = s.view.map_axes = s.view.dark = false;
     s.view.colour_mode = ColourMode::Distance;
     s.view.point_size_px = 4.5f;
     s.view.edge_shading = 0.75f;

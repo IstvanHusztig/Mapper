@@ -82,8 +82,10 @@ enum class RecordEnd
 {
     complete,  // every window of the run
     cancelled, // the run stopped at a window (its row has handoff_done = false)
+    merged,    // the windows of two results joined (merged_result.h): to be looked at, not replayed from
 };
 const char *record_end_name(RecordEnd end);
+std::optional<RecordEnd> record_end_of(const std::string &name); // empty: no such end
 
 struct WindowRecord
 {

@@ -428,15 +428,13 @@ bool read_window_record(const fs::path &folder, WindowRecord &record, WindowReco
               " to " + std::to_string(kWindowRecordSchemaVersion) + " (a record of another build: a run makes it again)";
         return false;
     }
-    if (end == "complete")
-        record.end = RecordEnd::complete;
-    else if (end == "cancelled")
-        record.end = RecordEnd::cancelled;
-    else
+    const std::optional<RecordEnd> known = record_end_of(end);
+    if (!known)
     {
         why = "the manifest's end '" + end + "' is not known";
         return false;
     }
+    record.end = *known;
 
     const std::vector<Column> cols = record_columns(manifest.schema_version);
     std::ifstream in(folder / kRowsFile, std::ios::binary);

@@ -482,7 +482,7 @@ void placing_crosshair(const Look &look, const ViewArea &area, const Eigen::Matr
     ImDrawList *const d = ImGui::GetBackgroundDrawList();
     d->PushClipRect(ImVec2(area.x, area.y), ImVec2(area.x + area.width, area.y + area.height));
     const ImVec2 at(area.x + cursor->x() + px(18.0f), area.y + cursor->y() + px(14.0f));
-    const std::string what = placing.purpose() == PlacingFor::Spot ? "Spot" : "Rotation point";
+    const std::string what = placing.purpose() == PlacingFor::RotationPoint ? "Rotation point" : placing.purpose() == PlacingFor::MergingSpot ? "Merging spot" : "Spot";
     if (const std::optional<SurfaceHit> &hit = placing.shown())
     {
         surface_ring(d, area, map_to_clip, *hit, IM_COL32(248, 246, 242, 255), IM_COL32(30, 30, 34, 255));

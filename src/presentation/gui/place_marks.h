@@ -30,6 +30,7 @@ struct SpotAt
 {
     Eigen::Vector3f position = Eigen::Vector3f::Zero();
     double time_s = 0.0;
+    bool merging = false; // to merge this result with another one
 };
 
 // a part of the walk clicked in a spot's box, on the recording's clock

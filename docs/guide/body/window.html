@@ -5,7 +5,7 @@
 <div class="table-wrap"><table>
 <tr><th>Part</th><th>What is there</th></tr>
 <tr><td>Upper left corner</td><td>The type that <b>+</b> adds: <b>Processing</b> or <b>Results</b>. An empty tab in front changes to it too.</td></tr>
-<tr><td>Toolbar, at the top</td><td><b>Panel</b>, <b>Log</b>, <b>Reset</b>, <b>Ortho</b>, <b>Cloud</b>, <b>Trajectory</b>, <b>Cube</b>, <b>View</b>, <b>Analysis</b>, <b>Light</b> or <b>Dark</b>, the menu button, and the window's buttons. Drag its empty part to move the window.</td></tr>
+<tr><td>Toolbar, at the top</td><td><b>Panel</b>, <b>Log</b>, <b>Reset</b>, <b>Ortho</b>, <b>Cloud</b>, <b>Trajectory</b>, <b>Cube</b>, <b>Point cloud</b>, <b>Analysis</b>, <b>Light</b> or <b>Dark</b>, the menu button, and the window's buttons. Drag its empty part to move the window.</td></tr>
 <tr><td>Row of tabs, under the toolbar</td><td>One tab per processing or result, each with a close button, and <b>+</b> at the end.</td></tr>
 <tr><td>Left panel</td><td><b>PROCESSING</b> in a Processing tab, <b>RESULT</b> in a Results tab. <b>Panel</b> shows or hides it.</td></tr>
 <tr><td>View, in the middle</td><td>The point cloud and the path. The view cube is in its upper right corner.</td></tr>
@@ -49,10 +49,10 @@
 <p>Messages in the panels have a sign and a colour: yellow for what goes on or waits, orange for a warning, red for an error.</p>
 <p>The <b>Log</b> at the bottom shows each message with its time. The buttons <b>All</b>, <b>Information</b>, <b>Warnings</b> and <b>Errors</b> filter it. <b>Copy</b> copies the shown messages to the clipboard. Drag its upper edge to change the height. The same messages go to a log file, <code>%APPDATA%\dMapper\gui_log.txt</code> unless you choose another one. The file of the session before is kept beside it, with <code>.previous</code> in its name. Each processing also writes its own log into its <a href="first-steps.html#result-folder">result folder</a>.</p>
 
-<h2 id="menus">The View and Analysis menus</h2>
+<h2 id="menus">The Point cloud and Analysis menus</h2>
 <div class="table-wrap"><table>
 <tr><th>Menu</th><th>What is in it</th></tr>
-<tr><td><b>View</b></td><td><b>POINT CLOUD BY</b>, <b>POINT SIZE</b>, <b>Hide points behind surfaces</b>, <b>TRAJECTORY</b>, <b>EDGE SHADING</b>. See <a href="result.html#colours">Looking at a result</a>.</td></tr>
+<tr><td><b>Point cloud</b></td><td><b>COLOUR BY</b>, <b>DISPLAY</b> (point size, edge shading), <b>SURFACES</b> (<b>Hide points behind surfaces</b>). See <a href="result.html#colours">Looking at a result</a>.</td></tr>
 <tr><td><b>Analysis</b>, under <b>THE NEXT RUN ALSO COMPUTES</b></td><td><b>Per-term table</b> (what each term does in every window, saved with the result; processing takes longer), <b>Window record</b> (each window's result, so a replay can start at any window; on by default).</td></tr>
 <tr><td><b>Analysis</b>, under <b>MORE MESSAGES IN THE LOG</b></td><td><b>Window verdicts</b>, <b>Window noise</b>, <b>Window diagnostics</b>, <b>Weak-axis check</b> (slow, about 1 s per weak window), <b>Iteration convergence</b>, <b>Stage timing</b>.</td></tr>
 </table></div>

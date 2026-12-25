@@ -43,7 +43,7 @@ namespace
         spot.added = true;
         spot.spot = spot.centre = Eigen::Vector3f::Zero();
         spot.time_s = start_s + 12.0;
-        spot.passes = {{start_s + 10.0, start_s + 20.0}, {start_s + 100.0, start_s + 110.0}, {start_s + 200.0, start_s + 210.0}};
+        spot.analysis.emplace().passes = {{start_s + 10.0, start_s + 20.0}, {start_s + 100.0, start_s + 110.0}, {start_s + 200.0, start_s + 210.0}};
         spot.full_density = {1, 2, 3};
         return spot;
     }
@@ -75,15 +75,15 @@ TEST_CASE("spot seen: the passes that measured the spot; a wider region takes in
     CHECK(seen.passes.seen[0].from_s == doctest::Approx(start_s + 12.0));
     CHECK(seen.passes.seen[0].points == 20);
     REQUIRE(seen.near_only.size() == 2);
-    CHECK(seen.near_only[0] == spot.passes[1]);
-    CHECK(seen.near_only[1] == spot.passes[2]);
+    CHECK(seen.near_only[0] == spot.analysis->passes[1]);
+    CHECK(seen.near_only[1] == spot.analysis->passes[2]);
 
-    spot.spot_radius_m = 1.0f;
+    spot.analysis->radius_m = 1.0f;
     seen = spot_seen(session, spot);
     REQUIRE(seen.passes.seen.size() == 2);
     CHECK(seen.passes.seen[1].from_s == doctest::Approx(start_s + 103.0));
     REQUIRE(seen.near_only.size() == 1);
-    CHECK(seen.near_only[0] == spot.passes[2]);
+    CHECK(seen.near_only[0] == spot.analysis->passes[2]);
 }
 
 TEST_CASE("spot seen: no farther than its points are loaded, and that is said")
@@ -99,12 +99,12 @@ TEST_CASE("spot seen: no farther than its points are loaded, and that is said")
         section.ball = SectionBall{Eigen::Vector3f::Zero(), section.id == 2 ? 1.0f : 1.5f}; // read under two settings
         session.add_section(section);
     }
-    spot.spot_radius_m = 2.0f; // saved when the setting was larger
+    spot.analysis->radius_m = 2.0f; // saved when the setting was larger
     SpotSeen seen = spot_seen(session, spot);
     CHECK(seen.radius_m == 1.0f);
     CHECK(seen.passes.seen.size() == 2);
     CHECK(seen.near_only.size() == 1);
-    spot.spot_radius_m = 0.5f;
+    spot.analysis->radius_m = 0.5f;
     CHECK(spot_seen(session, spot).radius_m == 0.5f);
 }
 
@@ -125,7 +125,7 @@ TEST_CASE("spot seen: nothing is said before every range is loaded; a time witho
     REQUIRE(seen.no_cloud.size() == 1);
     CHECK(seen.no_cloud[0][0] == start_s + 100.0);
     REQUIRE(seen.near_only.size() == 1); // the third, not the one without a cloud
-    CHECK(seen.near_only[0] == session.places[0].passes[2]);
+    CHECK(seen.near_only[0] == session.places[0].analysis->passes[2]);
 }
 
 TEST_CASE("spot seen: kept until the loaded ranges or the radius change, and computed fast enough for a frame that changes them")
@@ -133,7 +133,7 @@ TEST_CASE("spot seen: kept until the loaded ranges or the radius change, and com
     Session session = doubled_wall();
     SpotSeenBook book;
     CHECK(book.of(session, session.places[0]).passes.seen.size() == 1);
-    session.places[0].spot_radius_m = 1.0f;
+    session.places[0].analysis->radius_m = 1.0f;
     CHECK(book.of(session, session.places[0]).passes.seen.size() == 2);
     session.drop_section(1);
     CHECK_FALSE(book.of(session, session.places[0]).complete);
@@ -159,7 +159,7 @@ TEST_CASE("spot seen: the list colours one spot by its passes, and no longer on 
 {
     // no result is opened: the marks must not need one for it
     Session session = doubled_wall();
-    session.places[0].spot_radius_m = 1.0f;
+    session.places[0].analysis->radius_m = 1.0f;
     PlaceMarks marks;
     PlacesView view = marks.view(session, true);
     REQUIRE(view.seen.size() == 1);
@@ -241,7 +241,7 @@ TEST_CASE("spot seen: a colour picked for a pass stays with it, also when anothe
     const Theme &t = theme(true);
     pick_pass_colour(spot, late, {1.0f, 0.0f, 0.5f});
     pick_pass_colour(spot, late, {0.2f, 0.4f, 0.6f}); // the last one counts
-    CHECK(spot.pass_colours.size() == 1);
+    CHECK(spot.analysis->pass_colours.size() == 1);
     std::vector<Colour> colours = colours_of_passes(spot, {late}, t);
     REQUIRE(colours.size() == 1);
     CHECK(difference(colours[0], {0.2f, 0.4f, 0.6f}) < 0.01f);
@@ -253,9 +253,9 @@ TEST_CASE("spot seen: a colour picked for a pass stays with it, also when anothe
 
     // a wider radius makes one pass of the two: the colour picked then counts, not one of theirs
     pick_pass_colour(spot, early, {1.0f, 1.0f, 0.0f});
-    CHECK(spot.pass_colours.size() == 2);
+    CHECK(spot.analysis->pass_colours.size() == 2);
     const SpotPass both{1000.0, 1101.0, 18};
     pick_pass_colour(spot, both, {0.0f, 0.0f, 1.0f});
-    CHECK(spot.pass_colours.size() == 1);
+    CHECK(spot.analysis->pass_colours.size() == 1);
     CHECK(difference(colours_of_passes(spot, {both}, t)[0], {0.0f, 0.0f, 1.0f}) < 0.01f);
 }

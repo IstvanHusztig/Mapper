@@ -207,10 +207,7 @@ namespace
         place.symptom = note.symptom;
         if (note.spot)
             place.spot = Eigen::Vector3f(static_cast<float>((*note.spot)[0]), static_cast<float>((*note.spot)[1]), static_cast<float>((*note.spot)[2]));
-        place.passes = note.passes;
-        if (note.spot_radius_m)
-            place.spot_radius_m = static_cast<float>(*note.spot_radius_m);
-        place.pass_colours = note.pass_colours;
+        place.analysis = note.analysis;
         return place;
     }
 
@@ -318,12 +315,8 @@ PlaceNotes place_notes_of(const Session &session)
         note.end_time_s = place.end_time_s;
         note.symptom = place.symptom;
         if (place.spot)
-        {
             note.spot = std::array<double, 3>{place.spot->x(), place.spot->y(), place.spot->z()};
-            note.spot_radius_m = place.spot_radius_m;
-        }
-        note.passes = place.passes;
-        note.pass_colours = place.pass_colours;
+        note.analysis = place.analysis;
         notes.places.push_back(std::move(note));
     }
     return notes;
@@ -407,7 +400,7 @@ std::vector<std::array<double, 2>> spot_passes(const Session &session, const Eig
     return passes;
 }
 
-bool add_spot_at(Session &session, const Eigen::Vector3f &position, double time_s, const std::string &title, double near_m)
+bool add_merging_spot_at(Session &session, const Eigen::Vector3f &position, double time_s, const std::string &title)
 {
     const std::optional<std::size_t> node = node_at_time(session, time_s);
     if (!node)
@@ -418,9 +411,16 @@ bool add_spot_at(Session &session, const Eigen::Vector3f &position, double time_
     place.added = true;
     place.time_s = time_s;
     place.spot = position;
-    place.passes = spot_passes(session, position, time_s, near_m);
     locate_spot(session, *node, place);
     session.places.push_back(std::move(place));
+    return true;
+}
+
+bool add_spot_at(Session &session, const Eigen::Vector3f &position, double time_s, const std::string &title, double near_m)
+{
+    if (!add_merging_spot_at(session, position, time_s, title)) // the base of both
+        return false;
+    session.places.back().analysis.emplace().passes = spot_passes(session, position, time_s, near_m);
     return true;
 }
 
@@ -436,7 +436,7 @@ bool locate_range(const Session &session, double from_s, double to_s, Eigen::Vec
 std::vector<std::array<double, 2>> section_ranges(const ScenePlace &place)
 {
     if (place.spot)
-        return place.passes;
+        return place.analysis ? place.analysis->passes : std::vector<std::array<double, 2>>();
     if (place.time_s && place.end_time_s)
         return {{*place.time_s, *place.end_time_s}};
     return {};
@@ -506,10 +506,31 @@ void RunView::show(std::size_t session)
     if (session != shown_)
         shown_before_ = std::exchange(shown_, session);
     for (std::size_t s = 0; s < scene_.sessions.size(); s++)
+    {
         scene_.sessions[s].shown = s == shown_;
+        scene_.sessions[s].placement = Eigen::Affine3f::Identity(); // as a merge's preview may have left them
+        scene_.sessions[s].one_colour.reset();
+    }
     // a node picked in another tab's session is not shown here (each tab keeps its own pick: the window's)
     if (scene_.pick && scene_.pick->session != shown_)
         scene_.pick.reset();
+}
+
+void RunView::show_merge(const std::array<std::uint64_t, 2> &tabs, const Eigen::Affine3f &second_in_first)
+{
+    result_tab_ = 0; // no places: they belong to one result
+    const auto first = results_.find(tabs[0]), second = results_.find(tabs[1]);
+    if (first == results_.end() || second == results_.end())
+    {
+        show(result_index); // tab 0's, empty
+        return;
+    }
+    show(first->second.session);
+    Session &kept = scene_.sessions[first->second.session], &moved = scene_.sessions[second->second.session];
+    moved.shown = true;
+    moved.placement = second_in_first;
+    kept.one_colour = merge_colours[0];
+    moved.one_colour = merge_colours[1];
 }
 
 namespace

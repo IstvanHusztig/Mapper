@@ -32,7 +32,7 @@ namespace
 
     const char *kind_of(const ScenePlace &p)
     {
-        return p.spot ? "   spot, marked by you" : p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run";
+        return p.merging() ? "   merging spot" : p.spot ? "   spot, marked by you" : p.end_time_s ? "   section, marked by you" : p.added ? "   added by you" : "   found by the run";
     }
 
     std::string point_count_text(std::size_t points); // below
@@ -77,7 +77,7 @@ namespace
         const Theme &t = look.theme;
         if (ImGui::ArrowButton("##open", open ? ImGuiDir_Down : ImGuiDir_Right))
             open = !open;
-        tooltip(open ? "Close the box" : "Open the box: the title, what you saw and your note");
+        tooltip(open ? "Close the box" : p.merging() ? "Open the box: its name" : "Open the box: the title, what you saw and your note");
         ImGui::SameLine();
         ImGui::BeginDisabled(!p.located);
         if (icon_only_button(t, "##go", Icon::Target))
@@ -87,7 +87,7 @@ namespace
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::PushStyleColor(ImGuiCol_Text, vec4(selected ? t.accent : t.muted));
-        const bool dense = p.spot || p.end_time_s;
+        const bool dense = p.analysis || p.end_time_s;
         const float icons = dense ? 3.0f : 1.0f;
         const float width = ImGui::GetContentRegionAvail().x - icons * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x);
         if (ImGui::Selectable((std::to_string(k + 1) + kind_of(p)).c_str(), false, ImGuiSelectableFlags_None, ImVec2(width, 0.0f)) && p.located)
@@ -163,7 +163,10 @@ namespace
         bool changed = ImGui::IsItemEdited();
         if (changed)
             field = p.id + ":title";
-        tooltip("The place's title: type to change it; it is saved as you type");
+        tooltip(p.merging() ? "The spot's name: give the same thing the same name in the other cloud, and Merge cloud... pairs the two"
+                          : "The place's title: type to change it; it is saved as you type");
+        if (p.merging()) // it marks a thing to be found again, nothing wrong: only its name is used
+            return changed;
         changed |= symptom_choice(p, width);
         text_field_multiline("##words", p.words, ImVec2(width, field_height(p.words, width, 1.0f)));
         if (p.words.empty() && !ImGui::IsItemActive())
@@ -193,10 +196,10 @@ namespace
     }
 
     // a spot's passes from the trajectory alone (10.4, D35), as long as its points are not all loaded
-    void passes_near_list(const Look &look, const Session &session, const ScenePlace &p, double near_m, PlaceRequest &request)
+    void passes_near_list(const Look &look, const Session &session, const ScenePlace &p, const SpotAnalysis &analysis, double near_m, PlaceRequest &request)
     {
         small_text(look.fonts, look.theme.muted, "Passed within " + std::to_string(static_cast<int>(near_m + 0.5)) + " m (from the trajectory alone):");
-        for (const std::array<double, 2> &pass : p.passes)
+        for (const std::array<double, 2> &pass : analysis.passes)
             pass_line(session, p, pass[0], pass[1], "", request);
     }
 
@@ -213,22 +216,23 @@ namespace
 
     // how far around the spot the passes are looked for, followed as it is dragged; true when it was let go at another
     // value (saved once, one undo step)
-    bool radius_slider(ScenePlace &p, float most_m)
+    bool radius_slider(const Look &look, SpotAnalysis &analysis, float most_m)
     {
+        small_text(look.fonts, look.theme.muted, "Looks for points around the spot up to:"); // not the scanner's distance (the user, 2026-12-25)
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        ImGui::SliderFloat("##radius", &p.spot_radius_m, 0.1f, std::max(most_m, 0.1f), "within %.2f m of the spot", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat("##radius", &analysis.radius_m, 0.1f, std::max(most_m, 0.1f), "%.2f m", ImGuiSliderFlags_AlwaysClamp);
         const bool changed = ImGui::IsItemDeactivatedAfterEdit();
-        tooltip("How far around the spot its passes are looked for. A doubled wall needs both of its images inside. The points of a spot are loaded as far as Settings, \"Detail around a spot\", says");
+        tooltip("How far around the spot its points are looked for, to find the passes that measured it; the scanner may have been much farther away. A doubled wall needs both of its images inside. The points of a spot are loaded as far as Settings, \"Detail around a spot\", says");
         return changed;
     }
 
     // the passes that measured the spot (10.5, D39), then the times the walk was near without measuring it
-    void passes_seen_list(const Look &look, const Session &session, ScenePlace &p, const SpotSeen &seen, std::size_t k, const PlacesView &places, PlaceRequest &request)
+    void passes_seen_list(const Look &look, const Session &session, ScenePlace &p, SpotAnalysis &analysis, const SpotSeen &seen, std::size_t k, const PlacesView &places, PlaceRequest &request)
     {
         const std::vector<SpotPass> &passes = seen.passes.seen;
+        request.places_changed |= radius_slider(look, analysis, places.spot_detail_m);
         small_text(look.fonts, look.theme.muted, passes.empty() ? "No pass measured it:" : passes.size() == 1 ? "Measured in 1 pass:" : "Measured in " + std::to_string(passes.size()) + " passes:");
-        request.places_changed |= radius_slider(p, places.spot_detail_m);
-        if (seen.radius_m < p.spot_radius_m)
+        if (seen.radius_m < analysis.radius_m)
         {
             char loaded[96];
             std::snprintf(loaded, sizeof(loaded), "Its points are loaded only within %.2f m: looked no farther.", seen.radius_m);
@@ -266,10 +270,10 @@ namespace
         const std::vector<CardLine> &card = places.card ? places.card(k) : none;
         if (const std::string why = not_judged(session, p); !why.empty())
             small_text(look.fonts, look.theme.muted, why);
-        if (p.spot && k < places.seen.size() && places.seen[k].complete)
-            passes_seen_list(look, session, p, places.seen[k], k, places, request);
-        else if (p.spot)
-            passes_near_list(look, session, p, places.spot_near_m, request);
+        if (p.analysis && k < places.seen.size() && places.seen[k].complete)
+            passes_seen_list(look, session, p, *p.analysis, places.seen[k], k, places, request);
+        else if (p.analysis)
+            passes_near_list(look, session, p, *p.analysis, places.spot_near_m, request);
         // what a person needs to know of the run there (10.6, D40); its numbers are in the files, for who fixes it
         for (const CardLine &line : card)
             if (line.warning)
@@ -316,7 +320,7 @@ namespace
     // the box's right-click menu (10.4d): show or hide, unload or load again
     void density_menu(const ScenePlace &p, std::size_t k, PlaceRequest &request)
     {
-        if (!(p.spot || p.end_time_s) || !ImGui::BeginPopupContextWindow("##density"))
+        if (!(p.analysis || p.end_time_s) || !ImGui::BeginPopupContextWindow("##density"))
             return;
         density_items(p.hidden, p.unloaded, k, request);
         ImGui::EndPopup();
@@ -338,7 +342,8 @@ namespace
             {
                 if (open_fields(look, p, request.edited_field))
                     request.places_changed = true;
-                mark_neighbourhood(look, session, p, k, places, request);
+                if (!p.merging())
+                    mark_neighbourhood(look, session, p, k, places, request);
             }
             density_line(look, session, p, d, k, places.reading_held, request);
             density_menu(p, k, request);
@@ -460,6 +465,12 @@ MarksMenuChoice marks_menu_popup(const MarksMenu &menu)
         return choice;
     if (menu.on_cloud && ImGui::MenuItem("Mark a spot..."))
         choice.placing = PlacingFor::Spot;
+    if (menu.on_cloud)
+    {
+        if (ImGui::MenuItem("Mark a merging spot..."))
+            choice.placing = PlacingFor::MergingSpot;
+        tooltip("A rock or a corner that another result shows too: two of them in each result place one cloud in the other (Point cloud, Merge cloud...)");
+    }
     if (menu.start)
     {
         // no "Mark a place here" (the user, 2026-12-17): a spot or a section marks it with its full density

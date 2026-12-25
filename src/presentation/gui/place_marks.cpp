@@ -39,7 +39,7 @@ MarksMenu PlaceMarks::menu(const Session &session) const
 
 std::string not_judged(const Session &session, const ScenePlace &p)
 {
-    const bool mark = p.spot || p.end_time_s;
+    const bool mark = p.analysis || p.end_time_s;
     return mark && session.found_places.empty() && !session.places_note.empty() ? "Not judged: " + session.places_note : "";
 }
 
@@ -83,7 +83,9 @@ const std::vector<CardLine> &PlaceMarks::card(const Session &session, const std:
     if (!result || result_number != session.result_number || k >= session.places.size()) // the list may still be the result's before
         return none;
     const ScenePlace &p = session.places[k];
-    return cards_.of(session, *result, p, p.spot ? seen_.of(session, p) : SpotSeen());
+    if (p.merging())
+        return none;
+    return cards_.of(session, *result, p, p.analysis ? seen_.of(session, p) : SpotSeen());
 }
 
 PlacesView PlaceMarks::view(const Session &session, bool result_shown, bool opening)
@@ -113,8 +115,8 @@ PlacesView PlaceMarks::view(const Session &session, bool result_shown, bool open
     for (std::size_t k = 0; k < session.places.size(); k++)
     {
         const ScenePlace &p = session.places[k];
-        v.seen.push_back(p.spot ? seen_.of(session, p) : SpotSeen());
-        if (p.spot && p.id == by_pass_)
+        v.seen.push_back(p.analysis ? seen_.of(session, p) : SpotSeen());
+        if (p.analysis && p.id == by_pass_)
             v.by_pass = k;
     }
     v.deleted = deleted_;
@@ -177,21 +179,24 @@ namespace
 std::vector<Colour> colours_of_passes(const ScenePlace &spot, const std::vector<SpotPass> &passes, const Theme &theme)
 {
     const std::array<Colour, pass_colour_count> first = pass_colours(theme);
+    const std::vector<PassColour> picked = spot.analysis ? spot.analysis->pass_colours : std::vector<PassColour>();
     std::vector<Colour> colours;
     for (std::size_t k = 0; k < passes.size(); k++)
     {
-        const auto own = std::find_if(spot.pass_colours.begin(), spot.pass_colours.end(), [&](const PassColour &c) { return is_of(c, passes[k]); });
-        colours.push_back(own == spot.pass_colours.end() ? first[k % first.size()] : Colour{own->rgb[0] / 255.0f, own->rgb[1] / 255.0f, own->rgb[2] / 255.0f});
+        const auto own = std::find_if(picked.begin(), picked.end(), [&](const PassColour &c) { return is_of(c, passes[k]); });
+        colours.push_back(own == picked.end() ? first[k % first.size()] : Colour{own->rgb[0] / 255.0f, own->rgb[1] / 255.0f, own->rgb[2] / 255.0f});
     }
     return colours;
 }
 
 void pick_pass_colour(ScenePlace &spot, const SpotPass &pass, const Colour &colour)
 {
+    if (!spot.analysis)
+        return;
     // all of it: a wider radius can make one pass of two that each had a colour
-    std::erase_if(spot.pass_colours, [&](const PassColour &c) { return is_of(c, pass); });
+    std::erase_if(spot.analysis->pass_colours, [&](const PassColour &c) { return is_of(c, pass); });
     const auto channel = [](float v) { return static_cast<int>(std::lround(255.0f * std::clamp(v, 0.0f, 1.0f))); };
-    spot.pass_colours.push_back({0.5 * (pass.from_s + pass.to_s), {channel(colour.r), channel(colour.g), channel(colour.b)}});
+    spot.analysis->pass_colours.push_back({0.5 * (pass.from_s + pass.to_s), {channel(colour.r), channel(colour.g), channel(colour.b)}});
 }
 
 const Colour *ColouredSpot::of_walk(float time_s) const
@@ -204,7 +209,7 @@ const Colour *ColouredSpot::of_walk(float time_s) const
 
 std::optional<ColouredSpot> PlaceMarks::coloured_spot(const Session &session, const Theme &theme)
 {
-    const auto spot = std::find_if(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.spot && p.id == by_pass_; });
+    const auto spot = std::find_if(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.analysis && p.id == by_pass_; });
     if (by_pass_.empty() || spot == session.places.end() || spot->hidden || spot->unloaded)
         return std::nullopt;
     const SpotSeen &seen = seen_.of(session, *spot);
@@ -295,9 +300,25 @@ bool PlaceMarks::add_place(Session &session, std::optional<std::size_t> picked)
     return true;
 }
 
+namespace
+{
+    // "Merging spot 1", or the first number no place has: the merge's dialog tells the spots apart by it
+    std::string free_merging_title(const Session &session)
+    {
+        for (int k = 1;; k++)
+        {
+            const std::string title = "Merging spot " + std::to_string(k);
+            if (std::none_of(session.places.begin(), session.places.end(), [&](const ScenePlace &p) { return p.title == title; }))
+                return title;
+        }
+    }
+}
+
 bool PlaceMarks::add_spot(Session &session, const SpotAt &spot)
 {
-    if (!add_spot_at(session, spot.position, spot.time_s, "Spot at " + clock_text(spot.time_s - session.start_s), spot_near_m_))
+    const bool added = spot.merging ? add_merging_spot_at(session, spot.position, spot.time_s, free_merging_title(session))
+                                    : add_spot_at(session, spot.position, spot.time_s, "Spot at " + clock_text(spot.time_s - session.start_s), spot_near_m_);
+    if (!added)
         return false;
     selected_ = session.places.size() - 1;
     return true;
@@ -522,11 +543,11 @@ void PlaceMarks::write_report(const Session &session, OpenResult &opened)
     {
         const ScenePlace &p = session.places[k];
         ReportedPlace &place = box.emplace_back();
-        if (p.spot)
+        if (p.analysis)
             place.seen = seen_.of(session, p);
         if (place.seen.complete)
             reported_->emplace(p.id, place.seen.radius_m);
-        all_known &= !p.spot || place.seen.complete;
+        all_known &= !p.analysis || place.seen.complete;
         place.said = card(session, shown.result, shown.number, k);
         if (const std::string why = not_judged(session, p); !why.empty())
             place.said.insert(place.said.begin(), CardLine{why});
@@ -539,7 +560,7 @@ void PlaceMarks::write_report(const Session &session, OpenResult &opened)
 void PlaceMarks::follow_report(const Session &session, OpenResult &opened)
 {
     const auto to_tell = [&](const ScenePlace &p) {
-        if (!p.spot)
+        if (!p.analysis)
             return false;
         const SpotSeen &seen = seen_.of(session, p);
         const auto told = reported_->find(p.id);

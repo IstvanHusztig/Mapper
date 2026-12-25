@@ -90,8 +90,18 @@ const char *record_end_name(RecordEnd end)
         return "complete";
     case RecordEnd::cancelled:
         return "cancelled";
+    case RecordEnd::merged:
+        return "merged";
     }
     return "?";
+}
+
+std::optional<RecordEnd> record_end_of(const std::string &name)
+{
+    for (const RecordEnd end : {RecordEnd::complete, RecordEnd::cancelled, RecordEnd::merged})
+        if (name == record_end_name(end))
+            return end;
+    return std::nullopt;
 }
 
 std::string recording_differences(const std::vector<RecordedFile> &recorded, const std::vector<RecordedFile> &now)
