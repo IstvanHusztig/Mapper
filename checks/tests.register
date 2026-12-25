@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 893 cases (7 should_fail, 42 skip), 6822 assertions, 766 python tests
-# assertions by macro: CHECK 4872, CHECK_FALSE 644, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 8, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1224, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 399 calls of helpers, 2544 values, 1206 loop lines, 3379 number lines; 109 built files; 2467 python assertions
+# totals: 895 cases (7 should_fail, 42 skip), 6829 assertions, 766 python tests
+# assertions by macro: CHECK 4875, CHECK_FALSE 647, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 9, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1224, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 403 calls of helpers, 2546 values, 1207 loop lines, 3379 number lines; 109 built files; 2467 python assertions
 # python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -5946,8 +5946,10 @@
   conditional: #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
 [file] tests/merged_result_test.cpp
+  value: Warnings :: int count = 0
   value: constexpr double PI = 3.14159265358979323846
   number: known_move() :: return Eigen::Translation3d(20, 0, 3) * Eigen::AngleAxisd(PI / 2, Eigen::Vector3d::UnitZ()) * Eigen::Affine3d::Identity()
+  default: make_result() :: defaults of (const fs::path &folder, int chunks, const std::string &sha, bool with_fields = true)
   number: make_result() :: record.recording = {{"lidar", "scan.laz", 100, sha}}
   loop: make_result() :: for (int c = 0; c < chunks; c++)
   number: make_result() :: mrp << "scan_lio_" << c << ".laz\n1 0 0 " << 5 * c << "\n0 1 0 0\n0 0 1 0\n0 0 0 1\n"
@@ -5966,13 +5968,13 @@
   number: make_result() :: fields.incidence_deg.push_back(10.0f)
   number: make_result() :: fields.mark.push_back(0)
   number: make_result() :: all.push_back(points.back() + Eigen::Vector3d(5 * c, 0, 0))
-  assert: make_result() :: REQUIRE(exportLaz((folder / ("scan_lio_" + std::to_string(c) + ".laz")).string(), points, intensity, times, 0, 0, 0, &fields))
+  assert: make_result() :: REQUIRE(exportLaz((folder / ("scan_lio_" + std::to_string(c) + ".laz")).string(), points, intensity, times, 0, 0, 0, with_fields ? &fields : nullptr))
   loop: make_result() :: for (std::size_t k = 0; k < all.size(); k++)
   number: make_result() :: merged.raw_intensity.push_back(static_cast<unsigned short>(200 + k % 20))
   number: make_result() :: merged.range_m.push_back(2.0f)
   number: make_result() :: merged.incidence_deg.push_back(10.0f)
   number: make_result() :: merged.mark.push_back(0)
-  assert: make_result() :: REQUIRE(exportLaz((folder / "scan_lio_merged.laz").string(), all, all_intensity, all_times, 0, 0, 0, &merged))
+  assert: make_result() :: REQUIRE(exportLaz((folder / "scan_lio_merged.laz").string(), all, all_intensity, all_times, 0, 0, 0, with_fields ? &merged : nullptr))
   assert: make_result() :: REQUIRE(write_window_record(folder / "record_test", record, OdometryConfig{}, why))
   number: make_result() :: found.first_window = found.last_window = 1
   number: make_result() :: spot.first_window = spot.last_window = 1
@@ -6062,6 +6064,25 @@
   assert: CHECK(fs::exists(work.path / "a" / "scan_lio_0.laz"))
   assert: CHECK(next_merged_result(work.path / "a").filename() == "merged_result_0")
   assert: CHECK(next_merged_result(work.path / "a").filename() == "merged_result_1")
+
+[case] tests/merged_result_test.cpp :: merged result: two results whose points have different fields are joined without the merged cloud, and the log says so
+  markers: -
+  call: make_result(work.path / "a", 1, "aa")
+  call: make_result(work.path / "b", 2, "bb", false)
+  value: std::size_t done = 0, of = 1
+  assert: CHECK(done == of)
+  assert: CHECK(log.count == 1)
+  assert: CHECK_FALSE(fs::exists(work.path / "m" / "scan_lio_merged.laz"))
+  assert: CHECK(load(work.path / "m").points_read == 60)
+
+[case] tests/merged_result_test.cpp :: merged result: poses or a session file that cannot be written fail the merge, and nothing is left
+  markers: -
+  call: make_result(work.path / "a", 1, "aa")
+  call: make_result(work.path / "b", 1, "bb")
+  loop: for (const char *name : {"session_ini_poses.mri", "session_poses.mrp", "session.mjs"})
+  assert: CHECK_THROWS(write_merged_result(request_of(work.path / "a", work.path / "b", work.path / "m"), nullptr, block, logger))
+  assert: CHECK_FALSE(fs::exists(work.path / "m"))
+  assert: CHECK_FALSE(fs::exists(work.path / "m_running"))
 
 [file] tests/ndt_map_test.cpp
   number: angle_deg() :: return std::acos(std::clamp(std::abs(a.normalized().dot(b.normalized())), 0.0, 1.0)) * 180.0 / std::numbers::pi
