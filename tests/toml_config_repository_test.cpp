@@ -65,5 +65,21 @@ TEST_CASE("TomlConfigRepository saves and loads the settings")
         RunPaths loaded_paths;
         GuiPreferences loaded_gui;
         CHECK_FALSE(repo.load((fs::temp_directory_path() / "lidar_odometry_tests_no_such_file.toml").string(), loaded, loaded_paths, loaded_gui));
+        CHECK_FALSE(repo.load_error().empty());
+    }
+
+    SUBCASE("a refused file says why, and the next one that loads no longer does")
+    {
+        const fs::path refused = fs::temp_directory_path() / "lidar_odometry_tests_refused.toml";
+        std::ofstream(refused) << "[loop_closure]\nno_such_setting = 1\n";
+        OdometryConfig loaded;
+        RunPaths loaded_paths;
+        GuiPreferences loaded_gui;
+        CHECK_FALSE(repo.load(refused.string(), loaded, loaded_paths, loaded_gui));
+        CHECK(repo.load_error().find("no_such_setting") != std::string::npos);
+        std::ofstream(refused) << "[loop_closure]\nuse_loop_closure = true\n";
+        CHECK(repo.load(refused.string(), loaded, loaded_paths, loaded_gui));
+        CHECK(repo.load_error().empty());
+        fs::remove(refused);
     }
 }

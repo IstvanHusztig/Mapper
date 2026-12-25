@@ -246,6 +246,10 @@ public:
     template <typename T>
     void set_if_exists(NdtGridParameters &grid, const toml::table *tbl, const std::string &key, T NdtGridParameters::*member);
     void read_grid_params(NdtGridParameters &grid, const toml::table *grid_tbl);
+    std::string load_error;                // of the last load, as printed; empty: loaded
+    std::vector<std::string> ignored_keys; // of the last load: retired settings
+    // keeps and prints why; false
+    bool refuse(const std::string &why);
     bool LoadParametersFromTomlFile(const std::string &filepath, OdometryConfig &params, RunPaths &paths, GuiPreferences &gui);
     // every key the loader would not read: unknown sections and keys, a key in another section than its own, a value of
     // the wrong type (a double accepts an integer), a retired setting at a value other than the one its removal kept.

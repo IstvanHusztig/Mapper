@@ -37,6 +37,21 @@ constexpr struct
                                 {9, "range_m", "sensor to point [m]"},
                                 {9, "incidence_deg", "incidence [deg], NaN: no normal"},
                                 {1, "mark", "reliability mark 0-4"}};
+// lets its file go also after a failed write: a file still open keeps its folder from being renamed or deleted
+struct LaszipWriter
+{
+    laszip_POINTER writer = nullptr;
+    LaszipWriter() = default;
+    LaszipWriter(const LaszipWriter &) = delete;
+    LaszipWriter &operator=(const LaszipWriter &) = delete;
+    ~LaszipWriter()
+    {
+        if (!writer)
+            return;
+        laszip_close_writer(writer); // refused without effect when it is closed already
+        laszip_destroy(writer);
+    }
+};
 constexpr laszip_U16 REFLECTIVITY_EXTRA_BYTES_PER_POINT = 2 + 4 + 4 + 1;
 } // namespace
 
@@ -134,7 +149,8 @@ bool exportLaz(const std::string &filename,
     }
 
     // create the writer
-    laszip_POINTER laszip_writer;
+    LaszipWriter owner;
+    laszip_POINTER &laszip_writer = owner.writer;
     if (laszip_create(&laszip_writer))
     {
         fprintf(stderr, "DLL ERROR: creating laszip writer\n");
@@ -265,14 +281,6 @@ bool exportLaz(const std::string &filename,
     if (laszip_close_writer(laszip_writer))
     {
         fprintf(stderr, "DLL ERROR: closing laszip writer\n");
-        return false;
-    }
-
-    // destroy the writer
-
-    if (laszip_destroy(laszip_writer))
-    {
-        fprintf(stderr, "DLL ERROR: destroying laszip writer\n");
         return false;
     }
 

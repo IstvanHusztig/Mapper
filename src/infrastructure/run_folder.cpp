@@ -34,6 +34,8 @@ bool RunFolder::start(const fs::path &recording, const std::string &settings_fil
     result_begun_ = false;
     result_.clear();
     now_.clear();
+    left_.clear();
+    problem_.clear();
     std::error_code error;
     try
     {
@@ -56,24 +58,42 @@ fs::path RunFolder::begin_result()
     if (result_.empty() || fs::exists(result_, error)) // made by another program meanwhile: that one stays as it is
         result_ = get_next_result_path(recording_.string());
     fs::create_directory(result_, error);
-    if (!log_->move_to(result_))
-        log_->write(LogLevel::Warning, "this log could not be moved to " + result_.string());
-    if (!now_.empty())
-        fs::remove(now_, error); // empty now
+    if (!log_->move_to(result_) && !now_.empty())
+        problem_ = "The log could not be moved into " + result_.string() + ": it stays in " + now_.string();
+    else if (!now_.empty() && !fs::remove(now_, error)) // empty, unless another program has the log open
+        left_ = now_;
     now_ = result_;
     result_begun_ = true;
     return result_;
 }
 
+void RunFolder::delete_left()
+{
+    if (left_.empty())
+        return;
+    std::error_code error;
+    for (const auto &entry : fs::directory_iterator(left_, error))
+        if (entry.path().filename().string().starts_with(run_log_prefix)) // its copy is in the result
+        {
+            std::error_code held;
+            fs::remove(entry.path(), held);
+        }
+    if (!fs::remove(left_, error))
+        problem_ = left_.string() + " could not be deleted, another program has the log in it open. It can be deleted.";
+    left_.clear();
+}
+
 void RunFolder::finished()
 {
     log_->close();
+    delete_left();
     now_.clear(); // a saved result is not renamed or deleted by anything later
 }
 
 fs::path RunFolder::failed()
 {
     log_->close();
+    delete_left();
     if (now_.empty())
         return {};
     const fs::path named = with_ending(result_, "_failed");
@@ -87,6 +107,7 @@ fs::path RunFolder::failed()
 std::error_code RunFolder::stopped()
 {
     log_->discard();
+    delete_left();
     std::error_code error;
     if (now_.empty())
         return error;

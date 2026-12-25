@@ -69,7 +69,11 @@ namespace
     void warn_of_another_recording(const std::vector<RecordedFile> &recorded, const std::vector<RecordedFile> &now, Logger &logger)
     {
         if (recorded.empty() || now.empty())
+        {
+            log_warning(logger) << "replay from the record: not checked whether the recording is the one the run read: "
+                                << (now.empty() ? "its files could not be hashed" : "the record does not hold the hashes of the run's files");
             return;
+        }
         const std::string differences = recording_differences(recorded, now);
         if (differences.empty())
             log_info(logger) << "replay from the record: the recording is the one the run read";
@@ -92,7 +96,7 @@ namespace
     }
 
     // The later stages and the result, as a run makes them; the result's window record too, or, when there is
-    // none to write (no_record says why), a warning: without it the result view cannot judge the windows. false: nothing is saved.
+    // none to write (no_record says why), a warning: without it the result view cannot judge the windows. false: not saved, or not all of it.
     bool save_result_to_end(OdometryPipeline &pipeline, const std::string &out, const OdometryConfig &config, const GuiPreferences &gui,
                             std::chrono::steady_clock::time_point start, const WindowRecord &record, const std::string &no_record, Logger &logger)
     {
@@ -105,7 +109,12 @@ namespace
         TomlConfigRepository config_repository;
         FolderResultSink sink(out, config_repository, logger);
         FolderPassageReport passage_report(out);
-        pipeline.save(sink, gui, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), &passage_report);
+        const std::string missing = pipeline.save(sink, gui, std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), &passage_report);
+        if (!missing.empty())
+        {
+            log_error(logger) << "The result is not complete, this could not be saved: " << missing;
+            return false;
+        }
         log_info(logger) << "replay from the record: the result saved to " << out;
         FolderWindowRecordSink record_files(out, config);
         std::string why;

@@ -157,8 +157,9 @@ std::optional<fs::path> newest_run_file(const fs::path &folder, const std::strin
 
 namespace
 {
-    // the record: the recording's files, the solver's own readings, and the windows where there is no feature table
-    void read_record(const fs::path &folder, RunResult &r)
+    // the record: the recording's files, the solver's own readings, and the windows where there is no feature table;
+    // gives the hash of the odometry settings it was made with, empty when it is not used
+    std::string read_record(const fs::path &folder, RunResult &r)
     {
         std::error_code ec;
         const fs::path features = folder / "window_features.csv";
@@ -178,8 +179,15 @@ namespace
                 throw std::runtime_error(folder.string() + ": no window_features.csv, and no window record to read the windows from: " + why);
             if (!why.starts_with("no record in")) // there is one, and it can't be used
                 r.not_recorded.push_back("the window record (" + why + ")");
-            return;
+            return "";
         }
+        std::vector<ResultWindow> windows = windows_of_record(record);
+        if (has_features)
+            if (const std::string other = other_run_than(r.windows, windows); !other.empty())
+            {
+                r.not_recorded.push_back("the window record (it is another run's: " + other + ")");
+                return "";
+            }
         r.recording = record.recording;
         std::vector<std::optional<WindowReadings>> readings;
         for (const WindowRecordRow &row : record.rows)
@@ -188,9 +196,10 @@ namespace
             r.solver_readings = std::move(readings);
         if (!has_features)
         {
-            r.windows = windows_of_record(record);
+            r.windows = std::move(windows);
             r.windows_from = "the window record " + record_folder.filename().string();
         }
+        return manifest.settings_hash;
     }
 
     // the per-term rows: the folder's own table (not a replay's prefixed one beside it), else its own row form
@@ -285,6 +294,9 @@ namespace
             r.log_lines.push_back(line);
         }
         r.log_given = true;
+        // a run logs its stages' durations once its result is saved
+        if (std::none_of(r.log_lines.begin(), r.log_lines.end(), [](const std::string &l) { return l.find("stage durations: ") != std::string::npos; }))
+            r.not_recorded.push_back("the result's own log, perhaps: " + log.filename().string() + " is the log of a run that did not finish");
     }
 }
 
@@ -295,13 +307,16 @@ RunResult read_run_result(const fs::path &folder, const std::optional<fs::path> 
     if (!fs::is_directory(folder, ec))
         throw std::runtime_error(folder.string() + ": not a result folder");
     r.run = fs::absolute(folder).filename().string();
-    read_record(folder, r);
+    const std::string record_settings = read_record(folder, r);
     read_term_rows(folder, r);
 
     const std::optional<fs::path> settings = params ? params : newest_run_file(folder, "dMapper_params_", ".toml");
     if (!settings)
         throw std::runtime_error(folder.string() + ": no parameters file (dMapper_params_*.toml) in the folder; name one with --params");
     read_settings(*settings, r);
+    if (!record_settings.empty() && record_settings != this_build_run_info("", r.settings).settings_hash)
+        r.not_recorded.push_back("whether " + settings->filename().string() +
+                                 " is the run's: the window record was made with other odometry settings, or by another version of dMapper");
     read_snapshot_readings(folder, r);
 
     r.trajectory = place_chunks(read_result_chunks(folder));

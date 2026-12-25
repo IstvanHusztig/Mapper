@@ -459,6 +459,38 @@ TEST_CASE("run queue: a run stopped while saving, which then fails, leaves no pa
     CHECK_FALSE(fs::exists(part));
 }
 
+TEST_CASE("run queue: a run stopped just as its recording turns out not to be loadable leaves nothing")
+{
+    const Folder a("stopped_loading");
+    REQUIRE(write_still_recording(a.path));
+    const fs::path settings = a.path / "settings.toml"; // no rest of 4 s in the recording: the load fails
+    std::ofstream(settings, std::ios::binary) << "[gyro_bias_estimation]\ngyro_bias_from_rests = true\n";
+    GuiViewModel *run = nullptr;
+    bool stop = false, stopped = false; // on the run's thread while it goes
+    GuiViewModel model([&] {
+        if (!stop || stopped || !run->running())
+            return;
+        for (const LogEntry &entry : run->log_buffer().read(0).entries)
+            stopped = stopped || entry.text.find("gyro_bias_from_rests = true: ") != std::string::npos;
+        if (stopped)
+            run->cancel_run();
+    });
+    run = &model;
+    REQUIRE(model.load_parameters(settings.string()));
+    REQUIRE(model.pick_recording(a.text()));
+    for (const bool with_stop : {true, false})
+    {
+        CAPTURE(with_stop);
+        stop = with_stop;
+        REQUIRE(model.start_run());
+        model.wait_for_run();
+        CHECK(model.status().state == (with_stop ? RunState::Cancelled : RunState::Refused));
+        CHECK_FALSE(fs::exists(a.path / "lio_result_0_running"));
+        CHECK(fs::exists(a.path / "lio_result_0_failed") == !with_stop);
+    }
+    CHECK(stopped);
+}
+
 TEST_CASE("run queue: the duration saved with a result leaves out the pauses")
 {
     using Clock = std::chrono::steady_clock;

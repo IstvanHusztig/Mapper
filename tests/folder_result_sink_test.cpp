@@ -1,6 +1,8 @@
 #include <doctest/doctest.h>
 
 #include "folder_result_sink.h"
+#include "lidar_odometry.h"
+#include "memory_point_store.h"
 #include "synthetic_recording.h"
 #include "toml_config_repository.h"
 
@@ -42,6 +44,39 @@ TEST_CASE("FolderResultSink writes the chunk poses with full precision")
         CHECK(m.col(3) == pose.translation());
     }
     fs::remove_all(folder);
+}
+
+TEST_CASE("FolderResultSink says which file could not be written, and a save that misses one says so")
+{
+    const fs::path dir = fs::temp_directory_path() / "lidar_odometry_tests_not_written";
+    fs::remove_all(dir);
+    // a folder in the place of a file: it cannot be written
+    fs::create_directories(dir / "scan_lio_0.laz");
+    synthetic::NullLogger logger;
+    TomlConfigRepository repository;
+    const std::vector<Eigen::Vector3d> points = {{0, 0, 0}, {1, 2, 3}};
+    FolderResultSink sink(dir, repository, logger);
+    REQUIRE(sink.begin());
+    sink.chunk_cloud(1, points, {1, 2}, {0.5, 0.6}, nullptr);
+    CHECK(sink.not_written().empty());
+    sink.chunk_cloud(0, points, {1, 2}, {0.5, 0.6}, nullptr);
+    CHECK(sink.not_written().find("scan_lio_0.laz") != std::string::npos);
+    fs::create_directories(dir / "session.mjs");
+    sink.session({});
+    CHECK(sink.not_written().find("scan_lio_0.laz") != std::string::npos); // the first one is kept
+
+    // a run whose points are gone from the store: the rest is saved, and it is named
+    std::vector<Window> windows(1);
+    windows[0].poses = {Eigen::Affine3d::Identity(), Eigen::Affine3d::Identity()};
+    windows[0].timestamps = {{0.0, 0.0}, {0.1, 0.1}};
+    windows[0].imu_angles = {Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero()};
+    OdometryConfig config;
+    config.normalize_reflectivity = false;
+    MemoryPointStore store;
+    FolderResultSink second(dir / "second", repository, logger);
+    CHECK(save_result(windows, config, OdometryState{}, GuiPreferences{}, 0.0, second, store, logger) == "the points of window 1");
+    CHECK(fs::exists(dir / "second" / "session.mjs"));
+    fs::remove_all(dir);
 }
 
 TEST_CASE("FolderResultSink writes a folder named with an umlaut in UTF-8, and its parameters read back")

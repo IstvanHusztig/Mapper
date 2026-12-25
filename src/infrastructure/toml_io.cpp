@@ -2,6 +2,7 @@
 #include <charconv>
 #include <iostream>
 #include <optional>
+#include <numeric>
 #include <sstream>
 
 bool TomlIO::SaveParametersToTomlFile(const std::string &filepath, const OdometryConfig &params, const RunPaths &paths, const GuiPreferences &gui)
@@ -314,8 +315,17 @@ std::vector<std::string> TomlIO::check_keys(const toml::table &tbl, std::vector<
     return errors;
 }
 
+bool TomlIO::refuse(const std::string &why)
+{
+    load_error = why;
+    std::cerr << why << "\n";
+    return false;
+}
+
 bool TomlIO::LoadParametersFromTomlFile(const std::string &filepath, OdometryConfig &params, RunPaths &paths, GuiPreferences &gui)
 {
+    load_error.clear();
+    ignored_keys.clear();
     toml::table tbl;
     try
     {
@@ -323,21 +333,16 @@ bool TomlIO::LoadParametersFromTomlFile(const std::string &filepath, OdometryCon
     }
     catch (const toml::parse_error &err)
     {
-        std::cerr << "Parsing failed:\n"
-                  << err << "\n";
-        return false;
+        std::ostringstream text;
+        text << "Parsing failed: " << err;
+        return refuse(text.str());
     }
     // a key the loader would not read (unknown, in the wrong section, or of the wrong type) refuses the whole file: before
     // this check it was skipped or read as 0 without a word, so a run could silently use other settings than written
-    std::vector<std::string> ignored;
-    if (const std::vector<std::string> errors = check_keys(tbl, &ignored); !errors.empty())
-    {
-        std::cerr << "Settings file refused: " << filepath << "\n";
-        for (const auto &e : errors)
-            std::cerr << "  " << e << "\n";
-        return false;
-    }
-    for (const auto &i : ignored)
+    if (const std::vector<std::string> errors = check_keys(tbl, &ignored_keys); !errors.empty())
+        return refuse(std::accumulate(errors.begin(), errors.end(), "Settings file refused: " + filepath,
+                                      [](const std::string &text, const std::string &e) { return text + "\n  " + e; }));
+    for (const auto &i : ignored_keys)
         std::cerr << "Settings file " << filepath << ": " << i << "\n";
     for (const auto &[category, attributes] : CATEGORIES)
     {

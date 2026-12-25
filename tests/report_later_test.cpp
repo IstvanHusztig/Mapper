@@ -99,15 +99,22 @@ TEST_CASE("report later stages: the applied loop edges from a log")
         "  cross-floor edge 3 -> 12: information sigmas at the shared region, move x y z [cm] 1.0 1.0 free, rotation roll pitch yaw [deg] 0.1 0.1 free",
         "loop candidate segments 4 -> 13 (t 16.0 s / 106.0 s): overlap 0.40 -> 0.80, correction 0.30 m 1.0 deg ACCEPTED",
         "  loop edge 4 -> 13 kept (overlap 0.80)",
+        "cross-floor loop candidate segments 2 -> 13 (t 8.0 s / 106.0 s): overlap 0.40 -> 0.80, correction 1.90 m 1.0 deg, information ratio 0.5 rejected",
+        "  height drift edge 2 -> 13 (overlap 0.40 -> 0.80), move 0.10 0.00 -1.90 m",
+        "  height drift edge 3 -> 13 (overlap 0.40 -> 0.80), move 0.10 0.00 -1.90 m",
+        "cross-floor loop segments 3 -> 13 dropped: residual 0.90 m 2.0 deg",
         "loop segments 1 -> 10 dropped: residual 0.90 m 2.0 deg",
         "loop closure time-support limit: loop edge 4->13 not used: residual 0.500 m along the weak run 10-20",
-        "loop closure: 2 loop(s) accepted, largest segment correction 0.40 m",
+        "loop closure: 3 loop(s) accepted, largest segment correction 0.40 m",
         "passage fit summary: no blind stretch, 0 stretches, 0 portions",
     };
     LaterStages out;
     loop_edges_from_log(log, 10, 140, out);
     CHECK(out.loop_outcome == "applied");
-    REQUIRE(out.applied.size() == 2);
+    REQUIRE(out.applied.size() == 3);
+    CHECK(out.applied[2].cross_floor);
+    CHECK(out.applied[2].segment_i == 2);
+    CHECK(out.applied[2].segment_j == 13);
     CHECK(out.applied[0].segment_i == 0);
     CHECK(out.applied[0].segment_j == 9);
     CHECK(out.applied[0].first_j == 91);
@@ -115,7 +122,7 @@ TEST_CASE("report later stages: the applied loop edges from a log")
     CHECK(out.applied[1].cross_floor); // 6 -> 12 was accepted but not used; 5 -> 9 accepted but not kept
     CHECK(out.applied[1].segment_i == 3);
     CHECK(out.applied[1].first_i == 31);
-    CHECK(out.logged_count == 2);
+    CHECK(out.logged_count == 3);
     CHECK(out.edges_consistent);
     CHECK(out.passage_summary == "no blind stretch, 0 stretches, 0 portions");
 

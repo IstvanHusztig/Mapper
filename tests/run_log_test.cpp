@@ -91,6 +91,12 @@ namespace
         return out;
     }
 
+    // the report's part 6 names this
+    bool says(const RunResult &r, const std::string &words)
+    {
+        return std::any_of(r.not_recorded.begin(), r.not_recorded.end(), [&](const std::string &n) { return n.find(words) != std::string::npos; });
+    }
+
     std::vector<RecordedFile> hashes_of(const fs::path &laz, const fs::path &csv)
     {
         RecordingFiles files;
@@ -203,6 +209,100 @@ TEST_CASE("run folder: running, saved, failed and stopped; the numbers of all ar
     CHECK_FALSE(fs::exists(rec.path / "lio_result_5"));
 }
 
+#ifdef _WIN32
+TEST_CASE("run folder: a log another program has open is copied into the result, and what stays behind is named")
+{
+    const Folder rec("held");
+    RunLogFile log;
+    RunFolder run(log);
+    const auto held = [&](int number) {
+        const fs::path running = rec.path / ("lio_result_" + std::to_string(number) + "_running");
+        return std::ifstream(logs_in(running).at(0)); // open: it can be neither renamed nor deleted
+    };
+
+    REQUIRE(run.start(rec.path, ""));
+    log.write(LogLevel::Info, "first");
+    std::ifstream reader = held(0);
+    const fs::path result = run.begin_result();
+    log.write(LogLevel::Info, "second");
+    run.finished();
+    const std::string text = text_of(logs_in(result).at(0));
+    CHECK(text.find("first") < text.find("second"));
+    CHECK(text.find("second") != std::string::npos);
+    CHECK(run.problem().find("lio_result_0_running could not be deleted") != std::string::npos);
+    CHECK(names_in(rec.path) == std::vector<std::string>{"lio_result_0", "lio_result_0_running"});
+    reader.close();
+
+    for (const bool stopped : {false, true}) // the other program is done before the run is: nothing stays behind
+    {
+        REQUIRE(run.start(rec.path, ""));
+        CHECK(run.problem().empty());
+        std::ifstream other = held(1 + stopped);
+        run.begin_result();
+        other.close();
+        if (stopped)
+            CHECK_FALSE(run.stopped());
+        else
+            run.finished();
+        CHECK(run.problem().empty());
+    }
+    CHECK(names_in(rec.path) == std::vector<std::string>{"lio_result_0", "lio_result_0_running", "lio_result_1"});
+}
+#endif
+
+TEST_CASE("run result: a window record another run left in the folder is not used beside the feature table, and other settings are named")
+{
+    const Folder rec("mixed_run"), out("mixed");
+    REQUIRE(write_still_recording(rec.path));
+    GuiViewModel model;
+    AnalysisOptions analysis;
+    analysis.window_terms = true;
+    model.set_analysis(analysis);
+    REQUIRE(model.pick_recording(rec.path.string()));
+    REQUIRE(model.start_run());
+    model.wait_for_run();
+    REQUIRE(model.status().state == RunState::Finished);
+    const fs::path with_terms = rec.path / "lio_result_0";
+    const RunResult table = read_run_result(with_terms);
+    fs::path record_folder;
+    WindowRecord record;
+    WindowRecordManifest manifest;
+    std::string why;
+    REQUIRE(find_window_record(with_terms, record_folder, why));
+    REQUIRE(read_window_record(record_folder, record, manifest, why));
+    const std::vector<ResultWindow> windows = windows_of_record(record);
+    CHECK(other_run_than(table.windows, windows) == "");
+    CHECK(table.recording.size() == 2);
+    CHECK(table.solver_readings.has_value());
+
+    // a record another run left in the folder is not used beside the feature table; without a table it is, and settings
+    // that are not its own are named
+    CHECK_FALSE(says(table, "another run"));
+    CHECK_FALSE(says(table, "is the run's"));
+    const fs::path mixed = out.path / "mixed";
+    fs::copy(with_terms, mixed, fs::copy_options::recursive);
+    fs::remove_all(mixed / record_folder.filename());
+    WindowRecord other = record;
+    other.rows[1].first_time_s += 0.001;
+    other.rows[1].last_time_s += 0.001;
+    OdometryConfig other_settings = table.settings;
+    other_settings.decimation += 0.01;
+    REQUIRE(FolderWindowRecordSink(mixed, other_settings).write(other, why));
+    const RunResult two = read_run_result(mixed);
+    CHECK(says(two, "it is another run's: window 2 has another time in the feature table"));
+    CHECK(two.recording.empty());
+    CHECK_FALSE(two.solver_readings.has_value());
+    fs::remove(mixed / "window_features.csv");
+    fs::remove(mixed / "window_terms.csv");
+    fs::remove(mixed / "probe_rows.csv");
+    const RunResult alone = read_run_result(mixed);
+    CHECK(alone.windows.size() == record.rows.size());
+    CHECK(says(alone, "made with other odometry settings"));
+    std::vector<ResultWindow> fewer = windows;
+    fewer.pop_back();
+    CHECK(other_run_than(windows, fewer).find(" windows, the feature table has ") != std::string::npos);
+}
+
 TEST_CASE("run log: a run's result folder holds its log and can be reported on alone; the command line's log says the same")
 {
     const Folder rec("runs"), out("runs_cmd");
@@ -304,5 +404,7 @@ TEST_CASE("run log: a run's result folder holds its log and can be reported on a
     CHECK(names_in(failed).size() == 2);
     REQUIRE(logs_in(failed).size() == 1);
     CHECK(text_of(logs_in(failed)[0]).find("ERROR") != std::string::npos);
+    const RunResult of_failed = read_run_result(plain, std::nullopt, logs_in(failed)[0]);
+    CHECK(says(of_failed, "is the log of a run that did not finish"));
 #endif
 }

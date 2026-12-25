@@ -189,6 +189,8 @@ bool RunLogFile::move_to(const fs::path &folder)
     fs::create_directories(folder, error);
     const fs::path there = folder / file_.filename();
     fs::rename(file_, there, error);
+    if (error) // another program has it open
+        fs::copy_file(file_, there, error);
     if (!error)
         file_ = there;
     out_.open(file_, std::ios::binary | std::ios::app);

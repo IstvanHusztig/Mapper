@@ -106,6 +106,23 @@ std::vector<ResultWindow> windows_of_record(const WindowRecord &record)
     return out;
 }
 
+std::string other_run_than(const std::vector<ResultWindow> &table, const std::vector<ResultWindow> &record)
+{
+    const auto differ = [](double a, double b) { return std::abs(a - b) > 1e-6 * (1.0 + std::max(std::abs(a), std::abs(b))); };
+    if (table.size() != record.size())
+        return std::to_string(record.size()) + " windows, the feature table has " + std::to_string(table.size());
+    for (std::size_t k = 0; k < table.size(); k++)
+    {
+        const std::string window = "window " + std::to_string(table[k].window);
+        if (record[k].window != table[k].window || differ(record[k].time_s, table[k].time_s) || differ(record[k].duration_s, table[k].duration_s))
+            return window + " has another time in the feature table";
+        for (const auto &[column, text] : record[k].columns)
+            if (const auto a = record[k].value(column), b = table[k].value(column); a && b && differ(*a, *b))
+                return window + " has another " + column + " in the feature table";
+    }
+    return "";
+}
+
 // what the place is and when, without its flags
 static std::string place_kind_words(const ReportPlace &p, const std::string &span)
 {

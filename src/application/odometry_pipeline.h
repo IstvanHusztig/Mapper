@@ -73,7 +73,8 @@ public:
     bool run_all();
     // writes the result (session, trajectories, LAZ, parameters, results report) to the sink, and the passage stage's
     // tables to passage_report (kept in memory since the stage ran; null: not written)
-    void save(ResultSink &sink, const GuiPreferences &gui, double elapsed_seconds, PassageReport *passage_report = nullptr);
+    // empty when the whole result is saved, else what of it is missing
+    [[nodiscard]] std::string save(ResultSink &sink, const GuiPreferences &gui, double elapsed_seconds, PassageReport *passage_report = nullptr);
 
     // removes the run's stored points (the GUI at exit)
     void clear_point_store();

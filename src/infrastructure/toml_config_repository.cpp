@@ -7,7 +7,10 @@
 bool TomlConfigRepository::load(const std::string &location, OdometryConfig &config, RunPaths &paths, GuiPreferences &gui)
 {
     TomlIO toml_io;
-    return toml_io.LoadParametersFromTomlFile(location, config, paths, gui);
+    const bool loaded = toml_io.LoadParametersFromTomlFile(location, config, paths, gui);
+    load_error_ = toml_io.load_error;
+    ignored_keys_ = toml_io.ignored_keys;
+    return loaded;
 }
 
 std::string TomlConfigRepository::version_warning(const std::string &location)

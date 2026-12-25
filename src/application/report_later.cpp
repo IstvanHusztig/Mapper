@@ -160,7 +160,8 @@ void loop_edges_from_log(const std::vector<std::string> &log_lines, int segment_
     // tries and logs each kept one ("loop edge i -> j kept"); a cross-floor try is an edge once ACCEPTED unless its shared
     // region lies outside or its information is unusable. The drop lines after them are subtracted.
     const std::regex kept(R"(loop edge (\d+) -> (\d+) kept)");
-    const std::regex candidate(R"(cross-floor loop candidate segments (\d+) -> (\d+) .*ACCEPTED)");
+    // or a height drift edge: refused as a cross-floor try, then an edge after all
+    const std::regex candidate(R"((?:cross-floor loop candidate segments|height drift edge) (\d+) -> (\d+) (?:.*ACCEPTED|\(overlap .*move ))");
     const std::regex cross_unused(R"(cross-floor edge (\d+) -> (\d+)(: registration information unusable, edge not used| not used: shared region outside))");
     const std::regex dropped(R"((cross-floor )?loop segments (\d+) -> (\d+) dropped)");
     const std::regex match_drop(R"(loop closure match check drops (\d+)(->|=>)(\d+))");

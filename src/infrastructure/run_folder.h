@@ -28,10 +28,16 @@ public:
     std::filesystem::path failed();
     // nothing of the run stays: its own folder is deleted, no other
     std::error_code stopped();
+    // what of the run's folder is not as it should be, for the window to say (from its start on); empty: all of it is
+    const std::string &problem() const { return problem_; }
 
 private:
     RunLogFile *log_;
     std::filesystem::path recording_, result_;
     std::filesystem::path now_; // the folder as it is named now; empty: this run has none
     bool result_begun_ = false;
+    std::filesystem::path left_; // the _running folder that could not be deleted: another program has its log open
+    std::string problem_;
+    // left_ once more, at the run's end
+    void delete_left();
 };

@@ -23,6 +23,10 @@ std::vector<ResultWindow> result_windows_of(const std::vector<SavedWindow> &wind
 // has no handed-on node: the record holds where it was before that.
 std::vector<ResultWindow> windows_of_record(const WindowRecord &record);
 
+// Whether a folder's window record and feature table are of one run (two runs of the command line can write into one
+// folder): "" when every value both have is the same (the table writes 9 digits), else the first difference.
+std::string other_run_than(const std::vector<ResultWindow> &table, const std::vector<ResultWindow> &record);
+
 struct ResultPlace
 {
     ReportPlace place;
