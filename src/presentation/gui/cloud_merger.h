@@ -33,9 +33,8 @@ struct MergeState
         Saved
     };
     Step step = Step::None;
-    MergeAsk ask;                  // from Fitted on its pairs as they belong together
+    MergeAsk ask;
     cloud_merge::MergeFit fit;     // from Fitted on
-    cloud_merge::Pairing pairing = cloud_merge::Pairing::AsMarked; // from Fitted on
     bool waits = false;            // fitting or saving, held back by scan processing
     std::size_t done = 0, of = 0;  // files read or written; of 0: not counted
     std::string error;             // why the last fit (None) or save (Fitted) failed

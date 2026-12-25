@@ -71,7 +71,6 @@ struct MergeFit
     Eigen::Affine3d second_in_first = Eigen::Affine3d::Identity();
     // of the second cloud's points beside the first one's surfaces, those on them; at the start and after the fit
     double share_at_start = 0.0, share = 0.0;
-    double share_at_spots = 0.0;              // of its points within spot_radius_m of a spot, those on the first one's, on fine cells
     double median_distance_m = 0.0;           // of its points from the first one's planes; NaN without a plane
     double moved_m = 0.0, turned_deg = 0.0;   // from the start, at the middle of the spots
     // how exactly the surfaces both clouds see fix the position in the direction they fix it least; infinite: they don't
@@ -97,24 +96,5 @@ enum class FitState
     Wrong    // the clouds do not lie on each other
 };
 FitState state_of(const MergeFit &fit);
-
-// Whether the pairs were marked in the order given. Two spots are as far apart either way, and in a passage the walls lie on
-// each other after a half turn too: only the things marked tell (design D6).
-enum class Pairing
-{
-    AsMarked,
-    Swapped, // the first spot of one cloud is the second one of the other
-    Unclear  // the things marked do not tell
-};
-Pairing pairing_of(const MergeFit &as_marked, const MergeFit &swapped);
-
-struct PairedFit
-{
-    SpotPairs pairs; // as they belong together; Unclear: as marked
-    MergeFit fit;    // with them
-    Pairing pairing = Pairing::AsMarked;
-};
-// fit_clouds with the pairs as marked and swapped, and the one that fits
-PairedFit fit_either_way(const Pieces &pieces, const SpotPairs &pairs);
 
 }

@@ -63,14 +63,10 @@ its placement; the places' code apart from the window's; one rule for what waits
 follows too: reading, fitting and saving wait and go on after it.
 
 ## D6 Known answers
-**Spots marked in the opposite order** (the review and the user's go, 2026-12-25). Two spots are as far apart either way, so
-the distances cannot tell, and new spots are named in the order of marking. The surfaces around cannot either: in a passage
-the walls lie on each other after a half turn (a share of 0.68 to 0.90 with the wrong pairing, once called good). So both
-pairings are fitted and the points at the spots themselves compared, on 5 cm cells: the pairing with 1.25 times the other's
-share is taken, and the preview says so when it is not the one marked. Neither: the pairs stay as marked, with a warning; so
-does a marked pairing whose fit fails while the other's holds on the walls alone (two different things marked): refused, as
-before. Measured: the right pairing had at least 4.3 times the other's share for 11 pairs of a recording cut in two, at least
-1.3 times in 59 of 60 made-up passages with rocks, 0.94 to 1.03 times without rocks.
+**The pairs are fitted once, as marked** (the user, 2026-12-25): a fit that does not lie on the first cloud is refused with
+an error that asks to check the pairs; dMapper never tries another pairing. Known limit: in a passage the walls can lie on
+each other after a half turn (a share of 0.68 to 0.90 with the wrong pairing, once called good), so wrongly paired spots are
+not always refused.
 
 Tests without a recording: a synthetic passage with two rocks, clicks up to 0.3 m off, at 0 and 300 m from the origin; a
 smooth passage reported as not held along; swapped spots refused; two rocks that look alike. On data: one recording cut in
