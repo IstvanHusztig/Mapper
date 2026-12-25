@@ -97,7 +97,7 @@ namespace
             section.last_number = 5;
             spot.id = "A2";
             spot.spot = Eigen::Vector3f::Zero();
-            spot.passes = {{1001.0, 1002.5}, {1006.0, 1007.5}, {1008.0, 1009.0}};
+            spot.analysis.emplace().passes = {{1001.0, 1002.5}, {1006.0, 1007.5}, {1008.0, 1009.0}};
             session.places = {section, spot};
         }
     };

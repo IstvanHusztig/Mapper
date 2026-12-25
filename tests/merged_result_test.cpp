@@ -122,7 +122,7 @@ namespace
         spot.first_window = spot.last_window = 1;
         spot.time_s = 1.1;
         spot.spot = {2.0, 1.0, 0.5};
-        spot.passes = {{1.0, 1.3}};
+        spot.analysis.emplace().passes = {{1.0, 1.3}};
         notes.places = {found, spot};
         REQUIRE(write_place_notes(folder, notes).empty());
     }
@@ -182,7 +182,8 @@ TEST_CASE("merged result: read as any other, the second cloud moved, after the f
     CHECK(places[3].id == "A2");
     CHECK(places[3].first_window == 3);
     CHECK(*places[3].time_s == doctest::Approx(1.1 + 1.3 + merge_gap_s));
-    CHECK(places[3].passes[0][0] == doctest::Approx(1.0 + 1.3 + merge_gap_s));
+    REQUIRE(places[3].analysis);
+    CHECK(places[3].analysis->passes[0][0] == doctest::Approx(1.0 + 1.3 + merge_gap_s));
     CHECK((*places[3].spot)[0] == doctest::Approx(19.0)); // (2, 1, 0.5) turned to (-1, 2, 0.5) and moved
     CHECK((*places[3].spot)[1] == doctest::Approx(2.0));
     CHECK((*places[3].spot)[2] == doctest::Approx(3.5));

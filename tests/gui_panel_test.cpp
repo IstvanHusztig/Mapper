@@ -258,6 +258,95 @@ TEST_CASE("merge dialog: Merge asks for the two results and pairs chosen; not wh
     CHECK_FALSE(merge_clicked());
 }
 
+TEST_CASE("merge dialog: Cancel stands beside Merge, as high as it")
+{
+    const std::vector<MergeCloud> clouds;
+    MergeState state;
+    state.step = MergeState::Step::Fitting;
+    MergeChoice choice;
+    PanelStage stage;
+    ViewArea area;
+    const auto draw = [&](const Look &look, Request &r) {
+        bool open = true;
+        area = merge_dialog(look, open, choice, clouds, state, r);
+    };
+    stage.frame(draw);
+    stage.frame(draw); // it has its size now
+    REQUIRE(click_for(stage, area, draw, [](const Request &r) { return r.discard_merge; }));
+    // what lies under the pointer, along the buttons' row and then down each of the two
+    const ImVec2 cancel = ImGui::GetIO().MousePos;
+    const auto item_at = [&](float x, float y) {
+        ImGui::GetIO().AddMousePosEvent(x, y);
+        stage.frame(draw);
+        stage.frame(draw);
+        return ImGui::GetHoveredID();
+    };
+    const auto top_and_bottom = [&](float x) {
+        const ImGuiID item = item_at(x, cancel.y);
+        float top = cancel.y, bottom = cancel.y;
+        while (item_at(x, top - 1.0f) == item)
+            top -= 1.0f;
+        while (item_at(x, bottom + 1.0f) == item)
+            bottom += 1.0f;
+        return std::array<float, 2>{top, bottom};
+    };
+    const float merge_x = area.x + 20.0f;
+    REQUIRE(item_at(merge_x, cancel.y) != 0);
+    REQUIRE(item_at(merge_x, cancel.y) != item_at(cancel.x, cancel.y));
+    CHECK(top_and_bottom(merge_x) == top_and_bottom(cancel.x));
+}
+
+TEST_CASE("places list: a spot to look into has its export and its eye, a merging spot neither; both can be deleted")
+{
+    const auto asks = [](bool merging, const std::function<bool(const PlaceRequest &)> &wanted) {
+        PanelStage stage;
+        Session session;
+        ScenePlace spot;
+        spot.id = "A1";
+        spot.title = "rock";
+        spot.added = spot.located = true;
+        spot.time_s = 1.0;
+        spot.spot = Eigen::Vector3f::Zero();
+        if (!merging)
+            spot.analysis.emplace();
+        session.places = {spot};
+        PlacesView places;
+        const ViewArea area{0.0f, 0.0f, 320.0f, 200.0f};
+        const auto draw = [&](const Look &look, Request &r) {
+            ImGui::SetNextWindowPos(ImVec2(area.x, area.y));
+            ImGui::SetNextWindowSize(ImVec2(area.width, area.height));
+            ImGui::Begin("places", nullptr, ImGuiWindowFlags_NoDecoration);
+            places_list(look, session, places, r.places);
+            ImGui::End();
+        };
+        ImGuiIO &io = ImGui::GetIO();
+        for (float y = 10.0f; y < 80.0f; y += 10.0f) // the box's header, icon by icon
+            for (float x = 10.0f; x < area.width; x += 10.0f)
+            {
+                io.AddMousePosEvent(x, y);
+                stage.frame(draw);
+                bool asked = false;
+                for (const bool down : {true, false})
+                {
+                    io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+                    asked = wanted(stage.frame(draw).places) || asked;
+                }
+                if (asked)
+                    return true;
+            }
+        return false;
+    };
+    const auto exports = [](const PlaceRequest &r) { return r.export_place.has_value(); };
+    const auto hides = [](const PlaceRequest &r) { return r.hide_place.has_value(); };
+    const auto deletes = [](const PlaceRequest &r) { return r.delete_place.has_value(); };
+    CHECK(asks(false, exports));
+    CHECK(asks(false, hides));
+    CHECK(asks(false, deletes));
+    CHECK_FALSE(asks(true, exports));
+    CHECK_FALSE(asks(true, hides));
+    CHECK(asks(true, deletes));
+}
+
 TEST_CASE("toolbar: the Point cloud menu has Merge cloud..., which asks for the dialog; not while it is blocked")
 {
     // the menu opened by its button, then every line of it clicked until one asks for the dialog

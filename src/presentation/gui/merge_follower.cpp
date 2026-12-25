@@ -22,7 +22,7 @@ std::vector<MergeCloud> MergeFollower::clouds()
             continue; // still read, or not in the view yet
         MergeCloud cloud{tab.id, tab.title, folder, {}};
         for (const ScenePlace &place : session.places)
-            if (place.merging && place.spot)
+            if (place.merging())
                 cloud.spots.push_back({place.id, place.title, place.spot->cast<double>()});
         clouds.push_back(std::move(cloud));
     }

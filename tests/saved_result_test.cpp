@@ -1459,7 +1459,7 @@ TEST_CASE("saved result: a place is exported with every recorded point, where th
     ScenePlace found; // of the run's readings: no points of its own
     ScenePlace spot;
     spot.spot = spot.centre = all[5].position;
-    spot.passes = {{all[0].time_s, all[9].time_s}, {all[10].time_s, all[19].time_s}};
+    spot.analysis.emplace().passes = {{all[0].time_s, all[9].time_s}, {all[10].time_s, all[19].time_s}};
     session.places = {section, found, spot};
     CHECK_FALSE(export_of(session, 1, 1.5f, dir));
     CHECK_FALSE(export_of(session, 3, 1.5f, dir));

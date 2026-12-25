@@ -17,6 +17,8 @@
 - [x] 3.3 The Merge dialog, the preview tab, Save and Discard
 - [x] 3.4 The user's first look, 2026-12-25: "Merge cloud..." missing in the menu, the crosshair at full density, no note on
   a merging spot, spots of the same name as a pair
+- [x] 3.5 The user's second look, 2026-12-25 (the merge itself "worked perfectly"): a merging spot is only the base of a
+  spot, what belongs to looking into it apart (D1); the slider's words; Merge and Cancel as high as each other
 
 ## 4. Check
 - [ ] 4.1 The user's two scans, the user's look

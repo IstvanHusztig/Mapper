@@ -100,10 +100,12 @@ bool add_section(Session &session, std::size_t from_node, std::size_t to_node, c
 // time on the recording's clock (the point's), the window that measured it and the walk's passes within near_m of it, at
 // the end of the list (id A<n>); false: the session has no nodes
 bool add_spot_at(Session &session, const Eigen::Vector3f &position, double time_s, const std::string &title, double near_m);
+// the same without passes: a merging spot, only its name and position
+bool add_merging_spot_at(Session &session, const Eigen::Vector3f &position, double time_s, const std::string &title);
 // a spot's passes (D35, passes_near with 2 s): the walk's nodes within near_m; the window that measured it is one of them
 // even when its node was farther
 std::vector<std::array<double, 2>> spot_passes(const Session &session, const Eigen::Vector3f &position, double time_s, double near_m);
-// what of a place is loaded at full density: a section its time range, a spot each of its passes, others nothing
+// what of a place is loaded at full density: a section its time range, a spot to look into each of its passes, others nothing
 std::vector<std::array<double, 2>> section_ranges(const ScenePlace &place);
 // the node whose time is the last at or before a time on the recording's clock (the first node before it); empty: no nodes.
 // For a point's time: a point belongs to the node before it (points are stamped after their node), unlike nearest_node

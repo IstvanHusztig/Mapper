@@ -63,6 +63,14 @@ namespace
         return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
 
+    // a list with one marked place, its spot's keys as given
+    void write_spot(const fs::path &folder, const std::string &keys)
+    {
+        std::ofstream out(folder / "places_to_check.json", std::ios::binary | std::ios::trunc);
+        out << R"({"schema": 1, "places": [{"id": "A1", "title": "t", "text": "", "first_window": 1, "last_window": 1, "added": true, "time_s": 5.0, )"
+            << keys << "}]}";
+    }
+
     // ten windows of two nodes each, one metre apart along x, a second apart; the record's windows numbered 1-10
     Session ten_windows(double start_s)
     {
@@ -414,26 +422,27 @@ TEST_CASE("place notes: a spot gets the window that measured it and its passes; 
     CHECK(spot.last_window == 1);
     CHECK(spot.first_number == 2);
     CHECK(spot.centre.isApprox(Eigen::Vector3f(3.4f, 5.0f, 0.0f)));
-    REQUIRE(spot.passes.size() == 1);
-    CHECK(spot.passes[0] == std::array<double, 2>{101.0, 106.0});
-    CHECK(section_ranges(spot) == spot.passes); // each pass loaded at full density
+    REQUIRE(spot.analysis);
+    REQUIRE(spot.analysis->passes.size() == 1);
+    CHECK(spot.analysis->passes[0] == std::array<double, 2>{101.0, 106.0});
+    CHECK(section_ranges(spot) == spot.analysis->passes); // each pass loaded at full density
 
     // within 4 m nothing of the walk: the measuring window's own time is its pass
     REQUIRE(add_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "a far spot", 4.0));
-    REQUIRE(session.places.back().passes.size() == 1);
-    CHECK(session.places.back().passes[0] == std::array<double, 2>{102.0, 103.0}); // window 1: nodes 2 and 3
+    REQUIRE(session.places.back().analysis->passes.size() == 1);
+    CHECK(session.places.back().analysis->passes[0] == std::array<double, 2>{102.0, 103.0}); // window 1: nodes 2 and 3
 
     // saved and located again as it was (the first spot: the list has grown since)
     const ScenePlace &first = session.places[0];
     const PlaceNotes notes = place_notes_of(session);
     REQUIRE(notes.places[0].spot);
     CHECK((*notes.places[0].spot)[0] == doctest::Approx(3.4));
-    CHECK(notes.places[0].passes == first.passes);
+    CHECK(notes.places[0].analysis == first.analysis);
     const std::vector<ScenePlace> again = scene_places(session, notes);
     REQUIRE(again.size() == 2);
     CHECK(again[0].spot);
     CHECK(again[0].first_window == 1);
-    CHECK(again[0].passes == first.passes);
+    CHECK(again[0].analysis == first.analysis);
     CHECK(again[0].centre.isApprox(first.centre));
 }
 
@@ -442,21 +451,47 @@ TEST_CASE("place notes: a spot's radius is saved with it; a list from before it 
     const Folder folder;
     Session session = ten_windows(100.0);
     REQUIRE(add_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "a spot", 6.0));
-    session.places[0].spot_radius_m = 0.75f;
-    session.places[0].pass_colours = {{1234.5, {10, 20, 255}}};
+    session.places[0].analysis->radius_m = 0.75f;
+    session.places[0].analysis->pass_colours = {{1234.5, {10, 20, 255}}};
     REQUIRE(write_place_notes(folder.path, place_notes_of(session)).empty());
     PlaceNotesRead read = read_place_notes(folder.path);
     REQUIRE(read.notes);
-    CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.75f);
-    CHECK(scene_places(session, *read.notes)[0].pass_colours == session.places[0].pass_colours);
+    CHECK(scene_places(session, *read.notes)[0].analysis->radius_m == 0.75f);
+    CHECK(scene_places(session, *read.notes)[0].analysis->pass_colours == session.places[0].analysis->pass_colours);
 
-    PlaceNotes older = place_notes_of(session);
-    older.places[0].spot_radius_m.reset();
-    REQUIRE(write_place_notes(folder.path, older).empty());
+    write_spot(folder.path, R"("spot": [3.4, 5, 0])");
     read = read_place_notes(folder.path);
     REQUIRE(read.notes);
-    CHECK_FALSE(read.notes->places[0].spot_radius_m);
-    CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.5f);
+    REQUIRE(read.notes->places[0].analysis);
+    CHECK(scene_places(session, *read.notes)[0].analysis->radius_m == 0.5f);
+}
+
+TEST_CASE("place notes: a merging spot has only its name and position, loads nothing and is saved so; one saved with passes reads the same")
+{
+    const Folder folder;
+    Session session = ten_windows(100.0);
+    REQUIRE(add_merging_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "Merging spot 1"));
+    const ScenePlace &spot = session.places[0];
+    CHECK(spot.merging());
+    CHECK(spot.located);
+    CHECK(spot.first_window == 1);
+    CHECK(section_ranges(spot).empty());
+    CHECK_FALSE(export_of(session, 0, 1.5f, folder.path));
+
+    REQUIRE(write_place_notes(folder.path, place_notes_of(session)).empty());
+    const std::string saved = file_text(folder.path / "places_to_check.json");
+    CHECK(saved.find("\"merging\"") != std::string::npos);
+    CHECK(saved.find("passes") == std::string::npos);
+    CHECK(saved.find("radius") == std::string::npos);
+    const PlaceNotesRead read = read_place_notes(folder.path);
+    REQUIRE(read.notes);
+    CHECK(read.notes->places[0].merging());
+    CHECK(read.notes->places[0].title == "Merging spot 1");
+
+    write_spot(folder.path, R"("spot": [3.4, 5, 0], "merging": true, "passes": [[101, 106]], "spot_radius_m": 0.5)"); // as saved before 2026-12-25
+    const PlaceNotesRead earlier = read_place_notes(folder.path);
+    REQUIRE(earlier.notes);
+    CHECK(earlier.notes->places[0].merging());
 }
 
 TEST_CASE("place marks: a section and a spot say when the result was not judged, and nothing else says it")
@@ -605,7 +640,7 @@ TEST_CASE("place notes: a spot's position and passes saved and read back exactly
     spot.added = true;
     spot.time_s = 1234.5678901234;
     spot.spot = std::array<double, 3>{12.345678, -3.25, 0.125};
-    spot.passes = {{1230.25, 1240.5}, {1500.0, 1512.75}};
+    spot.analysis.emplace().passes = {{1230.25, 1240.5}, {1500.0, 1512.75}};
     notes.places.push_back(spot);
     REQUIRE(write_place_notes(folder.path, notes).empty());
     const PlaceNotesRead read = read_place_notes(folder.path);
@@ -613,21 +648,23 @@ TEST_CASE("place notes: a spot's position and passes saved and read back exactly
     REQUIRE(read.notes->places.size() == 1);
     const PlaceNote &back = read.notes->places[0];
     CHECK(back.spot == spot.spot);
-    CHECK(back.passes == spot.passes);
+    CHECK(back.analysis == spot.analysis);
     CHECK(back.time_s == spot.time_s);
     CHECK_FALSE(back.end_time_s); // not a section
 
-    // written by hand or by a newer build: a spot that is not three numbers, a pass that is not two
-    {
-        std::ofstream out(folder.path / "places_to_check.json", std::ios::binary | std::ios::trunc);
-        out << R"({"schema": 1, "places": [{"id": "A1", "title": "t", "text": "", "first_window": 1, "last_window": 1, "added": true,
-                    "time_s": 5.0, "spot": [1, 2], "passes": [[1, 2], [3], "x"]}]})";
-    }
-    const PlaceNotesRead odd = read_place_notes(folder.path);
+    // written by hand or by a newer build: a pass that is not two numbers, then a spot that is not three
+    write_spot(folder.path, R"("spot": [1, 2, 3], "passes": [[1, 2], [3], "x"])");
+    PlaceNotesRead odd = read_place_notes(folder.path);
+    REQUIRE(odd.notes);
+    REQUIRE(odd.notes->places.size() == 1);
+    REQUIRE(odd.notes->places[0].analysis);
+    CHECK(odd.notes->places[0].analysis->passes == std::vector<std::array<double, 2>>{{1.0, 2.0}});
+    write_spot(folder.path, R"("spot": [1, 2], "passes": [[1, 2]])");
+    odd = read_place_notes(folder.path);
     REQUIRE(odd.notes);
     REQUIRE(odd.notes->places.size() == 1);
     CHECK_FALSE(odd.notes->places[0].spot);
-    CHECK(odd.notes->places[0].passes == std::vector<std::array<double, 2>>{{1.0, 2.0}});
+    CHECK_FALSE(odd.notes->places[0].analysis);
 }
 
 TEST_CASE("place marks: the map's menu without a node starts the crosshair; the spot it places is one undo step")

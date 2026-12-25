@@ -102,7 +102,7 @@ namespace
             PlaceNote spot;
             spot.id = "A" + std::to_string(notes.places.size() + 1);
             spot.title = "Merging spot " + std::to_string(notes.places.size() + 1);
-            spot.added = spot.merging = true;
+            spot.added = true;
             spot.time_s = 10.0;
             spot.spot = {at.x(), at.y(), at.z()};
             notes.places.push_back(spot);
@@ -355,7 +355,7 @@ TEST_CASE("merge: marking a spot again after one was deleted gives it the free n
     marks.apply(mark, session, std::nullopt, results.front());
     REQUIRE(session.places.size() == 2);
     CHECK(session.places[1].title == "Merging spot 1");
-    CHECK(session.places[1].merging);
+    CHECK(session.places[1].merging());
 }
 
 TEST_CASE("merge: while a scan is processed it waits, and goes on afterwards; marks without points around them are refused")

@@ -23,6 +23,17 @@ struct PassColour
     bool operator==(const PassColour &) const = default;
 };
 
+// what the user looks into at a spot (10.4, D35; 10.5, D39): the walk's passes near it, from and to on the recording's
+// clock, how far around it the passes that measured it are looked for, and the colours picked for them. A merging spot
+// (merge-two-clouds) has none of it: the base of both is the place's name and position (the user, 2026-12-25).
+struct SpotAnalysis
+{
+    std::vector<std::array<double, 2>> passes;
+    float radius_m = 0.5f;
+    std::vector<PassColour> pass_colours;
+    bool operator==(const SpotAnalysis &) const = default;
+};
+
 struct PlaceNote
 {
     std::string id;                        // found: the report's P<first>-<last>; added: A<n>
@@ -34,10 +45,8 @@ struct PlaceNote
     std::string symptom;                   // what the user saw there (place_symptoms); empty: not said
     bool added = false;                    // added by the user, not found
     std::optional<std::array<double, 3>> spot; // a spot of the cloud the user marked (10.4, design D35): its position in the result's map
-    std::vector<std::array<double, 2>> passes; // a spot: the walk's passes near it, from and to on the recording's clock
-    std::optional<double> spot_radius_m;       // a spot: how far around it the passes that measured it are looked for (10.5, D39); empty: not said
-    std::vector<PassColour> pass_colours;      // a spot: those the user picked
-    bool merging = false;                      // a spot marked to merge this result with another one (merge-two-clouds)
+    std::optional<SpotAnalysis> analysis;      // a spot to look into; a spot without it: one to merge this result with another one
+    bool merging() const { return spot && !analysis; }
 };
 
 struct PlaceNotes

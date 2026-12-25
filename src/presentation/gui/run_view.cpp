@@ -207,11 +207,7 @@ namespace
         place.symptom = note.symptom;
         if (note.spot)
             place.spot = Eigen::Vector3f(static_cast<float>((*note.spot)[0]), static_cast<float>((*note.spot)[1]), static_cast<float>((*note.spot)[2]));
-        place.passes = note.passes;
-        place.merging = note.merging;
-        if (note.spot_radius_m)
-            place.spot_radius_m = static_cast<float>(*note.spot_radius_m);
-        place.pass_colours = note.pass_colours;
+        place.analysis = note.analysis;
         return place;
     }
 
@@ -319,13 +315,8 @@ PlaceNotes place_notes_of(const Session &session)
         note.end_time_s = place.end_time_s;
         note.symptom = place.symptom;
         if (place.spot)
-        {
             note.spot = std::array<double, 3>{place.spot->x(), place.spot->y(), place.spot->z()};
-            note.spot_radius_m = place.spot_radius_m;
-            note.merging = place.merging;
-        }
-        note.passes = place.passes;
-        note.pass_colours = place.pass_colours;
+        note.analysis = place.analysis;
         notes.places.push_back(std::move(note));
     }
     return notes;
@@ -409,7 +400,7 @@ std::vector<std::array<double, 2>> spot_passes(const Session &session, const Eig
     return passes;
 }
 
-bool add_spot_at(Session &session, const Eigen::Vector3f &position, double time_s, const std::string &title, double near_m)
+bool add_merging_spot_at(Session &session, const Eigen::Vector3f &position, double time_s, const std::string &title)
 {
     const std::optional<std::size_t> node = node_at_time(session, time_s);
     if (!node)
@@ -420,9 +411,16 @@ bool add_spot_at(Session &session, const Eigen::Vector3f &position, double time_
     place.added = true;
     place.time_s = time_s;
     place.spot = position;
-    place.passes = spot_passes(session, position, time_s, near_m);
     locate_spot(session, *node, place);
     session.places.push_back(std::move(place));
+    return true;
+}
+
+bool add_spot_at(Session &session, const Eigen::Vector3f &position, double time_s, const std::string &title, double near_m)
+{
+    if (!add_merging_spot_at(session, position, time_s, title)) // the base of both
+        return false;
+    session.places.back().analysis.emplace().passes = spot_passes(session, position, time_s, near_m);
     return true;
 }
 
@@ -438,7 +436,7 @@ bool locate_range(const Session &session, double from_s, double to_s, Eigen::Vec
 std::vector<std::array<double, 2>> section_ranges(const ScenePlace &place)
 {
     if (place.spot)
-        return place.passes;
+        return place.analysis ? place.analysis->passes : std::vector<std::array<double, 2>>();
     if (place.time_s && place.end_time_s)
         return {{*place.time_s, *place.end_time_s}};
     return {};

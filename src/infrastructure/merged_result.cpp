@@ -334,6 +334,14 @@ namespace
     }
 
     std::size_t windows_of(const Source &source) { return source.record ? source.record->rows.size() : 0; }
+
+    void shift_times(SpotAnalysis &analysis, double by_s)
+    {
+        for (std::array<double, 2> &pass : analysis.passes)
+            pass = {pass[0] + by_s, pass[1] + by_s};
+        for (PassColour &colour : analysis.pass_colours)
+            colour.time_s += by_s;
+    }
 }
 
 PlaceNotes joined_notes(const PlaceNotes &first, const PlaceNotes &second, const MergeShift &shift)
@@ -347,10 +355,8 @@ PlaceNotes joined_notes(const PlaceNotes &first, const PlaceNotes &second, const
         for (std::optional<double> *time : {&note.time_s, &note.end_time_s})
             if (*time)
                 **time += shift.time_s;
-        for (std::array<double, 2> &pass : note.passes)
-            pass = {pass[0] + shift.time_s, pass[1] + shift.time_s};
-        for (PassColour &colour : note.pass_colours)
-            colour.time_s += shift.time_s;
+        if (note.analysis)
+            shift_times(*note.analysis, shift.time_s);
         if (note.spot)
         {
             const Eigen::Vector3d p = shift.move * Eigen::Vector3d((*note.spot)[0], (*note.spot)[1], (*note.spot)[2]);

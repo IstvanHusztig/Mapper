@@ -12,6 +12,14 @@ renamed, a spot deleted or a third cloud merged, and the check of the distances 
 better is kept by the names: spots of the same name (without regard to capitals and to spaces around it) become a pair,
 also when they are named while the dialog is open; the rest is filled in the order of marking; a spot the user chose stays.
 
+**A merging spot is only the base of a spot** (the user, 2026-12-25). What both kinds share is the place: name, position,
+where the walk measured it, going to it, deleting it. What only a spot to look into has is a part of its own
+(`SpotAnalysis`: the passes near it, how far around it their points are looked for, the passes' colours); its note, what
+was seen, its points at full density, their export and what the run recorded there are offered only with it. A merging spot
+is a spot without that part, in the window, in the report and in the saved file. The file's key `merging` stays, so a list
+saved before reads the same, its passes and radius left out. The slider said "within 0.34 m of the spot", read as the
+scanner's distance; it now says "Looks for points around the spot up to:".
+
 **The crosshair at full density** (the user's look, 2026-12-25: it lay on no surface seen). The rule of per-term-probes D36
 took its patch from the overview's grid, 1 mm at full density, so it judged the sensor's noise. The patch now never comes
 from a spacing under 0.10 m and reaches at least 0.15 m.

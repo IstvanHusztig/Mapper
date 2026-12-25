@@ -140,10 +140,11 @@ ViewArea merge_dialog(const Look &look, bool &open, MergeChoice &choice, const s
     if (icon_button(look.theme, "Merge", Icon::None, 0.0f, true, ready.ask && !state.busy()) && ready.ask)
         request.merge = MergeStart{*ready.ask, choice.tabs};
     tooltip("Fits cloud 2 onto cloud 1 and shows it in a tab of its own; nothing is saved yet");
+    const float height = ImGui::GetItemRectSize().y;
     if (state.step == MergeState::Step::Fitting)
     {
         ImGui::SameLine();
-        if (ImGui::Button("Cancel"))
+        if (ImGui::Button("Cancel", ImVec2(0.0f, height)))
             request.discard_merge = true;
     }
     ImGui::End();

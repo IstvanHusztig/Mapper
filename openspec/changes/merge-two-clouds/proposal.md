@@ -9,8 +9,8 @@ the maps (the user, 2026-12-24); it is the feature before the presentation of 9 
 ## What changes
 
 - **Merging spots**: a right click in the cloud offers "Mark a merging spot...". It is placed with the crosshair as other
-  spots are, is a ball of 1.5 m radius at full density, and stands in the places list.
-  It has a name and no note (the user, 2026-12-25).
+  spots are and stands in the places list. It has only a name and a position: no note, no passes, no points of its own
+  (the user, 2026-12-25); the merge reads the recorded points within 1.5 m of it itself.
 - **The View menu becomes "Point cloud"**, its items grouped: Colour by, Display, Surfaces, Tools. The last holds
   **"Merge cloud..."**, grey with the reason while fewer than two results are open.
 - **The Merge dialog** stays open while tabs are switched: Cloud 1, Cloud 2, Pair 1, Pair 2 (spots of the
