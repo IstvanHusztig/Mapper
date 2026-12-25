@@ -30,16 +30,31 @@ namespace
 
     const Eigen::Vector3d rock_a(-6.0, 0.9, -1.2), rock_b(6.0, -0.8, -1.2);
 
-    // a passage along x, 30 m long, 3 m wide, 2.4 m high, with a round and a box-shaped rock 12 m apart
-    std::vector<Eigen::Vector3d> passage(const Eigen::Vector3d &centre, bool rocks, unsigned seed)
+    enum class Shape
+    {
+        Rectangular,
+        Round // about its axis nothing holds it either
+    };
+
+    // a passage along x, 2 * half_m long, 3 m wide, 2.4 m high (round: 3 m), with a round and a box-shaped rock 12 m apart
+    std::vector<Eigen::Vector3d> passage(const Eigen::Vector3d &centre, bool rocks, unsigned seed, double half_m, Shape shape)
     {
         Random random{std::mt19937(seed)};
         std::vector<Eigen::Vector3d> out;
         const auto add = [&](const Eigen::Vector3d &p) { out.push_back(centre + p); };
-        for (int k = 0; k < 40000; k++)
+        for (int k = 0; k < 40000 * half_m / 15; k++)
         {
-            add({random.uniform(-15, 15), random.uniform(-1.5, 1.5), (k % 2 ? 1.2 : -1.2) + random.noise()});
-            add({random.uniform(-15, 15), (k % 2 ? 1.5 : -1.5) + random.noise(), random.uniform(-1.2, 1.2)});
+            if (shape == Shape::Round)
+            {
+                for (int twice = 0; twice < 2; twice++)
+                {
+                    const double turn = random.uniform(0, 360 * DEG), r = 1.5 + random.noise();
+                    add({random.uniform(-half_m, half_m), r * std::cos(turn), 0.3 + r * std::sin(turn)});
+                }
+                continue;
+            }
+            add({random.uniform(-half_m, half_m), random.uniform(-1.5, 1.5), (k % 2 ? 1.2 : -1.2) + random.noise()});
+            add({random.uniform(-half_m, half_m), (k % 2 ? 1.5 : -1.5) + random.noise(), random.uniform(-1.2, 1.2)});
         }
         for (int k = 0; rocks && k < 3000; k++)
         {
@@ -66,8 +81,9 @@ namespace
                 out.push_back(q);
     }
 
-    // both clouds sampled apart; the second one's map turned by 140 deg and shifted, each click up to 0.3 m off
-    Scene scene_at(const Eigen::Vector3d &centre, bool rocks, unsigned seed)
+    // both clouds sampled apart; the second one's map turned by 140 deg and shifted, each click up to 0.3 m off. Two scans
+    // do not end at the same place: a passage no longer than the surroundings compared would hold the fit by its ends.
+    Scene scene_at(const Eigen::Vector3d &centre, bool rocks, unsigned seed, double half_m = 15.0, Shape shape = Shape::Rectangular)
     {
         Random random{std::mt19937(seed + 100)};
         Scene s;
@@ -75,7 +91,7 @@ namespace
         const Eigen::Affine3d to_second = s.truth.inverse();
         s.pairs[0] = {centre + rock_a + random.within(0.3), to_second * (centre + rock_a) + random.within(0.3)};
         s.pairs[1] = {centre + rock_b + random.within(0.3), to_second * (centre + rock_b) + random.within(0.3)};
-        const std::vector<Eigen::Vector3d> first = passage(centre, rocks, seed), second = passage(centre, rocks, seed + 50);
+        const std::vector<Eigen::Vector3d> first = passage(centre, rocks, seed, half_m, shape), second = passage(centre, rocks, seed + 50, half_m, shape);
         take_balls(first, Eigen::Affine3d::Identity(), s.pairs[0].first, s.pairs[1].first, spot_radius_m + click_error_m, s.pieces.spots_first);
         take_balls(second, to_second, s.pairs[0].second, s.pairs[1].second, spot_radius_m, s.pieces.spots_second);
         take_balls(first, Eigen::Affine3d::Identity(), s.pairs[0].first, s.pairs[1].first, shared_radius_m, s.pieces.shared_first);
@@ -106,7 +122,7 @@ TEST_CASE("cloud merge: two rocks marked up to 0.3 m off place the second cloud 
             const MergeFit fit = fit_clouds(s.pieces, s.pairs);
             const Left start = left_of(s, start_of(s.pairs)), left = left_of(s, fit.second_in_first);
             MESSAGE("start ", start.along_m, " ", start.across_m, " m ", start.turn_deg, " deg; left ", left.along_m, " ", left.across_m, " m ", left.turn_deg,
-                    " deg; share ", fit.share_at_start, " -> ", fit.share, ", median ", fit.median_distance_m, " m, weakest hold ", fit.weakest_hold);
+                    " deg; share ", fit.share_at_start, " -> ", fit.share, ", median ", fit.median_distance_m, " m, fixed to ", fit.held_to_m, " m");
             CHECK(left.along_m < 0.02);
             CHECK(left.across_m < 0.02);
             CHECK(left.turn_deg < 0.2);
@@ -127,26 +143,23 @@ TEST_CASE("cloud merge: spots marked in the wrong order give a poor share")
     CHECK(wrong < 0.75);
 }
 
-TEST_CASE("cloud merge: a smooth passage is reported as not held along")
+TEST_CASE("cloud merge: a smooth passage is reported as not held along, whatever the scan's noise looks like")
 {
-    const Scene smooth = scene_at(Eigen::Vector3d(50, 20, 0), false, 1);
-    const MergeFit fit = fit_clouds(smooth.pieces, smooth.pairs);
-    MESSAGE("weakest hold: smooth ", fit.weakest_hold);
-    CHECK(std::abs(fit.weakest_direction.x()) > 0.99);
-    CHECK(state_of(fit) == FitState::NotHeld);
-    CHECK(left_of(smooth, fit.second_in_first).across_m < 0.02);
-}
-
-// Known shortcoming (2026-12-25): 6 of these 20 smooth passages are said to be held. The noise of the planes' directions
-// alone gives a hold of 0.0002 to 0.0011 along the passage, the limit is 0.0005, and the rocks above give only 0.0010 to
-// 0.0054.
-TEST_CASE("cloud merge: every smooth passage is reported as not held along" * doctest::should_fail())
-{
-    for (unsigned seed = 1; seed <= 20; seed++)
+    for (unsigned seed = 1; seed <= 20; seed++) // with rocks the same limit says Good for every seed (above)
     {
         CAPTURE(seed);
-        const Scene smooth = scene_at(Eigen::Vector3d(50, 20, 0), false, seed);
-        CHECK(state_of(fit_clouds(smooth.pieces, smooth.pairs)) == FitState::NotHeld);
+        const Scene smooth = scene_at(Eigen::Vector3d(50, 20, 0), false, seed, 20.0);
+        const MergeFit fit = fit_clouds(smooth.pieces, smooth.pairs);
+        CAPTURE(fit.held_to_m);
+        CHECK(std::abs(fit.weakest_direction.x()) > 0.99);
+        CHECK(state_of(fit) == FitState::NotHeld);
+        CHECK(left_of(smooth, fit.second_in_first).across_m < 0.02);
+    }
+    for (unsigned seed = 1; seed <= 10; seed++)
+    {
+        CAPTURE(seed);
+        const Scene tube = scene_at(Eigen::Vector3d(50, 20, 0), false, seed, 20.0, Shape::Round);
+        CHECK(state_of(fit_clouds(tube.pieces, tube.pairs)) == FitState::NotHeld);
     }
 }
 

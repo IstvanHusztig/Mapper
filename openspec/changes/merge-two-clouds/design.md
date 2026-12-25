@@ -40,6 +40,14 @@ does not hold it along). A direction not held is a warning and leaves the place 
 common surfaces is refused. The limits are set on one recording cut in two, where the answer is known, before the user's
 scans are looked at.
 
+**When the surfaces hold it** (the user's go, 2026-12-25). The first rule took the mean of the squared plane directions; the
+noise of a direction, squared, looks like a hold, so 6 of 20 made-up smooth passages got no warning. Now the direction of
+each shared plane is taken once from each cloud, whose noise is not the same and averages out in the product; what is left
+of it (3 sigma) is taken off, and the rest gives how exactly the surfaces fix the place, in metres. Over 2 cm: the warning.
+The outer metre of the shared surroundings is left out, where the cut itself looks like a wall. 400 smooth passages: 5.0 cm
+at best; 300 round ones: 8.2 cm. Of 60 passages with only two small rocks 57 are fixed to 0.9 cm or better; 3 get the
+warning, two without need, one rightly (its fit ended 1.2 m off). The 12 right fits of the recording cut in two: under 1 mm.
+
 ## D4 The merged result
 A result folder like any other: cloud 1's chunk files copied; cloud 2's numbered on after them, with the times shifted;
 `session_poses.mrp` with cloud 2's poses moved; the merged cloud written from both if both have it. Cloud 1 keeps its

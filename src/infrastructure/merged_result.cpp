@@ -204,9 +204,11 @@ namespace
         nlohmann::json j = {{"schema", 1}, {"dmapper_version", dmapper_version()}, {"first", described(first)}, {"second", described(second)}, {"spots", pairs},
                             {"second_in_first", move}, {"second_time_added_s", shift.time_s}, {"second_windows_added", shift.windows},
                             {"fit", {{"share_at_start", fit.share_at_start}, {"share", fit.share}, {"moved_m", fit.moved_m}, {"turned_deg", fit.turned_deg},
-                                     {"weakest_hold", fit.weakest_hold}, {"weakest_direction", numbers(fit.weakest_direction)}}}};
+                                     {"weakest_direction", numbers(fit.weakest_direction)}}}};
         if (std::isfinite(fit.median_distance_m))
             j["fit"]["median_distance_m"] = fit.median_distance_m;
+        if (std::isfinite(fit.held_to_m)) // left out: the surfaces do not fix the place along the weakest direction
+            j["fit"]["held_to_m"] = fit.held_to_m;
         std::ofstream out(file);
         out << j.dump(2) << "\n";
         out.close();

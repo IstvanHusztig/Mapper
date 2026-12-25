@@ -8,6 +8,7 @@
 #include <Eigen/Geometry>
 
 #include <array>
+#include <limits>
 #include <vector>
 
 namespace cloud_merge
@@ -72,9 +73,8 @@ struct MergeFit
     double share_at_start = 0.0, share = 0.0;
     double median_distance_m = 0.0;           // of its points from the first one's planes; NaN without a plane
     double moved_m = 0.0, turned_deg = 0.0;   // from the start, at the middle of the spots
-    // how well the shared surfaces hold the position in the direction they hold it least: 0 not at all, 1/3 in every
-    // direction alike
-    double weakest_hold = 0.0;
+    // how exactly the surfaces both clouds see fix the position in the direction they fix it least; infinite: they don't
+    double held_to_m = std::numeric_limits<double>::infinity();
     Eigen::Vector3d weakest_direction = Eigen::Vector3d::UnitX(); // in the first one's map
 };
 
@@ -84,9 +84,10 @@ struct MergeFit
 MergeFit fit_clouds(const Pieces &pieces, const SpotPairs &pairs);
 
 // Livox 3's walk cut in two, 13 pairs of places marked up to 0.3 m off (2026-12-24): the 12 fits that ended within 0.5 cm
-// had a share of 0.66 to 0.76, a median of 1.0 to 1.4 cm and a hold of 0.16 to 0.22, the wrong one 0.22 and 11.6 cm. A
-// smooth passage (cloud_merge_test) has a hold of 0.0002, one with two rocks 0.0010 and more.
-inline constexpr double least_share = 0.45, most_distance_m = 0.05, least_hold = 0.0005;
+// had a share of 0.66 to 0.76 and a median of 1.0 to 1.4 cm, the wrong one 0.22 and 11.6 cm. The position (2026-12-25,
+// the passages of cloud_merge_test, more of them): 400 smooth ones fixed it to 5.0 cm at best, 300 round ones to 8.2 cm;
+// of 60 with two rocks 57 to 0.9 cm or better, 3 got the warning, one of them rightly. The 12 fits above: under 0.1 cm.
+inline constexpr double least_share = 0.45, most_distance_m = 0.05, most_held_to_m = 0.02;
 
 enum class FitState
 {

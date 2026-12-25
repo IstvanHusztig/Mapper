@@ -17,6 +17,8 @@ namespace
 {
     constexpr double thin_m = 0.10;  // the points fitted, as the loop closure's segments
     constexpr double plane_m = 0.50; // the cells a plane is looked for in
+    constexpr double edge_m = 1.0;   // the shared surroundings' rim, left out of what holds the fit: a cut looks like a wall
+    constexpr double same_plane = 0.9; // both clouds see the same plane in a cell: their normals within 26 degrees
     using Points = std::vector<Eigen::Vector3d>;
 
     double horizontal(const Eigen::Vector3d &v) { return std::hypot(v.x(), v.y()); }
@@ -35,15 +37,16 @@ namespace
     {
         Eigen::Vector3d mean, normal;
     };
+    using Planes = std::unordered_map<std::uint64_t, Plane>; // by cell
 
     // the planes of a cloud, by cell: at least 8 points, the smallest spread under a fifth of the next (as
     // cloud_registration::information_ratio)
-    std::unordered_map<std::uint64_t, Plane> planes_of(const Points &points)
+    Planes planes_of(const Points &points)
     {
         std::unordered_map<std::uint64_t, Points> cells;
         for (const Eigen::Vector3d &p : points)
             cells[cloud_registration::voxel_key(p, plane_m)].push_back(p);
-        std::unordered_map<std::uint64_t, Plane> planes;
+        Planes planes;
         for (const auto &[key, in_cell] : cells)
         {
             if (in_cell.size() < 8)
@@ -62,35 +65,61 @@ namespace
         return planes;
     }
 
-    // what the planes both clouds share say: the distance left, and which direction they hold least once the turn is
-    // free too
-    void read_planes(const Points &first, const Points &second, MergeFit &fit)
+    // what a plane with this normal, seen at p, holds: the position, then the turn
+    Eigen::Matrix<double, 6, 1> held_by(const Eigen::Vector3d &normal, const Eigen::Vector3d &p)
+    {
+        Eigen::Matrix<double, 6, 1> row;
+        row << normal, p.cross(normal);
+        return row;
+    }
+
+    // How exactly the planes both clouds see fix the position in the direction they fix it least, once the turn is free too.
+    // Each cell counts once. Its plane's direction is taken once from each cloud: the noise of one direction, squared,
+    // looks like a hold, but the two clouds' noise is not the same and averages out in their product; what is left of it
+    // there (3 sigma) is taken off. spots: in the same frame as the planes.
+    void read_hold(const Planes &first, const Planes &second, const std::array<Eigen::Vector3d, 2> &spots, MergeFit &fit)
+    {
+        Eigen::Matrix<double, 6, 6> held = Eigen::Matrix<double, 6, 6>::Zero();
+        Eigen::Matrix3d differ = Eigen::Matrix3d::Zero(); // the two clouds' directions of the same plane
+        double cells = 0.0;
+        const auto inside = [&](const Eigen::Vector3d &p) { return std::min((p - spots[0]).norm(), (p - spots[1]).norm()) < shared_radius_m - edge_m; };
+        for (const auto &[cell, plane] : second)
+        {
+            const auto it = first.find(cell);
+            if (it == first.end() || !inside(plane.mean) || std::abs(it->second.normal.dot(plane.normal)) < same_plane)
+                continue;
+            const Eigen::Vector3d normal = it->second.normal.dot(plane.normal) < 0 ? Eigen::Vector3d(-plane.normal) : plane.normal;
+            held += held_by(it->second.normal, plane.mean) * held_by(normal, plane.mean).transpose();
+            differ += (normal - it->second.normal) * (normal - it->second.normal).transpose();
+            cells += 1.0;
+        }
+        if (cells == 0.0)
+            return;
+        held = (0.5 * (held + held.transpose())).eval();
+        const Eigen::Matrix3d turn = held.bottomRightCorner<3, 3>() + 1e-9 * Eigen::Matrix3d::Identity();
+        const Eigen::Matrix3d place = held.topLeftCorner<3, 3>() - held.topRightCorner<3, 3>() * turn.ldlt().solve(held.bottomLeftCorner<3, 3>());
+        const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> eigen(place);
+        fit.weakest_direction = eigen.eigenvectors().col(0);
+        const double noise = 0.5 * fit.weakest_direction.dot(differ * fit.weakest_direction) / cells; // of one direction, squared
+        const double sure = eigen.eigenvalues()(0) - 3.0 * noise * std::sqrt(cells);
+        if (sure > 0.0)
+            fit.held_to_m = fit.median_distance_m / std::sqrt(sure);
+    }
+
+    // what the planes both clouds share say: the distance left, and what they hold
+    void read_planes(const Points &first, const Points &second, const std::array<Eigen::Vector3d, 2> &spots, MergeFit &fit)
     {
         const auto planes = planes_of(first);
         std::vector<double> distances;
-        Eigen::Matrix<double, 6, 6> held = Eigen::Matrix<double, 6, 6>::Zero();
         for (const Eigen::Vector3d &p : second)
-        {
-            const auto it = planes.find(cloud_registration::voxel_key(p, plane_m));
-            if (it == planes.end())
-                continue;
-            const Eigen::Vector3d &n = it->second.normal;
-            distances.push_back(std::abs(n.dot(p - it->second.mean)));
-            Eigen::Matrix<double, 6, 1> row;
-            row << n, p.cross(n);
-            held += row * row.transpose();
-        }
+            if (const auto it = planes.find(cloud_registration::voxel_key(p, plane_m)); it != planes.end())
+                distances.push_back(std::abs(it->second.normal.dot(p - it->second.mean)));
         fit.median_distance_m = std::numeric_limits<double>::quiet_NaN();
         if (distances.empty())
             return;
         std::nth_element(distances.begin(), distances.begin() + distances.size() / 2, distances.end());
         fit.median_distance_m = distances[distances.size() / 2];
-        held /= double(distances.size());
-        const Eigen::Matrix3d turn = held.bottomRightCorner<3, 3>() + 1e-9 * Eigen::Matrix3d::Identity();
-        const Eigen::Matrix3d place = held.topLeftCorner<3, 3>() - held.topRightCorner<3, 3>() * turn.ldlt().solve(held.bottomLeftCorner<3, 3>());
-        const Eigen::SelfAdjointEigenSolver<Eigen::Matrix3d> eigen(place);
-        fit.weakest_hold = std::max(0.0, eigen.eigenvalues()(0));
-        fit.weakest_direction = eigen.eigenvectors().col(0);
+        read_hold(planes, planes_of(second), spots, fit);
     }
 }
 
@@ -192,7 +221,7 @@ FitState state_of(const MergeFit &fit)
 {
     if (!(fit.share >= least_share && fit.median_distance_m <= most_distance_m)) // no plane: not a number
         return FitState::Wrong;
-    return fit.weakest_hold < least_hold ? FitState::NotHeld : FitState::Good;
+    return fit.held_to_m > most_held_to_m ? FitState::NotHeld : FitState::Good;
 }
 
 namespace
@@ -280,7 +309,7 @@ MergeFit fit_clouds(const Pieces &pieces, const SpotPairs &pairs)
     fit.moved_m = best.move.translation().norm();
     fit.turned_deg = Eigen::AngleAxisd(best.move.rotation()).angle() * 180.0 / 3.14159265358979323846;
     fit.second_in_first = Eigen::Translation3d(middle) * best.move * Eigen::Translation3d(-middle) * start;
-    read_planes(shared.points, best.source, fit);
+    read_planes(shared.points, best.source, {pairs[0].first - middle, pairs[1].first - middle}, fit);
     return fit;
 }
 
