@@ -4,7 +4,6 @@
 #include "loop_closure_capture.h"
 #include "loop_height_drift.h"
 #include "holdout.h"
-#include "ndt_map.h"
 #include "chi_square.h"
 #include <transformations.h>
 #include <python-scripts/constraints/relative_pose_tait_bryan_wc_jacobian.h>
