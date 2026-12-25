@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 888 cases (7 should_fail, 42 skip), 6768 assertions, 766 python tests
-# assertions by macro: CHECK 4839, CHECK_FALSE 637, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 8, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1210, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 399 calls of helpers, 2537 values, 1203 loop lines, 3372 number lines; 109 built files; 2467 python assertions
+# totals: 893 cases (7 should_fail, 42 skip), 6822 assertions, 766 python tests
+# assertions by macro: CHECK 4872, CHECK_FALSE 644, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 8, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1224, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 399 calls of helpers, 2544 values, 1206 loop lines, 3379 number lines; 109 built files; 2467 python assertions
 # python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -896,6 +896,22 @@
   loop: for (int c = 0; c < 4; c++)
   assert: CHECK(m.block<3, 3>(0, 0) == pose.linear())
   assert: CHECK(m.col(3) == pose.translation())
+
+[case] tests/folder_result_sink_test.cpp :: FolderResultSink says which file could not be written, and a save that misses one says so
+  markers: -
+  value: const std::vector<Eigen::Vector3d> points = {{0, 0, 0}, {1, 2, 3}}
+  assert: REQUIRE(sink.begin())
+  number: sink.chunk_cloud(1, points, {1, 2}, {0.5, 0.6}, nullptr)
+  assert: CHECK(sink.not_written().empty())
+  number: sink.chunk_cloud(0, points, {1, 2}, {0.5, 0.6}, nullptr)
+  assert: CHECK(sink.not_written().find("scan_lio_0.laz") != std::string::npos)
+  assert: CHECK(sink.not_written().find("scan_lio_0.laz") != std::string::npos)
+  value: std::vector<Window> windows(1)
+  number: windows[0].poses = {Eigen::Affine3d::Identity(), Eigen::Affine3d::Identity()}
+  number: windows[0].timestamps = {{0.0, 0.0}, {0.1, 0.1}}
+  number: windows[0].imu_angles = {Eigen::Vector3d::Zero(), Eigen::Vector3d::Zero()}
+  assert: CHECK(save_result(windows, config, OdometryState{}, GuiPreferences{}, 0.0, second, store, logger) == "the points of window 1")
+  assert: CHECK(fs::exists(dir / "second" / "session.mjs"))
 
 [case] tests/folder_result_sink_test.cpp :: FolderResultSink writes a folder named with an umlaut in UTF-8, and its parameters read back
   markers: -
@@ -2351,6 +2367,20 @@
   assert: CHECK(done)
   assert: CHECK(model.status().state == RunState::Cancelled)
   assert: CHECK_FALSE(fs::exists(part))
+
+[case] tests/gui_run_queue_test.cpp :: run queue: a run stopped just as its recording turns out not to be loadable leaves nothing
+  markers: -
+  assert: REQUIRE(write_still_recording(a.path))
+  value: GuiViewModel model([&] {...})
+  loop: for (const LogEntry &entry : run->log_buffer().read(0).entries)
+  assert: REQUIRE(model.load_parameters(settings.string()))
+  assert: REQUIRE(model.pick_recording(a.text()))
+  loop: for (const bool with_stop : {true, false})
+  assert: REQUIRE(model.start_run())
+  assert: CHECK(model.status().state == (with_stop ? RunState::Cancelled : RunState::Refused))
+  assert: CHECK_FALSE(fs::exists(a.path / "lio_result_0_running"))
+  assert: CHECK(fs::exists(a.path / "lio_result_0_failed") == !with_stop)
+  assert: CHECK(stopped)
 
 [case] tests/gui_run_queue_test.cpp :: run queue: the duration saved with a result leaves out the pauses
   markers: -
@@ -4812,7 +4842,7 @@
   loop: for (int copy = 0; copy < 3; copy++)
   value: const auto r = loop_recording(2)
   number: w.imu_angles.push_back(Eigen::Vector3d(0.001 * n, -0.002, 0.5))
-  number: save_result(windows, config, OdometryState{}, GuiPreferences{}, 0.0, sink, store, logger)
+  assert: CHECK(save_result(windows, config, OdometryState{}, GuiPreferences{}, 0.0, sink, store, logger) == "the points of window 1")
   assert: REQUIRE(chunks.size() == 3)
   assert: REQUIRE(sink.rows.size() == chunks.size())
   assert: REQUIRE(sink.first_poses.size() == chunks.size())
@@ -9783,7 +9813,10 @@
   markers: -
   number: loop_edges_from_log(log, 10, 140, out)
   assert: CHECK(out.loop_outcome == "applied")
-  assert: REQUIRE(out.applied.size() == 2)
+  assert: REQUIRE(out.applied.size() == 3)
+  assert: CHECK(out.applied[2].cross_floor)
+  assert: CHECK(out.applied[2].segment_i == 2)
+  assert: CHECK(out.applied[2].segment_j == 13)
   assert: CHECK(out.applied[0].segment_i == 0)
   assert: CHECK(out.applied[0].segment_j == 9)
   assert: CHECK(out.applied[0].first_j == 91)
@@ -9791,7 +9824,7 @@
   assert: CHECK(out.applied[1].cross_floor)
   assert: CHECK(out.applied[1].segment_i == 3)
   assert: CHECK(out.applied[1].first_i == 31)
-  assert: CHECK(out.logged_count == 2)
+  assert: CHECK(out.logged_count == 3)
   assert: CHECK(out.edges_consistent)
   assert: CHECK(out.passage_summary == "no blind stretch, 0 stretches, 0 portions")
   number: place.first_window = 95
@@ -10964,6 +10997,8 @@
   conditional: #ifdef _WIN32
   conditional: #endif
   loop: messages_of() :: for (const char c : line.substr(9))
+  conditional: #ifdef _WIN32
+  conditional: #endif
 
 [case] tests/run_log_test.cpp :: sha256: the standard's own examples, whole and in pieces
   markers: -
@@ -11028,6 +11063,48 @@
   assert: CHECK(fs::exists(rec.path / "lio_result_4"))
   assert: CHECK_FALSE(fs::exists(rec.path / "lio_result_5"))
 
+[case] tests/run_log_test.cpp :: run folder: a log another program has open is copied into the result, and what stays behind is named
+  markers: -
+  number: [held] return std::ifstream(logs_in(running).at(0))
+  assert: REQUIRE(run.start(rec.path, ""))
+  value: std::ifstream reader = held(0)
+  value: const std::string text = text_of(logs_in(result).at(0))
+  assert: CHECK(text.find("first") < text.find("second"))
+  assert: CHECK(text.find("second") != std::string::npos)
+  assert: CHECK(run.problem().find("lio_result_0_running could not be deleted") != std::string::npos)
+  assert: CHECK(names_in(rec.path) == std::vector<std::string>{"lio_result_0", "lio_result_0_running"})
+  loop: for (const bool stopped : {false, true})
+  assert: REQUIRE(run.start(rec.path, ""))
+  assert: CHECK(run.problem().empty())
+  value: std::ifstream other = held(1 + stopped)
+  assert: CHECK_FALSE(run.stopped())
+  assert: CHECK(run.problem().empty())
+  assert: CHECK(names_in(rec.path) == std::vector<std::string>{"lio_result_0", "lio_result_0_running", "lio_result_1"})
+
+[case] tests/run_log_test.cpp :: run result: a window record another run left in the folder is not used beside the feature table, and other settings are named
+  markers: -
+  assert: REQUIRE(write_still_recording(rec.path))
+  assert: REQUIRE(model.pick_recording(rec.path.string()))
+  assert: REQUIRE(model.start_run())
+  assert: REQUIRE(model.status().state == RunState::Finished)
+  assert: REQUIRE(find_window_record(with_terms, record_folder, why))
+  assert: REQUIRE(read_window_record(record_folder, record, manifest, why))
+  assert: CHECK(other_run_than(table.windows, windows) == "")
+  assert: CHECK(table.recording.size() == 2)
+  assert: CHECK(table.solver_readings.has_value())
+  assert: CHECK_FALSE(says(table, "another run"))
+  assert: CHECK_FALSE(says(table, "is the run's"))
+  number: other.rows[1].first_time_s += 0.001
+  number: other.rows[1].last_time_s += 0.001
+  number: other_settings.decimation += 0.01
+  assert: REQUIRE(FolderWindowRecordSink(mixed, other_settings).write(other, why))
+  assert: CHECK(says(two, "it is another run's: window 2 has another time in the feature table"))
+  assert: CHECK(two.recording.empty())
+  assert: CHECK_FALSE(two.solver_readings.has_value())
+  assert: CHECK(alone.windows.size() == record.rows.size())
+  assert: CHECK(says(alone, "made with other odometry settings"))
+  assert: CHECK(other_run_than(windows, fewer).find(" windows, the feature table has ") != std::string::npos)
+
 [case] tests/run_log_test.cpp :: run log: a run's result folder holds its log and can be reported on alone; the command line's log says the same
   markers: -
   assert: REQUIRE(write_still_recording(rec.path))
@@ -11072,6 +11149,8 @@
   assert: CHECK(names_in(failed).size() == 2)
   assert: REQUIRE(logs_in(failed).size() == 1)
   assert: CHECK(text_of(logs_in(failed)[0]).find("ERROR") != std::string::npos)
+  value: const RunResult of_failed = read_run_result(plain, std::nullopt, logs_in(failed)[0])
+  assert: CHECK(says(of_failed, "is the log of a run that did not finish"))
   conditional: #endif
 
 [file] tests/run_reporting_test.cpp
@@ -22625,6 +22704,11 @@
   assert: [changed values of each kind] CHECK(loaded_paths.working_directory_preview == "preview_dir")
   assert: [changed values of each kind] CHECK(loaded_gui.clear_color[0] == 0.25f)
   assert: [missing file] CHECK_FALSE(repo.load((fs::temp_directory_path() / "lidar_odometry_tests_no_such_file.toml").string(), loaded, loaded_paths, loaded_gui))
+  assert: [missing file] CHECK_FALSE(repo.load_error().empty())
+  assert: [a refused file says why, and the next one that loads no longer does] CHECK_FALSE(repo.load(refused.string(), loaded, loaded_paths, loaded_gui))
+  assert: [a refused file says why, and the next one that loads no longer does] CHECK(repo.load_error().find("no_such_setting") != std::string::npos)
+  assert: [a refused file says why, and the next one that loads no longer does] CHECK(repo.load(refused.string(), loaded, loaded_paths, loaded_gui))
+  assert: [a refused file says why, and the next one that loads no longer does] CHECK(repo.load_error().empty())
 
 [file] tests/toml_golden_test.cpp
   assert: check_golden() :: REQUIRE(toml_io.SaveParametersToTomlFile(out.string(), params, paths, gui))
@@ -23691,8 +23775,8 @@
   value: constexpr int n_samples = 130
   number: imu_pose() :: m.topLeftCorner<3, 3>() = Eigen::AngleAxisd(yaw_rate * t, Eigen::Vector3d::UnitZ()).toRotationMatrix()
   number: yaw_of() :: return std::atan2(m.linear()(1, 0), m.linear()(0, 0))
+  default: cut_into() :: defaults of (Cut &c, PointStore &store, int samples_per_window = 20)
   number: cut_into() :: params.threshold_initial_points = 100
-  number: cut_into() :: params.threshold_nr_poses = 20
   number: cut_into() :: params.decimation = 0.0
   loop: cut_into() :: for (int k = 0; k < n_samples; k++)
   number: cut_into() :: trajectory[k * imu_dt] = {imu_pose(k * imu_dt), 1000.0 + k * imu_dt}
@@ -23708,6 +23792,11 @@
   markers: -
   number: return !(set == PointSet::WindowIntermediate && index == 2) && MemoryPointStore::save(set, index, points)
   assert: CHECK_FALSE(cut_into(c, store))
+
+[case] tests/window_cut_test.cpp :: window cut: a recording shorter than one window gives none, without an error of its own
+  markers: -
+  assert: CHECK(cut_into(c, c.store, n_samples + 1))
+  assert: CHECK(c.windows.empty())
 
 [case] tests/window_cut_test.cpp :: window hand-off: chained windows keep the rotation between one window's last sample and the next one's first
   markers: -
