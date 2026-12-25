@@ -4,4 +4,4 @@
 - [x] 1.3 The step damped in the segment's own terms; the test passes, the loop closure's tests too.
 ## 2. Check
 - [x] 2.1 Forest, Livox 3 and recording 9 before and after on the same odometry; numbers and maps to the user.
-- [ ] 2.2 The user's decision; then new baselines, step checks, merge.
+- [x] 2.2 The user's decision; then new baselines, step checks, merge.
