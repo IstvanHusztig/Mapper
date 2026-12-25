@@ -27,7 +27,7 @@ clouds at a time; finding the common place without marks.
 
 ## Impact
 
-- New: `src/domain/cloud_merge` (start position, fit, what holds it), `src/application/merge_results` (the merged result),
+- New: `src/domain/cloud_merge` (start position, fit, what holds it), `src/infrastructure/merged_result` (the merged result),
   the dialog and the preview tab.
 - Used: the fitting functions `cloud_registration` (change `loop-fit-far-from-origin`), spots, full density, the result reader.
 - No processing result changes: nothing of the odometry or the loop closure is touched.

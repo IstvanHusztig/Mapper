@@ -34,8 +34,8 @@ from a spacing under 0.10 m and reaches at least 0.15 m.
 Positions are taken relative to the spots' middle before the fit, so the distance from a map's origin does not matter.
 
 ## D3 What the fit says about itself
-Given in the preview, in words: how much of cloud 2's balls lies on cloud 1's surfaces before and after, the median distance
-there, how far the fit moved from the marked start, and whether the surfaces hold it in every direction (a smooth passage
+Given in the preview, in words: how much of cloud 2's surroundings that cloud 1 has too (at most 10 m around the spots) lies on
+cloud 1's surfaces before and after, the median distance there, how far the fit moved from the marked start, and whether the surfaces hold it in every direction (a smooth passage
 does not hold it along). A direction not held is a warning and leaves the place to the marks; a fit with too little on
 common surfaces is refused. The limits are set on one recording cut in two, where the answer is known, before the user's
 scans are looked at.
