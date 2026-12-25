@@ -30,10 +30,11 @@ struct MergeChoice
 {
     std::array<std::uint64_t, 2> tabs{};                 // cloud 1 and cloud 2; 0: none
     std::array<std::array<std::string, 2>, 2> spots;     // [pair][cloud]: the spot's id; empty: none
+    std::array<std::array<std::string, 2>, 2> suggested; // the spots as settle filled them: one that differs is the user's
 };
 
-// What is gone from the open results leaves the choice, and what is empty is filled: the first two clouds, and each
-// cloud's first spots not chosen yet, in their order
+// What is gone from the open results leaves the choice, and what the user did not choose is filled: the first two clouds;
+// spots of the same name in both as a pair (the user, 2026-12-25), then each cloud's first spots left, in their order
 void settle(MergeChoice &choice, const std::vector<MergeCloud> &clouds);
 const MergeCloud *cloud_of(const std::vector<MergeCloud> &clouds, std::uint64_t tab);
 

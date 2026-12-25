@@ -6,6 +6,16 @@ the shift from their middle. A click that is 0.3 m off turns the start by about 
 2 m; the search takes up to 12. Spots under 5 m apart: a warning. The two distances (cloud 1's spots, cloud 2's spots)
 differing by more than 1 m: Merge asks to check the pairs, as they are probably swapped or not the same things.
 
+**Which spots belong together** (the user, 2026-12-25). The user's first idea was a target on every spot: the other cloud's
+name and its spot's name. The target is chosen in the dialog instead: written on a spot it goes wrong when a folder is
+renamed, a spot deleted or a third cloud merged, and the check of the distances needs both pairs at once. What the idea did
+better is kept by the names: spots of the same name (without regard to capitals and to spaces around it) become a pair,
+also when they are named while the dialog is open; the rest is filled in the order of marking; a spot the user chose stays.
+
+**The crosshair at full density** (the user's look, 2026-12-25: it lay on no surface seen). The rule of per-term-probes D36
+took its patch from the overview's grid, 1 mm at full density, so it judged the sensor's noise. The patch now never comes
+from a spacing under 0.10 m and reaches at least 0.15 m.
+
 ## D2 The fit
 1. The points of both balls of cloud 2 are fitted together onto cloud 1's (its balls taken 0.8 m larger, for the clicks'
    error): coarse search, then the fine alignment on 0.5 and 0.25 m cells. Both balls in one fit, so that their distance

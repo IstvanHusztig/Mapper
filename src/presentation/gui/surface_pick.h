@@ -20,9 +20,11 @@
 // The rule's constants (design D36).
 struct SurfaceRule
 {
-    double spacing_m = 0.10;      // of the points on flat surfaces as drawn now (the overview's grid at its level)
+    // of the points on flat surfaces as drawn now (the overview's grid at its level); never less than this: a patch of a
+    // few centimetres is the sensor's noise and not the surface (the user, 2026-12-25, at full density)
+    double spacing_m = 0.10;
     std::size_t neighbours = 16;  // the patch reaches to this one,
-    double min_radius_m = 0.10;   // and at least this far
+    double min_radius_m = 0.15;   // and at least this far
     double max_spacings = 3.0;    // a patch larger than this many spacings is stray points
     double hole = 0.5;            // of the patch's radius: the nearest point is within it (or within one spacing)
     double edge = 0.42;           // of the patch's radius: the points' centroid is within it, or else

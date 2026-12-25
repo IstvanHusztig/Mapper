@@ -13,7 +13,7 @@ SurfaceRule surface_rule_for(const std::array<double, 3> &grids_m, const CubeVie
 {
     SurfaceRule rule;
     if (*std::min_element(grids_m.begin(), grids_m.end()) > 0.0)
-        rule.spacing_m = grids_m[0];
+        rule.spacing_m = std::max(rule.spacing_m, grids_m[0]);
     if (view.perspective())
         rule.spacing_per_m = view.spacing_per_m();
     else

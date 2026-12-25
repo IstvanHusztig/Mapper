@@ -6,6 +6,8 @@
 
 #include "panels/panels.h"
 
+#include <imgui_internal.h> // where an open menu is
+
 #include <functional>
 #include <string>
 
@@ -254,6 +256,45 @@ TEST_CASE("merge dialog: Merge asks for the two results and pairs chosen; not wh
     state.step = MergeState::Step::None;
     clouds[1].spots.pop_back();
     CHECK_FALSE(merge_clicked());
+}
+
+TEST_CASE("toolbar: the Point cloud menu has Merge cloud..., which asks for the dialog; not while it is blocked")
+{
+    // the menu opened by its button, then every line of it clicked until one asks for the dialog
+    const auto merge_from_menu = [](const std::string &blocked) {
+        PanelStage stage;
+        Camera camera;
+        ViewOptions options;
+        AnalysisOptions analysis;
+        ToolbarState state;
+        state.analysis = false; // the Point cloud menu is the only one before the right end
+        state.merge_blocked = blocked;
+        const auto draw = [&](const Look &look, Request &r) { toolbar(look, {0.0f, 0.0f, 1280.0f, 54.0f}, camera, options, analysis, Shortcuts{}, state, r); };
+        const auto click = [&](float x, float y) {
+            ImGuiIO &io = ImGui::GetIO();
+            io.AddMousePosEvent(x, y);
+            bool asked = stage.frame(draw).merge_dialog || stage.frame(draw).merge_dialog;
+            for (const bool down : {true, false})
+            {
+                io.AddMouseButtonEvent(ImGuiMouseButton_Left, down);
+                asked = stage.frame(draw).merge_dialog || asked;
+            }
+            return stage.frame(draw).merge_dialog || asked;
+        };
+        const auto &open = ImGui::GetCurrentContext()->OpenPopupStack;
+        for (float x = 10.0f; x < 1100.0f && open.empty(); x += 20.0f)
+            click(x, 27.0f);
+        REQUIRE_FALSE(open.empty());
+        const ImGuiWindow *const menu = open.back().Window;
+        REQUIRE(menu);
+        const float left = menu->Pos.x, top = menu->Pos.y, bottom = top + menu->Size.y;
+        for (float y = top + 4.0f; y < bottom; y += 8.0f)
+            if (click(left + 40.0f, y))
+                return true;
+        return false;
+    };
+    CHECK(merge_from_menu(""));
+    CHECK_FALSE(merge_from_menu("Open the two results first"));
 }
 
 TEST_CASE("merge preview: Save, Discard and a pair to look at are asked for by their buttons; no Save while it is saved")

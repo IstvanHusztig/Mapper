@@ -103,6 +103,7 @@ namespace
         if (!ImGui::BeginPopup("point cloud"))
             return;
         point_cloud_controls(look, options, shortcuts);
+        cloud_tools(look, merge_blocked, request);
         ImGui::EndPopup();
     }
 }

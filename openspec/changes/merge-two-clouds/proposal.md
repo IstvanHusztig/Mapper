@@ -10,10 +10,11 @@ the maps (the user, 2026-12-24); it is the feature before the presentation of 9 
 
 - **Merging spots**: a right click in the cloud offers "Mark a merging spot...". It is placed with the crosshair as other
   spots are, is a ball of 1.5 m radius at full density, and stands in the places list.
+  It has a name and no note (the user, 2026-12-25).
 - **The View menu becomes "Point cloud"**, its items grouped: Colour by, Display, Surfaces, Tools. The last holds
   **"Merge cloud..."**, grey with the reason while fewer than two results are open.
-- **The Merge dialog** stays open while tabs are switched: Cloud 1, Cloud 2, Pair 1, Pair 2 (chosen from the marked merging
-  spots), a line that says whether the spots' distances agree, and Merge.
+- **The Merge dialog** stays open while tabs are switched: Cloud 1, Cloud 2, Pair 1, Pair 2 (spots of the
+  same name in both clouds by themselves, else chosen from the marked merging spots), a line that says whether the spots' distances agree, and Merge.
 - **The merge**: the two pairs give the start position; the points in the balls, then the surfaces both clouds share, give
   the exact one. Cloud 2 is moved as one rigid piece; neither map is bent.
 - **A preview in a tab of its own**, each cloud and its trajectory in one colour, with what the fit found, Save and Discard.

@@ -35,18 +35,78 @@ namespace
         return pairs;
     }
 
-    void settle_spots(MergeChoice &choice, const std::vector<MergeCloud> &clouds, std::size_t side)
+    // a name without the spaces around it and without capitals
+    std::string plain(const std::string &name)
     {
-        const MergeCloud *const cloud = cloud_of(clouds, choice.tabs[side]);
-        for (auto &pair : choice.spots)
-            if (!cloud || !spot_of(*cloud, pair[side]))
-                pair[side].clear();
-        if (!cloud)
+        const std::size_t from = name.find_first_not_of(" \t\r\n");
+        if (from == std::string::npos)
+            return {};
+        std::string text = name.substr(from, name.find_last_not_of(" \t\r\n") - from + 1);
+        for (char &c : text)
+            c = c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+        return text;
+    }
+
+    bool taken(const MergeChoice &choice, std::size_t side, const std::string &spot)
+    {
+        return choice.spots[0][side] == spot || choice.spots[1][side] == spot;
+    }
+
+    // the first spot of this side's cloud that no pair has, of this name when one is asked for; none: nullptr
+    const MergeSpot *free_spot(const MergeChoice &choice, const MergeCloud &cloud, std::size_t side, const std::string *name)
+    {
+        const auto it = std::find_if(cloud.spots.begin(), cloud.spots.end(), [&](const MergeSpot &s) {
+            return !taken(choice, side, s.id) && (!name || (!plain(*name).empty() && plain(s.title) == plain(*name)));
+        });
+        return it != cloud.spots.end() ? &*it : nullptr;
+    }
+
+    // a pair completed by the spot of the same name, or an empty one filled with two of the same name
+    void pair_by_name(MergeChoice &choice, std::array<std::string, 2> &pair, const std::array<const MergeCloud *, 2> &clouds)
+    {
+        for (const std::size_t side : {0, 1})
+            if (const MergeSpot *const other = spot_of(*clouds[1 - side], pair[1 - side]); other && pair[side].empty())
+                if (const MergeSpot *const same = free_spot(choice, *clouds[side], side, &other->title))
+                    pair[side] = same->id;
+        if (!pair[0].empty() || !pair[1].empty())
             return;
+        for (const MergeSpot &spot : clouds[0]->spots)
+            if (const MergeSpot *const same = free_spot(choice, *clouds[1], 1, &spot.title); same && !taken(choice, 0, spot.id))
+            {
+                pair = {spot.id, same->id};
+                return;
+            }
+    }
+
+    // the spots that are gone, and those that were only suggested, leave the choice
+    void keep_the_users(MergeChoice &choice, const std::array<const MergeCloud *, 2> &clouds)
+    {
+        for (std::size_t k = 0; k < choice.spots.size(); k++)
+            for (const std::size_t side : {0, 1})
+                if (std::string &spot = choice.spots[k][side]; !clouds[side] || !spot_of(*clouds[side], spot) || spot == choice.suggested[k][side])
+                    spot.clear();
+    }
+
+    void fill_in_order(MergeChoice &choice, const std::array<const MergeCloud *, 2> &clouds)
+    {
         for (auto &pair : choice.spots)
-            for (const MergeSpot &spot : cloud->spots)
-                if (pair[side].empty() && choice.spots[0][side] != spot.id && choice.spots[1][side] != spot.id)
-                    pair[side] = spot.id;
+            for (const std::size_t side : {0, 1})
+                if (const MergeSpot *const next = clouds[side] && pair[side].empty() ? free_spot(choice, *clouds[side], side, nullptr) : nullptr)
+                    pair[side] = next->id;
+    }
+
+    void settle_spots(MergeChoice &choice, const std::vector<MergeCloud> &clouds)
+    {
+        const std::array<const MergeCloud *, 2> chosen{cloud_of(clouds, choice.tabs[0]), cloud_of(clouds, choice.tabs[1])};
+        keep_the_users(choice, chosen);
+        const auto by_user = choice.spots;
+        if (chosen[0] && chosen[1])
+            for (auto &pair : choice.spots)
+                pair_by_name(choice, pair, chosen);
+        fill_in_order(choice, chosen);
+        for (std::size_t k = 0; k < choice.spots.size(); k++)
+            for (const std::size_t side : {0, 1})
+                choice.suggested[k][side] = by_user[k][side].empty() ? choice.spots[k][side] : std::string();
     }
 }
 
@@ -65,8 +125,7 @@ void settle(MergeChoice &choice, const std::vector<MergeCloud> &clouds)
         for (const MergeCloud &cloud : clouds)
             if (tab == 0 && choice.tabs[0] != cloud.tab && choice.tabs[1] != cloud.tab)
                 tab = cloud.tab;
-    for (const std::size_t side : {0, 1})
-        settle_spots(choice, clouds, side);
+    settle_spots(choice, clouds);
 }
 
 MergeReady merge_ready(const MergeChoice &choice, const std::vector<MergeCloud> &clouds)

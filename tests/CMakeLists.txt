@@ -155,7 +155,8 @@ add_executable(gui_panel_tests
   ${GUI}/panels/merge_panels.cpp
   ${GUI}/panels/run_panel.cpp
   ${GUI}/panels/stage_list.cpp
-  ${GUI}/panels/tabs.cpp)
+  ${GUI}/panels/tabs.cpp
+  ${GUI}/panels/toolbar.cpp)
 target_link_libraries(gui_panel_tests PRIVATE lo_gui_view_model lo_infrastructure imgui)
 target_include_directories(
   gui_panel_tests

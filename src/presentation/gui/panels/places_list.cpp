@@ -163,9 +163,11 @@ namespace
         bool changed = ImGui::IsItemEdited();
         if (changed)
             field = p.id + ":title";
-        tooltip("The place's title: type to change it; it is saved as you type");
-        if (!p.merging) // it marks a thing to be found again, nothing wrong
-            changed |= symptom_choice(p, width);
+        tooltip(p.merging ? "The spot's name: give the same thing the same name in the other cloud, and Merge cloud... pairs the two"
+                          : "The place's title: type to change it; it is saved as you type");
+        if (p.merging) // it marks a thing to be found again, nothing wrong: only its name is used
+            return changed;
+        changed |= symptom_choice(p, width);
         text_field_multiline("##words", p.words, ImVec2(width, field_height(p.words, width, 1.0f)));
         if (p.words.empty() && !ImGui::IsItemActive())
         {

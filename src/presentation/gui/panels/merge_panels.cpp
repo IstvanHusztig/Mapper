@@ -122,7 +122,7 @@ ViewArea merge_dialog(const Look &look, bool &open, MergeChoice &choice, const s
         ImGui::End();
         return area;
     }
-    small_text(look.fonts, look.theme.muted, "Mark the same two things in both clouds as merging spots (right-click the cloud). This window stays open while you switch tabs.");
+    small_text(look.fonts, look.theme.muted, "Mark the same two things in both clouds as merging spots (right-click the cloud). Spots of the same name become a pair. This window stays open while you switch tabs.");
     ImGui::Spacing();
     settle(choice, clouds);
     ImGui::BeginDisabled(state.busy());

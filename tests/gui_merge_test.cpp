@@ -198,6 +198,47 @@ TEST_CASE("merge dialog: filled with the open clouds and their spots in order; w
     CHECK_FALSE(merge_ready(choice, clouds).ask);
 }
 
+TEST_CASE("merge dialog: spots of the same name become a pair, whatever their order; the user's choice goes before it")
+{
+    std::vector<MergeCloud> clouds{cloud(4, {{0, 0, 0}, {9, 0, 0}, {20, 0, 0}}), cloud(7, {{0, 9, 0}, {0, 0, 0}})};
+    const auto name = [&](std::size_t c, const std::vector<std::string> &names) {
+        for (std::size_t k = 0; k < names.size(); k++)
+            clouds[c].spots[k].title = names[k];
+    };
+    name(0, {"entrance", "Rock", "corner"});
+    name(1, {"corner", " rock "});
+    using Pair = std::array<std::string, 2>;
+    MergeChoice choice;
+    settle(choice, clouds);
+    CHECK(choice.spots[0] == Pair{"A2", "A2"}); // the rock; "entrance" is in one cloud only
+    CHECK(choice.spots[1] == Pair{"A3", "A1"}); // the corner
+    settle(choice, clouds);
+    CHECK(choice.spots[0] == Pair{"A2", "A2"});
+
+    // named later, with the dialog open: the pairs follow the names
+    name(1, {"rock", "corner"});
+    settle(choice, clouds);
+    CHECK(choice.spots[0] == Pair{"A2", "A1"});
+    CHECK(choice.spots[1] == Pair{"A3", "A2"});
+
+    // the user takes another spot of cloud 1: it stays, and the rest is filled around it
+    choice.spots[0][0] = "A1";
+    settle(choice, clouds);
+    CHECK(choice.spots[0][0] == "A1");
+    CHECK(choice.spots[1] == Pair{"A2", "A1"});
+    CHECK(choice.spots[0][1] == "A2");
+    settle(choice, clouds);
+    CHECK(choice.spots[0] == Pair{"A1", "A2"});
+
+    // no name in both: in their order; a name of spaces only is none
+    MergeChoice other;
+    name(0, {" ", "b", "c"});
+    name(1, {" ", "e"});
+    settle(other, clouds);
+    CHECK(other.spots[0] == Pair{"A1", "A1"});
+    CHECK(other.spots[1] == Pair{"A2", "A2"});
+}
+
 TEST_CASE("merge dialog: it says why a choice cannot be merged")
 {
     const auto words = [](const std::vector<MergeCloud> &clouds, const std::function<void(MergeChoice &)> &change = [](MergeChoice &) {}) {

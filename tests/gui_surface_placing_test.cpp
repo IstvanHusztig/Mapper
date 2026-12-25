@@ -164,6 +164,7 @@ TEST_CASE("surface placing: the rule's spacing from the overview's flat grid, gr
     const SurfaceRule rule = surface_rule_for({0.10, 0.05, 0.025}, view); // flat, rough, detail
     CHECK(rule.spacing_m == 0.10);
     CHECK(rule.spacing_per_m == doctest::Approx(view.spacing_per_m()));
+    CHECK(surface_rule_for({0.001, 0.001, 0.001}, view).spacing_m == SurfaceRule{}.spacing_m); // full density: not the noise's scale
     CHECK(surface_rule_for({0.0, 0.0, 0.0}, view).spacing_m == SurfaceRule{}.spacing_m);
     CHECK(surface_rule_for({0.10, 0.05, -1.0}, view).spacing_m == SurfaceRule{}.spacing_m);
 }
