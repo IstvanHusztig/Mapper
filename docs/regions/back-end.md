@@ -69,10 +69,12 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
   the distance from the origin; the information matrix handed on is the undamped one over the pose's parameters.
 - `src/domain/cloud_merge.{h,cpp}` (`merge-two-clouds`): places a second cloud in a first one's map from two pairs of marked
   spots (`check_pairs`, `start_of`, `add_points`, `fit_clouds`, `state_of`). Takes the points of both clouds around the
-  spots; gives a rigid move and what the fit says about itself (share on common surfaces, median distance, weakest hold).
-  Limits set on Livox 3's walk cut in two (`least_share` 0.45, `most_distance_m` 0.05, `least_hold` 0.0005; the warning
-  "not held along" is missed in 6 of 20 made-up smooth passages, `cloud_merge_test.cpp`); not yet tried on two separate
-  scans. Written into a result by the orchestrator's `merged_result.*`.
+  spots; gives a rigid move and what the fit says about itself (share on common surfaces, median distance, `held_to_m`: how
+  exactly the shared surfaces fix the position in the direction they fix it least). Limits: `least_share` 0.45,
+  `most_distance_m` 0.05 (set on Livox 3's walk cut in two), `most_held_to_m` 0.02 (over it the warning "not held"; design
+  D3, 2026-12-25: 400 made-up smooth passages 5.0 cm at best, 300 round ones 8.2 cm; of 60 with two small rocks 57 to
+  0.9 cm or better, 3 warned, one rightly; the 12 right fits of the cut recording under 0.1 cm). Not yet tried on two
+  separate scans. Written into a result by the orchestrator's `merged_result.*`.
 - `src/application/loop_closure_replay.{h,cpp}`, `loop_closure_capture.h`,
   `src/infrastructure/loop_closure_capture_file.{h,cpp}`.
 - `src/application/loop_fine_time.{h,cpp}`: the fine-time placement (rule constants, patches, score curves, profile, edge
