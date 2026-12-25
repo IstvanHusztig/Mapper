@@ -192,7 +192,9 @@ add_library(lo_domain STATIC
   src/domain/reflectivity.cpp
   src/domain/reflectivity_response.cpp
   src/domain/settings_refusals.cpp
-  src/domain/passage_rests.cpp)
+  src/domain/passage_rests.cpp
+  src/domain/cloud_registration.cpp
+  src/domain/cloud_merge.cpp)
 target_include_directories(lo_domain PUBLIC
   src/domain
   ${EIGEN3_INCLUDE_DIR}
@@ -270,6 +272,7 @@ add_library(lo_infrastructure STATIC
   src/infrastructure/solve_snapshot_file.cpp
   src/infrastructure/probe_rows_csv.cpp
   src/infrastructure/run_result_folder.cpp
+  src/infrastructure/merged_result.cpp
   src/infrastructure/overview_file.cpp
   src/infrastructure/place_export.cpp
   src/infrastructure/saved_result_folder.cpp
@@ -318,6 +321,9 @@ add_library(lo_gui_view_model STATIC
   src/presentation/gui/app_settings.cpp
   src/presentation/gui/clock_text.cpp
   src/presentation/gui/place_exporter.cpp
+  src/presentation/gui/cloud_merger.cpp
+  src/presentation/gui/merge_choice.cpp
+  src/presentation/gui/merge_follower.cpp
   src/presentation/gui/place_marks.cpp
   src/presentation/gui/spot_seen.cpp
   src/presentation/gui/card_words.cpp
@@ -369,6 +375,7 @@ set(SOURCES
   src/presentation/gui/panels/settings_editor.h
   src/presentation/gui/panels/panels.h
   src/presentation/gui/panels/places_list.cpp
+  src/presentation/gui/panels/merge_panels.cpp
   src/presentation/gui/panels/run_panel.cpp
   src/presentation/gui/panels/stage_list.cpp
   src/presentation/gui/panels/toolbar.cpp

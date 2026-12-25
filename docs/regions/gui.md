@@ -4,7 +4,7 @@
 > [dMapper docs](../README.md) › Region knowledge files · [All documents](../README.md) · [Regions](README.md)
 
 The window `dMapper.exe` and the result view: the run panel, the tabs, the toolbar, the log, the 3D view and everything a
-person does with a saved result (places to check, notes, full-density sections, export). A region of its own since
+person does with a saved result (places to check, notes, full-density sections, export, merging two results). A region of its own since
 2026-12-23 (the user's decision; one job, not to be split for its size).
 
 ## Contract
@@ -23,6 +23,9 @@ number of the processing.
 - The window, the live preview and the trajectory while a run goes, the result view, its places and notes
   (`places_to_check.json` in the result folder), the overview (`overview/overview.bin` in the result folder), a place
   exported as LAZ, the session log file, the window's own settings (`%APPDATA%\dMapper\app_settings.toml`).
+- Two open results merged into one new result folder (`merged_result_<n>`, change `merge-two-clouds`), written by
+  `src/infrastructure/merged_result.*` (orchestrator) after the user's look at a preview tab; the two results are only
+  read. The fit is `src/domain/cloud_merge.*` (back-end).
 
 **What the others rely on**
 - For the same input and settings a run started in the window gives the same result as the command line's.
@@ -42,6 +45,8 @@ number of the processing.
 - The result view's logic: `src/application/cloud_cubes.*`, `full_density.*`, `overview_thinning.*`, `place_notes.*`,
   `result_places.*`, `saved_result.*`; `src/infrastructure/overview_file.*`, `place_export.*`, `place_notes_file.*`,
   `saved_result_folder.*`.
+- The merge's window side: `cloud_merger.*` (its thread; waits while a run computes), `merge_choice.*` (what the dialog
+  offers and says), `merge_follower.*` (the preview tab), `panels/merge_panels.cpp`; test `gui_merge_test.cpp`.
 - Tests: `tests/gui_*_test.cpp` (`gui_panel_test.cpp` is the program `gui_panel_tests`), `cloud_cubes_test.cpp`,
   `full_density_test.cpp`, `overview_thinning_test.cpp`, `place_notes_test.cpp`, `result_places_test.cpp`,
   `saved_result_test.cpp`.
@@ -62,7 +67,14 @@ Do not undo any of these without a new decision.
   empty one; "+" adds a tab of that type; the type of a non-empty tab can't change. Several Processing tabs run one after
   the other, never at once (Start while another goes queues). A finished run opens a new Results tab, in front only if the
   run's tab was. A tab is named after its type and what it holds, "Processing-<name>".
-- **Menus:** the view and the analysis options are in the toolbar's View and Analysis menus only (2026-12-21); the Settings
+- **Merge** (2026-12-24 and -25, `merge-two-clouds`): two clouds at a time, two merging spots in each; a merged result
+  can be merged again. A merging spot is only its name and position (no note, passes or points of its own); what only a
+  spot to look into has is `SpotAnalysis`. Spots of the same name become a pair; the dialog stays open while tabs are
+  switched. The trajectory is always coloured by the windows' verdicts (the choice "One colour" is gone). The radius
+  slider reads "Looks for points around the spot up to:". The crosshair's patch never comes from a spacing under 0.10 m
+  and reaches at least 0.15 m.
+- **Menus:** the view and the analysis options are in the toolbar's Point cloud and Analysis menus only (2026-12-21; the
+  View menu was renamed 2026-12-24); the Settings
   window holds only what no menu holds. Every setting is explained on mouse over, with its name (`name_tooltip`).
 - **Input:** no Ctrl + click (2026-12-17); the rotation point is set from a node's or the cloud's menu, R or Shift+R. The
   fixed views are the view cube's only, no key (2026-12-15). Marking places is by spot or section, not "Mark a place
@@ -126,6 +138,11 @@ Do not undo any of these without a new decision.
   noted, not fixed: the user, 2026-12-24): results, sections and spot passes read in a pause (`may_read`) are not given back at
   Resume, so a large recording could run short. A section's limit (half) and the overview's (a quarter) come from the free memory
   at the time of reading, not from what the run still needs. To do: measure when a large recording is processed anyway.
+
+- **Merge, limits** (`openspec/changes/merge-two-clouds/design.md`): cloud 2 moves as one rigid piece, neither map is
+  bent; the common place is not found without marks; a smooth passage does not hold the position along it (warned, the
+  marks decide); spots under 5 m apart hardly give the heading (warned), under 1.5 m not at all (refused); a merged
+  result cannot be replayed from. Clouds meeting in several places: roadmap M4. Not yet tried on two separate scans.
 
 ## To split in the first job
 

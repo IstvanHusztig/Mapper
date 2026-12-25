@@ -18,6 +18,7 @@
 enum class PlacingFor
 {
     Spot,          // a spot of the places to check
+    MergingSpot,   // one of them, to merge this result with another one
     RotationPoint, // the camera's
 };
 
@@ -40,7 +41,7 @@ struct Placed
 };
 
 // the rule with the spacing of flat surfaces as drawn: the overview's flat grid (grids_m by CellKind, as
-// SavedResult::cloud_grids_m), the default without grids, growing with the distance the cloud is thinned by in this view
+// SavedResult::cloud_grids_m), the default without grids or with finer ones, growing with the distance the cloud is thinned by in this view
 SurfaceRule surface_rule_for(const std::array<double, 3> &grids_m, const CubeView &view);
 
 // the spot a placed hit marks on the shown session: its coordinates and the recording's clock; none for a hit on another

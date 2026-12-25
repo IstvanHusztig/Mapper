@@ -58,10 +58,10 @@ namespace
                 "the gap above closes, and so do the two layers of a doubled wall seen along it when they are closer together than that.");
     }
 
-    // the View menu's controls, also in the Settings window
-    void view_controls(const Look &look, ViewOptions &options, const Shortcuts &shortcuts)
+    // the Point cloud menu (the user, 2026-12-24): what the points are coloured by, how they are drawn, and what is done with them
+    void point_cloud_controls(const Look &look, ViewOptions &options, const Shortcuts &shortcuts)
     {
-        heading(look.theme, look.fonts, "POINT CLOUD BY");
+        heading(look.theme, look.fonts, "COLOUR BY");
         const struct
         {
             const char *name;
@@ -76,31 +76,34 @@ namespace
                 tooltip(m.note);
         }
         ImGui::Separator();
-        heading(look.theme, look.fonts, "POINT SIZE");
+        heading(look.theme, look.fonts, "DISPLAY");
         ImGui::SetNextItemWidth(px(220.0f));
-        ImGui::SliderFloat("##size", &options.point_size_px, 1.0f, 10.0f, "%.1f px", ImGuiSliderFlags_AlwaysClamp);
-        hiding_controls(options, shortcuts);
-        ImGui::Separator();
-        heading(look.theme, look.fonts, "TRAJECTORY");
-        if (ImGui::RadioButton("One colour", !options.trajectory_by_window))
-            options.trajectory_by_window = false;
-        if (ImGui::RadioButton("By window verdict", options.trajectory_by_window))
-            options.trajectory_by_window = true;
-        tooltip("After a run: green without a flag, orange with one or where the LiDAR didn't hold the travel, red bent severely");
-        ImGui::Separator();
-        heading(look.theme, look.fonts, "EDGE SHADING");
+        ImGui::SliderFloat("##size", &options.point_size_px, 1.0f, 10.0f, "point size %.1f px", ImGuiSliderFlags_AlwaysClamp);
         ImGui::SetNextItemWidth(px(220.0f));
         float percent = options.edge_shading * 100.0f;
-        if (ImGui::SliderFloat("##edges", &percent, 0.0f, 100.0f, percent < 0.5f ? "off" : "%.0f %%", ImGuiSliderFlags_AlwaysClamp))
+        if (ImGui::SliderFloat("##edges", &percent, 0.0f, 100.0f, percent < 0.5f ? "edge shading off" : "edge shading %.0f %%", ImGuiSliderFlags_AlwaysClamp))
             options.edge_shading = percent < 0.5f ? 0.0f : percent / 100.0f;
         tooltip("Darkens the cloud where the depth jumps, so walls stand out");
+        ImGui::Separator();
+        heading(look.theme, look.fonts, "SURFACES");
+        hiding_controls(options, shortcuts);
     }
 
-    void view_menu(const Look &look, ViewOptions &options, const Shortcuts &shortcuts)
+    void cloud_tools(const Look &look, const std::string &merge_blocked, Request &request)
     {
-        if (!ImGui::BeginPopup("view"))
+        ImGui::Separator();
+        heading(look.theme, look.fonts, "TOOLS");
+        if (ImGui::MenuItem("Merge cloud...", nullptr, false, merge_blocked.empty()))
+            request.merge_dialog = true;
+        tooltip(merge_blocked.empty() ? "Two open results into one, by two merging spots marked in each" : merge_blocked.c_str());
+    }
+
+    void point_cloud_menu(const Look &look, ViewOptions &options, const Shortcuts &shortcuts, const std::string &merge_blocked, Request &request)
+    {
+        if (!ImGui::BeginPopup("point cloud"))
             return;
-        view_controls(look, options, shortcuts);
+        point_cloud_controls(look, options, shortcuts);
+        cloud_tools(look, merge_blocked, request);
         ImGui::EndPopup();
     }
 }
@@ -359,12 +362,12 @@ ViewArea toolbar(const Look &look, const ViewArea &area, Camera &camera, ViewOpt
     ImGui::SameLine();
     toggle("Cube", ("Show the view cube and, with Ortho, the scale bar (" + shortcut_text(shortcuts.of(Action::ViewCube)) + ")").c_str(), options.view_cube);
     ImGui::SameLine();
-    if (dropdown_button(t, "View"))
-        ImGui::OpenPopup("view");
+    if (dropdown_button(t, "Point cloud"))
+        ImGui::OpenPopup("point cloud");
     const ImVec2 below(ImGui::GetItemRectMin().x, ImGui::GetItemRectMax().y + px(4.0f));
-    tooltip("The colours of the point cloud and the trajectory, the point size and the edge shading");
+    tooltip("What the points are coloured by, their size and shading, surfaces, and merging two clouds");
     ImGui::SetNextWindowPos(below);
-    view_menu(look, options, shortcuts);
+    point_cloud_menu(look, options, shortcuts, state.merge_blocked, request);
     if (state.analysis)
     {
         ImGui::SameLine();

@@ -155,6 +155,11 @@ functions = [
 files = [
     "src/application/loop_closure.h",
     "src/application/loop_closure.cpp",
+    "src/domain/cloud_registration.h",
+    "src/domain/cloud_registration.cpp",
+    "tests/cloud_registration_test.cpp",
+    "src/domain/cloud_merge.*",
+    "tests/cloud_merge_test.cpp",
     "src/application/loop_closure_replay.h",
     "src/application/loop_closure_replay.cpp",
     "src/application/loop_fine_time.h",

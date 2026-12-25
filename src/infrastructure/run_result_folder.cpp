@@ -1,4 +1,5 @@
 #include "run_result_folder.h"
+#include "result_layout.h"
 
 #include "odometry_snapshot_file.h"
 #include "probe_rows_csv.h"
@@ -113,7 +114,7 @@ namespace
 
 std::vector<ResultChunk> read_result_chunks(const fs::path &folder)
 {
-    const fs::path mrp = folder / "session_poses.mrp";
+    const fs::path mrp = folder / result_layout::poses;
     std::ifstream in(mrp);
     if (!in)
         throw std::runtime_error(mrp.string() + ": cannot be read");
@@ -130,13 +131,12 @@ std::vector<ResultChunk> read_result_chunks(const fs::path &folder)
         if (!in)
             throw std::runtime_error(mrp.string() + ": chunk " + std::to_string(c) + " is not a name and a 4x4 pose");
         // scan_lio_<n>.laz -> trajectory_lio_<n>.csv
-        const std::string prefix = "scan_lio_";
-        if (name.rfind(prefix, 0) != 0 || name.size() < prefix.size() + 5)
+        const std::optional<std::string> n = result_layout::chunk_of_cloud(name);
+        if (!n)
             throw std::runtime_error(mrp.string() + ": chunk name '" + name + "' is not scan_lio_<n>.laz");
-        const std::string n = name.substr(prefix.size(), name.size() - prefix.size() - 4);
         ResultChunk chunk;
         chunk.pose = pose_of(m);
-        chunk.nodes = read_chunk_trajectory(folder / ("trajectory_lio_" + n + ".csv"));
+        chunk.nodes = read_chunk_trajectory(folder / ("trajectory_lio_" + *n + ".csv"));
         chunks.push_back(std::move(chunk));
     }
     if (chunks.empty())

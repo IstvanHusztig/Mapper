@@ -98,8 +98,8 @@ namespace
 
     std::string position_line(const ScenePlace &p)
     {
-        return "   Position in the map: " + number(p.spot->x(), 2) + " " + number(p.spot->y(), 2) + " " + number(p.spot->z(), 2) + " m, radius " +
-               number(p.spot_radius_m, 2) + " m";
+        return "   Position in the map: " + number(p.spot->x(), 2) + " " + number(p.spot->y(), 2) + " " + number(p.spot->z(), 2) + " m" +
+               (p.analysis ? ", radius " + number(p.analysis->radius_m, 2) + " m" : "");
     }
 
     constexpr const char *not_known = "Which passes measured it is not known: the points around it were not loaded. The walk was near it:";
@@ -136,14 +136,14 @@ namespace
         return kept;
     }
 
-    void passes_of(std::ostream &out, const Session &session, const SavedResult &result, const ScenePlace &p, const SpotSeen &seen)
+    void passes_of(std::ostream &out, const Session &session, const SavedResult &result, const SpotAnalysis &analysis, const SpotSeen &seen)
     {
         if (!seen.complete)
         {
-            ranges(out, not_known, session, result, p.passes);
+            ranges(out, not_known, session, result, analysis.passes);
             return;
         }
-        if (seen.radius_m < p.spot_radius_m)
+        if (seen.radius_m < analysis.radius_m)
             out << "   Its points were loaded only within " << number(seen.radius_m, 2) << " m: looked no farther.\n";
         out << (seen.passes.seen.empty() ? "   No pass measured it.\n" : "   Measured by:\n");
         for (std::size_t n = 0; n < seen.passes.seen.size(); n++)
@@ -157,7 +157,7 @@ namespace
 
     const char *kind_of(const ScenePlace &p)
     {
-        return p.spot ? "a spot" : p.end_time_s ? "a section" : p.added ? "a place on the walk" : "found by dMapper";
+        return p.merging() ? "a merging spot" : p.spot ? "a spot" : p.end_time_s ? "a section" : p.added ? "a place on the walk" : "found by dMapper";
     }
 }
 
@@ -181,11 +181,11 @@ std::string places_report(const Session &session, const SavedResult &result, con
         user_text(out, "Seen there", p.symptom);
         user_text(out, "Note", p.words);
         time_of(out, result, session, p);
-        const std::string known = p.spot && !box[k].seen.complete && same_walk ? known_before(before, p) : std::string();
+        const std::string known = p.analysis && !box[k].seen.complete && same_walk ? known_before(before, p) : std::string();
         if (p.spot)
             out << position_line(p) << "\n";
-        if (p.spot && known.empty())
-            passes_of(out, session, result, p, box[k].seen);
+        if (p.analysis && known.empty())
+            passes_of(out, session, result, *p.analysis, box[k].seen);
         out << known;
         for (const CardLine &line : box[k].said)
             if (known.empty() || line.text.starts_with(not_judged)) // what is known of it has its own sentences

@@ -69,7 +69,6 @@ namespace
                 {"view", "view_cube", &v.view_cube},
                 {"view", "map_axes", &v.map_axes},
                 {"view", "colour_mode", &v.colour_mode},
-                {"view", "trajectory_by_window", &v.trajectory_by_window},
                 {"view", "point_size_px", Number{&v.point_size_px, 1.0f, 10.0f}},
                 {"view", "hide_behind_surfaces", &v.hide_behind},
                 {"view", "hide_gap_m", Number{&v.hide_gap_m, hide_gap_least_m, hide_gap_most_m}},

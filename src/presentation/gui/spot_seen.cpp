@@ -21,10 +21,10 @@ SpotSeen spot_seen(const Session &session, const ScenePlace &spot)
 {
     SpotSeen seen;
     const std::vector<const SectionCloud *> ranges = loaded_ranges(session, spot);
-    if (!spot.spot || ranges.empty() || ranges.size() != spot.passes.size() || std::find(ranges.begin(), ranges.end(), nullptr) != ranges.end())
+    if (!spot.spot || !spot.analysis || ranges.empty() || ranges.size() != spot.analysis->passes.size() || std::find(ranges.begin(), ranges.end(), nullptr) != ranges.end())
         return seen;
     seen.complete = true;
-    seen.radius_m = spot.spot_radius_m;
+    seen.radius_m = spot.analysis->radius_m;
     for (const SectionCloud *range : ranges) // loaded only as far as the setting said when it was read
         if (range->ball)
             seen.radius_m = std::min(seen.radius_m, range->ball->radius_m);
@@ -38,7 +38,7 @@ SpotSeen spot_seen(const Session &session, const ScenePlace &spot)
                 times.push_back(session.start_s + static_cast<double>(p.time_s));
         seen.no_cloud.insert(seen.no_cloud.end(), ranges[k]->no_cloud.begin(), ranges[k]->no_cloud.end());
         if (ranges[k]->no_cloud.empty()) // "measured nothing" can't be said of a time without its cloud
-            with_cloud.push_back(spot.passes[k]);
+            with_cloud.push_back(spot.analysis->passes[k]);
     }
     seen.passes = spot_passes_seen(std::move(times));
     seen.near_only = near_not_seen(with_cloud, seen.passes.seen);
@@ -51,7 +51,8 @@ const SpotSeen &SpotSeenBook::of(const Session &session, const ScenePlace &spot)
     for (const SectionCloud *range : loaded_ranges(session, spot))
         loaded.push_back(range ? range->id : 0);
     Kept &kept = kept_[spot.id];
-    if (kept.loaded != loaded || kept.radius_m != spot.spot_radius_m)
-        kept = {spot.spot_radius_m, std::move(loaded), spot_seen(session, spot)};
+    const float radius_m = spot.analysis ? spot.analysis->radius_m : 0.0f;
+    if (kept.loaded != loaded || kept.radius_m != radius_m)
+        kept = {radius_m, std::move(loaded), spot_seen(session, spot)};
     return kept.seen;
 }

@@ -1,4 +1,5 @@
 #include "folder_result_sink.h"
+#include "result_layout.h"
 #include "odometry_state.h"
 
 #include <dmapper_version.h>
@@ -18,8 +19,6 @@ namespace fs = std::filesystem;
 namespace
 {
 const float RAD_TO_DEG = 180.0f / M_PI; // as in lidar_odometry.cpp: the results JSON must not change
-
-std::string chunk_laz_name(std::size_t chunk) { return "scan_lio_" + std::to_string(chunk) + ".laz"; }
 
 // a path as JSON text: UTF-8, as nlohmann requires (a folder named with an umlaut, the user 2026-12-15; master review
 // of 2909cd64); the same bytes as before for an ASCII path
@@ -201,9 +200,9 @@ void FolderResultSink::reflectivity_response(const ReflectivityResponse &respons
 bool FolderResultSink::open_merged_cloud(bool reflectivity_fields)
 {
     merged_ = std::make_unique<MergedLazWriter>(*logger_);
-    if (!merged_->open((outwd_ / "scan_lio_merged.laz").string(), reflectivity_fields))
+    if (!merged_->open((outwd_ / result_layout::merged_cloud).string(), reflectivity_fields))
     {
-        check(false, outwd_ / "scan_lio_merged.laz");
+        check(false, outwd_ / result_layout::merged_cloud);
         return false;
     }
     return true;
@@ -215,7 +214,7 @@ void FolderResultSink::chunk_cloud(std::size_t chunk, const std::vector<Eigen::V
 {
     log_info(*logger_) << "------------------------";
     fs::path path(outwd_);
-    path /= chunk_laz_name(chunk);
+    path /= result_layout::chunk_cloud(chunk);
     log_info(*logger_) << "saving to: " << path;
     check(exportLaz(path.string(), points, intensity, timestamps, 0.0, 0.0, 0.0, fields), path);
 }
@@ -230,7 +229,7 @@ void FolderResultSink::merged_cloud(const std::vector<Eigen::Vector3d> &world_po
 
 bool FolderResultSink::chunk_trajectory(std::size_t chunk, const std::vector<TrajectoryRow> &rows)
 {
-    std::string trajectory_filename = ("trajectory_lio_" + std::to_string(chunk) + ".csv");
+    std::string trajectory_filename = result_layout::chunk_trajectory(chunk);
     fs::path pathtrj(outwd_);
     pathtrj /= trajectory_filename;
     log_info(*logger_) << "saving to: " << pathtrj;
@@ -278,21 +277,21 @@ void FolderResultSink::close_merged_cloud()
     if (!merged_)
         return;
     merged_->close();
-    check(merged_->complete(), outwd_ / "scan_lio_merged.laz");
-    log_info(*logger_) << "saved " << merged_->count() << " points to " << (outwd_ / "scan_lio_merged.laz");
+    check(merged_->complete(), outwd_ / result_layout::merged_cloud);
+    log_info(*logger_) << "saved " << merged_->count() << " points to " << (outwd_ / result_layout::merged_cloud);
 }
 
 void FolderResultSink::chunk_poses(const std::vector<Eigen::Affine3d> &first_poses)
 {
     std::vector<std::string> file_names;
     for (std::size_t i = 0; i < first_poses.size(); i++)
-        file_names.push_back(chunk_laz_name(i));
+        file_names.push_back(result_layout::chunk_cloud(i));
 
     fs::path path(outwd_);
-    path /= "session_ini_poses.mri";
+    path /= result_layout::initial_poses;
     check(save_poses(path.string(), first_poses, file_names, *logger_), path);
     fs::path path2(outwd_);
-    path2 /= "session_poses.mrp";
+    path2 /= result_layout::poses;
     check(save_poses(path2.string(), first_poses, file_names, *logger_), path2);
 }
 
@@ -310,9 +309,9 @@ void FolderResultSink::session(const SessionSummary &summary)
 {
     const fs::path &outwd = outwd_;
     fs::path path(outwd);
-    path /= "session_ini_poses.mri";
+    path /= result_layout::initial_poses;
     fs::path path2(outwd);
-    path2 /= "session_poses.mrp";
+    path2 /= result_layout::poses;
     fs::path index_poses_path = outwd / "index_poses.json";
     fs::path point_sizes_path = outwd / "point_sizes_per_chunk.json";
 
@@ -349,7 +348,7 @@ void FolderResultSink::session(const SessionSummary &summary)
     for (std::size_t i = 0; i < summary.chunk_count; i++)
     {
         fs::path path(outwd);
-        std::string filename = chunk_laz_name(i);
+        std::string filename = result_layout::chunk_cloud(i);
         path /= filename;
         log_info(*logger_) << "adding file: " << path;
 

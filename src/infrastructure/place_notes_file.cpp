@@ -31,7 +31,7 @@ namespace
 namespace
 {
     // the colours picked for a spot's passes (10.5b): [{"time_s": ..., "rgb": [r, g, b]}]; a malformed one is left out
-    void read_pass_colours(const nlohmann::json &p, PlaceNote &note)
+    void read_pass_colours(const nlohmann::json &p, SpotAnalysis &analysis)
     {
         if (!p.contains("pass_colours") || !p["pass_colours"].is_array())
             return;
@@ -39,24 +39,38 @@ namespace
         for (const nlohmann::json &c : p["pass_colours"])
             if (c.is_object() && c.contains("time_s") && c["time_s"].is_number() && c.contains("rgb") && c["rgb"].is_array() && c["rgb"].size() == 3 &&
                 std::all_of(c["rgb"].begin(), c["rgb"].end(), is_channel))
-                note.pass_colours.push_back({c["time_s"].get<double>(), {c["rgb"][0].get<int>(), c["rgb"][1].get<int>(), c["rgb"][2].get<int>()}});
+                analysis.pass_colours.push_back({c["time_s"].get<double>(), {c["rgb"][0].get<int>(), c["rgb"][1].get<int>(), c["rgb"][2].get<int>()}});
     }
 
-    // a spot (10.4, design D35): its position and passes, optional keys an older build ignores; a malformed one is left out
+    // a spot (10.4, design D35): its position and, unless it is a merging spot, what belongs to its analysis; optional keys
+    // an older build ignores; a malformed one is left out
     void read_spot(const nlohmann::json &p, PlaceNote &note)
     {
         const auto numbers = [](const nlohmann::json &a, std::size_t n) {
             return a.is_array() && a.size() == n && std::all_of(a.begin(), a.end(), [](const nlohmann::json &v) { return v.is_number(); });
         };
-        if (p.contains("spot") && numbers(p["spot"], 3))
-            note.spot = std::array<double, 3>{p["spot"][0].get<double>(), p["spot"][1].get<double>(), p["spot"][2].get<double>()};
+        if (!p.contains("spot") || !numbers(p["spot"], 3))
+            return;
+        note.spot = std::array<double, 3>{p["spot"][0].get<double>(), p["spot"][1].get<double>(), p["spot"][2].get<double>()};
+        if (p.contains("merging") && p["merging"].is_boolean() && p["merging"].get<bool>())
+            return;
+        SpotAnalysis &analysis = note.analysis.emplace();
         if (p.contains("passes") && p["passes"].is_array())
             for (const nlohmann::json &pass : p["passes"])
                 if (numbers(pass, 2))
-                    note.passes.push_back({pass[0].get<double>(), pass[1].get<double>()});
+                    analysis.passes.push_back({pass[0].get<double>(), pass[1].get<double>()});
         if (p.contains("spot_radius_m") && p["spot_radius_m"].is_number() && p["spot_radius_m"].get<double>() > 0.0)
-            note.spot_radius_m = p["spot_radius_m"].get<double>();
-        read_pass_colours(p, note);
+            analysis.radius_m = p["spot_radius_m"].get<float>();
+        read_pass_colours(p, analysis);
+    }
+
+    void put_analysis(const SpotAnalysis &analysis, nlohmann::json &p)
+    {
+        if (!analysis.passes.empty())
+            p["passes"] = analysis.passes;
+        p["spot_radius_m"] = analysis.radius_m;
+        for (const PassColour &c : analysis.pass_colours)
+            p["pass_colours"].push_back({{"time_s", c.time_s}, {"rgb", c.rgb}});
     }
 
     // one place as the file keeps it
@@ -72,12 +86,10 @@ namespace
             p["time_s"] = *note.time_s;
         if (note.spot)
             p["spot"] = *note.spot;
-        if (!note.passes.empty())
-            p["passes"] = note.passes;
-        if (note.spot_radius_m)
-            p["spot_radius_m"] = *note.spot_radius_m;
-        for (const PassColour &c : note.pass_colours)
-            p["pass_colours"].push_back({{"time_s", c.time_s}, {"rgb", c.rgb}});
+        if (note.analysis)
+            put_analysis(*note.analysis, p);
+        if (note.merging())
+            p["merging"] = true;
         return p;
     }
 

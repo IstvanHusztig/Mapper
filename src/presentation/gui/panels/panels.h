@@ -4,8 +4,10 @@
 // view's options, and returns what the user asked for. The places come from layout.h.
 
 #include "gui_view_model.h"
+#include "merge_choice.h"
 #include "node_facts.h"
 #include "place_marks.h"
+#include "run_view.h"
 #include "surface_placing.h"
 #include "tab_book.h"
 #include "tab_closing.h"
@@ -25,6 +27,13 @@ struct Look
 {
     const Theme &theme;
     const Fonts &fonts;
+};
+
+// Merge pressed: what is merged, and the two results' tabs
+struct MergeStart
+{
+    MergeAsk ask;
+    std::array<std::uint64_t, 2> tabs{};
 };
 
 // what the user asked for in a frame
@@ -49,6 +58,11 @@ struct Request
     bool keep_tab = false;                  // Cancel in the countdown of a tab whose run goes
     bool tab_add = false;                   // "+": a tab of the dropdown's type
     bool minimize = false, maximize = false, close = false; // the window
+    // merging two results (merge-two-clouds)
+    bool merge_dialog = false;          // the Point cloud menu's Merge cloud...
+    std::optional<MergeStart> merge;
+    bool save_merge = false, discard_merge = false;
+    std::optional<Eigen::Vector3f> look_at; // a place in the view, moved there
 };
 
 // the Processing tab's left panel (design D38): parameters, recording, Start, the stages, the result card
@@ -63,6 +77,11 @@ void tab_type_dropdown(const Look &look, const ViewArea &area, const TabBook &ta
 ViewArea tab_strip(const Look &look, const ViewArea &area, const TabBook &tabs, Request &request);
 // at the top of the view while a tab whose run goes is being closed: the countdown with its Cancel, then that it stops
 void tab_closing_box(const Look &look, const ViewArea &view, const TabClosing &closing, const std::string &title, int seconds_left, Request &request);
+// The dialog that merges two of the open results: it stays open while the tabs are switched. Returns where it is (empty
+// when closed), as settings_window.
+ViewArea merge_dialog(const Look &look, bool &open, MergeChoice &choice, const std::vector<MergeCloud> &clouds, const MergeState &state, Request &request);
+// the left panel of the preview's tab: the clouds with their colours, what the fit found, Save and Discard
+void merge_preview_panel(const Look &look, const ViewArea &area, const MergeState &state, const std::array<std::string, 2> &names, Request &request);
 // within the result panel: the places to check of the shown result, each in a box that opens and closes
 void places_list(const Look &look, Session &shown, const PlacesView &places, PlaceRequest &request);
 // the map's menu of marks on a right-clicked node (open: ImGui::OpenPopup(marks_menu_id)); what the user chose
@@ -97,6 +116,7 @@ struct ToolbarState
 {
     bool running = false;
     bool panel_open = true, log_open = false;
+    std::string merge_blocked; // why Merge cloud... can't be opened now; empty: it can
     bool analysis = true; // the Analysis menu (a run's options): only with a Processing tab in front (design D38)
 };
 // returns its empty part, by which the window is moved

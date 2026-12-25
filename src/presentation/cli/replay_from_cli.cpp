@@ -38,6 +38,17 @@ namespace fs = std::filesystem;
 
 namespace
 {
+    // a run's record; that of two results joined is none
+    bool read_run_record(const fs::path &path, fs::path &folder, WindowRecord &record, WindowRecordManifest &manifest, std::string &why)
+    {
+        if (!find_window_record(path, folder, why) || !read_window_record(folder, record, manifest, why))
+            return false;
+        if (record.end != RecordEnd::merged)
+            return true;
+        why = "it is a merged result, not one run's; replay from one of the results it was made from";
+        return false;
+    }
+
     // the windows whose steps could not be solved: all of them (the poses are the guess) or some
     void log_unsolved_steps(const WindowReplayResult &r, std::size_t first, const ReplayCommand &cmd, Logger &logger)
     {
@@ -173,7 +184,7 @@ int run_replay_from(const std::vector<std::string> &args)
     fs::path record_folder;
     WindowRecord record;
     WindowRecordManifest manifest;
-    if (!find_window_record(cmd.record, record_folder, why) || !read_window_record(record_folder, record, manifest, why))
+    if (!read_run_record(cmd.record, record_folder, record, manifest, why))
     {
         log_error(reporter) << "Cannot read the run's record: " << why;
         return 1;

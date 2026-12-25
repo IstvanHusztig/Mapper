@@ -4,8 +4,8 @@
 # the test reads, a number written in a string), a macro or monkey-patch defined outside tests/, limits in src/ (the
 # verdict limits, the settings hash), the meaning of a test. The executed counts of tools/step_checks.py catch whole
 # cases that do not run, not assertions inside a case.
-# totals: 862 cases (7 should_fail, 42 skip), 6561 assertions, 766 python tests
-# assertions by macro: CHECK 4707, CHECK_FALSE 614, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 6, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1161, REQUIRE_FALSE 14, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 156 of them in asserting helpers; 378 calls of helpers, 2497 values, 1165 loop lines, 3269 number lines; 105 built files; 2467 python assertions
+# totals: 888 cases (7 should_fail, 42 skip), 6768 assertions, 766 python tests
+# assertions by macro: CHECK 4839, CHECK_FALSE 637, CHECK_MESSAGE 19, CHECK_NOTHROW 1, CHECK_THROWS 8, CHECK_THROWS_AS 5, CHECK_THROWS_WITH 13, CHECK_THROWS_WITH_AS 1, FAIL 3, FAIL_CHECK 1, REQUIRE 1210, REQUIRE_FALSE 15, REQUIRE_MESSAGE 13, REQUIRE_NOTHROW 2, WARN_MESSAGE 1; 163 of them in asserting helpers; 399 calls of helpers, 2537 values, 1203 loop lines, 3372 number lines; 109 built files; 2467 python assertions
 # python lines by kind: assert 2489, call 122, conditional 2, default 110, guarded 108, loop 164, number 2186, skip 1, value 92
 
 [file] tests/CMakeLists.txt
@@ -44,6 +44,9 @@
   built: phase_timing_test.cpp
   built: scan_to_map_test.cpp
   built: ndt_map_test.cpp
+  built: cloud_registration_test.cpp
+  built: cloud_merge_test.cpp
+  built: merged_result_test.cpp
   built: synthetic_recording.cpp
   built: synthetic_recording_test.cpp
   built: synthetic_inertial.cpp
@@ -92,6 +95,7 @@
   built: gui_click_gate_test.cpp
   built: gui_tab_book_test.cpp
   built: gui_run_queue_test.cpp
+  built: gui_merge_test.cpp
   built: gui_tab_closing_test.cpp
   built: gui_node_facts_test.cpp
   built: gui_view_cube_test.cpp
@@ -207,7 +211,7 @@
   number: Shown() :: session.result_number = 7
   number: Shown() :: section.first_number = 2
   number: Shown() :: section.last_number = 5
-  number: Shown() :: spot.passes = {{1001.0, 1002.5}, {1006.0, 1007.5}, {1008.0, 1009.0}}
+  number: Shown() :: spot.analysis.emplace().passes = {{1001.0, 1002.5}, {1006.0, 1007.5}, {1008.0, 1009.0}}
   number: seen_twice() :: seen.passes.seen = {{1001.2, 1001.6, 9}, {1006.2, 1006.6, 9}}
 
 [case] tests/card_words_test.cpp :: card words: a spot's passes, which of them has a problem and which was moved against the first
@@ -693,6 +697,126 @@
   assert: CHECK(s.px() == MovingSpacing::widest_px)
   number: s.measured(0.0, 1.0f)
   assert: CHECK(s.px() == MovingSpacing::widest_px)
+
+[file] tests/cloud_merge_test.cpp
+  value: constexpr double DEG = 3.14159265358979323846 / 180.0
+  number: uniform() :: return from + (to - from) * (engine() / 4294967296.0)
+  number: noise() :: return 0.01 * (uniform(-1, 1) + uniform(-1, 1) + uniform(-1, 1))
+  value: const Eigen::Vector3d rock_a(-6.0, 0.9, -1.2), rock_b(6.0, -0.8, -1.2)
+  loop: passage() :: for (int k = 0; k < 40000 * half_m / 15; k++)
+  loop: passage() :: for (int twice = 0; twice < 2; twice++)
+  value: passage() :: const double turn = random.uniform(0, 360 * DEG), r = 1.5 + random.noise()
+  number: passage() :: add({random.uniform(-half_m, half_m), r * std::cos(turn), 0.3 + r * std::sin(turn)})
+  number: passage() :: add({random.uniform(-half_m, half_m), random.uniform(-1.5, 1.5), (k % 2 ? 1.2 : -1.2) + random.noise()})
+  number: passage() :: add({random.uniform(-half_m, half_m), (k % 2 ? 1.5 : -1.5) + random.noise(), random.uniform(-1.2, 1.2)})
+  loop: passage() :: for (int k = 0; rocks && k < 3000; k++)
+  value: passage() :: const double turn = random.uniform(0, 360 * DEG), up = random.uniform(0, 1), r = 0.5 + random.noise(), flat = std::sqrt(1 - up * up)
+  value: passage() :: const double side = random.uniform(-0.5, 0.5), face = (k % 2 ? 0.5 : -0.5) + random.noise(), high = random.uniform(0, 0.7)
+  number: passage() :: add(rock_b + (k % 4 < 2 ? Eigen::Vector3d(side, face * 0.6, high) : Eigen::Vector3d(face, side * 0.6, high)))
+  default: scene_at() :: defaults of (const Eigen::Vector3d &centre, bool rocks, unsigned seed, double half_m = 15.0, Shape shape = Shape::Rectangular)
+  value: scene_at() :: Random random{std::mt19937(seed + 100)}
+  number: scene_at() :: s.truth = Eigen::Translation3d(centre) * Eigen::AngleAxisd(140 * DEG, Eigen::Vector3d::UnitZ()) * Eigen::Translation3d(-31.0, 12.0, 4.0)
+  number: scene_at() :: s.pairs[0] = {centre + rock_a + random.within(0.3), to_second * (centre + rock_a) + random.within(0.3)}
+  number: scene_at() :: s.pairs[1] = {centre + rock_b + random.within(0.3), to_second * (centre + rock_b) + random.within(0.3)}
+  value: scene_at() :: const std::vector<Eigen::Vector3d> first = passage(centre, rocks, seed, half_m, shape), second = passage(centre, rocks, seed + 50, half_m, shape)
+  number: scene_at() :: take_balls(first, Eigen::Affine3d::Identity(), s.pairs[0].first, s.pairs[1].first, spot_radius_m + click_error_m, s.pieces.spots_first)
+  number: scene_at() :: take_balls(second, to_second, s.pairs[0].second, s.pairs[1].second, spot_radius_m, s.pieces.spots_second)
+  number: scene_at() :: take_balls(first, Eigen::Affine3d::Identity(), s.pairs[0].first, s.pairs[1].first, shared_radius_m, s.pieces.shared_first)
+  number: scene_at() :: take_balls(second, to_second, s.pairs[0].second, s.pairs[1].second, shared_radius_m, s.pieces.shared_second)
+  value: left_of() :: const Eigen::Vector3d middle = 0.5 * (s.pairs[0].second + s.pairs[1].second), d = T * middle - s.truth * middle
+
+[case] tests/cloud_merge_test.cpp :: cloud merge: two rocks marked up to 0.3 m off place the second cloud on the first, near and far from the origin
+  markers: -
+  loop: for (const Eigen::Vector3d &centre : {Eigen::Vector3d(0, 0, 0), Eigen::Vector3d(300, -200, 40)})
+  loop: for (unsigned seed = 1; seed <= 20; seed++)
+  assert: CHECK(left.along_m < 0.02)
+  assert: CHECK(left.across_m < 0.02)
+  assert: CHECK(left.turn_deg < 0.2)
+  assert: CHECK(fit.share > fit.share_at_start)
+  assert: CHECK(state_of(fit) == FitState::Good)
+
+[case] tests/cloud_merge_test.cpp :: cloud merge: spots marked in the wrong order give a poor share
+  markers: -
+  value: Scene s = scene_at(Eigen::Vector3d(0, 0, 0), true, 1)
+  number: std::swap(s.pairs[0].second, s.pairs[1].second)
+  assert: REQUIRE(check_pairs(s.pairs).usable())
+  assert: CHECK(right > 0.8)
+  assert: CHECK(wrong < 0.75)
+
+[case] tests/cloud_merge_test.cpp :: cloud merge: a smooth passage is reported as not held along, whatever the scan's noise looks like
+  markers: -
+  loop: for (unsigned seed = 1; seed <= 20; seed++)
+  value: const Scene smooth = scene_at(Eigen::Vector3d(50, 20, 0), false, seed, 20.0)
+  assert: CHECK(std::abs(fit.weakest_direction.x()) > 0.99)
+  assert: CHECK(state_of(fit) == FitState::NotHeld)
+  assert: CHECK(left_of(smooth, fit.second_in_first).across_m < 0.02)
+  loop: for (unsigned seed = 1; seed <= 10; seed++)
+  value: const Scene tube = scene_at(Eigen::Vector3d(50, 20, 0), false, seed, 20.0, Shape::Round)
+  assert: CHECK(state_of(fit_clouds(tube.pieces, tube.pairs)) == FitState::NotHeld)
+
+[case] tests/cloud_merge_test.cpp :: cloud merge: clouds of two places are said not to lie on each other
+  markers: -
+  value: Scene s = scene_at(Eigen::Vector3d(0, 0, 0), true, 1)
+  value: Random random{std::mt19937(9)}
+  loop: for (std::vector<Eigen::Vector3d> *cloud : {&s.pieces.spots_second, &s.pieces.shared_second})
+  number: p += random.within(1.0)
+  assert: CHECK(state_of(fit_clouds(s.pieces, s.pairs)) == FitState::Wrong)
+  assert: CHECK(state_of(MergeFit{}) == FitState::Wrong)
+
+[case] tests/cloud_merge_test.cpp :: cloud merge: the first cloud's balls are larger by the click's error; the surroundings reach 10 m, thinned
+  markers: -
+  number: pairs[0] = {{0, 0, 0}, {100, 0, 0}}
+  number: pairs[1] = {{30, 0, 0}, {130, 0, 0}}
+  loop: for (int k = 0; k < 150; k++)
+  number: line.insert(line.end(), 2, Eigen::Vector3d(0, 0, 0.1 * k + 0.05))
+  assert: CHECK(pieces.spots_first.size() == 2 * 23)
+  assert: CHECK(pieces.shared_first.size() == 100)
+  assert: CHECK(pieces.spots_second.empty())
+  number: p.x() += 130
+  assert: CHECK(pieces.spots_second.size() == 2 * 15)
+  assert: CHECK(pieces.shared_second.size() == 100)
+
+[case] tests/cloud_merge_test.cpp :: cloud merge: pairs that cannot be the same things are named
+  markers: -
+  number: pairs[0] = {{0, 0, 0}, {5, 5, 0}}
+  number: pairs[1] = {{12, 0, 0}, {5, 17.6, 0}}
+  assert: CHECK(check_pairs(pairs).state == PairsState::Good)
+  assert: CHECK(check_pairs(pairs).usable())
+  assert: CHECK(check_pairs(pairs).second_m == doctest::Approx(12.6))
+  number: pairs[1].second.y() = 18.5
+  assert: CHECK(check_pairs(pairs).state == PairsState::NotTheSame)
+  assert: CHECK_FALSE(check_pairs(pairs).usable())
+  number: pairs[1] = {{3, 0, 0}, {5, 8, 0}}
+  assert: CHECK(check_pairs(pairs).state == PairsState::Close)
+  assert: CHECK(check_pairs(pairs).usable())
+  number: pairs[1] = {{0.5, 0, 8}, {5, 5.5, 8}}
+  assert: CHECK(check_pairs(pairs).state == PairsState::TooClose)
+  assert: CHECK_FALSE(check_pairs(pairs).usable())
+
+[file] tests/cloud_registration_test.cpp
+  value: constexpr double DEG = M_PI / 180.0
+  number: room() :: [uniform] return from + (to - from) * (random() / 4294967296.0)
+  number: room() :: [noise] return 0.01 * (uniform(-1, 1) + uniform(-1, 1) + uniform(-1, 1))
+  loop: room() :: for (int k = 0; k < 24000; k++)
+  number: room() :: add(uniform(-6, 6), uniform(-4, 4), -1.5 + noise())
+  loop: room() :: for (int k = 0; k < 9000; k++)
+  number: room() :: add(uniform(-6, 6), (k % 2 ? 4.0 : -4.0) + noise(), uniform(-1.5, 1.5))
+  number: room() :: add((k % 2 ? 6.0 : -6.0) + noise(), uniform(-4, 4), uniform(-1.5, 1.5))
+  loop: room() :: for (int k = 0; k < 2000; k++)
+  value: room() :: const double a = uniform(0, 2 * M_PI), r = 0.4 + noise()
+  number: room() :: add(2.0 + r * std::cos(a), 1.0 + r * std::sin(a), uniform(-1.5, 1.5))
+  value: Fit :: double turn_deg = 0.0, shift_m = 0.0
+  value: fit_room_at() :: const std::vector<Eigen::Vector3d> target = room(centre, 1)
+  value: fit_room_at() :: const Eigen::Affine3d back = move_about(centre, 0.4 * DEG, Eigen::Vector3d(0.06, -0.05, 0.05))
+  value: fit_room_at() :: std::vector<Eigen::Vector3d> source = room(centre, 2)
+
+[case] tests/cloud_registration_test.cpp :: cloud registration: the fit does not depend on how far the place is from the origin
+  markers: -
+  loop: for (const double distance : {0.0, 10.0, 30.0, 100.0, 300.0})
+  value: const Fit fit = fit_room_at(Eigen::Vector3d(0.8 * distance, -0.6 * distance, 2.0))
+  number: MESSAGE("at " << distance << " m: " << fit.turn_deg << " deg and " << 1000.0 * fit.shift_m << " mm left of 0.4 deg and 93 mm")
+  assert: CHECK(fit.turn_deg < 0.03)
+  assert: CHECK(fit.shift_m < 0.005)
 
 [file] tests/consistency_test.cpp
   number: consistency_config() :: c.num_constistency_iter = 3
@@ -1604,6 +1728,168 @@
   assert: CHECK(console.str().find(entry.text) != std::string::npos)
   assert: CHECK(console.str().find("Parameters loaded") != std::string::npos)
 
+[file] tests/gui_merge_test.cpp
+  value: constexpr double DEG = 3.14159265358979323846 / 180.0
+  value: const Eigen::Vector3d rock_a(-6.0, 0.9, -1.2), rock_b(6.0, -0.8, -1.2)
+  number: passage() :: [uniform] return from + (to - from) * (engine() / 4294967296.0)
+  loop: passage() :: for (int k = 0; k < 40000; k++)
+  number: passage() :: out.emplace_back(uniform(-15, 15), uniform(-1.5, 1.5), k % 2 ? 1.2 : -1.2)
+  number: passage() :: out.emplace_back(uniform(-15, 15), k % 2 ? 1.5 : -1.5, uniform(-1.2, 1.2))
+  loop: passage() :: for (int k = 0; k < 6000; k++)
+  value: passage() :: const double side = uniform(-0.5, 0.5), face = k % 2 ? 0.5 : -0.5
+  value: passage() :: const Eigen::Vector3d p = k % 4 < 2 ? Eigen::Vector3d(side, face, uniform(0, 0.7)) : Eigen::Vector3d(face, side, uniform(0, 0.7))
+  number: passage() :: out.push_back((k % 8 < 4 ? rock_a : rock_b) + p)
+  loop: make_result() :: for (int k = 0; k < 300; k++)
+  value: make_result() :: const Eigen::Vector3d at = to_map * Eigen::Vector3d(-15.0 + 0.1 * k, 0, 0)
+  number: make_result() :: trajectory << std::llround((1.0 + 0.1 * k) * 1e9)
+  loop: make_result() :: for (int row = 0; row < 3; row++)
+  number: make_result() :: trajectory << " " << r(row, 0) << " " << r(row, 1) << " " << r(row, 2) << " " << at[row]
+  number: make_result() :: times.push_back(1.0 + 29.0 * times.size() / 86000.0)
+  assert: make_result() :: REQUIRE(exportLaz((folder / "scan_lio_0.laz").string(), points, std::vector<unsigned short>(points.size(), 100), times, 0, 0, 0))
+  loop: make_result() :: for (const Eigen::Vector3d &rock : {rock_a, rock_b})
+  number: make_result() :: spot.id = "A" + std::to_string(notes.places.size() + 1)
+  number: make_result() :: spot.title = "Merging spot " + std::to_string(notes.places.size() + 1)
+  number: make_result() :: spot.time_s = 10.0
+  assert: make_result() :: REQUIRE(write_place_notes(folder, notes).empty())
+  number: known_move() :: return Eigen::Translation3d(40, -7, 2) * Eigen::AngleAxisd(140 * DEG, Eigen::Vector3d::UnitZ()) * Eigen::Affine3d::Identity()
+  call: Desk() :: make_result(folder.path / "one", 1, Eigen::Affine3d::Identity(), {0.2, -0.1, 0.1})
+  call: Desk() :: make_result(folder.path / "two", 2, known_move().inverse(), Eigen::Vector3d::Zero())
+  loop: Desk() :: for (const std::size_t k : {0, 1})
+  value: Desk() :: const std::string path = (folder.path / (k == 0 ? "one" : "two")).string()
+  number: Desk() :: results[k] = tabs.add_result_of(0, "Results", path, k == 0 ? "one" : "two")
+  loop: frames_until() :: for (int k = 0; k < 3000; k++)
+  number: frames_until() :: std::this_thread::sleep_for(std::chrono::milliseconds(10))
+  number: cloud() :: c.spots.push_back({"A" + std::to_string(c.spots.size() + 1), "spot", at})
+
+[case] tests/gui_merge_test.cpp :: merge dialog: filled with the open clouds and their spots in order; what is gone leaves the choice
+  markers: -
+  value: std::vector<MergeCloud> clouds{cloud(4, {{0, 0, 0}, {9, 0, 0}, {20, 0, 0}}), cloud(7, {{0, 0, 0}, {0, 9, 0}})}
+  assert: CHECK(choice.tabs == std::array<std::uint64_t, 2>{4, 7})
+  assert: CHECK(choice.spots[0] == std::array<std::string, 2>{"A1", "A1"})
+  assert: CHECK(choice.spots[1] == std::array<std::string, 2>{"A2", "A2"})
+  assert: CHECK(merge_ready(choice, clouds).ask)
+  assert: CHECK_FALSE(merge_ready(choice, clouds).warning)
+  number: choice.spots[1][0] = "A3"
+  assert: CHECK(choice.spots[1][0] == "A3")
+  number: clouds[0].spots.pop_back()
+  assert: CHECK(choice.spots[1][0] == "A2")
+  assert: CHECK(choice.tabs == std::array<std::uint64_t, 2>{4, 0})
+  assert: CHECK_FALSE(merge_ready(choice, clouds).ask)
+
+[case] tests/gui_merge_test.cpp :: merge dialog: spots of the same name become a pair, whatever their order; the user's choice goes before it
+  markers: -
+  value: std::vector<MergeCloud> clouds{cloud(4, {{0, 0, 0}, {9, 0, 0}, {20, 0, 0}}), cloud(7, {{0, 9, 0}, {0, 0, 0}})}
+  loop: for (std::size_t k = 0; k < names.size(); k++)
+  number: name(0, {"entrance", "Rock", "corner"})
+  number: name(1, {"corner", " rock "})
+  number: using Pair = std::array<std::string, 2>
+  assert: CHECK(choice.spots[0] == Pair{"A2", "A2"})
+  assert: CHECK(choice.spots[1] == Pair{"A3", "A1"})
+  assert: CHECK(choice.spots[0] == Pair{"A2", "A2"})
+  number: name(1, {"rock", "corner"})
+  assert: CHECK(choice.spots[0] == Pair{"A2", "A1"})
+  assert: CHECK(choice.spots[1] == Pair{"A3", "A2"})
+  number: choice.spots[0][0] = "A1"
+  assert: CHECK(choice.spots[0][0] == "A1")
+  assert: CHECK(choice.spots[1] == Pair{"A2", "A1"})
+  assert: CHECK(choice.spots[0][1] == "A2")
+  assert: CHECK(choice.spots[0] == Pair{"A1", "A2"})
+  number: name(0, {" ", "b", "c"})
+  number: name(1, {" ", "e"})
+  assert: CHECK(other.spots[0] == Pair{"A1", "A1"})
+  assert: CHECK(other.spots[1] == Pair{"A2", "A2"})
+
+[case] tests/gui_merge_test.cpp :: merge dialog: it says why a choice cannot be merged
+  markers: -
+  default: lambda words defaults of (const std::vector<MergeCloud> &clouds, const std::function<void(MergeChoice &)> &change = [](MergeChoice &) {})
+  assert: [words] CHECK_FALSE(ready.ask)
+  assert: [words] CHECK(ready.warning)
+  value: const std::vector<Eigen::Vector3d> two{{0, 0, 0}, {9, 0, 0}}
+  assert: CHECK(words({cloud(1, two), cloud(2, {{0, 0, 0}})}).find("cloud 2 needs two merging spots") == 0)
+  call: words({cloud(1, two), cloud(2, {{0, 0, 0}})})
+  assert: CHECK(words({cloud(1, two), cloud(2, {{0, 0, 0}, {12, 0, 0}})}).find("swapped") != std::string::npos)
+  call: words({cloud(1, two), cloud(2, {{0, 0, 0}, {12, 0, 0}})})
+  assert: CHECK(words({cloud(1, {{0, 0, 0}, {1, 0, 0}}), cloud(2, {{0, 0, 0}, {1, 0, 0}})}).find("too close") != std::string::npos)
+  call: words({cloud(1, {{0, 0, 0}, {1, 0, 0}}), cloud(2, {{0, 0, 0}, {1, 0, 0}})})
+  assert: CHECK(words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.tabs[1] = c.tabs[0]; }).find("two different clouds") != std::string::npos)
+  call: words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.tabs[1] = c.tabs[0]; })
+  assert: CHECK(words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.spots[1] = c.spots[0]; }).find("different spots") != std::string::npos)
+  call: words({cloud(1, two), cloud(2, two)}, [](MergeChoice &c) { c.spots[1] = c.spots[0]; })
+  assert: CHECK_FALSE(merge_blocked(1).empty())
+  assert: CHECK(merge_blocked(2).empty())
+
+[case] tests/gui_merge_test.cpp :: merge: two open results, their preview in a tab of its own, and the merged result in its place once saved
+  markers: -
+  assert: REQUIRE(desk.frames_until([&] { return desk.merge.clouds().size() == 2; }))
+  assert: REQUIRE(ready.ask)
+  assert: REQUIRE(desk.frames_until([&] { return desk.preview_there(); }))
+  assert: CHECK((found * middle).norm() < 0.03)
+  assert: CHECK(Eigen::AngleAxisd(found.rotation() * known_move().rotation().transpose()).angle() < 0.2 * DEG)
+  value: int shown = 0
+  number: shown += s.shown && s.one_colour && s.points() > 0
+  assert: CHECK(shown == 2)
+  assert: CHECK((desk.view.result_session(desk.results[1]).placement.cast<double>() * middle).norm() < 0.03)
+  assert: CHECK(desk.written().empty())
+  assert: REQUIRE(desk.frames_until([&] { return !desk.preview_there(); }))
+  assert: REQUIRE(desk.written().size() == 1)
+  assert: CHECK(desk.tabs.find_folder("Results", desk.written()[0]) != nullptr)
+  assert: CHECK(desk.tabs.tabs().size() == 4)
+  assert: CHECK(desk.tabs.front().type == "Results")
+  number: desk.view.show_result(desk.results[1])
+  assert: CHECK_FALSE(desk.view.front_session().one_colour)
+  assert: CHECK(desk.view.front_session().placement.isApprox(Eigen::Affine3f::Identity()))
+  assert: REQUIRE(desk.frames_until([&] { return desk.merge.clouds().size() == 3; }))
+  assert: CHECK(desk.merge.clouds().back().spots.size() + desk.merge.clouds().front().spots.size() >= 4)
+
+[case] tests/gui_merge_test.cpp :: merge: discarded, or one of its results closed, the preview goes and nothing is written
+  markers: -
+  assert: REQUIRE(desk.frames_until([&] { return desk.merge.clouds().size() == 2; }))
+  assert: REQUIRE(ready.ask)
+  assert: REQUIRE(desk.frames_until([&] { return desk.preview_there(); }))
+  assert: CHECK_FALSE(desk.preview_there())
+  assert: REQUIRE(desk.frames_until([&] { return desk.preview_there(); }))
+  number: desk.model.results().close(desk.results[1])
+  number: desk.view.close(desk.results[1])
+  assert: CHECK_FALSE(desk.preview_there())
+  assert: CHECK(desk.model.merger().state().step == MergeState::Step::None)
+  assert: CHECK(desk.written().empty())
+
+[case] tests/gui_merge_test.cpp :: merge: another result loaded into one of the two tabs ends the preview
+  markers: -
+  call: make_result(desk.folder.path / "three", 3, Eigen::Affine3d::Identity(), Eigen::Vector3d::Zero())
+  assert: REQUIRE(desk.frames_until([&] { return desk.merge.clouds().size() == 2; }))
+  assert: REQUIRE(ready.ask)
+  assert: REQUIRE(desk.frames_until([&] { return desk.preview_there(); }))
+  number: desk.model.results().ask(desk.results[1], (desk.folder.path / "three").string())
+  assert: CHECK(desk.frames_until([&] { return !desk.preview_there(); }))
+  assert: CHECK(desk.model.merger().state().step == MergeState::Step::None)
+
+[case] tests/gui_merge_test.cpp :: merge: marking a spot again after one was deleted gives it the free number
+  markers: -
+  number: session.add_node({{0, 0, 0}, 0, 0.0f})
+  number: session.add_node({{1, 0, 0}, 0, 1.0f})
+  number: session.windows.resize(1)
+  number: mark.add_spot = SpotAt{{0.5f, 1.0f, 0.0f}, 0.2, true}
+  loop: for (int k = 0; k < 2; k++)
+  assert: REQUIRE(session.places.size() == 2)
+  assert: CHECK(session.places[1].title == "Merging spot 2")
+  number: remove.delete_place = 0
+  assert: REQUIRE(session.places.size() == 2)
+  assert: CHECK(session.places[1].title == "Merging spot 1")
+  assert: CHECK(session.places[1].merging())
+
+[case] tests/gui_merge_test.cpp :: merge: while a scan is processed it waits, and goes on afterwards; marks without points around them are refused
+  markers: -
+  assert: REQUIRE(desk.frames_until([&] { return desk.merge.clouds().size() == 2; }))
+  assert: REQUIRE(ready.ask)
+  assert: CHECK(merger.state().waits)
+  assert: CHECK_FALSE(merger.working())
+  assert: CHECK(merger.state().step == MergeState::Step::Fitted)
+  number: elsewhere.pairs[0].second = to_second * Eigen::Vector3d(-14.0, 1.5, 9.0)
+  number: elsewhere.pairs[1].second = to_second * Eigen::Vector3d(-2.0, 1.5, 9.0)
+  assert: CHECK(merger.state().step == MergeState::Step::None)
+  assert: CHECK_FALSE(merger.state().error.empty())
+
 [file] tests/gui_node_facts_test.cpp
   number: verdict() :: v.evidence.speed_mps = 1.25
   default: window_of() :: defaults of (double information_ratio, bool at_rest = false)
@@ -1676,6 +1962,9 @@
   number: draw() :: tab_type_dropdown(look, {0.0f, 0.0f, 170.0f, 54.0f}, book, request)
   number: draw() :: row_end_ = tab_strip(look, {0.0f, 54.0f, 1280.0f, 32.0f}, book, request).x
   value: TabRow :: float row_end_ = 0.0f
+  loop: click_for() :: for (float y = area.y + 6.0f; y < area.y + area.height; y += 12.0f)
+  loop: click_for() :: for (float x = area.x + 20.0f; x < area.x + area.width; x += 40.0f)
+  loop: click_for() :: for (const bool down : {true, false})
 
 [case] tests/gui_panel_test.cpp :: tab row: the x of a tab asks to close that tab, and not to bring it to the front
   markers: -
@@ -1716,6 +2005,69 @@
   value: const Request request = stage.frame([&](const Look &look, Request &r) {...})
   assert: CHECK_FALSE(request.start)
   assert: CHECK_FALSE(request.open_saved_result)
+
+[case] tests/gui_panel_test.cpp :: merge dialog: Merge asks for the two results and pairs chosen; not while one is going or a spot is missing
+  markers: -
+  value: std::vector<MergeCloud> clouds{{4, "one", "C:/data/one", {{"A1", "rock", {0, 0, 0}}, {"A2", "corner", {9, 0, 0}}}}, {7, "two", "C:/data/two", {{"A1", "rock", {5, 5, 0}}, {"A2", "corner", {5, 14, 0}}}}}
+  assert: REQUIRE(merge_clicked())
+  assert: CHECK(asked->tabs[0] + asked->tabs[1] == 11)
+  assert: CHECK(asked->ask.first != asked->ask.second)
+  assert: CHECK_FALSE(merge_clicked())
+  number: clouds[1].spots.pop_back()
+  assert: CHECK_FALSE(merge_clicked())
+
+[case] tests/gui_panel_test.cpp :: merge dialog: Cancel stands beside Merge, as high as it
+  markers: -
+  assert: REQUIRE(click_for(stage, area, draw, [](const Request &r) { return r.discard_merge; }))
+  number: [top_and_bottom] while (item_at(x, top - 1.0f) == item)
+  number: [top_and_bottom] top -= 1.0f
+  number: [top_and_bottom] while (item_at(x, bottom + 1.0f) == item)
+  number: [top_and_bottom] bottom += 1.0f
+  number: [top_and_bottom] return std::array<float, 2>{top, bottom}
+  value: const float merge_x = area.x + 20.0f
+  assert: REQUIRE(item_at(merge_x, cancel.y) != 0)
+  assert: REQUIRE(item_at(merge_x, cancel.y) != item_at(cancel.x, cancel.y))
+  assert: CHECK(top_and_bottom(merge_x) == top_and_bottom(cancel.x))
+
+[case] tests/gui_panel_test.cpp :: places list: a spot to look into has its export and its eye, a merging spot neither; both can be deleted
+  markers: -
+  number: [asks] spot.time_s = 1.0
+  value: const ViewArea area{0.0f, 0.0f, 320.0f, 200.0f}
+  loop: for (float y = 10.0f; y < 80.0f; y += 10.0f)
+  loop: for (float x = 10.0f; x < area.width; x += 10.0f)
+  loop: for (const bool down : {true, false})
+  assert: CHECK(asks(false, exports))
+  assert: CHECK(asks(false, hides))
+  assert: CHECK(asks(false, deletes))
+  assert: CHECK_FALSE(asks(true, exports))
+  assert: CHECK_FALSE(asks(true, hides))
+  assert: CHECK(asks(true, deletes))
+
+[case] tests/gui_panel_test.cpp :: toolbar: the Point cloud menu has Merge cloud..., which asks for the dialog; not while it is blocked
+  markers: -
+  number: [merge_from_menu/draw] toolbar(look, {0.0f, 0.0f, 1280.0f, 54.0f}, camera, options, analysis, Shortcuts{}, state, r)
+  loop: [merge_from_menu] for (const bool down : {true, false})
+  loop: [merge_from_menu] for (float x = 10.0f; x < 1100.0f && open.empty(); x += 20.0f)
+  number: [merge_from_menu] click(x, 27.0f)
+  assert: [merge_from_menu] REQUIRE_FALSE(open.empty())
+  assert: [merge_from_menu] REQUIRE(menu)
+  loop: [merge_from_menu] for (float y = top + 4.0f; y < bottom; y += 8.0f)
+  number: [merge_from_menu] if (click(left + 40.0f, y))
+  assert: CHECK(merge_from_menu(""))
+  call: merge_from_menu("")
+  assert: CHECK_FALSE(merge_from_menu("Open the two results first"))
+  call: merge_from_menu("Open the two results first")
+
+[case] tests/gui_panel_test.cpp :: merge preview: Save, Discard and a pair to look at are asked for by their buttons; no Save while it is saved
+  markers: -
+  number: state.fit.share = 0.7
+  number: state.ask.pairs[0].first = {3, 0, 0}
+  value: const ViewArea area{0.0f, 86.0f, 320.0f, 700.0f}
+  assert: CHECK(clicked([](const Request &r) { return r.save_merge; }))
+  assert: CHECK(clicked([](const Request &r) { return r.discard_merge; }))
+  assert: CHECK(clicked([](const Request &r) { return r.look_at && r.look_at->x() == 3.0f; }))
+  assert: CHECK_FALSE(clicked([](const Request &r) { return r.save_merge; }))
+  assert: CHECK(clicked([](const Request &r) { return r.discard_merge; }))
 
 [file] tests/gui_picking_test.cpp
   value: constexpr float width = 800.0f, height = 600.0f
@@ -2368,6 +2720,7 @@
   value: const SurfaceRule rule = surface_rule_for({0.10, 0.05, 0.025}, view)
   assert: CHECK(rule.spacing_m == 0.10)
   assert: CHECK(rule.spacing_per_m == doctest::Approx(view.spacing_per_m()))
+  assert: CHECK(surface_rule_for({0.001, 0.001, 0.001}, view).spacing_m == SurfaceRule{}.spacing_m)
   assert: CHECK(surface_rule_for({0.0, 0.0, 0.0}, view).spacing_m == SurfaceRule{}.spacing_m)
   assert: CHECK(surface_rule_for({0.10, 0.05, -1.0}, view).spacing_m == SurfaceRule{}.spacing_m)
 
@@ -5562,6 +5915,124 @@
 [file] tests/main.cpp
   conditional: #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
+[file] tests/merged_result_test.cpp
+  value: constexpr double PI = 3.14159265358979323846
+  number: known_move() :: return Eigen::Translation3d(20, 0, 3) * Eigen::AngleAxisd(PI / 2, Eigen::Vector3d::UnitZ()) * Eigen::Affine3d::Identity()
+  number: make_result() :: record.recording = {{"lidar", "scan.laz", 100, sha}}
+  loop: make_result() :: for (int c = 0; c < chunks; c++)
+  number: make_result() :: mrp << "scan_lio_" << c << ".laz\n1 0 0 " << 5 * c << "\n0 1 0 0\n0 0 1 0\n0 0 0 1\n"
+  number: make_result() :: row.first_time_s = 1.0 + c
+  number: make_result() :: row.last_time_s = 1.3 + c
+  number: make_result() :: row.nodes = 4
+  loop: make_result() :: for (int k = 0; k < 4; k++)
+  number: make_result() :: trajectory << std::llround((1.0 + c + 0.1 * k) * 1e9) << " 1 0 0 " << k << " 0 1 0 0 0 0 1 0 1794565125506232832 0 0 0\n"
+  number: make_result() :: row.poses.push_back(Eigen::Affine3d(Eigen::Translation3d(5 * c + k, 0, 0)))
+  loop: make_result() :: for (int k = 0; k < 20; k++)
+  number: make_result() :: points.emplace_back(0.2 * k, 1.0, 0.5)
+  number: make_result() :: intensity.push_back(static_cast<unsigned short>(100 + k))
+  number: make_result() :: times.push_back(1.0 + c + 0.015 * k)
+  number: make_result() :: fields.raw_intensity.push_back(static_cast<unsigned short>(200 + k))
+  number: make_result() :: fields.range_m.push_back(2.0f)
+  number: make_result() :: fields.incidence_deg.push_back(10.0f)
+  number: make_result() :: fields.mark.push_back(0)
+  number: make_result() :: all.push_back(points.back() + Eigen::Vector3d(5 * c, 0, 0))
+  assert: make_result() :: REQUIRE(exportLaz((folder / ("scan_lio_" + std::to_string(c) + ".laz")).string(), points, intensity, times, 0, 0, 0, &fields))
+  loop: make_result() :: for (std::size_t k = 0; k < all.size(); k++)
+  number: make_result() :: merged.raw_intensity.push_back(static_cast<unsigned short>(200 + k % 20))
+  number: make_result() :: merged.range_m.push_back(2.0f)
+  number: make_result() :: merged.incidence_deg.push_back(10.0f)
+  number: make_result() :: merged.mark.push_back(0)
+  assert: make_result() :: REQUIRE(exportLaz((folder / "scan_lio_merged.laz").string(), all, all_intensity, all_times, 0, 0, 0, &merged))
+  assert: make_result() :: REQUIRE(write_window_record(folder / "record_test", record, OdometryConfig{}, why))
+  number: make_result() :: found.first_window = found.last_window = 1
+  number: make_result() :: spot.first_window = spot.last_window = 1
+  number: make_result() :: spot.time_s = 1.1
+  number: make_result() :: spot.spot = {2.0, 1.0, 0.5}
+  number: make_result() :: spot.analysis.emplace().passes = {{1.0, 1.3}}
+  assert: make_result() :: REQUIRE(write_place_notes(folder, notes).empty())
+  value: merge() :: std::size_t done = 0, of = 1
+  assert: merge() :: CHECK(done == of)
+
+[case] tests/merged_result_test.cpp :: merged result: read as any other, the second cloud moved, after the first in time, its windows and marks numbered on
+  markers: -
+  call: make_result(work.path / "a", 2, "aa")
+  call: make_result(work.path / "b", 3, "bb")
+  call: merge(request_of(work.path / "a", work.path / "b", work.path / "m"))
+  assert: CHECK_FALSE(fs::exists(work.path / "m_running"))
+  assert: REQUIRE(m.trajectory.size() == 20)
+  assert: CHECK(m.trajectory[7].time_s == doctest::Approx(2.3))
+  assert: CHECK(m.trajectory[8].time_s == doctest::Approx(2.3 + merge_gap_s))
+  assert: CHECK((m.trajectory[8].pose.translation() - Eigen::Vector3d(20, 0, 3)).norm() < 1e-9)
+  assert: CHECK((m.trajectory[9].pose.translation() - Eigen::Vector3d(20, 1, 3)).norm() < 1e-9)
+  assert: CHECK(m.points_read == 100)
+  assert: CHECK(m.coverage.empty())
+  assert: CHECK(m.normalized_reflectivity)
+  assert: REQUIRE(m.windows.size() == 5)
+  assert: CHECK(m.windows[2].window == 3)
+  assert: CHECK(m.windows[2].first_time_s == doctest::Approx(2.3 + merge_gap_s))
+  assert: REQUIRE(m.windows[2].last_position)
+  assert: CHECK((*m.windows[2].last_position - Eigen::Vector3d(20, 3, 3)).norm() < 1e-9)
+  assert: REQUIRE(m.place_notes)
+  assert: REQUIRE(places.size() == 4)
+  assert: CHECK(places[2].id == "P3-3")
+  assert: CHECK(places[3].id == "A2")
+  assert: CHECK(places[3].first_window == 3)
+  assert: CHECK(*places[3].time_s == doctest::Approx(1.1 + 1.3 + merge_gap_s))
+  assert: REQUIRE(places[3].analysis)
+  assert: CHECK(places[3].analysis->passes[0][0] == doctest::Approx(1.0 + 1.3 + merge_gap_s))
+  assert: CHECK((*places[3].spot)[0] == doctest::Approx(19.0))
+  assert: CHECK((*places[3].spot)[1] == doctest::Approx(2.0))
+  assert: CHECK((*places[3].spot)[2] == doctest::Approx(3.5))
+
+[case] tests/merged_result_test.cpp :: merged result: every point of the second cloud lies where the move puts it, its fields kept, in the merged cloud too
+  markers: -
+  call: make_result(work.path / "a", 2, "aa")
+  call: make_result(work.path / "b", 1, "bb")
+  call: merge(request_of(work.path / "a", work.path / "b", work.path / "m"))
+  value: const std::vector<SavedPoint> own = FullDensityReader(work.path / "b").read(0, nullptr), moved = FullDensityReader(work.path / "m").read(2, nullptr)
+  assert: REQUIRE(own.size() == 20)
+  assert: REQUIRE(moved.size() == 20)
+  loop: for (std::size_t k = 0; k < own.size(); k++)
+  assert: CHECK((moved[k].position.cast<double>() - known_move() * own[k].position.cast<double>()).norm() < 1e-4)
+  assert: CHECK(moved[k].time_s == doctest::Approx(own[k].time_s + 1.3 + merge_gap_s))
+  assert: CHECK(moved[k].normalized == own[k].normalized)
+  assert: CHECK(moved[k].reflectivity == 200 + k)
+  value: const std::vector<SavedPoint> all = FullDensityReader(work.path / "all").read(0, nullptr)
+  assert: REQUIRE(all.size() == 60)
+  assert: CHECK((all[20].position - Eigen::Vector3f(5.0f, 1.0f, 0.5f)).norm() < 1e-4f)
+  loop: for (std::size_t k = 0; k < 20; k++)
+  assert: CHECK((all[40 + k].position - moved[k].position).norm() < 3e-4f)
+  assert: CHECK(all[40].reflectivity == 200)
+
+[case] tests/merged_result_test.cpp :: merged result: merged again with a third one; the two it was made from are untouched
+  markers: -
+  loop: for (const char *name : {"a", "b", "c"})
+  call: make_result(work.path / name, 1, name)
+  call: merge(request_of(work.path / "a", work.path / "b", work.path / "ab"))
+  call: merge(request_of(work.path / "ab", work.path / "c", work.path / "abc"))
+  assert: CHECK(m.windows.size() == 3)
+  assert: CHECK(m.points_read == 60)
+  assert: CHECK(m.trajectory.back().time_s == doctest::Approx(1.3 + 2 * (0.3 + merge_gap_s)))
+  assert: REQUIRE(m.place_notes)
+  assert: CHECK(m.place_notes->places.size() == 6)
+  assert: CHECK(fs::last_write_time(work.path / "a" / "scan_lio_0.laz") == written)
+  assert: REQUIRE(find_window_record(work.path / "abc", folder, why))
+  assert: REQUIRE(read_window_record(folder, record, manifest, why))
+  assert: CHECK(record.end == RecordEnd::merged)
+  assert: CHECK(record.recording.size() == 3)
+
+[case] tests/merged_result_test.cpp :: merged result: a cancelled or failed merge leaves nothing, a folder that is there is not written over
+  markers: -
+  call: make_result(work.path / "a", 1, "aa")
+  call: make_result(work.path / "b", 1, "bb")
+  assert: CHECK_THROWS(write_merged_result(request_of(work.path / "a", work.path / "b", work.path / "m"), &cancel, nothing, logger))
+  assert: CHECK_FALSE(fs::exists(work.path / "m"))
+  assert: CHECK_FALSE(fs::exists(work.path / "m_running"))
+  assert: CHECK_THROWS(write_merged_result(request_of(work.path / "a", work.path / "b", work.path / "a"), nullptr, nothing, logger))
+  assert: CHECK(fs::exists(work.path / "a" / "scan_lio_0.laz"))
+  assert: CHECK(next_merged_result(work.path / "a").filename() == "merged_result_0")
+  assert: CHECK(next_merged_result(work.path / "a").filename() == "merged_result_1")
+
 [file] tests/ndt_map_test.cpp
   number: angle_deg() :: return std::acos(std::clamp(std::abs(a.normalized().dot(b.normalized())), 0.0, 1.0)) * 180.0 / std::numbers::pi
   number: tilted_plane() :: plane.normal = Eigen::Vector3d(0.2, -0.3, 1.0).normalized()
@@ -8493,37 +8964,56 @@
   assert: CHECK(spot.last_window == 1)
   assert: CHECK(spot.first_number == 2)
   assert: CHECK(spot.centre.isApprox(Eigen::Vector3f(3.4f, 5.0f, 0.0f)))
-  assert: REQUIRE(spot.passes.size() == 1)
-  assert: CHECK(spot.passes[0] == std::array<double, 2>{101.0, 106.0})
-  assert: CHECK(section_ranges(spot) == spot.passes)
+  assert: REQUIRE(spot.analysis)
+  assert: REQUIRE(spot.analysis->passes.size() == 1)
+  assert: CHECK(spot.analysis->passes[0] == std::array<double, 2>{101.0, 106.0})
+  assert: CHECK(section_ranges(spot) == spot.analysis->passes)
   assert: REQUIRE(add_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "a far spot", 4.0))
-  assert: REQUIRE(session.places.back().passes.size() == 1)
-  assert: CHECK(session.places.back().passes[0] == std::array<double, 2>{102.0, 103.0})
+  assert: REQUIRE(session.places.back().analysis->passes.size() == 1)
+  assert: CHECK(session.places.back().analysis->passes[0] == std::array<double, 2>{102.0, 103.0})
   value: const ScenePlace &first = session.places[0]
   assert: REQUIRE(notes.places[0].spot)
   assert: CHECK((*notes.places[0].spot)[0] == doctest::Approx(3.4))
-  assert: CHECK(notes.places[0].passes == first.passes)
+  assert: CHECK(notes.places[0].analysis == first.analysis)
   assert: REQUIRE(again.size() == 2)
   assert: CHECK(again[0].spot)
   assert: CHECK(again[0].first_window == 1)
-  assert: CHECK(again[0].passes == first.passes)
+  assert: CHECK(again[0].analysis == first.analysis)
   assert: CHECK(again[0].centre.isApprox(first.centre))
 
 [case] tests/place_notes_test.cpp :: place notes: a spot's radius is saved with it; a list from before it had one reads as half a metre
   markers: -
   value: Session session = ten_windows(100.0)
   assert: REQUIRE(add_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "a spot", 6.0))
-  number: session.places[0].spot_radius_m = 0.75f
-  number: session.places[0].pass_colours = {{1234.5, {10, 20, 255}}}
+  number: session.places[0].analysis->radius_m = 0.75f
+  number: session.places[0].analysis->pass_colours = {{1234.5, {10, 20, 255}}}
   assert: REQUIRE(write_place_notes(folder.path, place_notes_of(session)).empty())
   assert: REQUIRE(read.notes)
-  assert: CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.75f)
-  assert: CHECK(scene_places(session, *read.notes)[0].pass_colours == session.places[0].pass_colours)
-  number: older.places[0].spot_radius_m.reset()
-  assert: REQUIRE(write_place_notes(folder.path, older).empty())
+  assert: CHECK(scene_places(session, *read.notes)[0].analysis->radius_m == 0.75f)
+  assert: CHECK(scene_places(session, *read.notes)[0].analysis->pass_colours == session.places[0].analysis->pass_colours)
   assert: REQUIRE(read.notes)
-  assert: CHECK_FALSE(read.notes->places[0].spot_radius_m)
-  assert: CHECK(scene_places(session, *read.notes)[0].spot_radius_m == 0.5f)
+  assert: REQUIRE(read.notes->places[0].analysis)
+  assert: CHECK(scene_places(session, *read.notes)[0].analysis->radius_m == 0.5f)
+
+[case] tests/place_notes_test.cpp :: place notes: a merging spot has only its name and position, loads nothing and is saved so; one saved with passes reads the same
+  markers: -
+  value: Session session = ten_windows(100.0)
+  assert: REQUIRE(add_merging_spot_at(session, Eigen::Vector3f(3.4f, 5.0f, 0.0f), 103.4, "Merging spot 1"))
+  value: const ScenePlace &spot = session.places[0]
+  assert: CHECK(spot.merging())
+  assert: CHECK(spot.located)
+  assert: CHECK(spot.first_window == 1)
+  assert: CHECK(section_ranges(spot).empty())
+  assert: CHECK_FALSE(export_of(session, 0, 1.5f, folder.path))
+  assert: REQUIRE(write_place_notes(folder.path, place_notes_of(session)).empty())
+  assert: CHECK(saved.find("\"merging\"") != std::string::npos)
+  assert: CHECK(saved.find("passes") == std::string::npos)
+  assert: CHECK(saved.find("radius") == std::string::npos)
+  assert: REQUIRE(read.notes)
+  assert: CHECK(read.notes->places[0].merging())
+  assert: CHECK(read.notes->places[0].title == "Merging spot 1")
+  assert: REQUIRE(earlier.notes)
+  assert: CHECK(earlier.notes->places[0].merging())
 
 [case] tests/place_notes_test.cpp :: place marks: a section and a spot say when the result was not judged, and nothing else says it
   markers: -
@@ -8612,19 +9102,23 @@
   number: spot.first_window = spot.last_window = 7
   number: spot.time_s = 1234.5678901234
   number: spot.spot = std::array<double, 3>{12.345678, -3.25, 0.125}
-  number: spot.passes = {{1230.25, 1240.5}, {1500.0, 1512.75}}
+  number: spot.analysis.emplace().passes = {{1230.25, 1240.5}, {1500.0, 1512.75}}
   assert: REQUIRE(write_place_notes(folder.path, notes).empty())
   assert: REQUIRE(read.notes)
   assert: REQUIRE(read.notes->places.size() == 1)
   value: const PlaceNote &back = read.notes->places[0]
   assert: CHECK(back.spot == spot.spot)
-  assert: CHECK(back.passes == spot.passes)
+  assert: CHECK(back.analysis == spot.analysis)
   assert: CHECK(back.time_s == spot.time_s)
   assert: CHECK_FALSE(back.end_time_s)
   assert: REQUIRE(odd.notes)
   assert: REQUIRE(odd.notes->places.size() == 1)
+  assert: REQUIRE(odd.notes->places[0].analysis)
+  assert: CHECK(odd.notes->places[0].analysis->passes == std::vector<std::array<double, 2>>{{1.0, 2.0}})
+  assert: REQUIRE(odd.notes)
+  assert: REQUIRE(odd.notes->places.size() == 1)
   assert: CHECK_FALSE(odd.notes->places[0].spot)
-  assert: CHECK(odd.notes->places[0].passes == std::vector<std::array<double, 2>>{{1.0, 2.0}})
+  assert: CHECK_FALSE(odd.notes->places[0].analysis)
 
 [case] tests/place_notes_test.cpp :: place marks: the map's menu without a node starts the crosshair; the spot it places is one undo step
   markers: -
@@ -8662,7 +9156,7 @@
   number: Marked() :: spot.first_number = spot.last_number = 2
   number: Marked() :: spot.time_s = 1001.2
   number: Marked() :: spot.spot = Eigen::Vector3f(1.5f, -2.0f, 0.25f)
-  number: Marked() :: spot.passes = {{1001.0, 1002.5}, {1006.0, 1007.5}}
+  number: Marked() :: spot.analysis.emplace().passes = {{1001.0, 1002.5}, {1006.0, 1007.5}}
   number: Marked() :: box.resize(3)
   number: Marked() :: box[1].said = {{"Here: the path is bent more than the gyro measured.", true}}
 
@@ -8689,6 +9183,13 @@
   assert: CHECK(has(text, "No pass measured it."))
   assert: CHECK(has(text, "loaded only within 0.30 m"))
 
+[case] tests/place_report_test.cpp :: place report: a merging spot is only its name and position
+  markers: -
+  number: marked.session.places[2].analysis.reset()
+  assert: CHECK(has(text, "\n3. Spot at 0:01 (a merging spot, A2)\n Nearest point of the walk: 0:01, window 2\n Position in the map: 1.50 -2.00 0.25 m\n"))
+  assert: CHECK_FALSE(has(text, "The walk was near it"))
+  assert: CHECK_FALSE(has(text, "Measured by"))
+
 [case] tests/place_report_test.cpp :: place report: a spot whose points are not loaded keeps what the report has of it
   markers: -
   value: SpotSeen &seen = marked.box[2].seen
@@ -8704,9 +9205,9 @@
   assert: CHECK(text(text(known)) == text(known))
   assert: CHECK(has(text(""), "not known"))
   assert: CHECK(has(text(text("")), "not known"))
-  number: marked.session.places[1].spot_radius_m = 0.8f
+  number: marked.session.places[1].analysis->radius_m = 0.8f
   assert: CHECK(has(text(known), "not known"))
-  number: marked.session.places[1].spot_radius_m = 0.5f
+  number: marked.session.places[1].analysis->radius_m = 0.5f
   assert: CHECK_FALSE(has(text(known), "not known"))
   number: marked.session.start_s = 1000.5
   assert: CHECK(has(text(known), "not known"))
@@ -11301,7 +11802,7 @@
   loop: for (const std::size_t c : {0, 1})
   assert: REQUIRE(all.size() == 40)
   number: spot.spot = spot.centre = all[5].position
-  number: spot.passes = {{all[0].time_s, all[9].time_s}, {all[10].time_s, all[19].time_s}}
+  number: spot.analysis.emplace().passes = {{all[0].time_s, all[9].time_s}, {all[10].time_s, all[19].time_s}}
   assert: CHECK_FALSE(export_of(session, 1, 1.5f, dir))
   assert: CHECK_FALSE(export_of(session, 3, 1.5f, dir))
   value: std::optional<PlaceExport> place = export_of(session, 0, 1.5f, dir)
@@ -12410,7 +12911,7 @@
   number: add_points() :: p.position = at + Eigen::Vector3f(0.0f, 0.0f, 0.001f * static_cast<float>(k))
   number: add_points() :: p.time_s = from_s + 0.1f * static_cast<float>(k)
   number: spot_on_wall() :: spot.time_s = start_s + 12.0
-  number: spot_on_wall() :: spot.passes = {{start_s + 10.0, start_s + 20.0}, {start_s + 100.0, start_s + 110.0}, {start_s + 200.0, start_s + 210.0}}
+  number: spot_on_wall() :: spot.analysis.emplace().passes = {{start_s + 10.0, start_s + 20.0}, {start_s + 100.0, start_s + 110.0}, {start_s + 200.0, start_s + 210.0}}
   number: spot_on_wall() :: spot.full_density = {1, 2, 3}
   value: doubled_wall() :: SectionCloud first = range(1, 10.0f, 20.0f), second = range(2, 100.0f, 110.0f), third = range(3, 200.0f, 210.0f)
   number: doubled_wall() :: add_points(first, Eigen::Vector3f::Zero(), 12.0f, 20)
@@ -12425,23 +12926,23 @@
   assert: CHECK(seen.passes.seen[0].from_s == doctest::Approx(start_s + 12.0))
   assert: CHECK(seen.passes.seen[0].points == 20)
   assert: REQUIRE(seen.near_only.size() == 2)
-  assert: CHECK(seen.near_only[0] == spot.passes[1])
-  assert: CHECK(seen.near_only[1] == spot.passes[2])
-  number: spot.spot_radius_m = 1.0f
+  assert: CHECK(seen.near_only[0] == spot.analysis->passes[1])
+  assert: CHECK(seen.near_only[1] == spot.analysis->passes[2])
+  number: spot.analysis->radius_m = 1.0f
   assert: REQUIRE(seen.passes.seen.size() == 2)
   assert: CHECK(seen.passes.seen[1].from_s == doctest::Approx(start_s + 103.0))
   assert: REQUIRE(seen.near_only.size() == 1)
-  assert: CHECK(seen.near_only[0] == spot.passes[2])
+  assert: CHECK(seen.near_only[0] == spot.analysis->passes[2])
 
 [case] tests/spot_seen_test.cpp :: spot seen: no farther than its points are loaded, and that is said
   markers: -
   value: ScenePlace &spot = session.places[0]
   number: section.ball = SectionBall{Eigen::Vector3f::Zero(), section.id == 2 ? 1.0f : 1.5f}
-  number: spot.spot_radius_m = 2.0f
+  number: spot.analysis->radius_m = 2.0f
   assert: CHECK(seen.radius_m == 1.0f)
   assert: CHECK(seen.passes.seen.size() == 2)
   assert: CHECK(seen.near_only.size() == 1)
-  number: spot.spot_radius_m = 0.5f
+  number: spot.analysis->radius_m = 0.5f
   assert: CHECK(spot_seen(session, spot).radius_m == 0.5f)
 
 [case] tests/spot_seen_test.cpp :: spot seen: nothing is said before every range is loaded; a time without a cloud is named, not taken for unseen
@@ -12457,12 +12958,12 @@
   assert: REQUIRE(seen.no_cloud.size() == 1)
   assert: CHECK(seen.no_cloud[0][0] == start_s + 100.0)
   assert: REQUIRE(seen.near_only.size() == 1)
-  assert: CHECK(seen.near_only[0] == session.places[0].passes[2])
+  assert: CHECK(seen.near_only[0] == session.places[0].analysis->passes[2])
 
 [case] tests/spot_seen_test.cpp :: spot seen: kept until the loaded ranges or the radius change, and computed fast enough for a frame that changes them
   markers: -
   assert: CHECK(book.of(session, session.places[0]).passes.seen.size() == 1)
-  number: session.places[0].spot_radius_m = 1.0f
+  number: session.places[0].analysis->radius_m = 1.0f
   assert: CHECK(book.of(session, session.places[0]).passes.seen.size() == 2)
   number: session.drop_section(1)
   assert: CHECK_FALSE(book.of(session, session.places[0]).complete)
@@ -12475,7 +12976,7 @@
 
 [case] tests/spot_seen_test.cpp :: spot seen: the list colours one spot by its passes, and no longer on the second click
   markers: -
-  number: session.places[0].spot_radius_m = 1.0f
+  number: session.places[0].analysis->radius_m = 1.0f
   assert: REQUIRE(view.seen.size() == 1)
   assert: CHECK(view.seen[0].passes.seen.size() == 2)
   assert: CHECK_FALSE(view.by_pass)
@@ -12523,7 +13024,7 @@
   number: const SpotPass early{1000.0, 1002.0, 9}, late{1100.0, 1101.0, 9}
   number: pick_pass_colour(spot, late, {1.0f, 0.0f, 0.5f})
   number: pick_pass_colour(spot, late, {0.2f, 0.4f, 0.6f})
-  assert: CHECK(spot.pass_colours.size() == 1)
+  assert: CHECK(spot.analysis->pass_colours.size() == 1)
   assert: REQUIRE(colours.size() == 1)
   assert: CHECK(difference(colours[0], {0.2f, 0.4f, 0.6f}) < 0.01f)
   number: colours = colours_of_passes(spot, {early, {1100.2, 1100.8, 5}}, t)
@@ -12532,10 +13033,10 @@
   assert: CHECK(difference(colours[1], {0.2f, 0.4f, 0.6f}) < 0.01f)
   assert: CHECK(colours_of_passes(spot, std::vector<SpotPass>(20, early), t).size() == 20)
   number: pick_pass_colour(spot, early, {1.0f, 1.0f, 0.0f})
-  assert: CHECK(spot.pass_colours.size() == 2)
+  assert: CHECK(spot.analysis->pass_colours.size() == 2)
   value: const SpotPass both{1000.0, 1101.0, 18}
   number: pick_pass_colour(spot, both, {0.0f, 0.0f, 1.0f})
-  assert: CHECK(spot.pass_colours.size() == 1)
+  assert: CHECK(spot.analysis->pass_colours.size() == 1)
   assert: CHECK(difference(colours_of_passes(spot, {both}, t)[0], {0.0f, 0.0f, 1.0f}) < 0.01f)
 
 [file] tests/still_recording.h

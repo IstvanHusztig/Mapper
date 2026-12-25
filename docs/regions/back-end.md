@@ -61,8 +61,20 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
 - `src/application/loop_closure.h` / `.cpp`: `run_loop_closure` and its public steps (`path_at_windows`,
   `same_floor_revisits`, `revisit_tries`, `revisit_slots`, `loop_edge_information`, `loop_edge_region_sigmas`,
   `optimize_loop_pose_graph`, `loop_edge_residuals`, `loop_pose_graph_cost`, `loop_edge_to_drop`, `loop_edge_drop_ratio`,
-  `loop_pose_graph_plausible`); file-local voxel helpers, `crop_to_shared_footprint`, `information_ratio`, `coarse_search`
-  (0.5 m then 0.2 m voxel overlap search), `ndt_refine` (0.5 / 0.25 m NDT, 15 iterations each).
+  `loop_pose_graph_plausible`).
+- `src/domain/cloud_registration.{h,cpp}`: the fitting of one piece of cloud onto another (voxel helpers,
+  `crop_to_shared_footprint`, `information_ratio`, `overlap`, `coarse_search` (0.5 m then 0.2 m voxel overlap search),
+  `ndt_refine` (0.5 / 0.25 m NDT, 15 iterations each)). Used by the loop closure and by the merge. `ndt_refine` damps its
+  step as a move of the source's middle and a turn about it (`loop-fit-far-from-origin`), so the result does not depend on
+  the distance from the origin; the information matrix handed on is the undamped one over the pose's parameters.
+- `src/domain/cloud_merge.{h,cpp}` (`merge-two-clouds`): places a second cloud in a first one's map from two pairs of marked
+  spots (`check_pairs`, `start_of`, `add_points`, `fit_clouds`, `state_of`). Takes the points of both clouds around the
+  spots; gives a rigid move and what the fit says about itself (share on common surfaces, median distance, `held_to_m`: how
+  exactly the shared surfaces fix the position in the direction they fix it least). Limits: `least_share` 0.45,
+  `most_distance_m` 0.05 (set on Livox 3's walk cut in two), `most_held_to_m` 0.02 (over it the warning "not held"; design
+  D3, 2026-12-25: 400 made-up smooth passages 5.0 cm at best, 300 round ones 8.2 cm; of 60 with two small rocks 57 to
+  0.9 cm or better, 3 warned, one rightly; the 12 right fits of the cut recording under 0.1 cm). Not yet tried on two
+  separate scans. Written into a result by the orchestrator's `merged_result.*`.
 - `src/application/loop_closure_replay.{h,cpp}`, `loop_closure_capture.h`,
   `src/infrastructure/loop_closure_capture_file.{h,cpp}`.
 - `src/application/loop_fine_time.{h,cpp}`: the fine-time placement (rule constants, patches, score curves, profile, edge
@@ -72,7 +84,7 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
   analysis), `Consistency`.
 - `src/domain/odometry_snapshot.h`, `chi_square.h`, `src/infrastructure/odometry_snapshot_file.{h,cpp}`.
 - Tests: `tests/loop_closure_test.cpp`, `loop_fine_time_test.cpp`, `loop_height_drift_test.cpp`, `consistency_test.cpp`,
-  `odometry_snapshot_test.cpp`.
+  `odometry_snapshot_test.cpp`, `cloud_registration_test.cpp`, `cloud_merge_test.cpp`.
 - In the front-end's file `src/application/lidar_odometry.cpp`: `run_consistency`, by a function entry in `owners.toml`.
 - Not owned, though close: the passage fit (region passage-fit), the `[loop_closure]` / `[consistency]` members of
   `OdometryConfig` and the settings files (orchestrator), `restore_odometry`, `--from-snapshot` and
@@ -86,6 +98,7 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
     origin. Three end-to-end cases on the synthetic two-lap recording are `doctest::skip()` (about 20 s each): add
     `--no-skip -s`. "a trajectory that is already right stays" is `should_fail` (moves 32 mm / 0.09°).
   - `-tc="loop fine time*"`; `tests/loop_height_drift_test.cpp`.
+  - `-tc="cloud registration*"` (a place 0 to 300 m from the origin) and `-tc="cloud merge*"` (a synthetic passage).
   - `-tc="consistency*"`: several chunks repeatable and reduce seams, offsets between windows reduced, and the
     `should_fail` truth case (moves the true trajectory up to 6.3 mm).
   - `-tc="odometry snapshot*"`: round trip bit for bit, refused for other odometry settings, damaged file, restore checks,
@@ -168,6 +181,9 @@ loop closure only with `use_loop_closure` and consistency only with `use_consist
 - Also hard-coded (not in the tracker): the same-floor acceptance limits `shift ≤ loop_closure_max_correction_m + 1.0` and
   `angle ≤ 15°`.
 
+- Left by the review of the fitting code for P16 (`openspec/changes/loop-fit-far-from-origin/design.md`, D4):
+  `ndt_refine` returns no outcome, ties of the coarse search, the cells of the information ratio, no distance gate.
+
 ## To split in the first job
 
 From `python tools/function_sizes.py src --min 80` (2026-12-23): `loop_fine_time_step` (`loop_fine_time.cpp`, 364 lines),
@@ -177,6 +193,10 @@ From `python tools/function_sizes.py src --min 80` (2026-12-23): `loop_fine_time
 
 ## Experiments
 
+- **2026-12-24, the fit far from the origin** (`loop-fit-far-from-origin`): `ndt_refine` damped its step over the
+  translation about the origin, so a room 0.4 deg off kept 0.27 deg at 30 m and 0.40 deg at 100 and 300 m. Damped in the
+  segment's own terms. Before and after on the same odometry: Livox 3 at most 6 mm; forest, loops used 12 -> 24, up to
+  2.38 m; recording 9, 11 -> 11 loops, up to 0.37 m, almost all along the passage.
 - **2026-12-20 .. 12-22, weak means held by nothing** (`weak-means-unmeasured`, merged b5fad63a; since 2026-12-22 on the
   surface pattern and the found-again place). A weak run's sigma (`weak_runs` -> `set_run_sigma`) takes S1 and S2 over each
   unbroken gap of windows nothing measured (`WindowReadings::travel_measured()`: `pattern_measured` or
