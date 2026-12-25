@@ -72,15 +72,15 @@
 </ol>
 <p><b>What the others rely on</b></p>
 <ul>
-<li>The window loop (orchestrator, inertial): one node per IMU sample, node times strictly increasing, <code>imu_acc</code> in g. <code>prepare_run</code> takes the gravity norm as the mean |acc| of the first window: the recording starts at rest (<code>run_odometry.cpp:42–49</code>).</li>
+<li>The window loop (orchestrator, inertial): one node per IMU sample, node times strictly increasing, <code>imu_acc</code> in g. <code>prepare_run</code> takes the gravity norm as the mean |acc| of the first window: the recording starts at rest (<code>run_odometry.cpp::prepare_run</code>).</li>
 <li>lidar-matching and map: <code>index_pose</code> indexes the window's nodes; <code>WindowIntermediate</code> points are in the sensor frame.</li>
 <li>The surface pattern reads each point's <code>intensity</code> (the recorded reflectivity) and range from its node, and the comparison of places after a section without hold its position and <code>index_pose</code> (<code>surface_pattern.cpp</code>, <code>place_after_lost_hold.cpp</code>; lidar-matching's).</li>
 <li>map: <code>seed_map</code> places <code>initial_points</code> with <code>m_g</code> (C21).</li>
-<li>inertial and back-end: <code>imu_kinematics</code> (<code>exp_so3</code>, <code>rotation_of</code>, <code>relative_rotation</code>, <code>remove_gyro_bias_from_rotations</code>, <code>world_acceleration</code>, <code>is_window_stationary</code>) is called from <code>window_steps.cpp</code>, <code>run_odometry.cpp</code> and <code>consistency.cpp</code>.</li>
+<li>inertial and back-end: <code>imu_kinematics</code> (<code>exp_so3</code>, <code>rotation_of</code>, <code>relative_rotation</code>, <code>remove_gyro_bias_from_rotations</code>, <code>world_acceleration</code>, <code>is_window_stationary</code>) is called from <code>window_steps.cpp</code>, <code>run_odometry.cpp</code> and <code>window_diagnostics.cpp</code>.</li>
 </ul>
 <h2 id="owns">Owns</h2>
 <ul>
-<li><code>src/application/lidar_odometry.{h,cpp}</code>: <code>load_data</code>, <code>calculate_trajectory</code>, <code>compute_step_1</code> (and the helper <code>roll_pitch_yaw_deg</code>). Three functions of this file are not this region's, by function entries in <code>owners.toml</code>: <code>run_consistency</code> (back-end), <code>save_result</code> and <code>save_trajectory_to_ascii</code> (orchestrator).</li>
+<li><code>src/application/lidar_odometry.{h,cpp}</code>: <code>load_data</code>, <code>calculate_trajectory</code>, <code>compute_step_1</code> (and the helper <code>roll_pitch_yaw_deg</code>). <code>save_result</code> and its reflectivity helpers in this file are not this region's (orchestrator), by function entries in <code>owners.toml</code>.</li>
 <li><code>src/domain/imu_kinematics.{h,cpp}</code>: rotation chains, gyro-bias removal, world-frame acceleration, rest test.</li>
 <li><code>src/domain/imu_sample.h</code>: <code>ImuSample</code>, <code>Imu</code>.</li>
 <li><code>src/infrastructure/recording_files.{h,cpp}</code>: <code>pair_recording_files</code>.</li>
@@ -114,7 +114,7 @@
 <li><b>F12</b> (observation, 2026-11-20): the filter's start-up ramp levels on the accelerometer for 3 s even with <code>ahrs_gain</code> 0. <b>F3</b> (verified, pinned by "unit case K6 marker"): the rest test loses rest from 1.7528 deg of filter tilt; its stationarity check <code>is_window_stationary</code> is front-end code, <code>window_rests</code> inertial (step 5 of the harness's order).</li>
 <li><b>C2</b> (partly fixed). The heading reset during Fusion's start-up is gone (D1, 11bdd55, <code>fusion_orientation_estimator.cpp::update</code>), measured on the cuts s0–s5 without a verdict (<code>openspec/changes/archive/2026-11-25-imu-front-end/tasks.md</code>, task 2.3 open). Still true: the windows (and <code>m_g</code>, so the seed map) start inside Fusion's 3 s ramp with gain 10 → <code>ahrs_gain</code> and acceleration rejection off for the whole run (the adapter's <code>rejectionTimeout</code> is 0, so Fusion sets the threshold to <code>FLT_MAX</code>, <code>FusionAhrs.c:83–84</code>).</li>
 <li><b>C19</b> (reported). <code>lidar_odometry.cpp::compute_step_1</code> (point loop after the window's nodes): a point takes the node before it, no interpolation; a point more than 10 ms after its node is dropped, with no counter. Recording 44 has 58 IMU gaps of 3–12 ms and one of 0.40 s at 2.6 s. Also roadmap finding T2 (<code>docs/agents/roadmap.md</code>, deleted 2026-12-24, in the git history).</li>
-<li><b>C21</b> (verified; crosses to map). <code>compute_step_1</code> collects the first 60 001 points (<code>threshold_initial_points</code> 60 000 in the sensor settings, about 0.94 s on the L2) and <code>run_odometry.cpp::seed_map</code> places them all with one pose, <code>m_g</code> (the orientation at their end): no motion compensation.</li>
+<li><b>C21</b> (verified; crosses to map). <code>compute_step_1</code> collects the first 60 001 points (<code>threshold_initial_points</code> 60 000 in the sensor settings, about 0.94 s on the L2) and <code>reference_map_step.cpp::seed_map</code> places them all with one pose, <code>m_g</code> (the orientation at their end): no motion compensation.</li>
 <li><b>C38</b> (reported; a fault of recording 44's data, the recording check's too). The gyro at 253–259.7 s disagrees with gravity and the LiDAR (raw gyro 89.6° over 255.86–259.93 s, gravity predicted 29.6° off; raw-scan ICP 0.3–2.9° per window against the gyro's 8–11°). Cause unknown; the gyro-bias carry (inertial) swings −0.86 → +0.48 °/s. <code>imu_health.py</code>'s false-offset check exists for this kind of fault (the user's L2 unit held false rates of 11–32 °/s). Evidence: <code>openspec/changes/archive/2026-11-25-map-precision-leaks/findings.md</code> F3.</li>
 <li><b>Crossing findings owned elsewhere:</b> C14 and C30 (map: <code>decimate</code>, which <code>compute_step_1</code> calls in the sensor frame); C15 (inertial): its front-end parts are done in the code (the hand-off by D5, a203f1c/76e2922; dropped windows now warned and counted), and the tracker row says "fixed".</li>
 <li><b>Not in the tracker</b> (code, 2026-11-18):
@@ -137,7 +137,7 @@
 <tr><td>100</td><td><code>pair_recording_files</code> (<code>recording_files.cpp:9</code>)</td></tr>
 <tr><td>89</td><td><code>load_point_cloud</code> (<code>recording_folder_source.cpp:145</code>)</td></tr>
 </table></div>
-<p><code>save_result</code> (146) lies in this region's file but is the orchestrator's, as is <code>save_trajectory_to_ascii</code>; <code>run_consistency</code> there is the back-end's.</p>
+<p><code>save_result</code> (146) lies in this region's file but is the orchestrator's.</p>
 <h2 id="experiments">Experiments</h2>
 <ul>
 <li><b>2026-11-19</b> <code>gyro_scale_x/y/z</code> added (change <code>gyro-scale-correction</code>, branch commit 0c49c59): defaults bit-identical (step checks; 44_short differs only in the saved settings file's new section). The Livox gyro reads yaw about 0.4 % low (stage 8, <code>livox4-passage-and-flyaway</code> tasks 3.5 / 3.11); confirmation runs of the Livox value are task 2 of the change.</li>

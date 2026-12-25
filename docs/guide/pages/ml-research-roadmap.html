@@ -1034,7 +1034,7 @@ policy is proposed, write the hand-made or statistical version next to it and co
 <h2 id="state">4. State representation: the input vectors (question 3)</h2>
 <h3 id="per-window-feature-vector">Per-window feature vector</h3>
 <p>Some of these values are computed inside <code>optimize_windows</code> and printed by <code>log_window_diagnostics</code>
-(<code>src/application/run_odometry.cpp</code>). Others are new. The column "known" matters for any model used <i>inside</i> the odometry
+(<code>src/application/window_diagnostics.cpp</code>). Others are new. The column "known" matters for any model used <i>inside</i> the odometry
 (Phase 5): values known only <i>after</i> a window's optimization can steer the <i>next</i> window, never the window itself. For the
 diagnostic model of Phase 3 every column may be used.</p>
 <div class="table-wrap"><table>

@@ -1,7 +1,7 @@
 <h1>Degeneracy information: when the LiDAR can't see where you moved</h1>
 <p class="lead">What the "LiDAR translation information" is, how dMapper uses it to decide when to trust the accelerometer,
 how to read its log line, and a known weakness found in October 2026. It is computed in <code>optimize_lidar_odometry</code>
-(<code>src/domain/scan_to_map.cpp</code>) and used in <code>update_acc_term_after_window</code> (<code>src/application/run_odometry.cpp</code>).</p>
+(<code>src/domain/scan_to_map.cpp</code>) and used in <code>update_acc_term_after_window</code> (<code>src/application/inertial_state_step.cpp</code>).</p>
 <p class="meta">Terms used here: <a href="../terms.html#t-window">window</a>, <a href="../terms.html#t-ndt">NDT map</a>, <a href="../terms.html#t-term">term</a>, <a href="../terms.html#t-sigma">sigma and information</a>, <a href="../terms.html#t-degeneracy">information ratio</a>, <a href="../terms.html#t-unknowns">unknowns</a>, <a href="../terms.html#t-velocity">velocity</a>. All basic terms: the guide's <a href="../terms.html#fundamentals">Fundamentals</a>.</p>
 
 <div class="note"><b>In one sentence</b>
@@ -132,7 +132,7 @@ test is a normal passing test.</p>
 <h2 id="6-where-to-find-it">6. Where to find it</h2>
 <ul>
   <li>Computed: <code>optimize_lidar_odometry</code> in <code>src/domain/scan_to_map.cpp</code> (<code>lidar_translation_information</code>).</li>
-  <li>Used: <code>prepare_acc_term</code> and <code>update_acc_term_after_window</code> in <code>src/application/run_odometry.cpp</code>.</li>
+  <li>Used: <code>prepare_acc_term</code> and <code>update_acc_term_after_window</code> in <code>src/application/inertial_state_step.cpp</code>.</li>
   <li>Settings: <a href="../settings.html#p-imu"><code>[imu_translation]</code></a> in the main documentation.</li>
   <li>Tests: <code>tests/scan_to_map_test.cpp</code> (room and corridor) and <code>tests/ndt_map_test.cpp</code> (the cell statistics).</li>
 </ul>

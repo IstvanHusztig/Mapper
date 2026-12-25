@@ -36,7 +36,7 @@ commits it. Proposals and designs of new changes stay with the orchestrator.
 ## Who owns what
 
 [`owners.toml`](owners.toml) is the list: files per region, single functions in shared files (`file::function`, for
-example the inertial region's `prepare_acc_term` in the orchestrator's `run_odometry.cpp`), and three shared test files
+example the inertial region's `prepare_acc_term` in its own file `inertial_state_step.cpp`), and three shared test files
 whose cases any region may add to for its own code. **Whatever the list does not name is the orchestrator's.**
 
 ```

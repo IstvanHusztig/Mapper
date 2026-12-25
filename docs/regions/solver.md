@@ -77,8 +77,9 @@ window verdict. It knows no term's maths; it owns the order in which a window's 
   iteration; `src/infrastructure/iteration_table_csv.{h,cpp}`: `window_iterations.csv`.
 - `src/domain/window_verdict.{h,cpp}`: `judge_window`, `summarize_run`, `log_run_verdict`, `log_window_verdict`.
 - In `src/application/run_odometry.cpp`: `run_lm_iterations` (builds the problem and the options, the clock),
-  `solve_window`, `window_evidence`, `keep_convergence`, `log_iteration_convergence`, `log_convergence_summary`,
-  `log_solver_analyses`, `warn_about_solver_faults`.
+  `solve_window`, `warn_about_solver_faults`. Also `window_diagnostics.cpp::window_evidence`,
+  `iteration_convergence_log.{h,cpp}` (`keep_convergence`, `log_iteration_convergence`, `log_convergence_summary`) and
+  `odometry_timing_log.cpp::log_solver_analyses`.
 - Tests: `tests/lm_solver_test.cpp`, `tests/normal_equations_test.cpp`, `tests/window_verdict_test.cpp`, `tests/settled_steps_test.cpp`; its cases in the
   shared `tests/scan_to_map_test.cpp` and `tests/window_terms_test.cpp`.
 
@@ -136,7 +137,7 @@ window verdict. It knows no term's maths; it owns the order in which a window's 
   the window-length sensitivity with it).
 - **F6** (verified on the exact control; not a `should_fail` marker, by decision): the velocity chi-square divides the
   posterior-minus-prior move by P_prior where P_prior - P_post is its covariance; on the linear-Gaussian control it
-  averages 0.501 where 1 is honest (K5, `tests/truth_statistics_test.cpp`). Today: `run_odometry.cpp::window_evidence`
+  averages 0.501 where 1 is honest (K5, `tests/truth_statistics_test.cpp`). Today: `window_diagnostics.cpp::window_evidence`
   (`velocity_chi2`, read by the verdict, whose limits 5 / 20 rest on it) and the `window diagnostics` line in
   `log_weak_axis_diagnostics` (noise-budget). The statistic is kept unchanged (design D10); the normalised move is the
   honest reading beside it. Alongside the order of 8.2: the normalised start-velocity move reported beside the velocity

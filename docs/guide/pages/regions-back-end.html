@@ -55,7 +55,7 @@
 <p><b>Gives:</b></p>
 <ul>
 <li><code>run_loop_closure</code> (<code>loop_closure.cpp</code>) returns the number of kept loop edges and, if any, rewrites every node's pose in place (<code>tr[n] = C * tr[n]</code>) and sets <code>motion_model_poses = poses</code> per window. It returns 0 and leaves the windows untouched with fewer than 2 segments, no accepted loop, all edges dropped, or an implausible result (<code>loop_pose_graph_plausible</code>). With <code>loop_closure_skip_blind_edges</code> it lists the walk's portions from its start and hands their protected ranges to the passage stage.</li>
-<li><code>Consistency</code> (<code>consistency.cpp</code>) writes the solved poses back into <code>windows[].poses</code>; a failed Cholesky leaves them as they were. Its driver <code>run_consistency</code> (passes, timing lines) sits in the front-end's file <code>src/application/lidar_odometry.cpp</code>: it sets <code>motion_model_poses = poses</code> before each of the <code>num_constistency_iter</code> passes and shares one <code>ConsistencyData</code> between them.</li>
+<li><code>Consistency</code> (<code>consistency.cpp</code>) writes the solved poses back into <code>windows[].poses</code>; a failed Cholesky leaves them as they were. Its driver <code>run_consistency</code> (passes, timing lines; <code>consistency.cpp</code>) sets <code>motion_model_poses = poses</code> before each of the <code>num_constistency_iter</code> passes and shares one <code>ConsistencyData</code> between them.</li>
 <li>Snapshot: <code>OdometrySnapshot</code> (<code>src/domain/odometry_snapshot.h</code>: windows, <code>m_g</code>, <code>total_length_of_calculated_trajectory</code>, <code>consecutive_distance</code>); <code>write_odometry_snapshot</code> / <code>read_odometry_snapshot</code>, called from <code>src/presentation/cli/cli.cpp</code>. The restore (<code>OdometryPipeline::restore_odometry</code>: window count and every window's timestamps must match) is the orchestrator's.</li>
 </ul>
 <p><b>What the others rely on:</b></p>
@@ -77,7 +77,6 @@
 <li><code>src/application/consistency.{h,cpp}</code>: <code>ConsistencyData</code> (points with nodes, chunks of 1e6 points, kept Cholesky analysis), <code>Consistency</code>.</li>
 <li><code>src/domain/odometry_snapshot.h</code>, <code>chi_square.h</code>, <code>src/infrastructure/odometry_snapshot_file.{h,cpp}</code>.</li>
 <li>Tests: <code>tests/loop_closure_test.cpp</code>, <code>loop_fine_time_test.cpp</code>, <code>loop_height_drift_test.cpp</code>, <code>consistency_test.cpp</code>, <code>odometry_snapshot_test.cpp</code>, <code>cloud_registration_test.cpp</code>, <code>cloud_merge_test.cpp</code>.</li>
-<li>In the front-end's file <code>src/application/lidar_odometry.cpp</code>: <code>run_consistency</code>, by a function entry in <code>owners.toml</code>.</li>
 <li>Not owned, though close: the passage fit (region passage-fit), the <code>[loop_closure]</code> / <code>[consistency]</code> members of <code>OdometryConfig</code> and the settings files (orchestrator), <code>restore_odometry</code>, <code>--from-snapshot</code> and <code>loop_closure_replay_cli.cpp</code> (orchestrator).</li>
 </ul>
 <h2 id="how-to-check-your-work">How to check your work</h2>
@@ -181,7 +180,7 @@
 <li>The edge table in the log and the JSON is the last round's of the apply rule (<code>stopped_run</code> marks an edge that stopped a run).</li>
 <li>Master-reviewer on the push a7cb653..89e8047 (2026-11-25), no defect, four design points to test: the move (up to min(1.5 sigma, 8 m)) has no limit of its own and is accepted on any held-out gain (<code>loop_fine_time.cpp:897</code>), while held-out patches neighbour the training ones (1 m hash), so a periodic passage could be shifted by one period (test: corridor with jambs every 2 m and a 2 m bump; log the held-out margin); the eligibility cut (<code>:790</code>) and the overlap rule (<code>:409-413</code>, <code>:846</code>) switch the step on or off whole (test: replays with min sigma 0.95 / 1.0 / 1.05); the offset grid's <code>floor(bound * 10)</code> (<code>:241</code>) can lose its last 0.1 m step (the prototype does the same); the held-out split and the thinning keys depend on the world origin (<code>:212</code>, <code>:63</code>).</li>
 </ul></li>
-<li>(Settled 2026-11-18: <code>run_consistency</code> is this region's, by a function entry in <code>owners.toml</code>, although it lies in the front-end's file; <code>--from-snapshot</code> runs are the orchestrator's until this region's first job.)</li>
+<li>(Settled 2026-11-18: <code>run_consistency</code> is this region's, by a function entry in <code>owners.toml</code>, although it then lay in the front-end's file (in <code>consistency.cpp</code> since 2026-12-25); <code>--from-snapshot</code> runs are the orchestrator's until this region's first job.)</li>
 </ul>
 <h2 id="see-also">See also</h2>
 <ul>

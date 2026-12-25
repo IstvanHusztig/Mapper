@@ -60,7 +60,7 @@ infrastructure and UI at the edge, and all source dependencies pointing inward.
 ## 4. Problems in today's code this addresses
 
 - ✅ `LidarOdometryParams` (then in `app/lidar_odometry_utils.h`, split up in step 7a) held settings **and** runtime state
-  (`reference_buckets`, `buckets_indoor`/`buckets_outdoor`, `m_g`, `initial_points`, paths,
+  (`reference_buckets` (removed 2026-12-25), `buckets_indoor`/`buckets_outdoor`, `m_g`, `initial_points`, paths,
   `ImVec4 clear_color`). Step 1 split it into `OdometryConfig` (passed `const&`),
   `OdometryState` and `GuiPreferences`. Grouping `OdometryConfig` by section is left to step 5.
 - ✅ `WorkerData` (`core/include/structures.h`) carried cache file names and a GUI `show` flag.

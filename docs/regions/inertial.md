@@ -22,7 +22,7 @@ residuals and Jacobians of these terms; their weights come from the noise model 
   `layout_window_unknowns`). The terms read weights from it and never compute one.
 
 **Gives**
-- The guess: `load_and_predict` → `predict_window_poses` (chaining through `place_window_after`, the rest test
+- The guess: `predict_from_previous` → `predict_window_poses` (chaining through `place_window_after`, the rest test
   `window_rests`, `guess_window_translations`); then in `prepare_window` `apply_gyro_bias_prior` and, with
   `imu_always_on`, `prepare_velocity_state` and `integrate_window_translations`. `window.motion_model_poses` is set to the
   guess; it is the measurement of the motion edges.
@@ -73,13 +73,14 @@ residuals and Jacobians of these terms; their weights come from the noise model 
   `window_rests`, `mean_shift_of`, `guess_window_translations`, `predict_window_poses`, `apply_gyro_bias_prior`,
   `integrate_window_translations`, `repropagate_window_tail`, and `convergence_of` (a solver
   diagnostic that lives here).
-- In `src/application/run_odometry.cpp`: `load_and_predict` (previous velocity, the guess), `prepare_acc_term` (offset
+- In `src/application/run_odometry.cpp`: `predict_from_previous` (previous velocity, the guess). In
+  `src/application/inertial_state_step.cpp`: `prepare_acc_term` (offset
   prior grown by its random walk, the term's options), `window_at_rest`, `prepare_velocity_state` (start-velocity prior:
   carried end velocity grown over the gap, else the first-window rest or `imu_velocity_initial_sigma_mps`),
   `update_acc_term_after_window` (velocity and offset carried, `acceleration offset` log line),
   `update_gyro_bias_after_window` (`gyro bias` log line, clamp warning, bias carried).
-  Also `note_first_window_rest` (warns when the sensor does not rest in the first window, from which gravity is taken) and
-  `log_accelerometer_fit` (behind `log_window_diagnostics`): the accelerometer term's fit to the result, this
+  Also `run_odometry.cpp::note_first_window_rest` (warns when the sensor does not rest in the first window, from which
+  gravity is taken) and `window_diagnostics.cpp::log_accelerometer_fit` (behind `log_window_diagnostics`): the accelerometer term's fit to the result, this
   region's own diagnostic.
 - Tests: `tests/window_steps_test.cpp`; the motion and accelerometer cases of `tests/window_terms_test.cpp` and the gyro
   bias and `imu always on` cases of `tests/scan_to_map_test.cpp` (shared files).
@@ -119,7 +120,7 @@ orchestrator).
 
 - **C17** Acceleration offset modelled in the world frame; an accelerometer bias is body-frame. Today:
   `accelerometer_term.cpp::add_acceleration_term` (`mean_acc - acc_offset`) and the fold into `carry.acc_gravity` in
-  `run_odometry.cpp::update_acc_term_after_window`. Reported; possible cause of a ~1° tilt. Its size by the audit of
+  `inertial_state_step.cpp::update_acc_term_after_window`. Reported; possible cause of a ~1° tilt. Its size by the audit of
   2026-11-20 (F7, `experiments/consistency/research.md`, Livox 3 and 4 runs; not measured by the harness): a 0.05 m/s²
   body-fixed misfit on both Livox recordings is 0.07-0.10 m/s² wrong after a 90-180° turn and 0.3-0.4 m/s after 4 s
   blind; the accelerometer innovations show about 2 % of it (the two audits sit uneasily together).
@@ -295,7 +296,7 @@ None: no function of this region is above 80 lines (`python tools/function_sizes
   units, bias removal, timing checked); a gyro scale is not modelled and k = 1 leaves no room for one (0.4 % at 30 °/s
   is 5 σ per window); an IMU clock 0.4 % slow against the LiDAR would look the same (not checked). (3) The hard-fixed
   node 0 turns an attitude error ε0 into a bias demand of 1.5 ε0 / T = 4.2 (°/s)/° at T = 0.36 s. (4) `to_mps2 =
-  9.80665 / |acc_gravity|` is recomputed after each fold of the offset (`run_odometry.cpp:108`, `:172`): a vertical
+  9.80665 / |acc_gravity|` is recomputed after each fold of the offset (`inertial_state_step.cpp`: `prepare_acc_term`, `update_acc_term_after_window`): a vertical
   offset of 0.1 m/s² rescales every acceleration by 1 %. (5) The gap between windows gets no bias correction
   (`place_window_after`, `window_steps.cpp:10`; about 0.05° per 30 s at 0.3 °/s). (6) The hand-off extrapolates with
   the finite-difference velocity while the carried velocity is the solve's (mm level). Checked from existing runs: the
