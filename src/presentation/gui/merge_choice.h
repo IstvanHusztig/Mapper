@@ -52,9 +52,10 @@ std::string merge_step_words(const MergeState &state);
 // why "Merge cloud..." cannot be opened; empty: it can
 std::string merge_blocked(std::size_t results_open);
 
-// what the fit found, in words, and what to look at (empty: nothing in particular)
+// what the fit found, in words, and what to look at (each empty: nothing in particular)
 struct FitWords
 {
     std::string found, warning;
+    std::string pairing; // when the pairs were not as marked, or cannot be told; the latter is a warning too
 };
-FitWords fit_words(const cloud_merge::MergeFit &fit);
+FitWords fit_words(const cloud_merge::MergeFit &fit, cloud_merge::Pairing pairing);

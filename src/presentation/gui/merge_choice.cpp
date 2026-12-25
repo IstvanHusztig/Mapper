@@ -170,12 +170,29 @@ std::string merge_blocked(std::size_t results_open)
     return results_open < 2 ? "Open the two results to be merged first, each in a tab of its own" : "";
 }
 
-FitWords fit_words(const cloud_merge::MergeFit &fit)
+namespace
+{
+    std::string pairing_words(cloud_merge::Pairing pairing)
+    {
+        switch (pairing)
+        {
+        case cloud_merge::Pairing::Swapped:
+            return "The two spots were marked in the opposite order in cloud 2. dMapper paired them the right way round.";
+        case cloud_merge::Pairing::Unclear:
+            return "dMapper cannot tell which spots belong together: cloud 2 could also lie turned half around. Check that each pair marks the same thing before you save.";
+        case cloud_merge::Pairing::AsMarked:
+            break;
+        }
+        return {};
+    }
+}
+
+FitWords fit_words(const cloud_merge::MergeFit &fit, cloud_merge::Pairing pairing)
 {
     char text[256];
     std::snprintf(text, sizeof text, "%.0f %% of the surface both clouds saw around the spots lies together, %.1f cm apart in the middle. Moved %.2f m and turned %.1f degrees from the marks.",
                   100.0 * fit.share, 100.0 * fit.median_distance_m, fit.moved_m, fit.turned_deg);
-    FitWords words{text, {}};
+    FitWords words{text, {}, pairing_words(pairing)};
     if (cloud_merge::state_of(fit) != cloud_merge::FitState::NotHeld)
         return words;
     const bool up = std::abs(fit.weakest_direction.z()) > 0.7;

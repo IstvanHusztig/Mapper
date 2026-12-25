@@ -15,6 +15,7 @@ namespace cloud_merge
 
 namespace
 {
+    constexpr double fine_m = 0.05;  // the cells the things marked are compared on
     constexpr double thin_m = 0.10;  // the points fitted, as the loop closure's segments
     constexpr double plane_m = 0.50; // the cells a plane is looked for in
     constexpr double edge_m = 1.0;   // the shared surroundings' rim, left out of what holds the fit: a cut looks like a wall
@@ -309,8 +310,31 @@ MergeFit fit_clouds(const Pieces &pieces, const SpotPairs &pairs)
     fit.moved_m = best.move.translation().norm();
     fit.turned_deg = Eigen::AngleAxisd(best.move.rotation()).angle() * 180.0 / 3.14159265358979323846;
     fit.second_in_first = Eigen::Translation3d(middle) * best.move * Eigen::Translation3d(-middle) * start;
+    fit.share_at_spots = cloud_registration::overlap(cloud_registration::voxel_decimate(pieces.spots_second, fine_m), fit.second_in_first,
+                                                     cloud_registration::voxel_set(pieces.spots_first, fine_m), fine_m);
     read_planes(shared.points, best.source, {pairs[0].first - middle, pairs[1].first - middle}, fit);
     return fit;
+}
+
+// Of the points at the spots, the share on the other cloud (2026-12-25): the right pairing had 4.3 times the swapped one's
+// and more for 11 pairs of a real recording cut in two, 1.3 times and more in 59 of 60 made-up passages with two rocks (1.07
+// in one); without rocks 0.94 to 1.03.
+constexpr double clearly_better = 1.25;
+
+Pairing pairing_of(const MergeFit &as_marked, const MergeFit &swapped)
+{
+    if (state_of(swapped) != FitState::Wrong && swapped.share_at_spots > clearly_better * as_marked.share_at_spots)
+        return Pairing::Swapped;
+    return as_marked.share_at_spots > clearly_better * swapped.share_at_spots ? Pairing::AsMarked : Pairing::Unclear;
+}
+
+PairedFit fit_either_way(const Pieces &pieces, const SpotPairs &pairs)
+{
+    SpotPairs swapped = pairs;
+    std::swap(swapped[0].second, swapped[1].second);
+    const MergeFit as_marked = fit_clouds(pieces, pairs), other = fit_clouds(pieces, swapped);
+    const Pairing pairing = pairing_of(as_marked, other);
+    return pairing == Pairing::Swapped ? PairedFit{swapped, other, pairing} : PairedFit{pairs, as_marked, pairing};
 }
 
 }

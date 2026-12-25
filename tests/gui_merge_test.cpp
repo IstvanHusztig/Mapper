@@ -298,6 +298,26 @@ TEST_CASE("merge: two open results, their preview in a tab of its own, and the m
     CHECK(desk.merge.clouds().back().spots.size() + desk.merge.clouds().front().spots.size() >= 4);
 }
 
+TEST_CASE("merge: spots paired in the opposite order are put right, and the preview says so")
+{
+    Desk desk("swapped");
+    REQUIRE(desk.frames_until([&] { return desk.merge.clouds().size() == 2; }));
+    MergeChoice choice;
+    const MergeReady ready = desk.choose(choice);
+    REQUIRE(ready.ask);
+    MergeAsk opposite = *ready.ask;
+    std::swap(opposite.pairs[0].second, opposite.pairs[1].second);
+    desk.merge.start(opposite, choice.tabs);
+    REQUIRE(desk.frames_until([&] { return desk.preview_there(); }));
+    const MergeState state = desk.model.merger().state();
+    CHECK(state.pairing == cloud_merge::Pairing::Swapped);
+    CHECK(state.ask.pairs[0].second == ready.ask->pairs[0].second);
+    CHECK((state.fit.second_in_first * (known_move().inverse() * Eigen::Vector3d::Zero())).norm() < 0.03);
+    CHECK(fit_words(state.fit, state.pairing).pairing.find("opposite order") != std::string::npos);
+    CHECK(fit_words(state.fit, cloud_merge::Pairing::AsMarked).pairing.empty());
+    CHECK(fit_words(state.fit, cloud_merge::Pairing::Unclear).pairing.find("half around") != std::string::npos);
+}
+
 TEST_CASE("merge: discarded, or one of its results closed, the preview goes and nothing is written")
 {
     Desk desk("discarded");

@@ -131,6 +131,49 @@ TEST_CASE("cloud merge: two rocks marked up to 0.3 m off place the second cloud 
         }
 }
 
+TEST_CASE("cloud merge: spots marked in the opposite order in the second cloud are paired the right way round")
+{
+    for (unsigned seed = 1; seed <= 5; seed++)
+        for (const Shape shape : {Shape::Rectangular, Shape::Round})
+        {
+            CAPTURE(seed);
+            Scene s = scene_at(Eigen::Vector3d(50, 20, 0), true, seed, 20.0, shape);
+            const PairedFit right = fit_either_way(s.pieces, s.pairs);
+            CHECK(right.pairing == Pairing::AsMarked);
+            std::swap(s.pairs[0].second, s.pairs[1].second);
+            const PairedFit turned = fit_either_way(s.pieces, s.pairs);
+            CHECK(turned.pairing == Pairing::Swapped);
+            CHECK(turned.pairs[0].second == right.pairs[0].second);
+            CHECK(turned.fit.second_in_first.isApprox(right.fit.second_in_first));
+        }
+}
+
+TEST_CASE("cloud merge: with nothing at the spots to tell them apart the pairs stay as marked, and it is said")
+{
+    for (unsigned seed = 1; seed <= 3; seed++)
+    {
+        CAPTURE(seed);
+        const Scene s = scene_at(Eigen::Vector3d(50, 20, 0), false, seed, 20.0);
+        const PairedFit found = fit_either_way(s.pieces, s.pairs);
+        CHECK(found.pairing == Pairing::Unclear);
+        CHECK(found.pairs[0].second == s.pairs[0].second);
+    }
+}
+
+TEST_CASE("cloud merge: the pairs are swapped only for a fit that lies on the first cloud and clearly better at the spots")
+{
+    MergeFit good, wrong; // wrong: no common surface
+    good.share = 0.8;
+    good.median_distance_m = 0.01;
+    good.share_at_spots = wrong.share_at_spots = 0.2;
+    CHECK(pairing_of(wrong, good) == Pairing::Unclear); // two different things marked: not turned round on the walls alone
+    good.share_at_spots = 0.5;
+    CHECK(pairing_of(wrong, good) == Pairing::Swapped);
+    CHECK(pairing_of(good, wrong) == Pairing::AsMarked);
+    wrong.share_at_spots = 0.9;
+    CHECK(pairing_of(good, wrong) != Pairing::Swapped);
+}
+
 TEST_CASE("cloud merge: spots marked in the wrong order give a poor share")
 {
     Scene s = scene_at(Eigen::Vector3d(0, 0, 0), true, 1);

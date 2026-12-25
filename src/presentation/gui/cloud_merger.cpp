@@ -162,14 +162,19 @@ void CloudMerger::do_job(const MergeState &job, std::uint64_t number)
     {
         if (fitting)
         {
-            const cloud_merge::MergeFit fit = cloud_merge::fit_clouds(read_merge_pieces(job.ask.first, job.ask.second, job.ask.pairs, &stop_, counted), job.ask.pairs);
+            const cloud_merge::PairedFit found = cloud_merge::fit_either_way(read_merge_pieces(job.ask.first, job.ask.second, job.ask.pairs, &stop_, counted), job.ask.pairs);
+            const cloud_merge::MergeFit &fit = found.fit;
             log_info(log_) << "merge: " << named(job.ask.second) << " fitted onto " << named(job.ask.first) << ": " << 100.0 * fit.share << " % of the shared surface together ("
                            << 100.0 * fit.share_at_start << " % by the marks alone), median distance " << fit.median_distance_m << " m, moved " << fit.moved_m << " m and "
-                           << fit.turned_deg << " deg from the marks, the surfaces fix the place to " << fit.held_to_m << " m in the direction they fix it least";
+                           << fit.turned_deg << " deg from the marks, the surfaces fix the place to " << fit.held_to_m << " m in the direction they fix it least, " << 100.0 * fit.share_at_spots << " % of the points at the spots together";
             if (cloud_merge::state_of(fit) == cloud_merge::FitState::Wrong)
                 throw std::runtime_error("the two clouds do not lie on each other at the spots; check that each pair marks the same thing in both");
+            if (found.pairing == cloud_merge::Pairing::Swapped)
+                log_info(log_) << "merge: the two spots were marked in the opposite order in the two clouds; paired the other way round";
             finish(number, [&](MergeState &s) {
+                s.ask.pairs = found.pairs;
                 s.fit = fit;
+                s.pairing = found.pairing;
                 s.step = MergeState::Step::Fitted;
             });
             return;

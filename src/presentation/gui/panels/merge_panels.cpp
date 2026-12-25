@@ -157,10 +157,12 @@ void merge_preview_panel(const Look &look, const ViewArea &area, const MergeStat
     heading(look.theme, look.fonts, "MERGE PREVIEW");
     cloud_name(look, merge_colours[0], names[0], "keeps its place");
     cloud_name(look, merge_colours[1], names[1], "moved onto it");
-    const FitWords words = fit_words(state.fit);
+    const FitWords words = fit_words(state.fit, state.pairing);
     ImGui::PushTextWrapPos(0.0f);
     ImGui::TextUnformatted(words.found.c_str());
     ImGui::PopTextWrapPos();
+    if (!words.pairing.empty())
+        note(look.theme, look.fonts, state.pairing == cloud_merge::Pairing::Unclear ? Note::Warning : Note::Info, words.pairing);
     if (!words.warning.empty())
         note(look.theme, look.fonts, Note::Warning, words.warning);
     ImGui::Spacing();
